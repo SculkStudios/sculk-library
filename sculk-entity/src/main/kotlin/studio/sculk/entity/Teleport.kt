@@ -46,7 +46,8 @@ public sealed interface TeleportResult<out R> {
  * that owns the entity, as Paper requires. The destination chunk is loaded without blocking a tick.
  *
  * Riding entities, as Paper and Minecraft handle them:
- * - An entity that is riding another is dismounted and teleported alone.
+ * - An entity that is riding another is dismounted and teleported alone. Paper does this itself;
+ *   Folia refuses the teleport instead, so Sculk dismounts it first on every platform.
  * - [Passengers.CARRY] keeps its passengers on board. Up to 1.21.8 Paper refuses to move an entity
  *   with passengers unless asked to keep them, which this does; from 1.21.10 passengers come along
  *   by default. [Passengers.DISMOUNT] ejects them first, so they stay behind.
@@ -65,6 +66,7 @@ public suspend fun <T : Entity, R> T.teleportThen(
     val entity = this
     // Inside withEntity, the await resumes on the entity's dispatcher, which follows it to the destination region.
     val outcome = withEntity(entity) {
+        if (entity.isInsideVehicle) entity.leaveVehicle()
         if (passengers == Passengers.DISMOUNT) entity.eject()
         val flags = if (passengers == Passengers.CARRY) arrayOf<TeleportFlag>(TeleportFlag.EntityState.RETAIN_PASSENGERS) else emptyArray()
         if (entity.teleportAsync(target, cause, *flags).await()) TeleportResult.Arrived(then(entity)) else TeleportResult.Refused

@@ -12,7 +12,6 @@ import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
-import org.bukkit.event.entity.CreatureSpawnEvent
 import org.bukkit.event.entity.EntityRemoveEvent
 import org.bukkit.plugin.Plugin
 import studio.sculk.ResourceScope
@@ -63,18 +62,24 @@ internal class PaperEntities(private val runtime: SculkRuntime, private val plug
         val at = location.clone()
         val chunkX = at.blockX shr CHUNK_SHIFT
         val chunkZ = at.blockZ shr CHUNK_SHIFT
-        world.getChunkAtAsync(chunkX, chunkZ).await()
         return withRegion(at) {
-            if (!world.isChunkLoaded(chunkX, chunkZ)) {
-                return@withRegion SculkFailure.InvalidInput(
-                    "spawn location",
-                    "a chunk that stays loaded",
-                    "chunk $chunkX, $chunkZ of ${world.name} unloaded again before the entity could stand in it",
-                )
+            // Nothing holds the chunk between an async load and this region task, and on Folia and
+            // Canvas an unwatched chunk can unload in between; loading from here and checking again
+            // usually resumes in the tick the load completes, while it is certainly loaded.
+            var loads = 0
+            while (!world.isChunkLoaded(chunkX, chunkZ)) {
+                if (loads++ == CHUNK_LOADS) {
+                    return@withRegion SculkFailure.InvalidInput(
+                        "spawn location",
+                        "a chunk that stays loaded",
+                        "chunk $chunkX, $chunkZ of ${world.name} unloaded again $CHUNK_LOADS times before the entity could stand in it",
+                    )
+                }
+                world.getChunkAtAsync(chunkX, chunkZ).await()
             }
             // Paper adds the entity only after the consumer returns, so a refusal thrown here leaves nothing behind.
             val entity = try {
-                world.spawn(at, spec.type, CreatureSpawnEvent.SpawnReason.CUSTOM) { created -> setUp(created, spec, attributes) }
+                world.spawn(at, spec.type, spec.randomized) { created -> setUp(created, spec, attributes) }
             } catch (refused: SetUpRefused) {
                 return@withRegion refused.failure
             }
@@ -157,6 +162,7 @@ internal class PaperEntities(private val runtime: SculkRuntime, private val plug
 
     private companion object {
         const val CHUNK_SHIFT = 4
+        const val CHUNK_LOADS = 3
     }
 }
 
@@ -173,7 +179,7 @@ internal class PaperEntityHandle<T : Entity>(private val owner: PaperEntities, o
     EntityHandle<T> {
     override val id: UUID = spawned.uniqueId
 
-    private val tracking = Tracking(spawned)
+    private val tracking = Tracking(spawned) { ended() }
 
     // Set once while spawning; volatile because a closing scope may end the handle from another thread meanwhile.
     @Volatile private var scope: ResourceScope? = null
@@ -191,7 +197,6 @@ internal class PaperEntityHandle<T : Entity>(private val owner: PaperEntities, o
         val outcome = withEntity(current) {
             // On the entity's thread, where loads and unloads happen, so the check and the removal see the same state.
             if (tracking.entity !== current || !tracking.removed(CLOSED_BY_HANDLE)) return@withEntity false
-            ended()
             current.remove()
             true
         }
@@ -205,12 +210,11 @@ internal class PaperEntityHandle<T : Entity>(private val owner: PaperEntities, o
      */
     override fun close() {
         if (spec.persistent) {
-            if (tracking.released()) ended()
+            tracking.released()
             return
         }
         val current = tracking.entity
         if (!tracking.removed(CLOSED_BY_HANDLE)) return
-        ended()
         current ?: return
         val context = ExecutionContext.Entity(current.ref)
         if (owner.executor.owns(context)) {
@@ -238,7 +242,7 @@ internal class PaperEntityHandle<T : Entity>(private val owner: PaperEntities, o
             tracking.unloaded()
             return
         }
-        if (tracking.removed(removalOf(cause))) ended()
+        tracking.removed(removalOf(cause))
     }
 
     /** The entity entered a world: spawned, its chunk loaded again, or it changed dimension. Runs on the entity's thread. */

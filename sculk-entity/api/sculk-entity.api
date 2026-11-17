@@ -134,6 +134,7 @@ public final class studio/sculk/entity/EntitySpec {
 	public final fun getName ()Lstudio/sculk/entity/EntityName;
 	public final fun getNameVisible ()Z
 	public final fun getPersistent ()Z
+	public final fun getRandomized ()Z
 	public final fun getRemovedGoals ()Ljava/util/Set;
 	public final fun getSilent ()Z
 	public final fun getType ()Ljava/lang/Class;
@@ -147,6 +148,7 @@ public final class studio/sculk/entity/EntitySpecBuilder {
 	public final fun getGravity ()Z
 	public final fun getInvulnerable ()Z
 	public final fun getPersistent ()Z
+	public final fun getRandomized ()Z
 	public final fun getSilent ()Z
 	public final fun name (Ljava/lang/String;[Lkotlin/Pair;Z)V
 	public static synthetic fun name$default (Lstudio/sculk/entity/EntitySpecBuilder;Ljava/lang/String;[Lkotlin/Pair;ZILjava/lang/Object;)V
@@ -154,6 +156,7 @@ public final class studio/sculk/entity/EntitySpecBuilder {
 	public final fun setGravity (Z)V
 	public final fun setInvulnerable (Z)V
 	public final fun setPersistent (Z)V
+	public final fun setRandomized (Z)V
 	public final fun setSilent (Z)V
 }
 

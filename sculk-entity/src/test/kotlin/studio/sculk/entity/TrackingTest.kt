@@ -1,6 +1,9 @@
 package studio.sculk.entity
 
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
 import org.bukkit.event.entity.EntityRemoveEvent
@@ -63,6 +66,19 @@ class TrackingTest {
         assertFalse(waiter.isCompleted)
         tracking.removed(died)
         assertEquals(died, waiter.await())
+    }
+
+    @Test
+    fun `the end hook runs once, before a waiter that resumes inline sees the end`() = runTest {
+        val order = mutableListOf<String>()
+        val tracking = Tracking("first") { order += "hook" }
+        launch(Dispatchers.Unconfined, CoroutineStart.UNDISPATCHED) {
+            tracking.awaitEnd()
+            order += "waiter"
+        }
+        tracking.removed(died)
+        tracking.released()
+        assertEquals(listOf("hook", "waiter"), order)
     }
 
     @Test
