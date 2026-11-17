@@ -1,0 +1,254 @@
+---
+title: Databases
+description: "Store serializable classes in SQLite, MySQL, MariaDB or PostgreSQL through suspend repositories, with transactions and additive migration."
+module: sculk-data
+since: '6.0'
+runs: any
+support:
+  paper: { level: full }
+  folia: { level: full }
+  canvas: { level: full }
+  velocity: { level: full }
+---
+
+import { Aside } from '~/components/mdx';
+
+`sculk-data` (package `studio.sculk.data`) stores `@Serializable` classes as rows. You name a table,
+mark the key with `@Id`, and get a repository whose functions suspend and return a `SculkResult`.
+The same code runs on SQLite, MySQL, MariaDB and PostgreSQL; a driver module picks the engine.
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    implementation("studio.sculk:sculk-data-sqlite:6.0.0-SNAPSHOT")
+    // or sculk-data-mysql, sculk-data-mariadb, sculk-data-postgres
+}
+```
+
+Sculk never bundles a database driver. Paper provides SQLite and MySQL Connector/J. For MariaDB and
+PostgreSQL, list the driver in `paper-plugin.yml` libraries or in your plugin loader:
+
+| Module | Driver | Licence | Where it comes from |
+| --- | --- | --- | --- |
+| `sculk-data-sqlite` | `org.xerial:sqlite-jdbc` | Apache-2.0 | Paper |
+| `sculk-data-mysql` | `com.mysql:mysql-connector-j` | GPL-2.0 with the FOSS exception | Paper |
+| `sculk-data-mariadb` | `org.mariadb.jdbc:mariadb-java-client` | LGPL-2.1 | your libraries |
+| `sculk-data-postgres` | `org.postgresql:postgresql` | BSD-2-Clause | your libraries |
+
+Do not shade the MySQL or MariaDB driver into your jar: that distributes it under its own licence.
+
+<Aside type="caution" title="Experimental">
+  The whole module is `@SculkExperimental` and may change in a minor release. Opt in with
+  `@OptIn(SculkExperimental::class)` on the code that uses it.
+</Aside>
+
+## Open a database
+
+```kotlin
+import studio.sculk.data.Database
+import studio.sculk.data.sqlite.Sqlite
+
+val database: Database = Database.open(
+    Sqlite.file(dataFolder.toPath().resolve("data.db")),
+    sculk.scope.resources,
+) { warning -> logger.warning(warning) }
+    .getOrElse { failure -> logger.severe(failure.describe()); return }
+```
+
+- The database closes with the scope you pass. A call after that fails with `DatabaseFailure.Closed`.
+- `open` checks it can connect. A missing driver fails with `MissingIntegration`; a server that is
+  down or refuses the password fails with `DatabaseFailure.ConnectionFailed`.
+- The callback receives every schema problem a repository finds and cannot fix. Log it.
+
+For a server, the driver module builds the config. Host, port and database are checked, so a value
+from a config file cannot add driver options to the URL:
+
+```kotlin
+import studio.sculk.Secret
+import studio.sculk.data.postgres.Postgres
+
+val config = Postgres.server(
+    host = settings.host,
+    database = settings.database,
+    username = settings.user,
+    password = Secret(settings.password),
+    maximumPoolSize = 4,
+).getOrElse { failure -> logger.severe(failure.describe()); return }
+```
+
+`DatabaseConfig` holds the rest: pool size, `connectionTimeout` (30 s), `idleTimeout` (10 min),
+`maxLifetime` (30 min) and driver `properties`. Keep `maxLifetime` shorter than the server's idle
+limit, such as MySQL's `wait_timeout`. Printing a config never shows the password.
+
+SQLite always gets one connection, because it has one writer. Every SQLite connection uses a
+write-ahead log, `synchronous=NORMAL`, foreign keys and a five-second busy timeout unless your
+config's `properties` say otherwise.
+
+## Define an entity
+
+```kotlin
+import kotlinx.serialization.Serializable
+import studio.sculk.data.Id
+
+@Serializable
+enum class Rank { MEMBER, MODERATOR }
+
+@Serializable
+@JvmInline
+value class Coins(val amount: Long)
+
+@Serializable
+data class Account(
+    @Id val uuid: String,
+    val name: String,
+    val balance: Coins = Coins(0),
+    val rank: Rank = Rank.MEMBER,
+    val nickname: String? = null,
+)
+```
+
+Each property is one column, named as the property (or its `@SerialName`):
+
+| Property | Column |
+| --- | --- |
+| `Boolean` | boolean (an integer on SQLite) |
+| `Byte`, `Short`, `Int` | integer |
+| `Long` | 64-bit integer |
+| `Float`, `Double` | real, double |
+| `String`, `Char` | text |
+| an enum | text, the constant's serial name |
+| a value class over one of these | the value it wraps |
+| `T?` | a nullable column |
+
+Lists, maps and nested classes are refused when the repository is created: give them their own table.
+Names are letters, digits and underscores, at most 63 characters. Reserved words such as `order` or
+`group` are fine; every name is quoted.
+
+A text key holds at most 255 characters on every engine, because MySQL and MariaDB index it as
+`VARCHAR(255)`. A longer key fails with `InvalidInput` before anything is sent. Text compares exactly
+everywhere: `Steve`, `steve` and `steve ` are three keys on every engine.
+
+## Use a repository
+
+```kotlin
+import studio.sculk.data.findBy
+import studio.sculk.data.repository
+
+val accounts = database.repository<Account, String>("accounts").getOrThrow()
+
+accounts.insert(Account(uuid, "Steve"))                       // fails with ConstraintViolated if the key is taken
+accounts.upsert(account.copy(balance = Coins(100)))           // insert, or update every column in place
+accounts.upsertAll(online.map { it.toAccount() })             // one batch: all rows or none
+
+val steve: Account? = accounts.findById(uuid).getOrThrow()
+val moderators: List<Account> = accounts.findBy("rank", Rank.MODERATOR).getOrThrow()
+val unnamed: List<Account> = accounts.findBy<Account, String, String?>("nickname", null).getOrThrow()
+val removed: Boolean = accounts.deleteById(uuid).getOrThrow()
+```
+
+`repository` creates the table when it is missing. Every value is a bound parameter; nothing you pass
+becomes SQL text. `findAll` and `findBy` return rows in no particular order.
+
+## Threads
+
+Call any function from any coroutine, on any thread: the main thread, a region, an entity or async.
+The JDBC work runs on the database's own threads, at most `maximumPoolSize` at once, and your
+coroutine resumes where it was. When every connection is busy, your coroutine waits without blocking
+its thread, for up to `connectionTimeout`, then gets a `Timeout` failure. No tick thread ever waits
+for the database.
+
+```kotlin
+import studio.sculk.paper.withEntity
+
+sculk.scope.launch {
+    withEntity(player) {
+        // On the player's thread; the query below never blocks it.
+        val account = accounts.findById(player.uniqueId.toString()).getOrNull() ?: return@withEntity
+        player.sendMessage(text.render("<gold>Balance: <amount>", Placeholder.unparsed("amount", "${account.balance.amount}")))
+    }
+}
+```
+
+## Transactions
+
+```kotlin
+val outcome = database.transaction {
+    accounts.upsert(sender.copy(balance = Coins(sender.balance.amount - amount))).getOrThrow()
+    accounts.upsert(target.copy(balance = Coins(target.balance.amount + amount))).getOrThrow()
+    ledger.insert(Transfer(id, sender.uuid, target.uuid, amount)).getOrThrow()
+}
+outcome.onFailure { logger.warning("Transfer failed: ${it.describe()}") }
+```
+
+- Every repository of the database called inside the block uses the transaction, from any context.
+  The block itself runs where you called `transaction`.
+- It commits when the block returns. It rolls back when the block throws, when any operation inside
+  failed (even if the block carried on), or when the coroutine is cancelled.
+- `getOrThrow()` inside the block stops it, and the transaction returns that failure.
+- A transaction inside another on the same database joins it.
+- It holds one connection until it ends. On SQLite that is the only one, so keep transactions short.
+
+## Migration
+
+When a repository opens a table that already exists, Sculk adds a column for each new property and
+changes nothing else. Nothing is ever dropped, renamed or retyped.
+
+- A new column is nullable. Rows already in the table read the property's default, so give new
+  properties a default. A new property without one makes those rows fail to read, with
+  `InvalidInput` naming the column, and the warning callback says so when the column is added.
+- A renamed property looks like a new column next to an old one. Sculk warns and leaves the data in
+  the old column. Rename the column in SQL, then restart.
+- A changed type, a `NOT NULL` column the entity no longer writes, a nullable property on a
+  `NOT NULL` column and a different primary key are warned about and left alone.
+
+Versioned migration scripts come in a later 6.0 milestone.
+
+## Failures
+
+| Failure | When |
+| --- | --- |
+| `DatabaseFailure.ConstraintViolated` | a key is taken, or another constraint is broken |
+| `DatabaseFailure.QueryFailed` | the engine refused a statement, a commit or a schema change |
+| `DatabaseFailure.ConnectionFailed` | `open` could not connect |
+| `DatabaseFailure.Closed` | the database or its scope closed |
+| `SculkFailure.Timeout` | no connection came free within `connectionTimeout` |
+| `SculkFailure.InvalidInput` | a stored row the entity cannot read, or a text key over 255 characters |
+| `SculkFailure.MissingIntegration` | the driver is not installed |
+
+An entity that cannot be stored, an unknown property in `findBy` or a value of the wrong type throws
+`IllegalArgumentException`: those are bugs, not runtime conditions.
+
+## Testing
+
+`FakeDatabase` keeps rows in memory and behaves like an engine: the same mapping, the same failures,
+transactions that commit and roll back. Pass it wherever your code takes a `Database`.
+
+```kotlin
+import studio.sculk.data.testing.FakeDatabase
+
+@Test
+fun `a transfer moves coins between accounts`() = runTest {
+    val database = FakeDatabase()
+    val bank = Bank(database)
+    bank.open("steve", Coins(10)).getOrThrow()
+
+    bank.transfer("steve", "alex", Coins(4)).getOrThrow()
+
+    assertEquals(Coins(6), bank.balance("steve").getOrThrow())
+}
+```
+
+The fake runs transactions one at a time and throws if a repository call arrives from outside the
+open transaction, because it has no isolation to model. It has no SQL, so test migration and
+engine behaviour on a real database: an SQLite file in a temporary folder needs no server.
+
+## Engines
+
+Sculk's CI runs every repository test on SQLite, MySQL 8.4, MariaDB 11.8 and PostgreSQL 18, and fails
+if any of them was skipped.
+
+| Engine | Oldest version | Notes |
+| --- | --- | --- |
+| SQLite | 3.24 | one connection; WAL and a busy timeout; `-0.0` reads back as `0.0` |
+| MySQL | 8.0.19 | text columns use `utf8mb4_0900_bin`; no `NaN` or infinite doubles; `-0.0` reads back as `0.0` |
+| MariaDB | 10.5 | text columns use `utf8mb4_nopad_bin`; no `NaN` or infinite doubles; `-0.0` reads back as `0.0` |
+| PostgreSQL | 9.5 | refuses a write to a column whose type changed until you convert it |
