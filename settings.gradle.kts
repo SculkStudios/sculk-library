@@ -86,6 +86,7 @@ include(
     ":integration-tests:client",
     ":integration-tests:commands",
     ":integration-tests:config-admin",
+    ":integration-tests:databases",
     ":integration-tests:dialogs",
     ":integration-tests:hud",
     ":integration-tests:examples",
