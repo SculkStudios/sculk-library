@@ -30,7 +30,8 @@ public interface Cache<K : Any, V : Any> {
      * caller only stops it waiting. Once every caller waiting on a load has been cancelled, the load
      * is cancelled and nothing is cached. If something else cancels the load, such as its dispatcher
      * refusing it because the entity it ran on was removed, each caller still waiting loads again in
-     * its own context. A [put] or invalidation of [key] while [load] runs keeps its result out of the
+     * its own context; the caller whose own load was cancelled that way receives
+     * [studio.sculk.SculkFailure.OperationFailed] instead of loading forever. A [put] or invalidation of [key] while [load] runs keeps its result out of the
      * cache, though the callers waiting on it still receive it.
      *
      * [load] must not call [get] for the same key on this cache: it would wait for itself.
