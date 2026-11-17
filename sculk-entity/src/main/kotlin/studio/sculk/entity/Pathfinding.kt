@@ -38,8 +38,9 @@ public enum class WalkResult {
  * suspends until it is within [within] blocks, it gives up, or [timeout] passes; the mob stops
  * walking in every case but [WalkResult.ARRIVED], where it stands where the path ended.
  *
- * A path that is lost on the way, because a block changed or a goal of the mob's own took over its
- * navigation, is searched again up to [reroutes] times before it counts as unreachable. Remove the
+ * A search that finds no path, and a path lost on the way because a block changed or a goal of the
+ * mob's own took over its navigation, is tried again up to [reroutes] times, [CHECK_TICKS] apart,
+ * before the target counts as unreachable. Remove the
  * mob's [com.destroystokyo.paper.entity.ai.GoalType.MOVE] goals ([removeGoals]) for a walk nothing
  * interrupts; a mob without AI does not walk at all.
  *
@@ -96,16 +97,18 @@ private suspend fun walk(
     limit: Long,
     reroutes: Int,
 ): WalkResult {
-    var left = reroutes
+    // The first search counts as one attempt: a mob that is not on the ground yet, such as one spawned
+    // this tick, cannot path until it lands, so a failed search is retried after the next check.
+    var attempts = reroutes + 1
     var waited = 0L
-    if (mob.world != world || !mob.pathfinder.moveTo(goal, speed)) return WalkResult.UNREACHABLE
     while (true) {
         if (mob.world != world) return stop(mob, WalkResult.UNREACHABLE)
         if (mob.location.distanceSquared(goal) <= withinSquared) return stop(mob, WalkResult.ARRIVED, halt = false)
         if (waited >= limit) return stop(mob, WalkResult.TIMED_OUT)
         if (!heading(mob, goal, withinSquared)) {
-            if (left == 0 || !mob.pathfinder.moveTo(goal, speed)) return stop(mob, WalkResult.UNREACHABLE)
-            left--
+            if (attempts == 0) return stop(mob, WalkResult.UNREACHABLE)
+            attempts--
+            mob.pathfinder.moveTo(goal, speed)
         }
         delayTicks(CHECK_TICKS)
         waited += CHECK_TICKS

@@ -7,9 +7,10 @@ import kotlinx.coroutines.CompletableDeferred
  * the entity's own thread (loads, unloads, removals) and from any thread (closing), so every one
  * is serialised on a lock and the fields are volatile for readers on other threads.
  */
-internal class Tracking<E : Any>(initial: E) {
+internal class Tracking<E : Any>(initial: E, private val onEnd: () -> Unit = {}) {
     private val lock = Any()
     private val end = CompletableDeferred<EntityRemoval?>()
+    private var ended = false
 
     @Volatile var entity: E? = initial
         private set
@@ -20,11 +21,11 @@ internal class Tracking<E : Any>(initial: E) {
     @Volatile var removal: EntityRemoval? = null
         private set
 
-    val isEnded: Boolean get() = end.isCompleted
+    val isEnded: Boolean get() = synchronized(lock) { ended }
 
     /** The entity is in the world again as [current]; false, changing nothing, once ended. */
     fun loaded(current: E): Boolean = synchronized(lock) {
-        if (isEnded) return false
+        if (ended) return false
         entity = current
         state = EntityState.LOADED
         true
@@ -32,7 +33,7 @@ internal class Tracking<E : Any>(initial: E) {
 
     /** The entity was saved with a chunk that unloaded; false once ended. */
     fun unloaded(): Boolean = synchronized(lock) {
-        if (isEnded) return false
+        if (ended) return false
         entity = null
         state = EntityState.UNLOADED
         true
@@ -46,12 +47,19 @@ internal class Tracking<E : Any>(initial: E) {
 
     suspend fun awaitEnd(): EntityRemoval? = end.await()
 
-    private fun finish(final: EntityState, why: EntityRemoval?): Boolean = synchronized(lock) {
-        if (isEnded) return false
-        entity = null
-        state = final
-        removal = why
+    // onEnd runs before waiters wake, and both outside the lock: a waiter may resume inline in
+    // complete() and must find the handle already forgotten.
+    private fun finish(final: EntityState, why: EntityRemoval?): Boolean {
+        synchronized(lock) {
+            if (ended) return false
+            ended = true
+            entity = null
+            state = final
+            removal = why
+        }
+        onEnd()
         end.complete(why)
+        return true
     }
 }
 

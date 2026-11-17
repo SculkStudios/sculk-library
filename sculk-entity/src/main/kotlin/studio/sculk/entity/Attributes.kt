@@ -93,10 +93,10 @@ public class AttributeKey private constructor(
         public val SNEAKING_SPEED: AttributeKey = AttributeKey("minecraft:sneaking_speed")
         public val SWEEPING_DAMAGE_RATIO: AttributeKey = AttributeKey("minecraft:sweeping_damage_ratio")
 
-        /** Minecraft 1.21.6 and later; [SculkFailure.UnsupportedCapability] on 1.21.4. */
+        /** Present on the 1.21.11 anchor and later; [SculkFailure.UnsupportedCapability] on 1.21.4. */
         public val WAYPOINT_TRANSMIT_RANGE: AttributeKey = AttributeKey("minecraft:waypoint_transmit_range")
 
-        /** Minecraft 1.21.6 and later; [SculkFailure.UnsupportedCapability] on 1.21.4. */
+        /** Present on the 1.21.11 anchor and later; [SculkFailure.UnsupportedCapability] on 1.21.4. */
         public val WAYPOINT_RECEIVE_RANGE: AttributeKey = AttributeKey("minecraft:waypoint_receive_range")
 
         /** Every constant above that every supported version has, from 1.21.4 on. */

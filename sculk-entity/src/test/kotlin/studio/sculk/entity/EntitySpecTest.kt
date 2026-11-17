@@ -37,6 +37,7 @@ class EntitySpecTest {
         assertFalse(spec.silent)
         assertFalse(spec.invulnerable)
         assertFalse(spec.persistent)
+        assertFalse(spec.randomized)
         assertTrue(spec.ai)
         assertTrue(spec.attributes.isEmpty())
         assertTrue(spec.equipment.isEmpty())

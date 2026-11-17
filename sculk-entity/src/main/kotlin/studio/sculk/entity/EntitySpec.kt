@@ -94,6 +94,13 @@ public class EntitySpec<T : Entity> internal constructor(builder: EntitySpecBuil
      */
     public val persistent: Boolean = builder.persistent
 
+    /**
+     * Whether Minecraft rolls what it rolls for a natural spawn before the spec applies: a baby
+     * zombie, random armour, a chicken jockey, a random variant. Off, the entity is exactly the spec
+     * and the type's defaults.
+     */
+    public val randomized: Boolean = builder.randomized
+
     /** For a living entity, whether it thinks and moves on its own; false freezes it in place. */
     public val ai: Boolean = builder.aiEnabled
 
@@ -140,6 +147,7 @@ public class EntitySpecBuilder<T : Entity> internal constructor(internal val typ
     public var silent: Boolean = false
     public var invulnerable: Boolean = false
     public var persistent: Boolean = false
+    public var randomized: Boolean = false
 
     /** Shows [template] above the entity, with [values] as plain-text placeholders; [visible] false shows it only when looked at. */
     public fun name(template: String, vararg values: Pair<String, String>, visible: Boolean = true) {
@@ -169,6 +177,7 @@ public class EntitySpecBuilder<T : Entity> internal constructor(internal val typ
             silent = spec.silent
             invulnerable = spec.invulnerable
             persistent = spec.persistent
+            randomized = spec.randomized
         }
     }
 }

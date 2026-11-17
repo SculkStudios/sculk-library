@@ -60,7 +60,7 @@ public class FakeEntityHandle<T : Entity> internal constructor(
 ) : EntityHandle<T> {
     override val id: UUID = UUID.randomUUID()
 
-    private val tracking = Tracking(Unit)
+    private val tracking = Tracking(Unit) { ended() }
 
     override val state: EntityState get() = tracking.state
 
@@ -72,15 +72,10 @@ public class FakeEntityHandle<T : Entity> internal constructor(
 
     override suspend fun awaitEnd(): EntityRemoval? = tracking.awaitEnd()
 
-    override suspend fun remove(): Boolean {
-        if (state != EntityState.LOADED || !tracking.removed(CLOSED_BY_HANDLE)) return false
-        ended()
-        return true
-    }
+    override suspend fun remove(): Boolean = state == EntityState.LOADED && tracking.removed(CLOSED_BY_HANDLE)
 
     override fun close() {
-        val ended = if (spec.persistent) tracking.released() else tracking.removed(CLOSED_BY_HANDLE)
-        if (ended) ended()
+        if (spec.persistent) tracking.released() else tracking.removed(CLOSED_BY_HANDLE)
     }
 
     /** Unloads the entity with its chunk, as the server does with a persistent one; a non-persistent one is removed as [EntityRemoval.Reason.UNLOADED]. */
@@ -99,7 +94,7 @@ public class FakeEntityHandle<T : Entity> internal constructor(
 
     /** Removes the entity as the server would for [removal], such as a death. */
     public fun removeBy(removal: EntityRemoval) {
-        if (tracking.removed(removal)) ended()
+        tracking.removed(removal)
     }
 
     override fun toString(): String = "FakeEntityHandle(${spec.type.simpleName} $id, $state)"
