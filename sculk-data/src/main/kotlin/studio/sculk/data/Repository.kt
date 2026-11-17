@@ -1,0 +1,60 @@
+package studio.sculk.data
+
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.serializer
+import studio.sculk.SculkResult
+import studio.sculk.annotation.SculkExperimental
+
+/**
+ * Rows of one table as values of [T], keyed by [K]. Every value is bound as a statement parameter;
+ * nothing a caller passes becomes SQL text.
+ *
+ * Every function suspends from any context and resumes in the caller's (see [Database]). Inside
+ * [Database.transaction] it joins the transaction; outside it commits on its own, and a batch
+ * commits all of its rows or none. Failures are [DatabaseFailure]s, or
+ * [studio.sculk.SculkFailure.InvalidInput] for a row the entity cannot be read from or a text key
+ * longer than 255 characters.
+ */
+@SculkExperimental
+public interface Repository<T : Any, K : Any> {
+    /** The table, as passed to [Database.repository]. */
+    public val table: String
+
+    /** Adds [entity]. Fails with [DatabaseFailure.ConstraintViolated] when its key is taken. */
+    public suspend fun insert(entity: T): SculkResult<Unit>
+
+    /** Adds [entity], or replaces every column of the row with its key. */
+    public suspend fun upsert(entity: T): SculkResult<Unit>
+
+    /** [insert] for every entity in one batch: all are added, or none. */
+    public suspend fun insertAll(entities: Collection<T>): SculkResult<Unit>
+
+    /** [upsert] for every entity in one batch: all are written, or none. */
+    public suspend fun upsertAll(entities: Collection<T>): SculkResult<Unit>
+
+    /** The row with key [id], or null when there is none. */
+    public suspend fun findById(id: K): SculkResult<T?>
+
+    /** Every row, in no particular order. */
+    public suspend fun findAll(): SculkResult<List<T>>
+
+    /**
+     * Every row whose [property] equals [value], in no particular order; a null [value] matches rows
+     * where it is null. Text compares exactly, case and trailing spaces included, on every engine.
+     *
+     * Throws [IllegalArgumentException] when the entity has no [property] or [serializer] does not
+     * store as that property's [ColumnType].
+     */
+    public suspend fun <V> findBy(property: String, value: V, serializer: KSerializer<V>): SculkResult<List<T>>
+
+    /** How many rows there are. */
+    public suspend fun count(): SculkResult<Long>
+
+    /** Removes the row with key [id]; true when there was one. */
+    public suspend fun deleteById(id: K): SculkResult<Boolean>
+}
+
+/** [Repository.findBy] with the serializer of [V]. */
+@SculkExperimental
+public suspend inline fun <T : Any, K : Any, reified V> Repository<T, K>.findBy(property: String, value: V): SculkResult<List<T>> =
+    findBy(property, value, serializer<V>())

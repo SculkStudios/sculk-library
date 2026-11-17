@@ -65,6 +65,11 @@ include(
     ":sculk-world",
     ":sculk-config-admin",
     ":sculk-npcs",
+    ":sculk-data",
+    ":sculk-data-sqlite",
+    ":sculk-data-mysql",
+    ":sculk-data-mariadb",
+    ":sculk-data-postgres",
 )
 
 // Never published. Each proves something about the published modules on a real server.

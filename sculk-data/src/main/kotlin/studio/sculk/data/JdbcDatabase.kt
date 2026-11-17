@@ -1,0 +1,277 @@
+package studio.sculk.data
+
+import com.zaxxer.hikari.HikariConfig
+import com.zaxxer.hikari.HikariDataSource
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.KSerializer
+import studio.sculk.ResourceScope
+import studio.sculk.SculkFailure
+import studio.sculk.SculkFailureException
+import studio.sculk.SculkResult
+import studio.sculk.map
+import studio.sculk.onFailure
+import java.sql.Connection
+import java.sql.SQLException
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.coroutines.cancellation.CancellationException
+
+/** Keys a transaction to the database that opened it, so transactions on two databases nest independently. */
+internal class TransactionKey : CoroutineContext.Key<ActiveTransaction>
+
+/** The connection of an open transaction, carried in the coroutine context of everything inside it. */
+internal class ActiveTransaction(key: TransactionKey, val connection: Connection) : AbstractCoroutineContextElement(key) {
+    // A JDBC connection is not thread-safe; coroutines launched inside one transaction take turns on it.
+    val lock = Mutex()
+    private val firstFailure = AtomicReference<SculkFailure?>()
+
+    val failure: SculkFailure? get() = firstFailure.get()
+
+    fun fail(failure: SculkFailure) {
+        firstFailure.compareAndSet(null, failure)
+    }
+}
+
+internal class JdbcDatabase private constructor(
+    private val config: DatabaseConfig,
+    private val pool: HikariDataSource,
+    private val onWarning: (String) -> Unit,
+) : Database {
+    private val dialect = config.driver.dialect
+    private val closed = AtomicBoolean()
+
+    // One thread per connection: a coroutine reaches getConnection() only holding a permit, so with
+    // permits equal to the pool size it never waits inside the pool, and no tick thread runs JDBC.
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(config.maximumPoolSize)
+    private val permits = Semaphore(config.maximumPoolSize)
+    private val transactionKey = TransactionKey()
+
+    override val name: String get() = config.name
+
+    override val isClosed: Boolean get() = closed.get()
+
+    override suspend fun <T : Any, K : Any> repository(
+        entity: KSerializer<T>,
+        id: KSerializer<K>,
+        table: String,
+    ): SculkResult<Repository<T, K>> {
+        val schema = EntitySchema.of(entity, id, table)
+        val statements = Statements(dialect, schema)
+        return withConnection("migrate table $table") { connection -> SchemaMigrator.migrate(connection, schema, statements) }
+            .map { migration ->
+                migration.warnings.forEach { onWarning(it) }
+                JdbcRepository(this, schema, id, statements)
+            }
+    }
+
+    override suspend fun <R> transaction(block: suspend () -> R): SculkResult<R> {
+        currentCoroutineContext()[transactionKey]?.let { return join(it, block) }
+        if (isClosed) return DatabaseFailure.Closed(name)
+        if (!acquire()) return exhausted()
+        try {
+            // Non-cancellable so a connection taken from the pool always reaches the finally that returns it.
+            val connection = when (val opened = onDispatcher("begin a transaction", NonCancellable) { begin() }) {
+                is SculkResult.Success -> opened.value
+                is SculkFailure -> return opened
+            }
+            try {
+                return run(ActiveTransaction(transactionKey, connection), block)
+            } finally {
+                withContext(NonCancellable + dispatcher) { closeQuietly(connection) }
+            }
+        } finally {
+            permits.release()
+        }
+    }
+
+    private suspend fun <R> run(transaction: ActiveTransaction, block: suspend () -> R): SculkResult<R> {
+        val value = try {
+            withContext(transaction) { block() }
+        } catch (cancelled: CancellationException) {
+            rollback(transaction.connection)
+            throw cancelled
+        } catch (error: Exception) {
+            rollback(transaction.connection)
+            return blockFailure(error)
+        }
+        transaction.failure?.let { failure ->
+            rollback(transaction.connection)
+            return failure
+        }
+        // A commit that ran is reported as committed, even if the caller was cancelled meanwhile.
+        return onDispatcher("commit a transaction", NonCancellable) { transaction.connection.commit() }
+            .onFailure { rollback(transaction.connection) }
+            .map { value }
+    }
+
+    private suspend fun <R> join(transaction: ActiveTransaction, block: suspend () -> R): SculkResult<R> {
+        val value = try {
+            block()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            return blockFailure(error).also(transaction::fail)
+        }
+        return transaction.failure ?: SculkResult.success(value)
+    }
+
+    /**
+     * Runs [block] with a connection: the open transaction's when there is one, which a failure then
+     * marks for rollback, or a pooled one in auto-commit otherwise.
+     */
+    internal suspend fun <R> withConnection(operation: String, block: (Connection) -> R): SculkResult<R> {
+        currentCoroutineContext()[transactionKey]?.let { transaction ->
+            if (isClosed) return DatabaseFailure.Closed(name)
+            return transaction.lock.withLock { onDispatcher(operation) { block(transaction.connection) } }
+                .onFailure(transaction::fail)
+        }
+        if (isClosed) return DatabaseFailure.Closed(name)
+        if (!acquire()) return exhausted()
+        try {
+            return onDispatcher(operation) { pool.connection.use(block) }
+        } finally {
+            permits.release()
+        }
+    }
+
+    /**
+     * Runs [block] atomically: inside the open transaction when there is one, or in a transaction of
+     * its own that commits all of it or none.
+     */
+    internal suspend fun <R> atomically(operation: String, block: (Connection) -> R): SculkResult<R> {
+        if (currentCoroutineContext()[transactionKey] != null) return withConnection(operation, block)
+        return withConnection(operation) { connection ->
+            connection.autoCommit = false
+            try {
+                block(connection).also { connection.commit() }
+            } catch (error: Throwable) {
+                runCatching { connection.rollback() }.exceptionOrNull()?.let(error::addSuppressed)
+                throw error
+            } finally {
+                runCatching { connection.autoCommit = true }
+            }
+        }
+    }
+
+    private suspend fun acquire(): Boolean = withTimeoutOrNull(config.connectionTimeout) { permits.acquire() } != null
+
+    private fun exhausted(): SculkFailure = SculkFailure.Timeout(
+        "Waiting for a connection to database $name",
+        config.connectionTimeout,
+        hint = "All ${config.maximumPoolSize} connections stayed busy; shorten transactions or raise maximumPoolSize.",
+    )
+
+    private fun begin(): Connection {
+        val connection = pool.connection
+        try {
+            connection.autoCommit = false
+        } catch (error: SQLException) {
+            closeQuietly(connection)
+            throw error
+        }
+        return connection
+    }
+
+    private suspend fun rollback(connection: Connection) {
+        withContext(NonCancellable + dispatcher) { runCatching { connection.rollback() } }
+    }
+
+    // Restores auto-commit so the pool hands the connection out clean; the pool resets it too.
+    private fun closeQuietly(connection: Connection) {
+        runCatching { connection.autoCommit = true }
+        runCatching { connection.close() }
+    }
+
+    private suspend fun <R> onDispatcher(
+        operation: String,
+        context: CoroutineContext = EmptyCoroutineContext,
+        block: () -> R,
+    ): SculkResult<R> = try {
+        SculkResult.success(withContext(context + dispatcher) { block() })
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        failureOf(operation, error)
+    }
+
+    // A block that throws is the caller's code failing, not a statement.
+    private fun blockFailure(error: Exception): SculkFailure =
+        (error as? SculkFailureException)?.failure ?: SculkFailure.OperationFailed("run a transaction on database $name", error)
+
+    private fun failureOf(operation: String, error: Exception): SculkFailure = when {
+        error is RowException -> SculkFailure.InvalidInput(error.column, error.expected, error.received, error.hint)
+        error is SQLException && dialect.isConstraintViolation(error) -> DatabaseFailure.ConstraintViolated(name, operation, error)
+        isClosed -> DatabaseFailure.Closed(name)
+        else -> DatabaseFailure.QueryFailed(name, operation, error)
+    }
+
+    override fun close() {
+        if (closed.compareAndSet(false, true)) pool.close()
+    }
+
+    override fun toString(): String = "Database($name, ${dialect.name}${if (isClosed) ", closed" else ""})"
+
+    companion object {
+        suspend fun open(config: DatabaseConfig, scope: ResourceScope, onWarning: (String) -> Unit): SculkResult<Database> {
+            val prepared = config.driver.prepare(config)
+            val loader = prepared.driver.javaClass.classLoader
+            val driverFound = runCatching { Class.forName(prepared.driver.driverClassName, false, loader) }.isSuccess
+            if (!driverFound) {
+                return SculkFailure.MissingIntegration(
+                    prepared.driver.library,
+                    hint = "Add ${prepared.driver.library} to the plugin's libraries or the server; Sculk bundles no driver.",
+                )
+            }
+            // Non-cancellable so a pool that was built is always either returned or closed.
+            val pool = try {
+                withContext(NonCancellable + Dispatchers.IO) { withContextClassLoader(loader) { HikariDataSource(hikariConfig(prepared)) } }
+            } catch (error: Exception) {
+                return DatabaseFailure.ConnectionFailed(prepared.name, error.cause ?: error)
+            }
+            if (!currentCoroutineContext().isActive) {
+                withContext(NonCancellable + Dispatchers.IO) { pool.close() }
+                currentCoroutineContext().ensureActive()
+            }
+            return SculkResult.success(scope.own(JdbcDatabase(prepared, pool, onWarning)))
+        }
+
+        private fun hikariConfig(config: DatabaseConfig): HikariConfig = HikariConfig().apply {
+            poolName = "sculk-${config.name}"
+            driverClassName = config.driver.driverClassName
+            jdbcUrl = config.url
+            username = config.username
+            password = config.password?.reveal()
+            maximumPoolSize = config.maximumPoolSize
+            minimumIdle = config.maximumPoolSize
+            connectionTimeout = config.connectionTimeout.inWholeMilliseconds
+            idleTimeout = config.idleTimeout.inWholeMilliseconds
+            maxLifetime = config.maxLifetime.inWholeMilliseconds
+            config.properties.forEach { (key, value) -> addDataSourceProperty(key, value) }
+        }
+
+        // HikariCP loads the driver through the context class loader; on Paper that is not the plugin's.
+        private inline fun <R> withContextClassLoader(loader: ClassLoader?, block: () -> R): R {
+            val thread = Thread.currentThread()
+            val previous = thread.contextClassLoader
+            thread.contextClassLoader = loader
+            try {
+                return block()
+            } finally {
+                thread.contextClassLoader = previous
+            }
+        }
+    }
+}

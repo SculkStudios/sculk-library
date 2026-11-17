@@ -1,0 +1,50 @@
+package studio.sculk.data.mysql
+
+import studio.sculk.SculkResult
+import studio.sculk.Secret
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.data.DatabaseConfig
+import studio.sculk.data.DatabaseDriver
+import studio.sculk.data.Dialect
+import studio.sculk.data.DriverSupport
+import studio.sculk.map
+
+/**
+ * MySQL 8.0.19 or later through Connector/J (`com.mysql:mysql-connector-j`), which Paper provides;
+ * Sculk never bundles it (GPL-2.0 with the Universal FOSS Exception). For MariaDB servers use
+ * `sculk-data-mariadb`: the two have drifted apart in upsert syntax and collations.
+ *
+ * Unless the config sets them, connections cache prepared statements on the client.
+ */
+@SculkExperimental
+public object MySql : DatabaseDriver {
+    override val dialect: Dialect get() = MySqlDialect
+
+    override val driverClassName: String get() = "com.mysql.cj.jdbc.Driver"
+
+    override val library: String get() = "MySQL Connector/J (com.mysql:mysql-connector-j)"
+
+    override fun prepare(config: DatabaseConfig): DatabaseConfig = config.copy(properties = DEFAULTS + config.properties)
+
+    /**
+     * A database on the MySQL server at [host]. Fails with [studio.sculk.SculkFailure.InvalidInput]
+     * when [host], [port] or [database] is not a plain host name, port or database name.
+     */
+    public fun server(
+        host: String,
+        database: String,
+        username: String,
+        password: Secret,
+        port: Int = 3306,
+        name: String = "mysql",
+        maximumPoolSize: Int = 10,
+    ): SculkResult<DatabaseConfig> = DriverSupport.server("mysql", "MySQL", host, port, database).map { url ->
+        DatabaseConfig(this, url, username, password, name, maximumPoolSize)
+    }
+
+    private val DEFAULTS = mapOf(
+        "cachePrepStmts" to "true",
+        "prepStmtCacheSize" to "250",
+        "prepStmtCacheSqlLimit" to "2048",
+    )
+}

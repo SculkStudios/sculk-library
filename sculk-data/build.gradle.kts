@@ -1,0 +1,25 @@
+plugins {
+    id("sculk.library")
+    id("sculk.serialization")
+    id("sculk.publish")
+}
+
+description =
+    "Sculk Studio data: suspend repositories generated from kotlinx.serialization descriptors, over JDBC and HikariCP (ADR-0014)."
+
+dependencies {
+    api(project(":sculk-core"))
+    api(project(":sculk-coroutines"))
+    implementation(libs.hikari)
+    testImplementation(project(":sculk-data-sqlite"))
+    testImplementation(libs.coroutines.test)
+    testRuntimeOnly(libs.sqlite.jdbc)
+}
+
+// The whole module is experimental (API_POLICY.md); its own code uses its own API without per-file opt-ins.
+kotlin {
+    compilerOptions {
+        optIn.add("studio.sculk.annotation.SculkExperimental")
+        optIn.add("kotlinx.serialization.ExperimentalSerializationApi")
+    }
+}
