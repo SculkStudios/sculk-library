@@ -87,8 +87,8 @@ planned module is in `REBUILD.md`.
 
 | Module | Capability | Depends on | External | Neutral | Status |
 | --- | --- | --- | --- | --- | --- |
-| `sculk-data` | Suspend repositories, query DSL, transactions, migrations with history and checksums, dialects | core, coroutines | kotlinx-serialization-core, HikariCP | yes | planned |
-| `sculk-data-sqlite` / `-mysql` / `-mariadb` / `-postgres` | Driver binding and dialect | data | driver (compileOnly) | yes | planned |
+| `sculk-data` | Suspend repositories, query DSL, transactions, migrations with history and checksums, dialects | core, coroutines | kotlinx-serialization-core, HikariCP | yes | in progress: pool and bounded dispatcher, repositories from descriptors, transactions, additive migration and `FakeDatabase` (ADR-0036); the versioned script runner and the query DSL to come |
+| `sculk-data-sqlite` / `-mysql` / `-mariadb` / `-postgres` | Driver binding and dialect | data | driver (compileOnly) | yes | in progress: dialects for repositories, transactions and additive migration, run against real SQLite, MySQL 8.4, MariaDB 11.8 and PostgreSQL 18 by `verifyDatabases` |
 | `sculk-cache` | Cache contract, TTL, negative caching, stampede protection, invalidation | core, coroutines | — | yes | planned |
 | `sculk-cache-caffeine` | Local backend | cache | Caffeine | yes | planned |
 | `sculk-cache-valkey` | Shared backend with pub/sub invalidation | cache | Lettuce (compileOnly) | yes | planned |
