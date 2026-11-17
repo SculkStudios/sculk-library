@@ -83,6 +83,7 @@ include(
     ":integration-tests:commands",
     ":integration-tests:config-admin",
     ":integration-tests:dialogs",
+    ":integration-tests:entity",
     ":integration-tests:hud",
     ":integration-tests:examples",
     ":integration-tests:items",
