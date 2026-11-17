@@ -66,6 +66,7 @@ include(
     ":sculk-config-admin",
     ":sculk-npcs",
     ":sculk-cache",
+    ":sculk-cache-caffeine",
 )
 
 // Never published. Each proves something about the published modules on a real server.
