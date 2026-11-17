@@ -190,6 +190,15 @@ public abstract class CacheContract {
     }
 
     @Test
+    public fun `a caller whose own load its load context cancels receives a failure instead of loading forever`(): Unit = runTest {
+        val abandoning = AbandoningDispatcher(StandardTestDispatcher(testScheduler)).apply { abandon = true }
+        val cache = create<String, Int>(backgroundScope, CacheSettings(maximumSize = 100), clock, abandoning)
+        val answer = cache.get("a", loading(value(1)))
+        assertInstanceOf(SculkFailure.OperationFailed::class.java, answer)
+        assertEquals(CacheLookup.Missing, cache.getIfPresent("a"))
+    }
+
+    @Test
     public fun `a load runs in its first caller's context unless the cache was given a load context`(): Unit = runTest {
         val named: suspend (String) -> SculkResult<String?> = { SculkResult.success(currentCoroutineContext()[CoroutineName]?.name) }
         val settings = CacheSettings(maximumSize = 10)

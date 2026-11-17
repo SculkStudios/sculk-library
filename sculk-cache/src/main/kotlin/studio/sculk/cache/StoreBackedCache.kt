@@ -67,11 +67,14 @@ internal class StoreBackedCache<K : Any, V : Any>(
             found(store.read(key))?.let { return it }
             val caller = currentCoroutineContext()
             var cached: CacheLookup<V> = CacheLookup.Missing
+            var startedHere = false
             val flight = flights.compute(key) { _, current ->
                 if (current != null && !current.result.isCancelled && current.join()) return@compute current
                 // A flight that finished between the read above and here has written the store already.
                 cached = store.read(key)
-                if (cached == CacheLookup.Missing) start(key, caller, load) else null
+                if (cached != CacheLookup.Missing) return@compute null
+                startedHere = true
+                start(key, caller, load)
             } ?: return checkNotNull(found(cached))
             try {
                 // Started outside compute: a dispatcher that runs it inline must not re-enter the map's lock.
@@ -80,6 +83,8 @@ internal class StoreBackedCache<K : Any, V : Any>(
             } catch (cancelled: CancellationException) {
                 currentCoroutineContext().ensureActive()
                 if (!loads.isActive) throw cancelled
+                // A context that cancels this caller's own load would cancel every retry too: fail, never spin.
+                if (startedHere) return SculkFailure.OperationFailed("load a cache entry", cancelled)
                 // The load's own context cancelled it while this caller still waits: load again here.
             } finally {
                 flight.leave()
