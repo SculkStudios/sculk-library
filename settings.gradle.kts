@@ -65,6 +65,7 @@ include(
     ":sculk-world",
     ":sculk-config-admin",
     ":sculk-npcs",
+    ":sculk-entity",
 )
 
 // Never published. Each proves something about the published modules on a real server.
