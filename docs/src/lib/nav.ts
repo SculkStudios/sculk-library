@@ -69,7 +69,7 @@ export const CATEGORIES: readonly { id: string; label: string; icon: string; pag
 		id: 'content',
 		label: 'Items and content',
 		icon: 'cube',
-		pages: [{ id: 'guides/items' }, { id: 'guides/recipes' }, { id: 'guides/registry' }, { id: 'guides/world' }],
+		pages: [{ id: 'guides/items' }, { id: 'guides/recipes' }, { id: 'guides/registry' }, { id: 'guides/world' }, { id: 'guides/entities' }],
 	},
 	{
 		id: 'reference',
