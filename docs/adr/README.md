@@ -53,3 +53,4 @@ consequences matter more than exhaustive option surveys.
 | 0032 | [Scenes over display entities](0032-scenes-over-display-entities.md) | Proposed |
 | 0033 | [NPCs on Paper's mannequins](0033-npcs-on-mannequins.md) | Proposed |
 | 0034 | [Game rules, world clocks and timelines in sculk-world](0034-world-rules-clocks-and-timelines.md) | Proposed |
+| 0035 | [Effects: animation, particles, sounds, post effects and waypoints](0035-effects.md) | Proposed |

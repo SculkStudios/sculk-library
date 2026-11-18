@@ -76,8 +76,8 @@ Seed table from the jar scans (native since; states on older anchors). Only vers
 | Connection and configuration-phase API | 1.21.7 | Degraded through login and join events |
 | Client brand on the connection | 26.2 | Degraded through `Player.getClientBrandName` |
 | Code of conduct event | 26.2 | Degraded: static server property only |
-| Post-processing effects | 26.3 b35 (`update` b159) | Unavailable |
-| Waypoint style and colour | 1.21.11 | Emulated hide-only through attributes on 1.21.6 to 1.21.10; Unavailable on 1.21.4 and 1.21.5, which have no waypoints |
+| Post-processing effects | 26.3 b35 (`update` b159) | Unavailable: `sculk-effects` probes the API, not the version, and returns UnsupportedCapability |
+| Waypoint style and colour | 1.21.11 | Emulated hide-only through attributes on 1.21.6 to 1.21.10; Unavailable on 1.21.4 and 1.21.5, which have no waypoints; `sculk-effects` returns UnsupportedCapability on 1.21.4, and on Folia 26.3, whose waypoint manager tracks nothing (Canvas restores it) |
 | Mannequins | 1.21.9 (first pinned: 1.21.11) | Unavailable on 1.21.4: `sculk-npcs` returns UnsupportedCapability; a packet NPC belongs to a later packet module |
 | Entity removal reason | 26.2 b109 | Degraded through `EntityRemoveEvent.getCause` |
 | `GameRules` registry | 1.21.11 | Legacy `GameRule` names |

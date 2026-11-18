@@ -210,6 +210,9 @@ fun Project.registerServerRun(
                 plugin.resolve("results.properties").delete()
                 plugin.resolve("registry-keys.txt").delete()
             }
+            // Test clients must join as new players: a client saved dead or far away on a previous run
+            // rejoins that way. Player data moved from world/playerdata to world/players in 26.1.
+            if (client) listOf("world/playerdata", "world/players").forEach { dir.resolve(it).deleteRecursively() }
             dir.resolve("eula.txt").writeText("eula=true\n")
             dir.resolve("server.properties").writeText(
                 "online-mode=false\nserver-port=$port\nlevel-type=minecraft\\:flat\ngenerate-structures=false\nspawn-protection=0\n" +

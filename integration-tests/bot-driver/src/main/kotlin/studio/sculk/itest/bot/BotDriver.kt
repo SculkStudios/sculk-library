@@ -78,6 +78,11 @@ class BotDriver(private val name: String, port: Int) : AutoCloseable {
     /** Selects the open merchant's offer at [index], which moves its ingredients into place. */
     fun selectTrade(index: Int) = send("TRADE", index.toString())
 
+    /** Passes over every event received so far, so a later [sees] watches only what arrives after this call. */
+    fun skipPending() {
+        while (true) see(events.poll() ?: return)
+    }
+
     /** Whether an event matching [kind] and [matches] arrives within [millis]; for proving something did not happen. */
     fun sees(kind: String, millis: Long, matches: (BotEvent) -> Boolean = { true }): Boolean {
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(millis)
