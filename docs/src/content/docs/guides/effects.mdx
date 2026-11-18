@@ -1,0 +1,255 @@
+---
+title: Particles, sounds and effects
+description: "Particle shapes animated with keyframes, timed sound cues, screen effects and the locator bar, kept within a per-player particle budget."
+module: sculk-effects
+since: '6.0'
+support:
+  paper: { level: partial, note: 'particles and sounds on every version; waypoints from 1.21.11, post effects on 26.3' }
+  folia: { level: partial, note: "on each origin's region; post effects, but no waypoints: Folia turns the locator bar off" }
+  canvas: { level: full, note: "on each origin's region; post effects and waypoints in the pinned 26.3 build" }
+  velocity: { level: n/a, note: 'not applicable on a proxy' }
+---
+
+import { Aside } from '~/components/mdx';
+
+`sculk-effects` (package `studio.sculk.effect`) draws particle shapes, plays timed sounds, tints
+players' screens and puts entities on the locator bar. Shapes and their movement are immutable specs
+built from keyframe tracks; one `Effects` per plugin runs them on the right thread and keeps each
+player's particle count within a budget.
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    implementation("studio.sculk:sculk-effects:6.0.0-SNAPSHOT")
+}
+```
+
+<Aside type="caution" title="Experimental">
+  The whole module is `@SculkExperimental` and may change in a minor release. Opt in with
+  `@OptIn(SculkExperimental::class)` on the code that uses it, or once for your module.
+</Aside>
+
+## A particle shape
+
+```kotlin
+import org.bukkit.Color
+import studio.sculk.effect.Effects
+import studio.sculk.effect.Origin
+import studio.sculk.effect.ParticleSpec
+import studio.sculk.effect.Shape
+import studio.sculk.effect.emitter
+
+// in start():
+val effects = Effects(sculk)
+
+val ring = emitter(Shape.circle(1.5), ParticleSpec.dust(Color.AQUA)) {
+    periodTicks = 4
+    durationTicks = 100
+}
+effects.emit(ring, Origin.at(altar))
+```
+
+- A `Shape` is a set of points around an origin: `line`, `circle`, `arc`, `polygon`, `sphere`,
+  `helix`, `cube` and `cuboid`, or `Shape.of(points)`. `density` is points per block (4 by default);
+  a shape holds at most 4096 points. `moved`, `rotated`, `scaled` and `plus` make new shapes.
+- An emitter draws its shape every `periodTicks`, for `durationTicks` or until you close it, to
+  players within `range` blocks (32 by default, up to 512; past 32 Minecraft has to force the
+  particle, which also shows it to players with particles set to minimal).
+- `effects.emit` returns an `Emitter`: `close()` stops it, `isRunning` says whether it still draws.
+
+### Particle types and data
+
+```kotlin
+ParticleSpec.of(Particle.FLAME)                          // no data
+ParticleSpec.dust(Color.RED, size = 1.5f)                // 0.01 to 4
+ParticleSpec.dustTransition(Color.RED, Color.YELLOW)
+ParticleSpec.block(Material.STONE.createBlockData())     // or particle = Particle.FALLING_DUST, ...
+ParticleSpec.item(ItemStack(Material.DIAMOND))
+ParticleSpec.colored(Particle.ENTITY_EFFECT, Color.PURPLE)
+ParticleSpec(Particle.SCULK_CHARGE, ParticleData.Other(0.5f))   // anything else Paper takes
+
+ParticleSpec.of(Particle.FLAME).with(count = 3, spread = Vec3d.of(0.1), speed = 0.02)
+```
+
+The data must be what Paper's `Particle.getDataType()` asks for; a mismatch throws when the spec is
+built, not when it is drawn. `count`, `spread` and `speed` are Minecraft's own: `count` particles
+scattered up to `spread` blocks around each point, or with `count = 0` a single particle moving along
+`spread`. A block is kept as its state string and an item as a copy, so a spec never changes.
+
+`ParticleSpec.parse("end_rod")` reads a particle name from configuration and returns an
+`InvalidInput` failure for a malformed name, one the server does not have (newer versions add
+particles), or one that needs data.
+
+## Animation
+
+A track is a value over time: keyframes at ticks, blended by an interpolator, each keyframe eased on
+the way in.
+
+```kotlin
+import studio.sculk.effect.Easing
+import studio.sculk.effect.Interpolator
+import studio.sculk.effect.Loop
+import studio.sculk.effect.Track
+import studio.sculk.effect.Vec3d
+import studio.sculk.effect.track
+
+val halo = emitter(Shape.circle(0.5), ParticleSpec.dust(Color.YELLOW, 0.6f)) {
+    periodTicks = 2
+    offset = track(Interpolator.VEC3) {
+        loop = Loop.PING_PONG
+        at(0, Vec3d(0.0, 2.1, 0.0))
+        at(20, Vec3d(0.0, 2.4, 0.0), Easing.IN_OUT_SINE)
+    }
+    rotation = Track.spin(periodTicks = 60)
+    color = track(Interpolator.ARGB) {
+        loop = Loop.REPEAT
+        at(0, 0xFFFFD700.toInt())
+        at(30, 0xFFFF8C00.toInt())
+        at(60, 0xFFFFD700.toInt())
+    }
+}
+effects.emit(halo, Origin.following(player))
+```
+
+- Each frame is sampled at its tick: the shape is scaled by `scale`, turned by `rotation`, moved by
+  `offset`, and dust or coloured particles take `color`. `Loop.ONCE` holds the last value,
+  `REPEAT` starts again, `PING_PONG` plays back down the same curve.
+- Easings: `LINEAR`, `STEP`, the `IN_`, `OUT_` and `IN_OUT_` forms of `QUAD`, `CUBIC`, `SINE`,
+  `EXPO` and `BACK`, `IN_BOUNCE`, `OUT_BOUNCE`, `OUT_ELASTIC`, `Easing.steps(n)` and
+  `Easing.cubicBezier(x1, y1, x2, y2)`. Back and elastic curves overshoot.
+- Interpolators: `DOUBLE`, `FLOAT`, `VEC3`, `ROTATION` (the shorter arc, at constant speed),
+  `TRANSFORM`, `ARGB` (colour channels) and `hold()` for values that only switch. Write your own as
+  a lambda for any other type.
+- `pointsPerFrame = n` draws like a pen: `n` points a frame, walking the shape in order.
+- Tracks are pure. `spec.pointsAt(tick)` returns the frame a tick draws, which is how you test one.
+
+Rotations are `Rotation3d.x/y/z(degrees)`, `around(axis, degrees)`, `facing(yaw, pitch)` and
+`then`. With `Origin.following(entity, offset, turnWithEntity = true)` the shape also turns with the
+entity's yaw, so its +Z points where the entity faces.
+
+## Who sees it, and the budget
+
+```kotlin
+effects.emit(ring, Origin.at(altar), Viewers.only(host, guest))
+```
+
+`Viewers.Everyone` (the default) is every player in range; `Viewers.only(players)` or
+`Viewers.only(ids)` keeps the chosen players by id, so one who rejoins sees it again. Chosen players
+still have to be in range.
+
+Every emitter of one `Effects` shares a per-player allowance, `VisualBudget`: 256 particles a tick
+by default, with up to four ticks' worth saved for a large frame. A frame that does not fit is
+thinned to evenly spaced points rather than dropped, so a player in a crowded spawn sees sparser
+shapes instead of none, and their client keeps its frame rate. A point costs its `count`.
+
+```kotlin
+val effects = Effects(sculk, budget = VisualBudget(particlesPerTick = 128, burstTicks = 2))
+effects.remainingBudget(player)
+```
+
+The allowance refills with the server's clock, so a lagging server lets no more through per
+second. It counts only this plugin's particles.
+
+## Sound cues
+
+```kotlin
+import net.kyori.adventure.key.Key
+import net.kyori.adventure.sound.Sound
+import studio.sculk.effect.soundCue
+
+val chime = Key.key("block.note_block.chime")
+val levelUp = soundCue {
+    at(0, chime, Sound.Source.PLAYER, pitch = 1.0f)
+    after(4, chime, Sound.Source.PLAYER, pitch = 1.26f)
+    after(4, chime, Sound.Source.PLAYER, pitch = 1.5f)
+}
+
+effects.play(levelUp, player)                     // to them alone, moving with them
+effects.play(levelUp, Origin.at(altar))           // at a place, to everyone within hearing
+effects.play(levelUp, Origin.following(boss), Viewers.only(fighterIds))
+```
+
+A cue is Adventure sounds at ticks. Played to a player it is attached to them; at a place, each
+sound reaches the viewers within hearing when it plays (16 blocks, or 16 times the volume above 1);
+following an entity, it is attached to the entity. `play` returns a `Playback` you can close early.
+A key may name a resource-pack sound.
+
+## Screen effects
+
+```kotlin
+import studio.sculk.effect.PostEffect
+
+val tint = effects.postEffects.show(player, PostEffect.INVERT).getOrThrow()
+// later
+tint.close()
+```
+
+Post effects are the full-screen shaders of spectating a creeper (`CREEPER`), spider (`SPIDER`) or
+enderman (`INVERT`), the menu `BLUR`, or any `PostEffect(key)` a resource pack adds; the client draws
+nothing for a key it lacks. Effects stack in the order shown. Sculk removes only what it added: an
+effect a player already had from another plugin or `/posteffect` is left alone.
+
+An effect lasts until its handle closes, `clear(player)`, the player leaves, or the `Effects` scope
+closes. Minecraft saves a player's effects with the player, so Sculk removes its own before a
+leaving player is saved; after a crash one can remain in the player's last autosave.
+
+Post effects arrived in Paper 26.3. Elsewhere `isAvailable` is false and `show` returns an
+`UnsupportedCapability` failure.
+
+## The locator bar
+
+```kotlin
+import studio.sculk.effect.WaypointSpec
+import studio.sculk.effect.WaypointStyle
+
+val marker = effects.waypoints.show(bounty, WaypointSpec(WaypointStyle.BOWTIE, Color.RED)).getOrThrow()
+val vanished = effects.waypoints.hide(staffMember).getOrThrow()
+```
+
+- `show` puts any living entity on the locator bar with a style (`DEFAULT`, `BOWTIE` or a
+  resource-pack style), a colour (`null` for Minecraft's own) and a range. A later `show` of the
+  same entity replaces it.
+- `hide` takes any entity off every bar, players included, until its handle closes. Hiding wins over
+  showing.
+- Ranges are changed with transient attribute modifiers, which Minecraft never saves; style and
+  colour are restored when the last show closes.
+
+Waypoints are in Paper from the 1.21.11 anchor. On 1.21.4 `isAvailable` is false and every call
+returns `UnsupportedCapability`, and the same on Folia 26.3, which has the API but a waypoint
+manager that tracks nothing; Canvas restores it. Paper has no API for a waypoint at a position rather than an
+entity; that comes with the packet module.
+
+## Threads and cleanup
+
+Every call works from any thread and returns at once. An emitter or sound at a place runs on the
+region owning that place, and draws nothing while its chunk is unloaded; one following an entity
+runs on the entity's own thread, across Folia and Canvas regions and across worlds, and ends when
+the entity leaves the world. A cue for one player runs on that player's thread. Post effects and
+waypoints change on the entity's thread within a tick. On Paper all of these are the main thread.
+
+Everything an `Effects` started ends when its scope closes: `Effects(sculk)` uses the plugin's
+scope, `Effects(sculk, scope)` a shorter one. Starting anything after that throws.
+
+## Testing
+
+`FakeEffects` (package `studio.sculk.effect.testing`) stands in for `Effects` in unit tests. It
+keeps every emitter, cue, post effect and waypoint asked of it, and fails with
+`UnsupportedCapability` when built with `postEffectsAvailable = false` or `waypointsAvailable = false`:
+
+```kotlin
+val effects = FakeEffects(postEffectsAvailable = false)
+plugin.celebrate(effects, player)
+assertEquals(levelUp, effects.played.single().cue)
+assertTrue(effects.emitted.single().spec.pointsAt(0).all { it.y >= 2.1 })
+```
+
+It has no world or clock, so `isRunning` and `remainingBudget` throw; test frames with
+`EmitterSpec.pointsAt` and what clients see on a server.
+
+<Aside>
+  Sculk's `integration-tests/effects` suite runs on every supported Paper version, Folia and Canvas
+  with two real clients: it draws shapes to everyone and to one player, follows tracks and a player
+  across a far teleport, thins a large frame under a small budget, sends block and item particles,
+  plays a timed cue and a placed sound, shows and removes a post effect and a waypoint where the
+  server has them, hides a player from the locator bar, and closes the scope, checking every packet
+  each client receives.
+</Aside>

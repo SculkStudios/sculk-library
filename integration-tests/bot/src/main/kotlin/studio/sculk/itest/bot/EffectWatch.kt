@@ -1,0 +1,68 @@
+package studio.sculk.itest.bot
+
+import org.geysermc.mcprotocollib.network.packet.Packet
+import org.geysermc.mcprotocollib.protocol.data.game.level.particle.BlockParticleData
+import org.geysermc.mcprotocollib.protocol.data.game.level.particle.ColorParticleData
+import org.geysermc.mcprotocollib.protocol.data.game.level.particle.DustParticleData
+import org.geysermc.mcprotocollib.protocol.data.game.level.particle.ItemParticleData
+import org.geysermc.mcprotocollib.protocol.data.game.level.particle.ParticleData
+import org.geysermc.mcprotocollib.protocol.data.game.level.sound.Sound
+import org.geysermc.mcprotocollib.protocol.packet.common.clientbound.ClientboundPostEffectsPacket
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundSoundEntityPacket
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.level.ClientboundLevelParticlesPacket
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.level.ClientboundSoundPacket
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.level.ClientboundTrackedWaypointPacket
+
+/**
+ * Particles, sounds, post effects and waypoints the client receives, for the effects suite
+ * (ADR-0035). It reports:
+ *
+ * - `PARTICLE type x y z count data` for each particle packet: `type` is the particle's name such as
+ *   `DUST`, `data` is `dust:rrggbb`, `color:aarrggbb`, `block:stateId`, `item:itemId` or empty;
+ * - `SOUND name category volume pitch where` for each sound: `name` without the `minecraft:`
+ *   namespace, `where` is `x,y,z` for a sound at a place or `entity:id` for one attached to an entity;
+ * - `POSTEFFECTS keys`, the player's whole list of post effects, `,`-separated, empty when none;
+ * - `WAYPOINT TRACK|UNTRACK|UPDATE uuid style color` for each locator bar change, `color` as
+ *   `rrggbb` or empty when Minecraft derives it.
+ *
+ * It only watches, so other watchers still see every packet.
+ */
+internal class EffectWatch(private val emit: (List<String>) -> Unit) {
+    fun received(packet: Packet) {
+        when (packet) {
+            is ClientboundLevelParticlesPacket -> emit(
+                listOf(
+                    "PARTICLE",
+                    packet.particle.type.name,
+                    "${packet.x}",
+                    "${packet.y}",
+                    "${packet.z}",
+                    "${packet.amount}",
+                    data(packet.particle.data),
+                ),
+            )
+            is ClientboundSoundPacket -> emit(
+                listOf("SOUND", name(packet.sound), packet.category.name, "${packet.volume}", "${packet.pitch}", "${packet.x},${packet.y},${packet.z}"),
+            )
+            is ClientboundSoundEntityPacket -> emit(
+                listOf("SOUND", name(packet.sound), packet.category.name, "${packet.volume}", "${packet.pitch}", "entity:${packet.entityId}"),
+            )
+            is ClientboundPostEffectsPacket -> emit(listOf("POSTEFFECTS", packet.postEffects.joinToString(",") { it.asString() }))
+            is ClientboundTrackedWaypointPacket -> {
+                val waypoint = packet.waypoint
+                val color = waypoint.icon().color().map { "%06x".format(it and 0xFFFFFF) }.orElse("")
+                emit(listOf("WAYPOINT", packet.operation.name, "${waypoint.uuid()}", waypoint.icon().style().asString(), color))
+            }
+        }
+    }
+
+    private fun name(sound: Sound): String = sound.name.removePrefix("minecraft:")
+
+    private fun data(data: ParticleData?): String = when (data) {
+        is DustParticleData -> "dust:%06x".format(data.color and 0xFFFFFF)
+        is ColorParticleData -> "color:%08x".format(data.color)
+        is BlockParticleData -> "block:${data.blockState}"
+        is ItemParticleData -> "item:${data.itemStack.id}"
+        else -> ""
+    }
+}

@@ -65,6 +65,7 @@ include(
     ":sculk-world",
     ":sculk-config-admin",
     ":sculk-npcs",
+    ":sculk-effects",
 )
 
 // Never published. Each proves something about the published modules on a real server.
@@ -82,6 +83,7 @@ include(
     ":integration-tests:commands",
     ":integration-tests:config-admin",
     ":integration-tests:dialogs",
+    ":integration-tests:effects",
     ":integration-tests:hud",
     ":integration-tests:examples",
     ":integration-tests:items",

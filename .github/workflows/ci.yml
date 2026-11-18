@@ -95,6 +95,9 @@ jobs:
           - suite: npcs
             about: NPCs seen and clicked by a real client on every Paper anchor, Folia and Canvas
             task: ":integration-tests:npcs:verifyNpcs"
+          - suite: effects
+            about: Particles, sounds, post effects and waypoints seen by two real clients on every Paper anchor, Folia and Canvas
+            task: ":integration-tests:effects:verifyEffects"
           - suite: world
             about: Game rules and world clocks on every Paper anchor, Folia and Canvas
             task: ":integration-tests:world:verifyWorld"

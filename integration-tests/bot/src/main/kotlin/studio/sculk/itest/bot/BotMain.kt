@@ -73,6 +73,7 @@ private const val HUMAN_DELAY_MILLIS = 200L
  *   `DIALOGCLOSED`, `DIALOGTAG tag dialogs` (`,`-separated keys), `ACTIONBAR text`, `BOSSBAR uuid ADD|REMOVE|UPDATE_TITLE|UPDATE_HEALTH title progress`,
  *   `DISPLAY id type x y z`, `DISPLAYDATA id index=kind:value...`, `DISPLAYMOVE id x y z`, `DISPLAYGONE id` (see EntityWatch),
  *   `MANNEQUIN id uuid headYaw`, `MANNEQUINNAME id text`, `MANNEQUINDESC id text`, `MANNEQUINSKIN id textures`, `MANNEQUINHEAD id yaw`, `MANNEQUINGONE id` (see MannequinWatch),
+ *   `PARTICLE type x y z count data`, `SOUND name category volume pitch where`, `POSTEFFECTS keys`, `WAYPOINT op uuid style color` (see EffectWatch),
  *   `TITLE title subtitle`, `TITLECLEARED`, `NAMETAG player prefix suffix`, `BELOWNAME player text`, `TAB header footer`, `SIDEBAR title lines` (lines top to bottom, `|`-separated, empty when none shows),
  *   `DISCONNECTED reason`;
  * - commands: `CLICK slot LEFT|RIGHT|SHIFT|DROP|HOTBAR n`, `CLOSE`, `COMMAND text`,
@@ -101,6 +102,7 @@ private class Bot(private val out: PrintStream) {
     private val plain = PlainTextComponentSerializer.plainText()
     private val entities = EntityWatch { fields -> emit(*fields.toTypedArray()) }
     private val mannequins = MannequinWatch { fields -> emit(*fields.toTypedArray()) }
+    private val effects = EffectWatch { fields -> emit(*fields.toTypedArray()) }
     private lateinit var session: ClientNetworkSession
     private val gone = CountDownLatch(1)
 
@@ -155,6 +157,7 @@ private class Bot(private val out: PrintStream) {
     private fun received(packet: Packet) {
         // Before the display watch, which consumes every entity add, data and remove packet.
         mannequins.received(packet)
+        effects.received(packet)
         if (entities.received(packet)) return
         when (packet) {
             is ClientboundLoginPacket -> emit("JOINED")
