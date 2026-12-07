@@ -216,7 +216,11 @@ public class PacketType<P : Packet> private constructor(
         public val SCOREBOARD_TEAM: PacketType<ScoreboardTeam> =
             PacketType("scoreboard_team", PacketDirection.CLIENTBOUND, ScoreboardTeam::class.java, rewritable = false)
 
-        /** Every type a backend may decode for observers and guards; the scoreboard types are sent only. */
+        /** Sent only, from Minecraft 1.21.6; [Packets.canSend] says whether this server and backend can send it. */
+        public val TRACKED_WAYPOINT: PacketType<TrackedWaypoint> =
+            PacketType("tracked_waypoint", PacketDirection.CLIENTBOUND, TrackedWaypoint::class.java, rewritable = false)
+
+        /** Every type a backend may decode for observers and guards; the scoreboard and waypoint types are sent only. */
         public val ALL: List<PacketType<*>> = listOf(
             BLOCK_CHANGE,
             MULTI_BLOCK_CHANGE,
