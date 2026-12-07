@@ -1,5 +1,6 @@
 package studio.sculk.data
 
+import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerializationStrategy
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.AbstractDecoder
@@ -167,6 +168,32 @@ internal class RowDecoder(private val schema: EntitySchema<*>, private val row: 
 
 internal fun <T> EntitySchema<T>.decode(row: Row): T = serializer.deserialize(RowDecoder(this, row))
 
+/** Decodes a single value in storage form, such as a generated key. */
+internal class ValueDecoder(private val value: Any) : AbstractDecoder() {
+    override val serializersModule: SerializersModule = EmptySerializersModule()
+
+    override fun decodeElementIndex(descriptor: SerialDescriptor): Int =
+        throw IllegalArgumentException("${descriptor.serialName} is a structure; a column holds one value.")
+
+    override fun decodeInt(): Int = (value as Number).toInt()
+
+    override fun decodeLong(): Long = (value as Number).toLong()
+
+    override fun decodeByte(): Byte = (value as Number).toByte()
+
+    override fun decodeShort(): Short = (value as Number).toShort()
+
+    override fun decodeBoolean(): Boolean = value as Boolean
+
+    override fun decodeFloat(): Float = value as Float
+
+    override fun decodeDouble(): Double = value as Double
+
+    override fun decodeString(): String = value as String
+}
+
+internal fun <V> decodeValue(serializer: DeserializationStrategy<V>, value: Any): V = serializer.deserialize(ValueDecoder(value))
+
 internal fun sqlType(type: ColumnType): Int = when (type) {
     ColumnType.BOOLEAN -> Types.BOOLEAN
     ColumnType.INTEGER -> Types.INTEGER
@@ -181,10 +208,17 @@ internal fun PreparedStatement.bind(position: Int, type: ColumnType, value: Any?
     if (value == null) return setNull(position, sqlType(type))
     when (type) {
         ColumnType.BOOLEAN -> setBoolean(position, value as Boolean)
+
         ColumnType.INTEGER -> setInt(position, value as Int)
+
         ColumnType.BIGINT -> setLong(position, value as Long)
-        ColumnType.REAL -> setFloat(position, value as Float)
+
+        // Widened exactly: MySQL drivers send a float as its shortest decimal, which the server reads as a
+        // double, so a stored 0.1f would not equal a bound 0.1f or compare as the fake does.
+        ColumnType.REAL -> setDouble(position, (value as Float).toDouble())
+
         ColumnType.DOUBLE -> setDouble(position, value as Double)
+
         ColumnType.TEXT -> setString(position, value as String)
     }
 }

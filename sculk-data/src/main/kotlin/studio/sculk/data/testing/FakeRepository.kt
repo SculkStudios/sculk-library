@@ -2,10 +2,16 @@ package studio.sculk.data.testing
 
 import kotlinx.serialization.KSerializer
 import studio.sculk.SculkResult
+import studio.sculk.data.Assignment
+import studio.sculk.data.ColumnType
+import studio.sculk.data.Condition
 import studio.sculk.data.EntitySchema
+import studio.sculk.data.Query
+import studio.sculk.data.QueryRules
 import studio.sculk.data.Repository
 import studio.sculk.data.Row
 import studio.sculk.data.decode
+import studio.sculk.data.decodeValue
 import studio.sculk.data.encode
 import studio.sculk.data.encodeValue
 import studio.sculk.data.textKeyFailure
@@ -18,6 +24,8 @@ internal class FakeRepository<T : Any, K : Any>(
     private val idSerializer: KSerializer<K>,
     private val rows: FakeTable,
 ) : Repository<T, K> {
+    private val evaluator = FakeQuery(schema)
+
     override val table: String get() = schema.table
 
     override suspend fun insert(entity: T): SculkResult<Unit> = insertAll(listOf(entity))
@@ -63,6 +71,63 @@ internal class FakeRepository<T : Any, K : Any>(
         textKeyFailure(schema, key)?.let { return it }
         return database.access("delete from $table") { rows.write { it.remove(key) != null } }
     }
+
+    override suspend fun insertAndGetKey(entity: T): SculkResult<K> {
+        check(schema.generatedKey) { "$table.${schema.key.name} is not marked @GeneratedKey, so the engine does not assign it." }
+        val encoded = schema.encode(entity)
+        return database.access("insert into $table") {
+            rows.write { stored ->
+                val next = rows.nextKey(stored.keys)
+                val key: Any = if (schema.key.type == ColumnType.INTEGER) Math.toIntExact(next) else next
+                stored[key] = encoded.toMutableList().also { it[schema.key.index] = key }
+                decodeValue(idSerializer, key)
+            }
+        }
+    }
+
+    override suspend fun select(query: Query): SculkResult<List<T>> {
+        QueryRules.check(schema, query)
+        return database.access("read from $table") { rows.read { query(it.values, query) }.map(schema::decode) }
+    }
+
+    override suspend fun count(where: Condition): SculkResult<Long> {
+        QueryRules.check(schema, where)
+        return database.access("count $table") { rows.read { stored -> stored.values.count { evaluator.matches(it, where) }.toLong() } }
+    }
+
+    override suspend fun exists(where: Condition): SculkResult<Boolean> {
+        QueryRules.check(schema, where)
+        return database.access("read from $table") { rows.read { stored -> stored.values.any { evaluator.matches(it, where) } } }
+    }
+
+    override suspend fun update(where: Condition, vararg assignments: Assignment): SculkResult<Int> {
+        QueryRules.check(schema, where)
+        val columns = QueryRules.check(schema, assignments.toList())
+        return database.access("update $table") {
+            rows.write { stored ->
+                val matched = stored.filterValues { evaluator.matches(it, where) }
+                matched.forEach { (key, row) ->
+                    stored[key] = row.toMutableList().also { updated ->
+                        columns.zip(assignments).forEach { (column, assignment) -> updated[column.index] = assignment.value }
+                    }
+                }
+                matched.size
+            }
+        }
+    }
+
+    override suspend fun delete(where: Condition): SculkResult<Int> {
+        QueryRules.check(schema, where)
+        return database.access("delete from $table") {
+            rows.write { stored ->
+                val matched = stored.filterValues { evaluator.matches(it, where) }.keys
+                matched.forEach(stored::remove)
+                matched.size
+            }
+        }
+    }
+
+    private fun query(rows: Collection<Row>, query: Query): List<Row> = evaluator.select(rows, query)
 
     private suspend fun write(
         operation: String,

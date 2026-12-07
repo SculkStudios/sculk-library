@@ -71,6 +71,29 @@ class SqliteTest {
     }
 
     @Test
+    fun `generated keys alias the rowid without reuse and come back through RETURNING`() {
+        assertEquals("INTEGER PRIMARY KEY AUTOINCREMENT", SqliteDialect.generatedKey(ColumnType.BIGINT))
+        assertEquals("RETURNING \"id\"", SqliteDialect.returning("id"))
+    }
+
+    @Test
+    fun `an offset without a limit uses SQLite's no-limit form`() {
+        assertEquals("LIMIT -1 OFFSET ?", SqliteDialect.limit(limit = false, offset = true))
+        assertEquals("LIMIT ? OFFSET ?", SqliteDialect.limit(limit = true, offset = true))
+    }
+
+    @Test
+    fun `like becomes a case-sensitive GLOB with GLOB's own wildcards escaped`() {
+        assertEquals("\"name\" GLOB ?", SqliteDialect.like("\"name\""))
+        assertEquals("St*v?[*][?][[]%_", SqliteDialect.likePattern("St%v_*?[\\%\\_"))
+    }
+
+    @Test
+    fun `transactions take the write lock when they begin`() {
+        assertEquals("IMMEDIATE", Sqlite.prepare(Sqlite.file(directory.resolve("a.db"))).properties["transaction_mode"])
+    }
+
+    @Test
     fun `extended constraint codes count as constraint violations`() {
         assertTrue(SqliteDialect.isConstraintViolation(SQLException("pk", null, 1555)))
         assertTrue(SqliteDialect.isConstraintViolation(SQLException("generic", null, 19)))
