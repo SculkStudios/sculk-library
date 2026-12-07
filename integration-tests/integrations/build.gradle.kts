@@ -16,6 +16,8 @@ dependencies {
     implementation(project(":sculk-floodgate"))
     implementation(project(":sculk-viaversion"))
     implementation(project(":sculk-spark"))
+    implementation(project(":sculk-craftengine"))
+    implementation(project(":sculk-worldedit"))
     // The plugins installed beside this one provide these at runtime; the checks set up state through them.
     compileOnly(libs.luckperms.api)
     compileOnly(libs.vaultunlocked.api)
@@ -28,20 +30,24 @@ dependencies {
 // by URL and SHA-256 in gradle/servers.json. No client joins: nothing here depends on a player.
 val matrix = serverMatrix()
 // MiniPlaceholders 3.2 requires Java 25, so servers on Java 21 run 3.1, the newest release for it.
+// WorldEdit 7.4 is built for Java 25 too; servers on Java 21 run FastAsyncWorldEdit, the other
+// engine sculk-worldedit supports. Nexo, Oraxen and ItemsAdder are paid and never downloaded.
 val runs = matrix.paperAndFolia.mapIndexed { index, server ->
     val miniPlaceholders = if (server.java < 25) "MiniPlaceholders-Java21" else "MiniPlaceholders"
+    val worldEdit = if (server.java < 25) "FastAsyncWorldEdit" else "WorldEdit"
     server.label to registerServerRun(
         "integrations${server.id}",
         server,
         tasks.shadowJar.flatMap { it.archiveFile },
         port = 25841 + index,
-        pinnedPlugins = listOf("LuckPerms", "VaultUnlocked", "PlaceholderAPI", miniPlaceholders, "Floodgate", "ViaVersion"),
+        pinnedPlugins = listOf("LuckPerms", "VaultUnlocked", "PlaceholderAPI", miniPlaceholders, "Floodgate", "ViaVersion", "CraftEngine", worldEdit),
     )
 }
 
 registerResultsVerification(
     "verifyIntegrations",
-    "Runs LuckPerms, VaultUnlocked, PlaceholderAPI, MiniPlaceholders, Floodgate, ViaVersion and spark through Sculk on Paper 1.21.4, 26.3 and Folia.",
+    "Runs LuckPerms, VaultUnlocked, PlaceholderAPI, MiniPlaceholders, Floodgate, ViaVersion, spark, CraftEngine and " +
+        "WorldEdit or FastAsyncWorldEdit through Sculk on Paper 1.21.4, 26.3 and Folia.",
     runs,
     resultsPath = "plugins/SculkIntegrations/results.properties",
     required = listOf(
@@ -75,5 +81,19 @@ registerResultsVerification(
         "viaversion-a-player-not-connected-is-refused",
         "spark-ran-to-the-end",
         "spark-reports-tps-tick-times-and-cpu",
+        "craftengine-ran-to-the-end",
+        "craftengine-items-appear-once-its-load-event-fired",
+        "craftengine-an-item-is-created-and-identified-by-its-own-id",
+        "craftengine-a-vanilla-reference-stays-vanilla",
+        "craftengine-an-unknown-id-is-invalid-input",
+        "craftengine-a-block-is-placed-identified-and-removed",
+        "craftengine-furniture-is-placed-identified-and-removed",
+        "worldedit-ran-to-the-end",
+        "worldedit-reports-its-engine",
+        "worldedit-fills-a-cuboid",
+        "worldedit-saves-and-loads-a-schematic",
+        "worldedit-pastes-turned-within-the-reported-bounds",
+        "worldedit-an-unknown-format-is-invalid-input",
+        "worldedit-a-folia-edit-across-regions-is-refused",
     ),
 )
