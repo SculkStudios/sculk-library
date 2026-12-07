@@ -92,6 +92,9 @@ include(
     ":sculk-data-postgres",
     ":sculk-cache",
     ":sculk-cache-caffeine",
+    ":sculk-cache-valkey",
+    ":sculk-network",
+    ":sculk-network-valkey",
     ":sculk-entity",
     ":sculk-luckperms",
     ":sculk-vault",
@@ -135,7 +138,9 @@ include(
     ":integration-tests:scenes",
     ":integration-tests:world",
     ":integration-tests:threading",
+    ":integration-tests:valkey",
     ":integration-tests:velocity",
+    ":integration-tests:velocity-backend",
 )
 
 // Build tooling that is not itself a Gradle plugin.

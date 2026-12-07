@@ -1,0 +1,242 @@
+package studio.sculk.network
+
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.serialization.Serializable
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertInstanceOf
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
+import studio.sculk.SculkFailure
+import studio.sculk.SculkResult
+import studio.sculk.Secret
+import studio.sculk.capability.Capability
+import studio.sculk.execution.ExecutionContext
+import studio.sculk.getOrThrow
+import studio.sculk.messaging.PluginMessaging
+import studio.sculk.testkit.FakeClock
+import studio.sculk.testkit.FakePluginNetwork
+import studio.sculk.testkit.FakeRuntime
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+@Serializable
+data class Announcement(val text: String, val priority: Int = 0)
+
+@Serializable
+data class BalanceQuery(val player: String)
+
+@Serializable
+data class Balance(val player: String, val coins: Long)
+
+val ANNOUNCE = MessageType("test:announce", Announcement.serializer())
+val BALANCE = RequestType("test:balance", BalanceQuery.serializer(), Balance.serializer())
+
+class NetworkTest {
+    private val wires = FakePluginNetwork()
+    private val runtimes = CopyOnWriteArrayList<FakeRuntime>()
+
+    private fun node(name: String, messaging: PluginMessaging, secret: String = SECRET, clock: FakeClock? = null): Network {
+        val platform = if (messaging.isProxy) FakeRuntime.velocity() else FakeRuntime.paper()
+        val runtime = if (clock == null) FakeRuntime(name, platform) else FakeRuntime(name, platform, clock = clock)
+        runtime.start()
+        runtimes += runtime
+        return await(runtime) {
+            Network.open(runtime, PluginMessagingTransport(messaging), NetworkSettings(name, Secret(secret))).getOrThrow()
+        }
+    }
+
+    /** Runs [block] on [runtime] while every runtime in the test ticks, as servers run side by side. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun <T> await(runtime: FakeRuntime, block: suspend () -> T): T {
+        val result = runtime.scope.async { block() }
+        tickUntil { result.isCompleted }
+        return result.getCompleted()
+    }
+
+    private fun tickUntil(done: () -> Boolean) {
+        val deadline = System.nanoTime() + 5.seconds.inWholeNanoseconds
+        while (!done()) {
+            check(System.nanoTime() < deadline) { "The condition did not hold within 5 seconds." }
+            runtimes.forEach { it.executor.tick() }
+            if (!done()) Thread.sleep(1)
+        }
+    }
+
+    private fun runtimeOf(network: Network): FakeRuntime = runtimes.first { it.name == network.node }
+
+    @Test
+    fun `a typed message and a request cross between proxy and backend in both directions`() {
+        val proxy = node(Network.PROXY, wires.proxy)
+        val lobby = node("lobby", wires.server("lobby"))
+        wires.connect("Steve", "lobby")
+        val heard = CopyOnWriteArrayList<String>()
+        lobby.listen(ANNOUNCE, ExecutionContext.Global) { from, message -> heard += "$from:${message.text}" }
+        proxy.listen(ANNOUNCE, ExecutionContext.Proxy) { from, message -> heard += "$from:${message.text}" }
+        lobby.respond(BALANCE, ExecutionContext.Async) { _, query -> SculkResult.success(Balance(query.player, 42)) }
+        proxy.respond(BALANCE, ExecutionContext.Async) { _, query -> SculkResult.success(Balance(query.player, 7)) }
+
+        assertEquals(SculkResult.ok(), await(runtimeOf(proxy)) { proxy.send("lobby", ANNOUNCE, Announcement("restart soon")) })
+        assertEquals(SculkResult.ok(), await(runtimeOf(lobby)) { lobby.send(Network.PROXY, ANNOUNCE, Announcement("lobby is up")) })
+        tickUntil { heard.size == 2 }
+        val fromProxy = await(runtimeOf(proxy)) { proxy.request("lobby", BALANCE, BalanceQuery("Steve")) }
+        val fromLobby = await(runtimeOf(lobby)) { lobby.request(Network.PROXY, BALANCE, BalanceQuery("Alex")) }
+
+        assertEquals(setOf("proxy:restart soon", "lobby:lobby is up"), heard.toSet())
+        assertEquals(SculkResult.success(Balance("Steve", 42)), fromProxy)
+        assertEquals(SculkResult.success(Balance("Alex", 7)), fromLobby)
+    }
+
+    @Test
+    fun `with no player on the target there is no carrier and a send fails instead of queueing`() {
+        val proxy = node(Network.PROXY, wires.proxy)
+        val lobby = node("lobby", wires.server("lobby"))
+        val heard = CopyOnWriteArrayList<Announcement>()
+        lobby.listen(ANNOUNCE, ExecutionContext.Async) { _, message -> heard += message }
+
+        assertInstanceOf(Capability.Unavailable::class.java, proxy.carrier("lobby"))
+        assertInstanceOf(Capability.Unavailable::class.java, lobby.carrier(Network.PROXY))
+        val fromProxy = await(runtimeOf(proxy)) { proxy.send("lobby", ANNOUNCE, Announcement("anyone?")) }
+        val fromLobby = await(runtimeOf(lobby)) { lobby.request(Network.PROXY, BALANCE, BalanceQuery("Steve")) }
+        assertInstanceOf(NetworkFailure.NoCarrier::class.java, fromProxy)
+        assertInstanceOf(NetworkFailure.NoCarrier::class.java, fromLobby)
+
+        wires.connect("Steve", "lobby")
+        tickUntil { true }
+        assertTrue(proxy.carrier("lobby").isAvailable)
+        assertTrue(heard.isEmpty(), "a failed send must not be delivered later: $heard")
+    }
+
+    @Test
+    fun `a backend drops frames that are forged, signed with another secret, replayed or stale, before decoding them`() {
+        // A proxy without the channel open forwards whatever a client sends, which is the case a backend must survive.
+        val clock = FakeClock()
+        val lobby = node("lobby", wires.server("lobby"), clock = clock)
+        wires.connect("Mallory", "lobby")
+        val heard = CopyOnWriteArrayList<Announcement>()
+        lobby.listen(ANNOUNCE, ExecutionContext.Async) { _, message -> heard += message }
+        val payload = kotlinx.serialization.cbor.Cbor.encodeToByteArray(Announcement.serializer(), Announcement("op me"))
+        fun frame(secret: String, id: Long, sentAt: Long = clock.now().toEpochMilli()) =
+            FrameCodec(Secret(secret)).encode(Frame(FrameKind.MESSAGE, id, 0, sentAt, 0, Network.PROXY, "lobby", ANNOUNCE.id, payload))
+
+        val genuine = frame(SECRET, 1)
+        val tampered = genuine.copyOf().also { it[it.size - 40] = (it[it.size - 40] + 1).toByte() }
+        listOf(
+            "not a frame".toByteArray(),
+            tampered,
+            frame("another-secret-entirely", 2),
+            genuine,
+            genuine,
+            frame(SECRET, 3, sentAt = clock.now().toEpochMilli() - 61_000),
+        ).forEach { wires.clientSends("Mallory", PluginMessagingTransport.DEFAULT_CHANNEL, it) }
+        tickUntil { heard.isNotEmpty() }
+        runtimes.forEach { it.executor.tick(5) }
+
+        val stats = lobby.stats()
+        assertEquals(listOf(Announcement("op me")), heard.toList())
+        assertEquals(3, stats.rejectedAuthentication)
+        assertEquals(2, stats.rejectedReplay)
+        assertEquals(1, stats.received)
+    }
+
+    @Test
+    fun `a proxy with the channel open consumes a client's frames so no backend sees them`() {
+        node(Network.PROXY, wires.proxy)
+        val lobby = node("lobby", wires.server("lobby"))
+        wires.connect("Mallory", "lobby")
+        assertFalse(wires.clientSends("Mallory", PluginMessagingTransport.DEFAULT_CHANNEL, ByteArray(64)))
+        assertEquals(0, lobby.stats().rejectedAuthentication)
+    }
+
+    @Test
+    fun `a request reports a missing responder, a failed responder and a timeout as distinct failures`() {
+        val proxy = node(Network.PROXY, wires.proxy)
+        val lobby = node("lobby", wires.server("lobby"))
+        wires.connect("Steve", "lobby")
+        val slow = RequestType("test:slow", BalanceQuery.serializer(), Balance.serializer())
+        val broken = RequestType("test:broken", BalanceQuery.serializer(), Balance.serializer())
+        lobby.respond(slow, ExecutionContext.Async) { _, _ -> awaitCancellation() }
+        lobby.respond(broken, ExecutionContext.Async) { _, _ -> SculkFailure.InvalidInput("player", "a known player", "Herobrine") }
+
+        val missing = await(runtimeOf(proxy)) { proxy.request("lobby", BALANCE, BalanceQuery("Steve")) }
+        val failed = await(runtimeOf(proxy)) { proxy.request("lobby", broken, BalanceQuery("Herobrine")) }
+        val timedOut = await(runtimeOf(proxy)) { proxy.request("lobby", slow, BalanceQuery("Steve"), timeout = 100.milliseconds) }
+
+        assertInstanceOf(NetworkFailure.NoResponder::class.java, missing)
+        val remote = assertInstanceOf(NetworkFailure.Remote::class.java, failed)
+        assertTrue("Herobrine" in remote.reason, remote.reason)
+        assertInstanceOf(SculkFailure.Timeout::class.java, timedOut)
+    }
+
+    @Test
+    fun `the proxy relays frames between backends and a broadcast reaches every other node once`() {
+        val proxy = node(Network.PROXY, wires.proxy)
+        val lobby = node("lobby", wires.server("lobby"))
+        val survival = node("survival", wires.server("survival"))
+        wires.connect("Steve", "lobby")
+        wires.connect("Alex", "survival")
+        val heard = CopyOnWriteArrayList<String>()
+        listOf(proxy, lobby, survival).forEach { network ->
+            network.listen(ANNOUNCE, ExecutionContext.Async) { from, message -> heard += "${network.node}<-$from:${message.text}" }
+        }
+        survival.respond(BALANCE, ExecutionContext.Async) { _, query -> SculkResult.success(Balance(query.player, 3)) }
+
+        val answer = await(runtimeOf(lobby)) { lobby.request("survival", BALANCE, BalanceQuery("Steve")) }
+        await(runtimeOf(lobby)) { lobby.broadcast(ANNOUNCE, Announcement("hello")) }
+        tickUntil { heard.size == 2 }
+        runtimes.forEach { it.executor.tick(5) }
+
+        assertEquals(SculkResult.success(Balance("Steve", 3)), answer)
+        assertEquals(setOf("proxy<-lobby:hello", "survival<-lobby:hello"), heard.toSet())
+        assertEquals(2, heard.size)
+    }
+
+    @Test
+    fun `a handler runs in the context it declared`() {
+        val proxy = node(Network.PROXY, wires.proxy)
+        val lobby = node("lobby", wires.server("lobby"))
+        wires.connect("Steve", "lobby")
+        val owned = CopyOnWriteArrayList<Boolean>()
+        val lobbyRuntime = runtimeOf(lobby)
+        lobby.listen(ANNOUNCE, ExecutionContext.Global) { _, _ -> owned += lobbyRuntime.executor.owns(ExecutionContext.Global) }
+        await(runtimeOf(proxy)) { proxy.send("lobby", ANNOUNCE, Announcement("tick")) }
+        tickUntil { owned.isNotEmpty() }
+        assertEquals(listOf(true), owned.toList())
+        assertThrows<IllegalArgumentException> {
+            proxy.listen(MessageType("test:other", Announcement.serializer()), ExecutionContext.Global) { _, _ -> }
+        }
+        assertThrows<IllegalStateException> { lobby.listen(ANNOUNCE, ExecutionContext.Async) { _, _ -> } }
+    }
+
+    @Test
+    fun `a message above the payload limit is refused before it is sent`() {
+        val proxy = node(Network.PROXY, wires.proxy)
+        node("lobby", wires.server("lobby"))
+        wires.connect("Steve", "lobby")
+        val result = await(runtimeOf(proxy)) { proxy.send("lobby", ANNOUNCE, Announcement("x".repeat(40_000))) }
+        assertInstanceOf(NetworkFailure.TooLarge::class.java, result)
+        assertEquals(0, proxy.stats().sent)
+    }
+
+    @Test
+    fun `closing the network fails a request still waiting and stops later sends`() {
+        val proxy = node(Network.PROXY, wires.proxy)
+        val lobby = node("lobby", wires.server("lobby"))
+        wires.connect("Steve", "lobby")
+        lobby.respond(BALANCE, ExecutionContext.Async) { _, _ -> awaitCancellation() }
+        val runtime = runtimeOf(proxy)
+        val waiting = runtime.scope.async { proxy.request("lobby", BALANCE, BalanceQuery("Steve"), timeout = 30.seconds) }
+        runtimes.forEach { it.executor.tick(3) }
+        proxy.close()
+        tickUntil { waiting.isCompleted }
+        assertInstanceOf(NetworkFailure.Closed::class.java, await(runtime) { waiting.await() })
+        assertInstanceOf(NetworkFailure.Closed::class.java, await(runtime) { proxy.send("lobby", ANNOUNCE, Announcement("late")) })
+    }
+
+    private companion object {
+        const val SECRET = "a-shared-secret-of-some-length"
+    }
+}

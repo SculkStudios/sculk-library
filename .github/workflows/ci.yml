@@ -48,8 +48,9 @@ jobs:
           name: build-reports
           path: "**/build/reports/"
 
-  # The data dialects on real SQLite, MySQL, MariaDB and PostgreSQL (ADR-0014). Testcontainers starts
-  # the servers in the runner's Docker; the task fails if any engine ran nothing or skipped a test.
+  # The data dialects on real SQLite, MySQL, MariaDB and PostgreSQL (ADR-0014), and the Valkey cache
+  # and transport (ADR-0041). Testcontainers starts the servers in the runner's Docker; each task
+  # fails if a suite ran nothing or skipped a test.
   databases:
     name: Real databases
     runs-on: ubuntu-latest
@@ -74,12 +75,18 @@ jobs:
       - name: Repositories, transactions and migration on every engine
         run: ./gradlew :integration-tests:databases:verifyDatabases
 
+      - name: Shared caches and the network transport on a real Valkey
+        if: success() || failure()
+        run: ./gradlew :integration-tests:valkey:verifyValkey
+
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: database-reports
-          path: integration-tests/databases/build/reports/
+          path: |
+            integration-tests/databases/build/reports/
+            integration-tests/valkey/build/reports/
 
   # One job per suite, so a failing suite never hides the others; every server is pinned in
   # gradle/servers.json.
@@ -154,7 +161,7 @@ jobs:
             about: Example plugins on every server
             task: ":integration-tests:examples:verifyExamples"
           - suite: velocity
-            about: Velocity and the network example
+            about: Velocity, the network example and a Paper backend over plugin messaging
             task: ":integration-tests:velocity:verifyVelocity"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -183,3 +190,4 @@ jobs:
           path: |
             integration-tests/*/build/servers/*/logs/
             integration-tests/velocity/build/proxy/logs/
+            integration-tests/velocity/build/proxy-backend/console.log

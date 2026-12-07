@@ -137,6 +137,9 @@ class BotDriver(private val name: String, port: Int) : AutoCloseable {
 
     fun command(text: String) = send("COMMAND", text)
 
+    /** Sends [payload] on plugin channel [channel], as a modified client can. */
+    fun pluginMessage(channel: String, payload: ByteArray) = send("PAYLOAD", channel, java.util.HexFormat.of().formatHex(payload))
+
     /** Hits entity [id], as a left click on it. */
     fun attack(id: Int) = send("ATTACK", id.toString())
 

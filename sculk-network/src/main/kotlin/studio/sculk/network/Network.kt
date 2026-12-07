@@ -1,0 +1,94 @@
+package studio.sculk.network
+
+import studio.sculk.SculkHandle
+import studio.sculk.SculkResult
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.capability.Capability
+import studio.sculk.execution.ExecutionContext
+import studio.sculk.runtime.SculkRuntime
+import kotlin.time.Duration
+
+/**
+ * This node's place in a network of servers and a proxy: typed messages, requests answered by one
+ * node, and the frames that carry them (ADR-0041).
+ *
+ * Every frame is versioned, size-limited and signed with the shared secret (HMAC-SHA256), and a
+ * frame is checked before anything in it is decoded. A frame that fails a check is dropped and
+ * counted in [stats], never thrown, so a client forging frames over plugin messaging cannot reach a
+ * handler. Sending never queues: with nothing to carry a frame, it fails with
+ * [NetworkFailure.NoCarrier]. Every member may be called from any thread; [send], [broadcast] and
+ * [request] suspend in the caller's context and need no particular one.
+ *
+ * The network belongs to the runtime it was opened on and closes with its plugin scope; closing it
+ * stops its handlers and fails requests still waiting with [NetworkFailure.Closed].
+ */
+@SculkExperimental
+public interface Network : SculkHandle {
+    /** This node's name. */
+    public val node: String
+
+    /** Whether a frame to [node] could leave now, and what carries it; see [NetworkTransport.carrier]. */
+    public fun carrier(node: String): Capability<Carrier>
+
+    /** Sends [message] to [to]. Success means the frame left this node, not that a handler ran. */
+    public suspend fun <T : Any> send(to: String, type: MessageType<T>, message: T): SculkResult<Unit>
+
+    /** Sends [message] to every node the transport reaches, never back to this one. */
+    public suspend fun <T : Any> broadcast(type: MessageType<T>, message: T): SculkResult<Unit>
+
+    /**
+     * Asks [to] and waits up to [timeout], or the settings' request timeout when null, for its answer.
+     * Fails with [studio.sculk.SculkFailure.Timeout] when no answer arrives in time,
+     * [NetworkFailure.NoResponder] when [to] has no handler for [type], [NetworkFailure.Remote] when
+     * its handler failed, and [NetworkFailure.NoCarrier] when the request cannot leave. The responder
+     * is told the timeout and gives up when it passes.
+     */
+    public suspend fun <Q : Any, R : Any> request(
+        to: String,
+        type: RequestType<Q, R>,
+        request: Q,
+        timeout: Duration? = null,
+    ): SculkResult<R>
+
+    /**
+     * Runs [handler] in [context] for each [type] message that arrives, with the sender's node name.
+     * One handler per type: a second throws [IllegalStateException]. A context the platform does not
+     * support throws [IllegalArgumentException]. A handler that throws is logged and the next
+     * message still runs. Closing the returned handle removes the handler.
+     */
+    public fun <T : Any> listen(
+        type: MessageType<T>,
+        context: ExecutionContext,
+        handler: suspend (from: String, message: T) -> Unit,
+    ): SculkHandle
+
+    /**
+     * Answers [type] requests by running [handler] in [context]; its result goes back to the
+     * requester, a failure as [NetworkFailure.Remote] with its description. A handler that throws is
+     * logged and answers with a failure. The handler is cancelled when the requester's timeout
+     * passes. Registration follows the rules of [listen].
+     */
+    public fun <Q : Any, R : Any> respond(
+        type: RequestType<Q, R>,
+        context: ExecutionContext,
+        handler: suspend (from: String, request: Q) -> SculkResult<R>,
+    ): SculkHandle
+
+    public fun stats(): NetworkStats
+
+    @SculkExperimental
+    public companion object {
+        /** The node name of the proxy. */
+        public const val PROXY: String = "proxy"
+
+        /** The address that reaches every node. */
+        public const val BROADCAST: String = "*"
+
+        /**
+         * Opens [runtime]'s node on [transport]. Fails when the transport cannot start receiving,
+         * such as an unreachable Valkey server. The network closes with the runtime's plugin scope.
+         */
+        public suspend fun open(runtime: SculkRuntime, transport: NetworkTransport, settings: NetworkSettings): SculkResult<Network> =
+            NetworkNode.open(runtime, transport, settings)
+    }
+}
