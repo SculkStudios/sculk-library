@@ -127,9 +127,10 @@ build on either.
 same packing Canvas uses. Each group is scheduled once on the region owning its first chunk and
 runs its items in input order. On Paper every location in a world forms one group.
 
-Planned for `sculk-world` (M5), not yet implemented: asserting ownership of the group's chunk
-rectangle with a per-chunk split and reschedule when it fails, and loading chunks with
-`getChunkAtAsync` before block edits so a batch never loads synchronously.
+`sculk-world` block batches (ADR-0045) go further for edits: they dispatch per chunk rather than
+per group, load every chunk with `getChunkAtAsync` before writing so a batch never loads
+synchronously, hold a ticket while writing, and write at most `blocksPerTick` blocks before yielding.
+Rays check ownership of their whole chunk rectangle and refuse one that crosses regions.
 
 | Guaranteed | Not guaranteed |
 | --- | --- |
@@ -151,7 +152,7 @@ of its region API classes; it is never treated as Folia. Its capability provider
 | Regionized data | `CanvasRegionData.create(create = { world -> }, merge = { from, into, tickOffset -> }, split = { from, target -> })` over `Server#createRegionizedData` | `merge` and `split` run under the region lock: they must not block, suspend or throw. The façade takes non-suspending lambdas, wraps them in a guard that logs and keeps the server alive, and in development mode fails tests whose callbacks exceed a time budget. Nothing is called when a region dies. |
 | Ownership by bounding box and by position plus velocity | `isOwnedByCurrentRegion(world, aabb)`, `(location, velocity, buffer)` | Exposed as additional ownership checks on the region context. |
 | Async lifecycle events | teleport, post-teleport, portal, post-portal, respawn, post-respawn, world unload | Pre-events fire on the source region and must not mutate entity state; post-events fire on the destination. Mapped onto Sculk's `listen` and `observe`. |
-| World lifecycle | `createWorld` on the global tick, `unloadWorldAsync` with a typed result | `CanvasWorlds.unload` in `sculk-canvas` today; `sculk-world` (M5) exposes it on every platform. |
+| World lifecycle | `createWorld` on the global tick, `unloadWorldAsync` with a typed result | `CanvasWorlds.unload` in `sculk-canvas`; `Worlds.create` and `Worlds.unload` in `sculk-world` use both on Canvas, the synchronous calls on Paper, and return UnsupportedCapability on Folia (ADR-0045). |
 | Tick manager | `RegionThreadingTickManager`, per-region handles | Optional capability; never required. |
 | Scheduler algorithm (EDF, affinity, work stealing) | not observable | Sculk never depends on it. |
 

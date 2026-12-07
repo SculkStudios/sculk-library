@@ -81,7 +81,7 @@ planned module is in `REBUILD.md`.
 
 | Module | Capability | Depends on | Status |
 | --- | --- | --- | --- |
-| `sculk-world` | Game rules by registry key on every version (1.21.4 names translated), rule change events, world clocks and timelines on 26.3 (ADR-0034); region-partitioned batches, chunk tickets, world keys and name migration, borders, ray tracing, world creation and unloading to come | coroutines, paper | in progress |
+| `sculk-world` | Game rules by registry key on every version (1.21.4 names translated), rule change events, world clocks and timelines on 26.3 (ADR-0034); region-partitioned block batches bounded per tick, reference-counted chunk tickets owned by a scope, worlds by key with the pre-26 names and both storage layouts, world and per-player borders, block and entity ray tracing on the owning region, world creation and unloading with Folia's refusal and Canvas's async unload typed (ADR-0045) | coroutines, paper | done |
 | `sculk-entity` | Spawn specs applied before the entity enters the world, lifecycle handles that follow an entity across chunk reloads and end with its scope, teleports that continue on the entity's owner at the destination, `walkTo` and Paper Goal API wrappers, attributes by registry key, equipment (ADR-0038) | items, paper | in progress |
 
 ## Data and network

@@ -84,6 +84,9 @@ Seed table from the jar scans (native since; states on older anchors). Only vers
 | Entity attributes by registry key | per attribute: the `AttributeKey.EVERY_VERSION` set on every anchor; waypoint ranges and camera distance from the 1.21.11 anchor; air drag, friction, bounciness and name distances from 26.2 | `sculk-entity` returns UnsupportedCapability for an attribute the server's registry lacks |
 | `GameRules` registry | 1.21.11 | Legacy `GameRule` names |
 | Display entities, async teleport, chunk tickets, Folia schedulers, resource-pack stacking | 1.21, so every anchor | — |
+| Level storage in one folder (`world/dimensions/<namespace>/<path>`, `world/players`) | 26.1 (`Server.getLevelDirectory` 26.1.2) | Per-world folders (`world_nether/DIM-1`, `world/playerdata`); `sculk-world`'s `WorldStorage` gives the right paths for either, found by probing `getLevelDirectory` |
+| Creating and unloading worlds while running | Paper and Canvas, on the global region; Canvas unloads only through `unloadWorldAsync` | Unavailable on Folia, which throws on both: `sculk-world` returns UnsupportedCapability |
+| Border warning time in ticks, `changeSize` | 26.3 | Seconds on every anchor; `sculk-world` borders use seconds |
 
 ## Compatibility generator
 
