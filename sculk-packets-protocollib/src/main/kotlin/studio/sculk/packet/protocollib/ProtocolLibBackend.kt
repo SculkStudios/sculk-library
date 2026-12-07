@@ -6,11 +6,15 @@ import com.comphenix.protocol.events.ListenerPriority
 import com.comphenix.protocol.events.PacketAdapter
 import com.comphenix.protocol.events.PacketContainer
 import com.comphenix.protocol.events.PacketEvent
+import com.comphenix.protocol.reflect.EquivalentConverter
+import com.comphenix.protocol.wrappers.BukkitConverters
 import com.comphenix.protocol.wrappers.EnumWrappers
 import com.comphenix.protocol.wrappers.WrappedBlockData
 import com.comphenix.protocol.wrappers.WrappedChatComponent
 import com.comphenix.protocol.wrappers.WrappedDataValue
 import com.comphenix.protocol.wrappers.WrappedDataWatcher
+import com.comphenix.protocol.wrappers.WrappedNumberFormat
+import com.comphenix.protocol.wrappers.WrappedTeamParameters
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer
 import org.bukkit.Bukkit
@@ -25,6 +29,7 @@ import studio.sculk.packet.BlockPosition
 import studio.sculk.packet.ChatCommand
 import studio.sculk.packet.ClientboundPacket
 import studio.sculk.packet.DestroyEntities
+import studio.sculk.packet.DisplayObjective
 import studio.sculk.packet.EntityMetadata
 import studio.sculk.packet.EntityPosition
 import studio.sculk.packet.InteractEntity
@@ -32,6 +37,12 @@ import studio.sculk.packet.MultiBlockChange
 import studio.sculk.packet.Packet
 import studio.sculk.packet.PacketBlock
 import studio.sculk.packet.PacketType
+import studio.sculk.packet.ResetScore
+import studio.sculk.packet.ScoreFormat
+import studio.sculk.packet.ScoreboardObjective
+import studio.sculk.packet.ScoreboardScore
+import studio.sculk.packet.ScoreboardSlot
+import studio.sculk.packet.ScoreboardTeam
 import studio.sculk.packet.SpawnEntity
 import studio.sculk.packet.TeleportEntity
 import studio.sculk.packet.spi.EntityLayout
@@ -281,7 +292,76 @@ internal class ProtocolLibBackend(private val runtime: PaperRuntime) : PacketBac
         is TeleportEntity -> throw UnsupportedOperationException(
             "The ProtocolLib backend does not send teleports; virtual entities spawn again instead.",
         )
+
+        // Every field is written, the unused ones too: a packet ProtocolLib makes may hold nulls the encoder rejects.
+        is ScoreboardObjective -> listOf(
+            manager.createPacket(Play.Server.SCOREBOARD_OBJECTIVE).apply {
+                strings.write(0, packet.name)
+                integers.write(0, packet.action.ordinal)
+                chatComponents.write(0, wrapped(packet.title))
+                renderTypes.write(0, EnumWrappers.RenderType.INTEGER)
+                getOptionals(NUMBER_FORMAT).write(0, Optional.ofNullable(packet.format?.let(::native)))
+            },
+        )
+
+        is DisplayObjective -> listOf(
+            manager.createPacket(Play.Server.SCOREBOARD_DISPLAY_OBJECTIVE).apply {
+                displaySlots.write(0, slot(packet.slot))
+                strings.write(0, packet.objective.orEmpty())
+            },
+        )
+
+        // The two optionals are the display, then the number format, in Minecraft's field order.
+        is ScoreboardScore -> listOf(
+            manager.createPacket(Play.Server.SCOREBOARD_SCORE).apply {
+                strings.write(0, packet.owner).write(1, packet.objective)
+                integers.write(0, packet.value)
+                getOptionals(CHAT).write(0, Optional.ofNullable(packet.display?.let(::wrapped)))
+                getOptionals(NUMBER_FORMAT).write(1, Optional.ofNullable(packet.format?.let(::native)))
+            },
+        )
+
+        is ResetScore -> listOf(
+            manager.createPacket(Play.Server.RESET_SCORE).apply { strings.write(0, packet.owner).write(1, packet.objective) },
+        )
+
+        is ScoreboardTeam -> listOf(team(packet))
     }
+
+    // Minecraft numbers the methods create, remove, update, add entries, remove entries, as ScoreboardTeam.Action orders them.
+    private fun team(packet: ScoreboardTeam): PacketContainer = manager.createPacket(Play.Server.SCOREBOARD_TEAM).apply {
+        integers.write(0, packet.action.ordinal)
+        strings.write(0, packet.name)
+        getSpecificModifier(Collection::class.java).write(0, packet.entries)
+        val carriesLook = packet.action == ScoreboardTeam.Action.CREATE || packet.action == ScoreboardTeam.Action.UPDATE
+        val look = if (carriesLook) {
+            WrappedTeamParameters.newBuilder()
+                .displayName(wrapped(Component.empty()))
+                .prefix(wrapped(packet.prefix))
+                .suffix(wrapped(packet.suffix))
+                .nametagVisibility(EnumWrappers.TeamVisibility.ALWAYS)
+                .collisionRule(EnumWrappers.TeamCollisionRule.ALWAYS)
+                .color(EnumWrappers.ChatFormatting.RESET)
+                .options(0)
+                .build()
+        } else {
+            null
+        }
+        optionalTeamParameters.write(0, Optional.ofNullable(look))
+    }
+
+    private fun slot(slot: ScoreboardSlot): EnumWrappers.DisplaySlot = when (slot) {
+        ScoreboardSlot.LIST -> EnumWrappers.DisplaySlot.LIST
+        ScoreboardSlot.SIDEBAR -> EnumWrappers.DisplaySlot.SIDEBAR
+        ScoreboardSlot.BELOW_NAME -> EnumWrappers.DisplaySlot.BELOW_NAME
+    }
+
+    private fun native(format: ScoreFormat): WrappedNumberFormat = when (format) {
+        ScoreFormat.Blank -> WrappedNumberFormat.blank()
+        is ScoreFormat.Fixed -> WrappedNumberFormat.fixed(wrapped(format.text))
+    }
+
+    private fun wrapped(component: Component): WrappedChatComponent = WrappedChatComponent.fromJson(gson.serialize(component))
 
     private fun native(entry: WireEntry): WrappedDataValue = when (entry.kind) {
         WireKind.BYTE -> WrappedDataValue(entry.index, WrappedDataWatcher.Registry.get(Byte::class.javaObjectType as Type), entry.value)
@@ -353,6 +433,9 @@ internal class ProtocolLibBackend(private val runtime: PaperRuntime) : PacketBac
             Play.Client.CHAT_COMMAND_SIGNED to PacketType.CHAT_COMMAND,
             Play.Client.USE_ENTITY to PacketType.INTERACT_ENTITY,
         )
+
+        val NUMBER_FORMAT: EquivalentConverter<WrappedNumberFormat> by lazy { BukkitConverters.getWrappedNumberFormatConverter() }
+        val CHAT: EquivalentConverter<WrappedChatComponent> by lazy { BukkitConverters.getWrappedChatComponentConverter() }
 
         // CraftBlockData is server internals; reached by name so no Sculk class links against it.
         private val craftBlockData: Class<*> by lazy {
