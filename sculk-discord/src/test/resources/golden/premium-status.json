@@ -1,0 +1,42 @@
+{
+  "components": [
+    {
+      "type": 17,
+      "accent_color": 5763719,
+      "components": [
+        {
+          "type": 9,
+          "components": [
+            { "type": 10, "content": "## Sculk\\_SMP is online" },
+            { "type": 10, "content": "All systems normal · 42 players on 26\\.3" }
+          ],
+          "accessory": {
+            "type": 11,
+            "media": { "url": "https://cdn.example.com/icons/server.png" },
+            "description": "Server icon"
+          }
+        },
+        { "type": 14, "divider": true, "spacing": 1 },
+        { "type": 10, "content": "### What changed\n- Spawn rebuilt for 26.3\n- Crates rebalanced" },
+        {
+          "type": 12,
+          "items": [
+            { "media": { "url": "https://cdn.example.com/shots/spawn.png" }, "description": "The new spawn at dusk" }
+          ]
+        },
+        { "type": 14, "divider": true, "spacing": 1 },
+        {
+          "type": 1,
+          "components": [
+            { "type": 2, "style": 5, "label": "Open the store", "url": "https://store.example.com" },
+            { "type": 2, "style": 5, "label": "Read the changelog", "url": "https://docs.example.com/changelog" }
+          ]
+        },
+        { "type": 14, "divider": false, "spacing": 1 },
+        { "type": 10, "content": "-# Sculk Studios · <t:1796000000:f>" }
+      ]
+    }
+  ],
+  "allowed_mentions": { "parse": [] },
+  "flags": 32768
+}
