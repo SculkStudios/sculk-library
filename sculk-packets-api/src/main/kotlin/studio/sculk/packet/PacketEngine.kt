@@ -53,9 +53,20 @@ internal class PacketEngine(private val runtime: SculkRuntime, private val scope
             "${source.name} cannot build them on this server",
         )
 
-        source.send(viewer, packet, silently) -> SculkResult.ok()
+        else -> sendThroughBackend(viewer, packet, silently)
+    }
 
-        else -> offline(viewer)
+    // A backend builds packets from upstream wrappers and server classes that can reject a value or a
+    // version; that is a failed send for the caller, not a crash in whatever loop is sending.
+    private fun sendThroughBackend(viewer: UUID, packet: ClientboundPacket, silently: Boolean): SculkResult<Unit> {
+        val sent = try {
+            source.send(viewer, packet, silently)
+        } catch (failure: RuntimeException) {
+            return SculkFailure.OperationFailed("send a ${packet.type} packet over ${source.name}", failure)
+        } catch (failure: LinkageError) {
+            return SculkFailure.OperationFailed("send a ${packet.type} packet over ${source.name}", failure)
+        }
+        return if (sent) SculkResult.ok() else offline(viewer)
     }
 
     override fun canSend(type: PacketType<*>): Boolean = when {

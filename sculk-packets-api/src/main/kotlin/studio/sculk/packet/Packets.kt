@@ -33,7 +33,8 @@ public interface Packets {
      * Sends [packet] to [viewer]. Guards and observers, this plugin's and other plugins', see it
      * unless [silently]. Fails with [SculkFailure.InvalidInput][studio.sculk.SculkFailure.InvalidInput]
      * when the viewer is not online, and with [UnsupportedCapability][studio.sculk.SculkFailure.UnsupportedCapability]
-     * for a packet whose type [canSend] refuses, such as a [TeleportEntity] over ProtocolLib.
+     * for a packet whose type [canSend] refuses, such as a [TeleportEntity] over ProtocolLib, and with
+     * [OperationFailed][studio.sculk.SculkFailure.OperationFailed] when the backend cannot build it.
      */
     public fun send(viewer: UUID, packet: ClientboundPacket, silently: Boolean = false): SculkResult<Unit>
 
