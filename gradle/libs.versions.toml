@@ -45,6 +45,8 @@ oraxen = "1.221.0"
 itemsadder-api = "4.0.18-beta-10"
 craftengine = "26.11"
 worldedit = "7.4.6"
+# compileOnly in sculk-web-ktor (ADR-0042); plugins load it through Paper's libraries and never shade it.
+ktor = "3.6.2"
 # These three match gradle/servers.json; checkServerMatrix enforces it and updateServerMatrix moves
 # them. Paper publishes 1.21.x APIs only as snapshots; this is the last 1.21.4 build.
 paper-floor = "1.21.4-R0.1-20250925.065901-231"
@@ -74,6 +76,8 @@ testcontainers-mysql = { module = "org.testcontainers:testcontainers-mysql", ver
 testcontainers-mariadb = { module = "org.testcontainers:testcontainers-mariadb", version.ref = "testcontainers" }
 testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgresql", version.ref = "testcontainers" }
 lettuce = { module = "io.lettuce:lettuce-core", version.ref = "lettuce" }
+ktor-server-core = { module = "io.ktor:ktor-server-core", version.ref = "ktor" }
+ktor-server-cio = { module = "io.ktor:ktor-server-cio", version.ref = "ktor" }
 caffeine = { module = "com.github.ben-manes.caffeine:caffeine", version.ref = "caffeine" }
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
