@@ -1,0 +1,7 @@
+name: SculkPackets
+version: "${version}"
+main: studio.sculk.itest.packets.PacketsCheckPlugin
+api-version: "1.21"
+folia-supported: true
+# The backend is found by name at run time; whichever packet plugin the server runs must enable first.
+softdepend: [packetevents, ProtocolLib]
