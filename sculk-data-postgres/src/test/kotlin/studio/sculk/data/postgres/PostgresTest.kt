@@ -41,4 +41,20 @@ class PostgresTest {
         )
         assertTrue(PostgresDialect.isConstraintViolation(SQLException("dup", "23505")))
     }
+
+    @Test
+    fun `generated keys are serial columns that come back through RETURNING`() {
+        assertEquals("BIGSERIAL PRIMARY KEY", PostgresDialect.generatedKey(ColumnType.BIGINT))
+        assertEquals("SERIAL PRIMARY KEY", PostgresDialect.generatedKey(ColumnType.INTEGER))
+        assertEquals("RETURNING \"id\"", PostgresDialect.returning("id"))
+        assertEquals("OFFSET ?", PostgresDialect.limit(limit = false, offset = true))
+    }
+
+    @Test
+    fun `text orders by code point and nulls sort as on the other engines`() {
+        assertEquals("\"n\" COLLATE \"C\"", PostgresDialect.ordered("\"n\"", ColumnType.TEXT))
+        assertEquals("\"n\"", PostgresDialect.ordered("\"n\"", ColumnType.INTEGER))
+        assertEquals("\"n\" ASC NULLS FIRST", PostgresDialect.order("\"n\"", descending = false))
+        assertEquals("\"n\" DESC NULLS LAST", PostgresDialect.order("\"n\"", descending = true))
+    }
 }

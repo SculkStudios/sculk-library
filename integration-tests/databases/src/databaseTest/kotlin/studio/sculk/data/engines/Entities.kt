@@ -2,6 +2,7 @@ package studio.sculk.data.engines
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import studio.sculk.data.GeneratedKey
 import studio.sculk.data.Id
 
 @Serializable
@@ -58,3 +59,12 @@ data class TextValue(@Id val id: String, val value: String)
 
 @Serializable
 data class NumberValue(@Id val id: String, val value: Int)
+
+@Serializable
+data class Item(@Id val id: String, val owner: String?, val amount: Long, val rank: Rank, val weight: Float, val active: Boolean)
+
+@Serializable
+data class Ticket(@Id @GeneratedKey val id: Long = 0, val subject: String)
+
+@Serializable
+data class Player(@Id val id: String, val coins: Int)

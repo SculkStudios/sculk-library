@@ -3,8 +3,13 @@ package studio.sculk.data
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkInternal
+import java.nio.ByteBuffer
+import java.security.MessageDigest
+import java.sql.Connection
+import java.sql.SQLException
+import kotlin.time.Duration
 
-/** What the driver modules share: server URLs, identifier quoting and the two upsert shapes. */
+/** What the driver modules share: server URLs, identifier quoting, the two upsert shapes, patterns and locks. */
 @SculkInternal
 public object DriverSupport {
     private val HOST = Regex("[A-Za-z0-9.-]{1,253}|\\[[0-9A-Fa-f:.]{2,45}]")
@@ -34,6 +39,70 @@ public object DriverSupport {
         return "INSERT INTO ${dialect.quote(table)} (${columns.joinToString(", ", transform = dialect::quote)}) " +
             "VALUES (${columns.joinToString(", ") { "?" }}) ON CONFLICT (${dialect.quote(key)}) $action"
     }
+
+    /**
+     * [pattern], in the `%`, `_` and `\` syntax of [Dialect.like], as an SQLite `GLOB` pattern, which
+     * is case-sensitive where SQLite's `LIKE` is not: `*` and `?` for the wildcards, and every
+     * character `GLOB` treats specially wrapped in brackets.
+     */
+    public fun globPattern(pattern: String): String = buildString {
+        var escaped = false
+        for (char in pattern) {
+            when {
+                escaped -> {
+                    appendGlobLiteral(char)
+                    escaped = false
+                }
+
+                char == '\\' -> escaped = true
+
+                char == '%' -> append('*')
+
+                char == '_' -> append('?')
+
+                else -> appendGlobLiteral(char)
+            }
+        }
+        require(!escaped) { "The pattern '$pattern' ends with an escape character; escape a literal backslash as \\\\." }
+    }
+
+    private fun StringBuilder.appendGlobLiteral(char: Char) {
+        if (char == '*' || char == '?' || char == '[') append('[').append(char).append(']') else append(char)
+    }
+
+    /**
+     * The MySQL and MariaDB migration lock: a server-wide named lock held by [connection]'s session,
+     * named from the connection's database and [name] so two databases on one server do not share it.
+     */
+    public fun getLock(connection: Connection, name: String, timeout: Duration): Boolean {
+        val seconds = timeout.inWholeSeconds.coerceAtLeast(1)
+        return connection.prepareStatement("SELECT GET_LOCK(?, ?)").use { statement ->
+            statement.setString(1, serverLockName(connection, name))
+            statement.setLong(2, seconds)
+            // 0 is a timeout and NULL an error; both read as 0.
+            statement.executeQuery().use { result -> result.next() && result.getInt(1) == 1 }
+        }
+    }
+
+    /** Releases what [getLock] took, or throws [SQLException] when the session did not hold it. */
+    public fun releaseLock(connection: Connection, name: String) {
+        val released = connection.prepareStatement("SELECT RELEASE_LOCK(?)").use { statement ->
+            statement.setString(1, serverLockName(connection, name))
+            statement.executeQuery().use { result -> result.next() && result.getInt(1) == 1 }
+        }
+        if (!released) throw SQLException("The migration lock '$name' was not held by this connection.")
+    }
+
+    /** A 64-bit key for [name], for engines whose locks are numbered, such as PostgreSQL's advisory locks. */
+    public fun lockKey(name: String): Long = ByteBuffer.wrap(sha256(name)).long
+
+    // GET_LOCK names are server-wide and at most 64 characters.
+    private fun serverLockName(connection: Connection, name: String): String =
+        "sculk-" + sha256("${connection.catalog}/$name").joinToString("") { "%02x".format(it) }.take(LOCK_HASH)
+
+    private fun sha256(text: String): ByteArray = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
+
+    private const val LOCK_HASH = 48
 
     /**
      * The MySQL and MariaDB upsert: `INSERT ... ON DUPLICATE KEY UPDATE c = <incoming(c)>`, where

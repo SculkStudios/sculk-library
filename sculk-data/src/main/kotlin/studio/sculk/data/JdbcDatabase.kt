@@ -18,6 +18,7 @@ import studio.sculk.ResourceScope
 import studio.sculk.SculkFailure
 import studio.sculk.SculkFailureException
 import studio.sculk.SculkResult
+import studio.sculk.flatMap
 import studio.sculk.map
 import studio.sculk.onFailure
 import java.sql.Connection
@@ -73,8 +74,18 @@ internal class JdbcDatabase private constructor(
         return withConnection("migrate table $table") { connection -> SchemaMigrator.migrate(connection, schema, statements) }
             .map { migration ->
                 migration.warnings.forEach { onWarning(it) }
-                JdbcRepository(this, schema, id, statements)
+                JdbcRepository(this, schema, id, statements, dialect)
             }
+    }
+
+    override suspend fun migrate(scripts: List<MigrationScript>, history: String): SculkResult<MigrationReport> {
+        check(currentCoroutineContext()[transactionKey] == null) {
+            "migrate commits each script itself, so it cannot run inside a transaction."
+        }
+        MigrationPlan.checkScripts(scripts)
+        val runner = MigrationRunner(dialect, name, history)
+        return withConnection("migrate database $name") { connection -> runner.run(connection, scripts, pool::evictConnection) }
+            .flatMap { it }
     }
 
     override suspend fun <R> transaction(block: suspend () -> R): SculkResult<R> {

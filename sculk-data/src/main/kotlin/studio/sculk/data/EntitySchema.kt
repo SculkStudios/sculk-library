@@ -10,8 +10,23 @@ import kotlinx.serialization.descriptors.StructureKind
 internal class Column(val name: String, val index: Int, val type: ColumnType, val nullable: Boolean, val optional: Boolean)
 
 /** The table an entity maps to, derived from its descriptor alone. */
-internal class EntitySchema<T>(val serializer: KSerializer<T>, val table: String, val columns: List<Column>, val key: Column) {
+internal class EntitySchema<T>(
+    val serializer: KSerializer<T>,
+    val table: String,
+    val columns: List<Column>,
+    val key: Column,
+    val generatedKey: Boolean,
+) {
     fun column(property: String): Column? = columns.firstOrNull { it.name == property }
+
+    /** The column of [property], checked to store values of [type]. Throws [IllegalArgumentException] otherwise. */
+    fun column(property: String, type: ColumnType): Column {
+        val column = requireNotNull(column(property)) {
+            "${serializer.descriptor.serialName} has no property '$property'; it has ${columns.map { it.name }}."
+        }
+        require(column.type == type) { "$table.$property is stored as ${column.type}, but the value given is $type." }
+        return column
+    }
 
     companion object {
         /** Characters a text key may hold on every engine: MySQL and MariaDB index it as `VARCHAR(255)`. */
@@ -43,7 +58,17 @@ internal class EntitySchema<T>(val serializer: KSerializer<T>, val table: String
                 "${descriptor.serialName}.${key.name} is stored as ${key.type}, but the id serializer ${id.descriptor.serialName} " +
                     "stores as ${typeOf(id.descriptor) ?: "a structure"}."
             }
-            return EntitySchema(serializer, table, columns, key)
+            val generated = descriptor.getElementAnnotations(key.index).any { it is GeneratedKey }
+            require(columns.none { it !== key && descriptor.getElementAnnotations(it.index).any { mark -> mark is GeneratedKey } }) {
+                "${descriptor.serialName} marks @GeneratedKey on a property that is not its @Id."
+            }
+            if (generated) {
+                require(key.type == ColumnType.INTEGER || key.type == ColumnType.BIGINT) {
+                    "${descriptor.serialName}.${key.name} is a generated key, so it is an Int or a Long, not ${key.type}."
+                }
+                require(columns.size > 1) { "${descriptor.serialName} has only its generated key; give it at least one other property." }
+            }
+            return EntitySchema(serializer, table, columns, key, generated)
         }
 
         /** The column type of a value with [descriptor], looking through value classes; null for a structure. */

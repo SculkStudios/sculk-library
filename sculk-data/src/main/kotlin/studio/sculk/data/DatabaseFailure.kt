@@ -30,6 +30,21 @@ public sealed class DatabaseFailure : SculkFailure() {
         override val message: String get() = "Could not $operation on database $database: ${cause.message ?: cause::class.simpleName}."
     }
 
+    /**
+     * [Database.migrate] ran nothing because the history table disagrees with the scripts at
+     * [version]: an applied script was edited or is missing, a new script is older than one applied,
+     * or a script failed part-way on an engine whose schema changes cannot roll back.
+     */
+    @SculkExperimental
+    public class MigrationRefused(
+        override val database: String,
+        public val version: Int,
+        public val reason: String,
+        override val hint: String,
+    ) : DatabaseFailure() {
+        override val message: String get() = "Database $database was not migrated: $reason."
+    }
+
     /** The database was closed, on its own or with its scope. */
     @SculkExperimental
     public class Closed(override val database: String) : DatabaseFailure() {
