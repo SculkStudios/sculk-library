@@ -1,6 +1,6 @@
 ---
 title: Install Sculk
-description: "Build Sculk locally, add it to a Gradle Kotlin DSL project and package it into your plugin."
+description: "Build Sculk locally, add it through the BOM, the version catalog or sculk-paper-all in Gradle or Maven, and package it into your plugin."
 ---
 
 import { Aside, Steps } from '~/components/mdx';
@@ -42,15 +42,45 @@ Every Sculk artifact is JVM 21 bytecode, so one plugin jar runs on both Java gen
    ./gradlew publishToMavenLocal
    ```
 
-   This installs every `studio.sculk:sculk-*` module at `6.0.0-SNAPSHOT`.
+   This installs every `studio.sculk:sculk-*` module at `6.0.0-SNAPSHOT`, together with three
+   artifacts that hold no code: `sculk-bom`, `sculk-catalog` and `sculk-paper-all`.
 
 </Steps>
 
 Rebuild after pulling: a snapshot changes without its version changing.
 
-## Add Sculk to a Paper plugin
+## Choose how to declare Sculk
 
-`build.gradle.kts`:
+Every Sculk module shares one version. Three published artifacts let you write it once:
+
+| Artifact | What it is | Use it when |
+| --- | --- | --- |
+| `sculk-catalog` | A Gradle version catalog with an alias for every module | You build with Gradle and want typed accessors |
+| `sculk-bom` | A BOM: one managed version for every module | You build with Maven, or with Gradle without a catalog |
+| `sculk-paper-all` | One dependency that brings every module a plain Paper or Folia server can run with nothing else installed | You want everything for Paper and prefer one line to a list |
+
+`sculk-paper-all` leaves out the Velocity and Canvas modules, the test kits, the plugin integrations
+and packet backends (add the one you use, and shade it), and the modules that bind a library you
+choose: the SQL drivers, Valkey, Ktor and JDA. Add any of them beside it; the BOM or the catalog gives
+it the same version.
+
+## Gradle with the version catalog
+
+Import the catalog once in `settings.gradle.kts`, under a name of your choice. This page uses `sculk`;
+do not call it `libs` if you already have `gradle/libs.versions.toml`.
+
+```kotlin title="settings.gradle.kts"
+dependencyResolutionManagement {
+    repositories {
+        mavenLocal() // Sculk 6 snapshots, until they are on Maven Central
+        mavenCentral()
+        maven("https://repo.papermc.io/repository/maven-public/")
+    }
+    versionCatalogs {
+        create("sculk") { from("studio.sculk:sculk-catalog:6.0.0-SNAPSHOT") }
+    }
+}
+```
 
 ```kotlin title="build.gradle.kts"
 plugins {
@@ -58,22 +88,42 @@ plugins {
     id("com.gradleup.shadow") version "9.6.1"
 }
 
-repositories {
-    mavenLocal() // Sculk 6 snapshots, until they are on Maven Central
-    mavenCentral()
-    maven("https://repo.papermc.io/repository/maven-public/")
-}
-
 dependencies {
     // Compile against the oldest Paper you support; Sculk itself compiles against 1.21.4.
     compileOnly("io.papermc.paper:paper-api:1.21.4-R0.1-SNAPSHOT")
-    implementation("studio.sculk:sculk-paper:6.0.0-SNAPSHOT")
 
-    testImplementation("studio.sculk:sculk-testkit:6.0.0-SNAPSHOT")
+    implementation(platform(sculk.bom)) // keeps Sculk modules other libraries bring in on the same version
+    implementation(sculk.paper)
+    implementation(sculk.commandsPaper)
+    implementation(sculk.config)
+
+    testImplementation(sculk.testkit)
 }
 
 kotlin {
     jvmToolchain(21)
+}
+```
+
+An alias is the module name without `sculk-`, in camel case: `sculk-commands-paper` is
+`sculk.commandsPaper`, `sculk-data-sqlite` is `sculk.dataSqlite`, and `sculk-paper-all` is
+`sculk.paperAll`. The catalog version is `sculk.versions.sculk`. Test fixtures need a classifier,
+which a catalog cannot express; declare those by coordinate.
+
+## Gradle with the BOM
+
+Without a catalog, import the BOM as a platform and leave the version off every module:
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    compileOnly("io.papermc.paper:paper-api:1.21.4-R0.1-SNAPSHOT")
+
+    implementation(platform("studio.sculk:sculk-bom:6.0.0-SNAPSHOT"))
+    implementation("studio.sculk:sculk-paper")
+    implementation("studio.sculk:sculk-commands-paper")
+
+    // Or everything for Paper in one line:
+    // implementation("studio.sculk:sculk-paper-all")
 }
 ```
 
@@ -83,6 +133,52 @@ kotlin {
 
 If your plugin supports only Paper 26.x, compile against `io.papermc.paper:paper-api:26.3.build.273-stable`
 with `jvmToolchain(25)` instead.
+
+## Maven
+
+Maven reads only the POMs, so import the BOM in `<dependencyManagement>` and leave the version off
+each module. `sculk-paper-all` has no jar of its own; declare it with `<type>pom</type>`.
+
+```xml title="pom.xml"
+<dependencyManagement>
+  <dependencies>
+    <dependency>
+      <groupId>studio.sculk</groupId>
+      <artifactId>sculk-bom</artifactId>
+      <version>6.0.0-SNAPSHOT</version>
+      <type>pom</type>
+      <scope>import</scope>
+    </dependency>
+  </dependencies>
+</dependencyManagement>
+
+<dependencies>
+  <dependency>
+    <groupId>io.papermc.paper</groupId>
+    <artifactId>paper-api</artifactId>
+    <version>1.21.4-R0.1-SNAPSHOT</version>
+    <scope>provided</scope>
+  </dependency>
+  <!-- Everything for Paper; or list single modules such as sculk-paper instead. -->
+  <dependency>
+    <groupId>studio.sculk</groupId>
+    <artifactId>sculk-paper-all</artifactId>
+    <type>pom</type>
+  </dependency>
+  <!-- A module outside the aggregate, versioned by the BOM. -->
+  <dependency>
+    <groupId>studio.sculk</groupId>
+    <artifactId>sculk-data-sqlite</artifactId>
+  </dependency>
+</dependencies>
+```
+
+Add the PaperMC repository (`https://repo.papermc.io/repository/maven-public/`) to `<repositories>`
+for `paper-api`; Sculk itself comes from your local repository until it is on Maven Central. Compile
+Kotlin sources with `kotlin-maven-plugin` at the Kotlin version above, and set
+`<maven.compiler.release>21</maven.compiler.release>` (or 25 for a Paper 26.x-only plugin). The Sculk
+build checks every one of these routes against freshly published artifacts with
+`./gradlew :integration-tests:consumers:verifyConsumers`.
 
 ## Package Kotlin and Sculk into the jar
 
