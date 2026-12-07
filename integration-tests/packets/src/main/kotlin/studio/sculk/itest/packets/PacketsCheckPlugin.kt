@@ -4,6 +4,7 @@ package studio.sculk.itest.packets
 
 import net.kyori.adventure.text.Component
 import org.bukkit.Bukkit
+import org.bukkit.Color
 import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.entity.ArmorStand
@@ -12,8 +13,11 @@ import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerCommandPreprocessEvent
 import org.bukkit.event.player.PlayerJoinEvent
+import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.effect.WaypointSpec
+import studio.sculk.effect.packets.PositionalWaypoints
 import studio.sculk.execution.SculkScope
 import studio.sculk.execution.WorldKey
 import studio.sculk.getOrThrow
@@ -37,6 +41,12 @@ import studio.sculk.presentation.Huds
 import studio.sculk.presentation.PlayerHud
 import studio.sculk.presentation.hud
 import studio.sculk.presentation.packets.PacketBoards
+import studio.sculk.scene.Anchor
+import studio.sculk.scene.Scene
+import studio.sculk.scene.Scenes
+import studio.sculk.scene.Visibility
+import studio.sculk.scene.packets.PacketSceneTexts
+import studio.sculk.scene.scene
 import studio.sculk.text.Text
 import java.io.File
 import java.util.concurrent.CompletableFuture
@@ -53,8 +63,9 @@ import kotlin.math.floor
 /**
  * Sends, observes and guards packets over the backend the run installs, and checks what two test
  * clients receive: block changes, guards in order, rewritten metadata and commands, contained
- * failures, client blocks, virtual entities with their data, clicks and resends, and a HUD whose
- * sidebar, nametag and below-name line are drawn with packets. Writes
+ * failures, client blocks, virtual entities with their data, clicks and resends, per-viewer scene
+ * text on one shared display, a waypoint at a place, and a HUD whose sidebar, nametag and below-name
+ * line are drawn with packets. Writes
  * `results.properties` and stops the server.
  */
 class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
@@ -135,7 +146,62 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
             commands()
             clientBlocks()
             virtualEntities()
+            sceneTexts()
+            waypoints()
             boards()
+        }
+
+        // One shared display, a different text on each client: per-viewer text for everyone (ADR-0032).
+        private fun sceneTexts() {
+            val suffix = AtomicReference("")
+            val placeholders = PlaceholderRegistry(scope)
+            val nameTag = placeholders.audience("itest:greeted", Refresh.UntilInvalidated) {
+                (audience as? Player)?.name?.plus(suffix.get())
+            }
+            val plugin = this@PacketsCheckPlugin
+            val scenes = Scenes(plugin, scope, placeholders, Text(), PacketSceneTexts(plugin, packets, scope.resources))
+            val spec = scene { text("hello", "Hello <itest_greeted>", perViewer = true) }
+            var shown: Scene? = null
+            var id = ""
+
+            verdict("per-viewer-scene-text-for-everyone-is-one-entity-with-each-clients-own-text") {
+                shown = scenes.spawn(spec, Anchor.at(home.clone().add(0.0, 2.0, -3.0)), Visibility.Everyone).getOrThrow()
+                val mine = bot.await("ENTITYDATA") { event -> event.fields.any { it == "23=text:Hello SculkBot" } }
+                val theirs = other.await("ENTITYDATA") { event -> event.fields.any { it == "23=text:Hello OtherBot" } }
+                id = mine.fields[0]
+                (mine.fields[0] == theirs.fields[0]) to "SculkBot's text is on entity ${mine.fields[0]}, OtherBot's on ${theirs.fields[0]}"
+            }
+
+            verdict("a-placeholder-change-rewrites-each-clients-scene-text") {
+                suffix.set("!")
+                nameTag.invalidate()
+                bot.await("ENTITYDATA") { event -> event.fields[0] == id && "23=text:Hello SculkBot!" in event.fields }
+                other.await("ENTITYDATA") { event -> event.fields[0] == id && "23=text:Hello OtherBot!" in event.fields }
+                requireNotNull(shown) { "no scene was shown" }.close()
+                bot.await("ENTITYGONE") { it.fields[0] == id }
+                true to "rewritten"
+            }
+        }
+
+        private fun waypoints() {
+            verdict("a-positional-waypoint-reaches-its-viewer-in-range-and-leaves-on-close") {
+                val waypoints = PositionalWaypoints(packets, scope)
+                val placed = waypoints.show(home.clone().add(40.0, 0.0, 0.0), WaypointSpec(), emptyList())
+                if (placed is SculkFailure && !server.minecraftVersion.startsWith("2")) {
+                    throw Skip("Minecraft ${server.minecraftVersion} has no waypoints: ${placed.describe()}")
+                }
+                placed.getOrThrow().close()
+                val spot = home.clone().add(40.0, 0.0, 0.0)
+                val block = "${spot.blockX},${spot.blockY},${spot.blockZ}"
+                val waypoint = waypoints.show(spot, WaypointSpec(color = Color.fromRGB(0x55ff55), range = 100.0), listOf(me)).getOrThrow()
+                val id = "${waypoint.id}"
+                val tracked = bot.await("WAYPOINT") { it.fields[1] == id && it.fields[0] == "TRACK" }
+                val leaked = other.sees("WAYPOINT", 1_500) { it.fields[1] == id }
+                waypoint.close()
+                bot.await("WAYPOINT") { it.fields[1] == id && it.fields[0] == "UNTRACK" }
+                (tracked.fields[3] == "55ff55" && tracked.fields[4] == block && !leaked) to
+                    "SculkBot got ${tracked.fields}, expected at $block; OtherBot saw it: $leaked"
+            }
         }
 
         // The point is Folia, which has no scoreboards: a packet HUD per viewer, with names everyone sees.
@@ -457,8 +523,13 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
         results[name] = try {
             val (ok, detail) = block()
             if (ok) "PASS" else "FAIL: $detail"
+        } catch (skip: Skip) {
+            "SKIP: ${skip.message}"
         } catch (failure: Throwable) {
             "FAIL: ${failure::class.simpleName}: ${failure.message}"
         }
     }
+
+    /** A check that cannot be made on this server, which is not a failure of the code under test. */
+    private class Skip(message: String) : Exception(message)
 }

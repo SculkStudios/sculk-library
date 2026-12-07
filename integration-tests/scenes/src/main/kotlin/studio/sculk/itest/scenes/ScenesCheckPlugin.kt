@@ -11,6 +11,7 @@ import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerJoinEvent
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.effect.track
 import studio.sculk.execution.SculkScope
 import studio.sculk.getOrThrow
 import studio.sculk.item.item
@@ -28,13 +29,15 @@ import studio.sculk.scene.scene
 import java.io.File
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlin.math.abs
 
 /**
  * Shows scenes to two test clients and checks the display entities each one receives: every kind
- * spawned, an update that sends only what changed, chosen viewers, per-viewer text, a scene waiting
+ * spawned, an update that sends only what changed, chosen viewers, per-viewer text, an animation
+ * left to the client's interpolation, clicks on an interaction entity, a scene waiting
  * for its chunk and coming back after an unload, following a player across a far teleport, and
  * closing the scope. Writes `results.properties` and stops the server.
  */
@@ -157,6 +160,47 @@ class ScenesCheckPlugin : SculkPaperPlugin(), Listener {
             val otherSaw = greetings(other)
             hello.close()
             (botSaw == setOf("Hello SculkBot") && otherSaw == setOf("Hello OtherBot")) to "SculkBot saw $botSaw, OtherBot saw $otherSaw"
+        }
+
+        verdict("an-animation-hands-each-linear-segment-to-the-client") {
+            val bob = track(Transform.INTERPOLATOR) {
+                at(0, Transform.IDENTITY)
+                at(20, Transform(translation = Vec3(0f, 2f, 0f)))
+            }
+            val lift = scenes.spawn(scene { text("lift", "Going up") }, Anchor.at(at.clone().add(2.0, 0.0, 0.0)), Visibility.only(player))
+                .getOrThrow()
+            val id = bot.await("DISPLAYDATA") { text(it) == "Going up" }.fields[0]
+            bot.skipPending()
+            val animation = lift.animate("lift", bob)
+            val move = bot.await("DISPLAYDATA") { it.fields[0] == id && "vec:0.0,2.0,0.0" in values(it) }
+            // One write per segment: nothing else is sent while the client glides.
+            val more = bot.sees("DISPLAYDATA", 1_500) { it.fields[0] == id }
+            animation.close()
+            val back = bot.await("DISPLAYDATA") { it.fields[0] == id && "vec:0.0,0.0,0.0" in values(it) }
+            lift.close()
+            ("int:20" in values(move) && "int:0" in values(move) && !more && !animation.isRunning) to
+                "the move was ${values(move)}, more writes: $more, back with ${values(back)}"
+        }
+
+        verdict("clicks-on-an-interaction-run-on-the-players-thread-once-each") {
+            val clicks = LinkedBlockingQueue<String>()
+            val kiosk = scenes.spawn(
+                scene { interaction("button", width = 1.5f, height = 2f) },
+                Anchor.at(home.clone().add(0.0, 0.0, 1.5)),
+                Visibility.only(player),
+            ).getOrThrow()
+            kiosk.onClick("button") { click ->
+                clicks += "${click.action} ${click.node} ${click.player.name} owned=${server.isOwnedByCurrentRegion(click.player)}"
+            }
+            val box = bot.await("ENTITY") { it.fields[1] == "INTERACTION" }.fields[0].toInt()
+            bot.attack(box)
+            val hit = clicks.poll(10, TimeUnit.SECONDS)
+            bot.interact(box)
+            val use = clicks.poll(10, TimeUnit.SECONDS)
+            val twice = clicks.poll(1_500, TimeUnit.MILLISECONDS)
+            kiosk.close()
+            (hit == "ATTACK button SculkBot owned=true" && use == "INTERACT button SculkBot owned=true" && twice == null) to
+                "hit: $hit, use: $use, then: $twice"
         }
 
         val distant = home.clone().add(0.0, 0.0, 3000.0).apply { y = 300.0 }
