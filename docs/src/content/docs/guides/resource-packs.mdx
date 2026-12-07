@@ -1,0 +1,154 @@
+---
+title: Resource packs
+description: "Send required packs before the world loads, know exactly how each player answered, host packs from your plugin and keep text centred with custom fonts."
+module: sculk-resourcepack
+since: '6.0'
+runs: any
+support:
+  paper: { level: full, note: 'in the configuration phase from 1.21.7; on join with a hold on 1.21.4' }
+  folia: { level: full, note: 'the configuration path, as on Paper 26.3; not yet run in the suite' }
+  canvas: { level: full, note: 'as on Folia' }
+  velocity: { level: partial, note: 'proxy packs through sculk-resourcepack-velocity; not yet run on a proxy' }
+---
+
+import { Aside } from '~/components/mdx';
+
+`sculk-resourcepack` (package `studio.sculk.resourcepack`) sends resource packs and tells you how
+every player answered. A pack your server needs goes out while the player is still on the loading
+screen, so nobody walks around untextured, and a player who declines is told why. It also writes
+`pack.mcmeta` for the server it runs on, serves packs from your plugin with
+`sculk-resourcepack-ktor`, and measures your pack's fonts so centred and wrapped text stays right.
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    implementation("studio.sculk:sculk-resourcepack:6.0.0-SNAPSHOT")
+    // Only to serve packs from the plugin itself:
+    implementation("studio.sculk:sculk-resourcepack-ktor:6.0.0-SNAPSHOT")
+    compileOnly("io.ktor:ktor-server-cio:3.6.2")
+}
+```
+
+The embedded host runs on [`sculk-web`](/guides/web/): list `io.ktor:ktor-server-cio:3.6.2` under
+`libraries` in `plugin.yml` rather than shading Ktor.
+
+<Aside type="caution" title="Experimental">
+  These modules are `@SculkExperimental` and may change in a minor release. Opt in with
+  `@OptIn(SculkExperimental::class)` on the code that uses them.
+</Aside>
+
+## Host a pack and require it
+
+```kotlin
+import studio.sculk.resourcepack.JoinPack
+import studio.sculk.resourcepack.RequiredPackPolicy
+import studio.sculk.resourcepack.ResourcePacks
+import studio.sculk.resourcepack.ktor.EmbeddedPackHost
+import studio.sculk.resourcepack.ktor.PackHostSettings
+
+override suspend fun start() {
+    val host = EmbeddedPackHost.start(
+        sculk.scope,
+        PackHostSettings(port = 8163, host = "0.0.0.0", publicUrl = URI.create("https://packs.example.com")),
+    ).getOrThrow()
+    val hosted = withAsync { host.publish("ui", buildPack().toZip()) }.getOrThrow()
+
+    val packs = ResourcePacks(
+        sculk,
+        listOf(
+            JoinPack(
+                hosted.descriptor(owner = name, prompt = "<gold>Our menus need this pack, <player>.", required = true),
+                RequiredPackPolicy.Kick("<red>The pack is required to play here (<state>)."),
+            ),
+        ),
+    )
+}
+```
+
+`publish` returns the URL and the SHA-1 the client checks. A pack is served at
+`/packs/<sha1>.zip`, so a new build always gets a new URL and no cache can hand out an old one. The
+response carries the SHA-1 as its `ETag`, a client that already has it gets `304`, every other path
+is `404`, and each address may make 30 requests a minute.
+
+Behind a reverse proxy, set `publicUrl` to the address players reach, `trustedProxies` to the
+proxy's IP, and `basePath` only if the proxy forwards the prefix. Without a proxy, bind `0.0.0.0`
+deliberately; the default `127.0.0.1` reaches only clients on the same machine.
+
+A pack you upload elsewhere goes through `ExternalPackHost(URI.create("https://cdn.example.com/packs"), verify = true)`,
+which downloads the URL and refuses to describe it if it serves a different build.
+
+## What the player sees
+
+| Server | When join packs go out | Meanwhile |
+| --- | --- | --- |
+| Paper 1.21.7 and later | In the configuration phase | The loading screen stays up until every waiting pack is in |
+| Paper 1.21.4 | As the player joins | A waiting pack holds them: no moving, interacting, dropping, commands or damage |
+
+Sculk picks the path by looking for Paper's configuration event, not by reading the version.
+
+| Policy | Waits | Then |
+| --- | --- | --- |
+| `Allow` | No | The player plays whatever they answer |
+| `Hold(timeout)` | Until the pack is in or `timeout` passes | The player plays |
+| `Kick(message, timeout)` | The same | Disconnected with `message` unless the pack loaded |
+
+`message` and `prompt` are templates: `<player>` and `<state>` are filled in unparsed, so a player
+name never becomes markup. `<state>` is the final state, such as `DECLINED`, or `TIMED_OUT`.
+
+## Offer a pack later and wait for it
+
+```kotlin
+val stack = packs.stack(player) ?: return
+val attempt = stack.offer(seasonal.descriptor(owner = name, prompt = "<green>Winter textures?"))
+when (val answer = attempt.await(60.seconds)) {
+    is SculkResult.Success -> if (answer.value == PackState.LOADED) player.sendRichMessage("<green>Enjoy!")
+    is SculkFailure -> logger.info("${player.name} has not answered: ${answer.message}")
+}
+```
+
+Every offer is an attempt that moves forward only: `OFFERED`, `ACCEPTED`, `DOWNLOADED`, then one of
+`LOADED`, `DECLINED`, `FAILED_DOWNLOAD`, `INVALID_URL`, `FAILED_RELOAD`, `DISCARDED`, `REMOVED` or
+`DISCONNECTED`. Answers out of order are ignored. `history` lists the states it went through;
+`stack.remove(id)` takes a pack back. Statuses follow the pack's id, and arrive while the player
+is configuring, when Paper's `PlayerResourcePackStatusEvent` does not fire.
+
+Give each pack a stable id with `PackIds.server(owner, name)`, which `descriptor` does for you, so a
+client that already holds a pack does not download it again. Proxy packs from
+`sculk-resourcepack-velocity` take `PackIds.proxy`, so they never replace a backend's pack.
+
+## Pack metadata for this server
+
+```kotlin
+val format = PackFormat.ofServer().getOrThrow()  // 46 on 1.21.4, 97.1 on 26.3
+val meta = PackMeta("My plugin UI", PackFormatRange(PackFormat(46), format))
+val pack = PackFiles.of(mapOf("pack.mcmeta" to meta.toJson().toByteArray(), /* assets */))
+```
+
+The format comes from the server jar's own version file, so a new Minecraft version needs no
+update. `toJson` writes `min_format` and `max_format` for 1.21.9 and later clients and
+`pack_format` with `supported_formats` for older ones, so one pack can span 1.21.4 to 26.3;
+`PackOverlay` entries get the same treatment. `toZip` gives the same bytes, and so the same SHA-1,
+for the same files.
+
+## Centre and wrap text with your fonts
+
+```kotlin
+val font = FontScanner.scan(pack, log = sculk.log).getOrThrow().glyphWidths()
+player.sendMessage(font.centre(text.render("<gold> Daily rewards")))
+```
+
+The scanner measures `bitmap` glyphs the way the client does and reads `space` advances, negative
+ones included, and follows `reference` providers. `ttf` and `unihex` fonts cannot be measured
+without a rasteriser; their glyphs keep the vanilla widths and the scan logs a note.
+
+## Test without a server
+
+```kotlin
+val packs = FakeResourcePacks(listOf(join))
+val stack = packs.connect(playerId)
+stack.answer(join.pack.id, PackState.ACCEPTED, PackState.DOWNLOADED, PackState.LOADED)
+assertEquals(SculkResult.success(PackState.LOADED), stack.attempts.single().await(1.seconds))
+```
+
+`FakeResourcePacks`, `FakePackStack` and `FakePackHost` are in `studio.sculk.resourcepack.testing`.
+They run the real state machine. They do not hold, kick or render prompts; test those on a server
+with a real client, as Sculk's `integration-tests/resourcepacks` does.

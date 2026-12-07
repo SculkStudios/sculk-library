@@ -61,3 +61,4 @@ consequences matter more than exhaustive option surveys.
 | 0040 | [Plugin integrations: activation, licensing boundary and snapshot APIs](0040-plugin-integrations.md) | Proposed |
 | 0041 | [Network messages in signed frames over pluggable transports](0041-network-frames-security-and-transports.md) | Proposed |
 | 0042 | [A small embedded web server on Ktor CIO](0042-embedded-web-server.md) | Proposed |
+| 0043 | [Resource packs: stacks, configuration-phase delivery and glyph metrics](0043-resource-packs.md) | Proposed |
