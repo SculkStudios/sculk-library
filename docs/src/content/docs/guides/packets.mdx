@@ -1,0 +1,182 @@
+---
+title: Packets
+description: "Send, watch and guard packets, show blocks and entities to chosen players only, over PacketEvents or ProtocolLib."
+module: sculk-packets-api
+since: '6.0'
+support:
+  paper: { level: full, note: 'with PacketEvents 2.14.0; ProtocolLib 5.4.0 on 1.21.4 and its development build on 26.x, best effort' }
+  folia: { level: full, note: 'with PacketEvents; clicks run on the player’s region' }
+  canvas: { level: full, note: 'with PacketEvents' }
+  velocity: { level: n/a, note: 'not applicable on a proxy' }
+---
+
+import { Aside } from '~/components/mdx';
+
+`sculk-packets-api` (package `studio.sculk.packet`) sends packets to a player, lets you watch and
+change what crosses the wire, and shows blocks and entities that exist for chosen players only.
+It speaks a small typed model of packets, not any library's, and runs over whichever packet plugin
+the server has: PacketEvents first, ProtocolLib as a fallback.
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    implementation("studio.sculk:sculk-packets-api:6.0.0-SNAPSHOT")
+    implementation("studio.sculk:sculk-packets-packetevents:6.0.0-SNAPSHOT")
+    implementation("studio.sculk:sculk-packets-protocollib:6.0.0-SNAPSHOT") // optional fallback
+}
+```
+
+```yaml title="plugin.yml"
+softdepend: [packetevents, ProtocolLib]
+```
+
+The backends compile against PacketEvents and ProtocolLib but never contain them: the server owner
+installs one. Both are GPL (PacketEvents GPL-3.0, ProtocolLib GPL-2.0-or-later); Sculk only calls
+them at run time, as plugins have done for a decade. Read `LICENSING.md` if you sell a plugin.
+
+<Aside type="caution" title="Experimental">
+  The whole module is `@SculkExperimental` and may change in a minor release. Opt in with
+  `@OptIn(SculkExperimental::class)` on the code that uses it, or once for your module.
+</Aside>
+
+## Finding a backend
+
+```kotlin
+val packets = Packets(sculk).getOrElse { failure ->
+    logger.warning("No packet plugin: ${failure.message}")
+    return
+}
+logger.info("Packets over ${packets.backend}")
+```
+
+`Packets(sculk)` returns `UnsupportedCapability` when neither PacketEvents nor ProtocolLib is
+installed and enabled, naming why each was not used. Call it once the packet plugin has enabled:
+from `start` with the plugin in `softdepend` or `depend`. Everything it registers ends when the
+scope you pass (the plugin's by default) closes.
+
+## Sending
+
+```kotlin
+packets.send(player.uniqueId, BlockChange(BlockPosition(10, 64, 10), PacketBlock("minecraft:gold_block")))
+```
+
+A send goes through other plugins' listeners and your own guards unless you pass
+`silently = true`. It fails with `InvalidInput` when the player is offline. Blocks are written as
+block states, `minecraft:oak_stairs[facing=east]`, checked for shape when built.
+
+## Watching and guarding
+
+```kotlin
+packets.observe(PacketType.CHAT_COMMAND) { event ->
+    audit.record(event.viewer, event.packet.command, event.cancelled)
+}
+
+packets.guard(PacketType.CHAT_COMMAND, PacketPriority.HIGH) { event ->
+    if (event.packet.command.startsWith("op ")) event.cancelled = true
+}
+```
+
+Guards run from `LOWEST` to `HIGHEST` and may cancel any packet. They may replace one only when its
+type is rewritable: block changes, entity metadata and unsigned commands. A signed command cannot
+be changed without breaking its signature, so replacing it throws. Observers run after every guard,
+see what they decided and change nothing.
+
+A guard that throws is contained. With `GuardFailure.PASS` (the default) the packet carries on as
+it was before that guard; with `DROP` it is cancelled, which suits a guard that protects something.
+After `maxFailures` failures in a row the guard is detached and logged.
+
+Entity metadata is handled by field, never by index: a replacement keeps the fields it does not set.
+
+```kotlin
+packets.guard(PacketType.ENTITY_METADATA) { event ->
+    if (event.packet.entityId == boss.entityId && event.viewer in spectators) {
+        event.packet = event.packet.copy(values = event.packet.values.with(EntityField.GLOWING, true))
+    }
+}
+```
+
+<Aside type="caution" title="Not on the world's thread">
+  Handlers run on the network thread that carries the packet, or on the thread that sent it. Never
+  read or change the world, a player or an entity there: hand off to their own context, or use what
+  the packet carries.
+</Aside>
+
+## Client blocks
+
+```kotlin
+val blocks = packets.blocks(scope)
+blocks.set(player.uniqueId, WorldKey(world.key.asString()), BlockPosition(10, 64, 10), PacketBlock("minecraft:barrier"))
+blocks.clear(player.uniqueId, WorldKey(world.key.asString()))
+```
+
+A client block is what one player sees in place of the real block. It survives the server's own
+updates at that position and comes back when the chunk is sent again. `clear` and closing the store
+send the real block again.
+
+## Virtual entities
+
+```kotlin
+val entities = packets.entities(scope)
+val sign = entities.spawn(
+    "minecraft:text_display",
+    WorldKey(world.key.asString()),
+    EntityPosition(10.5, 66.0, 10.5),
+    EntityValues.of {
+        set(EntityField.TEXT, Component.text("Only you can read this"))
+        set(EntityField.BILLBOARD, Billboard.CENTER)
+    },
+    viewers = listOf(player.uniqueId),
+)
+sign.onClick { click -> click.viewer.let(::openShop) }
+sign.move(EntityPosition(10.5, 67.0, 10.5))
+sign.hide(player.uniqueId)
+```
+
+A virtual entity exists only on its viewers' clients. Its id comes from the server's own counter,
+so it never collides with a real entity; ids are freed when it closes. It is shown to a viewer only
+while they are in its world, and spawned again when its chunk is sent to them. `update` merges the
+fields you set; `BILLBOARD` and `TEXT` are refused on entities that are not displays.
+
+A click is kept from the server and handed to `onClick` on the viewer's own thread, where their
+player may be touched. One right click calls it once, even when the client sends it as `INTERACT_AT`
+and then `INTERACT`; an attack is always a click of its own.
+
+## Backends
+
+| | PacketEvents 2.14.0 | ProtocolLib |
+| --- | --- | --- |
+| Versions | every Paper anchor, Folia and Canvas | 5.4.0 on 1.21.4; the development build on 26.x |
+| Decodes | every type | all but `TELEPORT_ENTITY`; on 26.x interactions but not attacks |
+| Moving a virtual entity | teleport | spawning it again |
+
+`packets.types` lists what the backend decodes. A handler for another type is logged and returned
+inactive, and `send` of a teleport over ProtocolLib returns `UnsupportedCapability`.
+
+## Threads and cleanup
+
+`send`, `observe`, `guard` and every client-block and virtual-entity call work from any thread and
+return at once. Everything ends with the scope that owns it: handlers detach, client blocks are
+restored and virtual entities destroyed for their viewers.
+
+## Testing
+
+`FakePackets` (package `studio.sculk.testkit`) runs the real engine over a recorded connection:
+
+```kotlin
+val runtime = FakeRuntime().apply { start() }
+val packets = FakePackets(runtime)
+packets.join(player, WorldKey("minecraft:overworld"))
+plugin.hideOres(packets, player.id)
+assertEquals(BlockChange(ore, stone), packets.serverSends(player.id, BlockChange(ore, diamond)))
+```
+
+`serverSends` and `clientSends` pass a packet through every guard and observer and return what
+arrives, or null when cancelled; `received` lists what a player was sent. It refuses what it
+cannot model: `protocolVersion` throws unless `join` was given one.
+
+<Aside>
+  Sculk's `integration-tests/packets` suite runs with two real clients over PacketEvents on every
+  supported Paper version, Folia and Canvas, and over ProtocolLib on 1.21.4 and 26.3: it sends and
+  cancels block changes, orders guards, rewrites a real entity's metadata and a command, contains a
+  failing guard, keeps client blocks over server updates, and shows, updates, moves, clicks, resends
+  and destroys virtual entities, checking every packet each client receives.
+</Aside>

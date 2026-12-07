@@ -17,7 +17,7 @@ six anchors, Fill build lists), `docs/research/d-velocity.md`, `docs/research/f-
 | Platform | Canvas | 26.3 stable (first stable builds 976–978, 2026-10-11; build 1058 pinned), 26.2, 26.1.2, 1.21.11, 1.21.8; pinned download from the Canvas builds API (not on Fill); `io.canvasmc.canvas:canvas-api` from `maven.canvasmc.io` | 25 | as Paper |
 | Proxy | Velocity 4.3.1 | `com.velocitypowered:velocity-api:4.3.1` | 25 | 5.2.0 |
 | Canary | newest stable Paper, Folia, Canvas and Velocity builds of the pinned versions | booted by the canary workflow with `-Psculk.servers=latest`; see Integration test matrix | — | — |
-| Packets | PacketEvents 2.14.0 (26.3 support, released 2026-09-23); ProtocolLib 5.4.0 best effort | `compileOnly` | as server | — |
+| Packets | PacketEvents 2.14.0 (26.3 support, released 2026-09-23), tested on every Paper anchor, Folia and Canvas; ProtocolLib best effort: 5.4.0 tested on 1.21.4, the `dev-build` asset of 2026-11-26 (5.5.0-SNAPSHOT-974db12, pinned by SHA-256) on 26.3 | `compileOnly` | as server | — |
 
 Builds are pinned, not versions. Backports land mid-line: 26.2 build 100 removed `@Experimental`
 from data components, menus, commands, dialogs and registries, and build 109 added removal reasons.
@@ -164,7 +164,7 @@ fails when the catalog or this document disagrees with the pins.
 | --- | --- |
 | Every push and pull request | Boot on every Paper anchor (1.21.4, 1.21.11, 26.1.2, 26.2, 26.3), each on the Java its line requires · threading on Paper 1.21.4 and 26.3, Folia 26.3 at grid-exponent 4 and 5, and Canvas 26.3 · commands on Paper 1.21.4, 26.3 and Folia 26.3 · the economy, HUD, shop and staff examples on every server in the matrix · Velocity 4.3.1 with the network example |
 | Canary | `updateServerMatrix --report-only` lists newer builds and newer stable Minecraft versions; boot, threading and Velocity run again on the newest stable build of every pinned version. Failures open an issue and never block a release |
-| Planned | Intermediate 1.21.x lines (1.21.8) and Folia beta builds; PacketEvents snapshots once packets exist (M5) |
+| Planned | Intermediate 1.21.x lines (1.21.8) and Folia beta builds; PacketEvents snapshots; a ProtocolLib 26.x release or Jenkins build in place of the rolling development asset |
 
 ### Third-party plugins
 

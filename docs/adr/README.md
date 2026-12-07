@@ -58,3 +58,4 @@ consequences matter more than exhaustive option surveys.
 | 0037 | [One cache contract, with shared loads coordinated above the backends](0037-cache-contract-and-shared-loads.md) | Proposed |
 | 0038 | [Entity specs and handles in sculk-entity](0038-entity-specs-and-handles.md) | Proposed |
 | 0040 | [Plugin integrations: activation, licensing boundary and snapshot APIs](0040-plugin-integrations.md) | Proposed |
+| 0039 | [Packets over PacketEvents and ProtocolLib](0039-packets.md) | Proposed |

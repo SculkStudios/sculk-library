@@ -99,9 +99,9 @@ planned module is in `REBUILD.md`.
 
 | Module | Capability | Depends on | External | Status |
 | --- | --- | --- | --- | --- |
-| `sculk-packets-api` | Send, observe, client blocks, virtual entities, guard | coroutines, platform-api | — | planned |
-| `sculk-packets-packetevents` | Primary backend | packets-api | PacketEvents (compileOnly, GPL-3.0) | planned |
-| `sculk-packets-protocollib` | Best-effort backend | packets-api | ProtocolLib (compileOnly, GPL-2.0) | planned |
+| `sculk-packets-api` | Send, observe and guard a typed model of block, entity, command and interaction packets; client blocks and virtual entities per viewer, owned by scopes; the backend found by name, `UnsupportedCapability` without one; `FakePackets` in testkit (ADR-0039). Neutral: no platform types | platform-api | — | in progress |
+| `sculk-packets-packetevents` | Primary backend; decodes every modelled packet | packets-api, paper | PacketEvents 2.14.0 (compileOnly, GPL-3.0) | in progress |
+| `sculk-packets-protocollib` | Best-effort backend; decodes all but teleports, so virtual entities move by spawning again | packets-api, paper | ProtocolLib 5.4.0 (compileOnly, GPL-2.0-or-later, read from source headers) | in progress |
 
 ## Integrations
 

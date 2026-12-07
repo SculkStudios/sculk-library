@@ -1,0 +1,99 @@
+package studio.sculk.packet.spi
+
+import studio.sculk.SculkHandle
+import studio.sculk.SculkResult
+import studio.sculk.annotation.SculkInternal
+import studio.sculk.execution.EntityRef
+import studio.sculk.execution.WorldKey
+import studio.sculk.packet.BlockPosition
+import studio.sculk.packet.ClientboundPacket
+import studio.sculk.packet.Packet
+import studio.sculk.packet.PacketType
+import studio.sculk.runtime.SculkRuntime
+import java.util.UUID
+
+/**
+ * Finds and starts one backend. A provider class links only the platform API; it checks that its
+ * packet plugin is enabled before loading the backend class by name, so the backend never links on
+ * a server without that plugin (ADR-0028, ADR-0039). Not API.
+ */
+@SculkInternal
+public interface PacketBackendProvider {
+    /** The packet plugin, as an operator would name it. */
+    public val name: String
+
+    /** The backend for [runtime]'s plugin, or why this server cannot have one. */
+    public fun create(runtime: SculkRuntime): SculkResult<PacketBackend>
+}
+
+/** One packet plugin, seen through the operations Sculk needs. Thread-safe; every call may come from any thread. Not API. */
+@SculkInternal
+public interface PacketBackend {
+    /** The plugin and its version, such as `PacketEvents 2.14.0`. */
+    public val name: String
+
+    /** The types it decodes for handlers; it can send every [ClientboundPacket] regardless. */
+    public val types: Set<PacketType<*>>
+
+    /** Whether it sends [studio.sculk.packet.TeleportEntity]; without, virtual entities move by spawning again. */
+    public val teleports: Boolean
+
+    /**
+     * Starts delivering modelled packets, chunk sends and departures to [sink], until the handle
+     * closes. Packets reach the sink on the connection's thread; chunk sends on the viewer's.
+     */
+    public fun start(sink: PacketSink): SculkHandle
+
+    /**
+     * Sends [packet] to [viewer]; [silently] skips every listener, Sculk's own included. False when
+     * the viewer is not online. A [studio.sculk.packet.TeleportEntity] only when [teleports].
+     */
+    public fun send(viewer: UUID, packet: ClientboundPacket, silently: Boolean): Boolean
+
+    /** A fresh entity id the server will never give a real entity in [world]. */
+    public fun nextEntityId(world: WorldKey): Int
+
+    /** The world [viewer] is in, or null when they are not online. */
+    public fun world(viewer: UUID): WorldKey?
+
+    /** [viewer] for the execution layer, or null when they are not online. */
+    public fun entity(viewer: UUID): EntityRef?
+
+    /** Sends [viewer] the real blocks at [positions] in [world], read on the region that owns each. */
+    public fun resendBlocks(viewer: UUID, world: WorldKey, positions: Collection<BlockPosition>)
+
+    /** The protocol version [viewer]'s client speaks, which differs from the server's behind ViaVersion; null when not online. */
+    public fun protocolVersion(viewer: UUID): Int?
+}
+
+/** Where a backend delivers what it sees. Not API. */
+@SculkInternal
+public interface PacketSink {
+    /** Whether anything handles [type]; a backend decodes nothing else. Cheap and thread-safe. */
+    public fun wants(type: PacketType<*>): Boolean
+
+    /** [packet] travelling to or from [viewer]; what the backend must do with it. */
+    public fun received(viewer: UUID, packet: Packet): PacketVerdict
+
+    /** The server has just sent [viewer] chunk [chunkX], [chunkZ] of [world], which replaces what the client had there. */
+    public fun chunkSent(viewer: UUID, world: WorldKey, chunkX: Int, chunkZ: Int)
+
+    /** [viewer] left the server. */
+    public fun left(viewer: UUID)
+}
+
+/** What a backend does with a packet after the handlers ran. Not API. */
+@SculkInternal
+public sealed interface PacketVerdict {
+    /** Let it pass as it was. */
+    @SculkInternal
+    public data object Keep : PacketVerdict
+
+    /** Drop it. */
+    @SculkInternal
+    public data object Cancel : PacketVerdict
+
+    /** Send or receive [packet] instead; always the same type. */
+    @SculkInternal
+    public data class Replace(public val packet: Packet) : PacketVerdict
+}

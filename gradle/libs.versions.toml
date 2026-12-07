@@ -39,6 +39,10 @@ spark-api = "0.1-20260912.112908-2"
 paper-floor = "1.21.4-R0.1-20250925.065901-231"
 canvas = "26.3.build.1058-stable"
 velocity = "4.3.1"
+# Packet backends are compileOnly (ADR-0039). ProtocolLib's 26.x support exists only as development
+# builds without a Maven coordinate; the suite runs one pinned by SHA-256 in integration-tests/packets.
+packetevents = "2.14.0"
+protocollib = "5.4.0"
 adventure-floor = "4.20.0"
 adventure-latest = "5.2.0"
 
@@ -65,7 +69,10 @@ archunit = { module = "com.tngtech.archunit:archunit", version.ref = "archunit" 
 kotlin-metadata = { module = "org.jetbrains.kotlin:kotlin-metadata-jvm", version.ref = "kotlin" }
 paper-api-floor = { module = "io.papermc.paper:paper-api", version.ref = "paper-floor" }
 mcprotocollib = { module = "org.geysermc.mcprotocollib:protocol", version.ref = "mcprotocollib" }
-canvas-api = { module = "io.canvasmc.canvas:canvas-api", version.ref = "canvas" }
+packetevents-api = { module = "com.github.retrooper:packetevents-api", version.ref = "packetevents" }
+packetevents-spigot = { module = "com.github.retrooper:packetevents-spigot", version.ref = "packetevents" }
+protocollib = { module = "net.dmulloy2:ProtocolLib", version.ref = "protocollib" }
+canvas-api ={ module = "io.canvasmc.canvas:canvas-api", version.ref = "canvas" }
 velocity-api = { module = "com.velocitypowered:velocity-api", version.ref = "velocity" }
 adventure-api = { module = "net.kyori:adventure-api", version.ref = "adventure-floor" }
 adventure-minimessage = { module = "net.kyori:adventure-text-minimessage", version.ref = "adventure-floor" }
