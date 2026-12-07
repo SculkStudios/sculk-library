@@ -132,8 +132,8 @@ Never reach Bukkit, Paper or Velocity. A bot or web service uses them directly.
 
 | Module | Capability | Depends on | External | Status |
 | --- | --- | --- | --- | --- |
-| `sculk-discord` | Backend-neutral Discord: message tree, Components V2, slash specs, typed interactions, collectors, webhooks | core, coroutines | kotlinx-serialization-json | planned |
-| `sculk-discord-jda` | JDA backend | discord | JDA (compileOnly) | planned |
+| `sculk-discord` | Backend-neutral Discord: message tree, Components V2, slash specs, typed interactions, collectors, webhooks | core, coroutines | kotlinx-serialization-json | done: sealed Components V2 and classic message tree, `componentsMessage { }` builder, limits validated to `SculkResult`, Markdown escaping, `IS_COMPONENTS_V2` JSON, webhooks over the JDK client with 429 and bucket handling, slash and context menu specs, typed interactions with modal radio and checkbox groups, button and modal collectors, `FakeDiscord` in the test kit (ADR-0044) |
+| `sculk-discord-jda` | JDA backend | discord | JDA (compileOnly) | done: `JdaBackend` (light client, no intents by default, obfuscated channels reported hidden) and `JdaMapping`, checked against `DiscordJson` offline |
 | `sculk-web` | Routes as data, lifecycle, auth helpers, health | core, coroutines | — | done: `WebServer.start` owned by a scope, typed path parameters, body, time and target limits, rate limits, bearer, shared-secret and HMAC webhook auth, `FileRoot` serving that cannot leave its root, SHA-1 entity tags with 304, a health endpoint, loopback by default, `FakeWebEngine` in the test kit (ADR-0042) |
 | `sculk-web-ktor` | Ktor CIO backend | web | Ktor 3.6.2 (compileOnly) | done: `KtorWebEngine`, tested over a real loopback socket |
 

@@ -75,7 +75,7 @@ export const CATEGORIES: readonly { id: string; label: string; icon: string; pag
 		id: 'data',
 		label: 'Data',
 		icon: 'database',
-		pages: [{ id: 'guides/databases' }, { id: 'guides/caching' }, { id: 'guides/networking' }, { id: 'guides/web' }],
+		pages: [{ id: 'guides/databases' }, { id: 'guides/caching' }, { id: 'guides/networking' }, { id: 'guides/web' }, { id: 'guides/discord' }],
 	},
 	{ id: 'integrations', label: 'Integrations', icon: 'layers', pages: [{ id: 'guides/integrations' }] },
 	{
