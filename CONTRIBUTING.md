@@ -20,7 +20,10 @@ corrections, and work on the current milestone.
 5. If the public surface changed, run `./gradlew updateKotlinAbi` and commit the dump.
 6. If the change touches a server, run the matching suite (`verifyBoot`, `verifyThreading`,
    `verifyCommands`, `verifyVelocity` under `integration-tests`) and, where it applies, add a
-   scenario.
+   scenario. If it touches publishing, the BOM, the catalog or `sculk-paper-all`, run
+   `./gradlew :integration-tests:consumers:verifyConsumers`, which builds a Gradle and a Maven
+   consumer against freshly published artifacts. A new published module needs nothing more than
+   the `sculk.publish` plugin: the BOM, the catalog and the aggregate pick it up (ADR-0048).
 7. If a dependency changed, every artifact it brings needs a recorded checksum, or the build fails
    with "Dependency verification failed". Refresh the records, then read the diff before committing
    it: a checksum you did not expect to change is the thing verification exists to catch.

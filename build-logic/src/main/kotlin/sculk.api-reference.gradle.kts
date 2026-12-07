@@ -4,8 +4,11 @@ plugins {
     id("org.jetbrains.dokka")
 }
 
-dependencies {
-    subprojects.filter { it.name.startsWith("sculk-") }.forEach { "dokka"(project(it.path)) }
+// The same list as the BOM (PublishedModules): the code modules, not the BOM, catalog or aggregate.
+subprojects.forEach { module ->
+    module.pluginManager.withPlugin(studio.sculk.gradle.PublishedModules.LIBRARY_PLUGIN) {
+        dependencies.add("dokka", dependencies.project(mapOf("path" to module.path)))
+    }
 }
 
 dokka {
