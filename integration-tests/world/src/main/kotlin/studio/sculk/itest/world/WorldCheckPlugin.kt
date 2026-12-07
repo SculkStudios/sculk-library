@@ -2,13 +2,17 @@
 
 package studio.sculk.itest.world
 
+import kotlinx.coroutines.CompletableDeferred
 import net.kyori.adventure.key.Key
 import org.bukkit.GameRule
 import org.bukkit.World
 import org.bukkit.command.ConsoleCommandSender
+import org.bukkit.entity.Player
+import org.bukkit.event.player.PlayerJoinEvent
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.event.listen
 import studio.sculk.execution.delayTicks
 import studio.sculk.execution.withAsync
 import studio.sculk.getOrNull
@@ -27,19 +31,22 @@ import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Reads and sets game rules through their registry keys, checks each against Paper's own legacy
- * constants, and uses world clocks where the server has them. Writes `results.properties` and stops
- * the server.
+ * constants, and uses world clocks where the server has them; then [WorldFeatureChecks]. Writes
+ * `results.properties` and stops the server.
  */
 class WorldCheckPlugin : SculkPaperPlugin() {
     private val results = ConcurrentSkipListMap<String, String>()
     private val observed = ConcurrentLinkedQueue<GameRuleChange<Boolean>>()
+    private val joined = CompletableDeferred<Player>()
 
     override suspend fun start() {
         WorldRules.onChange(sculk.events, GameRuleKey.KEEP_INVENTORY) { observed += it }
+        sculk.events.listen<PlayerJoinEvent> { joined.complete(it.player) }
         sculk.scope.launch {
             delayTicks(20)
             try {
                 check(server.worlds.first(), legacy = server.minecraftVersion == "1.21.4")
+                WorldFeatureChecks(sculk, server, joined, ::verdict).run()
             } finally {
                 dataFolder.mkdirs()
                 val lines = results.entries.joinToString("\n", postfix = "\n") { (key, value) -> "$key=$value" }

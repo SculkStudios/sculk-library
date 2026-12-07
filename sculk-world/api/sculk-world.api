@@ -1,8 +1,181 @@
+public final class studio/sculk/world/BatchCancelled : studio/sculk/SculkFailure {
+	public fun <init> (Lstudio/sculk/world/BatchProgress;)V
+	public fun getHint ()Ljava/lang/String;
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getProgress ()Lstudio/sculk/world/BatchProgress;
+}
+
+public final class studio/sculk/world/BatchOptions {
+	public fun <init> ()V
+	public fun <init> (IZ)V
+	public synthetic fun <init> (IZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()Z
+	public final fun copy (IZ)Lstudio/sculk/world/BatchOptions;
+	public static synthetic fun copy$default (Lstudio/sculk/world/BatchOptions;IZILjava/lang/Object;)Lstudio/sculk/world/BatchOptions;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBlocksPerTick ()I
+	public final fun getPhysics ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/world/BatchProgress {
+	public fun <init> (JJII)V
+	public final fun component1 ()J
+	public final fun component2 ()J
+	public final fun component3 ()I
+	public final fun component4 ()I
+	public final fun copy (JJII)Lstudio/sculk/world/BatchProgress;
+	public static synthetic fun copy$default (Lstudio/sculk/world/BatchProgress;JJIIILjava/lang/Object;)Lstudio/sculk/world/BatchProgress;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getApplied ()J
+	public final fun getFraction ()D
+	public final fun getParts ()I
+	public final fun getPartsDone ()I
+	public final fun getTotal ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/world/BlockBatch : studio/sculk/SculkHandle {
+	public abstract fun await (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getProgress ()Lkotlinx/coroutines/flow/StateFlow;
+}
+
+public final class studio/sculk/world/BlockBox {
+	public static final field Companion Lstudio/sculk/world/BlockBox$Companion;
+	public fun <init> (IIIIII)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4 ()I
+	public final fun component5 ()I
+	public final fun component6 ()I
+	public final fun copy (IIIIII)Lstudio/sculk/world/BlockBox;
+	public static synthetic fun copy$default (Lstudio/sculk/world/BlockBox;IIIIIIILjava/lang/Object;)Lstudio/sculk/world/BlockBox;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMaxX ()I
+	public final fun getMaxY ()I
+	public final fun getMaxZ ()I
+	public final fun getMinX ()I
+	public final fun getMinY ()I
+	public final fun getMinZ ()I
+	public final fun getVolume ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/world/BlockBox$Companion {
+	public final fun between (IIIIII)Lstudio/sculk/world/BlockBox;
+	public final fun of (III)Lstudio/sculk/world/BlockBox;
+}
+
+public final class studio/sculk/world/BlockEdits {
+	public static final field Companion Lstudio/sculk/world/BlockEdits$Companion;
+	public final fun getBounds ()Lstudio/sculk/world/BlockBox;
+	public final fun getVolume ()J
+}
+
+public final class studio/sculk/world/BlockEdits$Builder {
+	public fun <init> ()V
+	public final fun build ()Lstudio/sculk/world/BlockEdits;
+	public final fun fill (Lstudio/sculk/world/BlockBox;Lorg/bukkit/block/data/BlockData;)Lstudio/sculk/world/BlockEdits$Builder;
+	public final fun set (IIILorg/bukkit/block/data/BlockData;)Lstudio/sculk/world/BlockEdits$Builder;
+}
+
+public final class studio/sculk/world/BlockEdits$Companion {
+	public final fun fill (Lstudio/sculk/world/BlockBox;Lorg/bukkit/block/data/BlockData;)Lstudio/sculk/world/BlockEdits;
+	public final fun of (Lkotlin/jvm/functions/Function1;)Lstudio/sculk/world/BlockEdits;
+}
+
+public final class studio/sculk/world/BorderSpec {
+	public static final field Companion Lstudio/sculk/world/BorderSpec$Companion;
+	public static final field MAX_CENTER D
+	public static final field MAX_SIZE D
+	public fun <init> (DDDDDII)V
+	public synthetic fun <init> (DDDDDIIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()D
+	public final fun component2 ()D
+	public final fun component3 ()D
+	public final fun component4 ()D
+	public final fun component5 ()D
+	public final fun component6 ()I
+	public final fun component7 ()I
+	public final fun copy (DDDDDII)Lstudio/sculk/world/BorderSpec;
+	public static synthetic fun copy$default (Lstudio/sculk/world/BorderSpec;DDDDDIIILjava/lang/Object;)Lstudio/sculk/world/BorderSpec;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCenterX ()D
+	public final fun getCenterZ ()D
+	public final fun getDamageBuffer ()D
+	public final fun getDamagePerBlock ()D
+	public final fun getSize ()D
+	public final fun getWarningDistance ()I
+	public final fun getWarningTimeSeconds ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/world/BorderSpec$Companion {
+}
+
 public final class studio/sculk/world/ChangeCancelled : studio/sculk/SculkFailure {
 	public fun <init> (Ljava/lang/String;)V
 	public final fun getChange ()Ljava/lang/String;
 	public fun getHint ()Ljava/lang/String;
 	public fun getMessage ()Ljava/lang/String;
+}
+
+public final class studio/sculk/world/ChunkArea {
+	public static final field Companion Lstudio/sculk/world/ChunkArea$Companion;
+	public static final field MAX_TICKET_CHUNKS J
+	public fun <init> (IIII)V
+	public final fun chunks ()Ljava/util/List;
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4 ()I
+	public final fun contains (Lstudio/sculk/world/ChunkPosition;)Z
+	public final fun copy (IIII)Lstudio/sculk/world/ChunkArea;
+	public static synthetic fun copy$default (Lstudio/sculk/world/ChunkArea;IIIIILjava/lang/Object;)Lstudio/sculk/world/ChunkArea;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMaxX ()I
+	public final fun getMaxZ ()I
+	public final fun getMinX ()I
+	public final fun getMinZ ()I
+	public final fun getSize ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/world/ChunkArea$Companion {
+	public final fun around (Lstudio/sculk/world/ChunkPosition;I)Lstudio/sculk/world/ChunkArea;
+	public final fun of (Lstudio/sculk/world/ChunkPosition;)Lstudio/sculk/world/ChunkArea;
+	public final fun under (Lstudio/sculk/world/BlockBox;)Lstudio/sculk/world/ChunkArea;
+}
+
+public final class studio/sculk/world/ChunkPosition {
+	public static final field Companion Lstudio/sculk/world/ChunkPosition$Companion;
+	public fun <init> (II)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun copy (II)Lstudio/sculk/world/ChunkPosition;
+	public static synthetic fun copy$default (Lstudio/sculk/world/ChunkPosition;IIILjava/lang/Object;)Lstudio/sculk/world/ChunkPosition;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getX ()I
+	public final fun getZ ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/world/ChunkPosition$Companion {
+	public final fun ofBlock (II)Lstudio/sculk/world/ChunkPosition;
+}
+
+public abstract interface class studio/sculk/world/ChunkTicket : studio/sculk/SculkHandle {
+	public abstract fun getArea ()Lstudio/sculk/world/ChunkArea;
+	public abstract fun getWorld-iPCwBxo ()Ljava/lang/String;
+	public abstract fun isHeld ()Z
 }
 
 public final class studio/sculk/world/ClockKey {
@@ -126,6 +299,105 @@ public final class studio/sculk/world/GameRuleType$Companion {
 	public final fun getINTEGER ()Lstudio/sculk/world/GameRuleType;
 }
 
+public abstract interface class studio/sculk/world/PlayerBorder : studio/sculk/SculkHandle {
+	public abstract fun getPlayer ()Ljava/util/UUID;
+	public abstract fun isShown ()Z
+	public abstract fun update-8Mi8wO0 (Lstudio/sculk/world/BorderSpec;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun update-8Mi8wO0$default (Lstudio/sculk/world/PlayerBorder;Lstudio/sculk/world/BorderSpec;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/world/PlayerBorder$DefaultImpls {
+	public static synthetic fun update-8Mi8wO0$default (Lstudio/sculk/world/PlayerBorder;Lstudio/sculk/world/BorderSpec;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/world/PlayerFiles {
+	public fun <init> (Ljava/nio/file/Path;Ljava/nio/file/Path;Ljava/nio/file/Path;)V
+	public final fun component1 ()Ljava/nio/file/Path;
+	public final fun component2 ()Ljava/nio/file/Path;
+	public final fun component3 ()Ljava/nio/file/Path;
+	public final fun copy (Ljava/nio/file/Path;Ljava/nio/file/Path;Ljava/nio/file/Path;)Lstudio/sculk/world/PlayerFiles;
+	public static synthetic fun copy$default (Lstudio/sculk/world/PlayerFiles;Ljava/nio/file/Path;Ljava/nio/file/Path;Ljava/nio/file/Path;ILjava/lang/Object;)Lstudio/sculk/world/PlayerFiles;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAdvancements ()Ljava/nio/file/Path;
+	public final fun getData ()Ljava/nio/file/Path;
+	public final fun getStats ()Ljava/nio/file/Path;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/world/RayOptions {
+	public fun <init> ()V
+	public fun <init> (Lstudio/sculk/world/RayTargets;Lorg/bukkit/FluidCollisionMode;ZDLkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V
+	public synthetic fun <init> (Lstudio/sculk/world/RayTargets;Lorg/bukkit/FluidCollisionMode;ZDLkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lstudio/sculk/world/RayTargets;
+	public final fun component2 ()Lorg/bukkit/FluidCollisionMode;
+	public final fun component3 ()Z
+	public final fun component4 ()D
+	public final fun component5 ()Lkotlin/jvm/functions/Function1;
+	public final fun component6 ()Lkotlin/jvm/functions/Function1;
+	public final fun copy (Lstudio/sculk/world/RayTargets;Lorg/bukkit/FluidCollisionMode;ZDLkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/world/RayOptions;
+	public static synthetic fun copy$default (Lstudio/sculk/world/RayOptions;Lstudio/sculk/world/RayTargets;Lorg/bukkit/FluidCollisionMode;ZDLkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/world/RayOptions;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBlockFilter ()Lkotlin/jvm/functions/Function1;
+	public final fun getEntityFilter ()Lkotlin/jvm/functions/Function1;
+	public final fun getFluids ()Lorg/bukkit/FluidCollisionMode;
+	public final fun getIgnorePassableBlocks ()Z
+	public final fun getRaySize ()D
+	public final fun getTargets ()Lstudio/sculk/world/RayTargets;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/world/RayResult {
+}
+
+public final class studio/sculk/world/RayResult$BlockHit : studio/sculk/world/RayResult {
+	public fun <init> (Lorg/bukkit/block/Block;Lorg/bukkit/block/BlockFace;DDD)V
+	public final fun getBlock ()Lorg/bukkit/block/Block;
+	public final fun getFace ()Lorg/bukkit/block/BlockFace;
+	public final fun getX ()D
+	public final fun getY ()D
+	public final fun getZ ()D
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/world/RayResult$EntityHit : studio/sculk/world/RayResult {
+	public fun <init> (Lorg/bukkit/entity/Entity;Lorg/bukkit/block/BlockFace;DDD)V
+	public final fun getEntity ()Lorg/bukkit/entity/Entity;
+	public final fun getFace ()Lorg/bukkit/block/BlockFace;
+	public final fun getX ()D
+	public final fun getY ()D
+	public final fun getZ ()D
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/world/RayResult$Miss : studio/sculk/world/RayResult {
+	public static final field INSTANCE Lstudio/sculk/world/RayResult$Miss;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/world/RayTargets : java/lang/Enum {
+	public static final field BLOCKS Lstudio/sculk/world/RayTargets;
+	public static final field BLOCKS_AND_ENTITIES Lstudio/sculk/world/RayTargets;
+	public static final field ENTITIES Lstudio/sculk/world/RayTargets;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/world/RayTargets;
+	public static fun values ()[Lstudio/sculk/world/RayTargets;
+}
+
+public final class studio/sculk/world/RayTraces {
+	public static final field INSTANCE Lstudio/sculk/world/RayTraces;
+	public static final field MAX_DISTANCE D
+	public final fun fromEyes (Lorg/bukkit/entity/LivingEntity;DLstudio/sculk/world/RayOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun fromEyes$default (Lstudio/sculk/world/RayTraces;Lorg/bukkit/entity/LivingEntity;DLstudio/sculk/world/RayOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun trace (Lorg/bukkit/Location;Lorg/bukkit/util/Vector;DLstudio/sculk/world/RayOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun trace$default (Lstudio/sculk/world/RayTraces;Lorg/bukkit/Location;Lorg/bukkit/util/Vector;DLstudio/sculk/world/RayOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun traceNow (Lorg/bukkit/Location;Lorg/bukkit/util/Vector;DLstudio/sculk/world/RayOptions;)Lstudio/sculk/SculkResult;
+	public static synthetic fun traceNow$default (Lstudio/sculk/world/RayTraces;Lorg/bukkit/Location;Lorg/bukkit/util/Vector;DLstudio/sculk/world/RayOptions;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
 public final class studio/sculk/world/Timeline {
 	public fun <init> (Lstudio/sculk/world/TimelineKey;Lstudio/sculk/world/ClockKey;Ljava/lang/Integer;)V
 	public final fun at (J)Lstudio/sculk/world/TimelinePosition;
@@ -165,6 +437,30 @@ public final class studio/sculk/world/TimelinePosition {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class studio/sculk/world/WorldBorders {
+	public static final field INSTANCE Lstudio/sculk/world/WorldBorders;
+	public final fun get (Lorg/bukkit/World;)Lstudio/sculk/world/BorderSpec;
+	public final fun of (Lorg/bukkit/entity/Player;)Lstudio/sculk/world/BorderSpec;
+	public final fun reset (Lorg/bukkit/World;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun set-exY8QGI (Lorg/bukkit/World;Lstudio/sculk/world/BorderSpec;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun set-exY8QGI$default (Lstudio/sculk/world/WorldBorders;Lorg/bukkit/World;Lstudio/sculk/world/BorderSpec;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun setNow-SxA4cEA (Lorg/bukkit/World;Lstudio/sculk/world/BorderSpec;J)Lstudio/sculk/SculkResult;
+	public static synthetic fun setNow-SxA4cEA$default (Lstudio/sculk/world/WorldBorders;Lorg/bukkit/World;Lstudio/sculk/world/BorderSpec;JILjava/lang/Object;)Lstudio/sculk/SculkResult;
+	public final fun show-zkXUZaI (Lorg/bukkit/entity/Player;Lstudio/sculk/world/BorderSpec;Lstudio/sculk/ResourceScope;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun show-zkXUZaI$default (Lstudio/sculk/world/WorldBorders;Lorg/bukkit/entity/Player;Lstudio/sculk/world/BorderSpec;Lstudio/sculk/ResourceScope;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/world/WorldKeys {
+	public static final field INSTANCE Lstudio/sculk/world/WorldKeys;
+	public final fun getOVERWORLD-iPCwBxo ()Ljava/lang/String;
+	public final fun getTHE_END-iPCwBxo ()Ljava/lang/String;
+	public final fun getTHE_NETHER-iPCwBxo ()Ljava/lang/String;
+	public final fun of-qezjMfw (Lorg/bukkit/World;)Ljava/lang/String;
+	public final fun parse (Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public final fun resolve (Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public final fun world-sb3ad8Y (Ljava/lang/String;)Lorg/bukkit/World;
+}
+
 public final class studio/sculk/world/WorldRules {
 	public static final field INSTANCE Lstudio/sculk/world/WorldRules;
 	public final fun available ()Ljava/util/List;
@@ -177,6 +473,51 @@ public final class studio/sculk/world/WorldRules {
 	public final fun set (Lorg/bukkit/World;Lstudio/sculk/world/GameRuleKey;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun setNow (Lorg/bukkit/World;Lstudio/sculk/world/GameRuleKey;Ljava/lang/Object;)Lstudio/sculk/SculkResult;
 	public final fun setText (Lorg/bukkit/World;Lstudio/sculk/world/GameRuleKey;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/world/WorldSpec {
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lorg/bukkit/World$Environment;Lorg/bukkit/WorldType;Ljava/lang/Long;ZZLorg/bukkit/generator/ChunkGenerator;Lorg/bukkit/generator/BiomeProvider;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lorg/bukkit/World$Environment;Lorg/bukkit/WorldType;Ljava/lang/Long;ZZLorg/bukkit/generator/ChunkGenerator;Lorg/bukkit/generator/BiomeProvider;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-iPCwBxo ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Lorg/bukkit/World$Environment;
+	public final fun component4 ()Lorg/bukkit/WorldType;
+	public final fun component5 ()Ljava/lang/Long;
+	public final fun component6 ()Z
+	public final fun component7 ()Z
+	public final fun component8 ()Lorg/bukkit/generator/ChunkGenerator;
+	public final fun component9 ()Lorg/bukkit/generator/BiomeProvider;
+	public final fun copy-4mg3Eeg (Ljava/lang/String;Ljava/lang/String;Lorg/bukkit/World$Environment;Lorg/bukkit/WorldType;Ljava/lang/Long;ZZLorg/bukkit/generator/ChunkGenerator;Lorg/bukkit/generator/BiomeProvider;)Lstudio/sculk/world/WorldSpec;
+	public static synthetic fun copy-4mg3Eeg$default (Lstudio/sculk/world/WorldSpec;Ljava/lang/String;Ljava/lang/String;Lorg/bukkit/World$Environment;Lorg/bukkit/WorldType;Ljava/lang/Long;ZZLorg/bukkit/generator/ChunkGenerator;Lorg/bukkit/generator/BiomeProvider;ILjava/lang/Object;)Lstudio/sculk/world/WorldSpec;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBiomeProvider ()Lorg/bukkit/generator/BiomeProvider;
+	public final fun getEnvironment ()Lorg/bukkit/World$Environment;
+	public final fun getGenerateStructures ()Z
+	public final fun getGenerator ()Lorg/bukkit/generator/ChunkGenerator;
+	public final fun getHardcore ()Z
+	public final fun getKey-iPCwBxo ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getSeed ()Ljava/lang/Long;
+	public final fun getType ()Lorg/bukkit/WorldType;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/world/WorldStorage {
+	public static final field INSTANCE Lstudio/sculk/world/WorldStorage;
+	public final fun dimensionDirectory (Lorg/bukkit/World;)Ljava/nio/file/Path;
+	public final fun getLayout ()Lstudio/sculk/world/WorldStorage$Layout;
+	public final fun levelDirectory ()Ljava/nio/file/Path;
+	public final fun playerFiles (Ljava/util/UUID;)Lstudio/sculk/world/PlayerFiles;
+	public final fun regionDirectory (Lorg/bukkit/World;)Ljava/nio/file/Path;
+}
+
+public final class studio/sculk/world/WorldStorage$Layout : java/lang/Enum {
+	public static final field LEVEL_DIMENSIONS Lstudio/sculk/world/WorldStorage$Layout;
+	public static final field WORLD_FOLDERS Lstudio/sculk/world/WorldStorage$Layout;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/world/WorldStorage$Layout;
+	public static fun values ()[Lstudio/sculk/world/WorldStorage$Layout;
 }
 
 public final class studio/sculk/world/WorldTime {
@@ -192,5 +533,72 @@ public final class studio/sculk/world/WorldTime {
 	public static synthetic fun update$default (Lstudio/sculk/world/WorldTime;Lorg/bukkit/World;Lstudio/sculk/world/ClockKey;Ljava/lang/Long;Ljava/lang/Boolean;Ljava/lang/Float;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun updateNow (Lorg/bukkit/World;Lstudio/sculk/world/ClockKey;Ljava/lang/Long;Ljava/lang/Boolean;Ljava/lang/Float;)Lstudio/sculk/SculkResult;
 	public static synthetic fun updateNow$default (Lstudio/sculk/world/WorldTime;Lorg/bukkit/World;Lstudio/sculk/world/ClockKey;Ljava/lang/Long;Ljava/lang/Boolean;Ljava/lang/Float;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/world/WorldUnloadRefused : studio/sculk/SculkFailure {
+	public synthetic fun <init> (Ljava/lang/String;Lstudio/sculk/world/WorldUnloadRefused$Reason;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getHint ()Ljava/lang/String;
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getReason ()Lstudio/sculk/world/WorldUnloadRefused$Reason;
+	public final fun getWorld-iPCwBxo ()Ljava/lang/String;
+}
+
+public final class studio/sculk/world/WorldUnloadRefused$Reason : java/lang/Enum {
+	public static final field ALREADY_UNLOADING Lstudio/sculk/world/WorldUnloadRefused$Reason;
+	public static final field CANCELLED Lstudio/sculk/world/WorldUnloadRefused$Reason;
+	public static final field PLAYERS_PRESENT Lstudio/sculk/world/WorldUnloadRefused$Reason;
+	public static final field PRIMARY_WORLD Lstudio/sculk/world/WorldUnloadRefused$Reason;
+	public static final field SHUTTING_DOWN Lstudio/sculk/world/WorldUnloadRefused$Reason;
+	public static final field UNKNOWN Lstudio/sculk/world/WorldUnloadRefused$Reason;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/world/WorldUnloadRefused$Reason;
+	public static fun values ()[Lstudio/sculk/world/WorldUnloadRefused$Reason;
+}
+
+public abstract interface class studio/sculk/world/Worlds {
+	public abstract fun create (Lstudio/sculk/world/WorldSpec;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun edit-C71q-fI (Ljava/lang/String;Lstudio/sculk/world/BlockEdits;Lstudio/sculk/world/BatchOptions;Lstudio/sculk/ResourceScope;)Lstudio/sculk/SculkResult;
+	public static synthetic fun edit-C71q-fI$default (Lstudio/sculk/world/Worlds;Ljava/lang/String;Lstudio/sculk/world/BlockEdits;Lstudio/sculk/world/BatchOptions;Lstudio/sculk/ResourceScope;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+	public abstract fun getScope ()Lstudio/sculk/ResourceScope;
+	public abstract fun loaded ()Ljava/util/List;
+	public abstract fun ticket-C71q-fI (Ljava/lang/String;Lstudio/sculk/world/ChunkArea;Lstudio/sculk/ResourceScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun ticket-C71q-fI$default (Lstudio/sculk/world/Worlds;Ljava/lang/String;Lstudio/sculk/world/ChunkArea;Lstudio/sculk/ResourceScope;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun unload-MxKH4-4 (Ljava/lang/String;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun unload-MxKH4-4$default (Lstudio/sculk/world/Worlds;Ljava/lang/String;ZLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/world/Worlds$DefaultImpls {
+	public static synthetic fun edit-C71q-fI$default (Lstudio/sculk/world/Worlds;Ljava/lang/String;Lstudio/sculk/world/BlockEdits;Lstudio/sculk/world/BatchOptions;Lstudio/sculk/ResourceScope;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+	public static synthetic fun ticket-C71q-fI$default (Lstudio/sculk/world/Worlds;Ljava/lang/String;Lstudio/sculk/world/ChunkArea;Lstudio/sculk/ResourceScope;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun unload-MxKH4-4$default (Lstudio/sculk/world/Worlds;Ljava/lang/String;ZLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/world/WorldsKt {
+	public static final fun Worlds (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/world/Worlds;
+}
+
+public final class studio/sculk/world/testing/FakeWorlds : studio/sculk/world/Worlds {
+	public fun <init> (Lstudio/sculk/execution/SculkScope;Ljava/lang/Integer;)V
+	public synthetic fun <init> (Lstudio/sculk/execution/SculkScope;Ljava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun add-MxKH4-4 (Ljava/lang/String;II)Lstudio/sculk/world/testing/FakeWorlds;
+	public static synthetic fun add-MxKH4-4$default (Lstudio/sculk/world/testing/FakeWorlds;Ljava/lang/String;IIILjava/lang/Object;)Lstudio/sculk/world/testing/FakeWorlds;
+	public final fun blockAt-C71q-fI (Ljava/lang/String;III)Lorg/bukkit/block/data/BlockData;
+	public fun create (Lstudio/sculk/world/WorldSpec;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun edit-C71q-fI (Ljava/lang/String;Lstudio/sculk/world/BlockEdits;Lstudio/sculk/world/BatchOptions;Lstudio/sculk/ResourceScope;)Lstudio/sculk/SculkResult;
+	public final fun getCancelUnloads ()Z
+	public final fun getCreated ()Ljava/util/List;
+	public final fun getRefuseCreation ()Ljava/lang/String;
+	public fun getScope ()Lstudio/sculk/ResourceScope;
+	public final fun getTicketsAdded ()I
+	public final fun getTicketsRemoved ()I
+	public final fun heldChunks-sb3ad8Y (Ljava/lang/String;)Ljava/util/Map;
+	public fun loaded ()Ljava/util/List;
+	public final fun loadedChunks-sb3ad8Y (Ljava/lang/String;)Ljava/util/Set;
+	public final fun setCancelUnloads (Z)V
+	public final fun setPlayers-WQclf08 (Ljava/lang/String;I)V
+	public final fun setRefuseCreation (Ljava/lang/String;)V
+	public fun ticket-C71q-fI (Ljava/lang/String;Lstudio/sculk/world/ChunkArea;Lstudio/sculk/ResourceScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun unload-MxKH4-4 (Ljava/lang/String;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun writtenBlocks-sb3ad8Y (Ljava/lang/String;)I
 }
 
