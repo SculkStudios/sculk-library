@@ -11,6 +11,8 @@ import studio.sculk.packet.ScoreboardScore
 import studio.sculk.packet.ScoreboardSlot
 import studio.sculk.packet.ScoreboardTeam
 import studio.sculk.presentation.HudBoard
+import studio.sculk.presentation.NametagText
+import studio.sculk.presentation.PerViewer
 import java.util.UUID
 
 /** What the server's own scoreboards hold, read only; the Paper implementation reads the main board. */
@@ -26,12 +28,25 @@ internal interface BoardServer {
 
     /** The main board's sidebar objective, shown again when a packet sidebar goes. */
     fun mainSidebar(): String?
+
+    /** A server with no scoreboards of its own, for boards built without one. */
+    object None : BoardServer {
+        override fun seesMainBoard(viewer: UUID): Boolean = true
+
+        override fun inTeam(entry: String): Boolean = false
+
+        override fun belowNameTaken(): Boolean = false
+
+        override fun mainSidebar(): String? = null
+    }
 }
 
 /**
  * Every packet-drawn sidebar, nametag and below-name line of one `PacketBoards`. Names carry [id],
- * unique per instance, so they never meet another plugin's or another instance's. Thread-safe: one
- * lock orders every change and its packets, so each client receives creates before updates.
+ * unique per instance, so they never meet another plugin's or another instance's. Each board
+ * remembers what each viewer's client holds, so every viewer may see their own text and is sent only
+ * what changed for them. Thread-safe: one lock orders every change and its packets, so each client
+ * receives creates before updates.
  */
 internal class BoardEngine(private val packets: Packets, private val server: BoardServer, id: String) {
     private val lock = Any()
@@ -40,29 +55,32 @@ internal class BoardEngine(private val packets: Packets, private val server: Boa
     private val teamPrefix = "sk${id}t"
     private var teams = 0
 
-    // Viewers that hold every shared create; broadcasts go only to them, and a joining viewer gets a replay first.
-    private val synced = HashSet<UUID>()
+    // Viewers that were sent the shared state; changes go only to them, and a joining viewer gets a replay first.
+    private val synced = LinkedHashSet<UUID>()
     private val boards = LinkedHashSet<Board>()
     private var belowCreated = false
     private var closed = false
 
     fun joined(viewer: UUID) {
+        val redraws = ArrayList<() -> Unit>()
         synchronized(lock) {
             if (closed || !synced.add(viewer)) return
             if (belowCreated) belowObjective().forEach { send(viewer, it) }
-            boards.forEach { board ->
-                board.nametag?.let { send(viewer, it.create(board.entry)) }
-                board.below?.let { send(viewer, belowScore(board.entry, it)) }
-            }
+            boards.forEach { board -> board.joined(viewer)?.let(redraws::add) }
         }
+        // Outside the lock: a redraw may run inline and draw through this engine again.
+        redraws.forEach { it() }
     }
 
     // The client forgets everything when it disconnects.
     fun left(viewer: UUID) {
-        synchronized(lock) { synced.remove(viewer) }
+        synchronized(lock) {
+            synced.remove(viewer)
+            boards.forEach { it.left(viewer) }
+        }
     }
 
-    fun open(viewer: UUID, entry: String): HudBoard = Board(viewer, entry)
+    fun open(viewer: UUID, entry: String, redraw: () -> Unit = {}): HudBoard = Board(viewer, entry, redraw)
 
     fun close() {
         synchronized(lock) {
@@ -89,19 +107,46 @@ internal class BoardEngine(private val packets: Packets, private val server: Boa
     // The client draws a below-name score as its number format followed by the objective's title, which is empty.
     private fun belowScore(entry: String, text: Component) = ScoreboardScore(entry, belowName, 0, format = ScoreFormat.Fixed(text))
 
-    private class Nametag(val team: String, val prefix: Component, val suffix: Component) {
-        fun create(entry: String) = ScoreboardTeam(team, ScoreboardTeam.Action.CREATE, prefix, suffix, listOf(entry))
-    }
-
     private class Sidebar(val title: Component, val lines: List<Component>)
 
-    private inner class Board(private val viewer: UUID, val entry: String) : HudBoard {
-        var nametag: Nametag? = null
-        var below: Component? = null
+    private inner class Board(private val viewer: UUID, private val entry: String, private val redraw: () -> Unit) : HudBoard {
         private var sidebar: Sidebar? = null
         private var closed = false
 
+        // The team, the text for everyone, and what each viewer's client holds.
+        private var team: String? = null
+        private var nametag: NametagText? = null
+        private val nametagSent = HashMap<UUID, NametagText>()
+        private var below: Component? = null
+        private val belowSent = HashMap<UUID, Component>()
+
+        // Whether the last render gave viewers their own text, which a joining viewer needs a render for.
+        private var nametagPerViewer = false
+        private var belowPerViewer = false
+
         private val active: Boolean get() = !closed && !this@BoardEngine.closed
+
+        val showsBelow: Boolean get() = below != null
+
+        /** Sends [joiner] the shared text at once; the redraw to run when the HUD renders per viewer. */
+        fun joined(joiner: UUID): (() -> Unit)? {
+            val tag = nametag
+            val name = team
+            if (tag != null && name != null) {
+                send(joiner, ScoreboardTeam(name, ScoreboardTeam.Action.CREATE, tag.prefix, tag.suffix, listOf(entry)))
+                nametagSent[joiner] = tag
+            }
+            below?.let {
+                send(joiner, belowScore(entry, it))
+                belowSent[joiner] = it
+            }
+            return redraw.takeIf { (nametagPerViewer && tag != null) || (belowPerViewer && below != null) }
+        }
+
+        fun left(leaver: UUID) {
+            nametagSent.remove(leaver)
+            belowSent.remove(leaver)
+        }
 
         override fun sidebar(title: Component, lines: List<Component>): Boolean = synchronized(lock) {
             if (!active) return true
@@ -130,7 +175,7 @@ internal class BoardEngine(private val packets: Packets, private val server: Boa
             return true
         }
 
-        override fun nametag(prefix: Component, suffix: Component): Boolean = synchronized(lock) {
+        override fun nametag(text: NametagText, perViewer: PerViewer<NametagText>?): Boolean = synchronized(lock) {
             if (!active) return true
             // A client keeps an entry in one team; taking it from the server's team breaks that team's later removals.
             if (server.inTeam(entry)) {
@@ -138,19 +183,23 @@ internal class BoardEngine(private val packets: Packets, private val server: Boa
                 return false
             }
             boards += this
-            val shown = nametag
-            if (shown == null) {
-                val created = Nametag(teamPrefix + (++teams).toString(Character.MAX_RADIX), prefix, suffix)
-                nametag = created
-                broadcast(created.create(entry))
-            } else if (shown.prefix != prefix || shown.suffix != suffix) {
-                nametag = Nametag(shown.team, prefix, suffix)
-                broadcast(ScoreboardTeam(shown.team, ScoreboardTeam.Action.UPDATE, prefix, suffix))
+            val name = team ?: (teamPrefix + (++teams).toString(Character.MAX_RADIX)).also { team = it }
+            nametag = text
+            var own = false
+            for (each in synced) {
+                val wanted = perViewer?.forViewer(each)?.also { own = true } ?: text
+                when (nametagSent[each]) {
+                    null -> send(each, ScoreboardTeam(name, ScoreboardTeam.Action.CREATE, wanted.prefix, wanted.suffix, listOf(entry)))
+                    wanted -> continue
+                    else -> send(each, ScoreboardTeam(name, ScoreboardTeam.Action.UPDATE, wanted.prefix, wanted.suffix))
+                }
+                nametagSent[each] = wanted
             }
+            nametagPerViewer = own
             return true
         }
 
-        override fun belowName(text: Component): Boolean = synchronized(lock) {
+        override fun belowName(text: Component, perViewer: PerViewer<Component>?): Boolean = synchronized(lock) {
             if (!active) return true
             if (server.belowNameTaken()) {
                 removeBelow()
@@ -161,10 +210,15 @@ internal class BoardEngine(private val packets: Packets, private val server: Boa
                 belowCreated = true
                 belowObjective().forEach(::broadcast)
             }
-            if (below != text) {
-                below = text
-                broadcast(belowScore(entry, text))
+            below = text
+            var own = false
+            for (each in synced) {
+                val wanted = perViewer?.forViewer(each)?.also { own = true } ?: text
+                if (belowSent[each] == wanted) continue
+                send(each, belowScore(entry, wanted))
+                belowSent[each] = wanted
             }
+            belowPerViewer = own
             return true
         }
 
@@ -202,16 +256,19 @@ internal class BoardEngine(private val packets: Packets, private val server: Boa
         }
 
         private fun removeNametag() {
-            val shown = nametag ?: return
+            val name = team ?: return
+            team = null
             nametag = null
-            broadcast(ScoreboardTeam(shown.team, ScoreboardTeam.Action.REMOVE))
+            nametagSent.keys.forEach { send(it, ScoreboardTeam(name, ScoreboardTeam.Action.REMOVE)) }
+            nametagSent.clear()
         }
 
         private fun removeBelow() {
             below ?: return
             below = null
-            broadcast(ResetScore(entry, belowName))
-            if (boards.none { it !== this && it.below != null }) {
+            belowSent.keys.forEach { send(it, ResetScore(entry, belowName)) }
+            belowSent.clear()
+            if (boards.none { it !== this && it.showsBelow }) {
                 belowCreated = false
                 broadcast(ScoreboardObjective(belowName, ScoreboardObjective.Action.REMOVE))
             }

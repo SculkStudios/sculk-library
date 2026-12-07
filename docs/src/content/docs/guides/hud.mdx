@@ -89,9 +89,20 @@ val layout = hud {
 }
 ```
 
-They are rendered for the player whose name it is, so every viewer sees the same text, and redraw
-like any other surface when a placeholder they used changes. Text that differs per viewer is not
-offered, with scoreboards or with packets.
+They are rendered for the player whose name it is and redraw like any other surface when a
+placeholder they used changes. With the server's scoreboards every viewer sees the same text: a team
+is the same for everyone. With [packet-backed surfaces](#packet-backed-surfaces), a template that
+uses a relational placeholder renders once per viewer, so each viewer can see their own text:
+
+```kotlin
+placeholders.relational("myplugin:stance", Refresh.UntilInvalidated) {
+    if (isAlly(viewerId, targetId)) "<green>" else "<red>"
+}
+hud { nametag(prefix = "<myplugin_stance>") }
+```
+
+A relational change, or a player joining, redraws only the nametags it touched, and each client is
+sent only text that changed for it. A template without a relational placeholder is rendered once.
 
 Sculk writes one team and one below-name score per player to the server's main board, and copies
 them onto the board of any player who has a Sculk sidebar, so they see them too. If another plugin
@@ -175,10 +186,20 @@ from every client, and everything goes when the `PacketBoards`'s scope closes.
   `integration-tests/packets` shows a packet-drawn HUD to one real client and checks with a second
   that only its player gets the sidebar, both get the nametag and below-name line, a placeholder
   change redraws them and closing removes them: over PacketEvents on Paper 1.21.4, 26.3 and Folia
-  26.3, and over ProtocolLib on Paper 1.21.4 and 26.3.
+  26.3, and over ProtocolLib on Paper 1.21.4 and 26.3. Each client seeing its own relational
+  nametag text is checked over PacketEvents on Paper 26.3 and Folia 26.3.
 </Aside>
 
 `FakePackets` from `sculk-testkit` records the scoreboard packets like any other: a plugin that
 sends `ScoreboardObjective`, `ScoreboardScore` or `ScoreboardTeam` itself reads what each viewer
-`received()`. `PacketBoards` registers join and quit listeners, so it needs a server; Sculk tests its
-drawing over `FakePackets` and with real clients.
+`received()`. To test your own drawing without a server, build `PacketBoards(packets, scope)` over
+`FakePackets`, report players with `joined` and `left`, and draw with `open(viewer, name)`; nothing
+yields, since there is no main board to read. A whole `Huds` still needs a server for its scheduler.
+
+```kotlin
+val packets = FakePackets(runtime)
+val boards = PacketBoards(packets, runtime.scope.resources)
+boards.joined(alex.id)
+boards.open(steve.id, "Steve").nametag(NametagText(text("[VIP] "), empty()))
+assertEquals(listOf("Steve"), packets.received(alex.id).filterIsInstance<ScoreboardTeam>().single().entries)
+```

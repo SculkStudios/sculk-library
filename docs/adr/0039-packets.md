@@ -105,8 +105,12 @@ Revisit when ProtocolLib ships a 26.x release, when PacketEvents changes its met
   nametag waits while the player is in a main-board team, a below-name line while a main-board
   objective holds the slot, a sidebar while another plugin has given the player its own board.
   Another plugin's packet teams are invisible to the server; the last to reach a client wins.
-- **Nametag and below-name text stays the target's**, the same for every viewer, as natively.
-  Per-viewer text would need one render per viewer and target, which the render graph does not do.
+- **Nametag and below-name text may differ per viewer.** The render graph renders the template
+  once for the target; when that uses a relational placeholder, it renders again for each viewer
+  with the pair's resolver, and each client is sent only its own changed text. A relational change
+  redraws the target's HUD too. The native path stays the same for every viewer: a team is shared.
+- **A server-free constructor**, `PacketBoards(packets, scope)`, is driven by `joined`, `left`
+  and `open(viewer, entry)`, so a consumer tests over `FakePackets`.
 
 `integration-tests/packets` shows a packet-drawn HUD to one client and checks with both that only
 its player gets the sidebar, everyone gets the nametag and below-name line, a placeholder change

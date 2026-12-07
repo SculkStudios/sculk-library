@@ -80,8 +80,9 @@ val required = listOf(
     "clicking-a-virtual-entity-runs-on-the-players-thread",
     "virtual-entities-and-client-blocks-return-after-a-far-teleport",
     "hiding-and-closing-destroy-on-the-client",
-    "packet-boards-show-the-sidebar-to-its-player-and-the-names-to-everyone",
+    "packet-boards-show-the-sidebar-to-its-player-and-each-viewer-their-own-nametag",
     "a-placeholder-change-redraws-the-packet-boards",
+    "a-relational-change-redraws-the-nametag-only-for-the-viewers-it-changed-for",
     "closing-the-hud-removes-the-packet-boards-from-every-client",
 )
 val resultsPath = "plugins/SculkPackets/results.properties"
