@@ -104,6 +104,7 @@ include(
     ":sculk-world",
     ":sculk-config-admin",
     ":sculk-npcs",
+    ":sculk-npcs-packets",
     ":sculk-effects",
     ":sculk-data",
     ":sculk-data-sqlite",

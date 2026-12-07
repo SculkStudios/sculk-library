@@ -1,0 +1,18 @@
+public final class studio/sculk/npc/packets/PacketNpcs : studio/sculk/npc/NpcDrawings {
+	public static final field Companion Lstudio/sculk/npc/packets/PacketNpcs$Companion;
+	public static final field DEFAULT_RANGE D
+	public static final field MAX_RANGE D
+	public static final field MIN_RANGE D
+	public fun <init> (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/packet/Packets;Lstudio/sculk/execution/SculkScope;ZD)V
+	public synthetic fun <init> (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/packet/Packets;Lstudio/sculk/execution/SculkScope;ZDILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun draw (Lstudio/sculk/npc/DrawnNpc;)Lstudio/sculk/npc/NpcDrawing;
+	public final fun getRange ()D
+	public fun getReplacesMannequins ()Z
+	public fun nameMannequin (Lstudio/sculk/npc/DrawnNpc;Lorg/bukkit/entity/LivingEntity;)Lstudio/sculk/npc/NpcDrawing;
+}
+
+public final class studio/sculk/npc/packets/PacketNpcs$Companion {
+	public final fun find (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/execution/SculkScope;ZD)Lstudio/sculk/SculkResult;
+	public static synthetic fun find$default (Lstudio/sculk/npc/packets/PacketNpcs$Companion;Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/execution/SculkScope;ZDILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+

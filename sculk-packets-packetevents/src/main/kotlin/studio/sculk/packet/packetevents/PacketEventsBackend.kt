@@ -11,46 +11,68 @@ import com.github.retrooper.packetevents.protocol.entity.data.EntityData
 import com.github.retrooper.packetevents.protocol.entity.data.EntityDataTypes
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes
 import com.github.retrooper.packetevents.protocol.packettype.PacketType.Play
+import com.github.retrooper.packetevents.protocol.player.Equipment
+import com.github.retrooper.packetevents.protocol.player.EquipmentSlot
+import com.github.retrooper.packetevents.protocol.player.GameMode
+import com.github.retrooper.packetevents.protocol.player.HumanoidArm
 import com.github.retrooper.packetevents.protocol.player.InteractionHand
+import com.github.retrooper.packetevents.protocol.player.TextureProperty
+import com.github.retrooper.packetevents.protocol.player.UserProfile
 import com.github.retrooper.packetevents.protocol.world.states.WrappedBlockState
 import com.github.retrooper.packetevents.util.Vector3d
 import com.github.retrooper.packetevents.util.Vector3i
 import com.github.retrooper.packetevents.wrapper.PacketWrapper
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientAttack
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientChatCommand
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientChatCommandUnsigned
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientInteractEntity
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerBlockChange
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDestroyEntities
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDisplayScoreboard
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityEquipment
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityHeadLook
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityMetadata
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRotation
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityTeleport
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerMultiBlockChange
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerInfoRemove
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerInfoUpdate
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerResetScore
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerScoreboardObjective
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerTeams
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerTeams.NameTagVisibility
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateScore
 import io.github.retrooper.packetevents.util.SpigotConversionUtil
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer
 import org.bukkit.Bukkit
+import org.bukkit.inventory.ItemStack
 import studio.sculk.SculkHandle
 import studio.sculk.execution.EntityRef
 import studio.sculk.execution.WorldKey
+import studio.sculk.packet.Arm
 import studio.sculk.packet.BlockChange
 import studio.sculk.packet.BlockPosition
 import studio.sculk.packet.ChatCommand
 import studio.sculk.packet.ClientboundPacket
 import studio.sculk.packet.DestroyEntities
 import studio.sculk.packet.DisplayObjective
+import studio.sculk.packet.EntityEquipment
 import studio.sculk.packet.EntityMetadata
+import studio.sculk.packet.EntityPose
 import studio.sculk.packet.EntityPosition
 import studio.sculk.packet.InteractEntity
 import studio.sculk.packet.MultiBlockChange
 import studio.sculk.packet.Packet
 import studio.sculk.packet.PacketBlock
+import studio.sculk.packet.PacketItem
 import studio.sculk.packet.PacketType
+import studio.sculk.packet.PlayerInfoAdd
+import studio.sculk.packet.PlayerInfoRemove
 import studio.sculk.packet.ResetScore
+import studio.sculk.packet.RotateEntity
+import studio.sculk.packet.RotateHead
 import studio.sculk.packet.ScoreFormat
 import studio.sculk.packet.ScoreboardObjective
 import studio.sculk.packet.ScoreboardScore
@@ -64,8 +86,10 @@ import studio.sculk.packet.spi.PacketVerdict
 import studio.sculk.packet.spi.WireEntry
 import studio.sculk.packet.spi.WireKind
 import studio.sculk.paper.PaperRuntime
+import java.util.EnumSet
 import java.util.Optional
 import java.util.UUID
+import com.github.retrooper.packetevents.protocol.entity.pose.EntityPose as NativePose
 import com.github.retrooper.packetevents.protocol.score.ScoreFormat as NativeScoreFormat
 
 /** The backend over PacketEvents' wrappers. Loaded by name from [PacketEventsProvider] only. */
@@ -185,6 +209,11 @@ internal class PacketEventsBackend(private val runtime: PaperRuntime) : PacketBa
             w to InteractEntity(w.entityId, action, hand, w.isSneaking.orElse(false))
         }
 
+        // From 26.1 a left click has its own packet, with no sneaking flag.
+        Play.Client.ATTACK -> WrapperPlayClientAttack(event as PacketReceiveEvent).let { w ->
+            w to InteractEntity(w.entityId, InteractEntity.Action.ATTACK, null, sneaking = false)
+        }
+
         else -> null
     }
 
@@ -280,7 +309,49 @@ internal class PacketEventsBackend(private val runtime: PaperRuntime) : PacketBa
         is ResetScore -> listOf(WrapperPlayServerResetScore(packet.owner, packet.objective))
 
         is ScoreboardTeam -> listOf(team(packet))
+
+        is PlayerInfoAdd -> {
+            val properties = listOfNotNull(packet.textures?.let { TextureProperty(TEXTURES, it.value, it.signature) })
+            val info = WrapperPlayServerPlayerInfoUpdate.PlayerInfo(
+                UserProfile(packet.uuid, packet.name, properties),
+                packet.listed,
+                0,
+                GameMode.SURVIVAL,
+                null,
+                null,
+            )
+            val actions = EnumSet.of(
+                WrapperPlayServerPlayerInfoUpdate.Action.ADD_PLAYER,
+                WrapperPlayServerPlayerInfoUpdate.Action.UPDATE_LISTED,
+            )
+            listOf(WrapperPlayServerPlayerInfoUpdate(actions, listOf(info)))
+        }
+
+        is PlayerInfoRemove -> listOf(WrapperPlayServerPlayerInfoRemove(packet.uuids))
+
+        is EntityEquipment -> listOf(
+            WrapperPlayServerEntityEquipment(
+                packet.entityId,
+                packet.items.map { (slot, item) -> Equipment(slot(slot), SpigotConversionUtil.fromBukkitItemStack(bukkit(item))) },
+            ),
+        )
+
+        is RotateHead -> listOf(WrapperPlayServerEntityHeadLook(packet.entityId, packet.headYaw))
+
+        is RotateEntity -> listOf(WrapperPlayServerEntityRotation(packet.entityId, packet.yaw, packet.pitch, packet.onGround))
     }
+
+    private fun slot(slot: EntityEquipment.Slot): EquipmentSlot = when (slot) {
+        EntityEquipment.Slot.MAIN_HAND -> EquipmentSlot.MAIN_HAND
+        EntityEquipment.Slot.OFF_HAND -> EquipmentSlot.OFF_HAND
+        EntityEquipment.Slot.FEET -> EquipmentSlot.BOOTS
+        EntityEquipment.Slot.LEGS -> EquipmentSlot.LEGGINGS
+        EntityEquipment.Slot.CHEST -> EquipmentSlot.CHEST_PLATE
+        EntityEquipment.Slot.HEAD -> EquipmentSlot.HELMET
+    }
+
+    private fun bukkit(item: PacketItem): ItemStack = item.handle as? ItemStack
+        ?: throw IllegalArgumentException("A packet item on Paper is a Bukkit ItemStack, not ${item.handle::class.java.name}.")
 
     private fun team(packet: ScoreboardTeam): WrapperPlayServerTeams {
         val mode = when (packet.action) {
@@ -297,8 +368,8 @@ internal class PacketEventsBackend(private val runtime: PaperRuntime) : PacketBa
                 Component.empty(),
                 packet.prefix,
                 packet.suffix,
-                WrapperPlayServerTeams.NameTagVisibility.ALWAYS,
-                WrapperPlayServerTeams.CollisionRule.ALWAYS,
+                if (packet.nameTagVisible) NameTagVisibility.ALWAYS else NameTagVisibility.NEVER,
+                if (packet.collides) WrapperPlayServerTeams.CollisionRule.ALWAYS else WrapperPlayServerTeams.CollisionRule.NEVER,
                 null,
                 WrapperPlayServerTeams.OptionData.NONE,
             )
@@ -325,6 +396,10 @@ internal class PacketEventsBackend(private val runtime: PaperRuntime) : PacketBa
         )
 
         WireKind.COMPONENT -> EntityData(entry.index, EntityDataTypes.ADV_COMPONENT, entry.value as Component)
+
+        WireKind.POSE -> EntityData(entry.index, EntityDataTypes.ENTITY_POSE, NativePose.valueOf((entry.value as EntityPose).name))
+
+        WireKind.ARM -> EntityData(entry.index, EntityDataTypes.HUMANOID_ARM, HumanoidArm.valueOf((entry.value as Arm).name))
     }
 
     private fun wire(data: EntityData<*>): WireEntry? {
@@ -352,6 +427,8 @@ internal class PacketEventsBackend(private val runtime: PaperRuntime) : PacketBa
     private fun state(block: PacketBlock): WrappedBlockState = SpigotConversionUtil.fromBukkitBlockData(Bukkit.createBlockData(block.state))
 
     private companion object {
+        const val TEXTURES = "textures"
+
         val TYPES: Map<Any, PacketType<*>> = mapOf(
             Play.Server.BLOCK_CHANGE to PacketType.BLOCK_CHANGE,
             Play.Server.MULTI_BLOCK_CHANGE to PacketType.MULTI_BLOCK_CHANGE,
@@ -362,6 +439,7 @@ internal class PacketEventsBackend(private val runtime: PaperRuntime) : PacketBa
             Play.Client.CHAT_COMMAND_UNSIGNED to PacketType.CHAT_COMMAND,
             Play.Client.CHAT_COMMAND to PacketType.CHAT_COMMAND,
             Play.Client.INTERACT_ENTITY to PacketType.INTERACT_ENTITY,
+            Play.Client.ATTACK to PacketType.INTERACT_ENTITY,
         )
     }
 }

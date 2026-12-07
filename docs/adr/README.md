@@ -64,4 +64,5 @@ consequences matter more than exhaustive option surveys.
 | 0043 | [Resource packs: stacks, configuration-phase delivery and glyph metrics](0043-resource-packs.md) | Proposed |
 | 0044 | [Discord as a validated Components V2 tree, webhooks over HTTP and a JDA backend](0044-discord.md) | Proposed |
 | 0045 | [Region batches, chunk tickets, world keys, borders, rays and world lifecycle in sculk-world](0045-world-batches-tickets-keys-borders-rays-lifecycle.md) | Proposed |
+| 0047 | [Packet NPCs and per-viewer NPC names](0047-packet-npcs-and-per-viewer-names.md) | Proposed |
 | 0048 | [The BOM, the version catalog and sculk-paper-all, generated from one module list](0048-bom-catalog-and-paper-all.md) | Proposed |

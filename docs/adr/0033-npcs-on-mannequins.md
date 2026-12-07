@@ -57,3 +57,8 @@ proxy may not answer. Moving an NPC means despawning and spawning it again; touc
 proves spawning, clicks on the player's thread, head turning and removal on every anchor, Folia and
 Canvas, and the failure on 1.21.4. Revisit when `sculk-packets-api` lands (per-viewer names, 1.21.4),
 or if Paper adds per-viewer entity metadata.
+
+## Amendment 2026-12-07
+
+ADR-0047 adds the `NpcDrawings` seam and `sculk-npcs-packets`: packet NPCs where mannequins are
+missing, and per-viewer names (`NpcSpec.nameFor`) on every version. Without drawings this ADR stands.

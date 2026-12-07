@@ -3,6 +3,7 @@ package studio.sculk.npc
 import io.papermc.paper.entity.LookAnchor
 import kotlinx.coroutines.Job
 import org.bukkit.GameMode
+import org.bukkit.Location
 import org.bukkit.entity.LivingEntity
 import org.bukkit.entity.Player
 import studio.sculk.ResourceScope
@@ -24,21 +25,21 @@ public class Npc internal constructor(
     private val npcs: Npcs,
     public val spec: NpcSpec,
     /**
-     * The mannequin, for what the spec does not cover. Touch it only on its own thread, inside
-     * `withEntity(npc.entity)`. Never teleport or remove it directly: despawn and spawn again to move
-     * an NPC, or its chunk is kept loaded in the wrong place.
+     * The mannequin, for what the spec does not cover, or null for an NPC an [NpcDrawings] draws
+     * without an entity. Touch it only on its own thread, inside `withEntity(entity)`. Never teleport
+     * or remove it directly: despawn and spawn again to move an NPC, or its chunk is kept loaded in
+     * the wrong place.
      */
-    public val entity: LivingEntity,
-    internal val chunk: ChunkKey,
+    public val entity: LivingEntity?,
+    internal val chunk: ChunkKey?,
+    location: Location,
+    /** The NPC's id: its mannequin's UUID, or one of its own for a drawn NPC. [Npcs.npc] finds a mannequin's NPC by entity. */
+    public val id: UUID,
 ) : SculkHandle {
-    /** The entity's UUID; [Npcs.npc] finds the NPC by it. */
-    public val id: UUID = entity.uniqueId
-
+    private val spawnedAt = location.clone()
     private val live = AtomicBoolean(true)
     private val leftClicks = ClickGate(spec.clickCooldown.inWholeNanoseconds)
     private val rightClicks = ClickGate(spec.clickCooldown.inWholeNanoseconds)
-    private val homeYaw = entity.location.yaw
-    private val homePitch = entity.location.pitch
 
     // Set once while spawning; volatile because a closing scope may end the NPC from another thread meanwhile.
     @Volatile private var scope: ResourceScope? = null
@@ -47,29 +48,48 @@ public class Npc internal constructor(
 
     @Volatile private var skin: Job? = null
 
+    /** The drawing of an NPC without an entity, or of a mannequin's per-viewer names. */
+    @Volatile internal var drawing: NpcDrawing? = null
+        private set
+
     // Entity thread only: whether the head currently follows a player.
     private var following = false
+
+    /** Where the NPC was spawned, facing as it was spawned; a copy each call. */
+    public val location: Location get() = spawnedAt.clone()
 
     /** True until the NPC is despawned, closed or removed by the server. */
     public val isSpawned: Boolean get() = live.get()
 
     /**
-     * Removes the NPC on its own thread and suspends until it is gone. Call from a coroutine in a
-     * Sculk scope; does nothing for an NPC already gone.
+     * Renders each viewer's name again with [NpcSpec.nameFor], on that viewer's thread, and shows the
+     * result. Call from any thread when what the names read has changed; does nothing for an NPC
+     * whose name is everyone's.
      */
-    public suspend fun despawn() {
-        if (!end()) return
-        withEntity(entity) { entity.remove() }
-        npcs.releaseChunk(chunk, later = false)
+    public fun refreshNames() {
+        if (spec.nameFor != null && isSpawned) drawing?.refreshNames()
     }
 
     /**
-     * Removes the NPC from any thread: at once when the caller owns it, otherwise on its next tick.
-     * During shutdown, when no task can run any more, the entity is left to the server, which never
-     * saves it (ADR-0033).
+     * Removes the NPC and suspends until it is gone: on the mannequin's thread, or at once for a drawn
+     * NPC. Call from a coroutine in a Sculk scope; does nothing for an NPC already gone.
+     */
+    public suspend fun despawn() {
+        if (!end()) return
+        val entity = entity ?: return
+        withEntity(entity) { entity.remove() }
+        chunk?.let { npcs.releaseChunk(it, later = false) }
+    }
+
+    /**
+     * Removes the NPC from any thread: at once when the caller owns its mannequin or it has none,
+     * otherwise on its next tick. During shutdown, when no task can run any more, a mannequin is left
+     * to the server, which never saves it (ADR-0033).
      */
     override fun close() {
         if (!end()) return
+        val entity = entity ?: return
+        val chunk = chunk ?: return
         val context = ExecutionContext.Entity(entity.ref)
         if (npcs.executor.owns(context)) {
             entity.remove()
@@ -91,8 +111,9 @@ public class Npc internal constructor(
 
     override fun toString(): String = "Npc(${spec.name?.template ?: id}, spawned=$isSpawned)"
 
-    internal fun start(owner: ResourceScope, look: (Npc, () -> Unit) -> SculkHandle, resolveSkin: (Npc) -> Job?) {
-        if (spec.lookAt != null) looking = look(this, ::lookAtNearest)
+    internal fun start(owner: ResourceScope, look: (Npc, () -> Unit) -> SculkHandle, resolveSkin: (Npc) -> Job?, drawn: NpcDrawing?) {
+        drawing = drawn
+        if (spec.lookAt != null && entity != null) looking = look(this, ::lookAtNearest)
         skin = resolveSkin(this)
         scope = owner
         owner.own(this)
@@ -100,12 +121,13 @@ public class Npc internal constructor(
         if (!isSpawned) {
             looking.close()
             skin?.cancel()
+            drawn?.close()
         }
     }
 
     /** The server removed the entity without Sculk asking; runs on the entity's thread. */
     internal fun removedByServer() {
-        if (end()) npcs.releaseChunk(chunk, later = true)
+        if (end()) chunk?.let { npcs.releaseChunk(it, later = true) }
     }
 
     internal fun clicked(player: Player, button: NpcClick.Button) {
@@ -132,6 +154,7 @@ public class Npc internal constructor(
         if (!live.compareAndSet(true, false)) return false
         looking.close()
         skin?.cancel()
+        drawing?.close()
         npcs.ended(this)
         scope?.release(this)
         return true
@@ -141,6 +164,7 @@ public class Npc internal constructor(
     // region is another thread's state, and a tracked player that close is almost always in this region.
     private fun lookAtNearest() {
         if (!isSpawned) return
+        val entity = entity ?: return
         val range = spec.lookAt?.range ?: return
         val eye = entity.eyeLocation
         val target = nearestWithin(range, entity.trackedBy) { player ->
@@ -153,7 +177,7 @@ public class Npc internal constructor(
             entity.lookAt(at.x, at.y, at.z, LookAnchor.EYES)
             following = true
         } else if (following) {
-            entity.setRotation(homeYaw, homePitch)
+            entity.setRotation(spawnedAt.yaw, spawnedAt.pitch)
             following = false
         }
     }

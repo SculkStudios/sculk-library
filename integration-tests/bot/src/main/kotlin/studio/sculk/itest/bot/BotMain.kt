@@ -80,6 +80,7 @@ private const val HUMAN_DELAY_MILLIS = 200L
  *   `DIALOGCLOSED`, `DIALOGTAG tag dialogs` (`,`-separated keys), `ACTIONBAR text`, `BOSSBAR uuid ADD|REMOVE|UPDATE_TITLE|UPDATE_HEALTH title progress`,
  *   `DISPLAY id type x y z`, `DISPLAYDATA id index=kind:value...`, `DISPLAYMOVE id x y z`, `DISPLAYGONE id` (see EntityWatch),
  *   `MANNEQUIN id uuid headYaw`, `MANNEQUINNAME id text`, `MANNEQUINDESC id text`, `MANNEQUINSKIN id textures`, `MANNEQUINHEAD id yaw`, `MANNEQUINGONE id` (see MannequinWatch),
+ *   `PLAYERINFO uuid name listed textures`, `PLAYERINFOGONE uuid`, `PLAYER id uuid x y z`, `PLAYERDATA id index=kind:value...`, `PLAYEREQUIP id slot=item...`, `PLAYERHEAD id yaw`, `PLAYERGONE id`, `TEAMRULES member nametag collision` (see PlayerWatch),
  *   `PARTICLE type x y z count data`, `SOUND name category volume pitch where`, `POSTEFFECTS keys`, `WAYPOINT op uuid style color` (see EffectWatch),
  *   `BLOCK x y z state`, `ENTITY id type x y z`, `ENTITYDATA id index=kind:value...`, `ENTITYMOVE id x y z`, `ENTITYGONE id` (see PacketWatch),
  *   `TITLE title subtitle`, `TITLECLEARED`, `NAMETAG player prefix suffix`, `BELOWNAME player text`, `TAB header footer`, `SIDEBAR title lines` (lines top to bottom, `|`-separated, empty when none shows),
@@ -112,6 +113,7 @@ private class Bot(private val out: PrintStream, packMode: String) {
     private val plain = PlainTextComponentSerializer.plainText()
     private val entities = EntityWatch { fields -> emit(*fields.toTypedArray()) }
     private val mannequins = MannequinWatch { fields -> emit(*fields.toTypedArray()) }
+    private val playerWatch = PlayerWatch { fields -> emit(*fields.toTypedArray()) }
     private val effects = EffectWatch { fields -> emit(*fields.toTypedArray()) }
     private val packets = PacketWatch { fields -> emit(*fields.toTypedArray()) }
     private val packs = PackWatch(packMode, { session.send(it) }) { fields -> emit(*fields.toTypedArray()) }
@@ -170,6 +172,7 @@ private class Bot(private val out: PrintStream, packMode: String) {
         // Before the display watch, which consumes every entity add, data and remove packet.
         if (packs.received(packet)) return
         mannequins.received(packet)
+        playerWatch.received(packet)
         effects.received(packet)
         packets.received(packet)
         if (entities.received(packet)) return

@@ -123,6 +123,95 @@ public data class DestroyEntities(public val entityIds: List<Int>) : Clientbound
 }
 
 /**
+ * A profile joins the client's player list under [uuid]: a player entity with that UUID is drawn
+ * with [name] and the skin in [textures]. With [listed] false the client keeps the entry, and with
+ * it the skin, but shows nobody in the tab list. Sent only; no backend decodes it.
+ */
+@SculkExperimental
+public data class PlayerInfoAdd(
+    public val uuid: UUID,
+    public val name: String,
+    public val textures: ProfileTextures? = null,
+    public val listed: Boolean = false,
+) : ClientboundPacket {
+    init {
+        require(name.length <= MAX_NAME) { "A profile name has at most $MAX_NAME characters, but '$name' has ${name.length}." }
+    }
+
+    override val type: PacketType<PlayerInfoAdd> get() = PacketType.PLAYER_INFO_ADD
+
+    @SculkExperimental
+    public companion object {
+        /** The longest profile name a client reads. */
+        public const val MAX_NAME: Int = 16
+    }
+}
+
+/** A profile's `textures` property: Base64 [value] and, when Mojang signed it, its [signature]. */
+@SculkExperimental
+public data class ProfileTextures(public val value: String, public val signature: String? = null) {
+    override fun toString(): String = "ProfileTextures(${value.take(PREVIEW)}…, signed=${signature != null})"
+
+    private companion object {
+        const val PREVIEW = 12
+    }
+}
+
+/** Profiles leave the client's player list. Sent only. */
+@SculkExperimental
+public data class PlayerInfoRemove(public val uuids: List<UUID>) : ClientboundPacket {
+    init {
+        require(uuids.isNotEmpty()) { "Removing profiles needs at least one." }
+    }
+
+    override val type: PacketType<PlayerInfoRemove> get() = PacketType.PLAYER_INFO_REMOVE
+}
+
+/**
+ * An item as the platform holds it, a Bukkit `ItemStack` on Paper, carried through the neutral
+ * model untouched. The backend converts it when the packet is sent and throws for anything else.
+ */
+@SculkExperimental
+public class PacketItem(public val handle: Any) {
+    override fun equals(other: Any?): Boolean = other is PacketItem && other.handle == handle
+
+    override fun hashCode(): Int = handle.hashCode()
+
+    override fun toString(): String = "PacketItem($handle)"
+}
+
+/** What an entity wears and holds, as the client draws it; a slot left out keeps what it showed. Sent only. */
+@SculkExperimental
+public data class EntityEquipment(public val entityId: Int, public val items: Map<Slot, PacketItem>) : ClientboundPacket {
+    init {
+        require(items.isNotEmpty()) { "An equipment packet needs at least one slot." }
+    }
+
+    override val type: PacketType<EntityEquipment> get() = PacketType.ENTITY_EQUIPMENT
+
+    /** The slots a player-shaped entity shows. */
+    @SculkExperimental
+    public enum class Slot { MAIN_HAND, OFF_HAND, FEET, LEGS, CHEST, HEAD }
+}
+
+/** An entity's head turns to [headYaw] degrees; its body follows on the client. Sent only. */
+@SculkExperimental
+public data class RotateHead(public val entityId: Int, public val headYaw: Float) : ClientboundPacket {
+    override val type: PacketType<RotateHead> get() = PacketType.ROTATE_HEAD
+}
+
+/** An entity turns to [yaw] and looks up or down to [pitch], in degrees, without moving. Sent only. */
+@SculkExperimental
+public data class RotateEntity(
+    public val entityId: Int,
+    public val yaw: Float,
+    public val pitch: Float,
+    public val onGround: Boolean = true,
+) : ClientboundPacket {
+    override val type: PacketType<RotateEntity> get() = PacketType.ROTATE_ENTITY
+}
+
+/**
  * A command the player typed, without the slash. A [signed] command carries signatures for some of
  * its arguments, which the server checks against the text, so a guard may cancel it but never rewrite it.
  */
@@ -216,7 +305,25 @@ public class PacketType<P : Packet> private constructor(
         public val SCOREBOARD_TEAM: PacketType<ScoreboardTeam> =
             PacketType("scoreboard_team", PacketDirection.CLIENTBOUND, ScoreboardTeam::class.java, rewritable = false)
 
-        /** Every type a backend may decode for observers and guards; the scoreboard types are sent only. */
+        /** Sent only, like the scoreboard types: player-list entries for player-shaped virtual entities. */
+        public val PLAYER_INFO_ADD: PacketType<PlayerInfoAdd> =
+            PacketType("player_info_add", PacketDirection.CLIENTBOUND, PlayerInfoAdd::class.java, rewritable = false)
+        public val PLAYER_INFO_REMOVE: PacketType<PlayerInfoRemove> =
+            PacketType("player_info_remove", PacketDirection.CLIENTBOUND, PlayerInfoRemove::class.java, rewritable = false)
+
+        /** Sent only. */
+        public val ENTITY_EQUIPMENT: PacketType<EntityEquipment> =
+            PacketType("entity_equipment", PacketDirection.CLIENTBOUND, EntityEquipment::class.java, rewritable = false)
+
+        /** Sent only. */
+        public val ROTATE_HEAD: PacketType<RotateHead> =
+            PacketType("rotate_head", PacketDirection.CLIENTBOUND, RotateHead::class.java, rewritable = false)
+
+        /** Sent only. */
+        public val ROTATE_ENTITY: PacketType<RotateEntity> =
+            PacketType("rotate_entity", PacketDirection.CLIENTBOUND, RotateEntity::class.java, rewritable = false)
+
+        /** Every type a backend may decode for observers and guards; the scoreboard, player-list, equipment and rotation types are sent only. */
         public val ALL: List<PacketType<*>> = listOf(
             BLOCK_CHANGE,
             MULTI_BLOCK_CHANGE,
