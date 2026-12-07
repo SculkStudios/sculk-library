@@ -23,6 +23,17 @@ mysql-connector = "9.7.0"
 mariadb-jdbc = "3.5.11"
 postgresql = "42.7.14"
 testcontainers = "2.0.5"
+# Plugin APIs the integration modules compile against (ADR-0040); the plugins provide them at runtime.
+# Floodgate, Geyser common and spark-api exist only as snapshots, pinned here by timestamp.
+luckperms-api = "5.5"
+vaultunlocked-api = "2.20"
+placeholderapi = "2.12.3"
+# 3.2.0 is built for Java 25 only; 3.1.0 has the same API on Java 21, the floor's Java.
+miniplaceholders = "3.1.0"
+floodgate-api = "2.2.5-20260917.145236-21"
+geyser-common = "2.2.1-20240128.225244-3"
+viaversion-api = "5.12.3"
+spark-api = "0.1-20260912.112908-2"
 # These three match gradle/servers.json; checkServerMatrix enforces it and updateServerMatrix moves
 # them. Paper publishes 1.21.x APIs only as snapshots; this is the last 1.21.4 build.
 paper-floor = "1.21.4-R0.1-20250925.065901-231"
@@ -62,6 +73,14 @@ adventure-plain = { module = "net.kyori:adventure-text-serializer-plain", versio
 adventure-latest-api = { module = "net.kyori:adventure-api", version.ref = "adventure-latest" }
 adventure-latest-minimessage = { module = "net.kyori:adventure-text-minimessage", version.ref = "adventure-latest" }
 adventure-latest-plain = { module = "net.kyori:adventure-text-serializer-plain", version.ref = "adventure-latest" }
+luckperms-api = { module = "net.luckperms:api", version.ref = "luckperms-api" }
+vaultunlocked-api = { module = "net.milkbowl.vault:VaultUnlockedAPI", version.ref = "vaultunlocked-api" }
+placeholderapi = { module = "me.clip:placeholderapi", version.ref = "placeholderapi" }
+miniplaceholders-api = { module = "io.github.miniplaceholders:miniplaceholders-api", version.ref = "miniplaceholders" }
+floodgate-api = { module = "org.geysermc.floodgate:api", version.ref = "floodgate-api" }
+geyser-common = { module = "org.geysermc.geyser:common", version.ref = "geyser-common" }
+viaversion-api = { module = "com.viaversion:viaversion-api", version.ref = "viaversion-api" }
+spark-api = { module = "me.lucko:spark-api", version.ref = "spark-api" }
 
 gradle-kotlin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
 gradle-kotlin-serialization = { module = "org.jetbrains.kotlin:kotlin-serialization", version.ref = "kotlin" }

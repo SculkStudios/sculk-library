@@ -1,0 +1,29 @@
+public final class studio/sculk/viaversion/ClientProtocol : java/lang/Comparable {
+	public fun <init> (ILjava/lang/String;)V
+	public synthetic fun compareTo (Ljava/lang/Object;)I
+	public fun compareTo (Lstudio/sculk/viaversion/ClientProtocol;)I
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getName ()Ljava/lang/String;
+	public final fun getNumber ()I
+	public fun hashCode ()I
+	public final fun isOlderThan (Lstudio/sculk/viaversion/ClientProtocol;)Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/viaversion/ClientVersions {
+	public abstract fun getServer ()Lstudio/sculk/viaversion/ClientProtocol;
+	public abstract fun protocol (Ljava/util/UUID;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/viaversion/ClientVersionsKt {
+	public static final fun clientVersions ()Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/viaversion/testing/FakeClientVersions : studio/sculk/viaversion/ClientVersions {
+	public fun <init> (Lstudio/sculk/viaversion/ClientProtocol;)V
+	public final fun connect (Ljava/util/UUID;Lstudio/sculk/viaversion/ClientProtocol;)V
+	public final fun disconnect (Ljava/util/UUID;)V
+	public fun getServer ()Lstudio/sculk/viaversion/ClientProtocol;
+	public fun protocol (Ljava/util/UUID;)Lstudio/sculk/SculkResult;
+}
+

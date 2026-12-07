@@ -1,0 +1,74 @@
+public abstract interface class studio/sculk/luckperms/LuckPermsBridge {
+	public abstract fun contexts (Ljava/util/UUID;)Lstudio/sculk/SculkResult;
+	public abstract fun getServerContext ()Lstudio/sculk/permission/PermissionContext;
+	public abstract fun loadedUser (Ljava/util/UUID;)Lstudio/sculk/luckperms/LuckPermsUser;
+	public abstract fun user (Ljava/util/UUID;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/luckperms/LuckPermsKt {
+	public static final fun luckPerms ()Lstudio/sculk/SculkResult;
+}
+
+public abstract interface class studio/sculk/luckperms/LuckPermsUser : studio/sculk/permission/PermissionSubject {
+	public abstract fun getPrefix ()Ljava/lang/String;
+	public abstract fun getPrimaryGroup ()Ljava/lang/String;
+	public abstract fun getSuffix ()Ljava/lang/String;
+	public abstract fun getUniqueId ()Ljava/util/UUID;
+	public abstract fun getUsername ()Ljava/lang/String;
+	public abstract fun inContext (Lstudio/sculk/permission/PermissionContext;)Lstudio/sculk/luckperms/LuckPermsUser;
+	public abstract fun inherits (Ljava/lang/String;)Z
+	public abstract fun meta (Ljava/lang/String;)Ljava/lang/String;
+	public abstract fun value (Ljava/lang/String;)Lstudio/sculk/luckperms/NodeValue;
+}
+
+public final class studio/sculk/luckperms/LuckPermsUser$DefaultImpls {
+	public static fun getPermissionContext (Lstudio/sculk/luckperms/LuckPermsUser;)Lstudio/sculk/permission/PermissionContext;
+	public static fun hasPermission (Lstudio/sculk/luckperms/LuckPermsUser;Lstudio/sculk/permission/Permission;)Z
+}
+
+public final class studio/sculk/luckperms/NodeValue : java/lang/Enum {
+	public static final field FALSE Lstudio/sculk/luckperms/NodeValue;
+	public static final field TRUE Lstudio/sculk/luckperms/NodeValue;
+	public static final field UNDEFINED Lstudio/sculk/luckperms/NodeValue;
+	public final fun asBoolean ()Ljava/lang/Boolean;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/luckperms/NodeValue;
+	public static fun values ()[Lstudio/sculk/luckperms/NodeValue;
+}
+
+public final class studio/sculk/luckperms/testing/FakeLuckPerms : studio/sculk/luckperms/LuckPermsBridge {
+	public fun <init> ()V
+	public fun <init> (Lstudio/sculk/permission/PermissionContext;)V
+	public synthetic fun <init> (Lstudio/sculk/permission/PermissionContext;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun addUser (Ljava/util/UUID;Ljava/lang/String;Ljava/lang/String;ZLstudio/sculk/permission/PermissionContext;)Lstudio/sculk/luckperms/testing/FakeLuckPermsUser;
+	public static synthetic fun addUser$default (Lstudio/sculk/luckperms/testing/FakeLuckPerms;Ljava/util/UUID;Ljava/lang/String;Ljava/lang/String;ZLstudio/sculk/permission/PermissionContext;ILjava/lang/Object;)Lstudio/sculk/luckperms/testing/FakeLuckPermsUser;
+	public fun contexts (Ljava/util/UUID;)Lstudio/sculk/SculkResult;
+	public final fun getLoads ()Ljava/util/List;
+	public fun getServerContext ()Lstudio/sculk/permission/PermissionContext;
+	public fun loadedUser (Ljava/util/UUID;)Lstudio/sculk/luckperms/LuckPermsUser;
+	public fun user (Ljava/util/UUID;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/luckperms/testing/FakeLuckPermsUser : studio/sculk/luckperms/LuckPermsUser {
+	public final fun getGroups ()Ljava/util/Set;
+	public fun getPermissionContext ()Lstudio/sculk/permission/PermissionContext;
+	public fun getPrefix ()Ljava/lang/String;
+	public fun getPrimaryGroup ()Ljava/lang/String;
+	public fun getSuffix ()Ljava/lang/String;
+	public fun getUniqueId ()Ljava/util/UUID;
+	public fun getUsername ()Ljava/lang/String;
+	public fun hasPermission (Ljava/lang/String;)Z
+	public fun hasPermission (Lstudio/sculk/permission/Permission;)Z
+	public fun inContext (Lstudio/sculk/permission/PermissionContext;)Lstudio/sculk/luckperms/LuckPermsUser;
+	public fun inherits (Ljava/lang/String;)Z
+	public fun meta (Ljava/lang/String;)Ljava/lang/String;
+	public final fun set (Ljava/lang/String;ZLstudio/sculk/permission/PermissionContext;)Lstudio/sculk/luckperms/testing/FakeLuckPermsUser;
+	public static synthetic fun set$default (Lstudio/sculk/luckperms/testing/FakeLuckPermsUser;Ljava/lang/String;ZLstudio/sculk/permission/PermissionContext;ILjava/lang/Object;)Lstudio/sculk/luckperms/testing/FakeLuckPermsUser;
+	public final fun setAffixes (Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/permission/PermissionContext;)Lstudio/sculk/luckperms/testing/FakeLuckPermsUser;
+	public static synthetic fun setAffixes$default (Lstudio/sculk/luckperms/testing/FakeLuckPermsUser;Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/permission/PermissionContext;ILjava/lang/Object;)Lstudio/sculk/luckperms/testing/FakeLuckPermsUser;
+	public final fun setMeta (Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/permission/PermissionContext;)Lstudio/sculk/luckperms/testing/FakeLuckPermsUser;
+	public static synthetic fun setMeta$default (Lstudio/sculk/luckperms/testing/FakeLuckPermsUser;Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/permission/PermissionContext;ILjava/lang/Object;)Lstudio/sculk/luckperms/testing/FakeLuckPermsUser;
+	public fun toString ()Ljava/lang/String;
+	public fun value (Ljava/lang/String;)Lstudio/sculk/luckperms/NodeValue;
+}
+
