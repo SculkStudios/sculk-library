@@ -166,6 +166,23 @@ fails when the catalog or this document disagrees with the pins.
 | Canary | `updateServerMatrix --report-only` lists newer builds and newer stable Minecraft versions; boot, threading and Velocity run again on the newest stable build of every pinned version. Failures open an issue and never block a release |
 | Planned | Intermediate 1.21.x lines (1.21.8) and Folia beta builds; PacketEvents snapshots once packets exist (M5) |
 
+### Third-party plugins
+
+The `integrations` suite installs the plugins the integration modules adapt beside its test plugin
+on Paper 1.21.4, Paper 26.3 and Folia 26.3, each jar pinned by URL and SHA-256 in the `plugins`
+section of `gradle/servers.json` (ViaVersion reuses the client's pin). Every one declares
+`folia-supported: true`, LuckPerms included.
+
+| Plugin | Version under test | Notes |
+| --- | --- | --- |
+| LuckPerms | 5.5.93 | Compiled against `net.luckperms:api` 5.5 |
+| VaultUnlocked | 2.20.1 | Compiled against `VaultUnlockedAPI` 2.20; it does not bridge legacy Vault providers to the VaultUnlocked service or back, so `sculk-vault` reads both |
+| PlaceholderAPI | 2.12.3 | Read through the string API: `PAPIComponents` in 2.12.3 inserts an expansion's `§` codes as literal text |
+| MiniPlaceholders | 3.2.0 on Java 25 servers, 3.1.0 on Java 21 | 3.2.0 is built for Java 25 only; Sculk compiles against the 3.1.0 API, which is the same |
+| Floodgate | 2.2.5 build 141 | Boots standalone, without Geyser; no Bedrock client joins, so Bedrock players are covered by unit tests |
+| ViaVersion | 5.12.2 | Compiled against `viaversion-api` 5.12.3 |
+| spark | bundled with Paper | Folia's default configuration disables its bundled spark, so the spark check is skipped there |
+
 GitHub schedules workflows only from the default branch, which carries 5.x until 6.0 ships, so
 until then the canary runs whenever `dev` changes a pin and when started by hand.
 
