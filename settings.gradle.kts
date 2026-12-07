@@ -149,7 +149,7 @@ include(
 include(":sculk-bom", ":sculk-catalog", ":sculk-paper-all")
 
 // Published author tooling (ADR-0049); neither is a library, so neither is in the BOM.
-include(":sculk-tooling-core")
+include(":sculk-tooling-core", ":sculk-gradle-plugin")
 
 // Never published. Each proves something about the published modules on a real server.
 include(

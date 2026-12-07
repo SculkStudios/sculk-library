@@ -1,0 +1,319 @@
+package studio.sculk.gradle
+
+import com.github.jengelman.gradle.plugins.shadow.relocation.SimpleRelocator
+import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
+import com.github.jengelman.gradle.plugins.shadow.transformers.KotlinModuleMetadataTransformer
+import org.gradle.api.GradleException
+import org.gradle.api.Plugin
+import org.gradle.api.Project
+import org.gradle.api.artifacts.Configuration
+import org.gradle.api.artifacts.ModuleDependency
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.attributes.Bundling
+import org.gradle.api.attributes.Category
+import org.gradle.api.attributes.LibraryElements
+import org.gradle.api.attributes.Usage
+import org.gradle.api.attributes.java.TargetJvmEnvironment
+import org.gradle.api.file.DuplicatesStrategy
+import org.gradle.api.plugins.JavaPlugin
+import org.gradle.api.provider.Provider
+import org.gradle.api.tasks.SourceSetContainer
+import org.gradle.jvm.tasks.Jar
+import org.gradle.language.base.plugins.LifecycleBasePlugin
+import studio.sculk.annotation.SculkStable
+import studio.sculk.tooling.MinecraftVersions
+import studio.sculk.tooling.Packaging
+import studio.sculk.tooling.PaperLoaderSource
+import studio.sculk.tooling.PluginDependency
+import studio.sculk.tooling.PluginFlavour
+import studio.sculk.tooling.PluginMetadataFiles
+import studio.sculk.tooling.SculkModules
+import xyz.jpenilla.runpaper.RunPaperExtension
+import xyz.jpenilla.runpaper.task.RunServer
+import xyz.jpenilla.runtask.service.DownloadsAPIService
+import xyz.jpenilla.runvelocity.task.RunVelocity
+
+/**
+ * `studio.sculk`: generates plugin metadata from the `sculk { }` block, resolves Sculk through its BOM, loads
+ * libraries through the server's library loader or shades and relocates them, registers run tasks and the
+ * Doctor (ADR-0049). Applies `java`, Shadow, run-paper and run-velocity.
+ */
+@SculkStable
+public abstract class SculkPlugin : Plugin<Project> {
+    override fun apply(project: Project) {
+        listOf("java", SHADOW, "xyz.jpenilla.run-paper", "xyz.jpenilla.run-velocity").forEach(project.pluginManager::apply)
+        val sculk = project.extensions.create(EXTENSION, SculkExtension::class.java)
+        applyConventions(project, sculk)
+        val classpaths = configureDependencies(project, sculk)
+        configureTasks(project, sculk, classpaths)
+        configureRunTasks(project, sculk)
+    }
+
+    private fun applyConventions(project: Project, sculk: SculkExtension) {
+        val mainPackage = sculk.mainClass.map { it.substringBeforeLast('.', "") }
+        sculk.sculkVersion.convention(Defaults.sculkVersion)
+        sculk.flavour.convention(PluginFlavour.BUKKIT)
+        sculk.packaging.convention(sculk.flavour.map { if (it == PluginFlavour.VELOCITY) Packaging.SHADE else Packaging.LIBRARY_LOADER })
+        sculk.pluginName.convention(project.name)
+        sculk.pluginId.convention(sculk.pluginName.map(PluginMetadataFiles::velocityId))
+        sculk.pluginVersion.convention(project.provider { project.version.toString() })
+        sculk.apiVersion.convention(MinecraftVersions.SCULK_FLOOR)
+        sculk.foliaSupported.convention(false)
+        sculk.loaderClass.convention(mainPackage.map { qualified(it, PaperLoaderSource.DEFAULT_SIMPLE_NAME) })
+        sculk.relocationPrefix.convention(mainPackage.map { qualified(it, "libs") })
+        sculk.minimumJava.convention(
+            sculk.flavour.zip(sculk.apiVersion.orElse("")) { flavour, api ->
+                MinecraftVersions.minimumJava(flavour, api.ifEmpty { null })
+            },
+        )
+        sculk.servers.paperVersion.convention(Defaults.paperVersion)
+        sculk.servers.paperBuild.convention(Defaults.paperBuild)
+        sculk.servers.foliaVersion.convention(Defaults.foliaVersion)
+        sculk.servers.foliaBuild.convention(Defaults.foliaBuild)
+        sculk.servers.velocityVersion.convention(Defaults.velocityVersion)
+        sculk.servers.velocityBuild.convention(Defaults.velocityBuild)
+    }
+
+    private class Classpaths(val library: Configuration, val shade: Configuration, val compile: Configuration)
+
+    private fun configureDependencies(project: Project, sculk: SculkExtension): Classpaths {
+        val configurations = project.configurations
+        val dependencies = project.dependencies
+        val runtimeClasspath = configurations.getByName(JavaPlugin.RUNTIME_CLASSPATH_CONFIGURATION_NAME)
+        val library = configurations.create(LIBRARY) {
+            it.isCanBeConsumed = false
+            it.isCanBeResolved = false
+            it.description = "Libraries the server downloads and loads for this plugin instead of shading them."
+        }
+        configurations.getByName(JavaPlugin.COMPILE_ONLY_CONFIGURATION_NAME).extendsFrom(library)
+        configurations.getByName(JavaPlugin.TEST_IMPLEMENTATION_CONFIGURATION_NAME).extendsFrom(library)
+
+        val libraryClasspath = configurations.create("${LIBRARY}Classpath") {
+            it.isCanBeConsumed = false
+            it.isCanBeResolved = true
+            it.description = "The resolved $LIBRARY dependencies, listed in the plugin metadata or the generated loader."
+            it.extendsFrom(library)
+            it.shouldResolveConsistentlyWith(runtimeClasspath)
+            runtimeAttributes(project, it)
+        }
+        val shadeClasspath = configurations.create("sculkShadeClasspath") {
+            it.isCanBeConsumed = false
+            it.isCanBeResolved = true
+            it.description = "What Shadow puts into the plugin jar."
+            it.extendsFrom(
+                configurations.getByName(JavaPlugin.IMPLEMENTATION_CONFIGURATION_NAME),
+                configurations.getByName(JavaPlugin.RUNTIME_ONLY_CONFIGURATION_NAME),
+            )
+            it.shouldResolveConsistentlyWith(runtimeClasspath)
+            runtimeAttributes(project, it)
+        }
+        // Kotlin's Gradle plugin puts kotlin-stdlib on implementation; under the library loader the server
+        // loads it with the Sculk modules, and a shaded second copy would meet it in one class loader.
+        project.afterEvaluate {
+            if (shading(sculk).get().not()) {
+                shadeClasspath.exclude(mapOf("group" to "org.jetbrains.kotlin", "module" to "kotlin-stdlib"))
+                shadeClasspath.exclude(mapOf("group" to "org.jetbrains", "module" to "annotations"))
+            }
+        }
+
+        val bom = sculk.sculkVersion.map { dependencies.platform("$SCULK_GROUP:sculk-bom:$it") }
+        dependencies.addProvider(JavaPlugin.IMPLEMENTATION_CONFIGURATION_NAME, bom)
+        dependencies.addProvider(LIBRARY, bom)
+
+        val plan = project.provider { ModulePlan.of(sculk.flavour.get(), sculk.packaging.get(), sculk.modules.get()) }
+        configurations.getByName(JavaPlugin.IMPLEMENTATION_CONFIGURATION_NAME).dependencies.addAllLater(
+            plan.map { modules ->
+                modules.shaded.map { (name, transitive) ->
+                    (dependencies.create("$SCULK_GROUP:$name") as ModuleDependency).also { it.isTransitive = transitive }
+                }
+            },
+        )
+        library.dependencies.addAllLater(plan.map { modules -> modules.loaded.map { dependencies.create("$SCULK_GROUP:$it") } })
+        return Classpaths(libraryClasspath, shadeClasspath, configurations.getByName(JavaPlugin.COMPILE_CLASSPATH_CONFIGURATION_NAME))
+    }
+
+    private fun runtimeAttributes(project: Project, configuration: Configuration) {
+        val objects = project.objects
+        configuration.attributes {
+            it.attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage::class.java, Usage.JAVA_RUNTIME))
+            it.attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category::class.java, Category.LIBRARY))
+            it.attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements::class.java, LibraryElements.JAR))
+            it.attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling::class.java, Bundling.EXTERNAL))
+            it.attribute(
+                TargetJvmEnvironment.TARGET_JVM_ENVIRONMENT_ATTRIBUTE,
+                objects.named(TargetJvmEnvironment::class.java, TargetJvmEnvironment.STANDARD_JVM),
+            )
+        }
+    }
+
+    private fun configureTasks(project: Project, sculk: SculkExtension, classpaths: Classpaths) {
+        val tasks = project.tasks
+        val loaded = classpaths.library.incoming.artifacts.resolvedArtifacts.map { ResolvedLibrary.toLoad(it, SculkModules.bundled()) }
+        val loadedCoordinates = loaded.map { libraries -> libraries.map { it.coordinates } }
+        val generated = project.layout.buildDirectory.dir("generated/sculk")
+        val dependencies = project.provider {
+            sculk.pluginDependencies.map { spec ->
+                PluginDependency(spec.name, spec.required.get(), spec.load.get(), spec.joinClasspath.get(), spec.bootstrap.get())
+            }
+        }
+
+        val metadata = tasks.register("generateSculkMetadata", GenerateSculkMetadata::class.java) {
+            it.group = GROUP
+            it.description = "Writes plugin.yml, paper-plugin.yml or velocity-plugin.json from the sculk { } block."
+            it.flavour.set(sculk.flavour)
+            it.pluginName.set(sculk.pluginName)
+            it.pluginId.set(sculk.pluginId)
+            it.pluginVersion.set(sculk.pluginVersion)
+            it.mainClass.set(sculk.mainClass)
+            it.apiVersion.set(sculk.apiVersion)
+            it.pluginDescription.set(sculk.pluginDescription)
+            it.authors.set(sculk.authors)
+            it.website.set(sculk.website)
+            it.foliaSupported.set(sculk.foliaSupported)
+            it.bootstrapper.set(sculk.bootstrapper)
+            it.loaderClass.set(sculk.loaderClass)
+            it.dependencies.set(dependencies)
+            it.modules.set(sculk.modules)
+            it.libraries.set(loadedCoordinates)
+            it.outputDirectory.set(generated.map { dir -> dir.dir("resources") })
+        }
+        val loader = tasks.register("generateSculkLoader", GenerateSculkLoader::class.java) {
+            it.group = GROUP
+            it.description = "Writes the Paper PluginLoader that loads the plugin's libraries."
+            it.flavour.set(sculk.flavour)
+            it.loaderClass.set(sculk.loaderClass)
+            it.libraries.set(loadedCoordinates)
+            it.repositories.set(sculk.libraryRepositories)
+            it.outputDirectory.set(generated.map { dir -> dir.dir("loader") })
+        }
+        val sourceSets = project.extensions.getByType(SourceSetContainer::class.java)
+        sourceSets.named("main") {
+            it.resources.srcDir(metadata.flatMap { task -> task.outputDirectory })
+            it.java.srcDir(loader.flatMap { task -> task.outputDirectory })
+        }
+
+        val relocations = shading(sculk).zip(sculk.relocationPrefix.orElse("")) { shading, prefix ->
+            if (!shading) {
+                emptyList()
+            } else {
+                if (prefix.isEmpty()) {
+                    throw GradleException(
+                        "Set sculk { mainClass } or sculk { relocationPrefix }: shaded libraries are relocated under it.",
+                    )
+                }
+                RELOCATED.map { it to "$prefix.${it.substringAfterLast('.')}" }
+            }
+        }
+        tasks.named(JavaPlugin.JAR_TASK_NAME, Jar::class.java) { it.archiveClassifier.set("plain") }
+        val shadowJar = tasks.named(SHADOW_JAR, ShadowJar::class.java) { shadow ->
+            shadow.archiveClassifier.set("")
+            shadow.configurations.set(listOf(classpaths.shade))
+            // Gradle drops duplicates before Shadow's transformers see them, so merged files must be let through.
+            shadow.filesMatching(listOf("META-INF/services/**", "META-INF/*.kotlin_module")) {
+                it.duplicatesStrategy = DuplicatesStrategy.INCLUDE
+            }
+            shadow.mergeServiceFiles()
+            // Rewrites .kotlin_module files so relocated top-level declarations stay discoverable.
+            shadow.transform(KotlinModuleMetadataTransformer::class.java)
+            val ownPackage = sculk.mainClass.map { listOf(it.substringBeforeLast('.', "") + ".**") }.orElse(emptyList())
+            shadow.relocators.addAll(
+                relocations.zip(ownPackage) { pairs, excludes ->
+                    // The plugin's own classes keep their package even when it lies inside a relocated one.
+                    pairs.map { (from, to) -> SimpleRelocator(from, to, emptyList(), excludes.filter { it != ".**" }) }
+                },
+            )
+        }
+        tasks.named(LifecycleBasePlugin.ASSEMBLE_TASK_NAME) { it.dependsOn(shadowJar) }
+
+        val compileArtifacts = classpaths.compile.incoming.artifacts.resolvedArtifacts
+        val doctor = tasks.register("sculkDoctor", SculkDoctor::class.java) {
+            it.group = LifecycleBasePlugin.VERIFICATION_GROUP
+            it.description = "Checks the plugin jar and its libraries for the problems that stop plugins loading."
+            it.flavour.set(sculk.flavour)
+            it.packaging.set(sculk.packaging)
+            it.apiVersion.set(sculk.apiVersion)
+            it.minimumJava.set(sculk.minimumJava)
+            it.compiledPaperApi.set(
+                compileArtifacts.map { artifacts ->
+                    artifacts.firstNotNullOfOrNull { artifact ->
+                        (artifact.id.componentIdentifier as? ModuleComponentIdentifier)
+                            ?.takeIf { id -> id.group == "io.papermc.paper" && id.module.endsWith("-api") }?.version
+                    }
+                },
+            )
+            it.pluginJar.set(shadowJar.flatMap { task -> task.archiveFile })
+            it.libraries.set(loaded.map { libraries -> libraries.map(ResolvedLibrary::encode) })
+            it.libraryJars.from(classpaths.library)
+            it.shaded.set(
+                classpaths.shade.incoming.artifacts.resolvedArtifacts.map { artifacts ->
+                    ResolvedLibrary.of(artifacts).map { library -> library.coordinates }
+                },
+            )
+            it.sculkModules.set(
+                compileArtifacts.map { artifacts ->
+                    ResolvedLibrary.of(artifacts).map { library ->
+                        library.coordinates
+                    }.filter { coordinates -> coordinates.startsWith("$SCULK_GROUP:") }
+                },
+            )
+            it.relocations.set(relocations.map { pairs -> pairs.map { (from, to) -> "$from=$to" } })
+            it.textReport.set(project.layout.buildDirectory.file("reports/sculk/doctor.txt"))
+            it.jsonReport.set(project.layout.buildDirectory.file("reports/sculk/doctor.json"))
+        }
+        tasks.named(LifecycleBasePlugin.CHECK_TASK_NAME) { it.dependsOn(doctor) }
+    }
+
+    private fun configureRunTasks(project: Project, sculk: SculkExtension) {
+        val servers = sculk.servers
+        project.tasks.named("runServer", RunServer::class.java) {
+            it.version.set(servers.paperVersion)
+            it.build.set(servers.paperBuild.map(DownloadsAPIService.Build::Specific))
+        }
+        project.extensions.getByType(RunPaperExtension::class.java).folia.registerTask {
+            it.version.set(servers.foliaVersion)
+            it.build.set(servers.foliaBuild.map(DownloadsAPIService.Build::Specific))
+        }
+        project.tasks.named("runVelocity", RunVelocity::class.java) {
+            it.version.set(servers.velocityVersion)
+            it.build.set(servers.velocityBuild.map(DownloadsAPIService.Build::Specific))
+        }
+    }
+
+    private fun shading(sculk: SculkExtension): Provider<Boolean> =
+        sculk.packaging.zip(sculk.flavour) { packaging, flavour -> packaging == Packaging.SHADE || flavour == PluginFlavour.VELOCITY }
+
+    private fun qualified(packageName: String, simpleName: String) = if (packageName.isEmpty()) simpleName else "$packageName.$simpleName"
+
+    private companion object {
+        const val EXTENSION = "sculk"
+        const val LIBRARY = "sculkLibrary"
+        const val GROUP = "sculk"
+        const val SHADOW = "com.gradleup.shadow"
+        const val SHADOW_JAR = "shadowJar"
+        const val SCULK_GROUP = ResolvedLibrary.SCULK_GROUP
+        val RELOCATED = listOf("studio.sculk", "kotlin", "kotlinx")
+    }
+}
+
+/** Which requested Sculk modules are shaded (and whether with their dependencies) and which the server loads. */
+internal class ModulePlan(val shaded: List<Pair<String, Boolean>>, val loaded: List<String>) {
+    companion object {
+        fun of(
+            flavour: PluginFlavour,
+            packaging: Packaging,
+            requested: Set<String>,
+            modules: SculkModules = SculkModules.bundled(),
+        ): ModulePlan {
+            val problems = modules.problems(flavour, requested)
+            if (problems.isNotEmpty()) throw GradleException("sculk { modules(...) }:\n" + problems.joinToString("\n") { "  - $it" })
+            if (flavour == PluginFlavour.VELOCITY ||
+                packaging == Packaging.SHADE
+            ) {
+                return ModulePlan(requested.map { it to true }, emptyList())
+            }
+            // A module that links against another plugin goes into the jar alone; its own dependencies are still
+            // resolved through the loaded set, so the library list carries them and the jar does not.
+            return ModulePlan(requested.filter(modules::mustShade).map { it to false }, requested.toList())
+        }
+    }
+}
