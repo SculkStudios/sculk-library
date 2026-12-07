@@ -1,0 +1,149 @@
+public final class studio/sculk/network/Carrier {
+	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDescription ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/network/MessageType {
+	public fun <init> (Ljava/lang/String;Lkotlinx/serialization/KSerializer;)V
+	public final fun getId ()Ljava/lang/String;
+	public final fun getSerializer ()Lkotlinx/serialization/KSerializer;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/network/Network : studio/sculk/SculkHandle {
+	public static final field BROADCAST Ljava/lang/String;
+	public static final field Companion Lstudio/sculk/network/Network$Companion;
+	public static final field PROXY Ljava/lang/String;
+	public abstract fun broadcast (Lstudio/sculk/network/MessageType;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun carrier (Ljava/lang/String;)Lstudio/sculk/capability/Capability;
+	public abstract fun getNode ()Ljava/lang/String;
+	public abstract fun listen (Lstudio/sculk/network/MessageType;Lstudio/sculk/execution/ExecutionContext;Lkotlin/jvm/functions/Function3;)Lstudio/sculk/SculkHandle;
+	public abstract fun request-51bEbmg (Ljava/lang/String;Lstudio/sculk/network/RequestType;Ljava/lang/Object;Lkotlin/time/Duration;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun request-51bEbmg$default (Lstudio/sculk/network/Network;Ljava/lang/String;Lstudio/sculk/network/RequestType;Ljava/lang/Object;Lkotlin/time/Duration;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun respond (Lstudio/sculk/network/RequestType;Lstudio/sculk/execution/ExecutionContext;Lkotlin/jvm/functions/Function3;)Lstudio/sculk/SculkHandle;
+	public abstract fun send (Ljava/lang/String;Lstudio/sculk/network/MessageType;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun stats ()Lstudio/sculk/network/NetworkStats;
+}
+
+public final class studio/sculk/network/Network$Companion {
+	public static final field BROADCAST Ljava/lang/String;
+	public static final field PROXY Ljava/lang/String;
+	public final fun open (Lstudio/sculk/runtime/SculkRuntime;Lstudio/sculk/network/NetworkTransport;Lstudio/sculk/network/NetworkSettings;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/network/Network$DefaultImpls {
+	public static synthetic fun request-51bEbmg$default (Lstudio/sculk/network/Network;Ljava/lang/String;Lstudio/sculk/network/RequestType;Ljava/lang/Object;Lkotlin/time/Duration;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public abstract class studio/sculk/network/NetworkFailure : studio/sculk/SculkFailure {
+}
+
+public final class studio/sculk/network/NetworkFailure$Closed : studio/sculk/network/NetworkFailure {
+	public fun <init> (Ljava/lang/String;)V
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getNode ()Ljava/lang/String;
+}
+
+public final class studio/sculk/network/NetworkFailure$NoCarrier : studio/sculk/network/NetworkFailure {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public fun getHint ()Ljava/lang/String;
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getNode ()Ljava/lang/String;
+	public final fun getReason ()Ljava/lang/String;
+}
+
+public final class studio/sculk/network/NetworkFailure$NoResponder : studio/sculk/network/NetworkFailure {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public fun getHint ()Ljava/lang/String;
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getNode ()Ljava/lang/String;
+	public final fun getType ()Ljava/lang/String;
+}
+
+public final class studio/sculk/network/NetworkFailure$Remote : studio/sculk/network/NetworkFailure {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getNode ()Ljava/lang/String;
+	public final fun getReason ()Ljava/lang/String;
+	public final fun getType ()Ljava/lang/String;
+}
+
+public final class studio/sculk/network/NetworkFailure$TooLarge : studio/sculk/network/NetworkFailure {
+	public fun <init> (Ljava/lang/String;II)V
+	public final fun getLimit ()I
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getSize ()I
+	public final fun getType ()Ljava/lang/String;
+}
+
+public final class studio/sculk/network/NetworkSettings {
+	public static final field Companion Lstudio/sculk/network/NetworkSettings$Companion;
+	public static final field DEFAULT_MAX_PAYLOAD I
+	public static final field MAX_PAYLOAD_LIMIT I
+	public static final field MIN_SECRET_LENGTH I
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;IJJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;IJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getMaxFrameAge-UwyO8pc ()J
+	public final fun getMaxPayload ()I
+	public final fun getNode ()Ljava/lang/String;
+	public final fun getRequestTimeout-UwyO8pc ()J
+	public final fun getSecret-0bIejog ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/network/NetworkSettings$Companion {
+	public final fun requireNodeName (Ljava/lang/String;)V
+}
+
+public final class studio/sculk/network/NetworkStats {
+	public fun <init> (JJJJJJJ)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMalformed ()J
+	public final fun getOversized ()J
+	public final fun getReceived ()J
+	public final fun getRejectedAuthentication ()J
+	public final fun getRejectedReplay ()J
+	public final fun getSent ()J
+	public final fun getUnhandled ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/network/NetworkTransport {
+	public abstract fun carrier (Ljava/lang/String;)Lstudio/sculk/capability/Capability;
+	public abstract fun getMaxFrameSize ()I
+	public abstract fun getName ()Ljava/lang/String;
+	public abstract fun open (Ljava/lang/String;Lstudio/sculk/network/TransportInbound;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun send (Ljava/lang/String;[BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/network/PluginMessagingTransport : studio/sculk/network/NetworkTransport {
+	public static final field Companion Lstudio/sculk/network/PluginMessagingTransport$Companion;
+	public static final field DEFAULT_CHANNEL Ljava/lang/String;
+	public fun <init> (Lstudio/sculk/messaging/PluginMessaging;Ljava/lang/String;)V
+	public synthetic fun <init> (Lstudio/sculk/messaging/PluginMessaging;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun carrier (Ljava/lang/String;)Lstudio/sculk/capability/Capability;
+	public fun getMaxFrameSize ()I
+	public fun getName ()Ljava/lang/String;
+	public fun open (Ljava/lang/String;Lstudio/sculk/network/TransportInbound;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun send (Ljava/lang/String;[BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/network/PluginMessagingTransport$Companion {
+}
+
+public final class studio/sculk/network/RequestType {
+	public fun <init> (Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;)V
+	public final fun getId ()Ljava/lang/String;
+	public final fun getRequest ()Lkotlinx/serialization/KSerializer;
+	public final fun getResponse ()Lkotlinx/serialization/KSerializer;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/network/TransportInbound {
+	public abstract fun receive ([B)V
+}
+

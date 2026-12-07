@@ -1,0 +1,160 @@
+package studio.sculk.itest.velocity
+
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.future.await
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.Serializable
+import studio.sculk.SculkResult
+import studio.sculk.Secret
+import studio.sculk.execution.ExecutionContext
+import studio.sculk.execution.delayTicks
+import studio.sculk.execution.withAsync
+import studio.sculk.getOrThrow
+import studio.sculk.itest.bot.BotDriver
+import studio.sculk.network.MessageType
+import studio.sculk.network.Network
+import studio.sculk.network.NetworkFailure
+import studio.sculk.network.NetworkSettings
+import studio.sculk.network.PluginMessagingTransport
+import studio.sculk.network.RequestType
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.TimeUnit
+import kotlin.time.Duration.Companion.seconds
+
+// The wire format the backend plugin declares too: the two plugins share types by shape, not by class.
+@Serializable
+data class EchoRequest(val text: String)
+
+@Serializable
+data class EchoReply(val text: String, val players: List<String>)
+
+@Serializable
+data class Probe(val nonce: Int)
+
+@Serializable
+data class ProbeResult(val nonce: Int, val total: Int, val ranOnGlobal: Boolean)
+
+@Serializable
+data class SumRequest(val a: Int, val b: Int)
+
+@Serializable
+data class SumReply(val total: Int)
+
+@Serializable
+data class StatsQuery(val detail: Boolean = false)
+
+@Serializable
+data class StatsReply(val received: Long, val rejectedAuthentication: Long, val malformed: Long)
+
+val ECHO = RequestType("sculktest:echo", EchoRequest.serializer(), EchoReply.serializer())
+val SUM = RequestType("sculktest:sum", SumRequest.serializer(), SumReply.serializer())
+val STATS = RequestType("sculktest:stats", StatsQuery.serializer(), StatsReply.serializer())
+val PROBE = MessageType("sculktest:probe", Probe.serializer())
+val PROBE_RESULT = MessageType("sculktest:probe-result", ProbeResult.serializer())
+
+/**
+ * The proxy and a real Paper backend talking over plugin messaging. The suite starts Paper behind
+ * this proxy, proves nothing travels without a player, joins the test client so its connection
+ * carries the frames, then sends typed messages and requests both ways and has the client forge a
+ * frame on the network's channel, which must reach neither the proxy's handlers nor the backend.
+ */
+internal class NetworkScenarios(private val plugin: VelocityThreadingPlugin) {
+    private val proxy get() = plugin.proxyServer
+
+    suspend fun run() {
+        val paperDir = System.getProperty("sculk.itest.paper.dir")
+        if (paperDir == null) {
+            plugin.scenario("network-paper-backend") { "SKIP: the proxy was started without a Paper backend" }
+            return
+        }
+        val backend = withAsync { PaperBackend(File(paperDir)) }
+        try {
+            scenarios()
+        } finally {
+            withAsync { backend.stop() }
+        }
+    }
+
+    private suspend fun scenarios() {
+        val secret = Secret(Files.readString(Path.of("forwarding.secret")).trim())
+        val network = Network.open(plugin.sculk, PluginMessagingTransport(plugin.sculk.messaging), NetworkSettings(Network.PROXY, secret)).getOrThrow()
+        val probes = CompletableDeferred<ProbeResult>()
+        network.listen(PROBE_RESULT, ExecutionContext.Proxy) { _, result -> probes.complete(result) }
+        network.respond(SUM, ExecutionContext.Async) { _, request -> SculkResult.success(SumReply(request.a + request.b)) }
+
+        plugin.scenario("network-backend-starts-behind-the-proxy", timeout = 300.seconds) {
+            val lobby = proxy.getServer("lobby").orElseThrow()
+            var reachable = false
+            var waited = 0
+            while (!reachable && waited++ < 240) {
+                reachable = withTimeoutOrNull(5.seconds) { runCatching { lobby.ping().await() }.isSuccess } ?: false
+                if (!reachable) delayTicks(20)
+            }
+            plugin.check(reachable) { "lobby did not answer a ping within four minutes" }
+        }
+        plugin.scenario("network-without-a-player-has-no-carrier") {
+            val carrier = network.carrier("lobby")
+            val sent = network.send("lobby", PROBE, Probe(0))
+            plugin.check(!carrier.isAvailable && sent is NetworkFailure.NoCarrier) { "carrier $carrier, send $sent" }
+        }
+        val bot = withAsync { BotDriver("NetBot", proxy.boundAddress.port) }
+        try {
+            plugin.scenario("network-client-joins-the-backend", timeout = 120.seconds) {
+                withAsync { bot.await("JOINED", 90) }
+                var waited = 0
+                while (!network.carrier("lobby").isAvailable && waited++ < 200) delayTicks(1)
+                plugin.check(network.carrier("lobby").isAvailable) { "carrier ${network.carrier("lobby")}" }
+            }
+            plugin.scenario("network-request-crosses-plugin-messaging") {
+                val reply = network.request("lobby", ECHO, EchoRequest("hello"), timeout = 10.seconds)
+                plugin.check(reply == SculkResult.success(EchoReply("hello, from lobby to proxy", listOf("NetBot")))) { "reply $reply" }
+            }
+            plugin.scenario("network-messages-and-requests-cross-both-ways") {
+                val sent = network.send("lobby", PROBE, Probe(41))
+                val result = withTimeoutOrNull(15.seconds) { probes.await() }
+                plugin.check(sent == SculkResult.ok() && result == ProbeResult(41, 42, ranOnGlobal = true)) { "sent $sent, probe result $result" }
+            }
+            plugin.scenario("network-client-frames-reach-no-handler") {
+                val before = network.stats()
+                withAsync { bot.pluginMessage(PluginMessagingTransport.DEFAULT_CHANNEL, forgedFrame()) }
+                delayTicks(20)
+                val after = network.stats()
+                val backend = network.request("lobby", STATS, StatsQuery(), timeout = 10.seconds).getOrThrow()
+                plugin.check(after.received == before.received && after.rejectedAuthentication == 0L && backend.rejectedAuthentication == 0L) {
+                    "proxy before $before after $after, backend $backend"
+                }
+            }
+        } finally {
+            withAsync { bot.close() }
+            network.close()
+        }
+    }
+
+    /** A frame with a valid header and a made-up signature: what a client without the secret can send. */
+    private fun forgedFrame(): ByteArray = byteArrayOf('S'.code.toByte(), 'K'.code.toByte(), 1) + ByteArray(120) { (it * 7).toByte() }
+
+    /** Paper, started as its own process in [directory], which the build prepared with this proxy's forwarding secret. */
+    private class PaperBackend(private val directory: File) {
+        private val process: Process = ProcessBuilder(
+            ProcessHandle.current().info().command().orElse("java"),
+            "-Xmx1G",
+            "-Dcom.mojang.eula.agree=true",
+            "-Dsculk.itest.network.secretFile=${File("forwarding.secret").absolutePath}",
+            "-jar",
+            requireNotNull(System.getProperty("sculk.itest.paper.jar")) { "sculk.itest.paper.jar is not set" },
+            "--nogui",
+        ).directory(directory).redirectErrorStream(true).redirectOutput(File(directory, "console.log")).start()
+
+        fun stop() {
+            runCatching {
+                process.outputStream.bufferedWriter().apply {
+                    write("stop\n")
+                    flush()
+                }
+            }
+            if (!process.waitFor(90, TimeUnit.SECONDS)) process.destroyForcibly().waitFor(10, TimeUnit.SECONDS)
+        }
+    }
+}

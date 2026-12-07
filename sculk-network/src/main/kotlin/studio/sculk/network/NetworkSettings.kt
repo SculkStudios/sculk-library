@@ -1,0 +1,56 @@
+package studio.sculk.network
+
+import studio.sculk.Secret
+import studio.sculk.annotation.SculkExperimental
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * How one node joins the network.
+ *
+ * [node] is this node's name: on a backend, the name the proxy gives it in its server list; on a
+ * proxy, [Network.PROXY]. Names are 1 to 64 letters, digits, `_`, `.` or `-`, and unique.
+ * [secret] signs and checks every frame; every node shares it, and it is at least 12 characters.
+ * Velocity's `forwarding.secret` qualifies and is already on the proxy and its backends.
+ * [maxPayload] bounds an encoded message; the transport's own limit applies as well. A request
+ * without a timeout of its own waits [requestTimeout]. A frame older than [maxFrameAge], or from
+ * further than that in the future, is refused, and so is a frame seen before within that window.
+ *
+ * Anything else throws [IllegalArgumentException].
+ */
+@SculkExperimental
+public class NetworkSettings(
+    public val node: String,
+    public val secret: Secret,
+    public val maxPayload: Int = DEFAULT_MAX_PAYLOAD,
+    public val requestTimeout: Duration = 5.seconds,
+    public val maxFrameAge: Duration = 60.seconds,
+) {
+    init {
+        requireNodeName(node)
+        require(secret.reveal().length >= MIN_SECRET_LENGTH) { "The network secret has fewer than $MIN_SECRET_LENGTH characters." }
+        require(maxPayload in 1..MAX_PAYLOAD_LIMIT) { "maxPayload is between 1 and $MAX_PAYLOAD_LIMIT bytes, not $maxPayload." }
+        require(requestTimeout.isPositive() && requestTimeout.isFinite()) { "requestTimeout is positive and finite, not $requestTimeout." }
+        require(maxFrameAge.isPositive() && maxFrameAge.isFinite()) { "maxFrameAge is positive and finite, not $maxFrameAge." }
+    }
+
+    override fun toString(): String = "NetworkSettings(node=$node, secret=$secret, maxPayload=$maxPayload)"
+
+    @SculkExperimental
+    public companion object {
+        /** Fits a plugin message, the smallest frame any transport carries, with room for the header. */
+        public const val DEFAULT_MAX_PAYLOAD: Int = 32_000
+
+        /** No transport carries a message above 16 MiB. */
+        public const val MAX_PAYLOAD_LIMIT: Int = 16 * 1024 * 1024
+
+        public const val MIN_SECRET_LENGTH: Int = 12
+
+        private val NODE = Regex("""[A-Za-z0-9_.-]{1,64}""")
+
+        /** Throws [IllegalArgumentException] unless [name] is a valid node name. */
+        public fun requireNodeName(name: String) {
+            require(NODE.matches(name)) { "A node name is 1 to 64 letters, digits, '_', '.' or '-', not '$name'." }
+        }
+    }
+}

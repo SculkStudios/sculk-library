@@ -1,6 +1,6 @@
 ---
 title: Caching
-description: "Keep loaded values in memory with expiry, remembered absences and one shared load per key, in process or on Caffeine."
+description: "Keep loaded values in memory with expiry, remembered absences and one shared load per key, in process, on Caffeine or shared through Valkey."
 module: sculk-cache
 since: '6.0'
 runs: any
@@ -137,8 +137,43 @@ import studio.sculk.cache.caffeine.caffeine
 val prices = Cache.caffeine<String, Price>(sculk.scope, CacheSettings(maximumSize = 50_000, expireAfterAccess = 5.minutes))
 ```
 
-Both keep entries in one server's memory. A cache shared between servers will be `sculk-cache-valkey`,
-which is not built yet.
+Both keep entries in one server's memory.
+
+## Shared between servers on Valkey
+
+`sculk-cache-valkey` shares a cache between servers through Valkey (or Redis). Each server keeps its
+own copy, so reads never wait for the network and keep every promise above. What one server loads or
+`put`s is written to Valkey and published to the others, and an invalidation on one server removes the
+entry everywhere. A server that opens the cache later starts with what Valkey already holds.
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    implementation("studio.sculk:sculk-cache-valkey:6.0.0-SNAPSHOT")
+}
+```
+
+```kotlin
+import studio.sculk.cache.valkey.ValkeyCaches
+
+val client = RedisClient.create("redis://127.0.0.1:6379")
+val caches = ValkeyCaches.connect(sculk.scope, client).getOrElse { return logger.error(it.describe()) }
+val profiles = caches.cache("profiles", CacheSettings(maximumSize = 10_000, expireAfterWrite = 10.minutes), String.serializer(), Profile.serializer())
+```
+
+Keys and values are encoded with CBOR from their serializers; pass a `ValkeyCodec` instead to choose
+the encoding. Every server sharing a cache uses the same name, settings and types. Entries expire in
+Valkey after `expireAfterWrite` (or `expireAfterAccess` when only that is set), and
+`maximumSize` bounds each server's copy; Valkey's `maxmemory` bounds the shared one.
+
+Changes travel asynchronously and in no global order: a value written on one server and invalidated
+on another at the same moment may survive on a third until it expires. Use it for values that are
+expensive to load and safe to be briefly stale, not as a lock or a source of truth. Keep server clocks
+in step, because entries carry the time they were written. `onFailure` in `connect` hears about writes
+and messages that failed; a failed write never fails a read.
+
+Lettuce is not bundled, for the reason given in the [networking guide](/guides/networking/#valkey-reaches-every-server):
+list `io.lettuce:lettuce-core:7.9.0.RELEASE` under `libraries` in your plugin.yml. The caches close
+with the scope you connected them in; close the `RedisClient` yourself when your plugin disables.
 
 ## Test with a fake clock
 

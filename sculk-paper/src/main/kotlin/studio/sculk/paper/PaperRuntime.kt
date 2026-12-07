@@ -2,6 +2,7 @@ package studio.sculk.paper
 
 import org.bukkit.plugin.Plugin
 import studio.sculk.SculkHandle
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.capability.Capabilities
 import studio.sculk.diagnostics.DiagnosticReport
@@ -38,6 +39,10 @@ public class PaperRuntime internal constructor(
 
     /** Permission descriptors registered with Bukkit, removed when the plugin scope closes. */
     public val permissions: PaperPermissions by lazy { PaperPermissions(this) }
+
+    /** Plugin messaging with the proxy in front of this server; the channels this plugin opens close with its scope. */
+    @SculkExperimental
+    public val messaging: PaperMessaging by lazy { PaperMessaging(this) }
 
     internal fun begin() {
         lifecycle.advance(LifecyclePhase.CONFIGURE)

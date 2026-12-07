@@ -1,0 +1,5 @@
+name: SculkNetworkBackend
+version: "${version}"
+main: studio.sculk.itest.backend.NetworkBackendPlugin
+api-version: "1.21"
+folia-supported: true
