@@ -119,8 +119,15 @@ public class NpcClick internal constructor(
  */
 @SculkExperimental
 public class NpcSpec internal constructor(builder: NpcBuilder) {
-    /** The name above the NPC's head, the same for every viewer; null shows none. */
+    /** The name above the NPC's head, the same for every viewer unless [nameFor] is set; null shows none. */
     public val name: NpcText? = builder.name
+
+    /**
+     * Each viewer's own name, rendered on that viewer's thread when they first see the NPC and again
+     * on [Npc.refreshNames], or null when [name] is everyone's. Needs [NpcDrawings], such as
+     * `sculk-npcs-packets`: without, spawning fails with UnsupportedCapability.
+     */
+    public val nameFor: ((Player) -> NpcText)? = builder.nameFor
 
     /** The line under the name; null keeps Minecraft's own label, shown as "NPC". */
     public val description: NpcText? = builder.description
@@ -181,6 +188,7 @@ public annotation class NpcDsl
 @NpcDsl
 public class NpcBuilder internal constructor() {
     internal var name: NpcText? = null
+    internal var nameFor: ((Player) -> NpcText)? = null
     internal var description: NpcText? = null
     internal var showDescription: Boolean = true
     internal val equipment = LinkedHashMap<NpcSlot, ItemSpec>()
@@ -200,6 +208,15 @@ public class NpcBuilder internal constructor() {
     /** Shows [template] above the NPC's head, with [values] as plain-text placeholders. */
     public fun name(template: String, vararg values: Pair<String, String>) {
         name = NpcText(template, values.toMap())
+    }
+
+    /**
+     * Gives each viewer their own name: [render] runs on the viewer's thread, where it may read
+     * them, and returns a trusted template with plain-text values. A name set with [name] shows
+     * until a viewer's own is ready, and if [render] throws. Needs `sculk-npcs-packets`.
+     */
+    public fun nameFor(render: (Player) -> NpcText) {
+        nameFor = render
     }
 
     /** Shows [template] under the name in place of Minecraft's "NPC" label. */
@@ -245,6 +262,7 @@ public class NpcBuilder internal constructor() {
     internal companion object {
         fun from(spec: NpcSpec): NpcBuilder = NpcBuilder().apply {
             name = spec.name
+            nameFor = spec.nameFor
             description = spec.description
             showDescription = spec.showDescription
             equipment.putAll(spec.equipment)
