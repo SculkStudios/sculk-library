@@ -1,0 +1,121 @@
+package studio.sculk.world
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
+import studio.sculk.execution.SectionPosition
+import studio.sculk.execution.WorldKey
+
+class WorldValuesTest {
+    private val world = WorldKey("minecraft:overworld")
+
+    @Test
+    fun `a ray along x covers every chunk it crosses and those within half a block of its line`() {
+        val chunks = RayChunks.along(1.0, 8.0, 1.0, 0.0, 40.0).toSet()
+        assertEquals((0..2).map { ChunkPosition(it, 0) }.toSet(), chunks)
+        val nearEdge = RayChunks.along(1.0, 15.8, 1.0, 0.0, 20.0).toSet()
+        assertTrue(ChunkPosition(1, 1) in nearEdge && ChunkPosition(1, 0) in nearEdge, "near the z edge: $nearEdge")
+    }
+
+    @Test
+    fun `a diagonal ray covers the chunks at the corners it clips`() {
+        val step = Math.sqrt(0.5)
+        val chunks = RayChunks.along(15.9, 0.1, step, step, 30.0).toSet()
+        assertTrue(ChunkPosition(0, 0) in chunks && ChunkPosition(1, 1) in chunks, "$chunks")
+        assertTrue(ChunkPosition(1, 0) in chunks || ChunkPosition(0, 1) in chunks, "a corner crossing keeps its neighbours: $chunks")
+    }
+
+    @Test
+    fun `the default worlds' folder names resolve to their keys whatever the level is called`() {
+        assertEquals(WorldKeys.OVERWORLD, WorldKeys.defaultFolder("world", "world"))
+        assertEquals(WorldKeys.THE_NETHER, WorldKeys.defaultFolder("world", "world_nether"))
+        assertEquals(WorldKeys.THE_END, WorldKeys.defaultFolder("survival", "survival_the_end"))
+        assertNull(WorldKeys.defaultFolder("world", "world_nether_backup"))
+    }
+
+    @Test
+    fun `a paper batch is one part ordered by sixteen-chunk squares, a regionized one a part per section`() {
+        val chunks = listOf(ChunkPosition(40, 0), ChunkPosition(0, 0), ChunkPosition(1, 0), ChunkPosition(17, 0))
+        val paper = BatchRun.partition(chunks, null)
+        assertEquals(listOf(listOf(ChunkPosition(0, 0), ChunkPosition(1, 0), ChunkPosition(17, 0), ChunkPosition(40, 0))), paper)
+        val folia = BatchRun.partition(chunks, SectionPosition.DEFAULT_SHIFT)
+        assertEquals(
+            listOf(listOf(ChunkPosition(0, 0), ChunkPosition(1, 0)), listOf(ChunkPosition(17, 0)), listOf(ChunkPosition(40, 0))),
+            folia,
+        )
+    }
+
+    @Test
+    fun `a ticket the plugin already had is shared but never removed by Sculk`() {
+        val removed = mutableListOf<ChunkPosition>()
+        val chunk = ChunkPosition(3, 4)
+        val ledger = TicketLedger(
+            object : TicketStore {
+                override fun add(world: WorldKey, chunk: ChunkPosition): Boolean = false
+
+                override fun remove(world: WorldKey, chunk: ChunkPosition) {
+                    removed += chunk
+                }
+            },
+        )
+        ledger.acquire(world, chunk)
+        ledger.release(world, chunk)
+        ledger.release(world, chunk)
+        assertTrue(removed.isEmpty())
+        assertTrue(ledger.holds(world).isEmpty())
+    }
+
+    @Test
+    fun `a closed ticket releases what it acquired once, and acquires nothing more`() {
+        var added = 0
+        var removed = 0
+        val ledger = TicketLedger(
+            object : TicketStore {
+                override fun add(world: WorldKey, chunk: ChunkPosition): Boolean {
+                    added++
+                    return true
+                }
+
+                override fun remove(world: WorldKey, chunk: ChunkPosition) {
+                    removed++
+                }
+            },
+        )
+        val ticket = LedgerTicket(world, ChunkArea(0, 0, 1, 0), ledger)
+        ticket.acquire(ChunkPosition(0, 0))
+        ticket.acquire(ChunkPosition(0, 0))
+        ticket.close()
+        ticket.acquire(ChunkPosition(1, 0))
+        ticket.close()
+        assertEquals(1, added)
+        assertEquals(1, removed)
+    }
+
+    @Test
+    fun `areas and boxes refuse inverted corners and measure what they hold`() {
+        assertThrows<IllegalArgumentException> { ChunkArea(1, 0, 0, 0) }
+        assertThrows<IllegalArgumentException> { BlockBox(0, 1, 0, 0, 0, 0) }
+        assertEquals(25L, ChunkArea.around(ChunkPosition(0, 0), 2).size)
+        assertEquals(ChunkArea(-1, -1, 0, 0), ChunkArea.under(BlockBox.between(-1, 0, -16, 15, 5, 15)))
+        assertEquals(27L, BlockBox.between(2, 2, 2, 0, 0, 0).volume)
+        assertEquals(ChunkPosition(-1, 2), ChunkPosition.ofBlock(-1, 32))
+    }
+
+    @Test
+    fun `border specs refuse sizes, centres and damage Minecraft does not allow`() {
+        assertThrows<IllegalArgumentException> { BorderSpec(0.0, 0.0, 0.5) }
+        assertThrows<IllegalArgumentException> { BorderSpec(0.0, 0.0, BorderSpec.MAX_SIZE * 2) }
+        assertThrows<IllegalArgumentException> { BorderSpec(3.0e7, 0.0, 100.0) }
+        assertThrows<IllegalArgumentException> { BorderSpec(0.0, 0.0, 100.0, damagePerBlock = -1.0) }
+        assertThrows<IllegalArgumentException> { BorderSpec(0.0, Double.NaN, 100.0) }
+        BorderSpec(-2.9e7, 2.9e7, BorderSpec.MAX_SIZE)
+    }
+
+    @Test
+    fun `batch options refuse a budget of nothing`() {
+        assertThrows<IllegalArgumentException> { BatchOptions(blocksPerTick = 0) }
+        assertThrows<IllegalArgumentException> { RayOptions(raySize = -1.0) }
+    }
+}

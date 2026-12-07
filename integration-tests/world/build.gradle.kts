@@ -9,18 +9,20 @@ plugins {
 dependencies {
     compileOnly(libs.paper.api.floor)
     implementation(project(":sculk-world"))
+    implementation(project(":integration-tests:bot-driver"))
 }
 
-// Game rules are named by registry key from 1.21.11 and world clocks arrive in 26.3, so every Paper
-// anchor runs, with Folia and Canvas (ADR-0034).
+// Game rules are named by registry key from 1.21.11, world clocks arrive in 26.3 and the level layout
+// changes in 26.1, so every Paper anchor runs, with Folia and Canvas for region batches and their
+// refusals (ADR-0034, ADR-0045). A real client sees player borders.
 val matrix = serverMatrix()
 val runs = (matrix.paper + matrix.folia + matrix.canvas).mapIndexed { index, server ->
-    server.label to registerServerRun("world${server.id}", server, tasks.shadowJar.flatMap { it.archiveFile }, port = 25771 + index)
+    server.label to registerServerRun("world${server.id}", server, tasks.shadowJar.flatMap { it.archiveFile }, port = 25771 + index, client = true)
 }
 
 registerResultsVerification(
     "verifyWorld",
-    "Reads and sets game rules on every Paper anchor, Folia and Canvas, and world clocks where the server has them.",
+    "Game rules, clocks, chunk tickets, region batches, world keys and storage, borders, ray tracing and world lifecycle on every Paper anchor, Folia and Canvas.",
     runs,
     resultsPath = "plugins/SculkWorld/results.properties",
     required = listOf(
@@ -37,5 +39,16 @@ registerResultsVerification(
         "clocks-or-unsupported-capability",
         "clock-writes-hop-and-read-back",
         "timelines-follow-their-clock",
+        "worlds-are-found-by-key-and-by-name",
+        "storage-paths-match-the-servers-layout",
+        "chunk-tickets-hold-and-release",
+        "chunk-tickets-close-with-their-scope",
+        "batches-edit-every-block-on-its-own-region",
+        "closing-a-batch-stops-it",
+        "world-borders-change-on-the-global-region",
+        "rays-hit-blocks-and-entities",
+        "worlds-are-created-and-unloaded-where-the-server-allows",
+        "player-borders-reach-only-their-player",
+        "player-files-are-where-the-server-saves-them",
     ),
 )
