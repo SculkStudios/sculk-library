@@ -1,0 +1,126 @@
+package studio.sculk.resourcepack.ktor
+
+import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertArrayEquals
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertInstanceOf
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import studio.sculk.execution.SculkScope
+import studio.sculk.getOrThrow
+import studio.sculk.resourcepack.ExternalPackHost
+import studio.sculk.resourcepack.PackFailure
+import studio.sculk.resourcepack.Sha1
+import studio.sculk.testkit.FakeExecutor
+import studio.sculk.testkit.FakeWebEngine
+import studio.sculk.web.RateLimit
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.time.Duration
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.time.Duration.Companion.minutes
+
+/** The host over a real loopback socket on Ktor CIO, and its routing through the fake engine. */
+class EmbeddedPackHostTest {
+    private val failures = CopyOnWriteArrayList<Throwable>()
+    private val scope = SculkScope.root("plugin", FakeExecutor()) { failures += it }
+    private val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()
+    private val pack = ByteArray(4096) { (it * 31).toByte() }
+
+    @AfterEach
+    fun close() {
+        scope.close()
+        client.close()
+        assertTrue(failures.isEmpty(), "handler failures: $failures")
+    }
+
+    private fun get(url: URI, vararg headers: Pair<String, String>): HttpResponse<ByteArray> {
+        val request = HttpRequest.newBuilder(url).timeout(Duration.ofSeconds(10))
+        headers.forEach { (name, value) -> request.header(name, value) }
+        return client.send(request.GET().build(), HttpResponse.BodyHandlers.ofByteArray())
+    }
+
+    @Test
+    fun `a published pack is served with its SHA-1 as the entity tag and 304 when the client has it`() = runTest {
+        val host = EmbeddedPackHost.start(scope, PackHostSettings(port = 0)).getOrThrow()
+        val hosted = host.publish("ui", pack).getOrThrow()
+        assertEquals(Sha1.of(pack), hosted.sha1)
+        assertTrue(hosted.url.toString().endsWith("/packs/${hosted.sha1}.zip"), hosted.url.toString())
+        val first = get(hosted.url)
+        assertEquals(200, first.statusCode())
+        assertArrayEquals(pack, first.body())
+        assertEquals("\"${hosted.sha1}\"", first.headers().firstValue("ETag").orElse(null))
+        assertEquals("application/zip", first.headers().firstValue("Content-Type").orElse(null))
+        val again = get(hosted.url, "If-None-Match" to "\"${hosted.sha1}\"")
+        assertEquals(304, again.statusCode())
+        assertEquals(0, again.body().size)
+    }
+
+    @Test
+    fun `anything but a published pack path is not found, health included`() = runTest {
+        val host = EmbeddedPackHost.start(scope, PackHostSettings(port = 0)).getOrThrow()
+        val hosted = host.publish("ui", pack).getOrThrow()
+        val base = host.publicUrl.toString()
+        listOf(
+            "/",
+            "/health",
+            "/packs/",
+            "/packs/${"0".repeat(40)}.zip",
+            "/packs/${hosted.sha1}",
+            "/packs/../pack.zip",
+            "/ui.zip",
+        ).forEach { path ->
+            assertEquals(404, get(URI.create(base + path)).statusCode(), path)
+        }
+    }
+
+    @Test
+    fun `republishing a name serves the new build and drops the old one`() = runTest {
+        val host = EmbeddedPackHost.start(scope, PackHostSettings(port = 0)).getOrThrow()
+        val old = host.publish("ui", pack).getOrThrow()
+        val new = host.publish("ui", pack + byteArrayOf(1)).getOrThrow()
+        assertEquals(404, get(old.url).statusCode())
+        assertEquals(200, get(new.url).statusCode())
+        assertTrue(host.unpublish("ui"))
+        assertEquals(404, get(new.url).statusCode())
+    }
+
+    @Test
+    fun `the public URL names the proxy, not the bound socket`() = runTest {
+        val engine = FakeWebEngine()
+        val settings =
+            PackHostSettings(
+                port = 0,
+                publicUrl = URI.create("https://packs.example.com/mc"),
+                basePath = "/mc",
+                trustedProxies = setOf("10.0.0.2"),
+            )
+        val host = EmbeddedPackHost.start(scope, settings, engine).getOrThrow()
+        val hosted = host.publish("ui", pack).getOrThrow()
+        assertEquals(URI.create("https://packs.example.com/mc/packs/${hosted.sha1}.zip"), hosted.url)
+        assertEquals(200, engine.call("GET", "/mc/packs/${hosted.sha1}.zip").status)
+        assertEquals(404, engine.call("GET", "/packs/${hosted.sha1}.zip").status)
+    }
+
+    @Test
+    fun `a client over the rate limit is told to retry later`() = runTest {
+        val engine = FakeWebEngine()
+        val host = EmbeddedPackHost.start(scope, PackHostSettings(port = 0, rateLimit = RateLimit(2, 1.minutes)), engine).getOrThrow()
+        val path = "/packs/${host.publish("ui", pack).getOrThrow().sha1}.zip"
+        assertEquals(listOf(200, 200, 429), List(3) { engine.call("GET", path).status })
+    }
+
+    @Test
+    fun `an external host verifies that its URL serves the same build`() = runTest {
+        val embedded = EmbeddedPackHost.start(scope, PackHostSettings(port = 0)).getOrThrow()
+        val hosted = embedded.publish("ui", pack).getOrThrow()
+        val fetched = ExternalPackHost.fetch(hosted.url).getOrThrow()
+        assertEquals(hosted.sha1, fetched.sha1)
+        assertEquals(pack.size.toLong(), fetched.size)
+        val external = ExternalPackHost(URI.create("${embedded.publicUrl}/packs"), verify = true)
+        assertInstanceOf(PackFailure.Unreachable::class.java, external.publish("ui", pack))
+    }
+}

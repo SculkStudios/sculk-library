@@ -1,0 +1,7 @@
+public final class studio/sculk/resourcepack/velocity/VelocityPacks {
+	public fun <init> (Lstudio/sculk/velocity/VelocityRuntime;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/text/Text;)V
+	public synthetic fun <init> (Lstudio/sculk/velocity/VelocityRuntime;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/text/Text;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun stack (Lcom/velocitypowered/api/proxy/Player;)Lstudio/sculk/resourcepack/PackStack;
+	public final fun stack (Ljava/util/UUID;)Lstudio/sculk/resourcepack/PackStack;
+}
+

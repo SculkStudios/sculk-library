@@ -31,6 +31,16 @@ class GlyphWidthsTest {
         assertEquals(font.width("abcd", bold = true), font.width(component))
     }
 
+    @OptIn(studio.sculk.annotation.SculkExperimental::class)
+    @Test
+    fun `added advances replace the table's and may be negative`() {
+        val custom = font.withAdvances(mapOf('i'.code to 9, 0xF801 to -3))
+        assertEquals(9, custom.width('i'))
+        assertEquals(-3, custom.width(0xF801))
+        assertEquals(font.width('l'), custom.width('l'))
+        assertEquals(font.fallback, custom.fallback)
+    }
+
     @Test
     fun `a surrogate pair measures as one glyph`() {
         assertEquals(font.fallback, font.width("😀"))

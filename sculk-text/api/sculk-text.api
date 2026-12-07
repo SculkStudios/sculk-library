@@ -35,6 +35,7 @@ public final class studio/sculk/text/GlyphWidths {
 	public static synthetic fun width$default (Lstudio/sculk/text/GlyphWidths;CZILjava/lang/Object;)I
 	public static synthetic fun width$default (Lstudio/sculk/text/GlyphWidths;IZILjava/lang/Object;)I
 	public static synthetic fun width$default (Lstudio/sculk/text/GlyphWidths;Ljava/lang/String;ZILjava/lang/Object;)I
+	public final fun withAdvances (Ljava/util/Map;)Lstudio/sculk/text/GlyphWidths;
 	public final fun wrap (Ljava/lang/String;IZ)Ljava/util/List;
 	public static synthetic fun wrap$default (Lstudio/sculk/text/GlyphWidths;Ljava/lang/String;IZILjava/lang/Object;)Ljava/util/List;
 }
