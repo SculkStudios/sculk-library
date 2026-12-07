@@ -132,6 +132,7 @@
          <trusted-key id="9D0A56AAA0D60E0C0C7DCCC0B4C70893B62BABE8" group="^org[.]apache[.]logging($|([.].*))" regex="true"/>
          <trusted-key id="A48400455EA1E94AD6B0725CF42B5205B121B3CB" group="net.dv8tion" name="JDA" version="6.7.0"/>
          <trusted-key id="A5BD02B93E7A40482EB1D66A5F69AD087600B22C" group="org.ow2.asm" name="asm"/>
+         <trusted-key id="A5FFC3276C9954A9CAB05AF1158F5701A6AAD00C" group="com.intellectualsites.bom" name="bom-newest"/>
          <trusted-key id="AA70C7C433D501636392EC02153E7A3C2B4E5118" group="org.eclipse.ee4j" name="project"/>
          <trusted-key id="ADBC987D1A7B91DB6B0AAA81995EFBF4A3D20BEB" group="com.pinterest.ktlint"/>
          <trusted-key id="B1DCB69DFBAD15DFC6214C44717134BDA955E8F3" group="com.googlecode.json-simple" name="json-simple" version="1.1.1"/>
@@ -234,11 +235,6 @@
       <component group="com.gradleup.shadow" name="shadow-gradle-plugin" version="9.6.1">
          <artifact name="shadow-gradle-plugin-9.6.1.module">
             <pgp value="4857D1CE04E78FAB2A172E8F39B48E1BADDB933F"/>
-         </artifact>
-      </component>
-      <component group="com.intellectualsites.bom" name="bom-newest" version="1.52">
-         <artifact name="bom-newest-1.52.pom">
-            <sha256 value="7e4894673dd9e082b21ec870f1e3ef6d74976b244b07f0652d024cddbb13509b" origin="Recorded by hand from Maven Central" reason="Its signing key is not in the keyring; Nexo's metadata imports this BOM"/>
          </artifact>
       </component>
       <component group="com.moandjiezana.toml" name="toml4j" version="0.7.2">
@@ -1102,7 +1098,7 @@
             <pgp value="7B121B76A7ED6CE6E60AD51784E913A8E3A748C0"/>
          </artifact>
          <artifact name="bc-jdk18on-bom-1.84.module">
-            <sha256 value="88ab8884a5e7412e98f091c146eec144d79e8f8c958f380bc2d4cd0f0ad46869" origin="Checked against the Maven Central SHA-1"/>
+            <pgp value="7B121B76A7ED6CE6E60AD51784E913A8E3A748C0"/>
          </artifact>
       </component>
       <component group="org.checkerframework" name="checker-qual" version="4.3.1">
