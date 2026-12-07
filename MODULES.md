@@ -22,7 +22,7 @@ planned module is in `REBUILD.md`.
 | --- | --- | --- | --- | --- | --- |
 | `sculk-core` | `SculkResult` and typed failures, `SculkHandle`, `ResourceScope`, lifecycle phases, `MinecraftVersion`, capability API, `Clock`, service registry, diagnostics model, stability annotations | — | — | yes | done |
 | `sculk-coroutines` | Execution contexts (`Global`, `Region`, `Entity`, `Async`, `Proxy`), dispatcher contract, scope hierarchy, tasks (repeating, delayed, cron, debounce, throttle, batch); the development thread checker is planned for M7 | core | kotlinx-coroutines-core | yes | done |
-| `sculk-platform-api` | Runtime contract implemented by each platform: audiences, permissions, scheduling primitives, capability provider, lifecycle hooks | core, coroutines | — | yes | done |
+| `sculk-platform-api` | Runtime contract implemented by each platform: audiences, permissions, scheduling primitives, capability provider, lifecycle hooks, plugin messaging (`studio.sculk.messaging`) | core, coroutines | — | yes | done |
 | `sculk-testkit` | Fakes for every interface a consumer calls; fake ownership runtime that asserts required versus actual context; deterministic clock and scheduler | core, coroutines, platform-api | kotlinx-coroutines-test | yes | done |
 | `sculk-testkit-paper` | Fakes for the Paper interfaces Sculk's Paper modules use: a persistent data container | testkit | — (paper-api compileOnly) | yes | done |
 
@@ -91,9 +91,9 @@ planned module is in `REBUILD.md`.
 | `sculk-data-sqlite` / `-mysql` / `-mariadb` / `-postgres` | Driver binding and dialect | data | driver (compileOnly) | yes | done for 6.0: dialects for repositories, generated keys, queries, limits, text order, transactions and both migrations, run against real SQLite, MySQL 8.4, MariaDB 11.8 and PostgreSQL 18 and compared with the fake by `verifyDatabases` |
 | `sculk-cache` | Cache contract, TTL, negative caching, stampede protection, invalidation | core, coroutines | — | yes | done: `Cache.local` in memory, loads shared per key and owned by the cache's scope, expiry after write and access on a `SculkClock`, remembered absences, invalidation that keeps a running load's result out (ADR-0037) |
 | `sculk-cache-caffeine` | Local backend | cache | Caffeine | yes | done: `Cache.caffeine`, passing the same contract tests as `Cache.local` |
-| `sculk-cache-valkey` | Shared backend with pub/sub invalidation | cache | Lettuce (compileOnly) | yes | planned |
-| `sculk-network` | Typed messages, RPC, frame security, transport SPI, and the plugin-messaging transport over the platform-api messaging contract. Plugin messaging needs a connected player on the target server: with none, the transport reports no carrier as a capability and a send fails with `NoCarrier` rather than queueing silently | core, coroutines, platform-api | kotlinx-serialization-cbor | yes | planned |
-| `sculk-network-valkey` | Valkey pub/sub transport, which reaches servers with no players online | network | Lettuce (compileOnly) | yes | planned |
+| `sculk-cache-valkey` | Shared backend with pub/sub invalidation | cache | Lettuce (compileOnly) | yes | done: `ValkeyCaches.connect` and `cache(name, ...)`, a copy per server replicated through Valkey with pub/sub invalidation and a bootstrap for late servers; passes the shared contract tests against a real Valkey (ADR-0041) |
+| `sculk-network` | Typed messages, RPC, frame security, transport SPI, and the plugin-messaging transport over the platform-api messaging contract. Plugin messaging needs a connected player on the target server: with none, the transport reports no carrier as a capability and a send fails with `NoCarrier` rather than queueing silently | core, coroutines, platform-api | kotlinx-serialization-cbor | yes | done: `Network.open` with typed `MessageType` and `RequestType`, HMAC-signed versioned frames with size, age and replay checks, `PluginMessagingTransport` over `PaperRuntime.messaging` and `VelocityRuntime.messaging` with a proxy relay, `FakePluginNetwork` in the test kit, proved between real Paper and Velocity (ADR-0041) |
+| `sculk-network-valkey` | Valkey pub/sub transport, which reaches servers with no players online | network | Lettuce (compileOnly) | yes | done: `ValkeyTransport`, tested against a real Valkey |
 
 ## Packets
 

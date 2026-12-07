@@ -71,7 +71,7 @@ export const CATEGORIES: readonly { id: string; label: string; icon: string; pag
 		icon: 'cube',
 		pages: [{ id: 'guides/items' }, { id: 'guides/recipes' }, { id: 'guides/registry' }, { id: 'guides/world' }, { id: 'guides/entities' }],
 	},
-	{ id: 'data', label: 'Data', icon: 'database', pages: [{ id: 'guides/databases' }, { id: 'guides/caching' }] },
+	{ id: 'data', label: 'Data', icon: 'database', pages: [{ id: 'guides/databases' }, { id: 'guides/caching' }, { id: 'guides/networking' }] },
 	{
 		id: 'reference',
 		label: 'Reference',
