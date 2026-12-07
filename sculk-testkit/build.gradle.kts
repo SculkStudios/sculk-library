@@ -19,4 +19,7 @@ dependencies {
     // FakePackets is for plugins that already depend on the packets API; the kit never brings it to the others.
     compileOnly(project(":sculk-packets-api"))
     testImplementation(project(":sculk-packets-api"))
+    // FakeWebEngine likewise reaches only plugins that already depend on sculk-web.
+    compileOnly(project(":sculk-web"))
+    testImplementation(project(":sculk-web"))
 }

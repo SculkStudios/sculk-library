@@ -1,0 +1,199 @@
+---
+title: Web endpoints
+description: "Serve a resource pack, receive signed webhooks and expose a health check from your plugin, with safe defaults and a fake for tests."
+module: sculk-web
+since: '6.0'
+runs: any
+support:
+  paper: { level: full }
+  folia: { level: full, note: 'handlers run off the game threads; reach the world with withGlobal, withRegion or withEntity' }
+  canvas: { level: full, note: 'as on Folia' }
+  velocity: { level: full, note: 'load Ktor yourself; Velocity has no library loader' }
+---
+
+import { Aside } from '~/components/mdx';
+
+`sculk-web` (package `studio.sculk.web`) is a small HTTP server inside your plugin for the few things
+that live outside the game: a resource pack the client downloads, a webhook from your store or a vote
+site, a health check your monitoring polls. It is not a dashboard framework; anything a player does
+belongs in game. `sculk-web-ktor` runs it on [Ktor](https://ktor.io)'s CIO engine.
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    implementation("studio.sculk:sculk-web:6.0.0-SNAPSHOT")
+    implementation("studio.sculk:sculk-web-ktor:6.0.0-SNAPSHOT")
+    compileOnly("io.ktor:ktor-server-cio:3.6.2")
+}
+```
+
+Ktor is not bundled. It brings its own coroutines and network libraries, which must not be shaded
+next to yours, so let Paper download it:
+
+```yaml title="plugin.yml"
+libraries:
+  - io.ktor:ktor-server-cio:3.6.2
+```
+
+<Aside type="caution" title="Experimental">
+  Both modules are `@SculkExperimental` and may change in a minor release. Opt in with
+  `@OptIn(SculkExperimental::class)` on the code that uses them.
+</Aside>
+
+## Start a server
+
+```kotlin
+import studio.sculk.web.PathParam
+import studio.sculk.web.Routes
+import studio.sculk.web.WebResponse
+import studio.sculk.web.WebServer
+import studio.sculk.web.WebSettings
+import studio.sculk.web.ktor.KtorWebEngine
+
+val island = PathParam.uuid("island")
+val routes = Routes.build {
+    get("/islands/{island}/level", island) { request ->
+        val level = islands.level(request.param(island)) ?: return@get WebResponse.text("Not Found", 404)
+        WebResponse.json("""{"level":$level}""")
+    }
+}
+
+when (val started = WebServer.start(sculk.scope, KtorWebEngine(), WebSettings(port = config.port), routes)) {
+    is SculkResult.Success -> logger.info("Listening on ${started.value.url}")
+    is SculkFailure -> logger.error(started.describe())
+}
+```
+
+- The server belongs to the scope. It stops when the scope closes, at the latest when your plugin
+  disables, and the port is free again before that returns.
+- A port that is taken fails with `WebFailure.PortInUse`, whose hint tells the operator what to do.
+  Port `0` picks a free port; `server.port` tells you which.
+- A segment a typed parameter cannot parse (`/islands/abc/level`) is 404; your handler never sees it.
+  Parameters are `string`, `int`, `long`, `uuid`, `of(name, type) { parse }`, and `path` for the rest
+  of the path, written `{name...}`.
+- Literal segments win over parameters, whatever order you register routes in. A `GET` route answers
+  `HEAD` too, and a known path with the wrong method is 405 with `Allow`.
+
+## Where handlers run
+
+Handlers run on an I/O thread, never a game thread, so blocking I/O is fine there. To read or change
+the world, switch context, as anywhere else:
+
+```kotlin
+post("/hooks/vote", auth = voteAuth) { request ->
+    val name = request.bodyText().trim()
+    withGlobal { server.getPlayerExact(name)?.let(rewards::give) }
+    WebResponse.status(204)
+}
+```
+
+A handler that throws answers 500 with no detail, and the exception goes to your plugin's log. A
+request whose body read and handler take longer than the request timeout (30 seconds) is cancelled
+and answered 503.
+
+## Check who is calling
+
+```kotlin
+import studio.sculk.Secret
+import studio.sculk.web.WebAuth
+
+val admin = WebAuth.bearer(Secret(config.adminToken))                       // Authorization: Bearer <token>
+val monitor = WebAuth.sharedSecret("X-Monitor-Key", Secret(config.monitorKey))
+val store = WebAuth.hmacSha256("X-Hub-Signature-256", Secret(config.webhookSecret))
+
+val routes = Routes.build {
+    get("/admin/stats", auth = admin) { WebResponse.json(stats.json()) }
+    post("/hooks/store", auth = store) { request -> orders.accept(request.bodyText()) }
+}
+```
+
+- Every comparison takes the same time whatever the input, and a failure is 401 with no detail.
+- Bearer and shared-secret checks run before the body is read, so a stranger cannot make your server
+  buffer an upload.
+- `hmacSha256` checks a signature over the exact body, as GitHub and most stores send it
+  (`sha256=<hex>`; change `prefix` for others). The signature covers no time, so a captured request
+  can be sent again: make the handler idempotent, for example by remembering order ids.
+- Secrets have at least 12 characters. Keep them in your config as [secrets](/guides/config/).
+
+## Limits
+
+```kotlin
+WebSettings(
+    port = 8089,
+    limits = WebLimits(maxBodyBytes = 64 * 1024, requestTimeout = 10.seconds),
+    rateLimit = RateLimit(requests = 60, per = 1.minutes),
+)
+```
+
+| Limit | Default | Answer |
+| --- | --- | --- |
+| Body size (`maxBodyBytes`, or per route on `post` and `put`) | 1 MiB | 413, without reading the rest |
+| Body read and handler (`requestTimeout`) | 30 s | 503, handler cancelled |
+| Idle connection (`idleTimeout`) | 45 s | connection closed |
+| Request target (`maxTargetLength`) | 4096 characters | 414 |
+| Requests per client (`rateLimit`, server-wide or per route) | none | 429 with `Retry-After` |
+
+## Serve files
+
+```kotlin
+val packs = FileRoot.of(dataFolder.resolve("packs")).getOrThrow()
+val routes = Routes.build { files("/packs", packs) }
+```
+
+Only regular files under the root are served. A path with `..`, a dot-leading name (`.env`), a
+backslash, a colon or a control character never matches, whether written plainly or percent-encoded,
+and neither does a file whose link points outside the root. A directory is 404: nothing is ever
+listed.
+
+For bytes you hold in memory, such as a resource pack you built, send them with their SHA-1 as the
+entity tag. A client that already has them gets 304 and downloads nothing:
+
+```kotlin
+val pack = buildPack()
+val sha1 = ETag.sha1(pack)
+get("/pack.zip") { WebResponse.bytes(pack, "application/zip", etag = sha1) }
+```
+
+## Health
+
+Every server answers `GET /health` with `{"status":"up","checks":{...}}`. Add checks for what your
+plugin depends on:
+
+```kotlin
+server.addHealthCheck("database") { database.ping() }
+```
+
+Any check that fails, throws or takes longer than 5 seconds makes the answer 503 with that check
+`down`. Only names and up or down are shown, never an error. Move the endpoint or protect it with
+`WebSettings(health = WebHealth("/status", WebAuth.bearer(token)))`, or remove it with
+`health = null`.
+
+## Exposing the server
+
+The server listens on `127.0.0.1` unless you set `host`, so only this machine can reach it. Bind
+`0.0.0.0` only on purpose, and put a reverse proxy with TLS (Caddy, nginx) in front of anything
+public: the server speaks plain HTTP.
+
+Behind a proxy, list the proxy's address in `trustedProxies` so the client's address (used by rate
+limits and `request.clientAddress`) comes from `X-Forwarded-For`. Without that, forwarded headers are
+ignored, because any client could send them. If the proxy forwards a path prefix, such as
+`https://example.com/mc/`, set `basePath = "/mc"` and write your routes without it.
+
+<Aside type="note">
+  Every response carries `X-Content-Type-Options: nosniff`, and error answers are short plain text
+  with `Cache-Control: no-store`.
+</Aside>
+
+## Test without a socket
+
+`FakeWebEngine` from `sculk-testkit` runs the same routing, limits, auth and health in memory:
+
+```kotlin
+val engine = FakeWebEngine()
+WebServer.start(scope, engine, WebSettings(port = 0), routes).getOrThrow()
+
+val response = engine.post("/hooks/store", body, listOf("X-Hub-Signature-256" to "sha256=$signature"))
+assertEquals(204, response.status)
+```
+
+`FakeWebEngine(occupiedPorts = setOf(8089))` fails to start on that port as the real engine does. The
+fake refuses requests a real client could not send, such as a target with a space in it.

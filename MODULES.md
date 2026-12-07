@@ -134,8 +134,8 @@ Never reach Bukkit, Paper or Velocity. A bot or web service uses them directly.
 | --- | --- | --- | --- | --- |
 | `sculk-discord` | Backend-neutral Discord: message tree, Components V2, slash specs, typed interactions, collectors, webhooks | core, coroutines | kotlinx-serialization-json | planned |
 | `sculk-discord-jda` | JDA backend | discord | JDA (compileOnly) | planned |
-| `sculk-web` | Routes as data, lifecycle, auth helpers, health | core, coroutines | — | planned |
-| `sculk-web-ktor` | Ktor CIO backend | web | Ktor (compileOnly) | planned |
+| `sculk-web` | Routes as data, lifecycle, auth helpers, health | core, coroutines | — | done: `WebServer.start` owned by a scope, typed path parameters, body, time and target limits, rate limits, bearer, shared-secret and HMAC webhook auth, `FileRoot` serving that cannot leave its root, SHA-1 entity tags with 304, a health endpoint, loopback by default, `FakeWebEngine` in the test kit (ADR-0042) |
+| `sculk-web-ktor` | Ktor CIO backend | web | Ktor 3.6.2 (compileOnly) | done: `KtorWebEngine`, tested over a real loopback socket |
 
 ## Internals
 

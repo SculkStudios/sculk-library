@@ -115,6 +115,8 @@ include(
     ":sculk-cache-valkey",
     ":sculk-network",
     ":sculk-network-valkey",
+    ":sculk-web",
+    ":sculk-web-ktor",
     ":sculk-entity",
     ":sculk-luckperms",
     ":sculk-vault",

@@ -124,6 +124,15 @@ Velocity 4 run on Java 25. The build uses a JDK 25 toolchain with `-Xjdk-release
 `--release 21` for Java, plus a class-file-version gate on every jar. The test suite runs twice,
 on Java 21 and Java 25 launchers. Detail in `docs/research/f-build-distribution.md` §2.
 
+## Embedded web
+
+`sculk-web` is platform-neutral and runs wherever its engine does. `sculk-web-ktor` compiles against
+Ktor 3.6.2 (`ktor-server-core`, `ktor-server-cio`) and is tested over a real loopback socket on Java 21
+and 25. Ktor is never bundled: a Paper plugin lists `io.ktor:ktor-server-cio:3.6.2` under `libraries`,
+and a Velocity plugin, with no library loader, shades it relocated together with its kotlinx
+dependencies (ADR-0042). Loading through Paper's `libraries` is the mechanism Lettuce already uses and
+is not separately proved on a server.
+
 ## Experimental API
 
 Paper still marks `ItemType`, `PluginBootstrap`, `LifecycleEvents.TAGS`, `DATAPACK_DISCOVERY`,
