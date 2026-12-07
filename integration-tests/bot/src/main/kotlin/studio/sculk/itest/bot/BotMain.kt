@@ -31,6 +31,10 @@ import org.geysermc.mcprotocollib.protocol.data.game.scoreboard.TeamAction
 import org.geysermc.mcprotocollib.protocol.data.game.chat.numbers.FixedFormat
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundBossEventPacket
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundLoginPacket
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.level.border.ClientboundInitializeBorderPacket
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.level.border.ClientboundSetBorderCenterPacket
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.level.border.ClientboundSetBorderLerpSizePacket
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.level.border.ClientboundSetBorderSizePacket
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundTabListPacket
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.scoreboard.ClientboundResetScorePacket
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.scoreboard.ClientboundSetDisplayObjectivePacket
@@ -171,6 +175,17 @@ private class Bot(private val out: PrintStream, packMode: String) {
         if (entities.received(packet)) return
         when (packet) {
             is ClientboundLoginPacket -> emit("JOINED")
+            is ClientboundInitializeBorderPacket -> emit(
+                "BORDER",
+                "INIT",
+                packet.newCenterX.toString(),
+                packet.newCenterZ.toString(),
+                packet.newSize.toString(),
+                packet.lerpTime.toString(),
+            )
+            is ClientboundSetBorderCenterPacket -> emit("BORDER", "CENTER", packet.newCenterX.toString(), packet.newCenterZ.toString())
+            is ClientboundSetBorderSizePacket -> emit("BORDER", "SIZE", packet.size.toString())
+            is ClientboundSetBorderLerpSizePacket -> emit("BORDER", "LERP", packet.oldSize.toString(), packet.newSize.toString(), packet.lerpTime.toString())
             is ClientboundPlayerPositionPacket -> {
                 val at = packet.position
                 session.send(ServerboundAcceptTeleportationPacket(packet.id, at.x, at.y, at.z, packet.yRot, packet.xRot))
