@@ -45,13 +45,16 @@ import studio.sculk.packet.ScoreboardSlot
 import studio.sculk.packet.ScoreboardTeam
 import studio.sculk.packet.SpawnEntity
 import studio.sculk.packet.TeleportEntity
+import studio.sculk.packet.TrackedWaypoint
 import studio.sculk.packet.spi.EntityLayout
 import studio.sculk.packet.spi.PacketBackend
 import studio.sculk.packet.spi.PacketSink
 import studio.sculk.packet.spi.PacketVerdict
+import studio.sculk.packet.spi.WaypointWire
 import studio.sculk.packet.spi.WireEntry
 import studio.sculk.packet.spi.WireKind
 import studio.sculk.paper.PaperRuntime
+import studio.sculk.version.MinecraftVersion
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 import java.lang.reflect.Type
@@ -81,6 +84,10 @@ internal class ProtocolLibBackend(private val runtime: PaperRuntime) : PacketBac
     override val types: Set<PacketType<*>> = TYPES.values.toSet()
 
     override val teleports: Boolean get() = false
+
+    // ProtocolLib knows the waypoint packet only in its 26.x development builds, and Minecraft from 1.21.6.
+    override fun sends(type: PacketType<*>): Boolean =
+        type != PacketType.TRACKED_WAYPOINT || (WAYPOINT_TYPE != null && version.let { it == null || it >= WAYPOINTS })
 
     override fun start(sink: PacketSink): SculkHandle {
         val adapter = object : PacketAdapter(runtime.plugin, ListenerPriority.NORMAL, TYPES.keys) {
@@ -326,6 +333,17 @@ internal class ProtocolLibBackend(private val runtime: PaperRuntime) : PacketBac
         )
 
         is ScoreboardTeam -> listOf(team(packet))
+
+        is TrackedWaypoint -> listOf(waypoint(packet))
+    }
+
+    // No ProtocolLib build wraps TrackedWaypoint, an abstract class chosen by kind; the packet is read
+    // from its wire form by the server's own codec instead, so no field is guessed by position.
+    private fun waypoint(packet: TrackedWaypoint): PacketContainer {
+        val type = checkNotNull(WAYPOINT_TYPE) { "This ProtocolLib has no waypoint packet." }
+        val buffer = CREATE_BUFFER.invoke(null)
+        buffer.javaClass.getMethod("writeBytes", ByteArray::class.java).invoke(buffer, WaypointWire.encode(packet))
+        return PacketContainer.fromPacket(PacketContainer.deserializeFromBuffer(type, buffer))
     }
 
     // Minecraft numbers the methods create, remove, update, add entries, remove entries, as ScoreboardTeam.Action orders them.
@@ -423,6 +441,16 @@ internal class ProtocolLibBackend(private val runtime: PaperRuntime) : PacketBac
         WrappedBlockData.fromHandle(TO_STATE.invoke(Bukkit.createBlockData(block.state)))
 
     private companion object {
+        val WAYPOINTS: MinecraftVersion = MinecraftVersion.of(1, 21, 6)
+
+        // Absent from 5.4.0, present in the 26.x development builds.
+        val WAYPOINT_TYPE: NativeType? by lazy {
+            runCatching { Play.Server::class.java.getField("TRACKED_WAYPOINT").get(null) as NativeType }.getOrNull()
+        }
+
+        // Returns Netty's ByteBuf, which this module does not compile against.
+        val CREATE_BUFFER: Method by lazy { PacketContainer::class.java.getMethod("createPacketBuffer") }
+
         val TYPES: Map<NativeType, PacketType<*>> = mapOf(
             Play.Server.BLOCK_CHANGE to PacketType.BLOCK_CHANGE,
             Play.Server.MULTI_BLOCK_CHANGE to PacketType.MULTI_BLOCK_CHANGE,

@@ -13,6 +13,11 @@ import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes
 import com.github.retrooper.packetevents.protocol.packettype.PacketType.Play
 import com.github.retrooper.packetevents.protocol.player.InteractionHand
 import com.github.retrooper.packetevents.protocol.world.states.WrappedBlockState
+import com.github.retrooper.packetevents.protocol.world.waypoint.EmptyWaypointInfo
+import com.github.retrooper.packetevents.protocol.world.waypoint.Vec3iWaypointInfo
+import com.github.retrooper.packetevents.protocol.world.waypoint.WaypointIcon
+import com.github.retrooper.packetevents.resources.ResourceLocation
+import com.github.retrooper.packetevents.util.Either
 import com.github.retrooper.packetevents.util.Vector3d
 import com.github.retrooper.packetevents.util.Vector3i
 import com.github.retrooper.packetevents.wrapper.PacketWrapper
@@ -30,6 +35,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSc
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerTeams
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateScore
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWaypoint
 import io.github.retrooper.packetevents.util.SpigotConversionUtil
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer
@@ -57,6 +63,7 @@ import studio.sculk.packet.ScoreboardScore
 import studio.sculk.packet.ScoreboardTeam
 import studio.sculk.packet.SpawnEntity
 import studio.sculk.packet.TeleportEntity
+import studio.sculk.packet.TrackedWaypoint
 import studio.sculk.packet.spi.EntityLayout
 import studio.sculk.packet.spi.PacketBackend
 import studio.sculk.packet.spi.PacketSink
@@ -64,9 +71,12 @@ import studio.sculk.packet.spi.PacketVerdict
 import studio.sculk.packet.spi.WireEntry
 import studio.sculk.packet.spi.WireKind
 import studio.sculk.paper.PaperRuntime
+import studio.sculk.version.MinecraftVersion
 import java.util.Optional
 import java.util.UUID
+import com.github.retrooper.packetevents.protocol.color.Color as NativeColor
 import com.github.retrooper.packetevents.protocol.score.ScoreFormat as NativeScoreFormat
+import com.github.retrooper.packetevents.protocol.world.waypoint.TrackedWaypoint as NativeWaypoint
 
 /** The backend over PacketEvents' wrappers. Loaded by name from [PacketEventsProvider] only. */
 internal class PacketEventsBackend(private val runtime: PaperRuntime) : PacketBackend {
@@ -79,6 +89,9 @@ internal class PacketEventsBackend(private val runtime: PaperRuntime) : PacketBa
     override val types: Set<PacketType<*>> = PacketType.ALL.toSet()
 
     override val teleports: Boolean get() = true
+
+    // The waypoint packet exists from 1.21.6; PacketEvents has no id for it on an older server.
+    override fun sends(type: PacketType<*>): Boolean = type != PacketType.TRACKED_WAYPOINT || version.let { it == null || it >= WAYPOINTS }
 
     override fun start(sink: PacketSink): SculkHandle {
         val listener = object : PacketListener {
@@ -280,6 +293,19 @@ internal class PacketEventsBackend(private val runtime: PaperRuntime) : PacketBa
         is ResetScore -> listOf(WrapperPlayServerResetScore(packet.owner, packet.objective))
 
         is ScoreboardTeam -> listOf(team(packet))
+
+        is TrackedWaypoint -> listOf(waypoint(packet))
+    }
+
+    private fun waypoint(packet: TrackedWaypoint): WrapperPlayServerWaypoint {
+        val operation = when (packet.action) {
+            TrackedWaypoint.Action.TRACK -> WrapperPlayServerWaypoint.Operation.TRACK
+            TrackedWaypoint.Action.UNTRACK -> WrapperPlayServerWaypoint.Operation.UNTRACK
+            TrackedWaypoint.Action.UPDATE -> WrapperPlayServerWaypoint.Operation.UPDATE
+        }
+        val icon = WaypointIcon(ResourceLocation(packet.style), packet.color?.let(::NativeColor))
+        val info = packet.position?.let { Vec3iWaypointInfo(vector(it)) } ?: EmptyWaypointInfo.EMPTY
+        return WrapperPlayServerWaypoint(operation, NativeWaypoint(Either.createLeft(packet.id), icon, info))
     }
 
     private fun team(packet: ScoreboardTeam): WrapperPlayServerTeams {
@@ -352,6 +378,8 @@ internal class PacketEventsBackend(private val runtime: PaperRuntime) : PacketBa
     private fun state(block: PacketBlock): WrappedBlockState = SpigotConversionUtil.fromBukkitBlockData(Bukkit.createBlockData(block.state))
 
     private companion object {
+        val WAYPOINTS: MinecraftVersion = MinecraftVersion.of(1, 21, 6)
+
         val TYPES: Map<Any, PacketType<*>> = mapOf(
             Play.Server.BLOCK_CHANGE to PacketType.BLOCK_CHANGE,
             Play.Server.MULTI_BLOCK_CHANGE to PacketType.MULTI_BLOCK_CHANGE,

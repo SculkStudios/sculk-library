@@ -48,14 +48,20 @@ internal class PacketEngine(private val runtime: SculkRuntime, private val scope
     }
 
     override fun send(viewer: UUID, packet: ClientboundPacket, silently: Boolean): SculkResult<Unit> = when {
-        packet is TeleportEntity && !source.teleports -> SculkFailure.UnsupportedCapability(
-            "Sending teleports",
-            "${source.name} cannot build them",
+        !canSend(packet.type) -> SculkFailure.UnsupportedCapability(
+            "Sending ${packet.type} packets",
+            "${source.name} cannot build them on this server",
         )
 
         source.send(viewer, packet, silently) -> SculkResult.ok()
 
         else -> offline(viewer)
+    }
+
+    override fun canSend(type: PacketType<*>): Boolean = when {
+        type.direction != PacketDirection.CLIENTBOUND -> false
+        type == PacketType.TELEPORT_ENTITY -> source.teleports
+        else -> source.sends(type)
     }
 
     override fun protocolVersion(viewer: UUID): SculkResult<Int> =
