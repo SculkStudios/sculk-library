@@ -1,0 +1,80 @@
+public final class studio/sculk/spark/CpuWindow : java/lang/Enum {
+	public static final field MINUTES_1 Lstudio/sculk/spark/CpuWindow;
+	public static final field MINUTES_15 Lstudio/sculk/spark/CpuWindow;
+	public static final field SECONDS_10 Lstudio/sculk/spark/CpuWindow;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/spark/CpuWindow;
+	public static fun values ()[Lstudio/sculk/spark/CpuWindow;
+}
+
+public abstract interface class studio/sculk/spark/ServerMetrics {
+	public abstract fun processCpu (Lstudio/sculk/spark/CpuWindow;)Lstudio/sculk/SculkResult;
+	public static synthetic fun processCpu$default (Lstudio/sculk/spark/ServerMetrics;Lstudio/sculk/spark/CpuWindow;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+	public abstract fun systemCpu (Lstudio/sculk/spark/CpuWindow;)Lstudio/sculk/SculkResult;
+	public static synthetic fun systemCpu$default (Lstudio/sculk/spark/ServerMetrics;Lstudio/sculk/spark/CpuWindow;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+	public abstract fun tickDurations (Lstudio/sculk/spark/TickWindow;)Lstudio/sculk/SculkResult;
+	public static synthetic fun tickDurations$default (Lstudio/sculk/spark/ServerMetrics;Lstudio/sculk/spark/TickWindow;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+	public abstract fun tps (Lstudio/sculk/spark/TpsWindow;)Lstudio/sculk/SculkResult;
+	public static synthetic fun tps$default (Lstudio/sculk/spark/ServerMetrics;Lstudio/sculk/spark/TpsWindow;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/spark/ServerMetrics$DefaultImpls {
+	public static synthetic fun processCpu$default (Lstudio/sculk/spark/ServerMetrics;Lstudio/sculk/spark/CpuWindow;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+	public static synthetic fun systemCpu$default (Lstudio/sculk/spark/ServerMetrics;Lstudio/sculk/spark/CpuWindow;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+	public static synthetic fun tickDurations$default (Lstudio/sculk/spark/ServerMetrics;Lstudio/sculk/spark/TickWindow;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+	public static synthetic fun tps$default (Lstudio/sculk/spark/ServerMetrics;Lstudio/sculk/spark/TpsWindow;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/spark/ServerMetricsKt {
+	public static final fun serverMetrics ()Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/spark/TickDurations {
+	public fun <init> (DDDD)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMax ()D
+	public final fun getMean ()D
+	public final fun getMedian ()D
+	public final fun getPercentile95 ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/spark/TickWindow : java/lang/Enum {
+	public static final field MINUTES_1 Lstudio/sculk/spark/TickWindow;
+	public static final field MINUTES_5 Lstudio/sculk/spark/TickWindow;
+	public static final field SECONDS_10 Lstudio/sculk/spark/TickWindow;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/spark/TickWindow;
+	public static fun values ()[Lstudio/sculk/spark/TickWindow;
+}
+
+public final class studio/sculk/spark/TpsWindow : java/lang/Enum {
+	public static final field MINUTES_1 Lstudio/sculk/spark/TpsWindow;
+	public static final field MINUTES_15 Lstudio/sculk/spark/TpsWindow;
+	public static final field MINUTES_5 Lstudio/sculk/spark/TpsWindow;
+	public static final field SECONDS_10 Lstudio/sculk/spark/TpsWindow;
+	public static final field SECONDS_5 Lstudio/sculk/spark/TpsWindow;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/spark/TpsWindow;
+	public static fun values ()[Lstudio/sculk/spark/TpsWindow;
+}
+
+public final class studio/sculk/spark/testing/FakeServerMetrics : studio/sculk/spark/ServerMetrics {
+	public fun <init> ()V
+	public fun <init> (Z)V
+	public synthetic fun <init> (ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getProcessCpu ()D
+	public final fun getSystemCpu ()D
+	public final fun getTickDurations ()Lstudio/sculk/spark/TickDurations;
+	public final fun getTps ()D
+	public fun processCpu (Lstudio/sculk/spark/CpuWindow;)Lstudio/sculk/SculkResult;
+	public final fun setProcessCpu (D)V
+	public final fun setSystemCpu (D)V
+	public final fun setTickDurations (Lstudio/sculk/spark/TickDurations;)V
+	public final fun setTps (D)V
+	public fun systemCpu (Lstudio/sculk/spark/CpuWindow;)Lstudio/sculk/SculkResult;
+	public fun tickDurations (Lstudio/sculk/spark/TickWindow;)Lstudio/sculk/SculkResult;
+	public fun tps (Lstudio/sculk/spark/TpsWindow;)Lstudio/sculk/SculkResult;
+}
+

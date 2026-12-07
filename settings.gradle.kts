@@ -25,13 +25,27 @@ dependencyResolutionManagement {
         maven("https://maven.canvasmc.io/releases") {
             content { includeGroupAndSubgroups("io.canvasmc") }
         }
-        // MCProtocolLib and its libraries, for the test client only (ADR-0029); never a published dependency.
+        // MCProtocolLib and its libraries for the test client (ADR-0029), and the Floodgate API that
+        // sculk-floodgate compiles against; neither is ever a published dependency.
         maven("https://repo.opencollab.dev/main/") {
             content {
                 includeGroupAndSubgroups("org.geysermc")
                 includeGroupAndSubgroups("org.cloudburstmc")
                 includeGroup("com.nukkitx.fastutil")
             }
+        }
+        // Plugin APIs the integration modules compile against and never publish as dependencies (ADR-0040).
+        maven("https://repo.codemc.org/repository/maven-public/") {
+            content { includeGroup("net.milkbowl.vault") }
+        }
+        maven("https://repo.helpch.at/releases/") {
+            content { includeGroup("me.clip") }
+        }
+        maven("https://repo.viaversion.com/") {
+            content { includeGroup("com.viaversion") }
+        }
+        maven("https://repo.lucko.me/") {
+            content { includeModule("me.lucko", "spark-api") }
         }
     }
 }
@@ -74,6 +88,13 @@ include(
     ":sculk-cache",
     ":sculk-cache-caffeine",
     ":sculk-entity",
+    ":sculk-luckperms",
+    ":sculk-vault",
+    ":sculk-placeholderapi",
+    ":sculk-miniplaceholders",
+    ":sculk-floodgate",
+    ":sculk-viaversion",
+    ":sculk-spark",
 )
 
 // Never published. Each proves something about the published modules on a real server.
@@ -95,6 +116,7 @@ include(
     ":integration-tests:effects",
     ":integration-tests:entity",
     ":integration-tests:hud",
+    ":integration-tests:integrations",
     ":integration-tests:examples",
     ":integration-tests:items",
     ":integration-tests:menus",

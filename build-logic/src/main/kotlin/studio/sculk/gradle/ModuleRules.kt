@@ -33,6 +33,7 @@ internal object ModuleRules {
         "sculk-data", "sculk-data-sqlite", "sculk-data-mysql", "sculk-data-mariadb", "sculk-data-postgres",
         "sculk-cache", "sculk-cache-caffeine", "sculk-cache-valkey", "sculk-network",
         "sculk-discord", "sculk-discord-jda", "sculk-web", "sculk-web-ktor",
+        "sculk-luckperms", "sculk-miniplaceholders", "sculk-floodgate", "sculk-viaversion", "sculk-spark",
     )
 
     /** Third-party packages and the only modules allowed to reference them. */
@@ -41,6 +42,13 @@ internal object ModuleRules {
         listOf("com.comphenix..") to setOf("sculk-packets-protocollib"),
         listOf("net.dv8tion..") to setOf("sculk-discord-jda"),
         listOf("io.ktor..") to setOf("sculk-web-ktor", "sculk-resourcepack-ktor"),
+        listOf("net.luckperms..") to setOf("sculk-luckperms"),
+        listOf("net.milkbowl..") to setOf("sculk-vault"),
+        listOf("me.clip.placeholderapi..") to setOf("sculk-placeholderapi"),
+        listOf("io.github.miniplaceholders..") to setOf("sculk-miniplaceholders"),
+        listOf("org.geysermc.floodgate..", "org.geysermc.cumulus..") to setOf("sculk-floodgate"),
+        listOf("com.viaversion..") to setOf("sculk-viaversion"),
+        listOf("me.lucko.spark..") to setOf("sculk-spark"),
     )
 
     fun forbiddenPackages(module: String): List<String> = buildList {
