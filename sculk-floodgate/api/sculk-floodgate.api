@@ -1,0 +1,79 @@
+public final class studio/sculk/floodgate/BedrockDevice : java/lang/Enum {
+	public static final field ANDROID Lstudio/sculk/floodgate/BedrockDevice;
+	public static final field DEDICATED Lstudio/sculk/floodgate/BedrockDevice;
+	public static final field FIRE_OS Lstudio/sculk/floodgate/BedrockDevice;
+	public static final field GEAR_VR Lstudio/sculk/floodgate/BedrockDevice;
+	public static final field HOLOLENS Lstudio/sculk/floodgate/BedrockDevice;
+	public static final field IOS Lstudio/sculk/floodgate/BedrockDevice;
+	public static final field MACOS Lstudio/sculk/floodgate/BedrockDevice;
+	public static final field PLAYSTATION Lstudio/sculk/floodgate/BedrockDevice;
+	public static final field SWITCH Lstudio/sculk/floodgate/BedrockDevice;
+	public static final field TV_OS Lstudio/sculk/floodgate/BedrockDevice;
+	public static final field UNKNOWN Lstudio/sculk/floodgate/BedrockDevice;
+	public static final field WINDOWS Lstudio/sculk/floodgate/BedrockDevice;
+	public static final field WINDOWS_32 Lstudio/sculk/floodgate/BedrockDevice;
+	public static final field WINDOWS_PHONE Lstudio/sculk/floodgate/BedrockDevice;
+	public static final field XBOX Lstudio/sculk/floodgate/BedrockDevice;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun isConsole ()Z
+	public final fun isMobile ()Z
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/floodgate/BedrockDevice;
+	public static fun values ()[Lstudio/sculk/floodgate/BedrockDevice;
+}
+
+public final class studio/sculk/floodgate/BedrockInput : java/lang/Enum {
+	public static final field CONTROLLER Lstudio/sculk/floodgate/BedrockInput;
+	public static final field KEYBOARD_MOUSE Lstudio/sculk/floodgate/BedrockInput;
+	public static final field TOUCH Lstudio/sculk/floodgate/BedrockInput;
+	public static final field UNKNOWN Lstudio/sculk/floodgate/BedrockInput;
+	public static final field VR Lstudio/sculk/floodgate/BedrockInput;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/floodgate/BedrockInput;
+	public static fun values ()[Lstudio/sculk/floodgate/BedrockInput;
+}
+
+public final class studio/sculk/floodgate/BedrockPlayer {
+	public fun <init> (Ljava/util/UUID;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/floodgate/BedrockDevice;Lstudio/sculk/floodgate/BedrockInput;Lstudio/sculk/floodgate/BedrockUi;Z)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDevice ()Lstudio/sculk/floodgate/BedrockDevice;
+	public final fun getGamertag ()Ljava/lang/String;
+	public final fun getInput ()Lstudio/sculk/floodgate/BedrockInput;
+	public final fun getJavaUsername ()Ljava/lang/String;
+	public final fun getLanguageCode ()Ljava/lang/String;
+	public final fun getLinked ()Z
+	public final fun getUi ()Lstudio/sculk/floodgate/BedrockUi;
+	public final fun getUniqueId ()Ljava/util/UUID;
+	public final fun getVersion ()Ljava/lang/String;
+	public final fun getXuid ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/floodgate/BedrockPlayers {
+	public abstract fun bedrock (Ljava/util/UUID;)Lstudio/sculk/floodgate/BedrockPlayer;
+	public abstract fun getOnline ()Ljava/util/List;
+	public abstract fun isBedrock (Ljava/util/UUID;)Z
+}
+
+public final class studio/sculk/floodgate/BedrockPlayersKt {
+	public static final fun bedrockPlayers ()Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/floodgate/BedrockUi : java/lang/Enum {
+	public static final field CLASSIC Lstudio/sculk/floodgate/BedrockUi;
+	public static final field POCKET Lstudio/sculk/floodgate/BedrockUi;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/floodgate/BedrockUi;
+	public static fun values ()[Lstudio/sculk/floodgate/BedrockUi;
+}
+
+public final class studio/sculk/floodgate/testing/FakeBedrockPlayers : studio/sculk/floodgate/BedrockPlayers {
+	public fun <init> ()V
+	public fun bedrock (Ljava/util/UUID;)Lstudio/sculk/floodgate/BedrockPlayer;
+	public fun getOnline ()Ljava/util/List;
+	public fun isBedrock (Ljava/util/UUID;)Z
+	public final fun join (Ljava/util/UUID;Ljava/lang/String;Lstudio/sculk/floodgate/BedrockDevice;Lstudio/sculk/floodgate/BedrockInput;Lstudio/sculk/floodgate/BedrockUi;Z)Lstudio/sculk/floodgate/BedrockPlayer;
+	public static synthetic fun join$default (Lstudio/sculk/floodgate/testing/FakeBedrockPlayers;Ljava/util/UUID;Ljava/lang/String;Lstudio/sculk/floodgate/BedrockDevice;Lstudio/sculk/floodgate/BedrockInput;Lstudio/sculk/floodgate/BedrockUi;ZILjava/lang/Object;)Lstudio/sculk/floodgate/BedrockPlayer;
+	public final fun leave (Ljava/util/UUID;)V
+}
+

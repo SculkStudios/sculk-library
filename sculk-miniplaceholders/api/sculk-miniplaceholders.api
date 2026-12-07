@@ -1,0 +1,22 @@
+public abstract interface class studio/sculk/miniplaceholders/MiniPlaceholdersBridge {
+	public abstract fun export (Lstudio/sculk/placeholder/PlaceholderRegistry;Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public abstract fun resolver ()Lnet/kyori/adventure/text/minimessage/tag/resolver/TagResolver;
+	public abstract fun resolver (Lnet/kyori/adventure/audience/Audience;)Lnet/kyori/adventure/text/minimessage/tag/resolver/TagResolver;
+	public abstract fun resolver (Lnet/kyori/adventure/audience/Audience;Lnet/kyori/adventure/audience/Audience;)Lnet/kyori/adventure/text/minimessage/tag/resolver/TagResolver;
+}
+
+public final class studio/sculk/miniplaceholders/MiniPlaceholdersBridgeKt {
+	public static final fun miniPlaceholders ()Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/miniplaceholders/testing/FakeMiniPlaceholders : studio/sculk/miniplaceholders/MiniPlaceholdersBridge {
+	public fun <init> ()V
+	public fun export (Lstudio/sculk/placeholder/PlaceholderRegistry;Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public final fun getExported ()Ljava/util/Map;
+	public fun resolver ()Lnet/kyori/adventure/text/minimessage/tag/resolver/TagResolver;
+	public fun resolver (Lnet/kyori/adventure/audience/Audience;)Lnet/kyori/adventure/text/minimessage/tag/resolver/TagResolver;
+	public fun resolver (Lnet/kyori/adventure/audience/Audience;Lnet/kyori/adventure/audience/Audience;)Lnet/kyori/adventure/text/minimessage/tag/resolver/TagResolver;
+	public final fun set (Ljava/lang/String;Lnet/kyori/adventure/text/Component;Ljava/util/UUID;)V
+	public static synthetic fun set$default (Lstudio/sculk/miniplaceholders/testing/FakeMiniPlaceholders;Ljava/lang/String;Lnet/kyori/adventure/text/Component;Ljava/util/UUID;ILjava/lang/Object;)V
+}
+

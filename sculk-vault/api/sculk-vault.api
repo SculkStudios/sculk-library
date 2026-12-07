@@ -1,0 +1,70 @@
+public abstract interface class studio/sculk/vault/Economy {
+	public abstract fun balance (Ljava/util/UUID;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun balance$default (Lstudio/sculk/vault/Economy;Ljava/util/UUID;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun createAccount (Ljava/util/UUID;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun currencies (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun deposit (Ljava/util/UUID;Ljava/math/BigDecimal;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun deposit$default (Lstudio/sculk/vault/Economy;Ljava/util/UUID;Ljava/math/BigDecimal;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun format (Ljava/math/BigDecimal;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun format$default (Lstudio/sculk/vault/Economy;Ljava/math/BigDecimal;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun getApi ()Lstudio/sculk/vault/EconomyApi;
+	public abstract fun getProviderName ()Ljava/lang/String;
+	public abstract fun has (Ljava/util/UUID;Ljava/math/BigDecimal;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun has$default (Lstudio/sculk/vault/Economy;Ljava/util/UUID;Ljava/math/BigDecimal;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun transfer (Ljava/util/UUID;Ljava/util/UUID;Ljava/math/BigDecimal;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun transfer$default (Lstudio/sculk/vault/Economy;Ljava/util/UUID;Ljava/util/UUID;Ljava/math/BigDecimal;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun withdraw (Ljava/util/UUID;Ljava/math/BigDecimal;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun withdraw$default (Lstudio/sculk/vault/Economy;Ljava/util/UUID;Ljava/math/BigDecimal;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/vault/Economy$DefaultImpls {
+	public static synthetic fun balance$default (Lstudio/sculk/vault/Economy;Ljava/util/UUID;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun deposit$default (Lstudio/sculk/vault/Economy;Ljava/util/UUID;Ljava/math/BigDecimal;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun format$default (Lstudio/sculk/vault/Economy;Ljava/math/BigDecimal;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun has$default (Lstudio/sculk/vault/Economy;Ljava/util/UUID;Ljava/math/BigDecimal;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun transfer$default (Lstudio/sculk/vault/Economy;Ljava/util/UUID;Ljava/util/UUID;Ljava/math/BigDecimal;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun withdraw$default (Lstudio/sculk/vault/Economy;Ljava/util/UUID;Ljava/math/BigDecimal;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/vault/EconomyApi : java/lang/Enum {
+	public static final field VAULT Lstudio/sculk/vault/EconomyApi;
+	public static final field VAULT_UNLOCKED Lstudio/sculk/vault/EconomyApi;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getLabel ()Ljava/lang/String;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/vault/EconomyApi;
+	public static fun values ()[Lstudio/sculk/vault/EconomyApi;
+}
+
+public final class studio/sculk/vault/EconomyFailure : studio/sculk/SculkFailure {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getOperation ()Ljava/lang/String;
+	public final fun getProvider ()Ljava/lang/String;
+	public final fun getReason ()Ljava/lang/String;
+}
+
+public final class studio/sculk/vault/EconomyKt {
+	public static final fun economy (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/vault/EconomyApi;)Lstudio/sculk/SculkResult;
+	public static synthetic fun economy$default (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/vault/EconomyApi;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/vault/testing/FakeEconomy : studio/sculk/vault/Economy {
+	public fun <init> ()V
+	public fun <init> (Ljava/util/List;Lstudio/sculk/vault/EconomyApi;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/util/List;Lstudio/sculk/vault/EconomyApi;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun balance (Ljava/util/UUID;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun createAccount (Ljava/util/UUID;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun currencies (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun deposit (Ljava/util/UUID;Ljava/math/BigDecimal;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun format (Ljava/math/BigDecimal;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getApi ()Lstudio/sculk/vault/EconomyApi;
+	public fun getProviderName ()Ljava/lang/String;
+	public fun has (Ljava/util/UUID;Ljava/math/BigDecimal;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun open (Ljava/util/UUID;Ljava/lang/String;Ljava/util/Map;)V
+	public static synthetic fun open$default (Lstudio/sculk/vault/testing/FakeEconomy;Ljava/util/UUID;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)V
+	public final fun snapshot (Ljava/lang/String;)Ljava/util/Map;
+	public static synthetic fun snapshot$default (Lstudio/sculk/vault/testing/FakeEconomy;Ljava/lang/String;ILjava/lang/Object;)Ljava/util/Map;
+	public fun transfer (Ljava/util/UUID;Ljava/util/UUID;Ljava/math/BigDecimal;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun withdraw (Ljava/util/UUID;Ljava/math/BigDecimal;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
