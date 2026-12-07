@@ -6,7 +6,10 @@ import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.net.Inet6Address
+import java.net.InetAddress
 import java.net.URI
+import java.net.UnknownHostException
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
@@ -77,6 +80,13 @@ public sealed class PackFailure : SculkFailure() {
         override val message: String get() = "Could not download $url: $reason."
         override val hint: String get() = "Check the URL from this machine; clients must reach it too."
     }
+
+    /** The URL is plain http, or names a loopback, private or link-local address, and the caller did not allow it. */
+    @SculkExperimental
+    public class Refused(public val url: URI, public val reason: String) : PackFailure() {
+        override val message: String get() = "Refused to download $url: $reason."
+        override val hint: String get() = "Use an https URL on a public host, or pass allowPrivateNetwork = true for a host you run."
+    }
 }
 
 /**
@@ -84,7 +94,7 @@ public sealed class PackFailure : SculkFailure() {
  * `baseUrl/name.zip`. [publish] computes the SHA-1 of the bytes it is given; the operator uploads the
  * same bytes. With [verify], [publish] downloads the URL (at most [maxBytes], within [timeout]) and
  * fails with [PackFailure.HashMismatch] when it serves anything else, so a stale upload never reaches a
- * client as a failed download.
+ * client as a failed download. Verifying follows [fetch]'s rules, [allowPrivateNetwork] included.
  */
 @SculkExperimental
 public class ExternalPackHost(
@@ -92,6 +102,7 @@ public class ExternalPackHost(
     public val verify: Boolean = false,
     public val maxBytes: Long = DEFAULT_MAX_BYTES,
     public val timeout: Duration = 30.seconds,
+    public val allowPrivateNetwork: Boolean = false,
 ) : PackHost {
     init {
         require(baseUrl.scheme == "http" || baseUrl.scheme == "https") { "A pack base URL is http or https, not '$baseUrl'." }
@@ -109,7 +120,7 @@ public class ExternalPackHost(
         val url = URI.create("${baseUrl.toString().trimEnd('/')}/$packName.zip")
         val sha1 = Sha1.of(bytes)
         if (verify) {
-            when (val served = fetch(url, maxBytes, timeout)) {
+            when (val served = fetch(url, maxBytes, timeout, allowPrivateNetwork)) {
                 is SculkFailure -> return served
                 is SculkResult.Success -> if (served.value.sha1 != sha1) return PackFailure.HashMismatch(url, sha1, served.value.sha1)
             }
@@ -127,14 +138,33 @@ public class ExternalPackHost(
         /**
          * Downloads the pack at [url], at most [maxBytes] within [timeout], and describes it with the
          * SHA-1 of what was served: for a pack someone else built and hosts. Does network I/O.
+         *
+         * Only `https` to public addresses unless [allowPrivateNetwork]: plain `http`, and a host that
+         * resolves to a loopback, private, link-local or wildcard address, fail with
+         * [PackFailure.Refused], each redirect (at most three) checked again, so a configured URL
+         * cannot reach into the server's own network.
          */
-        public suspend fun fetch(url: URI, maxBytes: Long = DEFAULT_MAX_BYTES, timeout: Duration = 30.seconds): SculkResult<HostedPack> {
-            val client = HttpClient.newBuilder().followRedirects(
-                HttpClient.Redirect.NORMAL,
-            ).connectTimeout(timeout.toJavaDuration()).build()
+        public suspend fun fetch(
+            url: URI,
+            maxBytes: Long = DEFAULT_MAX_BYTES,
+            timeout: Duration = 30.seconds,
+            allowPrivateNetwork: Boolean = false,
+        ): SculkResult<HostedPack> {
+            val client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).connectTimeout(timeout.toJavaDuration()).build()
             return try {
-                val request = HttpRequest.newBuilder(url).timeout(timeout.toJavaDuration()).GET().build()
-                val response = client.sendAsync(request, HttpResponse.BodyHandlers.ofInputStream()).await()
+                var target = url
+                var response: HttpResponse<java.io.InputStream>
+                var redirects = 0
+                while (true) {
+                    refusal(target, allowPrivateNetwork)?.let { return it }
+                    val request = HttpRequest.newBuilder(target).timeout(timeout.toJavaDuration()).GET().build()
+                    response = client.sendAsync(request, HttpResponse.BodyHandlers.ofInputStream()).await()
+                    val location = response.headers().firstValue("Location").orElse(null)
+                    if (response.statusCode() !in REDIRECTS || location == null) break
+                    response.body().close()
+                    if (++redirects > MAX_REDIRECTS) return PackFailure.Unreachable(url, "more than $MAX_REDIRECTS redirects")
+                    target = target.resolve(location)
+                }
                 if (response.statusCode() != HTTP_OK) {
                     response.body().close()
                     return PackFailure.Unreachable(url, "HTTP ${response.statusCode()}")
@@ -161,7 +191,30 @@ public class ExternalPackHost(
             }
         }
 
+        // Resolves the host; the connection resolves it again, so this bounds mistakes in
+        // configuration rather than an attacker who controls DNS.
+        private fun refusal(url: URI, allowPrivateNetwork: Boolean): PackFailure.Refused? {
+            if (allowPrivateNetwork) return null
+            if (url.scheme != "https") return PackFailure.Refused(url, "not https")
+            val host = url.host ?: return PackFailure.Refused(url, "no host")
+            val addresses = try {
+                InetAddress.getAllByName(host).toList()
+            } catch (unknown: UnknownHostException) {
+                return PackFailure.Refused(url, "the host does not resolve")
+            }
+            val private = addresses.firstOrNull {
+                it.isLoopbackAddress || it.isSiteLocalAddress || it.isLinkLocalAddress || it.isAnyLocalAddress ||
+                    // IPv6 unique local addresses, fc00::/7, which isSiteLocalAddress does not cover.
+                    (it is Inet6Address && (it.address[0].toInt() and UNIQUE_LOCAL_MASK) == UNIQUE_LOCAL_PREFIX)
+            }
+            return private?.let { PackFailure.Refused(url, "${it.hostAddress} is not a public address") }
+        }
+
         private const val HTTP_OK = 200
         private const val BUFFER = 64 * 1024
+        private const val MAX_REDIRECTS = 3
+        private val REDIRECTS = setOf(301, 302, 303, 307, 308)
+        private const val UNIQUE_LOCAL_MASK = 0xFE
+        private const val UNIQUE_LOCAL_PREFIX = 0xFC
     }
 }

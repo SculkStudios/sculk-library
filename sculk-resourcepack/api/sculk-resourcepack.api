@@ -1,8 +1,9 @@
 public final class studio/sculk/resourcepack/ExternalPackHost : studio/sculk/resourcepack/PackHost {
 	public static final field Companion Lstudio/sculk/resourcepack/ExternalPackHost$Companion;
 	public static final field DEFAULT_MAX_BYTES J
-	public synthetic fun <init> (Ljava/net/URI;ZJJILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Ljava/net/URI;ZJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/net/URI;ZJJZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/net/URI;ZJJZLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAllowPrivateNetwork ()Z
 	public final fun getBaseUrl ()Ljava/net/URI;
 	public final fun getMaxBytes ()J
 	public fun getName ()Ljava/lang/String;
@@ -13,8 +14,8 @@ public final class studio/sculk/resourcepack/ExternalPackHost : studio/sculk/res
 }
 
 public final class studio/sculk/resourcepack/ExternalPackHost$Companion {
-	public final fun fetch-exY8QGI (Ljava/net/URI;JJLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun fetch-exY8QGI$default (Lstudio/sculk/resourcepack/ExternalPackHost$Companion;Ljava/net/URI;JJLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun fetch-1Y68eR8 (Ljava/net/URI;JJZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun fetch-1Y68eR8$default (Lstudio/sculk/resourcepack/ExternalPackHost$Companion;Ljava/net/URI;JJZLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class studio/sculk/resourcepack/FontScan {
@@ -94,6 +95,14 @@ public final class studio/sculk/resourcepack/PackFailure$HashMismatch : studio/s
 	public fun getHint ()Ljava/lang/String;
 	public fun getMessage ()Ljava/lang/String;
 	public final fun getServed-blhP9Vk ()Ljava/lang/String;
+	public final fun getUrl ()Ljava/net/URI;
+}
+
+public final class studio/sculk/resourcepack/PackFailure$Refused : studio/sculk/resourcepack/PackFailure {
+	public fun <init> (Ljava/net/URI;Ljava/lang/String;)V
+	public fun getHint ()Ljava/lang/String;
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getReason ()Ljava/lang/String;
 	public final fun getUrl ()Ljava/net/URI;
 }
 
