@@ -75,6 +75,27 @@ public final class studio/sculk/scene/DisplayOptions {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class studio/sculk/scene/InteractionNode : studio/sculk/scene/SceneNode {
+	public fun <init> (Ljava/lang/String;FFZLstudio/sculk/scene/Vec3;)V
+	public synthetic fun <init> (Ljava/lang/String;FFZLstudio/sculk/scene/Vec3;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()F
+	public final fun component3 ()F
+	public final fun component4 ()Z
+	public final fun component5 ()Lstudio/sculk/scene/Vec3;
+	public final fun copy (Ljava/lang/String;FFZLstudio/sculk/scene/Vec3;)Lstudio/sculk/scene/InteractionNode;
+	public static synthetic fun copy$default (Lstudio/sculk/scene/InteractionNode;Ljava/lang/String;FFZLstudio/sculk/scene/Vec3;ILjava/lang/Object;)Lstudio/sculk/scene/InteractionNode;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDisplay ()Lstudio/sculk/scene/DisplayOptions;
+	public final fun getHeight ()F
+	public fun getId ()Ljava/lang/String;
+	public final fun getOffset ()Lstudio/sculk/scene/Vec3;
+	public final fun getResponsive ()Z
+	public final fun getWidth ()F
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class studio/sculk/scene/ItemNode : studio/sculk/scene/SceneNode {
 	public fun <init> (Ljava/lang/String;Lstudio/sculk/item/ItemSpec;Lorg/bukkit/entity/ItemDisplay$ItemDisplayTransform;Lstudio/sculk/scene/DisplayOptions;)V
 	public synthetic fun <init> (Ljava/lang/String;Lstudio/sculk/item/ItemSpec;Lorg/bukkit/entity/ItemDisplay$ItemDisplayTransform;Lstudio/sculk/scene/DisplayOptions;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -121,7 +142,10 @@ public final class studio/sculk/scene/Rotation$Companion {
 
 public abstract interface class studio/sculk/scene/Scene {
 	public static final field Companion Lstudio/sculk/scene/Scene$Companion;
+	public static final field DEFAULT_STEP_TICKS I
 	public static final field JUMP_BLOCKS D
+	public abstract fun animate (Ljava/lang/String;Lstudio/sculk/effect/Track;I)Lstudio/sculk/scene/SceneAnimation;
+	public static synthetic fun animate$default (Lstudio/sculk/scene/Scene;Ljava/lang/String;Lstudio/sculk/effect/Track;IILjava/lang/Object;)Lstudio/sculk/scene/SceneAnimation;
 	public abstract fun close ()V
 	public abstract fun getAnchor ()Lstudio/sculk/scene/Anchor;
 	public abstract fun getSpec ()Lstudio/sculk/scene/SceneSpec;
@@ -131,19 +155,33 @@ public abstract interface class studio/sculk/scene/Scene {
 	public abstract fun isShownTo (Lorg/bukkit/entity/Player;)Z
 	public abstract fun isSpawned ()Z
 	public abstract fun move (Lstudio/sculk/scene/Anchor;)V
+	public abstract fun onClick (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
 	public abstract fun refresh ()V
 	public abstract fun show (Lorg/bukkit/entity/Player;)V
 	public abstract fun update (Lstudio/sculk/scene/SceneSpec;)Lstudio/sculk/SculkResult;
 }
 
 public final class studio/sculk/scene/Scene$Companion {
+	public static final field DEFAULT_STEP_TICKS I
 	public static final field JUMP_BLOCKS D
+}
+
+public final class studio/sculk/scene/Scene$DefaultImpls {
+	public static synthetic fun animate$default (Lstudio/sculk/scene/Scene;Ljava/lang/String;Lstudio/sculk/effect/Track;IILjava/lang/Object;)Lstudio/sculk/scene/SceneAnimation;
+}
+
+public abstract interface class studio/sculk/scene/SceneAnimation : studio/sculk/SculkHandle {
+	public abstract fun getNode ()Ljava/lang/String;
+	public abstract fun getTrack ()Lstudio/sculk/effect/Track;
+	public abstract fun isRunning ()Z
 }
 
 public final class studio/sculk/scene/SceneBuilder {
 	public final fun block (Ljava/lang/String;Lorg/bukkit/block/data/BlockData;Lkotlin/jvm/functions/Function1;)V
 	public static synthetic fun block$default (Lstudio/sculk/scene/SceneBuilder;Ljava/lang/String;Lorg/bukkit/block/data/BlockData;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 	public final fun getTeleportTicks ()I
+	public final fun interaction (Ljava/lang/String;FFLstudio/sculk/scene/Vec3;Z)V
+	public static synthetic fun interaction$default (Lstudio/sculk/scene/SceneBuilder;Ljava/lang/String;FFLstudio/sculk/scene/Vec3;ZILjava/lang/Object;)V
 	public final fun item (Ljava/lang/String;Lstudio/sculk/item/ItemSpec;Lkotlin/jvm/functions/Function1;)V
 	public static synthetic fun item$default (Lstudio/sculk/scene/SceneBuilder;Ljava/lang/String;Lstudio/sculk/item/ItemSpec;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 	public final fun node (Lstudio/sculk/scene/SceneNode;)V
@@ -151,6 +189,24 @@ public final class studio/sculk/scene/SceneBuilder {
 	public final fun setTeleportTicks (I)V
 	public final fun text (Ljava/lang/String;Ljava/lang/String;ZLkotlin/jvm/functions/Function1;)V
 	public static synthetic fun text$default (Lstudio/sculk/scene/SceneBuilder;Ljava/lang/String;Ljava/lang/String;ZLkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+}
+
+public final class studio/sculk/scene/SceneClick {
+	public fun <init> (Lstudio/sculk/scene/Scene;Ljava/lang/String;Lorg/bukkit/entity/Player;Lstudio/sculk/scene/SceneClick$Action;Lorg/bukkit/inventory/EquipmentSlot;)V
+	public final fun getAction ()Lstudio/sculk/scene/SceneClick$Action;
+	public final fun getHand ()Lorg/bukkit/inventory/EquipmentSlot;
+	public final fun getNode ()Ljava/lang/String;
+	public final fun getPlayer ()Lorg/bukkit/entity/Player;
+	public final fun getScene ()Lstudio/sculk/scene/Scene;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/scene/SceneClick$Action : java/lang/Enum {
+	public static final field ATTACK Lstudio/sculk/scene/SceneClick$Action;
+	public static final field INTERACT Lstudio/sculk/scene/SceneClick$Action;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/scene/SceneClick$Action;
+	public static fun values ()[Lstudio/sculk/scene/SceneClick$Action;
 }
 
 public abstract interface annotation class studio/sculk/scene/SceneDsl : java/lang/annotation/Annotation {
@@ -196,8 +252,8 @@ public final class studio/sculk/scene/Scenes$DefaultImpls {
 }
 
 public final class studio/sculk/scene/ScenesKt {
-	public static final fun Scenes (Lorg/bukkit/plugin/Plugin;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/placeholder/PlaceholderRegistry;Lstudio/sculk/text/Text;)Lstudio/sculk/scene/Scenes;
-	public static synthetic fun Scenes$default (Lorg/bukkit/plugin/Plugin;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/placeholder/PlaceholderRegistry;Lstudio/sculk/text/Text;ILjava/lang/Object;)Lstudio/sculk/scene/Scenes;
+	public static final fun Scenes (Lorg/bukkit/plugin/Plugin;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/placeholder/PlaceholderRegistry;Lstudio/sculk/text/Text;Lstudio/sculk/scene/ViewerTexts;)Lstudio/sculk/scene/Scenes;
+	public static synthetic fun Scenes$default (Lorg/bukkit/plugin/Plugin;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/placeholder/PlaceholderRegistry;Lstudio/sculk/text/Text;Lstudio/sculk/scene/ViewerTexts;ILjava/lang/Object;)Lstudio/sculk/scene/Scenes;
 }
 
 public final class studio/sculk/scene/TextNode : studio/sculk/scene/SceneNode {
@@ -284,6 +340,7 @@ public final class studio/sculk/scene/Transform {
 
 public final class studio/sculk/scene/Transform$Companion {
 	public final fun getIDENTITY ()Lstudio/sculk/scene/Transform;
+	public final fun getINTERPOLATOR ()Lstudio/sculk/effect/Interpolator;
 }
 
 public final class studio/sculk/scene/Vec3 {
@@ -310,6 +367,15 @@ public final class studio/sculk/scene/Vec3$Companion {
 	public final fun of (F)Lstudio/sculk/scene/Vec3;
 }
 
+public abstract interface class studio/sculk/scene/ViewerText : studio/sculk/SculkHandle {
+	public abstract fun getViewers ()Ljava/util/Set;
+	public abstract fun send (Ljava/util/UUID;Lnet/kyori/adventure/text/Component;)V
+}
+
+public abstract interface class studio/sculk/scene/ViewerTexts {
+	public abstract fun attach (Ljava/util/UUID;ILkotlin/jvm/functions/Function1;)Lstudio/sculk/scene/ViewerText;
+}
+
 public abstract class studio/sculk/scene/Visibility {
 	public static final field Companion Lstudio/sculk/scene/Visibility$Companion;
 }
@@ -333,10 +399,20 @@ public final class studio/sculk/scene/Visibility$Only : studio/sculk/scene/Visib
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class studio/sculk/scene/testing/FakeAnimation : studio/sculk/scene/SceneAnimation {
+	public fun close ()V
+	public fun getNode ()Ljava/lang/String;
+	public fun getTrack ()Lstudio/sculk/effect/Track;
+	public fun isRunning ()Z
+}
+
 public final class studio/sculk/scene/testing/FakeScene : studio/sculk/scene/Scene {
+	public fun animate (Ljava/lang/String;Lstudio/sculk/effect/Track;I)Lstudio/sculk/scene/SceneAnimation;
+	public final fun click (Lstudio/sculk/scene/SceneClick;)Z
 	public fun close ()V
 	public fun getAnchor ()Lstudio/sculk/scene/Anchor;
 	public final fun getAnchors ()Ljava/util/List;
+	public final fun getAnimations ()Ljava/util/List;
 	public final fun getHistory ()Ljava/util/List;
 	public final fun getRefreshes ()I
 	public fun getSpec ()Lstudio/sculk/scene/SceneSpec;
@@ -346,6 +422,7 @@ public final class studio/sculk/scene/testing/FakeScene : studio/sculk/scene/Sce
 	public fun isShownTo (Lorg/bukkit/entity/Player;)Z
 	public fun isSpawned ()Z
 	public fun move (Lstudio/sculk/scene/Anchor;)V
+	public fun onClick (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
 	public fun refresh ()V
 	public fun show (Lorg/bukkit/entity/Player;)V
 	public final fun textOf (Ljava/lang/String;Lnet/kyori/adventure/audience/Audience;)Lnet/kyori/adventure/text/Component;
@@ -355,8 +432,8 @@ public final class studio/sculk/scene/testing/FakeScene : studio/sculk/scene/Sce
 
 public final class studio/sculk/scene/testing/FakeScenes : studio/sculk/scene/Scenes {
 	public fun <init> ()V
-	public fun <init> (Lstudio/sculk/placeholder/PlaceholderRegistry;Lstudio/sculk/text/Text;)V
-	public synthetic fun <init> (Lstudio/sculk/placeholder/PlaceholderRegistry;Lstudio/sculk/text/Text;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lstudio/sculk/placeholder/PlaceholderRegistry;Lstudio/sculk/text/Text;Z)V
+	public synthetic fun <init> (Lstudio/sculk/placeholder/PlaceholderRegistry;Lstudio/sculk/text/Text;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun getOpen ()Ljava/util/Collection;
 	public final fun getSpawned ()Ljava/util/List;
 	public fun spawn (Lstudio/sculk/scene/SceneSpec;Lstudio/sculk/scene/Anchor;Lstudio/sculk/scene/Visibility;)Lstudio/sculk/SculkResult;
