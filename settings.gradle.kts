@@ -99,6 +99,7 @@ include(
     ":sculk-inventory",
     ":sculk-dialogs",
     ":sculk-presentation",
+    ":sculk-presentation-packets",
     ":sculk-scenes",
     ":sculk-world",
     ":sculk-config-admin",

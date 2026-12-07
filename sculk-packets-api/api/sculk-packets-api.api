@@ -78,6 +78,20 @@ public final class studio/sculk/packet/DestroyEntities : studio/sculk/packet/Cli
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class studio/sculk/packet/DisplayObjective : studio/sculk/packet/ClientboundPacket {
+	public fun <init> (Lstudio/sculk/packet/ScoreboardSlot;Ljava/lang/String;)V
+	public final fun component1 ()Lstudio/sculk/packet/ScoreboardSlot;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Lstudio/sculk/packet/ScoreboardSlot;Ljava/lang/String;)Lstudio/sculk/packet/DisplayObjective;
+	public static synthetic fun copy$default (Lstudio/sculk/packet/DisplayObjective;Lstudio/sculk/packet/ScoreboardSlot;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/packet/DisplayObjective;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getObjective ()Ljava/lang/String;
+	public final fun getSlot ()Lstudio/sculk/packet/ScoreboardSlot;
+	public fun getType ()Lstudio/sculk/packet/PacketType;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class studio/sculk/packet/EntityField {
 	public static final field Companion Lstudio/sculk/packet/EntityField$Companion;
 	public final fun getDisplayOnly ()Z
@@ -291,9 +305,14 @@ public final class studio/sculk/packet/PacketType$Companion {
 	public final fun getBLOCK_CHANGE ()Lstudio/sculk/packet/PacketType;
 	public final fun getCHAT_COMMAND ()Lstudio/sculk/packet/PacketType;
 	public final fun getDESTROY_ENTITIES ()Lstudio/sculk/packet/PacketType;
+	public final fun getDISPLAY_OBJECTIVE ()Lstudio/sculk/packet/PacketType;
 	public final fun getENTITY_METADATA ()Lstudio/sculk/packet/PacketType;
 	public final fun getINTERACT_ENTITY ()Lstudio/sculk/packet/PacketType;
 	public final fun getMULTI_BLOCK_CHANGE ()Lstudio/sculk/packet/PacketType;
+	public final fun getRESET_SCORE ()Lstudio/sculk/packet/PacketType;
+	public final fun getSCOREBOARD_OBJECTIVE ()Lstudio/sculk/packet/PacketType;
+	public final fun getSCOREBOARD_SCORE ()Lstudio/sculk/packet/PacketType;
+	public final fun getSCOREBOARD_TEAM ()Lstudio/sculk/packet/PacketType;
 	public final fun getSPAWN_ENTITY ()Lstudio/sculk/packet/PacketType;
 	public final fun getTELEPORT_ENTITY ()Lstudio/sculk/packet/PacketType;
 }
@@ -319,6 +338,131 @@ public final class studio/sculk/packet/Packets$DefaultImpls {
 public final class studio/sculk/packet/PacketsKt {
 	public static final fun Packets (Lstudio/sculk/runtime/SculkRuntime;Lstudio/sculk/execution/SculkScope;Ljava/util/List;)Lstudio/sculk/SculkResult;
 	public static synthetic fun Packets$default (Lstudio/sculk/runtime/SculkRuntime;Lstudio/sculk/execution/SculkScope;Ljava/util/List;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/packet/ResetScore : studio/sculk/packet/ClientboundPacket {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/packet/ResetScore;
+	public static synthetic fun copy$default (Lstudio/sculk/packet/ResetScore;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/packet/ResetScore;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getObjective ()Ljava/lang/String;
+	public final fun getOwner ()Ljava/lang/String;
+	public fun getType ()Lstudio/sculk/packet/PacketType;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/packet/ScoreFormat {
+}
+
+public final class studio/sculk/packet/ScoreFormat$Blank : studio/sculk/packet/ScoreFormat {
+	public static final field INSTANCE Lstudio/sculk/packet/ScoreFormat$Blank;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/packet/ScoreFormat$Fixed : studio/sculk/packet/ScoreFormat {
+	public fun <init> (Lnet/kyori/adventure/text/Component;)V
+	public final fun component1 ()Lnet/kyori/adventure/text/Component;
+	public final fun copy (Lnet/kyori/adventure/text/Component;)Lstudio/sculk/packet/ScoreFormat$Fixed;
+	public static synthetic fun copy$default (Lstudio/sculk/packet/ScoreFormat$Fixed;Lnet/kyori/adventure/text/Component;ILjava/lang/Object;)Lstudio/sculk/packet/ScoreFormat$Fixed;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getText ()Lnet/kyori/adventure/text/Component;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/packet/ScoreboardObjective : studio/sculk/packet/ClientboundPacket {
+	public fun <init> (Ljava/lang/String;Lstudio/sculk/packet/ScoreboardObjective$Action;Lnet/kyori/adventure/text/Component;Lstudio/sculk/packet/ScoreFormat;)V
+	public synthetic fun <init> (Ljava/lang/String;Lstudio/sculk/packet/ScoreboardObjective$Action;Lnet/kyori/adventure/text/Component;Lstudio/sculk/packet/ScoreFormat;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lstudio/sculk/packet/ScoreboardObjective$Action;
+	public final fun component3 ()Lnet/kyori/adventure/text/Component;
+	public final fun component4 ()Lstudio/sculk/packet/ScoreFormat;
+	public final fun copy (Ljava/lang/String;Lstudio/sculk/packet/ScoreboardObjective$Action;Lnet/kyori/adventure/text/Component;Lstudio/sculk/packet/ScoreFormat;)Lstudio/sculk/packet/ScoreboardObjective;
+	public static synthetic fun copy$default (Lstudio/sculk/packet/ScoreboardObjective;Ljava/lang/String;Lstudio/sculk/packet/ScoreboardObjective$Action;Lnet/kyori/adventure/text/Component;Lstudio/sculk/packet/ScoreFormat;ILjava/lang/Object;)Lstudio/sculk/packet/ScoreboardObjective;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAction ()Lstudio/sculk/packet/ScoreboardObjective$Action;
+	public final fun getFormat ()Lstudio/sculk/packet/ScoreFormat;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getTitle ()Lnet/kyori/adventure/text/Component;
+	public fun getType ()Lstudio/sculk/packet/PacketType;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/packet/ScoreboardObjective$Action : java/lang/Enum {
+	public static final field CREATE Lstudio/sculk/packet/ScoreboardObjective$Action;
+	public static final field REMOVE Lstudio/sculk/packet/ScoreboardObjective$Action;
+	public static final field UPDATE Lstudio/sculk/packet/ScoreboardObjective$Action;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/packet/ScoreboardObjective$Action;
+	public static fun values ()[Lstudio/sculk/packet/ScoreboardObjective$Action;
+}
+
+public final class studio/sculk/packet/ScoreboardScore : studio/sculk/packet/ClientboundPacket {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;ILnet/kyori/adventure/text/Component;Lstudio/sculk/packet/ScoreFormat;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILnet/kyori/adventure/text/Component;Lstudio/sculk/packet/ScoreFormat;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()I
+	public final fun component4 ()Lnet/kyori/adventure/text/Component;
+	public final fun component5 ()Lstudio/sculk/packet/ScoreFormat;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;ILnet/kyori/adventure/text/Component;Lstudio/sculk/packet/ScoreFormat;)Lstudio/sculk/packet/ScoreboardScore;
+	public static synthetic fun copy$default (Lstudio/sculk/packet/ScoreboardScore;Ljava/lang/String;Ljava/lang/String;ILnet/kyori/adventure/text/Component;Lstudio/sculk/packet/ScoreFormat;ILjava/lang/Object;)Lstudio/sculk/packet/ScoreboardScore;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDisplay ()Lnet/kyori/adventure/text/Component;
+	public final fun getFormat ()Lstudio/sculk/packet/ScoreFormat;
+	public final fun getObjective ()Ljava/lang/String;
+	public final fun getOwner ()Ljava/lang/String;
+	public fun getType ()Lstudio/sculk/packet/PacketType;
+	public final fun getValue ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/packet/ScoreboardSlot : java/lang/Enum {
+	public static final field BELOW_NAME Lstudio/sculk/packet/ScoreboardSlot;
+	public static final field LIST Lstudio/sculk/packet/ScoreboardSlot;
+	public static final field SIDEBAR Lstudio/sculk/packet/ScoreboardSlot;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/packet/ScoreboardSlot;
+	public static fun values ()[Lstudio/sculk/packet/ScoreboardSlot;
+}
+
+public final class studio/sculk/packet/ScoreboardTeam : studio/sculk/packet/ClientboundPacket {
+	public fun <init> (Ljava/lang/String;Lstudio/sculk/packet/ScoreboardTeam$Action;Lnet/kyori/adventure/text/Component;Lnet/kyori/adventure/text/Component;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/String;Lstudio/sculk/packet/ScoreboardTeam$Action;Lnet/kyori/adventure/text/Component;Lnet/kyori/adventure/text/Component;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lstudio/sculk/packet/ScoreboardTeam$Action;
+	public final fun component3 ()Lnet/kyori/adventure/text/Component;
+	public final fun component4 ()Lnet/kyori/adventure/text/Component;
+	public final fun component5 ()Ljava/util/List;
+	public final fun copy (Ljava/lang/String;Lstudio/sculk/packet/ScoreboardTeam$Action;Lnet/kyori/adventure/text/Component;Lnet/kyori/adventure/text/Component;Ljava/util/List;)Lstudio/sculk/packet/ScoreboardTeam;
+	public static synthetic fun copy$default (Lstudio/sculk/packet/ScoreboardTeam;Ljava/lang/String;Lstudio/sculk/packet/ScoreboardTeam$Action;Lnet/kyori/adventure/text/Component;Lnet/kyori/adventure/text/Component;Ljava/util/List;ILjava/lang/Object;)Lstudio/sculk/packet/ScoreboardTeam;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAction ()Lstudio/sculk/packet/ScoreboardTeam$Action;
+	public final fun getEntries ()Ljava/util/List;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getPrefix ()Lnet/kyori/adventure/text/Component;
+	public final fun getSuffix ()Lnet/kyori/adventure/text/Component;
+	public fun getType ()Lstudio/sculk/packet/PacketType;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/packet/ScoreboardTeam$Action : java/lang/Enum {
+	public static final field ADD_ENTRIES Lstudio/sculk/packet/ScoreboardTeam$Action;
+	public static final field CREATE Lstudio/sculk/packet/ScoreboardTeam$Action;
+	public static final field REMOVE Lstudio/sculk/packet/ScoreboardTeam$Action;
+	public static final field REMOVE_ENTRIES Lstudio/sculk/packet/ScoreboardTeam$Action;
+	public static final field UPDATE Lstudio/sculk/packet/ScoreboardTeam$Action;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/packet/ScoreboardTeam$Action;
+	public static fun values ()[Lstudio/sculk/packet/ScoreboardTeam$Action;
 }
 
 public abstract interface class studio/sculk/packet/ServerboundPacket : studio/sculk/packet/Packet {

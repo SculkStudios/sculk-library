@@ -1,3 +1,5 @@
+@file:OptIn(SculkExperimental::class)
+
 package studio.sculk.presentation
 
 import io.papermc.paper.scoreboard.numbers.NumberFormat
@@ -48,9 +50,28 @@ public class Huds(
     private val placeholders: PlaceholderRegistry? = null,
     private val text: Text = Text(),
 ) {
+    /**
+     * A `Huds` whose sidebars, nametags and below-name lines [boards] draws instead of the server's
+     * scoreboards, such as `PacketBoards` from `sculk-presentation-packets`, which works on Folia too.
+     */
+    @SculkExperimental
+    public constructor(
+        plugin: Plugin,
+        scope: ResourceScope,
+        placeholders: PlaceholderRegistry?,
+        text: Text,
+        boards: HudBoards,
+    ) : this(plugin, scope, placeholders, text) {
+        this.boards = boards
+    }
+
     private val huds = ConcurrentHashMap<UUID, PlayerHud>()
     private val listener = QuitListener()
     internal val names = NameBoards(plugin)
+
+    // Set only by the constructor, before any HUD shows.
+    internal var boards: HudBoards? = null
+        private set
 
     init {
         plugin.server.pluginManager.registerEvents(listener, plugin)
@@ -61,17 +82,20 @@ public class Huds(
         }
     }
 
-    /** Whether this server can draw a sidebar, nametags and below-name lines: Paper and Canvas, not Folia (ADR-0023). */
-    public val sidebarAvailable: Boolean get() = SCOREBOARDS
+    /**
+     * Whether this `Huds` can draw a sidebar, nametags and below-name lines: on Paper and Canvas, and
+     * on Folia only with boards that do not need the server's scoreboards (ADR-0023).
+     */
+    public val sidebarAvailable: Boolean get() = SCOREBOARDS || boards != null
 
     /**
      * Shows [layout] to [player], replacing any HUD of this `Huds` they had, from any thread. A
-     * layout with a sidebar, nametag or below-name line on a server without scoreboards returns
-     * [SculkFailure.UnsupportedCapability] and shows nothing.
+     * layout with a sidebar, nametag or below-name line on a server without scoreboards, and with
+     * no other boards, returns [SculkFailure.UnsupportedCapability] and shows nothing.
      */
     public fun show(player: Player, layout: HudLayout): SculkResult<PlayerHud> {
         val needsBoard = layout.surfaces.firstOrNull { it is Surface.Sidebar || it is Surface.Nametag || it is Surface.BelowName }
-        if (!SCOREBOARDS && needsBoard != null) {
+        if (!sidebarAvailable && needsBoard != null) {
             return SculkFailure.UnsupportedCapability(
                 needsBoard::class.simpleName ?: "Scoreboard",
                 "Folia has no scoreboards; sculk-presentation-packets draws them with packets",
@@ -125,8 +149,14 @@ public class Huds(
         val tag = change.key.tag
         when (change) {
             is PlaceholderChange.Everyone -> huds.values.forEach { it.signal(tag) }
+
             is PlaceholderChange.Audience -> huds[change.uniqueId]?.signal(tag)
-            is PlaceholderChange.Relation -> huds[change.viewer]?.signal(tag)
+
+            is PlaceholderChange.Relation -> {
+                huds[change.viewer]?.signal(tag)
+                // Boards draw the target's name per viewer, so the target's HUD renders the pair again.
+                if (boards != null && change.target != change.viewer) huds[change.target]?.signal(tag)
+            }
         }
     }
 
@@ -156,8 +186,10 @@ public class PlayerHud internal constructor(
     private val text: Text,
     private val placeholders: PlaceholderRegistry?,
 ) {
-    private val sink = PaperSink(plugin, player, huds.names)
-    private val engine = HudEngine(layout, player, ::render, sink)
+    private val sink: HudSink = PaperSink(plugin, player, huds.names).let { native ->
+        huds.boards?.let { BoardSink(native, it.open(player, ::refresh)) } ?: native
+    }
+    private val engine = HudEngine(layout, player, ::render, sink, ::renderFor)
     private val start = System.nanoTime()
     private var pending: Long? = null
 
@@ -209,6 +241,14 @@ public class PlayerHud internal constructor(
         val used = HashSet<String>()
         val resolver = placeholders?.resolver(player)?.let { Recording(it, used, ::watch) } ?: TagResolver.empty()
         return Rendered(text.render(template, resolver), used)
+    }
+
+    // The resolver for the pair adds relational placeholders, such as an ally or enemy colour.
+    private fun renderFor(viewer: UUID, template: String): Rendered? {
+        val registry = placeholders ?: return null
+        val other = plugin.server.getPlayer(viewer) ?: return null
+        val used = HashSet<String>()
+        return Rendered(text.render(template, Recording(registry.resolver(other, player), used, ::watch)), used)
     }
 
     private fun watch(tag: String) {
@@ -322,9 +362,10 @@ private class PaperSink(private val plugin: Plugin, private val player: Player, 
         return true
     }
 
-    override fun nametag(shown: Shown.Nametag?): Boolean = names.nametag(player.name, shown)
+    // A scoreboard team is the same for every viewer, so the native path never draws per viewer.
+    override fun nametag(shown: Shown.Nametag?, perViewer: PerViewer<NametagText>?): Boolean = names.nametag(player.name, shown)
 
-    override fun belowName(shown: Shown.BelowName?): Boolean = names.belowName(player.name, shown?.text)
+    override fun belowName(shown: Shown.BelowName?, perViewer: PerViewer<Component>?): Boolean = names.belowName(player.name, shown?.text)
 
     // Canvas requires creating the board, like every scoreboard write, on the global tick.
     private fun create(main: Scoreboard) {
@@ -363,7 +404,7 @@ private class PaperSink(private val plugin: Plugin, private val player: Player, 
     }
 
     /** Gives back the board the player had, if Sculk's is still the one they see. */
-    fun release() {
+    override fun release() {
         latest = null
         val ours = board ?: return
         val back = previous ?: Bukkit.getScoreboardManager().mainScoreboard
@@ -384,6 +425,36 @@ private class PaperSink(private val plugin: Plugin, private val player: Player, 
     private companion object {
         const val OBJECTIVE = "sculk_hud"
         const val ENTRY = "sculk_line_"
+    }
+}
+
+/** Draws the scoreboard surfaces on [board] and the rest natively; the server's scoreboards are never touched. */
+private class BoardSink(private val native: PaperSink, private val board: HudBoard) : HudSink by native {
+    override fun sidebar(shown: Shown.Sidebar?): Boolean = if (shown == null) {
+        board.hideSidebar()
+        true
+    } else {
+        board.sidebar(shown.title, shown.lines)
+    }
+
+    override val perViewer: Boolean get() = true
+
+    override fun nametag(shown: Shown.Nametag?, perViewer: PerViewer<NametagText>?): Boolean = if (shown == null) {
+        board.hideNametag()
+        true
+    } else {
+        board.nametag(NametagText(shown.prefix, shown.suffix), perViewer)
+    }
+
+    override fun belowName(shown: Shown.BelowName?, perViewer: PerViewer<Component>?): Boolean = if (shown == null) {
+        board.hideBelowName()
+        true
+    } else {
+        board.belowName(shown.text, perViewer)
+    }
+
+    override fun release() {
+        board.close()
     }
 }
 

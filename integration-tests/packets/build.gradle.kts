@@ -14,6 +14,7 @@ dependencies {
     implementation(project(":sculk-packets-api"))
     implementation(project(":sculk-packets-packetevents"))
     implementation(project(":sculk-packets-protocollib"))
+    implementation(project(":sculk-presentation-packets"))
     implementation(project(":integration-tests:bot-driver"))
 }
 
@@ -79,6 +80,10 @@ val required = listOf(
     "clicking-a-virtual-entity-runs-on-the-players-thread",
     "virtual-entities-and-client-blocks-return-after-a-far-teleport",
     "hiding-and-closing-destroy-on-the-client",
+    "packet-boards-show-the-sidebar-to-its-player-and-each-viewer-their-own-nametag",
+    "a-placeholder-change-redraws-the-packet-boards",
+    "a-relational-change-redraws-the-nametag-only-for-the-viewers-it-changed-for",
+    "closing-the-hud-removes-the-packet-boards-from-every-client",
 )
 val resultsPath = "plugins/SculkPackets/results.properties"
 

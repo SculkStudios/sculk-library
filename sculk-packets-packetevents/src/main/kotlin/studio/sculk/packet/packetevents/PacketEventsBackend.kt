@@ -21,10 +21,15 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientCh
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientInteractEntity
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerBlockChange
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDestroyEntities
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDisplayScoreboard
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityMetadata
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityTeleport
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerMultiBlockChange
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerResetScore
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerScoreboardObjective
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerTeams
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateScore
 import io.github.retrooper.packetevents.util.SpigotConversionUtil
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer
@@ -37,6 +42,7 @@ import studio.sculk.packet.BlockPosition
 import studio.sculk.packet.ChatCommand
 import studio.sculk.packet.ClientboundPacket
 import studio.sculk.packet.DestroyEntities
+import studio.sculk.packet.DisplayObjective
 import studio.sculk.packet.EntityMetadata
 import studio.sculk.packet.EntityPosition
 import studio.sculk.packet.InteractEntity
@@ -44,6 +50,11 @@ import studio.sculk.packet.MultiBlockChange
 import studio.sculk.packet.Packet
 import studio.sculk.packet.PacketBlock
 import studio.sculk.packet.PacketType
+import studio.sculk.packet.ResetScore
+import studio.sculk.packet.ScoreFormat
+import studio.sculk.packet.ScoreboardObjective
+import studio.sculk.packet.ScoreboardScore
+import studio.sculk.packet.ScoreboardTeam
 import studio.sculk.packet.SpawnEntity
 import studio.sculk.packet.TeleportEntity
 import studio.sculk.packet.spi.EntityLayout
@@ -55,6 +66,7 @@ import studio.sculk.packet.spi.WireKind
 import studio.sculk.paper.PaperRuntime
 import java.util.Optional
 import java.util.UUID
+import com.github.retrooper.packetevents.protocol.score.ScoreFormat as NativeScoreFormat
 
 /** The backend over PacketEvents' wrappers. Loaded by name from [PacketEventsProvider] only. */
 internal class PacketEventsBackend(private val runtime: PaperRuntime) : PacketBackend {
@@ -236,6 +248,69 @@ internal class PacketEventsBackend(private val runtime: PaperRuntime) : PacketBa
         }
 
         is DestroyEntities -> listOf(WrapperPlayServerDestroyEntities(*packet.entityIds.toIntArray()))
+
+        is ScoreboardObjective -> listOf(
+            WrapperPlayServerScoreboardObjective(
+                packet.name,
+                when (packet.action) {
+                    ScoreboardObjective.Action.CREATE -> WrapperPlayServerScoreboardObjective.ObjectiveMode.CREATE
+                    ScoreboardObjective.Action.REMOVE -> WrapperPlayServerScoreboardObjective.ObjectiveMode.REMOVE
+                    ScoreboardObjective.Action.UPDATE -> WrapperPlayServerScoreboardObjective.ObjectiveMode.UPDATE
+                },
+                packet.title,
+                WrapperPlayServerScoreboardObjective.RenderType.INTEGER,
+                packet.format?.let(::native),
+            ),
+        )
+
+        // Minecraft numbers the slots list, sidebar, below name, as ScoreboardSlot orders them.
+        is DisplayObjective -> listOf(WrapperPlayServerDisplayScoreboard(packet.slot.ordinal, packet.objective.orEmpty()))
+
+        is ScoreboardScore -> listOf(
+            WrapperPlayServerUpdateScore(
+                packet.owner,
+                WrapperPlayServerUpdateScore.Action.CREATE_OR_UPDATE_ITEM,
+                packet.objective,
+                packet.value,
+                packet.display,
+                packet.format?.let(::native),
+            ),
+        )
+
+        is ResetScore -> listOf(WrapperPlayServerResetScore(packet.owner, packet.objective))
+
+        is ScoreboardTeam -> listOf(team(packet))
+    }
+
+    private fun team(packet: ScoreboardTeam): WrapperPlayServerTeams {
+        val mode = when (packet.action) {
+            ScoreboardTeam.Action.CREATE -> WrapperPlayServerTeams.TeamMode.CREATE
+            ScoreboardTeam.Action.REMOVE -> WrapperPlayServerTeams.TeamMode.REMOVE
+            ScoreboardTeam.Action.UPDATE -> WrapperPlayServerTeams.TeamMode.UPDATE
+            ScoreboardTeam.Action.ADD_ENTRIES -> WrapperPlayServerTeams.TeamMode.ADD_ENTITIES
+            ScoreboardTeam.Action.REMOVE_ENTRIES -> WrapperPlayServerTeams.TeamMode.REMOVE_ENTITIES
+        }
+        val carriesLook = packet.action == ScoreboardTeam.Action.CREATE || packet.action == ScoreboardTeam.Action.UPDATE
+        // PacketEvents writes a null colour as RESET, the colour of a team that sets none.
+        val look = if (carriesLook) {
+            WrapperPlayServerTeams.ScoreBoardTeamInfo(
+                Component.empty(),
+                packet.prefix,
+                packet.suffix,
+                WrapperPlayServerTeams.NameTagVisibility.ALWAYS,
+                WrapperPlayServerTeams.CollisionRule.ALWAYS,
+                null,
+                WrapperPlayServerTeams.OptionData.NONE,
+            )
+        } else {
+            null
+        }
+        return WrapperPlayServerTeams(packet.name, mode, look, packet.entries)
+    }
+
+    private fun native(format: ScoreFormat): NativeScoreFormat = when (format) {
+        ScoreFormat.Blank -> NativeScoreFormat.blankScore()
+        is ScoreFormat.Fixed -> NativeScoreFormat.fixedScore(format.text)
     }
 
     private fun native(entry: WireEntry): EntityData<*> = when (entry.kind) {

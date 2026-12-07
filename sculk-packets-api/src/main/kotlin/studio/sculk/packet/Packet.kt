@@ -204,7 +204,19 @@ public class PacketType<P : Packet> private constructor(
         public val INTERACT_ENTITY: PacketType<InteractEntity> =
             PacketType("interact_entity", PacketDirection.SERVERBOUND, InteractEntity::class.java, rewritable = false)
 
-        /** Every modelled type. */
+        /** Sent only, like every scoreboard type: no backend decodes them, so no handler of them runs. */
+        public val SCOREBOARD_OBJECTIVE: PacketType<ScoreboardObjective> =
+            PacketType("scoreboard_objective", PacketDirection.CLIENTBOUND, ScoreboardObjective::class.java, rewritable = false)
+        public val DISPLAY_OBJECTIVE: PacketType<DisplayObjective> =
+            PacketType("display_objective", PacketDirection.CLIENTBOUND, DisplayObjective::class.java, rewritable = false)
+        public val SCOREBOARD_SCORE: PacketType<ScoreboardScore> =
+            PacketType("scoreboard_score", PacketDirection.CLIENTBOUND, ScoreboardScore::class.java, rewritable = false)
+        public val RESET_SCORE: PacketType<ResetScore> =
+            PacketType("reset_score", PacketDirection.CLIENTBOUND, ResetScore::class.java, rewritable = false)
+        public val SCOREBOARD_TEAM: PacketType<ScoreboardTeam> =
+            PacketType("scoreboard_team", PacketDirection.CLIENTBOUND, ScoreboardTeam::class.java, rewritable = false)
+
+        /** Every type a backend may decode for observers and guards; the scoreboard types are sent only. */
         public val ALL: List<PacketType<*>> = listOf(
             BLOCK_CHANGE,
             MULTI_BLOCK_CHANGE,
