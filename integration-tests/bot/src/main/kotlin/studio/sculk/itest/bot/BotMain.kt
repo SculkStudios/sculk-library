@@ -81,7 +81,7 @@ private const val HUMAN_DELAY_MILLIS = 200L
  *   `DISPLAY id type x y z`, `DISPLAYDATA id index=kind:value...`, `DISPLAYMOVE id x y z`, `DISPLAYGONE id` (see EntityWatch),
  *   `MANNEQUIN id uuid headYaw`, `MANNEQUINNAME id text`, `MANNEQUINDESC id text`, `MANNEQUINSKIN id textures`, `MANNEQUINHEAD id yaw`, `MANNEQUINGONE id` (see MannequinWatch),
  *   `PLAYERINFO uuid name listed textures`, `PLAYERINFOGONE uuid`, `PLAYER id uuid x y z`, `PLAYERDATA id index=kind:value...`, `PLAYEREQUIP id slot=item...`, `PLAYERHEAD id yaw`, `PLAYERGONE id`, `TEAMRULES member nametag collision` (see PlayerWatch),
- *   `PARTICLE type x y z count data`, `SOUND name category volume pitch where`, `POSTEFFECTS keys`, `WAYPOINT op uuid style color` (see EffectWatch),
+ *   `PARTICLE type x y z count data`, `SOUND name category volume pitch where`, `POSTEFFECTS keys`, `WAYPOINT op uuid style color at` (see EffectWatch),
  *   `BLOCK x y z state`, `ENTITY id type x y z`, `ENTITYDATA id index=kind:value...`, `ENTITYMOVE id x y z`, `ENTITYGONE id` (see PacketWatch),
  *   `TITLE title subtitle`, `TITLECLEARED`, `NAMETAG player prefix suffix`, `BELOWNAME player text`, `TAB header footer`, `SIDEBAR title lines` (lines top to bottom, `|`-separated, empty when none shows),
  *   `PACK`, `PACKFETCH`, `PACKSTATUS`, `PACKPOP` (see PackWatch, which answers offers as the optional fourth argument `packs=LOAD|DECLINE|SILENT` says),

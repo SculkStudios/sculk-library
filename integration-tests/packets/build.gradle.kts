@@ -15,6 +15,8 @@ dependencies {
     implementation(project(":sculk-packets-packetevents"))
     implementation(project(":sculk-packets-protocollib"))
     implementation(project(":sculk-presentation-packets"))
+    implementation(project(":sculk-scenes-packets"))
+    implementation(project(":sculk-effects-packets"))
     implementation(project(":integration-tests:bot-driver"))
 }
 
@@ -80,6 +82,9 @@ val required = listOf(
     "clicking-a-virtual-entity-runs-on-the-players-thread",
     "virtual-entities-and-client-blocks-return-after-a-far-teleport",
     "hiding-and-closing-destroy-on-the-client",
+    "per-viewer-scene-text-for-everyone-is-one-entity-with-each-clients-own-text",
+    "a-placeholder-change-rewrites-each-clients-scene-text",
+    "a-positional-waypoint-reaches-its-viewer-in-range-and-leaves-on-close",
     "packet-boards-show-the-sidebar-to-its-player-and-each-viewer-their-own-nametag",
     "a-placeholder-change-redraws-the-packet-boards",
     "a-relational-change-redraws-the-nametag-only-for-the-viewers-it-changed-for",

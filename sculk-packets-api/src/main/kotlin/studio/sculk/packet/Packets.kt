@@ -33,9 +33,16 @@ public interface Packets {
      * Sends [packet] to [viewer]. Guards and observers, this plugin's and other plugins', see it
      * unless [silently]. Fails with [SculkFailure.InvalidInput][studio.sculk.SculkFailure.InvalidInput]
      * when the viewer is not online, and with [UnsupportedCapability][studio.sculk.SculkFailure.UnsupportedCapability]
-     * for a [TeleportEntity] over ProtocolLib.
+     * for a packet whose type [canSend] refuses, such as a [TeleportEntity] over ProtocolLib.
      */
     public fun send(viewer: UUID, packet: ClientboundPacket, silently: Boolean = false): SculkResult<Unit>
+
+    /**
+     * Whether this server and backend can send [type], a clientbound type: false for [PacketType.TELEPORT_ENTITY] over
+     * ProtocolLib, and for [PacketType.TRACKED_WAYPOINT] before Minecraft 1.21.6 or where the backend
+     * has no way to build it.
+     */
+    public fun canSend(type: PacketType<*>): Boolean
 
     /**
      * Calls [handler] for every [type] packet, after every guard decided, with the outcome. It reads

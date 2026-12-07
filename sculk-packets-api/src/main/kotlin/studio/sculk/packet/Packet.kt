@@ -323,7 +323,14 @@ public class PacketType<P : Packet> private constructor(
         public val ROTATE_ENTITY: PacketType<RotateEntity> =
             PacketType("rotate_entity", PacketDirection.CLIENTBOUND, RotateEntity::class.java, rewritable = false)
 
-        /** Every type a backend may decode for observers and guards; the scoreboard, player-list, equipment and rotation types are sent only. */
+        /** Sent only, from Minecraft 1.21.6; [Packets.canSend] says whether this server and backend can send it. */
+        public val TRACKED_WAYPOINT: PacketType<TrackedWaypoint> =
+            PacketType("tracked_waypoint", PacketDirection.CLIENTBOUND, TrackedWaypoint::class.java, rewritable = false)
+
+        /**
+         * Every type a backend may decode for observers and guards; the scoreboard, player-list, equipment, rotation and waypoint types
+         * are sent only.
+         */
         public val ALL: List<PacketType<*>> = listOf(
             BLOCK_CHANGE,
             MULTI_BLOCK_CHANGE,

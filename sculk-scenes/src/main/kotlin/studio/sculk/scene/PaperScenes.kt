@@ -1,14 +1,18 @@
 package studio.sculk.scene
 
+import io.papermc.paper.event.player.PrePlayerAttackEntityEvent
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
 import org.bukkit.event.entity.EntityRemoveEvent
+import org.bukkit.event.player.PlayerInteractAtEntityEvent
+import org.bukkit.event.player.PlayerInteractEntityEvent
 import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.event.world.ChunkLoadEvent
+import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.plugin.Plugin
 import studio.sculk.SculkResult
 import studio.sculk.execution.SculkScope
@@ -28,7 +32,13 @@ internal data class ChunkKey(val world: UUID, val x: Int, val z: Int)
  * events and placeholder changes to the scenes they concern. Thread-safe; listeners run on
  * whichever region fires the event.
  */
-internal class PaperScenes(val plugin: Plugin, parent: SculkScope, val placeholders: PlaceholderRegistry?, val text: Text) : Scenes {
+internal class PaperScenes(
+    val plugin: Plugin,
+    parent: SculkScope,
+    val placeholders: PlaceholderRegistry?,
+    val text: Text,
+    val texts: ViewerTexts?,
+) : Scenes {
     val scope: SculkScope = parent.child("scenes")
     private val scenes = ConcurrentHashMap.newKeySet<PaperScene>()
     private val owners = ConcurrentHashMap<UUID, PaperScene>()
@@ -39,6 +49,11 @@ internal class PaperScenes(val plugin: Plugin, parent: SculkScope, val placehold
     private val online = ConcurrentHashMap<UUID, Player>()
     private val listener = SceneListener()
     private val counter = AtomicLong()
+
+    // The last use per player, to report the two halves of one right click once.
+    private val lastUse = ConcurrentHashMap<UUID, Use>()
+
+    private class Use(val entity: UUID, val hand: EquipmentSlot?, val nanos: Long)
 
     init {
         plugin.server.pluginManager.registerEvents(listener, plugin)
@@ -51,7 +66,7 @@ internal class PaperScenes(val plugin: Plugin, parent: SculkScope, val placehold
 
     override fun spawn(spec: SceneSpec, anchor: Anchor, visibility: Visibility): SculkResult<Scene> {
         val viewers = Viewers.of(visibility)
-        SceneRules.check(spec, viewers).failureOrNull()?.let { return it }
+        SceneRules.check(spec, viewers, texts != null).failureOrNull()?.let { return it }
         val scene = PaperScene(this, spec, anchor, viewers, counter.incrementAndGet())
         scenes += scene
         scene.start()
@@ -81,6 +96,16 @@ internal class PaperScenes(val plugin: Plugin, parent: SculkScope, val placehold
         waiting.keys.forEach { stopAwaiting(it, scene) }
     }
 
+    private fun clicked(player: Player, entity: UUID, action: SceneClick.Action, hand: EquipmentSlot?) {
+        val scene = owners[entity] ?: return
+        if (action == SceneClick.Action.INTERACT) {
+            val now = System.nanoTime()
+            val previous = lastUse.put(player.uniqueId, Use(entity, hand, now))
+            if (previous != null && previous.entity == entity && previous.hand == hand && now - previous.nanos <= SAME_CLICK_NANOS) return
+        }
+        scene.clicked(entity, player, action, hand)
+    }
+
     private fun route(change: PlaceholderChange) {
         val tag = change.key.tag
         scenes.forEach { it.signal(change, tag) }
@@ -99,6 +124,23 @@ internal class PaperScenes(val plugin: Plugin, parent: SculkScope, val placehold
             waiting[ChunkKey(event.world.uid, event.chunk.x, event.chunk.z)]?.forEach { it.chunkLoaded() }
         }
 
+        // Each half of a right click fires its own event, on the clicking player's thread.
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        fun onUseAt(event: PlayerInteractAtEntityEvent) {
+            clicked(event.player, event.rightClicked.uniqueId, SceneClick.Action.INTERACT, event.hand)
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        fun onUse(event: PlayerInteractEntityEvent) {
+            clicked(event.player, event.rightClicked.uniqueId, SceneClick.Action.INTERACT, event.hand)
+        }
+
+        // The only event a hit on an interaction fires; Paper fires it already cancelled, as nothing will be damaged.
+        @EventHandler(priority = EventPriority.MONITOR)
+        fun onHit(event: PrePlayerAttackEntityEvent) {
+            clicked(event.player, event.attacked.uniqueId, SceneClick.Action.ATTACK, null)
+        }
+
         @EventHandler(priority = EventPriority.MONITOR)
         fun onJoin(event: PlayerJoinEvent) {
             online[event.player.uniqueId] = event.player
@@ -107,8 +149,14 @@ internal class PaperScenes(val plugin: Plugin, parent: SculkScope, val placehold
 
         @EventHandler(priority = EventPriority.MONITOR)
         fun onQuit(event: PlayerQuitEvent) {
+            lastUse.remove(event.player.uniqueId)
             online.remove(event.player.uniqueId)
             scenes.forEach { it.left(event.player.uniqueId) }
         }
+    }
+
+    private companion object {
+        // One tick: both halves of one right click arrive together, and a second click comes far later.
+        const val SAME_CLICK_NANOS: Long = 50_000_000
     }
 }

@@ -1,6 +1,6 @@
 ---
 title: Holograms and displays
-description: "Floating text, items and blocks built from display entities, redrawn only where something changed, shown to everyone or to chosen players."
+description: "Floating text, items, blocks and click boxes built from display and interaction entities, animated by tracks, redrawn only where something changed, shown to everyone or to chosen players."
 module: sculk-scenes
 since: '6.0'
 runs: entity
@@ -14,8 +14,9 @@ support:
 import { Aside } from '~/components/mdx';
 
 `sculk-scenes` (package `studio.sculk.scene`) draws holograms, floating labels and small models
-with Minecraft's display entities. A scene is a list of text, item and block displays placed at an
-anchor; you change it by handing it a new list, and only what differs is sent.
+with Minecraft's display entities, and click boxes with its interaction entities. A scene is a list
+of these nodes placed at an anchor. You change it by handing it a new list, and only what differs is
+sent.
 
 ```kotlin title="build.gradle.kts"
 dependencies {
@@ -98,21 +99,36 @@ hologram.update(
   the result equals what is shown. `hologram.refresh()` renders every text again, for values that
   change without a signal.
 
-A small animation is a series of updates, each with interpolation:
+## Animating a node
+
+`animate` drives a node's transform with a [`sculk-effects`](/guides/effects/) track:
 
 ```kotlin
-import studio.sculk.scene.ItemNode
+import studio.sculk.effect.Loop
+import studio.sculk.effect.track
 import studio.sculk.scene.Rotation
-import studio.sculk.task.repeating
 
-var angle = 0f
-sculk.scope.repeating(periodTicks = 20) {
-    angle += 90f
-    val turned = Transform(rotation = Rotation.y(angle), scale = Vec3.of(0.5f))
-    val next = board.change<ItemNode>("chest") { node -> node.copy(display = node.display.copy(transform = turned, interpolationTicks = 20)) }
-    hologram.update(next)
+val spin = track(Transform.INTERPOLATOR) {
+    loop = Loop.REPEAT
+    at(0, Transform(scale = Vec3.of(0.5f)))
+    at(40, Transform(rotation = Rotation.y(180f), scale = Vec3.of(0.5f)))
+    at(80, Transform(rotation = Rotation.y(360f), scale = Vec3.of(0.5f)))
 }
+val spinning = hologram.animate("chest", spin)
+// later
+spinning.close()
 ```
+
+- With `Transform.INTERPOLATOR` and linear easing, the scene writes one transform per segment and
+  lets the client glide through it, so a long linear move costs one packet. Other easings, and
+  tracks with your own interpolator, are sampled every `stepTicks` (2 by default) and interpolated
+  between samples.
+- A repeating track that ends where it did not start jumps back at each pass. `Loop.PING_PONG`
+  glides back instead.
+- While an animation runs, it owns the node's transform and timing. `update` still changes the
+  node's text, item or options. A second `animate` on the same node replaces the first.
+- Closing the handle, or the scene, stops the animation. A closed animation slides the node back to
+  the transform in its spec. A `Loop.ONCE` track holds its last value until then.
 
 ## Following an entity
 
@@ -159,10 +175,58 @@ scenes.spawn(welcome, Anchor.at(lobby), Visibility.only(host, guest))
 ```
 
 A display entity carries one text for every player who sees it, so a `perViewer` node gets one
-entity per chosen viewer, shown to that viewer alone and rendered with their placeholders. That
-needs chosen viewers: spawning or updating a scene with per-viewer text for `Visibility.Everyone`
-returns an `UnsupportedCapability` failure and shows nothing. Per-viewer text for everyone in range
-needs packets, and comes with a later packet module.
+entity per chosen viewer, shown to that viewer alone and rendered with their placeholders.
+
+On its own, `sculk-scenes` needs chosen viewers for this. Spawning or updating a scene with
+per-viewer text for `Visibility.Everyone` returns an `UnsupportedCapability` failure and shows
+nothing. Per-viewer text for everyone in range needs packets, which come with the opt-in
+`sculk-scenes-packets` module:
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    implementation("studio.sculk:sculk-scenes-packets:6.0.0-SNAPSHOT")
+    implementation("studio.sculk:sculk-packets-packetevents:6.0.0-SNAPSHOT") // or the ProtocolLib backend
+}
+```
+
+```kotlin
+import studio.sculk.scene.packets.PacketSceneTexts
+import studio.sculk.text.Text
+
+val texts = PacketSceneTexts.find(this, sculk).getOrThrow()
+val scenes = Scenes(this, sculk.scope, placeholders, Text(), texts)
+scenes.spawn(welcome, Anchor.at(lobby)) // everyone in range, each with their own text
+```
+
+With `texts`, a per-viewer node shown to everyone is one display. Each client the server sends it
+to receives the text rendered for that player, written into the metadata packets the server sends
+and updated with packets of its own when a placeholder changes. Other plugins that watch entity
+metadata see each viewer's text. Without a packet backend, `find` returns `UnsupportedCapability`,
+and `Visibility.only` remains the way to give chosen players their own text.
+
+## Click boxes
+
+An `interaction` node is an invisible box players can hit and right-click:
+
+```kotlin
+import studio.sculk.scene.SceneClick
+
+val kiosk = scene {
+    text("label", "<primary>Claim reward") { transform = Transform(translation = Vec3(0f, 1.2f, 0f)) }
+    interaction("button", width = 1f, height = 1f, responsive = true)
+}
+val shown = scenes.spawn(kiosk, Anchor.at(spot)).getOrThrow()
+shown.onClick("button") { click ->
+    if (click.action == SceneClick.Action.INTERACT) rewards.claim(click.player)
+}
+```
+
+- `width` and `height` are in blocks, and the box stands on its anchor plus `offset`. An interaction
+  cannot turn or scale, so a transform moves it by its translation only. `responsive` plays the
+  arm-swing response on the client.
+- A handler runs on the clicking player's thread, so it can change that player directly. Hits arrive
+  as `ATTACK`. Right clicks arrive as `INTERACT` with the hand, once per click.
+- An interaction is hidden and shown with the scene like any other node.
 
 ## Threads, chunks and cleanup
 
@@ -177,7 +241,8 @@ on Folia and Canvas. Visibility changes run on the viewer's own thread.
 - Displays are never saved with the world. Every scene ends when the scope given to `Scenes`
   closes, or with `hologram.close()`, and its displays are removed.
 
-A scene costs one entity per node, plus one per node and viewer for per-viewer text.
+A scene costs one entity per node, plus one per node and chosen viewer for per-viewer text. With
+`sculk-scenes-packets`, per-viewer text shown to everyone is a single entity.
 
 ## Testing
 
@@ -194,9 +259,18 @@ assertEquals("Top: Alex", plain.serialize(scene.textOf("top")))
 
 It has no world, so it cannot say whether anything spawned: `isSpawned` throws.
 
+- `FakeScenes(placeholders, perViewerForEveryone = true)` stands for a `Scenes` given a `ViewerTexts`,
+  and `textOf(node, viewer)` renders per-viewer text for anyone.
+- `scene.click(SceneClick(...))` calls a node's click handler as a server would.
+- `scene.animations` lists every animation started, with its track.
+- `PacketSceneTexts(packets, scope)` runs over `FakePackets` without a server, so you can check what
+  each viewer's client receives.
+
 <Aside>
   Sculk's `integration-tests/scenes` suite shows scenes to two real clients on every supported Paper
   version, Folia and Canvas: it spawns every kind of display, updates one, shows a scene to one
-  player and then the other, gives each player their own text, waits for a chunk to load and unload,
-  follows a player across a far teleport and closes the scope, checking what each client receives.
+  player and then the other, gives each player their own text, animates a node, hits and uses a click
+  box, waits for a chunk to load and unload, follows a player across a far teleport and closes the
+  scope, checking what each client receives. `integration-tests/packets` checks per-viewer text for
+  everyone over PacketEvents and ProtocolLib.
 </Aside>

@@ -38,6 +38,9 @@ public interface PacketBackend {
     /** Whether it sends [studio.sculk.packet.TeleportEntity]; without, virtual entities move by spawning again. */
     public val teleports: Boolean
 
+    /** Whether it can send [type] on this server; teleports are answered by [teleports]. */
+    public fun sends(type: PacketType<*>): Boolean = type != PacketType.TRACKED_WAYPOINT
+
     /**
      * Starts delivering modelled packets, chunk sends and departures to [sink], until the handle
      * closes. Packets reach the sink on the connection's thread; chunk sends on the viewer's.

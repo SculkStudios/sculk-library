@@ -158,6 +158,7 @@ public final class studio/sculk/testkit/FakePackets : studio/sculk/packet/Packet
 	public fun <init> (Lstudio/sculk/runtime/SculkRuntime;Lstudio/sculk/execution/SculkScope;)V
 	public synthetic fun <init> (Lstudio/sculk/runtime/SculkRuntime;Lstudio/sculk/execution/SculkScope;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun blocks (Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/packet/ClientBlocks;
+	public fun canSend (Lstudio/sculk/packet/PacketType;)Z
 	public final fun chunkSent-s1JwyFE (Ljava/util/UUID;Ljava/lang/String;II)V
 	public final fun clearReceived (Ljava/util/UUID;)V
 	public final fun clientSends (Ljava/util/UUID;Lstudio/sculk/packet/ServerboundPacket;)Lstudio/sculk/packet/ServerboundPacket;

@@ -97,6 +97,9 @@ public class FakePackets private constructor(private val connections: Connection
 
         override val teleports: Boolean get() = true
 
+        // It records what it sends, so every clientbound type, waypoints included, can be modelled.
+        override fun sends(type: PacketType<*>): Boolean = true
+
         override fun start(sink: PacketSink): SculkHandle {
             this.sink = sink
             return SculkHandle.once { this.sink = null }
