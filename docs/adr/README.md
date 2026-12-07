@@ -62,3 +62,4 @@ consequences matter more than exhaustive option surveys.
 | 0041 | [Network messages in signed frames over pluggable transports](0041-network-frames-security-and-transports.md) | Proposed |
 | 0042 | [A small embedded web server on Ktor CIO](0042-embedded-web-server.md) | Proposed |
 | 0043 | [Resource packs: stacks, configuration-phase delivery and glyph metrics](0043-resource-packs.md) | Proposed |
+| 0044 | [Discord as a validated Components V2 tree, webhooks over HTTP and a JDA backend](0044-discord.md) | Proposed |

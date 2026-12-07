@@ -1,0 +1,1111 @@
+public final class studio/sculk/discord/ActionRow : studio/sculk/discord/ContainerChild {
+	public fun <init> (Ljava/util/List;Ljava/lang/Integer;)V
+	public synthetic fun <init> (Ljava/util/List;Ljava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getId ()Ljava/lang/Integer;
+	public final fun getItems ()Ljava/util/List;
+}
+
+public final class studio/sculk/discord/AllowedMentions {
+	public static final field Companion Lstudio/sculk/discord/AllowedMentions$Companion;
+	public final fun getAllRoles ()Z
+	public final fun getAllUsers ()Z
+	public final fun getEveryone ()Z
+	public final fun getRepliedUser ()Z
+	public final fun getRoles ()Ljava/util/Set;
+	public final fun getUsers ()Ljava/util/Set;
+}
+
+public final class studio/sculk/discord/AllowedMentions$Companion {
+	public final fun all (Z)Lstudio/sculk/discord/AllowedMentions;
+	public static synthetic fun all$default (Lstudio/sculk/discord/AllowedMentions$Companion;ZILjava/lang/Object;)Lstudio/sculk/discord/AllowedMentions;
+	public final fun getNONE ()Lstudio/sculk/discord/AllowedMentions;
+	public final fun only (Ljava/util/Set;Ljava/util/Set;)Lstudio/sculk/discord/AllowedMentions;
+	public static synthetic fun only$default (Lstudio/sculk/discord/AllowedMentions$Companion;Ljava/util/Set;Ljava/util/Set;ILjava/lang/Object;)Lstudio/sculk/discord/AllowedMentions;
+}
+
+public abstract interface class studio/sculk/discord/Button : studio/sculk/discord/RowItem, studio/sculk/discord/SectionAccessory {
+	public abstract fun getDisabled ()Z
+}
+
+public final class studio/sculk/discord/ButtonInteraction : studio/sculk/discord/ComponentInteraction {
+	public synthetic fun <init> (JLstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/Snowflake;Ljava/lang/String;Lstudio/sculk/discord/InteractionResponder;Ljava/lang/String;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/discord/ButtonStyle : java/lang/Enum {
+	public static final field DANGER Lstudio/sculk/discord/ButtonStyle;
+	public static final field PRIMARY Lstudio/sculk/discord/ButtonStyle;
+	public static final field SECONDARY Lstudio/sculk/discord/ButtonStyle;
+	public static final field SUCCESS Lstudio/sculk/discord/ButtonStyle;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/discord/ButtonStyle;
+	public static fun values ()[Lstudio/sculk/discord/ButtonStyle;
+}
+
+public final class studio/sculk/discord/ChannelInfo {
+	public synthetic fun <init> (JLjava/lang/String;ZLstudio/sculk/discord/Snowflake;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getGuildId-z69jfPY ()Lstudio/sculk/discord/Snowflake;
+	public final fun getHidden ()Z
+	public final fun getId-eBbcTgk ()J
+	public final fun getName ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/discord/Checkbox : studio/sculk/discord/ModalInput {
+	public fun <init> (Ljava/lang/String;ZLjava/lang/Integer;)V
+	public synthetic fun <init> (Ljava/lang/String;ZLjava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getCustomId ()Ljava/lang/String;
+	public final fun getDefault ()Z
+	public fun getId ()Ljava/lang/Integer;
+}
+
+public final class studio/sculk/discord/CheckboxGroup : studio/sculk/discord/ModalInput {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;ILjava/lang/Integer;ZLjava/lang/Integer;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;ILjava/lang/Integer;ZLjava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getCustomId ()Ljava/lang/String;
+	public fun getId ()Ljava/lang/Integer;
+	public final fun getMaxValues ()Ljava/lang/Integer;
+	public final fun getMinValues ()I
+	public final fun getOptions ()Ljava/util/List;
+	public final fun getRequired ()Z
+}
+
+public abstract class studio/sculk/discord/ChildrenBuilder {
+	public final fun add (Lstudio/sculk/discord/ContainerChild;)V
+	public final fun file (Ljava/lang/String;Z)V
+	public static synthetic fun file$default (Lstudio/sculk/discord/ChildrenBuilder;Ljava/lang/String;ZILjava/lang/Object;)V
+	public final fun gallery ([Lstudio/sculk/discord/GalleryItem;)V
+	public final fun row (Lkotlin/jvm/functions/Function1;)V
+	public final fun section (Lstudio/sculk/discord/SectionAccessory;Lkotlin/jvm/functions/Function1;)V
+	public final fun separator (ZLstudio/sculk/discord/Spacing;)V
+	public static synthetic fun separator$default (Lstudio/sculk/discord/ChildrenBuilder;ZLstudio/sculk/discord/Spacing;ILjava/lang/Object;)V
+	public final fun text (Ljava/lang/String;[Lkotlin/Pair;)V
+	public final fun text-cUrofXo (Ljava/lang/String;)V
+}
+
+public final class studio/sculk/discord/Choice {
+	public fun <init> (Ljava/lang/String;Ljava/lang/Object;)V
+	public final fun getName ()Ljava/lang/String;
+	public final fun getValue ()Ljava/lang/Object;
+}
+
+public final class studio/sculk/discord/ChoiceOption {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getDefault ()Z
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getLabel ()Ljava/lang/String;
+	public final fun getValue ()Ljava/lang/String;
+}
+
+public final class studio/sculk/discord/ClassicMessage : studio/sculk/discord/DiscordMessage {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/util/List;Lstudio/sculk/discord/AllowedMentions;Ljava/util/List;ZZ)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/util/List;Lstudio/sculk/discord/AllowedMentions;Ljava/util/List;ZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getAllowedMentions ()Lstudio/sculk/discord/AllowedMentions;
+	public fun getAttachments ()Ljava/util/List;
+	public final fun getContent ()Ljava/lang/String;
+	public final fun getEmbeds ()Ljava/util/List;
+	public final fun getRows ()Ljava/util/List;
+	public fun getSilent ()Z
+	public final fun getSuppressEmbeds ()Z
+	public fun validate ()Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/discord/CommandContext : java/lang/Enum {
+	public static final field BOT_DM Lstudio/sculk/discord/CommandContext;
+	public static final field GUILD Lstudio/sculk/discord/CommandContext;
+	public static final field PRIVATE_CHANNEL Lstudio/sculk/discord/CommandContext;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/discord/CommandContext;
+	public static fun values ()[Lstudio/sculk/discord/CommandContext;
+}
+
+public final class studio/sculk/discord/CommandInteraction : studio/sculk/discord/Interaction {
+	public synthetic fun <init> (JLstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/Snowflake;Ljava/lang/String;Lstudio/sculk/discord/InteractionResponder;Ljava/lang/String;Ljava/util/List;Ljava/util/Map;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun attachment (Ljava/lang/String;)Lstudio/sculk/discord/OptionValue$Attachment;
+	public final fun bool (Ljava/lang/String;)Ljava/lang/Boolean;
+	public final fun entity-lUA8Pg8 (Ljava/lang/String;)Lstudio/sculk/discord/Snowflake;
+	public final fun getCommand ()Ljava/lang/String;
+	public final fun getOptions ()Ljava/util/Map;
+	public final fun getSubcommands ()Ljava/util/List;
+	public final fun integer (Ljava/lang/String;)Ljava/lang/Long;
+	public final fun number (Ljava/lang/String;)Ljava/lang/Double;
+	public final fun openModal (Lstudio/sculk/discord/Modal;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun text (Ljava/lang/String;)Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract class studio/sculk/discord/CommandOption {
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ZLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getRequired ()Z
+}
+
+public final class studio/sculk/discord/CommandOption$Attachment : studio/sculk/discord/CommandOption {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Z)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+}
+
+public final class studio/sculk/discord/CommandOption$Bool : studio/sculk/discord/CommandOption {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Z)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+}
+
+public final class studio/sculk/discord/CommandOption$Channel : studio/sculk/discord/CommandOption {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;ZLjava/util/Set;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ZLjava/util/Set;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getChannelTypes ()Ljava/util/Set;
+}
+
+public final class studio/sculk/discord/CommandOption$Integer : studio/sculk/discord/CommandOption {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;ZLjava/util/List;Ljava/lang/Long;Ljava/lang/Long;Z)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ZLjava/util/List;Ljava/lang/Long;Ljava/lang/Long;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAutocomplete ()Z
+	public final fun getChoices ()Ljava/util/List;
+	public final fun getMax ()Ljava/lang/Long;
+	public final fun getMin ()Ljava/lang/Long;
+}
+
+public final class studio/sculk/discord/CommandOption$Mentionable : studio/sculk/discord/CommandOption {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Z)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+}
+
+public final class studio/sculk/discord/CommandOption$Number : studio/sculk/discord/CommandOption {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;ZLjava/util/List;Ljava/lang/Double;Ljava/lang/Double;Z)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ZLjava/util/List;Ljava/lang/Double;Ljava/lang/Double;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAutocomplete ()Z
+	public final fun getChoices ()Ljava/util/List;
+	public final fun getMax ()Ljava/lang/Double;
+	public final fun getMin ()Ljava/lang/Double;
+}
+
+public final class studio/sculk/discord/CommandOption$Role : studio/sculk/discord/CommandOption {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Z)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+}
+
+public final class studio/sculk/discord/CommandOption$Subcommand : studio/sculk/discord/CommandOption {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getOptions ()Ljava/util/List;
+}
+
+public final class studio/sculk/discord/CommandOption$SubcommandGroup : studio/sculk/discord/CommandOption {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)V
+	public final fun getSubcommands ()Ljava/util/List;
+}
+
+public final class studio/sculk/discord/CommandOption$Text : studio/sculk/discord/CommandOption {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;ZLjava/util/List;Ljava/lang/Integer;Ljava/lang/Integer;Z)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ZLjava/util/List;Ljava/lang/Integer;Ljava/lang/Integer;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAutocomplete ()Z
+	public final fun getChoices ()Ljava/util/List;
+	public final fun getMaxLength ()Ljava/lang/Integer;
+	public final fun getMinLength ()Ljava/lang/Integer;
+}
+
+public final class studio/sculk/discord/CommandOption$User : studio/sculk/discord/CommandOption {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Z)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+}
+
+public final class studio/sculk/discord/CommandSet {
+	public fun <init> (Ljava/util/List;)V
+	public final fun getCommands ()Ljava/util/List;
+	public final fun validate ()Lstudio/sculk/SculkResult;
+}
+
+public abstract interface class studio/sculk/discord/CommandSpec {
+	public abstract fun getContexts ()Ljava/util/Set;
+	public abstract fun getDefaultPermissions-UUBxmyI ()Lstudio/sculk/discord/DiscordPermissions;
+	public abstract fun getInstallTypes ()Ljava/util/Set;
+	public abstract fun getName ()Ljava/lang/String;
+	public abstract fun getNsfw ()Z
+}
+
+public abstract class studio/sculk/discord/ComponentInteraction : studio/sculk/discord/Interaction {
+	public synthetic fun <init> (JLstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/Snowflake;Ljava/lang/String;Lstudio/sculk/discord/InteractionResponder;Ljava/lang/String;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun deferUpdate (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getCustomId ()Ljava/lang/String;
+	public final fun getMessageId-eBbcTgk ()J
+	public final fun openModal (Lstudio/sculk/discord/Modal;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun update (Lstudio/sculk/discord/DiscordMessage;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/discord/ComponentsMessage : studio/sculk/discord/DiscordMessage {
+	public fun <init> (Ljava/util/List;Lstudio/sculk/discord/AllowedMentions;Ljava/util/List;Z)V
+	public synthetic fun <init> (Ljava/util/List;Lstudio/sculk/discord/AllowedMentions;Ljava/util/List;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getAllowedMentions ()Lstudio/sculk/discord/AllowedMentions;
+	public fun getAttachments ()Ljava/util/List;
+	public final fun getComponents ()Ljava/util/List;
+	public fun getSilent ()Z
+	public fun validate ()Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/discord/ComponentsMessageBuilder : studio/sculk/discord/ChildrenBuilder {
+	public final fun attach (Ljava/lang/String;[BLjava/lang/String;)V
+	public static synthetic fun attach$default (Lstudio/sculk/discord/ComponentsMessageBuilder;Ljava/lang/String;[BLjava/lang/String;ILjava/lang/Object;)V
+	public final fun container (Ljava/lang/Integer;ZLkotlin/jvm/functions/Function1;)V
+	public static synthetic fun container$default (Lstudio/sculk/discord/ComponentsMessageBuilder;Ljava/lang/Integer;ZLkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public final fun getAllowedMentions ()Lstudio/sculk/discord/AllowedMentions;
+	public final fun getSilent ()Z
+	public final fun setAllowedMentions (Lstudio/sculk/discord/AllowedMentions;)V
+	public final fun setSilent (Z)V
+}
+
+public final class studio/sculk/discord/Container : studio/sculk/discord/MessageComponent {
+	public fun <init> (Ljava/util/List;Ljava/lang/Integer;ZLjava/lang/Integer;)V
+	public synthetic fun <init> (Ljava/util/List;Ljava/lang/Integer;ZLjava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAccentColor ()Ljava/lang/Integer;
+	public final fun getChildren ()Ljava/util/List;
+	public fun getId ()Ljava/lang/Integer;
+	public final fun getSpoiler ()Z
+}
+
+public final class studio/sculk/discord/ContainerBuilder : studio/sculk/discord/ChildrenBuilder {
+}
+
+public abstract interface class studio/sculk/discord/ContainerChild : studio/sculk/discord/MessageComponent {
+}
+
+public final class studio/sculk/discord/ContextMenuCommand : studio/sculk/discord/CommandSpec {
+	public synthetic fun <init> (Lstudio/sculk/discord/ContextMenuCommand$Target;Ljava/lang/String;Lstudio/sculk/discord/DiscordPermissions;Ljava/util/Set;Ljava/util/Set;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lstudio/sculk/discord/ContextMenuCommand$Target;Ljava/lang/String;Lstudio/sculk/discord/DiscordPermissions;Ljava/util/Set;Ljava/util/Set;ZLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getContexts ()Ljava/util/Set;
+	public fun getDefaultPermissions-UUBxmyI ()Lstudio/sculk/discord/DiscordPermissions;
+	public fun getInstallTypes ()Ljava/util/Set;
+	public fun getName ()Ljava/lang/String;
+	public fun getNsfw ()Z
+	public final fun getTarget ()Lstudio/sculk/discord/ContextMenuCommand$Target;
+}
+
+public final class studio/sculk/discord/ContextMenuCommand$Target : java/lang/Enum {
+	public static final field MESSAGE Lstudio/sculk/discord/ContextMenuCommand$Target;
+	public static final field USER Lstudio/sculk/discord/ContextMenuCommand$Target;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/discord/ContextMenuCommand$Target;
+	public static fun values ()[Lstudio/sculk/discord/ContextMenuCommand$Target;
+}
+
+public final class studio/sculk/discord/ContextMenuInteraction : studio/sculk/discord/Interaction {
+	public synthetic fun <init> (JLstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/Snowflake;Ljava/lang/String;Lstudio/sculk/discord/InteractionResponder;Ljava/lang/String;Lstudio/sculk/discord/ContextMenuCommand$Target;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getCommand ()Ljava/lang/String;
+	public final fun getKind ()Lstudio/sculk/discord/ContextMenuCommand$Target;
+	public final fun getTarget-eBbcTgk ()J
+	public final fun openModal (Lstudio/sculk/discord/Modal;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/discord/DiscordAttachment {
+	public fun <init> (Ljava/lang/String;[BLjava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;[BLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun bytes ()[B
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getSize ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/discord/DiscordBackend {
+	public abstract fun connect (Lstudio/sculk/discord/InteractionSink;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getName ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/discord/DiscordBot : studio/sculk/SculkHandle {
+	public static final field Companion Lstudio/sculk/discord/DiscordBot$Companion;
+	public abstract fun awaitButton-dWUq8MI (Ljava/lang/String;JLkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun awaitButton-dWUq8MI$default (Lstudio/sculk/discord/DiscordBot;Ljava/lang/String;JLkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun awaitModal-dWUq8MI (Ljava/lang/String;JLkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun awaitModal-dWUq8MI$default (Lstudio/sculk/discord/DiscordBot;Ljava/lang/String;JLkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun channel-m4dlrQg (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun edit-llBtpvE (JJLstudio/sculk/discord/DiscordMessage;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getSelfId-eBbcTgk ()J
+	public abstract fun isClosed ()Z
+	public abstract fun onButton (Ljava/lang/String;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
+	public abstract fun onCommand (Ljava/lang/String;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
+	public abstract fun onContextMenu (Ljava/lang/String;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
+	public abstract fun onModal (Ljava/lang/String;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
+	public abstract fun onSelect (Ljava/lang/String;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
+	public abstract fun registerCommands-w8U8ph0 (Ljava/util/List;Lstudio/sculk/discord/Snowflake;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun registerCommands-w8U8ph0$default (Lstudio/sculk/discord/DiscordBot;Ljava/util/List;Lstudio/sculk/discord/Snowflake;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun send-kf15yWc (JLstudio/sculk/discord/DiscordMessage;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/discord/DiscordBot$Companion {
+	public final fun start (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/discord/DiscordBackend;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/discord/DiscordBot$DefaultImpls {
+	public static synthetic fun awaitButton-dWUq8MI$default (Lstudio/sculk/discord/DiscordBot;Ljava/lang/String;JLkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun awaitModal-dWUq8MI$default (Lstudio/sculk/discord/DiscordBot;Ljava/lang/String;JLkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun registerCommands-w8U8ph0$default (Lstudio/sculk/discord/DiscordBot;Ljava/util/List;Lstudio/sculk/discord/Snowflake;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public abstract interface class studio/sculk/discord/DiscordComponent {
+	public abstract fun getId ()Ljava/lang/Integer;
+}
+
+public abstract interface class studio/sculk/discord/DiscordConnection : studio/sculk/SculkHandle {
+	public abstract fun channel-m4dlrQg (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun edit-llBtpvE (JJLstudio/sculk/discord/DiscordMessage;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getSelfId-eBbcTgk ()J
+	public abstract fun registerCommands-w8U8ph0 (Lstudio/sculk/discord/CommandSet;Lstudio/sculk/discord/Snowflake;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun send-kf15yWc (JLstudio/sculk/discord/DiscordMessage;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface annotation class studio/sculk/discord/DiscordDsl : java/lang/annotation/Annotation {
+}
+
+public final class studio/sculk/discord/DiscordEmoji {
+	public static final field Companion Lstudio/sculk/discord/DiscordEmoji$Companion;
+	public final fun getAnimated ()Z
+	public final fun getCustomId-z69jfPY ()Lstudio/sculk/discord/Snowflake;
+	public final fun getName ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/discord/DiscordEmoji$Companion {
+	public final fun custom-cpZ6e-E (Ljava/lang/String;JZ)Lstudio/sculk/discord/DiscordEmoji;
+	public static synthetic fun custom-cpZ6e-E$default (Lstudio/sculk/discord/DiscordEmoji$Companion;Ljava/lang/String;JZILjava/lang/Object;)Lstudio/sculk/discord/DiscordEmoji;
+	public final fun unicode (Ljava/lang/String;)Lstudio/sculk/discord/DiscordEmoji;
+}
+
+public abstract class studio/sculk/discord/DiscordFailure : studio/sculk/SculkFailure {
+}
+
+public final class studio/sculk/discord/DiscordFailure$InteractionExpired : studio/sculk/discord/DiscordFailure {
+	public fun <init> (Ljava/lang/String;)V
+	public fun getHint ()Ljava/lang/String;
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getReason ()Ljava/lang/String;
+}
+
+public final class studio/sculk/discord/DiscordFailure$Invalid : studio/sculk/discord/DiscordFailure {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;)V
+	public fun getHint ()Ljava/lang/String;
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getProblems ()Ljava/util/List;
+	public final fun getWhat ()Ljava/lang/String;
+}
+
+public final class studio/sculk/discord/DiscordFailure$InvalidWebhookUrl : studio/sculk/discord/DiscordFailure {
+	public fun <init> ()V
+	public fun getHint ()Ljava/lang/String;
+	public fun getMessage ()Ljava/lang/String;
+}
+
+public final class studio/sculk/discord/DiscordFailure$NoSuchChannel : studio/sculk/discord/DiscordFailure {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getHint ()Ljava/lang/String;
+	public final fun getId-eBbcTgk ()J
+	public fun getMessage ()Ljava/lang/String;
+}
+
+public final class studio/sculk/discord/DiscordFailure$RateLimited : studio/sculk/discord/DiscordFailure {
+	public synthetic fun <init> (JZLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getGlobal ()Z
+	public fun getHint ()Ljava/lang/String;
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getRetryAfter-UwyO8pc ()J
+}
+
+public final class studio/sculk/discord/DiscordFailure$Rejected : studio/sculk/discord/DiscordFailure {
+	public fun <init> (ILjava/lang/Integer;Ljava/lang/String;)V
+	public final fun getCode ()Ljava/lang/Integer;
+	public final fun getDiscordMessage ()Ljava/lang/String;
+	public fun getHint ()Ljava/lang/String;
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getStatus ()I
+}
+
+public final class studio/sculk/discord/DiscordFailure$Unreachable : studio/sculk/discord/DiscordFailure {
+	public fun <init> (Ljava/lang/String;Ljava/lang/Throwable;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getCause ()Ljava/lang/Throwable;
+	public fun getHint ()Ljava/lang/String;
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getReason ()Ljava/lang/String;
+}
+
+public final class studio/sculk/discord/DiscordFailure$WebhookGone : studio/sculk/discord/DiscordFailure {
+	public fun <init> ()V
+	public fun getHint ()Ljava/lang/String;
+	public fun getMessage ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/discord/DiscordHttp {
+	public static final field Companion Lstudio/sculk/discord/DiscordHttp$Companion;
+	public abstract fun send (Lstudio/sculk/discord/DiscordHttpRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/discord/DiscordHttp$Companion {
+	public final fun jdk (Ljava/net/http/HttpClient;)Lstudio/sculk/discord/DiscordHttp;
+	public static synthetic fun jdk$default (Lstudio/sculk/discord/DiscordHttp$Companion;Ljava/net/http/HttpClient;ILjava/lang/Object;)Lstudio/sculk/discord/DiscordHttp;
+}
+
+public final class studio/sculk/discord/DiscordHttpRequest {
+	public fun <init> (Ljava/lang/String;Ljava/net/URI;Ljava/util/List;[B)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/net/URI;Ljava/util/List;[BILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun body ()[B
+	public final fun getHeaders ()Ljava/util/List;
+	public final fun getMethod ()Ljava/lang/String;
+	public final fun getUri ()Ljava/net/URI;
+	public final fun header (Ljava/lang/String;)Ljava/lang/String;
+	public final fun text ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/discord/DiscordHttpResponse {
+	public fun <init> (ILjava/util/List;[B)V
+	public final fun body ()[B
+	public final fun getHeaders ()Ljava/util/List;
+	public final fun getStatus ()I
+	public final fun header (Ljava/lang/String;)Ljava/lang/String;
+	public final fun text ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/discord/DiscordJson {
+	public static final field FLAG_COMPONENTS_V2 I
+	public static final field FLAG_EPHEMERAL I
+	public static final field FLAG_SUPPRESS_EMBEDS I
+	public static final field FLAG_SUPPRESS_NOTIFICATIONS I
+	public static final field INSTANCE Lstudio/sculk/discord/DiscordJson;
+	public final fun encode (Lstudio/sculk/discord/DiscordMessage;)Lkotlinx/serialization/json/JsonObject;
+	public final fun encode (Lstudio/sculk/discord/Modal;)Lkotlinx/serialization/json/JsonObject;
+}
+
+public final class studio/sculk/discord/DiscordLimits {
+	public static final field ACCENT_COLOR_MAX I
+	public static final field ATTACHMENT_BYTES_MAX I
+	public static final field BUTTON_LABEL_MAX I
+	public static final field BUTTON_URL_MAX I
+	public static final field CHECKBOX_OPTIONS_MAX I
+	public static final field CLASSIC_ROWS_MAX I
+	public static final field COMMAND_CHOICES_MAX I
+	public static final field COMMAND_CHOICE_MAX I
+	public static final field COMMAND_DESCRIPTION_MAX I
+	public static final field COMMAND_INTEGER_MAX J
+	public static final field COMMAND_NAME_MAX I
+	public static final field COMMAND_OPTIONS_MAX I
+	public static final field COMMAND_STRING_LENGTH_MAX I
+	public static final field COMMAND_TOTAL_MAX I
+	public static final field COMPONENTS_PER_MESSAGE I
+	public static final field CONTENT_MAX I
+	public static final field CONTEXT_COMMANDS_MAX I
+	public static final field CUSTOM_ID_MAX I
+	public static final field EMBEDS_MAX I
+	public static final field EMBED_AUTHOR_MAX I
+	public static final field EMBED_DESCRIPTION_MAX I
+	public static final field EMBED_FIELDS_MAX I
+	public static final field EMBED_FIELD_NAME_MAX I
+	public static final field EMBED_FIELD_VALUE_MAX I
+	public static final field EMBED_FOOTER_MAX I
+	public static final field EMBED_TITLE_MAX I
+	public static final field EMBED_TOTAL_MAX I
+	public static final field GALLERY_ITEMS_MAX I
+	public static final field INSTANCE Lstudio/sculk/discord/DiscordLimits;
+	public static final field LABEL_DESCRIPTION_MAX I
+	public static final field LABEL_MAX I
+	public static final field MEDIA_DESCRIPTION_MAX I
+	public static final field MENTION_IDS_MAX I
+	public static final field MODAL_COMPONENTS_MAX I
+	public static final field MODAL_TITLE_MAX I
+	public static final field OPTION_TEXT_MAX I
+	public static final field RADIO_OPTIONS_MAX I
+	public static final field RADIO_OPTIONS_MIN I
+	public static final field ROW_BUTTONS_MAX I
+	public static final field SECTION_TEXTS_MAX I
+	public static final field SELECT_OPTIONS_MAX I
+	public static final field SELECT_PLACEHOLDER_MAX I
+	public static final field SELECT_VALUES_MAX I
+	public static final field SLASH_COMMANDS_MAX I
+	public static final field TEXT_DISPLAY_TOTAL I
+	public static final field TEXT_INPUT_LENGTH_MAX I
+	public static final field TEXT_INPUT_PLACEHOLDER_MAX I
+	public static final field WEBHOOK_USERNAME_MAX I
+}
+
+public final class studio/sculk/discord/DiscordMarkdown {
+	public static final field INSTANCE Lstudio/sculk/discord/DiscordMarkdown;
+	public final fun channel-0x4-3l0 (J)Ljava/lang/String;
+	public final fun code-DLHqsJ8 (Ljava/lang/String;)Ljava/lang/String;
+	public final fun escape (Ljava/lang/String;)Ljava/lang/String;
+	public final fun link-jowimUQ (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+	public final fun render-jowimUQ (Ljava/lang/String;Ljava/util/Map;)Ljava/lang/String;
+	public final fun render-jowimUQ (Ljava/lang/String;[Lkotlin/Pair;)Ljava/lang/String;
+	public final fun role-0x4-3l0 (J)Ljava/lang/String;
+	public final fun timestamp-jowimUQ (Ljava/time/Instant;Lstudio/sculk/discord/TimestampStyle;)Ljava/lang/String;
+	public static synthetic fun timestamp-jowimUQ$default (Lstudio/sculk/discord/DiscordMarkdown;Ljava/time/Instant;Lstudio/sculk/discord/TimestampStyle;ILjava/lang/Object;)Ljava/lang/String;
+	public final fun user-0x4-3l0 (J)Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/discord/DiscordMessage {
+	public abstract fun getAllowedMentions ()Lstudio/sculk/discord/AllowedMentions;
+	public abstract fun getAttachments ()Ljava/util/List;
+	public abstract fun getSilent ()Z
+	public fun validate ()Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/discord/DiscordMessage$DefaultImpls {
+	public static fun validate (Lstudio/sculk/discord/DiscordMessage;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/discord/DiscordPermissions {
+	public static final field Companion Lstudio/sculk/discord/DiscordPermissions$Companion;
+	public static final fun and-0oU6PAc (JJ)J
+	public static final synthetic fun box-impl (J)Lstudio/sculk/discord/DiscordPermissions;
+	public static fun constructor-impl (J)J
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (JLjava/lang/Object;)Z
+	public static final fun equals-impl0 (JJ)Z
+	public final fun getBits ()J
+	public fun hashCode ()I
+	public static fun hashCode-impl (J)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (J)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()J
+}
+
+public final class studio/sculk/discord/DiscordPermissions$Companion {
+	public final fun getADMINISTRATOR-bpSd2QM ()J
+	public final fun getADMINISTRATORS_ONLY-bpSd2QM ()J
+	public final fun getBAN_MEMBERS-bpSd2QM ()J
+	public final fun getKICK_MEMBERS-bpSd2QM ()J
+	public final fun getMANAGE_CHANNELS-bpSd2QM ()J
+	public final fun getMANAGE_GUILD-bpSd2QM ()J
+	public final fun getMANAGE_MESSAGES-bpSd2QM ()J
+	public final fun getMANAGE_ROLES-bpSd2QM ()J
+	public final fun getMANAGE_WEBHOOKS-bpSd2QM ()J
+	public final fun getMENTION_EVERYONE-bpSd2QM ()J
+	public final fun getMODERATE_MEMBERS-bpSd2QM ()J
+	public final fun getSEND_MESSAGES-bpSd2QM ()J
+	public final fun getVIEW_AUDIT_LOG-bpSd2QM ()J
+	public final fun getVIEW_CHANNEL-bpSd2QM ()J
+}
+
+public final class studio/sculk/discord/DiscordUser {
+	public synthetic fun <init> (JLjava/lang/String;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLjava/lang/String;Ljava/lang/String;ZLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getBot ()Z
+	public final fun getDisplayName ()Ljava/lang/String;
+	public final fun getGlobalName ()Ljava/lang/String;
+	public final fun getId-eBbcTgk ()J
+	public final fun getName ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/discord/DiscordWebhook {
+	public static final field Companion Lstudio/sculk/discord/DiscordWebhook$Companion;
+	public final fun delete-B7o03uI (JLstudio/sculk/discord/Snowflake;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun delete-B7o03uI$default (Lstudio/sculk/discord/DiscordWebhook;JLstudio/sculk/discord/Snowflake;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun edit-NDykXlM (JLstudio/sculk/discord/DiscordMessage;Lstudio/sculk/discord/Snowflake;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun edit-NDykXlM$default (Lstudio/sculk/discord/DiscordWebhook;JLstudio/sculk/discord/DiscordMessage;Lstudio/sculk/discord/Snowflake;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun getId-eBbcTgk ()J
+	public final fun send (Lstudio/sculk/discord/DiscordMessage;Lstudio/sculk/discord/WebhookOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun send$default (Lstudio/sculk/discord/DiscordWebhook;Lstudio/sculk/discord/DiscordMessage;Lstudio/sculk/discord/WebhookOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/discord/DiscordWebhook$Companion {
+	public final fun of-6xoc7Lg (JLjava/lang/String;Lstudio/sculk/discord/WebhookSettings;Lstudio/sculk/discord/DiscordHttp;)Lstudio/sculk/discord/DiscordWebhook;
+	public static synthetic fun of-6xoc7Lg$default (Lstudio/sculk/discord/DiscordWebhook$Companion;JLjava/lang/String;Lstudio/sculk/discord/WebhookSettings;Lstudio/sculk/discord/DiscordHttp;ILjava/lang/Object;)Lstudio/sculk/discord/DiscordWebhook;
+	public final fun parse-wvQeWgU (Ljava/lang/String;Lstudio/sculk/discord/WebhookSettings;Lstudio/sculk/discord/DiscordHttp;)Lstudio/sculk/SculkResult;
+	public static synthetic fun parse-wvQeWgU$default (Lstudio/sculk/discord/DiscordWebhook$Companion;Ljava/lang/String;Lstudio/sculk/discord/WebhookSettings;Lstudio/sculk/discord/DiscordHttp;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/discord/Embed {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/time/Instant;Ljava/util/List;Lstudio/sculk/discord/EmbedFooter;Lstudio/sculk/discord/EmbedAuthor;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/time/Instant;Ljava/util/List;Lstudio/sculk/discord/EmbedFooter;Lstudio/sculk/discord/EmbedAuthor;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAuthor ()Lstudio/sculk/discord/EmbedAuthor;
+	public final fun getColor ()Ljava/lang/Integer;
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getFields ()Ljava/util/List;
+	public final fun getFooter ()Lstudio/sculk/discord/EmbedFooter;
+	public final fun getImage ()Ljava/lang/String;
+	public final fun getThumbnail ()Ljava/lang/String;
+	public final fun getTimestamp ()Ljava/time/Instant;
+	public final fun getTitle ()Ljava/lang/String;
+	public final fun getUrl ()Ljava/lang/String;
+}
+
+public final class studio/sculk/discord/EmbedAuthor {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getIconUrl ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getUrl ()Ljava/lang/String;
+}
+
+public final class studio/sculk/discord/EmbedField {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Z)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getInline ()Z
+	public final fun getName ()Ljava/lang/String;
+	public final fun getValue ()Ljava/lang/String;
+}
+
+public final class studio/sculk/discord/EmbedFooter {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getIconUrl ()Ljava/lang/String;
+	public final fun getText ()Ljava/lang/String;
+}
+
+public final class studio/sculk/discord/EntityKind : java/lang/Enum {
+	public static final field CHANNEL Lstudio/sculk/discord/EntityKind;
+	public static final field MENTIONABLE Lstudio/sculk/discord/EntityKind;
+	public static final field ROLE Lstudio/sculk/discord/EntityKind;
+	public static final field USER Lstudio/sculk/discord/EntityKind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/discord/EntityKind;
+	public static fun values ()[Lstudio/sculk/discord/EntityKind;
+}
+
+public final class studio/sculk/discord/EntitySelect : studio/sculk/discord/SelectMenu {
+	public fun <init> (Lstudio/sculk/discord/EntityKind;Ljava/lang/String;Ljava/lang/String;IIZLjava/util/Set;Ljava/lang/Integer;)V
+	public synthetic fun <init> (Lstudio/sculk/discord/EntityKind;Ljava/lang/String;Ljava/lang/String;IIZLjava/util/Set;Ljava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getChannelTypes ()Ljava/util/Set;
+	public fun getCustomId ()Ljava/lang/String;
+	public fun getDisabled ()Z
+	public fun getId ()Ljava/lang/Integer;
+	public final fun getKind ()Lstudio/sculk/discord/EntityKind;
+	public fun getMaxValues ()I
+	public fun getMinValues ()I
+	public fun getPlaceholder ()Ljava/lang/String;
+}
+
+public final class studio/sculk/discord/FileDisplay : studio/sculk/discord/ContainerChild {
+	public fun <init> (Ljava/lang/String;ZLjava/lang/Integer;)V
+	public synthetic fun <init> (Ljava/lang/String;ZLjava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getFileName ()Ljava/lang/String;
+	public fun getId ()Ljava/lang/Integer;
+	public final fun getSpoiler ()Z
+}
+
+public final class studio/sculk/discord/GalleryItem {
+	public fun <init> (Lstudio/sculk/discord/MediaItem;Ljava/lang/String;Z)V
+	public synthetic fun <init> (Lstudio/sculk/discord/MediaItem;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getMedia ()Lstudio/sculk/discord/MediaItem;
+	public final fun getSpoiler ()Z
+}
+
+public final class studio/sculk/discord/InstallType : java/lang/Enum {
+	public static final field GUILD_INSTALL Lstudio/sculk/discord/InstallType;
+	public static final field USER_INSTALL Lstudio/sculk/discord/InstallType;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/discord/InstallType;
+	public static fun values ()[Lstudio/sculk/discord/InstallType;
+}
+
+public abstract class studio/sculk/discord/Interaction {
+	public synthetic fun <init> (JLstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/Snowflake;Ljava/lang/String;Lstudio/sculk/discord/InteractionResponder;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun defer (ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun defer$default (Lstudio/sculk/discord/Interaction;ZLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun editReply (Lstudio/sculk/discord/DiscordMessage;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun followUp (Lstudio/sculk/discord/DiscordMessage;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun followUp$default (Lstudio/sculk/discord/Interaction;Lstudio/sculk/discord/DiscordMessage;ZLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun getChannelId-z69jfPY ()Lstudio/sculk/discord/Snowflake;
+	public final fun getGuildId-z69jfPY ()Lstudio/sculk/discord/Snowflake;
+	public final fun getId-eBbcTgk ()J
+	public final fun getLocale ()Ljava/lang/String;
+	public final fun getUser ()Lstudio/sculk/discord/DiscordUser;
+	public final fun isAnswered ()Z
+	public final fun reply (Lstudio/sculk/discord/DiscordMessage;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun reply$default (Lstudio/sculk/discord/Interaction;Lstudio/sculk/discord/DiscordMessage;ZLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/discord/InteractionIds {
+	public static final field INSTANCE Lstudio/sculk/discord/InteractionIds;
+	public final fun unique (Ljava/lang/String;)Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/discord/InteractionResponder {
+	public abstract fun defer (ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun deferUpdate (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun editReply (Lstudio/sculk/discord/DiscordMessage;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun followUp (Lstudio/sculk/discord/DiscordMessage;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun openModal (Lstudio/sculk/discord/Modal;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun reply (Lstudio/sculk/discord/DiscordMessage;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun update (Lstudio/sculk/discord/DiscordMessage;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class studio/sculk/discord/InteractionSink {
+	public abstract fun accept (Lstudio/sculk/discord/Interaction;)V
+}
+
+public final class studio/sculk/discord/InteractiveButton : studio/sculk/discord/Button {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/discord/ButtonStyle;Lstudio/sculk/discord/DiscordEmoji;ZLjava/lang/Integer;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/discord/ButtonStyle;Lstudio/sculk/discord/DiscordEmoji;ZLjava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getCustomId ()Ljava/lang/String;
+	public fun getDisabled ()Z
+	public final fun getEmoji ()Lstudio/sculk/discord/DiscordEmoji;
+	public fun getId ()Ljava/lang/Integer;
+	public final fun getLabel ()Ljava/lang/String;
+	public final fun getStyle ()Lstudio/sculk/discord/ButtonStyle;
+}
+
+public final class studio/sculk/discord/Label : studio/sculk/discord/ModalComponent {
+	public fun <init> (Ljava/lang/String;Lstudio/sculk/discord/ModalInput;Ljava/lang/String;Ljava/lang/Integer;)V
+	public synthetic fun <init> (Ljava/lang/String;Lstudio/sculk/discord/ModalInput;Ljava/lang/String;Ljava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getDescription ()Ljava/lang/String;
+	public fun getId ()Ljava/lang/Integer;
+	public final fun getInput ()Lstudio/sculk/discord/ModalInput;
+	public final fun getLabel ()Ljava/lang/String;
+}
+
+public final class studio/sculk/discord/LinkButton : studio/sculk/discord/Button {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/discord/DiscordEmoji;ZLjava/lang/Integer;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/discord/DiscordEmoji;ZLjava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getDisabled ()Z
+	public final fun getEmoji ()Lstudio/sculk/discord/DiscordEmoji;
+	public fun getId ()Ljava/lang/Integer;
+	public final fun getLabel ()Ljava/lang/String;
+	public final fun getUrl ()Ljava/lang/String;
+}
+
+public final class studio/sculk/discord/Markdown {
+	public static final synthetic fun box-impl (Ljava/lang/String;)Lstudio/sculk/discord/Markdown;
+	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun getSource ()Ljava/lang/String;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/String;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
+public final class studio/sculk/discord/MediaGallery : studio/sculk/discord/ContainerChild {
+	public fun <init> (Ljava/util/List;Ljava/lang/Integer;)V
+	public synthetic fun <init> (Ljava/util/List;Ljava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getId ()Ljava/lang/Integer;
+	public final fun getItems ()Ljava/util/List;
+}
+
+public final class studio/sculk/discord/MediaItem {
+	public static final field Companion Lstudio/sculk/discord/MediaItem$Companion;
+	public fun <init> (Ljava/lang/String;)V
+	public final fun getUrl ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/discord/MediaItem$Companion {
+	public final fun attachment (Ljava/lang/String;)Lstudio/sculk/discord/MediaItem;
+}
+
+public final class studio/sculk/discord/MessageBuilderKt {
+	public static final fun componentsMessage (Lkotlin/jvm/functions/Function1;)Lstudio/sculk/discord/ComponentsMessage;
+}
+
+public abstract interface class studio/sculk/discord/MessageComponent : studio/sculk/discord/DiscordComponent {
+}
+
+public final class studio/sculk/discord/Modal {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)V
+	public final fun getComponents ()Ljava/util/List;
+	public final fun getCustomId ()Ljava/lang/String;
+	public final fun getTitle ()Ljava/lang/String;
+	public final fun validate ()Lstudio/sculk/SculkResult;
+}
+
+public abstract interface class studio/sculk/discord/ModalComponent : studio/sculk/discord/DiscordComponent {
+}
+
+public abstract interface class studio/sculk/discord/ModalInput : studio/sculk/discord/DiscordComponent {
+	public abstract fun getCustomId ()Ljava/lang/String;
+}
+
+public final class studio/sculk/discord/ModalSubmitInteraction : studio/sculk/discord/Interaction {
+	public synthetic fun <init> (JLstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/Snowflake;Ljava/lang/String;Lstudio/sculk/discord/InteractionResponder;Ljava/lang/String;Ljava/util/Map;Lstudio/sculk/discord/Snowflake;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun checked (Ljava/lang/String;)Z
+	public final fun choice (Ljava/lang/String;)Ljava/lang/String;
+	public final fun choices (Ljava/lang/String;)Ljava/util/List;
+	public final fun deferUpdate (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getCustomId ()Ljava/lang/String;
+	public final fun getMessageId-z69jfPY ()Lstudio/sculk/discord/Snowflake;
+	public final fun getValues ()Ljava/util/Map;
+	public final fun text (Ljava/lang/String;)Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+	public final fun update (Lstudio/sculk/discord/DiscordMessage;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract class studio/sculk/discord/ModalValue {
+}
+
+public final class studio/sculk/discord/ModalValue$Checkboxes : studio/sculk/discord/ModalValue {
+	public fun <init> (Ljava/util/List;)V
+	public final fun getValues ()Ljava/util/List;
+}
+
+public final class studio/sculk/discord/ModalValue$Checked : studio/sculk/discord/ModalValue {
+	public fun <init> (Z)V
+	public final fun getValue ()Z
+}
+
+public final class studio/sculk/discord/ModalValue$Radio : studio/sculk/discord/ModalValue {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun getValue ()Ljava/lang/String;
+}
+
+public final class studio/sculk/discord/ModalValue$Selected : studio/sculk/discord/ModalValue {
+	public fun <init> (Ljava/util/List;)V
+	public final fun getValues ()Ljava/util/List;
+}
+
+public final class studio/sculk/discord/ModalValue$Text : studio/sculk/discord/ModalValue {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun getValue ()Ljava/lang/String;
+}
+
+public abstract class studio/sculk/discord/OptionValue {
+}
+
+public final class studio/sculk/discord/OptionValue$Attachment : studio/sculk/discord/OptionValue {
+	public synthetic fun <init> (JLjava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getFileName ()Ljava/lang/String;
+	public final fun getId-eBbcTgk ()J
+	public final fun getSize ()I
+	public final fun getUrl ()Ljava/lang/String;
+}
+
+public final class studio/sculk/discord/OptionValue$Bool : studio/sculk/discord/OptionValue {
+	public fun <init> (Z)V
+	public final fun getValue ()Z
+}
+
+public final class studio/sculk/discord/OptionValue$Entity : studio/sculk/discord/OptionValue {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getId-eBbcTgk ()J
+}
+
+public final class studio/sculk/discord/OptionValue$Integer : studio/sculk/discord/OptionValue {
+	public fun <init> (J)V
+	public final fun getValue ()J
+}
+
+public final class studio/sculk/discord/OptionValue$Number : studio/sculk/discord/OptionValue {
+	public fun <init> (D)V
+	public final fun getValue ()D
+}
+
+public final class studio/sculk/discord/OptionValue$Text : studio/sculk/discord/OptionValue {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun getValue ()Ljava/lang/String;
+}
+
+public final class studio/sculk/discord/PremiumButton : studio/sculk/discord/Button {
+	public synthetic fun <init> (JZLjava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JZLjava/lang/Integer;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getDisabled ()Z
+	public fun getId ()Ljava/lang/Integer;
+	public final fun getSkuId-eBbcTgk ()J
+}
+
+public final class studio/sculk/discord/RadioGroup : studio/sculk/discord/ModalInput {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;ZLjava/lang/Integer;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;ZLjava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getCustomId ()Ljava/lang/String;
+	public fun getId ()Ljava/lang/Integer;
+	public final fun getOptions ()Ljava/util/List;
+	public final fun getRequired ()Z
+}
+
+public final class studio/sculk/discord/RowBuilder {
+	public final fun add (Lstudio/sculk/discord/RowItem;)V
+	public final fun button (Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/discord/ButtonStyle;Lstudio/sculk/discord/DiscordEmoji;)V
+	public static synthetic fun button$default (Lstudio/sculk/discord/RowBuilder;Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/discord/ButtonStyle;Lstudio/sculk/discord/DiscordEmoji;ILjava/lang/Object;)V
+	public final fun link (Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/discord/DiscordEmoji;)V
+	public static synthetic fun link$default (Lstudio/sculk/discord/RowBuilder;Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/discord/DiscordEmoji;ILjava/lang/Object;)V
+}
+
+public abstract interface class studio/sculk/discord/RowItem : studio/sculk/discord/DiscordComponent {
+}
+
+public final class studio/sculk/discord/Section : studio/sculk/discord/ContainerChild {
+	public fun <init> (Ljava/util/List;Lstudio/sculk/discord/SectionAccessory;Ljava/lang/Integer;)V
+	public synthetic fun <init> (Ljava/util/List;Lstudio/sculk/discord/SectionAccessory;Ljava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAccessory ()Lstudio/sculk/discord/SectionAccessory;
+	public fun getId ()Ljava/lang/Integer;
+	public final fun getTexts ()Ljava/util/List;
+}
+
+public abstract interface class studio/sculk/discord/SectionAccessory : studio/sculk/discord/DiscordComponent {
+}
+
+public final class studio/sculk/discord/SectionBuilder {
+	public final fun text (Ljava/lang/String;[Lkotlin/Pair;)V
+	public final fun text-cUrofXo (Ljava/lang/String;)V
+}
+
+public final class studio/sculk/discord/SelectInteraction : studio/sculk/discord/ComponentInteraction {
+	public synthetic fun <init> (JLstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/Snowflake;Ljava/lang/String;Lstudio/sculk/discord/InteractionResponder;Ljava/lang/String;JLjava/util/List;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getValues ()Ljava/util/List;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/discord/SelectMenu : studio/sculk/discord/RowItem {
+	public abstract fun getCustomId ()Ljava/lang/String;
+	public abstract fun getDisabled ()Z
+	public abstract fun getMaxValues ()I
+	public abstract fun getMinValues ()I
+	public abstract fun getPlaceholder ()Ljava/lang/String;
+}
+
+public final class studio/sculk/discord/SelectOption {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/discord/DiscordEmoji;Z)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/discord/DiscordEmoji;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getDefault ()Z
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getEmoji ()Lstudio/sculk/discord/DiscordEmoji;
+	public final fun getLabel ()Ljava/lang/String;
+	public final fun getValue ()Ljava/lang/String;
+}
+
+public final class studio/sculk/discord/SentMessage {
+	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getChannelId-eBbcTgk ()J
+	public final fun getId-eBbcTgk ()J
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/discord/Separator : studio/sculk/discord/ContainerChild {
+	public fun <init> ()V
+	public fun <init> (ZLstudio/sculk/discord/Spacing;Ljava/lang/Integer;)V
+	public synthetic fun <init> (ZLstudio/sculk/discord/Spacing;Ljava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getDivider ()Z
+	public fun getId ()Ljava/lang/Integer;
+	public final fun getSpacing ()Lstudio/sculk/discord/Spacing;
+}
+
+public final class studio/sculk/discord/SlashCommand : studio/sculk/discord/CommandSpec {
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Lstudio/sculk/discord/DiscordPermissions;Ljava/util/Set;Ljava/util/Set;ZLjava/util/Map;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Lstudio/sculk/discord/DiscordPermissions;Ljava/util/Set;Ljava/util/Set;ZLjava/util/Map;Ljava/util/Map;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getContexts ()Ljava/util/Set;
+	public fun getDefaultPermissions-UUBxmyI ()Lstudio/sculk/discord/DiscordPermissions;
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getDescriptionLocalizations ()Ljava/util/Map;
+	public fun getInstallTypes ()Ljava/util/Set;
+	public fun getName ()Ljava/lang/String;
+	public final fun getNameLocalizations ()Ljava/util/Map;
+	public fun getNsfw ()Z
+	public final fun getOptions ()Ljava/util/List;
+}
+
+public final class studio/sculk/discord/Snowflake {
+	public static final field Companion Lstudio/sculk/discord/Snowflake$Companion;
+	public static final synthetic fun box-impl (J)Lstudio/sculk/discord/Snowflake;
+	public static fun constructor-impl (J)J
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (JLjava/lang/Object;)Z
+	public static final fun equals-impl0 (JJ)Z
+	public final fun getRaw ()J
+	public fun hashCode ()I
+	public static fun hashCode-impl (J)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (J)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()J
+}
+
+public final class studio/sculk/discord/Snowflake$Companion {
+	public final fun parse-lUA8Pg8 (Ljava/lang/String;)Lstudio/sculk/discord/Snowflake;
+}
+
+public final class studio/sculk/discord/Spacing : java/lang/Enum {
+	public static final field LARGE Lstudio/sculk/discord/Spacing;
+	public static final field SMALL Lstudio/sculk/discord/Spacing;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/discord/Spacing;
+	public static fun values ()[Lstudio/sculk/discord/Spacing;
+}
+
+public final class studio/sculk/discord/StringSelect : studio/sculk/discord/ModalInput, studio/sculk/discord/SelectMenu {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/lang/String;IIZLjava/lang/Integer;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/lang/String;IIZLjava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getCustomId ()Ljava/lang/String;
+	public fun getDisabled ()Z
+	public fun getId ()Ljava/lang/Integer;
+	public fun getMaxValues ()I
+	public fun getMinValues ()I
+	public final fun getOptions ()Ljava/util/List;
+	public fun getPlaceholder ()Ljava/lang/String;
+}
+
+public final class studio/sculk/discord/TextDisplay : studio/sculk/discord/ContainerChild, studio/sculk/discord/ModalComponent {
+	public fun <init> (Ljava/lang/String;Ljava/lang/Integer;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getContent ()Ljava/lang/String;
+	public fun getId ()Ljava/lang/Integer;
+}
+
+public final class studio/sculk/discord/TextInput : studio/sculk/discord/ModalInput {
+	public fun <init> (Ljava/lang/String;Lstudio/sculk/discord/TextInputStyle;Ljava/lang/Integer;Ljava/lang/Integer;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/Integer;)V
+	public synthetic fun <init> (Ljava/lang/String;Lstudio/sculk/discord/TextInputStyle;Ljava/lang/Integer;Ljava/lang/Integer;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getCustomId ()Ljava/lang/String;
+	public fun getId ()Ljava/lang/Integer;
+	public final fun getMaxLength ()Ljava/lang/Integer;
+	public final fun getMinLength ()Ljava/lang/Integer;
+	public final fun getPlaceholder ()Ljava/lang/String;
+	public final fun getRequired ()Z
+	public final fun getStyle ()Lstudio/sculk/discord/TextInputStyle;
+	public final fun getValue ()Ljava/lang/String;
+}
+
+public final class studio/sculk/discord/TextInputStyle : java/lang/Enum {
+	public static final field PARAGRAPH Lstudio/sculk/discord/TextInputStyle;
+	public static final field SHORT Lstudio/sculk/discord/TextInputStyle;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/discord/TextInputStyle;
+	public static fun values ()[Lstudio/sculk/discord/TextInputStyle;
+}
+
+public final class studio/sculk/discord/Thumbnail : studio/sculk/discord/SectionAccessory {
+	public fun <init> (Lstudio/sculk/discord/MediaItem;Ljava/lang/String;ZLjava/lang/Integer;)V
+	public synthetic fun <init> (Lstudio/sculk/discord/MediaItem;Ljava/lang/String;ZLjava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getDescription ()Ljava/lang/String;
+	public fun getId ()Ljava/lang/Integer;
+	public final fun getMedia ()Lstudio/sculk/discord/MediaItem;
+	public final fun getSpoiler ()Z
+}
+
+public final class studio/sculk/discord/TimestampStyle : java/lang/Enum {
+	public static final field LONG_DATE Lstudio/sculk/discord/TimestampStyle;
+	public static final field LONG_DATE_TIME Lstudio/sculk/discord/TimestampStyle;
+	public static final field LONG_TIME Lstudio/sculk/discord/TimestampStyle;
+	public static final field RELATIVE Lstudio/sculk/discord/TimestampStyle;
+	public static final field SHORT_DATE Lstudio/sculk/discord/TimestampStyle;
+	public static final field SHORT_DATE_TIME Lstudio/sculk/discord/TimestampStyle;
+	public static final field SHORT_TIME Lstudio/sculk/discord/TimestampStyle;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/discord/TimestampStyle;
+	public static fun values ()[Lstudio/sculk/discord/TimestampStyle;
+}
+
+public final class studio/sculk/discord/WebhookOptions {
+	public fun <init> ()V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/discord/Snowflake;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/discord/Snowflake;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAvatarUrl ()Ljava/lang/String;
+	public final fun getThreadId-z69jfPY ()Lstudio/sculk/discord/Snowflake;
+	public final fun getThreadName ()Ljava/lang/String;
+	public final fun getUsername ()Ljava/lang/String;
+}
+
+public final class studio/sculk/discord/WebhookSettings {
+	public fun <init> ()V
+	public synthetic fun <init> (ZIJJLjava/net/URI;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (ZIJJLjava/net/URI;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getApiBase ()Ljava/net/URI;
+	public final fun getApplicationOwned ()Z
+	public final fun getMaxRetries ()I
+	public final fun getMaxRetryWait-UwyO8pc ()J
+	public final fun getTimeout-UwyO8pc ()J
+}
+

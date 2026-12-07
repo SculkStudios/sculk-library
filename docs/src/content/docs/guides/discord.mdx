@@ -1,0 +1,226 @@
+---
+title: Discord
+description: "Post premium Components V2 messages through webhooks, run slash commands, buttons and modals with JDA, and test it all without Discord."
+module: sculk-discord
+since: '6.0'
+runs: any
+support:
+  paper: { level: full }
+  folia: { level: full, note: 'handlers run off the game threads; reach the world with withGlobal, withRegion or withEntity' }
+  canvas: { level: full, note: 'as on Folia' }
+  velocity: { level: full, note: 'shade JDA yourself; Velocity has no library loader' }
+---
+
+import { Aside } from '~/components/mdx';
+
+`sculk-discord` (package `studio.sculk.discord`) builds Discord messages as a typed tree, checks them
+against Discord's limits before sending, and posts them through a webhook with nothing but the JDK.
+For slash commands, buttons and modals, `sculk-discord-jda` runs a bot on
+[JDA](https://github.com/discord-jda/JDA).
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    implementation("studio.sculk:sculk-discord:6.0.0-SNAPSHOT")
+    // Only for a bot: commands, buttons, selects and modals.
+    implementation("studio.sculk:sculk-discord-jda:6.0.0-SNAPSHOT")
+    compileOnly("net.dv8tion:JDA:6.7.0")
+}
+```
+
+JDA is not bundled. A bot plugin lets Paper download it:
+
+```yaml title="plugin.yml"
+libraries:
+  - net.dv8tion:JDA:6.7.0
+```
+
+<Aside type="caution" title="Experimental">
+  Both modules are `@SculkExperimental` and may change in a minor release. Opt in with
+  `@OptIn(SculkExperimental::class)` on the code that uses them.
+</Aside>
+
+## Build a message
+
+A good post has one look: a colour that means something, a one-line summary, short sections split by
+separators, captioned media, link buttons and a quiet footer. Components V2 builds exactly that:
+
+```kotlin
+import studio.sculk.discord.DiscordMarkdown
+import studio.sculk.discord.GalleryItem
+import studio.sculk.discord.MediaItem
+import studio.sculk.discord.Thumbnail
+import studio.sculk.discord.componentsMessage
+
+val status = componentsMessage {
+    container(accentColor = 0x57F287) {
+        section(Thumbnail(MediaItem("https://cdn.example.com/icons/server.png"), description = "Server icon")) {
+            text("## <server> is online", "server" to server.name)
+            text("All systems normal · <players> players on <version>", "players" to online, "version" to version)
+        }
+        separator()
+        text("### What changed\n- Spawn rebuilt for 26.3\n- Crates rebalanced")
+        gallery(GalleryItem(MediaItem("https://cdn.example.com/shots/spawn.png"), "The new spawn at dusk"))
+        separator()
+        row {
+            link("Open the store", "https://store.example.com")
+            link("Read the changelog", "https://docs.example.com/changelog")
+        }
+        separator(divider = false)
+        text("-# Sculk Studios · <time>", "time" to DiscordMarkdown.timestamp(Instant.now()))
+    }
+}
+```
+
+- The template is yours and trusted; values go in through `<name>` placeholders and are escaped, so a
+  player called `**@everyone**` shows as written and pings nobody. Never build the template from a
+  value.
+- `DiscordMarkdown.timestamp`, `user`, `role`, `channel`, `link` and `code` return `Markdown`, which is
+  inserted as written. `link` falls back to plain text for anything that is not an `http(s)` URL.
+- Mentions are off by default (`AllowedMentions.NONE`). Allow the ones you mean with
+  `allowedMentions = AllowedMentions.only(users = setOf(id))` in the builder.
+- Pick colours by meaning: green for healthy or done, yellow for a warning, red for a failure, your
+  brand colour for announcements.
+- Attach a file with `attach("report.txt", bytes)` and show it with
+  `file("report.txt")`; images in a gallery may use `MediaItem.attachment("shot.png")`.
+
+`ClassicMessage` sends plain content, embeds and rows for when Components V2 is not wanted. A message
+is one or the other: Discord refuses content or embeds on a Components V2 message.
+
+## Limits are checked first
+
+Every send validates the message and fails with `DiscordFailure.Invalid` before anything reaches
+Discord, listing every problem with where it is:
+
+```kotlin
+when (val checked = status.validate()) {
+    is SculkResult.Success -> Unit
+    is SculkFailure -> logger.warn(checked.describe())
+    // components[0].children[3]: a gallery holds 1 to 10 items, not 12
+}
+```
+
+The limits live in `DiscordLimits`: 40 components and 4000 characters of text per message, 1 to 3
+texts in a section, 5 buttons or one select per row, unique `custom_id`s of 1 to 100 characters, and
+the content, embed, modal and command limits Discord documents.
+
+## Post through a webhook
+
+A webhook needs no bot and no gateway. Keep its URL in your config as a secret: it is a credential.
+
+```kotlin
+import studio.sculk.Secret
+import studio.sculk.discord.DiscordWebhook
+import studio.sculk.discord.WebhookOptions
+
+val webhook = DiscordWebhook.parse(Secret(config.statusWebhook)).getOrElse { failure ->
+    logger.error(failure.describe())
+    return
+}
+
+sculk.scope.launch(Dispatchers.IO) {
+    when (val sent = webhook.send(status, WebhookOptions(username = "Status"))) {
+        is SculkResult.Success -> lastStatusId = sent.value.id
+        is SculkFailure -> logger.warn(sent.describe())
+    }
+}
+```
+
+- Every send waits for Discord to store the message and returns its id, so you can `edit` or `delete`
+  it later; `WebhookOptions(threadId = ...)` posts in a thread.
+- Rate limits are handled: a 429 waits the time Discord asks for and retries, and a bucket Discord
+  reports as empty is waited out before the next send. Sends on one webhook go one at a time. A wait
+  longer than `WebhookSettings.maxRetryWait` fails with `DiscordFailure.RateLimited` instead.
+- `DiscordFailure.WebhookGone` means the webhook was deleted: stop using it and tell the operator.
+- No failure, log line or `toString` contains the token.
+- A webhook you created in Discord's settings can only send link buttons. A webhook your bot's
+  application owns may send interactive ones; say so with `WebhookSettings(applicationOwned = true)`.
+
+## Run a bot
+
+```kotlin
+import studio.sculk.discord.CommandOption
+import studio.sculk.discord.DiscordBot
+import studio.sculk.discord.SlashCommand
+import studio.sculk.discord.jda.JdaBackend
+
+val bot = DiscordBot.start(sculk.scope, JdaBackend(Secret(config.botToken))).getOrElse { failure ->
+    logger.error(failure.describe())
+    return
+}
+
+bot.registerCommands(
+    listOf(SlashCommand("balance", "Show a player's balance", listOf(CommandOption.Text("player", "Their name", required = true)))),
+)
+
+bot.onCommand("balance") { interaction ->
+    val name = interaction.text("player") ?: return@onCommand
+    val coins = withGlobal { economy.balance(name) }
+    interaction.reply(ClassicMessage(DiscordMarkdown.render("<name> has <coins> coins", "name" to name, "coins" to coins)), ephemeral = true)
+}
+```
+
+- The bot belongs to the scope and logs out when it closes. A bad token fails `start` with a hint.
+- No intents are requested: commands, buttons, selects and modals arrive without any. Pass
+  `JdaBackend(token, intents = setOf(...))` only for what you read, and remember privileged intents
+  need approval in the developer portal.
+- Handlers run on an I/O thread. Use `withGlobal`, `withRegion` or `withEntity` for the world.
+- Answer within three seconds, or `defer()` first and `editReply` later. An interaction answers once;
+  a second answer returns `DiscordFailure.InteractionExpired`.
+- Channels your bot cannot view arrive obfuscated: `bot.channel(id)` reports `hidden = true` and no
+  name, and sending there fails with `DiscordFailure.NoSuchChannel`.
+
+## Buttons, selects and modals
+
+Handlers match a `custom_id` prefix, the longest one winning, so `shop:buy:diamond` reaches
+`onButton("shop:buy")` before `onButton("shop")`. To wait for one specific answer inside a flow, use a
+collector:
+
+```kotlin
+val id = InteractionIds.unique("ban")
+bot.send(staffChannel, confirmBan(player, id))
+when (val press = bot.awaitButton(id, 2.minutes) { it.user.id in staff }) {
+    is SculkResult.Success -> press.value.update(banned(player))
+    is SculkFailure -> Unit // nobody pressed it in time
+}
+```
+
+While a collector waits, that button goes to it and to no handler; presses it filters out still reach
+the handlers. The wait ends at its timeout, when its coroutine is cancelled, or when the scope closes.
+
+Modals hold labelled inputs: text, string selects, radio groups, checkbox groups and single
+checkboxes.
+
+```kotlin
+val report = Modal(
+    "report", "Report a player",
+    listOf(
+        Label("Who", TextInput("who", maxLength = 16)),
+        Label("Reason", RadioGroup("reason", listOf(ChoiceOption("grief", "Griefing"), ChoiceOption("chat", "Chat abuse")))),
+        Label("Urgent", Checkbox("urgent")),
+    ),
+)
+bot.onButton("report") { it.openModal(report) }
+bot.onModal("report") { submit ->
+    val reason = submit.choice("reason")
+    val urgent = submit.checked("urgent")
+    submit.reply(ClassicMessage("Thanks, staff will look at it."), ephemeral = true)
+}
+```
+
+## Test without Discord
+
+`FakeDiscord` from `sculk-testkit` is a backend that records what the bot sends and plays the user:
+
+```kotlin
+val discord = FakeDiscord()
+val bot = DiscordBot.start(scope, discord).getOrThrow()
+bot.registerCommands(commands).getOrThrow()
+
+val answer = discord.runCommand("balance", mapOf("player" to OptionValue.Text("Steve"))).awaitAnswer()
+assertEquals("Steve has 5 coins", ((answer as FakeAnswer.Reply).message as ClassicMessage).content)
+```
+
+The fake refuses what no user could do: a command you never registered, a button on no message the
+bot sent, a modal it never opened. `discord.addChannel(id, name, hidden = true)` models an obfuscated
+channel. It does not model the three-second deadline or rate limits; test webhooks against a local
+HTTP server with `WebhookSettings(apiBase = ...)`.
