@@ -79,19 +79,20 @@ private const val HUMAN_DELAY_MILLIS = 200L
  *   `PARTICLE type x y z count data`, `SOUND name category volume pitch where`, `POSTEFFECTS keys`, `WAYPOINT op uuid style color` (see EffectWatch),
  *   `BLOCK x y z state`, `ENTITY id type x y z`, `ENTITYDATA id index=kind:value...`, `ENTITYMOVE id x y z`, `ENTITYGONE id` (see PacketWatch),
  *   `TITLE title subtitle`, `TITLECLEARED`, `NAMETAG player prefix suffix`, `BELOWNAME player text`, `TAB header footer`, `SIDEBAR title lines` (lines top to bottom, `|`-separated, empty when none shows),
+ *   `PACK`, `PACKFETCH`, `PACKSTATUS`, `PACKPOP` (see PackWatch, which answers offers as the optional fourth argument `packs=LOAD|DECLINE|SILENT` says),
  *   `DISCONNECTED reason`;
  * - commands: `CLICK slot LEFT|RIGHT|SHIFT|DROP|HOTBAR n`, `CLOSE`, `COMMAND text`,
  *   `ATTACK entityId` and `INTERACT entityId` (a left and a main-hand right click on an entity),
  *   `RENAME text` (an anvil's rename field), `TRADE index` (select a merchant offer), `DIALOGCLICK label key=value...` (each value typed as the dialog declares its input),
- *   `PAYLOAD channel hex` (a plugin message, as a modified client can send), `QUIT`.
+ *   `PAYLOAD channel hex` (a plugin message, as a modified client can send), `PACKMODE LOAD|DECLINE|SILENT` (for later offers), `QUIT`.
  *
  * A slot's name is its item name or custom name in plain text, `#id` for an unnamed item, and the
  * slot is left out when it is empty. Only the open window's state is tracked.
  */
 fun main(args: Array<String>) {
-    require(args.size == 3) { "usage: host port name" }
+    require(args.size in 3..4) { "usage: host port name [packs=LOAD|DECLINE|SILENT]" }
     val out = PrintStream(System.out, true, Charsets.UTF_8)
-    val bot = Bot(out)
+    val bot = Bot(out, args.getOrNull(3)?.removePrefix("packs=") ?: "SILENT")
     bot.connect(args[0], args[1].toInt(), args[2])
     System.`in`.bufferedReader(Charsets.UTF_8).lineSequence().forEach { line ->
         if (!bot.command(line)) {
@@ -103,12 +104,13 @@ fun main(args: Array<String>) {
     exitProcess(0)
 }
 
-private class Bot(private val out: PrintStream) {
+private class Bot(private val out: PrintStream, packMode: String) {
     private val plain = PlainTextComponentSerializer.plainText()
     private val entities = EntityWatch { fields -> emit(*fields.toTypedArray()) }
     private val mannequins = MannequinWatch { fields -> emit(*fields.toTypedArray()) }
     private val effects = EffectWatch { fields -> emit(*fields.toTypedArray()) }
     private val packets = PacketWatch { fields -> emit(*fields.toTypedArray()) }
+    private val packs = PackWatch(packMode, { session.send(it) }) { fields -> emit(*fields.toTypedArray()) }
     private lateinit var session: ClientNetworkSession
     private val gone = CountDownLatch(1)
 
@@ -162,6 +164,7 @@ private class Bot(private val out: PrintStream) {
 
     private fun received(packet: Packet) {
         // Before the display watch, which consumes every entity add, data and remove packet.
+        if (packs.received(packet)) return
         mannequins.received(packet)
         effects.received(packet)
         packets.received(packet)
@@ -306,6 +309,7 @@ private class Bot(private val out: PrintStream) {
             "ATTACK" -> session.send(MannequinWatch.attack(parts[1].toInt()))
             "INTERACT" -> session.send(MannequinWatch.interact(parts[1].toInt()))
             "PAYLOAD" -> session.send(ServerboundCustomPayloadPacket(Key.key(parts[1]), HexFormat.of().parseHex(parts[2])))
+            "PACKMODE" -> packs.mode = parts[1]
             "QUIT" -> return false
             else -> emit("ERROR", "unknown command '${parts[0]}'")
         }
