@@ -1,0 +1,121 @@
+package studio.sculk.floodgate
+
+import studio.sculk.SculkResult
+import studio.sculk.annotation.SculkExperimental
+import java.util.UUID
+
+/**
+ * Which connected players joined from Minecraft: Bedrock Edition through Geyser and Floodgate, and
+ * what they play on (ADR-0040): enough to give a touch-screen player bigger buttons or skip a chest
+ * menu Bedrock renders poorly. Get one with [bedrockPlayers].
+ *
+ * Thread-safe and non-blocking: Floodgate keeps its players in memory. A player is known from the
+ * moment Floodgate accepts the connection until they leave.
+ */
+@SculkExperimental
+public interface BedrockPlayers {
+    /** Whether [player] is connected from Bedrock. */
+    public fun isBedrock(player: UUID): Boolean
+
+    /** [player]'s Bedrock details, or null for a Java player or someone not connected. */
+    public fun bedrock(player: UUID): BedrockPlayer?
+
+    /** Every Bedrock player connected now. */
+    public val online: List<BedrockPlayer>
+}
+
+/** A connected Bedrock player, as Floodgate reported them when they joined. Immutable. */
+@SculkExperimental
+public class BedrockPlayer(
+    /** The UUID the server knows them by: their linked Java account's, or Floodgate's own. */
+    public val uniqueId: UUID,
+    /** Their Xbox gamertag. */
+    public val gamertag: String,
+    /** The name the server knows them by, with Floodgate's prefix unless linked. */
+    public val javaUsername: String,
+    public val xuid: String,
+    /** The Bedrock client version, such as `1.21.120`. */
+    public val version: String,
+    public val languageCode: String,
+    public val device: BedrockDevice,
+    public val input: BedrockInput,
+    public val ui: BedrockUi,
+    /** True when the Bedrock account is linked to a Java account. */
+    public val linked: Boolean,
+) {
+    override fun equals(other: Any?): Boolean = other is BedrockPlayer && other.uniqueId == uniqueId && other.xuid == xuid
+
+    override fun hashCode(): Int = 31 * uniqueId.hashCode() + xuid.hashCode()
+
+    override fun toString(): String = "BedrockPlayer($gamertag on $device, $input)"
+}
+
+/** The platform a Bedrock client runs on; [UNKNOWN] for one Floodgate does not name. */
+@SculkExperimental
+public enum class BedrockDevice {
+    UNKNOWN,
+    ANDROID,
+    IOS,
+    MACOS,
+    FIRE_OS,
+    GEAR_VR,
+    HOLOLENS,
+    WINDOWS,
+    WINDOWS_32,
+    DEDICATED,
+    TV_OS,
+    PLAYSTATION,
+    SWITCH,
+    XBOX,
+    WINDOWS_PHONE,
+    ;
+
+    /** True for phones and tablets, whose players aim and click by touch. */
+    public val isMobile: Boolean get() = this == ANDROID || this == IOS || this == FIRE_OS || this == WINDOWS_PHONE
+
+    /** True for consoles, whose players use a controller. */
+    public val isConsole: Boolean get() = this == PLAYSTATION || this == SWITCH || this == XBOX
+}
+
+/** How a Bedrock player controls the game. */
+@SculkExperimental
+public enum class BedrockInput { UNKNOWN, KEYBOARD_MOUSE, TOUCH, CONTROLLER, VR }
+
+/** The Bedrock UI profile: [POCKET] has larger, simpler screens. */
+@SculkExperimental
+public enum class BedrockUi { CLASSIC, POCKET }
+
+/**
+ * Floodgate's players, when Floodgate is installed on this server or proxy; otherwise a
+ * `SculkFailure.MissingIntegration`. Declare floodgate as a soft dependency and shade this module,
+ * as the guide explains.
+ */
+@SculkExperimental
+public fun bedrockPlayers(): SculkResult<BedrockPlayers> = Upstream.load(
+    integration = "Floodgate",
+    probe = "org.geysermc.floodgate.api.FloodgateApi",
+    adapter = "FloodgateAdapter",
+)
+
+/** Floodgate's device names mapped to [BedrockDevice]; a name it adds later reads as [BedrockDevice.UNKNOWN]. */
+internal fun bedrockDevice(name: String): BedrockDevice = when (name) {
+    "GOOGLE" -> BedrockDevice.ANDROID
+    "IOS" -> BedrockDevice.IOS
+    "OSX" -> BedrockDevice.MACOS
+    "AMAZON" -> BedrockDevice.FIRE_OS
+    "GEARVR" -> BedrockDevice.GEAR_VR
+    "HOLOLENS" -> BedrockDevice.HOLOLENS
+    "UWP" -> BedrockDevice.WINDOWS
+    "WIN32" -> BedrockDevice.WINDOWS_32
+    "DEDICATED" -> BedrockDevice.DEDICATED
+    "TVOS" -> BedrockDevice.TV_OS
+    "PS4" -> BedrockDevice.PLAYSTATION
+    "NX" -> BedrockDevice.SWITCH
+    "XBOX" -> BedrockDevice.XBOX
+    "WINDOWS_PHONE" -> BedrockDevice.WINDOWS_PHONE
+    else -> BedrockDevice.UNKNOWN
+}
+
+internal fun bedrockInput(name: String): BedrockInput = BedrockInput.entries.firstOrNull { it.name == name } ?: BedrockInput.UNKNOWN
+
+internal fun bedrockUi(name: String): BedrockUi = if (name == "POCKET") BedrockUi.POCKET else BedrockUi.CLASSIC

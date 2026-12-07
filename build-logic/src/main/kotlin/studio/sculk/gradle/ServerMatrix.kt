@@ -33,7 +33,23 @@ class ServerMatrix(
     val velocity: Server,
     /** The test client (ADR-0029): the protocol it speaks, and the ViaVersion that lets it join older servers. */
     val client: Client,
+    /** Third-party plugins the integration suite installs (ADR-0040), each pinned by URL and SHA-256. */
+    val plugins: List<Plugin> = emptyList(),
 ) {
+    class Plugin(val name: String, val version: String, val url: String, val sha256: String) {
+        internal fun toJson(): String = "{ \"name\": \"$name\", \"version\": \"$version\", \"url\": \"$url\", \"sha256\": \"$sha256\" }"
+    }
+
+    /**
+     * The pinned plugin [name]. ViaVersion is the client's pin, so the suites and the client never run
+     * two ViaVersion builds.
+     */
+    fun plugin(name: String): Plugin {
+        plugins.firstOrNull { it.name == name }?.let { return it }
+        if (name == "ViaVersion") return Plugin(name, client.viaVersion, client.viaVersionUrl, client.viaVersionSha256)
+        throw GradleException("$FILE pins no plugin named $name.")
+    }
+
     class Client(val version: String, val java: Int, val viaVersion: String, val viaVersionSha256: String) {
         val viaVersionUrl: String get() = "https://github.com/ViaVersion/ViaVersion/releases/download/$viaVersion/ViaVersion-$viaVersion.jar"
 
@@ -91,7 +107,15 @@ class ServerMatrix(
         appendLine("  \"folia\": ${folia.toJson()},")
         appendLine("  \"canvas\": ${canvas.toJson()},")
         appendLine("  \"velocity\": ${velocity.toJson()},")
-        appendLine("  \"client\": ${client.toJson()}")
+        append("  \"client\": ${client.toJson()}")
+        if (plugins.isEmpty()) {
+            appendLine()
+        } else {
+            appendLine(",")
+            appendLine("  \"plugins\": [")
+            appendLine(plugins.joinToString(",\n") { "    ${it.toJson()}" })
+            appendLine("  ]")
+        }
         appendLine("}")
     }
 
@@ -134,12 +158,18 @@ class ServerMatrix(
             if (canvas.sha256 == null) throw GradleException("$file: Canvas needs a 'sha256'; its jar does not come from Fill.")
             val client = root["client"] as? Map<*, *> ?: throw GradleException("$file: 'client' must be an object.")
             fun clientField(key: String) = client[key]?.toString() ?: throw GradleException("$file: client '$key' is missing.")
+            val plugins = (root["plugins"] as? List<*>).orEmpty().map { node ->
+                val map = node as? Map<*, *> ?: throw GradleException("$file: each of 'plugins' must be an object.")
+                fun field(key: String) = map[key]?.toString() ?: throw GradleException("$file: a plugin's '$key' is missing.")
+                Plugin(field("name"), field("version"), field("url"), field("sha256"))
+            }
             return ServerMatrix(
                 paper,
                 server(Platform.FOLIA, root["folia"]),
                 canvas,
                 server(Platform.VELOCITY, root["velocity"]),
                 Client(clientField("version"), (client["java"] as Number).toInt(), clientField("viaversion"), clientField("viaversionSha256")),
+                plugins,
             )
         }
     }
@@ -164,6 +194,8 @@ fun Project.registerServerRun(
     otherPlugins: List<Provider<RegularFile>> = emptyList(),
     /** Lets the plugin start the test client (ADR-0029); servers older than the client also get ViaVersion. */
     client: Boolean = false,
+    /** Third-party plugins from `gradle/servers.json` to install, by name, each checked against its SHA-256. */
+    pinnedPlugins: List<String> = emptyList(),
 ): TaskProvider<RunServer> {
     val runDirectory = layout.buildDirectory.dir("servers/${taskName.removePrefix("run")}")
     val download = server.jarUrl?.let { url -> registerVerifiedDownload("${server.id}b${server.build}", url, server.sha256) }
@@ -173,6 +205,10 @@ fun Project.registerServerRun(
         registerVerifiedDownload("ViaVersion${matrix.client.viaVersion.filter(Char::isDigit)}", matrix.client.viaVersionUrl, matrix.client.viaVersionSha256)
     } else {
         null
+    }
+    val pinned = pinnedPlugins.map(matrix::plugin).map { plugin ->
+        val id = "${plugin.name}${plugin.version.filter(Char::isLetterOrDigit)}"
+        registerVerifiedDownload(id, plugin.url, plugin.sha256) to layout.buildDirectory.file("server-jars/$id.jar")
     }
     val toolchains = extensions.getByType<JavaToolchainService>()
     return tasks.register<RunServer>(taskName) {
@@ -190,6 +226,10 @@ fun Project.registerServerRun(
         }
         pluginJars(pluginJar)
         otherPlugins.forEach { pluginJars(it) }
+        pinned.forEach { (download, jar) ->
+            dependsOn(download)
+            pluginJars(jar)
+        }
         if (client) withTestClient(matrix)
         via?.let { download ->
             dependsOn(download)

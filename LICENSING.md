@@ -30,7 +30,8 @@ consumer (ADR-0029).
 | Upstream | Licence | Used by | Notes |
 | --- | --- | --- | --- |
 | MCProtocolLib | MIT | `integration-tests/bot` | The headless client the suites drive; runs in its own JVM. |
-| ViaVersion | GPL-3.0 | test servers older than the client | Downloaded by SHA-256 into a test server's plugins folder only. |
+| ViaVersion | GPL-3.0 | test servers older than the client; `integration-tests/integrations` | Downloaded by SHA-256 into a test server's plugins folder only. |
+| LuckPerms, VaultUnlocked, PlaceholderAPI, MiniPlaceholders, Floodgate plugin jars | MIT, LGPL-3.0 or later, GPL-3.0, Apache-2.0, MIT | `integration-tests/integrations` | Downloaded by URL and SHA-256 from `gradle/servers.json` into a test server's plugins folder only (ADR-0040). |
 | Testcontainers, docker-java | MIT; docker-java Apache-2.0 (JNA, which it uses, is Apache-2.0 or LGPL-2.1) | `integration-tests/databases` | Starts MySQL, MariaDB and PostgreSQL in Docker for the dialect suite; test classpath only. |
 | MySQL, MariaDB, PostgreSQL server images | GPL-2.0 (MySQL, MariaDB), PostgreSQL licence | `integration-tests/databases` | Pulled by tag into Docker during the suite; never redistributed. |
 
@@ -49,7 +50,7 @@ when the operator has installed the upstream plugin or library.
 | ViaVersion | plugin GPL-3.0; `viaversion-api` MIT | `sculk-viaversion` | Against `com.viaversion:viaversion-api` only. |
 | spark | plugin GPL-3.0; `spark-api` MIT | `sculk-spark` | Against `spark-api` only; never against `spark-common` or a platform module. |
 | PlaceholderAPI | GPL-3.0 | `sculk-placeholderapi` | |
-| VaultUnlocked, Vault | LGPL-3.0 | `sculk-vault` | Against `VaultUnlockedAPI`, which carries both the VaultUnlocked (`net.milkbowl.vault2`) and the legacy Vault (`net.milkbowl.vault`) interfaces. Vault itself has had no commit since March 2024. |
+| VaultUnlocked, Vault | LGPL-3.0 or later | `sculk-vault` | Against `VaultUnlockedAPI`, which carries both the VaultUnlocked (`net.milkbowl.vault2`) and the legacy Vault (`net.milkbowl.vault`) interfaces. Vault itself has had no commit since March 2024. |
 | LuckPerms API | MIT | `sculk-luckperms` | |
 | MiniPlaceholders | Apache-2.0 | `sculk-miniplaceholders` | |
 | Floodgate | MIT | `sculk-floodgate` | |
@@ -98,7 +99,7 @@ Three supported ways to ship Sculk inside a plugin, in order of preference:
 
 | Item | State |
 | --- | --- |
-| Dependency verification (`gradle/verification-metadata.xml`) | In force since M3. Every resolved artifact must match a recorded SHA-256 and, where the publisher signs, a PGP signature from a key in `gradle/verification-keyring.keys`. A mismatch fails the build. The frozen Paper 1.21.x snapshot APIs are trusted by version pattern: Gradle cannot record timestamped snapshots, and Sculk only compiles against them and never ships them. |
+| Dependency verification (`gradle/verification-metadata.xml`) | In force since M3. Every resolved artifact must match a recorded SHA-256 and, where the publisher signs, a PGP signature from a key in `gradle/verification-keyring.keys`. A mismatch fails the build. The frozen Paper 1.21.x snapshot APIs are trusted by version pattern: Gradle cannot record timestamped snapshots, and Sculk only compiles against them and never ships them. The Floodgate, Geyser `common` and `spark-api` snapshots (ADR-0040) are pinned by timestamp and recorded by SHA-256; the Geyser entry is kept by hand, because `--write-verification-metadata` fails on it with a duplicate-key error. |
 | Licence allow-list | In force since M3. `check` fails when a published module's runtime classpath reaches a licence not in `gradle/allowed-licenses.json` (Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause, public domain). |
 | Dependency lockfiles | Not used. No dependency uses a dynamic version, so resolution is already fixed, and verification fails on any artifact whose checksum is not recorded, which also catches a changed transitive dependency. Lockfiles would add one file per project without catching anything more. |
 | Signed releases, CycloneDX SBOM, GitHub build-provenance attestations | M7, with the reproducible release (ADR-0015) |

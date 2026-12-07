@@ -110,7 +110,7 @@ abstract class UpdateServerMatrix : DefaultTask() {
         if (reportOnly.get() || latest.notes.isEmpty()) return
 
         val canvas = latest.matrix.canvas.let { if (it.sha256 != null) it else it.withBuild(it.build, upstream.hashCanvas(it, scratch.get().asFile.toPath())) }
-        val updated = ServerMatrix(latest.matrix.paper, latest.matrix.folia, canvas, latest.matrix.velocity, latest.matrix.client)
+        val updated = ServerMatrix(latest.matrix.paper, latest.matrix.folia, canvas, latest.matrix.velocity, latest.matrix.client, latest.matrix.plugins)
         file.writeText(updated.toJson())
         val catalogFile = catalog.get().asFile
         catalogFile.writeText(
