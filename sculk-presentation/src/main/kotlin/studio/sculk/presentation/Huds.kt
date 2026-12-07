@@ -149,8 +149,14 @@ public class Huds(
         val tag = change.key.tag
         when (change) {
             is PlaceholderChange.Everyone -> huds.values.forEach { it.signal(tag) }
+
             is PlaceholderChange.Audience -> huds[change.uniqueId]?.signal(tag)
-            is PlaceholderChange.Relation -> huds[change.viewer]?.signal(tag)
+
+            is PlaceholderChange.Relation -> {
+                huds[change.viewer]?.signal(tag)
+                // Boards draw the target's name per viewer, so the target's HUD renders the pair again.
+                if (boards != null && change.target != change.viewer) huds[change.target]?.signal(tag)
+            }
         }
     }
 
@@ -181,9 +187,9 @@ public class PlayerHud internal constructor(
     private val placeholders: PlaceholderRegistry?,
 ) {
     private val sink: HudSink = PaperSink(plugin, player, huds.names).let { native ->
-        huds.boards?.let { BoardSink(native, it.open(player)) } ?: native
+        huds.boards?.let { BoardSink(native, it.open(player, ::refresh)) } ?: native
     }
-    private val engine = HudEngine(layout, player, ::render, sink)
+    private val engine = HudEngine(layout, player, ::render, sink, ::renderFor)
     private val start = System.nanoTime()
     private var pending: Long? = null
 
@@ -235,6 +241,14 @@ public class PlayerHud internal constructor(
         val used = HashSet<String>()
         val resolver = placeholders?.resolver(player)?.let { Recording(it, used, ::watch) } ?: TagResolver.empty()
         return Rendered(text.render(template, resolver), used)
+    }
+
+    // The resolver for the pair adds relational placeholders, such as an ally or enemy colour.
+    private fun renderFor(viewer: UUID, template: String): Rendered? {
+        val registry = placeholders ?: return null
+        val other = plugin.server.getPlayer(viewer) ?: return null
+        val used = HashSet<String>()
+        return Rendered(text.render(template, Recording(registry.resolver(other, player), used, ::watch)), used)
     }
 
     private fun watch(tag: String) {
@@ -348,9 +362,10 @@ private class PaperSink(private val plugin: Plugin, private val player: Player, 
         return true
     }
 
-    override fun nametag(shown: Shown.Nametag?): Boolean = names.nametag(player.name, shown)
+    // A scoreboard team is the same for every viewer, so the native path never draws per viewer.
+    override fun nametag(shown: Shown.Nametag?, perViewer: PerViewer<NametagText>?): Boolean = names.nametag(player.name, shown)
 
-    override fun belowName(shown: Shown.BelowName?): Boolean = names.belowName(player.name, shown?.text)
+    override fun belowName(shown: Shown.BelowName?, perViewer: PerViewer<Component>?): Boolean = names.belowName(player.name, shown?.text)
 
     // Canvas requires creating the board, like every scoreboard write, on the global tick.
     private fun create(main: Scoreboard) {
@@ -422,18 +437,20 @@ private class BoardSink(private val native: PaperSink, private val board: HudBoa
         board.sidebar(shown.title, shown.lines)
     }
 
-    override fun nametag(shown: Shown.Nametag?): Boolean = if (shown == null) {
+    override val perViewer: Boolean get() = true
+
+    override fun nametag(shown: Shown.Nametag?, perViewer: PerViewer<NametagText>?): Boolean = if (shown == null) {
         board.hideNametag()
         true
     } else {
-        board.nametag(shown.prefix, shown.suffix)
+        board.nametag(NametagText(shown.prefix, shown.suffix), perViewer)
     }
 
-    override fun belowName(shown: Shown.BelowName?): Boolean = if (shown == null) {
+    override fun belowName(shown: Shown.BelowName?, perViewer: PerViewer<Component>?): Boolean = if (shown == null) {
         board.hideBelowName()
         true
     } else {
-        board.belowName(shown.text)
+        board.belowName(shown.text, perViewer)
     }
 
     override fun release() {

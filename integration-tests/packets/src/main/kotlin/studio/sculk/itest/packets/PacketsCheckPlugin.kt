@@ -45,6 +45,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 import kotlin.math.abs
 import kotlin.math.floor
@@ -142,22 +143,27 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
             val coins = AtomicInteger(10)
             val placeholders = PlaceholderRegistry(scope)
             val coinsTag = placeholders.global("itest:coins", Refresh.UntilInvalidated) { coins.get() }
+            // A relational placeholder: what the viewer is to the nametag's player.
+            val stance = AtomicReference("enemy")
+            val stanceTag = placeholders.relational("itest:stance", Refresh.UntilInvalidated) {
+                if (viewerId == targetId) "self" else stance.get()
+            }
             val plugin = this@PacketsCheckPlugin
             val huds = Huds(plugin, scope.resources, placeholders, Text(), PacketBoards(plugin, packets, scope.resources))
             val layout = hud {
                 sidebar("Sculk", "Coins <itest_coins>", "Static line")
-                nametag(prefix = "[<itest_coins>]", suffix = "*")
+                nametag(prefix = "[<itest_coins>]", suffix = "<itest_stance>")
                 belowName("Coins <itest_coins>")
             }
             var shown: PlayerHud? = null
 
-            verdict("packet-boards-show-the-sidebar-to-its-player-and-the-names-to-everyone") {
+            verdict("packet-boards-show-the-sidebar-to-its-player-and-each-viewer-their-own-nametag") {
                 check(huds.sidebarAvailable) { "a Huds with packet boards says it cannot draw a sidebar" }
                 shown = huds.show(player, layout).getOrThrow()
                 bot.await("SIDEBAR") { it.fields == listOf("Sculk", "Coins 10|Static line") }
-                bot.awaitState("NAMETAG", "SculkBot") { it.fields == listOf("SculkBot", "[10]", "*") }
+                bot.awaitState("NAMETAG", "SculkBot") { it.fields == listOf("SculkBot", "[10]", "self") }
                 bot.awaitState("BELOWNAME", "SculkBot") { it.fields == listOf("SculkBot", "Coins 10") }
-                other.awaitState("NAMETAG", "SculkBot") { it.fields == listOf("SculkBot", "[10]", "*") }
+                other.awaitState("NAMETAG", "SculkBot") { it.fields == listOf("SculkBot", "[10]", "enemy") }
                 other.awaitState("BELOWNAME", "SculkBot") { it.fields == listOf("SculkBot", "Coins 10") }
                 val leaked = other.sees("SIDEBAR", 1_500) { it.fields[0] == "Sculk" }
                 (!leaked) to "OtherBot saw SculkBot's sidebar"
@@ -167,9 +173,20 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
                 coins.set(11)
                 coinsTag.invalidate()
                 bot.await("SIDEBAR") { it.fields == listOf("Sculk", "Coins 11|Static line") }
-                other.awaitState("NAMETAG", "SculkBot") { it.fields == listOf("SculkBot", "[11]", "*") }
+                other.awaitState("NAMETAG", "SculkBot") { it.fields == listOf("SculkBot", "[11]", "enemy") }
                 other.awaitState("BELOWNAME", "SculkBot") { it.fields == listOf("SculkBot", "Coins 11") }
                 true to "redrawn"
+            }
+
+            verdict("a-relational-change-redraws-the-nametag-only-for-the-viewers-it-changed-for") {
+                // The coins change also redrew SculkBot's own nametag; only what follows counts.
+                bot.awaitState("NAMETAG", "SculkBot") { it.fields == listOf("SculkBot", "[11]", "self") }
+                bot.skipPending()
+                stance.set("ally")
+                stanceTag.invalidate()
+                other.awaitState("NAMETAG", "SculkBot") { it.fields == listOf("SculkBot", "[11]", "ally") }
+                val mine = bot.sees("NAMETAG", 1_500) { it.fields[0] == "SculkBot" }
+                (!mine) to "SculkBot's own nametag was sent again though it did not change"
             }
 
             verdict("closing-the-hud-removes-the-packet-boards-from-every-client") {

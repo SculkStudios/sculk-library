@@ -35,24 +35,50 @@ import java.util.concurrent.ThreadLocalRandom
  * below-name slot, and the sidebar while another plugin has given the player its own board. Another
  * plugin's packet teams cannot be seen: the last to reach a client wins there.
  *
- * Thread-safe. Everything it shows is removed when [scope] closes; a player who leaves loses their
+ * A nametag or below-name template that uses a relational placeholder (`PlaceholderRegistry.relational`),
+ * such as an ally or enemy colour, is rendered for each viewer, and each viewer's client gets its own
+ * text; one without is rendered once for everyone.
+ *
+ * Thread-safe. Everything it shows is removed when the scope closes; a player who leaves loses their
  * nametag and below-name line for everyone else.
  */
 @SculkExperimental
-public class PacketBoards(plugin: Plugin, packets: Packets, scope: ResourceScope) : HudBoards {
-    private val engine = BoardEngine(packets, MainBoard, "%06x".format(ThreadLocalRandom.current().nextInt(1 shl 24)))
-    private val listener = Viewers(engine)
+public class PacketBoards private constructor(packets: Packets, scope: ResourceScope, server: BoardServer) : HudBoards {
+    private val engine = BoardEngine(packets, server, "%06x".format(ThreadLocalRandom.current().nextInt(1 shl 24)))
 
     init {
-        plugin.server.pluginManager.registerEvents(listener, plugin)
-        Bukkit.getOnlinePlayers().forEach { engine.joined(it.uniqueId) }
-        scope.onClose {
-            HandlerList.unregisterAll(listener)
-            engine.close()
-        }
+        scope.onClose { engine.close() }
     }
 
-    override fun open(player: Player): HudBoard = engine.open(player.uniqueId, player.name)
+    /** Boards for [plugin]'s players, which learn of joins and quits from the server and read its main board to yield. */
+    public constructor(plugin: Plugin, packets: Packets, scope: ResourceScope) : this(packets, scope, MainBoard) {
+        val listener = Viewers(engine)
+        plugin.server.pluginManager.registerEvents(listener, plugin)
+        scope.onClose { HandlerList.unregisterAll(listener) }
+        Bukkit.getOnlinePlayers().forEach { engine.joined(it.uniqueId) }
+    }
+
+    /**
+     * Boards with no server, for tests over `FakePackets` and for platforms Sculk does not listen
+     * on: report players with [joined] and [left], and draw with [open]. Nothing yields, since there
+     * is no main board to read.
+     */
+    public constructor(packets: Packets, scope: ResourceScope) : this(packets, scope, BoardServer.None)
+
+    override fun open(player: Player, redraw: () -> Unit): HudBoard = engine.open(player.uniqueId, player.name, redraw)
+
+    /** The drawing for the player [viewer] named [entry], as [open] makes it for a HUD. */
+    public fun open(viewer: UUID, entry: String, redraw: () -> Unit = {}): HudBoard = engine.open(viewer, entry, redraw)
+
+    /** [viewer] is online and receives every nametag and below-name line from now; a second call does nothing. */
+    public fun joined(viewer: UUID) {
+        engine.joined(viewer)
+    }
+
+    /** [viewer] went offline; their client forgot everything. */
+    public fun left(viewer: UUID) {
+        engine.left(viewer)
+    }
 
     @SculkExperimental
     public companion object {

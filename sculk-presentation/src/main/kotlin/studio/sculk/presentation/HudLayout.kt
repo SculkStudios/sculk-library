@@ -97,8 +97,10 @@ public sealed class Surface(public val update: Update, internal val showWhen: ((
 
     /**
      * What every other player sees before and after this player's name, above their head and in
-     * the tab list. Rendered for this player, so all viewers see the same text. Yields while another
-     * plugin has this player in a team; needs scoreboards, which Folia does not offer.
+     * the tab list. Rendered for this player, so with the server's scoreboards all viewers see the
+     * same text; with `HudBoards` that draw per viewer, relational placeholders render for each
+     * viewer. Yields while another plugin has this player in a team; without boards, needs
+     * scoreboards, which Folia does not offer.
      */
     @SculkStable
     public class Nametag(
@@ -109,8 +111,9 @@ public sealed class Surface(public val update: Update, internal val showWhen: ((
     ) : Surface(update, showWhen)
 
     /**
-     * The line every other player sees under this player's name. Rendered for this player; yields
-     * while another plugin's objective holds the below-name slot; needs scoreboards.
+     * The line every other player sees under this player's name. Rendered for this player, or per
+     * viewer as for [Nametag]; yields while another plugin's objective holds the below-name slot;
+     * without boards, needs scoreboards.
      */
     @SculkStable
     public class BelowName(public val text: String, update: Update = Update.OnChange, showWhen: ((Player) -> Boolean)? = null) :

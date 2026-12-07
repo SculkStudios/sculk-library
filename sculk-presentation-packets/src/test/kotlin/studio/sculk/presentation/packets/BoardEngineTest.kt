@@ -1,6 +1,7 @@
 package studio.sculk.presentation.packets
 
 import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -15,6 +16,8 @@ import studio.sculk.packet.ScoreboardObjective
 import studio.sculk.packet.ScoreboardScore
 import studio.sculk.packet.ScoreboardSlot
 import studio.sculk.packet.ScoreboardTeam
+import studio.sculk.presentation.NametagText
+import studio.sculk.presentation.PerViewer
 import studio.sculk.testkit.FakeEntity
 import studio.sculk.testkit.FakePackets
 import studio.sculk.testkit.FakeRuntime
@@ -111,11 +114,11 @@ class BoardEngineTest {
     @Test
     fun `a nametag reaches every viewer, and a viewer who joins later receives it on joining`() {
         val board = engine.open(steve.id, "Steve")
-        assertTrue(board.nametag(text("[VIP] "), text(" *")))
+        assertTrue(board.nametag(NametagText(text("[VIP] "), text(" *"))))
         val created = ScoreboardTeam("skabc123t1", ScoreboardTeam.Action.CREATE, text("[VIP] "), text(" *"), listOf("Steve"))
         assertEquals(listOf(created), received(steve.id))
         assertEquals(listOf(created), received(alex.id))
-        board.nametag(text("[MVP] "), text(" *"))
+        board.nametag(NametagText(text("[MVP] "), text(" *")))
         assertEquals(listOf(ScoreboardTeam("skabc123t1", ScoreboardTeam.Action.UPDATE, text("[MVP] "), text(" *"))), received(alex.id))
 
         val late = FakeEntity("Player Late")
@@ -126,15 +129,40 @@ class BoardEngineTest {
     }
 
     @Test
+    fun `a per-viewer nametag gives each client its own text and a late viewer asks the HUD to render for them`() {
+        val relation = mutableMapOf(steve.id to "ally", alex.id to "enemy")
+        val redraws = mutableListOf<String>()
+        val board = engine.open(steve.id, "Steve") { redraws += "redraw" }
+        val perViewer = PerViewer { viewer -> relation[viewer]?.let { NametagText(text("[$it] "), text("")) } }
+        board.nametag(NametagText(text("[?] "), text("")), perViewer)
+        val created = ScoreboardTeam("skabc123t1", ScoreboardTeam.Action.CREATE, text("[ally] "), text(""), listOf("Steve"))
+        assertEquals(listOf(created), received(steve.id))
+        assertEquals("[enemy] ", plain((received(alex.id).single() as ScoreboardTeam).prefix))
+
+        relation[alex.id] = "ally"
+        board.nametag(NametagText(text("[?] "), text("")), perViewer)
+        assertTrue(received(steve.id).isEmpty(), "Steve's text did not change, so nothing is sent to him")
+        assertEquals(listOf(ScoreboardTeam("skabc123t1", ScoreboardTeam.Action.UPDATE, text("[ally] "), text(""))), received(alex.id))
+
+        val late = FakeEntity("Player Late")
+        packets.join(late, world)
+        engine.joined(late.id)
+        assertEquals("[?] ", plain((received(late.id).single() as ScoreboardTeam).prefix))
+        assertEquals(listOf("redraw"), redraws)
+    }
+
+    private fun plain(component: Component): String = PlainTextComponentSerializer.plainText().serialize(component)
+
+    @Test
     fun `a nametag yields while the main board has the player in a team and its own team is removed`() {
         val board = engine.open(steve.id, "Steve")
-        board.nametag(text("a"), text("b"))
+        board.nametag(NametagText(text("a"), text("b")))
         received(alex.id)
         server.teams += "Steve"
-        assertFalse(board.nametag(text("a"), text("b")))
+        assertFalse(board.nametag(NametagText(text("a"), text("b"))))
         assertEquals(listOf(ScoreboardTeam("skabc123t1", ScoreboardTeam.Action.REMOVE)), received(alex.id))
         server.teams -= "Steve"
-        assertTrue(board.nametag(text("a"), text("b")))
+        assertTrue(board.nametag(NametagText(text("a"), text("b"))))
         assertEquals("skabc123t2", (received(alex.id).single() as ScoreboardTeam).name)
     }
 
@@ -173,7 +201,7 @@ class BoardEngineTest {
     fun `closing the engine removes everything from every client and later calls send nothing`() {
         val board = engine.open(steve.id, "Steve")
         board.sidebar(text("Sculk"), listOf(text("Line")))
-        board.nametag(text("a"), text("b"))
+        board.nametag(NametagText(text("a"), text("b")))
         board.belowName(text("c"))
         received(steve.id)
         received(alex.id)
@@ -197,12 +225,12 @@ class BoardEngineTest {
     fun `a viewer who left receives nothing more and a closed board stops drawing`() {
         val board = engine.open(steve.id, "Steve")
         engine.left(alex.id)
-        board.nametag(text("a"), text("b"))
+        board.nametag(NametagText(text("a"), text("b")))
         assertTrue(received(alex.id).isEmpty())
         board.close()
         board.close()
         assertEquals(2, received(steve.id).size)
-        board.nametag(text("a"), text("b"))
+        board.nametag(NametagText(text("a"), text("b")))
         assertTrue(received(steve.id).isEmpty())
     }
 }
