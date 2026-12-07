@@ -1,0 +1,11 @@
+public final class studio/sculk/presentation/packets/PacketBoards : studio/sculk/presentation/HudBoards {
+	public static final field Companion Lstudio/sculk/presentation/packets/PacketBoards$Companion;
+	public fun <init> (Lorg/bukkit/plugin/Plugin;Lstudio/sculk/packet/Packets;Lstudio/sculk/ResourceScope;)V
+	public fun open (Lorg/bukkit/entity/Player;)Lstudio/sculk/presentation/HudBoard;
+}
+
+public final class studio/sculk/presentation/packets/PacketBoards$Companion {
+	public final fun find (Lorg/bukkit/plugin/Plugin;Lstudio/sculk/runtime/SculkRuntime;Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/SculkResult;
+	public static synthetic fun find$default (Lstudio/sculk/presentation/packets/PacketBoards$Companion;Lorg/bukkit/plugin/Plugin;Lstudio/sculk/runtime/SculkRuntime;Lstudio/sculk/execution/SculkScope;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+

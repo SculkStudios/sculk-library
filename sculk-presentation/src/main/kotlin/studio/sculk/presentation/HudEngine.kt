@@ -35,6 +35,9 @@ internal interface HudSink {
 
     /** Shows or removes the player's below-name line; false while another plugin holds that slot. */
     fun belowName(shown: Shown.BelowName?): Boolean
+
+    /** Lets go of whatever the HUD still holds once it closed or the player left. */
+    fun release() {}
 }
 
 /** A template rendered, with the placeholder tags it resolved. */

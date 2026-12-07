@@ -1,3 +1,17 @@
+public abstract interface class studio/sculk/presentation/HudBoard {
+	public abstract fun belowName (Lnet/kyori/adventure/text/Component;)Z
+	public abstract fun close ()V
+	public abstract fun hideBelowName ()V
+	public abstract fun hideNametag ()V
+	public abstract fun hideSidebar ()V
+	public abstract fun nametag (Lnet/kyori/adventure/text/Component;Lnet/kyori/adventure/text/Component;)Z
+	public abstract fun sidebar (Lnet/kyori/adventure/text/Component;Ljava/util/List;)Z
+}
+
+public abstract interface class studio/sculk/presentation/HudBoards {
+	public abstract fun open (Lorg/bukkit/entity/Player;)Lstudio/sculk/presentation/HudBoard;
+}
+
 public final class studio/sculk/presentation/HudBuilder {
 	public final fun actionBar (Ljava/lang/String;Lstudio/sculk/presentation/Update;Lkotlin/jvm/functions/Function1;)V
 	public static synthetic fun actionBar$default (Lstudio/sculk/presentation/HudBuilder;Ljava/lang/String;Lstudio/sculk/presentation/Update;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
@@ -25,6 +39,7 @@ public final class studio/sculk/presentation/HudLayoutKt {
 public final class studio/sculk/presentation/Huds {
 	public fun <init> (Lorg/bukkit/plugin/Plugin;Lstudio/sculk/ResourceScope;Lstudio/sculk/placeholder/PlaceholderRegistry;Lstudio/sculk/text/Text;)V
 	public synthetic fun <init> (Lorg/bukkit/plugin/Plugin;Lstudio/sculk/ResourceScope;Lstudio/sculk/placeholder/PlaceholderRegistry;Lstudio/sculk/text/Text;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lorg/bukkit/plugin/Plugin;Lstudio/sculk/ResourceScope;Lstudio/sculk/placeholder/PlaceholderRegistry;Lstudio/sculk/text/Text;Lstudio/sculk/presentation/HudBoards;)V
 	public final fun clearTitle (Lorg/bukkit/entity/Player;)V
 	public final fun getSidebarAvailable ()Z
 	public final fun hud (Lorg/bukkit/entity/Player;)Lstudio/sculk/presentation/PlayerHud;
