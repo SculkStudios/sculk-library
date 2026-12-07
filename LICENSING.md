@@ -32,6 +32,7 @@ consumer (ADR-0029).
 | MCProtocolLib | MIT | `integration-tests/bot` | The headless client the suites drive; runs in its own JVM. |
 | ViaVersion | GPL-3.0 | test servers older than the client; `integration-tests/integrations` | Downloaded by SHA-256 into a test server's plugins folder only. |
 | LuckPerms, VaultUnlocked, PlaceholderAPI, MiniPlaceholders, Floodgate plugin jars | MIT, LGPL-3.0 or later, GPL-3.0, Apache-2.0, MIT | `integration-tests/integrations` | Downloaded by URL and SHA-256 from `gradle/servers.json` into a test server's plugins folder only (ADR-0040). |
+| PacketEvents 2.14.0, ProtocolLib 5.4.0 and its 2026-11-26 development build | GPL-3.0; GPL-2.0-or-later | `integration-tests/packets` | Plugin jars downloaded by SHA-256 into a test server's plugins folder only. |
 | Testcontainers, docker-java | MIT; docker-java Apache-2.0 (JNA, which it uses, is Apache-2.0 or LGPL-2.1) | `integration-tests/databases` | Starts MySQL, MariaDB and PostgreSQL in Docker for the dialect suite; test classpath only. |
 | MySQL, MariaDB, PostgreSQL server images | GPL-2.0 (MySQL, MariaDB), PostgreSQL licence | `integration-tests/databases` | Pulled by tag into Docker during the suite; never redistributed. |
 
@@ -45,7 +46,7 @@ when the operator has installed the upstream plugin or library.
 | Paper API | GPL-3.0, inherited from Bukkit and CraftBukkit; contributions by the authors listed in Paper's `LICENSE.md` are MIT. There is no classpath exception. | all Paper-side modules | Provided by the server. Brings Brigadier (MIT). |
 | Velocity API | MIT (`api/LICENSE`); the proxy itself is GPL-3.0 | all Velocity-side modules | Provided by the proxy. Brings `velocity-brigadier`. |
 | PacketEvents | GPL-3.0 | `sculk-packets-packetevents` | Published to CodeMC, not Maven Central. |
-| ProtocolLib | GPL-2.0 ("only" or "or later" is not stated; unverified) | `sculk-packets-protocollib` | GPL-2.0-only and GPL-3.0 are incompatible, which alone requires two adapter artifacts. |
+| ProtocolLib | GPL-2.0-or-later (read from its source file headers, 2026-12-07; the jar ships no licence of its own) | `sculk-packets-protocollib` | Published to Maven Central (5.4.0); 26.x support only in development builds. Kept in its own adapter artifact so each backend stays optional. |
 | WorldEdit, FastAsyncWorldEdit | GPL-3.0 | `sculk-worldedit` | Against the WorldEdit API artifacts only. |
 | ViaVersion | plugin GPL-3.0; `viaversion-api` MIT | `sculk-viaversion` | Against `com.viaversion:viaversion-api` only. |
 | spark | plugin GPL-3.0; `spark-api` MIT | `sculk-spark` | Against `spark-api` only; never against `spark-common` or a platform module. |

@@ -31,7 +31,7 @@ internal object ModuleRules {
         "sculk-core", "sculk-coroutines", "sculk-platform-api", "sculk-testkit",
         "sculk-text", "sculk-placeholders", "sculk-config", "sculk-commands", "sculk-events", "sculk-permissions",
         "sculk-data", "sculk-data-sqlite", "sculk-data-mysql", "sculk-data-mariadb", "sculk-data-postgres",
-        "sculk-cache", "sculk-cache-caffeine", "sculk-cache-valkey", "sculk-network",
+        "sculk-cache", "sculk-cache-caffeine", "sculk-cache-valkey", "sculk-network", "sculk-packets-api",
         "sculk-discord", "sculk-discord-jda", "sculk-web", "sculk-web-ktor",
         "sculk-luckperms", "sculk-miniplaceholders", "sculk-floodgate", "sculk-viaversion", "sculk-spark",
     )

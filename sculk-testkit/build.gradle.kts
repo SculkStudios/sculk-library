@@ -4,7 +4,8 @@ plugins {
 }
 
 description =
-    "Sculk Studio test kit: a deterministic executor, runtime, clock and command sender for testing plugin logic without a server."
+    "Sculk Studio test kit: a deterministic executor, runtime, clock and command sender, and fake packets, for testing plugin logic " +
+    "without a server."
 
 dependencies {
     api(project(":sculk-platform-api"))
@@ -15,4 +16,7 @@ dependencies {
     api(libs.adventure.api)
     api(libs.adventure.minimessage)
     api(libs.adventure.plain)
+    // FakePackets is for plugins that already depend on the packets API; the kit never brings it to the others.
+    compileOnly(project(":sculk-packets-api"))
+    testImplementation(project(":sculk-packets-api"))
 }
