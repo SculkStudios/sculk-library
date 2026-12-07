@@ -1,0 +1,16 @@
+public final class studio/sculk/presentation/packets/PacketBoards : studio/sculk/presentation/HudBoards {
+	public static final field Companion Lstudio/sculk/presentation/packets/PacketBoards$Companion;
+	public fun <init> (Lorg/bukkit/plugin/Plugin;Lstudio/sculk/packet/Packets;Lstudio/sculk/ResourceScope;)V
+	public fun <init> (Lstudio/sculk/packet/Packets;Lstudio/sculk/ResourceScope;)V
+	public final fun joined (Ljava/util/UUID;)V
+	public final fun left (Ljava/util/UUID;)V
+	public final fun open (Ljava/util/UUID;Ljava/lang/String;Lkotlin/jvm/functions/Function0;)Lstudio/sculk/presentation/HudBoard;
+	public fun open (Lorg/bukkit/entity/Player;Lkotlin/jvm/functions/Function0;)Lstudio/sculk/presentation/HudBoard;
+	public static synthetic fun open$default (Lstudio/sculk/presentation/packets/PacketBoards;Ljava/util/UUID;Ljava/lang/String;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)Lstudio/sculk/presentation/HudBoard;
+}
+
+public final class studio/sculk/presentation/packets/PacketBoards$Companion {
+	public final fun find (Lorg/bukkit/plugin/Plugin;Lstudio/sculk/runtime/SculkRuntime;Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/SculkResult;
+	public static synthetic fun find$default (Lstudio/sculk/presentation/packets/PacketBoards$Companion;Lorg/bukkit/plugin/Plugin;Lstudio/sculk/runtime/SculkRuntime;Lstudio/sculk/execution/SculkScope;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+

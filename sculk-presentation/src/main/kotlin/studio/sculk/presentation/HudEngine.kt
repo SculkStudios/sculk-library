@@ -1,8 +1,12 @@
+@file:OptIn(SculkExperimental::class)
+
 package studio.sculk.presentation
 
 import net.kyori.adventure.bossbar.BossBar
 import net.kyori.adventure.text.Component
 import org.bukkit.entity.Player
+import studio.sculk.annotation.SculkExperimental
+import java.util.UUID
 
 /** What a surface rendered to; equal values mean nothing needs sending. */
 internal sealed interface Shown {
@@ -30,15 +34,27 @@ internal interface HudSink {
     /** Shows or, with null, removes the sidebar; false when another plugin's board holds the player and Sculk yields. */
     fun sidebar(shown: Shown.Sidebar?): Boolean
 
+    /**
+     * Whether nametags and below-name lines may differ per viewer. Then the engine passes a
+     * [PerViewer] and calls on every render, and the sink compares what each viewer has.
+     */
+    val perViewer: Boolean get() = false
+
     /** Shows or removes the player's nametag; false while another plugin has them in a team. */
-    fun nametag(shown: Shown.Nametag?): Boolean
+    fun nametag(shown: Shown.Nametag?, perViewer: PerViewer<NametagText>? = null): Boolean
 
     /** Shows or removes the player's below-name line; false while another plugin holds that slot. */
-    fun belowName(shown: Shown.BelowName?): Boolean
+    fun belowName(shown: Shown.BelowName?, perViewer: PerViewer<Component>? = null): Boolean
+
+    /** Lets go of whatever the HUD still holds once it closed or the player left. */
+    fun release() {}
 }
 
 /** A template rendered, with the placeholder tags it resolved. */
 internal class Rendered(val component: Component, val tags: Set<String>)
+
+/** Renders templates for one viewer seeing the HUD's player; null when that viewer is not online. */
+internal typealias ViewerRender = (viewer: UUID, template: String) -> Rendered?
 
 /**
  * One player's HUD as a render graph (ADR-0030): each surface remembers what it last sent and the
@@ -50,6 +66,7 @@ internal class HudEngine(
     private val player: Player,
     private val render: (String) -> Rendered,
     private val sink: HudSink,
+    private val renderFor: ViewerRender = { _, _ -> null },
 ) {
     private inner class State(val surface: Surface) {
         var sent: Shown? = null
@@ -136,25 +153,67 @@ internal class HudEngine(
 
             is Surface.BelowName -> Shown.BelowName(text(surface.text))
         }
-        if (tags != state.tags) index(state, tags)
         state.dirty = false
-        if (shown == state.sent && !force) return
-        when (shown) {
-            is Shown.ActionBar -> sink.actionBar(shown.text)
+        // Per-viewer renders record the tags they used too, so a relational change marks this surface.
+        val viewerTags = HashSet<String>()
+        try {
+            val perViewer = sink.perViewer && (shown is Shown.Nametag || shown is Shown.BelowName)
+            if (shown == state.sent && !force && !perViewer) return
+            when (shown) {
+                is Shown.ActionBar -> sink.actionBar(shown.text)
 
-            is Shown.Bar -> sink.bar((state.surface as Surface.Bar).id, shown)
+                is Shown.Bar -> sink.bar((state.surface as Surface.Bar).id, shown)
 
-            is Shown.TabList -> sink.tabList(shown)
+                is Shown.TabList -> sink.tabList(shown)
 
-            // Another plugin holds the board, team or slot: stay dirty and try again later.
-            is Shown.Sidebar -> if (!sink.sidebar(shown)) return yielded(state)
+                // Another plugin holds the board, team or slot: stay dirty and try again later.
+                is Shown.Sidebar -> if (!sink.sidebar(shown)) return yielded(state)
 
-            is Shown.Nametag -> if (!sink.nametag(shown)) return yielded(state)
+                is Shown.Nametag -> {
+                    val surface = state.surface as Surface.Nametag
+                    val each = if (perViewer) {
+                        viewerText(tags, viewerTags, listOf(surface.prefix, surface.suffix)) { NametagText(it[0], it[1]) }
+                    } else {
+                        null
+                    }
+                    if (!sink.nametag(shown, each)) return yielded(state)
+                }
 
-            is Shown.BelowName -> if (!sink.belowName(shown)) return yielded(state)
+                is Shown.BelowName -> {
+                    val surface = state.surface as Surface.BelowName
+                    val each = if (perViewer) viewerText(tags, viewerTags, listOf(surface.text)) { it[0] } else null
+                    if (!sink.belowName(shown, each)) return yielded(state)
+                }
+            }
+            state.sent = shown
+            state.lastSend = now
+        } finally {
+            val used = if (viewerTags.isEmpty()) tags else tags + viewerTags
+            if (used != state.tags) index(state, used)
         }
-        state.sent = shown
-        state.lastSend = now
+    }
+
+    /**
+     * Renders [templates] for each viewer with the relational placeholders of the pair. When the
+     * first viewer's render uses no tag beyond [shared], the one used for everyone, every viewer sees
+     * the shared text and no further render is made.
+     */
+    private fun <T : Any> viewerText(
+        shared: Set<String>,
+        used: MutableSet<String>,
+        templates: List<String>,
+        build: (List<Component>) -> T,
+    ): PerViewer<T> = object : PerViewer<T> {
+        private var relational: Boolean? = null
+
+        override fun forViewer(viewer: UUID): T? {
+            if (relational == false) return null
+            val rendered = templates.map { renderFor(viewer, it) ?: return null }
+            val tags = rendered.flatMapTo(HashSet()) { it.tags }
+            used += tags
+            if (relational == null) relational = !shared.containsAll(tags)
+            return if (relational == true) build(rendered.map { it.component }) else null
+        }
     }
 
     private fun index(state: State, tags: Set<String>) {

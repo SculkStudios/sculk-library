@@ -1,3 +1,5 @@
+@file:OptIn(SculkExperimental::class)
+
 package studio.sculk.presentation
 
 import net.kyori.adventure.text.Component
@@ -5,9 +7,12 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.entity.Player
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import studio.sculk.annotation.SculkExperimental
 import java.lang.reflect.Proxy
+import java.util.UUID
 
 /** The render graph without a server: what is sent, when, and what is not. */
 class HudEngineTest {
@@ -43,13 +48,13 @@ class HudEngineTest {
 
         var yieldNames = false
 
-        override fun nametag(shown: Shown.Nametag?): Boolean {
+        override fun nametag(shown: Shown.Nametag?, perViewer: PerViewer<NametagText>?): Boolean {
             if (yieldNames && shown != null) return false
             sent += "tag:${shown?.let { plain.serialize(it.prefix) + "|" + plain.serialize(it.suffix) } ?: "hidden"}"
             return true
         }
 
-        override fun belowName(shown: Shown.BelowName?): Boolean {
+        override fun belowName(shown: Shown.BelowName?, perViewer: PerViewer<Component>?): Boolean {
             if (yieldNames && shown != null) return false
             sent += "below:${shown?.let { plain.serialize(it.text) } ?: "hidden"}"
             return true
@@ -65,6 +70,43 @@ class HudEngineTest {
     private val sink = Recorder()
 
     private fun engine(build: HudBuilder.() -> Unit) = HudEngine(hud(build), player, ::render, sink)
+
+    @Test
+    fun `a per-viewer nametag renders the relational tag for each viewer and a change to it redraws the nametag`() {
+        val ally = UUID.randomUUID()
+        val enemy = UUID.randomUUID()
+        val relation = mutableMapOf(ally to "ally", enemy to "enemy")
+        val seen = mutableListOf<String>()
+        val perViewer = object : HudSink by sink {
+            override val perViewer: Boolean get() = true
+
+            override fun nametag(shown: Shown.Nametag?, perViewer: PerViewer<NametagText>?): Boolean {
+                val plain = PlainTextComponentSerializer.plainText()
+                listOf(ally, enemy).forEach { viewer ->
+                    seen += perViewer?.forViewer(viewer)?.let { plain.serialize(it.prefix) } ?: "shared"
+                }
+                return true
+            }
+        }
+        // `<rel>` stands for a relational placeholder: the shared render leaves it unclaimed.
+        val renderFor: ViewerRender = { viewer, template ->
+            val used = if ("<rel>" in template) setOf("rel") else emptySet()
+            Rendered(Component.text(template.replace("<rel>", relation.getValue(viewer))), used)
+        }
+        val hud = HudEngine(hud { nametag(prefix = "<rel> ") }, player, ::render, perViewer, renderFor)
+        hud.wake(0)
+        assertEquals(listOf("ally ", "enemy "), seen)
+        seen.clear()
+        relation[enemy] = "ally"
+        assertTrue(hud.mark("rel"), "the relational tag marks the nametag")
+        hud.wake(1)
+        assertEquals(listOf("ally ", "ally "), seen)
+
+        seen.clear()
+        val plainHud = HudEngine(hud { nametag(prefix = "Coins <coins>") }, player, ::render, perViewer, renderFor)
+        plainHud.wake(0)
+        assertEquals(listOf("shared", "shared"), seen, "without a relational tag every viewer gets the shared text")
+    }
 
     @Test
     fun `the first wake draws everything and a quiet HUD sends nothing more`() {
