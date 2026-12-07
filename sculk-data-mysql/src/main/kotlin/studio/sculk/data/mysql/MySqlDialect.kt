@@ -3,6 +3,8 @@ package studio.sculk.data.mysql
 import studio.sculk.data.ColumnType
 import studio.sculk.data.Dialect
 import studio.sculk.data.DriverSupport
+import java.sql.Connection
+import kotlin.time.Duration
 
 /** MySQL 8.0.19 or later, for the row alias in `INSERT ... AS incoming ON DUPLICATE KEY UPDATE`. */
 internal object MySqlDialect : Dialect {
@@ -13,6 +15,9 @@ internal object MySqlDialect : Dialect {
     override val name: String get() = "MySQL"
 
     override val tableOptions: String get() = "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+
+    // Every DDL statement commits implicitly.
+    override val transactionalDdl: Boolean get() = false
 
     override fun quote(identifier: String): String = DriverSupport.quote(identifier, '`')
 
@@ -26,7 +31,25 @@ internal object MySqlDialect : Dialect {
         ColumnType.TEXT -> if (key) "VARCHAR(255) $TEXT" else "TEXT $TEXT"
     }
 
+    // InnoDB persists the counter since 8.0, so a restart does not hand out a deleted key again.
+    override fun generatedKey(type: ColumnType): String {
+        require(type == ColumnType.INTEGER || type == ColumnType.BIGINT) { "A generated key is an Int or a Long, not $type." }
+        return "${columnType(type, key = true)} NOT NULL AUTO_INCREMENT PRIMARY KEY"
+    }
+
     // VALUES(column) in ON DUPLICATE KEY UPDATE is deprecated since 8.0.20; the row alias replaces it.
     override fun upsert(table: String, columns: List<String>, key: String): String =
         DriverSupport.onDuplicateKeyUpsert(this, table, columns, key, rowAlias = " AS incoming") { column -> "incoming.$column" }
+
+    // MySQL has no RETURNING; Connector/J reports the AUTO_INCREMENT value as a generated key.
+    override fun returning(key: String): String? = null
+
+    // MySQL takes OFFSET only after a LIMIT; this is its documented "no limit".
+    override fun limit(limit: Boolean, offset: Boolean): String =
+        if (!limit) "LIMIT 18446744073709551615 OFFSET ?" else super.limit(limit, offset)
+
+    override fun lockMigrations(connection: Connection, name: String, timeout: Duration): Boolean =
+        DriverSupport.getLock(connection, name, timeout)
+
+    override fun unlockMigrations(connection: Connection, name: String) = DriverSupport.releaseLock(connection, name)
 }

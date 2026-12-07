@@ -53,6 +53,19 @@ class MySqlTest {
     }
 
     @Test
+    fun `generated keys are AUTO_INCREMENT and read through getGeneratedKeys`() {
+        assertEquals("BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY", MySqlDialect.generatedKey(ColumnType.BIGINT))
+        assertEquals(null, MySqlDialect.returning("id"))
+        assertEquals(false, MySqlDialect.transactionalDdl)
+    }
+
+    @Test
+    fun `an offset without a limit uses MySQL's no-limit form`() {
+        assertEquals("LIMIT 18446744073709551615 OFFSET ?", MySqlDialect.limit(limit = false, offset = true))
+        assertEquals("`name` LIKE ?", MySqlDialect.like("`name`"))
+    }
+
+    @Test
     fun `identifiers are quoted with backticks`() {
         assertEquals("`order`", MySqlDialect.quote("order"))
         assertTrue(MySqlDialect.isConstraintViolation(SQLException("dup", "23000", 1062)))

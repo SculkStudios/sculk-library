@@ -34,4 +34,11 @@ class MariaDbTest {
             MariaDbDialect.upsert("t", listOf("id", "a"), "id"),
         )
     }
+
+    @Test
+    fun `generated keys are AUTO_INCREMENT and come back through RETURNING`() {
+        assertEquals("INT NOT NULL AUTO_INCREMENT PRIMARY KEY", MariaDbDialect.generatedKey(ColumnType.INTEGER))
+        assertEquals("RETURNING `id`", MariaDbDialect.returning("id"))
+        assertEquals("LIMIT 18446744073709551615 OFFSET ?", MariaDbDialect.limit(limit = false, offset = true))
+    }
 }

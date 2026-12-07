@@ -20,6 +20,14 @@ internal class Statements(private val dialect: Dialect, private val schema: Enti
 
     val upsert: String = dialect.upsert(schema.table, schema.columns.map { it.name }, schema.key.name)
 
+    /** Inserts every column but the generated key, with the dialect's clause returning it when it has one. */
+    val insertGenerated: String = buildString {
+        val others = schema.columns.filter { it !== schema.key }
+        append("INSERT INTO ").append(table).append(" (").append(others.joinToString(", ") { dialect.quote(it.name) }).append(')')
+        append(" VALUES (").append(others.joinToString(", ") { "?" }).append(')')
+        dialect.returning(schema.key.name)?.let { append(' ').append(it) }
+    }
+
     val findById: String = "SELECT $names FROM $table WHERE $key = ?"
 
     val findAll: String = "SELECT $names FROM $table"
@@ -36,9 +44,13 @@ internal class Statements(private val dialect: Dialect, private val schema: Enti
         "ALTER TABLE $table ADD COLUMN ${dialect.quote(column.name)} ${dialect.columnType(column.type, key = false)}"
 
     // SQLite lets a non-INTEGER primary key hold NULL unless the column says NOT NULL.
-    private fun definition(column: Column): String = buildString {
-        append(dialect.quote(column.name)).append(' ').append(dialect.columnType(column.type, key = column === schema.key))
-        if (!column.nullable) append(" NOT NULL")
-        if (column === schema.key) append(" PRIMARY KEY")
+    private fun definition(column: Column): String {
+        val name = dialect.quote(column.name)
+        if (column === schema.key && schema.generatedKey) return "$name ${dialect.generatedKey(column.type)}"
+        return buildString {
+            append(name).append(' ').append(dialect.columnType(column.type, key = column === schema.key))
+            if (!column.nullable) append(" NOT NULL")
+            if (column === schema.key) append(" PRIMARY KEY")
+        }
     }
 }

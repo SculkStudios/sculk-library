@@ -13,8 +13,9 @@ import kotlin.time.Duration.Companion.seconds
  *
  * SQLite has one writer, so a database always gets a pool of one connection, whatever the config
  * asks for. Unless the config sets them, every connection uses a write-ahead log
- * (`journal_mode=WAL`), `synchronous=NORMAL`, enforced foreign keys and a five-second busy timeout,
- * so another process holding the file delays a statement instead of failing it.
+ * (`journal_mode=WAL`), `synchronous=NORMAL`, enforced foreign keys, transactions that take the
+ * write lock when they begin (`transaction_mode=IMMEDIATE`) and a five-second busy timeout, so
+ * another process holding the file delays a statement or a transaction instead of failing it.
  */
 @SculkExperimental
 public object Sqlite : DatabaseDriver {
@@ -39,10 +40,13 @@ public object Sqlite : DatabaseDriver {
     private const val BUSY_TIMEOUT = "busy_timeout"
 
     // sqlite-jdbc reads pragmas from the connection properties by these names.
+    // An IMMEDIATE transaction takes the write lock when it begins, waiting out busy_timeout; a deferred
+    // one that read first fails at once when another process wrote meanwhile.
     private val DEFAULTS = mapOf(
         "journal_mode" to "WAL",
         "synchronous" to "NORMAL",
         "foreign_keys" to "true",
+        "transaction_mode" to "IMMEDIATE",
         BUSY_TIMEOUT to "5000",
     )
 }

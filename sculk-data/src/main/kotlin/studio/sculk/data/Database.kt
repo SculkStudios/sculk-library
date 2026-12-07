@@ -57,6 +57,24 @@ public interface Database : SculkHandle {
      */
     public suspend fun <R> transaction(block: suspend () -> R): SculkResult<R>
 
+    /**
+     * Applies each of [scripts] not yet recorded in the [history] table, in version order, and records
+     * it with its checksum; the table is created when missing. Each script and its record commit
+     * together. Call it once at startup, before the repositories whose tables the scripts change.
+     *
+     * Two servers starting on one database take turns through the engine's lock (`GET_LOCK` on MySQL
+     * and MariaDB, an advisory lock on PostgreSQL, the one writer on SQLite), waiting up to two
+     * minutes, then fail with [studio.sculk.SculkFailure.Timeout]. Fails with
+     * [DatabaseFailure.MigrationRefused], running nothing, when an applied script was edited or is
+     * missing, a new script is older than one applied, or a script failed earlier on MySQL or
+     * MariaDB, whose schema changes cannot roll back. Fails with [DatabaseFailure.QueryFailed] when a
+     * script fails; the scripts before it stay applied.
+     *
+     * Throws [IllegalArgumentException] when two scripts share a version or [history] is not a plain
+     * identifier, and [IllegalStateException] when called inside [transaction].
+     */
+    public suspend fun migrate(scripts: List<MigrationScript>, history: String = "sculk_schema_history"): SculkResult<MigrationReport>
+
     @SculkExperimental
     public companion object {
         /**
