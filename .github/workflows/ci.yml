@@ -131,6 +131,9 @@ jobs:
           - suite: world
             about: Game rules and world clocks on every Paper anchor, Folia and Canvas
             task: ":integration-tests:world:verifyWorld"
+          - suite: entity
+            about: Entities spawned, tracked, teleported and walked on every Paper anchor, Folia and Canvas
+            task: ":integration-tests:entity:verifyEntity"
           - suite: config-admin
             about: Config editor used by a real client on every Paper anchor, Folia and Canvas
             task: ":integration-tests:config-admin:verifyConfigAdmin"

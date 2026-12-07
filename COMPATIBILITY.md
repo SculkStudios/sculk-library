@@ -79,7 +79,8 @@ Seed table from the jar scans (native since; states on older anchors). Only vers
 | Post-processing effects | 26.3 b35 (`update` b159) | Unavailable: `sculk-effects` probes the API, not the version, and returns UnsupportedCapability |
 | Waypoint style and colour | 1.21.11 | Emulated hide-only through attributes on 1.21.6 to 1.21.10; Unavailable on 1.21.4 and 1.21.5, which have no waypoints; `sculk-effects` returns UnsupportedCapability on 1.21.4, and on Folia 26.3, whose waypoint manager tracks nothing (Canvas restores it) |
 | Mannequins | 1.21.9 (first pinned: 1.21.11) | Unavailable on 1.21.4: `sculk-npcs` returns UnsupportedCapability; a packet NPC belongs to a later packet module |
-| Entity removal reason | 26.2 b109 | Degraded through `EntityRemoveEvent.getCause` |
+| Entity removal reason | 26.2 b109 | Degraded through `EntityRemoveEvent.getCause`, which `sculk-entity` handles use on every anchor |
+| Entity attributes by registry key | per attribute: the `AttributeKey.EVERY_VERSION` set on every anchor; waypoint ranges and camera distance from the 1.21.11 anchor; air drag, friction, bounciness and name distances from 26.2 | `sculk-entity` returns UnsupportedCapability for an attribute the server's registry lacks |
 | `GameRules` registry | 1.21.11 | Legacy `GameRule` names |
 | Display entities, async teleport, chunk tickets, Folia schedulers, resource-pack stacking | 1.21, so every anchor | — |
 

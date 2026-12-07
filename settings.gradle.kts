@@ -73,6 +73,7 @@ include(
     ":sculk-data-postgres",
     ":sculk-cache",
     ":sculk-cache-caffeine",
+    ":sculk-entity",
 )
 
 // Never published. Each proves something about the published modules on a real server.
@@ -92,6 +93,7 @@ include(
     ":integration-tests:databases",
     ":integration-tests:dialogs",
     ":integration-tests:effects",
+    ":integration-tests:entity",
     ":integration-tests:hud",
     ":integration-tests:examples",
     ":integration-tests:items",
