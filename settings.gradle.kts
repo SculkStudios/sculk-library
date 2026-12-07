@@ -140,6 +140,9 @@ include(
     ":sculk-packets-protocollib",
 )
 
+// Published, generated from the modules above (ADR-0048); they carry no code.
+include(":sculk-bom", ":sculk-catalog", ":sculk-paper-all")
+
 // Never published. Each proves something about the published modules on a real server.
 include(
     ":benchmarks",
@@ -154,6 +157,7 @@ include(
     ":integration-tests:client",
     ":integration-tests:commands",
     ":integration-tests:config-admin",
+    ":integration-tests:consumers",
     ":integration-tests:databases",
     ":integration-tests:dialogs",
     ":integration-tests:effects",
