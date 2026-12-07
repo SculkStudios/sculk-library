@@ -4,12 +4,13 @@ import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.TextComponent
 import net.kyori.adventure.text.format.Style
 import net.kyori.adventure.text.format.TextDecoration
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 
 /**
  * Pixel widths of glyphs in one font, for centring and wrapping, keyed by code point. [DEFAULT]
- * covers Minecraft's default font; resource-pack fonts get their own tables from the Sculk
- * resource-pack compiler.
+ * covers Minecraft's default font; resource-pack fonts get their own tables from the font scanner
+ * in `sculk-resourcepack`.
  *
  * A width is the glyph's advance, spacing included. Bold adds one pixel per glyph. Code points the
  * table does not know measure [fallback] wide, which is right for most Latin text and an estimate
@@ -25,6 +26,13 @@ public class GlyphWidths(
 
     /** The advance of [codePoint] in pixels, one more when [bold]. */
     public fun width(codePoint: Int, bold: Boolean = false): Int = (advances[codePoint] ?: fallback) + if (bold) 1 else 0
+
+    /**
+     * This table with [advances] added, replacing the advances of code points both list, and the same
+     * [fallback]. Advances may be negative, as a resource pack's negative-space glyphs are.
+     */
+    @SculkExperimental
+    public fun withAdvances(advances: Map<Int, Int>): GlyphWidths = GlyphWidths(this.advances + advances, fallback)
 
     /** The advance of [char] in pixels, one more when [bold]. */
     public fun width(char: Char, bold: Boolean = false): Int = width(char.code, bold)

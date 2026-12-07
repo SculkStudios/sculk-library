@@ -1,0 +1,327 @@
+public final class studio/sculk/resourcepack/ExternalPackHost : studio/sculk/resourcepack/PackHost {
+	public static final field Companion Lstudio/sculk/resourcepack/ExternalPackHost$Companion;
+	public static final field DEFAULT_MAX_BYTES J
+	public synthetic fun <init> (Ljava/net/URI;ZJJZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/net/URI;ZJJZLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAllowPrivateNetwork ()Z
+	public final fun getBaseUrl ()Ljava/net/URI;
+	public final fun getMaxBytes ()J
+	public fun getName ()Ljava/lang/String;
+	public final fun getTimeout-UwyO8pc ()J
+	public final fun getVerify ()Z
+	public fun publish (Ljava/lang/String;[BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/resourcepack/ExternalPackHost$Companion {
+	public final fun fetch-1Y68eR8 (Ljava/net/URI;JJZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun fetch-1Y68eR8$default (Lstudio/sculk/resourcepack/ExternalPackHost$Companion;Ljava/net/URI;JJZLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/resourcepack/FontScan {
+	public fun <init> (Ljava/lang/String;Ljava/util/Map;Ljava/util/List;)V
+	public final fun getAdvances ()Ljava/util/Map;
+	public final fun getFont ()Ljava/lang/String;
+	public final fun getNotes ()Ljava/util/List;
+	public final fun glyphWidths (Lstudio/sculk/text/GlyphWidths;)Lstudio/sculk/text/GlyphWidths;
+	public static synthetic fun glyphWidths$default (Lstudio/sculk/resourcepack/FontScan;Lstudio/sculk/text/GlyphWidths;ILjava/lang/Object;)Lstudio/sculk/text/GlyphWidths;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/resourcepack/FontScanner {
+	public static final field INSTANCE Lstudio/sculk/resourcepack/FontScanner;
+	public final fun scan (Lstudio/sculk/resourcepack/PackFiles;Ljava/lang/String;Lstudio/sculk/runtime/SculkLog;)Lstudio/sculk/SculkResult;
+	public static synthetic fun scan$default (Lstudio/sculk/resourcepack/FontScanner;Lstudio/sculk/resourcepack/PackFiles;Ljava/lang/String;Lstudio/sculk/runtime/SculkLog;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/resourcepack/HostedPack {
+	public static final field Companion Lstudio/sculk/resourcepack/HostedPack$Companion;
+	public synthetic fun <init> (Ljava/lang/String;Ljava/net/URI;Ljava/lang/String;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun descriptor (Ljava/lang/String;Ljava/lang/String;ZLjava/util/UUID;)Lstudio/sculk/resourcepack/PackDescriptor;
+	public static synthetic fun descriptor$default (Lstudio/sculk/resourcepack/HostedPack;Ljava/lang/String;Ljava/lang/String;ZLjava/util/UUID;ILjava/lang/Object;)Lstudio/sculk/resourcepack/PackDescriptor;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getSha1-blhP9Vk ()Ljava/lang/String;
+	public final fun getSize ()J
+	public final fun getUrl ()Ljava/net/URI;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/resourcepack/HostedPack$Companion {
+	public final fun requireName (Ljava/lang/String;)V
+}
+
+public final class studio/sculk/resourcepack/JoinPack {
+	public fun <init> (Lstudio/sculk/resourcepack/PackDescriptor;Lstudio/sculk/resourcepack/RequiredPackPolicy;)V
+	public synthetic fun <init> (Lstudio/sculk/resourcepack/PackDescriptor;Lstudio/sculk/resourcepack/RequiredPackPolicy;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getPack ()Lstudio/sculk/resourcepack/PackDescriptor;
+	public final fun getPolicy ()Lstudio/sculk/resourcepack/RequiredPackPolicy;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/resourcepack/PackAttempt {
+	public abstract fun await-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getHistory ()Ljava/util/List;
+	public abstract fun getPack ()Lstudio/sculk/resourcepack/PackDescriptor;
+	public abstract fun getState ()Lstudio/sculk/resourcepack/PackState;
+}
+
+public final class studio/sculk/resourcepack/PackDelivery : java/lang/Enum {
+	public static final field CONFIGURATION Lstudio/sculk/resourcepack/PackDelivery;
+	public static final field JOIN Lstudio/sculk/resourcepack/PackDelivery;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/resourcepack/PackDelivery;
+	public static fun values ()[Lstudio/sculk/resourcepack/PackDelivery;
+}
+
+public final class studio/sculk/resourcepack/PackDescriptor {
+	public synthetic fun <init> (Ljava/util/UUID;Ljava/net/URI;Ljava/lang/String;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/util/UUID;Ljava/net/URI;Ljava/lang/String;Ljava/lang/String;ZLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getId ()Ljava/util/UUID;
+	public final fun getPrompt ()Ljava/lang/String;
+	public final fun getRequired ()Z
+	public final fun getSha1-blhP9Vk ()Ljava/lang/String;
+	public final fun getUrl ()Ljava/net/URI;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract class studio/sculk/resourcepack/PackFailure : studio/sculk/SculkFailure {
+}
+
+public final class studio/sculk/resourcepack/PackFailure$HashMismatch : studio/sculk/resourcepack/PackFailure {
+	public synthetic fun <init> (Ljava/net/URI;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getExpected-blhP9Vk ()Ljava/lang/String;
+	public fun getHint ()Ljava/lang/String;
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getServed-blhP9Vk ()Ljava/lang/String;
+	public final fun getUrl ()Ljava/net/URI;
+}
+
+public final class studio/sculk/resourcepack/PackFailure$Refused : studio/sculk/resourcepack/PackFailure {
+	public fun <init> (Ljava/net/URI;Ljava/lang/String;)V
+	public fun getHint ()Ljava/lang/String;
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getReason ()Ljava/lang/String;
+	public final fun getUrl ()Ljava/net/URI;
+}
+
+public final class studio/sculk/resourcepack/PackFailure$Unreachable : studio/sculk/resourcepack/PackFailure {
+	public fun <init> (Ljava/net/URI;Ljava/lang/String;Ljava/lang/Throwable;)V
+	public synthetic fun <init> (Ljava/net/URI;Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getCause ()Ljava/lang/Throwable;
+	public fun getHint ()Ljava/lang/String;
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getReason ()Ljava/lang/String;
+	public final fun getUrl ()Ljava/net/URI;
+}
+
+public final class studio/sculk/resourcepack/PackFiles {
+	public static final field Companion Lstudio/sculk/resourcepack/PackFiles$Companion;
+	public final fun getPaths ()Ljava/util/List;
+	public final fun read (Ljava/lang/String;)[B
+	public fun toString ()Ljava/lang/String;
+	public final fun toZip ()[B
+	public final fun with (Ljava/lang/String;[B)Lstudio/sculk/resourcepack/PackFiles;
+}
+
+public final class studio/sculk/resourcepack/PackFiles$Companion {
+	public final fun fromDirectory (Ljava/nio/file/Path;)Lstudio/sculk/SculkResult;
+	public final fun fromZip ([B)Lstudio/sculk/SculkResult;
+	public final fun of (Ljava/util/Map;)Lstudio/sculk/resourcepack/PackFiles;
+}
+
+public final class studio/sculk/resourcepack/PackFormat : java/lang/Comparable {
+	public static final field Companion Lstudio/sculk/resourcepack/PackFormat$Companion;
+	public static final field FIRST_RANGED I
+	public fun <init> (II)V
+	public synthetic fun <init> (IIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun compareTo (Ljava/lang/Object;)I
+	public fun compareTo (Lstudio/sculk/resourcepack/PackFormat;)I
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHasRanges ()Z
+	public final fun getMajor ()I
+	public final fun getMinor ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/resourcepack/PackFormat$Companion {
+	public final fun fromVersionJson (Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public final fun ofServer (Ljava/lang/ClassLoader;)Lstudio/sculk/SculkResult;
+	public static synthetic fun ofServer$default (Lstudio/sculk/resourcepack/PackFormat$Companion;Ljava/lang/ClassLoader;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/resourcepack/PackFormatRange {
+	public fun <init> (Lstudio/sculk/resourcepack/PackFormat;Lstudio/sculk/resourcepack/PackFormat;)V
+	public synthetic fun <init> (Lstudio/sculk/resourcepack/PackFormat;Lstudio/sculk/resourcepack/PackFormat;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMax ()Lstudio/sculk/resourcepack/PackFormat;
+	public final fun getMin ()Lstudio/sculk/resourcepack/PackFormat;
+	public fun hashCode ()I
+	public final fun includes (Lstudio/sculk/resourcepack/PackFormat;)Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/resourcepack/PackHost {
+	public abstract fun getName ()Ljava/lang/String;
+	public abstract fun publish (Ljava/lang/String;[BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/resourcepack/PackIds {
+	public static final field INSTANCE Lstudio/sculk/resourcepack/PackIds;
+	public final fun proxy (Ljava/lang/String;Ljava/lang/String;)Ljava/util/UUID;
+	public final fun server (Ljava/lang/String;Ljava/lang/String;)Ljava/util/UUID;
+}
+
+public final class studio/sculk/resourcepack/PackMeta {
+	public fun <init> (Ljava/lang/String;Lstudio/sculk/resourcepack/PackFormatRange;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/String;Lstudio/sculk/resourcepack/PackFormatRange;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getFormats ()Lstudio/sculk/resourcepack/PackFormatRange;
+	public final fun getOverlays ()Ljava/util/List;
+	public final fun toJson ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/resourcepack/PackOverlay {
+	public fun <init> (Ljava/lang/String;Lstudio/sculk/resourcepack/PackFormatRange;)V
+	public final fun getDirectory ()Ljava/lang/String;
+	public final fun getFormats ()Lstudio/sculk/resourcepack/PackFormatRange;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/resourcepack/PackStack {
+	public abstract fun attempt (Ljava/util/UUID;)Lstudio/sculk/resourcepack/PackAttempt;
+	public abstract fun getAttempts ()Ljava/util/List;
+	public abstract fun getPlayerId ()Ljava/util/UUID;
+	public abstract fun offer (Lstudio/sculk/resourcepack/PackDescriptor;)Lstudio/sculk/resourcepack/PackAttempt;
+	public abstract fun remove (Ljava/util/UUID;)Z
+}
+
+public final class studio/sculk/resourcepack/PackState : java/lang/Enum {
+	public static final field ACCEPTED Lstudio/sculk/resourcepack/PackState;
+	public static final field DECLINED Lstudio/sculk/resourcepack/PackState;
+	public static final field DISCARDED Lstudio/sculk/resourcepack/PackState;
+	public static final field DISCONNECTED Lstudio/sculk/resourcepack/PackState;
+	public static final field DOWNLOADED Lstudio/sculk/resourcepack/PackState;
+	public static final field FAILED_DOWNLOAD Lstudio/sculk/resourcepack/PackState;
+	public static final field FAILED_RELOAD Lstudio/sculk/resourcepack/PackState;
+	public static final field INVALID_URL Lstudio/sculk/resourcepack/PackState;
+	public static final field LOADED Lstudio/sculk/resourcepack/PackState;
+	public static final field OFFERED Lstudio/sculk/resourcepack/PackState;
+	public static final field REMOVED Lstudio/sculk/resourcepack/PackState;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun isTerminal ()Z
+	public final fun next (Lstudio/sculk/resourcepack/PackState;)Lstudio/sculk/resourcepack/PackState;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/resourcepack/PackState;
+	public static fun values ()[Lstudio/sculk/resourcepack/PackState;
+}
+
+public final class studio/sculk/resourcepack/PaperResourcePacksKt {
+	public static final fun ResourcePacks (Lstudio/sculk/paper/PaperRuntime;Ljava/util/List;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/text/Text;)Lstudio/sculk/resourcepack/ResourcePacks;
+	public static synthetic fun ResourcePacks$default (Lstudio/sculk/paper/PaperRuntime;Ljava/util/List;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/text/Text;ILjava/lang/Object;)Lstudio/sculk/resourcepack/ResourcePacks;
+	public static final fun stack (Lstudio/sculk/resourcepack/ResourcePacks;Lorg/bukkit/entity/Player;)Lstudio/sculk/resourcepack/PackStack;
+}
+
+public abstract class studio/sculk/resourcepack/RequiredPackPolicy {
+	public static final field Companion Lstudio/sculk/resourcepack/RequiredPackPolicy$Companion;
+}
+
+public final class studio/sculk/resourcepack/RequiredPackPolicy$Allow : studio/sculk/resourcepack/RequiredPackPolicy {
+	public static final field INSTANCE Lstudio/sculk/resourcepack/RequiredPackPolicy$Allow;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/resourcepack/RequiredPackPolicy$Companion {
+	public final fun getDEFAULT_TIMEOUT-UwyO8pc ()J
+}
+
+public final class studio/sculk/resourcepack/RequiredPackPolicy$Hold : studio/sculk/resourcepack/RequiredPackPolicy {
+	public fun <init> ()V
+	public synthetic fun <init> (JILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun copy-LRDsOJo (J)Lstudio/sculk/resourcepack/RequiredPackPolicy$Hold;
+	public static synthetic fun copy-LRDsOJo$default (Lstudio/sculk/resourcepack/RequiredPackPolicy$Hold;JILjava/lang/Object;)Lstudio/sculk/resourcepack/RequiredPackPolicy$Hold;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getTimeout-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/resourcepack/RequiredPackPolicy$Kick : studio/sculk/resourcepack/RequiredPackPolicy {
+	public synthetic fun <init> (Ljava/lang/String;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2-UwyO8pc ()J
+	public final fun copy-HG0u8IE (Ljava/lang/String;J)Lstudio/sculk/resourcepack/RequiredPackPolicy$Kick;
+	public static synthetic fun copy-HG0u8IE$default (Lstudio/sculk/resourcepack/RequiredPackPolicy$Kick;Ljava/lang/String;JILjava/lang/Object;)Lstudio/sculk/resourcepack/RequiredPackPolicy$Kick;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMessage ()Ljava/lang/String;
+	public final fun getTimeout-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/resourcepack/ResourcePacks {
+	public abstract fun getDelivery ()Lstudio/sculk/resourcepack/PackDelivery;
+	public abstract fun getJoinPacks ()Ljava/util/List;
+	public abstract fun stack (Ljava/util/UUID;)Lstudio/sculk/resourcepack/PackStack;
+}
+
+public final class studio/sculk/resourcepack/Sha1 {
+	public static final field Companion Lstudio/sculk/resourcepack/Sha1$Companion;
+	public static final synthetic fun box-impl (Ljava/lang/String;)Lstudio/sculk/resourcepack/Sha1;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun getHex ()Ljava/lang/String;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/String;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
+public final class studio/sculk/resourcepack/Sha1$Companion {
+	public final fun of-pW3LmpU ([B)Ljava/lang/String;
+	public final fun parse-pW3LmpU (Ljava/lang/String;)Ljava/lang/String;
+}
+
+public final class studio/sculk/resourcepack/testing/FakePackHost : studio/sculk/resourcepack/PackHost {
+	public fun <init> ()V
+	public fun <init> (Ljava/net/URI;)V
+	public synthetic fun <init> (Ljava/net/URI;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getBaseUrl ()Ljava/net/URI;
+	public fun getName ()Ljava/lang/String;
+	public fun publish (Ljava/lang/String;[BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun published (Ljava/lang/String;)Lstudio/sculk/resourcepack/HostedPack;
+	public final fun served (Ljava/net/URI;)[B
+}
+
+public final class studio/sculk/resourcepack/testing/FakePackStack : studio/sculk/resourcepack/PackStack {
+	public final fun answer (Ljava/util/UUID;[Lstudio/sculk/resourcepack/PackState;)Z
+	public fun attempt (Ljava/util/UUID;)Lstudio/sculk/resourcepack/PackAttempt;
+	public fun getAttempts ()Ljava/util/List;
+	public fun getPlayerId ()Ljava/util/UUID;
+	public final fun getRemoved ()Ljava/util/List;
+	public fun offer (Lstudio/sculk/resourcepack/PackDescriptor;)Lstudio/sculk/resourcepack/PackAttempt;
+	public fun remove (Ljava/util/UUID;)Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/resourcepack/testing/FakeResourcePacks : studio/sculk/resourcepack/ResourcePacks {
+	public fun <init> ()V
+	public fun <init> (Ljava/util/List;Lstudio/sculk/resourcepack/PackDelivery;)V
+	public synthetic fun <init> (Ljava/util/List;Lstudio/sculk/resourcepack/PackDelivery;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun connect (Ljava/util/UUID;)Lstudio/sculk/resourcepack/testing/FakePackStack;
+	public final fun disconnect (Ljava/util/UUID;)V
+	public fun getDelivery ()Lstudio/sculk/resourcepack/PackDelivery;
+	public fun getJoinPacks ()Ljava/util/List;
+	public synthetic fun stack (Ljava/util/UUID;)Lstudio/sculk/resourcepack/PackStack;
+	public fun stack (Ljava/util/UUID;)Lstudio/sculk/resourcepack/testing/FakePackStack;
+}
+

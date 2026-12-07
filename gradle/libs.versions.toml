@@ -45,7 +45,7 @@ oraxen = "1.221.0"
 itemsadder-api = "4.0.18-beta-10"
 craftengine = "26.11"
 worldedit = "7.4.6"
-# compileOnly in sculk-web-ktor (ADR-0042); plugins load it through Paper's libraries and never shade it.
+# compileOnly in sculk-web-ktor and sculk-resourcepack-ktor (ADR-0042, ADR-0043); plugins load it through Paper's libraries and never shade it.
 ktor = "3.6.2"
 # These three match gradle/servers.json; checkServerMatrix enforces it and updateServerMatrix moves
 # them. Paper publishes 1.21.x APIs only as snapshots; this is the last 1.21.4 build.
