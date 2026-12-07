@@ -151,15 +151,15 @@ Experimental in their entirety. Each exists only with an ADR and a benchmark tha
 
 | Module | Capability | Status |
 | --- | --- | --- |
-| `sculk-bom` | Version alignment, generated from the module list | planned |
-| `sculk-catalog` | Published Gradle version catalog | planned |
-| `sculk-paper-all` | POM-only aggregate depending on every Paper-side module, for authors who want everything; contains no code | planned |
+| `sculk-bom` | Version alignment, generated from the module list | done: an `api` constraint for every project that applies `sculk.publish` and for `sculk-paper-all`, imported by Maven and Gradle consumers in `verifyConsumers` (ADR-0048) |
+| `sculk-catalog` | Published Gradle version catalog | done: version `sculk`, `bom`, `paperAll` and a camel-case alias per module (`commandsPaper`), from the same list (ADR-0048) |
+| `sculk-paper-all` | POM-only aggregate depending on every Paper-side module, for authors who want everything; contains no code | done: every module that runs on a plain Paper or Folia server with nothing else installed, chosen from each module's `compileOnly` dependencies; no Velocity, Canvas, test kit, integration, packet backend or driver binding (ADR-0048) |
 | `sculk-gradle-plugin` | `sculk { }` DSL, metadata generation, packaging, run tasks, resource-pack build and typed assets, Doctor, Migrate, compatibility report | planned |
 | `sculk-codegen-annotations`, `sculk-codegen-ksp` | Optional annotation frontends for commands and listeners | planned |
 | `sculk-maven-plugin` | Metadata and verification goals | planned |
 
-Never published: `integration-tests/*` (server-side test plugins) and `tooling/compatibility`
-(the Paper API scanner) exist today and back the M1 and M2 gates.
+Never published: `integration-tests/*` (server-side test plugins and the consumer builds in
+`integration-tests/consumers`) and `tooling/compatibility` (the Paper API scanner).
 
 ## Rules the architecture check enforces
 
