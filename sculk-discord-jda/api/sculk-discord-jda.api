@@ -1,0 +1,16 @@
+public final class studio/sculk/discord/jda/JdaBackend : studio/sculk/discord/DiscordBackend {
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/Set;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/Set;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun connect (Lstudio/sculk/discord/InteractionSink;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getName ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/discord/jda/JdaMapping {
+	public static final field INSTANCE Lstudio/sculk/discord/jda/JdaMapping;
+	public final fun command (Lstudio/sculk/discord/CommandSpec;)Lnet/dv8tion/jda/api/interactions/commands/build/CommandData;
+	public final fun create (Lstudio/sculk/discord/DiscordMessage;)Lnet/dv8tion/jda/api/utils/messages/MessageCreateData;
+	public final fun edit (Lstudio/sculk/discord/DiscordMessage;)Lnet/dv8tion/jda/api/utils/messages/MessageEditData;
+	public final fun modal (Lstudio/sculk/discord/Modal;)Lnet/dv8tion/jda/api/modals/Modal;
+}
+

@@ -117,6 +117,8 @@ include(
     ":sculk-network-valkey",
     ":sculk-web",
     ":sculk-web-ktor",
+    ":sculk-discord",
+    ":sculk-discord-jda",
     ":sculk-entity",
     ":sculk-luckperms",
     ":sculk-vault",
