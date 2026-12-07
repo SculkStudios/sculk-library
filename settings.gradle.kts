@@ -165,6 +165,7 @@ include(
     ":integration-tests:packets",
     ":integration-tests:recipes",
     ":integration-tests:registry",
+    ":integration-tests:resourcepacks",
     ":integration-tests:scenes",
     ":integration-tests:world",
     ":integration-tests:threading",

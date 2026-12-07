@@ -1,0 +1,282 @@
+@file:OptIn(SculkExperimental::class)
+
+package studio.sculk.itest.resourcepacks
+
+import studio.sculk.getOrNull
+import studio.sculk.resourcepack.PackAttempt
+import java.util.concurrent.CompletableFuture
+import org.bukkit.event.EventHandler
+import org.bukkit.event.EventPriority
+import org.bukkit.event.Listener
+import org.bukkit.event.player.PlayerCommandPreprocessEvent
+import org.bukkit.event.player.PlayerJoinEvent
+import org.bukkit.event.player.PlayerResourcePackStatusEvent
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.getOrThrow
+import studio.sculk.itest.bot.BotDriver
+import studio.sculk.paper.SculkPaperPlugin
+import studio.sculk.resourcepack.FontScanner
+import studio.sculk.resourcepack.HostedPack
+import studio.sculk.resourcepack.JoinPack
+import studio.sculk.resourcepack.PackDelivery
+import studio.sculk.resourcepack.PackFiles
+import studio.sculk.resourcepack.PackFormat
+import studio.sculk.resourcepack.PackFormatRange
+import studio.sculk.resourcepack.PackMeta
+import studio.sculk.resourcepack.PackState
+import studio.sculk.resourcepack.RequiredPackPolicy
+import studio.sculk.resourcepack.ResourcePacks
+import studio.sculk.resourcepack.Sha1
+import studio.sculk.resourcepack.ktor.EmbeddedPackHost
+import studio.sculk.resourcepack.ktor.PackHostSettings
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.time.Duration
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
+import javax.imageio.ImageIO
+import kotlin.concurrent.thread
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * Serves a generated pack from the embedded host and sends it to real clients as a required join
+ * pack: through the configuration phase where Paper has it (1.21.7 and later) and on join with a hold
+ * where it does not. Checks the loaded path, a decline, a silent client and an in-game offer, and
+ * records whether Bukkit's status event fires for packs answered while configuring. Writes
+ * `results.properties` and stops the server.
+ */
+class ResourcePacksCheckPlugin : SculkPaperPlugin(), Listener {
+    private val results = sortedMapOf<String, String>()
+    private val statusEvents = CopyOnWriteArrayList<Pair<UUID, String>>()
+    private val joinState = ConcurrentHashMap<String, PackState>()
+    private val commands = ConcurrentHashMap<String, Boolean>()
+    private lateinit var host: EmbeddedPackHost
+    private lateinit var packs: ResourcePacks
+    private lateinit var format: PackFormat
+    private lateinit var joinPack: HostedPack
+    private lateinit var extraPack: HostedPack
+    private lateinit var packBytes: ByteArray
+
+    override suspend fun start() {
+        val scope = sculk.scope.child("resourcepacks-check")
+        val hostPort = System.getProperty("sculk.itest.packHostPort").toInt()
+        format = PackFormat.ofServer(server.javaClass.classLoader).getOrThrow()
+        host = EmbeddedPackHost.start(scope, PackHostSettings(port = hostPort)).getOrThrow()
+        packBytes = pack("Sculk join pack").toZip()
+        joinPack = host.publish("join", packBytes).getOrThrow()
+        extraPack = host.publish("extra", pack("Sculk extra pack").toZip()).getOrThrow()
+        val kick = RequiredPackPolicy.Kick("<red>The Sculk pack is required, <player> (<state>)", timeout = KICK_TIMEOUT)
+        packs = ResourcePacks(sculk, listOf(JoinPack(joinPack.descriptor(name, prompt = "<gold>Sculk needs this pack, <player>", required = true), kick)), scope)
+        server.pluginManager.registerEvents(this, this)
+        server.globalRegionScheduler.runDelayed(this, { thread(name = "resourcepacks-check") { check() } }, 20)
+    }
+
+    private fun pack(description: String): PackFiles = PackFiles.of(
+        mapOf(
+            "pack.mcmeta" to PackMeta(description, PackFormatRange(format)).toJson().toByteArray(),
+            "assets/minecraft/font/default.json" to
+                """{"providers":[{"type":"bitmap","file":"sculk:font/icons.png","ascent":7,"chars":["${'\\'}uE000"]},{"type":"space","advances":{"${'\\'}uF801":-1}}]}"""
+                    .toByteArray(),
+            "assets/sculk/textures/font/icons.png" to icon(),
+        ),
+    )
+
+    // One 8x8 cell inked in columns 0 to 4: an advance of 6.
+    private fun icon(): ByteArray {
+        val image = BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB)
+        for (x in 0 until 5) for (y in 0 until 8) image.setRGB(x, y, 0xFF336699.toInt())
+        return ByteArrayOutputStream().also { ImageIO.write(image, "png", it) }.toByteArray()
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    fun onStatus(event: PlayerResourcePackStatusEvent) {
+        statusEvents += event.id to "${event.player.name}:${event.status}"
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    fun onJoin(event: PlayerJoinEvent) {
+        packs.stack(event.player.uniqueId)?.attempt(packs.joinPacks.single().pack.id)?.let { joinState[event.player.name] = it.state }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    fun onCommand(event: PlayerCommandPreprocessEvent) {
+        commands[event.player.name] = event.isCancelled
+    }
+
+    private fun check() {
+        try {
+            Checks().run()
+        } catch (failure: Throwable) {
+            results.putIfAbsent("a-loaded-join-pack-walks-every-state", "FAIL: ${failure::class.simpleName}: ${failure.message}")
+        }
+        dataFolder.mkdirs()
+        File(dataFolder, "results.properties").writeText(results.entries.joinToString("\n", postfix = "\n") { (key, value) -> "$key=$value" })
+        server.globalRegionScheduler.run(this) { server.shutdown() }
+    }
+
+    private inner class Checks {
+        private val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()
+        private val configurable = !server.minecraftVersion.startsWith("1.21.4")
+        private val joinId = packs.joinPacks.single().pack.id
+
+        fun run() {
+            serverSide()
+            hosting()
+            loaded()
+            declined()
+            silent()
+        }
+
+        private fun serverSide() {
+            verdict("pack-format-comes-from-the-server-jar") {
+                val expected = mapOf("1.21.4" to PackFormat(46), "26.3" to PackFormat(97, 1))[server.minecraftVersion]
+                (expected == null || expected == format) to "Minecraft ${server.minecraftVersion}: format $format"
+            }
+            verdict("the-delivery-path-follows-the-api") {
+                val expected = if (configurable) PackDelivery.CONFIGURATION else PackDelivery.JOIN
+                (packs.delivery == expected) to "Minecraft ${server.minecraftVersion}: ${packs.delivery}"
+            }
+        }
+
+        private fun hosting() {
+            verdict("the-host-serves-the-pack-with-its-sha1-and-304") {
+                val first = get(joinPack.url)
+                val etag = first.headers().firstValue("ETag").orElse("")
+                val again = get(joinPack.url, "If-None-Match" to etag)
+                val base = host.publicUrl.toString()
+                val others = listOf("/", "/health", "/packs/${"0".repeat(40)}.zip", "/packs/join.zip").map { get(URI.create(base + it)).statusCode() }
+                val ok = first.statusCode() == 200 && Sha1.of(first.body()) == joinPack.sha1 && etag == "\"${joinPack.sha1}\"" &&
+                    again.statusCode() == 304 && again.body().isEmpty() && others.all { it == 404 }
+                ok to "200 with ${first.body().size} bytes, ETag $etag, then ${again.statusCode()}; other paths $others"
+            }
+            verdict("glyph-widths-come-from-the-served-pack") {
+                val files = PackFiles.fromZip(get(joinPack.url).body()).getOrThrow()
+                val widths = FontScanner.scan(files).getOrThrow().glyphWidths()
+                (widths.width("") == 6 && widths.width("") == 5) to
+                    "icon ${widths.width("")}, icon and negative space ${widths.width("")}"
+            }
+        }
+
+        private fun loaded() {
+            BotDriver("LoadBot", server.port, packs = "LOAD").use { bot ->
+                val offered = bot.await("PACK", 60)
+                val fetched = bot.await("PACKFETCH", 30)
+
+                val player = awaitPlayer("LoadBot")
+                val stack = packs.stack(player)
+                val attempt = stack?.attempt(joinId)
+                val state = attempt?.let(::awaitState)
+                verdict("a-loaded-join-pack-walks-every-state") {
+                    val walked = attempt?.history == listOf(PackState.OFFERED, PackState.ACCEPTED, PackState.DOWNLOADED, PackState.LOADED)
+                    val ok = state == PackState.LOADED && walked && offered.fields[0] == joinId.toString() && offered.fields[3] == "true" &&
+                        offered.fields[4] == "Sculk needs this pack, LoadBot" && fetched.fields[1] == "200" && fetched.fields[3] == joinPack.sha1.hex
+                    ok to "offer ${offered.fields}, fetch ${fetched.fields}, history ${attempt?.history}"
+                }
+                verdict("the-player-enters-after-the-pack-on-the-configuration-path") {
+                    val atJoin = joinState["LoadBot"]
+                    if (configurable) {
+                        (atJoin == PackState.LOADED) to "state when PlayerJoinEvent fired: $atJoin"
+                    } else {
+                        (atJoin != null && !atJoin.isTerminal) to "join path: state when PlayerJoinEvent fired: $atJoin"
+                    }
+                }
+                verdict("status-events-during-configuration") {
+                    val forJoinPack = statusEvents.filter { it.first == joinId }.map { it.second }
+                    // A finding, recorded either way: which source carried the configuration-phase statuses.
+                    true to "Bukkit PlayerResourcePackStatusEvent for the join pack: ${forJoinPack.size} $forJoinPack; " +
+                        "delivery ${packs.delivery}; attempt history ${attempt?.history}"
+                }
+                verdict("an-in-game-offer-is-awaited-and-removed") {
+                    val extra = extraPack.descriptor(name, prompt = "<green>Extra for <player>")
+                    val inGame = checkNotNull(stack).offer(extra)
+                    val shown = bot.await("PACK", 30) { it.fields[0] == extra.id.toString() }
+                    val result = awaitState(inGame)
+                    stack.remove(extra.id)
+                    val popped = bot.await("PACKPOP", 30) { it.fields[0] == extra.id.toString() }
+                    val ok = result == PackState.LOADED && shown.fields[4] == "Extra for LoadBot" && shown.fields[3] == "false" &&
+                        popped.fields[0] == extra.id.toString() && packs.stack(player)?.attempts?.size == 2
+                    ok to "prompt '${shown.fields[4]}', result $result, history ${inGame.history}"
+                }
+            }
+        }
+
+        private fun declined() {
+            BotDriver("DeclineBot", server.port, packs = "DECLINE").use { bot ->
+                bot.await("PACKSTATUS", 60)
+                val gone = bot.await("DISCONNECTED", 30)
+                verdict("a-declined-required-pack-kicks-with-the-message") {
+                    val reason = gone.fields.firstOrNull().orEmpty()
+                    (reason == "The Sculk pack is required, DeclineBot (DECLINED)") to "reason '$reason'"
+                }
+            }
+        }
+
+        private fun silent() {
+            BotDriver("SilentBot", server.port, packs = "SILENT").use { bot ->
+                bot.await("PACK", 60)
+                val offeredAt = System.nanoTime()
+                if (!configurable) {
+                    awaitPlayer("SilentBot")
+                    Thread.sleep(1_000)
+                    bot.command("help")
+                }
+                val gone = bot.await("DISCONNECTED", 30)
+                val waited = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - offeredAt)
+                verdict("a-silent-client-is-kicked-when-the-hold-times-out") {
+                    val reason = gone.fields.firstOrNull().orEmpty()
+                    (reason == "The Sculk pack is required, SilentBot (TIMED_OUT)" && waited >= KICK_TIMEOUT.inWholeMilliseconds - 1_000) to
+                        "reason '$reason' after ${waited}ms"
+                }
+                verdict("a-held-player-cannot-act-on-the-join-path") {
+                    if (configurable) {
+                        !joinState.containsKey("SilentBot") to "configuration path: the player never reached the world"
+                    } else {
+                        (commands["SilentBot"] == true) to "command cancelled while held: ${commands["SilentBot"]}"
+                    }
+                }
+            }
+        }
+
+        private fun awaitPlayer(name: String): UUID {
+            repeat(80) {
+                server.getPlayerExact(name)?.let { return it.uniqueId }
+                Thread.sleep(250)
+            }
+            error("$name never joined")
+        }
+
+        // The suspend await, from this blocking test thread.
+        private fun awaitState(attempt: PackAttempt): PackState? {
+            val done = CompletableFuture<PackState?>()
+            sculk.scope.launch { done.complete(attempt.await(AWAIT).getOrNull()) }
+            return done.get(AWAIT.inWholeSeconds + 5, TimeUnit.SECONDS)
+        }
+
+        private fun get(url: URI, vararg headers: Pair<String, String>): HttpResponse<ByteArray> {
+            val request = HttpRequest.newBuilder(url).timeout(Duration.ofSeconds(10))
+            headers.forEach { (name, value) -> request.header(name, value) }
+            return http.send(request.GET().build(), HttpResponse.BodyHandlers.ofByteArray())
+        }
+
+        private fun verdict(name: String, block: () -> Pair<Boolean, String>) {
+            results[name] = try {
+                val (ok, detail) = block()
+                if (ok) "PASS: $detail" else "FAIL: $detail"
+            } catch (failure: Throwable) {
+                "FAIL: ${failure::class.simpleName}: ${failure.message}"
+            }
+        }
+    }
+
+    private companion object {
+        val KICK_TIMEOUT = 8.seconds
+        val AWAIT = 20.seconds
+    }
+}

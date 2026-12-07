@@ -14,9 +14,11 @@ class BotEvent(val kind: String, val fields: List<String>) {
 /**
  * A real Minecraft client joining this server as [name], driven line by line (ADR-0029). The jar
  * and the Java that runs it come from the system properties the build sets on servers that ask for
- * a client. Blocking: call it from a thread that may wait, never from a server thread.
+ * a client. [packs] is how it answers resource pack offers, `LOAD`, `DECLINE` or `SILENT` (the
+ * default), from the first offer on, the configuration phase included. Blocking: call it from a
+ * thread that may wait, never from a server thread.
  */
-class BotDriver(private val name: String, port: Int) : AutoCloseable {
+class BotDriver(private val name: String, port: Int, packs: String? = null) : AutoCloseable {
     private val events = LinkedBlockingQueue<BotEvent>()
     private val seen = mutableListOf<BotEvent>()
 
@@ -29,7 +31,8 @@ class BotDriver(private val name: String, port: Int) : AutoCloseable {
     init {
         val jar = requireNotNull(System.getProperty("sculk.itest.bot.jar")) { "this server was not started with a test client" }
         val java = requireNotNull(System.getProperty("sculk.itest.bot.java")) { "this server was not started with a test client" }
-        process = ProcessBuilder(java, "-Xmx256m", "-jar", jar, "127.0.0.1", port.toString(), name)
+        val command = listOf(java, "-Xmx256m", "-jar", jar, "127.0.0.1", port.toString(), name) + listOfNotNull(packs?.let { "packs=$it" })
+        process = ProcessBuilder(command)
             .redirectError(ProcessBuilder.Redirect.appendTo(log))
             .start()
         input = PrintStream(process.outputStream, true, Charsets.UTF_8)
@@ -136,6 +139,9 @@ class BotDriver(private val name: String, port: Int) : AutoCloseable {
         send("DIALOGCLICK", label, *values.map { (key, value) -> "$key=$value" }.toTypedArray())
 
     fun command(text: String) = send("COMMAND", text)
+
+    /** Answers later resource pack offers as [mode] says: `LOAD`, `DECLINE` or `SILENT`. */
+    fun packMode(mode: String) = send("PACKMODE", mode)
 
     /** Sends [payload] on plugin channel [channel], as a modified client can. */
     fun pluginMessage(channel: String, payload: ByteArray) = send("PAYLOAD", channel, java.util.HexFormat.of().formatHex(payload))
