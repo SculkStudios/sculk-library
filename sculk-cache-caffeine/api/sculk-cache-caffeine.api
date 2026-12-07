@@ -1,0 +1,5 @@
+public final class studio/sculk/cache/caffeine/CaffeineCacheKt {
+	public static final fun caffeine (Lstudio/sculk/cache/Cache$Companion;Lkotlinx/coroutines/CoroutineScope;Lstudio/sculk/cache/CacheSettings;Lstudio/sculk/time/SculkClock;Lkotlin/coroutines/CoroutineContext;)Lstudio/sculk/cache/Cache;
+	public static synthetic fun caffeine$default (Lstudio/sculk/cache/Cache$Companion;Lkotlinx/coroutines/CoroutineScope;Lstudio/sculk/cache/CacheSettings;Lstudio/sculk/time/SculkClock;Lkotlin/coroutines/CoroutineContext;ILjava/lang/Object;)Lstudio/sculk/cache/Cache;
+}
+

@@ -1,0 +1,158 @@
+---
+title: Caching
+description: "Keep loaded values in memory with expiry, remembered absences and one shared load per key, in process or on Caffeine."
+module: sculk-cache
+since: '6.0'
+runs: any
+support:
+  paper: { level: full }
+  folia: { level: full, note: 'set a load context for loads that do I/O; see below' }
+  canvas: { level: full, note: 'set a load context for loads that do I/O; see below' }
+  velocity: { level: full }
+---
+
+import { Aside } from '~/components/mdx';
+
+`sculk-cache` (package `studio.sculk.cache`) keeps values you load, usually from a database or a web
+API, so the next lookup does not load again. It runs anywhere: Paper, Folia, Canvas, Velocity, or a
+bot with no server at all.
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    implementation("studio.sculk:sculk-cache:6.0.0-SNAPSHOT")
+    // Optional: the same cache on Caffeine.
+    implementation("studio.sculk:sculk-cache-caffeine:6.0.0-SNAPSHOT")
+}
+```
+
+<Aside type="caution" title="Experimental">
+  Both modules are `@SculkExperimental` and may change in a minor release. Opt in with
+  `@OptIn(SculkExperimental::class)` on the code that uses them.
+</Aside>
+
+## Make a cache
+
+```kotlin
+import studio.sculk.cache.Cache
+import studio.sculk.cache.CacheSettings
+import studio.sculk.execution.ExecutionContext
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+val profiles = Cache.local<UUID, Profile>(
+    scope = sculk.scope,
+    settings = CacheSettings(
+        maximumSize = 5_000,
+        expireAfterWrite = 10.minutes,
+        absentFor = 30.seconds,
+    ),
+    loadContext = sculk.scope.execution.dispatcher(ExecutionContext.Async),
+)
+```
+
+- `maximumSize` is required. A full cache evicts an entry for every new one.
+- `expireAfterWrite` drops a value that long after it was stored. `expireAfterAccess` drops one that
+  has not been read for that long. Set either, both (whichever comes first wins) or neither.
+- `absentFor` is how long the cache remembers that a key has no value. Leave it out and every lookup
+  of a missing key loads again.
+- The cache belongs to `scope`. When the scope closes, at plugin disable, loads still running are
+  cancelled, the cache empties, and `get` throws `IllegalStateException`.
+
+## Read through the cache
+
+```kotlin
+val profile: Profile? = profiles.get(player.uniqueId) { id -> repository.find(id) }
+    .getOrElse { failure ->
+        logger.warning(failure.describe())
+        return
+    }
+```
+
+The load returns a `SculkResult<Profile?>`, the same thing a Sculk repository returns, and `get`
+returns it too:
+
+| The load returns | `get` returns | The cache keeps |
+| --- | --- | --- |
+| a success with a value | that value | the value, until it expires |
+| a success with `null` | `null` | the absence, for `absentFor`, if set |
+| a failure | that failure | nothing; the next `get` loads again |
+| it throws | the same exception, thrown | nothing |
+
+When several coroutines miss the same key at once, the cache loads it once and all of them get that
+one result, failures included. When a popular key expires on a busy server, the hundred lookups
+that arrive before it is back cost one query, not a hundred.
+
+`getIfPresent(key)` answers without loading: `CacheLookup.Present(value)`, `CacheLookup.Absent` for a
+remembered absence, or `CacheLookup.Missing`.
+
+## Where loads run
+
+A load runs in the context of the call that started it, or in `loadContext` if you gave one. Each
+caller resumes in its own context once the value is there.
+
+On Paper that context is usually the main thread, and a load that does I/O must leave it. Setting
+`loadContext` to the `Async` dispatcher, as above, does that for every load. On Folia and Canvas it
+also matters which caller starts the load: if that caller ran on a player that then leaves, the load
+loses its thread. The cache notices and the callers still waiting load again on their own threads,
+but a load context avoids the second load. Reads (`getIfPresent`), `put` and invalidation run on any
+thread and never suspend.
+
+## Cancelling
+
+Cancelling a coroutine that waits in `get` only stops it waiting; the load carries on for the others.
+Once every caller waiting on a load is gone, the load is cancelled and nothing is cached.
+
+A `withTimeout` inside your load that runs out is not a cancellation of the callers: they get a
+`SculkFailure.OperationFailed` whose cause is the timeout, and nothing is cached.
+
+## Change and forget entries
+
+```kotlin
+profiles.put(player.uniqueId, updated)        // after you save it
+profiles.invalidate(player.uniqueId)          // after someone else changed it
+profiles.invalidateIf { it in kickedPlayers } // visits every entry
+profiles.invalidateAll()
+```
+
+A `put` or invalidation that happens while a load of the same key is running keeps that load's
+result out of the cache, so an old value read just before the change never comes back. The callers
+already waiting on the load still get what it read.
+
+`invalidateIf` runs its predicate under the cache's lock: keep it quick, and do not use the cache
+inside it. A load must not `get` its own key from the same cache, because it would wait for itself.
+
+## Local or Caffeine
+
+`Cache.local` keeps entries in a map and evicts the one read least recently. It is enough for most
+plugins and has no dependencies.
+
+`Cache.caffeine` from `sculk-cache-caffeine` takes the same arguments and keeps the same promises.
+[Caffeine](https://github.com/ben-manes/caffeine) (Apache-2.0) evicts by how often as well as how
+recently an entry was used, which keeps more hits in a large cache whose keys are not equally
+popular. It may evict the newest entry when that one is unlikely to be read again.
+
+```kotlin
+import studio.sculk.cache.caffeine.caffeine
+
+val prices = Cache.caffeine<String, Price>(sculk.scope, CacheSettings(maximumSize = 50_000, expireAfterAccess = 5.minutes))
+```
+
+Both keep entries in one server's memory. A cache shared between servers will be `sculk-cache-valkey`,
+which is not built yet.
+
+## Test with a fake clock
+
+Pass a `FakeClock` from `sculk-testkit`, and time in the cache moves only when your test moves it:
+
+```kotlin
+@Test
+fun `a profile is loaded again after ten minutes`() = runTest {
+    val clock = FakeClock()
+    val cache = Cache.local<UUID, Profile>(backgroundScope, CacheSettings(maximumSize = 10, expireAfterWrite = 10.minutes), clock)
+    cache.put(id, profile)
+    clock.advance(Duration.ofMinutes(10))
+    assertEquals(CacheLookup.Missing, cache.getIfPresent(id))
+}
+```
+
+The cache is the real one: it needs no server, so there is no separate fake of it.

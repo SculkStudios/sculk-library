@@ -71,6 +71,8 @@ include(
     ":sculk-data-mysql",
     ":sculk-data-mariadb",
     ":sculk-data-postgres",
+    ":sculk-cache",
+    ":sculk-cache-caffeine",
 )
 
 // Never published. Each proves something about the published modules on a real server.

@@ -55,3 +55,4 @@ consequences matter more than exhaustive option surveys.
 | 0034 | [Game rules, world clocks and timelines in sculk-world](0034-world-rules-clocks-and-timelines.md) | Proposed |
 | 0035 | [Effects: animation, particles, sounds, post effects and waypoints](0035-effects.md) | Proposed |
 | 0036 | [Repositories, transactions and the data fake](0036-repositories-transactions-and-the-data-fake.md) | Proposed |
+| 0037 | [One cache contract, with shared loads coordinated above the backends](0037-cache-contract-and-shared-loads.md) | Proposed |
