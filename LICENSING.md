@@ -22,6 +22,24 @@ fails when anything else reaches a published module's runtime classpath.
 | --- | --- | --- | --- |
 | Unicode CLDR 49 plural rules (`cldr-json`, `supplemental/plurals.json`) | Unicode-3.0 (permissive) | `sculk-text` | Vendored in `sculk-text/src/cldr` and turned into Kotlin at build time. The licence asks for its notice to travel with the data and anything derived from it, so the jar carries it as `META-INF/LICENSE-unicode-cldr.txt`. |
 
+## Build tooling Sculk publishes
+
+`sculk-gradle-plugin` and `sculk-tooling-core` are MIT and run in the author's build, never on a server;
+nothing from them reaches a plugin jar except the metadata file and the generated loader source, which the
+author's build writes. The plugin depends on these at build time (licences read from each repository on
+2026-12-07):
+
+| Upstream | Licence | Used for | Notes |
+| --- | --- | --- | --- |
+| jpenilla run-task 3.1.0 (`run-paper`, `run-velocity`) | Apache-2.0 | `runServer`, `runFolia`, `runVelocity` | Gradle Plugin Portal only. |
+| Shadow 9.6.1 (`com.gradleup.shadow`) | Apache-2.0 | Shading, relocation, service-file merging | Brings Ant, commons-io, commons-codec, jdependency, plexus-utils, plexus-xml, log4j-core and kotlin-metadata-jvm (Apache-2.0), ASM (BSD-3-Clause, through jdependency) and JDOM 2 (BSD-style JDOM licence) into the build only. |
+| Gradle plugin-publish 2.2.1 | Apache-2.0 | Publishing the plugin | Sculk's own build only; brings `maven-model` (Apache-2.0). |
+| jpenilla resource-factory 1.5.0 | Apache-2.0 | Not used | Assessed (ADR-0049): its runtime variant requires Gradle 9.9.2. The metadata writers in `sculk-tooling-core` are Sculk's own code. |
+| paperweight-userdev | LGPL-2.1 | Not used | Never a dependency of the plugin; authors who need it apply it themselves. |
+
+The provided-API list above has an executable copy in `sculk-tooling-core` (`ProvidedApis`), which the
+Doctor's SD005 check reads; the two change together.
+
 ## Test-only tools
 
 Used by the server suites in CI and never published, shaded into a Sculk artifact or loaded by a
@@ -77,7 +95,7 @@ libraries, and makes the consequence explicit: a consumer who shades a GPL libra
 jar distributes a GPL-governed work, and a consumer who shades Oraxen, Nexo or ItemsAdder
 redistributes code they have no licence to redistribute.
 
-The Sculk Gradle plugin (M6) refuses to shade any of these and fails the build with the reason:
+The Sculk Gradle plugin's Doctor (SD005, ADR-0049) fails the build with the reason when any of these is shaded:
 PacketEvents, ProtocolLib, WorldEdit, FastAsyncWorldEdit, ViaVersion, spark, PlaceholderAPI,
 Vault, VaultUnlocked, Oraxen, Nexo, ItemsAdder, CraftEngine, and the Paper and Velocity APIs. The
 MIT and Apache-2.0 plugin APIs in the list (LuckPerms, MiniPlaceholders, Floodgate,
@@ -91,7 +109,8 @@ Three supported ways to ship Sculk inside a plugin, in order of preference:
 1. Runtime resolution through Paper's `MavenLibraryResolver` from a Central mirror. Nothing is
    bundled, nothing is relocated.
 2. Shade and relocate `studio.sculk`, `kotlin` and `kotlinx` with minimisation off. The Gradle
-   plugin configures this and excludes the upstream coordinates listed above.
+   plugin configures this (`packaging = SHADE`, always on Velocity), and its Doctor fails a build that
+   shades any upstream listed above.
 3. On Velocity, the optional `sculk-velocity-runtime` provider plugin, which ships in 6.0 and
    carries Kotlin, kotlinx and Sculk once per proxy. Velocity's plugin class loaders fall through
    to every other plugin's loader, so two plugins shading unrelocated Kotlin collide; plugins

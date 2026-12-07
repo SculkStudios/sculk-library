@@ -152,9 +152,10 @@ Experimental in their entirety. Each exists only with an ADR and a benchmark tha
 | Module | Capability | Status |
 | --- | --- | --- |
 | `sculk-bom` | Version alignment, generated from the module list | done: an `api` constraint for every project that applies `sculk.publish` and for `sculk-paper-all`, imported by Maven and Gradle consumers in `verifyConsumers` (ADR-0048) |
-| `sculk-catalog` | Published Gradle version catalog | done: version `sculk`, `bom`, `paperAll` and a camel-case alias per module (`commandsPaper`), from the same list (ADR-0048) |
+| `sculk-catalog` | Published Gradle version catalog | done: version `sculk`, `bom`, `paperAll` and a camel-case alias per module (`commandsPaper`), from the same list (ADR-0048); `[plugins] sculk` for the Gradle plugin (ADR-0049) |
 | `sculk-paper-all` | POM-only aggregate depending on every Paper-side module, for authors who want everything; contains no code | done: every module that runs on a plain Paper or Folia server with nothing else installed, chosen from each module's `compileOnly` dependencies; no Velocity, Canvas, test kit, integration, packet backend or driver binding (ADR-0048) |
-| `sculk-gradle-plugin` | `sculk { }` DSL, metadata generation, packaging, run tasks, resource-pack build and typed assets, Doctor, Migrate, compatibility report | planned |
+| `sculk-tooling-core` | What every build tool shares, with no Gradle or Maven API: plugin model and metadata writers, the Paper loader source, the provided-API list, the Sculk module table and the Doctor check catalogue | in progress: metadata, loader, module classification and six build-time checks (ADR-0049); published, not in the BOM |
+| `sculk-gradle-plugin` | `studio.sculk`: `sculk { }` DSL, metadata generation, library loading or shading, run tasks, Doctor; later resource-pack build and typed assets, Migrate, compatibility report | in progress: DSL, metadata for all three flavours, `sculkLibrary` and the generated Paper loader, Shadow relocation, `runServer`/`runFolia`/`runVelocity`, `sculkDoctor`; TestKit-proved on Gradle 9.7.0 and 9.9.1 with the configuration cache and Isolated Projects (ADR-0049); not in the BOM |
 | `sculk-codegen-annotations`, `sculk-codegen-ksp` | Optional annotation frontends for commands and listeners | planned |
 | `sculk-maven-plugin` | Metadata and verification goals | planned |
 
