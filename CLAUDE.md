@@ -56,6 +56,7 @@ test plugins, never published · `tooling/*` build tooling · `docs` documentati
 ./gradlew updateKotlinAbi                     # after a deliberate public API change
 ./gradlew :integration-tests:boot:verifyBoot  # real Paper 1.21.4 on Java 21 and 26.3 on Java 25
 ./gradlew :tooling:compatibility:scanPaperApi # regenerate the Paper API compatibility data
+./gradlew :integration-tests:consumers:verifyConsumers # Gradle and Maven consumers of the BOM, catalog, paper-all
 ./gradlew publishToMavenLocal
 ```
 
