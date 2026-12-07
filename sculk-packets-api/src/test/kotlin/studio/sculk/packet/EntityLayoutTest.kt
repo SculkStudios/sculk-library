@@ -3,6 +3,7 @@ package studio.sculk.packet
 import net.kyori.adventure.text.Component
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import studio.sculk.getOrThrow
@@ -42,6 +43,32 @@ class EntityLayoutTest {
         val decoded = EntityLayout.decode(encoded)
         assertEquals(listOf(EntityField.CUSTOM_NAME), decoded.fields)
         assertFalse(decoded.has(EntityField.TEXT))
+    }
+
+    @Test
+    fun `player fields move into the avatar from 1_21_9, main hand first and as an arm`() {
+        val values = EntityValues.of {
+            set(EntityField.POSE, EntityPose.CROUCHING)
+            set(EntityField.SKIN_PARTS, SkinParts.ALL)
+            set(EntityField.MAIN_HAND, Arm.LEFT)
+        }
+        val floor = MinecraftVersion.parse("1.21.4").getOrThrow()
+        assertEquals(listOf("6:POSE=CROUCHING", "17:BYTE=127", "18:BYTE=0"), EntityLayout.encode(values, floor).map(WireEntry::toString))
+        assertEquals(
+            listOf("6:POSE=CROUCHING", "16:BYTE=127", "15:ARM=LEFT"),
+            EntityLayout.encode(values, current).map(WireEntry::toString),
+        )
+        val avatar = MinecraftVersion.parse("1.21.9").getOrThrow()
+        assertEquals(16, EntityLayout.encode(values, avatar)[1].index)
+    }
+
+    @Test
+    fun `player fields are refused on an entity that is not player-shaped`() {
+        val store = assertThrows<IllegalArgumentException> {
+            EntityStore.checkFields("minecraft:zombie", EntityValues.of { set(EntityField.SKIN_PARTS, SkinParts.HAT) })
+        }
+        assertTrue(store.message.orEmpty().contains("zombie"))
+        EntityStore.checkFields("minecraft:player", EntityValues.of { set(EntityField.MAIN_HAND, Arm.LEFT) })
     }
 
     @Test

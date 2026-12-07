@@ -13,10 +13,13 @@ import studio.sculk.annotation.SculkExperimental
  */
 @SculkExperimental
 public class EntityField<T> private constructor(public val name: String, internal val kind: Kind, internal val flagBit: Int = 0) {
-    internal enum class Kind { FLAG, OPTIONAL_COMPONENT, BOOLEAN, BILLBOARD, COMPONENT }
+    internal enum class Kind { FLAG, OPTIONAL_COMPONENT, BOOLEAN, BILLBOARD, COMPONENT, POSE, SKIN_PARTS, ARM }
 
     /** True for fields only display entities carry, which a metadata packet of unknown entity type never decodes. */
     public val displayOnly: Boolean get() = kind == Kind.BILLBOARD || kind == Kind.COMPONENT
+
+    /** True for fields only player-shaped entities (players and mannequins) carry; they are sent, never decoded. */
+    public val playerOnly: Boolean get() = kind == Kind.SKIN_PARTS || kind == Kind.ARM
 
     override fun toString(): String = name
 
@@ -42,15 +45,51 @@ public class EntityField<T> private constructor(public val name: String, interna
         /** A text display's text. */
         public val TEXT: EntityField<Component> = EntityField("text", Kind.COMPONENT)
 
+        /** The pose an entity is drawn in. Sent only. */
+        public val POSE: EntityField<EntityPose> = EntityField("pose", Kind.POSE)
+
+        /**
+         * Which outer layers of a player-shaped entity's skin show, a mask of [SkinParts] bits; the
+         * client draws none until told. Sent only.
+         */
+        public val SKIN_PARTS: EntityField<Int> = EntityField("skin_parts", Kind.SKIN_PARTS)
+
+        /** Which hand a player-shaped entity holds its main item in. Sent only. */
+        public val MAIN_HAND: EntityField<Arm> = EntityField("main_hand", Kind.ARM)
+
         public val FLAGS: List<EntityField<Boolean>> = listOf(ON_FIRE, SNEAKING, SPRINTING, SWIMMING, INVISIBLE, GLOWING, FALL_FLYING)
 
-        public val ALL: List<EntityField<*>> = FLAGS + listOf(CUSTOM_NAME, CUSTOM_NAME_VISIBLE, SILENT, NO_GRAVITY, BILLBOARD, TEXT)
+        public val ALL: List<EntityField<*>> =
+            FLAGS + listOf(CUSTOM_NAME, CUSTOM_NAME_VISIBLE, SILENT, NO_GRAVITY, BILLBOARD, TEXT, POSE, SKIN_PARTS, MAIN_HAND)
     }
 }
 
 /** How a display entity turns towards its viewer, in Minecraft's order. */
 @SculkExperimental
 public enum class Billboard { FIXED, VERTICAL, HORIZONTAL, CENTER }
+
+/** The poses Sculk sends, a subset of Minecraft's. */
+@SculkExperimental
+public enum class EntityPose { STANDING, FALL_FLYING, SLEEPING, SWIMMING, CROUCHING }
+
+/** A player-shaped entity's hand, in Minecraft's order. */
+@SculkExperimental
+public enum class Arm { LEFT, RIGHT }
+
+/** The bits of [EntityField.SKIN_PARTS], in Minecraft's order. */
+@SculkExperimental
+public object SkinParts {
+    public const val CAPE: Int = 0x01
+    public const val JACKET: Int = 0x02
+    public const val LEFT_SLEEVE: Int = 0x04
+    public const val RIGHT_SLEEVE: Int = 0x08
+    public const val LEFT_PANTS: Int = 0x10
+    public const val RIGHT_PANTS: Int = 0x20
+    public const val HAT: Int = 0x40
+
+    /** Every layer, as a player shows by default. */
+    public const val ALL: Int = 0x7F
+}
 
 /**
  * Values for some [EntityField]s. A field left out is not sent, and in an observed packet means the
