@@ -31,7 +31,7 @@ class AnimationPlanTest {
         val plan = AnimationPlan(bob(Loop.ONCE), step = 2)
         val first = requireNotNull(plan.next(0))
         assertEquals(20, first.ticks)
-        assertTrue(abs(y(first) - 2f) < 1e-4, "it heads for the end of the segment: $first")
+        assertEquals(high, first.value, "it heads for the end of the segment, exactly")
         assertNull(plan.next(20), "a track played once ends at its last keyframe")
     }
 
@@ -56,7 +56,7 @@ class AnimationPlanTest {
         assertEquals(AnimationMove(low, 0), plan.next(20))
         val again = requireNotNull(plan.next(21))
         assertEquals(19, again.ticks)
-        assertTrue(abs(y(again) - 2f) < 1e-4)
+        assertEquals(high, again.value)
     }
 
     @Test
@@ -64,7 +64,7 @@ class AnimationPlanTest {
         val plan = AnimationPlan(bob(Loop.PING_PONG), step = 2)
         val down = requireNotNull(plan.next(20))
         assertEquals(20, down.ticks)
-        assertTrue(abs(y(down)) < 1e-4, "it heads back to the start: $down")
+        assertEquals(low, down.value, "it heads back to the start")
     }
 
     @Test

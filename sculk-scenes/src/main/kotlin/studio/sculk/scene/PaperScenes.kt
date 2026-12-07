@@ -135,8 +135,8 @@ internal class PaperScenes(
             clicked(event.player, event.rightClicked.uniqueId, SceneClick.Action.INTERACT, event.hand)
         }
 
-        // An interaction is never really attacked, so Paper's pre-attack event is the only one a hit fires.
-        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        // The only event a hit on an interaction fires; Paper fires it already cancelled, as nothing will be damaged.
+        @EventHandler(priority = EventPriority.MONITOR)
         fun onHit(event: PrePlayerAttackEntityEvent) {
             clicked(event.player, event.attacked.uniqueId, SceneClick.Action.ATTACK, null)
         }

@@ -5,6 +5,7 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.effect.Easing
 import studio.sculk.effect.Loop
 import studio.sculk.effect.Track
+import kotlin.math.abs
 import kotlin.math.floor
 
 /**
@@ -51,8 +52,7 @@ internal class AnimationPlan(private val track: Track<Transform>, private val st
         if (wrapJumps && tick > 0 && tick % duration == 0L) return AnimationMove(track.keyframes.first().value, 0)
         val boundary = nextBoundary(tick)
         val target = if (clientBlends && linear(tick, boundary)) boundary else minOf(tick + step, boundary)
-        // Sampled a hair before a boundary, which on a repeating track is already the next pass.
-        val value = if (target == boundary) track.sample(boundary - EDGE) else track.sample(target)
+        val value = if (target == boundary) arriving(boundary) else track.sample(target)
         return AnimationMove(value, (target - tick).toInt())
     }
 
@@ -74,6 +74,12 @@ internal class AnimationPlan(private val track: Track<Transform>, private val st
                     .min()
             }
         }
+    }
+
+    // Every boundary is a keyframe, exactly; found from a hair before, which on a repeating track is not yet the next pass.
+    private fun arriving(boundary: Long): Transform {
+        val at = local(boundary - EDGE)
+        return track.keyframes.minBy { abs(it.tick - at) }.value
     }
 
     /** Whether the track moves linearly between [from] and [to], which lie in one segment. */
