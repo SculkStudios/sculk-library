@@ -144,6 +144,9 @@ jobs:
           - suite: config-admin
             about: Config editor used by a real client on every Paper anchor, Folia and Canvas
             task: ":integration-tests:config-admin:verifyConfigAdmin"
+          - suite: integrations
+            about: LuckPerms, VaultUnlocked, PlaceholderAPI, MiniPlaceholders, Floodgate, ViaVersion and spark on the oldest and newest Paper anchors and Folia
+            task: ":integration-tests:integrations:verifyIntegrations"
           - suite: examples
             about: Example plugins on every server
             task: ":integration-tests:examples:verifyExamples"
