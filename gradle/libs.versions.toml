@@ -26,7 +26,7 @@ testcontainers = "2.0.5"
 # These three match gradle/servers.json; checkServerMatrix enforces it and updateServerMatrix moves
 # them. Paper publishes 1.21.x APIs only as snapshots; this is the last 1.21.4 build.
 paper-floor = "1.21.4-R0.1-20250925.065901-231"
-canvas = "26.3.build.1016-stable"
+canvas = "26.3.build.1058-stable"
 velocity = "4.3.1"
 adventure-floor = "4.20.0"
 adventure-latest = "5.2.0"

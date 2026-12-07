@@ -8,13 +8,13 @@ six anchors, Fill build lists), `docs/research/d-velocity.md`, `docs/research/f-
 
 | Tier | Target | Pinned artifact | Java | Adventure |
 | --- | --- | --- | --- | --- |
-| Current | Paper 26.3 | `26.3.build.253-stable` (first stable was b175, 2026-10-11; ≥ b159 for post-effect `update`) | 25 | 5.2.0 |
+| Current | Paper 26.3 | `26.3.build.273-stable` (first stable was b175, 2026-10-11; ≥ b159 for post-effect `update`) | 25 | 5.2.0 |
 | Compatible | Paper 26.2 | `26.2.build.135-stable` (≥ b109: removal reasons, de-experimentalised API) | 25 | 5.2.0 |
 | Compatible | Paper 26.1.2 | `26.1.2.build.74-stable` | 25 | 4.26.1 |
 | Compatible | Paper 1.21.11 | `1.21.11-R0.1-20260511.115010-91` | 21 | 4.26.1 |
 | Floor | Paper 1.21.4 | `1.21.4-R0.1-20250925.065901-231` | 21 | 4.20.0 |
 | Platform | Folia | obtainable builds only: 26.3 (first stable build 8, 2026-11-15; the pull-request anchor), 26.2 (beta builds only), 26.1.2, 1.21.11, 1.21.8, 1.21.6, 1.21.5, 1.21.4. The canary reports a newer stable Folia version; making it the anchor is a deliberate change to `gradle/servers.json`. | as Paper | as Paper |
-| Platform | Canvas | 26.3 stable (first stable builds 976–978, 2026-10-11; build 1016 pinned), 26.2, 26.1.2, 1.21.11, 1.21.8; pinned download from the Canvas builds API (not on Fill); `io.canvasmc.canvas:canvas-api` from `maven.canvasmc.io` | 25 | as Paper |
+| Platform | Canvas | 26.3 stable (first stable builds 976–978, 2026-10-11; build 1058 pinned), 26.2, 26.1.2, 1.21.11, 1.21.8; pinned download from the Canvas builds API (not on Fill); `io.canvasmc.canvas:canvas-api` from `maven.canvasmc.io` | 25 | as Paper |
 | Proxy | Velocity 4.3.1 | `com.velocitypowered:velocity-api:4.3.1` | 25 | 5.2.0 |
 | Canary | newest stable Paper, Folia, Canvas and Velocity builds of the pinned versions | booted by the canary workflow with `-Psculk.servers=latest`; see Integration test matrix | — | — |
 | Packets | PacketEvents 2.14.0 (26.3 support, released 2026-09-23); ProtocolLib 5.4.0 best effort | `compileOnly` | as server | — |
