@@ -144,7 +144,7 @@ internal class PacketWaypointEngine(private val packets: Packets, parent: SculkS
         fun unavailable(backend: String): SculkFailure.UnsupportedCapability = SculkFailure.UnsupportedCapability(
             "Waypoints at a place",
             "$backend cannot send waypoint packets on this server; Minecraft has them from 1.21.6",
-            hint = "Show an entity with Effects.waypoints where the server has waypoints, or use PacketEvents.",
+            hint = "Show an entity with Effects.waypoints from 1.21.6; over ProtocolLib, waypoints need its 26.x development build.",
         )
     }
 }

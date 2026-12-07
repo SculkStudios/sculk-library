@@ -29,7 +29,7 @@ class WaypointTest {
         val expected = byteArrayOf(2, 1) +
             (1..16).map { it.toByte() } +
             byteArrayOf(3, 'a'.code.toByte(), ':'.code.toByte(), 'b'.code.toByte()) +
-            byteArrayOf(1, 0, 0x12, 0x34, 0x56) +
+            byteArrayOf(1, 0x12, 0x34, 0x56) +
             byteArrayOf(1, 1) +
             byteArrayOf(0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0x0F) +
             byteArrayOf(0xAC.toByte(), 0x02)

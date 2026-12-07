@@ -8,9 +8,9 @@ import java.io.ByteArrayOutputStream
  * [TrackedWaypoint] in the protocol's own encoding, for a backend that has no wrapper for it and lets
  * the server's codec read these bytes instead. Not API.
  *
- * The layout is Minecraft's `ClientboundTrackedWaypointPacket` from 1.21.6 to 26.3, as PacketEvents
- * 2.14.0 writes it: the operation, the identifier as an either of UUID or string, the icon's style
- * and optional RGB colour, then the kind of target and its data.
+ * The layout is Minecraft's `ClientboundTrackedWaypointPacket` from 1.21.6 to 26.3: the operation,
+ * the identifier as an either of UUID or string, the icon's style and optional colour as three bytes
+ * of red, green and blue (`ByteBufCodecs.RGB_COLOR`, not an int), then the kind of target and its data.
  */
 @SculkInternal
 public object WaypointWire {
@@ -30,7 +30,7 @@ public object WaypointWire {
             out.write(0)
         } else {
             out.write(1)
-            int(out, color)
+            for (shift in 16 downTo 0 step 8) out.write((color ushr shift) and 0xFF)
         }
         val position = packet.position
         if (position == null) {
@@ -55,10 +55,6 @@ public object WaypointWire {
 
     private fun long(out: ByteArrayOutputStream, value: Long) {
         for (shift in 56 downTo 0 step 8) out.write((value ushr shift).toInt() and 0xFF)
-    }
-
-    private fun int(out: ByteArrayOutputStream, value: Int) {
-        for (shift in 24 downTo 0 step 8) out.write((value ushr shift) and 0xFF)
     }
 
     private fun string(out: ByteArrayOutputStream, value: String) {
