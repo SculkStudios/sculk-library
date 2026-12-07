@@ -3,4 +3,4 @@ version: "${version}"
 main: studio.sculk.itest.integrations.IntegrationsCheckPlugin
 api-version: "1.21"
 folia-supported: true
-softdepend: [LuckPerms, Vault, PlaceholderAPI, MiniPlaceholders, floodgate, ViaVersion]
+softdepend: [LuckPerms, Vault, PlaceholderAPI, MiniPlaceholders, floodgate, ViaVersion, CraftEngine, WorldEdit]

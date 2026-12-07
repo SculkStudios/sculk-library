@@ -1,11 +1,13 @@
 package studio.sculk.item
 
 import net.kyori.adventure.key.Key
+import org.bukkit.Material
 import org.bukkit.inventory.ItemStack
 import studio.sculk.ResourceScope
 import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.getOrNull
 import studio.sculk.map
@@ -67,8 +69,11 @@ public class CustomItems {
      * from the provider of its namespace, which renders its own. An [SculkFailure.InvalidInput] when
      * none knows the id, the amount is outside 1 to the item's stack size, or the server cannot build
      * the spec, and an [SculkFailure.UnsupportedCapability] when the spec sets a component this server
-     * does not have (see [ItemSpec.check]), as all of these may come from configuration. Any thread.
+     * does not have (see [ItemSpec.check]), as all of these may come from configuration. An
+     * [ItemsNotLoaded] when no provider has the id and a [CustomItemSource] that could has not loaded
+     * yet. Any thread.
      */
+    @OptIn(SculkExperimental::class)
     public fun create(id: Key, amount: Int = 1, text: Text = Text()): SculkResult<ItemStack> {
         if (amount !in 1..ItemSpec.MAX_STACK) return invalidAmount(id, amount, ItemSpec.MAX_STACK)
         specs[id]?.let { spec ->
@@ -77,10 +82,41 @@ public class CustomItems {
             val sized = if (spec.amount == amount) spec else spec.with { this.amount = amount }
             return sized.check().map { it.create(text) }
         }
-        val stack = providers.filter { it.namespace == id.namespace() }.firstNotNullOfOrNull { it.create(id, amount) }
-        return stack?.let { SculkResult.success(it) }
-            ?: SculkFailure.InvalidInput("custom item", "a defined or provided item id", id.asString())
+        val candidates = providers.filter { it.answersFor(id) }
+        candidates.firstNotNullOfOrNull { it.create(id, amount) }?.let { return SculkResult.success(it) }
+        candidates.filterIsInstance<CustomItemSource>().firstOrNull { !it.isLoaded }?.let { return ItemsNotLoaded(it.plugin) }
+        return SculkFailure.InvalidInput("custom item", "a defined or provided item id", id.asString())
     }
+
+    /**
+     * A new stack of [amount] of the item [ref] names: a vanilla item, or as [create] by id. A vanilla
+     * id the server does not know, or that is not an item, is an [SculkFailure.InvalidInput]. Any thread.
+     */
+    @SculkExperimental
+    public fun create(ref: ItemRef, amount: Int = 1, text: Text = Text()): SculkResult<ItemStack> {
+        if (!ref.isVanilla) return create(ref.key, amount, text)
+        val material = Material.matchMaterial(ref.key.asString())
+            ?.takeIf { it.isItem && !it.isAir }
+            ?: return SculkFailure.InvalidInput("item", "an item this server knows", ref.toString())
+        if (amount !in 1..material.maxStackSize) return invalidAmount(ref.key, amount, material.maxStackSize)
+        return SculkResult.success(ItemStack(material, amount))
+    }
+
+    /** The item [stack] is, as a reference: its custom id when it has one, otherwise its vanilla type. */
+    @SculkExperimental
+    public fun ref(stack: ItemStack): ItemRef? {
+        if (stack.isEmpty) return null
+        return ItemRef.of(identify(stack) ?: stack.type.key)
+    }
+
+    /** Whether [stack] is the item [ref] names. A vanilla reference never matches a custom item of that type. */
+    @SculkExperimental
+    public fun matches(stack: ItemStack, ref: ItemRef): Boolean = ref(stack) == ref
+
+    // A source with its own namespaces (ItemsAdder, CraftEngine) answers for any id but vanilla ones.
+    @OptIn(SculkExperimental::class)
+    private fun CustomItemProvider.answersFor(id: Key): Boolean =
+        namespace == id.namespace() || (this is CustomItemSource && ownNamespaces && id.namespace() != Key.MINECRAFT_NAMESPACE)
 
     private fun invalidAmount(id: Key, amount: Int, most: Int): SculkFailure =
         SculkFailure.InvalidInput("amount of ${id.asString()}", "1 to $most", amount.toString())

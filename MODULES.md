@@ -52,7 +52,7 @@ planned module is in `REBUILD.md`.
 
 | Module | Capability | Depends on | External | Status |
 | --- | --- | --- | --- | --- |
-| `sculk-items` | `ItemSpec` compiled to data components (native on every anchor; tooltip hiding and `unbreakable` through an adapter per ADR-0028); typed PDC codecs for every holder; custom-item provider SPI | text | — | done |
+| `sculk-items` | `ItemSpec` compiled to data components (native on every anchor; tooltip hiding and `unbreakable` through an adapter per ADR-0028); typed PDC codecs for every holder; custom-item provider SPI, plugin item sources with load readiness, blocks and furniture, and `ItemRef` for configuration (ADR-0040) | text | — | done |
 | `sculk-registry` | Registry keys, tags, key and value sets, bootstrap mutation, aliases from generated mappings, datapack discovery | core | — | done: lookups, tags, entry sets from configuration, bootstrap compose and entry changes (freeze on 1.21.4, compose from 1.21.11, ADR-0028), datapack discovery, and aliases for renamed and removed keys, checked against the real registries of every supported version |
 | `sculk-recipes` | Recipe DSL for every vanilla type including brewing and transmute | items | — | done |
 
@@ -118,9 +118,12 @@ its fake in its own `testing` package, so `sculk-testkit` stays free of plugin A
 | `sculk-placeholderapi` | PlaceholderAPI both ways: Sculk placeholders as an expansion, and `%placeholders%` as inserted (never parsed) `<papi>` and `<papi_rel>` tags | no (Paper) | done |
 | `sculk-miniplaceholders` | MiniPlaceholders both ways, as tag resolvers | yes | done |
 | `sculk-floodgate` | Bedrock detection and context (device, input mode, UI profile, linked account) for UX adaptation | yes | done |
-| `sculk-nexo`, `sculk-oraxen`, `sculk-itemsadder` | Custom-item providers | | planned |
+| `sculk-nexo` | Nexo 1.30.2 items, blocks and furniture as a `CustomItemSource` (`nexo:` ids), loaded on `NexoItemsLoadedEvent`; compiled only, the plugin is paid | no (Paper) | done |
+| `sculk-oraxen` | Oraxen 1.221.0 items, blocks and furniture as a `CustomItemSource` (`oraxen:` ids), loaded on `OraxenItemsLoadedEvent`; compiled only, the plugin is paid | no (Paper) | done |
+| `sculk-itemsadder` | ItemsAdder items, blocks and furniture as a `CustomItemSource` under ItemsAdder's own namespaces, loaded on `ItemsAdderLoadDataEvent`; against the MIT API stub on Central, compiled only, the plugin is paid | no (Paper) | done |
+| `sculk-craftengine` | CraftEngine 26.11 items, blocks and furniture as a `CustomItemSource` under CraftEngine's own namespaces, loaded on `CraftEngineReloadEvent`; against `craft-engine-core` and `craft-engine-bukkit` (GPL-3.0, compileOnly) | no (Paper) | done |
 | `sculk-spark` | TPS, tick durations and CPU usage through `spark-api` | yes | done |
-| `sculk-worldedit` | WorldEdit and FAWE bridge for large edits | | planned |
+| `sculk-worldedit` | WorldEdit 7.4.6 and FastAsyncWorldEdit 2.16.3 through the API both share: selections, schematic load and save, copy, paste with turns, fill; edits on `Async` under FastAsyncWorldEdit and on the owning region under WorldEdit, a Folia edit across regions refused | no (Paper) | done |
 | `sculk-viaversion` | Client protocol version through `viaversion-api` | yes | done |
 
 ## Standalone

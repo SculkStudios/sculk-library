@@ -47,6 +47,25 @@ dependencyResolutionManagement {
         maven("https://repo.lucko.me/") {
             content { includeModule("me.lucko", "spark-api") }
         }
+        maven("https://repo.nexomc.com/releases/") {
+            content { includeModule("com.nexomc", "nexo") }
+        }
+        maven("https://repo.oraxen.com/releases/") {
+            content { includeModule("io.th0rgal", "oraxen") }
+        }
+        maven("https://repo.momirealms.net/releases/") {
+            content {
+                includeModule("net.momirealms", "craft-engine-core")
+                includeModule("net.momirealms", "craft-engine-bukkit")
+            }
+        }
+        maven("https://maven.enginehub.org/repo/") {
+            content {
+                includeGroup("com.sk89q.worldedit")
+                // worldedit-core's POM imports this BOM.
+                includeModule("org.enginehub.lin-bus", "lin-bus-bom")
+            }
+        }
         // PacketEvents is published to CodeMC only (ADR-0023), and nothing else is taken from there.
         exclusiveContent {
             forRepository { maven("https://repo.codemc.io/repository/maven-releases/") }
@@ -103,6 +122,11 @@ include(
     ":sculk-floodgate",
     ":sculk-viaversion",
     ":sculk-spark",
+    ":sculk-nexo",
+    ":sculk-oraxen",
+    ":sculk-itemsadder",
+    ":sculk-craftengine",
+    ":sculk-worldedit",
     ":sculk-packets-api",
     ":sculk-packets-packetevents",
     ":sculk-packets-protocollib",
