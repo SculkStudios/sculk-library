@@ -67,5 +67,5 @@ The `integrations` suite installs each real plugin, pinned by URL and SHA-256 in
 - A missing plugin is a typed failure, never a `NoClassDefFoundError`.
 - An upstream snapshot can disappear from its repository; the timestamp pin then fails the build
   loudly, and the next pin is a deliberate catalog change.
-- `--write-verification-metadata` fails with a duplicate-key error on the Geyser `common` snapshot,
-  so its entry is maintained by hand.
+- Gradle cannot record a timestamped snapshot (a recorded entry makes `--write-verification-metadata`
+  fail with a duplicate key), so the three snapshots are trusted by version pattern, like Paper's.
