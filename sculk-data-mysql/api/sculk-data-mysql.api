@@ -1,0 +1,10 @@
+public final class studio/sculk/data/mysql/MySql : studio/sculk/data/DatabaseDriver {
+	public static final field INSTANCE Lstudio/sculk/data/mysql/MySql;
+	public fun getDialect ()Lstudio/sculk/data/Dialect;
+	public fun getDriverClassName ()Ljava/lang/String;
+	public fun getLibrary ()Ljava/lang/String;
+	public fun prepare (Lstudio/sculk/data/DatabaseConfig;)Lstudio/sculk/data/DatabaseConfig;
+	public final fun server-m6eyTv8 (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;I)Lstudio/sculk/SculkResult;
+	public static synthetic fun server-m6eyTv8$default (Lstudio/sculk/data/mysql/MySql;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;IILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+

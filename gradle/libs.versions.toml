@@ -15,6 +15,13 @@ license-report = "3.1.5"
 kotlinx-benchmark = "0.5.0"
 run-paper = "3.1.0"
 mcprotocollib = "26.3-4"
+hikari = "7.1.0"
+# JDBC drivers are compileOnly in the sculk-data-* modules (ADR-0014); these versions only run the tests.
+sqlite-jdbc = "3.54.1.0"
+mysql-connector = "9.7.0"
+mariadb-jdbc = "3.5.11"
+postgresql = "42.7.14"
+testcontainers = "2.0.5"
 # These three match gradle/servers.json; checkServerMatrix enforces it and updateServerMatrix moves
 # them. Paper publishes 1.21.x APIs only as snapshots; this is the last 1.21.4 build.
 paper-floor = "1.21.4-R0.1-20250925.065901-231"
@@ -29,6 +36,14 @@ coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", ve
 coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 serialization-core = { module = "org.jetbrains.kotlinx:kotlinx-serialization-core", version.ref = "serialization" }
 snakeyaml-engine = { module = "org.snakeyaml:snakeyaml-engine", version.ref = "snakeyaml-engine" }
+hikari = { module = "com.zaxxer:HikariCP", version.ref = "hikari" }
+sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqlite-jdbc" }
+mysql-connector = { module = "com.mysql:mysql-connector-j", version.ref = "mysql-connector" }
+mariadb-jdbc = { module = "org.mariadb.jdbc:mariadb-java-client", version.ref = "mariadb-jdbc" }
+postgresql = { module = "org.postgresql:postgresql", version.ref = "postgresql" }
+testcontainers-mysql = { module = "org.testcontainers:testcontainers-mysql", version.ref = "testcontainers" }
+testcontainers-mariadb = { module = "org.testcontainers:testcontainers-mariadb", version.ref = "testcontainers" }
+testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgresql", version.ref = "testcontainers" }
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit-launcher = { module = "org.junit.platform:junit-platform-launcher" }

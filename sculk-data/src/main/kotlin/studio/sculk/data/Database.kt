@@ -1,0 +1,79 @@
+package studio.sculk.data
+
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.serializer
+import studio.sculk.ResourceScope
+import studio.sculk.SculkHandle
+import studio.sculk.SculkResult
+import studio.sculk.annotation.SculkExperimental
+
+/**
+ * A pool of connections to one database, and the repositories over its tables.
+ *
+ * Every function suspends from any context, runs its JDBC on the database's own threads and resumes
+ * in the caller's context; no tick thread ever waits for a connection or a statement. At most
+ * [DatabaseConfig.maximumPoolSize] statements run at once, and a caller waits without blocking a
+ * thread for a free connection, up to [DatabaseConfig.connectionTimeout].
+ *
+ * Closing it, directly or with the scope it was opened in, closes the pool and waits for it to shut
+ * down. Calls made afterwards return [DatabaseFailure.Closed]; a statement still running is cut off.
+ */
+@SculkExperimental
+public interface Database : SculkHandle {
+    /** The name failures and diagnostics use, from [DatabaseConfig.name]. */
+    public val name: String
+
+    public val isClosed: Boolean
+
+    /**
+     * A repository of [entity] rows in [table], keyed by the property marked [Id], whose type [id]
+     * serialises. The table is created when missing and given a column for each property it lacks;
+     * nothing is ever dropped or retyped, and what cannot be migrated is reported to the database's
+     * warning callback.
+     *
+     * Throws [IllegalArgumentException] when [entity] cannot be stored: it is not a class, has a
+     * property that is not a boolean, number, character, string, enum or a value class over one of
+     * those, has a name that is not a plain identifier, or does not have exactly one [Id] property of
+     * [id]'s type. Fails with [DatabaseFailure] when the table cannot be read or changed.
+     */
+    public suspend fun <T : Any, K : Any> repository(
+        entity: KSerializer<T>,
+        id: KSerializer<K>,
+        table: String,
+    ): SculkResult<Repository<T, K>>
+
+    /**
+     * Runs [block] in one transaction: every repository of this database called inside it, from any
+     * context, uses the transaction's connection. [block] itself runs in the caller's context.
+     *
+     * Commits when [block] returns and no operation inside it failed. Rolls back, and returns the
+     * failure, when an operation inside it failed (even if [block] carried on), when [block] throws,
+     * or when the commit fails; a [studio.sculk.SculkFailureException] thrown by
+     * [studio.sculk.getOrThrow] becomes its own failure. Rolls back and rethrows when the caller is
+     * cancelled. A transaction started inside another on the same database joins it.
+     *
+     * Holds one connection until it ends; with a pool of one, as on SQLite, a repository call from a
+     * coroutine outside the transaction waits until it ends.
+     */
+    public suspend fun <R> transaction(block: suspend () -> R): SculkResult<R>
+
+    @SculkExperimental
+    public companion object {
+        /**
+         * Opens a pool for [config] owned by [scope], and checks it can connect. [onWarning] receives
+         * every schema change a repository could not make, such as a rename or a type change, as a
+         * sentence for the server log.
+         *
+         * Fails with [studio.sculk.SculkFailure.MissingIntegration] when the driver is not on the
+         * classpath, and with [DatabaseFailure.ConnectionFailed] when the database cannot be reached.
+         * Throws [IllegalStateException] when [scope] is already closed.
+         */
+        public suspend fun open(config: DatabaseConfig, scope: ResourceScope, onWarning: (String) -> Unit): SculkResult<Database> =
+            JdbcDatabase.open(config, scope, onWarning)
+    }
+}
+
+/** [Database.repository] with the serializers of [T] and [K]. */
+@SculkExperimental
+public suspend inline fun <reified T : Any, reified K : Any> Database.repository(table: String): SculkResult<Repository<T, K>> =
+    repository(serializer<T>(), serializer<K>(), table)
