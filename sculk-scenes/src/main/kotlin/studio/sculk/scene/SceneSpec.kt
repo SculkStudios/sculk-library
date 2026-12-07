@@ -76,7 +76,8 @@ public sealed class SceneNode {
 /**
  * A text display. [text] is a trusted MiniMessage template; values reach it only as placeholders.
  * Shared text is rendered once for every viewer; with [perViewer] each viewer gets their own
- * rendering, which needs the scene to be shown only to chosen players (ADR-0032).
+ * rendering: one entity per chosen viewer for `Visibility.only`, or for everyone one shared entity
+ * whose text is rewritten per viewer by a [ViewerTexts] such as `sculk-scenes-packets` (ADR-0032).
  */
 @SculkExperimental
 public data class TextNode(
@@ -134,6 +135,33 @@ public class BlockNode private constructor(override val id: String, public val s
     override fun hashCode(): Int = (id.hashCode() * 31 + state.hashCode()) * 31 + display.hashCode()
 
     override fun toString(): String = "BlockNode($id, $state, $display)"
+}
+
+/**
+ * An invisible box players can hit or use: an interaction entity [width] blocks wide and [height]
+ * tall, its base [offset] blocks from the scene's anchor in world axes. Clicks reach the handler set
+ * with `Scene.onClick`. [responsive] makes the client answer a hit with the arm swing and sound of
+ * hitting a mob. An interaction cannot turn or scale, so only a transform's translation applies, as
+ * the [offset]; it is never animated.
+ */
+@SculkExperimental
+public data class InteractionNode(
+    override val id: String,
+    public val width: Float = 1f,
+    public val height: Float = 1f,
+    public val responsive: Boolean = false,
+    public val offset: Vec3 = Vec3.ZERO,
+) : SceneNode() {
+    init {
+        SceneNode.requireId(id)
+        require(width.isFinite() && width >= 0f && height.isFinite() && height >= 0f) {
+            "an interaction is zero blocks or more wide and tall, not $width by $height"
+        }
+    }
+
+    override val display: DisplayOptions get() = DisplayOptions(transform = Transform(translation = offset))
+
+    override fun withDisplay(display: DisplayOptions): SceneNode = copy(offset = display.transform.translation)
 }
 
 /**
@@ -245,6 +273,11 @@ public class SceneBuilder internal constructor(nodes: List<SceneNode>, teleportT
     /** Adds a block node; see [BlockNode]. */
     public fun block(id: String, block: BlockData, configure: BlockNodeBuilder.() -> Unit = {}) {
         node(BlockNodeBuilder().apply(configure).build(id, block))
+    }
+
+    /** Adds an interaction node; see [InteractionNode]. */
+    public fun interaction(id: String, width: Float = 1f, height: Float = 1f, offset: Vec3 = Vec3.ZERO, responsive: Boolean = false) {
+        node(InteractionNode(id, width, height, responsive, offset))
     }
 
     internal fun build(): SceneSpec = SceneSpec(nodes.values, teleportTicks)

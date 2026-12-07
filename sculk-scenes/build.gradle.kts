@@ -10,6 +10,8 @@ dependencies {
     api(project(":sculk-paper"))
     api(project(":sculk-placeholders"))
     api(project(":sculk-items"))
+    // Tracks, easings and interpolators drive Scene.animate (ADR-0035).
+    api(project(":sculk-effects"))
     compileOnly(libs.paper.api.floor)
     testImplementation(libs.paper.api.floor)
     testImplementation(project(":sculk-testkit"))

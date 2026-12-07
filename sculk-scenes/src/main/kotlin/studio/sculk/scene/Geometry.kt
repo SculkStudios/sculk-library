@@ -4,6 +4,7 @@ import org.bukkit.util.Transformation
 import org.joml.Quaternionf
 import org.joml.Vector3f
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.effect.Interpolator
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -122,5 +123,29 @@ public data class Transform(
     @SculkExperimental
     public companion object {
         public val IDENTITY: Transform = Transform()
+
+        /**
+         * Blends transforms as a display's client does while it interpolates: translation and scale
+         * along straight lines, both rotations along the shorter arc. A `Scene.animate` track built
+         * with it is sent as one write per linear segment, which the client slides through itself.
+         */
+        public val INTERPOLATOR: Interpolator<Transform> = Interpolator { from, to, fraction ->
+            val f = fraction.toFloat()
+            Transform(
+                lerp(from.translation, to.translation, f),
+                lerp(from.scale, to.scale, f),
+                slerp(from.rotation, to.rotation, f),
+                slerp(from.rightRotation, to.rightRotation, f),
+            )
+        }
+
+        private fun lerp(from: Vec3, to: Vec3, f: Float): Vec3 =
+            Vec3(from.x + (to.x - from.x) * f, from.y + (to.y - from.y) * f, from.z + (to.z - from.z) * f)
+
+        private fun slerp(from: Rotation, to: Rotation, f: Float): Rotation {
+            if (from == to) return from
+            val blended = from.toJoml().slerp(to.toJoml(), f)
+            return Rotation.quaternion(blended.x, blended.y, blended.z, blended.w)
+        }
     }
 }
