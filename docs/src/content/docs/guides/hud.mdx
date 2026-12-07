@@ -6,7 +6,7 @@ since: '6.0'
 runs: entity
 support:
   paper: { level: full, note: '1.21.4 to 26.3, every surface' }
-  folia: { level: partial, note: 'no sidebar, nametag or below-name line: Folia has no scoreboards' }
+  folia: { level: partial, note: 'sidebar, nametags and below-name lines only with sculk-presentation-packets and a packet backend' }
   canvas: { level: full, note: 'every surface' }
   velocity: { level: n/a, note: 'not applicable on a proxy' }
 ---
@@ -90,8 +90,8 @@ val layout = hud {
 ```
 
 They are rendered for the player whose name it is, so every viewer sees the same text, and redraw
-like any other surface when a placeholder they used changes. Text that differs per viewer needs
-`sculk-presentation-packets`.
+like any other surface when a placeholder they used changes. Text that differs per viewer is not
+offered, with scoreboards or with packets.
 
 Sculk writes one team and one below-name score per player to the server's main board, and copies
 them onto the board of any player who has a Sculk sidebar, so they see them too. If another plugin
@@ -113,11 +113,72 @@ that board is gone, and when the HUD closes the player gets back the board they 
 
 The sidebar needs Bukkit scoreboards, which Paper and Canvas have and Folia does not:
 `huds.sidebarAvailable` says which, and showing a layout with a sidebar, nametag or below-name
-line on Folia returns an `UnsupportedCapability` failure. The action bar, boss bars, tab list and
-titles work everywhere.
+line on Folia returns an `UnsupportedCapability` failure, unless the `Huds` draws them with packets
+(below). The action bar, boss bars, tab list and titles work everywhere.
 
 <Aside>
   Sculk's `integration-tests/hud` suite shows a HUD to a real client on every supported Paper
   version, Folia and Canvas, changes a placeholder, hands the player another plugin's board and
   team, shows a title and closes it, checking what the client receives each time.
 </Aside>
+
+## Packet-backed surfaces
+
+`sculk-presentation-packets` draws the sidebar, nametags and below-name lines with scoreboard
+packets instead of the server's scoreboards, through whichever [packet backend](/guides/packets/)
+the server runs. Use it on Folia, which has no scoreboards, or when the server's main board must
+stay untouched. On Paper and Canvas the native surfaces need no packet plugin, so keep them there
+unless you have a reason.
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    implementation("studio.sculk:sculk-presentation-packets:6.0.0-SNAPSHOT")
+    implementation("studio.sculk:sculk-packets-packetevents:6.0.0-SNAPSHOT")
+}
+```
+
+```kotlin
+import studio.sculk.fold
+import studio.sculk.presentation.packets.PacketBoards
+
+// in start(), with the packet plugin as a dependency so it has enabled:
+val huds = PacketBoards.find(this, sculk).fold(
+    { boards -> Huds(this, sculk.scope.resources, placeholders, Text(), boards) },
+    { failure ->
+        logger.warning(failure.message)
+        Huds(this, sculk.scope.resources, placeholders)
+    },
+)
+```
+
+`PacketBoards.find` answers `UnsupportedCapability` when no packet backend is installed; the
+fallback above keeps the native surfaces, which on Folia means a HUD without them. With a `Packets`
+you already have, `PacketBoards(this, packets, sculk.scope.resources)` does the same.
+
+The layout, templates, placeholders and redraw rules do not change. Each player's sidebar is their
+own objective; each nametag is a team and each below-name line a score, sent to every player, and
+to players who join later. Their names carry an id unique to each `PacketBoards`, so they never meet
+another plugin's teams or objectives, and the server's boards are never written.
+
+Like the native surfaces they yield: a nametag while the main board has the player in a team, a
+below-name line while a main-board objective holds that slot, and the sidebar while another plugin
+has given the player its own board. When the HUD closes or the player leaves, everything is removed
+from every client, and everything goes when the `PacketBoards`'s scope closes.
+
+<Aside type="caution">
+  Another plugin that draws teams with packets, such as TAB, is invisible to the server. A client
+  keeps a player in one team, so the last plugin to reach it decides that player's nametag. Let one
+  plugin own nametags.
+</Aside>
+
+<Aside>
+  `integration-tests/packets` shows a packet-drawn HUD to one real client and checks with a second
+  that only its player gets the sidebar, both get the nametag and below-name line, a placeholder
+  change redraws them and closing removes them: over PacketEvents on Paper 1.21.4, 26.3 and Folia
+  26.3, and over ProtocolLib on Paper 1.21.4 and 26.3.
+</Aside>
+
+`FakePackets` from `sculk-testkit` records the scoreboard packets like any other: a plugin that
+sends `ScoreboardObjective`, `ScoreboardScore` or `ScoreboardTeam` itself reads what each viewer
+`received()`. `PacketBoards` registers join and quit listeners, so it needs a server; Sculk tests its
+drawing over `FakePackets` and with real clients.

@@ -79,3 +79,36 @@ SHA-256 and fails its download when upstream replaces it; move the pin, or to a 
 that happens. ProtocolLib on 26.x does not decode attacks, which have their own packet there.
 Revisit when ProtocolLib ships a 26.x release, when PacketEvents changes its metadata model, or when
 `sculk-presentation-packets` needs more packet kinds.
+
+## Amendment 2026-12-07: scoreboard packets and `sculk-presentation-packets`
+
+- **Scoreboard packets are sent, never decoded.** Objectives, display slots, scores, score resets
+  and teams join the model as clientbound packets that change only the client's copy of a
+  scoreboard. No backend decodes them and `PacketType.ALL` does not list them, so a handler of their
+  types is logged and never registered. Decoding them would only matter for guarding other plugins'
+  teams, which TAB already does and which is not Sculk's to arbitrate. PacketEvents builds them with
+  its wrappers; ProtocolLib with `WrappedTeamParameters`, `WrappedNumberFormat` and its display-slot
+  and render-type modifiers, every field written.
+- **A seam, not a fork of the render graph.** `sculk-presentation` gains `HudBoards`, which a `Huds`
+  may take to draw its sidebar, nametag and below-name surfaces. The render graph, templates,
+  placeholders and diffing stay the same; only the sink changes. `PacketBoards` in
+  `sculk-presentation-packets` is the packet implementation, over a `Packets` or found with
+  `PacketBoards.find`, which answers `UnsupportedCapability` telling the plugin to keep the native
+  surfaces when no backend is installed.
+- **Names that cannot meet.** Each `PacketBoards` takes a random six-digit hex id; its sidebar
+  objective, below-name objective and teams carry it, and sidebar lines are score owners with a dot,
+  which no player name has. The server's scoreboards are never written. A client disconnects when
+  told to create an objective or team it already has, so one lock orders every change: a viewer
+  receives shared creates only once it was replayed the current state on joining, and a sidebar
+  that yields removes its objective before it is ever created again.
+- **The same yielding as the native surfaces**, read from the main board, which Folia allows: a
+  nametag waits while the player is in a main-board team, a below-name line while a main-board
+  objective holds the slot, a sidebar while another plugin has given the player its own board.
+  Another plugin's packet teams are invisible to the server; the last to reach a client wins.
+- **Nametag and below-name text stays the target's**, the same for every viewer, as natively.
+  Per-viewer text would need one render per viewer and target, which the render graph does not do.
+
+`integration-tests/packets` shows a packet-drawn HUD to one client and checks with both that only
+its player gets the sidebar, everyone gets the nametag and below-name line, a placeholder change
+redraws them and closing removes them: over PacketEvents on Paper 1.21.4, 26.3 and Folia 26.3, and
+over ProtocolLib on 1.21.4 and 26.3.

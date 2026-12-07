@@ -63,6 +63,12 @@ A send goes through other plugins' listeners and your own guards unless you pass
 `silently = true`. It fails with `InvalidInput` when the player is offline. Blocks are written as
 block states, `minecraft:oak_stairs[facing=east]`, checked for shape when built.
 
+Scoreboard packets (`ScoreboardObjective`, `DisplayObjective`, `ScoreboardScore`, `ResetScore`,
+`ScoreboardTeam`) change only the client's copy of a scoreboard. They are sent, never decoded, so
+they cannot be watched or guarded. A client disconnects when told to create an objective or team it
+already has: remove a name before creating it again. For HUDs, `sculk-presentation-packets` does
+this for you ([packet-backed surfaces](/guides/hud/#packet-backed-surfaces)).
+
 ## Watching and guarding
 
 ```kotlin

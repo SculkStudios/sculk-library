@@ -80,7 +80,8 @@ helpers (`repeating`, `delayed`, `cron`, `batches`) each take the context to run
     player's entity context. The platform does not check this; Sculk does in development mode.
 12. **Scoreboards differ by platform.** Folia throws on scoreboard creation and registration, so
     sidebar, below-name and nametag-team surfaces there are `Unavailable` unless the plugin installs
-    `sculk-presentation-packets` and the server runs a packet backend (ADR-0023). Action bar, boss
+    `sculk-presentation-packets` and the server runs a packet backend (ADR-0023); its `PacketBoards`
+    only read the main board and send packets, so they run on the player's thread there. Action bar, boss
     bar, titles and tab header and footer stay native on Folia. Canvas restores scoreboards with
     writes on `Global` and team membership on the entity. Paper allows either.
 
