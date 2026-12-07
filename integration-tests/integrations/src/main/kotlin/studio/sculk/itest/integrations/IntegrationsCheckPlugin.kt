@@ -26,6 +26,7 @@ import org.bukkit.OfflinePlayer
 import org.bukkit.plugin.ServicePriority
 import studio.sculk.SculkFailure
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.craftengine.craftEngineItems
 import studio.sculk.execution.delayTicks
 import studio.sculk.execution.withGlobal
 import studio.sculk.floodgate.bedrockPlayers
@@ -45,6 +46,7 @@ import studio.sculk.vault.EconomyApi
 import studio.sculk.vault.EconomyFailure
 import studio.sculk.vault.economy
 import studio.sculk.viaversion.clientVersions
+import studio.sculk.worldedit.WorldEditEngine
 import java.io.File
 import java.math.BigDecimal
 import java.util.UUID
@@ -55,7 +57,9 @@ import net.milkbowl.vault2.economy.Economy as UnlockedEconomy
 /**
  * Drives every integration module against the real plugins installed beside it: LuckPerms,
  * VaultUnlocked with two test providers, PlaceholderAPI, MiniPlaceholders, Floodgate, ViaVersion and
- * the spark Paper bundles. No client joins; what needs a player is covered by unit tests. Writes
+ * the spark Paper bundles, CraftEngine, and WorldEdit or FastAsyncWorldEdit. No client joins; what
+ * needs a player is covered by unit tests. Nexo, Oraxen and ItemsAdder are paid and never
+ * downloaded, so only their unit tests and compile-time API cover them. Writes
  * `results.properties` and stops the server.
  */
 class IntegrationsCheckPlugin : SculkPaperPlugin() {
@@ -75,6 +79,9 @@ class IntegrationsCheckPlugin : SculkPaperPlugin() {
                     check("floodgate") { floodgateChecks() }
                     check("viaversion") { viaVersionChecks() }
                     check("spark") { sparkChecks() }
+                    val world = WorldChecks(sculk, server.worlds.first(), dataFolder.toPath(), System.getProperty("sculk.itest.platform") == "FOLIA", results)
+                    check("craftengine") { world.craftEngine(craftEngineItems(sculk).getOrThrow()) }
+                    check("worldedit") { world.worldEdit(expectedWorldEdit()) }
                 }
             } finally {
                 dataFolder.mkdirs()
@@ -245,10 +252,15 @@ class IntegrationsCheckPlugin : SculkPaperPlugin() {
                 val tps = spark.tps().getOrThrow()
                 val ticks = spark.tickDurations().getOrThrow()
                 val cpu = spark.processCpu().getOrThrow()
-                record("spark-reports-tps-tick-times-and-cpu", tps > 0 && tps <= 21 && ticks.max >= 0 && cpu in 0.0..1.0) { "tps $tps, ticks $ticks, cpu $cpu" }
+                // Paper runs catch-up ticks after a startup stall (CraftEngine's pack build), so the short window can exceed 20.
+                record("spark-reports-tps-tick-times-and-cpu", tps > 0 && tps <= 40 && ticks.max >= 0 && cpu in 0.0..1.0) { "tps $tps, ticks $ticks, cpu $cpu" }
             }
         }
     }
+
+    // FastAsyncWorldEdit runs where Java 21 does; WorldEdit 7.4 needs Java 25 (build.gradle.kts).
+    private fun expectedWorldEdit() =
+        if (server.pluginManager.getPlugin("FastAsyncWorldEdit") != null) WorldEditEngine.FAST_ASYNC_WORLDEDIT else WorldEditEngine.WORLDEDIT
 
     private suspend fun check(area: String, block: suspend () -> Unit) {
         try {

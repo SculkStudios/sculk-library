@@ -59,18 +59,46 @@ public final class studio/sculk/item/BlocksAttacks$ItemDamage {
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class studio/sculk/item/CustomBlocks {
+	public abstract fun identify (Lorg/bukkit/block/Block;)Lnet/kyori/adventure/key/Key;
+	public abstract fun ids ()Ljava/util/Set;
+	public abstract fun place (Lnet/kyori/adventure/key/Key;Lorg/bukkit/Location;)Lstudio/sculk/SculkResult;
+	public abstract fun remove (Lorg/bukkit/block/Block;)Z
+}
+
+public abstract interface class studio/sculk/item/CustomFurniture {
+	public abstract fun identify (Lorg/bukkit/entity/Entity;)Lnet/kyori/adventure/key/Key;
+	public abstract fun ids ()Ljava/util/Set;
+	public abstract fun place (Lnet/kyori/adventure/key/Key;Lorg/bukkit/Location;)Lstudio/sculk/SculkResult;
+	public abstract fun remove (Lorg/bukkit/entity/Entity;)Z
+}
+
 public abstract interface class studio/sculk/item/CustomItemProvider {
 	public abstract fun create (Lnet/kyori/adventure/key/Key;I)Lorg/bukkit/inventory/ItemStack;
 	public abstract fun getNamespace ()Ljava/lang/String;
 	public abstract fun identify (Lorg/bukkit/inventory/ItemStack;)Lnet/kyori/adventure/key/Key;
 }
 
+public abstract interface class studio/sculk/item/CustomItemSource : studio/sculk/item/CustomItemProvider {
+	public abstract fun getBlocks ()Lstudio/sculk/item/CustomBlocks;
+	public abstract fun getFurniture ()Lstudio/sculk/item/CustomFurniture;
+	public abstract fun getOwnNamespaces ()Z
+	public abstract fun getPlugin ()Ljava/lang/String;
+	public abstract fun ids ()Ljava/util/Set;
+	public abstract fun isLoaded ()Z
+	public abstract fun onLoad (Lstudio/sculk/ResourceScope;Lkotlin/jvm/functions/Function0;)Lstudio/sculk/SculkHandle;
+}
+
 public final class studio/sculk/item/CustomItems {
 	public fun <init> ()V
 	public final fun create (Lnet/kyori/adventure/key/Key;ILstudio/sculk/text/Text;)Lstudio/sculk/SculkResult;
+	public final fun create (Lstudio/sculk/item/ItemRef;ILstudio/sculk/text/Text;)Lstudio/sculk/SculkResult;
 	public static synthetic fun create$default (Lstudio/sculk/item/CustomItems;Lnet/kyori/adventure/key/Key;ILstudio/sculk/text/Text;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+	public static synthetic fun create$default (Lstudio/sculk/item/CustomItems;Lstudio/sculk/item/ItemRef;ILstudio/sculk/text/Text;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
 	public final fun define (Lstudio/sculk/ResourceScope;Lstudio/sculk/item/ItemSpec;)Lstudio/sculk/SculkHandle;
 	public final fun identify (Lorg/bukkit/inventory/ItemStack;)Lnet/kyori/adventure/key/Key;
+	public final fun matches (Lorg/bukkit/inventory/ItemStack;Lstudio/sculk/item/ItemRef;)Z
+	public final fun ref (Lorg/bukkit/inventory/ItemStack;)Lstudio/sculk/item/ItemRef;
 	public final fun register (Lstudio/sculk/ResourceScope;Lstudio/sculk/item/CustomItemProvider;)Lstudio/sculk/SculkHandle;
 	public final fun spec (Lnet/kyori/adventure/key/Key;)Lstudio/sculk/item/ItemSpec;
 }
@@ -89,6 +117,20 @@ public final class studio/sculk/item/CustomModel {
 }
 
 public abstract interface annotation class studio/sculk/item/ItemDsl : java/lang/annotation/Annotation {
+}
+
+public final class studio/sculk/item/ItemRef {
+	public static final field Companion Lstudio/sculk/item/ItemRef$Companion;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getKey ()Lnet/kyori/adventure/key/Key;
+	public fun hashCode ()I
+	public final fun isVanilla ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/item/ItemRef$Companion {
+	public final fun of (Lnet/kyori/adventure/key/Key;)Lstudio/sculk/item/ItemRef;
+	public final fun parse (Ljava/lang/String;)Lstudio/sculk/SculkResult;
 }
 
 public final class studio/sculk/item/ItemSpec {
@@ -196,6 +238,13 @@ public final class studio/sculk/item/ItemSpecKt {
 	public static synthetic fun item$default (Lorg/bukkit/Material;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/item/ItemSpec;
 }
 
+public final class studio/sculk/item/ItemsNotLoaded : studio/sculk/SculkFailure {
+	public fun <init> (Ljava/lang/String;)V
+	public fun getHint ()Ljava/lang/String;
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getPlugin ()Ljava/lang/String;
+}
+
 public final class studio/sculk/item/KineticWeapon {
 	public fun <init> ()V
 	public fun <init> (IILstudio/sculk/item/KineticWeapon$Condition;Lstudio/sculk/item/KineticWeapon$Condition;Lstudio/sculk/item/KineticWeapon$Condition;FFLnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;)V
@@ -289,6 +338,25 @@ public final class studio/sculk/item/Weapon {
 	public final fun getDisablesBlockingFor-UwyO8pc ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/item/testing/FakeCustomItemSource : studio/sculk/item/CustomItemSource {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;ZLkotlin/jvm/functions/Function2;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ZLkotlin/jvm/functions/Function2;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun create (Lnet/kyori/adventure/key/Key;I)Lorg/bukkit/inventory/ItemStack;
+	public final fun define ([Lnet/kyori/adventure/key/Key;)V
+	public fun getBlocks ()Lstudio/sculk/item/CustomBlocks;
+	public fun getFurniture ()Lstudio/sculk/item/CustomFurniture;
+	public fun getNamespace ()Ljava/lang/String;
+	public fun getOwnNamespaces ()Z
+	public fun getPlugin ()Ljava/lang/String;
+	public final fun getRequested ()Ljava/util/List;
+	public fun identify (Lorg/bukkit/inventory/ItemStack;)Lnet/kyori/adventure/key/Key;
+	public fun ids ()Ljava/util/Set;
+	public fun isLoaded ()Z
+	public final fun load ()V
+	public fun onLoad (Lstudio/sculk/ResourceScope;Lkotlin/jvm/functions/Function0;)Lstudio/sculk/SculkHandle;
 }
 
 public final class studio/sculk/pdc/PdcCodec {

@@ -171,7 +171,7 @@ fails when the catalog or this document disagrees with the pins.
 The `integrations` suite installs the plugins the integration modules adapt beside its test plugin
 on Paper 1.21.4, Paper 26.3 and Folia 26.3, each jar pinned by URL and SHA-256 in the `plugins`
 section of `gradle/servers.json` (ViaVersion reuses the client's pin). Every one declares
-`folia-supported: true`, LuckPerms included.
+`folia-supported: true`, LuckPerms included, except FastAsyncWorldEdit, which runs only on Paper.
 
 | Plugin | Version under test | Notes |
 | --- | --- | --- |
@@ -182,6 +182,10 @@ section of `gradle/servers.json` (ViaVersion reuses the client's pin). Every one
 | Floodgate | 2.2.5 build 141 | Boots standalone, without Geyser; no Bedrock client joins, so Bedrock players are covered by unit tests |
 | ViaVersion | 5.12.2 | Compiled against `viaversion-api` 5.12.3 |
 | spark | bundled with Paper | Folia's default configuration disables its bundled spark, so the spark check is skipped there |
+| CraftEngine | 26.11 (free Modrinth build) | Compiled against `craft-engine-core` and `craft-engine-bukkit` 26.11; checks items, blocks and furniture from its default pack |
+| WorldEdit | 7.4.6 on Paper 26.3 and Folia 26.3 | Built for Java 25, so not installable on the Java 21 server; on Folia an edit spanning regions is checked to be refused |
+| FastAsyncWorldEdit | 2.16.3 on Paper 1.21.4 | Same API as WorldEdit 7.4.6 for what `sculk-worldedit` calls; has no Folia support |
+| Nexo, Oraxen, ItemsAdder | 1.30.2, 1.221.0, API 4.0.18-beta-10 | Paid plugins, never downloaded: compiled against their APIs and unit-tested with `FakeCustomItemSource` only |
 
 GitHub schedules workflows only from the default branch, which carries 5.x until 6.0 ships, so
 until then the canary runs whenever `dev` changes a pin and when started by hand.

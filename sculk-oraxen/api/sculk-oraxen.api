@@ -1,0 +1,4 @@
+public final class studio/sculk/oraxen/OraxenKt {
+	public static final fun oraxenItems (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/SculkResult;
+}
+
