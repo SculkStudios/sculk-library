@@ -1,5 +1,6 @@
 package studio.sculk.npc
 
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.Location
 import org.bukkit.plugin.Plugin
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -44,6 +45,73 @@ class NpcsTest {
         val (runtime, npcs) = npcs(mannequins = true)
         assertTrue(npcs.isAvailable)
         assertThrows<IllegalArgumentException> { runtime.executor.run { npcs.spawn(Location(null, 0.0, 64.0, 0.0), npc {}) } }
+    }
+
+    @Test
+    fun `per-viewer names without drawings fail before anything is spawned`() {
+        val (runtime, npcs) = npcs(mannequins = true)
+        val spec = npc { nameFor { viewer -> NpcText("Hi <who>", mapOf("who" to viewer.name)) } }
+        val result = runtime.executor.run { npcs.spawn(Location(null, 0.0, 64.0, 0.0), spec) }
+        assertEquals("Per-viewer NPC names", (result as SculkFailure.UnsupportedCapability).capability)
+        assertTrue(npcs.spawned.isEmpty())
+    }
+
+    private class RecordingDrawings(override val replacesMannequins: Boolean) : NpcDrawings {
+        val drawn = mutableListOf<DrawnNpc>()
+        var closed = 0
+
+        override fun draw(npc: DrawnNpc): NpcDrawing {
+            drawn += npc
+            return object : NpcDrawing {
+                override fun skin(value: String, signature: String?) {}
+
+                override fun refreshNames() {}
+
+                override fun close() {
+                    closed++
+                }
+            }
+        }
+
+        override fun nameMannequin(npc: DrawnNpc, entity: org.bukkit.entity.LivingEntity): NpcDrawing = error("no mannequin here")
+    }
+
+    // Answers every call with nothing, so registering a listener succeeds without a server.
+    private fun <T> quiet(type: Class<T>): T = type.cast(
+        Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { _, method, _ ->
+            when {
+                method.returnType.isInterface -> quiet(method.returnType)
+                method.returnType == Boolean::class.javaPrimitiveType -> false
+                else -> null
+            }
+        },
+    )
+
+    @Test
+    fun `with drawings a server without mannequins draws the NPC, rendered, and closing its scope ends the drawing`() {
+        val runtime = FakeRuntime { resolve(PaperCapabilities.MANNEQUINS, Capability.Unavailable("added in Minecraft 1.21.9")) }
+        runtime.start()
+        val drawings = RecordingDrawings(replacesMannequins = false)
+        val npcs = Npcs(runtime, quiet(Plugin::class.java), Text(), drawings) { error("no mannequin adapter on this server") }
+        assertTrue(npcs.isAvailable)
+        val scope = runtime.scope.resources.child("drawn")
+        val at = Location(quiet(org.bukkit.World::class.java), 1.0, 64.0, 2.0, 90f, 0f)
+        val spec = npc {
+            name("<gold>Guide")
+            description("Right-click me")
+        }
+        val npc = runtime.executor.run { npcs.spawn(at, spec, scope) }.let { (it as studio.sculk.SculkResult.Success).value }
+        assertEquals(null, npc.entity)
+        val drawn = drawings.drawn.single()
+        assertEquals(npc.id, drawn.id)
+        assertEquals("Guide", PlainTextComponentSerializer.plainText().serialize(requireNotNull(drawn.name)))
+        assertEquals("Right-click me", PlainTextComponentSerializer.plainText().serialize(requireNotNull(drawn.description)))
+        assertEquals(90f, drawn.location.yaw)
+        scope.close()
+        assertFalse(npc.isSpawned)
+        assertEquals(1, drawings.closed)
+        assertTrue(npcs.spawned.isEmpty())
+        runtime.close()
     }
 
     @Test

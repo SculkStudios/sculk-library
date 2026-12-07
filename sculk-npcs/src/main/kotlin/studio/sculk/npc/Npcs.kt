@@ -4,6 +4,7 @@ import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent
 import io.papermc.paper.event.player.PrePlayerAttackEntityEvent
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.future.await
+import net.kyori.adventure.text.Component
 import org.bukkit.Bukkit
 import org.bukkit.Location
 import org.bukkit.entity.Entity
@@ -44,22 +45,30 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Spawns [NpcSpec]s as Paper mannequins (ADR-0033). One per plugin; every NPC it spawned is removed
  * when the runtime's scope closes, and each also when the scope it was spawned into closes.
  *
- * Mannequins exist from Minecraft 1.21.9: [isAvailable] says whether this server has them, and
- * [spawn] returns [SculkFailure.UnsupportedCapability] where it does not. On such a server nothing
- * is registered and nothing runs.
+ * Mannequins exist from Minecraft 1.21.9. Given [NpcDrawings], such as `sculk-npcs-packets`'
+ * `PacketNpcs`, NPCs are drawn by it where mannequins are missing (or everywhere, when it replaces
+ * them), and mannequins get per-viewer names ([NpcSpec.nameFor]). Without, [spawn] returns
+ * [SculkFailure.UnsupportedCapability] on a server without mannequins, and there nothing is
+ * registered and nothing runs.
  *
- * Thread-safe. An NPC lives on its region's thread: spawning runs on the region owning the
- * location, head turning on the NPC's own thread, and click handlers on the clicking player's.
+ * Thread-safe. A mannequin lives on its region's thread: spawning runs on the region owning the
+ * location, head turning on the NPC's own thread, and click handlers on the clicking player's. A
+ * drawn NPC has no thread of its own; its drawing says where it works.
  */
 @SculkExperimental
 public class Npcs internal constructor(
     private val runtime: SculkRuntime,
     internal val plugin: Plugin,
     private val text: Text,
+    private val drawings: NpcDrawings? = null,
     adapters: () -> MannequinAdapter,
 ) {
-    /** NPCs for the plugin [runtime] belongs to; names and descriptions are rendered with [text]. */
-    public constructor(runtime: PaperRuntime, text: Text = Text()) : this(runtime, runtime.plugin, text, MannequinAdapters::load)
+    /**
+     * NPCs for the plugin [runtime] belongs to; names and descriptions are rendered with [text], and
+     * [drawings] draws what mannequins cannot.
+     */
+    public constructor(runtime: PaperRuntime, text: Text = Text(), drawings: NpcDrawings? = null) :
+        this(runtime, runtime.plugin, text, drawings, MannequinAdapters::load)
 
     private val npcs = ConcurrentHashMap<UUID, Npc>()
     private val tickets = ChunkTickets()
@@ -79,8 +88,10 @@ public class Npcs internal constructor(
         runtime.scope.resources.onClose(::shutDown)
     }
 
-    /** Whether this server has mannequins: Paper, Folia and Canvas from Minecraft 1.21.9. */
-    public val isAvailable: Boolean get() = runtime.capabilities[PaperCapabilities.MANNEQUINS].isAvailable
+    /** Whether NPCs can be spawned: this server has mannequins (Paper, Folia and Canvas from Minecraft 1.21.9), or [NpcDrawings] were given. */
+    public val isAvailable: Boolean get() = drawings != null || hasMannequins
+
+    private val hasMannequins: Boolean get() = runtime.capabilities[PaperCapabilities.MANNEQUINS].isAvailable
 
     /** The NPCs spawned and not yet gone, for diagnostics. */
     public val spawned: Collection<Npc> get() = npcs.values.toList()
@@ -94,20 +105,27 @@ public class Npcs internal constructor(
      * is spawned on the region that owns it, and the caller resumes in its own context.
      *
      * The NPC belongs to [scope] and goes when it closes, or when this `Npcs`'s runtime does. Its
-     * chunk stays loaded while it lives, and the mannequin is never saved with the world.
+     * chunk stays loaded while it lives, and the mannequin is never saved with the world. A drawn
+     * NPC touches no chunk and no region: it is returned as soon as its drawing started.
      *
-     * Returns [SculkFailure.UnsupportedCapability] on a server without mannequins and
+     * Returns [SculkFailure.UnsupportedCapability] on a server without mannequins and no
+     * [NpcDrawings], or for a spec with [NpcSpec.nameFor] and no [NpcDrawings];
      * [SculkFailure.InvalidInput] for equipment the server cannot build or a chunk that unloaded
      * again before the mannequin could stand in it. Throws
      * [IllegalArgumentException] for a location without a world and [IllegalStateException] when
      * [scope] or the runtime is already closed.
      */
     public suspend fun spawn(location: Location, spec: NpcSpec, scope: ResourceScope = runtime.scope.resources): SculkResult<Npc> {
-        unsupported()?.let { return it }
+        val drawer = drawings?.takeIf { it.replacesMannequins || !hasMannequins }
+        if (drawer == null) {
+            unsupported()?.let { return it }
+            if (spec.nameFor != null && drawings == null) return perViewerNamesUnsupported()
+        }
         val world = requireNotNull(location.world) { "An NPC needs a location with a world: $location" }
         check(!closed && !scope.isClosed) { "Cannot spawn an NPC into closed scope '${scope.name}'." }
         spec.equipment.values.forEach { item -> (item.check() as? SculkFailure)?.let { return it } }
         listen()
+        if (drawer != null) return SculkResult.success(spawnDrawn(drawer, location, spec, scope))
         val at = location.clone()
         val chunkX = at.blockX shr CHUNK_SHIFT
         val chunkZ = at.blockZ shr CHUNK_SHIFT
@@ -124,12 +142,56 @@ public class Npcs internal constructor(
             val entity = adapter.spawn(at) { mannequin -> setUp(mannequin, spec, known) }
             val chunk = ChunkKey(world.uid, chunkX, chunkZ)
             if (tickets.acquire(chunk)) world.addPluginChunkTicket(chunkX, chunkZ, plugin)
-            val npc = Npc(this@Npcs, spec, entity, chunk)
+            val npc = Npc(this@Npcs, spec, entity, chunk, at, entity.uniqueId)
             npcs[npc.id] = npc
-            npc.start(scope, ::lookEvery) { started -> if (known == null) resolveSkin(started) else null }
+            val names = if (spec.nameFor != null) drawings?.nameMannequin(drawn(npc, known), entity) else null
+            npc.start(scope, ::lookEvery, { started -> if (known == null) resolveSkin(started) else null }, names)
             SculkResult.success(npc)
         }
     }
+
+    private fun spawnDrawn(drawer: NpcDrawings, location: Location, spec: NpcSpec, scope: ResourceScope): Npc {
+        val known = skins.known(spec.skin)
+        val npc = Npc(this, spec, null, null, location, UUID.randomUUID())
+        npcs[npc.id] = npc
+        val drawing = drawer.draw(drawn(npc, known))
+        npc.start(scope, { _, _ -> SculkHandle.NONE }, { started -> if (known == null) resolveSkin(started) else null }, drawing)
+        return npc
+    }
+
+    private fun drawn(npc: Npc, known: SkinTexture?): DrawnNpc {
+        val spec = npc.spec
+        val shared = spec.name?.render(text)
+        return DrawnNpc(
+            npc.id,
+            npc.location,
+            spec,
+            shared,
+            if (spec.showDescription) spec.description?.render(text) else null,
+            known?.value,
+            known?.signature,
+            spec.equipment.mapValues { (_, item) -> item.create(text) },
+            { viewer -> nameFor(spec, viewer, shared) },
+            npc::clicked,
+        )
+    }
+
+    // The viewer's thread: the spec's function may read the viewer.
+    private fun nameFor(spec: NpcSpec, viewer: Player, shared: Component?): Component? {
+        val render = spec.nameFor ?: return shared
+        return try {
+            render(viewer).render(text)
+        } catch (failure: Exception) {
+            log.error("An NPC's per-viewer name failed for ${viewer.name}; they see the shared name.", failure)
+            shared
+        }
+    }
+
+    private fun perViewerNamesUnsupported(): SculkFailure = SculkFailure.UnsupportedCapability(
+        "Per-viewer NPC names",
+        "a mannequin's name is the same for every viewer without NpcDrawings",
+        hint = "Add sculk-npcs-packets and pass PacketNpcs to Npcs, or give the spec one name for everyone.",
+    )
 
     internal fun owns(player: Player): Boolean = executor.owns(ExecutionContext.Entity(player.ref))
 
@@ -200,8 +262,10 @@ public class Npcs internal constructor(
         entity.isInvulnerable = spec.invulnerable
         entity.isSilent = spec.silent
         entity.isCollidable = spec.collidable
-        spec.name?.let { name ->
-            entity.customName(name.render(text))
+        // With per-viewer names the entity always carries one, so every metadata packet has a name to rewrite.
+        val name = spec.name?.render(text) ?: if (spec.nameFor != null) Component.empty() else null
+        if (name != null) {
+            entity.customName(name)
             entity.isCustomNameVisible = true
         }
         entity.setPose(spec.pose.bukkit(), true)
@@ -214,9 +278,10 @@ public class Npcs internal constructor(
 
     private fun lookEvery(npc: Npc, look: () -> Unit): SculkHandle {
         val ticks = npc.spec.lookAt?.everyTicks ?: return SculkHandle.NONE
+        val entity = npc.entity ?: return SculkHandle.NONE
         return try {
             executor.scheduleRepeating(
-                ExecutionContext.Entity(npc.entity.ref),
+                ExecutionContext.Entity(entity.ref),
                 ticks,
                 ticks,
                 object : SculkExecutor.Work {
@@ -232,7 +297,12 @@ public class Npcs internal constructor(
         val skin = npc.spec.skin as? Skin.OfPlayer ?: return null
         return runtime.scope.launch(runtime.scope.execution.dispatcher(ExecutionContext.Async)) {
             val texture = skins.resolve(skin.uuid) ?: return@launch
-            withEntity(npc.entity) { if (npc.isSpawned) adapter.skin(npc.entity, texture.value, texture.signature) }
+            val entity = npc.entity
+            if (entity == null) {
+                if (npc.isSpawned) npc.drawing?.skin(texture.value, texture.signature)
+            } else {
+                withEntity(entity) { if (npc.isSpawned) adapter.skin(entity, texture.value, texture.signature) }
+            }
         }
     }
 
