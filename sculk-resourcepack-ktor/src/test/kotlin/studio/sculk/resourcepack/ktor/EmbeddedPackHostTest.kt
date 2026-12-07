@@ -117,10 +117,26 @@ class EmbeddedPackHostTest {
     fun `an external host verifies that its URL serves the same build`() = runTest {
         val embedded = EmbeddedPackHost.start(scope, PackHostSettings(port = 0)).getOrThrow()
         val hosted = embedded.publish("ui", pack).getOrThrow()
-        val fetched = ExternalPackHost.fetch(hosted.url).getOrThrow()
+        val fetched = ExternalPackHost.fetch(hosted.url, allowPrivateNetwork = true).getOrThrow()
         assertEquals(hosted.sha1, fetched.sha1)
         assertEquals(pack.size.toLong(), fetched.size)
-        val external = ExternalPackHost(URI.create("${embedded.publicUrl}/packs"), verify = true)
-        assertInstanceOf(PackFailure.Unreachable::class.java, external.publish("ui", pack))
+        val external = ExternalPackHost(URI.create("${embedded.publicUrl}/packs"), verify = true, allowPrivateNetwork = true)
+        assertInstanceOf(PackFailure.Unreachable::class.java, external.publish("ui", pack), "served by hash, not by name")
+    }
+
+    @Test
+    fun `fetching refuses plain http and private addresses unless allowed`() = runTest {
+        val embedded = EmbeddedPackHost.start(scope, PackHostSettings(port = 0)).getOrThrow()
+        val hosted = embedded.publish("ui", pack).getOrThrow()
+        assertInstanceOf(PackFailure.Refused::class.java, ExternalPackHost.fetch(hosted.url))
+        assertInstanceOf(
+            PackFailure.Refused::class.java,
+            ExternalPackHost.fetch(URI.create("https://127.0.0.1:${embedded.port}/packs/x.zip")),
+        )
+        assertInstanceOf(PackFailure.Refused::class.java, ExternalPackHost.fetch(URI.create("https://10.1.2.3/pack.zip")))
+        assertInstanceOf(
+            PackFailure.Refused::class.java,
+            ExternalPackHost(URI.create("${embedded.publicUrl}/packs"), verify = true).publish("ui", pack),
+        )
     }
 }
