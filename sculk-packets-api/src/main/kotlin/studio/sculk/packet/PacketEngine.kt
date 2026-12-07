@@ -1,0 +1,288 @@
+package studio.sculk.packet
+
+import studio.sculk.SculkFailure
+import studio.sculk.SculkHandle
+import studio.sculk.SculkResult
+import studio.sculk.execution.ExecutionContext
+import studio.sculk.execution.SculkExecutor
+import studio.sculk.execution.SculkScope
+import studio.sculk.execution.WorldKey
+import studio.sculk.packet.spi.PacketBackend
+import studio.sculk.packet.spi.PacketSink
+import studio.sculk.packet.spi.PacketVerdict
+import studio.sculk.runtime.SculkRuntime
+import studio.sculk.version.MinecraftVersion
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+
+/**
+ * The backend-neutral half of [Packets]: handler ordering and containment, virtual entities and
+ * client blocks. The backend only moves bytes and reports chunk sends and departures.
+ */
+internal class PacketEngine(private val runtime: SculkRuntime, private val scope: SculkScope, internal val source: PacketBackend) :
+    Packets,
+    PacketSink {
+    private val sequence = AtomicLong()
+    private val handlers = ConcurrentHashMap<PacketType<*>, List<Registration>>()
+    private val entityStores = CopyOnWriteArrayList<EntityStore>()
+    private val blockStores = CopyOnWriteArrayList<BlockStore>()
+
+    // Virtual entity ids come from a per-world counter from 26.2 on, so an id alone is ambiguous.
+    private val entitiesById = ConcurrentHashMap<Pair<WorldKey, Int>, VirtualEntityImpl>()
+    private val clickGuard = AtomicBoolean()
+
+    internal val executor: SculkExecutor get() = scope.execution.executor
+    internal val version: MinecraftVersion? get() = runtime.platform.minecraft
+
+    override val backend: String get() = source.name
+
+    override val types: Set<PacketType<*>> get() = source.types
+
+    init {
+        scope.resources.own(source.start(this))
+    }
+
+    override fun send(viewer: UUID, packet: ClientboundPacket, silently: Boolean): SculkResult<Unit> = when {
+        packet is TeleportEntity && !source.teleports -> SculkFailure.UnsupportedCapability(
+            "Sending teleports",
+            "${source.name} cannot build them",
+        )
+
+        source.send(viewer, packet, silently) -> SculkResult.ok()
+
+        else -> offline(viewer)
+    }
+
+    override fun protocolVersion(viewer: UUID): SculkResult<Int> =
+        source.protocolVersion(viewer)?.let { SculkResult.success(it) } ?: offline(viewer)
+
+    private fun offline(viewer: UUID) = SculkFailure.InvalidInput("viewer $viewer", "an online player", "nobody online with that id")
+
+    override fun <P : Packet> observe(type: PacketType<P>, handler: (ObservedPacket<P>) -> Unit): PacketHandle =
+        register(type, Int.MAX_VALUE, guard = false, GuardFailure.PASS, Int.MAX_VALUE) { event -> handler(event) }
+
+    override fun <P : Packet> guard(
+        type: PacketType<P>,
+        priority: PacketPriority,
+        onFailure: GuardFailure,
+        maxFailures: Int,
+        handler: (GuardedPacket<P>) -> Unit,
+    ): PacketHandle {
+        require(maxFailures >= 1) { "A guard detaches after at least one failure, but maxFailures was $maxFailures." }
+        return register(type, priority.ordinal, guard = true, onFailure, maxFailures, handler)
+    }
+
+    // Sculk's own guards run before every plugin guard, at rank -1, so plugins see client blocks and claimed clicks.
+    internal fun <P : Packet> register(
+        type: PacketType<P>,
+        rank: Int,
+        guard: Boolean,
+        onFailure: GuardFailure,
+        maxFailures: Int,
+        handler: (GuardedPacket<P>) -> Unit,
+    ): PacketHandle {
+        @Suppress("UNCHECKED_CAST")
+        val registration = Registration(
+            type,
+            rank,
+            sequence.incrementAndGet(),
+            guard,
+            onFailure,
+            maxFailures,
+            handler as (
+                GuardedPacket<Packet>,
+            ) -> Unit,
+        )
+        if (type !in source.types) {
+            runtime.log.warn("${source.name} does not decode $type packets; a handler for them would never run, so it was not registered.")
+            registration.close()
+            return registration
+        }
+        handlers.compute(type) { _, current -> (current.orEmpty() + registration).sortedWith(ORDER) }
+        scope.resources.own(registration)
+        return registration
+    }
+
+    private fun unregister(registration: Registration) {
+        handlers.computeIfPresent(registration.type) { _, current -> (current - registration).ifEmpty { null } }
+        scope.resources.release(registration)
+    }
+
+    override fun wants(type: PacketType<*>): Boolean = handlers[type] != null
+
+    override fun received(viewer: UUID, packet: Packet): PacketVerdict {
+        val registrations = handlers[packet.type] ?: return PacketVerdict.Keep
+        val event = Event(viewer, packet)
+        for (registration in registrations) {
+            if (!registration.isActive) continue
+            event.writable = registration.guard
+            val before = event.packet
+            val wasCancelled = event.cancelled
+            try {
+                registration.handler(event)
+                registration.succeeded()
+            } catch (failure: Exception) {
+                event.restore(before, if (registration.guard && registration.onFailure == GuardFailure.DROP) true else wasCancelled)
+                registration.failed(viewer, failure)
+            }
+        }
+        return when {
+            event.cancelled -> PacketVerdict.Cancel
+            event.packet !== packet -> PacketVerdict.Replace(event.packet)
+            else -> PacketVerdict.Keep
+        }
+    }
+
+    override fun chunkSent(viewer: UUID, world: WorldKey, chunkX: Int, chunkZ: Int) {
+        blockStores.forEach { it.chunkSent(viewer, world, chunkX, chunkZ) }
+        entityStores.forEach { it.chunkSent(viewer, world, chunkX, chunkZ) }
+    }
+
+    override fun left(viewer: UUID) {
+        blockStores.forEach { it.left(viewer) }
+        entityStores.forEach { it.left(viewer) }
+    }
+
+    override fun entities(scope: SculkScope): VirtualEntities {
+        ensureClickGuard()
+        val store = EntityStore(this, scope.name)
+        entityStores += store
+        own(scope, store)
+        return store
+    }
+
+    override fun blocks(scope: SculkScope): ClientBlocks {
+        val store = BlockStore(this, scope.name)
+        blockStores += store
+        own(scope, store)
+        return store
+    }
+
+    // Owned by the caller's scope and by this one: closing either closes it, and closing is idempotent.
+    private fun own(scope: SculkScope, store: SculkHandle) {
+        scope.resources.own(store)
+        this.scope.resources.own(store)
+    }
+
+    internal fun forget(store: EntityStore) {
+        entityStores -= store
+    }
+
+    internal fun forget(store: BlockStore) {
+        blockStores -= store
+    }
+
+    internal fun claim(entity: VirtualEntityImpl) {
+        entitiesById[entity.world to entity.entityId] = entity
+    }
+
+    internal fun release(entity: VirtualEntityImpl) {
+        entitiesById.remove(entity.world to entity.entityId, entity)
+    }
+
+    private fun ensureClickGuard() {
+        if (!clickGuard.compareAndSet(false, true)) return
+        register(PacketType.INTERACT_ENTITY, -1, guard = true, GuardFailure.PASS, Int.MAX_VALUE) { event ->
+            val click = event.packet
+            val world = source.world(event.viewer) ?: return@register
+            val entity = entitiesById[world to click.entityId] ?: return@register
+            if (event.viewer !in entity.viewers) return@register
+            // The server knows no entity by this id; handing it on would only make it log the miss.
+            event.cancelled = true
+            entity.clicked(event.viewer, click)
+        }
+    }
+
+    /** Runs [action] on [viewer]'s own entity context, if they are still online. */
+    internal fun onViewer(viewer: UUID, action: () -> Unit) {
+        val ref = source.entity(viewer) ?: return
+        executor.schedule(
+            ExecutionContext.Entity(ref),
+            0,
+            object : SculkExecutor.Work {
+                override fun run() {
+                    try {
+                        action()
+                    } catch (failure: Exception) {
+                        runtime.log.error("A virtual entity click handler failed for $viewer.", failure)
+                    }
+                }
+            },
+        )
+    }
+
+    private inner class Registration(
+        val type: PacketType<*>,
+        val rank: Int,
+        val order: Long,
+        val guard: Boolean,
+        val onFailure: GuardFailure,
+        private val maxFailures: Int,
+        val handler: (GuardedPacket<Packet>) -> Unit,
+    ) : PacketHandle {
+        private val active = AtomicBoolean(true)
+        private val failures = AtomicInteger()
+
+        override val isActive: Boolean get() = active.get()
+
+        fun succeeded() {
+            if (failures.get() != 0) failures.set(0)
+        }
+
+        fun failed(viewer: UUID, failure: Exception) {
+            val what = if (guard) "A $type guard" else "A $type observer"
+            val count = failures.incrementAndGet()
+            if (count >= maxFailures && active.get()) {
+                runtime.log.error("$what failed $count times in a row and was detached; the packets pass without it.", failure)
+                close()
+            } else {
+                val outcome = if (guard && onFailure == GuardFailure.DROP) "dropped" else "passed unchanged by it"
+                runtime.log.warn("$what failed for $viewer; the packet was $outcome.", failure)
+            }
+        }
+
+        override fun close() {
+            if (active.compareAndSet(true, false)) unregister(this)
+        }
+    }
+
+    private class Event(override val viewer: UUID, packet: Packet) : GuardedPacket<Packet> {
+        var writable = false
+        private var current = packet
+        private var dropped = false
+
+        override var cancelled: Boolean
+            get() = dropped
+            set(value) {
+                check(writable || dropped == value) { "An observer reads packets; cancel them from a guard." }
+                dropped = value
+            }
+
+        override var packet: Packet
+            get() = current
+            set(value) {
+                if (value !== current) {
+                    val was = current
+                    check(writable) { "An observer reads packets; replace them from a guard." }
+                    check(was.type.rewritable) { "A ${was.type} packet can be read and cancelled, not replaced." }
+                    check(value.type == was.type) { "A ${was.type} packet can only be replaced by another, not by ${value.type}." }
+                    check(was !is ChatCommand || !was.signed) { "A signed command carries signatures of its text; cancel it instead." }
+                }
+                current = value
+            }
+
+        // The engine undoes a failed handler's changes; that write is not the handler's.
+        fun restore(packet: Packet, cancelled: Boolean) {
+            current = packet
+            dropped = cancelled
+        }
+    }
+
+    private companion object {
+        val ORDER: Comparator<Registration> = compareBy<Registration> { it.rank }.thenBy { it.order }
+    }
+}

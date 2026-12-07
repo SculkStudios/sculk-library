@@ -78,6 +78,29 @@ public final class studio/sculk/testkit/FakeExecutor$ThreadModel : java/lang/Enu
 	public static fun values ()[Lstudio/sculk/testkit/FakeExecutor$ThreadModel;
 }
 
+public final class studio/sculk/testkit/FakePackets : studio/sculk/packet/Packets {
+	public fun <init> (Lstudio/sculk/runtime/SculkRuntime;Lstudio/sculk/execution/SculkScope;)V
+	public synthetic fun <init> (Lstudio/sculk/runtime/SculkRuntime;Lstudio/sculk/execution/SculkScope;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun blocks (Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/packet/ClientBlocks;
+	public final fun chunkSent-s1JwyFE (Ljava/util/UUID;Ljava/lang/String;II)V
+	public final fun clearReceived (Ljava/util/UUID;)V
+	public final fun clientSends (Ljava/util/UUID;Lstudio/sculk/packet/ServerboundPacket;)Lstudio/sculk/packet/ServerboundPacket;
+	public fun entities (Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/packet/VirtualEntities;
+	public fun getBackend ()Ljava/lang/String;
+	public fun getTypes ()Ljava/util/Set;
+	public fun guard (Lstudio/sculk/packet/PacketType;Lstudio/sculk/packet/PacketPriority;Lstudio/sculk/packet/GuardFailure;ILkotlin/jvm/functions/Function1;)Lstudio/sculk/packet/PacketHandle;
+	public final fun join-bxMww6M (Lstudio/sculk/execution/EntityRef;Ljava/lang/String;Ljava/lang/Integer;)V
+	public static synthetic fun join-bxMww6M$default (Lstudio/sculk/testkit/FakePackets;Lstudio/sculk/execution/EntityRef;Ljava/lang/String;Ljava/lang/Integer;ILjava/lang/Object;)V
+	public final fun leave (Ljava/util/UUID;)V
+	public final fun moveTo-oUSOWuo (Ljava/util/UUID;Ljava/lang/String;)V
+	public fun observe (Lstudio/sculk/packet/PacketType;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/packet/PacketHandle;
+	public fun protocolVersion (Ljava/util/UUID;)Lstudio/sculk/SculkResult;
+	public final fun received (Ljava/util/UUID;)Ljava/util/List;
+	public final fun restored (Ljava/util/UUID;)Ljava/util/List;
+	public fun send (Ljava/util/UUID;Lstudio/sculk/packet/ClientboundPacket;Z)Lstudio/sculk/SculkResult;
+	public final fun serverSends (Ljava/util/UUID;Lstudio/sculk/packet/ClientboundPacket;)Lstudio/sculk/packet/ClientboundPacket;
+}
+
 public final class studio/sculk/testkit/FakePermissionSubject : studio/sculk/permission/PermissionSubject {
 	public fun <init> (ZLjava/util/Map;Lstudio/sculk/permission/PermissionContext;)V
 	public synthetic fun <init> (ZLjava/util/Map;Lstudio/sculk/permission/PermissionContext;ILkotlin/jvm/internal/DefaultConstructorMarker;)V

@@ -33,6 +33,11 @@ dependencyResolutionManagement {
                 includeGroup("com.nukkitx.fastutil")
             }
         }
+        // PacketEvents is published to CodeMC only (ADR-0023), and nothing else is taken from there.
+        exclusiveContent {
+            forRepository { maven("https://repo.codemc.io/repository/maven-releases/") }
+            filter { includeGroup("com.github.retrooper") }
+        }
     }
 }
 
@@ -74,6 +79,9 @@ include(
     ":sculk-cache",
     ":sculk-cache-caffeine",
     ":sculk-entity",
+    ":sculk-packets-api",
+    ":sculk-packets-packetevents",
+    ":sculk-packets-protocollib",
 )
 
 // Never published. Each proves something about the published modules on a real server.
@@ -99,6 +107,7 @@ include(
     ":integration-tests:items",
     ":integration-tests:menus",
     ":integration-tests:npcs",
+    ":integration-tests:packets",
     ":integration-tests:recipes",
     ":integration-tests:registry",
     ":integration-tests:scenes",
