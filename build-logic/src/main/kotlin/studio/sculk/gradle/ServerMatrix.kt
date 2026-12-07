@@ -238,8 +238,11 @@ private fun RunServer.withTestClient(matrix: ServerMatrix) {
     jvmArgumentProviders.add { listOf("-Dsculk.itest.bot.jar=${botJar.get().asFile.absolutePath}", "-Dsculk.itest.bot.java=${java.get()}") }
 }
 
-/** Downloads [url] once and refuses it unless it hashes to [sha256]; a server jar is code that runs. */
-private fun Project.registerVerifiedDownload(id: String, url: String, sha256: String?) =
+/**
+ * Downloads [url] once into `server-jars/[id].jar` and refuses it unless it hashes to [sha256]; a
+ * server or plugin jar is code that runs. [verifiedJar] names the file, for [registerServerRun]'s `otherPlugins`.
+ */
+fun Project.registerVerifiedDownload(id: String, url: String, sha256: String?) =
     tasks.findByName("download$id")?.let { tasks.named("download$id") } ?: tasks.register("download$id") {
         val jar = layout.buildDirectory.file("server-jars/$id.jar")
         inputs.property("url", url)
@@ -259,6 +262,9 @@ private fun Project.registerVerifiedDownload(id: String, url: String, sha256: St
             }
         }
     }
+
+/** The jar [registerVerifiedDownload] writes for [id]; a task that reads it must depend on `download[id]`. */
+fun Project.verifiedJar(id: String): Provider<RegularFile> = layout.buildDirectory.file("server-jars/$id.jar")
 
 /**
  * Registers [taskName], which runs after [runs] and fails unless every line each plugin wrote to its
