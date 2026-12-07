@@ -216,7 +216,39 @@ val vanished = effects.waypoints.hide(staffMember).getOrThrow()
 Waypoints are in Paper from the 1.21.11 anchor. On 1.21.4 `isAvailable` is false and every call
 returns `UnsupportedCapability`, and the same on Folia 26.3, which has the API but a waypoint
 manager that tracks nothing; Canvas restores it. Paper has no API for a waypoint at a position rather than an
-entity; that comes with the packet module.
+entity. For that, use the packet module below.
+
+### Waypoints at a place
+
+The opt-in `sculk-effects-packets` module puts a waypoint on a block for chosen players. It sends
+packets through whichever packet backend is installed, and spawns no entity:
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    implementation("studio.sculk:sculk-effects-packets:6.0.0-SNAPSHOT")
+    implementation("studio.sculk:sculk-packets-packetevents:6.0.0-SNAPSHOT") // or the ProtocolLib backend
+}
+```
+
+```kotlin
+import studio.sculk.effect.packets.PositionalWaypoints
+
+val waypoints = PositionalWaypoints.find(sculk).getOrThrow()
+val camp = waypoints.show(campLocation, WaypointSpec(WaypointStyle.BOWTIE, Color.LIME, range = 500.0), listOf(player.uniqueId))
+    .getOrThrow()
+camp.show(teammate.uniqueId)
+camp.move(newCamp)
+camp.close()
+```
+
+- A viewer gets the waypoint while they are online, in its world and within `range` of it. Their
+  position is checked on their own thread every 10 ticks, so walking into range, changing world and
+  rejoining take effect within half a second. Other players never see it.
+- It needs Minecraft 1.21.6 or later, and PacketEvents or ProtocolLib's 26.x development build.
+  Elsewhere, `find` and `show` return `UnsupportedCapability`. It does not use the server's waypoint
+  manager, so the packets reach clients on Folia 26.3 too. Whether a client shows the bar still
+  follows the world's `locatorBar` game rule.
+- Everything is removed from every client when the handle or the scope closes.
 
 ## Threads and cleanup
 

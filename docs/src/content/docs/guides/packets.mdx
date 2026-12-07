@@ -69,6 +69,12 @@ they cannot be watched or guarded. A client disconnects when told to create an o
 already has: remove a name before creating it again. For HUDs, `sculk-presentation-packets` does
 this for you ([packet-backed surfaces](/guides/hud/#packet-backed-surfaces)).
 
+`TrackedWaypoint` puts a waypoint on a player's locator bar, at a block or with no position. It is
+sent only, from Minecraft 1.21.6. `packets.canSend(type)` says whether this server and backend can
+send a type. `send` returns `UnsupportedCapability` for a type it cannot send, such as a waypoint on
+1.21.4 or over ProtocolLib 5.4.0. For waypoints that follow players' range and world,
+`sculk-effects-packets` does the bookkeeping ([waypoints at a place](/guides/effects/#waypoints-at-a-place)).
+
 ## Watching and guarding
 
 ```kotlin
@@ -153,9 +159,11 @@ and then `INTERACT`; an attack is always a click of its own.
 | Versions | every Paper anchor, Folia and Canvas | 5.4.0 on 1.21.4; the development build on 26.x |
 | Decodes | every type | all but `TELEPORT_ENTITY`; on 26.x interactions but not attacks |
 | Moving a virtual entity | teleport | spawning it again |
+| Waypoints | from 1.21.6 | the 26.x development build only, read by the server's own codec |
 
-`packets.types` lists what the backend decodes. A handler for another type is logged and returned
-inactive, and `send` of a teleport over ProtocolLib returns `UnsupportedCapability`.
+`packets.types` lists what the backend decodes, and `packets.canSend(type)` what it can send. A
+handler for another type is logged and returned inactive. `send` of a type the backend cannot build,
+such as a teleport over ProtocolLib, returns `UnsupportedCapability`.
 
 ## Threads and cleanup
 
@@ -183,6 +191,8 @@ cannot model: `protocolVersion` throws unless `join` was given one.
   Sculk's `integration-tests/packets` suite runs with two real clients over PacketEvents on every
   supported Paper version, Folia and Canvas, and over ProtocolLib on 1.21.4 and 26.3: it sends and
   cancels block changes, orders guards, rewrites a real entity's metadata and a command, contains a
-  failing guard, keeps client blocks over server updates, and shows, updates, moves, clicks, resends
-  and destroys virtual entities, checking every packet each client receives.
+  failing guard, keeps client blocks over server updates, shows, updates, moves, clicks, resends
+  and destroys virtual entities, gives each client its own text on one shared scene display, and
+  sends a waypoint at a place where the server has waypoints, checking every packet each client
+  receives.
 </Aside>
