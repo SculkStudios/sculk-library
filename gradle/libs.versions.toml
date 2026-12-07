@@ -34,6 +34,14 @@ floodgate-api = "2.2.5-20260917.145236-21"
 geyser-common = "2.2.1-20240128.225244-3"
 viaversion-api = "5.12.3"
 spark-api = "0.1-20260912.112908-2"
+# Custom-item plugins and WorldEdit (ADR-0040). ItemsAdder's API stub is on Central now, not JitPack;
+# 4.0.18-beta-10 is the newest stub, for the 4.0.18 plugin. WorldEdit's API is built for Java 25;
+# Sculk calls only what FastAsyncWorldEdit, built for Java 21, shares with it.
+nexo = "1.30.2"
+oraxen = "1.221.0"
+itemsadder-api = "4.0.18-beta-10"
+craftengine = "26.11"
+worldedit = "7.4.6"
 # These three match gradle/servers.json; checkServerMatrix enforces it and updateServerMatrix moves
 # them. Paper publishes 1.21.x APIs only as snapshots; this is the last 1.21.4 build.
 paper-floor = "1.21.4-R0.1-20250925.065901-231"
@@ -88,6 +96,13 @@ floodgate-api = { module = "org.geysermc.floodgate:api", version.ref = "floodgat
 geyser-common = { module = "org.geysermc.geyser:common", version.ref = "geyser-common" }
 viaversion-api = { module = "com.viaversion:viaversion-api", version.ref = "viaversion-api" }
 spark-api = { module = "me.lucko:spark-api", version.ref = "spark-api" }
+nexo = { module = "com.nexomc:nexo", version.ref = "nexo" }
+oraxen = { module = "io.th0rgal:oraxen", version.ref = "oraxen" }
+itemsadder-api = { module = "beer.devs:itemsadder-api", version.ref = "itemsadder-api" }
+craftengine-core = { module = "net.momirealms:craft-engine-core", version.ref = "craftengine" }
+craftengine-bukkit = { module = "net.momirealms:craft-engine-bukkit", version.ref = "craftengine" }
+worldedit-core = { module = "com.sk89q.worldedit:worldedit-core", version.ref = "worldedit" }
+worldedit-bukkit = { module = "com.sk89q.worldedit:worldedit-bukkit", version.ref = "worldedit" }
 
 gradle-kotlin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
 gradle-kotlin-serialization = { module = "org.jetbrains.kotlin:kotlin-serialization", version.ref = "kotlin" }
