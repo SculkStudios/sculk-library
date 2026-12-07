@@ -1,0 +1,104 @@
+public abstract class studio/sculk/gradle/GenerateSculkLoader : org/gradle/api/DefaultTask {
+	public fun <init> ()V
+	public final fun generate ()V
+	public abstract fun getFlavour ()Lorg/gradle/api/provider/Property;
+	public abstract fun getLibraries ()Lorg/gradle/api/provider/ListProperty;
+	public abstract fun getLoaderClass ()Lorg/gradle/api/provider/Property;
+	public abstract fun getOutputDirectory ()Lorg/gradle/api/file/DirectoryProperty;
+	public abstract fun getRepositories ()Lorg/gradle/api/provider/MapProperty;
+}
+
+public abstract class studio/sculk/gradle/GenerateSculkMetadata : org/gradle/api/DefaultTask {
+	public fun <init> ()V
+	public final fun generate ()V
+	public abstract fun getApiVersion ()Lorg/gradle/api/provider/Property;
+	public abstract fun getAuthors ()Lorg/gradle/api/provider/ListProperty;
+	public abstract fun getBootstrapper ()Lorg/gradle/api/provider/Property;
+	public abstract fun getDependencies ()Lorg/gradle/api/provider/ListProperty;
+	public abstract fun getFlavour ()Lorg/gradle/api/provider/Property;
+	public abstract fun getFoliaSupported ()Lorg/gradle/api/provider/Property;
+	public abstract fun getLibraries ()Lorg/gradle/api/provider/ListProperty;
+	public abstract fun getLoaderClass ()Lorg/gradle/api/provider/Property;
+	public abstract fun getMainClass ()Lorg/gradle/api/provider/Property;
+	public abstract fun getModules ()Lorg/gradle/api/provider/SetProperty;
+	public abstract fun getOutputDirectory ()Lorg/gradle/api/file/DirectoryProperty;
+	public abstract fun getPluginDescription ()Lorg/gradle/api/provider/Property;
+	public abstract fun getPluginId ()Lorg/gradle/api/provider/Property;
+	public abstract fun getPluginName ()Lorg/gradle/api/provider/Property;
+	public abstract fun getPluginVersion ()Lorg/gradle/api/provider/Property;
+	public abstract fun getWebsite ()Lorg/gradle/api/provider/Property;
+}
+
+public abstract class studio/sculk/gradle/PluginDependencySpec : org/gradle/api/Named {
+	public fun <init> (Ljava/lang/String;)V
+	public abstract fun getBootstrap ()Lorg/gradle/api/provider/Property;
+	public abstract fun getJoinClasspath ()Lorg/gradle/api/provider/Property;
+	public abstract fun getLoad ()Lorg/gradle/api/provider/Property;
+	public fun getName ()Ljava/lang/String;
+	public abstract fun getRequired ()Lorg/gradle/api/provider/Property;
+}
+
+public abstract class studio/sculk/gradle/SculkDoctor : org/gradle/api/DefaultTask {
+	public fun <init> ()V
+	public final fun diagnose ()V
+	public abstract fun getApiVersion ()Lorg/gradle/api/provider/Property;
+	public abstract fun getCompiledPaperApi ()Lorg/gradle/api/provider/Property;
+	public abstract fun getFlavour ()Lorg/gradle/api/provider/Property;
+	public abstract fun getJsonReport ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getLibraries ()Lorg/gradle/api/provider/ListProperty;
+	public abstract fun getLibraryJars ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getMinimumJava ()Lorg/gradle/api/provider/Property;
+	public abstract fun getPackaging ()Lorg/gradle/api/provider/Property;
+	public abstract fun getPluginJar ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getRelocations ()Lorg/gradle/api/provider/ListProperty;
+	public abstract fun getSculkModules ()Lorg/gradle/api/provider/ListProperty;
+	public abstract fun getShaded ()Lorg/gradle/api/provider/ListProperty;
+	public abstract fun getTextReport ()Lorg/gradle/api/file/RegularFileProperty;
+}
+
+public abstract class studio/sculk/gradle/SculkExtension {
+	public fun <init> (Lorg/gradle/api/model/ObjectFactory;)V
+	public abstract fun getApiVersion ()Lorg/gradle/api/provider/Property;
+	public abstract fun getAuthors ()Lorg/gradle/api/provider/ListProperty;
+	public abstract fun getBootstrapper ()Lorg/gradle/api/provider/Property;
+	public abstract fun getFlavour ()Lorg/gradle/api/provider/Property;
+	public abstract fun getFoliaSupported ()Lorg/gradle/api/provider/Property;
+	public abstract fun getLibraryRepositories ()Lorg/gradle/api/provider/MapProperty;
+	public abstract fun getLoaderClass ()Lorg/gradle/api/provider/Property;
+	public abstract fun getMainClass ()Lorg/gradle/api/provider/Property;
+	public abstract fun getMinimumJava ()Lorg/gradle/api/provider/Property;
+	public abstract fun getModules ()Lorg/gradle/api/provider/SetProperty;
+	public abstract fun getPackaging ()Lorg/gradle/api/provider/Property;
+	public final fun getPluginDependencies ()Lorg/gradle/api/NamedDomainObjectContainer;
+	public abstract fun getPluginDescription ()Lorg/gradle/api/provider/Property;
+	public abstract fun getPluginId ()Lorg/gradle/api/provider/Property;
+	public abstract fun getPluginName ()Lorg/gradle/api/provider/Property;
+	public abstract fun getPluginVersion ()Lorg/gradle/api/provider/Property;
+	public abstract fun getRelocationPrefix ()Lorg/gradle/api/provider/Property;
+	public abstract fun getSculkVersion ()Lorg/gradle/api/provider/Property;
+	public final fun getServers ()Lstudio/sculk/gradle/ServersSpec;
+	public abstract fun getWebsite ()Lorg/gradle/api/provider/Property;
+	public final fun libraryRepository (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun module (Ljava/lang/String;)V
+	public final fun modules ([Ljava/lang/String;)V
+	public final fun pluginDependency (Ljava/lang/String;)V
+	public final fun pluginDependency (Ljava/lang/String;Lorg/gradle/api/Action;)V
+	public final fun servers (Lorg/gradle/api/Action;)V
+}
+
+public abstract class studio/sculk/gradle/SculkPlugin : org/gradle/api/Plugin {
+	public fun <init> ()V
+	public synthetic fun apply (Ljava/lang/Object;)V
+	public fun apply (Lorg/gradle/api/Project;)V
+}
+
+public abstract class studio/sculk/gradle/ServersSpec {
+	public fun <init> ()V
+	public abstract fun getFoliaBuild ()Lorg/gradle/api/provider/Property;
+	public abstract fun getFoliaVersion ()Lorg/gradle/api/provider/Property;
+	public abstract fun getPaperBuild ()Lorg/gradle/api/provider/Property;
+	public abstract fun getPaperVersion ()Lorg/gradle/api/provider/Property;
+	public abstract fun getVelocityBuild ()Lorg/gradle/api/provider/Property;
+	public abstract fun getVelocityVersion ()Lorg/gradle/api/provider/Property;
+}
+
