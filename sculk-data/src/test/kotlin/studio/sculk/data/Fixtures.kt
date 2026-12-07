@@ -2,6 +2,8 @@ package studio.sculk.data
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import java.sql.Connection
+import kotlin.time.Duration
 
 @Serializable
 enum class Rank {
@@ -41,6 +43,16 @@ object AnsiDialect : Dialect {
 
     override fun columnType(type: ColumnType, key: Boolean): String = type.name
 
+    override val transactionalDdl: Boolean get() = true
+
+    override fun generatedKey(type: ColumnType): String = "$type GENERATED PRIMARY KEY"
+
     override fun upsert(table: String, columns: List<String>, key: String): String =
         DriverSupport.onConflictUpsert(this, table, columns, key)
+
+    override fun returning(key: String): String = "RETURNING ${quote(key)}"
+
+    override fun lockMigrations(connection: Connection, name: String, timeout: Duration): Boolean = true
+
+    override fun unlockMigrations(connection: Connection, name: String) = Unit
 }

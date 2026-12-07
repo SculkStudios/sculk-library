@@ -230,4 +230,46 @@ class DatabaseTest {
         assertEquals(PlayerV2("alex", 1, "Alex", kills = 2, tag = "x"), players.findById("alex").getOrThrow())
         assertEquals(PlayerV2("steve", 5), players.findById("steve").getOrThrow())
     }
+
+    private val scripts = listOf(
+        MigrationScript.parse(1, "create players", "CREATE TABLE players (id TEXT PRIMARY KEY, coins INTEGER NOT NULL);"),
+        MigrationScript.parse(2, "seed", "INSERT INTO players VALUES ('steve', 5); INSERT INTO players VALUES ('alex', 7);"),
+    )
+
+    @Test
+    fun `two servers migrating one SQLite file at once apply each script exactly once`() = real {
+        val first = open()
+        val second = Database.open(Sqlite.file(directory.resolve("data.db")), scope) {}.getOrThrow()
+
+        val reports = listOf(async { first.migrate(scripts) }, async { second.migrate(scripts) }).map { it.await().getOrThrow() }
+
+        assertEquals(listOf(1, 2), reports.flatMap { it.applied }.sorted())
+        assertEquals(listOf(2, 2), reports.map { it.version })
+        assertEquals(2L, first.repository<PlayerV1, String>("players").getOrThrow().count().getOrThrow())
+    }
+
+    @Test
+    fun `a script that fails on SQLite rolls back whole and runs again once fixed`() = real {
+        val database = open()
+        val broken = MigrationScript.parse(3, "bonus", "UPDATE players SET coins = coins + 1; UPDATE nowhere SET x = 1;")
+        database.migrate(scripts).getOrThrow()
+
+        val failed = database.migrate(scripts + broken)
+
+        assertInstanceOf(DatabaseFailure.QueryFailed::class.java, failed)
+        val players = database.repository<PlayerV1, String>("players").getOrThrow()
+        assertEquals(5, players.findById("steve").getOrThrow()?.coins)
+        val fixed = MigrationScript.parse(3, "bonus", "UPDATE players SET coins = coins + 1;")
+        assertEquals(listOf(3), database.migrate(scripts + fixed).getOrThrow().applied)
+        assertEquals(6, players.findById("steve").getOrThrow()?.coins)
+    }
+
+    @Test
+    fun `migrate refuses to run inside a transaction`() = real {
+        val database = open()
+
+        val outcome = database.transaction { database.migrate(scripts) }
+
+        assertInstanceOf(SculkFailure.OperationFailed::class.java, outcome)
+    }
 }

@@ -3,14 +3,18 @@ package studio.sculk.data.sqlite
 import studio.sculk.data.ColumnType
 import studio.sculk.data.Dialect
 import studio.sculk.data.DriverSupport
+import java.sql.Connection
 import java.sql.SQLException
+import kotlin.time.Duration
 
-/** SQLite 3.24 or later, for `ON CONFLICT ... DO UPDATE`. */
+/** SQLite 3.35 or later, for `RETURNING`; `ON CONFLICT ... DO UPDATE` needs 3.24. */
 internal object SqliteDialect : Dialect {
     // SQLITE_CONSTRAINT; extended codes such as SQLITE_CONSTRAINT_PRIMARYKEY keep it in the low byte.
     private const val SQLITE_CONSTRAINT = 19
 
     override val name: String get() = "SQLite"
+
+    override val transactionalDdl: Boolean get() = true
 
     override fun quote(identifier: String): String = DriverSupport.quote(identifier, '"')
 
@@ -21,8 +25,31 @@ internal object SqliteDialect : Dialect {
         ColumnType.TEXT -> "TEXT"
     }
 
+    // INTEGER PRIMARY KEY aliases the rowid; AUTOINCREMENT stops the rowid of a deleted last row being reused.
+    override fun generatedKey(type: ColumnType): String {
+        require(type == ColumnType.INTEGER || type == ColumnType.BIGINT) { "A generated key is an Int or a Long, not $type." }
+        return "INTEGER PRIMARY KEY AUTOINCREMENT"
+    }
+
     override fun upsert(table: String, columns: List<String>, key: String): String =
         DriverSupport.onConflictUpsert(this, table, columns, key)
+
+    override fun returning(key: String): String = "RETURNING ${quote(key)}"
+
+    // SQLite takes OFFSET only after a LIMIT, and -1 is no limit.
+    override fun limit(limit: Boolean, offset: Boolean): String = if (!limit) "LIMIT -1 OFFSET ?" else super.limit(limit, offset)
+
+    // LIKE ignores ASCII case on SQLite, and the pragma that changes that is deprecated; GLOB is case-sensitive.
+    override fun like(column: String): String = "$column GLOB ?"
+
+    override fun likePattern(pattern: String): String = DriverSupport.globPattern(pattern)
+
+    // The pool holds one connection, so runs in one server already take turns. Across processes each
+    // script's transaction begins IMMEDIATE (Sqlite's defaults), so a second runner waits for the writer
+    // and then finds the script recorded.
+    override fun lockMigrations(connection: Connection, name: String, timeout: Duration): Boolean = true
+
+    override fun unlockMigrations(connection: Connection, name: String) = Unit
 
     override fun isConstraintViolation(error: SQLException): Boolean =
         (error.errorCode and 0xFF) == SQLITE_CONSTRAINT || super.isConstraintViolation(error)

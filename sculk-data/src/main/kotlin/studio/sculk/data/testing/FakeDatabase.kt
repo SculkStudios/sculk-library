@@ -12,9 +12,14 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.data.Database
 import studio.sculk.data.DatabaseFailure
 import studio.sculk.data.EntitySchema
+import studio.sculk.data.HistoryRow
+import studio.sculk.data.MigrationPlan
+import studio.sculk.data.MigrationReport
+import studio.sculk.data.MigrationScript
 import studio.sculk.data.Repository
 import studio.sculk.data.Row
 import studio.sculk.data.RowException
+import studio.sculk.map
 import java.sql.SQLException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -30,9 +35,15 @@ import kotlin.coroutines.cancellation.CancellationException
  * [SculkFailure.InvalidInput], a closed database is [DatabaseFailure.Closed]. Transactions commit or
  * roll back as [Database.transaction] describes, one at a time.
  *
+ * Queries match, sort and page as on the engines: text by code point, nulls first ascending, `ne`
+ * matching null columns; rows that tie on every sort key keep insertion order, where an engine's is
+ * arbitrary. Generated keys count up from the largest key used and are never reused.
+ *
  * It has no isolation to model: a repository call from outside the open transaction throws
- * [IllegalStateException], as does mapping two different entities onto one table. It has no SQL,
- * so migration, column types and engine collations are tested on a real engine. Thread-safe.
+ * [IllegalStateException], as does mapping two different entities onto one table. It has no SQL:
+ * [migrate] checks and records versions and checksums exactly as an engine does but runs no
+ * statement, so what a script does, additive migration, column types and engine collations are
+ * tested on a real engine. Thread-safe.
  */
 @SculkExperimental
 public class FakeDatabase(override val name: String = "fake") : Database {
@@ -41,6 +52,8 @@ public class FakeDatabase(override val name: String = "fake") : Database {
     private val transactions = Mutex()
     private val key = FakeTransactionKey()
     private val open = AtomicReference<FakeTransaction?>()
+    private val migrations = Mutex()
+    private val histories = HashMap<String, MutableList<HistoryRow>>()
 
     override val isClosed: Boolean get() = closed.get()
 
@@ -57,6 +70,22 @@ public class FakeDatabase(override val name: String = "fake") : Database {
                 "test a shared table on a real engine."
         }
         return SculkResult.success(FakeRepository(this, schema, id, stored))
+    }
+
+    override suspend fun migrate(scripts: List<MigrationScript>, history: String): SculkResult<MigrationReport> {
+        check(currentCoroutineContext()[key] == null) { "migrate commits each script itself, so it cannot run inside a transaction." }
+        MigrationPlan.checkScripts(scripts)
+        MigrationPlan.schema(history)
+        if (isClosed) return DatabaseFailure.Closed(name)
+        return migrations.withLock {
+            val recorded = histories.getOrPut(history.lowercase()) { mutableListOf() }
+            MigrationPlan.pending(name, history, scripts, recorded).map { pending ->
+                pending.forEach { script ->
+                    recorded += HistoryRow(script.version, script.description, script.checksum, name, System.currentTimeMillis(), 0, true)
+                }
+                MigrationReport(pending.map { it.version }, recorded.maxOfOrNull { it.version } ?: 0)
+            }
+        }
     }
 
     override suspend fun <R> transaction(block: suspend () -> R): SculkResult<R> {
@@ -156,6 +185,14 @@ internal class FakeTable(val entity: String) {
     fun copy(): LinkedHashMap<Any, Row> = synchronized(this) { LinkedHashMap(rows) }
 
     fun replace(contents: LinkedHashMap<Any, Row>) = synchronized(this) { rows = contents }
+
+    // Counts up past every key ever used and is not rolled back, as engine sequences are not.
+    private var lastKey = 0L
+
+    fun nextKey(keys: Collection<Any>): Long = synchronized(this) {
+        lastKey = maxOf(lastKey, keys.maxOfOrNull { (it as Number).toLong() } ?: 0L) + 1
+        lastKey
+    }
 }
 
 private class FakeTransactionKey : CoroutineContext.Key<FakeTransaction>

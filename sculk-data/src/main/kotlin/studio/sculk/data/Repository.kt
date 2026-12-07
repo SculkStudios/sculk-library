@@ -52,6 +52,37 @@ public interface Repository<T : Any, K : Any> {
 
     /** Removes the row with key [id]; true when there was one. */
     public suspend fun deleteById(id: K): SculkResult<Boolean>
+
+    /**
+     * Adds [entity] without its key, which the engine assigns, and returns that key. [entity]'s own
+     * key is ignored. Throws [IllegalStateException] when the key is not marked [GeneratedKey].
+     */
+    public suspend fun insertAndGetKey(entity: T): SculkResult<K>
+
+    /**
+     * The rows [query] selects, in its order. Throws [IllegalArgumentException] when it names a
+     * property the entity does not have, or compares one with a value of another storage type.
+     */
+    public suspend fun select(query: Query): SculkResult<List<T>>
+
+    /** The rows matching [where], in no particular order; [select] with [Query.where]. */
+    public suspend fun select(where: Condition): SculkResult<List<T>> = select(Query.where(where))
+
+    /** How many rows match [where]. Throws as [select] does. */
+    public suspend fun count(where: Condition): SculkResult<Long>
+
+    /** Whether any row matches [where]. Throws as [select] does. */
+    public suspend fun exists(where: Condition): SculkResult<Boolean>
+
+    /**
+     * Sets [assignments] on every row matching [where] and returns how many rows matched, changed or
+     * not. Throws as [select] does, and for no assignments, a property set twice, the key, or null
+     * for a property that is not nullable.
+     */
+    public suspend fun update(where: Condition, vararg assignments: Assignment): SculkResult<Int>
+
+    /** Removes every row matching [where] and returns how many there were. Throws as [select] does. */
+    public suspend fun delete(where: Condition): SculkResult<Int>
 }
 
 /** [Repository.findBy] with the serializer of [V]. */

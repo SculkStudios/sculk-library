@@ -11,7 +11,10 @@ internal class JdbcRepository<T : Any, K : Any>(
     private val schema: EntitySchema<T>,
     private val idSerializer: KSerializer<K>,
     private val statements: Statements,
+    private val dialect: Dialect,
 ) : Repository<T, K> {
+    private val compiler = QueryCompiler(dialect, schema)
+
     override val table: String get() = schema.table
 
     override suspend fun insert(entity: T): SculkResult<Unit> = write("insert into $table", statements.insert, listOf(entity))
@@ -70,6 +73,74 @@ internal class JdbcRepository<T : Any, K : Any>(
                 statement.bind(1, schema.key.type, key)
                 statement.executeUpdate() > 0
             }
+        }
+    }
+
+    override suspend fun insertAndGetKey(entity: T): SculkResult<K> {
+        check(schema.generatedKey) { "$table.${schema.key.name} is not marked @GeneratedKey, so the engine does not assign it." }
+        val row = schema.encode(entity)
+        val others = schema.columns.filter { it !== schema.key }
+        val returning = dialect.returning(schema.key.name) != null
+        return database.withConnection("insert into $table") { connection ->
+            val statement = if (returning) {
+                connection.prepareStatement(statements.insertGenerated)
+            } else {
+                connection.prepareStatement(statements.insertGenerated, arrayOf(schema.key.name))
+            }
+            statement.use {
+                others.forEachIndexed { position, column -> statement.bind(position + 1, column.type, row[column.index]) }
+                val keys = if (returning) statement.executeQuery() else statement.executeUpdate().let { statement.generatedKeys }
+                keys.use { result ->
+                    check(result.next()) { "The engine returned no generated key for $table." }
+                    val key: Any = if (schema.key.type == ColumnType.INTEGER) result.getInt(1) else result.getLong(1)
+                    decodeValue(idSerializer, key)
+                }
+            }
+        }
+    }
+
+    override suspend fun select(query: Query): SculkResult<List<T>> {
+        val sql = compiler.select(query)
+        return database.withConnection("read from $table") { connection ->
+            connection.prepareStatement(sql.text).use { statement ->
+                sql.bind(statement)
+                select(statement)
+            }
+        }
+    }
+
+    override suspend fun count(where: Condition): SculkResult<Long> {
+        val sql = compiler.count(where)
+        return database.withConnection("count $table") { connection ->
+            connection.prepareStatement(sql.text).use { statement ->
+                sql.bind(statement)
+                statement.executeQuery().use { result ->
+                    result.next()
+                    result.getLong(1)
+                }
+            }
+        }
+    }
+
+    override suspend fun exists(where: Condition): SculkResult<Boolean> {
+        val sql = compiler.exists(where)
+        return database.withConnection("read from $table") { connection ->
+            connection.prepareStatement(sql.text).use { statement ->
+                sql.bind(statement)
+                statement.executeQuery().use { it.next() }
+            }
+        }
+    }
+
+    override suspend fun update(where: Condition, vararg assignments: Assignment): SculkResult<Int> =
+        change("update $table", compiler.update(where, assignments.toList()))
+
+    override suspend fun delete(where: Condition): SculkResult<Int> = change("delete from $table", compiler.delete(where))
+
+    private suspend fun change(operation: String, sql: Sql): SculkResult<Int> = database.withConnection(operation) { connection ->
+        connection.prepareStatement(sql.text).use { statement ->
+            sql.bind(statement)
+            statement.executeUpdate()
         }
     }
 
