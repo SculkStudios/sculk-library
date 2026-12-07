@@ -1,0 +1,4 @@
+public final class studio/sculk/itemsadder/ItemsAdderKt {
+	public static final fun itemsAdderItems (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/SculkResult;
+}
+

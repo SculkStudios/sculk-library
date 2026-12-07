@@ -1,0 +1,141 @@
+public final class studio/sculk/worldedit/Cuboid {
+	public static final field Companion Lstudio/sculk/worldedit/Cuboid$Companion;
+	public synthetic fun <init> (Ljava/lang/String;IIIIIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-iPCwBxo ()Ljava/lang/String;
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4 ()I
+	public final fun component5 ()I
+	public final fun component6 ()I
+	public final fun component7 ()I
+	public final fun copy-QwToflQ (Ljava/lang/String;IIIIII)Lstudio/sculk/worldedit/Cuboid;
+	public static synthetic fun copy-QwToflQ$default (Lstudio/sculk/worldedit/Cuboid;Ljava/lang/String;IIIIIIILjava/lang/Object;)Lstudio/sculk/worldedit/Cuboid;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMaxX ()I
+	public final fun getMaxY ()I
+	public final fun getMaxZ ()I
+	public final fun getMinX ()I
+	public final fun getMinY ()I
+	public final fun getMinZ ()I
+	public final fun getVolume ()J
+	public final fun getWorld-iPCwBxo ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/worldedit/Cuboid$Companion {
+	public final fun between (Lorg/bukkit/Location;Lorg/bukkit/Location;)Lstudio/sculk/worldedit/Cuboid;
+}
+
+public final class studio/sculk/worldedit/EditResult {
+	public fun <init> (ILstudio/sculk/worldedit/Cuboid;)V
+	public final fun component1 ()I
+	public final fun component2 ()Lstudio/sculk/worldedit/Cuboid;
+	public final fun copy (ILstudio/sculk/worldedit/Cuboid;)Lstudio/sculk/worldedit/EditResult;
+	public static synthetic fun copy$default (Lstudio/sculk/worldedit/EditResult;ILstudio/sculk/worldedit/Cuboid;ILjava/lang/Object;)Lstudio/sculk/worldedit/EditResult;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBlocksChanged ()I
+	public final fun getBounds ()Lstudio/sculk/worldedit/Cuboid;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/worldedit/PasteOptions {
+	public fun <init> ()V
+	public fun <init> (IZZ)V
+	public synthetic fun <init> (IZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()Z
+	public final fun component3 ()Z
+	public final fun copy (IZZ)Lstudio/sculk/worldedit/PasteOptions;
+	public static synthetic fun copy$default (Lstudio/sculk/worldedit/PasteOptions;IZZILjava/lang/Object;)Lstudio/sculk/worldedit/PasteOptions;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEntities ()Z
+	public final fun getIgnoreAir ()Z
+	public final fun getQuarterTurns ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/worldedit/Schematic {
+	public abstract fun getHeight ()I
+	public abstract fun getLength ()I
+	public abstract fun getWidth ()I
+}
+
+public abstract interface class studio/sculk/worldedit/WorldEditBridge {
+	public abstract fun copy (Lstudio/sculk/worldedit/Cuboid;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun fill (Lstudio/sculk/worldedit/Cuboid;Lorg/bukkit/block/data/BlockData;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getEngine ()Lstudio/sculk/worldedit/WorldEditEngine;
+	public abstract fun load (Ljava/nio/file/Path;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun paste (Lstudio/sculk/worldedit/Schematic;Lorg/bukkit/Location;Lstudio/sculk/worldedit/PasteOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun paste$default (Lstudio/sculk/worldedit/WorldEditBridge;Lstudio/sculk/worldedit/Schematic;Lorg/bukkit/Location;Lstudio/sculk/worldedit/PasteOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun save (Lstudio/sculk/worldedit/Schematic;Ljava/nio/file/Path;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun select (Lorg/bukkit/entity/Player;Lstudio/sculk/worldedit/Cuboid;)Lstudio/sculk/SculkResult;
+	public abstract fun selection (Lorg/bukkit/entity/Player;)Lstudio/sculk/worldedit/Cuboid;
+}
+
+public final class studio/sculk/worldedit/WorldEditBridge$DefaultImpls {
+	public static synthetic fun paste$default (Lstudio/sculk/worldedit/WorldEditBridge;Lstudio/sculk/worldedit/Schematic;Lorg/bukkit/Location;Lstudio/sculk/worldedit/PasteOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/worldedit/WorldEditEngine : java/lang/Enum {
+	public static final field FAST_ASYNC_WORLDEDIT Lstudio/sculk/worldedit/WorldEditEngine;
+	public static final field WORLDEDIT Lstudio/sculk/worldedit/WorldEditEngine;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getLabel ()Ljava/lang/String;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/worldedit/WorldEditEngine;
+	public static fun values ()[Lstudio/sculk/worldedit/WorldEditEngine;
+}
+
+public final class studio/sculk/worldedit/WorldEditKt {
+	public static final fun worldEdit (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/worldedit/testing/FakeWorldEdit : studio/sculk/worldedit/WorldEditBridge {
+	public fun <init> ()V
+	public synthetic fun <init> (Lstudio/sculk/worldedit/WorldEditEngine;Ljava/lang/Integer;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lstudio/sculk/worldedit/WorldEditEngine;Ljava/lang/Integer;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun copy (Lstudio/sculk/worldedit/Cuboid;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun fill (Lstudio/sculk/worldedit/Cuboid;Lorg/bukkit/block/data/BlockData;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getEdits ()Ljava/util/List;
+	public fun getEngine ()Lstudio/sculk/worldedit/WorldEditEngine;
+	public final fun getFiles ()Ljava/util/Map;
+	public final fun getWorld-iPCwBxo ()Ljava/lang/String;
+	public fun load (Ljava/nio/file/Path;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun paste (Lstudio/sculk/worldedit/Schematic;Lorg/bukkit/Location;Lstudio/sculk/worldedit/PasteOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun save (Lstudio/sculk/worldedit/Schematic;Ljava/nio/file/Path;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun select (Ljava/util/UUID;Lstudio/sculk/worldedit/Cuboid;)V
+	public fun select (Lorg/bukkit/entity/Player;Lstudio/sculk/worldedit/Cuboid;)Lstudio/sculk/SculkResult;
+	public final fun selection (Ljava/util/UUID;)Lstudio/sculk/worldedit/Cuboid;
+	public fun selection (Lorg/bukkit/entity/Player;)Lstudio/sculk/worldedit/Cuboid;
+}
+
+public final class studio/sculk/worldedit/testing/FakeWorldEdit$Edit {
+	public fun <init> (Ljava/lang/String;Lstudio/sculk/worldedit/Cuboid;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lstudio/sculk/worldedit/Cuboid;
+	public final fun copy (Ljava/lang/String;Lstudio/sculk/worldedit/Cuboid;)Lstudio/sculk/worldedit/testing/FakeWorldEdit$Edit;
+	public static synthetic fun copy$default (Lstudio/sculk/worldedit/testing/FakeWorldEdit$Edit;Ljava/lang/String;Lstudio/sculk/worldedit/Cuboid;ILjava/lang/Object;)Lstudio/sculk/worldedit/testing/FakeWorldEdit$Edit;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBounds ()Lstudio/sculk/worldedit/Cuboid;
+	public final fun getKind ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/worldedit/testing/FakeWorldEdit$FakeSchematic : studio/sculk/worldedit/Schematic {
+	public fun <init> (III)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun copy (III)Lstudio/sculk/worldedit/testing/FakeWorldEdit$FakeSchematic;
+	public static synthetic fun copy$default (Lstudio/sculk/worldedit/testing/FakeWorldEdit$FakeSchematic;IIIILjava/lang/Object;)Lstudio/sculk/worldedit/testing/FakeWorldEdit$FakeSchematic;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getHeight ()I
+	public fun getLength ()I
+	public fun getWidth ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
