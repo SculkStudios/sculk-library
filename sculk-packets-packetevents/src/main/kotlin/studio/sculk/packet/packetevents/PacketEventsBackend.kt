@@ -22,6 +22,7 @@ import com.github.retrooper.packetevents.protocol.world.states.WrappedBlockState
 import com.github.retrooper.packetevents.util.Vector3d
 import com.github.retrooper.packetevents.util.Vector3i
 import com.github.retrooper.packetevents.wrapper.PacketWrapper
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientAttack
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientChatCommand
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientChatCommandUnsigned
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientInteractEntity
@@ -206,6 +207,11 @@ internal class PacketEventsBackend(private val runtime: PaperRuntime) : PacketBa
                 InteractEntity.Hand.MAIN_HAND
             }
             w to InteractEntity(w.entityId, action, hand, w.isSneaking.orElse(false))
+        }
+
+        // From 26.1 a left click has its own packet, with no sneaking flag.
+        Play.Client.ATTACK -> WrapperPlayClientAttack(event as PacketReceiveEvent).let { w ->
+            w to InteractEntity(w.entityId, InteractEntity.Action.ATTACK, null, sneaking = false)
         }
 
         else -> null
@@ -433,6 +439,7 @@ internal class PacketEventsBackend(private val runtime: PaperRuntime) : PacketBa
             Play.Client.CHAT_COMMAND_UNSIGNED to PacketType.CHAT_COMMAND,
             Play.Client.CHAT_COMMAND to PacketType.CHAT_COMMAND,
             Play.Client.INTERACT_ENTITY to PacketType.INTERACT_ENTITY,
+            Play.Client.ATTACK to PacketType.INTERACT_ENTITY,
         )
     }
 }
