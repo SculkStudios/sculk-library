@@ -1,0 +1,233 @@
+package studio.sculk.data
+
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertInstanceOf
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import studio.sculk.ResourceScope
+import studio.sculk.SculkFailure
+import studio.sculk.data.sqlite.Sqlite
+import studio.sculk.getOrThrow
+import java.nio.file.Path
+import java.util.concurrent.Executors
+import kotlin.time.Duration.Companion.milliseconds
+
+class DatabaseTest {
+    @TempDir
+    lateinit var directory: Path
+
+    private val scope = ResourceScope.root("test")
+    private val warnings = mutableListOf<String>()
+    private val tick = Executors.newSingleThreadExecutor { Thread(it, "tick") }.asCoroutineDispatcher()
+
+    @AfterEach
+    fun close() {
+        scope.close()
+        tick.close()
+    }
+
+    // Real time throughout: the pool's waits and timeouts are wall-clock, not the test scheduler's.
+    private fun real(block: suspend CoroutineScope.() -> Unit) = runTest { withContext(Dispatchers.Default) { block() } }
+
+    private suspend fun open(config: DatabaseConfig = Sqlite.file(directory.resolve("data.db"))): Database =
+        Database.open(config, scope) { warnings += it }.getOrThrow()
+
+    @Test
+    fun `statements run on the database's threads and never on the caller's`() = real {
+        RecordingSqlite.threads.clear()
+        val database = open(RecordingSqlite.file(directory.resolve("recorded.db")))
+        val ledger = database.repository<Entry, Long>("ledger").getOrThrow()
+
+        withContext(tick) {
+            ledger.insert(Entry(1, "steve", 5)).getOrThrow()
+            database.transaction { ledger.findAll().getOrThrow() }.getOrThrow()
+            assertEquals("tick", Thread.currentThread().name)
+        }
+
+        assertTrue(RecordingSqlite.threads.isNotEmpty())
+        assertFalse("tick" in RecordingSqlite.threads, RecordingSqlite.threads.toString())
+    }
+
+    @Test
+    fun `a caller waiting for the only connection suspends instead of blocking its thread`() = real {
+        val database = open()
+        val ledger = database.repository<Entry, Long>("ledger").getOrThrow()
+        val holding = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val transaction = async { database.transaction { holding.complete(Unit).also { release.await() } } }
+        holding.await()
+
+        val waiting = async(tick) { ledger.count() }
+        val tickStillRuns = async(tick) { "ran" }
+
+        assertEquals("ran", tickStillRuns.await())
+        assertFalse(waiting.isCompleted)
+        release.complete(Unit)
+        transaction.await().getOrThrow()
+        assertEquals(0L, waiting.await().getOrThrow())
+    }
+
+    @Test
+    fun `a caller that gets no connection in time is told so`() = real {
+        val database = open(Sqlite.file(directory.resolve("data.db")).copy(connectionTimeout = 300.milliseconds))
+        val ledger = database.repository<Entry, Long>("ledger").getOrThrow()
+        val holding = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val transaction = async { database.transaction { holding.complete(Unit).also { release.await() } } }
+        holding.await()
+
+        val outcome = ledger.count()
+
+        release.complete(Unit)
+        transaction.await().getOrThrow()
+        assertInstanceOf(SculkFailure.Timeout::class.java, outcome)
+    }
+
+    @Test
+    fun `a transaction spanning two repositories commits both`() = real {
+        val database = open()
+        val accounts = database.repository<Account, String>("accounts").getOrThrow()
+        val ledger = database.repository<Entry, Long>("ledger").getOrThrow()
+
+        database.transaction {
+            accounts.insert(Account("steve", Coins(5), Rank.MEMBER, active = true, level = 1)).getOrThrow()
+            ledger.insert(Entry(1, "steve", 5)).getOrThrow()
+        }.getOrThrow()
+
+        assertEquals(1L, accounts.count().getOrThrow())
+        assertEquals(1L, ledger.count().getOrThrow())
+    }
+
+    @Test
+    fun `a failed operation rolls the whole transaction back even when the block carries on`() = real {
+        val database = open()
+        val ledger = database.repository<Entry, Long>("ledger").getOrThrow()
+        ledger.insert(Entry(1, "steve", 5)).getOrThrow()
+
+        val outcome = database.transaction {
+            ledger.insert(Entry(2, "alex", 1))
+            ledger.insert(Entry(1, "steve", 5))
+            "carried on"
+        }
+
+        assertInstanceOf(DatabaseFailure.ConstraintViolated::class.java, outcome)
+        assertEquals(1L, ledger.count().getOrThrow())
+    }
+
+    @Test
+    fun `a block that throws rolls back and reports the failure it carried`() = real {
+        val database = open()
+        val ledger = database.repository<Entry, Long>("ledger").getOrThrow()
+
+        val thrown = database.transaction {
+            ledger.insert(Entry(1, "steve", 5)).getOrThrow()
+            error("no")
+        }
+        val failed = database.transaction {
+            ledger.insert(Entry(2, "steve", 5)).getOrThrow()
+            ledger.insert(Entry(2, "steve", 5)).getOrThrow()
+        }
+
+        assertInstanceOf(SculkFailure.OperationFailed::class.java, thrown)
+        assertInstanceOf(DatabaseFailure.ConstraintViolated::class.java, failed)
+        assertEquals(0L, ledger.count().getOrThrow())
+    }
+
+    @Test
+    fun `a cancelled transaction rolls back and frees its connection`() = real {
+        val database = open()
+        val ledger = database.repository<Entry, Long>("ledger").getOrThrow()
+        val written = CompletableDeferred<Unit>()
+        val job = launch {
+            database.transaction {
+                ledger.insert(Entry(1, "steve", 5)).getOrThrow()
+                written.complete(Unit)
+                CompletableDeferred<Unit>().await()
+            }
+        }
+        written.await()
+
+        job.cancelAndJoin()
+
+        assertEquals(0L, ledger.count().getOrThrow())
+    }
+
+    @Test
+    fun `a transaction inside another joins it`() = real {
+        val database = open()
+        val ledger = database.repository<Entry, Long>("ledger").getOrThrow()
+
+        val outcome = database.transaction {
+            ledger.insert(Entry(1, "steve", 5)).getOrThrow()
+            database.transaction { ledger.insert(Entry(1, "steve", 5)) }
+            "outer carried on"
+        }
+
+        assertInstanceOf(DatabaseFailure.ConstraintViolated::class.java, outcome)
+        assertEquals(0L, ledger.count().getOrThrow())
+    }
+
+    @Test
+    fun `closing the scope closes the database and later calls say so`() = real {
+        val database = open()
+        val ledger = database.repository<Entry, Long>("ledger").getOrThrow()
+
+        scope.close()
+
+        assertTrue(database.isClosed)
+        assertInstanceOf(DatabaseFailure.Closed::class.java, ledger.count())
+        assertInstanceOf(DatabaseFailure.Closed::class.java, database.transaction { })
+    }
+
+    @Test
+    fun `a driver that is not installed is a missing integration`() = real {
+        val absent = object : DatabaseDriver by Sqlite {
+            override val driverClassName: String get() = "org.example.NoSuchDriver"
+            override val library: String get() = "Example JDBC"
+        }
+
+        val outcome = Database.open(Sqlite.file(directory.resolve("x.db")).copy(driver = absent), scope) {}
+
+        assertEquals("Example JDBC", assertInstanceOf(SculkFailure.MissingIntegration::class.java, outcome).integration)
+    }
+
+    @Test
+    fun `a database that cannot be reached fails to open`() = real {
+        val outcome = Database.open(Sqlite.file(directory.resolve("missing/dir/data.db")), scope) {}
+
+        assertInstanceOf(DatabaseFailure.ConnectionFailed::class.java, outcome)
+    }
+
+    @Serializable
+    data class PlayerV1(@Id val id: String, val coins: Int, val title: String? = null)
+
+    @Serializable
+    data class PlayerV2(@Id val id: String, val coins: Int, val name: String = "", val kills: Int = 0, val tag: String? = null)
+
+    @Test
+    fun `a new property adds a column, old rows read its default, and a rename is warned about`() = real {
+        val database = open()
+        database.repository<PlayerV1, String>("players").getOrThrow().insert(PlayerV1("steve", 5, "Sir")).getOrThrow()
+
+        val players = database.repository<PlayerV2, String>("players").getOrThrow()
+
+        assertEquals(1, warnings.size, warnings.toString())
+        assertTrue("title" in warnings.single() && "name" in warnings.single(), warnings.toString())
+        players.upsert(PlayerV2("alex", 1, "Alex", kills = 2, tag = "x")).getOrThrow()
+        assertEquals(PlayerV2("alex", 1, "Alex", kills = 2, tag = "x"), players.findById("alex").getOrThrow())
+        assertEquals(PlayerV2("steve", 5), players.findById("steve").getOrThrow())
+    }
+}

@@ -1,0 +1,45 @@
+package studio.sculk.data.postgres
+
+import studio.sculk.SculkResult
+import studio.sculk.Secret
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.data.DatabaseConfig
+import studio.sculk.data.DatabaseDriver
+import studio.sculk.data.Dialect
+import studio.sculk.data.DriverSupport
+import studio.sculk.map
+
+/**
+ * PostgreSQL 9.5 or later through the PostgreSQL JDBC driver (`org.postgresql:postgresql`). Sculk
+ * never bundles it: list it in `paper-plugin.yml` libraries or install it on the server.
+ *
+ * Unless the config sets it, batches are sent as multi-row inserts (`reWriteBatchedInserts`).
+ */
+@SculkExperimental
+public object Postgres : DatabaseDriver {
+    override val dialect: Dialect get() = PostgresDialect
+
+    override val driverClassName: String get() = "org.postgresql.Driver"
+
+    override val library: String get() = "PostgreSQL JDBC (org.postgresql:postgresql)"
+
+    override fun prepare(config: DatabaseConfig): DatabaseConfig = config.copy(properties = DEFAULTS + config.properties)
+
+    /**
+     * A database on the PostgreSQL server at [host]. Fails with [studio.sculk.SculkFailure.InvalidInput]
+     * when [host], [port] or [database] is not a plain host name, port or database name.
+     */
+    public fun server(
+        host: String,
+        database: String,
+        username: String,
+        password: Secret,
+        port: Int = 5432,
+        name: String = "postgres",
+        maximumPoolSize: Int = 10,
+    ): SculkResult<DatabaseConfig> = DriverSupport.server("postgresql", "PostgreSQL", host, port, database).map { url ->
+        DatabaseConfig(this, url, username, password, name, maximumPoolSize)
+    }
+
+    private val DEFAULTS = mapOf("reWriteBatchedInserts" to "true")
+}

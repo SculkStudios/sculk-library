@@ -10,7 +10,7 @@ unverified.
 
 Every `studio.sculk:*` artifact is MIT, contains only Sculk source, and has a runtime dependency
 graph limited to MIT, Apache-2.0, BSD and public-domain libraries (Kotlin, kotlinx, snakeyaml-engine,
-HikariCP, Caffeine, SQLite JDBC, PostgreSQL JDBC). Adventure is provided by the server and never
+HikariCP and the SLF4J API it needs, Caffeine). Adventure is provided by the server and never
 bundled.
 
 The build enforces this: `check` runs a licence report against `gradle/allowed-licenses.json` and
@@ -31,6 +31,8 @@ consumer (ADR-0029).
 | --- | --- | --- | --- |
 | MCProtocolLib | MIT | `integration-tests/bot` | The headless client the suites drive; runs in its own JVM. |
 | ViaVersion | GPL-3.0 | test servers older than the client | Downloaded by SHA-256 into a test server's plugins folder only. |
+| Testcontainers, docker-java | MIT; docker-java Apache-2.0 (JNA, which it uses, is Apache-2.0 or LGPL-2.1) | `integration-tests/databases` | Starts MySQL, MariaDB and PostgreSQL in Docker for the dialect suite; test classpath only. |
+| MySQL, MariaDB, PostgreSQL server images | GPL-2.0 (MySQL, MariaDB), PostgreSQL licence | `integration-tests/databases` | Pulled by tag into Docker during the suite; never redistributed. |
 
 ## Libraries and plugins Sculk compiles against
 
@@ -55,7 +57,9 @@ when the operator has installed the upstream plugin or library.
 | Nexo | Proprietary; no licence published for its API (unverified) | `sculk-nexo` | Treated as all rights reserved: never shaded or redistributed. |
 | ItemsAdder | Proprietary; `LoneDev6/API-ItemsAdder` publishes no licence (unverified beyond that) | `sculk-itemsadder` | Treated as all rights reserved: never shaded or redistributed. |
 | JDA | Apache-2.0, reaches LGPL-2.1 (`trove4j`, `jna`) | `sculk-discord-jda` | Consumers add JDA through Paper's `libraries` loader or as a runtime dependency; it is never shaded. |
+| SQLite JDBC | Apache-2.0 | `sculk-data-sqlite` | Paper ships it as a server runtime library. |
 | MariaDB Connector/J | LGPL-2.1 | `sculk-data-mariadb` | Loaded from the server or the consumer's `libraries` entry. |
+| PostgreSQL JDBC | BSD-2-Clause | `sculk-data-postgres` | Loaded from the server or the consumer's `libraries` entry. |
 | MySQL Connector/J | GPL-2.0 with Universal FOSS Exception | `sculk-data-mysql` | Paper ships it as a server runtime library, so nothing needs bundling. |
 | Lettuce | MIT (Netty 4.2 and Reactor required) | `sculk-cache-valkey`, `sculk-network-valkey` | Never shaded, because an unrelocated Netty is silently replaced by the server's copy. |
 

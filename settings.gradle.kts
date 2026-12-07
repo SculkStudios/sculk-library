@@ -66,6 +66,11 @@ include(
     ":sculk-config-admin",
     ":sculk-npcs",
     ":sculk-effects",
+    ":sculk-data",
+    ":sculk-data-sqlite",
+    ":sculk-data-mysql",
+    ":sculk-data-mariadb",
+    ":sculk-data-postgres",
 )
 
 // Never published. Each proves something about the published modules on a real server.
@@ -82,6 +87,7 @@ include(
     ":integration-tests:client",
     ":integration-tests:commands",
     ":integration-tests:config-admin",
+    ":integration-tests:databases",
     ":integration-tests:dialogs",
     ":integration-tests:effects",
     ":integration-tests:hud",
