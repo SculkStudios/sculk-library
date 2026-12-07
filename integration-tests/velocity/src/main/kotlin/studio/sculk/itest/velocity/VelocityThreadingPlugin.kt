@@ -38,6 +38,7 @@ import java.nio.file.Path
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 
@@ -54,6 +55,7 @@ class VelocityThreadingPlugin @Inject constructor(
     internal val dataDirectoryPath: Path get() = dataDirectory
     private val permissionScenarios = ProxyPermissionScenarios(this)
     private val networkExample = NetworkExampleScenarios(this)
+    private val network = NetworkScenarios(this)
 
     private val specs: List<CommandSpec> = listOf(
         command("vtest-pay") {
@@ -185,6 +187,7 @@ class VelocityThreadingPlugin @Inject constructor(
             }
             permissionScenarios.run()
             networkExample.run()
+            network.run()
             write()
             proxy.shutdown()
         }
@@ -195,9 +198,9 @@ class VelocityThreadingPlugin @Inject constructor(
         write()
     }
 
-    internal suspend fun scenario(name: String, block: suspend () -> String) {
+    internal suspend fun scenario(name: String, timeout: Duration = 30.seconds, block: suspend () -> String) {
         results[name] = try {
-            withTimeout(30.seconds) { block() }
+            withTimeout(timeout) { block() }
         } catch (failure: Throwable) {
             "FAIL: ${failure::class.simpleName}: ${failure.message}"
         }

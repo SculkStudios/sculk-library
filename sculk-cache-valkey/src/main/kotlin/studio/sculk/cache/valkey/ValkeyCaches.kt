@@ -1,0 +1,310 @@
+package studio.sculk.cache.valkey
+
+import io.lettuce.core.RedisClient
+import io.lettuce.core.RedisFuture
+import io.lettuce.core.ScanArgs
+import io.lettuce.core.SetArgs
+import io.lettuce.core.api.StatefulRedisConnection
+import io.lettuce.core.codec.ByteArrayCodec
+import io.lettuce.core.pubsub.RedisPubSubAdapter
+import io.lettuce.core.pubsub.StatefulRedisPubSubConnection
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.future.await
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.KSerializer
+import studio.sculk.SculkFailure
+import studio.sculk.SculkHandle
+import studio.sculk.SculkResult
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.cache.Cache
+import studio.sculk.cache.CacheSettings
+import studio.sculk.time.SculkClock
+import java.nio.ByteBuffer
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.cancellation.CancellationException
+
+/**
+ * Caches shared by every server connected to one Valkey (or Redis) server (ADR-0041).
+ *
+ * Each server keeps its own copy of the entries it uses, so a read never waits for the network and
+ * every cache keeps the contract of [Cache] exactly as [Cache.local] does. What one server stores
+ * reaches the others: a loaded or [Cache.put] value is written to Valkey and published, and every
+ * other server holding the cache takes it in, so the others need not load it again; an
+ * invalidation is published the same way and drops the entry everywhere. A server that starts
+ * later fills its copy from what Valkey holds, in the background. Remembered absences stay on the
+ * server that found them.
+ *
+ * Publication is asynchronous and not ordered across servers: a value written on one server and
+ * invalidated on another at the same moment may survive on a third until it expires. Values in
+ * Valkey expire after [CacheSettings.expireAfterWrite] (or [CacheSettings.expireAfterAccess] when
+ * only that is set) by Valkey's own clock; [CacheSettings.maximumSize] bounds each server's copy,
+ * and Valkey's `maxmemory` policy bounds the shared one.
+ *
+ * Lettuce is not bundled: a Paper plugin lists `io.lettuce:lettuce-core` under `libraries` in its
+ * plugin.yml (LICENSING.md). The plugin owns the client; these caches open two connections on it
+ * and close them when [close] is called or the scope they were connected in ends.
+ */
+@SculkExperimental
+public class ValkeyCaches private constructor(
+    private val scope: CoroutineScope,
+    private val commands: StatefulRedisConnection<ByteArray, ByteArray>,
+    private val events: StatefulRedisPubSubConnection<ByteArray, ByteArray>,
+    private val prefix: String,
+    private val onFailure: (Throwable) -> Unit,
+) : SculkHandle {
+    private val origin: ByteArray = uuidBytes(UUID.randomUUID())
+    private val caches = ConcurrentHashMap<String, ValkeyCache<*, *>>()
+    private val channel = "$prefix:events".toByteArray()
+
+    /**
+     * The cache named [name] on every server, with [keys] and [values] encoded by CBOR. Every server
+     * sharing it uses the same name, settings and types. One cache per name: a second throws
+     * [IllegalStateException] until the first one's [scope] ends. [clock] times entries as
+     * [Cache.local] does and stamps what is shared, so servers sharing a cache keep their clocks in
+     * step; loads follow [Cache.local], [loadContext] included.
+     */
+    public fun <K : Any, V : Any> cache(
+        name: String,
+        settings: CacheSettings,
+        keys: KSerializer<K>,
+        values: KSerializer<V>,
+        scope: CoroutineScope = this.scope,
+        clock: SculkClock = SculkClock.SYSTEM,
+        loadContext: CoroutineContext? = null,
+    ): Cache<K, V> = cache(name, settings, ValkeyCodec.cbor(keys), ValkeyCodec.cbor(values), scope, clock, loadContext)
+
+    /** As the other overload, with codecs of the plugin's choosing. */
+    public fun <K : Any, V : Any> cache(
+        name: String,
+        settings: CacheSettings,
+        keys: ValkeyCodec<K>,
+        values: ValkeyCodec<V>,
+        scope: CoroutineScope = this.scope,
+        clock: SculkClock = SculkClock.SYSTEM,
+        loadContext: CoroutineContext? = null,
+    ): Cache<K, V> {
+        require(NAME.matches(name)) { "A cache name is 1 to 64 letters, digits, '_', '.' or '-', not '$name'." }
+        val shared = Shared(name, settings, keys, values, clock)
+        val cache = ValkeyCache(scope, settings, clock, loadContext, shared)
+        check(caches.putIfAbsent(name, cache) == null) { "A cache named $name is already open." }
+        requireNotNull(scope.coroutineContext[Job]) { "A cache needs a scope with a Job to own its loads." }
+            .invokeOnCompletion { caches.remove(name, cache) }
+        cache.bootstrap()
+        return cache
+    }
+
+    override fun close() {
+        caches.clear()
+        events.close()
+        commands.close()
+    }
+
+    /** What one cache shares through Valkey: its keys under `prefix:name:` and its events on the shared channel. */
+    internal inner class Shared<K : Any, V : Any>(
+        private val name: String,
+        private val settings: CacheSettings,
+        val keys: ValkeyCodec<K>,
+        val values: ValkeyCodec<V>,
+        private val clock: SculkClock,
+    ) {
+        private val keyPrefix = "$prefix:$name:".toByteArray()
+        private val nameBytes = name.toByteArray()
+
+        fun nowMillis(): Long = clock.now().toEpochMilli()
+
+        fun ttlMillis(): Long? = (settings.expireAfterWrite ?: settings.expireAfterAccess)?.inWholeMilliseconds
+
+        /** Stores [value] and tells the other servers. Called inside the cache's per-key lock: it only queues commands. */
+        fun written(key: K, value: V, writtenAt: Long) {
+            val keyBytes = keys.encode(key)
+            val stored = ByteBuffer.allocate(8).putLong(writtenAt).array() + values.encode(value)
+            val ttl = ttlMillis()
+            val set = if (ttl ==
+                null
+            ) {
+                commands.async().set(keyPrefix + keyBytes, stored)
+            } else {
+                commands.async().set(keyPrefix + keyBytes, stored, SetArgs.Builder.px(ttl))
+            }
+            report(set)
+            publish(WRITE, keyBytes, stored)
+        }
+
+        fun invalidated(key: K) {
+            val keyBytes = keys.encode(key)
+            report(commands.async().unlink(keyPrefix + keyBytes))
+            publish(INVALIDATE, keyBytes, ByteArray(0))
+        }
+
+        /** Tells the other servers at once, then deletes what Valkey holds in the background. */
+        fun invalidatedAll(cacheScope: CoroutineScope) {
+            publish(INVALIDATE_ALL, ByteArray(0), ByteArray(0))
+            background(cacheScope) { scan { batch -> report(commands.async().unlink(*batch.toTypedArray())) } }
+        }
+
+        fun invalidatedIf(cacheScope: CoroutineScope, predicate: (K) -> Boolean) {
+            background(cacheScope) {
+                scan { batch ->
+                    batch.forEach { stored ->
+                        val keyBytes = stored.copyOfRange(keyPrefix.size, stored.size)
+                        val key = decodeOrNull { keys.decode(keyBytes) } ?: return@forEach
+                        if (predicate(key)) {
+                            report(commands.async().unlink(stored))
+                            publish(INVALIDATE, keyBytes, ByteArray(0))
+                        }
+                    }
+                }
+            }
+        }
+
+        /** Hands every entry Valkey holds for this cache, up to [limit], with its write time in epoch millis, to [accept] in the background. */
+        fun bootstrap(cacheScope: CoroutineScope, limit: Long, accept: (K, V, Long) -> Unit) {
+            background(cacheScope) { entries(limit, accept) }
+        }
+
+        fun decodeKey(bytes: ByteArray): K? = decodeOrNull { keys.decode(bytes) }
+
+        private suspend fun entries(limit: Long, accept: (K, V, Long) -> Unit) {
+            var taken = 0L
+            scan { batch ->
+                if (taken >= limit) return@scan
+                val found = commands.async().mget(*batch.toTypedArray()).await()
+                found.forEach { pair ->
+                    if (taken >= limit || !pair.hasValue()) return@forEach
+                    val key = decodeOrNull { keys.decode(pair.key.copyOfRange(keyPrefix.size, pair.key.size)) } ?: return@forEach
+                    val entry = decodeEntry(pair.value) ?: return@forEach
+                    accept(key, entry.first, entry.second)
+                    taken++
+                }
+            }
+        }
+
+        fun decodeEntry(stored: ByteArray): Pair<V, Long>? {
+            if (stored.size < 8) return null
+            val writtenAt = ByteBuffer.wrap(stored, 0, 8).long
+            val value = decodeOrNull { values.decode(stored.copyOfRange(8, stored.size)) } ?: return null
+            return value to writtenAt
+        }
+
+        private suspend fun scan(each: suspend (List<ByteArray>) -> Unit) {
+            val match = ScanArgs.Builder.matches(keyPrefix + "*".toByteArray()).limit(SCAN_BATCH)
+            var cursor = commands.async().scan(match).await()
+            while (true) {
+                if (cursor.keys.isNotEmpty()) each(cursor.keys)
+                if (cursor.isFinished) return
+                cursor = commands.async().scan(cursor, match).await()
+            }
+        }
+
+        private fun publish(kind: Byte, key: ByteArray, payload: ByteArray) {
+            val message = ByteBuffer.allocate(origin.size + 1 + 1 + nameBytes.size + 4 + key.size + payload.size)
+                .put(origin).put(kind).put(nameBytes.size.toByte()).put(nameBytes)
+                .putInt(key.size).put(key).put(payload)
+                .array()
+            report(commands.async().publish(channel, message))
+        }
+    }
+
+    private fun background(cacheScope: CoroutineScope, block: suspend () -> Unit) {
+        if (cacheScope.coroutineContext[Job]?.isActive == false) return
+        cacheScope.launch(Dispatchers.Default) {
+            try {
+                block()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                onFailure(error)
+            }
+        }
+    }
+
+    private fun report(future: RedisFuture<*>) {
+        future.whenComplete { _, error -> if (error != null) onFailure(error) }
+    }
+
+    /** A message on the events channel: who sent it, what happened, to which cache and key. */
+    private fun received(message: ByteArray) {
+        try {
+            val buffer = ByteBuffer.wrap(message)
+            val sender = ByteArray(16).also(buffer::get)
+            if (sender.contentEquals(origin)) return
+            val kind = buffer.get()
+            val name = String(ByteArray(buffer.get().toInt() and 0xFF).also(buffer::get))
+            val key = ByteArray(buffer.int).also(buffer::get)
+            val payload = ByteArray(buffer.remaining()).also(buffer::get)
+            caches[name]?.applyRemote(kind, key, payload)
+        } catch (error: RuntimeException) {
+            onFailure(error)
+        }
+    }
+
+    private fun subscribe() {
+        events.addListener(
+            object : RedisPubSubAdapter<ByteArray, ByteArray>() {
+                override fun message(channel: ByteArray, message: ByteArray) = received(message)
+            },
+        )
+    }
+
+    private fun <T> decodeOrNull(block: () -> T): T? = try {
+        block()
+    } catch (error: RuntimeException) {
+        onFailure(error)
+        null
+    }
+
+    @SculkExperimental
+    public companion object {
+        internal const val WRITE: Byte = 1
+        internal const val INVALIDATE: Byte = 2
+        internal const val INVALIDATE_ALL: Byte = 3
+        private const val SCAN_BATCH = 200L
+        private val NAME = Regex("""[A-Za-z0-9_.-]{1,64}""")
+        private val PREFIX = Regex("""[A-Za-z0-9:_.-]{1,64}""")
+
+        /**
+         * Connects to Valkey through [client] and subscribes to cache events under [prefix]. The
+         * connections close when [scope] ends, which is also the default scope of each cache.
+         * [onFailure] hears about Valkey commands that failed in the background, such as a write
+         * that did not reach Valkey; the caches keep working locally meanwhile. It runs on a Lettuce
+         * thread and must not block.
+         */
+        public suspend fun connect(
+            scope: CoroutineScope,
+            client: RedisClient,
+            prefix: String = "sculk:cache",
+            onFailure: (Throwable) -> Unit = {},
+        ): SculkResult<ValkeyCaches> {
+            require(PREFIX.matches(prefix)) { "A key prefix is letters, digits and ':', '_', '.' or '-', not '$prefix'." }
+            val owner = requireNotNull(scope.coroutineContext[Job]) { "Valkey caches need a scope with a Job to close with." }
+            var commands: StatefulRedisConnection<ByteArray, ByteArray>? = null
+            var events: StatefulRedisPubSubConnection<ByteArray, ByteArray>? = null
+            return try {
+                // Lettuce connects synchronously; Dispatchers.IO keeps that off the caller's thread.
+                commands = withContext(Dispatchers.IO) { client.connect(ByteArrayCodec.INSTANCE) }
+                events = withContext(Dispatchers.IO) { client.connectPubSub(ByteArrayCodec.INSTANCE) }
+                val caches = ValkeyCaches(scope, commands, events, prefix, onFailure)
+                caches.subscribe()
+                events.async().subscribe(caches.channel).await()
+                owner.invokeOnCompletion { caches.close() }
+                SculkResult.success(caches)
+            } catch (cancelled: CancellationException) {
+                events?.close()
+                commands?.close()
+                throw cancelled
+            } catch (error: Exception) {
+                events?.close()
+                commands?.close()
+                SculkFailure.OperationFailed("connect to Valkey for shared caches", error)
+            }
+        }
+
+        private fun uuidBytes(id: UUID): ByteArray =
+            ByteBuffer.allocate(16).putLong(id.mostSignificantBits).putLong(id.leastSignificantBits).array()
+    }
+}

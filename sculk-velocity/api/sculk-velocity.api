@@ -22,6 +22,11 @@ public final class studio/sculk/velocity/VelocityEvents : studio/sculk/event/Awa
 	public fun observe (Lkotlin/reflect/KClass;ZLkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
 }
 
+public final class studio/sculk/velocity/VelocityMessaging : studio/sculk/messaging/PluginMessaging {
+	public fun isProxy ()Z
+	public fun open (Ljava/lang/String;Lstudio/sculk/messaging/PluginMessageReceiver;)Lstudio/sculk/messaging/PluginChannel;
+}
+
 public final class studio/sculk/velocity/VelocityPermissionSubject : studio/sculk/permission/PermissionSubject {
 	public fun <init> (Lcom/velocitypowered/api/command/CommandSource;Lstudio/sculk/velocity/VelocityPermissions;)V
 	public synthetic fun <init> (Lcom/velocitypowered/api/command/CommandSource;Lstudio/sculk/velocity/VelocityPermissions;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -42,6 +47,7 @@ public final class studio/sculk/velocity/VelocityPermissions : studio/sculk/perm
 public final class studio/sculk/velocity/VelocityRuntime : studio/sculk/runtime/AbstractSculkRuntime {
 	public final fun getContainer ()Lcom/velocitypowered/api/plugin/PluginContainer;
 	public final fun getEvents ()Lstudio/sculk/velocity/VelocityEvents;
+	public final fun getMessaging ()Lstudio/sculk/velocity/VelocityMessaging;
 	public final fun getPermissions ()Lstudio/sculk/velocity/VelocityPermissions;
 	public final fun getProxy ()Lcom/velocitypowered/api/proxy/ProxyServer;
 }

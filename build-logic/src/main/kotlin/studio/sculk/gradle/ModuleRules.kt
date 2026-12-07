@@ -31,7 +31,7 @@ internal object ModuleRules {
         "sculk-core", "sculk-coroutines", "sculk-platform-api", "sculk-testkit",
         "sculk-text", "sculk-placeholders", "sculk-config", "sculk-commands", "sculk-events", "sculk-permissions",
         "sculk-data", "sculk-data-sqlite", "sculk-data-mysql", "sculk-data-mariadb", "sculk-data-postgres",
-        "sculk-cache", "sculk-cache-caffeine", "sculk-cache-valkey", "sculk-network",
+        "sculk-cache", "sculk-cache-caffeine", "sculk-cache-valkey", "sculk-network", "sculk-network-valkey",
         "sculk-discord", "sculk-discord-jda", "sculk-web", "sculk-web-ktor",
     )
 
@@ -41,6 +41,7 @@ internal object ModuleRules {
         listOf("com.comphenix..") to setOf("sculk-packets-protocollib"),
         listOf("net.dv8tion..") to setOf("sculk-discord-jda"),
         listOf("io.ktor..") to setOf("sculk-web-ktor", "sculk-resourcepack-ktor"),
+        listOf("io.lettuce..") to setOf("sculk-network-valkey", "sculk-cache-valkey"),
     )
 
     fun forbiddenPackages(module: String): List<String> = buildList {

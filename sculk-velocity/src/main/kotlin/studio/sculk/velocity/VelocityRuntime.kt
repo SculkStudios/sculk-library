@@ -5,6 +5,7 @@ import com.velocitypowered.api.network.ListenerType
 import com.velocitypowered.api.plugin.PluginContainer
 import com.velocitypowered.api.proxy.ProxyServer
 import org.slf4j.Logger
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.capability.Capabilities
 import studio.sculk.diagnostics.DiagnosticReport
@@ -38,6 +39,10 @@ public class VelocityRuntime internal constructor(
 
     /** Permission descriptors this plugin's checks resolve against, removed when the plugin scope closes. */
     public val permissions: VelocityPermissions by lazy { VelocityPermissions(this) }
+
+    /** Plugin messaging with the proxy's backends; the channels this plugin opens close with its scope. */
+    @SculkExperimental
+    public val messaging: VelocityMessaging by lazy { VelocityMessaging(this) }
 
     internal fun begin() {
         lifecycle.advance(LifecyclePhase.CONFIGURE)
