@@ -1,6 +1,6 @@
 # ADR-0035: Effects: animation, particles, sounds, post effects and waypoints
 
-**Status**: Proposed · **Date**: 2026-11-17 · **Supersedes**: —
+**Status**: Proposed · **Date**: 2026-11-17 · **Supersedes**: — · **Amended by**: ADR-0046
 
 ## Context
 

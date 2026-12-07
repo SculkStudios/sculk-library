@@ -4,6 +4,7 @@ import net.kyori.adventure.text.Component
 import org.bukkit.block.data.BlockData
 import org.bukkit.entity.BlockDisplay
 import org.bukkit.entity.Display
+import org.bukkit.entity.Interaction
 import org.bukkit.entity.ItemDisplay
 import org.bukkit.entity.TextDisplay
 import org.bukkit.inventory.ItemStack
@@ -54,7 +55,22 @@ internal object DisplayWriter {
             is TextNode -> if (display is TextDisplay) writeText(display, node.style, parts, content)
             is ItemNode -> if (display is ItemDisplay && Part.ITEM in parts) writeItem(display, node, content)
             is BlockNode -> if (display is BlockDisplay && Part.BLOCK in parts && content is Content.Block) display.block = content.data
+            is InteractionNode -> {}
         }
+    }
+
+    /** A new interaction entity, in the spawn callback like [configure]. */
+    fun configure(interaction: Interaction, node: InteractionNode, visibleByDefault: Boolean) {
+        interaction.isPersistent = false
+        interaction.isVisibleByDefault = visibleByDefault
+        writeHitbox(interaction, node)
+    }
+
+    /** An interaction's box; on its region, or in the spawn callback. */
+    fun writeHitbox(interaction: Interaction, node: InteractionNode) {
+        interaction.interactionWidth = node.width
+        interaction.interactionHeight = node.height
+        interaction.isResponsive = node.responsive
     }
 
     private fun writeText(display: TextDisplay, style: TextStyle, parts: Set<Part>, content: Content?) {

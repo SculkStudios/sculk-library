@@ -7,6 +7,7 @@ import org.geysermc.mcprotocollib.protocol.data.game.level.particle.DustParticle
 import org.geysermc.mcprotocollib.protocol.data.game.level.particle.ItemParticleData
 import org.geysermc.mcprotocollib.protocol.data.game.level.particle.ParticleData
 import org.geysermc.mcprotocollib.protocol.data.game.level.sound.Sound
+import org.geysermc.mcprotocollib.protocol.data.game.level.waypoint.Vec3iWaypointData
 import org.geysermc.mcprotocollib.protocol.packet.common.clientbound.ClientboundPostEffectsPacket
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundSoundEntityPacket
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.level.ClientboundLevelParticlesPacket
@@ -22,8 +23,8 @@ import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.level.Clien
  * - `SOUND name category volume pitch where` for each sound: `name` without the `minecraft:`
  *   namespace, `where` is `x,y,z` for a sound at a place or `entity:id` for one attached to an entity;
  * - `POSTEFFECTS keys`, the player's whole list of post effects, `,`-separated, empty when none;
- * - `WAYPOINT TRACK|UNTRACK|UPDATE uuid style color` for each locator bar change, `color` as
- *   `rrggbb` or empty when Minecraft derives it.
+ * - `WAYPOINT TRACK|UNTRACK|UPDATE uuid style color at` for each locator bar change, `color` as
+ *   `rrggbb` or empty when Minecraft derives it, `at` as `x,y,z` for a waypoint at a block or empty.
  *
  * It only watches, so other watchers still see every packet.
  */
@@ -51,7 +52,8 @@ internal class EffectWatch(private val emit: (List<String>) -> Unit) {
             is ClientboundTrackedWaypointPacket -> {
                 val waypoint = packet.waypoint
                 val color = waypoint.icon().color().map { "%06x".format(it and 0xFFFFFF) }.orElse("")
-                emit(listOf("WAYPOINT", packet.operation.name, "${waypoint.uuid()}", waypoint.icon().style().asString(), color))
+                val at = (waypoint.data() as? Vec3iWaypointData)?.vector()?.let { "${it.x},${it.y},${it.z}" } ?: ""
+                emit(listOf("WAYPOINT", packet.operation.name, "${waypoint.uuid()}", waypoint.icon().style().asString(), color, at))
             }
         }
     }

@@ -18,6 +18,9 @@ internal enum class Part {
 
     /** Interpolation duration and delay on their own, applied with the next transform. */
     TIMING,
+
+    /** An interaction's width, height and responsiveness. */
+    HITBOX,
 }
 
 /** How one node differs between two specs. */
@@ -72,6 +75,10 @@ internal object SceneDiff {
 
             old is BlockNode && new is BlockNode -> {
                 if (old.state != new.state) parts += Part.BLOCK
+            }
+
+            old is InteractionNode && new is InteractionNode -> {
+                if (old.width != new.width || old.height != new.height || old.responsive != new.responsive) parts += Part.HITBOX
             }
 
             else -> return null

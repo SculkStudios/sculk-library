@@ -5,6 +5,7 @@ import org.bukkit.plugin.Plugin
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.effect.Track
 import studio.sculk.execution.SculkScope
 import studio.sculk.placeholder.PlaceholderRegistry
 import studio.sculk.text.Text
@@ -26,8 +27,9 @@ public interface Scenes {
      * tick of the region owning the anchor, or when its chunk next loads; nothing loads a chunk.
      *
      * Fails with [SculkFailure.UnsupportedCapability], showing nothing, when a node has per-viewer
-     * text and [visibility] is everyone: one entity carries one text for all its viewers, and
-     * different text per viewer for everyone in range needs packets (ADR-0032).
+     * text, [visibility] is everyone and these scenes were made without [ViewerTexts]: one entity
+     * carries one text for all its viewers, and different text per viewer for everyone in range
+     * needs packets (ADR-0032).
      */
     public fun spawn(spec: SceneSpec, anchor: Anchor, visibility: Visibility = Visibility.Everyone): SculkResult<Scene>
 }
@@ -82,6 +84,23 @@ public interface Scene {
     /** Renders every text again, for values that changed without a placeholder signalling it. */
     public fun refresh()
 
+    /**
+     * Calls [handler] when a player hits or uses interaction node [node], on that player's thread,
+     * where the player may be touched; it replaces an earlier handler of that node and lasts as long
+     * as the scene. A click is reported once even when the client sends both halves of a right click.
+     * Throws [IllegalArgumentException] when the current spec has no interaction node [node].
+     */
+    public fun onClick(node: String, handler: (SceneClick) -> Unit)
+
+    /**
+     * Drives node [node]'s transform with [track] from the next tick until the animation is closed,
+     * replacing any animation of that node. The client interpolates between the points sent: a
+     * linear segment of a track blended by [Transform.INTERPOLATOR] is one write, anything else one
+     * every [stepTicks]. Throws [IllegalArgumentException] when the current spec has no display node
+     * [node] or [stepTicks] is below 1; once the scene is closed it returns an animation that is not running.
+     */
+    public fun animate(node: String, track: Track<Transform>, stepTicks: Int = DEFAULT_STEP_TICKS): SceneAnimation
+
     /** Removes the scene's entities and ends it. Closing twice does nothing. */
     public fun close()
 
@@ -89,6 +108,9 @@ public interface Scene {
     public companion object {
         /** How far a scene moves in one step before it is spawned afresh rather than glided. */
         public const val JUMP_BLOCKS: Double = 16.0
+
+        /** How often an animation writes a curved segment: every other tick, which the client smooths. */
+        public const val DEFAULT_STEP_TICKS: Int = 2
     }
 }
 
@@ -97,7 +119,13 @@ public interface Scene {
  * theme and [placeholders]: shared text with global placeholders, or the followed entity's own
  * when it is a player; per-viewer text for each viewer, and for the pair when following a player.
  * A text redraws when a placeholder it used signals a change, and only when its output differs.
+ * With [texts], per-viewer text for everyone is one shared entity whose text [texts] draws per viewer.
  */
 @SculkExperimental
-public fun Scenes(plugin: Plugin, scope: SculkScope, placeholders: PlaceholderRegistry? = null, text: Text = Text()): Scenes =
-    PaperScenes(plugin, scope, placeholders, text)
+public fun Scenes(
+    plugin: Plugin,
+    scope: SculkScope,
+    placeholders: PlaceholderRegistry? = null,
+    text: Text = Text(),
+    texts: ViewerTexts? = null,
+): Scenes = PaperScenes(plugin, scope, placeholders, text, texts)
