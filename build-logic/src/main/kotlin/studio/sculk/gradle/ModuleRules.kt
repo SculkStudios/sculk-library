@@ -34,7 +34,13 @@ internal object ModuleRules {
         "sculk-cache", "sculk-cache-caffeine", "sculk-cache-valkey", "sculk-network", "sculk-network-valkey", "sculk-packets-api",
         "sculk-discord", "sculk-discord-jda", "sculk-web", "sculk-web-ktor",
         "sculk-luckperms", "sculk-miniplaceholders", "sculk-floodgate", "sculk-viaversion", "sculk-spark",
+        "sculk-tooling-core", "sculk-gradle-plugin",
     )
+
+    // The check catalogue is shared by the Gradle plugin, the Maven plugin and in-game diagnostics, so its
+    // module may not reach either build tool.
+    private val BUILD_TOOLS = listOf("org.gradle..", "org.apache.maven..")
+    private val BUILD_TOOL_FREE = setOf("sculk-tooling-core")
 
     /** Third-party packages and the only modules allowed to reference them. */
     private val OWNERS: Map<List<String>, Set<String>> = mapOf(
@@ -54,6 +60,7 @@ internal object ModuleRules {
 
     fun forbiddenPackages(module: String): List<String> = buildList {
         if (module in NEUTRAL) addAll(PLATFORM)
+        if (module in BUILD_TOOL_FREE) addAll(BUILD_TOOLS)
         if (!module.startsWith("sculk-internals-")) addAll(INTERNALS)
         if (!module.startsWith("sculk-data-")) addAll(SQL_DRIVERS)
         OWNERS.forEach { (packages, owners) -> if (module !in owners) addAll(packages) }
