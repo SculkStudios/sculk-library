@@ -57,3 +57,4 @@ consequences matter more than exhaustive option surveys.
 | 0036 | [Repositories, transactions and the data fake](0036-repositories-transactions-and-the-data-fake.md) | Proposed |
 | 0037 | [One cache contract, with shared loads coordinated above the backends](0037-cache-contract-and-shared-loads.md) | Proposed |
 | 0038 | [Entity specs and handles in sculk-entity](0038-entity-specs-and-handles.md) | Proposed |
+| 0039 | [Packets over PacketEvents and ProtocolLib](0039-packets.md) | Proposed |
