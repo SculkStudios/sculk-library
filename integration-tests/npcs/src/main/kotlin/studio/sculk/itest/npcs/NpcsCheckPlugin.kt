@@ -12,17 +12,22 @@ import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerInteractEntityEvent
 import org.bukkit.event.player.PlayerJoinEvent
+import org.bukkit.inventory.MainHand
 import studio.sculk.SculkFailure
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.execution.getOrNull
 import studio.sculk.getOrThrow
 import studio.sculk.item.item
 import studio.sculk.itest.bot.BotDriver
+import studio.sculk.itest.bot.BotEvent
 import studio.sculk.npc.Npc
+import studio.sculk.npc.NpcPose
 import studio.sculk.npc.NpcSlot
+import studio.sculk.npc.NpcText
 import studio.sculk.npc.Npcs
 import studio.sculk.npc.Skin
 import studio.sculk.npc.npc
+import studio.sculk.npc.packets.PacketNpcs
 import studio.sculk.paper.SculkPaperPlugin
 import studio.sculk.paper.teleportTo
 import studio.sculk.paper.withEntity
@@ -45,6 +50,7 @@ import kotlin.time.Duration.Companion.seconds
 class NpcsCheckPlugin : SculkPaperPlugin(), Listener {
     private val results = sortedMapOf<String, String>()
     private val joined = CompletableFuture<Player>()
+    private val otherJoined = CompletableFuture<Player>()
     private val rightClicks = LinkedBlockingQueue<String>()
     private val leftClicks = LinkedBlockingQueue<String>()
 
@@ -56,13 +62,177 @@ class NpcsCheckPlugin : SculkPaperPlugin(), Listener {
     override suspend fun start() {
         val npcs = Npcs(sculk)
         server.pluginManager.registerEvents(this, this)
-        server.globalRegionScheduler.runDelayed(this, { thread(name = "npcs-check") { check(npcs) } }, 20)
+        val work = if (System.getProperty("sculk.itest.npcs.packets") != null) packetRun(npcs) else ({ check(npcs) })
+        server.globalRegionScheduler.runDelayed(this, { thread(name = "npcs-check") { work() } }, 20)
     }
 
     @EventHandler
     fun onJoin(event: PlayerJoinEvent) {
-        joined.complete(event.player)
+        if (event.player.name == "OtherBot") otherJoined.complete(event.player) else joined.complete(event.player)
     }
+
+    // With a packet backend: NPCs drawn with packets everywhere, and per-viewer names on mannequins where they exist.
+    private fun packetRun(mannequins: Npcs): () -> Unit {
+        val drawn = PacketNpcs.find(sculk, replacesMannequins = true)
+        val named = if (mannequins.isAvailable) PacketNpcs.find(sculk) else null
+        return {
+            try {
+                BotDriver("SculkBot", server.port).use { bot ->
+                    bot.await("JOINED", 60)
+                    val player = joined.get(30, TimeUnit.SECONDS)
+                    BotDriver("OtherBot", server.port).use { other ->
+                        other.await("JOINED", 60)
+                        val otherPlayer = otherJoined.get(30, TimeUnit.SECONDS)
+                        checkPacketNpcs(drawn.getOrThrow(), named?.getOrThrow(), bot, other, player, otherPlayer)
+                    }
+                }
+            } catch (failure: Throwable) {
+                results.putIfAbsent("packet-npcs-are-found", "FAIL: ${failure::class.simpleName}: ${failure.message}")
+            }
+            dataFolder.mkdirs()
+            File(dataFolder, "results.properties").writeText(results.entries.joinToString("\n", postfix = "\n") { (key, value) -> "$key=$value" })
+            server.globalRegionScheduler.run(this) { server.shutdown() }
+        }
+    }
+
+    private fun checkPacketNpcs(drawings: PacketNpcs, naming: PacketNpcs?, bot: BotDriver, other: BotDriver, player: Player, otherPlayer: Player) {
+        val npcs = Npcs(sculk, drawings = drawings)
+        val base = onEntity(player) { player.location }
+        // Both bots stand together, so both see what is drawn near them.
+        onSculk { otherPlayer.teleportTo(base.clone().add(-1.0, 0.0, 0.0)) }
+        val scope = sculk.scope.resources.child("packet-npcs-check")
+        val guideAt = base.clone().add(3.0, 0.0, 0.0).apply { yaw = 90f }
+        lateinit var guide: Npc
+        verdict("packet-npcs-are-found") {
+            guide = onSculk {
+                npcs.spawn(
+                    guideAt,
+                    npc {
+                        name("<gold>Guide <who>", "who" to "<red>Ada")
+                        description("Right-click me")
+                        skin = Skin.textures(textures)
+                        pose = NpcPose.SNEAKING
+                        mainHand = MainHand.LEFT
+                        equip(NpcSlot.MAIN_HAND, item(Material.EMERALD))
+                        clickCooldown = 2.seconds
+                        onRightClick { click -> rightClicks.put("${click.button} owned=${Bukkit.isOwnedByCurrentRegion(click.player)}") }
+                        onLeftClick { click -> leftClicks.put("${click.button} owned=${Bukkit.isOwnedByCurrentRegion(click.player)}") }
+                    },
+                    scope,
+                )
+            }.getOrThrow()
+            (npcs.isAvailable && guide.isSpawned && guide.entity == null) to "spawned $guide with entity ${guide.entity}"
+        }
+        lateinit var guideId: String
+        lateinit var guideUuid: String
+        lateinit var profile: String
+        verdict("a-packet-npc-shows-its-skin-name-pose-and-equipment") {
+            val added = bot.await("PLAYER") { near(it, guideAt) }
+            guideId = added.fields[0]
+            guideUuid = added.fields[1]
+            // The description follows the player; awaiting it first leaves the rest to their latest state.
+            val description = bot.await("DISPLAY") { near(it, guideAt) }
+            val info = bot.awaitState("PLAYERINFO", guideUuid) { true }
+            profile = info.fields[1]
+            bot.awaitState("NAMETAG", profile) { it.fields[1] == "Guide <red>Ada" }
+            val rules = bot.awaitState("TEAMRULES", profile) { true }
+            val data = bot.awaitState("PLAYERDATA", guideId) { event -> event.fields.any { it.endsWith("POSE:SNEAKING") } }
+            val equipment = bot.awaitState("PLAYEREQUIP", guideId) { true }
+            val seen = listOf(
+                info.fields[3] == textures,
+                data.fields.any { it.endsWith("BYTE:127") },
+                data.fields.any { it.endsWith("ARM:LEFT") },
+                equipment.fields.any { it.startsWith("MAIN_HAND=") && it != "MAIN_HAND=0" },
+                rules.fields[1] == "ALWAYS" && rules.fields[2] == "NEVER",
+                description.fields[1] == "TEXT_DISPLAY",
+            )
+            seen.all { it } to "textures, skin parts, left arm, emerald, tag shown without collision, description: $seen; $data $equipment $rules"
+        }
+        verdict("a-packet-npc-stays-out-of-the-tab-list") {
+            val info = bot.awaitState("PLAYERINFO", guideUuid) { true }
+            val name = info.fields[1]
+            // A profile name of colour codes prints nothing, so the nametag shows only the team prefix.
+            val invisible = name.length == 16 && name.chunked(2).all { it[0] == '§' }
+            (info.fields[2] == "false" && invisible && Bukkit.getPlayerExact(name) == null) to "listed ${info.fields[2]}, name '$name'"
+        }
+        verdict("packet-npc-clicks-run-on-the-players-thread") {
+            val id = guideId.toInt()
+            bot.interact(id)
+            val right = rightClicks.poll(10, TimeUnit.SECONDS)
+            bot.interact(id)
+            val again = rightClicks.poll(1, TimeUnit.SECONDS)
+            bot.attack(id)
+            val left = leftClicks.poll(10, TimeUnit.SECONDS)
+            (right == "RIGHT owned=true" && again == null && left == "LEFT owned=true") to
+                "right $right, again within the cooldown $again, left $left"
+        }
+        verdict("a-packet-npc-looks-at-the-player") {
+            // South of the player and facing away from them; turning round means facing north.
+            val watcherAt = base.clone().add(0.0, 0.0, 3.0).apply {
+                yaw = 0f
+                pitch = 0f
+            }
+            val watcher = onSculk { npcs.spawn(watcherAt, npc { lookAtPlayers(range = 8.0) }, scope) }.getOrThrow()
+            val id = bot.await("PLAYER") { near(it, watcherAt) }.fields[0]
+            bot.awaitState("PLAYERHEAD", id) { facing(it.fields[1].toFloat(), 180f) }
+            onSculk { player.teleportTo(base.clone().add(0.0, 0.0, 6.0)) }
+            bot.awaitState("PLAYERHEAD", id) { facing(it.fields[1].toFloat(), 0f) }
+            onSculk { watcher.despawn() }
+            bot.awaitState("PLAYERGONE", id) { true }
+            onSculk { player.teleportTo(base) }
+            (!watcher.isSpawned) to "spawned ${watcher.isSpawned}"
+        }
+        verdict("a-packet-npc-leaves-and-returns-with-range") {
+            onSculk { player.teleportTo(base.clone().add(200.0, 0.0, 0.0)) }
+            bot.awaitState("PLAYERGONE", guideId) { true }
+            bot.awaitState("PLAYERINFOGONE", guideUuid) { true }
+            other.skipPending()
+            onSculk { player.teleportTo(base) }
+            val back = bot.await("PLAYER", 60) { it.fields[1] == guideUuid }
+            guideId = back.fields[0]
+            val info = bot.awaitState("PLAYERINFO", guideUuid) { true }
+            // The other viewer stayed in range and was never sent anything again.
+            val otherLost = other.sees("PLAYERINFOGONE", 500) { it.fields[0] == guideUuid }
+            (info.fields[1] == profile && !otherLost) to "profile ${info.fields[1]} vs $profile, other lost it $otherLost"
+        }
+        verdict("each-viewer-sees-their-own-name-on-a-packet-npc") {
+            val namedAt = base.clone().add(-3.0, 0.0, 0.0)
+            onSculk { npcs.spawn(namedAt, npc { nameFor { viewer -> NpcText("Hi <who>", mapOf("who" to viewer.name)) } }, scope) }.getOrThrow()
+            val mine = bot.await("PLAYER") { near(it, namedAt) }
+            val theirs = other.await("PLAYER") { near(it, namedAt) }
+            val myProfile = bot.awaitState("PLAYERINFO", mine.fields[1]) { true }.fields[1]
+            val theirProfile = other.awaitState("PLAYERINFO", theirs.fields[1]) { true }.fields[1]
+            bot.awaitState("NAMETAG", myProfile) { it.fields[1] == "Hi SculkBot" }
+            other.awaitState("NAMETAG", theirProfile) { it.fields[1] == "Hi OtherBot" }
+            (myProfile == theirProfile) to "one profile for both viewers: $myProfile, $theirProfile"
+        }
+        if (naming == null) {
+            results["each-viewer-sees-their-own-name-on-a-mannequin"] = "SKIP: no mannequins before Minecraft 1.21.9"
+        } else {
+            verdict("each-viewer-sees-their-own-name-on-a-mannequin") {
+                val mannequins = Npcs(sculk, drawings = naming)
+                val namedAt = base.clone().add(0.0, 0.0, -3.0)
+                val named = onSculk {
+                    mannequins.spawn(namedAt, npc { nameFor { viewer -> NpcText("Hi <who>", mapOf("who" to viewer.name)) } }, scope)
+                }.getOrThrow()
+                val mine = bot.await("MANNEQUIN") { it.fields[1] == named.id.toString() }.fields[0]
+                val theirs = other.await("MANNEQUIN") { it.fields[1] == named.id.toString() }.fields[0]
+                bot.awaitState("MANNEQUINNAME", mine) { it.fields[1] == "Hi SculkBot" }
+                other.awaitState("MANNEQUINNAME", theirs) { it.fields[1] == "Hi OtherBot" }
+                (named.entity != null) to "mannequin ${named.entity}"
+            }
+        }
+        verdict("packet-npcs-despawn-when-their-scope-closes") {
+            scope.close()
+            bot.awaitState("PLAYERGONE", guideId) { true }
+            bot.awaitState("PLAYERINFOGONE", guideUuid) { true }
+            (!guide.isSpawned && npcs.spawned.isEmpty()) to "spawned ${guide.isSpawned}, left ${npcs.spawned}"
+        }
+    }
+
+    // A drawn NPC or display stands exactly where it was spawned; x and z are an add event's third and fifth fields.
+    private fun near(event: BotEvent, at: Location): Boolean =
+        abs(event.fields[2].toDouble() - at.x) < 0.01 && abs(event.fields[4].toDouble() - at.z) < 0.01
 
     private fun check(npcs: Npcs) {
         try {
@@ -117,8 +287,8 @@ class NpcsCheckPlugin : SculkPaperPlugin(), Listener {
             bot.awaitState("MANNEQUINNAME", guideId) { it.fields[1] == "Guide <red>Ada" }
             bot.awaitState("MANNEQUINDESC", guideId) { it.fields[1] == "Right-click me" }
             bot.awaitState("MANNEQUINSKIN", guideId) { it.fields[1] == textures }
-            val seen = onEntity(guide.entity) {
-                val entity = guide.entity
+            val entity = requireNotNull(guide.entity) { "a mannequin NPC has an entity" }
+            val seen = onEntity(entity) {
                 listOf(
                     entity.isPersistent,
                     entity.isInvulnerable,
