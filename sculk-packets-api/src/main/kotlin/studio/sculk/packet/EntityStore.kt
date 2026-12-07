@@ -128,6 +128,7 @@ internal class VirtualEntityImpl(
     }
 
     internal fun clicked(viewer: UUID, packet: InteractEntity) {
+        if (engine.repeatsLastUse(viewer, entityId, packet)) return
         val handler = clickHandler ?: return
         val click = VirtualClick(viewer, this, packet.action, packet.hand, packet.sneaking)
         engine.onViewer(viewer) { handler(click) }

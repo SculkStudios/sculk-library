@@ -76,8 +76,8 @@ public interface VirtualEntity : SculkHandle {
     /**
      * Calls [handler] when a viewer attacks or uses this entity, on that viewer's own entity context,
      * where their player may be touched. The client's packet never reaches the server. Replaces an
-     * earlier handler. A vanilla right click may arrive as [InteractEntity.Action.INTERACT_AT] and
-     * then [InteractEntity.Action.INTERACT]; handle one of them, by the click's action.
+     * earlier handler. A vanilla right click that arrives as [InteractEntity.Action.INTERACT_AT] and
+     * then [InteractEntity.Action.INTERACT] within a tick calls it once, with the first action.
      */
     public fun onClick(handler: (VirtualClick) -> Unit)
 }

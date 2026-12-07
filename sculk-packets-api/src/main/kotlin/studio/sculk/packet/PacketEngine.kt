@@ -34,6 +34,7 @@ internal class PacketEngine(private val runtime: SculkRuntime, private val scope
     // Virtual entity ids come from a per-world counter from 26.2 on, so an id alone is ambiguous.
     private val entitiesById = ConcurrentHashMap<Pair<WorldKey, Int>, VirtualEntityImpl>()
     private val clickGuard = AtomicBoolean()
+    private val lastUse = ConcurrentHashMap<UUID, LastUse>()
 
     internal val executor: SculkExecutor get() = scope.execution.executor
     internal val version: MinecraftVersion? get() = runtime.platform.minecraft
@@ -145,6 +146,7 @@ internal class PacketEngine(private val runtime: SculkRuntime, private val scope
     override fun left(viewer: UUID) {
         blockStores.forEach { it.left(viewer) }
         entityStores.forEach { it.left(viewer) }
+        lastUse.remove(viewer)
     }
 
     override fun entities(scope: SculkScope): VirtualEntities {
@@ -196,6 +198,23 @@ internal class PacketEngine(private val runtime: SculkRuntime, private val scope
             entity.clicked(event.viewer, click)
         }
     }
+
+    /**
+     * Whether [use] is the second half of one vanilla right click: the client sends INTERACT_AT and
+     * then INTERACT for the same entity and hand in one tick. Attacks are never merged.
+     */
+    internal fun repeatsLastUse(viewer: UUID, entityId: Int, use: InteractEntity): Boolean {
+        if (use.action == InteractEntity.Action.ATTACK) return false
+        val now = runtime.clock.monotonicNanos()
+        val previous = lastUse.put(viewer, LastUse(entityId, use.action, use.hand, now))
+        return previous != null &&
+            previous.entityId == entityId &&
+            previous.hand == use.hand &&
+            previous.action != use.action &&
+            now - previous.nanos <= SAME_CLICK_NANOS
+    }
+
+    private class LastUse(val entityId: Int, val action: InteractEntity.Action, val hand: InteractEntity.Hand?, val nanos: Long)
 
     /** Runs [action] on [viewer]'s own entity context, if they are still online. */
     internal fun onViewer(viewer: UUID, action: () -> Unit) {
@@ -284,5 +303,8 @@ internal class PacketEngine(private val runtime: SculkRuntime, private val scope
 
     private companion object {
         val ORDER: Comparator<Registration> = compareBy<Registration> { it.rank }.thenBy { it.order }
+
+        // One tick: both halves of one click are sent together, and a second click comes far later.
+        const val SAME_CLICK_NANOS: Long = 50_000_000
     }
 }

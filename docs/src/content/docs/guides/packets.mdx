@@ -137,8 +137,8 @@ while they are in its world, and spawned again when its chunk is sent to them. `
 fields you set; `BILLBOARD` and `TEXT` are refused on entities that are not displays.
 
 A click is kept from the server and handed to `onClick` on the viewer's own thread, where their
-player may be touched. A vanilla right click may arrive as `INTERACT_AT` and then `INTERACT`; check
-`click.action` to act once.
+player may be touched. One right click calls it once, even when the client sends it as `INTERACT_AT`
+and then `INTERACT`; an attack is always a click of its own.
 
 ## Backends
 

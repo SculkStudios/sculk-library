@@ -12,6 +12,7 @@ import org.junit.jupiter.api.assertThrows
 import studio.sculk.SculkFailure
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.WorldKey
+import studio.sculk.testkit.FakeClock
 import studio.sculk.testkit.FakeEntity
 import studio.sculk.testkit.FakePackets
 import studio.sculk.testkit.FakeRuntime
@@ -161,6 +162,45 @@ class PacketsTest {
         assertEquals(click, packets.clientSends(alex.id, click))
         runtime.executor.tick()
         assertEquals(listOf("INTERACT owned=true"), clicks)
+    }
+
+    @Test
+    fun `one right click that arrives as interact-at then interact fires the handler once, and attacks are never merged`() {
+        val clock = FakeClock()
+        val runtime = FakeRuntime(clock = clock).apply { start() }
+        val packets = FakePackets(runtime).apply { join(steve, world) }
+        val entity = packets.entities(runtime.scope).spawn(
+            "minecraft:interaction",
+            world,
+            EntityPosition(0.0, 64.0, 0.0),
+            viewers = listOf(steve.id),
+        )
+        val clicks = CopyOnWriteArrayList<InteractEntity.Action>()
+        entity.onClick { clicks += it.action }
+        val hand = InteractEntity.Hand.MAIN_HAND
+        fun send(action: InteractEntity.Action) = packets.clientSends(
+            steve.id,
+            InteractEntity(entity.entityId, action, if (action == InteractEntity.Action.ATTACK) null else hand, sneaking = false),
+        )
+
+        send(InteractEntity.Action.INTERACT_AT)
+        send(InteractEntity.Action.INTERACT)
+        send(InteractEntity.Action.ATTACK)
+        send(InteractEntity.Action.ATTACK)
+        clock.advanceTicks(10)
+        send(InteractEntity.Action.INTERACT_AT)
+        runtime.executor.tick()
+        runtime.close()
+
+        assertEquals(
+            listOf(
+                InteractEntity.Action.INTERACT_AT,
+                InteractEntity.Action.ATTACK,
+                InteractEntity.Action.ATTACK,
+                InteractEntity.Action.INTERACT_AT,
+            ),
+            clicks,
+        )
     }
 
     @Test
