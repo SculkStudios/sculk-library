@@ -101,6 +101,15 @@ public final class studio/sculk/testkit/FakePermissions : studio/sculk/permissio
 	public static synthetic fun subject$default (Lstudio/sculk/testkit/FakePermissions;ZLjava/util/Map;Lstudio/sculk/permission/PermissionContext;ILjava/lang/Object;)Lstudio/sculk/testkit/FakePermissionSubject;
 }
 
+public final class studio/sculk/testkit/FakePluginNetwork {
+	public fun <init> ()V
+	public final fun clientSends (Ljava/lang/String;Ljava/lang/String;[B)Z
+	public final fun connect (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun disconnect (Ljava/lang/String;)V
+	public final fun getProxy ()Lstudio/sculk/messaging/PluginMessaging;
+	public final fun server (Ljava/lang/String;)Lstudio/sculk/messaging/PluginMessaging;
+}
+
 public final class studio/sculk/testkit/FakeRuntime : studio/sculk/runtime/AbstractSculkRuntime {
 	public static final field Companion Lstudio/sculk/testkit/FakeRuntime$Companion;
 	public fun <init> ()V

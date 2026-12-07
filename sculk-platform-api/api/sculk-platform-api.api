@@ -1,3 +1,27 @@
+public abstract interface class studio/sculk/messaging/PluginChannel : studio/sculk/SculkHandle {
+	public abstract fun getChannel ()Ljava/lang/String;
+	public abstract fun reachable ()Ljava/util/Set;
+	public abstract fun send (Ljava/lang/String;[B)Z
+}
+
+public abstract interface class studio/sculk/messaging/PluginMessageReceiver {
+	public abstract fun receive (Ljava/lang/String;[B)V
+}
+
+public abstract interface class studio/sculk/messaging/PluginMessaging {
+	public static final field Companion Lstudio/sculk/messaging/PluginMessaging$Companion;
+	public static final field MAX_PAYLOAD I
+	public static final field PROXY Ljava/lang/String;
+	public abstract fun isProxy ()Z
+	public abstract fun open (Ljava/lang/String;Lstudio/sculk/messaging/PluginMessageReceiver;)Lstudio/sculk/messaging/PluginChannel;
+}
+
+public final class studio/sculk/messaging/PluginMessaging$Companion {
+	public static final field MAX_PAYLOAD I
+	public static final field PROXY Ljava/lang/String;
+	public final fun requireChannel (Ljava/lang/String;)V
+}
+
 public final class studio/sculk/runtime/PlatformInfo {
 	public fun <init> (Lstudio/sculk/runtime/PlatformInfo$Kind;Ljava/lang/String;Lstudio/sculk/version/MinecraftVersion;I)V
 	public synthetic fun <init> (Lstudio/sculk/runtime/PlatformInfo$Kind;Ljava/lang/String;Lstudio/sculk/version/MinecraftVersion;IILkotlin/jvm/internal/DefaultConstructorMarker;)V

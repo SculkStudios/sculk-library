@@ -21,6 +21,9 @@ import org.cloudburstmc.nbt.NbtMap
 import org.cloudburstmc.nbt.NbtType
 import org.geysermc.mcprotocollib.protocol.packet.common.clientbound.ClientboundClearDialogPacket
 import org.geysermc.mcprotocollib.protocol.packet.common.serverbound.ServerboundCustomClickActionPacket
+import org.geysermc.mcprotocollib.protocol.packet.common.serverbound.ServerboundCustomPayloadPacket
+import net.kyori.adventure.key.Key
+import java.util.HexFormat
 import org.geysermc.mcprotocollib.protocol.data.game.BossBarAction
 import org.geysermc.mcprotocollib.protocol.data.game.scoreboard.ObjectiveAction
 import org.geysermc.mcprotocollib.protocol.data.game.scoreboard.ScoreboardPosition
@@ -78,7 +81,8 @@ private const val HUMAN_DELAY_MILLIS = 200L
  *   `DISCONNECTED reason`;
  * - commands: `CLICK slot LEFT|RIGHT|SHIFT|DROP|HOTBAR n`, `CLOSE`, `COMMAND text`,
  *   `ATTACK entityId` and `INTERACT entityId` (a left and a main-hand right click on an entity),
- *   `RENAME text` (an anvil's rename field), `TRADE index` (select a merchant offer), `DIALOGCLICK label key=value...` (each value typed as the dialog declares its input), `QUIT`.
+ *   `RENAME text` (an anvil's rename field), `TRADE index` (select a merchant offer), `DIALOGCLICK label key=value...` (each value typed as the dialog declares its input),
+ *   `PAYLOAD channel hex` (a plugin message, as a modified client can send), `QUIT`.
  *
  * A slot's name is its item name or custom name in plain text, `#id` for an unnamed item, and the
  * slot is left out when it is empty. Only the open window's state is tracked.
@@ -298,6 +302,7 @@ private class Bot(private val out: PrintStream) {
             "DIALOGCLICK" -> answer(parts[1], parts.drop(2).associate { it.substringBefore('=') to it.substringAfter('=') })
             "ATTACK" -> session.send(MannequinWatch.attack(parts[1].toInt()))
             "INTERACT" -> session.send(MannequinWatch.interact(parts[1].toInt()))
+            "PAYLOAD" -> session.send(ServerboundCustomPayloadPacket(Key.key(parts[1]), HexFormat.of().parseHex(parts[2])))
             "QUIT" -> return false
             else -> emit("ERROR", "unknown command '${parts[0]}'")
         }

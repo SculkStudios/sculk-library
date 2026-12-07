@@ -38,6 +38,11 @@ public final class studio/sculk/paper/PaperExecutionKt {
 	public static final fun withRegion (Lorg/bukkit/Location;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class studio/sculk/paper/PaperMessaging : studio/sculk/messaging/PluginMessaging {
+	public fun isProxy ()Z
+	public fun open (Ljava/lang/String;Lstudio/sculk/messaging/PluginMessageReceiver;)Lstudio/sculk/messaging/PluginChannel;
+}
+
 public final class studio/sculk/paper/PaperPermissionSubject : studio/sculk/permission/PermissionSubject {
 	public fun <init> (Lorg/bukkit/command/CommandSender;Lorg/bukkit/entity/Entity;)V
 	public synthetic fun <init> (Lorg/bukkit/command/CommandSender;Lorg/bukkit/entity/Entity;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -76,6 +81,7 @@ public final class studio/sculk/paper/PaperPlatformExtension$Context {
 
 public final class studio/sculk/paper/PaperRuntime : studio/sculk/runtime/AbstractSculkRuntime {
 	public final fun getEvents ()Lstudio/sculk/event/SculkEvents;
+	public final fun getMessaging ()Lstudio/sculk/paper/PaperMessaging;
 	public final fun getPermissions ()Lstudio/sculk/paper/PaperPermissions;
 	public final fun getPlugin ()Lorg/bukkit/plugin/Plugin;
 	public final fun getRegionShift ()I
