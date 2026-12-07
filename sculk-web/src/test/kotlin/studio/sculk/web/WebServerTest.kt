@@ -1,0 +1,369 @@
+package studio.sculk.web
+
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertInstanceOf
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
+import org.junit.jupiter.api.io.TempDir
+import studio.sculk.SculkFailure
+import studio.sculk.SculkResult
+import studio.sculk.Secret
+import studio.sculk.execution.SculkScope
+import studio.sculk.getOrThrow
+import studio.sculk.testkit.FakeClock
+import studio.sculk.testkit.FakeExecutor
+import studio.sculk.testkit.FakeWebEngine
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+class WebServerTest {
+    private val failures = CopyOnWriteArrayList<Throwable>()
+    private val scope = SculkScope.root("plugin", FakeExecutor()) { failures += it }
+    private val engine = FakeWebEngine()
+
+    private suspend fun start(settings: WebSettings = WebSettings(port = 0), block: Routes.Builder.() -> Unit): WebServer =
+        WebServer.start(scope, engine, settings, Routes.build(block)).getOrThrow()
+
+    @Test
+    fun `typed parameters reach the handler and a segment they cannot parse is not found`() = runTest {
+        val id = PathParam.int("id")
+        val player = PathParam.uuid("player")
+        start {
+            get("/items/{id}", id) { request -> WebResponse.text("item ${request.param(id) + 1}") }
+            get("/players/{player}/name", player) { request -> WebResponse.text(request.param(player).toString()) }
+        }
+        assertEquals("item 42", engine.get("/items/41").text())
+        assertEquals(404, engine.get("/items/forty").status)
+        val uuid = UUID.randomUUID()
+        assertEquals(uuid.toString(), engine.get("/players/$uuid/name").text())
+        assertEquals(404, engine.get("/players/$uuid").status)
+    }
+
+    @Test
+    fun `a literal segment wins over a parameter whatever the registration order`() = runTest {
+        val name = PathParam.string("name")
+        start {
+            get("/packs/{name}", name) { request -> WebResponse.text("pack ${request.param(name)}") }
+            get("/packs/latest") { WebResponse.text("latest") }
+        }
+        assertEquals("latest", engine.get("/packs/latest").text())
+        assertEquals("pack summer", engine.get("/packs/summer").text())
+    }
+
+    @Test
+    fun `segments and query values are percent-decoded once`() = runTest {
+        val name = PathParam.string("name")
+        start { get("/echo/{name}", name) { request -> WebResponse.text("${request.param(name)}|${request.query("q")}") } }
+        assertEquals("a b%41|x y", engine.get("/echo/a%20b%2541?q=x+y").text())
+    }
+
+    @Test
+    fun `a known path with another method is 405 and lists the allowed methods`() = runTest {
+        start {
+            get("/thing") { WebResponse.text("got") }
+            delete("/thing") { WebResponse.status(204) }
+        }
+        val response = engine.call("POST", "/thing")
+        assertEquals(405, response.status)
+        assertEquals("DELETE, GET, HEAD", response.header("Allow"))
+        assertEquals(204, engine.call("DELETE", "/thing").status)
+    }
+
+    @Test
+    fun `HEAD answers a GET route with its headers and no body`() = runTest {
+        start { get("/file") { WebResponse.bytes(ByteArray(10), "application/zip") } }
+        val response = engine.call("HEAD", "/file")
+        assertEquals(200, response.status)
+        assertEquals("application/zip", response.header("Content-Type"))
+        assertEquals(0, response.body().size)
+    }
+
+    @Test
+    fun `an unknown method is 501 and a malformed target is 400`() = runTest {
+        start { get("/x") { WebResponse.text("x") } }
+        assertEquals(501, engine.call("BREW", "/x").status)
+        assertEquals(400, engine.get("/x%zz").status)
+        assertEquals(400, engine.get("/x%").status)
+        assertEquals(400, engine.get("/x%00").status)
+        assertEquals(400, engine.get("/x%C3%28").status)
+    }
+
+    @Test
+    fun `a bearer route refuses a missing or wrong token before the handler runs`() = runTest {
+        var ran = 0
+        start {
+            get("/admin", auth = WebAuth.bearer(Secret("correct-horse-battery"))) {
+                ran++
+                WebResponse.text("ok")
+            }
+        }
+        val missing = engine.get("/admin")
+        assertEquals(401, missing.status)
+        assertEquals("Bearer", missing.header("WWW-Authenticate"))
+        assertEquals(401, engine.get("/admin", listOf("Authorization" to "Bearer correct-horse-batterY")).status)
+        assertEquals(401, engine.get("/admin", listOf("Authorization" to "Basic correct-horse-battery")).status)
+        assertEquals(0, ran)
+        assertEquals(200, engine.get("/admin", listOf("Authorization" to "bearer correct-horse-battery")).status)
+        assertEquals(1, ran)
+    }
+
+    @Test
+    fun `a shared-secret route compares the header exactly`() = runTest {
+        start { get("/hook", auth = WebAuth.sharedSecret("X-Token", Secret("a-shared-secret"))) { WebResponse.text("ok") } }
+        assertEquals(401, engine.get("/hook", listOf("X-Token" to "a-shared-secre")).status)
+        assertEquals(200, engine.get("/hook", listOf("x-token" to "a-shared-secret")).status)
+    }
+
+    @Test
+    fun `a signed webhook runs only when the signature covers the exact body`() = runTest {
+        val secret = Secret("webhook-signing-secret")
+        val received = CopyOnWriteArrayList<String>()
+        start {
+            post("/hooks/store", auth = WebAuth.hmacSha256("X-Hub-Signature-256", secret)) { request ->
+                received += request.bodyText()
+                WebResponse.status(204)
+            }
+        }
+        val body = """{"order":7}"""
+        val signature = "sha256=" + WebAuth.signHmacSha256(secret, body.toByteArray())
+        assertEquals(204, engine.post("/hooks/store", body, listOf("X-Hub-Signature-256" to signature)).status)
+        assertEquals(401, engine.post("/hooks/store", """{"order":8}""", listOf("X-Hub-Signature-256" to signature)).status)
+        assertEquals(401, engine.post("/hooks/store", body, listOf("X-Hub-Signature-256" to signature.uppercase())).status)
+        assertEquals(
+            204,
+            engine.post(
+                "/hooks/store",
+                body,
+                listOf("X-Hub-Signature-256" to "sha256=" + signature.substringAfter('=').uppercase()),
+            ).status,
+        )
+        assertEquals(401, engine.post("/hooks/store", body).status)
+        assertEquals(listOf(body, body), received)
+    }
+
+    @Test
+    fun `a body above the limit is refused with 413 and the route can raise its own limit`() = runTest {
+        var ran = 0
+        start(WebSettings(port = 0, limits = WebLimits(maxBodyBytes = 8))) {
+            post("/small") {
+                ran++
+                WebResponse.status(204)
+            }
+            post("/large", maxBodyBytes = 64) {
+                ran++
+                WebResponse.status(204)
+            }
+        }
+        assertEquals(413, engine.post("/small", "123456789").status)
+        assertEquals(204, engine.post("/small", "12345678").status)
+        assertEquals(204, engine.post("/large", "123456789").status)
+        assertEquals(2, ran)
+    }
+
+    @Test
+    fun `a handler past the request timeout is cancelled and answered 503`() = runTest {
+        start(WebSettings(port = 0, limits = WebLimits(requestTimeout = 100.milliseconds))) {
+            get("/slow") {
+                delay(10.seconds)
+                WebResponse.text("late")
+            }
+        }
+        assertEquals(503, engine.get("/slow").status)
+    }
+
+    @Test
+    fun `a handler that throws answers 500 without detail and reports the error to the scope`() = runTest {
+        start { get("/boom") { error("secret internals at line 42") } }
+        val response = engine.get("/boom")
+        assertEquals(500, response.status)
+        assertEquals("Internal Server Error", response.text())
+        assertEquals(1, failures.size)
+        assertTrue(generateSequence(failures.single()) { it.cause }.any { it.message == "secret internals at line 42" })
+    }
+
+    @Test
+    fun `every response carries nosniff and errors are not cached`() = runTest {
+        start { get("/ok") { WebResponse.text("ok") } }
+        assertEquals("nosniff", engine.get("/ok").header("X-Content-Type-Options"))
+        val missing = engine.get("/missing")
+        assertEquals("nosniff", missing.header("X-Content-Type-Options"))
+        assertEquals("no-store", missing.header("Cache-Control"))
+    }
+
+    @Test
+    fun `health reports each check and is 503 when any is down, with no failure detail`() = runTest {
+        val server = start {}
+        assertEquals("""{"status":"up","checks":{}}""", engine.get("/health").text())
+        server.addHealthCheck("database") { SculkResult.ok() }
+        val cache = server.addHealthCheck("cache") {
+            SculkFailure.OperationFailed("reach valkey", IllegalStateException("password=hunter2"))
+        }
+        val down = engine.get("/health")
+        assertEquals(503, down.status)
+        assertEquals("""{"status":"down","checks":{"cache":"down","database":"up"}}""", down.text())
+        assertThrows<IllegalStateException> { server.addHealthCheck("database") { SculkResult.ok() } }
+        cache.close()
+        assertEquals(200, engine.get("/health").status)
+    }
+
+    @Test
+    fun `health can require auth and can be turned off`() = runTest {
+        val token = Secret("metrics-reader-token")
+        start(WebSettings(port = 0, health = WebHealth("/status", WebAuth.bearer(token)))) {}
+        assertEquals(404, engine.get("/health").status)
+        assertEquals(401, engine.get("/status").status)
+        assertEquals(200, engine.get("/status", listOf("Authorization" to "Bearer ${token.reveal()}")).status)
+    }
+
+    @Test
+    fun `a matching If-None-Match gets 304 with no body`() = runTest {
+        val pack = ByteArray(1000) { it.toByte() }
+        val etag = ETag.sha1(pack)
+        start { get("/pack.zip") { WebResponse.bytes(pack, "application/zip", etag = etag) } }
+        val first = engine.get("/pack.zip")
+        assertEquals(etag, first.header("ETag"))
+        assertEquals(1000, first.body().size)
+        val again = engine.get("/pack.zip", listOf("If-None-Match" to "\"other\", $etag"))
+        assertEquals(304, again.status)
+        assertEquals(0, again.body().size)
+        assertEquals(200, engine.get("/pack.zip", listOf("If-None-Match" to "\"other\"")).status)
+    }
+
+    @Test
+    fun `a rate limit answers 429 with Retry-After and refills with time`() = runTest {
+        val clock = FakeClock()
+        start(WebSettings(port = 0, clock = clock)) { get("/vote", rateLimit = RateLimit(2, 1.minutes)) { WebResponse.text("ok") } }
+        assertEquals(200, engine.get("/vote").status)
+        assertEquals(200, engine.get("/vote").status)
+        val limited = engine.get("/vote")
+        assertEquals(429, limited.status)
+        assertEquals("30", limited.header("Retry-After"))
+        assertEquals(200, engine.call("GET", "/vote", remoteAddress = "10.0.0.9").status)
+        clock.advance(java.time.Duration.ofSeconds(30))
+        assertEquals(200, engine.get("/vote").status)
+    }
+
+    @Test
+    fun `forwarded headers are ignored unless the peer is a trusted proxy`() = runTest {
+        val clock = FakeClock()
+        val seen = CopyOnWriteArrayList<String>()
+        val routes: Routes.Builder.() -> Unit = {
+            get("/ip") { request ->
+                seen += request.clientAddress
+                WebResponse.text("ok")
+            }
+        }
+        start(WebSettings(port = 0, clock = clock), routes)
+        engine.get("/ip", listOf("X-Forwarded-For" to "6.6.6.6"))
+        assertEquals("127.0.0.1", seen.last())
+
+        val proxied = FakeWebEngine()
+        WebServer.start(
+            scope,
+            proxied,
+            WebSettings(port = 0, trustedProxies = setOf("127.0.0.1", "10.0.0.2")),
+            Routes.build(routes),
+        ).getOrThrow()
+        proxied.get("/ip", listOf("X-Forwarded-For" to "6.6.6.6, 203.0.113.5, 10.0.0.2"))
+        assertEquals("203.0.113.5", seen.last())
+        proxied.call("GET", "/ip", listOf("X-Forwarded-For" to "203.0.113.5"), remoteAddress = "198.51.100.1")
+        assertEquals("198.51.100.1", seen.last())
+    }
+
+    @Test
+    fun `a base path is stripped and requests outside it are not found`() = runTest {
+        start(WebSettings(port = 0, basePath = "/sculk")) { get("/") { WebResponse.text("root") } }
+        assertEquals("root", engine.get("/sculk").text())
+        assertEquals("root", engine.get("/sculk/").text())
+        assertEquals(404, engine.get("/").status)
+        assertEquals(404, engine.get("/sculkx").status)
+        assertEquals(200, engine.get("/sculk/health").status)
+    }
+
+    @Test
+    fun `file serving never leaves its root, never lists a directory and never serves dotfiles`(@TempDir dir: Path) = runTest {
+        val root = Files.createDirectories(dir.resolve("public"))
+        Files.writeString(root.resolve("pack.zip"), "zip bytes")
+        Files.createDirectories(root.resolve("sub")).resolve("a.txt").let { Files.writeString(it, "nested") }
+        Files.writeString(root.resolve(".env"), "TOKEN=1")
+        Files.writeString(dir.resolve("secret.txt"), "outside")
+        val files = FileRoot.of(root).getOrThrow()
+        start { files("/files", files) }
+
+        assertEquals("zip bytes", engine.get("/files/pack.zip").text())
+        assertEquals("application/zip", engine.get("/files/pack.zip").header("Content-Type"))
+        assertEquals("nested", engine.get("/files/sub/a.txt").text())
+        val attempts = listOf(
+            "/files/../secret.txt", "/files/..%2Fsecret.txt", "/files/%2e%2e/secret.txt", "/files/%2E%2E%2Fsecret.txt",
+            "/files/sub/../../secret.txt", "/files/..%5Csecret.txt", "/files/sub", "/files/sub/", "/files/", "/files",
+            "/files/.env", "/files/%2eenv", "/files/pack.zip%00.txt", "/files/C:%5Cwindows", "/files//etc/passwd",
+        )
+        for (attempt in attempts) {
+            val response = engine.get(attempt)
+            assertTrue(response.status == 404 || response.status == 400, "$attempt answered ${response.status}")
+            assertFalse(response.text().contains("outside") || response.text().contains("TOKEN"), attempt)
+        }
+    }
+
+    @Test
+    fun `a port in use fails with a hint and the server stops with its scope`() = runTest {
+        val busy = FakeWebEngine(occupiedPorts = setOf(8080))
+        val failure = WebServer.start(scope, busy, WebSettings(port = 8080), Routes.NONE)
+        assertInstanceOf(WebFailure.PortInUse::class.java, failure)
+        assertTrue((failure as SculkFailure).hint.orEmpty().contains("port"))
+
+        val child = scope.child("feature")
+        val server = WebServer.start(child, engine, WebSettings(port = 0), Routes.NONE).getOrThrow()
+        assertEquals("http://127.0.0.1:${server.port}", server.url)
+        assertTrue(engine.isRunning)
+        child.close()
+        assertTrue(server.isClosed)
+        assertFalse(engine.isRunning)
+    }
+
+    @Test
+    fun `malformed routes and duplicate shapes are programmer errors`() {
+        val id = PathParam.int("id")
+        assertThrows<IllegalArgumentException> { Route(HttpMethod.GET, "/a/{id}") { WebResponse.status(200) } }
+        assertThrows<IllegalArgumentException> { Route(HttpMethod.GET, "/a", listOf(id)) { WebResponse.status(200) } }
+        assertThrows<IllegalArgumentException> { Route(HttpMethod.GET, "/a/{id...}", listOf(id)) { WebResponse.status(200) } }
+        assertThrows<IllegalArgumentException> { Route(HttpMethod.GET, "a") { WebResponse.status(200) } }
+        assertThrows<IllegalArgumentException> { Route(HttpMethod.HEAD, "/a") { WebResponse.status(200) } }
+        assertThrows<IllegalArgumentException> { Route(HttpMethod.GET, "/a b") { WebResponse.status(200) } }
+        val other = PathParam.string("other")
+        assertThrows<IllegalArgumentException> {
+            Routes.build {
+                get("/a/{id}", id) { WebResponse.status(200) }
+                get("/a/{other}", other) { WebResponse.status(200) }
+            }
+        }
+        assertThrows<IllegalArgumentException> { WebResponse.status(200).withHeader("Content-Length", "5") }
+        assertThrows<IllegalArgumentException> { WebResponse.status(200).withHeader("X-A", "b\r\nSet-Cookie: x") }
+        assertThrows<IllegalArgumentException> { WebAuth.bearer(Secret("short")) }
+        assertThrows<IllegalArgumentException> { WebSettings(port = 70_000) }
+    }
+
+    @Test
+    fun `a safe path refuses every segment that could escape or alias a file`() {
+        assertEquals(listOf("a", "b.zip"), SafePath.parse("a/b.zip")?.segments)
+        val refused = listOf("", "/a", "a//b", "..", "a/../b", ".", ".git/config", "a\\b", "C:", "a:b", "nul\u0000", "a.", "a ", "x?y", "*")
+        for (path in refused) assertNull(SafePath.parse(path), path)
+    }
+
+    @Test
+    fun `constant-time comparison agrees with equality`() {
+        assertTrue(WebAuth.constantTimeEquals("same-value", "same-value"))
+        assertFalse(WebAuth.constantTimeEquals("same-value", "same-valuf"))
+        assertFalse(WebAuth.constantTimeEquals("short", "a much longer value"))
+    }
+}
