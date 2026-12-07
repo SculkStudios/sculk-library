@@ -1,11 +1,11 @@
 ---
 title: NPCs
-description: "Player-shaped NPCs with skins, names and click handlers, built on Minecraft's mannequin: no fake players and no packets."
+description: "Player-shaped NPCs with skins, names and click handlers, built on Minecraft's mannequin, with an opt-in packet module for 1.21.4 and per-viewer names."
 module: sculk-npcs
 since: '6.0'
 runs: entity
 support:
-  paper: { level: partial, note: 'every version but 1.21.4, which has no mannequins and returns UnsupportedCapability' }
+  paper: { level: partial, note: '1.21.4 has no mannequins: it needs sculk-npcs-packets with PacketEvents or ProtocolLib' }
   folia: { level: full }
   canvas: { level: full }
   velocity: { level: n/a, note: 'not applicable on a proxy' }
@@ -65,8 +65,17 @@ shows as exactly that.
 Without `description`, the mannequin shows Minecraft's own "NPC" label under the name.
 `hideDescription()` removes the line. Leave out `name` for an NPC with no name at all.
 
-Every viewer sees the same name. A mannequin has one name, and text that differs per viewer would
-need packets.
+A mannequin has one name for everybody. For a name per viewer, use `nameFor` and install
+[packet NPCs](#packet-npcs-and-names-per-viewer):
+
+```kotlin
+val greeter = npc {
+    nameFor { viewer -> NpcText("<primary>Hi <who>", mapOf("who" to viewer.name)) }
+}
+```
+
+`nameFor` runs on the viewer's own thread. Without `PacketNpcs`, `spawn` returns an
+`UnsupportedCapability` failure for a spec that uses it.
 
 ## Skins
 
@@ -151,11 +160,46 @@ Every chunk with an NPC in it stays loaded.
 `npc.entity` is the mannequin itself, for anything the spec does not cover. Change it only on its
 own thread, inside `withEntity(npc.entity) { }`, and never teleport or remove it directly.
 
+## Packet NPCs and names per viewer
+
+`sculk-npcs-packets` draws NPCs with packets through the packet backend the server runs
+(PacketEvents, or ProtocolLib as best effort; see [packets](/guides/packets/)). Add it with a
+backend, and hand `PacketNpcs` to `Npcs`:
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    implementation("studio.sculk:sculk-npcs-packets:6.0.0-SNAPSHOT")
+    implementation("studio.sculk:sculk-packets-packetevents:6.0.0-SNAPSHOT")
+}
+```
+
+```kotlin
+// in start():
+val npcs = when (val drawings = PacketNpcs.find(sculk)) {
+    is SculkResult.Success -> Npcs(sculk, drawings = drawings.value)
+    is SculkFailure -> Npcs(sculk).also { logger.warning(drawings.describe()) }
+}
+```
+
+With it:
+
+- where the server has no mannequins (Minecraft 1.21.4), each NPC is a player that exists only on
+  clients. It is sent to each player within 48 blocks (`range`) and taken away when they leave. It
+  stays out of the tab list, and the spec works the same: skin, name, line under it, pose, main
+  hand, equipment, clicks on the player's thread, looking at players, and removal with its scope.
+  `npc.entity` is null for such an NPC, since there is no server entity.
+- where the server has mannequins, NPCs stay mannequins and `nameFor` gives each viewer their own
+  name. `PacketNpcs.find(sculk, replacesMannequins = true)` draws packet NPCs there too.
+
+Each player's view is worked out on that player's own thread, so this works the same on Folia and
+Canvas. A client draws a skin given with `Skin.textures` only when it carries Mojang's signature;
+`Skin.player` always does. ProtocolLib on 26.x reports no left clicks; PacketEvents does.
+
 ## Older servers
 
 Mannequins arrived in Minecraft 1.21.9. Paper 1.21.11 and every 26.x release have them, and so do
-Folia and Canvas. On 1.21.4, `npcs.isAvailable` is false and `spawn` returns an
-`UnsupportedCapability` failure. `Npcs` registers nothing there, so creating one costs nothing:
+Folia and Canvas. On 1.21.4 without [packet NPCs](#packet-npcs-and-names-per-viewer),
+`npcs.isAvailable` is false and `spawn` returns an `UnsupportedCapability` failure. `Npcs` registers nothing there, so creating one costs nothing:
 
 ```kotlin
 when (val result = npcs.spawn(spawnPoint, guide)) {
@@ -168,5 +212,7 @@ when (val result = npcs.spawn(spawnPoint, guide)) {
   Sculk's `integration-tests/npcs` suite spawns NPCs next to a real client on every supported Paper
   version, Folia and Canvas. It checks the skin, name and line the client sees, right and left
   clicks on the player's thread, the head following the player, and removal when the scope
-  closes. On 1.21.4 it checks the failure instead.
+  closes. On 1.21.4 it checks the failure instead. With PacketEvents on Paper 1.21.4 and 26.3,
+  Folia and Canvas, and with ProtocolLib on 1.21.4, two clients check packet NPCs the same way, each
+  see their own name on packet NPCs and on mannequins, and lose and regain NPCs with range.
 </Aside>
