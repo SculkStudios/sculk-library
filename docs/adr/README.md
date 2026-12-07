@@ -63,3 +63,4 @@ consequences matter more than exhaustive option surveys.
 | 0042 | [A small embedded web server on Ktor CIO](0042-embedded-web-server.md) | Proposed |
 | 0043 | [Resource packs: stacks, configuration-phase delivery and glyph metrics](0043-resource-packs.md) | Proposed |
 | 0044 | [Discord as a validated Components V2 tree, webhooks over HTTP and a JDA backend](0044-discord.md) | Proposed |
+| 0047 | [Packet NPCs and per-viewer NPC names](0047-packet-npcs-and-per-viewer-names.md) | Proposed |
