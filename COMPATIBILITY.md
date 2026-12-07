@@ -133,6 +133,19 @@ and a Velocity plugin, with no library loader, shades it relocated together with
 dependencies (ADR-0042). Loading through Paper's `libraries` is the mechanism Lettuce already uses and
 is not separately proved on a server.
 
+## Resource packs
+
+| Server | Join packs | Proved |
+| --- | --- | --- |
+| Paper 1.21.4 | On join; a waiting pack holds the player in place | Real client, `integration-tests/resourcepacks` |
+| Paper 1.21.7 and later, Folia, Canvas | In the configuration phase, through `AsyncPlayerConnectionConfigureEvent`, found by probing | Paper 26.3 with a real client; Folia and Canvas not yet run |
+| Velocity 4.3.1 | Proxy packs through `sculk-resourcepack-velocity` | Compiled only |
+
+Bukkit's `PlayerResourcePackStatusEvent` does not fire for a pack answered in the configuration
+phase (Paper 26.3 build 273); Sculk follows the Adventure request callback instead, which fires on
+both paths. The pack format comes from the running server's `version.json`: 46 on 1.21.4 and 97.1 on
+26.3, as read on those servers (ADR-0043).
+
 ## Experimental API
 
 Paper still marks `ItemType`, `PluginBootstrap`, `LifecycleEvents.TAGS`, `DATAPACK_DISCOVERY`,
