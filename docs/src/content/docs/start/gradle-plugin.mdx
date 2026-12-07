@@ -1,0 +1,134 @@
+---
+title: Gradle plugin
+description: "Let the studio.sculk Gradle plugin write plugin.yml, paper-plugin.yml or velocity-plugin.json, load or shade Sculk, start test servers and check the jar before it ships."
+---
+
+import { Aside } from '~/components/mdx';
+
+<Aside type="caution" title="Not published yet">
+  The plugin is built and tested with Sculk 6 but is not on the Gradle Plugin Portal yet. Until it is,
+  publish it with the rest of Sculk (`./gradlew publishToMavenLocal`, see [installation](/start/installation/))
+  and add `mavenLocal()` to `pluginManagement.repositories`.
+</Aside>
+
+The `studio.sculk` plugin replaces the hand-written parts of a plugin build: the metadata file, the
+Shadow block, the relocations and the run-task setup. It needs Gradle 9.7 or newer and works with the
+configuration cache and Isolated Projects.
+
+## A Paper plugin in one block
+
+```kotlin title="build.gradle.kts"
+import studio.sculk.tooling.LoadOrder
+import studio.sculk.tooling.PluginFlavour
+
+plugins {
+    kotlin("jvm") version "2.4.21"
+    id("studio.sculk") version "6.0.0-SNAPSHOT"
+}
+
+dependencies {
+    compileOnly("io.papermc.paper:paper-api:1.21.4-R0.1-SNAPSHOT")
+}
+
+sculk {
+    flavour = PluginFlavour.PAPER
+    mainClass = "com.example.hud.HudPlugin"
+    pluginDescription = "A network HUD"
+    authors.add("Daisy")
+    foliaSupported = true
+
+    modules("paper", "config", "commands-paper", "luckperms")
+
+    pluginDependency("LuckPerms") {
+        required = false
+        load = LoadOrder.BEFORE
+    }
+}
+```
+
+`./gradlew build` then writes `paper-plugin.yml`, generates a loader class, builds the jar and runs the
+Doctor. The plugin applies `java`, Shadow, run-paper and run-velocity itself and imports `sculk-bom` at its
+own version, so modules need no version.
+
+## What you can set
+
+| Property | Default | Meaning |
+| --- | --- | --- |
+| `flavour` | `BUKKIT` | `BUKKIT` writes `plugin.yml`, `PAPER` writes `paper-plugin.yml`, `VELOCITY` writes `velocity-plugin.json` |
+| `packaging` | `LIBRARY_LOADER`; `SHADE` on Velocity | How libraries reach the server, see below |
+| `mainClass` | none, required | The plugin's main class |
+| `pluginName`, `pluginVersion` | project name and version | |
+| `pluginId` | the name in lower case | Velocity only |
+| `apiVersion` | `1.21.4` | Paper and Bukkit-style plugins; Sculk's oldest supported Paper |
+| `pluginDescription`, `authors`, `website`, `foliaSupported`, `bootstrapper` | unset | `bootstrapper` needs `PAPER` |
+| `relocationPrefix` | `<main package>.libs` | Where `SHADE` relocates Sculk, Kotlin and kotlinx |
+| `loaderClass` | `<main package>.SculkLibraryLoader` | The generated Paper loader |
+| `minimumJava` | 25 for Paper 26.x and Velocity, 21 otherwise | What the Doctor checks bytecode against |
+| `sculkVersion` | the plugin's version | The BOM and every module |
+
+`modules("paper", "config")` and `module("commands-paper")` take module names with or without `sculk-`.
+`pluginDependency(name) { required; load; joinClasspath; bootstrap }` declares another plugin; `load` is
+Paper's `BEFORE` (it loads first, the default), `AFTER` or `OMIT`. A Bukkit-style plugin maps these onto
+`depend`, `softdepend` and `loadbefore`, a Velocity plugin onto `dependencies` with `optional`. A
+combination a flavour cannot express, such as a required plugin that loads after yours in `plugin.yml`,
+fails the build with the reason.
+
+## How Sculk reaches the server
+
+| Flavour | `LIBRARY_LOADER` | `SHADE` |
+| --- | --- | --- |
+| `BUKKIT` | `libraries:` in `plugin.yml`; Paper downloads them from its Maven Central mirror | Shaded and relocated |
+| `PAPER` | A generated `PluginLoader` hands them to Paper's `MavenLibraryResolver` through `MAVEN_CENTRAL_DEFAULT_MIRROR` | Shaded and relocated |
+| `VELOCITY` | Not available: Velocity has no library loader | Shaded and relocated (always) |
+
+Under `LIBRARY_LOADER` the jar holds only your classes and the plugin integrations, such as
+`sculk-luckperms`: Paper's library class loader cannot see other plugins, so those are shaded and their own
+dependencies are still listed for the server. Put other libraries you want the server to load in the
+`sculkLibrary` configuration:
+
+```kotlin
+dependencies {
+    sculkLibrary("net.dv8tion:JDA:6.7.0")
+}
+```
+
+`libraries:` in `plugin.yml` can only name artifacts on Maven Central. A Paper plugin can add more
+repositories to its loader with `libraryRepository("codemc", "https://repo.codemc.io/repository/maven-releases/")`.
+Anything in `implementation` is shaded.
+
+Under `SHADE`, `studio.sculk`, `kotlin` and `kotlinx` are relocated under `relocationPrefix`, service files are
+merged, and nothing is minimised.
+
+## Run a server
+
+| Task | Starts |
+| --- | --- |
+| `runServer` | Paper, by default the version and build Sculk is tested on |
+| `runFolia` | Folia |
+| `runVelocity` | Velocity |
+
+```kotlin
+sculk {
+    servers {
+        paperVersion = "1.21.4"
+        paperBuild = 232
+    }
+}
+```
+
+## The Doctor
+
+`./gradlew sculkDoctor` (also part of `check`) reads the finished jar and the resolved dependencies and fails
+on errors. The report is in `build/reports/sculk/doctor.txt` and, for CI, `doctor.json`.
+
+| Id | Check | Catches |
+| --- | --- | --- |
+| SD001 | `java-level` | Classes in the jar or a loaded library newer than the servers' Java |
+| SD002 | `kotlin-stdlib-twice` | Kotlin both shaded and loaded, shaded twice, or listed at two versions; unrelocated Kotlin in a shared class loader |
+| SD003 | `missing-runtime-entry` | A Sculk module you compile against that nothing loads (a `compileOnly` Sculk module), a library both shaded and loaded, an integration listed for the library loader |
+| SD004 | `relocation-collision` | Relocations that collide, chain or land in a reserved namespace; service files left naming moved classes |
+| SD005 | `shaded-provided-api` | A shaded GPL plugin API or any API a server or plugin provides (the list in `LICENSING.md`) |
+| SD006 | `api-version` | A missing or malformed `api-version`, one older than Sculk supports or newer than the Paper API you compile against |
+
+Use the `sculkLibrary` configuration or `modules(...)` instead of `compileOnly` for Sculk modules; SD003
+exists because that mistake compiles and then fails on the server.

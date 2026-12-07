@@ -64,3 +64,4 @@ consequences matter more than exhaustive option surveys.
 | 0043 | [Resource packs: stacks, configuration-phase delivery and glyph metrics](0043-resource-packs.md) | Proposed |
 | 0044 | [Discord as a validated Components V2 tree, webhooks over HTTP and a JDA backend](0044-discord.md) | Proposed |
 | 0048 | [The BOM, the version catalog and sculk-paper-all, generated from one module list](0048-bom-catalog-and-paper-all.md) | Proposed |
+| 0049 | [The Sculk Gradle plugin, its shared tooling core and the Doctor](0049-gradle-plugin.md) | Proposed |
