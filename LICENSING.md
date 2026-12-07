@@ -32,6 +32,7 @@ consumer (ADR-0029).
 | MCProtocolLib | MIT | `integration-tests/bot` | The headless client the suites drive; runs in its own JVM. |
 | ViaVersion | GPL-3.0 | test servers older than the client; `integration-tests/integrations` | Downloaded by SHA-256 into a test server's plugins folder only. |
 | LuckPerms, VaultUnlocked, PlaceholderAPI, MiniPlaceholders, Floodgate plugin jars | MIT, LGPL-3.0 or later, GPL-3.0, Apache-2.0, MIT | `integration-tests/integrations` | Downloaded by URL and SHA-256 from `gradle/servers.json` into a test server's plugins folder only (ADR-0040). |
+| CraftEngine 26.11 (community build), WorldEdit 7.4.6, FastAsyncWorldEdit 2.16.3 plugin jars | GPL-3.0-only, GPL-3.0, GPL-3.0 | `integration-tests/integrations` | Downloaded from Modrinth by URL and SHA-256 into a test server's plugins folder only. Nexo, Oraxen and ItemsAdder are paid and never downloaded, vendored or put in a fixture. |
 | PacketEvents 2.14.0, ProtocolLib 5.4.0 and its 2026-11-26 development build | GPL-3.0; GPL-2.0-or-later | `integration-tests/packets` | Plugin jars downloaded by SHA-256 into a test server's plugins folder only. |
 | Testcontainers, docker-java | MIT; docker-java Apache-2.0 (JNA, which it uses, is Apache-2.0 or LGPL-2.1) | `integration-tests/databases` | Starts MySQL, MariaDB and PostgreSQL in Docker for the dialect suite; test classpath only. |
 | MySQL, MariaDB, PostgreSQL server images | GPL-2.0 (MySQL, MariaDB), PostgreSQL licence | `integration-tests/databases` | Pulled by tag into Docker during the suite; never redistributed. |
@@ -47,7 +48,7 @@ when the operator has installed the upstream plugin or library.
 | Velocity API | MIT (`api/LICENSE`); the proxy itself is GPL-3.0 | all Velocity-side modules | Provided by the proxy. Brings `velocity-brigadier`. |
 | PacketEvents | GPL-3.0 | `sculk-packets-packetevents` | Published to CodeMC, not Maven Central. |
 | ProtocolLib | GPL-2.0-or-later (read from its source file headers, 2026-12-07; the jar ships no licence of its own) | `sculk-packets-protocollib` | Published to Maven Central (5.4.0); 26.x support only in development builds. Kept in its own adapter artifact so each backend stays optional. |
-| WorldEdit, FastAsyncWorldEdit | GPL-3.0 | `sculk-worldedit` | Against the WorldEdit API artifacts only. |
+| WorldEdit, FastAsyncWorldEdit | GPL-3.0 | `sculk-worldedit` | Against `worldedit-core` and `worldedit-bukkit` 7.4.6 only, built for Java 25; FastAsyncWorldEdit provides the same classes at runtime. |
 | ViaVersion | plugin GPL-3.0; `viaversion-api` MIT | `sculk-viaversion` | Against `com.viaversion:viaversion-api` only. |
 | spark | plugin GPL-3.0; `spark-api` MIT | `sculk-spark` | Against `spark-api` only; never against `spark-common` or a platform module. |
 | PlaceholderAPI | GPL-3.0 | `sculk-placeholderapi` | |
@@ -55,9 +56,10 @@ when the operator has installed the upstream plugin or library.
 | LuckPerms API | MIT | `sculk-luckperms` | |
 | MiniPlaceholders | Apache-2.0 | `sculk-miniplaceholders` | |
 | Floodgate | MIT | `sculk-floodgate` | |
+| CraftEngine | GPL-3.0, declared in the POMs of both API artifacts, `net.momirealms:craft-engine-core` and `craft-engine-bukkit` 26.11, read 2026-12-07; neither jar carries a licence file. The repository and the Modrinth listing say GPL-3.0-only | `sculk-craftengine` | Compiled against the two API artifacts from `repo.momirealms.net`, like PlaceholderAPI. `craft-engine-core` shades relocated libraries (Adventure, NBT, an expression parser) under `net.momirealms.craftengine.libraries`; Sculk calls none of them. |
 | Oraxen | Oraxen License 1.0: not OSI-approved; forbids redistributing full, partial or modified versions; does not apply to code that uses Oraxen without containing it | `sculk-oraxen` | Never shaded, never vendored, never published in a test fixture. |
-| Nexo | Proprietary; no licence published for its API (unverified) | `sculk-nexo` | Treated as all rights reserved: never shaded or redistributed. |
-| ItemsAdder | Proprietary; `LoneDev6/API-ItemsAdder` publishes no licence (unverified beyond that) | `sculk-itemsadder` | Treated as all rights reserved: never shaded or redistributed. |
+| Nexo | Proprietary; no licence published for its API, and `com.nexomc:nexo` 1.30.2's POM declares none (read 2026-12-07) | `sculk-nexo` | Treated as all rights reserved: never shaded or redistributed. The artifact is the plugin itself, used only to compile against. |
+| ItemsAdder | Plugin proprietary. Its API stub, now `beer.devs:itemsadder-api` on Maven Central (4.0.18-beta-10), declares MIT in its POM (read 2026-12-07); the GitHub repository publishes no licence file | `sculk-itemsadder` | Never shaded: the plugin provides the real classes, and a stub copy would break type identity. |
 | JDA | Apache-2.0, reaches LGPL-2.1 (`trove4j`, `jna`) | `sculk-discord-jda` | Consumers add JDA through Paper's `libraries` loader or as a runtime dependency; it is never shaded. |
 | SQLite JDBC | Apache-2.0 | `sculk-data-sqlite` | Paper ships it as a server runtime library. |
 | MariaDB Connector/J | LGPL-2.1 | `sculk-data-mariadb` | Loaded from the server or the consumer's `libraries` entry. |
@@ -75,10 +77,10 @@ redistributes code they have no licence to redistribute.
 
 The Sculk Gradle plugin (M6) refuses to shade any of these and fails the build with the reason:
 PacketEvents, ProtocolLib, WorldEdit, FastAsyncWorldEdit, ViaVersion, spark, PlaceholderAPI,
-Vault, VaultUnlocked, Oraxen, Nexo, ItemsAdder, and the Paper and Velocity APIs. The MIT and
-Apache-2.0 plugin APIs in the list (LuckPerms, MiniPlaceholders, Floodgate, `viaversion-api`,
-`spark-api`) are refused too, because the owning plugin already provides those classes at runtime
-and a second copy breaks type identity.
+Vault, VaultUnlocked, Oraxen, Nexo, ItemsAdder, CraftEngine, and the Paper and Velocity APIs. The
+MIT and Apache-2.0 plugin APIs in the list (LuckPerms, MiniPlaceholders, Floodgate,
+`viaversion-api`, `spark-api`, the ItemsAdder stub) are refused too, because the owning plugin
+already provides those classes at runtime and a second copy breaks type identity.
 
 ## Consumers
 

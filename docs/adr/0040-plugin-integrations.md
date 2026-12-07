@@ -69,3 +69,55 @@ The `integrations` suite installs each real plugin, pinned by URL and SHA-256 in
   loudly, and the next pin is a deliberate catalog change.
 - Gradle cannot record a timestamped snapshot (a recorded entry makes `--write-verification-metadata`
   fail with a duplicate key), so the three snapshots are trusted by version pattern, like Paper's.
+
+## Amendment: custom items and WorldEdit (2026-12-07)
+
+### Context
+
+The second batch adds Nexo 1.30.2, Oraxen 1.221.0, ItemsAdder, CraftEngine 26.11, WorldEdit 7.4.6
+and FastAsyncWorldEdit 2.16.3. The four item plugins load their content asynchronously after they
+enable and again on each reload, so an item read in `onEnable` is missing. Nexo, Oraxen and
+ItemsAdder are paid plugins; CraftEngine, WorldEdit and FastAsyncWorldEdit have free builds.
+WorldEdit 7.4 is compiled for Java 25, FastAsyncWorldEdit for Java 21. WorldEdit on Folia drops
+block writes outside the region the edit runs on.
+
+### Decision
+
+- `sculk-items` gains an experimental `CustomItemSource` extending the stable `CustomItemProvider`:
+  the plugin name, whether ids carry the plugin's own namespaces (ItemsAdder's `iasurvival:ruby`,
+  CraftEngine's `default:topaz`) or the module's (`nexo:`, `oraxen:`), `isLoaded`, `ids()`,
+  `onLoad(scope, action)` and optional `CustomBlocks` and `CustomFurniture`. Each module marks the
+  source loaded on the plugin's own event (`NexoItemsLoadedEvent`, `OraxenItemsLoadedEvent`,
+  `ItemsAdderLoadDataEvent`, `CraftEngineReloadEvent`), and at activation when the plugin already
+  lists items, because none of the four exposes a non-deprecated loaded flag. `CustomItems` also
+  asks every source with its own namespaces (never for a `minecraft:` id) and answers
+  `ItemsNotLoaded` instead of an unknown id while such a source is still loading. `ItemRef` names
+  vanilla, defined and plugin items alike for configuration.
+- Entry points take the `PaperRuntime`, whose events carry the load listener: `nexoItems(sculk)`,
+  `oraxenItems(sculk)`, `itemsAdderItems(sculk)`, `craftEngineItems(sculk)`. A present but disabled
+  plugin is `MissingIntegration` with the `softdepend` hint.
+- ItemsAdder's API stub moved from JitPack to Maven Central (`beer.devs:itemsadder-api`); Sculk
+  pins 4.0.18-beta-10, the newest stub, for the 4.0.18 plugin. Its POM declares MIT; the plugin
+  itself stays proprietary.
+- `sculk-worldedit` compiles against `worldedit-core` and `worldedit-bukkit` 7.4.6 and calls only
+  what FastAsyncWorldEdit 2.16.3 shares with them (for example `ClipboardFormats.findByFile`, which
+  WorldEdit deprecates and FastAsyncWorldEdit alone keeps). It reads schematics and writes Sponge v3
+  `.schem` files on `Async`. Edits run on `Async` under FastAsyncWorldEdit, which queues its own
+  world writes, and under WorldEdit on the region owning the edit's minimum corner after checking
+  that this region owns the whole box: on Folia a box spanning regions is `UnsupportedCapability`
+  rather than half applied. On Paper the check is the main thread and always passes.
+- Fakes: `FakeCustomItemSource` in `sculk-items`' `testing` package serves all four item modules,
+  since they share one interface; `FakeWorldEdit` in `sculk-worldedit`. Neither builds item stacks
+  or touches blocks, which need a server.
+- The `integrations` suite adds CraftEngine on every server, WorldEdit on the Java 25 servers and
+  FastAsyncWorldEdit on Paper 1.21.4 (Java 21). Nexo, Oraxen and ItemsAdder are never downloaded,
+  vendored or published in a fixture; unit tests and compilation against their APIs cover them.
+
+### Consequences
+
+- The three paid adapters are checked against their APIs at compile time but never against the
+  running plugin; a behavioural change in a paid plugin reaches consumers before CI.
+- `sculk-worldedit` requests Java 25 artifacts on its compile classpath; its bytecode stays at 21,
+  and it runs only beside an installed engine.
+- A WorldEdit edit on Paper still runs on the main thread, the only safe place WorldEdit has;
+  FastAsyncWorldEdit is the answer for edits too large for one tick.

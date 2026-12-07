@@ -1,11 +1,11 @@
 ---
 title: Plugin integrations
-description: "LuckPerms, VaultUnlocked and Vault, PlaceholderAPI, MiniPlaceholders, Floodgate, ViaVersion and spark, each used only when the server has it."
-module: sculk-luckperms, sculk-vault, sculk-placeholderapi, sculk-miniplaceholders, sculk-floodgate, sculk-viaversion, sculk-spark
+description: "LuckPerms, VaultUnlocked and Vault, PlaceholderAPI, MiniPlaceholders, Floodgate, ViaVersion, spark, custom items from Nexo, Oraxen, ItemsAdder and CraftEngine, and WorldEdit, each used only when the server has it."
+module: sculk-luckperms, sculk-vault, sculk-placeholderapi, sculk-miniplaceholders, sculk-floodgate, sculk-viaversion, sculk-spark, sculk-nexo, sculk-oraxen, sculk-itemsadder, sculk-craftengine, sculk-worldedit
 since: '6.0'
 runs: any
 support:
-  paper: { level: full, note: 'tested with each plugin on 1.21.4 and 26.3' }
+  paper: { level: full, note: 'tested with each free plugin on 1.21.4 and 26.3; Nexo, Oraxen and ItemsAdder with fakes only' }
   folia: { level: full, note: 'tested with each plugin on 26.3; spark only once its bundled copy is enabled' }
   canvas: { level: partial, note: 'same code as Folia; not in the integration suite' }
   velocity: { level: partial, note: 'LuckPerms, MiniPlaceholders, Floodgate, ViaVersion and spark modules are platform-neutral; untested on a proxy' }
@@ -27,6 +27,11 @@ is not.
 | `sculk-floodgate` | Floodgate | `bedrockPlayers()` |
 | `sculk-viaversion` | ViaVersion | `clientVersions()` |
 | `sculk-spark` | spark | `serverMetrics()` |
+| `sculk-nexo` | Nexo | `nexoItems(sculk)` |
+| `sculk-oraxen` | Oraxen | `oraxenItems(sculk)` |
+| `sculk-itemsadder` | ItemsAdder | `itemsAdderItems(sculk)` |
+| `sculk-craftengine` | CraftEngine | `craftEngineItems(sculk)` |
+| `sculk-worldedit` | WorldEdit or FastAsyncWorldEdit | `worldEdit(sculk)` |
 
 <Aside type="caution" title="Experimental">
   Every integration module is `@SculkExperimental` and may change in a minor release. Opt in with
@@ -160,9 +165,63 @@ val metrics = serverMetrics().getOrNull()
 val busy = metrics?.tps(TpsWindow.MINUTES_1)?.getOrNull()?.let { it < 18.0 } ?: false
 ```
 
+## Custom items: Nexo, Oraxen, ItemsAdder and CraftEngine
+
+Each item plugin becomes a `CustomItemSource`, which plugs into `CustomItems` from `sculk-items`
+beside your own defined items. These plugins load their items after they enable, and again on
+every reload, so never read them in `onEnable`: register the source, then wait for `onLoad`.
+Asking for an item before then gives `ItemsNotLoaded`, not an unknown id.
+
+```kotlin
+val items = CustomItems()
+craftEngineItems(sculk).onSuccess { source ->
+    items.register(sculk.scope.resources, source)
+    source.onLoad(sculk.scope.resources) { rewards.reload(items) }
+}
+```
+
+Nexo and Oraxen ids take the module's namespace (`nexo:ruby_sword`, `oraxen:amethyst`). ItemsAdder
+and CraftEngine ids keep the plugin's own (`iasurvival:ruby`, `default:topaz`), so `CustomItems`
+asks those sources for any id outside `minecraft`. In configuration, read an id with
+`ItemRef.parse`: a bare `diamond` is vanilla, anything else goes to the sources.
+
+```kotlin
+val reward = ItemRef.parse(config.getString("reward") ?: "diamond").getOrThrow()
+val stack = items.create(reward, amount = 2)
+val same = items.matches(player.inventory.itemInMainHand, reward)
+```
+
+Where the plugin has them, `source.blocks` and `source.furniture` identify, place and remove
+custom blocks and furniture. Call them on the thread that owns the location (`withRegion`).
+
+<Aside type="note" title="Paid plugins are not run in CI">
+Nexo, Oraxen and ItemsAdder are paid, so Sculk never downloads them. Their modules are compiled
+against each plugin's API and unit-tested with `FakeCustomItemSource`; only CraftEngine, which has a
+free build, runs in the integration suite.
+</Aside>
+
+## WorldEdit and FastAsyncWorldEdit
+
+`worldEdit(sculk)` works with either engine and reports which in `engine`. It reads and sets
+player selections, loads schematics in any format the engine knows, saves Sponge `.schem` files,
+and copies, pastes (with quarter turns) and fills cuboids. Every edit returns the blocks changed and
+the bounds it touched.
+
+```kotlin
+val edit = worldEdit(sculk).getOrThrow()
+val house = edit.load(dataFolder.toPath().resolve("house.schem")).getOrThrow()
+edit.paste(house, target, PasteOptions(quarterTurns = 1, ignoreAir = true))
+```
+
+Files load and save off the server thread. FastAsyncWorldEdit edits off the tick as well. WorldEdit
+edits on the thread owning the cuboid: on Folia an edit spanning more than one region fails with
+`UnsupportedCapability` instead of being half applied, so split large edits or use
+FastAsyncWorldEdit on Paper.
+
 ## Testing
 
 Each module ships its fake beside the code, in its `testing` package: `FakeLuckPerms`,
 `FakeEconomy`, `FakePlaceholderApi`, `FakeMiniPlaceholders`, `FakeBedrockPlayers`,
-`FakeClientVersions` and `FakeServerMetrics`. Each refuses what it cannot model, such as a
+`FakeClientVersions`, `FakeServerMetrics` and `FakeWorldEdit`; the item modules share
+`FakeCustomItemSource` from `sculk-items`. Each refuses what it cannot model, such as a
 currency on a one-currency economy, rather than inventing an answer.
