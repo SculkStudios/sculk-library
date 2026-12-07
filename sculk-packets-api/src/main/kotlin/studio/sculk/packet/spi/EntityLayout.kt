@@ -2,6 +2,7 @@ package studio.sculk.packet.spi
 
 import net.kyori.adventure.text.Component
 import studio.sculk.annotation.SculkInternal
+import studio.sculk.packet.Arm
 import studio.sculk.packet.EntityField
 import studio.sculk.packet.EntityValues
 import studio.sculk.version.MinecraftVersion
@@ -12,9 +13,12 @@ public class WireEntry(public val index: Int, public val kind: WireKind, public 
     override fun toString(): String = "$index:$kind=$value"
 }
 
-/** The serializers Sculk's modelled fields use. [OPTIONAL_COMPONENT] carries a nullable [Component]. Not API. */
+/**
+ * The serializers Sculk's modelled fields use. [OPTIONAL_COMPONENT] carries a nullable [Component],
+ * [POSE] an [studio.sculk.packet.EntityPose] and [ARM] an [studio.sculk.packet.Arm]. Not API.
+ */
 @SculkInternal
-public enum class WireKind { BYTE, BOOLEAN, OPTIONAL_COMPONENT, COMPONENT }
+public enum class WireKind { BYTE, BOOLEAN, OPTIONAL_COMPONENT, COMPONENT, POSE, ARM }
 
 /**
  * Where each [EntityField] sits in the metadata of a given Minecraft version. Not API.
@@ -30,6 +34,7 @@ public object EntityLayout {
     private const val CUSTOM_NAME_VISIBLE = 3
     private const val SILENT = 4
     private const val NO_GRAVITY = 5
+    private const val POSE = 6
 
     /** The indices a metadata packet of any entity is decoded at, and a rewrite replaces. */
     public val DECODED: Set<Int> = setOf(FLAGS, CUSTOM_NAME, CUSTOM_NAME_VISIBLE, SILENT, NO_GRAVITY)
@@ -44,6 +49,18 @@ public object EntityLayout {
     private fun supported(version: MinecraftVersion?) {
         require(version == null || version >= FLOOR) { "Display metadata is mapped from $FLOOR; this server runs $version." }
     }
+
+    // Read from the defineId order in each anchor's mojmap jar: up to 1.21.8 Player declares skin parts (17)
+    // and main hand (18, a byte) after Entity's 8 and LivingEntity's 7 fields; 1.21.9 moved both into
+    // Avatar, main hand first (15, a HumanoidArm) and skin parts second (16). 1.21.11 to 26.3 agree.
+    private val AVATAR = MinecraftVersion.of(1, 21, 9)
+
+    private fun avatar(version: MinecraftVersion?): Boolean = supported(version).let { version == null || version >= AVATAR }
+
+    private fun skinPartsIndex(version: MinecraftVersion?): Int = if (avatar(version)) 16 else 17
+
+    private fun mainHand(version: MinecraftVersion?, arm: Arm): WireEntry =
+        if (avatar(version)) WireEntry(15, WireKind.ARM, arm) else WireEntry(18, WireKind.BYTE, arm.ordinal.toByte())
 
     /** [values] as wire entries for [version], flags folded into one byte. */
     public fun encode(values: EntityValues, version: MinecraftVersion?): List<WireEntry> {
@@ -65,6 +82,11 @@ public object EntityLayout {
             entries += WireEntry(billboardIndex(version), WireKind.BYTE, values.value(EntityField.BILLBOARD).ordinal.toByte())
         }
         if (values.has(EntityField.TEXT)) entries += WireEntry(textIndex(version), WireKind.COMPONENT, values.value(EntityField.TEXT))
+        if (values.has(EntityField.POSE)) entries += WireEntry(POSE, WireKind.POSE, values.value(EntityField.POSE))
+        if (values.has(EntityField.SKIN_PARTS)) {
+            entries += WireEntry(skinPartsIndex(version), WireKind.BYTE, values.value(EntityField.SKIN_PARTS).toByte())
+        }
+        if (values.has(EntityField.MAIN_HAND)) entries += mainHand(version, values.value(EntityField.MAIN_HAND))
         return entries
     }
 

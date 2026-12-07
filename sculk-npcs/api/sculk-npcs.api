@@ -1,3 +1,18 @@
+public final class studio/sculk/npc/DrawnNpc {
+	public final fun click (Lorg/bukkit/entity/Player;Lstudio/sculk/npc/NpcClick$Button;)V
+	public final fun getDescription ()Lnet/kyori/adventure/text/Component;
+	public final fun getEquipment ()Ljava/util/Map;
+	public final fun getId ()Ljava/util/UUID;
+	public final fun getLocation ()Lorg/bukkit/Location;
+	public final fun getName ()Lnet/kyori/adventure/text/Component;
+	public final fun getNamesPerViewer ()Z
+	public final fun getSkinSignature ()Ljava/lang/String;
+	public final fun getSkinValue ()Ljava/lang/String;
+	public final fun getSpec ()Lstudio/sculk/npc/NpcSpec;
+	public final fun nameFor (Lorg/bukkit/entity/Player;)Lnet/kyori/adventure/text/Component;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class studio/sculk/npc/LookAt {
 	public static final field Companion Lstudio/sculk/npc/LookAt$Companion;
 	public static final field MAX_RANGE D
@@ -20,8 +35,10 @@ public final class studio/sculk/npc/Npc : studio/sculk/SculkHandle {
 	public final fun despawn (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getEntity ()Lorg/bukkit/entity/LivingEntity;
 	public final fun getId ()Ljava/util/UUID;
+	public final fun getLocation ()Lorg/bukkit/Location;
 	public final fun getSpec ()Lstudio/sculk/npc/NpcSpec;
 	public final fun isSpawned ()Z
+	public final fun refreshNames ()V
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -40,6 +57,7 @@ public final class studio/sculk/npc/NpcBuilder {
 	public final fun lookAtPlayers (DJ)V
 	public static synthetic fun lookAtPlayers$default (Lstudio/sculk/npc/NpcBuilder;DJILjava/lang/Object;)V
 	public final fun name (Ljava/lang/String;[Lkotlin/Pair;)V
+	public final fun nameFor (Lkotlin/jvm/functions/Function1;)V
 	public final fun onClick (Lkotlin/jvm/functions/Function1;)V
 	public final fun onLeftClick (Lkotlin/jvm/functions/Function1;)V
 	public final fun onRightClick (Lkotlin/jvm/functions/Function1;)V
@@ -67,6 +85,17 @@ public final class studio/sculk/npc/NpcClick$Button : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/npc/NpcClick$Button;
 	public static fun values ()[Lstudio/sculk/npc/NpcClick$Button;
+}
+
+public abstract interface class studio/sculk/npc/NpcDrawing : studio/sculk/SculkHandle {
+	public abstract fun refreshNames ()V
+	public abstract fun skin (Ljava/lang/String;Ljava/lang/String;)V
+}
+
+public abstract interface class studio/sculk/npc/NpcDrawings {
+	public abstract fun draw (Lstudio/sculk/npc/DrawnNpc;)Lstudio/sculk/npc/NpcDrawing;
+	public abstract fun getReplacesMannequins ()Z
+	public abstract fun nameMannequin (Lstudio/sculk/npc/DrawnNpc;Lorg/bukkit/entity/LivingEntity;)Lstudio/sculk/npc/NpcDrawing;
 }
 
 public abstract interface annotation class studio/sculk/npc/NpcDsl : java/lang/annotation/Annotation {
@@ -106,6 +135,7 @@ public final class studio/sculk/npc/NpcSpec {
 	public final fun getLookAt ()Lstudio/sculk/npc/LookAt;
 	public final fun getMainHand ()Lorg/bukkit/inventory/MainHand;
 	public final fun getName ()Lstudio/sculk/npc/NpcText;
+	public final fun getNameFor ()Lkotlin/jvm/functions/Function1;
 	public final fun getOnLeftClick ()Lkotlin/jvm/functions/Function1;
 	public final fun getOnRightClick ()Lkotlin/jvm/functions/Function1;
 	public final fun getPose ()Lstudio/sculk/npc/NpcPose;
@@ -135,8 +165,8 @@ public final class studio/sculk/npc/NpcText {
 }
 
 public final class studio/sculk/npc/Npcs {
-	public fun <init> (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/text/Text;)V
-	public synthetic fun <init> (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/text/Text;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/text/Text;Lstudio/sculk/npc/NpcDrawings;)V
+	public synthetic fun <init> (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/text/Text;Lstudio/sculk/npc/NpcDrawings;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getSpawned ()Ljava/util/Collection;
 	public final fun isAvailable ()Z
 	public final fun npc (Lorg/bukkit/entity/Entity;)Lstudio/sculk/npc/Npc;

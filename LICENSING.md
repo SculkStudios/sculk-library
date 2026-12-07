@@ -33,7 +33,7 @@ consumer (ADR-0029).
 | ViaVersion | GPL-3.0 | test servers older than the client; `integration-tests/integrations` | Downloaded by SHA-256 into a test server's plugins folder only. |
 | LuckPerms, VaultUnlocked, PlaceholderAPI, MiniPlaceholders, Floodgate plugin jars | MIT, LGPL-3.0 or later, GPL-3.0, Apache-2.0, MIT | `integration-tests/integrations` | Downloaded by URL and SHA-256 from `gradle/servers.json` into a test server's plugins folder only (ADR-0040). |
 | CraftEngine 26.11 (community build), WorldEdit 7.4.6, FastAsyncWorldEdit 2.16.3 plugin jars | GPL-3.0-only, GPL-3.0, GPL-3.0 | `integration-tests/integrations` | Downloaded from Modrinth by URL and SHA-256 into a test server's plugins folder only. Nexo, Oraxen and ItemsAdder are paid and never downloaded, vendored or put in a fixture. |
-| PacketEvents 2.14.0, ProtocolLib 5.4.0 and its 2026-11-26 development build | GPL-3.0; GPL-2.0-or-later | `integration-tests/packets` | Plugin jars downloaded by SHA-256 into a test server's plugins folder only. |
+| PacketEvents 2.14.0, ProtocolLib 5.4.0 and its 2026-11-26 development build | GPL-3.0; GPL-2.0-or-later | `integration-tests/packets`, `integration-tests/npcs` | Plugin jars downloaded by SHA-256 into a test server's plugins folder only. |
 | Testcontainers, docker-java | MIT; docker-java Apache-2.0 (JNA, which it uses, is Apache-2.0 or LGPL-2.1) | `integration-tests/databases` | Starts MySQL, MariaDB and PostgreSQL in Docker for the dialect suite; test classpath only. |
 | MySQL, MariaDB, PostgreSQL server images | GPL-2.0 (MySQL, MariaDB), PostgreSQL licence | `integration-tests/databases` | Pulled by tag into Docker during the suite; never redistributed. |
 

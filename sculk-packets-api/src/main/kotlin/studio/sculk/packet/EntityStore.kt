@@ -65,7 +65,12 @@ internal class EntityStore(private val engine: PacketEngine, private val name: S
                     "Only text displays have text, not $entityType."
                 }
             }
+            if (values.has(EntityField.SKIN_PARTS) || values.has(EntityField.MAIN_HAND)) {
+                require(entityType in PLAYER_SHAPED) { "Only players and mannequins have skin parts and a main hand, not $entityType." }
+            }
         }
+
+        private val PLAYER_SHAPED = setOf("minecraft:player", "minecraft:mannequin")
     }
 }
 

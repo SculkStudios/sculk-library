@@ -25,8 +25,10 @@ public interface VirtualEntities : SculkHandle {
     /**
      * Creates an entity of [entityType] (a registry key such as `minecraft:text_display`) at
      * [position] in [world], with [values], shown to [viewers]. Throws [IllegalArgumentException]
-     * when [values] sets a display field on another type, and [IllegalStateException] once this
-     * scope has closed.
+     * when [values] sets a display field on another type or a player field on anything but a player
+     * or mannequin, and [IllegalStateException] once this scope has closed. A `minecraft:player`
+     * is drawn only by a client that has a [PlayerInfoAdd] for its [VirtualEntity.uuid]: send one
+     * before showing it, and a [PlayerInfoRemove] after hiding it.
      */
     public fun spawn(
         entityType: String,

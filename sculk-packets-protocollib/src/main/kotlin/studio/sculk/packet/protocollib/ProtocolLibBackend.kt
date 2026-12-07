@@ -9,11 +9,15 @@ import com.comphenix.protocol.events.PacketEvent
 import com.comphenix.protocol.reflect.EquivalentConverter
 import com.comphenix.protocol.wrappers.BukkitConverters
 import com.comphenix.protocol.wrappers.EnumWrappers
+import com.comphenix.protocol.wrappers.Pair
+import com.comphenix.protocol.wrappers.PlayerInfoData
 import com.comphenix.protocol.wrappers.WrappedBlockData
 import com.comphenix.protocol.wrappers.WrappedChatComponent
 import com.comphenix.protocol.wrappers.WrappedDataValue
 import com.comphenix.protocol.wrappers.WrappedDataWatcher
+import com.comphenix.protocol.wrappers.WrappedGameProfile
 import com.comphenix.protocol.wrappers.WrappedNumberFormat
+import com.comphenix.protocol.wrappers.WrappedSignedProperty
 import com.comphenix.protocol.wrappers.WrappedTeamParameters
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer
@@ -21,23 +25,32 @@ import org.bukkit.Bukkit
 import org.bukkit.NamespacedKey
 import org.bukkit.Registry
 import org.bukkit.block.data.BlockData
+import org.bukkit.inventory.ItemStack
 import studio.sculk.SculkHandle
 import studio.sculk.execution.EntityRef
 import studio.sculk.execution.WorldKey
+import studio.sculk.packet.Arm
 import studio.sculk.packet.BlockChange
 import studio.sculk.packet.BlockPosition
 import studio.sculk.packet.ChatCommand
 import studio.sculk.packet.ClientboundPacket
 import studio.sculk.packet.DestroyEntities
 import studio.sculk.packet.DisplayObjective
+import studio.sculk.packet.EntityEquipment
 import studio.sculk.packet.EntityMetadata
+import studio.sculk.packet.EntityPose
 import studio.sculk.packet.EntityPosition
 import studio.sculk.packet.InteractEntity
 import studio.sculk.packet.MultiBlockChange
 import studio.sculk.packet.Packet
 import studio.sculk.packet.PacketBlock
+import studio.sculk.packet.PacketItem
 import studio.sculk.packet.PacketType
+import studio.sculk.packet.PlayerInfoAdd
+import studio.sculk.packet.PlayerInfoRemove
 import studio.sculk.packet.ResetScore
+import studio.sculk.packet.RotateEntity
+import studio.sculk.packet.RotateHead
 import studio.sculk.packet.ScoreFormat
 import studio.sculk.packet.ScoreboardObjective
 import studio.sculk.packet.ScoreboardScore
@@ -55,6 +68,7 @@ import studio.sculk.paper.PaperRuntime
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 import java.lang.reflect.Type
+import java.util.EnumSet
 import java.util.Optional
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -326,7 +340,59 @@ internal class ProtocolLibBackend(private val runtime: PaperRuntime) : PacketBac
         )
 
         is ScoreboardTeam -> listOf(team(packet))
+
+        is PlayerInfoAdd -> listOf(
+            manager.createPacket(Play.Server.PLAYER_INFO).apply {
+                val profile = WrappedGameProfile(packet.uuid, packet.name)
+                packet.textures?.let { profile.properties.put(TEXTURES, WrappedSignedProperty(TEXTURES, it.value, it.signature)) }
+                val info = PlayerInfoData(packet.uuid, 0, packet.listed, EnumWrappers.NativeGameMode.SURVIVAL, profile, null)
+                playerInfoActions.write(
+                    0,
+                    EnumSet.of(EnumWrappers.PlayerInfoAction.ADD_PLAYER, EnumWrappers.PlayerInfoAction.UPDATE_LISTED),
+                )
+                // ProtocolLib counts the action set among the collections on some versions; the entries are always the last.
+                val lists = playerInfoDataLists
+                lists.write(lists.size() - 1, listOf(info))
+            },
+        )
+
+        is PlayerInfoRemove -> listOf(manager.createPacket(Play.Server.PLAYER_INFO_REMOVE).apply { uuidLists.write(0, packet.uuids) })
+
+        is EntityEquipment -> listOf(
+            manager.createPacket(Play.Server.ENTITY_EQUIPMENT).apply {
+                integers.write(0, packet.entityId)
+                slotStackPairLists.write(0, packet.items.map { (slot, item) -> Pair(slot(slot), bukkit(item)) })
+            },
+        )
+
+        is RotateHead -> listOf(
+            manager.createPacket(Play.Server.ENTITY_HEAD_ROTATION).apply {
+                integers.write(0, packet.entityId)
+                bytes.write(0, angle(packet.headYaw))
+            },
+        )
+
+        // Minecraft's rotation packet writes its id, both angles and the ground flag; the unused position fields stay zero.
+        is RotateEntity -> listOf(
+            manager.createPacket(Play.Server.ENTITY_LOOK).apply {
+                integers.write(0, packet.entityId)
+                bytes.write(0, angle(packet.yaw)).write(1, angle(packet.pitch))
+                booleans.write(0, packet.onGround)
+            },
+        )
     }
+
+    private fun slot(slot: EntityEquipment.Slot): EnumWrappers.ItemSlot = when (slot) {
+        EntityEquipment.Slot.MAIN_HAND -> EnumWrappers.ItemSlot.MAINHAND
+        EntityEquipment.Slot.OFF_HAND -> EnumWrappers.ItemSlot.OFFHAND
+        EntityEquipment.Slot.FEET -> EnumWrappers.ItemSlot.FEET
+        EntityEquipment.Slot.LEGS -> EnumWrappers.ItemSlot.LEGS
+        EntityEquipment.Slot.CHEST -> EnumWrappers.ItemSlot.CHEST
+        EntityEquipment.Slot.HEAD -> EnumWrappers.ItemSlot.HEAD
+    }
+
+    private fun bukkit(item: PacketItem): ItemStack = item.handle as? ItemStack
+        ?: throw IllegalArgumentException("A packet item on Paper is a Bukkit ItemStack, not ${item.handle::class.java.name}.")
 
     // Minecraft numbers the methods create, remove, update, add entries, remove entries, as ScoreboardTeam.Action orders them.
     private fun team(packet: ScoreboardTeam): PacketContainer = manager.createPacket(Play.Server.SCOREBOARD_TEAM).apply {
@@ -339,8 +405,8 @@ internal class ProtocolLibBackend(private val runtime: PaperRuntime) : PacketBac
                 .displayName(wrapped(Component.empty()))
                 .prefix(wrapped(packet.prefix))
                 .suffix(wrapped(packet.suffix))
-                .nametagVisibility(EnumWrappers.TeamVisibility.ALWAYS)
-                .collisionRule(EnumWrappers.TeamCollisionRule.ALWAYS)
+                .nametagVisibility(if (packet.nameTagVisible) EnumWrappers.TeamVisibility.ALWAYS else EnumWrappers.TeamVisibility.NEVER)
+                .collisionRule(if (packet.collides) EnumWrappers.TeamCollisionRule.ALWAYS else EnumWrappers.TeamCollisionRule.NEVER)
                 .color(EnumWrappers.ChatFormatting.RESET)
                 .options(0)
                 .build()
@@ -383,7 +449,22 @@ internal class ProtocolLibBackend(private val runtime: PaperRuntime) : PacketBac
             WrappedDataWatcher.Registry.getChatComponentSerializer(false),
             handle(entry.value as Component),
         )
+
+        WireKind.POSE -> WrappedDataValue(
+            entry.index,
+            WrappedDataWatcher.Registry.get(EnumWrappers.getEntityPoseClass() as Type),
+            EnumWrappers.EntityPose.valueOf((entry.value as EntityPose).name).toNms(),
+        )
+
+        // HumanoidArm has no ProtocolLib wrapper; the server's own enum constant is looked up by name.
+        WireKind.ARM -> WrappedDataValue(
+            entry.index,
+            WrappedDataWatcher.Registry.get(humanoidArm as Type),
+            armConstant((entry.value as Arm).name),
+        )
     }
+
+    private fun armConstant(name: String): Any = humanoidArm.enumConstants.first { (it as Enum<*>).name == name }
 
     private fun wire(value: WrappedDataValue): WireEntry? {
         if (value.index !in EntityLayout.DECODED) return null
@@ -423,6 +504,12 @@ internal class ProtocolLibBackend(private val runtime: PaperRuntime) : PacketBac
         WrappedBlockData.fromHandle(TO_STATE.invoke(Bukkit.createBlockData(block.state)))
 
     private companion object {
+        const val TEXTURES = "textures"
+
+        val humanoidArm: Class<*> by lazy {
+            Class.forName("net.minecraft.world.entity.HumanoidArm", true, Bukkit.getServer().javaClass.classLoader)
+        }
+
         val TYPES: Map<NativeType, PacketType<*>> = mapOf(
             Play.Server.BLOCK_CHANGE to PacketType.BLOCK_CHANGE,
             Play.Server.MULTI_BLOCK_CHANGE to PacketType.MULTI_BLOCK_CHANGE,

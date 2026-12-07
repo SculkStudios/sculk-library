@@ -1,0 +1,270 @@
+package studio.sculk.npc.packets
+
+import net.kyori.adventure.text.Component
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import studio.sculk.execution.ExecutionContext
+import studio.sculk.execution.WorldKey
+import studio.sculk.npc.NpcClick
+import studio.sculk.packet.Arm
+import studio.sculk.packet.ClientboundPacket
+import studio.sculk.packet.DestroyEntities
+import studio.sculk.packet.EntityEquipment
+import studio.sculk.packet.EntityField
+import studio.sculk.packet.EntityMetadata
+import studio.sculk.packet.EntityPose
+import studio.sculk.packet.EntityPosition
+import studio.sculk.packet.EntityValues
+import studio.sculk.packet.InteractEntity
+import studio.sculk.packet.PacketItem
+import studio.sculk.packet.PlayerInfoAdd
+import studio.sculk.packet.PlayerInfoRemove
+import studio.sculk.packet.ProfileTextures
+import studio.sculk.packet.RotateEntity
+import studio.sculk.packet.RotateHead
+import studio.sculk.packet.ScoreboardTeam
+import studio.sculk.packet.SkinParts
+import studio.sculk.packet.SpawnEntity
+import studio.sculk.testkit.FakeEntity
+import studio.sculk.testkit.FakePackets
+import studio.sculk.testkit.FakeRuntime
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+
+/** Packet NPCs over the fake connection: what each client receives, in which order, and what it never does. */
+class NpcEngineTest {
+    private val runtime = FakeRuntime().apply { start() }
+    private val packets = FakePackets(runtime)
+    private val world = WorldKey("minecraft:overworld")
+    private val nether = WorldKey("minecraft:the_nether")
+    private val steve = FakeEntity("Player Steve")
+    private val alex = FakeEntity("Player Alex")
+    private val clicks = CopyOnWriteArrayList<String>()
+    private val rendered = CopyOnWriteArrayList<UUID>()
+    private val host = object : NpcHost {
+        override fun world(viewer: UUID): WorldKey = world
+
+        override fun renderName(viewer: UUID, npc: UUID, then: (Component?) -> Unit) {
+            rendered += viewer
+            then(Component.text("Hi ${if (viewer == steve.id) "Steve" else "Alex"}"))
+        }
+
+        override fun click(viewer: UUID, npc: UUID, button: NpcClick.Button) {
+            clicks += "$button owned=${runtime.executor.owns(ExecutionContext.Entity(if (viewer == steve.id) steve else alex))}"
+        }
+    }
+    private val engine = NpcEngine(packets, runtime.scope, 48.0, host)
+
+    init {
+        packets.join(steve, world)
+        packets.join(alex, world)
+    }
+
+    @AfterEach
+    fun close() = runtime.close()
+
+    private fun body(
+        name: Component? = Component.text("Guide"),
+        description: Component? = null,
+        look: Look? = null,
+        pose: EntityPose = EntityPose.STANDING,
+        equipment: Map<EntityEquipment.Slot, PacketItem> = emptyMap(),
+    ) = NpcBody(
+        UUID.randomUUID(),
+        world,
+        EntityPosition(0.5, 64.0, 0.5, 90f, 0f),
+        pose,
+        Arm.LEFT,
+        ProfileTextures("dGV4dHVyZXM=", "sig"),
+        equipment,
+        name,
+        description,
+        namesPerViewer = false,
+        collidable = false,
+        look = look,
+    )
+
+    private fun received(viewer: UUID): List<ClientboundPacket> = packets.received(viewer).also { packets.clearReceived(viewer) }
+
+    private fun tickAt(viewer: UUID, x: Double, z: Double, tick: Long = 0, name: Component? = Component.text("Guide")) =
+        engine.tick(viewer, world, x, 65.62, z, tick) { name }
+
+    @Test
+    fun `a viewer in range gets the hidden entry, the team, the player and its equipment, in that order`() {
+        val sword = PacketItem("sword")
+        val npc = engine.draw(body(equipment = mapOf(EntityEquipment.Slot.MAIN_HAND to sword)))
+        tickAt(steve.id, 10.0, 0.0)
+        val sent = received(steve.id)
+        assertEquals(PlayerInfoAdd(npc.uuid, npc.profileName, ProfileTextures("dGV4dHVyZXM=", "sig"), listed = false), sent[0])
+        assertEquals(
+            ScoreboardTeam(
+                npc.teamName,
+                ScoreboardTeam.Action.CREATE,
+                prefix = Component.text("Guide"),
+                entries = listOf(npc.profileName),
+                collides = false,
+            ),
+            sent[1],
+        )
+        val spawn = sent[2] as SpawnEntity
+        assertEquals("minecraft:player" to npc.uuid, spawn.entityType to spawn.uuid)
+        val values = (sent[3] as EntityMetadata).values
+        assertEquals(SkinParts.ALL, values.value(EntityField.SKIN_PARTS))
+        assertEquals(Arm.LEFT, values.value(EntityField.MAIN_HAND))
+        assertFalse(values.has(EntityField.POSE), "standing is the default and is not sent")
+        assertEquals(EntityEquipment(npc.entityId, mapOf(EntityEquipment.Slot.MAIN_HAND to sword)), sent[4])
+        assertEquals(5, sent.size)
+        assertTrue(received(alex.id).isEmpty(), "a viewer who never came near gets nothing")
+    }
+
+    @Test
+    fun `a profile name prints nothing, fits the protocol and is unique per NPC`() {
+        val names = (1..50).map { engine.draw(body()).profileName }
+        names.forEach { name ->
+            assertEquals(PlayerInfoAdd.MAX_NAME, name.length)
+            assertTrue(name.chunked(2).all { it[0] == '§' && it[1] in "0123456789abcdef" }, name)
+        }
+        assertEquals(names.size, names.toSet().size)
+    }
+
+    @Test
+    fun `leaving the range or the world takes everything away, and coming back draws it again`() {
+        val npc = engine.draw(body())
+        tickAt(steve.id, 10.0, 0.0)
+        received(steve.id)
+        tickAt(steve.id, 50.0, 0.0)
+        assertTrue(received(steve.id).isEmpty(), "a viewer just past the range keeps the NPC until the margin")
+        tickAt(steve.id, 60.0, 0.0)
+        assertEquals(
+            listOf(
+                DestroyEntities(listOf(npc.entityId)),
+                PlayerInfoRemove(listOf(npc.uuid)),
+                ScoreboardTeam(npc.teamName, ScoreboardTeam.Action.REMOVE),
+            ),
+            received(steve.id),
+        )
+        tickAt(steve.id, 10.0, 0.0)
+        assertTrue(received(steve.id).first() is PlayerInfoAdd)
+        engine.tick(steve.id, nether, 0.5, 64.0, 0.5, 0) { null }
+        assertTrue(received(steve.id).any { it is PlayerInfoRemove }, "another world is out of range")
+    }
+
+    @Test
+    fun `without a name the nametag is hidden rather than drawn empty`() {
+        engine.draw(body(name = null))
+        tickAt(steve.id, 1.0, 0.0, name = null)
+        val team = received(steve.id).filterIsInstance<ScoreboardTeam>().single()
+        assertFalse(team.nameTagVisible)
+    }
+
+    @Test
+    fun `each viewer is named on their own and a refresh updates only the team prefix`() {
+        val npc = engine.draw(body())
+        engine.tick(steve.id, world, 1.0, 64.0, 0.0, 0) { Component.text("Hi Steve") }
+        engine.tick(alex.id, world, 1.0, 64.0, 0.0, 0) { Component.text("Hi Alex") }
+        assertEquals(Component.text("Hi Steve"), received(steve.id).filterIsInstance<ScoreboardTeam>().single().prefix)
+        assertEquals(Component.text("Hi Alex"), received(alex.id).filterIsInstance<ScoreboardTeam>().single().prefix)
+        npc.refreshNames()
+        val update = received(steve.id).single() as ScoreboardTeam
+        assertEquals(ScoreboardTeam.Action.UPDATE, update.action)
+        assertEquals(Component.text("Hi Steve"), update.prefix)
+        assertTrue(update.entries.isEmpty())
+    }
+
+    @Test
+    fun `a description is a text display above the player, shown and hidden with it`() {
+        val npc = engine.draw(body(description = Component.text("Right-click me"), pose = EntityPose.CROUCHING))
+        tickAt(steve.id, 1.0, 0.0)
+        val spawns = received(steve.id).filterIsInstance<SpawnEntity>()
+        assertEquals(listOf("minecraft:player", "minecraft:text_display"), spawns.map { it.entityType })
+        assertEquals(64.0 + 1.5 + 0.2, spawns[1].position.y, 1e-9)
+        npc.close()
+        val gone = received(steve.id).filterIsInstance<DestroyEntities>().flatMap { it.entityIds }
+        assertEquals(setOf(npc.entityId, spawns[1].entityId), gone.toSet())
+    }
+
+    @Test
+    fun `the head follows each viewer separately and turns back when they walk away`() {
+        val npc = engine.draw(body(look = Look(8.0, 2)))
+        tickAt(steve.id, 0.5, 5.5, tick = 0)
+        received(steve.id)
+        tickAt(steve.id, 0.5, 5.5, tick = 1)
+        assertTrue(received(steve.id).isEmpty(), "look-at waits for its period")
+        tickAt(steve.id, 0.5, 5.5, tick = 2)
+        val head = received(steve.id).filterIsInstance<RotateHead>().single()
+        assertEquals(0f, head.headYaw, 0.01f, "a viewer due south is looked at with yaw 0")
+        tickAt(steve.id, 0.5, 20.5, tick = 4)
+        val back = received(steve.id).filterIsInstance<RotateEntity>().single()
+        assertEquals(RotateEntity(npc.entityId, 90f, 0f), back)
+        assertTrue(received(alex.id).isEmpty())
+    }
+
+    @Test
+    fun `facing matches Minecraft's yaw and pitch`() {
+        assertEquals(0f, NpcEngine.facing(0.0, 0.0, 0.0, 0.0, 0.0, 5.0).first, 0.01f)
+        assertEquals(90f, NpcEngine.facing(0.0, 0.0, 0.0, -5.0, 0.0, 0.0).first, 0.01f)
+        assertEquals(-90f, NpcEngine.facing(0.0, 0.0, 0.0, 5.0, 0.0, 0.0).first, 0.01f)
+        assertEquals(-45f, NpcEngine.facing(0.0, 0.0, 0.0, 0.0, 5.0, 5.0).second, 0.01f)
+    }
+
+    @Test
+    fun `a click is kept from the server and handled on the clicking viewer's thread, an off-hand use ignored`() {
+        val npc = engine.draw(body())
+        tickAt(steve.id, 1.0, 0.0)
+        fun send(action: InteractEntity.Action, hand: InteractEntity.Hand?) =
+            packets.clientSends(steve.id, InteractEntity(npc.entityId, action, hand, sneaking = false))
+        assertNull(send(InteractEntity.Action.ATTACK, null))
+        runtime.executor.tick()
+        assertNull(send(InteractEntity.Action.INTERACT, InteractEntity.Hand.OFF_HAND))
+        runtime.executor.tick()
+        assertNull(send(InteractEntity.Action.INTERACT, InteractEntity.Hand.MAIN_HAND))
+        runtime.executor.tick()
+        assertEquals(listOf("LEFT owned=true", "RIGHT owned=true"), clicks)
+    }
+
+    @Test
+    fun `a new skin draws the NPC again for its viewers, since a client reads skins only from a new entry`() {
+        val npc = engine.draw(body())
+        tickAt(steve.id, 1.0, 0.0)
+        received(steve.id)
+        npc.reskin(ProfileTextures("bmV3", null))
+        val sent = received(steve.id)
+        assertTrue(sent.indexOfFirst { it is PlayerInfoRemove } < sent.indexOfFirst { it is PlayerInfoAdd })
+        assertEquals(ProfileTextures("bmV3", null), sent.filterIsInstance<PlayerInfoAdd>().single().textures)
+        assertEquals(1, sent.count { it is ScoreboardTeam && it.action == ScoreboardTeam.Action.CREATE })
+    }
+
+    @Test
+    fun `a respawn takes everything away so the next tick draws it fresh, and closing cleans every client`() {
+        val npc = engine.draw(body())
+        tickAt(steve.id, 1.0, 0.0)
+        tickAt(alex.id, 1.0, 0.0)
+        received(steve.id)
+        received(alex.id)
+        engine.resync(steve.id)
+        assertTrue(received(steve.id).any { it is PlayerInfoRemove })
+        engine.close()
+        assertTrue(received(alex.id).any { it is ScoreboardTeam && it.action == ScoreboardTeam.Action.REMOVE })
+        assertEquals(0, engine.drawnCount)
+        assertTrue(npc.viewers.isEmpty())
+    }
+
+    @Test
+    fun `a mannequin's name is rewritten per viewer, and a name rendered at once rides on the packet itself`() {
+        engine.nameMannequin(UUID.randomUUID(), 42, world, Component.text("Shared"))
+        val fromServer = EntityMetadata(42, EntityValues.of { set(EntityField.CUSTOM_NAME, Component.text("Shared")) })
+        val first = packets.serverSends(steve.id, fromServer) as EntityMetadata
+        assertEquals(Component.text("Hi Steve"), first.values.value(EntityField.CUSTOM_NAME))
+        val last = received(steve.id).filterIsInstance<EntityMetadata>().last()
+        assertEquals(Component.text("Hi Steve"), last.values.value(EntityField.CUSTOM_NAME), "the client ends on its own name")
+        val again = packets.serverSends(steve.id, fromServer) as EntityMetadata
+        assertEquals(Component.text("Hi Steve"), again.values.value(EntityField.CUSTOM_NAME))
+        assertEquals(1, rendered.count { it == steve.id }, "a name renders once per viewer")
+        val other = EntityMetadata(7, EntityValues.of { set(EntityField.CUSTOM_NAME, Component.text("Zombie")) })
+        assertEquals(other, packets.serverSends(alex.id, other))
+    }
+}

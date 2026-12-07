@@ -87,8 +87,8 @@ public data class ResetScore(public val owner: String, public val objective: Str
 /**
  * Team [name] on the client: created with [prefix], [suffix] and [entries], updated, removed, or
  * given or relieved of [entries]. An entry is a player name or another score owner, and belongs to
- * one team at a time on the client. A team made here shows names always, collides as vanilla does
- * and has no colour.
+ * one team at a time on the client. A team made here has no colour; it shows its members' names
+ * unless [nameTagVisible] is false, and they push and are pushed unless [collides] is false.
  */
 @SculkExperimental
 public data class ScoreboardTeam(
@@ -97,6 +97,8 @@ public data class ScoreboardTeam(
     public val prefix: Component = Component.empty(),
     public val suffix: Component = Component.empty(),
     public val entries: List<String> = emptyList(),
+    public val nameTagVisible: Boolean = true,
+    public val collides: Boolean = true,
 ) : ClientboundPacket {
     init {
         require(name.isNotEmpty()) { "A team needs a name." }
@@ -107,7 +109,7 @@ public data class ScoreboardTeam(
 
     override val type: PacketType<ScoreboardTeam> get() = PacketType.SCOREBOARD_TEAM
 
-    /** What happens to the team; [CREATE] and [UPDATE] carry the prefix and suffix. */
+    /** What happens to the team; [CREATE] and [UPDATE] carry the prefix, suffix, name tag visibility and collision. */
     @SculkExperimental
     public enum class Action { CREATE, REMOVE, UPDATE, ADD_ENTRIES, REMOVE_ENTRIES }
 }
