@@ -106,19 +106,22 @@ planned module is in `REBUILD.md`.
 ## Integrations
 
 Each is a thin adapter with handles resolved once at startup. All upstream dependencies are
-`compileOnly`.
+`compileOnly`. An adapter activates only when its plugin's classes are present and the plugin is
+enabled; otherwise its entry point returns `SculkFailure.MissingIntegration`. Consumers shade these
+modules, because the Paper library loader cannot see other plugins' classes (ADR-0040). Each ships
+its fake in its own `testing` package, so `sculk-testkit` stays free of plugin APIs.
 
-| Module | Upstream | Status |
-| --- | --- | --- |
-| `sculk-luckperms` | LuckPerms (contexts, QueryOptions, offline loads, never blocks a tick) | planned |
-| `sculk-vault` | Economy through VaultUnlocked (active, Folia-aware, UUID-based, multi-currency) as the primary target, with the legacy Vault `Economy` service as fallback when only Vault or a Vault-only provider is present | planned |
-| `sculk-placeholderapi` | PlaceholderAPI, Component API where available | planned |
-| `sculk-miniplaceholders` | MiniPlaceholders, both directions | planned |
-| `sculk-floodgate` | Bedrock context for UX adaptation | planned |
-| `sculk-nexo`, `sculk-oraxen`, `sculk-itemsadder` | Custom-item providers | planned |
-| `sculk-spark` | Metrics export | planned |
-| `sculk-worldedit` | WorldEdit and FAWE bridge for large edits | planned |
-| `sculk-viaversion` | Client protocol context | planned |
+| Module | Upstream | Neutral | Status |
+| --- | --- | --- | --- |
+| `sculk-luckperms` | LuckPerms: live contexts, query options per context, offline users loaded without blocking a tick, node values, meta, prefix, suffix and groups, each user a `sculk-permissions` subject | yes | done |
+| `sculk-vault` | Economy through VaultUnlocked (UUID-based, `BigDecimal`, multi-currency, async where the provider offers it) as the primary target, with the legacy Vault `Economy` service as fallback; blocking providers run on the global context, so it is Folia-safe | no (Paper) | done |
+| `sculk-placeholderapi` | PlaceholderAPI both ways: Sculk placeholders as an expansion, and `%placeholders%` as inserted (never parsed) `<papi>` and `<papi_rel>` tags | no (Paper) | done |
+| `sculk-miniplaceholders` | MiniPlaceholders both ways, as tag resolvers | yes | done |
+| `sculk-floodgate` | Bedrock detection and context (device, input mode, UI profile, linked account) for UX adaptation | yes | done |
+| `sculk-nexo`, `sculk-oraxen`, `sculk-itemsadder` | Custom-item providers | | planned |
+| `sculk-spark` | TPS, tick durations and CPU usage through `spark-api` | yes | done |
+| `sculk-worldedit` | WorldEdit and FAWE bridge for large edits | | planned |
+| `sculk-viaversion` | Client protocol version through `viaversion-api` | yes | done |
 
 ## Standalone
 
