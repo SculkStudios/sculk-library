@@ -1,0 +1,404 @@
+public final class studio/sculk/packet/Billboard : java/lang/Enum {
+	public static final field CENTER Lstudio/sculk/packet/Billboard;
+	public static final field FIXED Lstudio/sculk/packet/Billboard;
+	public static final field HORIZONTAL Lstudio/sculk/packet/Billboard;
+	public static final field VERTICAL Lstudio/sculk/packet/Billboard;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/packet/Billboard;
+	public static fun values ()[Lstudio/sculk/packet/Billboard;
+}
+
+public final class studio/sculk/packet/BlockChange : studio/sculk/packet/ClientboundPacket {
+	public synthetic fun <init> (Lstudio/sculk/packet/BlockPosition;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lstudio/sculk/packet/BlockPosition;
+	public final fun component2-uNJ0EZU ()Ljava/lang/String;
+	public final fun copy-vAn_cCY (Lstudio/sculk/packet/BlockPosition;Ljava/lang/String;)Lstudio/sculk/packet/BlockChange;
+	public static synthetic fun copy-vAn_cCY$default (Lstudio/sculk/packet/BlockChange;Lstudio/sculk/packet/BlockPosition;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/packet/BlockChange;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBlock-uNJ0EZU ()Ljava/lang/String;
+	public final fun getPosition ()Lstudio/sculk/packet/BlockPosition;
+	public fun getType ()Lstudio/sculk/packet/PacketType;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/packet/BlockPosition {
+	public fun <init> (III)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun copy (III)Lstudio/sculk/packet/BlockPosition;
+	public static synthetic fun copy$default (Lstudio/sculk/packet/BlockPosition;IIIILjava/lang/Object;)Lstudio/sculk/packet/BlockPosition;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getChunkX ()I
+	public final fun getChunkZ ()I
+	public final fun getX ()I
+	public final fun getY ()I
+	public final fun getZ ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/packet/ChatCommand : studio/sculk/packet/ServerboundPacket {
+	public fun <init> (Ljava/lang/String;Z)V
+	public synthetic fun <init> (Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Z
+	public final fun copy (Ljava/lang/String;Z)Lstudio/sculk/packet/ChatCommand;
+	public static synthetic fun copy$default (Lstudio/sculk/packet/ChatCommand;Ljava/lang/String;ZILjava/lang/Object;)Lstudio/sculk/packet/ChatCommand;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCommand ()Ljava/lang/String;
+	public final fun getSigned ()Z
+	public fun getType ()Lstudio/sculk/packet/PacketType;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/packet/ClientBlocks : studio/sculk/SculkHandle {
+	public abstract fun clear-bxMww6M (Ljava/util/UUID;Ljava/lang/String;Lstudio/sculk/packet/BlockPosition;)Z
+	public abstract fun clear-oUSOWuo (Ljava/util/UUID;Ljava/lang/String;)V
+	public abstract fun close ()V
+	public abstract fun get-SmY1wjw (Ljava/util/UUID;Ljava/lang/String;Lstudio/sculk/packet/BlockPosition;)Ljava/lang/String;
+	public abstract fun set-bxMww6M (Ljava/util/UUID;Ljava/lang/String;Ljava/util/Map;)V
+	public abstract fun set-ydepBZI (Ljava/util/UUID;Ljava/lang/String;Lstudio/sculk/packet/BlockPosition;Ljava/lang/String;)V
+}
+
+public abstract interface class studio/sculk/packet/ClientboundPacket : studio/sculk/packet/Packet {
+}
+
+public final class studio/sculk/packet/DestroyEntities : studio/sculk/packet/ClientboundPacket {
+	public fun <init> (Ljava/util/List;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun copy (Ljava/util/List;)Lstudio/sculk/packet/DestroyEntities;
+	public static synthetic fun copy$default (Lstudio/sculk/packet/DestroyEntities;Ljava/util/List;ILjava/lang/Object;)Lstudio/sculk/packet/DestroyEntities;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEntityIds ()Ljava/util/List;
+	public fun getType ()Lstudio/sculk/packet/PacketType;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/packet/EntityField {
+	public static final field Companion Lstudio/sculk/packet/EntityField$Companion;
+	public final fun getDisplayOnly ()Z
+	public final fun getName ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/packet/EntityField$Companion {
+	public final fun getALL ()Ljava/util/List;
+	public final fun getBILLBOARD ()Lstudio/sculk/packet/EntityField;
+	public final fun getCUSTOM_NAME ()Lstudio/sculk/packet/EntityField;
+	public final fun getCUSTOM_NAME_VISIBLE ()Lstudio/sculk/packet/EntityField;
+	public final fun getFALL_FLYING ()Lstudio/sculk/packet/EntityField;
+	public final fun getFLAGS ()Ljava/util/List;
+	public final fun getGLOWING ()Lstudio/sculk/packet/EntityField;
+	public final fun getINVISIBLE ()Lstudio/sculk/packet/EntityField;
+	public final fun getNO_GRAVITY ()Lstudio/sculk/packet/EntityField;
+	public final fun getON_FIRE ()Lstudio/sculk/packet/EntityField;
+	public final fun getSILENT ()Lstudio/sculk/packet/EntityField;
+	public final fun getSNEAKING ()Lstudio/sculk/packet/EntityField;
+	public final fun getSPRINTING ()Lstudio/sculk/packet/EntityField;
+	public final fun getSWIMMING ()Lstudio/sculk/packet/EntityField;
+	public final fun getTEXT ()Lstudio/sculk/packet/EntityField;
+}
+
+public final class studio/sculk/packet/EntityMetadata : studio/sculk/packet/ClientboundPacket {
+	public fun <init> (ILstudio/sculk/packet/EntityValues;)V
+	public final fun component1 ()I
+	public final fun component2 ()Lstudio/sculk/packet/EntityValues;
+	public final fun copy (ILstudio/sculk/packet/EntityValues;)Lstudio/sculk/packet/EntityMetadata;
+	public static synthetic fun copy$default (Lstudio/sculk/packet/EntityMetadata;ILstudio/sculk/packet/EntityValues;ILjava/lang/Object;)Lstudio/sculk/packet/EntityMetadata;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEntityId ()I
+	public fun getType ()Lstudio/sculk/packet/PacketType;
+	public final fun getValues ()Lstudio/sculk/packet/EntityValues;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/packet/EntityPosition {
+	public fun <init> (DDDFF)V
+	public synthetic fun <init> (DDDFFILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()D
+	public final fun component2 ()D
+	public final fun component3 ()D
+	public final fun component4 ()F
+	public final fun component5 ()F
+	public final fun copy (DDDFF)Lstudio/sculk/packet/EntityPosition;
+	public static synthetic fun copy$default (Lstudio/sculk/packet/EntityPosition;DDDFFILjava/lang/Object;)Lstudio/sculk/packet/EntityPosition;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getChunkX ()I
+	public final fun getChunkZ ()I
+	public final fun getPitch ()F
+	public final fun getX ()D
+	public final fun getY ()D
+	public final fun getYaw ()F
+	public final fun getZ ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/packet/EntityValues {
+	public static final field Companion Lstudio/sculk/packet/EntityValues$Companion;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFields ()Ljava/util/List;
+	public final fun has (Lstudio/sculk/packet/EntityField;)Z
+	public fun hashCode ()I
+	public final fun merge (Lstudio/sculk/packet/EntityValues;)Lstudio/sculk/packet/EntityValues;
+	public fun toString ()Ljava/lang/String;
+	public final fun value (Lstudio/sculk/packet/EntityField;)Ljava/lang/Object;
+	public final fun with (Lstudio/sculk/packet/EntityField;Ljava/lang/Object;)Lstudio/sculk/packet/EntityValues;
+	public final fun without (Lstudio/sculk/packet/EntityField;)Lstudio/sculk/packet/EntityValues;
+}
+
+public final class studio/sculk/packet/EntityValues$Builder {
+	public final fun set (Lstudio/sculk/packet/EntityField;Ljava/lang/Object;)V
+}
+
+public final class studio/sculk/packet/EntityValues$Companion {
+	public final fun getEMPTY ()Lstudio/sculk/packet/EntityValues;
+	public final fun of (Lkotlin/jvm/functions/Function1;)Lstudio/sculk/packet/EntityValues;
+}
+
+public final class studio/sculk/packet/GuardFailure : java/lang/Enum {
+	public static final field DROP Lstudio/sculk/packet/GuardFailure;
+	public static final field PASS Lstudio/sculk/packet/GuardFailure;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/packet/GuardFailure;
+	public static fun values ()[Lstudio/sculk/packet/GuardFailure;
+}
+
+public abstract interface class studio/sculk/packet/GuardedPacket : studio/sculk/packet/ObservedPacket {
+	public abstract fun getCancelled ()Z
+	public abstract fun getPacket ()Lstudio/sculk/packet/Packet;
+	public abstract fun setCancelled (Z)V
+	public abstract fun setPacket (Lstudio/sculk/packet/Packet;)V
+}
+
+public final class studio/sculk/packet/InteractEntity : studio/sculk/packet/ServerboundPacket {
+	public fun <init> (ILstudio/sculk/packet/InteractEntity$Action;Lstudio/sculk/packet/InteractEntity$Hand;Z)V
+	public final fun component1 ()I
+	public final fun component2 ()Lstudio/sculk/packet/InteractEntity$Action;
+	public final fun component3 ()Lstudio/sculk/packet/InteractEntity$Hand;
+	public final fun component4 ()Z
+	public final fun copy (ILstudio/sculk/packet/InteractEntity$Action;Lstudio/sculk/packet/InteractEntity$Hand;Z)Lstudio/sculk/packet/InteractEntity;
+	public static synthetic fun copy$default (Lstudio/sculk/packet/InteractEntity;ILstudio/sculk/packet/InteractEntity$Action;Lstudio/sculk/packet/InteractEntity$Hand;ZILjava/lang/Object;)Lstudio/sculk/packet/InteractEntity;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAction ()Lstudio/sculk/packet/InteractEntity$Action;
+	public final fun getEntityId ()I
+	public final fun getHand ()Lstudio/sculk/packet/InteractEntity$Hand;
+	public final fun getSneaking ()Z
+	public fun getType ()Lstudio/sculk/packet/PacketType;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/packet/InteractEntity$Action : java/lang/Enum {
+	public static final field ATTACK Lstudio/sculk/packet/InteractEntity$Action;
+	public static final field INTERACT Lstudio/sculk/packet/InteractEntity$Action;
+	public static final field INTERACT_AT Lstudio/sculk/packet/InteractEntity$Action;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/packet/InteractEntity$Action;
+	public static fun values ()[Lstudio/sculk/packet/InteractEntity$Action;
+}
+
+public final class studio/sculk/packet/InteractEntity$Hand : java/lang/Enum {
+	public static final field MAIN_HAND Lstudio/sculk/packet/InteractEntity$Hand;
+	public static final field OFF_HAND Lstudio/sculk/packet/InteractEntity$Hand;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/packet/InteractEntity$Hand;
+	public static fun values ()[Lstudio/sculk/packet/InteractEntity$Hand;
+}
+
+public final class studio/sculk/packet/MultiBlockChange : studio/sculk/packet/ClientboundPacket {
+	public fun <init> (Ljava/util/Map;)V
+	public final fun component1 ()Ljava/util/Map;
+	public final fun copy (Ljava/util/Map;)Lstudio/sculk/packet/MultiBlockChange;
+	public static synthetic fun copy$default (Lstudio/sculk/packet/MultiBlockChange;Ljava/util/Map;ILjava/lang/Object;)Lstudio/sculk/packet/MultiBlockChange;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getChanges ()Ljava/util/Map;
+	public fun getType ()Lstudio/sculk/packet/PacketType;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/packet/ObservedPacket {
+	public abstract fun getCancelled ()Z
+	public abstract fun getPacket ()Lstudio/sculk/packet/Packet;
+	public abstract fun getViewer ()Ljava/util/UUID;
+}
+
+public abstract interface class studio/sculk/packet/Packet {
+	public abstract fun getType ()Lstudio/sculk/packet/PacketType;
+}
+
+public final class studio/sculk/packet/PacketBackends {
+	public static final field INSTANCE Lstudio/sculk/packet/PacketBackends;
+	public static final field PACKETEVENTS Ljava/lang/String;
+	public static final field PROTOCOLLIB Ljava/lang/String;
+	public final fun getDEFAULT ()Ljava/util/List;
+}
+
+public final class studio/sculk/packet/PacketBlock {
+	public static final synthetic fun box-impl (Ljava/lang/String;)Lstudio/sculk/packet/PacketBlock;
+	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun getState ()Ljava/lang/String;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/String;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
+public final class studio/sculk/packet/PacketDirection : java/lang/Enum {
+	public static final field CLIENTBOUND Lstudio/sculk/packet/PacketDirection;
+	public static final field SERVERBOUND Lstudio/sculk/packet/PacketDirection;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/packet/PacketDirection;
+	public static fun values ()[Lstudio/sculk/packet/PacketDirection;
+}
+
+public abstract interface class studio/sculk/packet/PacketHandle : studio/sculk/SculkHandle {
+	public abstract fun isActive ()Z
+}
+
+public final class studio/sculk/packet/PacketPriority : java/lang/Enum {
+	public static final field HIGH Lstudio/sculk/packet/PacketPriority;
+	public static final field HIGHEST Lstudio/sculk/packet/PacketPriority;
+	public static final field LOW Lstudio/sculk/packet/PacketPriority;
+	public static final field LOWEST Lstudio/sculk/packet/PacketPriority;
+	public static final field NORMAL Lstudio/sculk/packet/PacketPriority;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/packet/PacketPriority;
+	public static fun values ()[Lstudio/sculk/packet/PacketPriority;
+}
+
+public final class studio/sculk/packet/PacketType {
+	public static final field Companion Lstudio/sculk/packet/PacketType$Companion;
+	public final fun getDirection ()Lstudio/sculk/packet/PacketDirection;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getPacketClass ()Ljava/lang/Class;
+	public final fun getRewritable ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/packet/PacketType$Companion {
+	public final fun getALL ()Ljava/util/List;
+	public final fun getBLOCK_CHANGE ()Lstudio/sculk/packet/PacketType;
+	public final fun getCHAT_COMMAND ()Lstudio/sculk/packet/PacketType;
+	public final fun getDESTROY_ENTITIES ()Lstudio/sculk/packet/PacketType;
+	public final fun getENTITY_METADATA ()Lstudio/sculk/packet/PacketType;
+	public final fun getINTERACT_ENTITY ()Lstudio/sculk/packet/PacketType;
+	public final fun getMULTI_BLOCK_CHANGE ()Lstudio/sculk/packet/PacketType;
+	public final fun getSPAWN_ENTITY ()Lstudio/sculk/packet/PacketType;
+	public final fun getTELEPORT_ENTITY ()Lstudio/sculk/packet/PacketType;
+}
+
+public abstract interface class studio/sculk/packet/Packets {
+	public abstract fun blocks (Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/packet/ClientBlocks;
+	public abstract fun entities (Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/packet/VirtualEntities;
+	public abstract fun getBackend ()Ljava/lang/String;
+	public abstract fun getTypes ()Ljava/util/Set;
+	public abstract fun guard (Lstudio/sculk/packet/PacketType;Lstudio/sculk/packet/PacketPriority;Lstudio/sculk/packet/GuardFailure;ILkotlin/jvm/functions/Function1;)Lstudio/sculk/packet/PacketHandle;
+	public static synthetic fun guard$default (Lstudio/sculk/packet/Packets;Lstudio/sculk/packet/PacketType;Lstudio/sculk/packet/PacketPriority;Lstudio/sculk/packet/GuardFailure;ILkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/packet/PacketHandle;
+	public abstract fun observe (Lstudio/sculk/packet/PacketType;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/packet/PacketHandle;
+	public abstract fun protocolVersion (Ljava/util/UUID;)Lstudio/sculk/SculkResult;
+	public abstract fun send (Ljava/util/UUID;Lstudio/sculk/packet/ClientboundPacket;Z)Lstudio/sculk/SculkResult;
+	public static synthetic fun send$default (Lstudio/sculk/packet/Packets;Ljava/util/UUID;Lstudio/sculk/packet/ClientboundPacket;ZILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/packet/Packets$DefaultImpls {
+	public static synthetic fun guard$default (Lstudio/sculk/packet/Packets;Lstudio/sculk/packet/PacketType;Lstudio/sculk/packet/PacketPriority;Lstudio/sculk/packet/GuardFailure;ILkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/packet/PacketHandle;
+	public static synthetic fun send$default (Lstudio/sculk/packet/Packets;Ljava/util/UUID;Lstudio/sculk/packet/ClientboundPacket;ZILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/packet/PacketsKt {
+	public static final fun Packets (Lstudio/sculk/runtime/SculkRuntime;Lstudio/sculk/execution/SculkScope;Ljava/util/List;)Lstudio/sculk/SculkResult;
+	public static synthetic fun Packets$default (Lstudio/sculk/runtime/SculkRuntime;Lstudio/sculk/execution/SculkScope;Ljava/util/List;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
+public abstract interface class studio/sculk/packet/ServerboundPacket : studio/sculk/packet/Packet {
+}
+
+public final class studio/sculk/packet/SpawnEntity : studio/sculk/packet/ClientboundPacket {
+	public fun <init> (ILjava/util/UUID;Ljava/lang/String;Lstudio/sculk/packet/EntityPosition;FI)V
+	public synthetic fun <init> (ILjava/util/UUID;Ljava/lang/String;Lstudio/sculk/packet/EntityPosition;FIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()Ljava/util/UUID;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Lstudio/sculk/packet/EntityPosition;
+	public final fun component5 ()F
+	public final fun component6 ()I
+	public final fun copy (ILjava/util/UUID;Ljava/lang/String;Lstudio/sculk/packet/EntityPosition;FI)Lstudio/sculk/packet/SpawnEntity;
+	public static synthetic fun copy$default (Lstudio/sculk/packet/SpawnEntity;ILjava/util/UUID;Ljava/lang/String;Lstudio/sculk/packet/EntityPosition;FIILjava/lang/Object;)Lstudio/sculk/packet/SpawnEntity;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getData ()I
+	public final fun getEntityId ()I
+	public final fun getEntityType ()Ljava/lang/String;
+	public final fun getHeadYaw ()F
+	public final fun getPosition ()Lstudio/sculk/packet/EntityPosition;
+	public fun getType ()Lstudio/sculk/packet/PacketType;
+	public final fun getUuid ()Ljava/util/UUID;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/packet/TeleportEntity : studio/sculk/packet/ClientboundPacket {
+	public fun <init> (ILstudio/sculk/packet/EntityPosition;Z)V
+	public synthetic fun <init> (ILstudio/sculk/packet/EntityPosition;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()Lstudio/sculk/packet/EntityPosition;
+	public final fun component3 ()Z
+	public final fun copy (ILstudio/sculk/packet/EntityPosition;Z)Lstudio/sculk/packet/TeleportEntity;
+	public static synthetic fun copy$default (Lstudio/sculk/packet/TeleportEntity;ILstudio/sculk/packet/EntityPosition;ZILjava/lang/Object;)Lstudio/sculk/packet/TeleportEntity;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEntityId ()I
+	public final fun getOnGround ()Z
+	public final fun getPosition ()Lstudio/sculk/packet/EntityPosition;
+	public fun getType ()Lstudio/sculk/packet/PacketType;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/packet/VirtualClick {
+	public fun <init> (Ljava/util/UUID;Lstudio/sculk/packet/VirtualEntity;Lstudio/sculk/packet/InteractEntity$Action;Lstudio/sculk/packet/InteractEntity$Hand;Z)V
+	public final fun getAction ()Lstudio/sculk/packet/InteractEntity$Action;
+	public final fun getEntity ()Lstudio/sculk/packet/VirtualEntity;
+	public final fun getHand ()Lstudio/sculk/packet/InteractEntity$Hand;
+	public final fun getSneaking ()Z
+	public final fun getViewer ()Ljava/util/UUID;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/packet/VirtualEntities : studio/sculk/SculkHandle {
+	public abstract fun byId (I)Lstudio/sculk/packet/VirtualEntity;
+	public abstract fun close ()V
+	public abstract fun getAll ()Ljava/util/Collection;
+	public abstract fun spawn-cfFdbs4 (Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/packet/EntityPosition;Lstudio/sculk/packet/EntityValues;Ljava/util/Collection;)Lstudio/sculk/packet/VirtualEntity;
+	public static synthetic fun spawn-cfFdbs4$default (Lstudio/sculk/packet/VirtualEntities;Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/packet/EntityPosition;Lstudio/sculk/packet/EntityValues;Ljava/util/Collection;ILjava/lang/Object;)Lstudio/sculk/packet/VirtualEntity;
+}
+
+public final class studio/sculk/packet/VirtualEntities$DefaultImpls {
+	public static synthetic fun spawn-cfFdbs4$default (Lstudio/sculk/packet/VirtualEntities;Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/packet/EntityPosition;Lstudio/sculk/packet/EntityValues;Ljava/util/Collection;ILjava/lang/Object;)Lstudio/sculk/packet/VirtualEntity;
+}
+
+public abstract interface class studio/sculk/packet/VirtualEntity : studio/sculk/SculkHandle {
+	public abstract fun getEntityId ()I
+	public abstract fun getEntityType ()Ljava/lang/String;
+	public abstract fun getPosition ()Lstudio/sculk/packet/EntityPosition;
+	public abstract fun getUuid ()Ljava/util/UUID;
+	public abstract fun getValues ()Lstudio/sculk/packet/EntityValues;
+	public abstract fun getViewers ()Ljava/util/Set;
+	public abstract fun getWorld-iPCwBxo ()Ljava/lang/String;
+	public abstract fun hide (Ljava/util/UUID;)Z
+	public abstract fun isClosed ()Z
+	public abstract fun move (Lstudio/sculk/packet/EntityPosition;)V
+	public abstract fun onClick (Lkotlin/jvm/functions/Function1;)V
+	public abstract fun show (Ljava/util/UUID;)Z
+	public abstract fun update (Lstudio/sculk/packet/EntityValues;)V
+}
+

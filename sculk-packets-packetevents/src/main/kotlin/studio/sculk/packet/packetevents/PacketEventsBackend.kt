@@ -1,0 +1,292 @@
+package studio.sculk.packet.packetevents
+
+import com.github.retrooper.packetevents.PacketEvents
+import com.github.retrooper.packetevents.event.PacketListener
+import com.github.retrooper.packetevents.event.PacketListenerPriority
+import com.github.retrooper.packetevents.event.PacketReceiveEvent
+import com.github.retrooper.packetevents.event.PacketSendEvent
+import com.github.retrooper.packetevents.event.ProtocolPacketEvent
+import com.github.retrooper.packetevents.protocol.ConnectionState
+import com.github.retrooper.packetevents.protocol.entity.data.EntityData
+import com.github.retrooper.packetevents.protocol.entity.data.EntityDataTypes
+import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes
+import com.github.retrooper.packetevents.protocol.packettype.PacketType.Play
+import com.github.retrooper.packetevents.protocol.player.InteractionHand
+import com.github.retrooper.packetevents.protocol.world.states.WrappedBlockState
+import com.github.retrooper.packetevents.util.Vector3d
+import com.github.retrooper.packetevents.util.Vector3i
+import com.github.retrooper.packetevents.wrapper.PacketWrapper
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientChatCommand
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientChatCommandUnsigned
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientInteractEntity
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerBlockChange
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDestroyEntities
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityMetadata
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityTeleport
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerMultiBlockChange
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity
+import io.github.retrooper.packetevents.util.SpigotConversionUtil
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer
+import org.bukkit.Bukkit
+import studio.sculk.SculkHandle
+import studio.sculk.execution.EntityRef
+import studio.sculk.execution.WorldKey
+import studio.sculk.packet.BlockChange
+import studio.sculk.packet.BlockPosition
+import studio.sculk.packet.ChatCommand
+import studio.sculk.packet.ClientboundPacket
+import studio.sculk.packet.DestroyEntities
+import studio.sculk.packet.EntityMetadata
+import studio.sculk.packet.EntityPosition
+import studio.sculk.packet.InteractEntity
+import studio.sculk.packet.MultiBlockChange
+import studio.sculk.packet.Packet
+import studio.sculk.packet.PacketBlock
+import studio.sculk.packet.PacketType
+import studio.sculk.packet.SpawnEntity
+import studio.sculk.packet.TeleportEntity
+import studio.sculk.packet.spi.EntityLayout
+import studio.sculk.packet.spi.PacketBackend
+import studio.sculk.packet.spi.PacketSink
+import studio.sculk.packet.spi.PacketVerdict
+import studio.sculk.packet.spi.WireEntry
+import studio.sculk.packet.spi.WireKind
+import studio.sculk.paper.PaperRuntime
+import java.util.Optional
+import java.util.UUID
+
+/** The backend over PacketEvents' wrappers. Loaded by name from [PacketEventsProvider] only. */
+internal class PacketEventsBackend(private val runtime: PaperRuntime) : PacketBackend {
+    private val api = PacketEvents.getAPI()
+    private val paper = PaperViewers(runtime)
+    private val version = runtime.platform.minecraft
+
+    override val name: String = "PacketEvents ${api.version}"
+
+    override val types: Set<PacketType<*>> = PacketType.ALL.toSet()
+
+    override val teleports: Boolean get() = true
+
+    override fun start(sink: PacketSink): SculkHandle {
+        val listener = object : PacketListener {
+            override fun onPacketSend(event: PacketSendEvent) = handle(sink, event)
+
+            override fun onPacketReceive(event: PacketReceiveEvent) = handle(sink, event)
+        }
+        val registered = api.eventManager.registerListener(listener, PacketListenerPriority.NORMAL)
+        val bukkit = paper.listen(sink)
+        return SculkHandle.once {
+            api.eventManager.unregisterListener(registered)
+            bukkit.close()
+        }
+    }
+
+    override fun send(viewer: UUID, packet: ClientboundPacket, silently: Boolean): Boolean {
+        val player = paper.player(viewer) ?: return false
+        val players = api.playerManager
+        wrappers(packet).forEach { wrapper ->
+            if (silently) players.sendPacketSilently(player, wrapper) else players.sendPacket(player, wrapper)
+        }
+        return true
+    }
+
+    override fun nextEntityId(world: WorldKey): Int = paper.nextEntityId(world)
+
+    override fun world(viewer: UUID): WorldKey? = paper.world(viewer)
+
+    override fun entity(viewer: UUID): EntityRef? = paper.entity(viewer)
+
+    override fun resendBlocks(viewer: UUID, world: WorldKey, positions: Collection<BlockPosition>) =
+        paper.resendBlocks(viewer, world, positions)
+
+    override fun protocolVersion(viewer: UUID): Int? = paper.player(viewer)?.let { api.playerManager.getClientVersion(it).protocolVersion }
+
+    private fun handle(sink: PacketSink, event: ProtocolPacketEvent) {
+        if (event.connectionState != ConnectionState.PLAY) return
+        val viewer = event.user.uuid ?: return
+        val type = event.packetType
+        val sculk = TYPES[type] ?: return
+        if (!sink.wants(sculk)) return
+        val (wrapper, packet) = decode(event) ?: return
+        when (val verdict = sink.received(viewer, packet)) {
+            PacketVerdict.Keep -> {}
+
+            PacketVerdict.Cancel -> event.isCancelled = true
+
+            is PacketVerdict.Replace -> {
+                write(wrapper, verdict.packet)
+                event.markForReEncode(true)
+            }
+        }
+    }
+
+    private fun decode(event: ProtocolPacketEvent): Pair<PacketWrapper<*>, Packet>? = when (event.packetType) {
+        Play.Server.BLOCK_CHANGE -> WrapperPlayServerBlockChange(event as PacketSendEvent).let { w ->
+            w to BlockChange(position(w.blockPosition), block(w.blockState))
+        }
+
+        Play.Server.MULTI_BLOCK_CHANGE -> WrapperPlayServerMultiBlockChange(event as PacketSendEvent).let { w ->
+            val client = event.user.clientVersion
+            w to MultiBlockChange(w.blocks.associate { BlockPosition(it.x, it.y, it.z) to block(it.getBlockState(client)) })
+        }
+
+        Play.Server.SPAWN_ENTITY -> WrapperPlayServerSpawnEntity(event as PacketSendEvent).let { w ->
+            val at = EntityPosition(w.position.x, w.position.y, w.position.z, w.yaw, w.pitch)
+            w to SpawnEntity(w.entityId, w.uuid.orElse(UUID(0, 0)), w.entityType.name.key().asString(), at, w.headYaw, w.data)
+        }
+
+        Play.Server.ENTITY_METADATA -> WrapperPlayServerEntityMetadata(event as PacketSendEvent).let { w ->
+            w to EntityMetadata(w.entityId, EntityLayout.decode(w.entityMetadata.mapNotNull(::wire)))
+        }
+
+        Play.Server.ENTITY_TELEPORT -> WrapperPlayServerEntityTeleport(event as PacketSendEvent).let { w ->
+            w to TeleportEntity(w.entityId, EntityPosition(w.position.x, w.position.y, w.position.z, w.yaw, w.pitch), w.isOnGround)
+        }
+
+        Play.Server.DESTROY_ENTITIES -> WrapperPlayServerDestroyEntities(event as PacketSendEvent).let { w ->
+            w to DestroyEntities(w.entityIds.toList())
+        }
+
+        Play.Client.CHAT_COMMAND_UNSIGNED -> WrapperPlayClientChatCommandUnsigned(event as PacketReceiveEvent).let { w ->
+            w to ChatCommand(w.command, signed = false)
+        }
+
+        Play.Client.CHAT_COMMAND -> WrapperPlayClientChatCommand(event as PacketReceiveEvent).let { w ->
+            w to
+                ChatCommand(w.command, signed = true)
+        }
+
+        Play.Client.INTERACT_ENTITY -> WrapperPlayClientInteractEntity(event as PacketReceiveEvent).let { w ->
+            val action = when (w.action) {
+                WrapperPlayClientInteractEntity.InteractAction.ATTACK -> InteractEntity.Action.ATTACK
+                WrapperPlayClientInteractEntity.InteractAction.INTERACT_AT -> InteractEntity.Action.INTERACT_AT
+                else -> InteractEntity.Action.INTERACT
+            }
+            val hand = if (action == InteractEntity.Action.ATTACK) {
+                null
+            } else if (w.hand == InteractionHand.OFF_HAND) {
+                InteractEntity.Hand.OFF_HAND
+            } else {
+                InteractEntity.Hand.MAIN_HAND
+            }
+            w to InteractEntity(w.entityId, action, hand, w.isSneaking.orElse(false))
+        }
+
+        else -> null
+    }
+
+    // Only rewritable types reach here: the engine refuses a replacement of any other.
+    private fun write(wrapper: PacketWrapper<*>, packet: Packet) {
+        when (packet) {
+            is BlockChange -> (wrapper as WrapperPlayServerBlockChange).blockState = state(packet.block)
+
+            is MultiBlockChange -> {
+                val w = wrapper as WrapperPlayServerMultiBlockChange
+                w.blocks.forEach { encoded ->
+                    packet.changes[BlockPosition(encoded.x, encoded.y, encoded.z)]?.let { encoded.setBlockState(state(it)) }
+                }
+            }
+
+            is EntityMetadata -> {
+                val w = wrapper as WrapperPlayServerEntityMetadata
+                val encoded = EntityLayout.encode(packet.values, version)
+                val replaced = EntityLayout.replaced(encoded)
+                w.entityMetadata = w.entityMetadata.filter { it.index !in replaced } + encoded.map(::native)
+            }
+
+            is ChatCommand -> (wrapper as WrapperPlayClientChatCommandUnsigned).command = packet.command
+
+            else -> error("${packet.type} is not rewritable")
+        }
+    }
+
+    private fun wrappers(packet: ClientboundPacket): List<PacketWrapper<*>> = when (packet) {
+        is BlockChange -> listOf(WrapperPlayServerBlockChange(vector(packet.position), state(packet.block)))
+
+        is MultiBlockChange -> packet.changes.entries.groupBy { (at, _) ->
+            Triple(at.x shr 4, at.y shr 4, at.z shr 4)
+        }.map { (section, changes) ->
+            val blocks = changes.map { (at, block) -> WrapperPlayServerMultiBlockChange.EncodedBlock(state(block), at.x, at.y, at.z) }
+            WrapperPlayServerMultiBlockChange(Vector3i(section.first, section.second, section.third), true, blocks.toTypedArray())
+        }
+
+        is SpawnEntity -> {
+            val type =
+                requireNotNull(EntityTypes.getByName(packet.entityType)) { "PacketEvents knows no entity type ${packet.entityType}." }
+            val at = packet.position
+            listOf(
+                WrapperPlayServerSpawnEntity(
+                    packet.entityId,
+                    Optional.of(
+                        packet.uuid,
+                    ),
+                    type, Vector3d(at.x, at.y, at.z), at.pitch, at.yaw, packet.headYaw, packet.data,
+                    Optional.empty(),
+                ),
+            )
+        }
+
+        is EntityMetadata -> listOf(
+            WrapperPlayServerEntityMetadata(packet.entityId, EntityLayout.encode(packet.values, version).map(::native)),
+        )
+
+        is TeleportEntity -> packet.position.let { at ->
+            listOf(WrapperPlayServerEntityTeleport(packet.entityId, Vector3d(at.x, at.y, at.z), at.yaw, at.pitch, packet.onGround))
+        }
+
+        is DestroyEntities -> listOf(WrapperPlayServerDestroyEntities(*packet.entityIds.toIntArray()))
+    }
+
+    private fun native(entry: WireEntry): EntityData<*> = when (entry.kind) {
+        WireKind.BYTE -> EntityData(entry.index, EntityDataTypes.BYTE, entry.value as Byte)
+
+        WireKind.BOOLEAN -> EntityData(entry.index, EntityDataTypes.BOOLEAN, entry.value as Boolean)
+
+        WireKind.OPTIONAL_COMPONENT -> EntityData(
+            entry.index,
+            EntityDataTypes.OPTIONAL_ADV_COMPONENT,
+            Optional.ofNullable(entry.value as Component?),
+        )
+
+        WireKind.COMPONENT -> EntityData(entry.index, EntityDataTypes.ADV_COMPONENT, entry.value as Component)
+    }
+
+    private fun wire(data: EntityData<*>): WireEntry? {
+        if (data.index !in EntityLayout.DECODED) return null
+        return when (val value = data.value) {
+            is Byte -> WireEntry(data.index, WireKind.BYTE, value)
+            is Boolean -> WireEntry(data.index, WireKind.BOOLEAN, value)
+            is Optional<*> -> WireEntry(data.index, WireKind.OPTIONAL_COMPONENT, value.orElse(null)?.let(::component))
+            else -> null
+        }
+    }
+
+    private fun component(value: Any): Component? = when (value) {
+        is Component -> value
+        is String -> GsonComponentSerializer.gson().deserialize(value)
+        else -> null
+    }
+
+    private fun position(at: Vector3i) = BlockPosition(at.x, at.y, at.z)
+
+    private fun vector(at: BlockPosition) = Vector3i(at.x, at.y, at.z)
+
+    private fun block(state: WrappedBlockState): PacketBlock = PacketBlock(SpigotConversionUtil.toBukkitBlockData(state).asString)
+
+    private fun state(block: PacketBlock): WrappedBlockState = SpigotConversionUtil.fromBukkitBlockData(Bukkit.createBlockData(block.state))
+
+    private companion object {
+        val TYPES: Map<Any, PacketType<*>> = mapOf(
+            Play.Server.BLOCK_CHANGE to PacketType.BLOCK_CHANGE,
+            Play.Server.MULTI_BLOCK_CHANGE to PacketType.MULTI_BLOCK_CHANGE,
+            Play.Server.SPAWN_ENTITY to PacketType.SPAWN_ENTITY,
+            Play.Server.ENTITY_METADATA to PacketType.ENTITY_METADATA,
+            Play.Server.ENTITY_TELEPORT to PacketType.TELEPORT_ENTITY,
+            Play.Server.DESTROY_ENTITIES to PacketType.DESTROY_ENTITIES,
+            Play.Client.CHAT_COMMAND_UNSIGNED to PacketType.CHAT_COMMAND,
+            Play.Client.CHAT_COMMAND to PacketType.CHAT_COMMAND,
+            Play.Client.INTERACT_ENTITY to PacketType.INTERACT_ENTITY,
+        )
+    }
+}
