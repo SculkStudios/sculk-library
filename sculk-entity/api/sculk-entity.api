@@ -1,0 +1,317 @@
+public final class studio/sculk/entity/AttributeKey {
+	public static final field Companion Lstudio/sculk/entity/AttributeKey$Companion;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getKey ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/entity/AttributeKey$Companion {
+	public final fun getARMOR ()Lstudio/sculk/entity/AttributeKey;
+	public final fun getARMOR_TOUGHNESS ()Lstudio/sculk/entity/AttributeKey;
+	public final fun getATTACK_DAMAGE ()Lstudio/sculk/entity/AttributeKey;
+	public final fun getATTACK_KNOCKBACK ()Lstudio/sculk/entity/AttributeKey;
+	public final fun getATTACK_SPEED ()Lstudio/sculk/entity/AttributeKey;
+	public final fun getBLOCK_BREAK_SPEED ()Lstudio/sculk/entity/AttributeKey;
+	public final fun getBLOCK_INTERACTION_RANGE ()Lstudio/sculk/entity/AttributeKey;
+	public final fun getBURNING_TIME ()Lstudio/sculk/entity/AttributeKey;
+	public final fun getENTITY_INTERACTION_RANGE ()Lstudio/sculk/entity/AttributeKey;
+	public final fun getEVERY_VERSION ()Ljava/util/List;
+	public final fun getEXPLOSION_KNOCKBACK_RESISTANCE ()Lstudio/sculk/entity/AttributeKey;
+	public final fun getFALL_DAMAGE_MULTIPLIER ()Lstudio/sculk/entity/AttributeKey;
+	public final fun getFLYING_SPEED ()Lstudio/sculk/entity/AttributeKey;
+	public final fun getFOLLOW_RANGE ()Lstudio/sculk/entity/AttributeKey;
+	public final fun getGRAVITY ()Lstudio/sculk/entity/AttributeKey;
+	public final fun getJUMP_STRENGTH ()Lstudio/sculk/entity/AttributeKey;
+	public final fun getKNOCKBACK_RESISTANCE ()Lstudio/sculk/entity/AttributeKey;
+	public final fun getLUCK ()Lstudio/sculk/entity/AttributeKey;
+	public final fun getMAX_ABSORPTION ()Lstudio/sculk/entity/AttributeKey;
+	public final fun getMAX_HEALTH ()Lstudio/sculk/entity/AttributeKey;
+	public final fun getMINING_EFFICIENCY ()Lstudio/sculk/entity/AttributeKey;
+	public final fun getMOVEMENT_EFFICIENCY ()Lstudio/sculk/entity/AttributeKey;
+	public final fun getMOVEMENT_SPEED ()Lstudio/sculk/entity/AttributeKey;
+	public final fun getOXYGEN_BONUS ()Lstudio/sculk/entity/AttributeKey;
+	public final fun getSAFE_FALL_DISTANCE ()Lstudio/sculk/entity/AttributeKey;
+	public final fun getSCALE ()Lstudio/sculk/entity/AttributeKey;
+	public final fun getSNEAKING_SPEED ()Lstudio/sculk/entity/AttributeKey;
+	public final fun getSPAWN_REINFORCEMENTS ()Lstudio/sculk/entity/AttributeKey;
+	public final fun getSTEP_HEIGHT ()Lstudio/sculk/entity/AttributeKey;
+	public final fun getSUBMERGED_MINING_SPEED ()Lstudio/sculk/entity/AttributeKey;
+	public final fun getSWEEPING_DAMAGE_RATIO ()Lstudio/sculk/entity/AttributeKey;
+	public final fun getTEMPT_RANGE ()Lstudio/sculk/entity/AttributeKey;
+	public final fun getWATER_MOVEMENT_EFFICIENCY ()Lstudio/sculk/entity/AttributeKey;
+	public final fun getWAYPOINT_RECEIVE_RANGE ()Lstudio/sculk/entity/AttributeKey;
+	public final fun getWAYPOINT_TRANSMIT_RANGE ()Lstudio/sculk/entity/AttributeKey;
+	public final fun of (Ljava/lang/String;)Lstudio/sculk/entity/AttributeKey;
+	public final fun parse (Ljava/lang/String;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/entity/AttributesKt {
+	public static final fun baseAttribute (Lorg/bukkit/entity/LivingEntity;Lstudio/sculk/entity/AttributeKey;)Lstudio/sculk/SculkResult;
+	public static final fun setBaseAttribute (Lorg/bukkit/entity/LivingEntity;Lstudio/sculk/entity/AttributeKey;D)Lstudio/sculk/SculkResult;
+}
+
+public abstract interface class studio/sculk/entity/Entities {
+	public abstract fun getScope ()Lstudio/sculk/ResourceScope;
+	public abstract fun getTracked ()Ljava/util/Collection;
+	public abstract fun handle (Ljava/util/UUID;)Lstudio/sculk/entity/EntityHandle;
+	public abstract fun spawn (Lstudio/sculk/entity/EntitySpec;Lorg/bukkit/Location;Lstudio/sculk/ResourceScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun spawn$default (Lstudio/sculk/entity/Entities;Lstudio/sculk/entity/EntitySpec;Lorg/bukkit/Location;Lstudio/sculk/ResourceScope;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/entity/Entities$DefaultImpls {
+	public static synthetic fun spawn$default (Lstudio/sculk/entity/Entities;Lstudio/sculk/entity/EntitySpec;Lorg/bukkit/Location;Lstudio/sculk/ResourceScope;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/entity/EntitiesKt {
+	public static final fun Entities (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/text/Text;)Lstudio/sculk/entity/Entities;
+	public static synthetic fun Entities$default (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/text/Text;ILjava/lang/Object;)Lstudio/sculk/entity/Entities;
+}
+
+public abstract interface annotation class studio/sculk/entity/EntityDsl : java/lang/annotation/Annotation {
+}
+
+public abstract interface class studio/sculk/entity/EntityHandle : studio/sculk/SculkHandle {
+	public abstract fun awaitEnd (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getEntity ()Lorg/bukkit/entity/Entity;
+	public abstract fun getId ()Ljava/util/UUID;
+	public abstract fun getRemoval ()Lstudio/sculk/entity/EntityRemoval;
+	public abstract fun getSpec ()Lstudio/sculk/entity/EntitySpec;
+	public abstract fun getState ()Lstudio/sculk/entity/EntityState;
+	public abstract fun remove (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/entity/EntityName {
+	public fun <init> (Ljava/lang/String;Ljava/util/Map;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getTemplate ()Ljava/lang/String;
+	public final fun getValues ()Ljava/util/Map;
+	public fun hashCode ()I
+	public final fun render (Lstudio/sculk/text/Text;)Lnet/kyori/adventure/text/Component;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/entity/EntityRemoval {
+	public fun <init> (Lstudio/sculk/entity/EntityRemoval$Reason;Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDetail ()Ljava/lang/String;
+	public final fun getReason ()Lstudio/sculk/entity/EntityRemoval$Reason;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/entity/EntityRemoval$Reason : java/lang/Enum {
+	public static final field CLOSED Lstudio/sculk/entity/EntityRemoval$Reason;
+	public static final field DESPAWNED Lstudio/sculk/entity/EntityRemoval$Reason;
+	public static final field DIED Lstudio/sculk/entity/EntityRemoval$Reason;
+	public static final field MERGED Lstudio/sculk/entity/EntityRemoval$Reason;
+	public static final field OTHER Lstudio/sculk/entity/EntityRemoval$Reason;
+	public static final field REMOVED Lstudio/sculk/entity/EntityRemoval$Reason;
+	public static final field TRANSFORMED Lstudio/sculk/entity/EntityRemoval$Reason;
+	public static final field UNLOADED Lstudio/sculk/entity/EntityRemoval$Reason;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/entity/EntityRemoval$Reason;
+	public static fun values ()[Lstudio/sculk/entity/EntityRemoval$Reason;
+}
+
+public final class studio/sculk/entity/EntitySpawnRefused : studio/sculk/SculkFailure {
+	public fun <init> (Ljava/lang/String;)V
+	public fun getHint ()Ljava/lang/String;
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getType ()Ljava/lang/String;
+}
+
+public final class studio/sculk/entity/EntitySpec {
+	public final fun getAi ()Z
+	public final fun getAttributes ()Ljava/util/Map;
+	public final fun getData ()Ljava/util/List;
+	public final fun getEquipment ()Ljava/util/Map;
+	public final fun getGlowing ()Z
+	public final fun getGoals ()Ljava/util/List;
+	public final fun getGravity ()Z
+	public final fun getInvulnerable ()Z
+	public final fun getName ()Lstudio/sculk/entity/EntityName;
+	public final fun getNameVisible ()Z
+	public final fun getPersistent ()Z
+	public final fun getRandomized ()Z
+	public final fun getRemovedGoals ()Ljava/util/Set;
+	public final fun getSilent ()Z
+	public final fun getType ()Ljava/lang/Class;
+	public fun toString ()Ljava/lang/String;
+	public final fun with (Lkotlin/jvm/functions/Function1;)Lstudio/sculk/entity/EntitySpec;
+}
+
+public final class studio/sculk/entity/EntitySpecBuilder {
+	public final fun data (Lstudio/sculk/pdc/PdcKey;Ljava/lang/Object;)V
+	public final fun getGlowing ()Z
+	public final fun getGravity ()Z
+	public final fun getInvulnerable ()Z
+	public final fun getPersistent ()Z
+	public final fun getRandomized ()Z
+	public final fun getSilent ()Z
+	public final fun name (Ljava/lang/String;[Lkotlin/Pair;Z)V
+	public static synthetic fun name$default (Lstudio/sculk/entity/EntitySpecBuilder;Ljava/lang/String;[Lkotlin/Pair;ZILjava/lang/Object;)V
+	public final fun setGlowing (Z)V
+	public final fun setGravity (Z)V
+	public final fun setInvulnerable (Z)V
+	public final fun setPersistent (Z)V
+	public final fun setRandomized (Z)V
+	public final fun setSilent (Z)V
+}
+
+public final class studio/sculk/entity/EntitySpecKt {
+	public static final fun attribute (Lstudio/sculk/entity/EntitySpecBuilder;Lstudio/sculk/entity/AttributeKey;D)V
+	public static final fun entity (Ljava/lang/Class;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/entity/EntitySpec;
+	public static synthetic fun entity$default (Ljava/lang/Class;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/entity/EntitySpec;
+	public static final fun equip (Lstudio/sculk/entity/EntitySpecBuilder;Lorg/bukkit/inventory/EquipmentSlot;Lstudio/sculk/item/ItemSpec;)V
+	public static final fun equip (Lstudio/sculk/entity/EntitySpecBuilder;Lorg/bukkit/inventory/EquipmentSlot;Lstudio/sculk/item/ItemSpec;F)V
+	public static final fun getAi (Lstudio/sculk/entity/EntitySpecBuilder;)Z
+	public static final fun goal (Lstudio/sculk/entity/EntitySpecBuilder;ILstudio/sculk/entity/MobGoal;)V
+	public static final fun removeGoals (Lstudio/sculk/entity/EntitySpecBuilder;[Lcom/destroystokyo/paper/entity/ai/GoalType;)V
+	public static final fun setAi (Lstudio/sculk/entity/EntitySpecBuilder;Z)V
+}
+
+public final class studio/sculk/entity/EntityState : java/lang/Enum {
+	public static final field LOADED Lstudio/sculk/entity/EntityState;
+	public static final field RELEASED Lstudio/sculk/entity/EntityState;
+	public static final field REMOVED Lstudio/sculk/entity/EntityState;
+	public static final field UNLOADED Lstudio/sculk/entity/EntityState;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/entity/EntityState;
+	public static fun values ()[Lstudio/sculk/entity/EntityState;
+}
+
+public final class studio/sculk/entity/EquipmentItem {
+	public fun <init> (Lstudio/sculk/item/ItemSpec;Ljava/lang/Float;)V
+	public synthetic fun <init> (Lstudio/sculk/item/ItemSpec;Ljava/lang/Float;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDropChance ()Ljava/lang/Float;
+	public final fun getItem ()Lstudio/sculk/item/ItemSpec;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/entity/EquipmentKt {
+	public static final fun equip (Lorg/bukkit/entity/LivingEntity;Lorg/bukkit/inventory/EquipmentSlot;Lstudio/sculk/entity/EquipmentItem;Lstudio/sculk/text/Text;)Lstudio/sculk/SculkResult;
+	public static synthetic fun equip$default (Lorg/bukkit/entity/LivingEntity;Lorg/bukkit/inventory/EquipmentSlot;Lstudio/sculk/entity/EquipmentItem;Lstudio/sculk/text/Text;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/entity/GoalsKt {
+	public static final fun addGoal (Lorg/bukkit/entity/Mob;ILstudio/sculk/entity/MobGoal;)V
+	public static final fun hasGoal (Lorg/bukkit/entity/Mob;Lstudio/sculk/entity/MobGoal;)Z
+	public static final fun mobGoal (Ljava/lang/Class;Lorg/bukkit/NamespacedKey;[Lcom/destroystokyo/paper/entity/ai/GoalType;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/entity/MobGoal;
+	public static final fun removeGoal (Lorg/bukkit/entity/Mob;Lstudio/sculk/entity/MobGoal;)V
+	public static final fun removeGoals (Lorg/bukkit/entity/Mob;Lcom/destroystokyo/paper/entity/ai/GoalType;)V
+}
+
+public final class studio/sculk/entity/MobGoal {
+	public final fun getKey ()Lorg/bukkit/NamespacedKey;
+	public final fun getType ()Ljava/lang/Class;
+	public final fun getTypes ()Ljava/util/Set;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/entity/MobGoalBuilder {
+	public final fun activateWhen (Lkotlin/jvm/functions/Function1;)V
+	public final fun onStart (Lkotlin/jvm/functions/Function1;)V
+	public final fun onStop (Lkotlin/jvm/functions/Function1;)V
+	public final fun onTick (Lkotlin/jvm/functions/Function1;)V
+	public final fun stayActiveWhile (Lkotlin/jvm/functions/Function1;)V
+}
+
+public abstract interface annotation class studio/sculk/entity/MobGoalDsl : java/lang/annotation/Annotation {
+}
+
+public final class studio/sculk/entity/Passengers : java/lang/Enum {
+	public static final field CARRY Lstudio/sculk/entity/Passengers;
+	public static final field DISMOUNT Lstudio/sculk/entity/Passengers;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/entity/Passengers;
+	public static fun values ()[Lstudio/sculk/entity/Passengers;
+}
+
+public final class studio/sculk/entity/PathfindingKt {
+	public static final field CHECK_TICKS J
+	public static final fun walkTo-TUY-ock (Lorg/bukkit/entity/Mob;Lorg/bukkit/Location;DDJILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun walkTo-TUY-ock$default (Lorg/bukkit/entity/Mob;Lorg/bukkit/Location;DDJILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/entity/PrioritizedGoal {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getGoal ()Lstudio/sculk/entity/MobGoal;
+	public final fun getPriority ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/entity/TeleportKt {
+	public static final fun teleportThen (Lorg/bukkit/entity/Entity;Lorg/bukkit/Location;Lstudio/sculk/entity/Passengers;Lorg/bukkit/event/player/PlayerTeleportEvent$TeleportCause;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun teleportThen$default (Lorg/bukkit/entity/Entity;Lorg/bukkit/Location;Lstudio/sculk/entity/Passengers;Lorg/bukkit/event/player/PlayerTeleportEvent$TeleportCause;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public abstract interface class studio/sculk/entity/TeleportResult {
+}
+
+public final class studio/sculk/entity/TeleportResult$Arrived : studio/sculk/entity/TeleportResult {
+	public fun <init> (Ljava/lang/Object;)V
+	public final fun component1 ()Ljava/lang/Object;
+	public final fun copy (Ljava/lang/Object;)Lstudio/sculk/entity/TeleportResult$Arrived;
+	public static synthetic fun copy$default (Lstudio/sculk/entity/TeleportResult$Arrived;Ljava/lang/Object;ILjava/lang/Object;)Lstudio/sculk/entity/TeleportResult$Arrived;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()Ljava/lang/Object;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/entity/TeleportResult$Gone : studio/sculk/entity/TeleportResult {
+	public static final field INSTANCE Lstudio/sculk/entity/TeleportResult$Gone;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/entity/TeleportResult$Refused : studio/sculk/entity/TeleportResult {
+	public static final field INSTANCE Lstudio/sculk/entity/TeleportResult$Refused;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/entity/WalkResult : java/lang/Enum {
+	public static final field ARRIVED Lstudio/sculk/entity/WalkResult;
+	public static final field GONE Lstudio/sculk/entity/WalkResult;
+	public static final field TIMED_OUT Lstudio/sculk/entity/WalkResult;
+	public static final field UNREACHABLE Lstudio/sculk/entity/WalkResult;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/entity/WalkResult;
+	public static fun values ()[Lstudio/sculk/entity/WalkResult;
+}
+
+public final class studio/sculk/entity/testing/FakeEntities : studio/sculk/entity/Entities {
+	public fun <init> ()V
+	public fun <init> (Lstudio/sculk/ResourceScope;)V
+	public synthetic fun <init> (Lstudio/sculk/ResourceScope;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getScope ()Lstudio/sculk/ResourceScope;
+	public final fun getSpawned ()Ljava/util/List;
+	public fun getTracked ()Ljava/util/Collection;
+	public fun handle (Ljava/util/UUID;)Lstudio/sculk/entity/EntityHandle;
+	public fun spawn (Lstudio/sculk/entity/EntitySpec;Lorg/bukkit/Location;Lstudio/sculk/ResourceScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/entity/testing/FakeEntityHandle : studio/sculk/entity/EntityHandle {
+	public fun awaitEnd (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun close ()V
+	public fun getEntity ()Lorg/bukkit/entity/Entity;
+	public fun getId ()Ljava/util/UUID;
+	public final fun getLocation ()Lorg/bukkit/Location;
+	public fun getRemoval ()Lstudio/sculk/entity/EntityRemoval;
+	public fun getSpec ()Lstudio/sculk/entity/EntitySpec;
+	public fun getState ()Lstudio/sculk/entity/EntityState;
+	public final fun load ()V
+	public fun remove (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun removeBy (Lstudio/sculk/entity/EntityRemoval;)V
+	public fun toString ()Ljava/lang/String;
+	public final fun unload ()V
+}
+
