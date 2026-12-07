@@ -146,6 +146,15 @@ phase (Paper 26.3 build 273); Sculk follows the Adventure request callback inste
 both paths. The pack format comes from the running server's `version.json`: 46 on 1.21.4 and 97.1 on
 26.3, as read on those servers (ADR-0043).
 
+## Discord
+
+`sculk-discord` is platform-neutral and needs only the JDK's HTTP client for webhooks. It targets
+Discord API v10 with Components V2; its limits were read from Discord's developer documentation on
+2026-12-07 and live in `DiscordLimits`. `sculk-discord-jda` compiles against JDA 6.7.0, the first
+release that delivers interaction channels as snapshots under channel obfuscation, and is tested by
+mapping offline, without a gateway. JDA is never bundled: a Paper plugin lists `net.dv8tion:JDA:6.7.0`
+under `libraries`, and a Velocity plugin shades it (ADR-0044). No call to Discord is made in CI.
+
 ## Experimental API
 
 Paper still marks `ItemType`, `PluginBootstrap`, `LifecycleEvents.TAGS`, `DATAPACK_DISCOVERY`,

@@ -22,4 +22,7 @@ dependencies {
     // FakeWebEngine likewise reaches only plugins that already depend on sculk-web.
     compileOnly(project(":sculk-web"))
     testImplementation(project(":sculk-web"))
+    // FakeDiscord likewise reaches only plugins that already depend on sculk-discord.
+    compileOnly(project(":sculk-discord"))
+    testImplementation(project(":sculk-discord"))
 }

@@ -120,6 +120,8 @@ include(
     ":sculk-resourcepack",
     ":sculk-resourcepack-ktor",
     ":sculk-resourcepack-velocity",
+    ":sculk-discord",
+    ":sculk-discord-jda",
     ":sculk-entity",
     ":sculk-luckperms",
     ":sculk-vault",
