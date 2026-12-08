@@ -295,19 +295,43 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
         }
     }
 
-    /** Runs [body] when input ends at the end of the chain. */
+    /**
+     * Runs [body] for any sender when input ends at the end of the chain. With [player], [console]
+     * or [entity] at the same place, those senders run their own body instead.
+     */
     public fun executes(body: suspend CommandContext.() -> Unit) {
-        setExecutor(requiresPlayer = false, body)
+        addHandler(null, "executes", body)
     }
 
-    /** Like [executes], for players only; anyone else gets the players-only message. */
-    public fun player(body: suspend CommandContext.() -> Unit) {
-        setExecutor(requiresPlayer = true, body)
+    /**
+     * Runs [body] for players when input ends at the end of the chain; [PlayerContext] gives the
+     * player without a cast. Other senders get the players-only message unless [executes],
+     * [console] or [entity] declares a body for them at the same place.
+     */
+    public fun player(body: suspend PlayerContext.() -> Unit) {
+        addHandler(setOf(SenderKind.PLAYER), "player") { PlayerContext(this).body() }
     }
 
-    private fun setExecutor(requiresPlayer: Boolean, body: suspend CommandContext.() -> Unit) {
-        check(tail.executor == null) { "<${tail.name}> already has an executor." }
-        tail.executor = PendingExecutor(this, requiresPlayer, body)
+    /** Runs [body] for the server console and remote consoles (RCON) when input ends at the end of the chain. */
+    public fun console(body: suspend CommandContext.() -> Unit) {
+        addHandler(setOf(SenderKind.CONSOLE, SenderKind.REMOTE), "console", body)
+    }
+
+    /**
+     * Runs [body] for entities other than players, such as one under `/execute as`, when input ends
+     * at the end of the chain; [EntityContext] gives the entity on Paper. Proxies have no such sender.
+     */
+    public fun entity(body: suspend EntityContext.() -> Unit) {
+        addHandler(setOf(SenderKind.ENTITY), "entity") { EntityContext(this).body() }
+    }
+
+    private fun addHandler(kinds: Set<SenderKind>?, declared: String, body: suspend CommandContext.() -> Unit) {
+        val pending = tail.executor ?: PendingExecutor(this).also { tail.executor = it }
+        check(pending.builder === this) { "<${tail.name}> already has an executor from another block." }
+        check(pending.handlers.none { it.kinds == kinds || (kinds != null && it.kinds?.any(kinds::contains) == true) }) {
+            "<${tail.name}> already has a body for the senders $declared { } runs for."
+        }
+        pending.handlers += SenderHandler(kinds, body)
     }
 
     private fun attach(parent: Draft, node: Draft) {
@@ -356,7 +380,9 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
     }
 }
 
-internal class PendingExecutor(val builder: CommandBuilder, val requiresPlayer: Boolean, val body: suspend CommandContext.() -> Unit)
+internal class PendingExecutor(val builder: CommandBuilder) {
+    val handlers = mutableListOf<SenderHandler>()
+}
 
 /** A mutable node while the DSL runs; frozen into [CommandNode] once the whole command is declared. */
 internal class Draft private constructor(val name: String, val aliases: List<String>, val argument: ArgumentDeclaration?) {
@@ -382,7 +408,7 @@ internal class Draft private constructor(val name: String, val aliases: List<Str
         checkOptionalChain()
         val frozenChildren = children.map { it.freeze() }
         val runs = executor ?: inheritedFromOptionalChild()
-        val compiled = runs?.let { CommandExecutor(it.builder.middlewareChain(), it.requiresPlayer, it.body) }
+        val compiled = runs?.let { CommandExecutor(it.builder.middlewareChain(), it.handlers, it) }
         return if (argument == null) {
             CommandNode.Literal(name, aliases, frozenChildren, compiled, requirement)
         } else {

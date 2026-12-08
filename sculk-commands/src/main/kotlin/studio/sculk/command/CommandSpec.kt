@@ -39,7 +39,7 @@ public class CommandSpec internal constructor(
             }
             val executor = node.executor
             val delegatesToOptional = node.children.any { child ->
-                child is CommandNode.Argument<*> && child.handle.isOptional && child.executor?.body === executor?.body
+                child is CommandNode.Argument<*> && child.handle.isOptional && child.executor?.origin === executor?.origin
             }
             if (executor != null && !delegatesToOptional) add("/" + here.trim())
             node.children.forEach { visit(it, here) }
@@ -121,23 +121,44 @@ internal class ArgumentDeclaration(val name: String, val type: ArgumentType<*>) 
     var flags: ArgumentDeclaration? = null
 }
 
-/** What runs a command: middleware wrapped around the body, outermost first. */
+/**
+ * What runs a command: one body per kind of sender, with middleware wrapped around it, outermost
+ * first. A body declared for a sender's own kind wins over one declared for every sender.
+ */
 @SculkStable
 public class CommandExecutor internal constructor(
     middleware: List<CommandMiddleware>,
-    public val requiresPlayer: Boolean,
-    internal val body: suspend CommandContext.() -> Unit,
+    handlers: List<SenderHandler>,
+    // The declaration this executor came from; a node that inherits an optional child's executor shares it.
+    internal val origin: Any,
 ) {
     public val middleware: List<CommandMiddleware> = middleware.toList()
 
+    private val handlers: List<SenderHandler> = handlers.toList()
+
+    /** The kinds of sender this executor runs for. */
+    public val accepts: Set<SenderKind>
+        get() = if (handlers.any {
+                it.kinds == null
+            }
+        ) {
+            SenderKind.entries.toSet()
+        } else {
+            handlers.flatMapTo(LinkedHashSet()) { it.kinds.orEmpty() }
+        }
+
     /**
-     * Runs the middleware and the body for [context] in the calling coroutine and reports the
-     * outcome. [CommandContext.fail] and exceptions become results; cancellation propagates.
+     * Runs the middleware and the body for [context]'s sender in the calling coroutine and reports
+     * the outcome. A sender no body accepts gets [CommandResult.WrongSender] before any middleware
+     * runs; [CommandContext.fail] and exceptions become results; cancellation propagates.
      */
     public suspend fun run(context: CommandContext): CommandResult {
-        if (requiresPlayer && !context.source.kind.isPlayer) return CommandResult.PlayersOnly
+        val kind = context.source.kind
+        val handler = handlers.firstOrNull { it.kinds?.contains(kind) == true }
+            ?: handlers.firstOrNull { it.kinds == null }
+            ?: return CommandResult.WrongSender(accepts)
         return try {
-            proceed(context, 0)
+            proceed(context, 0, handler)
             CommandResult.Success
         } catch (failed: CommandFailedException) {
             CommandResult.Failed(failed.reason)
@@ -148,9 +169,9 @@ public class CommandExecutor internal constructor(
         }
     }
 
-    private suspend fun proceed(context: CommandContext, index: Int) {
+    private suspend fun proceed(context: CommandContext, index: Int, handler: SenderHandler) {
         if (index == middleware.size) {
-            body(context)
+            handler.body(context)
             return
         }
         val proceeded = AtomicBoolean()
@@ -159,10 +180,13 @@ public class CommandExecutor internal constructor(
             check(proceeded.compareAndSet(false, true)) {
                 "$middleware called proceed twice; a middleware continues a command at most once."
             }
-            proceed(context, index + 1)
+            proceed(context, index + 1, handler)
         }
     }
 }
+
+/** A body for the senders of [kinds], or for every sender when null. */
+internal class SenderHandler(val kinds: Set<SenderKind>?, val body: suspend CommandContext.() -> Unit)
 
 /**
  * A permission check and an extra condition; a sender who fails either never sees the node. A

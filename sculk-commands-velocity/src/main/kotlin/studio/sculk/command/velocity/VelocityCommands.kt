@@ -24,6 +24,7 @@ import studio.sculk.command.CommandNode
 import studio.sculk.command.CommandResult
 import studio.sculk.command.CommandSource
 import studio.sculk.command.CommandSpec
+import studio.sculk.command.PlayerContext
 import studio.sculk.command.SenderKind
 import studio.sculk.command.SuggestionRunner
 import studio.sculk.command.Suggestions
@@ -219,6 +220,15 @@ public fun CommandBuilder.server(name: String): ArgumentHandle<RegisteredServer>
 /** The proxy sender, for code that needs Velocity's own types. */
 @SculkStable
 public val SculkContext.velocitySource: VelocitySource get() = source.platformSender as VelocitySource
+
+/** The connected player who ran the command; `player { }` runs only for players, so this is never another sender. */
+@SculkStable
+public val PlayerContext.player: Player
+    get() = checkNotNull(velocitySource as? Player) { "/$label reached a player body without a player; this is a Sculk bug." }
+
+/** The player who ran the command, or null for the console and other senders. */
+@SculkStable
+public val SculkContext.playerOrNull: Player? get() = velocitySource as? Player
 
 /** This runtime's command registry, created on first use. */
 @SculkStable

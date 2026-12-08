@@ -44,9 +44,8 @@ class NetworkCommands(private val network: Network, private val maintenance: Mai
         description = "Go to the hub"
         permission(NetworkPermissions.hub)
         player {
-            val id = source.uniqueId ?: fail("<danger>Only players can run this command.")
             val hub = settings().hub
-            when (val outcome = network.connect(id, hub)) {
+            when (val outcome = network.connect(uniqueId, hub)) {
                 Connection.Connected -> reply("<success>Sending you to <server>.", "server" to hub)
 
                 Connection.AlreadyThere -> fail("<muted>You are already on <server>.", "server" to hub)

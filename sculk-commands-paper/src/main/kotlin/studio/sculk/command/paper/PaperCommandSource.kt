@@ -11,6 +11,8 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.command.CommandContext
 import studio.sculk.command.CommandSource
+import studio.sculk.command.EntityContext
+import studio.sculk.command.PlayerContext
 import studio.sculk.command.SenderKind
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.WorldKey
@@ -74,11 +76,16 @@ public class PaperCommandSource(public val stack: CommandSourceStack) : CommandS
 @SculkStable
 public val CommandContext.stack: CommandSourceStack get() = source.platformSender as CommandSourceStack
 
-/**
- * The player who ran the command. Declare the executor with `player { }` so only players reach it;
- * reading this anywhere else is a wiring bug and throws.
- */
+/** The player who ran the command; `player { }` runs only for players, so this is never another sender. */
 @SculkStable
-public val CommandContext.player: Player
-    get() = stack.executor as? Player
-        ?: throw IllegalStateException("/$label was not run by a player; declare its executor with player { }.")
+public val PlayerContext.player: Player
+    get() = checkNotNull(stack.executor as? Player) { "/$label reached a player body without a player; this is a Sculk bug." }
+
+/** The entity that ran the command, as `/execute as` names it; `entity { }` runs only for entities other than players. */
+@SculkStable
+public val EntityContext.entity: Entity
+    get() = checkNotNull(stack.executor) { "/$label reached an entity body without an entity; this is a Sculk bug." }
+
+/** The player who ran the command, or null for any other sender: for an `executes { }` body that treats players specially. */
+@SculkStable
+public val CommandContext.playerOrNull: Player? get() = stack.executor as? Player

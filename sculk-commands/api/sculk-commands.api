@@ -142,11 +142,13 @@ public final class studio/sculk/command/CommandBuilder {
 	public final fun choice (Ljava/lang/String;Ljava/util/Map;Z)Lstudio/sculk/command/ArgumentHandle;
 	public static synthetic fun choice$default (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;Ljava/util/Map;ZILjava/lang/Object;)Lstudio/sculk/command/ArgumentHandle;
 	public final fun confirm-LRDsOJo (J)V
+	public final fun console (Lkotlin/jvm/functions/Function2;)V
 	public final fun cooldown-LRDsOJo (J)V
 	public final fun double (Ljava/lang/String;DD)Lstudio/sculk/command/ArgumentHandle;
 	public static synthetic fun double$default (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;DDILjava/lang/Object;)Lstudio/sculk/command/ArgumentHandle;
 	public final fun duration-5qebJ5I (Ljava/lang/String;JJ)Lstudio/sculk/command/ArgumentHandle;
 	public static synthetic fun duration-5qebJ5I$default (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;JJILjava/lang/Object;)Lstudio/sculk/command/ArgumentHandle;
+	public final fun entity (Lkotlin/jvm/functions/Function2;)V
 	public final fun executes (Lkotlin/jvm/functions/Function2;)V
 	public final fun flag (Ljava/lang/String;Ljava/lang/Character;)Lstudio/sculk/command/ArgumentHandle;
 	public final fun flag (Ljava/lang/String;Lstudio/sculk/command/ArgumentType;Ljava/lang/Character;)Lstudio/sculk/command/ArgumentHandle;
@@ -185,7 +187,7 @@ public final class studio/sculk/command/CommandBuilderKt {
 	public static final fun command (Ljava/lang/String;[Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/command/CommandSpec;
 }
 
-public final class studio/sculk/command/CommandContext {
+public class studio/sculk/command/CommandContext {
 	public static final field Companion Lstudio/sculk/command/CommandContext$Companion;
 	public final fun fail (Ljava/lang/String;[Lkotlin/Pair;)Ljava/lang/Void;
 	public final fun get (Lstudio/sculk/command/ArgumentHandle;)Ljava/lang/Object;
@@ -222,8 +224,8 @@ public abstract interface annotation class studio/sculk/command/CommandDsl : jav
 }
 
 public final class studio/sculk/command/CommandExecutor {
+	public final fun getAccepts ()Ljava/util/Set;
 	public final fun getMiddleware ()Ljava/util/List;
-	public final fun getRequiresPlayer ()Z
 	public final fun run (Lstudio/sculk/command/CommandContext;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
@@ -235,15 +237,17 @@ public final class studio/sculk/command/CommandFailedException : java/lang/Runti
 public final class studio/sculk/command/CommandMessages {
 	public static final field Companion Lstudio/sculk/command/CommandMessages$Companion;
 	public fun <init> ()V
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getConfirm ()Ljava/lang/String;
+	public final fun getConsoleOnly ()Ljava/lang/String;
 	public final fun getCooldown ()Ljava/lang/String;
 	public final fun getIncompleteCommand ()Ljava/lang/String;
 	public final fun getInternalError ()Ljava/lang/String;
 	public final fun getInvalidArgument ()Ljava/lang/String;
 	public final fun getPlayersOnly ()Ljava/lang/String;
 	public final fun getUnknownCommand ()Ljava/lang/String;
+	public final fun getWrongSender ()Ljava/lang/String;
 }
 
 public final class studio/sculk/command/CommandMessages$Companion {
@@ -327,14 +331,6 @@ public final class studio/sculk/command/CommandResult$InvalidArgument : studio/s
 	public fun message (Lstudio/sculk/text/Text;Lstudio/sculk/command/CommandMessages;)Lnet/kyori/adventure/text/Component;
 }
 
-public final class studio/sculk/command/CommandResult$PlayersOnly : studio/sculk/command/CommandResult {
-	public static final field INSTANCE Lstudio/sculk/command/CommandResult$PlayersOnly;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun message (Lstudio/sculk/text/Text;Lstudio/sculk/command/CommandMessages;)Lnet/kyori/adventure/text/Component;
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class studio/sculk/command/CommandResult$Success : studio/sculk/command/CommandResult {
 	public static final field INSTANCE Lstudio/sculk/command/CommandResult$Success;
 	public fun equals (Ljava/lang/Object;)Z
@@ -347,6 +343,15 @@ public final class studio/sculk/command/CommandResult$UnknownCommand : studio/sc
 	public fun <init> (Ljava/lang/String;)V
 	public final fun getInput ()Ljava/lang/String;
 	public fun message (Lstudio/sculk/text/Text;Lstudio/sculk/command/CommandMessages;)Lnet/kyori/adventure/text/Component;
+}
+
+public final class studio/sculk/command/CommandResult$WrongSender : studio/sculk/command/CommandResult {
+	public fun <init> (Ljava/util/Set;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAccepts ()Ljava/util/Set;
+	public fun hashCode ()I
+	public fun message (Lstudio/sculk/text/Text;Lstudio/sculk/command/CommandMessages;)Lnet/kyori/adventure/text/Component;
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class studio/sculk/command/CommandSource : studio/sculk/permission/PermissionSubject {
@@ -389,6 +394,9 @@ public abstract interface class studio/sculk/command/CooldownStore {
 	public abstract fun start-eIVCKl0 (Ljava/lang/String;JLstudio/sculk/time/SculkClock;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class studio/sculk/command/EntityContext : studio/sculk/command/CommandContext {
+}
+
 public final class studio/sculk/command/FlagDefinition {
 	public final fun getName ()Ljava/lang/String;
 	public final fun getShort ()Ljava/lang/Character;
@@ -414,6 +422,10 @@ public final class studio/sculk/command/FlagsArgument : studio/sculk/command/Arg
 	public fun suggest (Lstudio/sculk/command/Suggestions;)V
 }
 
+public final class studio/sculk/command/PlayerContext : studio/sculk/command/CommandContext {
+	public final fun getUniqueId ()Ljava/util/UUID;
+}
+
 public final class studio/sculk/command/Requirement {
 	public static final field Companion Lstudio/sculk/command/Requirement$Companion;
 	public final fun getCheck ()Lstudio/sculk/permission/PermissionCheck;
@@ -433,6 +445,7 @@ public final class studio/sculk/command/SenderKind : java/lang/Enum {
 	public static final field OTHER Lstudio/sculk/command/SenderKind;
 	public static final field PLAYER Lstudio/sculk/command/SenderKind;
 	public static final field REMOTE Lstudio/sculk/command/SenderKind;
+	public final fun describe ()Ljava/lang/String;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public final fun isPlayer ()Z
 	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/command/SenderKind;

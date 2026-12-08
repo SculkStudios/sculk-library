@@ -59,4 +59,15 @@ public enum class SenderKind {
     ;
 
     public val isPlayer: Boolean get() = this == PLAYER
+
+    /** This kind in plain words, plural, for messages: `players`, `the console`. */
+    @OptIn(SculkExperimental::class)
+    public fun describe(): String = when (this) {
+        PLAYER -> "players"
+        CONSOLE -> "the console"
+        ENTITY -> "entities"
+        BLOCK -> "command blocks"
+        REMOTE -> "remote consoles"
+        OTHER -> "other senders"
+    }
 }
