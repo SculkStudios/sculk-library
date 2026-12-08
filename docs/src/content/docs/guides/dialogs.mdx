@@ -82,6 +82,30 @@ declaration: text longer than `maxLength`, a number or amount outside the range,
 was not offered or a value of the wrong kind reads as `null`. Asking for an input the dialog does not have
 is a programming error and throws.
 
+## Asking from a coroutine
+
+`dialogs.ask(player, spec, values)` (`@SculkExperimental`) shows a dialog and suspends until a button
+is pressed, returning `Answer.Given(response)`; `response.button` is the button pressed, and its own
+handler still runs on the player's thread. `dialogs.confirm(player, spec)` takes a dialog of two
+buttons and returns `Answer.Given(true)` for the first, `false` for the second or Escape:
+
+```kotlin
+val sure = dialog("<danger>Delete <shop>?") {
+    button("Delete")
+    button("Keep")
+}
+scope.launch {
+    if (dialogs.confirm(player, sure, mapOf("shop" to shop.name)).getOrNull() == true) shops.delete(shop)
+}
+```
+
+The ask ends with `Answer.Cancelled(reason)` when `dialogs.close` closes the dialog (`CLOSED`),
+another dialog replaces it (`REPLACED`), the player leaves (`LEFT`) or the runtime closes
+(`SHUT_DOWN`), and at once with `UNSUPPORTED` where dialogs do not exist; a spec's fallback is not
+shown. Cancelling the coroutine closes the dialog. Escape on a notice or a list of actions tells the
+server nothing, so such an ask waits until something above ends it: wrap it in `withTimeout` when the
+player may walk away.
+
 ## Lists, links and steps
 
 Everything in this section is `@SculkExperimental`.

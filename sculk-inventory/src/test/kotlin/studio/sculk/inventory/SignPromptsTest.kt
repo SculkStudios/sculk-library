@@ -12,7 +12,6 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
-import studio.sculk.ResourceScope
 import studio.sculk.SculkFailure
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.getOrThrow
@@ -41,7 +40,7 @@ class SignPromptsTest {
     }
 
     private val server = FakeServer.start()
-    private val scope = ResourceScope.root("signs-test")
+    private val scope = server.scope("signs-test")
     private val signs = FakeSigns(server.world).also { SignAdapters.forced = it }
     private val menus = Menus(server.plugin, server.tasks, scope)
     private val steve = server.player("Steve")
@@ -128,7 +127,7 @@ class SignPromptsTest {
     @Test
     fun `without a client-only sign editor a prompt is refused as unsupported`() {
         SignAdapters.forced = null
-        val old = Menus(server.plugin, server.tasks, ResourceScope.root("old-server"))
+        val old = Menus(server.plugin, server.tasks, server.scope("old-server"))
         val result = old.sign(steve.player, prompt("first"))
         assertTrue(result is SculkFailure.UnsupportedCapability, result.toString())
     }

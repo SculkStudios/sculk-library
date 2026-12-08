@@ -225,6 +225,7 @@ public final class studio/sculk/dialog/DialogResponse {
 	public final fun get (Lstudio/sculk/dialog/DialogInput$Number;)Ljava/lang/Float;
 	public final fun get (Lstudio/sculk/dialog/DialogInput$Text;)Ljava/lang/String;
 	public final fun get (Lstudio/sculk/dialog/DialogInput$Toggle;)Ljava/lang/Boolean;
+	public final fun getButton ()Lstudio/sculk/dialog/DialogButton;
 	public final fun getPlayer ()Lorg/bukkit/entity/Player;
 	public final fun number (Ljava/lang/String;)Ljava/lang/Float;
 	public final fun text (Ljava/lang/String;)Ljava/lang/String;
@@ -278,7 +279,11 @@ public final class studio/sculk/dialog/DialogUrl$Companion {
 }
 
 public final class studio/sculk/dialog/Dialogs {
+	public final fun ask (Lorg/bukkit/entity/Player;Lstudio/sculk/dialog/DialogSpec;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun ask$default (Lstudio/sculk/dialog/Dialogs;Lorg/bukkit/entity/Player;Lstudio/sculk/dialog/DialogSpec;Ljava/util/Map;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun close (Lorg/bukkit/entity/Player;)V
+	public final fun confirm (Lorg/bukkit/entity/Player;Lstudio/sculk/dialog/DialogSpec;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun confirm$default (Lstudio/sculk/dialog/Dialogs;Lorg/bukkit/entity/Player;Lstudio/sculk/dialog/DialogSpec;Ljava/util/Map;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun isAvailable ()Z
 	public final fun show (Lorg/bukkit/entity/Player;Lnet/kyori/adventure/key/Key;)Lstudio/sculk/SculkResult;
 	public final fun show (Lorg/bukkit/entity/Player;Lstudio/sculk/dialog/DialogSpec;)Lstudio/sculk/SculkResult;
