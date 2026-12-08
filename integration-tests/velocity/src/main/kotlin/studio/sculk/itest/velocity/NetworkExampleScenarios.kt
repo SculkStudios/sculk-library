@@ -69,17 +69,21 @@ internal class NetworkExampleScenarios(private val plugin: VelocityThreadingPlug
 
     private fun config() = plugin.dataDirectoryPath.resolveSibling("sculk-network").resolve("config.yml")
 
-    /** Runs [input] as a source that records its replies and holds every permission. */
-    private suspend fun run(input: String): List<String> {
-        val replies = CopyOnWriteArrayList<String>()
-        val source = object : CommandSource {
-            override fun sendMessage(message: Component) {
-                replies += plain(message)
-            }
+    private val replies = CopyOnWriteArrayList<String>()
 
-            override fun getPermissionValue(permission: String): Tristate = Tristate.TRUE
+    // One source for every run: confirmations and cooldowns tell senders apart, so a fresh object per run would be a new sender.
+    private val operator = object : CommandSource {
+        override fun sendMessage(message: Component) {
+            replies += plain(message)
         }
-        proxy.commandManager.executeAsync(source, input).await()
+
+        override fun getPermissionValue(permission: String): Tristate = Tristate.TRUE
+    }
+
+    /** Runs [input] as an operator that holds every permission, and returns the replies to this run. */
+    private suspend fun run(input: String): List<String> {
+        replies.clear()
+        proxy.commandManager.executeAsync(operator, input).await()
         var waited = 0
         while (replies.isEmpty() && waited++ < 40) delayTicks(1)
         return replies.toList()
