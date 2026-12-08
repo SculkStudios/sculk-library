@@ -21,30 +21,25 @@ public class CommandSpec internal constructor(
     public val aliases: List<String> = aliases.toList()
 
     /** One line per runnable path that [source] may use: `/pay <player> <amount>`, with optional arguments in brackets. */
-    public fun usage(source: CommandSource): List<String> = buildList {
-        fun visit(node: CommandNode, path: String) {
+    public fun usage(source: CommandSource): List<String> = help(source).map { it.usage }
+
+    /**
+     * One entry per runnable path that [source] may use, in declaration order: its usage line, what
+     * it does, and what each argument on it is. A form's description is that of the deepest word on
+     * it that has one, so forms share their branch's description and fall back to the command's.
+     */
+    public fun help(source: CommandSource): List<HelpEntry> = buildList {
+        fun visit(node: CommandNode, path: List<CommandNode>) {
             if (!node.requirement.test(source)) return
-            val here = when (node) {
-                is CommandNode.Literal -> "$path ${node.name}"
-
-                is CommandNode.Argument<*> -> when {
-                    node.type is FlagsArgument -> "$path " + node.type.flags.joinToString(" ") { flag ->
-                        "[--${flag.name}" + (flag.type?.let { " <value>" }.orEmpty()) + "]"
-                    }
-
-                    node.handle.isOptional -> "$path [${node.name}]"
-
-                    else -> "$path <${node.name}>"
-                }
-            }
+            val here = path + node
             val executor = node.executor
             val delegatesToOptional = node.children.any { child ->
                 child is CommandNode.Argument<*> && child.handle.isOptional && child.executor?.origin === executor?.origin
             }
-            if (executor != null && !delegatesToOptional) add("/" + here.trim())
+            if (executor != null && !delegatesToOptional) add(HelpEntry.of(this@CommandSpec, here, executor))
             node.children.forEach { visit(it, here) }
         }
-        visit(root, "")
+        visit(root, emptyList())
     }
 
     override fun toString(): String = "CommandSpec(/$name)"
@@ -63,6 +58,9 @@ public sealed class CommandNode {
     /** Who may see and use this node and everything below it. */
     public abstract val requirement: Requirement
 
+    /** What this word or argument is for, shown in help; null when it has no description of its own. */
+    public abstract val description: String?
+
     /** A fixed word, always lower case. Matching is case-sensitive, as Brigadier's literals are. */
     @SculkStable
     public class Literal internal constructor(
@@ -71,6 +69,7 @@ public sealed class CommandNode {
         children: List<CommandNode>,
         override val executor: CommandExecutor?,
         override val requirement: Requirement,
+        override val description: String? = null,
     ) : CommandNode() {
         /** Other words that lead to this node; help shows only [name]. */
         public val aliases: List<String> = aliases.toList()
@@ -92,6 +91,7 @@ public sealed class CommandNode {
         children: List<CommandNode>,
         override val executor: CommandExecutor?,
         override val requirement: Requirement,
+        override val description: String? = null,
     ) : CommandNode() {
         override val name: String get() = handle.name
         override val children: List<CommandNode> = children.toList()
@@ -116,6 +116,7 @@ internal class ArgumentDeclaration(val name: String, val type: ArgumentType<*>) 
     var optional = false
     var default: Any? = null
     var suggestions: SuggestionProvider? = null
+    var description: String? = null
 
     /** For a flag: the trailing flags argument it is read from. */
     var flags: ArgumentDeclaration? = null
@@ -138,13 +139,9 @@ public class CommandExecutor internal constructor(
 
     /** The kinds of sender this executor runs for. */
     public val accepts: Set<SenderKind>
-        get() = if (handlers.any {
-                it.kinds == null
-            }
-        ) {
-            SenderKind.entries.toSet()
-        } else {
-            handlers.flatMapTo(LinkedHashSet()) { it.kinds.orEmpty() }
+        get() = when {
+            handlers.any { it.kinds == null } -> SenderKind.entries.toSet()
+            else -> handlers.flatMapTo(LinkedHashSet()) { it.kinds.orEmpty() }
         }
 
     /**

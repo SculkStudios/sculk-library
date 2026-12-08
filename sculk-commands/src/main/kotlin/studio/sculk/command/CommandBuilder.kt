@@ -58,7 +58,10 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
     private val continuesArgument = scope.argument != null
     private val attachedHere = mutableListOf<Draft>()
 
-    /** Shown in help. */
+    /**
+     * What this command or literal branch does, shown in help beside its forms. An `after` block has
+     * no word of its own to describe; describe its arguments with [describe] instead.
+     */
     public var description: String? = null
 
     /**
@@ -221,15 +224,25 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
      * A presence flag after the arguments, `--name` or `-short`; it reads as true when written.
      * Flags come after every argument of the chain and may be written in any order.
      */
-    public fun flag(name: String, short: Char? = null): ArgumentHandle<Boolean> = declareFlag(name, short, null, default = false)
+    public fun flag(name: String, short: Char? = null, description: String? = null): ArgumentHandle<Boolean> =
+        declareFlag(name, short, null, default = false, description)
 
-    /** A value flag after the arguments, `--name value`; it reads as null when left out. [type] reads one word. */
-    public fun <T : Any> flag(name: String, type: ArgumentType<T>, short: Char? = null): ArgumentHandle<T?> {
+    /**
+     * A value flag after the arguments, `--name value`; it reads as null when left out. [type] reads one word. [description]
+     * is shown in help and as the flag's suggestion tooltip.
+     */
+    public fun <T : Any> flag(name: String, type: ArgumentType<T>, short: Char? = null, description: String? = null): ArgumentHandle<T?> {
         require(type.shape == ArgumentShape.WORD) { "--$name takes one word, so its type must read a word." }
-        return declareFlag(name, short, type, default = null)
+        return declareFlag(name, short, type, default = null, description)
     }
 
-    private fun <T> declareFlag(name: String, short: Char?, type: ArgumentType<*>?, default: Any?): ArgumentHandle<T> {
+    private fun <T> declareFlag(
+        name: String,
+        short: Char?,
+        type: ArgumentType<*>?,
+        default: Any?,
+        description: String?,
+    ): ArgumentHandle<T> {
         require(ARGUMENT_NAME.matches(name)) { "Flag name '$name' must be lower-case letters, digits, '-' or '_'." }
         require(short == null || short.isLetter()) { "A short flag is one letter, but was '$short'." }
         val group = tail.argument?.takeIf { it.type is FlagsArgument } ?: run {
@@ -244,7 +257,7 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
                 tail = node
             }.argument
         }
-        (group?.type as FlagsArgument).add(FlagDefinition(name, short, type))
+        (group?.type as FlagsArgument).add(FlagDefinition(name, short, type, description))
         val declaration = ArgumentDeclaration(name, type ?: BuiltinArgument.BooleanArgument()).apply {
             this.default = default
             flags = group
@@ -276,6 +289,12 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
         return this
     }
 
+    /** What this argument is, shown in help when the sender hovers over a form that uses it. */
+    public fun <T> ArgumentHandle<T>.describe(description: String): ArgumentHandle<T> {
+        declaration.description = description
+        return this
+    }
+
     /** Replaces this argument's completions with the fixed [values]. */
     public fun <T> ArgumentHandle<T>.suggests(vararg values: String): ArgumentHandle<T> {
         val fixed = values.toList()
@@ -299,17 +318,20 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
     }
 
     /**
-     * Adds a `help` word that lists every form of the command the sender may use, generated from
-     * the tree, under [header]. Only at the top level of a command.
+     * Adds `help [page]`, which lists every form of the command the sender may use, [pageSize] to a
+     * page, generated from the tree: a click puts the form in the sender's chat box, and hovering
+     * shows its description and arguments. See [CommandHelp]. Only at the top level of a command.
      */
-    public fun help(header: String = "<primary>/<command><muted> can be used as:") {
+    public fun help(pageSize: Int = CommandHelp.DEFAULT_PAGE_SIZE) {
         check(parent == null) { "help() belongs at the top level of a command." }
+        require(pageSize > 0) { "A help page holds at least one entry, but was $pageSize." }
         val root = this
         literal("help") {
+            description = "Shows how to use this command"
+            val page = integer("page", min = 1).optional(1).describe("Which page to show")
             executes {
                 val spec = checkNotNull(root.built) { "The command is still being declared." }
-                reply(header, "command" to spec.name)
-                spec.usage(source).forEach { line -> reply("<secondary><line>", "line" to line) }
+                CommandHelp.page(spec.help(source), this[page], pageSize, spec.name, "/${spec.name} help", text, messages).forEach(::reply)
             }
         }
     }
@@ -377,7 +399,19 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
 
     internal fun build(): CommandNode {
         applyRequirements()
+        applyDescriptions()
         return scope.freeze()
+    }
+
+    private fun applyDescriptions() {
+        if (continuesArgument) {
+            check(description == null) {
+                "An after(<${scope.name}>) block has no word to describe; describe <${scope.name}> with describe()."
+            }
+        } else {
+            scope.description = description
+        }
+        branches.forEach { (_, builder) -> builder.applyDescriptions() }
     }
 
     private fun applyRequirements() {
@@ -409,6 +443,7 @@ internal class Draft private constructor(val name: String, val aliases: List<Str
     var parent: Draft? = null
     var executor: PendingExecutor? = null
     var requirement: Requirement = Requirement.NONE
+    var description: String? = null
 
     /** The words this node puts in the platform's tree: its own and its aliases, or a choice's literals. */
     private val words: Set<String>
@@ -429,7 +464,7 @@ internal class Draft private constructor(val name: String, val aliases: List<Str
         val runs = executor ?: inheritedFromOptionalChild()
         val compiled = runs?.let { CommandExecutor(it.builder.middlewareChain(), it.handlers, it) }
         return if (argument == null) {
-            CommandNode.Literal(name, aliases, frozenChildren, compiled, requirement)
+            CommandNode.Literal(name, aliases, frozenChildren, compiled, requirement, description)
         } else {
             CommandNode.Argument(
                 ArgumentHandle<Any?>(argument.name, argument),
@@ -438,6 +473,7 @@ internal class Draft private constructor(val name: String, val aliases: List<Str
                 frozenChildren,
                 compiled,
                 requirement,
+                argument.description,
             )
         }
     }

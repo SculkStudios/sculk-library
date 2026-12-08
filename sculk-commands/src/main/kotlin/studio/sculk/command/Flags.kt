@@ -84,16 +84,22 @@ public class FlagsArgument internal constructor() : ArgumentType<FlagValues> {
             return
         }
         definitions.filter { flag -> "--${flag.name}" !in words && "-${flag.short}" !in words }.forEach { flag ->
-            suggestions.add(prefix + "--" + flag.name)
+            val description = flag.description
+            if (description == null) suggestions.add(prefix + "--" + flag.name) else suggestions.add(prefix + "--" + flag.name, description)
         }
     }
 
     private fun invalid(token: String) = SculkFailure.InvalidInput("argument", expected, "'$token'")
 }
 
-/** One declared flag; a null [type] makes it a presence flag. */
+/** One declared flag; a null [type] makes it a presence flag. [description] is shown in help and as its suggestion tooltip. */
 @SculkStable
-public class FlagDefinition internal constructor(public val name: String, public val short: Char?, public val type: ArgumentType<*>?)
+public class FlagDefinition internal constructor(
+    public val name: String,
+    public val short: Char?,
+    public val type: ArgumentType<*>?,
+    public val description: String? = null,
+)
 
 /** The flags a sender wrote, by name. */
 @SculkStable

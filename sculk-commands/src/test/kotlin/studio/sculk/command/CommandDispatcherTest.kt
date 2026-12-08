@@ -6,6 +6,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.event.ClickEvent
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -24,6 +27,7 @@ class CommandDispatcherTest {
     private val dispatcher = CommandDispatcher(clock = clock)
     private val steve = FakeCommandSource("Steve")
     private val console = FakeCommandSource.console()
+    private val plain = PlainTextComponentSerializer.plainText()
 
     private fun register(spec: CommandSpec) = dispatcher.register(spec)
 
@@ -586,9 +590,76 @@ class CommandDispatcherTest {
             },
         )
         dispatcher.execute(steve, "warp help")
-        assertEquals(listOf("/warp can be used as:", "/warp help", "/warp <name>"), steve.plainMessages)
+        assertEquals(
+            listOf("/warp · page 1 of 1", "/warp help [page] · Shows how to use this command", "/warp <name>"),
+            steve.plainMessages,
+        )
         dispatcher.execute(console, "warp help")
-        assertEquals(listOf("/warp can be used as:", "/warp help", "/warp <name>", "/warp set <name>"), console.plainMessages)
+        assertEquals(
+            listOf("/warp · page 1 of 1", "/warp help [page] · Shows how to use this command", "/warp <name>", "/warp set <name>"),
+            console.plainMessages,
+        )
+    }
+
+    @Test
+    fun `help pages its forms, and each line fills in its form on click and explains its arguments on hover`() = runTest {
+        register(
+            command("kit") {
+                description = "Kits for every occasion"
+                help(pageSize = 2)
+                literal("give") {
+                    description = "Give a kit to a player"
+                    val target = word("player").describe("Who receives the kit")
+                    integer("amount", min = 1).optional(1)
+                    flag("silent", 's', description = "Do not tell them")
+                    executes { this[target] }
+                }
+                literal("list") { executes {} }
+            },
+        )
+        dispatcher.execute(console, "kit help")
+        val first = console.messages
+        assertEquals(
+            listOf(
+                "/kit · page 1 of 2",
+                "/kit help [page] · Shows how to use this command",
+                "/kit give <player> [amount] [--silent] · Give a kit to a player",
+                "next »",
+            ),
+            console.plainMessages,
+        )
+        val give = first[2]
+        assertEquals(ClickEvent.suggestCommand("/kit give "), give.clickEvent())
+        val hover = plain.serialize(give.hoverEvent()?.value() as Component)
+        assertEquals(
+            "Click to fill in /kit give <player> [amount] [--silent]\nplayer: Who receives the kit\namount: a whole number of at least 1\n--silent: Do not tell them",
+            hover,
+        )
+        assertEquals(ClickEvent.runCommand("/kit help 2"), first[3].clickEvent())
+        console.clearMessages()
+        dispatcher.execute(console, "kit help 2")
+        assertEquals(listOf("/kit · page 2 of 2", "/kit list · Kits for every occasion", "« previous"), console.plainMessages)
+        console.clearMessages()
+        dispatcher.execute(console, "kit help 3")
+        assertEquals(listOf("There is no such page; help has 2."), console.plainMessages)
+    }
+
+    @Test
+    fun `a command lists its forms with descriptions and the senders each one runs for`() {
+        val spec = command("home") {
+            description = "Go home"
+            player {}
+            literal("set") {
+                description = "Set your home here"
+                val name = word("name").describe("The home's name")
+                executes { this[name] }
+            }
+        }
+        val entries = spec.help(console)
+        assertEquals(listOf("/home", "/home set <name>"), entries.map { it.usage })
+        assertEquals(listOf("Go home", "Set your home here"), entries.map { it.description })
+        assertEquals(setOf(SenderKind.PLAYER), entries[0].accepts)
+        assertEquals("The home's name", entries[1].arguments.single().description)
     }
 
     @Test

@@ -3,6 +3,7 @@ package studio.sculk.command.paper
 import io.papermc.paper.command.brigadier.CommandSourceStack
 import net.kyori.adventure.audience.Audience
 import org.bukkit.command.BlockCommandSender
+import org.bukkit.command.CommandSender
 import org.bukkit.command.ConsoleCommandSender
 import org.bukkit.command.RemoteConsoleCommandSender
 import org.bukkit.entity.Entity
@@ -33,16 +34,7 @@ public class PaperCommandSource(public val stack: CommandSourceStack) : CommandS
 
     override val name: String get() = entity?.name ?: stack.sender.name
 
-    @OptIn(SculkExperimental::class)
-    override val kind: SenderKind
-        get() = when {
-            entity is Player -> SenderKind.PLAYER
-            entity != null -> SenderKind.ENTITY
-            stack.sender is ConsoleCommandSender -> SenderKind.CONSOLE
-            stack.sender is RemoteConsoleCommandSender -> SenderKind.REMOTE
-            stack.sender is BlockCommandSender -> SenderKind.BLOCK
-            else -> SenderKind.OTHER
-        }
+    override val kind: SenderKind get() = senderKind(stack.sender, entity)
 
     override val uniqueId: UUID? get() = entity?.uniqueId
 
@@ -70,6 +62,16 @@ public class PaperCommandSource(public val stack: CommandSourceStack) : CommandS
     override fun hasPermission(permission: Permission): Boolean = subject.hasPermission(permission)
 
     override fun toString(): String = "PaperCommandSource($kind $name)"
+}
+
+@OptIn(SculkExperimental::class)
+internal fun senderKind(sender: CommandSender, entity: Entity?): SenderKind = when {
+    entity is Player -> SenderKind.PLAYER
+    entity != null -> SenderKind.ENTITY
+    sender is ConsoleCommandSender -> SenderKind.CONSOLE
+    sender is RemoteConsoleCommandSender -> SenderKind.REMOTE
+    sender is BlockCommandSender -> SenderKind.BLOCK
+    else -> SenderKind.OTHER
 }
 
 /** The Paper sender, for code that needs Paper's own types. */
