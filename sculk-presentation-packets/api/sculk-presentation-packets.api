@@ -14,3 +14,18 @@ public final class studio/sculk/presentation/packets/PacketBoards$Companion {
 	public static synthetic fun find$default (Lstudio/sculk/presentation/packets/PacketBoards$Companion;Lorg/bukkit/plugin/Plugin;Lstudio/sculk/runtime/SculkRuntime;Lstudio/sculk/execution/SculkScope;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
 }
 
+public final class studio/sculk/presentation/packets/PacketTabListEntries : studio/sculk/presentation/TabListEntries {
+	public fun <init> (Lorg/bukkit/plugin/Plugin;Lstudio/sculk/packet/Packets;)V
+	public fun listed (Lorg/bukkit/entity/Player;Lorg/bukkit/entity/Player;Z)V
+	public fun name (Lorg/bukkit/entity/Player;Lnet/kyori/adventure/text/Component;)V
+	public fun name (Lorg/bukkit/entity/Player;Lorg/bukkit/entity/Player;Lnet/kyori/adventure/text/Component;)Lstudio/sculk/SculkResult;
+	public fun order (Lorg/bukkit/entity/Player;I)V
+}
+
+public final class studio/sculk/presentation/packets/PacketToasts : studio/sculk/presentation/Toasts {
+	public fun <init> (Lstudio/sculk/packet/Packets;Lstudio/sculk/text/Text;)V
+	public synthetic fun <init> (Lstudio/sculk/packet/Packets;Lstudio/sculk/text/Text;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun isAvailable ()Z
+	public fun show (Lorg/bukkit/entity/Player;Ljava/lang/String;Lstudio/sculk/item/ItemSpec;Lstudio/sculk/presentation/ToastKind;Ljava/util/Map;)Lstudio/sculk/SculkResult;
+}
+

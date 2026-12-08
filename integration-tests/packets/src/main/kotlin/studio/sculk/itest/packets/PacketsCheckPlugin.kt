@@ -7,6 +7,7 @@ import org.bukkit.Bukkit
 import org.bukkit.Color
 import org.bukkit.Location
 import org.bukkit.Material
+import org.bukkit.NamespacedKey
 import org.bukkit.entity.ArmorStand
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
@@ -21,6 +22,7 @@ import studio.sculk.effect.packets.PositionalWaypoints
 import studio.sculk.execution.SculkScope
 import studio.sculk.execution.WorldKey
 import studio.sculk.getOrThrow
+import studio.sculk.item.item
 import studio.sculk.itest.bot.BotDriver
 import studio.sculk.itest.bot.BotEvent
 import studio.sculk.packet.Billboard
@@ -39,8 +41,11 @@ import studio.sculk.placeholder.PlaceholderRegistry
 import studio.sculk.placeholder.Refresh
 import studio.sculk.presentation.Huds
 import studio.sculk.presentation.PlayerHud
+import studio.sculk.presentation.ToastKind
 import studio.sculk.presentation.hud
 import studio.sculk.presentation.packets.PacketBoards
+import studio.sculk.presentation.packets.PacketTabListEntries
+import studio.sculk.presentation.packets.PacketToasts
 import studio.sculk.scene.Anchor
 import studio.sculk.scene.Scene
 import studio.sculk.scene.Scenes
@@ -149,6 +154,34 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
             sceneTexts()
             waypoints()
             boards()
+            screens()
+        }
+
+        // ADR-0056: a toast is a hidden advancement completed and removed in one flush, so nothing is left on the server.
+        private fun screens() {
+            verdict("a-toast-reaches-its-player-and-leaves-no-advancement") {
+                val toasts = PacketToasts(packets)
+                if (!toasts.isAvailable) throw Skip("${packets.backend} cannot send toasts")
+                toasts.show(player, "Quest <quest>", item(Material.DIAMOND), ToastKind.GOAL, mapOf("quest" to "<red>done")).getOrThrow()
+                val added = bot.await("ADVANCEMENT") { it.fields[0].startsWith("sculk:toast/") }
+                val removed = bot.await("ADVANCEMENTGONE") { it.fields[0] == added.fields[0] }
+                val leaked = other.sees("ADVANCEMENT", 1_000)
+                val key = requireNotNull(NamespacedKey.fromString(added.fields[0]))
+                val onServer = server.getAdvancement(key) != null ||
+                    onPlayer(player) { server.advancementIterator().asSequence().any { it.key.namespace == "sculk" } }
+                val ok = added.fields[1] == "true" && added.fields[2] == "Quest <red>done" && removed.fields[0] == added.fields[0] &&
+                    !leaked && !onServer
+                ok to "SculkBot saw $added then $removed; OtherBot saw one: $leaked; the server has it: $onServer"
+            }
+            verdict("a-per-viewer-tab-name-reaches-only-that-viewer") {
+                if (!packets.canSend(PacketType.PLAYER_LIST_NAME)) throw Skip("${packets.backend} cannot send list names")
+                val entries = PacketTabListEntries(this@PacketsCheckPlugin, packets)
+                val target = requireNotNull(server.getPlayerExact("OtherBot"))
+                entries.name(player, target, Component.text("Rival")).getOrThrow()
+                val seen = bot.await("TABNAME") { it.fields[0] == "${target.uniqueId}" }
+                val leaked = other.sees("TABNAME", 1_000) { it.fields[1] == "Rival" }
+                (seen.fields[1] == "Rival" && !leaked) to "SculkBot saw $seen; OtherBot saw the name: $leaked"
+            }
         }
 
         // One shared display, a different text on each client: per-viewer text for everyone (ADR-0032).
