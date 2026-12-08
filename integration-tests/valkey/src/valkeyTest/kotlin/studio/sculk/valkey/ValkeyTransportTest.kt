@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.Secret
 import studio.sculk.execution.ExecutionContext
@@ -39,11 +40,13 @@ class ValkeyTransportTest {
     private val shout = MessageType("test:shout", Shout.serializer())
     private val ping = RequestType("test:ping", Ping.serializer(), Pong.serializer())
 
-    private fun node(name: String): Network {
+    private fun node(name: String): Network = open(name).getOrThrow()
+
+    private fun open(name: String): SculkResult<Network> {
         val runtime = FakeRuntime(name, if (name == Network.PROXY) FakeRuntime.velocity() else FakeRuntime.paper()).also { it.start() }
         runtimes += runtime
         return await(runtime) {
-            Network.open(runtime, ValkeyTransport(client, prefix), NetworkSettings(name, Secret("a-shared-secret-of-some-length"))).getOrThrow()
+            Network.open(runtime, ValkeyTransport(client, prefix), NetworkSettings(name, Secret("a-shared-secret-of-some-length")))
         }
     }
 
@@ -86,6 +89,24 @@ class ValkeyTransportTest {
 
         assertEquals(listOf("proxy:restart in 5"), heard.toList())
         assertEquals(SculkResult.success(Pong(7, "proxy for lobby")), answer)
+    }
+
+    @Test
+    fun `a second node under a running node's name is refused, and the name is free again once the first closes`() {
+        val proxy = node(Network.PROXY)
+        val first = node("lobby")
+        val heard = CopyOnWriteArrayList<String>()
+        first.listen(shout, ExecutionContext.Async) { _, message -> heard += message.text }
+
+        val second = open("lobby")
+        await(runtimeOf(proxy)) { proxy.send("lobby", shout, Shout("once")) }
+        tickUntil { heard.isNotEmpty() }
+        first.close()
+        val replacement = open("lobby")
+
+        assertInstanceOf(SculkFailure.InvalidInput::class.java, second)
+        assertEquals(listOf("once"), heard.toList())
+        assertInstanceOf(SculkResult.Success::class.java, replacement)
     }
 
     @Test
