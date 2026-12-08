@@ -1,9 +1,10 @@
+@file:OptIn(studio.sculk.annotation.SculkExperimental::class)
+
 package studio.sculk.paper
 
 import org.bukkit.Bukkit
 import org.bukkit.plugin.messaging.PluginMessageListener
 import studio.sculk.SculkHandle
-import studio.sculk.annotation.SculkExperimental
 import studio.sculk.messaging.PluginChannel
 import studio.sculk.messaging.PluginMessageReceiver
 import studio.sculk.messaging.PluginMessaging
@@ -13,8 +14,7 @@ import studio.sculk.messaging.PluginMessaging
  * on an open channel is delivered whoever sent it: Paper cannot tell the proxy from a client on the
  * same connection. Paper delivers on the thread that handles the player's packets.
  */
-@SculkExperimental
-public class PaperMessaging internal constructor(private val runtime: PaperRuntime) : PluginMessaging {
+internal class PaperMessaging(private val runtime: PaperRuntime) : PluginMessaging {
     override val isProxy: Boolean get() = false
 
     override fun open(channel: String, receiver: PluginMessageReceiver): PluginChannel {

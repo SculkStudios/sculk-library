@@ -11,11 +11,11 @@ import org.bukkit.block.BlockFace
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
-import studio.sculk.ResourceScope
 import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.event.EventPriority
+import studio.sculk.execution.SculkScope
 import studio.sculk.item.CustomBlocks
 import studio.sculk.item.CustomFurniture
 import studio.sculk.item.CustomItemSource
@@ -43,7 +43,7 @@ internal class OraxenAdapter(runtime: PaperRuntime) : CustomItemSource {
 
     override fun ids(): Set<Key> = if (isLoaded) names().mapNotNullTo(LinkedHashSet(), OraxenIds::key) else emptySet()
 
-    override fun onLoad(scope: ResourceScope, action: () -> Unit): SculkHandle = signal.onLoad(scope, action)
+    override fun onLoad(scope: SculkScope, action: () -> Unit): SculkHandle = signal.onLoad(scope, action)
 
     override fun create(id: Key, amount: Int): ItemStack? {
         if (!isLoaded) return null

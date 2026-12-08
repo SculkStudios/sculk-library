@@ -8,31 +8,8 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.CoroutineContext
 
-/** Lets one click per player through per [cooldownNanos]. Thread-safe: players click from their own regions. */
-internal class ClickGate(private val cooldownNanos: Long) {
-    private val last = ConcurrentHashMap<UUID, Long>()
-
-    /** Whether a click by [player] at monotonic time [now] counts. */
-    fun pass(player: UUID, now: Long): Boolean {
-        if (cooldownNanos == 0L) return true
-        var counted = false
-        last.compute(player) { _, previous ->
-            if (previous == null || now - previous >= cooldownNanos) {
-                counted = true
-                now
-            } else {
-                previous
-            }
-        }
-        return counted
-    }
-
-    fun forget(player: UUID) {
-        last.remove(player)
-    }
-
-    val size: Int get() = last.size
-}
+/** One NPC and button, which a player's click cooldown counts on its own. */
+internal data class NpcClickKey(val npc: UUID, val button: NpcClick.Button)
 
 /** A chunk an NPC keeps loaded. */
 internal data class ChunkKey(val world: UUID, val x: Int, val z: Int)

@@ -2,6 +2,7 @@
 
 package studio.sculk.inventory
 
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
 import org.bukkit.Material
 import org.bukkit.event.EventHandler
@@ -17,14 +18,13 @@ import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
-import studio.sculk.ResourceScope
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.item.item
 
 /** Tab menus driven through the real listeners by a [FakeServer]. */
 class TabMenuTest {
     private val server = FakeServer.start()
-    private val scope = ResourceScope.root("tabs-test")
+    private val scope = server.scope("tabs-test")
     private val resolvers = mutableListOf<TagResolver>()
     private val menus = Menus(server.plugin, server.tasks, scope).apply {
         icon = { _, _, resolver ->
@@ -211,14 +211,14 @@ class TabMenuTest {
 
     @Test
     fun `a tab menu's icons get the menu's placeholders`() {
-        val marker = TagResolver.empty()
+        val marker = Placeholder.unparsed("marker", "tab")
         val shop = tabMenu<Count>(MenuLayout.chest(1)) {
             buttons(listOf(0))
             placeholders { marker }
             tab("only", Count()) { icon = pane }
         }
         menus.open(steve.player, shop.menu, shop.start())
-        assertTrue(resolvers.isNotEmpty() && resolvers.all { it === marker })
+        assertTrue(resolvers.isNotEmpty() && resolvers.all { it.has("marker") })
     }
 
     @Test

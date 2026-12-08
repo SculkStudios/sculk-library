@@ -6,16 +6,17 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import studio.sculk.ResourceScope
 import studio.sculk.SculkFailure
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.execution.SculkScope
 import studio.sculk.failureOrNull
 import studio.sculk.getOrThrow
 import studio.sculk.item.testing.FakeCustomItemSource
+import studio.sculk.testkit.FakeExecutor
 
 @OptIn(SculkExperimental::class)
 class CustomItemSourceTest {
-    private val scope = ResourceScope.root("test")
+    private val scope = SculkScope.root("test", FakeExecutor()) { throw it }
     private val items = CustomItems()
     private val ruby = Key.key("nexo:ruby")
 

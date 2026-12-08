@@ -9,8 +9,11 @@ import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
+import studio.sculk.execution.SculkScope
 import studio.sculk.getOrNull
 import studio.sculk.map
+import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.service
 import studio.sculk.pdc.read
 import studio.sculk.text.Text
 import java.util.concurrent.ConcurrentHashMap
@@ -33,32 +36,42 @@ public interface CustomItemProvider {
 }
 
 /**
+ * The [CustomItems] of [runtime]'s plugin: made on the first call, the same instance on every later one,
+ * and living as long as the runtime.
+ */
+@SculkStable
+public fun CustomItems(runtime: PaperRuntime): CustomItems = runtime.service(CustomItems::class) { CustomItems() }
+
+/**
  * Every custom item a plugin knows: its own [ItemSpec]s with an [ItemSpec.id], and those of the
- * registered [CustomItemProvider]s. Thread-safe.
+ * registered [CustomItemProvider]s. One per plugin, from `CustomItems(runtime)`. Thread-safe.
  *
  * ```kotlin
- * val items = CustomItems()
+ * val items = CustomItems(sculk)
  * items.define(sculk.scope, blade)                 // blade.id = shop:sculk_blade
  * val stack = items.create(Key.key("shop:sculk_blade")).getOrThrow()
  * items.identify(stack)                              // shop:sculk_blade
  * ```
  */
 @SculkStable
-public class CustomItems {
+public class CustomItems internal constructor() {
     private val specs = ConcurrentHashMap<Key, ItemSpec>()
     private val providers = CopyOnWriteArrayList<CustomItemProvider>()
 
-    /** Makes [spec] available by its id until [scope] closes. A second definition of one id is a wiring bug and throws. */
-    public fun define(scope: ResourceScope, spec: ItemSpec): SculkHandle {
+    /**
+     * Makes [spec] available by its id until [scope] closes or the returned handle is closed. A second
+     * definition of one id is a wiring bug and throws [IllegalStateException].
+     */
+    public fun define(scope: SculkScope, spec: ItemSpec): SculkHandle {
         val id = requireNotNull(spec.id) { "a custom item needs an id; set ItemSpec.id" }
         check(specs.putIfAbsent(id, spec) == null) { "custom item $id is defined twice" }
-        return scope.handle { specs.remove(id, spec) }
+        return scope.resources.handle { specs.remove(id, spec) }
     }
 
-    /** Adds [provider] until [scope] closes. */
-    public fun register(scope: ResourceScope, provider: CustomItemProvider): SculkHandle {
+    /** Adds [provider] until [scope] closes or the returned handle is closed. */
+    public fun register(scope: SculkScope, provider: CustomItemProvider): SculkHandle {
         providers += provider
-        return scope.handle { providers.remove(provider) }
+        return scope.resources.handle { providers.remove(provider) }
     }
 
     /** The spec defined as [id], if any. */

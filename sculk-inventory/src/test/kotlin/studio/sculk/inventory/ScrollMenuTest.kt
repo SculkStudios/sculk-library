@@ -10,7 +10,6 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
-import studio.sculk.ResourceScope
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.item.ItemSpec
 import studio.sculk.item.item
@@ -19,7 +18,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 /** Scrolled menus: the geometry, the diff on a scroll, and clicks on a list that changes under them. */
 class ScrollMenuTest {
     private val server = FakeServer.start()
-    private val scope = ResourceScope.root("scroll-test")
+    private val scope = server.scope("scroll-test")
     private val menus = Menus(server.plugin, server.tasks, scope).apply { icon = { _, _, _ -> null } }
     private val steve = server.player("Steve")
     private val up = item(Material.ARROW) { amount = 1 }

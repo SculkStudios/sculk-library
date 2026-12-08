@@ -221,3 +221,11 @@ when (val result = npcs.spawn(spawnPoint, guide)) {
   Folia and Canvas, and with ProtocolLib on 1.21.4, two clients check packet NPCs the same way, each
   see their own name on packet NPCs and on mannequins, and lose and regain NPCs with range.
 </Aside>
+
+## Testing
+
+`FakeNpcDrawings` (package `studio.sculk.npc.testing`) is an `NpcDrawings` that sends nothing and
+keeps every NPC it is asked to draw: `drawn` lists them, `drawn.single().click(player, RIGHT)` runs
+the spec's click handler as a client would, and each of `drawings` records its skins, name refreshes
+and whether it closed. Hand it to `Npcs(runtime, drawings = FakeNpcDrawings(replacesMannequins = true))`
+on a test server to check what your plugin spawns without any packet library.

@@ -4,6 +4,7 @@ import io.papermc.paper.ServerBuildInfo
 import org.bukkit.plugin.Plugin
 import org.bukkit.plugin.PluginDescriptionFile
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.command.CommandRegistry
 import studio.sculk.doctor.Doctor
 import studio.sculk.doctor.DoctorOptions
 import studio.sculk.doctor.FactSource
@@ -15,6 +16,7 @@ import studio.sculk.doctor.RuntimeScan
 import studio.sculk.doctor.ServerFacts
 import studio.sculk.doctor.TestedAnchors
 import studio.sculk.paper.PaperRuntime
+import studio.sculk.service.find
 import java.nio.file.Path
 
 /**
@@ -56,6 +58,7 @@ internal class PaperFactSource(private val runtime: PaperRuntime) : FactSource {
             unloadedPlugins = RuntimeScan.unloadedPlugins(server.pluginsFolder.toPath(), installed.map { it.name }),
             loggedWarnings = RuntimeScan.loggedWarnings(Path.of("logs", "latest.log"), plugin.name),
             options = options,
+            commands = runtime.services.find<CommandRegistry>()?.commands.orEmpty(),
         )
     }
 

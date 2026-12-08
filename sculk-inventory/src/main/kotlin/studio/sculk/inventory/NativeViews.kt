@@ -1,3 +1,5 @@
+@file:OptIn(SculkExperimental::class)
+
 package studio.sculk.inventory
 
 import io.papermc.paper.event.player.PlayerPurchaseEvent
@@ -23,6 +25,8 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.item.ItemSpec
 import studio.sculk.paper.OwnerTasks
+import studio.sculk.task.Answer
+import studio.sculk.task.AnswerOnce
 import studio.sculk.text.Text
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -38,7 +42,7 @@ public class TextPrompt internal constructor(
     public val initial: String,
     internal val text: Text,
     internal val check: (String) -> String?,
-    internal val answer: (Player, String) -> Unit,
+    internal val answer: ((Player, String) -> Unit)?,
     internal val cancel: ((Player) -> Unit)?,
 )
 
@@ -67,7 +71,8 @@ public class TextPromptBuilder internal constructor(private val title: String) {
     /**
      * Runs with the accepted text on the player's thread as they take the result, exactly once, and
      * never together with [onCancel]. The anvil closes on their next tick, so open what comes next
-     * through [Menus], which waits for that tick.
+     * through [Menus], which waits for that tick. Required by [Menus.prompt]; [Menus.ask] returns the
+     * answer instead.
      */
     public fun onAnswer(action: (player: Player, text: String) -> Unit) {
         answer = action
@@ -78,7 +83,7 @@ public class TextPromptBuilder internal constructor(private val title: String) {
         cancel = action
     }
 
-    internal fun build(): TextPrompt = TextPrompt(title, initial, text, check, requireNotNull(answer) { "a prompt needs onAnswer" }, cancel)
+    internal fun build(): TextPrompt = TextPrompt(title, initial, text, check, answer, cancel)
 }
 
 /**
@@ -172,9 +177,7 @@ public fun tradeMenu(title: String, build: TradeMenuBuilder.() -> Unit): TradeMe
  */
 internal class NativeViews(private val plugin: Plugin, private val tasks: OwnerTasks, private val menus: Menus) : Listener {
     sealed class Open(val player: Player, val view: InventoryView) {
-        class Prompt(player: Player, view: AnvilView, val prompt: TextPrompt) : Open(player, view) {
-            var answered = false
-        }
+        class Prompt(player: Player, view: AnvilView, val prompt: TextPrompt, val asked: AnswerOnce<String>) : Open(player, view)
 
         // The offers as the server holds them, in the menu's order: a purchase names one of these.
         class Trading(player: Player, view: InventoryView, val menu: TradeMenu, val offers: List<MerchantRecipe>) : Open(player, view) {
@@ -185,11 +188,18 @@ internal class NativeViews(private val plugin: Plugin, private val tasks: OwnerT
 
     private val open = ConcurrentHashMap<UUID, Open>()
 
-    fun prompt(player: Player, prompt: TextPrompt) {
+    /** Opens [prompt] for [player], answering [asked]; on the player's thread. */
+    fun prompt(player: Player, prompt: TextPrompt, asked: AnswerOnce<String>) {
         val view = MenuType.ANVIL.builder().title(prompt.text.render(prompt.title)).build(player)
         // The rename field starts with the left item's name; the item never leaves the anvil.
         view.topInventory.setItem(LEFT, named(prompt.initial))
-        show(player, Open.Prompt(player, view, prompt))
+        show(player, Open.Prompt(player, view, prompt, asked))
+    }
+
+    /** Closes [player]'s anvil when it still asks [asked], whose caller gave up; on the player's thread. */
+    fun dismiss(player: Player, asked: AnswerOnce<String>) {
+        val shown = open[player.uniqueId] as? Open.Prompt ?: return
+        if (shown.asked === asked && player.openInventory === shown.view) player.closeInventory()
     }
 
     fun trade(player: Player, menu: TradeMenu) {
@@ -216,13 +226,14 @@ internal class NativeViews(private val plugin: Plugin, private val tasks: OwnerT
     private fun replace(player: Player, next: Open) {
         val previous = open.put(player.uniqueId, next) as? Open.Prompt ?: return
         previous.view.topInventory.clear()
-        cancelUnanswered(player, previous)
+        cancelUnanswered(player, previous, Answer.Reason.REPLACED)
     }
 
     /** Closes every view on its player's thread; [reserve] counts each, and [settled] runs once per view when it is done. */
     fun closeAll(reserve: () -> Unit, settled: () -> Unit) {
         open.values.toList().forEach { shown ->
             reserve()
+            if (shown is Open.Prompt) cancelUnanswered(shown.player, shown, Answer.Reason.SHUT_DOWN)
             tasks.onEntity(
                 shown.player,
                 refused = { if (shown is Open.Prompt) shown.view.topInventory.clear() },
@@ -252,14 +263,13 @@ internal class NativeViews(private val plugin: Plugin, private val tasks: OwnerT
         val player = event.whoClicked as? Player ?: return
         val shown = of(player, event.view) as? Open.Prompt ?: return
         event.isCancelled = true
-        if (event.rawSlot != RESULT || shown.answered || menus.shutDown) return
+        if (event.rawSlot != RESULT || shown.asked.isSettled || menus.shutDown) return
         val text = (shown.view as AnvilView).renameText ?: shown.prompt.initial
-        if (shown.prompt.check(text) != null) return
-        shown.answered = true
+        if (shown.prompt.check(text) != null || !shown.asked.answer(text)) return
         shown.view.topInventory.clear()
         // Answered here, so a quit before the next tick cannot lose the answer; only the close waits,
         // as closing inside a click is unsafe.
-        ClickDispatch.during { guarded(player, "prompt answer") { shown.prompt.answer(player, text) } }
+        shown.prompt.answer?.let { answer -> ClickDispatch.during { guarded(player, "prompt answer") { answer(player, text) } } }
         tasks.onEntity(player, delayTicks = 1) { if (player.openInventory === shown.view) player.closeInventory() }
     }
 
@@ -328,20 +338,26 @@ internal class NativeViews(private val plugin: Plugin, private val tasks: OwnerT
         if (shown !is Open.Prompt) return
         // Runs before the anvil hands its items back, so the prompt's item is never given away.
         shown.view.topInventory.clear()
-        cancelUnanswered(player, shown)
+        cancelUnanswered(player, shown, event.reason.answer)
     }
 
     @EventHandler
     fun onQuit(event: PlayerQuitEvent) {
         val shown = open.remove(event.player.uniqueId) as? Open.Prompt ?: return
         shown.view.topInventory.clear()
-        cancelUnanswered(event.player, shown)
+        cancelUnanswered(event.player, shown, Answer.Reason.LEFT)
     }
 
-    // Exactly one of answer and cancel runs for a prompt: the answer marks it answered before it runs.
-    private fun cancelUnanswered(player: Player, shown: Open.Prompt) {
-        if (shown.answered) return
-        shown.answered = true
+    // Paper closes the view of a leaving player before its quit event, with this reason.
+    private val InventoryCloseEvent.Reason.answer: Answer.Reason get() = when (this) {
+        InventoryCloseEvent.Reason.DISCONNECT -> Answer.Reason.LEFT
+        InventoryCloseEvent.Reason.OPEN_NEW -> Answer.Reason.REPLACED
+        else -> Answer.Reason.CLOSED
+    }
+
+    // Exactly one of answer and cancel runs for a prompt: whichever settles its ask first.
+    private fun cancelUnanswered(player: Player, shown: Open.Prompt, reason: Answer.Reason) {
+        if (!shown.asked.cancel(reason)) return
         shown.prompt.cancel?.let { cancel -> guarded(player, "prompt cancel") { cancel(player) } }
     }
 

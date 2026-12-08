@@ -25,6 +25,7 @@ registerServerSuite(
         "typed-answers-on-the-players-thread",
         "invalid-answers-read-as-null",
         "registered-dialogs-show-and-answer",
+        "ask-returns-the-pressed-button-and-why-not",
         "new-dialog-types-fall-back-like-every-dialog",
         "a-dialog-list-answers-once-through-its-entries",
         "server-links-dialog-shows-and-exits",

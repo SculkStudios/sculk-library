@@ -72,6 +72,9 @@ menus.open(player, counter, Counter())
 - Layouts: `MenuLayout.chest(1..6)`, `MenuLayout.HOPPER` and `MenuLayout.DISPENSER`.
 - `placeholders { player -> resolver }` fills [placeholders](/guides/placeholders/) in titles and
   icons per player; `session.refresh()` rebuilds icons whose placeholder values changed.
+- A `Menus` builds each icon that shows no placeholder once and shares the item among all its menus,
+  so a slot that flips between a few icons costs a lookup. An icon that shows a placeholder is built
+  at every draw, so it never shows an old value.
 
 ## Tabs
 
@@ -159,6 +162,41 @@ val market = menu<Int>(MenuLayout.chest(6)) {
   values instead.
 - Vanilla clients send no mouse-wheel input to an open inventory, so scrolling is always by buttons.
 
+## Patterns
+
+`pattern` (`@SculkExperimental`) lays a menu out as rows of symbols, one symbol per slot; spaces
+between symbols are ignored. `ingredient` fills every slot a symbol marks in each render, before
+`render` draws, and `slots.marked(symbol)` reads those slots inside a render:
+
+```kotlin
+val shop = menu<Int>(MenuLayout.chest(4)) {
+    pattern(
+        "# # # # # # # # #",
+        "# x x x x x x x #",
+        "# x x x x x x x #",
+        "# # # < # > # # #",
+    )
+    ingredient('#', item(Material.GRAY_STAINED_GLASS_PANE) { name = " " })
+    render { page ->
+        val shown = paginate(slots.marked('x'), offers, page, { it.icon }) { offer -> buy(player, offer) }
+        pager(shown, slots.marked('<').single(), slots.marked('>').single(), previousArrow, nextArrow) { number ->
+            update { number }
+        }
+    }
+}
+```
+
+`slots` also names every layout's regions without a pattern: `slots.row(0)`, `slots.column(8)`,
+`slots.border`, `slots.inner` and `slots.all`, in reading order. `slot(slots.border, pane)` draws an
+item into a list of slots. A pattern that does not fit the layout, or an ingredient whose symbol it
+lacks, throws when the menu is declared.
+
+## Menus without state
+
+`menu(layout) { }` without a state type (`@SculkExperimental`) declares a menu whose buttons only act,
+such as a hub of links; open it with `menus.open(player, hub)`. A menu with state names its type:
+`menu<Shop>(layout) { }`.
+
 ## Locked by default
 
 Nothing enters or leaves a menu except through its handlers. Every route an item can take into it
@@ -211,6 +249,32 @@ read on the thread that owns its region, so it works on Folia.
 Paper 1.21.4 has no client-only sign editor, so there `sign` returns an `UnsupportedCapability`
 failure; ask with `textPrompt` instead.
 
+## Asking from a coroutine
+
+`menus.ask(player, prompt)` (`@SculkExperimental`) opens a text or sign prompt and suspends until it
+ends, so the answer comes back where the code continues instead of in a callback. It returns an
+`Answer`: `Answer.Given(value)`, or `Answer.Cancelled(reason)` with `CLOSED`, `REPLACED`, `LEFT`,
+`SHUT_DOWN` or, for a sign on Paper 1.21.4, `UNSUPPORTED`. A prompt asked this way needs no
+`onAnswer`. Cancelling the coroutine closes the prompt, and no answer arrives later.
+
+Click handlers start such work with `launch`, which runs on the player's thread in a coroutine scope
+of the player's own. Closing the menu does not end it, so it can ask and then open the menu again;
+the player leaving or the runtime closing cancels it:
+
+```kotlin
+slot(15, item(Material.NAME_TAG) { name = "Rename" }) {
+    launch {
+        val answer = menus.ask(player, textPrompt("<primary>Name your shop") { initial = state.name })
+        val name = answer.getOrNull() ?: return@launch
+        val saved = shops.rename(player, name) // suspends, for example on a database
+        menus.open(player, shopMenu, saved)
+    }
+}
+```
+
+`update { }` and `close()` reach the session from inside `launch`, and do nothing once it has
+closed. A `CancellationException` is never caught for you: let it propagate.
+
 ## Trading
 
 `tradeMenu` opens a villager's trading screen with your own offers. Vanilla moves the items; each
@@ -248,3 +312,22 @@ player's thread. The menus of a `Menus` close with the scope it was created with
   26.3, Paper 1.21.4 and Folia 26.3. A sign prompt is answered with capped lines, and
   cancelled by a second client leaving mid-prompt, on Paper 26.3 and Folia 26.3, and refused on 1.21.4.
 </Aside>
+
+## Testing
+
+`FakeMenu` (package `studio.sculk.inventory.testing`, `@SculkExperimental`) opens one menu at a state
+without a server. `click(slot)` runs the slot's handler as the player clicking would, `state`, `items`
+and `buttons` show the result, and `next(menu)` follows a handler that opened another menu.
+`snapshot()` draws the menu as text for a golden test: the title, a letter per item and row, and
+what each letter shows.
+
+```kotlin
+val fake = FakeMenu(shop, 0, player)
+fake.click(53)
+assertEquals(1, fake.state)
+assertEquals(golden("shop-page-2.txt"), fake.snapshot())
+```
+
+It renders item specs, not item stacks, so the player is only handed to handlers. A handler's
+failure is thrown from `click`, and `launch` throws `UnsupportedOperationException`: test suspending
+work on its own, or on a server.

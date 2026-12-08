@@ -12,6 +12,7 @@ import studio.sculk.packet.spi.PacketKeys
 import studio.sculk.packet.spi.PacketSink
 import studio.sculk.packet.spi.PacketVerdict
 import studio.sculk.runtime.SculkRuntime
+import studio.sculk.time.ClickLimiter
 import studio.sculk.version.MinecraftVersion
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -22,6 +23,8 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.sqrt
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * The backend-neutral half of [Packets]: handler ordering and containment, virtual entities and
@@ -43,7 +46,7 @@ internal class PacketEngine(
     private val entitiesById = ConcurrentHashMap<Pair<WorldKey, Int>, VirtualEntityImpl>()
     private val clickGuard = AtomicBoolean()
     private val lastUse = ConcurrentHashMap<UUID, LastUse>()
-    private val clickBudgets = ConcurrentHashMap<UUID, ClickBudget>()
+    private val clicks = ClickLimiter<Unit>(runtime.clock, ClickLimiter.Flood(FLOOD_DROPS, FLOOD_WINDOW))
 
     internal val executor: SculkExecutor get() = scope.execution.executor
     internal val version: MinecraftVersion? get() = runtime.platform.minecraft
@@ -196,7 +199,7 @@ internal class PacketEngine(
         blockStores.forEach { it.left(viewer) }
         entityStores.forEach { it.left(viewer) }
         lastUse.remove(viewer)
-        clickBudgets.remove(viewer)
+        clicks.forget(viewer)
     }
 
     override fun entities(scope: SculkScope): VirtualEntities {
@@ -271,19 +274,15 @@ internal class PacketEngine(
      * scheduled. A guard that cancels a packet keeps it from Paper's own packet limiter, so this is
      * the limit for clicks on virtual entities; a viewer who keeps flooding past it is kicked once.
      */
-    internal fun admitsClick(viewer: UUID): Boolean {
-        val now = runtime.clock.monotonicNanos()
-        val budget = clickBudgets.computeIfAbsent(viewer) { ClickBudget(now) }
-        return when (budget.take(now)) {
-            ClickBudget.Outcome.TAKEN -> true
+    internal fun admitsClick(viewer: UUID): Boolean = when (clicks.take(viewer, Unit, CLICK_INTERVAL, CLICK_BURST)) {
+        ClickLimiter.Outcome.ADMITTED -> true
 
-            ClickBudget.Outcome.DROPPED -> false
+        ClickLimiter.Outcome.DROPPED -> false
 
-            ClickBudget.Outcome.FLOODED -> {
-                runtime.log.warn("$viewer sent more than ${ClickBudget.KICK_AFTER} virtual entity clicks over the limit and was kicked.")
-                onViewer(viewer, release = {}) { source.kick(viewer, "Too many entity interactions.") }
-                false
-            }
+        ClickLimiter.Outcome.FLOODED -> {
+            runtime.log.warn("$viewer sent more than $FLOOD_DROPS virtual entity clicks over the limit and was kicked.")
+            onViewer(viewer, release = {}) { source.kick(viewer, "Too many entity interactions.") }
+            false
         }
     }
 
@@ -433,6 +432,12 @@ internal class PacketEngine(
 
         // One tick: both halves of one click are sent together, and a second click comes far later.
         const val SAME_CLICK_NANOS: Long = 50_000_000
+
+        // A burst of 20 clicks, then 20 a second; dropping more than 100 in 5 seconds is far beyond a hand on a mouse.
+        const val CLICK_BURST = 20
+        val CLICK_INTERVAL = 50.milliseconds
+        const val FLOOD_DROPS = 100
+        val FLOOD_WINDOW = 5.seconds
 
         // Vanilla allows a click this far beyond the interaction range, for latency (ServerGamePacketListenerImpl).
         const val REACH_TOLERANCE = 3.0
