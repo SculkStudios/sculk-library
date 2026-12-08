@@ -1,6 +1,6 @@
 # Compatibility
 
-How Sculk 6 supports Paper 1.21.4 through 26.3 (and 26.4 as a release candidate), Folia, Canvas and Velocity 4 without version
+How Sculk 6 supports Paper 1.21.4 through 26.3 (and 26.4 from Paper's alpha channel), Folia, Canvas and Velocity 4 without version
 checks in application code. Evidence: `docs/research/b-paper-capability-map.md` (jar scans of
 six anchors, Fill build lists), `docs/research/d-velocity.md`, `docs/research/f-build-distribution.md`.
 
@@ -8,7 +8,7 @@ six anchors, Fill build lists), `docs/research/d-velocity.md`, `docs/research/f-
 
 | Tier | Target | Pinned artifact | Java | Adventure |
 | --- | --- | --- | --- | --- |
-| Preview | Paper 26.4 (RC) | `26.4-rc-2.build.48-alpha` (Fill's alpha channel; release candidate 2, protocol 1073742177, pack format 104.0). No stable build yet; see Paper 26.4 release candidate below | 25 | 5.2.0 |
+| Preview | Paper 26.4 (alpha channel) | `26.4.build.50-alpha` (the first 26.4 release build, 2026-12-08, still on Fill's alpha channel; protocol 778, pack format 104.0). No stable build yet; see Paper 26.4 on the alpha channel below | 25 | 5.2.0 |
 | Current | Paper 26.3 | `26.3.build.273-stable` (first stable was b175, 2026-10-11; ≥ b159 for post-effect `update`) | 25 | 5.2.0 |
 | Compatible | Paper 26.2 | `26.2.build.135-stable` (≥ b109: removal reasons, de-experimentalised API) | 25 | 5.2.0 |
 | Compatible | Paper 26.1.2 | `26.1.2.build.74-stable` | 25 | 4.26.1 |
@@ -18,51 +18,55 @@ six anchors, Fill build lists), `docs/research/d-velocity.md`, `docs/research/f-
 | Platform | Canvas | 26.3 stable (first stable builds 976–978, 2026-10-11; build 1058 pinned; no 26.4 build yet), 26.2, 26.1.2, 1.21.11, 1.21.8; pinned download from the Canvas builds API (not on Fill); `io.canvasmc.canvas:canvas-api` from `maven.canvasmc.io` | 25 | as Paper |
 | Proxy | Velocity 4.3.2-SNAPSHOT | build 54 (Fill's beta channel), the first that proxies 26.4 clients; plugins compile against `com.velocitypowered:velocity-api:4.3.1`, as 4.3.2 only adds `ProtocolVersion.MINECRAFT_26_4` | 25 | 5.2.0 |
 | Canary | newest stable Paper, Folia, Canvas and Velocity builds of the pinned versions | booted by the canary workflow with `-Psculk.servers=latest`; see Integration test matrix | — | — |
-| Packets | PacketEvents 2.14.0 (26.3 support, released 2026-09-23), tested on every stable Paper anchor, Folia and Canvas (no 26.4 release yet); ProtocolLib best effort: 5.4.0 tested on 1.21.4, the `dev-build` asset of 2026-11-26 (5.5.0-SNAPSHOT-974db12, pinned by SHA-256) on 26.3; packet-drawn HUD boards (`sculk-presentation-packets`), per-viewer scene text (`sculk-scenes-packets`) and positional waypoints (`sculk-effects-packets`) checked in the same runs; packet NPCs (`sculk-npcs-packets`) over PacketEvents on Paper 1.21.4, 26.3, Folia and Canvas and over ProtocolLib 5.4.0 on 1.21.4 | `compileOnly` | as server | — |
+| Packets | PacketEvents 2.14.0 (26.3 support, released 2026-09-23), tested on every stable Paper anchor, Folia and Canvas; PacketEvents 2.15.0 (26.4 support, released 2026-12-08) tested on Paper 26.4, with Sculk still compiled against 2.14.0; ProtocolLib best effort: 5.4.0 tested on 1.21.4, the `dev-build` asset of 2026-11-26 (5.5.0-SNAPSHOT-974db12, pinned by SHA-256) on 26.3; packet-drawn HUD boards (`sculk-presentation-packets`), per-viewer scene text (`sculk-scenes-packets`) and positional waypoints (`sculk-effects-packets`) checked in the same runs; packet NPCs (`sculk-npcs-packets`) over PacketEvents on Paper 1.21.4, 26.3, Folia and Canvas and over ProtocolLib 5.4.0 on 1.21.4 | `compileOnly` | as server | — |
 
 Builds are pinned, not versions. Backports land mid-line: 26.2 build 100 removed `@Experimental`
 from data components, menus, commands, dialogs and registries, and build 109 added removal reasons.
 A version threshold would be wrong on either side of those builds. `maven-metadata.xml` for
 `paper-api` has listed a stray `26.3-pre-2.build.0-alpha` as latest; nothing resolves `latest`.
 
-### Paper 26.4 release candidate
+### Paper 26.4 on the alpha channel
 
-Paper has published 26.4 only as release candidates on Fill's alpha channel; `26.4-rc-2` build 48
-(2026-12-07) is pinned as the pre-release anchor, the newest entry of `paper` in `gradle/servers.json`
-with `"channel": "alpha"`. It is not the Current tier: adapters still compile against 26.3, and only
-the newest Paper anchor may be a pre-release. `updateServerMatrix` moves it to the newest build of
-the line and to the first stable 26.4 build once Fill has one. The test client joins it as a preview
-build of the bot, compiled against MCProtocolLib `26.4-20261206.225329-10` (a timestamped snapshot,
-the only 26.4 MCProtocolLib) and speaking the release candidate's protocol number, 1073742177, from
+Paper published its first 26.4 release build, build 50, on 2026-12-08, still on Fill's alpha channel:
+PaperMC keeps 26.4 there until it is sure the build runs without issues. Build 50 is pinned as the
+pre-release anchor, the newest entry of `paper` in `gradle/servers.json` with `"channel": "alpha"`;
+Fill's SHA-256 for `paper-26.4-50.jar` is `c877126718929c3b9c8246e3ffefd8abbccd1187caf1b70165c7f98f49e64ab4`,
+and run-task checks every download against it. It is not the Current tier: adapters still compile
+against 26.3, and only the newest Paper anchor may be a pre-release. `updateServerMatrix` moves it to
+the newest 26.4 build, and to the stable channel once Fill has a stable build. The `paper-api`
+artifact of build 50, `26.4.build.50-alpha`, is identical to `26.4-rc-2.build.48-alpha` class for
+class (only `apiVersioning.json` differs), and `scanPaperApi` reports no change. The test client joins
+26.4 as a preview build of the bot, compiled against MCProtocolLib `26.4-20261206.225329-10` (a
+timestamped snapshot, the only 26.4 MCProtocolLib) and speaking the release protocol, 778, from
 `client.preview` in `gradle/servers.json`; ViaVersion is not involved.
 
-Run on 26.4-rc-2 build 48 on 2026-12-08, one server at a time:
+Run on 26.4 build 50 on 2026-12-08, one server at a time:
 
 | Suite | Result |
 | --- | --- |
-| boot (with the registry alias check) | 3/3 |
+| boot (with the registry alias check; the registry tables are unchanged from rc-2) | 3/3 |
 | threading | 10/10, 2 Folia and Canvas scenarios skipped |
-| commands | 23/23 |
-| items | 50/50 |
-| registry | 18/18 |
-| menus, including the exploit clicks and drags | 19/19 |
-| hud | 12/12 |
-| dialogs | 10/10, 1 skipped (the server has dialogs) |
-| world | 28/28 |
+| commands | 25/25 |
+| items | 57/57 |
+| registry | 23/23 |
+| menus, including the exploit clicks and drags | 32/32 |
+| hud | 16/16 |
+| dialogs | 16/16, 1 skipped (the server has dialogs) |
+| world | 31/31 |
 | resourcepacks (pack format 104.0 from the server jar) | 12/12 |
 | connection (with the ping contact) | 15/15 |
 | client, chat, config-admin, doctor | 3/3, 8/8, 2/2, 6/6 |
-| effects, entity, scenes, npcs, recipes, examples | 14/14, 21/21, 13/13, 5/5, 11/11, 14/14 |
-| integrations | 29 of 33: three upstream failures below, and WorldEdit hit a Sculk bug fixed since on every server; not part of the suite on 26.4 |
-| packets over PacketEvents | 0 of 1: PacketEvents does not enable; not part of the suite on 26.4 |
+| effects, entity, scenes, npcs, recipes, examples | 16/16, 23/23, 14/14, 5/5, 11/11, 14/14 |
+| packets over PacketEvents 2.15.0 | 27/27 |
+| integrations | not run on 26.4; see below |
 
-Known issues on the release candidate, none of them in Sculk:
+Known issues on 26.4, none of them in Sculk:
 
 | Issue | Effect | Upstream |
 | --- | --- | --- |
-| PacketEvents has no 26.4 release | `sculk-packets` reports `UnsupportedCapability` on 26.4; the packets suite skips the pre-release anchor | [retrooper/packetevents#1643](https://github.com/retrooper/packetevents/pull/1643), open |
-| ViaVersion 5.12 does not know protocol 1073742177 | `clientVersions()` names the server protocol `Unknown` | no 26.4 release ([releases](https://github.com/ViaVersion/ViaVersion/releases)) |
-| CraftEngine 26.11 and Floodgate 2.2.5 fail in their own initialisers | Their Sculk integrations report `MissingIntegration` | upstream trackers not searched |
+| PacketEvents 2.15.0, the first release with 26.4 support (2026-12-08), is newer than the 2.14.0 Sculk compiles against | None found: the packets suite passes on 26.4 with 2.15.0 installed. On 26.4 a server needs PacketEvents 2.15.0 or later | [retrooper/packetevents#1643](https://github.com/retrooper/packetevents/pull/1643) |
+| No ViaVersion release since 26.4 shipped; the newest is 5.12.3 (2026-11-24) | `clientVersions()` may name the server protocol `Unknown` | [releases](https://github.com/ViaVersion/ViaVersion/releases) |
+| CraftEngine 26.11 and Floodgate 2.2.5 failed in their own initialisers on 26.4-rc-2; not rerun on build 50 | Their Sculk integrations report `MissingIntegration`; the integrations suite leaves 26.4 out | upstream trackers not searched |
 | Folia and Canvas have no 26.4 build | Region-threaded 26.4 is untested | [Folia](https://github.com/PaperMC/Folia), [Canvas](https://github.com/CraftCanvasMC/Canvas) |
 | Paper parses an argument with Minecraft's `ParseContext` as its source, not the `CommandSourceStack` | Fixed in Sculk: `sculk-commands-paper` takes the sender from `ParseContext.legacyCommandSourceStack()`; another plugin's `CustomArgumentType.Converted` that casts the source breaks | no PaperMC/Paper issue found on 2026-12-08 |
 | Vanilla logs `No key layers in MapLike[{}]` creating a flat world with the default preset | None; the world generates | — |
@@ -216,13 +220,13 @@ is not separately proved on a server.
 | Server | Join packs | Proved |
 | --- | --- | --- |
 | Paper 1.21.4 | On join; a waiting pack holds the player in place | Real client, `integration-tests/resourcepacks` |
-| Paper 1.21.7 and later, Folia, Canvas | In the configuration phase, through `AsyncPlayerConnectionConfigureEvent`, found by probing | Paper 26.3 and 26.4-rc-2 with a real client; Folia and Canvas not yet run |
+| Paper 1.21.7 and later, Folia, Canvas | In the configuration phase, through `AsyncPlayerConnectionConfigureEvent`, found by probing | Paper 26.3 and 26.4 with a real client; Folia and Canvas not yet run |
 | Velocity 4.3 | Proxy packs through `sculk-resourcepack-velocity`, offered by the plugin (no join-pack policies); a declined required pack kicks | Real client through the proxy with two Paper 26.3 backends, `integration-tests/velocity`: load, decline, removal, a backend pack beside it, a server switch |
 
 Bukkit's `PlayerResourcePackStatusEvent` does not fire for a pack answered in the configuration
 phase (Paper 26.3 build 273); Sculk follows the Adventure request callback instead, which fires on
 both paths. The pack format comes from the running server's `version.json`: 46 on 1.21.4, 97.1 on
-26.3 and 104.0 on 26.4-rc-2, as read on those servers (ADR-0043).
+26.3 and 104.0 on 26.4, as read on those servers (ADR-0043).
 
 Off-server, the build and `PackRules` use `PackFormatTable`, generated from
 `sculk-resourcepack-model/src/data/pack-formats.tsv`; a test fails when `gradle/servers.json` pins an anchor the
@@ -239,7 +243,7 @@ table lacks (ADR-0059).
 | 26.1, 26.1.2 | 84.0 | 26.1.2 | server jar `version.json` |
 | 26.2 | 88.0 | yes | server jar `version.json` |
 | 26.3 | 97.1 | yes | server jar `version.json` |
-| 26.4 | 104.0 | yes, by its release candidate | server jar `version.json` (26.4-rc-2) |
+| 26.4 | 104.0 | yes | server jar `version.json` (build 50, alpha channel) |
 
 `PackRules` keys its version rules on these rows: special models `bed`, `standing_sign` and `hanging_sign`
 removed in 26.2, the `map_color` tint removed in 26.3, the `component` property from 1.21.5, `oversized_in_gui`
@@ -254,7 +258,7 @@ loaded; that client checks the SHA-1, not the assets, so no rule is proved again
 | Server | Login gates | Configuration steps | Cookies at login | Spawn hook | Proved |
 | --- | --- | --- | --- | --- | --- |
 | Paper 1.21.4 | `AsyncPlayerPreLoginEvent` | Right after join (`StepPhase.JOIN`) | `UnsupportedCapability` | `PlayerSpawnLocationEvent`, main thread | Real client, `integration-tests/connection` |
-| Paper 1.21.7 and later, Folia, Canvas | `AsyncPlayerPreLoginEvent` | Configuration phase, `AsyncPlayerConnectionConfigureEvent` | Through the login connection | `AsyncPlayerSpawnLocationEvent` from 1.21.9 | Paper 26.3 and 26.4-rc-2 with a real client; Folia and Canvas not yet run |
+| Paper 1.21.7 and later, Folia, Canvas | `AsyncPlayerPreLoginEvent` | Configuration phase, `AsyncPlayerConnectionConfigureEvent` | Through the login connection | `AsyncPlayerSpawnLocationEvent` from 1.21.9 | Paper 26.3 and 26.4 with a real client; Folia and Canvas not yet run |
 | Velocity 4.3 | `LoginEvent` | First `PlayerConfigurationEvent` | `UnsupportedCapability` | — | Real client through the proxy, `integration-tests/velocity` |
 
 Cookies after login, transfers, server links, client information and pings work on every version above.
@@ -304,7 +308,7 @@ Differences the capability engine must paper over, with the version they appear 
 | 26.4 | Sound members of `Consumable`, `Equippable`, `BlocksAttacks`, `KineticWeapon`, `PiercingWeapon` and `ConsumeEffect.PlaySound` take and return `org.bukkit.Sound`, not `Key`; the consumable sound is optional | `ItemSpec` keeps keys; each member is found by its parameter type and a key becomes the registered sound event, or `Sound.create` for a sound only a pack defines |
 | 26.4 | `TypedKey` no longer extends `Key` | A bytecode scan of every module against the 26.4 API found no `Key` member called on a `TypedKey` |
 | 26.4 | `ServerListPingEvent` gains a contact | `PingResponse.contact`, set only where the event has it |
-| 26.4 | `getMinecraftVersion()` returns a release candidate's display name, `26.4 Release Candidate 2` | Sculk reads `ServerBuildInfo.minecraftVersionId()`, `26.4-rc-2`, which `MinecraftVersion` parses |
+| 26.4 | `getMinecraftVersion()` returns a release candidate's display name, `26.4 Release Candidate 2` | Sculk reads `ServerBuildInfo.minecraftVersionId()` (`26.4-rc-2` on a release candidate, `26.4` on the release), which `MinecraftVersion` parses |
 | 26.4 | `bukkit.yml` and `spigot.yml` folded into `paper-global.yml` and `paper-world-defaults.yml`; spawn limits per world, the join throttle at `misc.connection-throttle` | No Sculk API reads either file; the test servers write the Paper files from 26.4 and `bukkit.yml` before it |
 
 ## Disabling a plugin
@@ -330,7 +334,7 @@ fails when the catalog or this document disagrees with the pins.
 
 | When | Servers |
 | --- | --- |
-| Every pull request and push to `main` | Boot on every Paper anchor (1.21.4, 1.21.11, 26.1.2, 26.2, 26.3, 26.4-rc-2), each on the Java its line requires · threading on Paper 1.21.4, 26.3 and 26.4-rc-2, Folia 26.3 at grid-exponent 4 and 5, and Canvas 26.3 · commands on Paper 1.21.4, 26.3, 26.4-rc-2 and Folia 26.3 · the economy, HUD, shop and staff examples on every server in the matrix · Velocity 4.3.2-SNAPSHOT with the network example and a Paper 26.3 backend exchanging signed messages and requests over plugin messaging |
+| Every pull request and push to `main` | Boot on every Paper anchor (1.21.4, 1.21.11, 26.1.2, 26.2, 26.3, 26.4), each on the Java its line requires · threading on Paper 1.21.4, 26.3 and 26.4, Folia 26.3 at grid-exponent 4 and 5, and Canvas 26.3 · commands on Paper 1.21.4, 26.3, 26.4 and Folia 26.3 · the economy, HUD, shop and staff examples on every server in the matrix · Velocity 4.3.2-SNAPSHOT with the network example and a Paper 26.3 backend exchanging signed messages and requests over plugin messaging |
 | Canary | `updateServerMatrix --report-only` lists newer builds and newer stable Minecraft versions; boot, threading and Velocity run again on the newest stable build of every pinned version. Failures open an issue and never block a release |
 | Planned | Intermediate 1.21.x lines (1.21.8) and Folia beta builds; PacketEvents snapshots; a ProtocolLib 26.x release or Jenkins build in place of the rolling development asset |
 
