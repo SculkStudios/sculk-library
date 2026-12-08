@@ -51,9 +51,11 @@ public class SculkExecution(public val executor: SculkExecutor) : AbstractCorout
 /** The outcome of entity work: it ran, or the entity was removed before it could. */
 @SculkStable
 public sealed interface EntityResult<out T> {
+    /** The entity was still there; the work ran and returned [value]. */
     @SculkStable
     public data class Ran<out T>(public val value: T) : EntityResult<T>
 
+    /** [entity] was removed or unloaded before the work could run, so it did not run. */
     @SculkStable
     public data class Gone(public val entity: EntityRef) : EntityResult<Nothing>
 }
@@ -116,7 +118,7 @@ public suspend fun <T> withEntity(entity: EntityRef, block: suspend CoroutineSco
  * Cancelled, rather than failed, when the executor refuses the wait because it is shutting down.
  */
 @SculkStable
-public suspend fun delayTicks(ticks: Long) {
+public suspend fun delayTicks(ticks: Int) {
     val coroutineContext = currentCoroutineContext()
     val execution = coroutineContext[SculkExecution] ?: throw IllegalStateException(
         "delayTicks($ticks) ran outside a Sculk scope, so there is no server tick to wait on. " +

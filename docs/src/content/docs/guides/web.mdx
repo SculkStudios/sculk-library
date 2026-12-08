@@ -124,7 +124,7 @@ val routes = Routes.build {
 WebSettings(
     port = 8089,
     limits = WebLimits(maxBodyBytes = 64 * 1024, requestTimeout = 10.seconds),
-    rateLimit = RateLimit(requests = 60, per = 1.minutes),
+    rateLimit = RequestLimit(requests = 60, per = 1.minutes),
 )
 ```
 

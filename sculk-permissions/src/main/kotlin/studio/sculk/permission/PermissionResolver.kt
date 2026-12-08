@@ -36,7 +36,7 @@ public class PermissionResolver(permissions: Collection<Permission>) {
      * null where it sets none; [operator] decides which defaults apply. A descriptor that is not
      * registered still has its own default; only registered parents pass values down.
      */
-    public fun resolve(permission: Permission, operator: Boolean, explicit: (String) -> Boolean?): Boolean =
+    public fun holds(permission: Permission, operator: Boolean, explicit: (String) -> Boolean?): Boolean =
         explicitValue(permission.node, explicit, HashSet()) ?: byDefault(permission.node, permission.default, operator, HashSet())
 
     private fun explicitValue(node: String, explicit: (String) -> Boolean?, visited: MutableSet<String>): Boolean? {

@@ -16,7 +16,7 @@ import java.nio.file.Path
  * PostgreSQL 9.5 or later through the PostgreSQL JDBC driver (`org.postgresql:postgresql`). Sculk
  * never bundles it: list it in `paper-plugin.yml` libraries or install it on the server.
  *
- * Unless the config sets them, batches are sent as multi-row inserts (`reWriteBatchedInserts`), and
+ * Unless the settings set them, batches are sent as multi-row inserts (`reWriteBatchedInserts`), and
  * connections time out after ten seconds connecting and five minutes waiting on the socket
  * (`connectTimeout`, `socketTimeout`, in seconds).
  */
@@ -28,12 +28,12 @@ public object Postgres : DatabaseDriver {
 
     override val library: String get() = "PostgreSQL JDBC (org.postgresql:postgresql)"
 
-    override fun prepare(config: DatabaseConfig): DatabaseConfig = config.with { properties = DEFAULTS + properties }
+    override fun prepare(settings: DatabaseSettings): DatabaseSettings = settings.with { properties = DEFAULTS + properties }
 
     override val engine: DatabaseEngine get() = DatabaseEngine.POSTGRESQL
 
-    override fun configure(settings: DatabaseSettings, dataFolder: Path): SculkResult<DatabaseConfig> =
-        server(settings.host, settings.database, settings.username, settings.password, settings.port ?: engine.defaultPort ?: 0)
+    override fun configure(config: DatabaseConfig, dataFolder: Path): SculkResult<DatabaseSettings> =
+        server(config.host, config.database, config.username, config.password, config.port ?: engine.defaultPort ?: 0)
 
     /**
      * A database on the PostgreSQL server at [host]. Fails with [studio.sculk.SculkFailure.InvalidInput]
@@ -47,8 +47,8 @@ public object Postgres : DatabaseDriver {
         port: Int = 5432,
         name: String = "postgres",
         maximumPoolSize: Int = 10,
-    ): SculkResult<DatabaseConfig> = DriverSupport.server("postgresql", "PostgreSQL", host, port, database).map { url ->
-        DatabaseConfig(this, url, username, password, name, maximumPoolSize)
+    ): SculkResult<DatabaseSettings> = DriverSupport.server("postgresql", "PostgreSQL", host, port, database).map { url ->
+        DatabaseSettings(this, url, username, password, name, maximumPoolSize)
     }
 
     private val DEFAULTS = mapOf("reWriteBatchedInserts" to "true", "connectTimeout" to "10", "socketTimeout" to "300")

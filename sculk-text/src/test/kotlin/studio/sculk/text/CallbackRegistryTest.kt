@@ -95,7 +95,7 @@ class CallbackRegistryTest {
     }
 
     @Test
-    fun `options refuse nonsense`() {
+    fun `callback options refuse zero uses, no lifetime and a lifetime past an hour`() {
         assertThrows<IllegalArgumentException> { CallbackOptions(uses = 0) }
         assertThrows<IllegalArgumentException> { CallbackOptions(lifetime = 0.seconds) }
         assertThrows<IllegalArgumentException> { CallbackOptions(lifetime = 61.minutes) }

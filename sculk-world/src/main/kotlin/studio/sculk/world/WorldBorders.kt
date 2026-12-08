@@ -20,12 +20,13 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * A world border: centred on [centerX], [centerZ], [size] blocks across. Outside it, past
  * [damageBuffer] blocks, a player takes [damagePerBlock] for every further block each second; the
- * screen tints within [warningDistance] blocks of it and [warningTimeSeconds] before a shrinking
- * border reaches the player.
+ * screen tints within [warningDistance] blocks of it and [warningTime] before a shrinking
+ * border reaches the player, counted in whole seconds.
  */
 @SculkExperimental
 public data class BorderSpec(
@@ -35,7 +36,7 @@ public data class BorderSpec(
     public val damageBuffer: Double = 5.0,
     public val damagePerBlock: Double = 0.2,
     public val warningDistance: Int = 5,
-    public val warningTimeSeconds: Int = 15,
+    public val warningTime: Duration = 15.seconds,
 ) {
     init {
         require(size.isFinite() && size >= 1.0 && size <= MAX_SIZE) { "A border is 1 to $MAX_SIZE blocks across, but was $size." }
@@ -43,7 +44,9 @@ public data class BorderSpec(
             "A border's centre is within $MAX_CENTER blocks of 0, but was $centerX, $centerZ."
         }
         require(damageBuffer >= 0 && damagePerBlock >= 0) { "Border damage values are zero or more." }
-        require(warningDistance >= 0 && warningTimeSeconds >= 0) { "Border warning values are zero or more." }
+        require(warningDistance >= 0 && !warningTime.isNegative() && warningTime.inWholeSeconds <= Int.MAX_VALUE) {
+            "Border warning values are zero or more, and the warning time fits in whole seconds."
+        }
     }
 
     @SculkExperimental
@@ -57,7 +60,7 @@ public data class BorderSpec(
 }
 
 /**
- * World borders, for a whole world and for single players (ADR-0045). Every supported server has
+ * World borders, for a whole world and for single players. Every supported server has
  * both through the API.
  *
  * A world's border is global state: writes run on the global region (the main thread on Paper, the
@@ -147,7 +150,7 @@ public object WorldBorders {
             border.damageBuffer,
             border.damageAmount,
             border.warningDistance,
-            border.warningTime,
+            border.warningTime.seconds,
         )
     }
 
@@ -156,7 +159,7 @@ public object WorldBorders {
         border.damageBuffer = spec.damageBuffer
         border.damageAmount = spec.damagePerBlock
         border.warningDistance = spec.warningDistance
-        border.warningTime = spec.warningTimeSeconds
+        border.warningTime = spec.warningTime.inWholeSeconds.toInt()
         if (transition == Duration.ZERO) {
             border.size = spec.size
         } else {

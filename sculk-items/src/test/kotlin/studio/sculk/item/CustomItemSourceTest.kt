@@ -17,13 +17,13 @@ import studio.sculk.testkit.FakeExecutor
 @OptIn(SculkExperimental::class)
 class CustomItemSourceTest {
     private val scope = SculkScope.root("test", FakeExecutor()) { throw it }
-    private val items = CustomItems()
+    private val items = CustomItems(scope)
     private val ruby = Key.key("nexo:ruby")
 
     @Test
     fun `an item asked for before its plugin has loaded is ItemsNotLoaded, not unknown`() {
         val nexo = FakeCustomItemSource("Nexo").apply { define(ruby) }
-        items.register(scope, nexo)
+        items.register(nexo)
         val failure = assertInstanceOf(ItemsNotLoaded::class.java, items.create(ruby).failureOrNull())
         assertEquals("Nexo", failure.plugin)
     }
@@ -31,7 +31,7 @@ class CustomItemSourceTest {
     @Test
     fun `an id a loaded plugin does not have is invalid input`() {
         val nexo = FakeCustomItemSource("Nexo").apply { load() }
-        items.register(scope, nexo)
+        items.register(nexo)
         assertInstanceOf(SculkFailure.InvalidInput::class.java, items.create(ruby).failureOrNull())
     }
 
@@ -39,8 +39,8 @@ class CustomItemSourceTest {
     fun `a source with its own namespaces is asked for any id but vanilla ones`() {
         val itemsAdder = FakeCustomItemSource("ItemsAdder", ownNamespaces = true).apply { load() }
         val nexo = FakeCustomItemSource("Nexo").apply { load() }
-        items.register(scope, itemsAdder)
-        items.register(scope, nexo)
+        items.register(itemsAdder)
+        items.register(nexo)
         items.create(Key.key("iasurvival:ruby"))
         items.create(Key.key("minecraft:diamond"))
         items.create(ruby)
@@ -100,7 +100,7 @@ class CustomItemSourceTest {
     @Test
     fun `a custom item reference is created through its plugin`() {
         val nexo = FakeCustomItemSource("Nexo").apply { define(ruby) }
-        items.register(scope, nexo)
+        items.register(nexo)
         assertInstanceOf(ItemsNotLoaded::class.java, items.create(ItemRef.of(ruby)).failureOrNull())
         assertEquals(listOf(ruby), nexo.requested)
     }

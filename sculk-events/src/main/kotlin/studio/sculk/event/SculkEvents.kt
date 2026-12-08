@@ -6,9 +6,11 @@ import studio.sculk.annotation.SculkStable
 import studio.sculk.diagnostics.HandlerSnapshot
 import studio.sculk.execution.SculkScope
 import kotlin.reflect.KClass
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
- * Event handlers in three kinds, told apart by the API rather than by documentation (ADR-0019):
+ * Event handlers in three kinds, told apart by the API rather than by documentation:
  *
  * - [listen]: a plain function on the thread firing the event; it may cancel or change the event.
  * - [observe]: a suspending function started after every decision is made, in the event's
@@ -33,8 +35,9 @@ public interface SculkEvents {
     public fun handlers(): List<HandlerSnapshot> = emptyList()
 
     /**
-     * Runs [handler] synchronously each time [type] fires. Cancelled events are skipped unless
-     * [includeCancelled] is set.
+     * Runs [handler] synchronously, on the thread firing the event, each time [type] fires; it may cancel
+     * or change the event. Cancelled events are skipped unless [includeCancelled] is set. Closing the
+     * handle unregisters it.
      */
     public fun <E : Any> listen(
         type: KClass<E>,
@@ -46,7 +49,8 @@ public interface SculkEvents {
     /**
      * Starts [handler] after [type] has been decided, for work that follows from an event without
      * deciding it: saving, logging, rewards. Skips events that were cancelled unless
-     * [includeCancelled] is set.
+     * [includeCancelled] is set. It runs in the event's execution context and cannot change the event;
+     * closing the handle unregisters it.
      */
     public fun <E : Any> observe(type: KClass<E>, includeCancelled: Boolean = false, handler: suspend (E) -> Unit): SculkHandle
 }
@@ -55,20 +59,20 @@ public interface SculkEvents {
 @SculkStable
 public interface AwaitableEvents {
     /**
-     * Runs [handler] and waits for it, at most [timeoutMillis]; past that the event continues as
+     * Runs [handler] and waits for it, at most [timeout]; past that the event continues as
      * if the handler had not answered, and the timeout is reported.
      */
     public fun <E : Any> await(
         type: KClass<E>,
         priority: EventPriority = EventPriority.NORMAL,
-        timeoutMillis: Long = DEFAULT_TIMEOUT_MILLIS,
+        timeout: Duration = DEFAULT_TIMEOUT,
         handler: suspend (E) -> Unit,
     ): SculkHandle
 
     @SculkStable
     public companion object {
         /** Long enough for a database round trip, short enough that a stuck handler cannot hold a login. */
-        public const val DEFAULT_TIMEOUT_MILLIS: Long = 5_000
+        public val DEFAULT_TIMEOUT: Duration = 5.seconds
     }
 }
 
@@ -83,6 +87,7 @@ public enum class EventPriority {
     MONITOR,
 }
 
+/** Runs [handler] for every [E] on the thread firing it, as [SculkEvents.listen] does; closing the handle unregisters it. */
 @SculkStable
 public inline fun <reified E : Any> SculkEvents.listen(
     priority: EventPriority = EventPriority.NORMAL,
@@ -90,18 +95,23 @@ public inline fun <reified E : Any> SculkEvents.listen(
     noinline handler: (E) -> Unit,
 ): SculkHandle = listen(E::class, priority, includeCancelled, handler)
 
+/** Starts [handler] after each [E] is decided, as [SculkEvents.observe] does; closing the handle unregisters it. */
 @SculkStable
 public inline fun <reified E : Any> SculkEvents.observe(
     includeCancelled: Boolean = false,
     noinline handler: suspend (E) -> Unit,
 ): SculkHandle = observe(E::class, includeCancelled, handler)
 
+/**
+ * Runs [handler] for every [E] and lets the event wait for it, at most the timeout, as
+ * [AwaitableEvents.await] does; closing the handle unregisters it.
+ */
 @SculkStable
 public inline fun <reified E : Any> AwaitableEvents.await(
     priority: EventPriority = EventPriority.NORMAL,
-    timeoutMillis: Long = AwaitableEvents.DEFAULT_TIMEOUT_MILLIS,
+    timeout: Duration = AwaitableEvents.DEFAULT_TIMEOUT,
     noinline handler: suspend (E) -> Unit,
-): SculkHandle = await(E::class, priority, timeoutMillis, handler)
+): SculkHandle = await(E::class, priority, timeout, handler)
 
 /** An event Sculk or a plugin defines and fires itself, which a handler can cancel. */
 @SculkStable

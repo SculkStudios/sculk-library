@@ -49,8 +49,8 @@ class DatabaseTest {
     // Real time throughout: the pool's waits and timeouts are wall-clock, not the test scheduler's.
     private fun real(block: suspend CoroutineScope.() -> Unit) = runTest { withContext(Dispatchers.Default) { block() } }
 
-    private suspend fun open(config: DatabaseConfig = Sqlite.file(directory.resolve("data.db"))): Database =
-        Database.open(scope, config) { warnings += it.describe() }.getOrThrow()
+    private suspend fun open(settings: DatabaseSettings = Sqlite.file(directory.resolve("data.db"))): Database =
+        Database.open(scope, settings) { warnings += it.describe() }.getOrThrow()
 
     @Test
     fun `statements run on the database's threads and never on the caller's`() = real {

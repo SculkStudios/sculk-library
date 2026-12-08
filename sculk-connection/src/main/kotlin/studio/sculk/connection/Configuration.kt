@@ -79,6 +79,11 @@ public interface ConfiguringPlayer {
 public interface ConfigurationSteps {
     public val phase: StepPhase
 
+    /**
+     * Adds a step called [name]. [run] gets the player once per connection and is bounded by [timeout];
+     * when it throws or overruns, [onFailure] decides whether they may still join. Closing the handle
+     * removes the step for later connections.
+     */
     public fun step(
         name: String,
         order: Int = 0,
@@ -93,7 +98,7 @@ public interface ConfigurationSteps {
     }
 }
 
-/** The step runner every platform shares. Not API. */
+/** The step runner every platform shares. */
 @SculkInternal
 public class StepPipeline(
     private val scope: CoroutineScope,

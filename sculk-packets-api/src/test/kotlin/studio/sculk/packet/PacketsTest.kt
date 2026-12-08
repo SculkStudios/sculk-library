@@ -370,7 +370,7 @@ class PacketsTest {
 
     @Test
     fun `without a backend on the class path packets are an unsupported capability naming each candidate`() {
-        val result = Packets(runtime)
+        val result = studio.sculk.packet.packets(runtime)
         assertInstanceOf(SculkFailure.UnsupportedCapability::class.java, result)
         val reason = (result as SculkFailure.UnsupportedCapability).reason
         assertTrue("PacketEventsProvider" in reason && "ProtocolLibProvider" in reason, reason)

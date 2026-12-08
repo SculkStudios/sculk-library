@@ -4,11 +4,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import studio.sculk.FailureReporter
-import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.execution.SculkExecution
+import studio.sculk.getOrElse
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
@@ -133,14 +133,11 @@ public class WebDispatcher internal constructor(
         return conditional(method, incoming, outcome)
     }
 
-    private suspend fun run(route: Route, request: WebRequest): WebResponse = try {
-        route.handler(request)
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (error: Exception) {
-        report.report(SculkFailure.OperationFailed("answer $request with the handler of $route", error))
-        problem(500, "Internal Server Error")
-    }
+    private suspend fun run(route: Route, request: WebRequest): WebResponse =
+        SculkResult.catching("answer $request with the handler of $route") { route.handler(request) }.getOrElse { failure ->
+            report.report(failure)
+            problem(500, "Internal Server Error")
+        }
 
     private suspend fun health(incoming: IncomingRequest, health: WebHealth, target: Target, client: String): WebResponse {
         val auth = health.auth
@@ -151,25 +148,21 @@ public class WebDispatcher internal constructor(
         }
         val results = checks.entries.sortedBy { it.key }.map { (name, check) -> name to runCheck(name, check) }
         val up = results.all { it.second }
-        val json = buildString {
-            append("{\"status\":\"").append(if (up) "up" else "down").append("\",\"checks\":{")
-            results.forEachIndexed { index, (name, ok) ->
-                if (index > 0) append(',')
-                append('"').append(name).append("\":\"").append(if (ok) "up" else "down").append('"')
-            }
-            append("}}")
-        }
+        // Check names match CHECK_NAME, so they are valid JSON strings as they stand.
+        val checks = results.joinToString(",") { (name, ok) -> "\"$name\":\"${state(ok)}\"" }
+        val json = "{\"status\":\"${state(up)}\",\"checks\":{$checks}}"
         return WebResponse.json(json, if (up) 200 else 503).withHeader("Cache-Control", "no-store")
     }
 
-    private suspend fun runCheck(name: String, check: suspend () -> SculkResult<Unit>): Boolean = try {
-        withContext(Dispatchers.IO + execution) { withTimeoutOrNull(CHECK_TIMEOUT) { check() } } is SculkResult.Success
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (error: Exception) {
-        report.report(SculkFailure.OperationFailed("run the health check '$name'", error))
-        false
-    }
+    private fun state(up: Boolean): String = if (up) "up" else "down"
+
+    private suspend fun runCheck(name: String, check: suspend () -> SculkResult<Unit>): Boolean =
+        SculkResult.catching("run the health check '$name'") {
+            withContext(Dispatchers.IO + execution) { withTimeoutOrNull(CHECK_TIMEOUT) { check() } } is SculkResult.Success
+        }.getOrElse { failure ->
+            report.report(failure)
+            false
+        }
 
     internal fun addHealthCheck(name: String, check: suspend () -> SculkResult<Unit>): SculkHandle {
         require(CHECK_NAME.matches(name)) { "A health check name is 1 to 64 of a-z, 0-9, '_', '.' or '-', not '$name'." }

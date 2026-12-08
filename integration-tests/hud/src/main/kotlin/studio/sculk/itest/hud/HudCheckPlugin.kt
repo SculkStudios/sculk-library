@@ -339,9 +339,9 @@ class HudCheckPlugin : SculkPaperPlugin(), Listener {
         }
         results.verdict("a-book-opens-without-being-given") {
             val books = Books(sculk)
-            books.open(player, "Rules", listOf("Hello <name>", "Page two"), mapOf("name" to "<b>SculkBot")).getOrThrow()
+            books.show(player, "Rules", listOf("Hello <name>", "Page two"), mapOf("name" to "<b>SculkBot")).getOrThrow()
             val opened = bot.await("OPENBOOK")
-            val tooBig = books.open(player, "Big", listOf("<v>"), mapOf("v" to "x".repeat(WrittenBook.MAX_PAGE_JSON)))
+            val tooBig = books.show(player, "Big", listOf("<v>"), mapOf("v" to "x".repeat(WrittenBook.MAX_PAGE_JSON)))
             val kept = CompletableFuture<Boolean>()
             onPlayer(player) { kept.complete(player.inventory.contents.any { it?.type == Material.WRITTEN_BOOK }) }
             val given = kept.get(10, TimeUnit.SECONDS)

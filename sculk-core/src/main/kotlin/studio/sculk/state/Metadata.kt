@@ -23,7 +23,7 @@ public class MetaKey<T : Any>(public val name: String, public val ttl: Duration?
  * Volatile values attached to owners, such as a combo counter on a player or the last attacker of an
  * entity: in memory only, typed by [MetaKey], each optionally expiring. An expired value reads as
  * absent. Clear an owner when it goes away, or use the platform's store that does it for you
- * (`EntityMetadata` on Paper). Thread-safe; [update] is atomic per owner and key.
+ * (`EntityMeta` on Paper). Thread-safe; [update] is atomic per owner and key.
  */
 @SculkExperimental
 public class Metadata<O : Any>(private val clock: SculkClock = SculkClock.SYSTEM) {
@@ -32,12 +32,13 @@ public class Metadata<O : Any>(private val clock: SculkClock = SculkClock.SYSTEM
     private val owners = ConcurrentHashMap<O, ConcurrentHashMap<MetaKey<*>, Entry>>()
 
     /** [owner]'s value for [key], or null when it has none or it expired. */
-    public fun <T : Any> get(owner: O, key: MetaKey<T>): T? {
+    public fun <T : Any> find(owner: O, key: MetaKey<T>): T? {
         val entry = owners[owner]?.get(key) ?: return null
         if (expired(entry)) {
             owners[owner]?.remove(key, entry)
             return null
         }
+        // Values are stored only under a key of their own type.
         @Suppress("UNCHECKED_CAST")
         return entry.value as T
     }
@@ -59,6 +60,7 @@ public class Metadata<O : Any>(private val clock: SculkClock = SculkClock.SYSTEM
         owners.compute(owner) { _, existing ->
             val values = existing ?: ConcurrentHashMap()
             values.compute(key) { _, entry ->
+                // Values are stored only under a key of their own type.
                 @Suppress("UNCHECKED_CAST")
                 val current = entry?.takeUnless(::expired)?.value as T?
                 result = transform(current)
@@ -72,6 +74,7 @@ public class Metadata<O : Any>(private val clock: SculkClock = SculkClock.SYSTEM
     /** Removes [owner]'s [key] and returns the value it had, or null. */
     public fun <T : Any> remove(owner: O, key: MetaKey<T>): T? {
         val entry = owners[owner]?.remove(key) ?: return null
+        // Values are stored only under a key of their own type.
         @Suppress("UNCHECKED_CAST")
         return if (expired(entry)) null else entry.value as T
     }

@@ -12,7 +12,7 @@ import studio.sculk.placeholder.PlaceholderRegistry
 import studio.sculk.text.Text
 
 /**
- * Shows [SceneSpec]s as display entities (ADR-0032). Every scene it spawns ends when its scope
+ * Shows [SceneSpec]s as display entities. Every scene it spawns ends when its scope
  * closes, and its entities are never saved with the world, so none outlives the plugin.
  *
  * Thread-safe: call it from any thread. Entities are only ever touched on the thread that owns
@@ -30,7 +30,7 @@ public interface Scenes {
      * Fails with [SculkFailure.UnsupportedCapability], showing nothing, when a node has per-viewer
      * text, [visibility] is everyone and these scenes were made without [ViewerTexts]: one entity
      * carries one text for all its viewers, and different text per viewer for everyone in range
-     * needs packets (ADR-0032).
+     * needs packets.
      */
     public fun spawn(spec: SceneSpec, anchor: Anchor, visibility: Visibility = Visibility.Everyone): SculkResult<Scene>
 }

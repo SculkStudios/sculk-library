@@ -37,7 +37,7 @@ class MenuSessionTest {
     @Test
     fun `in development mode a menu drawn off its player's thread is refused before the view is touched`() {
         val checked = Menus(server.plugin, server.tasks, scope, development = true).apply { icon = { _, _, _ -> null } }
-        val session = checked.open(steve.player, claimMenu(mutableListOf()), 0)
+        val session = checked.show(steve.player, claimMenu(mutableListOf()), 0)
         server.owned = false
         val refused = assertThrows<WrongContextException> { session.show() }
         assertTrue(refused.message.orEmpty().contains("Steve's own thread"), refused.message)
@@ -46,7 +46,7 @@ class MenuSessionTest {
 
     @Test
     fun `outside development mode Sculk trusts its own hops and does not check`() {
-        val session = menus.open(steve.player, claimMenu(mutableListOf()), 0)
+        val session = menus.show(steve.player, claimMenu(mutableListOf()), 0)
         server.owned = false
         session.show()
         server.owned = true
@@ -69,7 +69,7 @@ class MenuSessionTest {
     @Test
     fun `a second click in the tick a title change is pending runs the new render's handlers`() {
         val claims = mutableListOf<Int>()
-        menus.open(steve.player, claimMenu(claims), 0)
+        menus.show(steve.player, claimMenu(claims), 0)
         steve.click(0)
         steve.click(0)
         assertEquals(listOf(0), claims)
@@ -82,7 +82,7 @@ class MenuSessionTest {
     @Test
     fun `clicks stay cancelled until a menu closed from another thread has closed`() {
         val claims = mutableListOf<Int>()
-        menus.open(steve.player, claimMenu(claims), 0)
+        menus.show(steve.player, claimMenu(claims), 0)
         server.owned = false
         scope.close()
         val click = steve.click(0)
@@ -109,7 +109,7 @@ class MenuSessionTest {
                 }
             }
         }
-        menus.open(steve.player, menu, 0)
+        menus.show(steve.player, menu, 0)
         steve.click(0)
         server.tick()
         val launched = checkNotNull(job)
@@ -124,8 +124,8 @@ class MenuSessionTest {
     @Test
     fun `a disabling plugin whose tasks are refused still empties every menu and lets the rest close`() {
         val alex = server.player("Alex")
-        menus.open(steve.player, claimMenu(mutableListOf()), 0)
-        menus.open(alex.player, claimMenu(mutableListOf()), 0)
+        menus.show(steve.player, claimMenu(mutableListOf()), 0)
+        menus.show(alex.player, claimMenu(mutableListOf()), 0)
         val inventories = listOf(steve, alex).map { checkNotNull(it.menu).contents }
         server.owned = false
         server.refusing = true
@@ -161,7 +161,7 @@ class MenuSessionTest {
             }
         }
         server.listen(unlocker)
-        menus.open(steve.player, claimMenu(mutableListOf()), 0)
+        menus.show(steve.player, claimMenu(mutableListOf()), 0)
         assertTrue(steve.click(0).isCancelled)
         assertTrue(steve.click(steve.player.openInventory.topInventory.size + 3).isCancelled)
         assertTrue(server.logged.any { it.contains("un-cancelled") }, "${server.logged}")
@@ -174,12 +174,12 @@ class MenuSessionTest {
         val first = menu<Unit>(MenuLayout.chest(1)) {
             render {
                 slot(0, gem) {
-                    menus.open(player, next, Unit)
+                    menus.show(player, next, Unit)
                     during = steve.menu?.session
                 }
             }
         }
-        val session = menus.open(steve.player, first, Unit)
+        val session = menus.show(steve.player, first, Unit)
         steve.click(0)
         assertSame(session, during)
         server.tick()
@@ -195,11 +195,11 @@ class MenuSessionTest {
             render {
                 slot(0, gem) {
                     clicks++
-                    open(next, Unit)
+                    show(next, Unit)
                 }
             }
         }
-        val session = menus.open(steve.player, first, Unit)
+        val session = menus.show(steve.player, first, Unit)
         steve.click(0)
         steve.openRefused = true
         server.tick()
@@ -212,7 +212,7 @@ class MenuSessionTest {
     fun `a refresh rewrites every drawn slot and empties the slots the render no longer draws`() {
         val shown = mutableListOf(0, 1, 2)
         val list = menu<Unit>(MenuLayout.chest(1)) { render { shown.forEach { slot(it, gem) } } }
-        val session = menus.open(steve.player, list, Unit)
+        val session = menus.show(steve.player, list, Unit)
         val inventory = server.inventories.single()
         val before = inventory.writes
         shown.remove(2)
@@ -224,7 +224,7 @@ class MenuSessionTest {
     @Test
     fun `a second viewer's clicks on a player's menu are refused and run nothing`() {
         val claims = mutableListOf<Int>()
-        menus.open(steve.player, claimMenu(claims), 0)
+        menus.show(steve.player, claimMenu(claims), 0)
         val staff = server.player("Staff")
         val click = steve.click(0, by = staff)
         assertTrue(click.isCancelled)

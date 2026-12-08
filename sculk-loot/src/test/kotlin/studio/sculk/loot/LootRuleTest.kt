@@ -75,9 +75,9 @@ class LootRuleTest {
     fun `the fake adds and replaces as rules say and forgets a rule when its scope closes`() {
         val loot = FakeLoot(Random(7))
         val scope = ResourceScope.root("loot-test")
-        loot.modify(scope, LootRule(setOf(dungeon), listOf(LootEntry(gem))))
+        loot.register(LootRule(setOf(dungeon), listOf(LootEntry(gem))), scope)
         assertEquals(listOf(bone, gem), loot.roll(dungeon, listOf(bone)))
-        val replacing = loot.modify(scope, LootRule(setOf(dungeon), listOf(LootEntry(bone)), LootMode.REPLACE))
+        val replacing = loot.register(LootRule(setOf(dungeon), listOf(LootEntry(bone)), LootMode.REPLACE), scope)
         assertEquals(listOf(bone), loot.roll(dungeon, listOf(bone)))
         replacing.close()
         assertEquals(listOf(bone, gem), loot.roll(dungeon, listOf(bone)))

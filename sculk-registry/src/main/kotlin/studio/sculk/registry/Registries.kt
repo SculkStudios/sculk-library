@@ -89,6 +89,7 @@ public object Registries {
      */
     @SculkExperimental
     public fun names(registry: RegistryKey<*>): RegistryNames = names.computeIfAbsent(registry) {
+        // Only keys are read, which every registry entry has.
         @Suppress("UNCHECKED_CAST")
         val entries = RegistryAccess.registryAccess().getRegistry(registry as RegistryKey<Keyed>)
         RegistryNames.of(registry.key(), entries.map { it.key() })

@@ -83,7 +83,7 @@ class ScrollMenuTest {
 
     @Test
     fun `scrolling a row writes only the slots whose item changed and the buttons that appear`() {
-        menus.open(steve.player, market, 0)
+        menus.show(steve.player, market, 0)
         assertEquals(listOf(0, 1, 2, 3, 4, 5), shownIds())
         assertEquals(down, session().shown[35])
         assertEquals(null, session().shown[8], "no way back from the top")
@@ -104,7 +104,7 @@ class ScrollMenuTest {
         val turns = mutableListOf<Int>()
         menu<Int>(MenuLayout.chest(1)) {
             render { scrollButtons(Scroll(offset = 2, max = 3), 0, 8, up, down, step = 5) { turns += it } }
-        }.let { menus.open(steve.player, it, 0) }
+        }.let { menus.show(steve.player, it, 0) }
         steve.click(0)
         steve.click(8)
         assertEquals(listOf(0, 3), turns)
@@ -112,7 +112,7 @@ class ScrollMenuTest {
 
     @Test
     fun `a click on an entry that moved since the draw runs nothing and shows the list as it is now`() {
-        menus.open(steve.player, market, 0)
+        menus.show(steve.player, market, 0)
         offers.add(0, Offer(99))
         assertTrue(steve.click(12).isCancelled)
         assertEquals(emptyList<Offer>(), sold, "slot 12 showed offer 0, which is no longer there")
@@ -125,7 +125,7 @@ class ScrollMenuTest {
     @Test
     fun `a click on an entry removed since the draw runs nothing`() {
         offers.subList(6, offers.size).clear()
-        menus.open(steve.player, market, 0)
+        menus.show(steve.player, market, 0)
         offers.removeAt(5)
         steve.click(23)
         assertEquals(emptyList<Offer>(), sold)
@@ -134,7 +134,7 @@ class ScrollMenuTest {
 
     @Test
     fun `a click is refused when the entry's icon changed, and gets the current entry when only unseen data did`() {
-        menus.open(steve.player, market, 0)
+        menus.show(steve.player, market, 0)
         offers[0] = Offer(0, price = 5)
         steve.click(12)
         assertEquals(emptyList<Offer>(), sold, "the player was shown the old price")
@@ -146,7 +146,7 @@ class ScrollMenuTest {
 
     @Test
     fun `a content click in the tick a scroll moved it runs nothing`() {
-        menus.open(steve.player, market, 0)
+        menus.show(steve.player, market, 0)
         steve.click(35)
         steve.click(12)
         assertEquals(emptyList<Offer>(), sold, "the client clicked offer 0, the slot shows offer 3 now")
@@ -168,7 +168,7 @@ class ScrollMenuTest {
                 scrollButtons(scroll, 8, 35, up, down) { next -> update { next } }
             }
         }
-        menus.open(steve.player, claim, 0)
+        menus.show(steve.player, claim, 0)
         repeat(30) {
             steve.click(12)
             steve.click(35)
@@ -181,7 +181,7 @@ class ScrollMenuTest {
 
     @Test
     fun `redraw shows a changed source without rebuilding unchanged slots`() {
-        val session = menus.open(steve.player, market, 0)
+        val session = menus.show(steve.player, market, 0)
         val inventory = server.inventories.single()
         val before = inventory.writes
         offers[1] = Offer(40)
@@ -192,7 +192,7 @@ class ScrollMenuTest {
 
     @Test
     fun `number keys, shift-clicks and drops on a scrolled slot move nothing`() {
-        menus.open(steve.player, market, 0)
+        menus.show(steve.player, market, 0)
         listOf(
             steve.click(12, ClickType.NUMBER_KEY, InventoryAction.HOTBAR_SWAP),
             steve.click(13, ClickType.SHIFT_LEFT, InventoryAction.MOVE_TO_OTHER_INVENTORY),

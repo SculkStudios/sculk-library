@@ -27,13 +27,19 @@ public interface DiscordConnection : SculkHandle {
     /** The bot's own user id. */
     public val selfId: Snowflake
 
+    /**
+     * Sends [message] to channel [channelId]. Fails with [DiscordFailure.NoSuchChannel] when the bot
+     * cannot see it, or with what Discord answered; the backend waits out rate limits itself.
+     */
     public suspend fun send(channelId: Snowflake, message: DiscordMessage): SculkResult<SentMessage>
 
+    /** Replaces message [messageId] in channel [channelId] with [message]; fails as [send] does, or when the message is gone. */
     public suspend fun edit(channelId: Snowflake, messageId: Snowflake, message: DiscordMessage): SculkResult<SentMessage>
 
     /** Replaces every command registered globally, or in guild [guildId], with [commands]. */
     public suspend fun registerCommands(commands: CommandSet, guildId: Snowflake?): SculkResult<Unit>
 
+    /** What Discord reports about channel [id]; [DiscordFailure.NoSuchChannel] when the bot cannot see it. */
     public suspend fun channel(id: Snowflake): SculkResult<ChannelInfo>
 }
 
@@ -47,17 +53,23 @@ public interface DiscordBackend {
     /** A name for messages, such as `JDA`. */
     public val name: String
 
+    /**
+     * Logs in and suspends until the gateway is ready, then hands every interaction to [sink]. A token
+     * Discord refuses fails with [DiscordFailure.Rejected]; no answer in time fails with
+     * [DiscordFailure.Unreachable]. Whoever called this closes the connection.
+     */
     public suspend fun connect(sink: InteractionSink): SculkResult<DiscordConnection>
 }
 
 /** Receives interactions from a backend. Never blocks. */
 @SculkExperimental
 public fun interface InteractionSink {
+    /** Takes [interaction] from the backend; called on the backend's thread and returns at once. */
     public fun accept(interaction: Interaction)
 }
 
 /**
- * A channel as the bot sees it. Since 16 November 2026 a channel the bot cannot view arrives with
+ * A channel as the bot sees it. A channel the bot cannot view arrives with
  * its name replaced and flagged `CHANNEL_OBFUSCATED`: [hidden] is then true and [name] null.
  */
 @SculkExperimental
@@ -88,10 +100,11 @@ public interface DiscordBot : SculkHandle {
     /** Sends [message] to channel [channelId], after validating it. */
     public suspend fun send(channelId: Snowflake, message: DiscordMessage): SculkResult<SentMessage>
 
+    /** Replaces message [messageId] in channel [channelId] with [message], after validating it. */
     public suspend fun edit(channelId: Snowflake, messageId: Snowflake, message: DiscordMessage): SculkResult<SentMessage>
 
     /** Replaces the bot's commands globally, or in [guildId] (instant, for testing), after validating them together. */
-    public suspend fun registerCommands(commands: List<CommandSpec>, guildId: Snowflake? = null): SculkResult<Unit>
+    public suspend fun registerCommands(commands: List<DiscordCommandSpec>, guildId: Snowflake? = null): SculkResult<Unit>
 
     /** Channel [id] as the bot sees it; its name is null when Discord hides it from the bot. */
     public suspend fun channel(id: Snowflake): SculkResult<ChannelInfo>
@@ -99,6 +112,7 @@ public interface DiscordBot : SculkHandle {
     /** Runs [handler] for slash command [name]. A second handler for one name throws [IllegalStateException]. */
     public fun onCommand(name: String, handler: suspend (CommandInteraction) -> Unit): SculkHandle
 
+    /** Runs [handler] for the user or message command [name]. A second handler for one name throws [IllegalStateException]. */
     public fun onContextMenu(name: String, handler: suspend (ContextMenuInteraction) -> Unit): SculkHandle
 
     /**
@@ -107,8 +121,10 @@ public interface DiscordBot : SculkHandle {
      */
     public fun onButton(prefix: String, handler: suspend (ButtonInteraction) -> Unit): SculkHandle
 
+    /** Runs [handler] for select menus whose custom id is [prefix] or starts with `prefix:`, as [onButton] matches buttons. */
     public fun onSelect(prefix: String, handler: suspend (SelectInteraction) -> Unit): SculkHandle
 
+    /** Runs [handler] for modals whose custom id is [prefix] or starts with `prefix:`, as [onButton] matches buttons. */
     public fun onModal(prefix: String, handler: suspend (ModalSubmitInteraction) -> Unit): SculkHandle
 
     /**
@@ -247,7 +263,7 @@ private class RunningBot(
             is SculkResult.Success -> connected().flatMap { it.edit(channelId, messageId, message) }
         }
 
-    override suspend fun registerCommands(commands: List<CommandSpec>, guildId: Snowflake?): SculkResult<Unit> =
+    override suspend fun registerCommands(commands: List<DiscordCommandSpec>, guildId: Snowflake?): SculkResult<Unit> =
         when (val valid = CommandSet(commands).validate()) {
             is SculkFailure -> valid
             is SculkResult.Success -> connected().flatMap { it.registerCommands(valid.value, guildId) }

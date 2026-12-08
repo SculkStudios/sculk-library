@@ -103,6 +103,7 @@ public class PlatformInfo(
 
     override fun toString(): String = "PlatformInfo($kind, $brand, minecraft=${minecraft ?: "proxy"}, java=$javaVersion)"
 
+    /** Which server or proxy software the plugin runs on. */
     @SculkStable
     public enum class Kind {
         PAPER,

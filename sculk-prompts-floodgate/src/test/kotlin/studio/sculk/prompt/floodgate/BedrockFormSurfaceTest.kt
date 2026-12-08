@@ -43,6 +43,7 @@ class BedrockFormSurfaceTest {
         val closed = mutableListOf<UUID>()
         var refuse = false
 
+        // Each test answers with the type its form asks for.
         @Suppress("UNCHECKED_CAST")
         private fun <T> record(form: Any, answered: (T?) -> Unit): Boolean {
             if (refuse) return false

@@ -82,6 +82,7 @@ public class Suggestions internal constructor(
  */
 @SculkStable
 public fun interface SuggestionProvider {
+    /** Adds completions to [suggestions]. Runs on Async, so it may suspend for I/O but must not touch the world. */
     public suspend fun suggest(suggestions: Suggestions)
 }
 

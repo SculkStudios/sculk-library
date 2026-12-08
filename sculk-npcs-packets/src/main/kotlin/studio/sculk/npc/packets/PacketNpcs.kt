@@ -35,13 +35,14 @@ import studio.sculk.packet.EntityPosition
 import studio.sculk.packet.PacketItem
 import studio.sculk.packet.Packets
 import studio.sculk.packet.ProfileTextures
+import studio.sculk.packet.packets
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.paper.ref
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * NPCs drawn with packets, for `Npcs` (ADR-0047). Hand it to `Npcs(runtime, text, drawings)`:
+ * NPCs drawn with packets, for `Npcs`. Hand it to `Npcs(runtime, text, drawings)`:
  *
  * - where Paper has no mannequins (Minecraft 1.21.4 to 1.21.8), or everywhere with
  *   [replacesMannequins], each NPC is a player entity that exists only on clients: a player-list
@@ -234,26 +235,7 @@ public class PacketNpcs(
         public const val MAX_RANGE: Double = 128.0
 
         // Ticks between a player's ticks, which turn heads; look-at runs on multiples of it, range checks less often.
-        private const val PERIOD = 1L
-
-        /**
-         * Packet NPCs over the runtime's one [Packets] engine, ending with [runtime]. Without
-         * one, an [UnsupportedCapability][SculkFailure.UnsupportedCapability] that says what to install.
-         */
-        public fun find(
-            runtime: PaperRuntime,
-            replacesMannequins: Boolean = false,
-            range: Double = DEFAULT_RANGE,
-        ): SculkResult<PacketNpcs> = when (val found = Packets(runtime)) {
-            is SculkResult.Success -> SculkResult.success(PacketNpcs(runtime, found.value, runtime.scope, replacesMannequins, range))
-
-            is SculkFailure -> SculkFailure.UnsupportedCapability(
-                "Packet NPCs and per-viewer NPC names",
-                "no packet backend: ${(found as? SculkFailure.UnsupportedCapability)?.reason ?: found.message}",
-                hint = "Install PacketEvents and add sculk-packets-packetevents (or ProtocolLib with sculk-packets-protocollib); " +
-                    "mannequins need no backend from Minecraft 1.21.9.",
-            )
-        }
+        private const val PERIOD = 1
     }
 }
 
@@ -272,4 +254,24 @@ private fun NpcSlot.packet(): EntityEquipment.Slot = when (this) {
     NpcSlot.CHEST -> EntityEquipment.Slot.CHEST
     NpcSlot.LEGS -> EntityEquipment.Slot.LEGS
     NpcSlot.FEET -> EntityEquipment.Slot.FEET
+}
+
+/**
+ * Packet NPCs over the runtime's one [Packets] engine, ending with [runtime]. Without
+ * one, an [UnsupportedCapability][SculkFailure.UnsupportedCapability] that says what to install.
+ */
+@SculkExperimental
+public fun packetNpcs(
+    runtime: PaperRuntime,
+    replacesMannequins: Boolean = false,
+    range: Double = PacketNpcs.DEFAULT_RANGE,
+): SculkResult<PacketNpcs> = when (val found = packets(runtime)) {
+    is SculkResult.Success -> SculkResult.success(PacketNpcs(runtime, found.value, runtime.scope, replacesMannequins, range))
+
+    is SculkFailure -> SculkFailure.UnsupportedCapability(
+        "Packet NPCs and per-viewer NPC names",
+        "no packet backend: ${(found as? SculkFailure.UnsupportedCapability)?.reason ?: found.message}",
+        hint = "Install PacketEvents and add sculk-packets-packetevents (or ProtocolLib with sculk-packets-protocollib); " +
+            "mannequins need no backend from Minecraft 1.21.9.",
+    )
 }

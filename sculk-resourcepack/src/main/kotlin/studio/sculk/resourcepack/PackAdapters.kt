@@ -7,7 +7,7 @@ import studio.sculk.SculkHandle
 import studio.sculk.annotation.SculkInternal
 import java.util.UUID
 
-/** Paper's configuration-phase hook, from Paper 1.21.7 (ADR-0028, ADR-0043). Not API. */
+/** Paper's configuration-phase hook, from Paper 1.21.7. */
 @SculkInternal
 public interface ConfigurationAdapter {
     /**
@@ -17,7 +17,7 @@ public interface ConfigurationAdapter {
     public fun install(plugin: Plugin, handler: (ConfiguringConnection) -> Unit): SculkHandle
 }
 
-/** A connection in the configuration phase. Not API. Every member may be called from any thread. */
+/** A connection in the configuration phase. Every member may be called from any thread. */
 @SculkInternal
 public interface ConfiguringConnection {
     /** The profile's id, which the player keeps once they join; null for a profile without one. */
@@ -30,6 +30,7 @@ public interface ConfiguringConnection {
 
     public val isConnected: Boolean
 
+    /** Ends the connection, showing [reason]. */
     public fun disconnect(reason: Component)
 }
 

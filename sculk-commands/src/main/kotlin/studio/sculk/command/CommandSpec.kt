@@ -76,9 +76,7 @@ public class CommandSpec internal constructor(
             node.executor?.let { executor ->
                 val accepts = executor.accepts
                 append(" runs ").append(
-                    if (accepts.size ==
-                        SenderKind.entries.size
-                    ) {
+                    if (accepts.size == SenderKind.entries.size) {
                         "anyone"
                     } else {
                         accepts.joinToString(", ") { it.describe() }
@@ -143,7 +141,7 @@ public sealed class CommandNode {
     /** A typed value, read with [type]; [suggestions] replaces the type's own completions when set. */
     @SculkStable
     public class Argument<T : Any> internal constructor(
-        public val handle: ArgumentHandle<*>,
+        public val handle: ArgumentRef<*>,
         public val type: ArgumentType<T>,
         public val suggestions: SuggestionProvider?,
         children: List<CommandNode>,
@@ -159,11 +157,11 @@ public sealed class CommandNode {
 }
 
 /**
- * A typed reference to an argument, read in an executor with `this[handle]`. An optional
- * argument's handle reads its default, or null, when the sender left it out.
+ * A typed reference to an argument, read in an executor with `this[ref]`. An optional
+ * argument's reference reads its default, or null, when the sender left it out.
  */
 @SculkStable
-public class ArgumentHandle<out T> internal constructor(public val name: String, internal val declaration: ArgumentDeclaration) {
+public class ArgumentRef<out T> internal constructor(public val name: String, internal val declaration: ArgumentDeclaration) {
     /** True when the sender may leave this argument out. */
     public val isOptional: Boolean get() = declaration.optional
 
@@ -290,6 +288,7 @@ public class Requirement internal constructor(
     @SculkExperimental
     public val checks: List<PermissionCheck> get() = listOfNotNull(check) + also?.checks.orEmpty()
 
+    /** Whether [source] passes the permission check, the condition and every requirement this one was joined with. */
     public fun test(source: CommandSource): Boolean =
         (check == null || check.test(source)) && (condition == null || condition(source)) && (also == null || also.test(source))
 

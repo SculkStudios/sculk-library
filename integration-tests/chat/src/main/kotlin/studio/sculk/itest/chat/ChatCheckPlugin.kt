@@ -124,7 +124,7 @@ class ChatCheckPlugin : SculkPaperPlugin(), Listener {
         }
         val ran = LinkedBlockingQueue<String>()
         results.verdict("a-callback-click-runs-once-for-its-player") {
-            val click = clicks.create(scope.resources, CallbackOptions(uses = 1, player = player.uniqueId)) { context ->
+            val click = clicks.register(CallbackOptions(uses = 1, player = player.uniqueId), scope.resources) { context ->
                 ran.put("${context.player} owned=${Bukkit.isOwnedByCurrentRegion(context.audience as Player)}")
             }
             bot.skipPending()
@@ -138,7 +138,7 @@ class ChatCheckPlugin : SculkPaperPlugin(), Listener {
         }
         results.verdict("a-forged-press-for-another-player-runs-nothing") {
             ran.clear()
-            val click = clicks.create(scope.resources, CallbackOptions(uses = 1, player = other.uniqueId)) { context -> ran.put("${context.player}") }
+            val click = clicks.register(CallbackOptions(uses = 1, player = other.uniqueId), scope.resources) { context -> ran.put("${context.player}") }
             viewer.skipPending()
             other.sendMessage(Component.text("[Claim]").onClick(click.action))
             val shown = viewer.await("CHATCLICK")

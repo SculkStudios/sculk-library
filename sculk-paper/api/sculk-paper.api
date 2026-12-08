@@ -1,15 +1,15 @@
-public final class studio/sculk/paper/EntityMetadata {
+public final class studio/sculk/paper/EntityMeta {
 	public final fun clear (Lorg/bukkit/entity/Entity;)V
-	public final fun get (Lorg/bukkit/entity/Entity;Lstudio/sculk/state/MetaKey;)Ljava/lang/Object;
+	public final fun find (Lorg/bukkit/entity/Entity;Lstudio/sculk/state/MetaKey;)Ljava/lang/Object;
 	public final fun getOwnerCount ()I
 	public final fun remove (Lorg/bukkit/entity/Entity;Lstudio/sculk/state/MetaKey;)Ljava/lang/Object;
 	public final fun set-Q2Q30fc (Lorg/bukkit/entity/Entity;Lstudio/sculk/state/MetaKey;Ljava/lang/Object;Lkotlin/time/Duration;)V
-	public static synthetic fun set-Q2Q30fc$default (Lstudio/sculk/paper/EntityMetadata;Lorg/bukkit/entity/Entity;Lstudio/sculk/state/MetaKey;Ljava/lang/Object;Lkotlin/time/Duration;ILjava/lang/Object;)V
+	public static synthetic fun set-Q2Q30fc$default (Lstudio/sculk/paper/EntityMeta;Lorg/bukkit/entity/Entity;Lstudio/sculk/state/MetaKey;Ljava/lang/Object;Lkotlin/time/Duration;ILjava/lang/Object;)V
 	public final fun update (Lorg/bukkit/entity/Entity;Lstudio/sculk/state/MetaKey;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 }
 
-public final class studio/sculk/paper/EntityMetadataKt {
-	public static final fun EntityMetadata (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/paper/EntityMetadata;
+public final class studio/sculk/paper/EntityMetaKt {
+	public static final fun EntityMeta (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/paper/EntityMeta;
 }
 
 public final class studio/sculk/paper/PaperCapabilities {
@@ -121,9 +121,11 @@ public final class studio/sculk/paper/PublishedServicesKt {
 public final class studio/sculk/paper/Sculk {
 	public static final field DEVELOPMENT_PROPERTY Ljava/lang/String;
 	public static final field INSTANCE Lstudio/sculk/paper/Sculk;
-	public final fun attach (Lorg/bukkit/plugin/Plugin;ZLjava/util/List;)Lstudio/sculk/paper/PaperRuntime;
-	public static synthetic fun attach$default (Lstudio/sculk/paper/Sculk;Lorg/bukkit/plugin/Plugin;ZLjava/util/List;ILjava/lang/Object;)Lstudio/sculk/paper/PaperRuntime;
-	public final fun developmentModeByDefault ()Z
+	public static final fun attach (Lorg/bukkit/plugin/Plugin;)Lstudio/sculk/paper/PaperRuntime;
+	public static final fun attach (Lorg/bukkit/plugin/Plugin;Z)Lstudio/sculk/paper/PaperRuntime;
+	public static final fun attach (Lorg/bukkit/plugin/Plugin;ZLjava/util/List;)Lstudio/sculk/paper/PaperRuntime;
+	public static synthetic fun attach$default (Lorg/bukkit/plugin/Plugin;ZLjava/util/List;ILjava/lang/Object;)Lstudio/sculk/paper/PaperRuntime;
+	public static final fun developmentModeByDefault ()Z
 }
 
 public abstract class studio/sculk/paper/SculkPaperPlugin : org/bukkit/plugin/java/JavaPlugin {

@@ -152,7 +152,8 @@ public final class studio/sculk/recipe/RecipeSpecKt {
 }
 
 public final class studio/sculk/recipe/Recipes {
-	public final fun register (Lstudio/sculk/ResourceScope;[Lstudio/sculk/recipe/RecipeSpec;)Lstudio/sculk/SculkHandle;
+	public final fun register ([Lstudio/sculk/recipe/RecipeSpec;Lstudio/sculk/ResourceScope;)Lstudio/sculk/SculkHandle;
+	public static synthetic fun register$default (Lstudio/sculk/recipe/Recipes;[Lstudio/sculk/recipe/RecipeSpec;Lstudio/sculk/ResourceScope;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
 }
 
 public final class studio/sculk/recipe/RecipesKt {

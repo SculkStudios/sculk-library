@@ -65,7 +65,7 @@ class StaffPlugin : SculkPaperPlugin() {
                 description = "Open the staff menu"
                 permission(StaffPermissions.use)
                 player {
-                    menus.open(player, players, Page())
+                    menus.show(player, players, Page())
                 }
                 literal("config") {
                     description = "Change the staff settings in game"
@@ -87,7 +87,7 @@ class StaffPlugin : SculkPaperPlugin() {
         title("<primary>Online players")
         render { state ->
             val online = Bukkit.getOnlinePlayers().sortedBy { it.name.lowercase() }
-            val page = paginate(PLAYER_SLOTS, online, state.number, icon = ::head) { target -> open(actions, Target(target.uniqueId)) }
+            val page = paginate(PLAYER_SLOTS, online, state.number, icon = ::head) { target -> show(actions, Target(target.uniqueId)) }
             pager(page, PREVIOUS, NEXT, previousArrow, nextArrow) { number -> update { it.copy(number = number) } }
         }
     }
@@ -105,7 +105,7 @@ class StaffPlugin : SculkPaperPlugin() {
             val target = Bukkit.getPlayer(state.id)
             if (target == null) {
                 slot(CENTRE, item(Material.BARRIER) { name = "<muted>That player has left" })
-                slot(BACK, back) { open(players, Page()) }
+                slot(BACK, back) { show(players, Page()) }
                 return@render
             }
             val frozen = staff.isFrozen(target.uniqueId)
@@ -139,7 +139,7 @@ class StaffPlugin : SculkPaperPlugin() {
                 close()
                 dialogs.show(player, removal(target.uniqueId)).getOrThrow()
             }
-            slot(BACK, back) { open(players, Page()) }
+            slot(BACK, back) { show(players, Page()) }
         }
     }
 
@@ -161,7 +161,7 @@ class StaffPlugin : SculkPaperPlugin() {
             remove(answer.player, target, reason, answer.toggle("announce") ?: settings.value.announce)
         }
         button("Cancel")
-        fallback { player -> menus.open(player, reasons(target)) }
+        fallback { player -> menus.show(player, reasons(target)) }
     }
 
     private fun reasons(target: UUID): MenuSpec<Unit> = menu(MenuLayout.chest(3)) {

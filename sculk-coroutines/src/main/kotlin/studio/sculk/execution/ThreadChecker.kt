@@ -76,7 +76,7 @@ public class ThreadViolation(
     override fun toString(): String = "ThreadViolation(${describe()})"
 }
 
-/** Finds the plugin frame behind a call into Sculk; relocation-safe, as Sculk's own package is read at runtime. Not API. */
+/** Finds the plugin frame behind a call into Sculk; relocation-safe, as Sculk's own package is read at runtime. */
 @SculkInternal
 @OptIn(SculkExperimental::class)
 public object CallSites {

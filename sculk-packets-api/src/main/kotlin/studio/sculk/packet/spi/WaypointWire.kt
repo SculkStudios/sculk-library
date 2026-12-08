@@ -6,7 +6,7 @@ import java.io.ByteArrayOutputStream
 
 /**
  * [TrackedWaypoint] in the protocol's own encoding, for a backend that has no wrapper for it and lets
- * the server's codec read these bytes instead. Not API.
+ * the server's codec read these bytes instead.
  *
  * The layout is Minecraft's `ClientboundTrackedWaypointPacket` from 1.21.6 to 26.3: the operation,
  * the identifier as an either of UUID or string, the icon's style and optional colour as three bytes
@@ -18,6 +18,7 @@ public object WaypointWire {
     private const val EMPTY = 0
     private const val VEC3I = 1
 
+    /** [packet]'s body, without the packet id. */
     public fun encode(packet: TrackedWaypoint): ByteArray {
         val out = ByteArrayOutputStream()
         varInt(out, packet.action.ordinal)

@@ -238,9 +238,7 @@ internal object MessageValidator {
             if (inModal && select.disabled) problem("$path is disabled, which a modal does not allow")
             if (select is StringSelect) {
                 range(path, "options", select.options.size, 1, L.SELECT_OPTIONS_MAX)
-                if (select.maxValues >
-                    select.options.size
-                ) {
+                if (select.maxValues > select.options.size) {
                     problem("$path allows ${select.maxValues} choices of ${select.options.size} options")
                 }
                 val values = HashSet<String>()
@@ -359,15 +357,11 @@ internal object MessageValidator {
         fun attachments(attachments: List<DiscordAttachment>) {
             val names = HashSet<String>()
             attachments.forEach { file ->
-                if (file.name.isBlank() ||
-                    file.name.any { it == '/' || it == '\\' || it.code < 0x20 }
-                ) {
+                if (file.name.isBlank() || file.name.any { it == '/' || it == '\\' || it.code < 0x20 }) {
                     problem("attachment '${file.name}' has an unusable name")
                 }
                 if (!names.add(file.name)) problem("attachment '${file.name}' is attached twice")
-                if (file.size >
-                    L.ATTACHMENT_BYTES_MAX
-                ) {
+                if (file.size > L.ATTACHMENT_BYTES_MAX) {
                     problem("attachment '${file.name}' is ${file.size} bytes, at most ${L.ATTACHMENT_BYTES_MAX}")
                 }
             }

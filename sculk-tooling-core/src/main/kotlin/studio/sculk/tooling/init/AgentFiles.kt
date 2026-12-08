@@ -25,7 +25,7 @@ public object AgentFiles {
     /** `CLAUDE.md` for a new project: an import of `AGENTS.md`, so both assistants read one file. */
     public fun claude(): String = Templates.load("CLAUDE.md.tmpl").trimEnd() + "\n"
 
-    /** The Cursor rule. */
+    /** What [CURSOR_RULE] holds in a new project, ending in a newline. */
     public fun cursorRule(): String = Templates.load("sculk.mdc.tmpl").trimEnd() + "\n"
 
     /**

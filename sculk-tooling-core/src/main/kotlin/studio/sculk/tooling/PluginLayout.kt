@@ -8,7 +8,7 @@ import studio.sculk.tooling.doctor.Relocation
 public enum class BuildTool { GRADLE, MAVEN }
 
 /**
- * How a plugin's jar and libraries are laid out, the same for every build tool (ADR-0049, ADR-0050): what is
+ * How a plugin's jar and libraries are laid out, the same for every build tool: what is
  * shaded, what the server loads, which packages are relocated and where the generated classes go.
  */
 @SculkInternal
@@ -41,7 +41,7 @@ public object PluginLayout {
 
     /**
      * Whether the server's library loader may load the component `group:name`: not when the server already
-     * provides it, and not for a Sculk module that links against another plugin's API (ADR-0040), which the
+     * provides it, and not for a Sculk module that links against another plugin's API, which the
      * plugin must shade instead.
      */
     public fun isLoadable(group: String, name: String, modules: SculkModules): Boolean =

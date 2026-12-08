@@ -24,10 +24,13 @@ import studio.sculk.text.TextAction
  * Pressing anything but a callback click throws, as no server routes one. Thread-safe.
  */
 @SculkExperimental
-public class FakeClickCallbacks(private val clock: FakeClock = FakeClock()) : ClickCallbacks {
+public class FakeClickCallbacks(
+    private val clock: FakeClock = FakeClock(),
+    override val scope: ResourceScope = ResourceScope.root("fake-click-callbacks"),
+) : ClickCallbacks {
     private val registry = CallbackRegistry({ clock.monotonicNanos() }) { id, _ -> ClickEvent.runCommand("/fake-callback $id") }
 
-    override fun create(scope: ResourceScope, options: CallbackOptions, action: (ClickContext) -> Unit): CallbackClick =
+    override fun register(options: CallbackOptions, scope: ResourceScope, action: (ClickContext) -> Unit): CallbackClick =
         registry.create(scope, options, action)
 
     /** Presses [action] as [player] holding [permissions]; an accepted press runs before this returns. */

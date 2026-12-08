@@ -35,7 +35,7 @@ internal class PaperMapScreens(private val runtime: PaperRuntime) : MapScreens {
 
     override val scope: ResourceScope get() = runtime.scope.resources
 
-    override suspend fun create(world: World, picture: MapPicture, scope: ResourceScope): SculkResult<MapScreen> {
+    override suspend fun draw(world: World, picture: MapPicture, scope: ResourceScope): SculkResult<MapScreen> {
         check(!scope.isClosed) { "Cannot make a map screen in closed scope '${scope.name}'." }
         val screen = withGlobal {
             val view = Bukkit.createMap(world)

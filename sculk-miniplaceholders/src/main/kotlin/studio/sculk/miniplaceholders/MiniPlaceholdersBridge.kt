@@ -9,7 +9,7 @@ import studio.sculk.integration.IntegrationLoader
 import studio.sculk.placeholder.PlaceholderRegistry
 
 /**
- * MiniPlaceholders in both directions, as tag resolvers (ADR-0040). Get one with [miniPlaceholders].
+ * MiniPlaceholders in both directions, as tag resolvers. Get one with [miniPlaceholders].
  *
  * Both sides speak MiniMessage tags, so nothing is converted: an exported Sculk placeholder is
  * resolved by Sculk's own resolver, and an imported MiniPlaceholders tag by its expansion. A tag

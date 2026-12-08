@@ -349,7 +349,7 @@ API does not reach, and reading or replacing Minecraft's own goal instances.
 
 ## Volatile metadata
 
-`EntityMetadata(runtime)` attaches typed, in-memory values to players and entities and clears them
+`EntityMeta(runtime)` attaches typed, in-memory values to players and entities and clears them
 itself: a player's when they quit, any other entity's when it leaves its world by dying, despawning,
 unloading or changing dimension. A `MetaKey` may give its values a time to live.
 
@@ -358,7 +358,7 @@ unloading or changing dimension. A `MetaKey` may give its values a time to live.
 private val combo = MetaKey<Int>("combo", ttl = 3.seconds)
 
 fun onHit(attacker: Player) {
-    val hits = EntityMetadata(sculk).update(attacker, combo) { (it ?: 0) + 1 }
+    val hits = EntityMeta(sculk).update(attacker, combo) { (it ?: 0) + 1 }
     if (hits == 5) attacker.send("<success>Five in a row!")
 }
 ```

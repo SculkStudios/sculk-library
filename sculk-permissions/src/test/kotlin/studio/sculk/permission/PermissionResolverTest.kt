@@ -21,7 +21,7 @@ class PermissionResolverTest {
     private val resolver = PermissionResolver(listOf(fly, warp, vip, staff))
 
     private fun holds(permission: Permission, operator: Boolean = false, vararg set: Pair<String, Boolean>): Boolean =
-        resolver.resolve(permission, operator) { node -> set.toMap()[node] }
+        resolver.holds(permission, operator) { node -> set.toMap()[node] }
 
     @Test
     fun `a value the subject sets beats every default`() {
@@ -67,8 +67,8 @@ class PermissionResolverTest {
         val a = Permission("cycle.a", default = PermissionDefault.NOBODY, children = mapOf("cycle.b" to true))
         val b = Permission("cycle.b", default = PermissionDefault.NOBODY, children = mapOf("cycle.a" to true))
         val cyclic = PermissionResolver(listOf(a, b))
-        assertFalse(cyclic.resolve(a, operator = true) { null })
-        assertTrue(cyclic.resolve(a, operator = false) { node -> if (node == "cycle.b") true else null })
+        assertFalse(cyclic.holds(a, operator = true) { null })
+        assertTrue(cyclic.holds(a, operator = false) { node -> if (node == "cycle.b") true else null })
     }
 
     @Test

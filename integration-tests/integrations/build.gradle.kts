@@ -29,11 +29,9 @@ dependencies {
 // Paper anchors and Folia; every plugin installed here declares Folia support. Each jar is pinned
 // by URL and SHA-256 in gradle/servers.json. No client joins: nothing here depends on a player.
 val matrix = serverMatrix()
-// MiniPlaceholders 3.2 requires Java 25, so servers on Java 21 run 3.1, the newest release for it.
-// WorldEdit 7.4 is built for Java 25 too; servers on Java 21 run FastAsyncWorldEdit, the other
-// engine sculk-worldedit supports. Nexo, Oraxen and ItemsAdder are paid and never downloaded.
-// A pre-release anchor is left out until the plugins support it: on Paper 26.4-rc-2, CraftEngine 26.11 and
-// Floodgate 2.2.5 failed to initialise, and no ViaVersion release knows 26.4.
+// Java 21 servers run MiniPlaceholders 3.1 and FastAsyncWorldEdit: MiniPlaceholders 3.2 and WorldEdit 7.4 need Java 25.
+// Nexo, Oraxen and ItemsAdder are paid and never downloaded. Pre-release anchors are left out: on Paper 26.4-rc-2,
+// CraftEngine 26.11 and Floodgate 2.2.5 fail to initialise and ViaVersion 5.12 does not know the protocol.
 val runs = matrix.paperAndFolia.filterNot { it.isPreRelease }.mapIndexed { index, server ->
     val miniPlaceholders = if (server.java < 25) "MiniPlaceholders-Java21" else "MiniPlaceholders"
     val worldEdit = if (server.java < 25) "FastAsyncWorldEdit" else "WorldEdit"

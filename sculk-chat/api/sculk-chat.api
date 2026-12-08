@@ -215,6 +215,9 @@ public abstract class studio/sculk/chat/FilterResult {
 
 public final class studio/sculk/chat/FilterResult$Allow : studio/sculk/chat/FilterResult {
 	public static final field INSTANCE Lstudio/sculk/chat/FilterResult$Allow;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class studio/sculk/chat/FilterResult$Block : studio/sculk/chat/FilterResult {

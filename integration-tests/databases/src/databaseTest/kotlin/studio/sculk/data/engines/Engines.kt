@@ -4,7 +4,7 @@ import org.testcontainers.mariadb.MariaDBContainer
 import org.testcontainers.mysql.MySQLContainer
 import org.testcontainers.postgresql.PostgreSQLContainer
 import studio.sculk.Secret
-import studio.sculk.data.DatabaseConfig
+import studio.sculk.data.DatabaseSettings
 import studio.sculk.data.mariadb.MariaDb
 import studio.sculk.data.mysql.MySql
 import studio.sculk.data.postgres.Postgres
@@ -19,7 +19,7 @@ import kotlin.io.path.deleteRecursively
 class SqliteTest : EngineContract() {
     private val directory: Path = Files.createTempDirectory("sculk-sqlite")
 
-    override fun start(): DatabaseConfig = Sqlite.file(directory.resolve("engine.db"))
+    override fun start(): DatabaseSettings = Sqlite.file(directory.resolve("engine.db"))
 
     @OptIn(kotlin.io.path.ExperimentalPathApi::class)
     override fun stop() = directory.deleteRecursively()
@@ -28,7 +28,7 @@ class SqliteTest : EngineContract() {
 class MySqlTest : EngineContract() {
     private val container = MySQLContainer("mysql:8.4")
 
-    override fun start(): DatabaseConfig {
+    override fun start(): DatabaseSettings {
         container.start()
         return MySql.server(
             container.host,
@@ -46,7 +46,7 @@ class MySqlTest : EngineContract() {
 class MariaDbTest : EngineContract() {
     private val container = MariaDBContainer("mariadb:11.8")
 
-    override fun start(): DatabaseConfig {
+    override fun start(): DatabaseSettings {
         container.start()
         return MariaDb.server(
             container.host,
@@ -64,7 +64,7 @@ class MariaDbTest : EngineContract() {
 class PostgresTest : EngineContract() {
     private val container = PostgreSQLContainer("postgres:18.6-alpine")
 
-    override fun start(): DatabaseConfig {
+    override fun start(): DatabaseSettings {
         container.start()
         return Postgres.server(
             container.host,

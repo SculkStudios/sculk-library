@@ -88,16 +88,23 @@ public interface CallbackClick : SculkHandle {
  */
 @SculkExperimental
 public interface ClickCallbacks {
+    /** Where callbacks belong unless [register] names another scope: the plugin's own. */
+    public val scope: ResourceScope
+
     /**
      * A click that runs [action] for whoever presses it, as [options] allow, on that player's own
-     * thread on Paper, Folia and Canvas. Thread-safe.
+     * thread on Paper, Folia and Canvas, until [scope] closes. Thread-safe.
      */
-    public fun create(scope: ResourceScope, options: CallbackOptions = CallbackOptions(), action: (ClickContext) -> Unit): CallbackClick
+    public fun register(
+        options: CallbackOptions = CallbackOptions(),
+        scope: ResourceScope = this.scope,
+        action: (ClickContext) -> Unit,
+    ): CallbackClick
 }
 
 /**
  * The live callbacks of one [ClickCallbacks], shared by every implementation so the server and the
- * fake refuse exactly the same presses. Not API.
+ * fake refuse exactly the same presses.
  */
 @SculkInternal
 public class CallbackRegistry(
@@ -111,6 +118,7 @@ public class CallbackRegistry(
     /** How many callbacks are live, including expired ones not yet purged. */
     public val size: Int get() = live.size
 
+    /** A new callback that runs [action] until [options] expire it or [scope] closes. */
     public fun create(scope: ResourceScope, options: CallbackOptions, action: (ClickContext) -> Unit): CallbackClick {
         purge()
         val id = UUID.randomUUID().toString().replace("-", "")

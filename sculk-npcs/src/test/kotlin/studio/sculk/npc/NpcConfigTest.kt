@@ -33,7 +33,7 @@ class NpcConfigTest {
             main-hand: { material: compass, glint: true }
             head: { material: "minecraft:golden_helmet", model: "myplugin:crown" }
           look-range: 8
-          click-cooldown-millis: 500
+          click-cooldown: 500ms
           right-click: open-guide
     """.trimIndent()
 
@@ -81,7 +81,7 @@ class NpcConfigTest {
             NpcConfig(skin = NpcSkinConfig(player = "steve")) to "skin.player",
             NpcConfig(skin = NpcSkinConfig(player = UUID.randomUUID().toString(), textures = "e30=")) to "skin",
             NpcConfig(lookRange = 64.0) to "look-range",
-            NpcConfig(clickCooldownMillis = -1) to "click-cooldown-millis",
+            NpcConfig(clickCooldown = (-1).milliseconds) to "click-cooldown",
         )
         cases.forEach { (config, field) ->
             val refused = bind(config)

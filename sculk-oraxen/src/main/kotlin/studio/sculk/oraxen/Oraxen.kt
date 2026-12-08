@@ -9,7 +9,7 @@ import studio.sculk.paper.PaperIntegrationHost
 import studio.sculk.paper.PaperRuntime
 
 /**
- * Oraxen's items, blocks and furniture as a [CustomItemSource] (ADR-0040), when Oraxen is installed
+ * Oraxen's items, blocks and furniture as a [CustomItemSource], when Oraxen is installed
  * and enabled; otherwise a `SculkFailure.MissingIntegration`. Ids are `oraxen:<item id>`.
  *
  * Oraxen loads its items asynchronously after it enables and fires `OraxenItemsLoadedEvent`; until

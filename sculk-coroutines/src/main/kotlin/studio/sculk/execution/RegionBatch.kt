@@ -43,6 +43,7 @@ public suspend fun <T, R> regionBatch(items: List<T>, locate: (T) -> ExecutionCo
             }
         }.awaitAll()
     }
+    // Every slot was filled by a task before awaitAll returned.
     @Suppress("UNCHECKED_CAST")
     return results.toList() as List<R>
 }

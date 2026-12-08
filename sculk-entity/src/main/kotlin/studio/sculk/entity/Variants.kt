@@ -26,7 +26,7 @@ import studio.sculk.paper.withEntity
  * Sets this entity's variant to the registry entry [variant], such as `minecraft:tabby` for a cat or
  * `minecraft:warm` for a pig. Cats, wolves and frogs have registry variants on every supported
  * version; pigs, cows and chickens from 1.21.5 and zombie nautiluses from 1.21.11, which Sculk reaches
- * through an adapter (ADR-0028). Custom variants a plugin registered resolve like the vanilla ones.
+ * through an adapter. Custom variants a plugin registered resolve like the vanilla ones.
  *
  * Runs on the thread that owns this entity, which it checks. [SculkFailure.UnsupportedCapability]
  * when this kind of entity has no variants on this server, [SculkFailure.InvalidInput] when the
@@ -164,7 +164,7 @@ public suspend fun LivingEntity.leashTo(holder: Entity?): SculkResult<Unit> {
     }
 }
 
-/** Registry variants of pigs, cows, chickens and zombie nautiluses, and sound variants (ADR-0028). Not API. Runs on the entity's thread. */
+/** Registry variants of pigs, cows, chickens and zombie nautiluses, and sound variants. Runs on the entity's thread. */
 @SculkInternal
 public interface VariantAdapter {
     /** Sets [entity]'s variant to [key]: null when its kind has no variants here, false when the registry lacks [key]. */

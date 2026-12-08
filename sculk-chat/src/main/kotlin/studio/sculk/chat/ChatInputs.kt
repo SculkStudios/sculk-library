@@ -272,7 +272,7 @@ public class ChatInputs internal constructor(private val runtime: PaperRuntime, 
                 prompt.labels,
             ).show(player, 0, callbacks, clicks, player = player.uniqueId) { choice ->
                 val number = prompt.choices.indexOf(choice) + 1
-                val pick = callbacks.create(clicks, CallbackOptions(uses = 1, player = player.uniqueId)) { asked.answer(choice.value) }
+                val pick = callbacks.register(CallbackOptions(uses = 1, player = player.uniqueId), clicks) { asked.answer(choice.value) }
                 prompt.text.render(
                     "<primary><number>.</primary> <choice>",
                     "number" to number,

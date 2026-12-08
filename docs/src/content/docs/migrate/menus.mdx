@@ -120,7 +120,7 @@ private val shop = menu<ShopPage>(MenuLayout.chest(4)) {
 val menus = Menus(sculk)
 
 // where a player asks for it:
-menus.open(player, shop, ShopPage())
+menus.show(player, shop, ShopPage())
 ```
 
 - `paginate(slots, entries, page, icon) { entry -> ... }` draws the entries that belong on the page
@@ -194,13 +194,13 @@ What the player types is plain text and never parsed as markup.
 
 ## 4. Showing a menu after loading data
 
-A handler runs on the player's own thread, and `menus.open(...)` may be called from any thread, so
+A handler runs on the player's own thread, and `menus.show(...)` may be called from any thread, so
 load first and open after:
 
 ```kotlin
 sculk.scope.launch {
     val offers = withAsync { shopDatabase.loadOffers() }
-    menus.open(player, shopFor(offers), ShopPage())
+    menus.show(player, shopFor(offers), ShopPage())
 }
 ```
 
@@ -217,7 +217,7 @@ sculk.scope.launch {
 | IF `OutlinePane` background | `fill(item)` and `border(item)`, which draw only into slots you have not placed |
 | `GuiItem(stack, action)`, InvUI `Item` with a click handler | `slot(index, spec) { click handler }` |
 | `gui.update()`, InvUI `notifyWindows()` | `update { }`, or `refresh()` to rebuild every item |
-| `gui.show(player)`, `gui.open(player)`, `Window...open()` | `menus.open(player, spec, state)`, which returns a `MenuSession` |
+| `gui.show(player)`, `gui.open(player)`, `Window...open()` | `menus.show(player, spec, state)`, which returns a `MenuSession` |
 | Close handler | `onClose { state, player -> ... }` |
 | IF `setOnGlobalClick` that cancels, triumph interaction settings | Not needed; a menu is locked |
 | Per-player title or lore with a placeholder plugin | `placeholders { player -> resolver }` |

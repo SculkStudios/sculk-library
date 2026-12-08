@@ -52,25 +52,25 @@ internal class ActiveTransaction(key: TransactionKey, val connection: Connection
 }
 
 internal class JdbcDatabase private constructor(
-    private val config: DatabaseConfig,
+    private val settings: DatabaseSettings,
     private val pool: HikariDataSource,
     private val onFailure: FailureReporter,
 ) : Database {
-    private val dialect = config.driver.dialect
+    private val dialect = settings.driver.dialect
     private val closed = AtomicBoolean()
 
     // One thread per connection: a coroutine reaches getConnection() only holding a permit, so with
     // permits equal to the pool size it never waits inside the pool, and no tick thread runs JDBC.
-    private val dispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(config.maximumPoolSize)
-    private val permits = Semaphore(config.maximumPoolSize)
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(settings.maximumPoolSize)
+    private val permits = Semaphore(settings.maximumPoolSize)
     private val transactionKey = TransactionKey()
     private val retried = AtomicLong()
     private val waiting = AtomicInteger()
     private val exhaustedWaits = AtomicLong()
 
-    override val name: String get() = config.name
+    override val name: String get() = settings.name
 
-    internal val queryTimeoutSeconds: Int = config.queryTimeout.inWholeSeconds.coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
+    internal val queryTimeoutSeconds: Int = settings.queryTimeout.inWholeSeconds.coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
 
     override val isClosed: Boolean get() = closed.get()
 
@@ -223,7 +223,7 @@ internal class JdbcDatabase private constructor(
         if (permits.tryAcquire()) return true
         waiting.incrementAndGet()
         try {
-            return withTimeoutOrNull(config.connectionTimeout) { permits.acquire() } != null
+            return withTimeoutOrNull(settings.connectionTimeout) { permits.acquire() } != null
         } finally {
             waiting.decrementAndGet()
         }
@@ -233,7 +233,7 @@ internal class JdbcDatabase private constructor(
         // The MX bean is null until the pool has started, and reads zero connections once it closed.
         val bean = pool.hikariPoolMXBean
         return DatabaseStats(
-            connections = config.maximumPoolSize,
+            connections = settings.maximumPoolSize,
             active = bean?.activeConnections ?: 0,
             idle = bean?.idleConnections ?: 0,
             waiting = waiting.get(),
@@ -246,8 +246,8 @@ internal class JdbcDatabase private constructor(
         exhaustedWaits.incrementAndGet()
         return SculkFailure.Timeout(
             "Waiting for a connection to database $name",
-            config.connectionTimeout,
-            hint = "All ${config.maximumPoolSize} connections stayed busy; shorten transactions or raise maximumPoolSize.",
+            settings.connectionTimeout,
+            hint = "All ${settings.maximumPoolSize} connections stayed busy; shorten transactions or raise maximumPoolSize.",
         )
     }
 
@@ -321,8 +321,8 @@ internal class JdbcDatabase private constructor(
     companion object {
         private val CLOSE_WAIT = 5.seconds
 
-        suspend fun open(config: DatabaseConfig, scope: ResourceScope, onFailure: FailureReporter): SculkResult<Database> {
-            val prepared = config.driver.prepare(config)
+        suspend fun open(settings: DatabaseSettings, scope: ResourceScope, onFailure: FailureReporter): SculkResult<Database> {
+            val prepared = settings.driver.prepare(settings)
             val loader = prepared.driver.javaClass.classLoader
             val driverFound = runCatching { Class.forName(prepared.driver.driverClassName, false, loader) }.isSuccess
             if (!driverFound) {
@@ -344,18 +344,18 @@ internal class JdbcDatabase private constructor(
             return SculkResult.success(scope.own(JdbcDatabase(prepared, pool, onFailure)))
         }
 
-        private fun hikariConfig(config: DatabaseConfig): HikariConfig = HikariConfig().apply {
-            poolName = "sculk-${config.name}"
-            driverClassName = config.driver.driverClassName
-            jdbcUrl = config.url
-            username = config.username
-            password = config.password?.reveal()
-            maximumPoolSize = config.maximumPoolSize
-            minimumIdle = config.maximumPoolSize
-            connectionTimeout = config.connectionTimeout.inWholeMilliseconds
-            idleTimeout = config.idleTimeout.inWholeMilliseconds
-            maxLifetime = config.maxLifetime.inWholeMilliseconds
-            config.properties.forEach { (key, value) -> addDataSourceProperty(key, value) }
+        private fun hikariConfig(settings: DatabaseSettings): HikariConfig = HikariConfig().apply {
+            poolName = "sculk-${settings.name}"
+            driverClassName = settings.driver.driverClassName
+            jdbcUrl = settings.url
+            username = settings.username
+            password = settings.password?.reveal()
+            maximumPoolSize = settings.maximumPoolSize
+            minimumIdle = settings.maximumPoolSize
+            connectionTimeout = settings.connectionTimeout.inWholeMilliseconds
+            idleTimeout = settings.idleTimeout.inWholeMilliseconds
+            maxLifetime = settings.maxLifetime.inWholeMilliseconds
+            settings.properties.forEach { (key, value) -> addDataSourceProperty(key, value) }
         }
 
         // HikariCP loads the driver through the context class loader; on Paper that is not the plugin's.

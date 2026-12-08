@@ -13,7 +13,7 @@ import studio.sculk.paper.PaperRuntime
 import studio.sculk.placeholder.PlaceholderRegistry
 
 /**
- * PlaceholderAPI in both directions (ADR-0040). Get one with [placeholderApi].
+ * PlaceholderAPI in both directions. Get one with [placeholderApi].
  *
  * Sculk placeholders reach PlaceholderAPI through [export]; PlaceholderAPI placeholders reach Sculk
  * templates through [resolver], as the tags [TAG] and [RELATIONAL_TAG]:

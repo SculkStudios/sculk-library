@@ -28,7 +28,7 @@ public class PackLimits(
         /** 65 536 files, the cap `sculk-resourcepack` reads a zip with. */
         public const val DEFAULT_MAX_FILES: Int = 65_536
 
-        /** The defaults. */
+        /** 8 MiB a file, 250 MiB in all and 65 536 files. */
         public val DEFAULT: PackLimits = PackLimits()
 
         /** Whether [path] is a safe pack path: relative, `/`-separated, no empty, `.` or `..` segment, no backslash. */

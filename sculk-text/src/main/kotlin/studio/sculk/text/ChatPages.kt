@@ -79,7 +79,7 @@ public class ChatPages<T>(
     ) {
         audience.sendMessage(
             render(page, title, { target ->
-                callbacks.create(scope, CallbackOptions(uses = 1, player = player)) { click ->
+                callbacks.register(CallbackOptions(uses = 1, player = player), scope) { click ->
                     show(click.audience, target, callbacks, scope, title, player, line)
                 }.action
             }, line),

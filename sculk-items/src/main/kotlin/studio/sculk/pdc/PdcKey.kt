@@ -38,9 +38,7 @@ public class PdcValue<T : Any>(public val key: PdcKey<T>, public val value: T) {
 
     override fun equals(other: Any?): Boolean = other is PdcValue<*> && other.key == key && valueEquals(other.value)
 
-    private fun valueEquals(other: Any): Boolean = if (value is ByteArray &&
-        other is ByteArray
-    ) {
+    private fun valueEquals(other: Any): Boolean = if (value is ByteArray && other is ByteArray) {
         value.contentEquals(other)
     } else {
         value == other

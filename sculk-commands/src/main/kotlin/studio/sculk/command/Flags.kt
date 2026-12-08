@@ -104,8 +104,10 @@ public class FlagDefinition internal constructor(
 /** The flags a sender wrote, by name. */
 @SculkStable
 public class FlagValues internal constructor(private val values: Map<String, Any>) {
+    /** Whether the sender wrote [flag], with or without a value. */
     public operator fun contains(flag: String): Boolean = flag in values
 
+    /** The value the sender gave [flag], `true` for a switch, or null when they did not write it. */
     public fun value(flag: String): Any? = values[flag]
 
     override fun toString(): String = values.toString()

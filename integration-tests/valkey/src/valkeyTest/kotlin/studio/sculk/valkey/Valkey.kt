@@ -40,6 +40,7 @@ object Valkey {
 }
 
 /** Java serialization, so the contract's generic caches need no serializer per type; test code only. */
+// A value decodes as the type it was encoded from; tests never share a cache across types.
 @Suppress("UNCHECKED_CAST")
 fun <T : Any> javaCodec(): ValkeyCodec<T> = object : ValkeyCodec<T> {
     override fun encode(value: T): ByteArray =

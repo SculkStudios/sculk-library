@@ -33,7 +33,7 @@ import studio.sculk.tooling.publish.ReleaseChannel
 import javax.inject.Inject
 
 /**
- * `sculk { publish { } }`: uploads the plugin jar to Modrinth and Hangar (ADR-0060). Tokens are read only from an
+ * `sculk { publish { } }`: uploads the plugin jar to Modrinth and Hangar. Tokens are read only from an
  * environment variable or a Gradle property, and a task refuses to run when its token appears in a build file or
  * a `gradle.properties` inside the build, which are checked in.
  */

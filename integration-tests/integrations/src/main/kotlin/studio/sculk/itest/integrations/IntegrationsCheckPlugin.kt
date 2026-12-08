@@ -1,4 +1,5 @@
 @file:OptIn(SculkExperimental::class)
+// The check drives the legacy Vault 1 Economy API, deprecated upstream, on purpose.
 @file:Suppress("DEPRECATION")
 
 package studio.sculk.itest.integrations

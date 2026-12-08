@@ -50,6 +50,6 @@ public inline fun <reified T : Any> PaperRuntime.publishService(
 @SculkExperimental
 public fun <T : Any> PaperRuntime.findService(type: KClass<T>): T? = Bukkit.getServicesManager().load(type.java)
 
-/** [findService] for a reified [T]. */
+/** The service published as [T], found as [findService] finds it, or null when no plugin published one. */
 @SculkExperimental
 public inline fun <reified T : Any> PaperRuntime.findService(): T? = findService(T::class)

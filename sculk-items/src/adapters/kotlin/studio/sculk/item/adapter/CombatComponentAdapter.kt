@@ -44,6 +44,7 @@ internal class CombatComponentAdapter : CombatAdapter {
         val types = DataComponentTypes::class.java
         val field = runCatching { types.getField("ATTACK_ANIMATION") }.getOrElse { types.getField("SWING_ANIMATION") }
 
+        // Both field names hold the swing animation component; reflection loses its type argument.
         @Suppress("UNCHECKED_CAST")
         val type = field.get(null) as DataComponentType.Valued<PaperSwingAnimation>
         type

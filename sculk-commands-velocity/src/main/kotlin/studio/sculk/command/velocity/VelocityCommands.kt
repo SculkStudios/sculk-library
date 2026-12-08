@@ -14,7 +14,7 @@ import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
-import studio.sculk.command.ArgumentHandle
+import studio.sculk.command.ArgumentRef
 import studio.sculk.command.ArgumentShape
 import studio.sculk.command.ArgumentType
 import studio.sculk.command.BuiltinArgument
@@ -94,6 +94,7 @@ public class VelocityCommands internal constructor(
         }
     }
 
+    /** Adds every spec in [specs] as [register] adds one; the plugin scope closes them. */
     public fun register(vararg specs: CommandSpec) {
         specs.forEach(::register)
     }
@@ -112,7 +113,7 @@ public class VelocityCommands internal constructor(
 
     private fun execute(executor: CommandExecutor, path: List<Bound>, context: CommandContext<VelocitySource>): Int {
         val source = sourceOf(context.source)
-        val values = LinkedHashMap<ArgumentHandle<*>, Any?>()
+        val values = LinkedHashMap<ArgumentRef<*>, Any?>()
         for ((node, literal) in path.map { it.node to it.literal }) {
             if (literal != null) {
                 values[node.handle] = literal
@@ -219,7 +220,7 @@ public class ProxyArgument<T : Any> internal constructor(
 
 /** A player connected to this proxy, by name. Every connected player is offered and accepted; see the overload to hide some. */
 @SculkStable
-public fun CommandBuilder.proxyPlayer(name: String): ArgumentHandle<Player> = argument(name, proxyPlayerArgument { _, _ -> true })
+public fun CommandBuilder.proxyPlayer(name: String): ArgumentRef<Player> = argument(name, proxyPlayerArgument { _, _ -> true })
 
 /**
  * A player connected to this proxy whom [visible] lets the sender see, by name. A player it hides,
@@ -227,7 +228,7 @@ public fun CommandBuilder.proxyPlayer(name: String): ArgumentHandle<Player> = ar
  * [visible] runs on the proxy's command threads for every connected player while suggesting.
  */
 @SculkExperimental
-public fun CommandBuilder.proxyPlayer(name: String, visible: (sender: CommandSource, player: Player) -> Boolean): ArgumentHandle<Player> =
+public fun CommandBuilder.proxyPlayer(name: String, visible: (sender: CommandSource, player: Player) -> Boolean): ArgumentRef<Player> =
     argument(name, proxyPlayerArgument(visible))
 
 internal fun proxyPlayerArgument(visible: (CommandSource, Player) -> Boolean): ProxyArgument<Player> = ProxyArgument(
@@ -238,7 +239,7 @@ internal fun proxyPlayerArgument(visible: (CommandSource, Player) -> Boolean): P
 
 /** A backend server registered with this proxy, by name. */
 @SculkStable
-public fun CommandBuilder.server(name: String): ArgumentHandle<RegisteredServer> = argument(
+public fun CommandBuilder.server(name: String): ArgumentRef<RegisteredServer> = argument(
     name,
     ProxyArgument("a server on this proxy", { proxy, text, _ ->
         proxy.getServer(text).orElse(null)

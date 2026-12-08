@@ -15,7 +15,7 @@ class OwnerTasksTest {
     private val steve = ExecutionContext.Entity(FakeEntity("Steve"))
     private val ran = mutableListOf<String>()
 
-    private fun hop(context: ExecutionContext, delay: Long = 0, name: String = "ran") =
+    private fun hop(context: ExecutionContext, delay: Int = 0, name: String = "ran") =
         tasks.on(context, delay, refused = { ran += "refused" }, settled = { ran += "settled" }) { ran += name }
 
     @Test

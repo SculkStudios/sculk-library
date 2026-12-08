@@ -43,6 +43,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /** Runs the proxy scenarios on a real Velocity, writes `results.properties` and shuts the proxy down. */
@@ -186,7 +187,7 @@ class VelocityThreadingPlugin @Inject constructor(
                 }
             }
             scenario("stuck-await-handler-times-out") {
-                val handle = sculk.events.await<LoginCheck>(timeoutMillis = 200) { kotlinx.coroutines.awaitCancellation() }
+                val handle = sculk.events.await<LoginCheck>(timeout = 200.milliseconds) { kotlinx.coroutines.awaitCancellation() }
                 val started = System.nanoTime()
                 val event = proxy.eventManager.fire(LoginCheck("anyone")).await()
                 val waitedMillis = (System.nanoTime() - started) / 1_000_000

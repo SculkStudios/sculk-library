@@ -18,9 +18,10 @@ import studio.sculk.annotation.SculkStable
 import java.lang.reflect.Method
 import java.net.URI
 
-/** The registry event that differs across Paper versions (ADR-0028). Not API. */
+/** The registry event that differs across Paper versions. */
 @SculkInternal
 public interface ComposeAdapter {
+    /** Runs [action] when [registry] is composed during bootstrap, with the registry and its tags. */
     public fun <T : Any, B : RegistryBuilder<T>> compose(
         context: BootstrapContext,
         registry: RegistryKey<T>,
@@ -28,7 +29,7 @@ public interface ComposeAdapter {
     )
 }
 
-/** The tags of any registry, as the compose event hands them out for entries that refer to a tag. Not API. */
+/** The tags of any registry, as the compose event hands them out for entries that refer to a tag. */
 @SculkInternal
 public interface ComposeTags {
     /** The tag [key], created empty when no datapack defines it. */
@@ -38,7 +39,7 @@ public interface ComposeTags {
 /**
  * Finds a registry's events by its key. Paper 26.4 deprecated the per-registry `RegistryEvents`
  * fields for `RegistryEvents.compose(key)` and `entryAdd(key)`; up to 26.3 only the fields exist,
- * and a field exists only where its registry accepts entries. Not API.
+ * and a field exists only where its registry accepts entries.
  */
 @SculkInternal
 public object RegistryEventLookup {
@@ -63,6 +64,7 @@ public object RegistryEventLookup {
     /** The event provider of [registry]; throws [IllegalArgumentException] when this server's registry accepts no entries. */
     public fun <T : Any, B : RegistryBuilder<T>> provider(registry: RegistryKey<T>): RegistryEventProvider<T, B> {
         val provider = requireNotNull(providers[registry]) { "the ${registry.key().asString()} registry accepts no entries on this server" }
+        // Paper creates each provider for its own registry, typed by the entry and its builder.
         @Suppress("UNCHECKED_CAST")
         return provider as RegistryEventProvider<T, B>
     }
@@ -70,6 +72,7 @@ public object RegistryEventLookup {
     internal fun <T : Any, B : RegistryBuilder<T>> entryAdd(registry: RegistryKey<T>): RegistryEntryAddEventType<T, B> {
         val byKey = entryAddByKey ?: return provider<T, B>(registry).entryAdd()
         require(isWritable(registry)) { "the ${registry.key().asString()} registry accepts no entries on this server" }
+        // Paper's entry-add event for a registry key is typed by that registry.
         @Suppress("UNCHECKED_CAST")
         return byKey.invoke(null, registry) as RegistryEntryAddEventType<T, B>
     }

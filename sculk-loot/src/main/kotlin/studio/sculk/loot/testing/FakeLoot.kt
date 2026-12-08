@@ -18,13 +18,13 @@ import kotlin.random.Random
  * given as specs, with [random] deciding chances and amounts (seed it for repeatable tests).
  */
 @SculkExperimental
-public class FakeLoot(private val random: Random = Random(0)) : Loot {
+public class FakeLoot(private val random: Random = Random(0), override val scope: ResourceScope = ResourceScope.root("fake-loot")) : Loot {
     private val rules = CopyOnWriteArrayList<LootRule>()
 
     /** The rules currently applied, in order. */
     public val active: List<LootRule> get() = rules.toList()
 
-    override fun modify(scope: ResourceScope, rule: LootRule): SculkHandle {
+    override fun register(rule: LootRule, scope: ResourceScope): SculkHandle {
         rules += rule
         val removal = SculkHandle.once { rules.remove(rule) }
         val owned = scope.onClose(removal::close)

@@ -82,7 +82,7 @@ public class Npc internal constructor(
     /**
      * Removes the NPC from any thread: at once when the caller owns its mannequin or it has none,
      * otherwise on its next tick. During shutdown, when no task can run any more, a mannequin is left
-     * to the server, which never saves it (ADR-0033).
+     * to the server, which never saves it.
      */
     override fun close() {
         if (!end()) return

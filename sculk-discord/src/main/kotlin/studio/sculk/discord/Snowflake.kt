@@ -11,7 +11,7 @@ public value class Snowflake(public val raw: Long) {
     @SculkExperimental
     public companion object {
         /** The id written in [text], or null when it is not an unsigned 64-bit decimal number. */
-        public fun parse(text: String): Snowflake? {
+        public fun parseOrNull(text: String): Snowflake? {
             if (text.isEmpty() || text.length > 20 || text.any { it !in '0'..'9' }) return null
             return text.toULongOrNull()?.let { Snowflake(it.toLong()) }
         }

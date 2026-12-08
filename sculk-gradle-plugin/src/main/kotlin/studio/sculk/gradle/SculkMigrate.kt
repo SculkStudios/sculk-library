@@ -54,6 +54,7 @@ public abstract class SculkMigrate : DefaultTask() {
         apply.convention(false)
     }
 
+    /** Writes a report of what migrating would change, and rewrites the files too when applying is set. */
     @TaskAction
     public fun migrate() {
         val root = projectDirectory.get().asFile

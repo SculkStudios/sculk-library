@@ -49,7 +49,7 @@ public fun <T> Answer<T>.getOrNull(): T? = (this as? Answer.Given)?.value
 
 /**
  * An ask that settles exactly once, whichever of an answer and a cancellation comes first, from any
- * thread; every later attempt is refused. The one primitive behind prompts, signs and dialogs. Not API.
+ * thread; every later attempt is refused. The one primitive behind prompts, signs and dialogs.
  */
 @SculkInternal
 @OptIn(SculkExperimental::class)
@@ -60,7 +60,7 @@ public class AnswerOnce<T> {
     /** How it settled, or null while it is open. */
     public val settled: Answer<T>? get() = outcome.get()
 
-    /** Whether it is settled. */
+    /** True once an answer or a cancellation is recorded; it never turns false again. */
     public val isSettled: Boolean get() = outcome.get() != null
 
     /** Settles with [answer]; true only for the one call that settled it. */

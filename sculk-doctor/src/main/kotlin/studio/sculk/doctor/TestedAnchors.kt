@@ -26,7 +26,7 @@ public data class TestedAnchors(
 
     /**
      * The tested version of [plugin], matched without case. A pin for a variant (`MiniPlaceholders-Java21`)
-     * counts for its plugin, and the oldest pin wins, since every pinned build passed.
+     * counts for its plugin, and the oldest pin wins, since every pinned build passed. Null when [plugin] is not pinned.
      */
     public fun testedVersionOf(plugin: String): String? = plugins.entries
         .filter { (name, _) -> name.equals(plugin, ignoreCase = true) || name.startsWith("$plugin-", ignoreCase = true) }

@@ -32,7 +32,7 @@ class FakeMenuTest {
         render { count ->
             slot(slots.marked('-'), item(Material.RED_CONCRETE)) { update { it - 1 } }
             slot(slots.marked('+'), item(Material.LIME_CONCRETE)) { update { it + 1 } }
-            if (count > 0) slot(slots.marked('>'), item(Material.ARROW)) { open(confirm) }
+            if (count > 0) slot(slots.marked('>'), item(Material.ARROW)) { show(confirm) }
         }
     }
 

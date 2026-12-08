@@ -68,11 +68,9 @@ public class FakeEffects(
         throw UnsupportedOperationException("FakeEffects sends no particles, so it keeps no budget; test thinning on a server.")
 }
 
-/** Shared by the fake emitter and playback: closing is all a fake can follow. */
-@SculkExperimental
-public abstract class FakeHandle internal constructor() : EffectHandle {
-    /** Whether [close] was called. */
-    @Volatile public var isClosed: Boolean = false
+// Shared by the fake emitter and playback: closing is all a fake can follow.
+internal class FakeClosing : EffectHandle {
+    @Volatile var isClosed: Boolean = false
         private set
 
     override val isRunning: Boolean
@@ -87,9 +85,16 @@ public abstract class FakeHandle internal constructor() : EffectHandle {
 
 /** An emitter of [FakeEffects]: what was asked of it. */
 @SculkExperimental
-public class FakeEmitter internal constructor(override val spec: EmitterSpec, override val origin: Origin, override val viewers: Viewers) :
-    FakeHandle(),
-    Emitter {
+public class FakeEmitter internal constructor(
+    override val spec: EmitterSpec,
+    override val origin: Origin,
+    override val viewers: Viewers,
+    private val closing: FakeClosing = FakeClosing(),
+) : Emitter,
+    EffectHandle by closing {
+    /** Whether [close] was called. */
+    public val isClosed: Boolean get() = closing.isClosed
+
     override fun toString(): String = "FakeEmitter($spec at $origin)"
 }
 
@@ -100,8 +105,12 @@ public class FakePlayback internal constructor(
     public val player: UUID?,
     public val origin: Origin?,
     public val viewers: Viewers,
-) : FakeHandle(),
-    Playback {
+    private val closing: FakeClosing = FakeClosing(),
+) : Playback,
+    EffectHandle by closing {
+    /** Whether [close] was called. */
+    public val isClosed: Boolean get() = closing.isClosed
+
     override fun toString(): String = "FakePlayback($cue to ${player ?: origin})"
 }
 

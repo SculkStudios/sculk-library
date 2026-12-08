@@ -12,6 +12,7 @@ import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.packet.Packets
+import studio.sculk.packet.packets
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.scene.ViewerText
 import studio.sculk.scene.ViewerTexts
@@ -22,7 +23,7 @@ import java.util.logging.Logger
 
 /**
  * Per-viewer text for everyone on one shared text display, through whichever packet backend the
- * server runs (ADR-0032). Hand it to `Scenes(runtime, placeholders, text, texts)`: a per-viewer
+ * server runs. Hand it to `Scenes(runtime, placeholders, text, texts)`: a per-viewer
  * text node shown to everyone is then one entity, and each client the server sends it to gets its
  * own rendering in place of the entity's text, rewritten in the metadata packets the server sends and
  * updated with packets of its own when a placeholder changes. Other plugins' guards of entity metadata
@@ -92,22 +93,6 @@ public class PacketSceneTexts private constructor(
             val player = Bukkit.getPlayer(viewer) ?: return
             runtime.ownerTasks.onEntity(player, action = work)
         }
-
-        /**
-         * Texts over the runtime's one [Packets] engine, ending with [runtime]. Without one,
-         * an [UnsupportedCapability][SculkFailure.UnsupportedCapability] that says to show per-viewer text to
-         * chosen players instead, which needs no backend.
-         */
-        public fun find(runtime: PaperRuntime): SculkResult<PacketSceneTexts> = when (val found = Packets(runtime)) {
-            is SculkResult.Success -> SculkResult.success(PacketSceneTexts(runtime, found.value, runtime.scope.resources))
-
-            is SculkFailure -> SculkFailure.UnsupportedCapability(
-                "Per-viewer scene text for everyone",
-                "no packet backend: ${(found as? SculkFailure.UnsupportedCapability)?.reason ?: found.message}",
-                hint = "Show per-viewer text with Visibility.only, one entity per chosen viewer, or install PacketEvents " +
-                    "and add sculk-packets-packetevents.",
-            )
-        }
     }
 
     private fun reportFailure(log: Logger?, failure: RuntimeException) {
@@ -126,4 +111,21 @@ public class PacketSceneTexts private constructor(
             engine.left(event.player.uniqueId)
         }
     }
+}
+
+/**
+ * Per-viewer scene texts over the runtime's one [Packets] engine, ending with [runtime]. Without one,
+ * an [UnsupportedCapability][SculkFailure.UnsupportedCapability] that says to show per-viewer text to
+ * chosen players instead, which needs no backend.
+ */
+@SculkExperimental
+public fun packetSceneTexts(runtime: PaperRuntime): SculkResult<PacketSceneTexts> = when (val found = packets(runtime)) {
+    is SculkResult.Success -> SculkResult.success(PacketSceneTexts(runtime, found.value, runtime.scope.resources))
+
+    is SculkFailure -> SculkFailure.UnsupportedCapability(
+        "Per-viewer scene text for everyone",
+        "no packet backend: ${(found as? SculkFailure.UnsupportedCapability)?.reason ?: found.message}",
+        hint = "Show per-viewer text with Visibility.only, one entity per chosen viewer, or install PacketEvents " +
+            "and add sculk-packets-packetevents.",
+    )
 }

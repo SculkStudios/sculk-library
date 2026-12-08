@@ -15,6 +15,10 @@ import kotlin.time.DurationUnit
  */
 @SculkStable
 public fun interface CommandMiddleware {
+    /**
+     * Runs around the executor, in its execution context: call [proceed] at most once to run the rest of
+     * the chain, or return without calling it to stop the command.
+     */
     public suspend fun intercept(context: CommandContext, proceed: suspend () -> Unit)
 }
 
@@ -39,10 +43,10 @@ public class Cooldown(
     public val duration: Duration,
     private val store: CooldownStore = MemoryCooldownStore(),
     public val name: String = "",
-    per: List<ArgumentHandle<*>> = emptyList(),
+    per: List<ArgumentRef<*>> = emptyList(),
     public val bypass: String? = null,
 ) : CommandMiddleware {
-    public val per: List<ArgumentHandle<*>> = per.toList()
+    public val per: List<ArgumentRef<*>> = per.toList()
 
     init {
         require(duration.isPositive() && duration.isFinite()) { "A cooldown must be positive and finite, but was $duration." }
@@ -73,10 +77,10 @@ public class RateLimit(
     public val count: Int,
     public val window: Duration,
     public val name: String = "",
-    per: List<ArgumentHandle<*>> = emptyList(),
+    per: List<ArgumentRef<*>> = emptyList(),
     public val bypass: String? = null,
 ) : CommandMiddleware {
-    public val per: List<ArgumentHandle<*>> = per.toList()
+    public val per: List<ArgumentRef<*>> = per.toList()
     private val runs = ConcurrentHashMap<String, LongArray>()
     private val sweeper = Sweeper()
 
@@ -115,7 +119,7 @@ public class RateLimit(
 }
 
 /** [name], the sender and the values of [per], which tell one window or run count from another. */
-private fun windowKey(name: String, context: CommandContext, per: List<ArgumentHandle<*>>): String = buildString {
+private fun windowKey(name: String, context: CommandContext, per: List<ArgumentRef<*>>): String = buildString {
     if (name.isNotEmpty()) append(name).append(':')
     append(senderKey(context.source))
     per.forEach { append(':').append(context[it]) }

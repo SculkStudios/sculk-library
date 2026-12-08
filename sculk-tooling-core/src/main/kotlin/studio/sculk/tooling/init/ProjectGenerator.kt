@@ -8,7 +8,7 @@ import studio.sculk.tooling.PluginFlavour
 import studio.sculk.tooling.SculkModules
 import java.util.Properties
 
-/** What a generated project runs on (ADR-0060). */
+/** What a generated project runs on. */
 @SculkInternal
 public enum class ProjectPlatform(
     /** The value the `--platform` option takes. */
@@ -111,7 +111,7 @@ public data class GeneratorVersions(
 public data class GeneratedProject(val files: Map<String, String>)
 
 /**
- * Renders a new plugin project from the templates in this artifact (ADR-0060). Pure: it reads no files but its
+ * Renders a new plugin project from the templates in this artifact. Pure: it reads no files but its
  * own resources and writes nothing, so every front end (the Gradle `sculkInit` task, tests) shares it.
  */
 @SculkInternal

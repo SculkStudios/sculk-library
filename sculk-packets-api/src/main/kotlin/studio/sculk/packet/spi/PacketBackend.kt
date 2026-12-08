@@ -16,7 +16,7 @@ import java.util.UUID
 /**
  * Finds and starts one backend. A provider class links only the platform API; it checks that its
  * packet plugin is enabled before loading the backend class by name, so the backend never links on
- * a server without that plugin (ADR-0028, ADR-0039). Not API.
+ * a server without that plugin.
  */
 @SculkInternal
 public interface PacketBackendProvider {
@@ -27,7 +27,7 @@ public interface PacketBackendProvider {
     public fun create(runtime: SculkRuntime): SculkResult<PacketBackend>
 }
 
-/** One packet plugin, seen through the operations Sculk needs. Thread-safe; every call may come from any thread. Not API. */
+/** One packet plugin, seen through the operations Sculk needs. Thread-safe; every call may come from any thread. */
 @SculkInternal
 public interface PacketBackend {
     /** The plugin and its version, such as `PacketEvents 2.14.0`. */
@@ -77,11 +77,11 @@ public interface PacketBackend {
     public fun kick(viewer: UUID, reason: String)
 }
 
-/** A viewer's eye position in [world] and their entity interaction range, in blocks. Not API. */
+/** A viewer's eye position in [world] and their entity interaction range, in blocks. */
 @SculkInternal
 public class ViewerReach(public val world: WorldKey, public val eye: EntityPosition, public val range: Double)
 
-/** Where a backend delivers what it sees. Not API. */
+/** Where a backend delivers what it sees. */
 @SculkInternal
 public interface PacketSink {
     /** Whether anything handles [type]; a backend decodes nothing else. Cheap and thread-safe. */
@@ -104,7 +104,7 @@ public interface PacketSink {
     public fun left(viewer: UUID)
 }
 
-/** What a backend does with a packet after the handlers ran. Not API. */
+/** What a backend does with a packet after the handlers ran. */
 @SculkInternal
 public sealed interface PacketVerdict {
     /** Let it pass as it was. */

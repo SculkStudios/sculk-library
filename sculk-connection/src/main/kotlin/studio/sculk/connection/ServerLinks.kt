@@ -73,8 +73,10 @@ public class ServerLinks private constructor(public val links: List<ServerLink>)
     public class Builder {
         private val links = ArrayList<SculkResult<ServerLink>>()
 
+        /** Adds a link the client labels in its own language, such as [LinkType.WEBSITE]; an invalid [url] fails [build]. */
         public fun link(type: LinkType, url: String): Builder = apply { links += ServerLink.of(type, url) }
 
+        /** Adds a link with its own [label]; an invalid [url] fails [build]. */
         public fun link(label: Component, url: String): Builder = apply { links += ServerLink.of(label, url) }
 
         /** The links in the order added, or the first failure among them. */
@@ -103,6 +105,7 @@ public class ServerLinks private constructor(public val links: List<ServerLink>)
 
         private const val MAX_URL = 2048
 
+        /** An empty builder. */
         public fun builder(): Builder = Builder()
 
         /**

@@ -298,7 +298,7 @@ class MacroPlugin :
             val inMenus = if ("menus" in features) joined.take(joined.size / 2) else emptyList()
             menus = inMenus.size
             inMenus.forEach { player ->
-                val session = menuHolders.open(player, shop, 0L)
+                val session = menuHolders.show(player, shop, 0L)
                 tasks += player.scheduler.runAtFixedRate(this@MacroPlugin, { _ -> session.update { it + 1 } }, null, 2, 1) ?: error("$player left")
             }
             // The other half watch a menu that ticks itself: nine animated slots, the rest unchanged.
@@ -306,12 +306,12 @@ class MacroPlugin :
                 title("<primary>Crates")
                 tickEvery(1)
                 render {
-                    for (slot in 0 until 54) if (slot < 9) animate(slot, frames, everyTicks = 1L + slot % 3) else slot(slot, pane) {}
+                    for (slot in 0 until 54) if (slot < 9) animate(slot, frames, everyTicks = 1 + slot % 3) else slot(slot, pane) {}
                 }
             }
             val inTicking = if ("tickmenus" in features) joined.drop(joined.size / 2) else emptyList()
             tickingMenus = inTicking.size
-            inTicking.forEach { menuHolders.open(it, ticking) }
+            inTicking.forEach { menuHolders.show(it, ticking) }
 
             val scenes = Scenes(owner, placeholders)
             val ids = joined.map { it.uniqueId }

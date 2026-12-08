@@ -12,7 +12,7 @@ import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.item.ItemSpec
 import studio.sculk.item.item
-import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration
 
 /**
  * A scene's look as an operator writes it in a configuration file: its nodes, each a text, a stack of lines, an
@@ -80,7 +80,7 @@ public data class SceneNodeConfig(
     /** Makes the client answer a hit on an interaction with the arm swing and sound of hitting a mob. */
     val responsive: Boolean = false,
     /** The least time between one player's clicks of one kind that reach the action. */
-    val clickCooldownMillis: Long = InteractionNode.DEFAULT_CLICK_COOLDOWN.inWholeMilliseconds,
+    val clickCooldown: Duration = InteractionNode.DEFAULT_CLICK_COOLDOWN,
     /** The name of the action a click on an interaction runs; null for none. */
     val action: String? = null,
 ) {
@@ -256,9 +256,9 @@ private fun node(
         }
 
         "interaction" -> {
-            if (node.clickCooldownMillis < 0) return invalid("nodes.$at.click-cooldown-millis", "0 or more", "${node.clickCooldownMillis}")
+            if (node.clickCooldown.isNegative()) return invalid("nodes.$at.click-cooldown", "0 or more", "${node.clickCooldown}")
             SculkResult.success {
-                interaction(node.id, node.clickCooldownMillis.milliseconds, node.width, node.height, offset, node.responsive)
+                interaction(node.id, node.clickCooldown, node.width, node.height, offset, node.responsive)
             }
         }
 

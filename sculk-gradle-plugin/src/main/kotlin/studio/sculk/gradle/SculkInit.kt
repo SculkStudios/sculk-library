@@ -22,7 +22,7 @@ import studio.sculk.tooling.init.ProjectPlatform
 
 /**
  * `studio.sculk.init`, a settings plugin: applied in the `settings.gradle.kts` of an empty directory, it adds
- * `sculkInit`, which writes a new Sculk plugin project there and then the Gradle wrapper (ADR-0060).
+ * `sculkInit`, which writes a new Sculk plugin project there and then the Gradle wrapper.
  */
 @SculkExperimental
 public abstract class SculkInitPlugin : Plugin<Settings> {

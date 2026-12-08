@@ -458,7 +458,7 @@ val HELD = PdcKey(NamespacedKey("shop", "held"), PdcCodec.ITEM_STACK)
 val HOME = PdcKey(NamespacedKey("shop", "home"), PdcCodec.LOCATION)
 
 player.write(HOME, StoredLocation.of(player.location))
-val home: Location? = player.read(HOME).getOrNull()?.resolve()
+val home: Location? = player.read(HOME).getOrNull()?.toLocationOrNull()
 ```
 
 - `serializable<T>()` stores any `@Serializable` value as compact CBOR. Fields a newer plugin
@@ -467,7 +467,7 @@ val home: Location? = player.read(HOME).getOrNull()?.resolve()
 - `ITEM_STACK` uses Paper's byte form, upgraded to the running version on read. An empty stack
   cannot be stored; remove the key instead.
 - `LOCATION` stores a `StoredLocation`: the world's key, the position and the facing. Reading never
-  needs the world, so a location in a world that is not loaded still reads; `resolve()` returns the
+  needs the world, so a location in a world that is not loaded still reads; `toLocationOrNull()` returns the
   `Location` while that world is loaded and `null` otherwise, and `at(world)` places it in any world.
 
 There is no nullable codec: an absent key already reads as `null`, and a nullable field belongs in a
@@ -488,15 +488,15 @@ import net.kyori.adventure.key.Key
 import studio.sculk.item.CustomItems
 
 val items = CustomItems(sculk)
-items.define(sculk.scope, blade.with { id = Key.key("shop:sculk_blade") })
+items.define(blade.with { id = Key.key("shop:sculk_blade") })
 
 val stack = items.create(Key.key("shop:sculk_blade")).getOrThrow()
 items.identify(stack) // shop:sculk_blade
 ```
 
-Other plugins' items join through `CustomItemProvider`: `items.register(scope, provider)` adds a
+Other plugins' items join through `CustomItemProvider`: `items.register(provider)` adds a
 provider for a namespace (`nexo:ruby_sword`), and `create` and `identify` consult it after your own
-specs. Definitions and providers end with the scope they were registered in.
+specs. Definitions and providers end with the plugin's scope, or with the scope passed as `scope`.
 
 `items.create(id, amount)` returns a result: an unknown id or an amount outside 1 to the item's
 stack size is an `InvalidInput` failure, and a spec that sets a component the server lacks is an
@@ -510,7 +510,7 @@ a provider that also knows when its plugin has finished loading. These plugins l
 after they enable and again on every reload, so read items from `onLoad`, never from `onEnable`:
 
 ```kotlin
-items.register(sculk.scope.resources, nexoSource)
+items.register(nexoSource)
 nexoSource.onLoad(sculk.scope) { logger.info("Nexo items: ${nexoSource.ids().size}") }
 ```
 
@@ -540,7 +540,7 @@ different for each player: a shop sign, a lobby board, an image wall.
 ```kotlin
 val screens = MapScreens(sculk)
 val logo = withAsync { MapPicture.of(ImageIO.read(file)) }   // scale and copy once, off the tick
-val board = screens.create(world, logo).getOrThrow()          // on the global thread, from any coroutine
+val board = screens.draw(world, logo).getOrThrow()          // on the global thread, from any coroutine
 player.inventory.addItem(board.item())
 
 board.show(player.uniqueId, MapPicture.of(statsImageFor(player)))   // only this player sees it
@@ -555,7 +555,7 @@ player, or the item frame's region on Folia). Each redraw converts the picture t
 that viewer, so changing a picture every tick for many viewers costs as many conversions.
 
 Pictures a player was given are forgotten when they leave. Closing the screen, or its scope, stops
-drawing; items already handed out stay blank maps. Every `create` uses a new map id, which the world
+drawing; items already handed out stay blank maps. Every `draw` uses a new map id, which the world
 keeps; after a restart a map shows its last picture or nothing, so make screens again on enable and
 hand out the new items. `FakeMapScreens` in `studio.sculk.item.testing` records screens and which
 picture each viewer sees, and refuses `item()`, which needs a server.

@@ -60,6 +60,7 @@ internal class PaperTreeCompiler(
     private val execute: (CommandExecutor, List<Bound>, CommandContext<CommandSourceStack>) -> Int,
 ) {
     fun compile(spec: CommandSpec): LiteralCommandNode<CommandSourceStack> {
+        // The root of a command spec is always a literal node.
         @Suppress("UNCHECKED_CAST")
         return compileNode(spec.root, emptyList()).single().build() as LiteralCommandNode<CommandSourceStack>
     }
@@ -106,9 +107,7 @@ internal class PaperTreeCompiler(
 
         is BuiltinArgument.DoubleArgument -> DoubleArgumentType.doubleArg(type.min, type.max)
 
-        is BuiltinArgument.StringArgument -> if (type.maxLength == Int.MAX_VALUE &&
-            type.pattern == null
-        ) {
+        is BuiltinArgument.StringArgument -> if (type.maxLength == Int.MAX_VALUE && type.pattern == null) {
             stringType(type.shape)
         } else {
             Converted(node.name, type)

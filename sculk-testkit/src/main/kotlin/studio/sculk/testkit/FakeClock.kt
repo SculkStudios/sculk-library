@@ -32,5 +32,5 @@ public class FakeClock(start: Instant = Instant.parse("2026-01-01T00:00:00Z")) :
     }
 
     /** Advances by [ticks] server ticks of [SculkExecutor.MILLIS_PER_TICK] each. */
-    public fun advanceTicks(ticks: Long): Unit = advance((ticks * SculkExecutor.MILLIS_PER_TICK).milliseconds)
+    public fun advanceTicks(ticks: Int): Unit = advance((ticks * SculkExecutor.MILLIS_PER_TICK).milliseconds)
 }

@@ -30,7 +30,7 @@ class SceneConfigTest {
             - { id: info, type: lines, lines: ["<muted>Streak", "<muted>Click to claim"], per-viewer: true, spacing: 0.3 }
             - { id: chest, type: item, material: chest, scale: [0.5], billboard: vertical }
             - { id: base, type: block, state: "minecraft:oak_slab[type=bottom]", offset: [0, -1, 0] }
-            - { id: claim, type: interaction, width: 1, height: 1.2, click-cooldown-millis: 500, action: claim }
+            - { id: claim, type: interaction, width: 1, height: 1.2, click-cooldown: 500ms, action: claim }
     """.trimIndent()
 
     // Unit tests have no registry: every material is an item, every spec valid, and a block state is kept as written.

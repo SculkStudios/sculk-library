@@ -64,7 +64,7 @@ public class FakeNpcActions(
             return false
         }
 
-        override fun later(ticks: Long, next: () -> Unit, ended: () -> Unit): Boolean {
+        override fun later(ticks: Int, next: () -> Unit, ended: () -> Unit): Boolean {
             waiting += (now + ticks) to next
             return true
         }
@@ -80,7 +80,7 @@ public class FakeNpcActions(
     }
 
     /** Lets [ticks] pass, running every step a delay was holding back. */
-    public fun tick(ticks: Long = 1) {
+    public fun tick(ticks: Int = 1) {
         require(ticks >= 1) { "tick at least once, not $ticks" }
         val until = now + ticks
         while (true) {

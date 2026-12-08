@@ -132,13 +132,13 @@ public sealed class ItemModel {
 
     /** Nothing at all. */
     @SculkExperimental
-    public object Empty : ItemModel() {
+    public data object Empty : ItemModel() {
         override fun toJsonValue(): JsonObject = JsonObject.of("type" to "minecraft:empty".json())
     }
 
     /** The item a bundle has selected, or nothing. */
     @SculkExperimental
-    public object BundleSelectedItem : ItemModel() {
+    public data object BundleSelectedItem : ItemModel() {
         override fun toJsonValue(): JsonObject = JsonObject.of("type" to "minecraft:bundle/selected_item".json())
     }
 }
@@ -218,7 +218,7 @@ public class ConditionProperty(public val type: String, public val fields: JsonO
         /** Whether the fishing rod's bobber is out. */
         public fun fishingRodCast(): ConditionProperty = property("fishing_rod/cast")
 
-        /** Whether the bundle has an item selected. */
+        /** True while the player has picked an item inside the bundle with the scroll wheel. */
         public fun bundleHasSelectedItem(): ConditionProperty = property("bundle/has_selected_item")
 
         /** Whether the player holds the extended-tooltip key. */
@@ -402,10 +402,10 @@ public class SpecialModel(public val type: String, public val fields: JsonObject
         /** A shield with the item's banner patterns. */
         public fun shield(): SpecialModel = special("shield")
 
-        /** A trident. */
+        /** The trident's built-in renderer, which no model file can replace. */
         public fun trident(): SpecialModel = special("trident")
 
-        /** A conduit. */
+        /** The conduit's built-in renderer, which no model file can replace. */
         public fun conduit(): SpecialModel = special("conduit")
 
         /** A decorated pot with the item's sherds. */

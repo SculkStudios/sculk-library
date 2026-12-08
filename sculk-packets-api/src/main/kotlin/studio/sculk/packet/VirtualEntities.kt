@@ -119,7 +119,7 @@ public interface ClientBlocks : SculkHandle {
     public fun set(viewer: UUID, world: WorldKey, blocks: Map<BlockPosition, PacketBlock>)
 
     /** The client block [viewer] sees at [position] in [world], or null for the real one. */
-    public fun get(viewer: UUID, world: WorldKey, position: BlockPosition): PacketBlock?
+    public fun find(viewer: UUID, world: WorldKey, position: BlockPosition): PacketBlock?
 
     /** Restores the real block at [position] for [viewer], read on the region that owns it; false when there was no client block. */
     public fun clear(viewer: UUID, world: WorldKey, position: BlockPosition): Boolean

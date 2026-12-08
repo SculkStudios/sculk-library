@@ -8,7 +8,7 @@ import studio.sculk.paper.requireSameOption
 import studio.sculk.paper.service
 
 /**
- * Particles, sounds, screen effects and the locator bar for one plugin (ADR-0035). Everything it
+ * Particles, sounds, screen effects and the locator bar for one plugin. Everything it
  * starts ends when its scope closes.
  *
  * Thread-safe: call it from any thread; every call returns at once. Work runs on the thread that owns

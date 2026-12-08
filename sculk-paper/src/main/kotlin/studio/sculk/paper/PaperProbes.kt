@@ -7,7 +7,7 @@ import kotlin.reflect.KClass
 /**
  * The one way Sculk's Paper modules probe the server's API and load an adapter compiled against a newer
  * anchor: probe first, then load by name, so an adapter is never linked on a server without what it
- * uses. Folia and Canvas fork Paper at their own commit, so the API is probed, never the version. Not API.
+ * uses. Folia and Canvas fork Paper at their own commit, so the API is probed, never the version.
  */
 @SculkInternal
 public object PaperProbes {

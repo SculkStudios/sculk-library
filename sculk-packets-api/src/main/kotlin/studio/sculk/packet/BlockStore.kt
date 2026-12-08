@@ -30,7 +30,7 @@ internal class BlockStore(private val engine: PacketEngine, private val name: St
         if (engine.source.world(viewer) == world) sendAll(viewer, blocks)
     }
 
-    override fun get(viewer: UUID, world: WorldKey, position: BlockPosition): PacketBlock? = blocks[viewer]?.get(world)?.get(position)
+    override fun find(viewer: UUID, world: WorldKey, position: BlockPosition): PacketBlock? = blocks[viewer]?.get(world)?.get(position)
 
     override fun clear(viewer: UUID, world: WorldKey, position: BlockPosition): Boolean {
         if (blocks[viewer]?.get(world)?.remove(position) == null) return false

@@ -7,7 +7,7 @@ public final class studio/sculk/canvas/CanvasOwnership {
 public final class studio/sculk/canvas/CanvasRegionData {
 	public static final field CALLBACK_BUDGET_NANOS J
 	public static final field Companion Lstudio/sculk/canvas/CanvasRegionData$Companion;
-	public final fun create (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/canvas/RegionData;
+	public final fun register (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/canvas/RegionData;
 }
 
 public final class studio/sculk/canvas/CanvasRegionData$Companion {

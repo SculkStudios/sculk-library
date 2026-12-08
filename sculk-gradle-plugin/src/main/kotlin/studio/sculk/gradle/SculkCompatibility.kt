@@ -53,6 +53,7 @@ public abstract class SculkCompatibility : DefaultTask() {
 
     @get:OutputFile public abstract val jsonReport: RegularFileProperty
 
+    /** Writes the text and JSON reports and logs a warning for each finding; never fails the build. */
     @TaskAction
     public fun check() {
         val report = analyse(flavour.get(), apiVersion.orNull, pluginClasses.get().asFile, apiJars.files.toList(), ignored.get())

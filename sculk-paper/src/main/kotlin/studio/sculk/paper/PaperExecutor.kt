@@ -64,10 +64,10 @@ public class PaperExecutor(
         is ExecutionContext.Entity -> entity(context).let { Bukkit.isOwnedByCurrentRegion(it) && it.isValid }
     }
 
-    override fun schedule(context: ExecutionContext, delayTicks: Long, work: SculkExecutor.Work): SculkHandle {
+    override fun schedule(context: ExecutionContext, delayTicks: Int, work: SculkExecutor.Work): SculkHandle {
         accept(context)
         // Paper's schedulers refuse delays under one tick; async work has no tick and may start now.
-        val delay = delayTicks.coerceAtLeast(1)
+        val delay = delayTicks.coerceAtLeast(1).toLong()
         return submit(work, repeating = false, context) { task ->
             val consumer = Consumer<ScheduledTask> { task.run() }
             when (context) {
@@ -109,8 +109,8 @@ public class PaperExecutor(
      * [IllegalStateException] when the platform refuses it, as a disabled plugin's tasks are.
      */
     @SculkInternal
-    public fun scheduleUntracked(context: ExecutionContext, delayTicks: Long, work: SculkExecutor.Work) {
-        val delay = delayTicks.coerceAtLeast(1)
+    public fun scheduleUntracked(context: ExecutionContext, delayTicks: Int, work: SculkExecutor.Work) {
+        val delay = delayTicks.coerceAtLeast(1).toLong()
         val consumer = Consumer<ScheduledTask> { work.run() }
         try {
             when (context) {
@@ -131,10 +131,10 @@ public class PaperExecutor(
         }
     }
 
-    override fun scheduleRepeating(context: ExecutionContext, delayTicks: Long, periodTicks: Long, work: SculkExecutor.Work): SculkHandle {
+    override fun scheduleRepeating(context: ExecutionContext, delayTicks: Int, periodTicks: Int, work: SculkExecutor.Work): SculkHandle {
         accept(context)
-        val delay = delayTicks.coerceAtLeast(1)
-        val period = periodTicks.coerceAtLeast(1)
+        val delay = delayTicks.coerceAtLeast(1).toLong()
+        val period = periodTicks.coerceAtLeast(1).toLong()
         return submit(work, repeating = true, context) { task ->
             val consumer = Consumer<ScheduledTask> { task.run() }
             when (context) {
