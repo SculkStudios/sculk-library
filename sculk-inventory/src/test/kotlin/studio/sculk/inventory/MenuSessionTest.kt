@@ -142,6 +142,19 @@ class MenuSessionTest {
     }
 
     @Test
+    fun `a refresh rewrites every drawn slot and empties the slots the render no longer draws`() {
+        val shown = mutableListOf(0, 1, 2)
+        val list = menu<Unit>(MenuLayout.chest(1)) { render { shown.forEach { slot(it, gem) } } }
+        val session = menus.open(steve.player, list, Unit)
+        val inventory = server.inventories.single()
+        val before = inventory.writes
+        shown.remove(2)
+        session.refresh()
+        assertEquals(3, inventory.writes - before, "two slots rebuilt and one emptied")
+        assertEquals(setOf(0, 1), session.shown.keys)
+    }
+
+    @Test
     fun `a second viewer's clicks on a player's menu are refused and run nothing`() {
         val claims = mutableListOf<Int>()
         menus.open(steve.player, claimMenu(claims), 0)
