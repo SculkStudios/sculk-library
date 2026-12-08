@@ -177,6 +177,8 @@ include(
     ":integration-tests:integrations",
     ":integration-tests:examples",
     ":integration-tests:items",
+    ":integration-tests:leaks",
+    ":integration-tests:leaks-subject",
     ":integration-tests:menus",
     ":integration-tests:npcs",
     ":integration-tests:packets",

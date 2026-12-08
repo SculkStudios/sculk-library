@@ -20,7 +20,11 @@ corrections, and work on the current milestone.
 5. If the public surface changed, run `./gradlew updateKotlinAbi` and commit the dump.
 6. If the change touches a server, run the matching suite (`verifyBoot`, `verifyThreading`,
    `verifyCommands`, `verifyVelocity` under `integration-tests`) and, where it applies, add a
-   scenario. If it touches publishing, the BOM, the catalog or `sculk-paper-all`, run
+   scenario. If it starts a thread, registers anything with the server or holds a callback another
+   plugin or the server keeps, run `./gradlew :integration-tests:leaks:verifyLeaks`: it disables a
+   plugin that uses most of Sculk under a real client on Paper 1.21.4 and 26.3 and fails unless its
+   class loader is collected, writing the GC root paths that hold it into the results. If it
+   touches publishing, the BOM, the catalog or `sculk-paper-all`, run
    `./gradlew :integration-tests:consumers:verifyConsumers`, which builds a Gradle and a Maven
    consumer against freshly published artifacts. A new published module needs nothing more than
    the `sculk.publish` plugin: the BOM, the catalog and the aggregate pick it up (ADR-0048).
