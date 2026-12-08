@@ -1,6 +1,7 @@
 public final class studio/sculk/web/ETag {
 	public static final field INSTANCE Lstudio/sculk/web/ETag;
 	public final fun hex ([B)Ljava/lang/String;
+	public final fun matches (Ljava/lang/String;Ljava/lang/String;)Z
 	public final fun requireValid (Ljava/lang/String;)V
 	public final fun sha1 ([B)Ljava/lang/String;
 }
@@ -143,8 +144,14 @@ public abstract class studio/sculk/web/WebBody {
 }
 
 public final class studio/sculk/web/WebBody$Bytes : studio/sculk/web/WebBody {
+	public static final field Companion Lstudio/sculk/web/WebBody$Bytes$Companion;
+	public final fun buffer ()Ljava/nio/ByteBuffer;
 	public final fun bytes ()[B
 	public fun getSize ()J
+}
+
+public final class studio/sculk/web/WebBody$Bytes$Companion {
+	public final fun of ([B)Lstudio/sculk/web/WebBody$Bytes;
 }
 
 public final class studio/sculk/web/WebBody$Empty : studio/sculk/web/WebBody {
@@ -259,12 +266,16 @@ public final class studio/sculk/web/WebResponse {
 	public final fun getEtag ()Ljava/lang/String;
 	public final fun getHeaders ()Ljava/util/List;
 	public final fun getStatus ()I
+	public final fun sent ()V
 	public fun toString ()Ljava/lang/String;
+	public final fun whenSent (Lkotlin/jvm/functions/Function0;)Lstudio/sculk/web/WebResponse;
 	public final fun withHeader (Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/web/WebResponse;
 }
 
 public final class studio/sculk/web/WebResponse$Companion {
+	public final fun bytes (Lstudio/sculk/web/WebBody$Bytes;Ljava/lang/String;ILjava/lang/String;)Lstudio/sculk/web/WebResponse;
 	public final fun bytes ([BLjava/lang/String;ILjava/lang/String;)Lstudio/sculk/web/WebResponse;
+	public static synthetic fun bytes$default (Lstudio/sculk/web/WebResponse$Companion;Lstudio/sculk/web/WebBody$Bytes;Ljava/lang/String;ILjava/lang/String;ILjava/lang/Object;)Lstudio/sculk/web/WebResponse;
 	public static synthetic fun bytes$default (Lstudio/sculk/web/WebResponse$Companion;[BLjava/lang/String;ILjava/lang/String;ILjava/lang/Object;)Lstudio/sculk/web/WebResponse;
 	public final fun file (Ljava/nio/file/Path;Ljava/lang/String;)Lstudio/sculk/web/WebResponse;
 	public static synthetic fun file$default (Lstudio/sculk/web/WebResponse$Companion;Ljava/nio/file/Path;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/web/WebResponse;

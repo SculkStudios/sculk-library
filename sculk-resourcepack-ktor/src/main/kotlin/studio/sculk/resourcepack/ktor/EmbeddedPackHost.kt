@@ -8,9 +8,12 @@ import studio.sculk.execution.SculkScope
 import studio.sculk.resourcepack.HostedPack
 import studio.sculk.resourcepack.PackHost
 import studio.sculk.resourcepack.Sha1
+import studio.sculk.web.ETag
+import studio.sculk.web.HttpMethod
 import studio.sculk.web.PathParam
 import studio.sculk.web.RateLimit
 import studio.sculk.web.Routes
+import studio.sculk.web.WebBody
 import studio.sculk.web.WebEngine
 import studio.sculk.web.WebLimits
 import studio.sculk.web.WebResponse
@@ -33,6 +36,10 @@ import kotlin.time.Duration.Companion.minutes
  *
  * [rateLimit] applies per client address to every request; a client that downloads its pack once per
  * join needs few. At most [maxPacks] packs are published at once.
+ *
+ * At most [maxDownloads] pack downloads are in flight at once, and at most [maxDownloadsPerClient]
+ * from one client address; a download over the first gets 503 and over the second 429, both with
+ * `Retry-After`. `HEAD` requests and conditional requests the client's copy satisfies take no slot.
  */
 @SculkExperimental
 public class PackHostSettings(
@@ -43,6 +50,8 @@ public class PackHostSettings(
     public val trustedProxies: Set<String> = emptySet(),
     public val rateLimit: RateLimit? = RateLimit(DEFAULT_REQUESTS, 1.minutes),
     public val maxPacks: Int = DEFAULT_MAX_PACKS,
+    public val maxDownloads: Int = DEFAULT_MAX_DOWNLOADS,
+    public val maxDownloadsPerClient: Int = DEFAULT_MAX_DOWNLOADS_PER_CLIENT,
 ) {
     init {
         publicUrl?.let { url ->
@@ -51,6 +60,8 @@ public class PackHostSettings(
             }
         }
         require(maxPacks >= 1) { "maxPacks is at least 1, not $maxPacks." }
+        require(maxDownloads >= 1) { "maxDownloads is at least 1, not $maxDownloads." }
+        require(maxDownloadsPerClient >= 1) { "maxDownloadsPerClient is at least 1, not $maxDownloadsPerClient." }
     }
 
     override fun toString(): String = "PackHostSettings($host:$port$basePath, public ${publicUrl ?: "own URL"})"
@@ -59,6 +70,8 @@ public class PackHostSettings(
     public companion object {
         public const val DEFAULT_REQUESTS: Int = 30
         public const val DEFAULT_MAX_PACKS: Int = 16
+        public const val DEFAULT_MAX_DOWNLOADS: Int = 64
+        public const val DEFAULT_MAX_DOWNLOADS_PER_CLIENT: Int = 4
     }
 }
 
@@ -79,7 +92,12 @@ public class EmbeddedPackHost private constructor(private val settings: PackHost
 
     @Volatile private var server: WebServer? = null
 
-    private class Served(val hosted: HostedPack, val bytes: ByteArray)
+    private val slots = DownloadSlots(settings.maxDownloads, settings.maxDownloadsPerClient)
+
+    // One copy per published build, shared by every response: a download never copies the pack.
+    private class Served(val hosted: HostedPack, val body: WebBody.Bytes) {
+        val etag: String = "\"${hosted.sha1.hex}\""
+    }
 
     override val name: String get() = "Embedded"
 
@@ -95,7 +113,7 @@ public class EmbeddedPackHost private constructor(private val settings: PackHost
         check(server?.isClosed == false) { "The pack host is closed; publishing to it would serve nothing." }
         val sha1 = Sha1.of(bytes)
         val hosted = HostedPack(packName, URI.create("${publicUrl.toString().trimEnd('/')}/packs/$sha1.zip"), sha1, bytes.size.toLong())
-        val served = Served(hosted, bytes.copyOf())
+        val served = Served(hosted, WebBody.Bytes.of(bytes))
         synchronized(this) {
             if (!byName.containsKey(packName) && byName.size >= settings.maxPacks) {
                 return SculkFailure.InvalidInput(
@@ -135,16 +153,63 @@ public class EmbeddedPackHost private constructor(private val settings: PackHost
         }
         return Routes.build {
             get("/packs/{file}", file) { request ->
-                val served = bySha1[request.param(file)]
-                if (served == null) {
-                    WebResponse.text("Not Found", NOT_FOUND)
-                } else {
-                    WebResponse.bytes(served.bytes, ZIP, etag = "\"${served.hosted.sha1.hex}\"")
-                        .withHeader("Cache-Control", "public, max-age=$CACHE_SECONDS")
-                }
+                download(request.param(file), request.clientAddress, request.method == HttpMethod.HEAD, request.header("If-None-Match"))
             }
         }
     }
+
+    /**
+     * The response for the pack whose SHA-1 is [sha1Hex], sharing its stored body. A `GET` the
+     * client's copy does not satisfy holds a download slot until the engine reports it sent.
+     */
+    internal fun download(sha1Hex: String, client: String, head: Boolean, ifNoneMatch: String?): WebResponse {
+        val served = bySha1[sha1Hex] ?: return WebResponse.text("Not Found", NOT_FOUND)
+        val response = WebResponse.bytes(served.body, ZIP, etag = served.etag)
+            .withHeader("Cache-Control", "public, max-age=$CACHE_SECONDS")
+        if (head || (ifNoneMatch != null && ETag.matches(ifNoneMatch, served.etag))) return response
+        return when (slots.acquire(client)) {
+            DownloadSlots.Refusal.NONE -> response.whenSent { slots.release(client) }
+            DownloadSlots.Refusal.BUSY -> refused(SERVICE_UNAVAILABLE, "Service Unavailable")
+            DownloadSlots.Refusal.CLIENT -> refused(TOO_MANY_REQUESTS, "Too Many Requests")
+        }
+    }
+
+    private fun refused(status: Int, reason: String): WebResponse = WebResponse.text(reason, status)
+        .withHeader("Retry-After", RETRY_SECONDS.toString())
+        .withHeader("Cache-Control", "no-store")
+
+    /** Downloads in flight, in total and per client address. */
+    internal class DownloadSlots(private val max: Int, private val perClient: Int) {
+        enum class Refusal { NONE, BUSY, CLIENT }
+
+        private var total = 0
+        private val byClient = HashMap<String, Int>()
+
+        val inFlight: Int get() = synchronized(this) { total }
+
+        fun acquire(client: String): Refusal = synchronized(this) {
+            val held = byClient[client] ?: 0
+            when {
+                held >= perClient -> Refusal.CLIENT
+
+                total >= max -> Refusal.BUSY
+
+                else -> {
+                    byClient[client] = held + 1
+                    total++
+                    Refusal.NONE
+                }
+            }
+        }
+
+        fun release(client: String): Unit = synchronized(this) {
+            val held = byClient[client] ?: return
+            if (held <= 1) byClient.remove(client) else byClient[client] = held - 1
+            total--
+        }
+    }
+
+    internal val downloadsInFlight: Int get() = slots.inFlight
 
     override fun toString(): String = "EmbeddedPackHost(${settings.publicUrl ?: server?.url}, ${byName.size} packs)"
 
@@ -153,6 +218,9 @@ public class EmbeddedPackHost private constructor(private val settings: PackHost
         private val SHA1 = Regex("[0-9a-f]{40}")
         private const val ZIP = "application/zip"
         private const val NOT_FOUND = 404
+        private const val TOO_MANY_REQUESTS = 429
+        private const val SERVICE_UNAVAILABLE = 503
+        private const val RETRY_SECONDS = 5
 
         // A pack's URL names its hash, so a cached copy can never be stale.
         private const val CACHE_SECONDS = 86_400

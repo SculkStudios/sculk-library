@@ -12,6 +12,7 @@ import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.seconds
 
@@ -37,7 +38,8 @@ public class WebDispatcher internal constructor(
 
     /**
      * The response to [request]. For a `HEAD` request the engine sends the status, the headers and the
-     * body's length, and no body. Never throws but for cancellation.
+     * body's length, and no body. The engine calls [WebResponse.sent] once it has written the
+     * response or given up on it. Never throws but for cancellation.
      */
     public suspend fun dispatch(request: IncomingRequest): WebResponse = secure(respond(request))
 
@@ -84,18 +86,25 @@ public class WebDispatcher internal constructor(
         if (auth != null && !auth.needsBody && !auth.allows(headless)) return unauthorized(auth)
 
         // Timed on the I/O dispatcher, so the limit is wall time even when the caller runs on virtual time, as in a test.
-        val outcome = withContext(Dispatchers.IO + execution) {
-            withTimeoutOrNull(settings.limits.requestTimeout) {
-                val request = if (method.hasBody) {
-                    val limit = route.maxBodyBytes ?: settings.limits.maxBodyBytes
-                    val body = incoming.body.read(limit) ?: return@withTimeoutOrNull problem(413, "Content Too Large")
-                    WebRequest(method, target.path, incoming.headers, client, route, target.query, values, body)
-                } else {
-                    headless
+        // A response the handler produced but cancellation discards still releases what its whenSent holds.
+        val produced = AtomicReference<WebResponse?>()
+        val outcome = try {
+            withContext(Dispatchers.IO + execution) {
+                withTimeoutOrNull(settings.limits.requestTimeout) {
+                    val request = if (method.hasBody) {
+                        val limit = route.maxBodyBytes ?: settings.limits.maxBodyBytes
+                        val body = incoming.body.read(limit) ?: return@withTimeoutOrNull problem(413, "Content Too Large")
+                        WebRequest(method, target.path, incoming.headers, client, route, target.query, values, body)
+                    } else {
+                        headless
+                    }
+                    if (auth != null && auth.needsBody && !auth.allows(request)) return@withTimeoutOrNull unauthorized(auth)
+                    run(route, request).also(produced::set)
                 }
-                if (auth != null && auth.needsBody && !auth.allows(request)) return@withTimeoutOrNull unauthorized(auth)
-                run(route, request)
             }
+        } catch (cancelled: CancellationException) {
+            produced.get()?.sent()
+            throw cancelled
         } ?: return problem(503, "Service Unavailable")
         return conditional(method, incoming, outcome)
     }

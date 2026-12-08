@@ -51,7 +51,8 @@ public class FakeWebEngine(public val occupiedPorts: Set<Int> = emptySet()) : We
 
     /**
      * Sends a request as a client at [remoteAddress] would and returns the response as the engine
-     * would write it: `Content-Type` and `ETag` among the headers, and no body for `HEAD`.
+     * would write it: `Content-Type` and `ETag` among the headers, and no body for `HEAD`. The
+     * response's [studio.sculk.web.WebResponse.whenSent] actions have run when this returns.
      */
     public suspend fun call(
         method: String,
@@ -74,10 +75,14 @@ public class FakeWebEngine(public val occupiedPorts: Set<Int> = emptySet()) : We
             response.etag?.let { add("ETag" to it) }
             addAll(response.headers)
         }
-        val bytes = when (val content = response.body) {
-            is WebBody.Empty -> ByteArray(0)
-            is WebBody.Bytes -> content.bytes()
-            is WebBody.File -> Files.readAllBytes(content.path)
+        val bytes = try {
+            when (val content = response.body) {
+                is WebBody.Empty -> ByteArray(0)
+                is WebBody.Bytes -> content.bytes()
+                is WebBody.File -> Files.readAllBytes(content.path)
+            }
+        } finally {
+            response.sent()
         }
         return FakeWebResponse(response.status, written, if (method == "HEAD") ByteArray(0) else bytes)
     }

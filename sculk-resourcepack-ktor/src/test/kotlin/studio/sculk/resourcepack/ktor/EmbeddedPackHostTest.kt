@@ -5,6 +5,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import studio.sculk.execution.SculkScope
@@ -111,6 +112,68 @@ class EmbeddedPackHostTest {
         val host = EmbeddedPackHost.start(scope, PackHostSettings(port = 0, rateLimit = RateLimit(2, 1.minutes)), engine).getOrThrow()
         val path = "/packs/${host.publish("ui", pack).getOrThrow().sha1}.zip"
         assertEquals(listOf(200, 200, 429), List(3) { engine.call("GET", path).status })
+    }
+
+    @Test
+    fun `concurrent downloads of a pack share its one stored copy instead of copying it per request`() = runTest {
+        val host = EmbeddedPackHost.start(scope, PackHostSettings(port = 0), FakeWebEngine()).getOrThrow()
+        val hex = host.publish("ui", pack).getOrThrow().sha1.hex
+        val responses = List(4) { host.download(hex, "10.0.0.$it", head = false, ifNoneMatch = null) }
+        responses.forEach { assertSame(responses[0].body, it.body) }
+        responses.forEach { it.sent() }
+        assertEquals(0, host.downloadsInFlight)
+    }
+
+    @Test
+    fun `downloads over the per-client or global cap are refused with Retry-After until one is sent`() = runTest {
+        val settings = PackHostSettings(port = 0, maxDownloads = 3, maxDownloadsPerClient = 2)
+        val host = EmbeddedPackHost.start(scope, settings, FakeWebEngine()).getOrThrow()
+        val hex = host.publish("ui", pack).getOrThrow().sha1.hex
+        val a1 = host.download(hex, "a", head = false, ifNoneMatch = null)
+        host.download(hex, "a", head = false, ifNoneMatch = null)
+        val perClient = host.download(hex, "a", head = false, ifNoneMatch = null)
+        assertEquals(429, perClient.status)
+        assertEquals("5", perClient.headers.first { it.first == "Retry-After" }.second)
+        host.download(hex, "b", head = false, ifNoneMatch = null)
+        val global = host.download(hex, "c", head = false, ifNoneMatch = null)
+        assertEquals(503, global.status)
+        assertTrue(global.headers.any { it.first == "Retry-After" })
+        a1.sent()
+        a1.sent()
+        assertEquals(200, host.download(hex, "c", head = false, ifNoneMatch = null).status)
+        assertEquals(3, host.downloadsInFlight)
+    }
+
+    @Test
+    fun `HEAD and a request the client's copy satisfies take no download slot even at the cap`() = runTest {
+        val settings = PackHostSettings(port = 0, maxDownloads = 1, maxDownloadsPerClient = 1)
+        val host = EmbeddedPackHost.start(scope, settings, FakeWebEngine()).getOrThrow()
+        val hex = host.publish("ui", pack).getOrThrow().sha1.hex
+        host.download(hex, "a", head = false, ifNoneMatch = null)
+        assertEquals(200, host.download(hex, "b", head = true, ifNoneMatch = null).status)
+        assertEquals(200, host.download(hex, "b", head = false, ifNoneMatch = "\"$hex\"").status)
+        assertEquals(1, host.downloadsInFlight)
+    }
+
+    @Test
+    fun `the real engine streams a large pack and frees each download slot once it is sent`() = runTest {
+        val settings = PackHostSettings(port = 0, maxDownloads = 1, maxDownloadsPerClient = 1)
+        val host = EmbeddedPackHost.start(scope, settings).getOrThrow()
+        val large = ByteArray(3 * 1024 * 1024 + 7) { (it * 7).toByte() }
+        val hosted = host.publish("ui", large).getOrThrow()
+        repeat(3) {
+            assertArrayEquals(large, get(hosted.url).body())
+            awaitNoDownloads(host)
+        }
+        val head = HttpRequest.newBuilder(hosted.url).method("HEAD", HttpRequest.BodyPublishers.noBody()).build()
+        assertEquals(200, client.send(head, HttpResponse.BodyHandlers.discarding()).statusCode())
+    }
+
+    // The client can hold the last byte a moment before the server's write returns and frees the slot.
+    private fun awaitNoDownloads(host: EmbeddedPackHost) {
+        val deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos()
+        while (host.downloadsInFlight > 0 && System.nanoTime() < deadline) Thread.sleep(5)
+        assertEquals(0, host.downloadsInFlight)
     }
 
     @Test

@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -22,6 +23,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -365,5 +367,31 @@ class WebServerTest {
         assertTrue(WebAuth.constantTimeEquals("same-value", "same-value"))
         assertFalse(WebAuth.constantTimeEquals("same-value", "same-valuf"))
         assertFalse(WebAuth.constantTimeEquals("short", "a much longer value"))
+    }
+
+    @Test
+    fun `a shared body is reused by every response built from it and exposed only read-only`() {
+        val body = WebBody.Bytes.of(byteArrayOf(1, 2, 3))
+        val first = WebResponse.bytes(body, etag = "\"x\"")
+        val second = WebResponse.bytes(body).withHeader("Cache-Control", "no-store")
+        assertSame(body, first.body)
+        assertSame(body, second.body)
+        assertTrue(body.buffer().isReadOnly)
+        assertEquals(3, body.buffer().remaining())
+    }
+
+    @Test
+    fun `a response's whenSent action runs once when the engine has sent it, a 304 included`() = runTest {
+        val sent = AtomicInteger()
+        start {
+            get("/pack") { WebResponse.bytes(byteArrayOf(1), etag = "\"v1\"").whenSent { sent.incrementAndGet() } }
+        }
+        assertEquals(200, engine.get("/pack").status)
+        assertEquals(304, engine.get("/pack", listOf("If-None-Match" to "\"v1\"")).status)
+        assertEquals(2, sent.get())
+        val response = WebResponse.status(204).whenSent { sent.incrementAndGet() }
+        response.withHeader("X-A", "b").sent()
+        response.sent()
+        assertEquals(3, sent.get())
     }
 }
