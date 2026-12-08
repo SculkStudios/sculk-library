@@ -1,0 +1,5 @@
+public final class studio/sculk/doctor/velocity/VelocityDoctorKt {
+	public static final fun doctor (Lstudio/sculk/velocity/VelocityRuntime;Lstudio/sculk/doctor/DoctorOptions;Ljava/nio/file/Path;)Lstudio/sculk/doctor/Doctor;
+	public static synthetic fun doctor$default (Lstudio/sculk/velocity/VelocityRuntime;Lstudio/sculk/doctor/DoctorOptions;Ljava/nio/file/Path;ILjava/lang/Object;)Lstudio/sculk/doctor/Doctor;
+}
+
