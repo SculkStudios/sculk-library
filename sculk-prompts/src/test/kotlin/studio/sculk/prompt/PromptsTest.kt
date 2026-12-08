@@ -30,7 +30,7 @@ class PromptsTest {
         val asks: (PromptQuestion<*>) -> Boolean,
         val answer: suspend () -> Answer<*>,
         val log: MutableList<String>,
-    ) : Surface {
+    ) : PromptSurfaceAdapter {
         override fun canAsk(question: PromptQuestion<*>): Boolean = asks(question)
 
         @Suppress("UNCHECKED_CAST")

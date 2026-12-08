@@ -157,10 +157,19 @@ internal class FakeServer : AutoCloseable {
         error("tasks kept scheduling tasks")
     }
 
+    /** Runs the tasks scheduled so far, once: one tick, for menus that keep scheduling their next tick. */
+    fun tickOnce() {
+        val due = synchronized(pendingTasks) { pendingTasks.toList().also { pendingTasks.clear() } }
+        due.forEach { it.run() }
+    }
+
     val pending: Int get() = synchronized(pendingTasks) { pendingTasks.size }
 
+    /** Set while the plugin disables: Bukkit then skips its listeners, as it skips every disabled plugin's. */
+    @Volatile var disabling = false
+
     fun fire(event: Event): Event {
-        event.handlers.registeredListeners.forEach { it.callEvent(event) }
+        event.handlers.registeredListeners.filterNot { disabling && it.plugin === plugin }.forEach { it.callEvent(event) }
         return event
     }
 

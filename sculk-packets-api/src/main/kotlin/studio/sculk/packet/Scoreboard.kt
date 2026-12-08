@@ -1,17 +1,22 @@
 package studio.sculk.packet
 
 import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.format.Style
 import studio.sculk.annotation.SculkExperimental
 
 // Scoreboard packets change only the client's copy; they are sent, never decoded (ADR-0039). A client
 // told to create an objective or team it already has disconnects, so remove a name before creating it again.
 
-/** How a score's number shows: hidden, or replaced by fixed text. */
+/** How a score's number shows: hidden, in a style, or replaced by fixed text. Clients before 1.20.3 show the plain number. */
 @SculkExperimental
 public sealed interface ScoreFormat {
     /** No number. */
     @SculkExperimental
     public data object Blank : ScoreFormat
+
+    /** The number, drawn in [style]. */
+    @SculkExperimental
+    public data class Styled(public val style: Style) : ScoreFormat
 
     /** [text] instead of the number. */
     @SculkExperimental

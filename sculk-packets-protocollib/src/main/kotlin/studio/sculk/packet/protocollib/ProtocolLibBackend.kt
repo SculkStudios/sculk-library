@@ -13,6 +13,7 @@ import com.comphenix.protocol.wrappers.Pair
 import com.comphenix.protocol.wrappers.PlayerInfoData
 import com.comphenix.protocol.wrappers.WrappedBlockData
 import com.comphenix.protocol.wrappers.WrappedChatComponent
+import com.comphenix.protocol.wrappers.WrappedComponentStyle
 import com.comphenix.protocol.wrappers.WrappedDataValue
 import com.comphenix.protocol.wrappers.WrappedDataWatcher
 import com.comphenix.protocol.wrappers.WrappedGameProfile
@@ -389,11 +390,24 @@ internal class ProtocolLibBackend(private val runtime: PaperRuntime) : PacketBac
             manager.createPacket(Play.Server.PLAYER_INFO).apply {
                 val profile = WrappedGameProfile(packet.uuid, packet.name)
                 packet.textures?.let { profile.properties.put(TEXTURES, WrappedSignedProperty(TEXTURES, it.value, it.signature)) }
-                val info = PlayerInfoData(packet.uuid, 0, packet.listed, EnumWrappers.NativeGameMode.SURVIVAL, profile, null)
-                playerInfoActions.write(
-                    0,
-                    EnumSet.of(EnumWrappers.PlayerInfoAction.ADD_PLAYER, EnumWrappers.PlayerInfoAction.UPDATE_LISTED),
+                val info = PlayerInfoData(
+                    packet.uuid,
+                    packet.latency,
+                    packet.listed,
+                    EnumWrappers.NativeGameMode.SURVIVAL,
+                    profile,
+                    packet.displayName?.let(::wrapped),
+                    packet.listOrder,
+                    null,
                 )
+                val actions = EnumSet.of(EnumWrappers.PlayerInfoAction.ADD_PLAYER, EnumWrappers.PlayerInfoAction.UPDATE_LISTED)
+                // Only a listed entry shows its name and latency; the list order exists on 1.21.2 and later only.
+                if (packet.listed) {
+                    actions += EnumWrappers.PlayerInfoAction.UPDATE_DISPLAY_NAME
+                    actions += EnumWrappers.PlayerInfoAction.UPDATE_LATENCY
+                }
+                if (packet.listOrder != 0) actions += EnumWrappers.PlayerInfoAction.UPDATE_LIST_ORDER
+                playerInfoActions.write(0, actions)
                 // ProtocolLib counts the action set among the collections on some versions; the entries are always the last.
                 val lists = playerInfoDataLists
                 lists.write(lists.size() - 1, listOf(info))
@@ -481,6 +495,12 @@ internal class ProtocolLibBackend(private val runtime: PaperRuntime) : PacketBac
 
     private fun native(format: ScoreFormat): WrappedNumberFormat = when (format) {
         ScoreFormat.Blank -> WrappedNumberFormat.blank()
+
+        // A style's JSON is the component JSON of empty text in that style, without the text.
+        is ScoreFormat.Styled -> WrappedNumberFormat.styled(
+            WrappedComponentStyle.fromJson(gson.serializeToTree(Component.text("", format.style)).asJsonObject.apply { remove("text") }),
+        )
+
         is ScoreFormat.Fixed -> WrappedNumberFormat.fixed(wrapped(format.text))
     }
 

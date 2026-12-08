@@ -432,15 +432,22 @@ internal class PacketEventsBackend(private val runtime: PaperRuntime) : PacketBa
             val info = WrapperPlayServerPlayerInfoUpdate.PlayerInfo(
                 UserProfile(packet.uuid, packet.name, properties),
                 packet.listed,
-                0,
+                packet.latency,
                 GameMode.SURVIVAL,
+                packet.displayName,
                 null,
-                null,
+                packet.listOrder,
             )
             val actions = EnumSet.of(
                 WrapperPlayServerPlayerInfoUpdate.Action.ADD_PLAYER,
                 WrapperPlayServerPlayerInfoUpdate.Action.UPDATE_LISTED,
             )
+            // Only a listed entry shows its name and latency; the list order exists on 1.21.2 and later only.
+            if (packet.listed) {
+                actions += WrapperPlayServerPlayerInfoUpdate.Action.UPDATE_DISPLAY_NAME
+                actions += WrapperPlayServerPlayerInfoUpdate.Action.UPDATE_LATENCY
+            }
+            if (packet.listOrder != 0) actions += WrapperPlayServerPlayerInfoUpdate.Action.UPDATE_LIST_ORDER
             listOf(WrapperPlayServerPlayerInfoUpdate(actions, listOf(info)))
         }
 
@@ -539,6 +546,7 @@ internal class PacketEventsBackend(private val runtime: PaperRuntime) : PacketBa
 
     private fun native(format: ScoreFormat): NativeScoreFormat = when (format) {
         ScoreFormat.Blank -> NativeScoreFormat.blankScore()
+        is ScoreFormat.Styled -> NativeScoreFormat.styledScore(format.style)
         is ScoreFormat.Fixed -> NativeScoreFormat.fixedScore(format.text)
     }
 

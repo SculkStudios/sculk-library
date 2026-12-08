@@ -54,7 +54,7 @@ internal object ModuleRules {
         listOf("net.milkbowl..") to setOf("sculk-vault"),
         listOf("me.clip.placeholderapi..") to setOf("sculk-placeholderapi"),
         listOf("io.github.miniplaceholders..") to setOf("sculk-miniplaceholders"),
-        listOf("org.geysermc.floodgate..", "org.geysermc.cumulus..") to setOf("sculk-floodgate"),
+        listOf("org.geysermc.floodgate..", "org.geysermc.cumulus..") to setOf("sculk-floodgate", "sculk-prompts-floodgate"),
         listOf("com.viaversion..") to setOf("sculk-viaversion"),
         listOf("me.lucko.spark..") to setOf("sculk-spark"),
         listOf("io.lettuce..") to setOf("sculk-valkey", "sculk-network-valkey", "sculk-cache-valkey"),

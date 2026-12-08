@@ -19,7 +19,7 @@ import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.level.Serve
  *
  * - `SIGNEDITOR x y z` when the server opens a sign editor; [sign] then answers it as Done would;
  * - `OPENBOOK hand title pages` when a book opens, from the last written book the server put in a slot;
- * - `TABNAME uuid text`, `TABORDER uuid order`, `TABLISTED uuid listed` for each entry update of that kind.
+ * - `TABNAME uuid text`, `TABORDER uuid order`, `TABLISTED uuid listed`, `TABLATENCY uuid ms` for each entry update of that kind.
  *
  * It only watches, so other watchers still see every packet.
  */
@@ -48,6 +48,7 @@ internal class UiWatch(private val send: (Packet) -> Unit, private val emit: (Li
                 }
                 if (PlayerListEntryAction.UPDATE_LIST_ORDER in packet.actions) emit(listOf("TABORDER", id, "${entry.listOrder}"))
                 if (PlayerListEntryAction.UPDATE_LISTED in packet.actions) emit(listOf("TABLISTED", id, "${entry.isListed}"))
+                if (PlayerListEntryAction.UPDATE_LATENCY in packet.actions) emit(listOf("TABLATENCY", id, "${entry.latency}"))
             }
         }
     }

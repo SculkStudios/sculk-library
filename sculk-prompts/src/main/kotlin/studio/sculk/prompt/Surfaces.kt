@@ -3,6 +3,7 @@ package studio.sculk.prompt
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.Material
 import org.bukkit.entity.Player
+import studio.sculk.annotation.SculkInternal
 import studio.sculk.chat.ChatInputs
 import studio.sculk.chat.chatPrompt
 import studio.sculk.dialog.Dialogs
@@ -17,19 +18,26 @@ import studio.sculk.task.Answer
 import studio.sculk.text.GlyphWidths
 import studio.sculk.text.Text
 
-/** One place a question can be asked. A surface the server turns out not to have answers [Answer.Reason.UNSUPPORTED]. */
-internal interface Surface {
-    fun canAsk(question: PromptQuestion<*>): Boolean
+/**
+ * One place a question can be asked, for Sculk's companion modules such as `sculk-prompts-floodgate`. A surface
+ * that cannot ask this player or this server answers [Answer.Reason.UNSUPPORTED] at once, and the next is tried.
+ */
+@SculkInternal
+public interface PromptSurfaceAdapter {
+    /** Whether this surface can ask [question] on this server at all; asked before every question. */
+    public fun canAsk(question: PromptQuestion<*>): Boolean
 
-    suspend fun text(player: Player, question: TextQuestion): Answer<String> = UNSUPPORTED
+    public suspend fun text(player: Player, question: TextQuestion): Answer<String> = UNSUPPORTED
 
-    suspend fun confirm(player: Player, question: ConfirmQuestion): Answer<Boolean> = UNSUPPORTED
+    public suspend fun confirm(player: Player, question: ConfirmQuestion): Answer<Boolean> = UNSUPPORTED
 
     /** The index of the option chosen. */
-    suspend fun choose(player: Player, question: ChoiceQuestion<*>): Answer<Int> = UNSUPPORTED
+    public suspend fun choose(player: Player, question: ChoiceQuestion<*>): Answer<Int> = UNSUPPORTED
 
-    companion object {
-        val UNSUPPORTED = Answer.Cancelled(Answer.Reason.UNSUPPORTED)
+    @SculkInternal
+    public companion object {
+        /** The answer of a surface that cannot ask: the next one is tried. */
+        public val UNSUPPORTED: Answer.Cancelled = Answer.Cancelled(Answer.Reason.UNSUPPORTED)
     }
 }
 
@@ -37,7 +45,7 @@ internal interface Surface {
 private fun ChoiceQuestion<*>.optionValues(): Map<String, Any?> =
     values + options.mapIndexed { index, option -> "prompt_option_$index" to option.label }
 
-internal class DialogSurface(private val dialogs: Dialogs, private val text: Text) : Surface {
+internal class DialogSurface(private val dialogs: Dialogs, private val text: Text) : PromptSurfaceAdapter {
     override fun canAsk(question: PromptQuestion<*>): Boolean = dialogs.isAvailable
 
     override suspend fun text(player: Player, question: TextQuestion): Answer<String> {
@@ -92,7 +100,7 @@ internal class DialogSurface(private val dialogs: Dialogs, private val text: Tex
     }
 }
 
-internal class AnvilSurface(private val menus: Menus, private val text: Text) : Surface {
+internal class AnvilSurface(private val menus: Menus, private val text: Text) : PromptSurfaceAdapter {
     override fun canAsk(question: PromptQuestion<*>): Boolean =
         question is TextQuestion && question.maxLength <= PromptSurface.ANVIL_MAX_LENGTH
 
@@ -107,7 +115,7 @@ internal class AnvilSurface(private val menus: Menus, private val text: Text) : 
     )
 }
 
-internal class SignSurface(private val menus: Menus, private val text: Text) : Surface {
+internal class SignSurface(private val menus: Menus, private val text: Text) : PromptSurfaceAdapter {
     override fun canAsk(question: PromptQuestion<*>): Boolean = question is TextQuestion
 
     // The answer is the top line; the question fills the three below it, wrapped to a sign's width.
@@ -142,7 +150,7 @@ internal class SignSurface(private val menus: Menus, private val text: Text) : S
     }
 }
 
-internal class MenuSurface(private val menus: Menus, private val text: Text) : Surface {
+internal class MenuSurface(private val menus: Menus, private val text: Text) : PromptSurfaceAdapter {
     override fun canAsk(question: PromptQuestion<*>): Boolean = question !is TextQuestion
 
     override suspend fun confirm(player: Player, question: ConfirmQuestion): Answer<Boolean> =
@@ -162,7 +170,7 @@ internal class MenuSurface(private val menus: Menus, private val text: Text) : S
     ) { text = this@MenuSurface.text }
 }
 
-internal class ChatSurface(private val chat: ChatInputs, private val text: Text) : Surface {
+internal class ChatSurface(private val chat: ChatInputs, private val text: Text) : PromptSurfaceAdapter {
     override fun canAsk(question: PromptQuestion<*>): Boolean =
         question !is TextQuestion || question.maxLength <= PromptSurface.CHAT_MAX_LENGTH
 
