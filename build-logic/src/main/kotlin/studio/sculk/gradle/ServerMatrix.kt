@@ -24,11 +24,11 @@ import java.util.Properties
 
 /**
  * Every real server Sculk's suites run on, read from `gradle/servers.json`: the one place a server
- * version or build changes. `updateServerMatrix` moves the pins to the newest stable builds and
+ * version or build changes. `updateServerMatrix` moves the pins to the newest builds (stable, or of a pre-release line) and
  * `checkServerMatrix` keeps the version catalog and COMPATIBILITY.md in step with them.
  */
 class ServerMatrix(
-    /** Every Paper anchor, oldest first. */
+    /** Every Paper anchor, oldest first; only the newest may be a pre-release. */
     val paper: List<Server>,
     val folia: Server,
     val canvas: Server,
@@ -52,12 +52,27 @@ class ServerMatrix(
         throw GradleException("$FILE pins no plugin named $name.")
     }
 
-    class Client(val version: String, val java: Int, val viaVersion: String, val viaVersionSha256: String) {
+    class Client(
+        val version: String,
+        val java: Int,
+        val viaVersion: String,
+        val viaVersionSha256: String,
+        /** The pre-release Paper anchor the preview client (`:integration-tests:bot:previewShadowJar`) joins, if any. */
+        val preview: Preview? = null,
+    ) {
         val viaVersionUrl: String get() = "https://github.com/ViaVersion/ViaVersion/releases/download/$viaVersion/ViaVersion-$viaVersion.jar"
 
-        internal fun toJson(): String =
-            "{ \"version\": \"$version\", \"java\": $java, \"viaversion\": \"$viaVersion\", \"viaversionSha256\": \"$viaVersionSha256\" }"
+        /** Whether [server] is joined by the preview client, which speaks its protocol without ViaVersion. */
+        fun previewFor(server: Server): Boolean = preview != null && server.platform == Platform.PAPER && server.version == preview.version
+
+        internal fun toJson(): String {
+            val previewJson = preview?.let { ", \"preview\": { \"version\": \"${it.version}\", \"protocol\": ${it.protocol} }" }.orEmpty()
+            return "{ \"version\": \"$version\", \"java\": $java, \"viaversion\": \"$viaVersion\", \"viaversionSha256\": \"$viaVersionSha256\"$previewJson }"
+        }
     }
+
+    /** A pre-release [version] and the protocol number in its `version.json`, which the server checks at login. */
+    class Preview(val version: String, val protocol: Int)
 
     enum class Platform(val label: String) { PAPER("Paper"), FOLIA("Folia"), CANVAS("Canvas"), VELOCITY("Velocity") }
 
@@ -70,24 +85,42 @@ class ServerMatrix(
         private val api: String? = null,
         /** Canvas is not on Fill, so its jar is pinned by hash here; null only for an unpinned canary build. */
         val sha256: String? = null,
+        /** Fill's channel for [build]: `stable`, or `alpha` and `beta` for release candidates and snapshots. */
+        val channel: String = STABLE,
     ) {
-        val id: String get() = platform.label + version.filter(Char::isDigit)
+        val id: String get() = platform.label + version.filter(Char::isLetterOrDigit)
         val isRegionized: Boolean get() = platform == Platform.FOLIA || platform == Platform.CANVAS
 
-        /** The API artifact version built from the same commit as this server. */
-        val apiVersion: String get() = api ?: "$version.build.$build-stable"
+        /** A release candidate or snapshot: tested and documented as one, never the API Sculk compiles against. */
+        val isPreRelease: Boolean get() = channel != STABLE
+
+        /** The release this build leads to: `26.4` for `26.4-rc-2`, `4.3.2` for `4.3.2-SNAPSHOT`. */
+        val release: String get() = version.substringBefore('-')
+
+        /** Paper 26.4 and its forks read `bukkit.yml` and `spigot.yml` settings from Paper's own configuration files. */
+        val mergesBukkitConfig: Boolean
+            get() {
+                if (platform == Platform.VELOCITY) return false
+                val (major, minor) = release.split('.').map(String::toInt)
+                return major > 26 || major == 26 && minor >= 4
+            }
+
+        /** The API artifact version built from the same commit as this server; Velocity's API is versioned like the proxy. */
+        val apiVersion: String get() = api ?: if (platform == Platform.VELOCITY) version else "$version.build.$build-$channel"
 
         val jarUrl: String?
             get() = if (platform == Platform.CANVAS) "https://jenkins.canvasmc.io/job/Canvas/$build/artifact/canvas-server/build/libs/canvas-build.$build.jar" else null
 
         val label: String get() = "${platform.name} $version on Java $java"
 
-        fun withBuild(build: Int, sha256: String? = this.sha256): Server = Server(platform, version, build, java, api, sha256)
+        fun withBuild(build: Int, sha256: String? = this.sha256, channel: String = this.channel): Server =
+            Server(platform, version, build, java, api, sha256, channel)
 
-        fun withVersion(version: String, build: Int): Server = Server(platform, version, build, java, null, null)
+        fun withVersion(version: String, build: Int, channel: String = STABLE): Server = Server(platform, version, build, java, null, null, channel)
 
         internal fun toJson(): String = buildString {
             append("{ \"version\": \"$version\", \"build\": $build, \"java\": $java")
+            if (isPreRelease) append(", \"channel\": \"$channel\"")
             api?.let { append(", \"api\": \"$it\"") }
             sha256?.let { append(", \"sha256\": \"$it\"") }
             append(" }")
@@ -95,11 +128,19 @@ class ServerMatrix(
     }
 
     val paperFloor: Server get() = paper.first()
-    val paperCurrent: Server get() = paper.last()
 
-    /** One server per threading model: the Paper floor and current anchors, Folia and Canvas. */
-    val all: List<Server> get() = listOf(paperFloor, paperCurrent, folia, canvas)
-    val paperAndFolia: List<Server> get() = listOf(paperFloor, paperCurrent, folia)
+    /** The newest stable Paper anchor: the API Sculk's adapters compile against. */
+    val paperCurrent: Server get() = paper.last { !it.isPreRelease }
+
+    /** A release candidate of the next Minecraft version, tested beside the current anchor until it ships stable. */
+    val paperPreview: Server? get() = paper.last().takeIf(Server::isPreRelease)
+
+    /** The floor, the current anchor and the preview, if any: the Paper servers of suites that skip the middle anchors. */
+    val paperBounds: List<Server> get() = listOfNotNull(paperFloor, paperCurrent, paperPreview)
+
+    /** One server per threading model: the Paper bounds, Folia and Canvas. */
+    val all: List<Server> get() = paperBounds + folia + canvas
+    val paperAndFolia: List<Server> get() = paperBounds + folia
 
     fun toJson(): String = buildString {
         appendLine("{")
@@ -124,7 +165,10 @@ class ServerMatrix(
     companion object {
         const val FILE: String = "gradle/servers.json"
 
-        /** `-Psculk.servers=latest` runs the newest stable builds of the pinned versions instead: the canary. */
+        /** Fill's channel for release builds; any other channel marks a pre-release pin. */
+        const val STABLE: String = "stable"
+
+        /** `-Psculk.servers=latest` runs the newest builds of the pinned versions instead: the canary. */
         const val MODE_PROPERTY: String = "sculk.servers"
 
         private const val CACHE_KEY = "studio.sculk.serverMatrix"
@@ -151,15 +195,28 @@ class ServerMatrix(
                 val map = node as? Map<*, *> ?: throw GradleException("$file: '${platform.label.lowercase()}' must be an object.")
                 fun int(key: String) = (map[key] as? Number)?.toInt() ?: throw GradleException("$file: ${platform.label} '$key' is missing.")
                 val version = map["version"] as? String ?: throw GradleException("$file: ${platform.label} 'version' is missing.")
-                return Server(platform, version, int("build"), int("java"), map["api"] as? String, map["sha256"] as? String)
+                val channel = map["channel"] as? String ?: STABLE
+                return Server(platform, version, int("build"), int("java"), map["api"] as? String, map["sha256"] as? String, channel)
             }
 
             val paper = (root["paper"] as? List<*>)?.map { server(Platform.PAPER, it) }.orEmpty()
             if (paper.isEmpty()) throw GradleException("$file: 'paper' must list at least one anchor, oldest first.")
+            if (paper.first().isPreRelease || paper.dropLast(1).any(Server::isPreRelease)) {
+                throw GradleException("$file: only the newest Paper anchor may be a pre-release, and it needs a stable anchor before it.")
+            }
             val canvas = server(Platform.CANVAS, root["canvas"])
             if (canvas.sha256 == null) throw GradleException("$file: Canvas needs a 'sha256'; its jar does not come from Fill.")
             val client = root["client"] as? Map<*, *> ?: throw GradleException("$file: 'client' must be an object.")
             fun clientField(key: String) = client[key]?.toString() ?: throw GradleException("$file: client '$key' is missing.")
+            val preview = (client["preview"] as? Map<*, *>)?.let { node ->
+                val version = node["version"] as? String ?: throw GradleException("$file: client preview 'version' is missing.")
+                val protocol = (node["protocol"] as? Number)?.toInt() ?: throw GradleException("$file: client preview 'protocol' is missing.")
+                Preview(version, protocol)
+            }
+            // Each release candidate has its own protocol number, so the preview client moves with the pin.
+            if (preview != null && preview.version != paper.last().takeIf(Server::isPreRelease)?.version) {
+                throw GradleException("$file: the client preview is for ${preview.version}, which is not the pre-release Paper anchor.")
+            }
             val plugins = (root["plugins"] as? List<*>).orEmpty().map { node ->
                 val map = node as? Map<*, *> ?: throw GradleException("$file: each of 'plugins' must be an object.")
                 fun field(key: String) = map[key]?.toString() ?: throw GradleException("$file: a plugin's '$key' is missing.")
@@ -170,7 +227,7 @@ class ServerMatrix(
                 server(Platform.FOLIA, root["folia"]),
                 canvas,
                 server(Platform.VELOCITY, root["velocity"]),
-                Client(clientField("version"), (client["java"] as Number).toInt(), clientField("viaversion"), clientField("viaversionSha256")),
+                Client(clientField("version"), (client["java"] as Number).toInt(), clientField("viaversion"), clientField("viaversionSha256"), preview),
                 plugins,
             )
         }
@@ -211,7 +268,7 @@ fun testServerProperties(port: Int, peaceful: Boolean = true, extra: Map<String,
 
 /**
  * A `bukkit.yml` with no natural spawning: 26.x moved the spawn switches out of `server.properties`, and
- * Bukkit's caps hold on every anchor. The server fills in every other key and keeps these.
+ * Bukkit's caps hold on every anchor up to 26.3. The server fills in every other key and keeps these.
  */
 const val NO_NATURAL_SPAWNING: String =
     "spawn-limits:\n  monsters: 0\n  animals: 0\n  water-animals: 0\n  water-ambient: 0\n  water-underground-creature: 0\n" +
@@ -219,10 +276,19 @@ const val NO_NATURAL_SPAWNING: String =
         // Test clients join from one address, often back to back; Bukkit's join throttle would turn them away.
         "settings:\n  connection-throttle: -1\n"
 
+/** [NO_NATURAL_SPAWNING] for Paper 26.4 and later, which read spawn limits per world from `paper-world-defaults.yml`. */
+const val NO_NATURAL_SPAWNING_PER_WORLD: String =
+    "entities:\n  spawning:\n    spawn-limits:\n      ambient: 0\n      axolotls: 0\n      creature: 0\n      monster: 0\n" +
+        "      underground_water_creature: 0\n      water_ambient: 0\n      water_creature: 0\n"
+
 /**
  * Prepares a reused server directory for a deterministic run: the worlds are deleted, so every run
  * starts from a fresh flat world with no player, entity or block a previous run left, and the server
  * files are rewritten. The server's caches and libraries are kept, as they are slow to rebuild.
+ *
+ * Paper 26.4 merged `bukkit.yml` into its own files ([mergedConfig]): spawn limits move to
+ * `paper-world-defaults.yml` and the join throttle to `paper-global.yml`, which also takes Folia's
+ * and Canvas's region size, [gridExponent].
  */
 fun prepareTestServerDirectory(
     dir: File,
@@ -230,13 +296,30 @@ fun prepareTestServerDirectory(
     peaceful: Boolean = true,
     mobSpawning: Boolean = false,
     serverProperties: Map<String, String> = emptyMap(),
+    mergedConfig: Boolean = false,
+    gridExponent: Int? = null,
 ) {
     dir.mkdirs()
     listOf("world", "world_nether", "world_the_end").forEach { dir.resolve(it).deleteRecursively() }
     dir.resolve("eula.txt").writeText("eula=true\n")
     dir.resolve("server.properties").writeText(testServerProperties(port, peaceful, serverProperties))
     val bukkit = dir.resolve("bukkit.yml")
-    if (mobSpawning) bukkit.delete() else bukkit.writeText(NO_NATURAL_SPAWNING)
+    val config = dir.resolve("config")
+    // Minimal files: the server fills in every other key and keeps these.
+    val global = buildString {
+        if (mergedConfig) append("misc:\n  connection-throttle: -1\n")
+        gridExponent?.let { append("threaded-regions:\n  grid-exponent: $it\n") }
+    }
+    if (global.isNotEmpty()) config.mkdirs().also { config.resolve("paper-global.yml").writeText(global) }
+    if (mergedConfig) {
+        bukkit.delete()
+        val worldDefaults = config.resolve("paper-world-defaults.yml")
+        if (mobSpawning) worldDefaults.delete() else config.mkdirs().also { worldDefaults.writeText(NO_NATURAL_SPAWNING_PER_WORLD) }
+    } else if (mobSpawning) {
+        bukkit.delete()
+    } else {
+        bukkit.writeText(NO_NATURAL_SPAWNING)
+    }
 }
 
 /**
@@ -268,7 +351,7 @@ fun Project.registerServerRun(
     val download = server.jarUrl?.let { url -> registerVerifiedDownload("${server.id}b${server.build}", url, server.sha256) }
     // Registered before the run task: Gradle forbids registering tasks while another is configured.
     val matrix = serverMatrix()
-    val via = if (client && server.version != matrix.client.version) {
+    val via = if (client && server.version != matrix.client.version && !matrix.client.previewFor(server)) {
         registerVerifiedDownload("ViaVersion${matrix.client.viaVersion.filter(Char::isDigit)}", matrix.client.viaVersionUrl, matrix.client.viaVersionSha256)
     } else {
         null
@@ -298,7 +381,7 @@ fun Project.registerServerRun(
             dependsOn(download)
             pluginJars(jar)
         }
-        if (client) withTestClient(matrix, translated = via != null)
+        if (client) withTestClient(translated = via != null, preview = matrix.client.previewFor(server), clientJava = matrix.client.java)
         via?.let { download ->
             dependsOn(download)
             pluginJars(layout.buildDirectory.file("server-jars/ViaVersion${matrix.client.viaVersion.filter(Char::isDigit)}.jar"))
@@ -320,21 +403,17 @@ fun Project.registerServerRun(
                 plugin.resolve("registry-keys.txt").delete()
             }
             dir.listFiles { file -> file.name.startsWith("bot-") && file.name.endsWith(".log") }.orEmpty().forEach { it.delete() }
-            prepareTestServerDirectory(dir, port, peaceful, mobSpawning, serverProperties)
-            // A minimal file: the server fills in every other key and keeps this one.
-            gridExponent?.let { exponent ->
-                dir.resolve("config").mkdirs()
-                dir.resolve("config/paper-global.yml").writeText("threaded-regions:\n  grid-exponent: $exponent\n")
-            }
+            prepareTestServerDirectory(dir, port, peaceful, mobSpawning, serverProperties, server.mergesBukkitConfig, gridExponent)
         }
     }
 }
 
-/** Passes the test client's jar, the Java that runs it, and whether ViaVersion bridges it, to the server. */
-private fun RunServer.withTestClient(matrix: ServerMatrix, translated: Boolean) {
-    val botJar = project.project(":integration-tests:bot").tasks.named<org.gradle.jvm.tasks.Jar>("shadowJar").flatMap { it.archiveFile }
+/** Passes the test client's jar (the preview client's on a pre-release anchor), the Java that runs it, and whether ViaVersion bridges it. */
+private fun RunServer.withTestClient(translated: Boolean, preview: Boolean, clientJava: Int) {
+    val jarTask = if (preview) "previewShadowJar" else "shadowJar"
+    val botJar = project.project(":integration-tests:bot").tasks.named<org.gradle.jvm.tasks.Jar>(jarTask).flatMap { it.archiveFile }
     val java = project.extensions.getByType<JavaToolchainService>()
-        .launcherFor { languageVersion.set(JavaLanguageVersion.of(matrix.client.java)) }
+        .launcherFor { languageVersion.set(JavaLanguageVersion.of(clientJava)) }
         .map { it.executablePath.asFile.absolutePath }
     inputs.file(botJar)
     jvmArgumentProviders.add {

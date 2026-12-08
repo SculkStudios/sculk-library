@@ -109,6 +109,11 @@ public data class PingResponse(
     /** Hides the player count and sample, as `???` in the list. */
     public val hidePlayers: Boolean = false,
     public val favicon: Favicon? = null,
+    /**
+     * How to reach the server's operators, which Minecraft 26.4 clients show in the server list. Only a
+     * Paper 26.4 or later server sends it; older servers and Velocity 4.3 ignore it.
+     */
+    public val contact: String? = null,
 ) {
     init {
         require(onlinePlayers == null || onlinePlayers >= 0) { "onlinePlayers must not be negative, but was $onlinePlayers." }

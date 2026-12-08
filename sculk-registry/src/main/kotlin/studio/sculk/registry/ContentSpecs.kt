@@ -214,7 +214,8 @@ public class InstrumentSpec(
 
 /**
  * An armour trim material, registered with [registerTrimMaterial] (Paper 26.2 and later). [palette]
- * names the colour palette the client's resource pack defines for it.
+ * names the colour palette the client's resource pack defines for it; Paper 26.2 takes only its value,
+ * the palette's file name, without a namespace.
  */
 @SculkExperimental
 public class TrimMaterialSpec(public val palette: Key, public val description: Component)

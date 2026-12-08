@@ -157,13 +157,15 @@ internal object ComponentWriter {
         stack.setData(type, value)
     }
 
-    private fun consumable(consumable: Consumable): PaperConsumable = PaperConsumable.consumable()
-        .consumeSeconds(consumable.duration.seconds())
-        .animation(NewerApi.animation(consumable.animation))
-        .sound(consumable.sound)
-        .hasConsumeParticles(consumable.particles)
-        .addEffects(consumable.effects.map(::consumeEffect))
-        .build()
+    private fun consumable(consumable: Consumable): PaperConsumable {
+        val builder = PaperConsumable.consumable()
+            .consumeSeconds(consumable.duration.seconds())
+            .animation(NewerApi.animation(consumable.animation))
+            .hasConsumeParticles(consumable.particles)
+            .addEffects(consumable.effects.map(::consumeEffect))
+        ComponentSounds.set(PaperConsumable.Builder::class.java, builder, "sound", consumable.sound)
+        return builder.build()
+    }
 
     fun consumeEffect(effect: ConsumeEffect): PaperConsumeEffect = when (effect) {
         is ConsumeEffect.ApplyEffects -> PaperConsumeEffect.applyStatusEffects(effect.effects.map(::potionEffect), effect.probability)
@@ -176,7 +178,8 @@ internal object ComponentWriter {
 
         is ConsumeEffect.TeleportRandomly -> PaperConsumeEffect.teleportRandomlyEffect(effect.diameter)
 
-        is ConsumeEffect.PlaySound -> PaperConsumeEffect.playSoundConsumeEffect(effect.sound)
+        is ConsumeEffect.PlaySound ->
+            ComponentSounds.set(PaperConsumeEffect::class.java, null, "playSoundConsumeEffect", effect.sound) as PaperConsumeEffect
     }
 
     private fun potionEffect(effect: StatusEffect): PotionEffect {
@@ -189,7 +192,7 @@ internal object ComponentWriter {
             .dispensable(equippable.dispensable)
             .swappable(equippable.swappable)
             .damageOnHurt(equippable.damageOnHurt)
-        equippable.equipSound?.let { builder.equipSound(it) }
+        equippable.equipSound?.let { ComponentSounds.set(PaperEquippable.Builder::class.java, builder, "equipSound", it) }
         equippable.assetId?.let { builder.assetId(it) }
         equippable.cameraOverlay?.let { builder.cameraOverlay(it) }
         equippable.allowedEntities?.let { entities ->

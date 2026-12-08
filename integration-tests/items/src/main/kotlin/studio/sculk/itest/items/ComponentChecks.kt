@@ -53,6 +53,7 @@ import kotlin.time.Duration.Companion.seconds
 internal class ComponentChecks(private val server: Server, private val verdict: (String, () -> Pair<Boolean, String>) -> Unit) {
     private val plain = PlainTextComponentSerializer.plainText()
     private val version = server.minecraftVersion
+    private val mapColourRemoved = version.substringBefore('.') == "26" && version.removePrefix("26.").takeWhile(Char::isDigit).toInt() >= 3
     private val floor = version == "1.21.4"
     private val bell = Key.key("minecraft:block.note_block.bell")
     private val speed = Key.key("minecraft:speed")
@@ -100,7 +101,7 @@ internal class ComponentChecks(private val server: Server, private val verdict: 
             val effect = apply?.effects()?.singleOrNull()
             val read = ItemComponents.of(stack)
             val ok = consumable?.consumeSeconds() == 2f && consumable.animation().name == "DRINK" &&
-                consumable.sound() == Key.key("minecraft:entity.generic.drink") && !consumable.hasConsumeParticles() &&
+                soundKey(consumable.property("Consumable", "sound")) == Key.key("minecraft:entity.generic.drink") && !consumable.hasConsumeParticles() &&
                 consumable.consumeEffects().size == 5 && apply?.probability() == 0.5f &&
                 effect?.type?.key == speed && effect.duration == 600 && effect.amplifier == 1 &&
                 food?.nutrition() == 6 && food.saturation() == 7.5f && food.canAlwaysEat() &&
@@ -151,7 +152,7 @@ internal class ComponentChecks(private val server: Server, private val verdict: 
             val read = ItemComponents.of(stack).equippable?.let {
                 Equippable(it.slot, it.equipSound, it.assetId, it.cameraOverlay, it.allowedEntities, it.dispensable, it.swappable, it.damageOnHurt)
             }
-            val ok = worn?.slot() == EquipmentSlot.HEAD && worn.equipSound() == bell && worn.assetId() == Key.key("minecraft:diamond") &&
+            val ok = worn?.slot() == EquipmentSlot.HEAD && soundKey(worn.property("Equippable", "equipSound")) == bell && worn.assetId() == Key.key("minecraft:diamond") &&
                 worn.cameraOverlay() == Key.key("minecraft:misc/pumpkinblur") &&
                 entities == setOf(Key.key("minecraft:player"), Key.key("minecraft:zombie")) &&
                 !worn.dispensable() && !worn.swappable() && !worn.damageOnHurt() && read == crown
@@ -168,7 +169,7 @@ internal class ComponentChecks(private val server: Server, private val verdict: 
                 val worn = shearable.create().getData(DataComponentTypes.EQUIPPABLE)
                 val interact = worn?.property("Equippable", "equipOnInteract")
                 val sheared = worn?.property("Equippable", "canBeSheared")
-                val sound = worn?.property("Equippable", "shearSound")
+                val sound = soundKey(worn?.property("Equippable", "shearSound"))
                 (interact == true && sheared == true && sound == bell) to "equipOnInteract $interact, canBeSheared $sheared, shearSound $sound"
             }
         }
@@ -368,7 +369,7 @@ internal class ComponentChecks(private val server: Server, private val verdict: 
         }
         verdict("map-colour") {
             val map = item(Material.FILLED_MAP) { mapColor = Color.fromRGB(0x2cb67d) }
-            if (version == "26.3") {
+            if (mapColourRemoved) {
                 val failure = map.check().failureOrNull()
                 (failure is SculkFailure.UnsupportedCapability && "map_color" in failure.capability) to "check gave $failure"
             } else {

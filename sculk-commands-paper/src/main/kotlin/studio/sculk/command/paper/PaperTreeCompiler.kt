@@ -36,7 +36,10 @@ import studio.sculk.command.SuggestionProvider
 import studio.sculk.command.compilesToLiterals
 import studio.sculk.command.suggestOrExplain
 import studio.sculk.text.Text
+import java.lang.reflect.Method
+import java.util.Optional
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentHashMap
 import com.mojang.brigadier.suggestion.Suggestion as BrigadierSuggestion
 import studio.sculk.command.Suggestions as SculkSuggestions
 
@@ -155,7 +158,8 @@ internal class PaperTreeCompiler(
         }
 
         private fun <S : Any> read(written: String, source: S, at: StringReader?): T {
-            val sender = PaperCommandSource(source as CommandSourceStack)
+            val stack = commandSourceOf(source) ?: throw invalid("${type.expected}, read with a sender", "'$written'", at, messages)
+            val sender = PaperCommandSource(stack)
             return when (val parsed = type.parse(written, sender)) {
                 is SculkResult.Success -> parsed.value
                 is SculkFailure.InvalidInput -> throw invalid(parsed.expected, parsed.received, at, messages.of(sender))
@@ -178,6 +182,20 @@ internal class PaperTreeCompiler(
         }
     }
 }
+
+/**
+ * The sender behind a parse [source]. Up to 26.3 Paper parses with the `CommandSourceStack`; from 26.4 it parses with
+ * Minecraft's `ParseContext`, whose `legacyCommandSourceStack()` is that stack. Null when neither is available.
+ */
+internal fun commandSourceOf(source: Any): CommandSourceStack? {
+    if (source is CommandSourceStack) return source
+    val accessor = LEGACY_STACK.computeIfAbsent(source.javaClass) { type ->
+        Optional.ofNullable(runCatching { type.getMethod("legacyCommandSourceStack") }.getOrNull())
+    }
+    return accessor.map { it.invoke(source) as? CommandSourceStack }.orElse(null)
+}
+
+private val LEGACY_STACK = ConcurrentHashMap<Class<*>, Optional<Method>>()
 
 /**
  * An argument on the path to an executor. A choice compiled to literals has its [literal] value fixed by the word the

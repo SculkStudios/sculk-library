@@ -243,7 +243,7 @@ class ItemsCheckPlugin : JavaPlugin() {
                 is Tag<*> -> bypassed.tagKey().key()
                 else -> bypassed
             }
-            val sound = blocking?.property("BlocksAttacks", "blockSound")
+            val sound = soundKey(blocking?.property("BlocksAttacks", "blockSound"))
             val ok = delay == 0.25f && scale == 0.5f && angle == 60f && types == listOf(generic) && threshold == 3f &&
                 bypass == Key.key("minecraft:bypasses_shield") && sound == bell
             ok to "delay $delay, scale $scale, angle $angle, types $types, threshold $threshold, bypassedBy $bypass, sound $sound"
@@ -291,7 +291,7 @@ class ItemsCheckPlugin : JavaPlugin() {
             val piercing = it.component("PIERCING_WEAPON")
             val knockback = piercing?.property("PiercingWeapon", "dealsKnockback")
             val dismounts = piercing?.property("PiercingWeapon", "dismounts")
-            val hit = piercing?.property("PiercingWeapon", "hitSound")
+            val hit = soundKey(piercing?.property("PiercingWeapon", "hitSound"))
             (knockback == false && dismounts == true && hit == bell) to "dealsKnockback $knockback, dismounts $dismounts, hitSound $hit"
         }
 

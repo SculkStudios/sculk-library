@@ -1,5 +1,6 @@
 package studio.sculk.itest.boot
 
+import io.papermc.paper.ServerBuildInfo
 import io.papermc.paper.registry.RegistryAccess
 import io.papermc.paper.registry.RegistryKey
 import net.kyori.adventure.key.Key
@@ -23,7 +24,8 @@ class SculkBootPlugin : JavaPlugin() {
     }
 
     private fun report() {
-        val raw = server.minecraftVersion
+        // getMinecraftVersion gives the display name on a release candidate ("26.4 Release Candidate 2"); the id is what Sculk parses.
+        val raw = ServerBuildInfo.buildInfo().minecraftVersionId()
         val expectedMinecraft = System.getProperty("sculk.itest.minecraft")
         val expectedJava = System.getProperty("sculk.itest.java")
         val parsed = MinecraftVersion.parse(raw).getOrNull()?.toString()

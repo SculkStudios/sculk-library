@@ -17,6 +17,7 @@ class MinecraftVersionsTest {
     fun `Paper API artifact versions map to the Minecraft version they target`() {
         assertEquals("1.21.4", MinecraftVersions.minecraftOfPaperApi("1.21.4-R0.1-20250925.065901-231"))
         assertEquals("26.3", MinecraftVersions.minecraftOfPaperApi("26.3.build.273-stable"))
+        assertEquals("26.4", MinecraftVersions.minecraftOfPaperApi("26.4-rc-2.build.48-alpha"))
         assertNull(MinecraftVersions.minecraftOfPaperApi("nightly"))
     }
 
@@ -25,6 +26,8 @@ class MinecraftVersionsTest {
         assertTrue(MinecraftVersions.compare("1.21.11", "1.21.4") > 0)
         assertTrue(MinecraftVersions.compare("26.1", "1.21.11") > 0)
         assertEquals(0, MinecraftVersions.compare("26.3", "26.3.0"))
+        assertEquals(0, MinecraftVersions.compare("26.4-rc-2", "26.4"))
+        assertTrue(MinecraftVersions.compare("26.4-rc-2", "26.3") > 0)
         assertEquals(21, MinecraftVersions.minimumJava(PluginFlavour.PAPER, "1.21.4"))
         assertEquals(25, MinecraftVersions.minimumJava(PluginFlavour.BUKKIT, "26.1"))
         assertEquals(25, MinecraftVersions.minimumJava(PluginFlavour.VELOCITY, null))

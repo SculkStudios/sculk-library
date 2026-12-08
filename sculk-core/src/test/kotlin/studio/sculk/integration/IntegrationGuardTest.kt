@@ -3,6 +3,7 @@ package studio.sculk.integration
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertSame
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -86,6 +87,20 @@ class IntegrationGuardTest {
     }
 
     @Test
+    fun `a sealed interface of the adapter's package is returned as it is, since it cannot be proxied`() {
+        val pending = bridge().pending()
+        assertInstanceOf(Pending.Done::class.java, pending)
+        assertEquals(emptyList<SculkFailure>(), reported)
+    }
+
+    @Test
+    fun `a guarded value passed back to the adapter arrives as the adapter's own object`() {
+        val bridge = bridge()
+        assertTrue(bridge.owns(bridge.firstUser()))
+        assertTrue(bridge.owns(bridge.user().getOrThrow()))
+    }
+
+    @Test
     fun `other exceptions pass through unchanged and do not disable the adapter`() {
         val bridge = bridge()
         assertThrows<IllegalArgumentException> { bridge.reject() }
@@ -106,6 +121,14 @@ interface Bridge {
     suspend fun load(): SculkResult<String>
 
     fun reject(): Unit
+
+    fun pending(): Pending
+
+    fun owns(user: RankedUser): Boolean
+}
+
+sealed interface Pending {
+    class Done(val value: String) : Pending
 }
 
 interface RankedUser {
@@ -127,6 +150,10 @@ class ChangingAdapter : Bridge {
     }
 
     override fun reject(): Unit = throw IllegalArgumentException("not a valid argument")
+
+    override fun pending(): Pending = Pending.Done(upstream("done"))
+
+    override fun owns(user: RankedUser): Boolean = user is User
 
     private class User : RankedUser {
         override fun rank(): SculkResult<String> = SculkResult.success(upstream("admin"))
