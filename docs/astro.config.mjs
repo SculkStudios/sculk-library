@@ -6,6 +6,7 @@ import expressiveCode from 'astro-expressive-code';
 import { defineConfig } from 'astro/config';
 import { llmsCheck } from './src/lib/llms-check.mjs';
 import { pagefind } from './src/lib/pagefind-integration.mjs';
+import sculkTheme from './src/lib/sculk-code-theme.json' with { type: 'json' };
 
 export default defineConfig({
 	site: 'https://docs.sculk.studio',
@@ -17,10 +18,10 @@ export default defineConfig({
 	markdown: { processor: satteri() },
 	integrations: [
 		expressiveCode({
-			// Catppuccin Mocha, the owner's editor theme (MIT), on its own crust and mantle shades.
-			themes: ['catppuccin-mocha'],
-			// Lifts Catppuccin's dimmer tokens, comments above all, to read clearly on the dark block.
-			minSyntaxHighlightingColorContrast: 7.5,
+			// Sculk: Catppuccin Mocha's token roles (MIT) at Dracula-like saturation, built for the #121212 block.
+			themes: [sculkTheme],
+			// A floor, not a lift: every Sculk colour already clears it, so the theme's saturation survives.
+			minSyntaxHighlightingColorContrast: 5.5,
 			// Long lines wrap, keeping their indentation, instead of running off the column.
 			// Shell commands use the plain code frame: a terminal frame adds an empty title bar to every one.
 			defaultProps: { wrap: true, preserveIndent: true, overridesByLang: { 'bash,sh,shell,powershell': { frame: 'code' } } },

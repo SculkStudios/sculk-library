@@ -2,7 +2,7 @@
 @import '@fontsource/poppins/500.css';
 @import '@fontsource/poppins/600.css';
 @import '@fontsource/poppins/700.css';
-@import '@fontsource-variable/jetbrains-mono/index.css';
+@import '@fontsource-variable/geist-mono/index.css';
 
 @layer reset, tokens, base, frame, components, prose;
 
@@ -16,7 +16,7 @@
 
 @layer tokens {
 	:root {
-		/* One true-black ground for OLED; code blocks use Catppuccin Mocha (MIT). */
+		/* One true-black ground for OLED; code blocks use the Sculk theme (derived from Catppuccin Mocha, MIT). */
 		--ground: #000000;
 		--sheet: #000000;
 		--raised: #141414;
@@ -29,16 +29,16 @@
 		   red none. */
 		--current: #1f1f1f;
 		--link: #ededed;
-		--good: #a6e3a1;
-		--partial: #f9e2af;
-		--bad: #f38ba8;
-		--danger: #f38ba8;
+		--good: #7ee787;
+		--partial: #ffd166;
+		--bad: #ff6b8b;
+		--danger: #ff6b8b;
 		--inline-code: #f2f2f2;
 		--code-bg: #121212;
 		--code-bar: #121212;
 		--display: 'Poppins', system-ui, sans-serif;
 		--read: 'Poppins', system-ui, sans-serif;
-		--mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+		--mono: 'Geist Mono Variable', ui-monospace, monospace;
 		--rail: 268px;
 		--column: 920px;
 		--margin: 300px;
@@ -331,5 +331,5 @@
 	.prose .expressive-code pre.wrap .ec-line .code { white-space: pre; }
 }
 
-/* Upright code: Catppuccin italicises functions and types, which reads worse at code sizes. */
+/* Upright code: the theme italicises functions and types, which reads worse at code sizes. */
 .expressive-code .ec-line span { font-style: normal !important; }
