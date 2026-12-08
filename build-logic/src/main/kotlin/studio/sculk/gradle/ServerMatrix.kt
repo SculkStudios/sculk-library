@@ -196,6 +196,8 @@ fun Project.registerServerRun(
     client: Boolean = false,
     /** Third-party plugins from `gradle/servers.json` to install, by name, each checked against its SHA-256. */
     pinnedPlugins: List<String> = emptyList(),
+    /** More `server.properties` entries, such as `max-players` for a load test; written after the defaults, so they win. */
+    serverProperties: Map<String, String> = emptyMap(),
 ): TaskProvider<RunServer> {
     val runDirectory = layout.buildDirectory.dir("servers/${taskName.removePrefix("run")}")
     val download = server.jarUrl?.let { url -> registerVerifiedDownload("${server.id}b${server.build}", url, server.sha256) }
@@ -261,7 +263,8 @@ fun Project.registerServerRun(
             dir.resolve("server.properties").writeText(
                 "online-mode=false\nserver-port=$port\nlevel-type=minecraft\\:flat\ngenerate-structures=false\nspawn-protection=0\n" +
                     // 26.3 turns the whitelist on by default, which would keep the test client out.
-                    "white-list=false\nenforce-whitelist=false\n",
+                    "white-list=false\nenforce-whitelist=false\n" +
+                    serverProperties.entries.joinToString("") { (key, value) -> "$key=$value\n" },
             )
             // A minimal file: the server fills in every other key and keeps this one.
             gridExponent?.let { exponent ->

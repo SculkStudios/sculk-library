@@ -192,6 +192,7 @@ include(
     ":integration-tests:items",
     ":integration-tests:leaks",
     ":integration-tests:leaks-subject",
+    ":integration-tests:macro",
     ":integration-tests:menus",
     ":integration-tests:npcs",
     ":integration-tests:packets",
