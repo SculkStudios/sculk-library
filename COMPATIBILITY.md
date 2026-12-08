@@ -131,7 +131,7 @@ Seed table from the jar scans (native since; states on older anchors). Only vers
 | Tag registration (`LifecycleEvents.TAGS` pre-flatten) | 1.21, so every anchor | UnsupportedCapability for a registry Paper's tag event does not cover |
 | Loot changes on `LootGenerateEvent` | every anchor | — ; containers only: mob drops and fishing do not fire it; no writable loot table registry on any anchor, so new tables are datapacks |
 | Custom advancements as a bootstrap datapack | every anchor; root backgrounds are texture paths on 1.21.4 and asset ids from 1.21.5 | — ; `PlayerAdvancementRevokeEvent` exists only on 26.3 and Sculk does not rely on it |
-| Data-driven brewing recipes (`BrewingRecipe`) | 26.3 | Emulated through `PotionMix` on older anchors, chosen by a constructor probe |
+| Data-driven brewing recipes (`BrewingRecipe`) | 26.3 | Emulated through `PotionMix` on older anchors, chosen by a constructor probe; on 26.1 and 26.2, whose `PotionBrewing.mix` returns an input without a potion type before trying plugin mixes, `Recipes` sets the result on `BrewEvent` |
 | Brigadier command API | 1.21, so every anchor (experimental until 26.2 b100) | — ; individual `ArgumentTypes` factories are newer, see Experimental API |
 | Connection and configuration-phase API | 1.21.7 | Degraded through login and join events |
 | Client brand on the connection | 26.2 | Degraded through `Player.getClientBrandName` |
@@ -301,6 +301,7 @@ Differences the capability engine must paper over, with the version they appear 
 | 1.21.11 | `ItemUseAnimation.SPEAR` renamed `TRIDENT`, a new `SPEAR` added; `Equippable` and `Tool` gain fields | `ItemSpec` writes `TRIDENT` by whichever name the server has and refuses the spear and the new fields where they are absent (ADR-0053); `integration-tests/items` checks each anchor |
 | 26.1 | World identity by key; `WorldInfo.getName` obsolete; storage layout moved | Keys in persistence; name migration helper |
 | 26.1 | `DamageResistant` takes a registered tag instead of a `TagKey` | `ItemSpec.damageResistant` stays a tag key; Sculk picks the factory the server has |
+| 26.1, 26.2 | Paper's `PotionBrewing.mix` returns an input without a potion type (a plain `POTION`, any non-potion item) unchanged before trying plugin potion mixes; the stand still brews and spends the ingredient | `Recipes` listens to `BrewEvent` while it holds potion mixes and sets its mix's result in each slot Paper left unchanged; a no-op on 1.21.x, where Paper tries plugin mixes first, and unused on 26.3, where brewing is a `BrewingRecipe` |
 | 26.2 | Adventure 5; beds lose block entities and PDC | Tests run on both Adventure lines; documented data loss event |
 | 26.3 | `PlayerAnimationEvent` → `PlayerArmSwingEvent`; `PotionBrewer` deprecated | Event adapter; data-driven brewing recipes |
 | 26.3 | `SWING_ANIMATION` → `ATTACK_ANIMATION`; `MAP_COLOR` removed | `ItemSpec.swingAnimation` writes whichever exists; `ItemSpec.mapColor` is refused on 26.3 |
