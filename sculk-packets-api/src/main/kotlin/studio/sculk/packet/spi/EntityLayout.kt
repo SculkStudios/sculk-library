@@ -95,11 +95,11 @@ public object EntityLayout {
         for (entry in entries) {
             val value = entry.value
             when (entry.index) {
-                FLAGS -> if (value is Byte) EntityField.FLAGS.forEach { set(it, value.toInt() and it.flagBit != 0) }
-                CUSTOM_NAME -> if (entry.kind == WireKind.OPTIONAL_COMPONENT) set(EntityField.CUSTOM_NAME, value as? Component)
-                CUSTOM_NAME_VISIBLE -> if (value is Boolean) set(EntityField.CUSTOM_NAME_VISIBLE, value)
-                SILENT -> if (value is Boolean) set(EntityField.SILENT, value)
-                NO_GRAVITY -> if (value is Boolean) set(EntityField.NO_GRAVITY, value)
+                FLAGS if value is Byte -> EntityField.FLAGS.forEach { set(it, value.toInt() and it.flagBit != 0) }
+                CUSTOM_NAME if entry.kind == WireKind.OPTIONAL_COMPONENT -> set(EntityField.CUSTOM_NAME, value as? Component)
+                CUSTOM_NAME_VISIBLE if value is Boolean -> set(EntityField.CUSTOM_NAME_VISIBLE, value)
+                SILENT if value is Boolean -> set(EntityField.SILENT, value)
+                NO_GRAVITY if value is Boolean -> set(EntityField.NO_GRAVITY, value)
             }
         }
     }

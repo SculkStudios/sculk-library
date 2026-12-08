@@ -358,9 +358,7 @@ public class VelocityConnections internal constructor(private val scope: SculkSc
             return try {
                 player.requestCookie(Key.key(key.namespace, key.name))
                 val bytes = withTimeoutOrNull(timeout) { future.await() }
-                if (bytes == null &&
-                    !future.isDone
-                ) {
+                if (bytes == null && !future.isDone) {
                     SculkFailure.Timeout("read cookie ${key.asString}", timeout)
                 } else {
                     key.decodeReceived(bytes)
@@ -401,9 +399,7 @@ public class VelocityConnections internal constructor(private val scope: SculkSc
         if (type != null) {
             VelocityServerLink.serverLink(
                 VelocityServerLink.Type.valueOf(
-                    if (type.name ==
-                        "REPORT_BUG"
-                    ) {
+                    if (type.name == "REPORT_BUG") {
                         "BUG_REPORT"
                     } else {
                         type.name

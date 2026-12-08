@@ -106,9 +106,7 @@ internal class PaperTreeCompiler(
 
         is BuiltinArgument.DoubleArgument -> DoubleArgumentType.doubleArg(type.min, type.max)
 
-        is BuiltinArgument.StringArgument -> if (type.maxLength == Int.MAX_VALUE &&
-            type.pattern == null
-        ) {
+        is BuiltinArgument.StringArgument -> if (type.maxLength == Int.MAX_VALUE && type.pattern == null) {
             stringType(type.shape)
         } else {
             Converted(node.name, type)

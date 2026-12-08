@@ -13,6 +13,7 @@ import studio.sculk.execution.withGlobal
 import studio.sculk.testkit.FakeExecutor
 import java.util.concurrent.TimeoutException
 import kotlin.reflect.KClass
+import kotlin.time.Duration.Companion.milliseconds
 
 class LocalEventBusTest {
     private open class Purchase(val item: String) : Cancellable {
@@ -62,7 +63,7 @@ class LocalEventBusTest {
     @Test
     fun `an awaited handler that runs past its timeout is reported and the event goes on`() {
         var after = false
-        bus.await<Purchase>(timeoutMillis = 50) { awaitCancellation() }
+        bus.await<Purchase>(timeout = 50.milliseconds) { awaitCancellation() }
         bus.listen<Purchase>(EventPriority.HIGH) { after = true }
         executor.run { bus.fire(Purchase("sword")) }
         assertTrue(after)

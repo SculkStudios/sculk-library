@@ -13,7 +13,6 @@ import studio.sculk.SculkResult
 import studio.sculk.permission.Permission
 import studio.sculk.permission.PermissionContext
 import java.util.UUID
-import kotlin.coroutines.cancellation.CancellationException
 
 /** The [LuckPermsBridge] over the real API; loaded by name only once LuckPerms's classes are present. */
 internal class LuckPermsAdapter : LuckPermsBridge {
@@ -34,13 +33,7 @@ internal class LuckPermsAdapter : LuckPermsBridge {
 
     override suspend fun user(id: UUID): SculkResult<LuckPermsUser> {
         loadedUser(id)?.let { return SculkResult.success(it) }
-        return try {
-            SculkResult.success(AdaptedUser(api, api.userManager.loadUser(id).await(), null))
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Exception) {
-            SculkFailure.OperationFailed("load LuckPerms user $id", failure)
-        }
+        return SculkResult.catching("load LuckPerms user $id") { AdaptedUser(api, api.userManager.loadUser(id).await(), null) }
     }
 
     private fun notLoaded(player: UUID) = SculkFailure.InvalidInput("LuckPerms contexts", "an online player", player.toString())

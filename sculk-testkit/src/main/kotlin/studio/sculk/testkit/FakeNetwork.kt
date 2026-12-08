@@ -126,7 +126,7 @@ public class FakeNetwork(
 
         class Failed(val reason: String) : Reply
 
-        object NoResponder : Reply
+        data object NoResponder : Reply
     }
 
     private inner class Node(override val node: String) : Network {

@@ -29,7 +29,7 @@ public class FilterInput(public val sender: ChatPlayer, public val channel: Chat
 public sealed class FilterResult {
     /** Let it through unchanged. */
     @SculkExperimental
-    public object Allow : FilterResult()
+    public data object Allow : FilterResult()
 
     /** Stop it; [reason] is shown to the sender as an unparsed value. */
     @SculkExperimental

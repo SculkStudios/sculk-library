@@ -104,6 +104,13 @@ deliberate: `Vec3`, `Rotation` and `Transform` in `sculk-scenes` are `Float`, as
 store them; `Vec3d`, `Rotation3d` and `Transform3d` in `sculk-effects` are `Double`, as particle
 paths need.
 
+Time has two units. Wall-clock time is a `kotlin.time.Duration` (`timeout`, `clickCooldown`,
+`warningTime`); no public name ends in `Millis` or `Seconds` except a field of a wire or file format
+that is defined in that unit. Game time is counted in ticks: a span (a delay, a period, an interval,
+a length) is an `Int` named `…Ticks` or `ticks`, and a running counter or a clock position is a
+`Long`. Ticks are not a value class, because a value class in a signature mangles the JVM name and
+Java can neither call nor implement it.
+
 ## Binary compatibility
 
 `.api` dumps are committed for every published module. CI fails when the public surface changes
@@ -140,6 +147,23 @@ Experimental APIs may skip steps 3 and 4 but never step 2.
 Published artifacts target JVM 21 bytecode. Raising that is a major change. Raising the minimum
 supported Minecraft version within the 1.21 to 26.x range is a minor change announced one minor
 release in advance. Dropping a platform is a major change.
+
+Sculk is Kotlin first; the Kotlin API is never bent for Java. A small Java surface is kept usable
+from a plain `JavaPlugin`, and a compiled Java consumer in `integration-tests/consumers` calls it:
+
+- **Scope.** Lifecycle (`Sculk.attach`), building items, registering commands and listening to
+  events, and database access through `Database.open`, `connection` and `migrate`. Repositories need
+  kotlinx.serialization entities and stay Kotlin-only, as does everything not listed here; its KDoc
+  does not promise Java use.
+- **Suspending calls** on the surface have a non-suspending twin named `…Async` that takes the
+  owning `SculkScope` and returns `CompletableFuture<SculkResult<T>>`; cancelling the future cancels
+  the work.
+- **Annotations.** `@JvmStatic` on object and companion factories, `@JvmOverloads` where defaults
+  matter, and `@file:JvmName` on files of top-level entry points when the name does not collide
+  with a type of the package (`Items.item(...)`, not `ItemSpecKt.item(...)`).
+- **Time.** A surface member taking a `kotlin.time.Duration` has a `java.time.Duration` overload
+  under a `@JvmName` ending in `Java`, since Java cannot pass a value class.
+- **Callbacks** are `fun interface`s, never Kotlin function types with a receiver.
 
 ## Internals tier
 

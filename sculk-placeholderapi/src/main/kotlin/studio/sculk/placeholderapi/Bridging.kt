@@ -43,9 +43,7 @@ internal class PapiTagResolver(
     override fun resolve(name: String, arguments: ArgumentQueue, ctx: Context): Tag? {
         if (!has(name)) return null
         val identifier = arguments.popOr("<$name> needs the placeholder's name, such as <$name:'player_name'>.").value()
-        if (identifier.isBlank() ||
-            '%' in identifier
-        ) {
+        if (identifier.isBlank() || '%' in identifier) {
             throw ctx.newException("<$name> takes a placeholder name without % signs, but got '$identifier'.", arguments)
         }
         val component = if (name == PlaceholderApiBridge.TAG) {

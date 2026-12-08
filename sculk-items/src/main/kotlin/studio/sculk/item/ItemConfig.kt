@@ -467,9 +467,7 @@ internal object ItemWriter {
         put("amount", modifier.amount)
         put("operation", OPERATION_NAMES.getValue(modifier.operation))
         put("slot", modifier.slot.toString())
-        if (ItemAttribute(modifier.attribute, modifier.amount, modifier.operation, modifier.slot) !=
-            modifier
-        ) {
+        if (ItemAttribute(modifier.attribute, modifier.amount, modifier.operation, modifier.slot) != modifier) {
             put("id", modifier.id.asString())
         }
     }

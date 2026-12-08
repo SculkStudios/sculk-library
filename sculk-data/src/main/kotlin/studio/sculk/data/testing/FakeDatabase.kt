@@ -24,6 +24,7 @@ import studio.sculk.data.TransactionOptions
 import studio.sculk.data.TransactionRuns
 import studio.sculk.map
 import studio.sculk.testing.Faults
+import studio.sculk.time.SculkClock
 import java.sql.Connection
 import java.sql.SQLException
 import java.util.concurrent.ConcurrentHashMap
@@ -52,10 +53,10 @@ import kotlin.time.TimeMark
  * [IllegalStateException], as does mapping two different entities onto one table. It has no SQL:
  * [migrate] checks and records versions and checksums exactly as an engine does but runs no
  * statement, so what a script does, additive migration, column types and engine collations are
- * tested on a real engine. Thread-safe.
+ * tested on a real engine. Migration history is stamped with [clock]. Thread-safe.
  */
 @SculkExperimental
-public class FakeDatabase(override val name: String = "fake") : Database {
+public class FakeDatabase(override val name: String = "fake", private val clock: SculkClock = SculkClock.SYSTEM) : Database {
     /**
      * Faults to inject. Operations are named `begin a transaction`, `read from <table>`,
      * `count <table>`, `insert into <table>`, `upsert into <table>`, `update <table>` and
@@ -112,7 +113,7 @@ public class FakeDatabase(override val name: String = "fake") : Database {
             val recorded = histories.getOrPut(history.lowercase()) { mutableListOf() }
             MigrationPlan.pending(name, history, scripts, recorded).map { pending ->
                 pending.forEach { script ->
-                    recorded += HistoryRow(script.version, script.description, script.checksum, name, System.currentTimeMillis(), 0, true)
+                    recorded += HistoryRow(script.version, script.description, script.checksum, name, clock.now().toEpochMilli(), 0, true)
                 }
                 MigrationReport(pending.map { it.version }, recorded.maxOfOrNull { it.version } ?: 0)
             }

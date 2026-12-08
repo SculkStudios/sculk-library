@@ -82,141 +82,260 @@ public class CustomModel(
  */
 @SculkStable
 public class ItemSpec private constructor(builder: ItemSpecBuilder) {
-    public val type: Material = builder.type
-    public val amount: Int = builder.amount
-    public val name: String? = builder.name
-    public val lore: List<String> = builder.lore.toList()
-    public val enchantments: Map<Key, Int> = builder.enchantments.toMap()
+    // Every property in one value, so equals and hashCode cover each without listing it; cheap fields first,
+    // since a data class compares in declaration order and menus compare every slot's spec on each redraw.
+    @OptIn(SculkExperimental::class)
+    private data class State(
+        val type: Material,
+        val amount: Int,
+        val unbreakable: Boolean,
+        val hideTooltip: Boolean,
+        val glint: Boolean?,
+        val maxStackSize: Int?,
+        val maxDamage: Int?,
+        val damage: Int?,
+        val rarity: ItemRarity?,
+        // Compared by bits, as every float of a spec is, so -0 and 0 differ and NaN equals itself.
+        val minimumAttackChargeBits: Int?,
+        val name: String?,
+        val id: Key?,
+        val model: Key?,
+        val dyedColor: Color?,
+        val customModel: CustomModel?,
+        val weapon: Weapon?,
+        val blocksAttacks: BlocksAttacks?,
+        val attackRange: AttackRange?,
+        val swingAnimation: SwingAnimation?,
+        val useEffects: UseEffects?,
+        val piercingWeapon: PiercingWeapon?,
+        val kineticWeapon: KineticWeapon?,
+        val glider: Boolean,
+        val enchantable: Int?,
+        val customName: String?,
+        val consumable: Consumable?,
+        val food: Food?,
+        val useCooldown: UseCooldown?,
+        val equippable: Equippable?,
+        val tool: Tool?,
+        val attributes: List<ItemAttribute>,
+        val deathProtection: DeathProtection?,
+        val damageResistant: Key?,
+        val repairable: KeySet?,
+        val profile: Profile?,
+        val potion: Potion?,
+        val writtenBook: WrittenBook?,
+        val writableBook: WritableBook?,
+        val tooltipStyle: Key?,
+        val hiddenComponents: Set<Key>,
+        val mapColor: Color?,
+        val splitLines: Boolean?,
+        val useRemainder: ItemSpec?,
+        val container: List<ItemSpec>,
+        val bundle: List<ItemSpec>,
+        val chargedProjectiles: List<ItemSpec>,
+        val components: List<RawComponent>,
+        val base: ItemStack?,
+        val lore: List<String>,
+        val enchantments: Map<Key, Int>,
+        val storedEnchantments: Map<Key, Int>,
+        val hidden: Set<TooltipPart>,
+        val data: List<PdcValue<*>>,
+        val values: Map<String, String>,
+    )
+
+    @OptIn(SculkExperimental::class)
+    private val state = State(
+        type = builder.type,
+        amount = builder.amount,
+        unbreakable = builder.unbreakable,
+        hideTooltip = builder.hideTooltip,
+        glint = builder.glint,
+        maxStackSize = builder.maxStackSize,
+        maxDamage = builder.maxDamage,
+        damage = builder.damage,
+        rarity = builder.rarity,
+        minimumAttackChargeBits = builder.minimumAttackCharge?.also {
+            require(it in 0f..1f) { "minimumAttackCharge must be 0 to 1, was $it" }
+        }?.toBits(),
+        name = builder.name,
+        id = builder.id,
+        model = builder.model,
+        dyedColor = builder.dyedColor,
+        customModel = builder.customModel,
+        weapon = builder.weapon,
+        blocksAttacks = builder.blocksAttacks,
+        attackRange = builder.attackRange,
+        swingAnimation = builder.swingAnimation,
+        useEffects = builder.useEffects,
+        piercingWeapon = builder.piercingWeapon,
+        kineticWeapon = builder.kineticWeapon,
+        glider = builder.glider,
+        enchantable = builder.enchantable,
+        customName = builder.customName,
+        consumable = builder.consumable,
+        food = builder.food,
+        useCooldown = builder.useCooldown,
+        equippable = builder.equippable,
+        tool = builder.tool,
+        attributes = builder.attributes.toList(),
+        deathProtection = builder.deathProtection,
+        damageResistant = builder.damageResistant,
+        repairable = builder.repairable,
+        profile = builder.profile,
+        potion = builder.potion,
+        writtenBook = builder.writtenBook,
+        writableBook = builder.writableBook,
+        tooltipStyle = builder.tooltipStyle,
+        hiddenComponents = builder.hiddenComponents.toSet(),
+        mapColor = builder.mapColor,
+        splitLines = builder.splitLines,
+        useRemainder = builder.useRemainder,
+        container = builder.container.toList(),
+        bundle = builder.bundle.toList(),
+        chargedProjectiles = builder.chargedProjectiles.toList(),
+        components = builder.components.values.toList(),
+        base = builder.base,
+        lore = builder.lore.toList(),
+        enchantments = builder.enchantments.toMap(),
+        storedEnchantments = builder.storedEnchantments.toMap(),
+        hidden = builder.hidden.toSet(),
+        data = builder.data.toList(),
+        values = builder.values.toMap(),
+    )
+
+    public val type: Material get() = state.type
+    public val amount: Int get() = state.amount
+    public val name: String? get() = state.name
+    public val lore: List<String> get() = state.lore
+    public val enchantments: Map<Key, Int> get() = state.enchantments
 
     /** Enchantments an enchanted book holds for an anvil to apply (`stored_enchantments`), by key and level. */
     @SculkExperimental
-    public val storedEnchantments: Map<Key, Int> = builder.storedEnchantments.toMap()
-    public val glint: Boolean? = builder.glint
-    public val unbreakable: Boolean = builder.unbreakable
-    public val hideTooltip: Boolean = builder.hideTooltip
-    public val hidden: Set<TooltipPart> = builder.hidden.toSet()
-    public val model: Key? = builder.model
-    public val customModel: CustomModel? = builder.customModel
-    public val maxStackSize: Int? = builder.maxStackSize
-    public val maxDamage: Int? = builder.maxDamage
-    public val damage: Int? = builder.damage
-    public val rarity: ItemRarity? = builder.rarity
-    public val dyedColor: Color? = builder.dyedColor
+    public val storedEnchantments: Map<Key, Int> get() = state.storedEnchantments
+    public val glint: Boolean? get() = state.glint
+    public val unbreakable: Boolean get() = state.unbreakable
+    public val hideTooltip: Boolean get() = state.hideTooltip
+    public val hidden: Set<TooltipPart> get() = state.hidden
+    public val model: Key? get() = state.model
+    public val customModel: CustomModel? get() = state.customModel
+    public val maxStackSize: Int? get() = state.maxStackSize
+    public val maxDamage: Int? get() = state.maxDamage
+    public val damage: Int? get() = state.damage
+    public val rarity: ItemRarity? get() = state.rarity
+    public val dyedColor: Color? get() = state.dyedColor
 
     @SculkExperimental
-    public val weapon: Weapon? = builder.weapon
+    public val weapon: Weapon? get() = state.weapon
 
     @SculkExperimental
-    public val blocksAttacks: BlocksAttacks? = builder.blocksAttacks
+    public val blocksAttacks: BlocksAttacks? get() = state.blocksAttacks
 
     @SculkExperimental
-    public val attackRange: AttackRange? = builder.attackRange
+    public val attackRange: AttackRange? get() = state.attackRange
 
     @SculkExperimental
-    public val swingAnimation: SwingAnimation? = builder.swingAnimation
+    public val swingAnimation: SwingAnimation? get() = state.swingAnimation
 
     @SculkExperimental
-    public val useEffects: UseEffects? = builder.useEffects
+    public val useEffects: UseEffects? get() = state.useEffects
 
     @SculkExperimental
-    public val piercingWeapon: PiercingWeapon? = builder.piercingWeapon
+    public val piercingWeapon: PiercingWeapon? get() = state.piercingWeapon
 
     @SculkExperimental
-    public val kineticWeapon: KineticWeapon? = builder.kineticWeapon
+    public val kineticWeapon: KineticWeapon? get() = state.kineticWeapon
 
     @SculkExperimental
-    public val minimumAttackCharge: Float? = builder.minimumAttackCharge?.also {
-        require(it in 0f..1f) { "minimumAttackCharge must be 0 to 1, was $it" }
-    }
+    public val minimumAttackCharge: Float? get() = state.minimumAttackChargeBits?.let { Float.fromBits(it) }
 
     /** The name as if renamed in an anvil (`custom_name`): a template like [name], shown instead of it, not italic unless it says so. */
     @SculkExperimental
-    public val customName: String? = builder.customName
+    public val customName: String? get() = state.customName
 
     @SculkExperimental
-    public val consumable: Consumable? = builder.consumable
+    public val consumable: Consumable? get() = state.consumable
 
     @SculkExperimental
-    public val food: Food? = builder.food
+    public val food: Food? get() = state.food
 
     @SculkExperimental
-    public val useCooldown: UseCooldown? = builder.useCooldown
+    public val useCooldown: UseCooldown? get() = state.useCooldown
 
     @SculkExperimental
-    public val useRemainder: ItemSpec? = builder.useRemainder
+    public val useRemainder: ItemSpec? get() = state.useRemainder
 
     @SculkExperimental
-    public val equippable: Equippable? = builder.equippable
+    public val equippable: Equippable? get() = state.equippable
 
     @SculkExperimental
-    public val glider: Boolean = builder.glider
+    public val glider: Boolean get() = state.glider
 
     @SculkExperimental
-    public val tool: Tool? = builder.tool
+    public val tool: Tool? get() = state.tool
 
     @SculkExperimental
-    public val attributes: List<ItemAttribute> = builder.attributes.toList()
+    public val attributes: List<ItemAttribute> get() = state.attributes
 
     @SculkExperimental
-    public val deathProtection: DeathProtection? = builder.deathProtection
+    public val deathProtection: DeathProtection? get() = state.deathProtection
 
     @SculkExperimental
-    public val damageResistant: Key? = builder.damageResistant
+    public val damageResistant: Key? get() = state.damageResistant
 
     @SculkExperimental
-    public val repairable: KeySet? = builder.repairable
+    public val repairable: KeySet? get() = state.repairable
 
     @SculkExperimental
-    public val enchantable: Int? = builder.enchantable
+    public val enchantable: Int? get() = state.enchantable
 
     @SculkExperimental
-    public val profile: Profile? = builder.profile
+    public val profile: Profile? get() = state.profile
 
     @SculkExperimental
-    public val potion: Potion? = builder.potion
+    public val potion: Potion? get() = state.potion
 
     @SculkExperimental
-    public val writtenBook: WrittenBook? = builder.writtenBook
+    public val writtenBook: WrittenBook? get() = state.writtenBook
 
     @SculkExperimental
-    public val writableBook: WritableBook? = builder.writableBook
+    public val writableBook: WritableBook? get() = state.writableBook
 
     @SculkExperimental
-    public val container: List<ItemSpec> = builder.container.toList()
+    public val container: List<ItemSpec> get() = state.container
 
     @SculkExperimental
-    public val bundle: List<ItemSpec> = builder.bundle.toList()
+    public val bundle: List<ItemSpec> get() = state.bundle
 
     @SculkExperimental
-    public val chargedProjectiles: List<ItemSpec> = builder.chargedProjectiles.toList()
+    public val chargedProjectiles: List<ItemSpec> get() = state.chargedProjectiles
 
     @SculkExperimental
-    public val tooltipStyle: Key? = builder.tooltipStyle
+    public val tooltipStyle: Key? get() = state.tooltipStyle
 
     /** Components, by key, whose tooltip lines are hidden; see [ItemSpecBuilder.hide]. */
     @SculkExperimental
-    public val hiddenComponents: Set<Key> = builder.hiddenComponents.toSet()
+    public val hiddenComponents: Set<Key> get() = state.hiddenComponents
 
     @SculkExperimental
-    public val mapColor: Color? = builder.mapColor
+    public val mapColor: Color? get() = state.mapColor
 
     /** Whether the client wraps long tooltip lines; see [ItemSpecBuilder.splitLines]. */
     @SculkExperimental
-    public val splitLines: Boolean? = builder.splitLines
+    public val splitLines: Boolean? get() = state.splitLines
 
     /** Components written as given, after every modelled one; see [ItemSpecBuilder.component]. */
     @SculkExperimental
-    public val components: List<RawComponent> = builder.components.values.toList()
+    public val components: List<RawComponent> get() = state.components
 
     // The stack a spec read by from() starts from; never handed out, so it never changes.
-    internal val base: ItemStack? = builder.base
+    internal val base: ItemStack? get() = state.base
 
     /** Marks stacks of this spec as a custom item, see [CustomItems.identify]. */
-    public val id: Key? = builder.id
-    public val data: List<PdcValue<*>> = builder.data.toList()
+    public val id: Key? get() = state.id
+    public val data: List<PdcValue<*>> get() = state.data
 
     /** Values the templates read as `<key>`, inserted as plain text and never parsed. */
-    public val values: Map<String, String> = builder.values.toMap()
+    public val values: Map<String, String> get() = state.values
 
     // Every item this one carries, at any depth: the bound on what one stack makes a client decode.
     private val nested: Int = (container + bundle + chargedProjectiles + listOfNotNull(useRemainder)).sumOf { 1 + it.nested }
@@ -323,130 +442,10 @@ public class ItemSpec private constructor(builder: ItemSpecBuilder) {
     // value and an int write cannot tear: the String.hashCode idiom, without a lock.
     private var hash: Int = 0
 
-    // Menus compare every slot's spec on each redraw, so this allocates nothing and checks cheap fields first.
-    @OptIn(SculkExperimental::class)
-    override fun equals(other: Any?): Boolean {
-        if (this === other) return true
-        if (other !is ItemSpec) return false
-        if (hash != 0 && other.hash != 0 && hash != other.hash) return false
-        return type == other.type &&
-            amount == other.amount &&
-            unbreakable == other.unbreakable &&
-            hideTooltip == other.hideTooltip &&
-            glint == other.glint &&
-            maxStackSize == other.maxStackSize &&
-            maxDamage == other.maxDamage &&
-            damage == other.damage &&
-            rarity == other.rarity &&
-            sameFloat(minimumAttackCharge, other.minimumAttackCharge) &&
-            name == other.name &&
-            id == other.id &&
-            model == other.model &&
-            dyedColor == other.dyedColor &&
-            customModel == other.customModel &&
-            weapon == other.weapon &&
-            blocksAttacks == other.blocksAttacks &&
-            attackRange == other.attackRange &&
-            swingAnimation == other.swingAnimation &&
-            useEffects == other.useEffects &&
-            piercingWeapon == other.piercingWeapon &&
-            kineticWeapon == other.kineticWeapon &&
-            glider == other.glider &&
-            enchantable == other.enchantable &&
-            customName == other.customName &&
-            consumable == other.consumable &&
-            food == other.food &&
-            useCooldown == other.useCooldown &&
-            equippable == other.equippable &&
-            tool == other.tool &&
-            attributes == other.attributes &&
-            deathProtection == other.deathProtection &&
-            damageResistant == other.damageResistant &&
-            repairable == other.repairable &&
-            profile == other.profile &&
-            potion == other.potion &&
-            writtenBook == other.writtenBook &&
-            writableBook == other.writableBook &&
-            tooltipStyle == other.tooltipStyle &&
-            hiddenComponents == other.hiddenComponents &&
-            mapColor == other.mapColor &&
-            splitLines == other.splitLines &&
-            useRemainder == other.useRemainder &&
-            container == other.container &&
-            bundle == other.bundle &&
-            chargedProjectiles == other.chargedProjectiles &&
-            components == other.components &&
-            base == other.base &&
-            lore == other.lore &&
-            enchantments == other.enchantments &&
-            storedEnchantments == other.storedEnchantments &&
-            hidden == other.hidden &&
-            data == other.data &&
-            values == other.values
-    }
+    override fun equals(other: Any?): Boolean =
+        this === other || other is ItemSpec && (hash == 0 || other.hash == 0 || hash == other.hash) && state == other.state
 
-    @OptIn(SculkExperimental::class)
-    override fun hashCode(): Int {
-        var result = hash
-        if (result == 0) {
-            result = type.hashCode()
-            result = 31 * result + amount
-            result = 31 * result + name.hashCode()
-            result = 31 * result + lore.hashCode()
-            result = 31 * result + enchantments.hashCode()
-            result = 31 * result + storedEnchantments.hashCode()
-            result = 31 * result + glint.hashCode()
-            result = 31 * result + unbreakable.hashCode()
-            result = 31 * result + hideTooltip.hashCode()
-            result = 31 * result + hidden.hashCode()
-            result = 31 * result + model.hashCode()
-            result = 31 * result + customModel.hashCode()
-            result = 31 * result + (maxStackSize ?: 0)
-            result = 31 * result + (maxDamage ?: 0)
-            result = 31 * result + (damage ?: 0)
-            result = 31 * result + rarity.hashCode()
-            result = 31 * result + dyedColor.hashCode()
-            result = 31 * result + weapon.hashCode()
-            result = 31 * result + blocksAttacks.hashCode()
-            result = 31 * result + attackRange.hashCode()
-            result = 31 * result + swingAnimation.hashCode()
-            result = 31 * result + useEffects.hashCode()
-            result = 31 * result + piercingWeapon.hashCode()
-            result = 31 * result + kineticWeapon.hashCode()
-            result = 31 * result + minimumAttackCharge.hashCode()
-            result = 31 * result + glider.hashCode()
-            result = 31 * result + (enchantable ?: 0)
-            result = 31 * result + customName.hashCode()
-            result = 31 * result + consumable.hashCode()
-            result = 31 * result + food.hashCode()
-            result = 31 * result + useCooldown.hashCode()
-            result = 31 * result + useRemainder.hashCode()
-            result = 31 * result + equippable.hashCode()
-            result = 31 * result + tool.hashCode()
-            result = 31 * result + attributes.hashCode()
-            result = 31 * result + deathProtection.hashCode()
-            result = 31 * result + damageResistant.hashCode()
-            result = 31 * result + repairable.hashCode()
-            result = 31 * result + profile.hashCode()
-            result = 31 * result + potion.hashCode()
-            result = 31 * result + writtenBook.hashCode()
-            result = 31 * result + writableBook.hashCode()
-            result = 31 * result + container.hashCode()
-            result = 31 * result + bundle.hashCode()
-            result = 31 * result + chargedProjectiles.hashCode()
-            result = 31 * result + tooltipStyle.hashCode()
-            result = 31 * result + hiddenComponents.hashCode()
-            result = 31 * result + mapColor.hashCode()
-            result = 31 * result + splitLines.hashCode()
-            result = 31 * result + components.hashCode()
-            result = 31 * result + base.hashCode()
-            result = 31 * result + id.hashCode()
-            result = 31 * result + data.hashCode()
-            result = 31 * result + values.hashCode()
-            hash = result
-        }
-        return result
-    }
+    override fun hashCode(): Int = hash.takeIf { it != 0 } ?: state.hashCode().also { hash = it }
 
     override fun toString(): String = "ItemSpec(${type.name}" + (id?.let { ", id=$it" } ?: "") + (name?.let { ", name=$it" } ?: "") + ")"
 
@@ -489,9 +488,7 @@ public class ItemSpec private constructor(builder: ItemSpecBuilder) {
         @SculkExperimental
         public fun from(stack: ItemStack): SculkResult<ItemSpec> {
             if (stack.isEmpty) return SculkFailure.InvalidInput("item stack", "a stack that is not empty", "${stack.type} x${stack.amount}")
-            if (stack.amount >
-                MAX_STACK
-            ) {
+            if (stack.amount > MAX_STACK) {
                 return SculkFailure.InvalidInput("item stack", "at most $MAX_STACK items", stack.amount.toString())
             }
             val builder = ItemSpecBuilder(stack.type)

@@ -20,6 +20,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeoutException
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.reflect.KClass
+import kotlin.time.Duration
 
 /**
  * Velocity events through Sculk's handler kinds. Velocity waits for an event's handlers before it
@@ -53,16 +54,16 @@ public class VelocityEvents internal constructor(private val runtime: VelocityRu
             null
         }
 
-    override fun <E : Any> await(type: KClass<E>, priority: EventPriority, timeoutMillis: Long, handler: suspend (E) -> Unit): SculkHandle {
-        require(timeoutMillis > 0) { "An await handler needs a positive timeout, but was $timeoutMillis ms." }
+    override fun <E : Any> await(type: KClass<E>, priority: EventPriority, timeout: Duration, handler: suspend (E) -> Unit): SculkHandle {
+        require(timeout.isPositive()) { "An await handler needs a positive timeout, but was $timeout." }
         return register(type, priority.velocity, "await", priority.name) { event ->
             if (event.isDenied) return@register null
             EventTask.withContinuation { continuation ->
                 launchThenResume(runtime.scope, continuation::resume) {
                     report(type) {
-                        withTimeoutOrNull(timeoutMillis) { handler(event) }
+                        withTimeoutOrNull(timeout) { handler(event) }
                             ?: throw TimeoutException(
-                                "A ${type.simpleName} handler did not answer within $timeoutMillis ms; the event went on without it.",
+                                "A ${type.simpleName} handler did not answer within $timeout; the event went on without it.",
                             )
                     }
                 }

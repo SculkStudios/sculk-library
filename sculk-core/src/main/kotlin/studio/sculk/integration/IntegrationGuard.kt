@@ -43,9 +43,7 @@ internal class IntegrationGuard(
     }
 
     // A value the adapter returned goes back to it as itself, so the adapter recognises its own objects.
-    private fun unwrap(value: Any?): Any? = if (value != null &&
-        Proxy.isProxyClass(value.javaClass)
-    ) {
+    private fun unwrap(value: Any?): Any? = if (value != null && Proxy.isProxyClass(value.javaClass)) {
         (Proxy.getInvocationHandler(value) as? Handler)?.target ?: value
     } else {
         value

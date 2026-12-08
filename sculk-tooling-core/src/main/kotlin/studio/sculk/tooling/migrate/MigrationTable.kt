@@ -96,9 +96,7 @@ public object MigrationTable {
                 "studio.sculk.discord.$sub",
                 TypeMove(
                     "studio.sculk.discord",
-                    if (sub ==
-                        "message"
-                    ) {
+                    if (sub == "message") {
                         "Text and Row were renamed; $GUIDE"
                     } else {
                         null

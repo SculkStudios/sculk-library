@@ -32,9 +32,7 @@ public suspend fun <E : Any> SculkEvents.next(
     if (scope.isClosed) return null
     val result = CompletableDeferred<E?>()
     val registration = listen(type, priority, includeCancelled) { event ->
-        if (!result.isCompleted &&
-            filter(event)
-        ) {
+        if (!result.isCompleted && filter(event)) {
             result.complete(event)
         }
     }

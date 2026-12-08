@@ -52,9 +52,7 @@ internal fun replaceWord(input: String, position: Int, word: String): String {
 
 /** The line under an error that shows where input went wrong, as vanilla's `<--[HERE]` marker does. */
 internal fun errorContext(input: String, position: Int, text: Text, messages: CommandMessages): Component {
-    val before = if (position >
-        CONTEXT_LENGTH
-    ) {
+    val before = if (position > CONTEXT_LENGTH) {
         "..." + input.substring(position - CONTEXT_LENGTH, position)
     } else {
         input.substring(0, position)

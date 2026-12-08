@@ -33,6 +33,7 @@ import studio.sculk.text.Text
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeSource
 
 /**
  * Resource packs for [runtime]'s plugin, ending when [scope] closes: the plugin's own scope unless
@@ -152,9 +153,9 @@ internal class PaperResourcePacks(
     }
 
     private fun waitWhileConnected(connection: ConfiguringConnection, attempt: Attempt, millis: Long): PackState? {
-        val deadline = System.nanoTime() + millis * NANOS_PER_MILLI
+        val started = TimeSource.Monotonic.markNow()
         while (true) {
-            val left = (deadline - System.nanoTime()) / NANOS_PER_MILLI
+            val left = millis - started.elapsedNow().inWholeMilliseconds
             if (left <= 0 || !connection.isConnected) return attempt.state.takeIf { it.isTerminal }
             attempt.block(minOf(left, POLL_MILLIS))?.let { return it }
         }
@@ -329,7 +330,6 @@ internal class PaperResourcePacks(
     override fun toString(): String = "ResourcePacks($delivery, ${joinPacks.size} join packs, ${stacks.size} players)"
 
     private companion object {
-        const val NANOS_PER_MILLI = 1_000_000L
         const val POLL_MILLIS = 250L
     }
 }

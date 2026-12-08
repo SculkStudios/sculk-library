@@ -214,9 +214,7 @@ public class CommandSet(commands: List<DiscordCommandSpec>) {
             .keys.forEach { (_, name) -> problems += "command '$name' is registered twice" }
         slash.forEach { CommandValidator(problems).slash(it) }
         menus.forEach { menu ->
-            if (menu.name.isEmpty() ||
-                menu.name.length > L.COMMAND_NAME_MAX
-            ) {
+            if (menu.name.isEmpty() || menu.name.length > L.COMMAND_NAME_MAX) {
                 problems += "command '${menu.name}' name is not 1 to 32 characters"
             }
         }
@@ -238,9 +236,7 @@ private class CommandValidator(private val problems: MutableList<String>) {
         command.nameLocalizations.forEach { (locale, name) -> name("$path name ($locale)", name) }
         command.descriptionLocalizations.forEach { (locale, text) -> description("$path description ($locale)", text) }
         options(path, command.options, depth = 0)
-        if (total >
-            L.COMMAND_TOTAL_MAX
-        ) {
+        if (total > L.COMMAND_TOTAL_MAX) {
             problems +=
                 "$path holds $total characters of names, descriptions and values, at most ${L.COMMAND_TOTAL_MAX}"
         }
@@ -254,9 +250,7 @@ private class CommandValidator(private val problems: MutableList<String>) {
 
     private fun description(path: String, description: String) {
         total += description.length
-        if (description.isEmpty() ||
-            description.length > L.COMMAND_DESCRIPTION_MAX
-        ) {
+        if (description.isEmpty() || description.length > L.COMMAND_DESCRIPTION_MAX) {
             problems += "$path description is not 1 to 100 characters"
         }
     }
@@ -267,9 +261,7 @@ private class CommandValidator(private val problems: MutableList<String>) {
         if (nested in 1 until options.size) problems += "$path mixes subcommands with plain options"
         if (options.map { it.name }.toSet().size != options.size) problems += "$path has two options with one name"
         val firstOptional = options.indexOfFirst { !it.required }
-        if (firstOptional >= 0 &&
-            options.drop(firstOptional).any { it.required }
-        ) {
+        if (firstOptional >= 0 && options.drop(firstOptional).any { it.required }) {
             problems += "$path lists a required option after an optional one"
         }
         options.forEach { option ->
@@ -293,9 +285,7 @@ private class CommandValidator(private val problems: MutableList<String>) {
                 is CommandOption.Text -> {
                     choices(at, option.choices, option.autocomplete) { it.length }
                     option.choices.forEach {
-                        if (it.value.length >
-                            L.COMMAND_CHOICE_MAX
-                        ) {
+                        if (it.value.length > L.COMMAND_CHOICE_MAX) {
                             problems += "$at choice value is over 100 characters"
                         }
                     }
@@ -333,9 +323,7 @@ private class CommandValidator(private val problems: MutableList<String>) {
         if (choices.size > L.COMMAND_CHOICES_MAX) problems += "$path has ${choices.size} choices, at most ${L.COMMAND_CHOICES_MAX}"
         if (autocomplete && choices.isNotEmpty()) problems += "$path has both choices and autocomplete"
         choices.forEach { choice ->
-            if (choice.name.isEmpty() ||
-                choice.name.length > L.COMMAND_CHOICE_MAX
-            ) {
+            if (choice.name.isEmpty() || choice.name.length > L.COMMAND_CHOICE_MAX) {
                 problems += "$path choice '${choice.name}' name is not 1 to 100 characters"
             }
             total += choice.name.length + length(choice.value)

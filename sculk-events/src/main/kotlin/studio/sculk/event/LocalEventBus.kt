@@ -16,6 +16,7 @@ import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.reflect.KClass
+import kotlin.time.Duration
 
 /**
  * Events a plugin or a Sculk module defines and fires itself. Because the firer is a coroutine that
@@ -35,7 +36,7 @@ public class LocalEventBus(
         class Immediate(type: KClass<*>, priority: EventPriority, includeCancelled: Boolean, order: Long, val run: (Any) -> Unit) :
             Handler(type, priority, includeCancelled, order)
 
-        class Awaited(type: KClass<*>, priority: EventPriority, order: Long, val timeoutMillis: Long, val run: suspend (Any) -> Unit) :
+        class Awaited(type: KClass<*>, priority: EventPriority, order: Long, val timeout: Duration, val run: suspend (Any) -> Unit) :
             Handler(type, priority, includeCancelled = false, order)
 
         class Observer(type: KClass<*>, includeCancelled: Boolean, order: Long, val run: suspend (Any) -> Unit) :
@@ -55,10 +56,10 @@ public class LocalEventBus(
         return add(Handler.Observer(type, includeCancelled, sequence.getAndIncrement(), handler as suspend (Any) -> Unit))
     }
 
-    override fun <E : Any> await(type: KClass<E>, priority: EventPriority, timeoutMillis: Long, handler: suspend (E) -> Unit): SculkHandle {
-        require(timeoutMillis > 0) { "An await handler needs a positive timeout, but was $timeoutMillis ms." }
+    override fun <E : Any> await(type: KClass<E>, priority: EventPriority, timeout: Duration, handler: suspend (E) -> Unit): SculkHandle {
+        require(timeout.isPositive()) { "An await handler needs a positive timeout, but was $timeout." }
         @Suppress("UNCHECKED_CAST")
-        return add(Handler.Awaited(type, priority, sequence.getAndIncrement(), timeoutMillis, handler as suspend (Any) -> Unit))
+        return add(Handler.Awaited(type, priority, sequence.getAndIncrement(), timeout, handler as suspend (Any) -> Unit))
     }
 
     override fun handlers(): List<HandlerSnapshot> = handlers.map { handler ->
@@ -87,9 +88,9 @@ public class LocalEventBus(
                 is Handler.Immediate -> report(event) { handler.run(event) }
 
                 is Handler.Awaited -> report(event) {
-                    withTimeoutOrNull(handler.timeoutMillis) { handler.run(event) }
+                    withTimeoutOrNull(handler.timeout) { handler.run(event) }
                         ?: throw TimeoutException(
-                            "A handler for ${event::class.simpleName} did not answer within ${handler.timeoutMillis} ms.",
+                            "A handler for ${event::class.simpleName} did not answer within ${handler.timeout}.",
                         )
                 }
 

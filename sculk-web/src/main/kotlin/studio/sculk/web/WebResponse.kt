@@ -168,7 +168,7 @@ public object ETag {
     public fun sha1(bytes: ByteArray): String = "\"${hex(MessageDigest.getInstance("SHA-1").digest(bytes))}\""
 
     /** Lower-case hex of [bytes]. */
-    public fun hex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it) }
+    public fun hex(bytes: ByteArray): String = bytes.toHexString()
 
     /** Throws [IllegalArgumentException] unless [tag] is a quoted entity tag, optionally weak. */
     public fun requireValid(tag: String) {

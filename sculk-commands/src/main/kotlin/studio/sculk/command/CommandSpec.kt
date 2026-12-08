@@ -76,9 +76,7 @@ public class CommandSpec internal constructor(
             node.executor?.let { executor ->
                 val accepts = executor.accepts
                 append(" runs ").append(
-                    if (accepts.size ==
-                        SenderKind.entries.size
-                    ) {
+                    if (accepts.size == SenderKind.entries.size) {
                         "anyone"
                     } else {
                         accepts.joinToString(", ") { it.describe() }

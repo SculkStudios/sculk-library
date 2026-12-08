@@ -98,7 +98,7 @@ public object PackBuild {
     }
 
     /** The lower-case hex SHA-1 of [bytes], the hash a client checks a download against. */
-    public fun sha1(bytes: ByteArray): String = MessageDigest.getInstance("SHA-1").digest(bytes).joinToString("") { "%02x".format(it) }
+    public fun sha1(bytes: ByteArray): String = MessageDigest.getInstance("SHA-1").digest(bytes).toHexString()
 
     /**
      * Validates [files], adds a `pack.mcmeta` when they have none, and zips them. The zip is built even when
