@@ -232,6 +232,36 @@ public final class studio/sculk/item/Food {
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class studio/sculk/item/HeadResolver {
+	public abstract fun resolve (Lstudio/sculk/item/Profile;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/item/Heads {
+	public static final field INSTANCE Lstudio/sculk/item/Heads;
+	public final fun parse (Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public final fun write (Lstudio/sculk/item/Profile;)Ljava/lang/String;
+}
+
+public final class studio/sculk/item/HeadsKt {
+	public static final fun HeadResolver (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/item/HeadResolver;
+}
+
+public final class studio/sculk/item/Inventories {
+	public static final field INSTANCE Lstudio/sculk/item/Inventories;
+	public final fun count (Lorg/bukkit/inventory/Inventory;Lstudio/sculk/item/ItemSpec;Lstudio/sculk/item/ItemMatch;)I
+	public static synthetic fun count$default (Lstudio/sculk/item/Inventories;Lorg/bukkit/inventory/Inventory;Lstudio/sculk/item/ItemSpec;Lstudio/sculk/item/ItemMatch;ILjava/lang/Object;)I
+	public final fun give (Lorg/bukkit/entity/Player;Lorg/bukkit/inventory/ItemStack;)I
+	public final fun give (Lorg/bukkit/entity/Player;Lstudio/sculk/item/ItemSpec;I)I
+	public static synthetic fun give$default (Lstudio/sculk/item/Inventories;Lorg/bukkit/entity/Player;Lstudio/sculk/item/ItemSpec;IILjava/lang/Object;)I
+	public final fun take (Lorg/bukkit/inventory/Inventory;Lstudio/sculk/item/ItemSpec;ILstudio/sculk/item/ItemMatch;)Z
+	public static synthetic fun take$default (Lstudio/sculk/item/Inventories;Lorg/bukkit/inventory/Inventory;Lstudio/sculk/item/ItemSpec;ILstudio/sculk/item/ItemMatch;ILjava/lang/Object;)Z
+}
+
+public final class studio/sculk/item/InventoriesKt {
+	public static final fun matches (Lstudio/sculk/item/ItemSpec;Lorg/bukkit/inventory/ItemStack;Lstudio/sculk/item/ItemMatch;)Z
+	public static synthetic fun matches$default (Lstudio/sculk/item/ItemSpec;Lorg/bukkit/inventory/ItemStack;Lstudio/sculk/item/ItemMatch;ILjava/lang/Object;)Z
+}
+
 public final class studio/sculk/item/ItemAttribute {
 	public fun <init> (Lnet/kyori/adventure/key/Key;DLorg/bukkit/attribute/AttributeModifier$Operation;Lorg/bukkit/inventory/EquipmentSlotGroup;Lnet/kyori/adventure/key/Key;)V
 	public synthetic fun <init> (Lnet/kyori/adventure/key/Key;DLorg/bukkit/attribute/AttributeModifier$Operation;Lorg/bukkit/inventory/EquipmentSlotGroup;Lnet/kyori/adventure/key/Key;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -285,7 +315,36 @@ public final class studio/sculk/item/ItemComponents$Companion {
 	public final fun of (Lorg/bukkit/inventory/ItemStack;)Lstudio/sculk/item/ItemComponents;
 }
 
+public final class studio/sculk/item/ItemConfig {
+	public static final field INSTANCE Lstudio/sculk/item/ItemConfig;
+	public final fun getSerializer ()Lkotlinx/serialization/KSerializer;
+	public final fun getSerializers ()Lkotlinx/serialization/modules/SerializersModule;
+	public final fun read (Ljava/util/Map;)Lstudio/sculk/SculkResult;
+	public final fun write (Lstudio/sculk/item/ItemSpec;)Lstudio/sculk/SculkResult;
+}
+
 public abstract interface annotation class studio/sculk/item/ItemDsl : java/lang/annotation/Annotation {
+}
+
+public final class studio/sculk/item/ItemImport {
+	public static final field INSTANCE Lstudio/sculk/item/ItemImport;
+	public final fun read (Ljava/util/Map;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/item/ItemImport$Imported {
+	public fun <init> (Lstudio/sculk/item/ItemSpec;Ljava/util/List;)V
+	public final fun getDropped ()Ljava/util/List;
+	public final fun getSpec ()Lstudio/sculk/item/ItemSpec;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/item/ItemMatch : java/lang/Enum {
+	public static final field EXACT Lstudio/sculk/item/ItemMatch;
+	public static final field ID Lstudio/sculk/item/ItemMatch;
+	public static final field TYPE Lstudio/sculk/item/ItemMatch;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/item/ItemMatch;
+	public static fun values ()[Lstudio/sculk/item/ItemMatch;
 }
 
 public final class studio/sculk/item/ItemRef {
@@ -355,6 +414,7 @@ public final class studio/sculk/item/ItemSpec {
 	public final fun getProfile ()Lstudio/sculk/item/Profile;
 	public final fun getRarity ()Lorg/bukkit/inventory/ItemRarity;
 	public final fun getRepairable ()Lstudio/sculk/item/KeySet;
+	public final fun getStoredEnchantments ()Ljava/util/Map;
 	public final fun getSwingAnimation ()Lstudio/sculk/item/SwingAnimation;
 	public final fun getTool ()Lstudio/sculk/item/Tool;
 	public final fun getTooltipStyle ()Lnet/kyori/adventure/key/Key;
@@ -475,6 +535,8 @@ public final class studio/sculk/item/ItemSpecBuilder {
 	public final fun setWeapon (Lstudio/sculk/item/Weapon;)V
 	public final fun setWritableBook (Lstudio/sculk/item/WritableBook;)V
 	public final fun setWrittenBook (Lstudio/sculk/item/WrittenBook;)V
+	public final fun storeEnchantment (Lnet/kyori/adventure/key/Key;I)V
+	public static synthetic fun storeEnchantment$default (Lstudio/sculk/item/ItemSpecBuilder;Lnet/kyori/adventure/key/Key;IILjava/lang/Object;)V
 	public final fun value (Ljava/lang/String;Ljava/lang/Object;)V
 }
 
@@ -628,6 +690,17 @@ public final class studio/sculk/item/StatusEffect {
 }
 
 public final class studio/sculk/item/StatusEffect$Companion {
+}
+
+public final class studio/sculk/item/StatusEffects {
+	public static final field INSTANCE Lstudio/sculk/item/StatusEffects;
+	public final fun give (Lorg/bukkit/entity/LivingEntity;Lstudio/sculk/item/StatusEffect;)Lstudio/sculk/SculkResult;
+	public final fun parse (Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public final fun write (Lstudio/sculk/item/StatusEffect;)Ljava/lang/String;
+}
+
+public final class studio/sculk/item/StatusEffectsKt {
+	public static final fun give (Lorg/bukkit/entity/LivingEntity;Lstudio/sculk/item/StatusEffect;)Lstudio/sculk/SculkResult;
 }
 
 public final class studio/sculk/item/SwingAnimation {
@@ -785,6 +858,14 @@ public final class studio/sculk/item/testing/FakeCustomItemSource : studio/sculk
 	public fun isLoaded ()Z
 	public final fun load ()V
 	public fun onLoad (Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function0;)Lstudio/sculk/SculkHandle;
+}
+
+public final class studio/sculk/item/testing/FakeHeadResolver : studio/sculk/item/HeadResolver {
+	public fun <init> ()V
+	public fun <init> (Ljava/util/Collection;)V
+	public synthetic fun <init> (Ljava/util/Collection;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAsked ()Ljava/util/List;
+	public fun resolve (Lstudio/sculk/item/Profile;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class studio/sculk/pdc/PdcCodec {

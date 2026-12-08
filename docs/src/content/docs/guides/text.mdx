@@ -47,6 +47,15 @@ interpolation, before rendering: that is exactly the injection this design exist
 defaults to it, so default renders share one cache of expanded templates. Construct a `Text` only for
 your own theme, MiniMessage or cache size, once, and pass that instance around.
 
+## Legacy colour codes in old configuration
+
+Configuration written for older plugins uses `&` codes: `name: "&2Cool &lSword"`.
+`LegacyText.toTemplate` turns that text into a template, `<dark_green>Cool <bold>Sword</bold></dark_green>`.
+It reads `&` and `§` codes, `&r`, `&#rrggbb` and the `&x&r&r&g&g&b&b` form, and escapes `<` and `\`,
+so the result holds no tag the text did not spell as a code. `LegacyText.isLegacy` says whether text
+holds any code. This is for text an operator wrote, the same trust a template has: what a player
+types still enters a message only as a value.
+
 ## Quick messages
 
 For a one-off message, `mm` renders a template with the default theme and `send` renders and sends

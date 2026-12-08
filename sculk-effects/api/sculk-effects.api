@@ -410,6 +410,8 @@ public final class studio/sculk/effect/Shape {
 public final class studio/sculk/effect/Shape$Companion {
 	public final fun arc (DDDD)Lstudio/sculk/effect/Shape;
 	public static synthetic fun arc$default (Lstudio/sculk/effect/Shape$Companion;DDDDILjava/lang/Object;)Lstudio/sculk/effect/Shape;
+	public final fun bitmap (Ljava/util/List;D)Lstudio/sculk/effect/Shape;
+	public static synthetic fun bitmap$default (Lstudio/sculk/effect/Shape$Companion;Ljava/util/List;DILjava/lang/Object;)Lstudio/sculk/effect/Shape;
 	public final fun circle (DD)Lstudio/sculk/effect/Shape;
 	public static synthetic fun circle$default (Lstudio/sculk/effect/Shape$Companion;DDILjava/lang/Object;)Lstudio/sculk/effect/Shape;
 	public final fun cube (DD)Lstudio/sculk/effect/Shape;
@@ -417,8 +419,12 @@ public final class studio/sculk/effect/Shape$Companion {
 	public final fun cuboid (Lstudio/sculk/effect/Vec3d;D)Lstudio/sculk/effect/Shape;
 	public static synthetic fun cuboid$default (Lstudio/sculk/effect/Shape$Companion;Lstudio/sculk/effect/Vec3d;DILjava/lang/Object;)Lstudio/sculk/effect/Shape;
 	public final fun getPOINT ()Lstudio/sculk/effect/Shape;
+	public final fun heart (DD)Lstudio/sculk/effect/Shape;
+	public static synthetic fun heart$default (Lstudio/sculk/effect/Shape$Companion;DDILjava/lang/Object;)Lstudio/sculk/effect/Shape;
 	public final fun helix (DDDD)Lstudio/sculk/effect/Shape;
 	public static synthetic fun helix$default (Lstudio/sculk/effect/Shape$Companion;DDDDILjava/lang/Object;)Lstudio/sculk/effect/Shape;
+	public final fun image (Ljava/awt/image/BufferedImage;DI)Lstudio/sculk/effect/Shape;
+	public static synthetic fun image$default (Lstudio/sculk/effect/Shape$Companion;Ljava/awt/image/BufferedImage;DIILjava/lang/Object;)Lstudio/sculk/effect/Shape;
 	public final fun line (Lstudio/sculk/effect/Vec3d;Lstudio/sculk/effect/Vec3d;D)Lstudio/sculk/effect/Shape;
 	public static synthetic fun line$default (Lstudio/sculk/effect/Shape$Companion;Lstudio/sculk/effect/Vec3d;Lstudio/sculk/effect/Vec3d;DILjava/lang/Object;)Lstudio/sculk/effect/Shape;
 	public final fun of (Ljava/util/Collection;)Lstudio/sculk/effect/Shape;
@@ -426,6 +432,10 @@ public final class studio/sculk/effect/Shape$Companion {
 	public static synthetic fun polygon$default (Lstudio/sculk/effect/Shape$Companion;IDDILjava/lang/Object;)Lstudio/sculk/effect/Shape;
 	public final fun sphere (DD)Lstudio/sculk/effect/Shape;
 	public static synthetic fun sphere$default (Lstudio/sculk/effect/Shape$Companion;DDILjava/lang/Object;)Lstudio/sculk/effect/Shape;
+	public final fun spiral (DDD)Lstudio/sculk/effect/Shape;
+	public static synthetic fun spiral$default (Lstudio/sculk/effect/Shape$Companion;DDDILjava/lang/Object;)Lstudio/sculk/effect/Shape;
+	public final fun text (Ljava/lang/String;DDLjava/awt/Font;)Lstudio/sculk/effect/Shape;
+	public static synthetic fun text$default (Lstudio/sculk/effect/Shape$Companion;Ljava/lang/String;DDLjava/awt/Font;ILjava/lang/Object;)Lstudio/sculk/effect/Shape;
 }
 
 public final class studio/sculk/effect/SoundCue {
@@ -437,12 +447,15 @@ public final class studio/sculk/effect/SoundCue {
 	public fun hashCode ()I
 	public final fun then (Lstudio/sculk/effect/SoundCue;I)Lstudio/sculk/effect/SoundCue;
 	public static synthetic fun then$default (Lstudio/sculk/effect/SoundCue;Lstudio/sculk/effect/SoundCue;IILjava/lang/Object;)Lstudio/sculk/effect/SoundCue;
+	public final fun toLines ()Ljava/util/List;
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class studio/sculk/effect/SoundCue$Companion {
 	public final fun of (Ljava/util/List;)Lstudio/sculk/effect/SoundCue;
 	public final fun of (Lnet/kyori/adventure/sound/Sound;)Lstudio/sculk/effect/SoundCue;
+	public final fun parse (Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public final fun parse (Ljava/util/List;)Lstudio/sculk/SculkResult;
 }
 
 public final class studio/sculk/effect/SoundCueBuilder {
