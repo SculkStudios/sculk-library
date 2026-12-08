@@ -212,3 +212,26 @@ public final class studio/sculk/npc/Skin$Textures : studio/sculk/npc/Skin {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class studio/sculk/npc/testing/FakeNpcDrawing : studio/sculk/npc/NpcDrawing {
+	public fun close ()V
+	public final fun getEntity ()Lorg/bukkit/entity/LivingEntity;
+	public final fun getNameRefreshes ()I
+	public final fun getNpc ()Lstudio/sculk/npc/DrawnNpc;
+	public final fun getSkins ()Ljava/util/List;
+	public final fun isClosed ()Z
+	public fun refreshNames ()V
+	public fun skin (Ljava/lang/String;Ljava/lang/String;)V
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/npc/testing/FakeNpcDrawings : studio/sculk/npc/NpcDrawings {
+	public fun <init> ()V
+	public fun <init> (Z)V
+	public synthetic fun <init> (ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun draw (Lstudio/sculk/npc/DrawnNpc;)Lstudio/sculk/npc/NpcDrawing;
+	public final fun getDrawings ()Ljava/util/List;
+	public final fun getDrawn ()Ljava/util/List;
+	public fun getReplacesMannequins ()Z
+	public fun nameMannequin (Lstudio/sculk/npc/DrawnNpc;Lorg/bukkit/entity/LivingEntity;)Lstudio/sculk/npc/NpcDrawing;
+}
+

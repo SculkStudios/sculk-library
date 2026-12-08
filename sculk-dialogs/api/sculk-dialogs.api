@@ -302,3 +302,17 @@ public final class studio/sculk/dialog/RegisteredDialogsKt {
 	public static synthetic fun registerDialog$default (Lio/papermc/paper/plugin/bootstrap/BootstrapContext;Lnet/kyori/adventure/key/Key;Lstudio/sculk/dialog/DialogSpec;Ljava/util/Set;Lstudio/sculk/text/Text;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
 }
 
+public final class studio/sculk/dialog/testing/FakeDialog {
+	public fun <init> (Lstudio/sculk/dialog/DialogSpec;Lorg/bukkit/entity/Player;)V
+	public final fun getNext ()Lstudio/sculk/dialog/DialogSpec;
+	public final fun getNextKey ()Lnet/kyori/adventure/key/Key;
+	public final fun getPlayer ()Lorg/bukkit/entity/Player;
+	public final fun getResponses ()Ljava/util/List;
+	public final fun getSpec ()Lstudio/sculk/dialog/DialogSpec;
+	public final fun getWentBack ()Z
+	public final fun press (Ljava/lang/String;Ljava/util/Map;)Lstudio/sculk/dialog/DialogResponse;
+	public static synthetic fun press$default (Lstudio/sculk/dialog/testing/FakeDialog;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Lstudio/sculk/dialog/DialogResponse;
+	public final fun snapshot ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
