@@ -19,14 +19,13 @@ plugins {
 }
 
 repositories {
-    mavenLocal() // Sculk 6 snapshots; see Installation
-    mavenCentral()
+    mavenCentral() // Sculk
     maven("https://repo.papermc.io/repository/maven-public/")
 }
 
 dependencies {
     compileOnly("com.velocitypowered:velocity-api:4.3.1")
-    implementation("studio.sculk:sculk-velocity:6.0.0-SNAPSHOT")
+    implementation("studio.sculk:sculk-velocity:6.0.0")
 }
 
 kotlin {

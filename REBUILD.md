@@ -71,7 +71,7 @@ No milestone writes bulk code before the previous gate is green.
 | M4 Content and UI | done | |
 | M5 Scenes, assets, world, data, network | done | |
 | M6 Tooling and docs | mostly done | A Maven project template; compiled snippets on the remaining pages. |
-| M7 Hardening and release candidate | in progress | The release key, provenance attestations, a second-runner rebuild, the migration guide's symbol tables, pilot migrations, wider macro benchmarks. |
+| M7 Hardening and release candidate | in progress | The first run of the release workflow, provenance attestations, a second-runner rebuild, the migration guide's symbol tables, pilot migrations, wider macro benchmarks. |
 
 ### Open release blockers
 
@@ -84,8 +84,11 @@ Each is a line of the [release blockers](#release-blockers) checklist that does 
 - **Migration guide.** `MIGRATION_5_TO_6.md` maps the modules, the core and platform symbols and the
   behaviour changes; the symbol tables for text, config, registry, items, commands, inventory,
   presentation, scenes, data, packets, Discord and web are not written.
-- **Provenance attestations.** `actions/attest` needs the repository public, as do the release key, the
+- **Provenance attestations.** `actions/attest` needs the repository public, as do required reviewers on the
   `release` environment and CodeQL.
+- **First release run.** `.github/workflows/release.yml` (ADR-0062) signs, uploads to Maven Central, waits for
+  validation and pushes to repo.sculk.studio. It is rehearsed locally into a scratch repository; it has not yet
+  run on GitHub, dry or real.
 
 ### Milestone detail
 
@@ -261,10 +264,10 @@ Defects these suites found, each fixed with a regression test:
 
 Left:
 
-- The release key and `release` environment, attestations (`actions/attest`) and CodeQL, which need the
+- Required reviewers on the `release` environment, attestations (`actions/attest`) and CodeQL, which need the
   repository public.
-- The first `USER_MANAGED` upload and its bundle-size check; `publishPlugins` after Central; the licence
-  report as a release asset.
+- The first release through `release.yml` (ADR-0062): a dry run on GitHub, then the tag `v6.0.0`; the licence
+  report as a release asset. A Plugin Portal listing is optional, since the plugin markers are on Central.
 - A rebuild on a second runner image and a comparison with what Central serves.
 - The migration guide's remaining symbol tables and pilot migrations of the in-house plugins (ADR-0017).
 - Macro benchmarks at 100 and 500 viewers and on Canvas, and a CI baseline recorded from the
@@ -331,7 +334,8 @@ behaviour · resource cleanup · stability marker · performance sanity check ·
 | An example or documentation snippet fails to compile | **Open**: guides, concepts and most migration pages are not compiled yet. |
 | An API dump change is unreviewed | Held: committed ABI dumps are checked by the build. |
 | The migration guide is incomplete | **Open**: symbol tables for twelve module areas are missing. |
-| Maven or Gradle consumers cannot build | Held: `verifyConsumers` builds a Gradle and a Maven consumer. |
+| Maven or Gradle consumers cannot build | Held: `verifyConsumers` builds a Gradle consumer (BOM, catalog, `sculk-paper-all`, the `studio.sculk` plugin through `pluginManagement`) and a Maven consumer (BOM, `sculk-paper-all`, `sculk-maven-plugin`), against this build's publications and, in the release workflow, against the staged release. |
+| A release does not reach Central and repo.sculk.studio intact | **Open** until `release.yml` has run on GitHub; rehearsed locally (ADR-0062). |
 | Release artifacts are not reproducible | Held on one runner; **open** on a second runner image and against Central. |
 | A dependency boundary is broken | Held: the architecture check. |
 | Dependency verification, the licence allow-list, the SBOM or provenance attestations are missing | Verification, allow-list and SBOM held; **open**: attestations, which need the repository public. |
