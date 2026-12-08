@@ -50,7 +50,7 @@ public final class studio/sculk/inventory/MenuBuilder {
 	public final fun render (Lkotlin/jvm/functions/Function2;)V
 	public final fun setAllowPlayerInventory (Z)V
 	public final fun setText (Lstudio/sculk/text/Text;)V
-	public final fun tickEvery (J)V
+	public final fun tickEvery (I)V
 	public final fun title (Ljava/lang/String;)V
 	public final fun title (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
 	public final fun title (Lkotlin/jvm/functions/Function1;)V
@@ -195,8 +195,8 @@ public final class studio/sculk/inventory/MenuPresetsKt {
 }
 
 public final class studio/sculk/inventory/MenuRender {
-	public final fun animate (ILjava/util/List;JLkotlin/jvm/functions/Function1;)V
-	public static synthetic fun animate$default (Lstudio/sculk/inventory/MenuRender;ILjava/util/List;JLkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public final fun animate (ILjava/util/List;ILkotlin/jvm/functions/Function1;)V
+	public static synthetic fun animate$default (Lstudio/sculk/inventory/MenuRender;ILjava/util/List;ILkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 	public final fun at (II)I
 	public final fun backButton (ILstudio/sculk/item/ItemSpec;)V
 	public final fun border (Lstudio/sculk/item/ItemSpec;)V
@@ -460,8 +460,8 @@ public final class studio/sculk/inventory/testing/FakeMenu {
 	public final fun put (ILorg/bukkit/inventory/ItemStack;Lorg/bukkit/event/inventory/ClickType;)Lorg/bukkit/inventory/ItemStack;
 	public static synthetic fun put$default (Lstudio/sculk/inventory/testing/FakeMenu;ILorg/bukkit/inventory/ItemStack;Lorg/bukkit/event/inventory/ClickType;ILjava/lang/Object;)Lorg/bukkit/inventory/ItemStack;
 	public final fun snapshot ()Ljava/lang/String;
-	public final fun tick (J)V
-	public static synthetic fun tick$default (Lstudio/sculk/inventory/testing/FakeMenu;JILjava/lang/Object;)V
+	public final fun tick (I)V
+	public static synthetic fun tick$default (Lstudio/sculk/inventory/testing/FakeMenu;IILjava/lang/Object;)V
 	public fun toString ()Ljava/lang/String;
 }
 

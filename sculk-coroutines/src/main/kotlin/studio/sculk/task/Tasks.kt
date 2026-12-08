@@ -28,9 +28,9 @@ import kotlin.coroutines.cancellation.CancellationException
  */
 @SculkStable
 public fun SculkScope.repeating(
-    periodTicks: Long,
+    periodTicks: Int,
     context: ExecutionContext = ExecutionContext.Global,
-    initialDelayTicks: Long = 1,
+    initialDelayTicks: Int = 1,
     action: suspend () -> Unit,
 ): Job = startIn(context) {
     delayTicks(initialDelayTicks)
@@ -42,7 +42,7 @@ public fun SculkScope.repeating(
 
 /** Runs [action] once in [context] after [delayTicks]; below one tick means the next tick. */
 @SculkStable
-public fun SculkScope.delayed(delayTicks: Long, context: ExecutionContext = ExecutionContext.Global, action: suspend () -> Unit): Job =
+public fun SculkScope.delayed(delayTicks: Int, context: ExecutionContext = ExecutionContext.Global, action: suspend () -> Unit): Job =
     startIn(context) {
         delayTicks(delayTicks)
         action()
@@ -71,7 +71,7 @@ public fun SculkScope.cron(
             val left = Duration.between(clock.now(), next)
             if (left.isNegative || left.isZero) break
             // Capped so a lagging server, whose ticks run long, rechecks the wall clock every second's worth.
-            delayTicks(Math.ceilDiv(left.toMillis(), SculkExecutor.MILLIS_PER_TICK).coerceIn(1, CRON_RECHECK_TICKS))
+            delayTicks(Math.ceilDiv(left.toMillis(), SculkExecutor.MILLIS_PER_TICK).coerceIn(1, CRON_RECHECK_TICKS.toLong()).toInt())
         }
         runReporting(action)
     }
@@ -141,7 +141,7 @@ private const val BATCH_INITIAL_CAPACITY = 64
 @SculkStable
 public class Debouncer(
     private val scope: SculkScope,
-    private val waitTicks: Long,
+    private val waitTicks: Int,
     private val context: ExecutionContext = ExecutionContext.Global,
     private val action: suspend () -> Unit,
 ) {
@@ -219,4 +219,4 @@ private suspend fun runReporting(action: suspend () -> Unit) {
     }
 }
 
-private const val CRON_RECHECK_TICKS = 20L
+private const val CRON_RECHECK_TICKS = 20

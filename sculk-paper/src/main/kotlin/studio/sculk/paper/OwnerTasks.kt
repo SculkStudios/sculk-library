@@ -43,7 +43,7 @@ public class OwnerTasks(
     @SculkInternal
     public fun interface Cleanup {
         /** Runs [work] in [context] after [delayTicks]; throws [IllegalStateException] when the platform refuses it. */
-        public fun schedule(context: ExecutionContext, delayTicks: Long, work: SculkExecutor.Work)
+        public fun schedule(context: ExecutionContext, delayTicks: Int, work: SculkExecutor.Work)
     }
 
     private val warned = AtomicBoolean()
@@ -51,25 +51,25 @@ public class OwnerTasks(
     /** Runs [action] on [entity]'s thread; see the class for the rules. */
     public fun onEntity(
         entity: Entity,
-        delayTicks: Long = 0,
+        delayTicks: Int = 0,
         refused: () -> Unit = {},
         settled: () -> Unit = {},
         action: () -> Unit,
     ): Unit = on(ExecutionContext.Entity(entity.ref), delayTicks, refused, settled, action)
 
     /** Runs [action] on the thread owning the chunk at [location]. */
-    public fun onRegion(location: Location, delayTicks: Long = 0, refused: () -> Unit = {}, action: () -> Unit): Unit =
+    public fun onRegion(location: Location, delayTicks: Int = 0, refused: () -> Unit = {}, action: () -> Unit): Unit =
         on(location.regionContext(), delayTicks, refused, {}, action)
 
     /** Runs [action] on the global tick, where Canvas requires every scoreboard write. */
-    public fun onGlobal(delayTicks: Long = 0, refused: () -> Unit = {}, action: () -> Unit): Unit =
+    public fun onGlobal(delayTicks: Int = 0, refused: () -> Unit = {}, action: () -> Unit): Unit =
         on(ExecutionContext.Global, delayTicks, refused, {}, action)
 
     /** Runs blocking [action] off every tick thread, never inline and never while stopping. */
     public fun onAsync(refused: () -> Unit = {}, action: () -> Unit): Unit = schedule(ExecutionContext.Async, 0, refused, {}, action)
 
     /** Runs [action] in [context]; see the class for the rules. */
-    public fun on(context: ExecutionContext, delayTicks: Long, refused: () -> Unit, settled: () -> Unit, action: () -> Unit) {
+    public fun on(context: ExecutionContext, delayTicks: Int, refused: () -> Unit, settled: () -> Unit, action: () -> Unit) {
         if (delayTicks <= 0 && (stopping() || executor.owns(context))) {
             try {
                 action()
@@ -81,7 +81,7 @@ public class OwnerTasks(
         schedule(context, delayTicks, refused, settled, action)
     }
 
-    private fun schedule(context: ExecutionContext, delayTicks: Long, refused: () -> Unit, settled: () -> Unit, action: () -> Unit) {
+    private fun schedule(context: ExecutionContext, delayTicks: Int, refused: () -> Unit, settled: () -> Unit, action: () -> Unit) {
         val once = AtomicBoolean()
         val settle = { if (once.compareAndSet(false, true)) settled() }
         try {

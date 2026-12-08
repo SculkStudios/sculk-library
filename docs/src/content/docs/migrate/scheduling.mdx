@@ -134,7 +134,7 @@ wrapped.cancel();
 ```kotlin
 import studio.sculk.task.repeating
 
-val job = sculk.scope.repeating(periodTicks = 20L * 60 * 5, context = ExecutionContext.Async, initialDelayTicks = 20) {
+val job = sculk.scope.repeating(periodTicks = 20 * 60 * 5, context = ExecutionContext.Async, initialDelayTicks = 20) {
     autosave()
 }
 job.cancel()

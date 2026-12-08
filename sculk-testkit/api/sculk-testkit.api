@@ -84,7 +84,7 @@ public final class studio/sculk/testkit/FakeClock : studio/sculk/time/SculkClock
 	public fun <init> (Ljava/time/Instant;)V
 	public synthetic fun <init> (Ljava/time/Instant;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun advance-LRDsOJo (J)V
-	public final fun advanceTicks (J)V
+	public final fun advanceTicks (I)V
 	public fun monotonicNanos ()J
 	public fun now ()Ljava/time/Instant;
 }
@@ -230,8 +230,8 @@ public final class studio/sculk/testkit/FakeExecutor : studio/sculk/execution/Sc
 	public final fun remove (Lstudio/sculk/execution/EntityRef;)V
 	public final fun run-8Mi8wO0 (IJLkotlin/jvm/functions/Function2;)Ljava/lang/Object;
 	public static synthetic fun run-8Mi8wO0$default (Lstudio/sculk/testkit/FakeExecutor;IJLkotlin/jvm/functions/Function2;ILjava/lang/Object;)Ljava/lang/Object;
-	public fun schedule (Lstudio/sculk/execution/ExecutionContext;JLstudio/sculk/execution/SculkExecutor$Work;)Lstudio/sculk/SculkHandle;
-	public fun scheduleRepeating (Lstudio/sculk/execution/ExecutionContext;JJLstudio/sculk/execution/SculkExecutor$Work;)Lstudio/sculk/SculkHandle;
+	public fun schedule (Lstudio/sculk/execution/ExecutionContext;ILstudio/sculk/execution/SculkExecutor$Work;)Lstudio/sculk/SculkHandle;
+	public fun scheduleRepeating (Lstudio/sculk/execution/ExecutionContext;IILstudio/sculk/execution/SculkExecutor$Work;)Lstudio/sculk/SculkHandle;
 	public final fun shutdown ()V
 	public fun supports (Lstudio/sculk/execution/ExecutionContext;)Z
 	public final fun tick (I)V

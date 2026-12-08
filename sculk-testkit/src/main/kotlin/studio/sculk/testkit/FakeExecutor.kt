@@ -53,7 +53,7 @@ public class FakeExecutor(
     private class Pending(
         val context: ExecutionContext,
         var dueTick: Long,
-        val periodTicks: Long?,
+        val periodTicks: Int?,
         val work: SculkExecutor.Work,
         val site: StackTraceElement?,
     ) {
@@ -114,13 +114,13 @@ public class FakeExecutor(
         else -> a == b
     }
 
-    override fun schedule(context: ExecutionContext, delayTicks: Long, work: SculkExecutor.Work): SculkHandle =
+    override fun schedule(context: ExecutionContext, delayTicks: Int, work: SculkExecutor.Work): SculkHandle =
         enqueue(context, delayTicks, null, work)
 
-    override fun scheduleRepeating(context: ExecutionContext, delayTicks: Long, periodTicks: Long, work: SculkExecutor.Work): SculkHandle =
+    override fun scheduleRepeating(context: ExecutionContext, delayTicks: Int, periodTicks: Int, work: SculkExecutor.Work): SculkHandle =
         enqueue(context, delayTicks, periodTicks.coerceAtLeast(1), work)
 
-    private fun enqueue(context: ExecutionContext, delayTicks: Long, periodTicks: Long?, work: SculkExecutor.Work): SculkHandle {
+    private fun enqueue(context: ExecutionContext, delayTicks: Int, periodTicks: Int?, work: SculkExecutor.Work): SculkHandle {
         if (!supports(context)) throw UnsupportedContextException(context, platform)
         val entity = (context as? ExecutionContext.Entity)?.entity
         val task = synchronized(lock) {

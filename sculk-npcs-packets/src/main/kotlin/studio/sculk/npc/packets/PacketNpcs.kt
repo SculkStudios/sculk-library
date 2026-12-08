@@ -235,7 +235,7 @@ public class PacketNpcs(
         public const val MAX_RANGE: Double = 128.0
 
         // Ticks between a player's ticks, which turn heads; look-at runs on multiples of it, range checks less often.
-        private const val PERIOD = 1L
+        private const val PERIOD = 1
     }
 }
 

@@ -118,7 +118,7 @@ public suspend fun <T> withEntity(entity: EntityRef, block: suspend CoroutineSco
  * Cancelled, rather than failed, when the executor refuses the wait because it is shutting down.
  */
 @SculkStable
-public suspend fun delayTicks(ticks: Long) {
+public suspend fun delayTicks(ticks: Int) {
     val coroutineContext = currentCoroutineContext()
     val execution = coroutineContext[SculkExecution] ?: throw IllegalStateException(
         "delayTicks($ticks) ran outside a Sculk scope, so there is no server tick to wait on. " +

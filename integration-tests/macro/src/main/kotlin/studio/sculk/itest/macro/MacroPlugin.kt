@@ -306,7 +306,7 @@ class MacroPlugin :
                 title("<primary>Crates")
                 tickEvery(1)
                 render {
-                    for (slot in 0 until 54) if (slot < 9) animate(slot, frames, everyTicks = 1L + slot % 3) else slot(slot, pane) {}
+                    for (slot in 0 until 54) if (slot < 9) animate(slot, frames, everyTicks = 1 + slot % 3) else slot(slot, pane) {}
                 }
             }
             val inTicking = if ("tickmenus" in features) joined.drop(joined.size / 2) else emptyList()
