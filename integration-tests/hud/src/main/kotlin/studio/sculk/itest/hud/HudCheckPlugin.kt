@@ -21,6 +21,7 @@ import studio.sculk.getOrThrow
 import studio.sculk.item.WrittenBook
 import studio.sculk.itest.bot.BotDriver
 import studio.sculk.itest.harness.Scenarios
+import studio.sculk.itest.harness.awaitValue
 import studio.sculk.paper.SculkPaperPlugin
 import studio.sculk.placeholder.PlaceholderRegistry
 import studio.sculk.placeholder.Refresh
@@ -35,6 +36,7 @@ import java.io.File
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Shows a HUD to the test client and checks what it sees: every surface, a placeholder change, the
@@ -328,7 +330,8 @@ class HudCheckPlugin : SculkPaperPlugin(), Listener {
         results.verdict("a-player-unlisted-for-one-viewer-leaves-only-that-tab-list") {
             BotDriver("Hidden", server.port).use { hidden ->
                 hidden.await("JOINED", 60)
-                val target = checkNotNull(server.getPlayerExact("Hidden")) { "Hidden never joined" }
+                // The client reports the join before the server lists the player, so wait for the server too.
+                val target = checkNotNull(awaitValue(20.seconds) { server.getPlayerExact("Hidden") }) { "Hidden never joined" }
                 entries.listed(player, target, false)
                 val gone = bot.await("TABLISTED") { it.fields[0] == "${target.uniqueId}" && it.fields[1] == "false" }
                 val selfUnlisted = hidden.sees("TABLISTED", 1_000) { it.fields[1] == "false" }
