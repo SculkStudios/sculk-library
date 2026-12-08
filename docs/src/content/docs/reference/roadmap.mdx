@@ -9,14 +9,14 @@ import ModuleRoadmap from '../../../components/ModuleRoadmap.astro';
 Every module below ships in 6.0; nothing is deferred to a later minor release. The status says
 where the implementation stands on the `dev` branch:
 
-- **done**: exists, is tested and has a committed ABI dump. `publishToMavenLocal` builds it.
+- **done**: exists, is tested, has a committed ABI dump and is published from 6.0.0.
 - **in progress**: exists but is incomplete.
 - **planned**: designed, with no code. There is no artifact to depend on, and the API described in
   the design documents may change before it is built.
 
 <Aside type="caution">
-  Nothing is published to Maven Central, including the modules marked done. See
-  [installation](/start/installation/).
+  Modules marked done are on Maven Central and repo.sculk.studio from 6.0.0; modules still planned have no
+  artifact. See [installation](/start/installation/).
 </Aside>
 
 <ModuleRoadmap />

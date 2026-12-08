@@ -54,6 +54,11 @@ public class Text private constructor(
     // Keyed by the template alone, or by the template and the styles a render's placeholders hide.
     private val expanded = BoundedCache<Any, String>(cacheSize)
 
+    // Expanded templates parsed once with their placeholders as markers (CompiledTemplate), or REFUSED. Only for the
+    // stock MiniMessage, whose tags are fixed: a custom one may carry tags whose output changes between renders.
+    private val compiled: BoundedCache<String, Any>? = if (miniMessage === MiniMessage.miniMessage()) BoundedCache(cacheSize) else null
+    private val contexts = RenderContexts(miniMessage)
+
     /** [template] with the theme's styles expanded into MiniMessage tags. */
     internal fun expand(template: String): String = expanded.getOrPut(template) { theme.expand(template) }
 
@@ -81,13 +86,29 @@ public class Text private constructor(
      * [resolver] has takes precedence over a theme style of the same name for this render.
      */
     public fun render(template: String, resolver: TagResolver): Component {
-        val tags = when {
-            glyphs == null && OBJECTS -> resolver
-            glyphs == null -> TagResolver.resolver(resolver, NO_OBJECTS)
-            OBJECTS -> TagResolver.resolver(resolver, glyphs)
-            else -> TagResolver.resolver(resolver, glyphs, NO_OBJECTS)
+        val others = when {
+            glyphs == null && OBJECTS -> null
+            glyphs == null -> NO_OBJECTS
+            OBJECTS -> glyphs
+            else -> TagResolver.resolver(glyphs, NO_OBJECTS)
         }
-        return miniMessage.deserialize(expand(template, resolver), tags)
+        val tags = if (others == null) resolver else TagResolver.resolver(resolver, others)
+        val source = expand(template, resolver)
+        val cache = compiled ?: return miniMessage.deserialize(source, tags)
+        // MiniMessage costs microseconds a line; a compiled template only resolves its placeholders again.
+        when (val known = cache.get(source)) {
+            is CompiledTemplate -> known.render(contexts, resolver, tags)?.let { return it }
+
+            null -> when (val made = CompiledTemplate.compile(miniMessage, source, resolver, others)) {
+                is CompiledTemplate.Compiled -> {
+                    cache.getOrPut(source) { made.template }
+                    return made.first
+                }
+
+                CompiledTemplate.REFUSED -> cache.getOrPut(source) { made }
+            }
+        }
+        return miniMessage.deserialize(source, tags)
     }
 
     /**
@@ -161,6 +182,8 @@ internal class BoundedCache<K : Any, V : Any>(private val capacity: Int) {
     private val entries = ConcurrentHashMap<K, V>()
 
     val size: Int get() = entries.size
+
+    fun get(key: K): V? = entries[key]
 
     fun getOrPut(key: K, compute: () -> V): V {
         entries[key]?.let { return it }

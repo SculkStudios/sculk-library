@@ -1,0 +1,282 @@
+name: Release
+
+# Publishes a Sculk Studio release (ADR-0062): builds and checks it as CI does on main, signs every artifact, uploads
+# the checked Central bundle to Maven Central and waits for the Portal to validate it, then pushes the same signed
+# files to repo.sculk.studio (SculkStudios/maven) and creates the GitHub Release from CHANGELOG.md. A tag v6.0.0
+# releases 6.0.0. On demand with dry-run (the default) it does everything up to the uploads, which it skips, and
+# keeps the would-be repository as an artifact.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, such as 6.0.0 (never a SNAPSHOT); a real release must run on the tag v<version>
+        required: true
+      dry-run:
+        description: Build, sign and check everything, upload nothing
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# One release at a time, never cancelled half-way: two runs would race on maven-metadata.xml and on Central.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build, sign and stage
+    runs-on: ubuntu-latest
+    # Build, tests on 21 and 25, the tooling proofs and two consumer runs: about three times CI's build job.
+    timeout-minutes: 120
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      dry-run: ${{ steps.version.outputs.dry-run }}
+      repository-base: ${{ steps.repository.outputs.base }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Resolve the version and the release notes
+        id: version
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_DRY_RUN: ${{ inputs.dry-run }}
+        run: |
+          if [ "$EVENT" = push ]; then
+            version="${REF_NAME#v}"
+            dry_run=false
+          else
+            version="$INPUT_VERSION"
+            dry_run="$INPUT_DRY_RUN"
+          fi
+          if [ "$dry_run" = false ] && [ "$REF" != "refs/tags/v$version" ]; then
+            echo "A release of $version runs on the tag v$version, not on $REF." >&2
+            exit 1
+          fi
+          # The notes are the CHANGELOG section headed "## [<version>]", up to the next release's heading.
+          mkdir -p "$RUNNER_TEMP/release"
+          awk -v heading="## [$version]" '
+            index($0, heading) == 1 { found = 1; next }
+            found && /^## \[/ { exit }
+            found { print }
+            END { if (!found) exit 1 }
+          ' CHANGELOG.md > "$RUNNER_TEMP/release/notes.md" || { echo "CHANGELOG.md has no \"## [$version]\" section." >&2; exit 1; }
+          [ -s "$RUNNER_TEMP/release/notes.md" ] || { echo "The $version section of CHANGELOG.md is empty." >&2; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "dry-run=$dry_run" >> "$GITHUB_OUTPUT"
+
+      # Read-only here: the deploy key is only in the publish job, which runs no build.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: SculkStudios/maven
+          ref: main
+          path: maven-repo
+          persist-credentials: false
+
+      - name: Refuse a version repo.sculk.studio already serves
+        id: repository
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          .github/scripts/release-repository.sh check maven-repo "$VERSION"
+          echo "base=$(git -C maven-repo rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: |
+            21
+            25
+
+      # The release reads the dependency cache but writes nothing, and builds without the build cache and incremental
+      # compilation, so its jars are the ones a clean rebuild produces (ADR-0015).
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: true
+
+      - name: Build, test on Java 21 and 25, check ABI, architecture, bytecode level and dependency licences
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: ./gradlew --no-build-cache -Pkotlin.incremental=false -Pversion="$VERSION" build checkLicense
+
+      - name: Restore the Maven repository of the Maven plugin's functional tests
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/sculk-functional-m2
+          key: maven-functional-${{ hashFiles('build-logic/src/main/kotlin/studio/sculk/gradle/MavenDistributions.kt', 'gradle/libs.versions.toml', 'sculk-maven-plugin/src/functionalTest/**') }}
+          restore-keys: maven-functional-
+
+      # The tooling proofs CI runs on main, at the release version and without the signing key.
+      - name: Consume Sculk from Gradle and Maven, generate projects, build plugins with the Gradle and Maven plugins
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: >-
+          ./gradlew --continue --no-build-cache -Pkotlin.incremental=false -Pversion="$VERSION"
+          :integration-tests:consumers:publishForConsumers
+          :integration-tests:consumers:verifyConsumers
+          :integration-tests:consumers:verifyGeneratedProjects
+          :sculk-gradle-plugin:functionalTest
+          :sculk-maven-plugin:functionalTest
+
+      # The only step that holds the signing key. One invocation signs once, so repo.sculk.studio and the Central
+      # bundle carry the same signatures.
+      - name: Sign, publish into the repo.sculk.studio checkout, check the Central bundle, write the SBOM
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: >-
+          ./gradlew --no-build-cache -Pkotlin.incremental=false -Pversion="$VERSION"
+          -Psculk.release.repository="$GITHUB_WORKSPACE/maven-repo"
+          publishAllPublicationsToSculkReleaseRepository verifyCentralBundle writeReleaseChecksums cyclonedxBom
+
+      - name: Scan the published runtime dependencies for known vulnerabilities
+        run: |
+          curl -sSfLo "$RUNNER_TEMP/osv-scanner" \
+            https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64
+          echo "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8  $RUNNER_TEMP/osv-scanner" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/osv-scanner"
+          "$RUNNER_TEMP/osv-scanner" -L build/reports/cyclonedx/bom.json
+
+      - name: Check repo.sculk.studio against the Central bundle, complete its checksums, add the SBOM
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          bundle=$(find build/nmcp -name '*.zip' -type f | head -n 1)
+          [ -n "$bundle" ] || { echo "No Central bundle under build/nmcp." >&2; exit 1; }
+          cp "$bundle" "$RUNNER_TEMP/release/central-bundle.zip"
+          cp build/reports/cyclonedx/bom.json "$RUNNER_TEMP/release/sculk-studio-$VERSION.cdx.json"
+          cp build/release/checksums.txt "$RUNNER_TEMP/release/sculk-studio-$VERSION-checksums.txt"
+          .github/scripts/release-repository.sh verify maven-repo "$VERSION" "$RUNNER_TEMP/release/central-bundle.zip" \
+            "$RUNNER_TEMP/release/sculk-studio-$VERSION.cdx.json"
+
+      # The same consumers again, now reading the staged repository: the layout Central and repo.sculk.studio serve.
+      - name: Consume the staged release from Gradle, through the plugin marker, and from Maven
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: >-
+          ./gradlew -Pversion="$VERSION" -Psculk.consumers.repository="$GITHUB_WORKSPACE/maven-repo"
+          :integration-tests:consumers:verifyConsumers
+
+      # Hidden files, .git among them, stay out; the publish job applies this over a fresh clone.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: repository
+          path: maven-repo/
+          retention-days: 30
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: ${{ runner.temp }}/release/
+          retention-days: 30
+
+      - name: Upload reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-reports
+          path: "**/build/reports/"
+
+  central:
+    name: Upload to Maven Central and wait for validation
+    needs: build
+    if: needs.build.outputs.dry-run == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # Required reviewers on this environment, if set, gate the first upload.
+    environment: release
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+
+      # The Portal publishes a deployment that passes validation by itself (AUTOMATIC); one that fails stops here, so
+      # nothing reaches repo.sculk.studio or the GitHub Release.
+      - name: Upload the checked bundle and wait until the Portal has validated it
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+        run: |
+          token=$(printf '%s:%s' "$CENTRAL_USERNAME" "$CENTRAL_PASSWORD" | base64 -w0)
+          echo "::add-mask::$token"
+          api=https://central.sonatype.com/api/v1/publisher
+          deployment=$(curl -sSf -X POST -H "Authorization: Bearer $token" \
+            -F "bundle=@release/central-bundle.zip;type=application/octet-stream" \
+            "$api/upload?publishingType=AUTOMATIC&name=sculk-studio%20$VERSION")
+          echo "Deployment $deployment uploaded."
+          for _ in $(seq 1 180); do
+            status=$(curl -sSf -X POST -H "Authorization: Bearer $token" "$api/status?id=$deployment")
+            state=$(jq -r .deploymentState <<< "$status")
+            echo "Deployment $deployment: $state"
+            case $state in
+              PUBLISHING|PUBLISHED) exit 0 ;;
+              FAILED) jq . <<< "$status" >&2; exit 1 ;;
+            esac
+            sleep 20
+          done
+          echo "The Portal did not validate deployment $deployment within an hour." >&2
+          exit 1
+
+  publish:
+    name: Push to repo.sculk.studio and create the GitHub Release
+    needs: [build, central]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: SculkStudios/maven
+          ref: main
+          path: maven-repo
+          ssh-key: ${{ secrets.MAVEN_REPO_DEPLOY_KEY }}
+
+      # The build merged maven-metadata.xml with this commit; anything pushed since would be overwritten.
+      - name: Check repo.sculk.studio has not moved since the build
+        env:
+          BASE: ${{ needs.build.outputs.repository-base }}
+        run: |
+          head=$(git -C maven-repo rev-parse HEAD)
+          [ "$head" = "$BASE" ] || { echo "SculkStudios/maven moved from $BASE to $head during the release." >&2; exit 1; }
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: repository
+          path: staged
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+
+      - name: Commit and push the release
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          cp -a staged/. maven-repo/
+          cd maven-repo
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898237+github-actions[bot]@users.noreply.github.com" \
+            commit -m "release: Sculk Studio $VERSION"
+          git push origin HEAD:main
+
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Sculk Studio $VERSION" --notes-file release/notes.md \
+            "release/sculk-studio-$VERSION.cdx.json" "release/sculk-studio-$VERSION-checksums.txt"

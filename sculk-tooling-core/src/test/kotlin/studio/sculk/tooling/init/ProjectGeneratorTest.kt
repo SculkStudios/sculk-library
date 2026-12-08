@@ -37,8 +37,17 @@ class ProjectGeneratorTest {
     }
 
     @Test
-    fun `a release reads Sculk from the public repositories and a snapshot from the local Maven repository only`() {
-        assertFalse(generate(ProjectOptions("Hello", "com.example")).getValue("settings.gradle.kts").contains("mavenLocal"))
+    fun `a release reads Sculk from Central or a given mirror and a snapshot from the local Maven repository`() {
+        val release = generate(ProjectOptions("Hello", "com.example")).getValue("settings.gradle.kts")
+        assertFalse(release.contains("mavenLocal"), release)
+        assertFalse(release.contains("exclusiveContent"), release)
+        val pluginManagement = release.substringBefore("plugins {")
+        assertTrue(pluginManagement.indexOf("mavenCentral()") in 0 until pluginManagement.indexOf("gradlePluginPortal()"), release)
+        val mirror = ProjectGenerator.generate(ProjectOptions("Hello", "com.example"), versions, sculkRepository = "file:/tmp/repo/")
+            .getOrThrow().files.getValue("settings.gradle.kts")
+        assertEquals(2, Regex("""forRepository \{ maven\("file:/tmp/repo/"\) }""").findAll(mirror).count(), mirror)
+        val hostile = ProjectGenerator.generate(ProjectOptions("Hello", "com.example"), versions, sculkRepository = "x\") }; evil(\"")
+        assertTrue(hostile is SculkFailure, hostile.toString())
         val snapshot = ProjectGenerator.generate(ProjectOptions("Hello", "com.example"), versions.copy(sculk = "6.0.0-SNAPSHOT"))
             .getOrThrow().files.getValue("settings.gradle.kts")
         assertTrue(snapshot.contains("forRepository { mavenLocal() }"), snapshot)

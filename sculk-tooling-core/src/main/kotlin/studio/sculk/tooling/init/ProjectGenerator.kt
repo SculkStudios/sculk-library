@@ -129,13 +129,21 @@ public object ProjectGenerator {
     private val VELOCITY_MODULES = listOf("sculk-velocity", "sculk-commands-velocity")
     private val PROXY_SIDE = setOf(ModulePlatform.ANY, ModulePlatform.VELOCITY)
 
-    /** The project [options] describe, or why they cannot be generated. */
+    /**
+     * The project [options] describe, or why it cannot be generated. Sculk comes from Maven Central, or from
+     * [sculkRepository] first when one is given, such as a mirror or a staged release.
+     */
     public fun generate(
         options: ProjectOptions,
         versions: GeneratorVersions = GeneratorVersions.bundled(),
         modules: SculkModules = SculkModules.bundled(),
+        sculkRepository: String? = null,
     ): SculkResult<GeneratedProject> {
         validate(options, modules)?.let { return it }
+        // The URL is written into a Kotlin string literal, which these characters could end or template.
+        if (sculkRepository != null && (sculkRepository.isBlank() || sculkRepository.any { it in "\"\\$" || it < ' ' })) {
+            return invalid("sculk.repository", "a repository URL such as https://repo.sculk.studio", sculkRepository)
+        }
         val extra = options.modules.map(SculkModules::artifactName)
         val paperModules = (PAPER_MODULES + extra.filter { modules.platform(it) != ModulePlatform.VELOCITY }).distinct()
         val velocityModules = (VELOCITY_MODULES + extra.filter { modules.platform(it) in PROXY_SIDE }).distinct()
@@ -156,6 +164,7 @@ public object ProjectGenerator {
             "paperModules" to paperModules.joinToString(", ") { "\"${it.removePrefix("sculk-")}\"" },
             "velocityModules" to velocityModules.joinToString(", ") { "\"${it.removePrefix("sculk-")}\"" },
             "sculkVersion" to versions.sculk,
+            "sculkRepository" to sculkRepository.orEmpty(),
             "kotlinVersion" to versions.kotlin,
             "paperApi" to versions.paperApi,
             "velocityApi" to versions.velocityApi,
@@ -167,6 +176,7 @@ public object ProjectGenerator {
             "multi" to multi,
             "tests" to options.tests,
             "snapshot" to versions.sculk.endsWith("-SNAPSHOT"),
+            "sculkRepository" to (sculkRepository != null),
             "paper" to options.platform.hasPaper,
             "velocity" to options.platform.hasVelocity,
             "folia" to (options.platform == ProjectPlatform.FOLIA),

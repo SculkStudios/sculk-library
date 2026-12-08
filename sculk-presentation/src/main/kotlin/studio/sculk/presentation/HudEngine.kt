@@ -147,12 +147,20 @@ internal class HudEngine(
             }
             interval?.let { due(state.nextDue) }
             // The animations this surface last showed decide when its next frame is due.
-            state.nextFrame = state.tags.mapNotNull { animations[it]?.nextFrame(now) }.minOrNull() ?: Long.MAX_VALUE
+            state.nextFrame = nextFrame(state.tags, now)
             if (state.nextFrame != Long.MAX_VALUE && visible) due(state.nextFrame)
             if (surface.showWhen != null) due(now + CONDITION_CHECK)
             if (surface is Surface.ActionBar && visible) due(state.lastSend + ACTION_BAR_RESEND)
             if (state.dirty) due(now + YIELD_RETRY)
         }
+        return next
+    }
+
+    // Runs at every wake of every surface, so it allocates nothing, and nothing at all for a layout without animations.
+    private fun nextFrame(tags: Set<String>, now: Long): Long {
+        if (animations.isEmpty()) return Long.MAX_VALUE
+        var next = Long.MAX_VALUE
+        for (tag in tags) animations[tag]?.let { next = minOf(next, it.nextFrame(now)) }
         return next
     }
 
@@ -269,6 +277,7 @@ internal class HudEngine(
      */
     private fun restack(state: State): Boolean {
         val all = sections()
+        if (all.isEmpty() && state.sections.isEmpty()) return false
         val showing = all.filter { it.showWhen?.invoke(player) ?: true }
         if (showing != state.sections) {
             state.sections = showing
