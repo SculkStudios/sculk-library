@@ -71,7 +71,7 @@ canvas = "26.3.build.1058-stable"
 velocity = "4.3.1"
 # Packet backends are compileOnly (ADR-0039). ProtocolLib's 26.x support exists only as development
 # builds without a Maven coordinate; the suite runs one pinned by SHA-256 in integration-tests/packets.
-packetevents = "2.14.0"
+packetevents = "2.15.0"
 protocollib = "5.4.0"
 adventure-floor = "4.20.0"
 adventure-latest = "5.2.0"

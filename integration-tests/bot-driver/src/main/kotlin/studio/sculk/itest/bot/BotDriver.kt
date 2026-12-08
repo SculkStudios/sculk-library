@@ -7,8 +7,11 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
-/** One line the test client printed: a kind such as `WINDOW` and its fields. */
-class BotEvent(val kind: String, val fields: List<String>) {
+/**
+ * One line the test client printed: a kind such as `WINDOW` and its fields. [receivedNanos] is when the
+ * driver read it, so timing checks do not include how late the checking thread got round to it.
+ */
+class BotEvent(val kind: String, val fields: List<String>, val receivedNanos: Long = System.nanoTime()) {
     override fun toString(): String = (listOf(kind) + fields).joinToString(" ")
 }
 

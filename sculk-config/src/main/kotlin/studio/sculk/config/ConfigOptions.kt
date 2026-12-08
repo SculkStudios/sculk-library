@@ -44,17 +44,33 @@ public class ConfigOptions<T : Any> internal constructor(private val file: Strin
     // Keys already warned about, so a reload does not repeat a warning the operator has seen.
     private val warned: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+    // The default handler, told apart by identity so the loader can give it the nearest known key.
+    private val warnByDefault: (path: String, line: Int?) -> Unit = { path, line -> warnOnce(UnknownKey(path, line, null)) }
+
     /**
      * Called for each key the file has and the type does not read, such as a typo like `max-playres`,
      * after every successful load or reload. The key stays in the file. By default each key is
-     * reported once, with its line, through [warn]; replace this to handle it otherwise, or with
-     * `{ _, _ -> }` to ignore unknown keys.
+     * reported once, with its line and the key it most likely meant, through [warn]; replace this to
+     * handle it otherwise, or with `{ _, _ -> }` to ignore unknown keys. Not called when [strict].
      */
-    public var onUnknownKey: (path: String, line: Int?) -> Unit = { path, line ->
-        if (warned.add(path)) {
-            val at = line?.let { " (line $it)" }.orEmpty()
-            warn("$file: unknown key '$path'$at is kept but not read; check its spelling or remove it.")
-        }
+    public var onUnknownKey: (path: String, line: Int?) -> Unit = warnByDefault
+
+    /**
+     * Fails a load or reload on the first unknown key, as an [InvalidConfig] naming the key, its line and
+     * the key it most likely meant, instead of reading the rest and warning. Off by default, since a key
+     * a newer version of the plugin dropped is otherwise harmless.
+     */
+    public var strict: Boolean = false
+
+    internal fun unknownKey(key: UnknownKey) {
+        if (onUnknownKey === warnByDefault) warnOnce(key) else onUnknownKey(key.path, key.line)
+    }
+
+    private fun warnOnce(key: UnknownKey) {
+        if (!warned.add(key.path)) return
+        val at = key.line?.let { " (line $it)" }.orEmpty()
+        val advice = key.nearest?.let { "did you mean '$it'?" } ?: "check its spelling or remove it."
+        warn("$file: unknown key '${key.path}'$at is kept but not read; $advice")
     }
 
     /**

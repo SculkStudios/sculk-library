@@ -71,7 +71,7 @@ No milestone writes bulk code before the previous gate is green.
 | M4 Content and UI | done | |
 | M5 Scenes, assets, world, data, network | done | |
 | M6 Tooling and docs | mostly done | A Maven project template; compiled snippets on the remaining pages. |
-| M7 Hardening and release candidate | in progress | The first run of the release workflow, provenance attestations, a second-runner rebuild, the migration guide's symbol tables, pilot migrations, wider macro benchmarks. |
+| M7 Hardening and release candidate | in progress | The first run of the release workflow, provenance attestations, required reviewers and CodeQL, a second-runner rebuild, the migration guide's symbol tables, pilot migrations, wider macro benchmarks. |
 
 ### Open release blockers
 
@@ -84,11 +84,17 @@ Each is a line of the [release blockers](#release-blockers) checklist that does 
 - **Migration guide.** `MIGRATION_5_TO_6.md` maps the modules, the core and platform symbols and the
   behaviour changes; the symbol tables for text, config, registry, items, commands, inventory,
   presentation, scenes, data, packets, Discord and web are not written.
-- **Provenance attestations.** `actions/attest` needs the repository public, as do required reviewers on the
-  `release` environment and CodeQL.
+- **Provenance attestations.** The repository is public, so `actions/attest`, required reviewers on the
+  `release` environment and CodeQL are available, but none is set up: `release.yml` has no attestation step,
+  the `release` environment has only its branch policy, and there is no CodeQL workflow.
 - **First release run.** `.github/workflows/release.yml` (ADR-0062) signs, uploads to Maven Central, waits for
-  validation and pushes to repo.sculk.studio. It is rehearsed locally into a scratch repository; it has not yet
-  run on GitHub, dry or real.
+  validation and pushes to repo.sculk.studio. Signing and Central are ready: the `studio.sculk` namespace is
+  verified, the release key `6F128C3A9B1013A0D311202DD1CB3D94A75B9306` is published, and the signing key, its
+  password, the Central token and the repo.sculk.studio deploy key are repository secrets. It is rehearsed
+  locally into a scratch repository; it has not yet run on GitHub, dry or real. A manual dry run needs the
+  workflow on the default branch, which still carries 5.x; the tag `v6.0.0` runs it from the tagged commit.
+- **Second-runner rebuild.** Artifacts rebuild byte for byte on one runner image; a rebuild on a second image
+  and a comparison with what Central serves are not done.
 
 ### Milestone detail
 
@@ -234,6 +240,10 @@ Done:
   byte for byte in a second directory (`checkReleaseReproducible`, the `Release rehearsal` workflow),
   signed with a throwaway key, SBOMs included. gitleaks scans the whole history in CI; it is clean after
   two reviewed false positives.
+- **Release signing and Central** (ADR-0062). The `studio.sculk` namespace is verified on Maven Central; releases
+  are signed by `6F128C3A9B1013A0D311202DD1CB3D94A75B9306` (Sculk Studios Releases, on keys.openpgp.org until
+  2029-12-07); the signing key, its password, the Central token and the repo.sculk.studio deploy key are
+  repository secrets under the names `release.yml` reads.
 - **Security audit.** Its hardening is in: shared pack bodies with download caps, a whole-fetch deadline
   and CGNAT refusal for external packs, `FileRoot` short names, path parameters, IPv6 rate-limit buckets,
   environment placeholders, permissions and stale values in the config editor, dialog answers bound to
@@ -264,8 +274,8 @@ Defects these suites found, each fixed with a regression test:
 
 Left:
 
-- Required reviewers on the `release` environment, attestations (`actions/attest`) and CodeQL, which need the
-  repository public.
+- Required reviewers on the `release` environment, attestations (`actions/attest`) and CodeQL, all possible
+  now that the repository is public and none set up yet.
 - The first release through `release.yml` (ADR-0062): a dry run on GitHub, then the tag `v6.0.0`; the licence
   report as a release asset. A Plugin Portal listing is optional, since the plugin markers are on Central.
 - A rebuild on a second runner image and a comparison with what Central serves.
@@ -335,10 +345,11 @@ behaviour · resource cleanup · stability marker · performance sanity check ·
 | An API dump change is unreviewed | Held: committed ABI dumps are checked by the build. |
 | The migration guide is incomplete | **Open**: symbol tables for twelve module areas are missing. |
 | Maven or Gradle consumers cannot build | Held: `verifyConsumers` builds a Gradle consumer (BOM, catalog, `sculk-paper-all`, the `studio.sculk` plugin through `pluginManagement`) and a Maven consumer (BOM, `sculk-paper-all`, `sculk-maven-plugin`), against this build's publications and, in the release workflow, against the staged release. |
+| Release artifacts are unsigned or cannot be published | Held: the release key is published, the `studio.sculk` namespace is verified on Central, and the signing key, Central token and deploy key are repository secrets (ADR-0062); unsigned releases are refused by the build. |
 | A release does not reach Central and repo.sculk.studio intact | **Open** until `release.yml` has run on GitHub; rehearsed locally (ADR-0062). |
 | Release artifacts are not reproducible | Held on one runner; **open** on a second runner image and against Central. |
 | A dependency boundary is broken | Held: the architecture check. |
-| Dependency verification, the licence allow-list, the SBOM or provenance attestations are missing | Verification, allow-list and SBOM held; **open**: attestations, which need the repository public. |
+| Dependency verification, the licence allow-list, the SBOM or provenance attestations are missing | Verification, allow-list and SBOM held; **open**: attestations, possible now that the repository is public but not yet in `release.yml`. |
 | A planned module is missing | **Open**: `sculk-velocity-runtime`, `sculk-codegen-annotations`, `sculk-codegen-ksp`. |
 
 ## Code

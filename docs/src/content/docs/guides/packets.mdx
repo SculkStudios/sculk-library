@@ -4,7 +4,7 @@ description: "Send, watch and guard packets, show blocks and entities to chosen 
 module: sculk-packets-api
 since: '6.0'
 support:
-  paper: { level: full, note: 'with PacketEvents 2.14.0; ProtocolLib 5.4.0 on 1.21.4 and its development build on 26.x, best effort' }
+  paper: { level: full, note: 'with PacketEvents 2.15.0; ProtocolLib 5.4.0 on 1.21.4 and its development build on 26.x, best effort' }
   folia: { level: full, note: 'with PacketEvents; clicks run on the player’s region' }
   canvas: { level: full, note: 'with PacketEvents' }
   velocity: { level: n/a, note: 'not applicable on a proxy' }
@@ -174,9 +174,9 @@ and then `INTERACT`; an attack is always a click of its own.
 
 ## Backends
 
-| | PacketEvents 2.14.0 | ProtocolLib |
+| | PacketEvents 2.15.0 | ProtocolLib |
 | --- | --- | --- |
-| Versions | every stable Paper anchor, Folia and Canvas; 2.15.0 on Paper 26.4 | 5.4.0 on 1.21.4; the development build on 26.x |
+| Versions | every Paper anchor, Folia and Canvas | 5.4.0 on 1.21.4; the development build on 26.x |
 | Decodes | every type | all but `TELEPORT_ENTITY`; on 26.x interactions but not attacks |
 | Moving a virtual entity | teleport | spawning it again |
 | Waypoints | from 1.21.6 | the 26.x development build only, read by the server's own codec |

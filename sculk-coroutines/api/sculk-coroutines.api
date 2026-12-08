@@ -316,8 +316,8 @@ public final class studio/sculk/task/TasksKt {
 }
 
 public final class studio/sculk/task/Throttler {
-	public fun <init> (Lstudio/sculk/execution/SculkScope;JLstudio/sculk/time/SculkClock;Lstudio/sculk/execution/ExecutionContext;Lkotlin/jvm/functions/Function1;)V
-	public synthetic fun <init> (Lstudio/sculk/execution/SculkScope;JLstudio/sculk/time/SculkClock;Lstudio/sculk/execution/ExecutionContext;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lstudio/sculk/execution/SculkScope;ILstudio/sculk/time/SculkClock;Lstudio/sculk/execution/ExecutionContext;Lkotlin/jvm/functions/Function1;)V
+	public synthetic fun <init> (Lstudio/sculk/execution/SculkScope;ILstudio/sculk/time/SculkClock;Lstudio/sculk/execution/ExecutionContext;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun trigger ()Z
 }
 

@@ -137,7 +137,7 @@ import studio.sculk.execution.SculkScope
 import studio.sculk.task.Throttler
 
 class AlertChannel(scope: SculkScope) {
-    private val alert = Throttler(scope, intervalTicks = 20L * 10) {
+    private val alert = Throttler(scope, intervalTicks = 20 * 10) {
         // at most one alert every ten seconds
     }
 

@@ -235,11 +235,12 @@ class EffectsCheckPlugin : SculkPaperPlugin(), Listener {
                 }
                 effects.play(cue, player)
                 val first = bot.await("SOUND") { it.fields[0] == "block.note_block.harp" }
-                val started = System.nanoTime()
                 val rest = (1..2).map { bot.await("SOUND") { event -> event.fields[0] == "block.note_block.harp" } }
-                val took = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
+                val took = TimeUnit.NANOSECONDS.toMillis(rest.last().receivedNanos - first.receivedNanos)
                 val pitches = (listOf(first) + rest).map { it.fields[3].toFloat() }
-                (pitches == listOf(0.5f, 1f, 2f) && took >= 800) to "pitches $pitches over $took ms"
+                // The cue's steps are ticks, not wall time: a scheduler catching up after a stall runs ticks closer than
+                // 50 ms apart, so 20 ticks may take well under a second. Half of it still tells spread steps from all at once.
+                (pitches == listOf(0.5f, 1f, 2f) && took >= 500) to "pitches $pitches over $took ms"
             }
 
             results.verdict("a-sound-at-a-place-reaches-its-listeners") {

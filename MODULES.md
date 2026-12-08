@@ -318,7 +318,7 @@ milestone that builds each planned module is in `REBUILD.md`.
 | --- | --- | --- | --- | --- |
 | `sculk-packets-api` | Send, observe and guard a typed packet model; client blocks and virtual entities per viewer, owned by scopes (ADR-0039) | platform-api | — | done |
 | `sculk-packets-paper` | The Paper side both backends share: players, worlds, entity ids, real blocks, chunk sends. Not API | packets-api, paper | — | done |
-| `sculk-packets-packetevents` | Primary backend; decodes every modelled packet | packets-api, paper | PacketEvents 2.14.0 (compileOnly, GPL-3.0) | done |
+| `sculk-packets-packetevents` | Primary backend; decodes every modelled packet | packets-api, paper | PacketEvents 2.15.0 (compileOnly, GPL-3.0) | done |
 | `sculk-packets-protocollib` | Best-effort backend; decodes all but teleports, so virtual entities move by spawning again | packets-api, paper | ProtocolLib 5.4.0 (compileOnly, GPL-2.0-or-later, read from source headers) | done |
 
 - `sculk-packets-api`: the model covers block, entity, command and interaction packets, and sends
