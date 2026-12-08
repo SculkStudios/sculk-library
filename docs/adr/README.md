@@ -76,3 +76,4 @@ consequences matter more than exhaustive option surveys.
 | 0055 | [Connection-level APIs: login gates, steps, cookies, transfers, links and pings](0055-connections.md) | Proposed |
 | 0056 | [Toasts as transient client-side advancements](0056-toasts-as-transient-client-advancements.md) | Proposed |
 | 0057 | [Registry content as checked specs at bootstrap, loot on copies, advancements as a generated datapack](0057-registry-content.md) | Proposed |
+| 0060 | [The project generator, Modrinth and Hangar publishing, and opt-in update checks](0060-project-generator-publishing-and-update-checks.md) | Proposed |

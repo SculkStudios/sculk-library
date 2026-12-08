@@ -1,0 +1,107 @@
+---
+title: Update checks and metrics
+description: "Tell server owners when a new version is out, from Modrinth, Hangar or GitHub, without touching startup or a server thread; and add bStats metrics yourself."
+module: sculk-updates
+since: 6.0.0
+runs: async
+---
+
+import { Aside } from '~/components/mdx';
+
+`sculk-updates` checks whether a newer version of your plugin is published, logs it once to the console and tells
+players with a permission when they join. Nothing runs unless the plugin starts it, and the server owner can
+switch it off.
+
+```kotlin title="build.gradle.kts"
+sculk {
+    modules("paper", "updates")
+}
+```
+
+## Start checking
+
+```kotlin
+import org.bukkit.event.player.PlayerJoinEvent
+import studio.sculk.event.listen
+import studio.sculk.update.UpdateChecker
+import studio.sculk.update.UpdateSource
+import studio.sculk.update.Updates
+
+override suspend fun start() {
+    val checker = UpdateChecker.http(UpdateSource.Modrinth("my-plugin", loaders = listOf("paper")), pluginMeta.version)
+    val updates = Updates.start(sculk, checker, settings.value.updates, permission = "myplugin.updates")
+    sculk.events.listen<PlayerJoinEvent> { event ->
+        updates.greet(event.player, sculk.permissions.subject(event.player))
+    }
+}
+```
+
+- The first check runs five seconds after `start`, so it never competes with the server starting; later ones run
+  every `checkEveryHours`. Requests run on the async context, suspend instead of blocking, and give up after ten
+  seconds.
+- An answer is cached for six hours; `greet` reads only the cache, so a join never waits for the network.
+- The console hears once per new version, and once per outage rather than once per failed attempt.
+- Players with the permission see `Updates.DEFAULT_TEMPLATE`, or your own `template`; `<plugin>`, `<current>`,
+  `<latest>` and `<url>` are inserted as plain text, never parsed.
+
+| Source | Reads | Newest is |
+| --- | --- | --- |
+| `UpdateSource.Modrinth(project, loaders, types)` | `GET /v2/project/{project}/version` | the most recently published version whose type is in `types` (`release` by default) and that names one of `loaders` |
+| `UpdateSource.Hangar("Owner/Slug", channel)` | `GET /api/v1/projects/{slug}/latestrelease`, or `latest?channel=` | Hangar's answer |
+| `UpdateSource.GitHub("owner/repo")` | `GET /repos/{owner}/{repo}/releases/latest` | the latest release that is not a draft or pre-release |
+
+Versions compare as people read them: `1.10.0` is newer than `1.9.2`, `2.0.0-beta.1` is older than `2.0.0`, a
+leading `v` and build metadata after `+` are ignored.
+
+## Let the owner switch it off
+
+Put `UpdateSettings` in your config class, so the switch is in your `config.yml`:
+
+```kotlin
+@Serializable
+data class Settings(
+    val updates: UpdateSettings = UpdateSettings(),
+)
+```
+
+```yaml title="config.yml"
+updates:
+  enabled: true
+  notifyOnJoin: true
+  checkEveryHours: 6
+```
+
+The JVM flag `-Dsculk.updates=false` switches the checks of every Sculk plugin on the server off at once.
+
+## Test
+
+`FakeUpdateChecker` in `studio.sculk.update.testing` answers what you tell it and counts the checks:
+
+```kotlin
+val checker = FakeUpdateChecker("1.0.0").apply { publish("1.1.0") }
+val updates = Updates.start(FakeRuntime().apply { start() }, checker, firstCheckAfter = Duration.ZERO)
+```
+
+## Metrics
+
+Sculk ships no metrics module. [bStats](https://bstats.org) is the service most plugins use; its client is MIT
+licensed and designed to be shaded and relocated into each plugin, which a shared Sculk copy would defeat. Add it
+yourself in two lines:
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    implementation("org.bstats:bstats-bukkit:3.1.0")
+}
+
+tasks.shadowJar {
+    relocate("org.bstats", "com.example.myplugin.bstats")
+}
+```
+
+Then create it in `start` with your plugin id from bStats: `Metrics(this, 12345)`. bStats respects its own
+`plugins/bStats/config.yml`, where an owner turns it off for every plugin. Use `bstats-velocity` and the Velocity
+factory on a proxy.
+
+<Aside type="caution" title="Check the version">
+  The bStats version above is an example; take the current one from bStats' own documentation.
+</Aside>
