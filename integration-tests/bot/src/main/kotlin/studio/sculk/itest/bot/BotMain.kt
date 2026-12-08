@@ -102,7 +102,8 @@ private const val TICK_MILLIS = 50L
  *   `BURST n` (a burst was sent in full), `DISCONNECTED reason`;
  * - commands: `CLICK slot LEFT|RIGHT|SHIFT|DROP|DROPALL|DOUBLE|SWAP|MIDDLE|HOTBAR n` (slot -999 is outside the window),
  *   `DRAG LEFT|RIGHT|MIDDLE slot...` (a whole drag: begin, each slot, end), `RAWCLICK window state slot TYPE ACTION`
- *   (any click as a modified client sends it, with mcprotocollib's ContainerActionType and action names), `CLOSE`, `COMMAND text`,
+ *   (any click as a modified client sends it, with mcprotocollib's ContainerActionType and action names), `CLOSE`, `COMMAND text`, `CHAT text`,
+ *   `CUSTOMCLICK key` (see ChatWatch, which also reports `PLAYERCHAT` and `CHATCLICK`),
  *   `ATTACK entityId` and `INTERACT entityId [MAIN_HAND|OFF_HAND]` (a left and a right click on an entity),
  *   `BURST n command...` (the command n times back to back) and `BURST n perSecond command...` (n times at that rate),
  *   `RENAME text` (an anvil's rename field), `TRADE index` (select a merchant offer), `DIALOGCLICK label key=value...` (each value typed as the dialog declares its input),
@@ -140,6 +141,7 @@ private class Bot(private val out: PrintStream, packMode: String, private val tr
     private val effects = EffectWatch { fields -> emit(*fields.toTypedArray()) }
     private val packets = PacketWatch { fields -> emit(*fields.toTypedArray()) }
     private val packs = PackWatch(packMode, { session.send(it) }) { fields -> emit(*fields.toTypedArray()) }
+    private val chat = ChatWatch({ session.send(it) }) { fields -> emit(*fields.toTypedArray()) }
     private lateinit var session: ClientNetworkSession
     private val gone = CountDownLatch(1)
 
@@ -198,6 +200,7 @@ private class Bot(private val out: PrintStream, packMode: String, private val tr
         // Before the display watch, which consumes every entity add, data and remove packet.
         if (packs.received(packet)) return
         mannequins.received(packet)
+        chat.received(packet)
         playerWatch.received(packet)
         effects.received(packet)
         packets.received(packet)
@@ -356,6 +359,8 @@ private class Bot(private val out: PrintStream, packMode: String, private val tr
             "RAWCLICK" -> rawClick(parts[1].toInt(), parts[2].toInt(), parts[3].toInt(), ContainerActionType.valueOf(parts[4]), parts[5])
             "CLOSE" -> session.send(ServerboundContainerClosePacket(window))
             "COMMAND" -> session.send(ServerboundChatCommandPacket(parts[1].removePrefix("/")))
+            "CHAT" -> chat.say(parts[1])
+            "CUSTOMCLICK" -> chat.click(parts[1])
             "RENAME" -> session.send(ServerboundRenameItemPacket(parts.getOrElse(1) { "" }))
             "TRADE" -> session.send(ServerboundSelectTradePacket(parts[1].toInt()))
             "DIALOGCLICK" -> answer(parts[1], parts.drop(2).associate { it.substringBefore('=') to it.substringAfter('=') })
