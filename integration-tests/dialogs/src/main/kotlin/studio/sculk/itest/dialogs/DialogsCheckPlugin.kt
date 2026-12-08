@@ -31,6 +31,7 @@ class DialogsCheckPlugin : JavaPlugin(), Listener {
     private val joined = CompletableFuture<Player>()
     private val answers = LinkedBlockingQueue<String>()
     private lateinit var dialogs: Dialogs
+    private lateinit var newTypes: NewDialogChecks
 
     private val form = dialog("Shop setup") {
         body("Fill in your shop.")
@@ -50,6 +51,8 @@ class DialogsCheckPlugin : JavaPlugin(), Listener {
 
     override fun onEnable() {
         dialogs = Dialogs(this)
+        newTypes = NewDialogChecks(dialogs, ::verdict)
+        server.pluginManager.registerEvents(newTypes, this)
         server.pluginManager.registerEvents(this, this)
         server.globalRegionScheduler.runDelayed(this, { thread(name = "dialogs-check") { check() } }, 20)
     }
@@ -77,6 +80,13 @@ class DialogsCheckPlugin : JavaPlugin(), Listener {
                     }
                     results["typed-answers-on-the-players-thread"] = "SKIP: no dialogs before Paper 1.21.7"
                     results["invalid-answers-read-as-null"] = "SKIP: no dialogs before Paper 1.21.7"
+                    verdict("new-dialog-types-fall-back-like-every-dialog") {
+                        dialogs.show(player, newTypes.list)
+                        bot.await("CHAT") { it.fields[0] == "List fallback for SculkBot" }
+                        val links = dialogs.show(player, newTypes.links)
+                        (links is SculkFailure.UnsupportedCapability) to "server links without a fallback gave $links"
+                    }
+                    NEW_CHECKS.forEach { results[it] = "SKIP: no dialogs before Paper 1.21.7" }
                     return@use
                 }
                 verdict("dialog-or-fallback-shows") {
@@ -119,6 +129,8 @@ class DialogsCheckPlugin : JavaPlugin(), Listener {
                     val seen = answers.poll(2, TimeUnit.SECONDS)
                     (seen == null) to "a handler ran: '$seen'"
                 }
+                newTypes.check(player, bot)
+                results["new-dialog-types-fall-back-like-every-dialog"] = "SKIP: this server has dialogs"
             }
         } catch (failure: Throwable) {
             results.putIfAbsent("dialog-or-fallback-shows", "FAIL: ${failure::class.simpleName}: ${failure.message}")

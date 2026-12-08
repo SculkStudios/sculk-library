@@ -1,8 +1,11 @@
+@file:OptIn(studio.sculk.annotation.SculkExperimental::class)
+
 package studio.sculk.dialog
 
 import net.kyori.adventure.key.Key
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -44,21 +47,21 @@ class DialogShowingsTest {
     fun `a showing's handler runs once and is dropped when it is replaced, closed or the plugin disables`() {
         val player = UUID.randomUUID()
         val presses = mutableListOf<Int>()
-        val first = DialogShowings.begin(player).apply { onAnswer = { button, _ -> presses += button } }
-        val second = DialogShowings.begin(player).apply { onAnswer = { button, _ -> presses += button } }
+        val first = DialogShowings.begin(player).apply { onAnswer = { press -> presses += press.button } }
+        val second = DialogShowings.begin(player).apply { onAnswer = { press -> presses += press.button } }
         assertNull(first.onAnswer, "a replaced showing holds no handler")
-        DialogShowings.press(first, 0, emptyMap())
-        DialogShowings.press(second, 1, emptyMap())
-        DialogShowings.press(second, 2, emptyMap())
+        DialogShowings.press(first, DialogPress(null, 0, emptyMap()))
+        DialogShowings.press(second, DialogPress(null, 1, emptyMap()))
+        DialogShowings.press(second, DialogPress(null, 2, emptyMap()))
         assertEquals(listOf(1), presses)
         assertNull(second.onAnswer)
 
-        val closed = DialogShowings.begin(player).apply { onAnswer = { button, _ -> presses += button } }
+        val closed = DialogShowings.begin(player).apply { onAnswer = { press -> presses += press.button } }
         DialogShowings.forget(player)
         assertNull(closed.onAnswer)
-        val disabled = DialogShowings.begin(player).apply { onAnswer = { button, _ -> presses += button } }
+        val disabled = DialogShowings.begin(player).apply { onAnswer = { press -> presses += press.button } }
         DialogShowings.clear()
-        DialogShowings.press(disabled, 3, emptyMap())
+        DialogShowings.press(disabled, DialogPress(null, 3, emptyMap()))
         assertNull(disabled.onAnswer)
         assertEquals(listOf(1), presses)
     }
@@ -68,11 +71,11 @@ class DialogShowingsTest {
         val shown = UUID.randomUUID()
         val stranger = UUID.randomUUID()
         val entry = RegisteredDialogs.Registered(spec, emptySet(), null)
-        assertFalse(RegisteredDialogs.admits(stranger, key, entry), "never shown")
+        assertNull(RegisteredDialogs.admits(stranger, key, entry), "never shown")
         DialogShowings.begin(shown, key)
-        assertFalse(RegisteredDialogs.admits(stranger, key, entry), "shown to someone else")
-        assertTrue(RegisteredDialogs.admits(shown, key, entry))
-        assertFalse(RegisteredDialogs.admits(shown, key, entry), "a second press of the same showing")
+        assertNull(RegisteredDialogs.admits(stranger, key, entry), "shown to someone else")
+        assertNotNull(RegisteredDialogs.admits(shown, key, entry))
+        assertNull(RegisteredDialogs.admits(shown, key, entry), "a second press of the same showing")
     }
 
     @Test
@@ -81,15 +84,15 @@ class DialogShowingsTest {
         val entry = RegisteredDialogs.Registered(spec, emptySet(), null)
         DialogShowings.begin(player, key)
         DialogShowings.begin(player)
-        assertFalse(RegisteredDialogs.admits(player, key, entry))
+        assertNull(RegisteredDialogs.admits(player, key, entry))
         DialogShowings.begin(player, Key.key("sculk_test", "other"))
-        assertFalse(RegisteredDialogs.admits(player, key, entry))
+        assertNull(RegisteredDialogs.admits(player, key, entry))
     }
 
     @Test
     fun `a registered dialog with placements answers every player, for its canPress gate to decide`() {
         val entry = RegisteredDialogs.Registered(spec, setOf(DialogPlacement.PAUSE_SCREEN), canPress = { false })
-        assertTrue(RegisteredDialogs.admits(UUID.randomUUID(), key, entry))
-        assertTrue(RegisteredDialogs.admits(UUID.randomUUID(), key, entry))
+        assertNotNull(RegisteredDialogs.admits(UUID.randomUUID(), key, entry))
+        assertNotNull(RegisteredDialogs.admits(UUID.randomUUID(), key, entry))
     }
 }
