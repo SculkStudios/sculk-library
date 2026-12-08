@@ -2,6 +2,7 @@ plugins {
     id("sculk.library")
     id("sculk.publish")
     `java-test-fixtures`
+    id("sculk.lincheck")
 }
 
 description =

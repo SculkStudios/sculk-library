@@ -2,6 +2,8 @@ plugins {
     id("sculk.library")
     id("sculk.publish")
     id("sculk.adventure-latest")
+    id("sculk.lincheck")
+    id("sculk.fuzz")
 }
 
 description = "Sculk Studio text: themes, safe MiniMessage rendering, translations and glyph measurement."

@@ -22,6 +22,10 @@ nmcp = "1.6.2"
 # sculk-maven-plugin compiles against Maven 3.9's API, the oldest line it supports (ADR-0050); Maven provides it at run time.
 maven-api = "3.9.16"
 maven-plugin-tools = "3.16.0"
+# Test-only, never published or shaded (LICENSING.md): Lincheck (MPL-2.0) checks concurrent structures,
+# Jazzer (Apache-2.0) fuzzes parsers of untrusted input. Each runs in its own source set, outside `test`.
+lincheck = "4.0"
+jazzer = "0.30.0"
 mcprotocollib = "26.3-4"
 hikari = "7.1.0"
 # JDBC drivers are compileOnly in the sculk-data-* modules (ADR-0014); these versions only run the tests.
@@ -93,6 +97,8 @@ caffeine = { module = "com.github.ben-manes.caffeine:caffeine", version.ref = "c
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+lincheck = { module = "org.jetbrains.lincheck:lincheck", version.ref = "lincheck" }
+jazzer-junit = { module = "com.code-intelligence:jazzer-junit", version.ref = "jazzer" }
 asm = { module = "org.ow2.asm:asm", version.ref = "asm" }
 archunit = { module = "com.tngtech.archunit:archunit", version.ref = "archunit" }
 kotlin-metadata = { module = "org.jetbrains.kotlin:kotlin-metadata-jvm", version.ref = "kotlin" }

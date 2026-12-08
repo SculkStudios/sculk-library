@@ -174,8 +174,9 @@ Experimental in their entirety. Each exists only with an ADR and a benchmark tha
 | `sculk-maven-plugin` | Java Mojos over `sculk-tooling-core`: `sculk:metadata`, `sculk:doctor`, `sculk:relocations` (the `maven-shade-plugin` configuration to paste) | in progress: metadata for all three flavours, the generated Paper loader, scope-based library loading, the Doctor; descriptor from `tooling/maven-descriptor`; proved by real builds on Maven 3.9.16, 3.10.2 and 4.0.0-rc-7 (ADR-0050); not in the BOM |
 
 Never published: `integration-tests/*` (server-side test plugins and the consumer builds in
-`integration-tests/consumers`), `tooling/compatibility` (the Paper API scanner) and `tooling/maven-descriptor` (the
-annotation processor that writes `sculk-maven-plugin`'s `plugin.xml`).
+`integration-tests/consumers`), `tooling/compatibility` (the Paper API scanner), `tooling/maven-descriptor` (the
+annotation processor that writes `sculk-maven-plugin`'s `plugin.xml`), and `tooling/lincheck-support` and
+`tooling/fuzz-support` (the shared settings and budgets of the `lincheckTest` and `fuzzTest` source sets).
 
 ## Rules the architecture check enforces
 
