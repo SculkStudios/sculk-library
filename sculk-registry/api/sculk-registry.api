@@ -1,3 +1,17 @@
+public final class studio/sculk/registry/Availability {
+	public static final field Companion Lstudio/sculk/registry/Availability$Companion;
+	public final fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getSince ()Ljava/lang/String;
+	public final fun getUntil ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/registry/Availability$Companion {
+	public final fun of (Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;)Lstudio/sculk/registry/Availability;
+}
+
 public final class studio/sculk/registry/BannerPatternSpec {
 	public fun <init> (Lnet/kyori/adventure/key/Key;Ljava/lang/String;)V
 	public final fun getAssetId ()Lnet/kyori/adventure/key/Key;

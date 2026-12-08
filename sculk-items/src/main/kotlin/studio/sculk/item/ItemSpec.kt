@@ -3,6 +3,7 @@
 package studio.sculk.item
 
 import io.papermc.paper.datacomponent.DataComponentType
+import io.papermc.paper.registry.RegistryKey
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
@@ -20,6 +21,7 @@ import studio.sculk.annotation.SculkStable
 import studio.sculk.failureOrNull
 import studio.sculk.pdc.PdcKey
 import studio.sculk.pdc.PdcValue
+import studio.sculk.registry.Availability
 import studio.sculk.text.Text
 
 /** Parts of an item's tooltip a spec can hide. */
@@ -263,7 +265,14 @@ public class ItemSpec private constructor(builder: ItemSpecBuilder) {
         ItemCompiler.unsupported(this)?.let { return it }
         if (!type.isItem) return SculkFailure.InvalidInput("item type", "a material that is an item", type.name)
         val unknown = (enchantments.keys + storedEnchantments.keys).filter { ItemCompiler.enchantment(it) == null }
-        if (unknown.isNotEmpty()) return SculkFailure.InvalidInput("enchantments", "registered enchantments", unknown.joinToString())
+        if (unknown.isNotEmpty()) {
+            return SculkFailure.InvalidInput(
+                "enchantments",
+                "registered enchantments",
+                unknown.joinToString(),
+                availability(RegistryKey.ENCHANTMENT, unknown),
+            )
+        }
         val damageTypes = ItemCompiler.unknownDamageTypes(this)
         if (damageTypes.isNotEmpty()) {
             return SculkFailure.InvalidInput("blocksAttacks damage types", "registered damage types and tags", damageTypes.joinToString())
@@ -281,6 +290,11 @@ public class ItemSpec private constructor(builder: ItemSpecBuilder) {
         }
         return SculkResult.success(this)
     }
+
+    // "needs Minecraft 26.2 and later" for the keys a newer or older supported version has.
+    private fun availability(registry: RegistryKey<*>, keys: Collection<Key>): String? = keys.mapNotNull { key ->
+        Availability.of(registry.key(), key)?.let { "${key.asString()} needs ${it.describe()}." }
+    }.joinToString(" ").ifEmpty { null }
 
     /**
      * A new stack built from this spec, with [name] and [lore] rendered by [text] and [resolver].
