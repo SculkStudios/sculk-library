@@ -35,6 +35,27 @@ listed.
   Dokka HTML site from the code modules the BOM lists (every project that applies `sculk.publish`)
   and copies it to `docs/public/api`, which git ignores. The sidebar links to it as `/api/`.
 
+## Markdown for assistants
+
+One transform, `src/lib/markdown-export.ts`, turns each page into plain Markdown: import lines and MDX
+comments are dropped, `Aside` becomes a labelled blockquote, `Steps`, `Tabs` and `CardGrid` unwrap,
+`TabItem` and `Card` become a bold label, `Badge` becomes its text and `ModuleRoadmap` becomes the
+roadmap tables. A component it does not know fails the build. Site links point at the linked page's
+`.md`, and a header carries the page's `module`, `since`, `runs` and `support`.
+
+| URL | Content |
+| --- | --- |
+| `/<page>.md` (beside `/<page>/`) | One page. The Copy page button copies the same text; each page links it with `<link rel="alternate" type="text/markdown">`. |
+| `/llms.txt` | The llmstxt.org index: a summary, the rules to read first, then every page by sidebar section with its description. |
+| `/llms-full.txt` | Every page in sidebar order. |
+| `/llms-<section>.txt` | One sidebar section, named by its id in `nav.ts`. |
+| `/llms-small.txt` | The pages to read before writing Sculk code (`SMALL_SET` in `src/lib/llms.ts`). |
+
+`src/lib/llms-check.mjs` runs after the build and fails it when a published page has no `.md`, an
+export still holds JSX, an import or an MDX comment, or `llms.txt` does not link a page.
+`public/_headers` serves `.md` as `text/markdown` and adds a `Link` header pointing at `llms.txt`.
+`bun run test` runs the transform's unit tests.
+
 ## Search
 
 Pagefind indexes the built site (`src/lib/pagefind-integration.mjs`) and is opened from the site's
