@@ -11,6 +11,7 @@ import io.papermc.paper.registry.data.JukeboxSongRegistryEntry
 import io.papermc.paper.registry.data.SoundEventRegistryEntry
 import io.papermc.paper.registry.data.TrimMaterialRegistryEntry
 import io.papermc.paper.registry.data.TrimPatternRegistryEntry
+import net.kyori.adventure.key.Key
 import org.bukkit.JukeboxSong
 import org.bukkit.MusicInstrument
 import org.bukkit.Sound
@@ -20,6 +21,8 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.registry.ContentAdapter
 import studio.sculk.registry.InstrumentSpec
 import studio.sculk.registry.JukeboxSongSpec
+import studio.sculk.registry.MobSoundVariantSpec
+import studio.sculk.registry.MobVariantSpec
 import studio.sculk.registry.SoundEventRef
 import studio.sculk.registry.TrimMaterialSpec
 import studio.sculk.registry.TrimPatternSpec
@@ -72,6 +75,16 @@ internal class ModernContentAdapter : ContentAdapter {
         context.composeRegistry<TrimPattern, TrimPatternRegistryEntry.Builder>(RegistryKey.TRIM_PATTERN) { registry ->
             registry.register(key) { builder -> builder.assetId(spec.assetId).description(spec.description).decal(spec.decal) }
         }
+    }
+
+    override fun mobVariant(context: BootstrapContext, key: Key, spec: MobVariantSpec) {
+        MobVariantWriter.register(context, key, spec)
+    }
+
+    override fun hasSoundVariants(spec: MobSoundVariantSpec): Boolean = MobVariantWriter.hasSoundVariants(spec)
+
+    override fun mobSoundVariant(context: BootstrapContext, key: Key, spec: MobSoundVariantSpec, sets: List<List<Key>>) {
+        MobVariantWriter.register(context, key, spec, sets)
     }
 
     // Paper 26.2 names the palette by a namespace-less asset suffix; 26.3 replaced it with paletteId(Key).

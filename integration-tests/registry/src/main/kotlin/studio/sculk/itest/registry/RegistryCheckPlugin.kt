@@ -5,6 +5,7 @@ import io.papermc.paper.plugin.bootstrap.PluginBootstrap
 import io.papermc.paper.registry.RegistryKey
 import io.papermc.paper.registry.TypedKey
 import io.papermc.paper.registry.data.EnchantmentRegistryEntry
+import io.papermc.paper.registry.event.RegistryEvents
 import io.papermc.paper.registry.keys.EnchantmentKeys
 import io.papermc.paper.registry.set.RegistrySet
 import net.kyori.adventure.key.Key
@@ -16,7 +17,10 @@ import org.bukkit.block.Chest
 import org.bukkit.block.Jukebox
 import org.bukkit.damage.DamageSource
 import org.bukkit.enchantments.Enchantment
+import org.bukkit.entity.Cat
+import org.bukkit.entity.Cow
 import org.bukkit.entity.Player
+import org.bukkit.entity.Wolf
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
 import org.bukkit.event.entity.PlayerDeathEvent
@@ -49,7 +53,12 @@ import studio.sculk.loot.LootRule
 import studio.sculk.loot.Loot
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.paper.Sculk
+import studio.sculk.entity.setSoundVariant
+import studio.sculk.entity.setVariant
+import studio.sculk.entity.soundVariant
 import studio.sculk.registry.BannerPatternSpec
+import studio.sculk.registry.CatVariantSpec
+import studio.sculk.registry.CowSoundVariantSpec
 import studio.sculk.registry.DamageTypeSpec
 import studio.sculk.registry.EnchantmentSpec
 import studio.sculk.registry.EntryKeys
@@ -62,6 +71,8 @@ import studio.sculk.registry.SoundEventRef
 import studio.sculk.registry.TrimMaterialSpec
 import studio.sculk.registry.TrimPatternSpec
 import studio.sculk.registry.UnknownEntry
+import studio.sculk.registry.WolfSoundVariantSpec
+import studio.sculk.registry.WolfSounds
 import studio.sculk.registry.composeRegistry
 import studio.sculk.registry.discoverDatapack
 import studio.sculk.registry.modifyEntries
@@ -69,6 +80,8 @@ import studio.sculk.registry.registerBannerPattern
 import studio.sculk.registry.registerDamageType
 import studio.sculk.registry.registerEnchantment
 import studio.sculk.registry.registerInstrument
+import studio.sculk.registry.registerMobSoundVariant
+import studio.sculk.registry.registerMobVariant
 import studio.sculk.registry.registerJukeboxSong
 import studio.sculk.registry.registerPaintingVariant
 import studio.sculk.registry.registerTags
@@ -90,6 +103,7 @@ internal val HORN: Key = Key.key("sculk-itest:horn")
 internal val TRIM: Key = Key.key("sculk-itest:sculk")
 internal val ROOT: Key = Key.key("sculk-itest:root")
 internal val CUSTOM_TAG: Key = Key.key("sculk-itest:custom")
+internal val VARIANT: Key = Key.key("sculk-itest:sculk")
 
 /** What each typed registration returned at bootstrap; the bootstrap and the plugin share a class loader. */
 internal val BOOTSTRAPPED: MutableMap<String, SculkResult<*>> = ConcurrentHashMap()
@@ -136,6 +150,11 @@ class RegistryCheckBootstrap : PluginBootstrap {
         BOOTSTRAPPED["trim-pattern"] = context.registerTrimPattern(TRIM, TrimPatternSpec(Key.key("sculk-itest:sculk"), text("Sculk")))
         BOOTSTRAPPED["banner-pattern"] = context.registerBannerPattern(TRIM, BannerPatternSpec(Key.key("sculk-itest:sculk"), "sculk_itest.sculk"))
         BOOTSTRAPPED["painting"] = context.registerPaintingVariant(TRIM, PaintingVariantSpec(Key.key("sculk-itest:sculk"), 2, 1))
+        BOOTSTRAPPED["cat-variant"] = context.registerMobVariant(VARIANT, CatVariantSpec(Key.key("sculk-itest:entity/cat/sculk")))
+        val bell = Key.key("minecraft:block.note_block.bell")
+        val wolf = WolfSounds(bell, bell, bell, bell, bell, bell, bell)
+        BOOTSTRAPPED["wolf-sound-variant"] = context.registerMobSoundVariant(VARIANT, WolfSoundVariantSpec(wolf))
+        BOOTSTRAPPED["cow-sound-variant"] = context.registerMobSoundVariant(VARIANT, CowSoundVariantSpec(bell, bell, bell, bell))
         BOOTSTRAPPED["enchantment-tags"] = context.registerTags(RegistryKey.ENCHANTMENT) {
             add(CUSTOM_TAG, LIFESTEAL)
             add(Key.key("minecraft:in_enchanting_table"), LIFESTEAL)
@@ -328,6 +347,7 @@ class RegistryCheckPlugin :
                 val player = settled("SculkBot")
                 val home = onPlayer(player) { player.location.clone() }
                 jukebox(home.clone().add(3.0, 0.0, 0.0))
+                variants(home.clone().add(-3.0, 0.0, 0.0))
                 loot(bot, player, home.clone().add(0.0, 0.0, 3.0))
                 advancement(bot, player)
                 damage(bot, player)
@@ -357,6 +377,42 @@ class RegistryCheckPlugin :
                 (started && playing) to "started $started, playing $playing, song ${state.record.itemMeta.jukeboxPlayable.songKey}"
             }
             else -> false to "$registered"
+        }
+    }
+
+    private fun variants(at: Location) {
+        results.verdict("a-custom-mob-variant-is-worn-or-unsupported") {
+            when (val registered = BOOTSTRAPPED["cat-variant"]) {
+                // Variant registries accept entries from 1.21.11; the floor is the only anchor without them.
+                is SculkFailure.UnsupportedCapability -> (server.minecraftVersion == "1.21.4") to "unsupported on ${server.minecraftVersion}"
+                is SculkResult.Success<*> -> onRegion(at) {
+                    val cat = at.world.spawn(at, Cat::class.java)
+                    val set = cat.setVariant(VARIANT)
+                    val worn = cat.catType.key().asString()
+                    cat.remove()
+                    (set is SculkResult.Success<*> && worn == VARIANT.asString()) to "set $set, wearing $worn"
+                }
+                else -> false to "$registered"
+            }
+        }
+        results.verdict("custom-sound-variants-are-used-or-unsupported") {
+            // Paper 26.4 made sound variants writable, reached only through the compose event by registry key.
+            val writable = RegistryEvents::class.java.methods.any { it.name == "compose" && it.parameterCount == 1 }
+            val wolf = BOOTSTRAPPED["wolf-sound-variant"]
+            val cow = BOOTSTRAPPED["cow-sound-variant"]
+            if (!writable) {
+                (wolf is SculkFailure.UnsupportedCapability && cow is SculkFailure.UnsupportedCapability) to "unsupported: wolf $wolf, cow $cow"
+            } else {
+                onRegion(at) {
+                    val wolfEntity = at.world.spawn(at, Wolf::class.java)
+                    val cowEntity = at.world.spawn(at, Cow::class.java)
+                    val set = listOf(wolfEntity.setSoundVariant(VARIANT), cowEntity.setSoundVariant(VARIANT))
+                    val heard = listOf(wolfEntity.soundVariant(), cowEntity.soundVariant())
+                    wolfEntity.remove()
+                    cowEntity.remove()
+                    (set.all { it is SculkResult.Success<*> } && heard.all { it == VARIANT }) to "set $set, sound variants $heard"
+                }
+            }
         }
     }
 

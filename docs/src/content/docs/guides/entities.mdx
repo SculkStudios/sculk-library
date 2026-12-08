@@ -259,8 +259,11 @@ zombie.fixPose(Pose.SLEEPING)
 ```
 
 `setVariant` takes a key from the variant registry: cats, wolves and frogs on every version; pigs,
-cows and chickens from Minecraft 1.21.5, with `UnsupportedCapability` before. A key the registry does
-not have gives `InvalidInput`. `fixPose` holds a pose until `releasePose()`; a player's pose is the
+cows and chickens from Minecraft 1.21.5 and zombie nautiluses from 1.21.11, with `UnsupportedCapability`
+before. A key the registry does not have gives `InvalidInput`. `setSoundVariant` and `soundVariant()`
+do the same for the sounds a mob makes: wolves from 1.21.5, cats, pigs, cows and chickens from 26.1.
+Custom variants and sound variants are registered at bootstrap with
+[`registerMobVariant` and `registerMobSoundVariant`](/guides/registry/#add-typed-content). `fixPose` holds a pose until `releasePose()`; a player's pose is the
 client's, so it is refused. `mob.leashTo(holder)` suspends, leashes a mob to an entity in its region,
 and `leashTo(null)` lets it go.
 
