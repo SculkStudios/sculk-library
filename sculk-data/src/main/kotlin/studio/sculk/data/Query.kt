@@ -73,7 +73,27 @@ public class Field<V>(public val property: String, private val serializer: KSeri
     public fun descending(): Order = Order(property, type, descending = true)
 
     /** Sets the property to [value] in [Repository.update]. */
-    public infix fun setTo(value: V): Assignment = Assignment(property, type, encode(value))
+    public infix fun setTo(value: V): Assignment = Assignment(property, type, encode(value), Change.SET)
+
+    /**
+     * Adds [delta] to the property in [Repository.update], in the engine, as `property = property + ?`:
+     * concurrent updates each apply, where a read followed by [setTo] would lose all but one. A null
+     * column stays null. Throws [IllegalArgumentException] unless the property is a number.
+     *
+     * Combined with a guard it is the safe way to spend a balance:
+     * `update((id eq player) and (balance ge price), balance minus price) == 1` succeeds for exactly
+     * one of any number of concurrent spends that the balance covers once. Overflow fails the
+     * statement, except on SQLite, which stores a floating-point result; guard against it too.
+     */
+    public infix fun plus(delta: V): Assignment = Assignment(property, type, arithmetic(delta, "plus"), Change.ADD)
+
+    /** Subtracts [delta] from the property in [Repository.update], as [plus] adds it. */
+    public infix fun minus(delta: V): Assignment = Assignment(property, type, arithmetic(delta, "minus"), Change.SUBTRACT)
+
+    private fun arithmetic(delta: V, operation: String): Any {
+        require(type in NUMERIC) { "$property is stored as $type; $operation applies to numbers only." }
+        return requireNotNull(encode(delta)) { "$property $operation null changes nothing; pass a number." }
+    }
 
     private fun ordered(comparison: Comparison, value: V): Condition {
         val encoded = requireNotNull(encode(value)) { "$property ${comparison.name.lowercase()} null matches nothing; use isNull()." }
@@ -84,6 +104,7 @@ public class Field<V>(public val property: String, private val serializer: KSeri
 
     private companion object {
         const val MAX_IN = 1000
+        val NUMERIC = setOf(ColumnType.INTEGER, ColumnType.BIGINT, ColumnType.REAL, ColumnType.DOUBLE)
     }
 }
 
@@ -163,10 +184,22 @@ public class Order internal constructor(internal val property: String, internal 
     override fun toString(): String = "$property ${if (descending) "DESC" else "ASC"}"
 }
 
-/** One column [Repository.update] sets, from [Field.setTo]. */
+/** How an [Assignment] changes its column. */
+internal enum class Change(val operator: String?) {
+    SET(null),
+    ADD("+"),
+    SUBTRACT("-"),
+}
+
+/** One column [Repository.update] sets, from [Field.setTo], [Field.plus] or [Field.minus]. */
 @SculkExperimental
-public class Assignment internal constructor(internal val property: String, internal val type: ColumnType, internal val value: Any?) {
-    override fun toString(): String = "$property = ?"
+public class Assignment internal constructor(
+    internal val property: String,
+    internal val type: ColumnType,
+    internal val value: Any?,
+    internal val change: Change,
+) {
+    override fun toString(): String = if (change.operator == null) "$property = ?" else "$property = $property ${change.operator} ?"
 }
 
 /**
@@ -180,23 +213,37 @@ public class Query private constructor(
     internal val orders: List<Order>,
     internal val limit: Int?,
     internal val offset: Long,
+    internal val locking: Boolean = false,
 ) {
     /** This query sorted by [orders] after any keys it already had. */
-    public fun orderBy(vararg orders: Order): Query = Query(where, this.orders + orders, limit, offset)
+    public fun orderBy(vararg orders: Order): Query = Query(where, this.orders + orders, limit, offset, locking)
+
+    /**
+     * This query locking the rows it returns until the transaction ends (`SELECT ... FOR UPDATE` on
+     * MySQL, MariaDB and PostgreSQL), so a concurrent transaction that locks or changes them waits.
+     * Then a read, a check and a write in one [Database.transaction] cannot interleave with another.
+     * On SQLite it adds nothing: a transaction there holds the database's only write lock from its
+     * start, so transactions already run one at a time. The fake serialises transactions likewise.
+     *
+     * Throws [IllegalStateException] from [Repository.select] outside a transaction, where the lock
+     * would end with the statement and protect nothing.
+     */
+    public fun forUpdate(): Query = Query(where, orders, limit, offset, locking = true)
 
     /** This query returning at most [count] rows. Throws [IllegalArgumentException] for a negative [count]. */
     public fun limit(count: Int): Query {
         require(count >= 0) { "A limit is at least 0, but was $count." }
-        return Query(where, orders, count, offset)
+        return Query(where, orders, count, offset, locking)
     }
 
     /** This query skipping its first [count] rows. Throws [IllegalArgumentException] for a negative [count]. */
     public fun offset(count: Long): Query {
         require(count >= 0) { "An offset is at least 0, but was $count." }
-        return Query(where, orders, limit, count)
+        return Query(where, orders, limit, count, locking)
     }
 
-    override fun toString(): String = "Query(where=$where, orderBy=$orders, limit=$limit, offset=$offset)"
+    override fun toString(): String =
+        "Query(where=$where, orderBy=$orders, limit=$limit, offset=$offset${if (locking) ", forUpdate" else ""})"
 
     @SculkExperimental
     public companion object {

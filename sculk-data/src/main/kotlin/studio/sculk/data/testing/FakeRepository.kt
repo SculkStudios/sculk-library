@@ -3,9 +3,11 @@ package studio.sculk.data.testing
 import kotlinx.serialization.KSerializer
 import studio.sculk.SculkResult
 import studio.sculk.data.Assignment
+import studio.sculk.data.Change
 import studio.sculk.data.ColumnType
 import studio.sculk.data.Condition
 import studio.sculk.data.EntitySchema
+import studio.sculk.data.LOCK_OUTSIDE_TRANSACTION
 import studio.sculk.data.Query
 import studio.sculk.data.QueryRules
 import studio.sculk.data.Repository
@@ -86,6 +88,7 @@ internal class FakeRepository<T : Any, K : Any>(
     }
 
     override suspend fun select(query: Query): SculkResult<List<T>> {
+        check(!query.locking || database.inTransaction()) { LOCK_OUTSIDE_TRANSACTION }
         QueryRules.check(schema, query)
         return database.access("read from $table") { rows.read { query(it.values, query) }.map(schema::decode) }
     }
@@ -108,7 +111,9 @@ internal class FakeRepository<T : Any, K : Any>(
                 val matched = stored.filterValues { evaluator.matches(it, where) }
                 matched.forEach { (key, row) ->
                     stored[key] = row.toMutableList().also { updated ->
-                        columns.zip(assignments).forEach { (column, assignment) -> updated[column.index] = assignment.value }
+                        columns.zip(assignments).forEach { (column, assignment) ->
+                            updated[column.index] = apply(row[column.index], assignment)
+                        }
                     }
                 }
                 matched.size
@@ -124,6 +129,21 @@ internal class FakeRepository<T : Any, K : Any>(
                 matched.forEach(stored::remove)
                 matched.size
             }
+        }
+    }
+
+    // Overflow throws, as MySQL, MariaDB and PostgreSQL fail the statement; a null column stays null, as in SQL.
+    private fun apply(current: Any?, assignment: Assignment): Any? {
+        val delta = assignment.value
+        val add = assignment.change == Change.ADD
+        return when {
+            assignment.change == Change.SET -> delta
+            current == null -> null
+            current is Int -> if (add) Math.addExact(current, delta as Int) else Math.subtractExact(current, delta as Int)
+            current is Long -> if (add) Math.addExact(current, delta as Long) else Math.subtractExact(current, delta as Long)
+            current is Float -> if (add) current + delta as Float else current - delta as Float
+            current is Double -> if (add) current + delta as Double else current - delta as Double
+            else -> throw IllegalStateException("FakeDatabase cannot add to a ${current::class.simpleName}.")
         }
     }
 

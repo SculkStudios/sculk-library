@@ -87,6 +87,7 @@ internal class QueryCompiler(private val dialect: Dialect, private val schema: E
                 query.limit?.let { parameters += Parameter(ColumnType.INTEGER, it) }
                 if (offset) parameters += Parameter(ColumnType.BIGINT, query.offset)
             }
+            if (query.locking) dialect.forUpdate?.let { append(' ').append(it) }
         }
         return Sql(text, parameters)
     }
@@ -101,7 +102,10 @@ internal class QueryCompiler(private val dialect: Dialect, private val schema: E
 
     fun update(where: Condition, assignments: List<Assignment>): Sql {
         val columns = QueryRules.check(schema, assignments)
-        val sets = columns.joinToString(", ") { "${column(it.name)} = ?" }
+        val sets = columns.zip(assignments).joinToString(", ") { (target, assignment) ->
+            val name = column(target.name)
+            assignment.change.operator?.let { "$name = $name $it ?" } ?: "$name = ?"
+        }
         val filtered = filtered("UPDATE $table SET $sets", where)
         return Sql(filtered.text, assignments.map { Parameter(it.type, it.value) } + filtered.parameters)
     }

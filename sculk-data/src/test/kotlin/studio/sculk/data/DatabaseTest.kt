@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
 import studio.sculk.ResourceScope
 import studio.sculk.SculkFailure
@@ -271,5 +273,28 @@ class DatabaseTest {
         val outcome = database.transaction { database.migrate(scripts) }
 
         assertInstanceOf(SculkFailure.OperationFailed::class.java, outcome)
+    }
+
+    @Test
+    fun `of a hundred concurrent guarded withdrawals of 60 from 100 exactly one succeeds`() = real {
+        val database = open()
+        val accounts = database.repository<Account, String>("accounts").getOrThrow()
+        accounts.insert(Account("steve", Coins(100), Rank.MEMBER, active = true, level = 1)).getOrThrow()
+        val id = field<String>("id")
+        val balance = field<Coins>("balance")
+
+        val spent = (1..100).map {
+            async { accounts.update((id eq "steve") and (balance ge Coins(60)), balance minus Coins(60)).getOrThrow() }
+        }.awaitAll()
+
+        assertEquals(1, spent.sum())
+        assertEquals(Coins(40), accounts.findById("steve").getOrThrow()?.balance)
+    }
+
+    @Test
+    fun `a locking select outside a transaction is refused`() = real {
+        val accounts = open().repository<Account, String>("accounts").getOrThrow()
+
+        assertThrows<IllegalStateException> { accounts.select(Query.all().forUpdate()) }
     }
 }

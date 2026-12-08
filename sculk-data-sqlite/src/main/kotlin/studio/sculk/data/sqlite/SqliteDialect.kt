@@ -36,6 +36,9 @@ internal object SqliteDialect : Dialect {
 
     override fun returning(key: String): String = "RETURNING ${quote(key)}"
 
+    // No row locks: an IMMEDIATE transaction holds the only write lock from its start.
+    override val forUpdate: String? get() = null
+
     // SQLite takes OFFSET only after a LIMIT, and -1 is no limit.
     override fun limit(limit: Boolean, offset: Boolean): String = if (!limit) "LIMIT -1 OFFSET ?" else super.limit(limit, offset)
 
