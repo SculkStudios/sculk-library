@@ -1,0 +1,204 @@
+---
+title: Scoreboards, from FastBoard
+description: "Move a per-player FastBoard sidebar to a HUD layout whose lines redraw only when a placeholder they show changes."
+module: sculk-presentation
+since: '6.0'
+runs: entity
+support:
+  paper: { level: full, note: '1.21.4 to 26.3, every surface' }
+  folia: { level: partial, note: 'sidebar only with sculk-presentation-packets and a packet backend' }
+  canvas: { level: full, note: 'every surface' }
+  velocity: { level: n/a, note: 'not applicable on a proxy' }
+---
+
+import { Aside } from '~/components/mdx';
+
+{/* Checked against: FastBoard 2.2.2 (README and API reference as indexed by Context7). Sculk side checked against dev at d2ea4e13: sculk-presentation/api, sculk-placeholders/api, examples/hud. */}
+
+This page moves a sidebar from FastBoard to the HUD in [`sculk-presentation`](/guides/hud/). Read
+that guide for the other surfaces: action bar, boss bars, tab list, nametags and titles.
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    implementation("studio.sculk:sculk-presentation:6.0.0-SNAPSHOT")
+}
+```
+
+## What changes in shape
+
+With FastBoard you keep a `Map<UUID, FastBoard>`, create a board on join, delete it on quit, and
+run a timer that rebuilds every line for every player. In Sculk you declare the sidebar once, as a
+template with placeholders, and show it to a player. Sculk records which placeholders each line
+used while rendering, so it redraws a line only when one of them signals a change.
+
+## 1. A sidebar for each player
+
+**Before: FastBoard**
+
+```java
+private final Map<UUID, FastBoard> boards = new HashMap<>();
+
+@EventHandler
+public void onJoin(PlayerJoinEvent event) {
+    FastBoard board = new FastBoard(event.getPlayer());
+    board.updateTitle(ChatColor.GOLD + "Sculk Network");
+    boards.put(event.getPlayer().getUniqueId(), board);
+}
+
+@EventHandler
+public void onQuit(PlayerQuitEvent event) {
+    FastBoard board = boards.remove(event.getPlayer().getUniqueId());
+    if (board != null) board.delete();
+}
+```
+
+**After: Sculk**
+
+```kotlin
+import studio.sculk.placeholder.PlaceholderRegistry
+import studio.sculk.presentation.Huds
+import studio.sculk.presentation.hud
+
+// in start():
+val placeholders = PlaceholderRegistry(sculk.scope)
+val huds = Huds(this, sculk.scope.resources, placeholders)
+
+val layout = hud {
+    sidebar("<primary>Sculk Network", "", "Online: <server_online>", "Rank: <player_rank>")
+}
+
+sculk.events.listen<PlayerJoinEvent> { event -> huds.show(event.player, layout) }
+```
+
+There is no map and no quit handler. A HUD ends when its player leaves, and every HUD of a `Huds`
+ends with its scope. `huds.show` returns a `SculkResult`, and replaces a player's earlier HUD from the
+same `Huds`. A sidebar takes at most fifteen lines, and a layout with more throws when it is built.
+
+## 2. Lines with live values
+
+**Before: FastBoard**
+
+```java
+getServer().getScheduler().runTaskTimer(this, () -> {
+    for (FastBoard board : boards.values()) {
+        board.updateLines(
+            "",
+            "Players: " + getServer().getOnlinePlayers().size(),
+            "",
+            "Kills: " + board.getPlayer().getStatistic(Statistic.PLAYER_KILLS),
+            ""
+        );
+    }
+}, 0, 20);
+```
+
+**After: Sculk**
+
+```kotlin
+import studio.sculk.placeholder.Refresh
+
+val online = placeholders.global("server:online", Refresh.UntilInvalidated) { Bukkit.getOnlinePlayers().size }
+val kills = placeholders.audience("player:kills", Refresh.UntilInvalidated) {
+    (audience as? Player)?.getStatistic(Statistic.PLAYER_KILLS)
+}
+
+val layout = hud {
+    sidebar("<primary>Sculk Network", "", "Players: <server_online>", "", "Kills: <player_kills>", "")
+}
+
+sculk.events.listen<PlayerJoinEvent> { event -> online.invalidate(); huds.show(event.player, layout) }
+sculk.events.listen<PlayerQuitEvent> { online.invalidate() }
+sculk.events.listen<PlayerDeathEvent> { event -> event.entity.killer?.let(kills::invalidate) }
+```
+
+A placeholder id such as `server:online` is used in a template as `<server_online>`. `global`
+placeholders have one value for everyone, and `audience` placeholders one value for each player.
+`invalidate()` says "the value changed". Only the lines that showed that placeholder are redrawn,
+and nothing is sent when the redrawn text equals what the player already sees. An idle HUD
+schedules no work at all, where the FastBoard timer runs every second whether or not a value
+changed.
+
+For a value that changes without a signal, such as a countdown, make the placeholder
+`Refresh.Every(1.seconds)`, or give the sidebar its own interval:
+
+```kotlin
+sidebar("<primary>Event", "Ends in <event_left>", update = Update.Every(20))
+```
+
+## 3. Showing and hiding
+
+**Before: FastBoard** `board.delete()` removes it, and you remember to recreate it.
+
+**After: Sculk**
+
+```kotlin
+val current: PlayerHud? = huds.hud(player)
+current?.close()                       // hide
+huds.show(player, layout)              // show again
+```
+
+`PlayerHud` also has `refresh()`, for a layout whose `Update` is `Update.Manual`. A surface can take
+`showWhen = { player -> ... }` to hide itself while the condition is false.
+
+## 4. Folia
+
+FastBoard is packet based and its README describes asynchronous use. Sculk's native sidebar uses
+Bukkit scoreboards, which Paper and Canvas have and Folia does not. On Folia, add the packet-backed
+surfaces:
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    implementation("studio.sculk:sculk-presentation-packets:6.0.0-SNAPSHOT")
+    implementation("studio.sculk:sculk-packets-packetevents:6.0.0-SNAPSHOT")
+}
+```
+
+```kotlin
+val huds = PacketBoards.find(this, sculk).fold(
+    { boards -> Huds(this, sculk.scope.resources, placeholders, Text(), boards) },
+    { failure ->
+        logger.warning(failure.message)
+        Huds(this, sculk.scope.resources, placeholders)
+    },
+)
+```
+
+`huds.sidebarAvailable` tells you whether the sidebar can be drawn. Showing a layout with a sidebar
+where it cannot returns an `UnsupportedCapability` failure instead of throwing. `PacketBoards` is
+`@SculkExperimental`; see [packet-backed surfaces](/guides/hud/#packet-backed-surfaces).
+
+## Concept mapping
+
+| FastBoard | In Sculk |
+| --- | --- |
+| `new FastBoard(player)` | `huds.show(player, layout)` |
+| `updateTitle(title)` | The first argument of `sidebar(title, lines...)` |
+| `updateLines(lines...)` | The remaining arguments of `sidebar`; lines are templates |
+| `updateLine(index, text)` | Change the placeholder a line shows and call `invalidate()` |
+| `delete()` | `PlayerHud.close()`, or nothing when the player leaves |
+| `Map<UUID, FastBoard>` | `huds.hud(player)` |
+| A repeating task that rebuilds lines | `Refresh` on a placeholder, or `Update.Every(ticks)` |
+| Per-player text | An `audience` placeholder |
+| A `Component` title or line | A MiniMessage template |
+| Teams for prefixes | `nametag(prefix, suffix)`; `belowName(...)` for the line under a name |
+
+## What is different
+
+- **Templates are trusted, values are placeholders.** A line is a MiniMessage template you wrote.
+  Put a player's name or a balance into it with a placeholder, never by joining a string, so a name
+  containing markup is printed and not obeyed.
+- **Failure is a value.** `huds.show` returns a `SculkResult`. A server that cannot draw a sidebar
+  answers `UnsupportedCapability`, with a message you can log.
+- **Folia-safe.** A HUD runs on its player's thread, so reading the player in a placeholder is safe
+  on a region server. Placeholders registered with `audience` receive the player as `audience`.
+- **Yields to other plugins.** The sidebar waits while another plugin has given the player its own
+  scoreboard, and shows once that board is gone. When the HUD closes the player gets their board back.
+- **No flicker by construction.** A redraw sends only changed lines.
+
+## Not covered
+
+- **Custom score numbers.** The sidebar takes a title and lines; there is no per-line score.
+- **Versions before 1.21.4.** FastBoard supports 1.7.10 and later. Sculk supports Paper 1.21.4 to 26.3.
+- **Bukkit `Scoreboard` objects you edit by hand.** Sculk draws a sidebar for you; it does not hand you the board.
+- **Another plugin's nametag packets.** A plugin that draws teams with packets, such as TAB, is
+  invisible to the server, and the last plugin to reach a client decides its nametag. Let one plugin own nametags.
