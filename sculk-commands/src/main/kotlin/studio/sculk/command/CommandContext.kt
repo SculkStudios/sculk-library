@@ -135,6 +135,8 @@ public class CommandMessages(
     /** For a command no other template fits; `<senders>` lists who may run it. */
     public val wrongSender: String = "<danger>This command is for <senders> only.",
     public val cooldown: String = "<warning>You can use this again in <remaining>.",
+    /** For a sender over a rate limit; `<remaining>` is the time until they may run it again. */
+    public val rateLimited: String = "<warning>You are using this too often; try again in <remaining>.",
     public val confirm: String = "<warning>Run the command again within <window> to confirm.",
     public val internalError: String = "<danger>Something went wrong running this command; the server log has the details.",
     /** Above a help page; `<command>` is the command's name, `<page>` and `<pages>` say where the sender is. */
@@ -177,6 +179,7 @@ public class CommandMessages(
         consoleOnly = template("console-only", consoleOnly),
         wrongSender = template("wrong-sender", wrongSender),
         cooldown = template("cooldown", cooldown),
+        rateLimited = template("rate-limited", rateLimited),
         confirm = template("confirm", confirm),
         internalError = template("internal-error", internalError),
         helpHeader = template("help-header", helpHeader),

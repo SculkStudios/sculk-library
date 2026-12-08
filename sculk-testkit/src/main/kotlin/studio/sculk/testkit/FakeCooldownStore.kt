@@ -1,6 +1,6 @@
 package studio.sculk.testkit
 
-import studio.sculk.annotation.SculkExperimental
+import studio.sculk.annotation.SculkStable
 import studio.sculk.command.CooldownStore
 import studio.sculk.time.SculkClock
 import kotlin.time.Duration
@@ -10,7 +10,7 @@ import kotlin.time.Duration
  * test ends it with [expire], however much time passes, and reports its full length as the time left.
  * Hand one store to several cooldowns to model servers that share it. The clock is ignored. Thread-safe.
  */
-@SculkExperimental
+@SculkStable
 public class FakeCooldownStore : CooldownStore {
     private val windows = HashMap<String, Duration>()
 
