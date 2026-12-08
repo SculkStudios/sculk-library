@@ -1,5 +1,6 @@
 package studio.sculk.integration
 
+import studio.sculk.FailureReporter
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkInternal
@@ -43,6 +44,11 @@ public object IntegrationLoader {
      *
      * [plugins] are the names the upstream plugin registers under; the first one installed is the one
      * reported. Throws only for a programmer error in the adapter: no matching constructor.
+     *
+     * The adapter is returned behind a guard, as [type] must be an interface: an upstream that stops
+     * linking later, while the server runs, disables the adapter and is reported once to [onBroken]
+     * (the server log when null). From then on a method returning [SculkResult] returns
+     * [SculkFailure.IncompatibleIntegration] and any other method throws it as [studio.sculk.SculkFailureException].
      */
     public fun <T : Any> load(
         integration: String,
@@ -53,6 +59,7 @@ public object IntegrationLoader {
         plugins: List<String> = listOf(integration),
         host: IntegrationHost? = null,
         arguments: List<Pair<Class<*>, Any?>> = emptyList(),
+        onBroken: FailureReporter? = null,
     ): SculkResult<T> {
         val loader = anchor.classLoader
         val version = { installedVersion(plugins, host) ?: packageVersion(probe, loader) }
@@ -83,7 +90,9 @@ public object IntegrationLoader {
             if (cause is IllegalStateException) return SculkFailure.MissingIntegration(integration, NOT_READY_HINT)
             return SculkFailure.IncompatibleIntegration(integration, version(), cause)
         }
-        return SculkResult.success(type.cast(instance))
+        val reporter = onBroken ?: FailureReporter { failure -> LOG.log(System.Logger.Level.WARNING, failure.describe()) }
+        val guard = IntegrationGuard(integration, version, reporter, type.packageName)
+        return SculkResult.success(guard.wrap(type, type.cast(instance)))
     }
 
     /** Whether [className] can be found by [anchor]'s class loader, without initialising it. */
@@ -95,6 +104,8 @@ public object IntegrationLoader {
     } catch (broken: LinkageError) {
         false
     }
+
+    private val LOG: System.Logger = System.getLogger("studio.sculk.integration")
 
     private fun installedVersion(plugins: List<String>, host: IntegrationHost?): String? =
         host?.let { plugins.firstNotNullOfOrNull(it::version) }
