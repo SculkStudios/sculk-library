@@ -41,7 +41,12 @@ dependencyResolutionManagement {
             content { includeGroupAndSubgroups("io.canvasmc") }
         }
         // MCProtocolLib and its libraries for the test client (ADR-0029), and the Floodgate API that
-        // sculk-floodgate compiles against; neither is ever a published dependency.
+        // sculk-floodgate compiles against; neither is ever a published dependency. The hosted releases
+        // repository comes first: the `main` group intermittently answers 404 for jars it lists (CI, 2026-12-08).
+        maven("https://repo.opencollab.dev/maven-releases/") {
+            mavenContent { releasesOnly() }
+            content { includeGroupAndSubgroups("org.geysermc") }
+        }
         maven("https://repo.opencollab.dev/main/") {
             content {
                 includeGroupAndSubgroups("org.geysermc")
