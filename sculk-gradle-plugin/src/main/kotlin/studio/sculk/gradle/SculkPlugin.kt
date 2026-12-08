@@ -23,9 +23,9 @@ import org.gradle.language.base.plugins.LifecycleBasePlugin
 import studio.sculk.annotation.SculkStable
 import studio.sculk.tooling.MinecraftVersions
 import studio.sculk.tooling.Packaging
-import studio.sculk.tooling.PaperLoaderSource
 import studio.sculk.tooling.PluginDependency
 import studio.sculk.tooling.PluginFlavour
+import studio.sculk.tooling.PluginLayout
 import studio.sculk.tooling.PluginMetadataFiles
 import studio.sculk.tooling.SculkModules
 import xyz.jpenilla.runpaper.RunPaperExtension
@@ -50,17 +50,16 @@ public abstract class SculkPlugin : Plugin<Project> {
     }
 
     private fun applyConventions(project: Project, sculk: SculkExtension) {
-        val mainPackage = sculk.mainClass.map { it.substringBeforeLast('.', "") }
         sculk.sculkVersion.convention(Defaults.sculkVersion)
         sculk.flavour.convention(PluginFlavour.BUKKIT)
-        sculk.packaging.convention(sculk.flavour.map { if (it == PluginFlavour.VELOCITY) Packaging.SHADE else Packaging.LIBRARY_LOADER })
+        sculk.packaging.convention(sculk.flavour.map(PluginLayout::defaultPackaging))
         sculk.pluginName.convention(project.name)
         sculk.pluginId.convention(sculk.pluginName.map(PluginMetadataFiles::velocityId))
         sculk.pluginVersion.convention(project.provider { project.version.toString() })
         sculk.apiVersion.convention(MinecraftVersions.SCULK_FLOOR)
         sculk.foliaSupported.convention(false)
-        sculk.loaderClass.convention(mainPackage.map { qualified(it, PaperLoaderSource.DEFAULT_SIMPLE_NAME) })
-        sculk.relocationPrefix.convention(mainPackage.map { qualified(it, "libs") })
+        sculk.loaderClass.convention(sculk.mainClass.map(PluginLayout::defaultLoaderClass))
+        sculk.relocationPrefix.convention(sculk.mainClass.map(PluginLayout::defaultRelocationPrefix))
         sculk.minimumJava.convention(
             sculk.flavour.zip(sculk.apiVersion.orElse("")) { flavour, api ->
                 MinecraftVersions.minimumJava(flavour, api.ifEmpty { null })
@@ -201,7 +200,7 @@ public abstract class SculkPlugin : Plugin<Project> {
                         "Set sculk { mainClass } or sculk { relocationPrefix }: shaded libraries are relocated under it.",
                     )
                 }
-                RELOCATED.map { it to "$prefix.${it.substringAfterLast('.')}" }
+                PluginLayout.relocations(prefix).map { it.from to it.to }
             }
         }
         tasks.named(JavaPlugin.JAR_TASK_NAME, Jar::class.java) { it.archiveClassifier.set("plain") }
@@ -215,7 +214,7 @@ public abstract class SculkPlugin : Plugin<Project> {
             shadow.mergeServiceFiles()
             // Rewrites .kotlin_module files so relocated top-level declarations stay discoverable.
             shadow.transform(KotlinModuleMetadataTransformer::class.java)
-            val ownPackage = sculk.mainClass.map { listOf(it.substringBeforeLast('.', "") + ".**") }.orElse(emptyList())
+            val ownPackage = sculk.mainClass.map { listOf(PluginLayout.mainPackage(it) + ".**") }.orElse(emptyList())
             shadow.relocators.addAll(
                 relocations.zip(ownPackage) { pairs, excludes ->
                     // The plugin's own classes keep their package even when it lies inside a relocated one.
@@ -280,9 +279,7 @@ public abstract class SculkPlugin : Plugin<Project> {
     }
 
     private fun shading(sculk: SculkExtension): Provider<Boolean> =
-        sculk.packaging.zip(sculk.flavour) { packaging, flavour -> packaging == Packaging.SHADE || flavour == PluginFlavour.VELOCITY }
-
-    private fun qualified(packageName: String, simpleName: String) = if (packageName.isEmpty()) simpleName else "$packageName.$simpleName"
+        sculk.packaging.zip(sculk.flavour) { packaging, flavour -> PluginLayout.shadesEverything(flavour, packaging) }
 
     private companion object {
         const val EXTENSION = "sculk"
@@ -291,7 +288,6 @@ public abstract class SculkPlugin : Plugin<Project> {
         const val SHADOW = "com.gradleup.shadow"
         const val SHADOW_JAR = "shadowJar"
         const val SCULK_GROUP = ResolvedLibrary.SCULK_GROUP
-        val RELOCATED = listOf("studio.sculk", "kotlin", "kotlinx")
     }
 }
 
@@ -306,9 +302,7 @@ internal class ModulePlan(val shaded: List<Pair<String, Boolean>>, val loaded: L
         ): ModulePlan {
             val problems = modules.problems(flavour, requested)
             if (problems.isNotEmpty()) throw GradleException("sculk { modules(...) }:\n" + problems.joinToString("\n") { "  - $it" })
-            if (flavour == PluginFlavour.VELOCITY ||
-                packaging == Packaging.SHADE
-            ) {
+            if (PluginLayout.shadesEverything(flavour, packaging)) {
                 return ModulePlan(requested.map { it to true }, emptyList())
             }
             // A module that links against another plugin goes into the jar alone; its own dependencies are still

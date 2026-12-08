@@ -49,6 +49,9 @@ jobs:
       - name: Build Bukkit, Paper and Velocity plugins with the Gradle plugin on Gradle 9.7 and the wrapper's
         run: ./gradlew :sculk-gradle-plugin:functionalTest
 
+      - name: Build Bukkit, Paper and Velocity plugins with the Maven plugin on Maven 3.9, 3.10 and 4.0-rc
+        run: ./gradlew :sculk-maven-plugin:functionalTest
+
       - name: Upload reports
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

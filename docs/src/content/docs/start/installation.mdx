@@ -43,7 +43,8 @@ Every Sculk artifact is JVM 21 bytecode, so one plugin jar runs on both Java gen
    ```
 
    This installs every `studio.sculk:sculk-*` module at `6.0.0-SNAPSHOT`, together with three
-   artifacts that hold no code: `sculk-bom`, `sculk-catalog` and `sculk-paper-all`.
+   artifacts that hold no code: `sculk-bom`, `sculk-catalog` and `sculk-paper-all`, and the build
+   tooling: `sculk-gradle-plugin`, `sculk-maven-plugin` and `sculk-tooling-core`.
 
 </Steps>
 
@@ -182,6 +183,10 @@ Kotlin sources with `kotlin-maven-plugin` at the Kotlin version above, and set
 build checks every one of these routes against freshly published artifacts with
 `./gradlew :integration-tests:consumers:verifyConsumers`.
 
+The [Sculk Maven plugin](/start/maven-plugin/) writes `plugin.yml`, `paper-plugin.yml` or
+`velocity-plugin.json` from this dependency list, generates the Paper library loader, prints the
+`maven-shade-plugin` configuration your plugin needs and runs the Doctor over the jar.
+
 ## Package Kotlin and Sculk into the jar
 
 Paper does not provide Kotlin, kotlinx or Sculk, so the plugin jar has to carry them. Shade them
@@ -205,7 +210,8 @@ Velocity API, and never shade a GPL or proprietary plugin API; the reasons are i
 <Aside>
   On Paper the preferred route is to let the server download Sculk through Paper's library loader
   instead of shading it. The [Sculk Gradle plugin](/start/gradle-plugin/) configures either route for
-  you; the library loader needs Sculk on Maven Central, which it is not yet.
+  you, and the [Sculk Maven plugin](/start/maven-plugin/) writes the library list and checks the result;
+  the library loader needs Sculk on Maven Central, which it is not yet.
 </Aside>
 
 ## Declare Folia support
