@@ -1,12 +1,12 @@
 plugins {
-    id("sculk.paper-adapters")
+    id("sculk.library")
     id("sculk.publish")
     id("sculk.fuzz")
 }
 
 description =
     "Sculk Studio chat: per-viewer formats over Paper's chat renderer with signatures kept, channels, mentions, filters and " +
-    "moderation hooks, and scope-owned click callbacks, on Paper, Folia and Canvas."
+    "moderation hooks, on Paper, Folia and Canvas."
 
 kotlin {
     compilerOptions {

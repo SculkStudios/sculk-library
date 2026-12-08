@@ -9,11 +9,11 @@ import org.bukkit.Location
 import org.bukkit.block.Block
 import org.bukkit.entity.Entity
 import org.bukkit.inventory.ItemStack
-import studio.sculk.ResourceScope
 import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.event.EventPriority
+import studio.sculk.execution.SculkScope
 import studio.sculk.item.CustomBlocks
 import studio.sculk.item.CustomItemSource
 import studio.sculk.item.ItemLoadSignal
@@ -38,7 +38,7 @@ internal class ItemsAdderAdapter(runtime: PaperRuntime) : CustomItemSource {
 
     override fun ids(): Set<Key> = if (isLoaded) keys(CustomStack.getNamespacedIdsInRegistry()) else emptySet()
 
-    override fun onLoad(scope: ResourceScope, action: () -> Unit): SculkHandle = signal.onLoad(scope, action)
+    override fun onLoad(scope: SculkScope, action: () -> Unit): SculkHandle = signal.onLoad(scope, action)
 
     override fun create(id: Key, amount: Int): ItemStack? {
         if (!isLoaded) return null

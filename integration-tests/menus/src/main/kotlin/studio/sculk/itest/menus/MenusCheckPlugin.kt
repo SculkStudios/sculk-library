@@ -3,6 +3,7 @@
 package studio.sculk.itest.menus
 
 import io.papermc.paper.datacomponent.DataComponentTypes
+import kotlinx.coroutines.future.asCompletableFuture
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.Bukkit
 import org.bukkit.Material
@@ -20,8 +21,6 @@ import studio.sculk.ResourceScope
 import studio.sculk.SculkFailure
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.getOrThrow
-import studio.sculk.paper.PaperRuntime
-import studio.sculk.paper.Sculk
 import studio.sculk.inventory.MenuLayout
 import studio.sculk.inventory.MenuSession
 import studio.sculk.inventory.Menus
@@ -33,7 +32,11 @@ import studio.sculk.inventory.tradeMenu
 import studio.sculk.item.item
 import studio.sculk.itest.bot.BotDriver
 import studio.sculk.itest.bot.slots
+import studio.sculk.itest.harness.Scenarios
 import studio.sculk.itest.harness.awaitTrue
+import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.Sculk
+import studio.sculk.task.Answer
 import java.io.File
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
@@ -41,7 +44,6 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
-import studio.sculk.itest.harness.Scenarios
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -266,6 +268,26 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
                     val paper = onPlayerThread(player) { player.inventory.contains(Material.PAPER) }
                     (answer == "Daisy's owned=true" && cancelled == "cancelled" && !paper) to
                         "answer '$answer', then '$cancelled', the prompt's paper given away: $paper"
+                }
+                results.verdict("anvil-ask-returns-the-answer-or-why-not") {
+                    val prompt = textPrompt("Pick a name") { initial = "Shop" }
+                    val answered = sculk.scope.async { menus.ask(player, prompt) }
+                    bot.await("WINDOW") { it.fields[1] == "ANVIL" && it.fields[2] == "Pick a name" }
+                    bot.rename("Daisy")
+                    bot.awaitSlot(2, "Daisy")
+                    bot.click(2)
+                    bot.await("CLOSED")
+                    val answer = answered.asCompletableFuture().get(15, TimeUnit.SECONDS)
+                    val closed = sculk.scope.async { menus.ask(player, prompt) }
+                    bot.await("WINDOW") { it.fields[1] == "ANVIL" }
+                    bot.closeWindow()
+                    val closedAnswer = closed.asCompletableFuture().get(15, TimeUnit.SECONDS)
+                    val abandoned = sculk.scope.async { menus.ask(player, prompt) }
+                    bot.await("WINDOW") { it.fields[1] == "ANVIL" }
+                    abandoned.cancel()
+                    bot.await("CLOSED")
+                    (answer == Answer.Given("Daisy") && closedAnswer == Answer.Cancelled(Answer.Reason.CLOSED)) to
+                        "answered $answer, then $closedAnswer, and the abandoned ask closed its anvil"
                 }
                 results.verdict("trade-menu-trades-and-refuses") {
                     val traded = LinkedBlockingQueue<String>()

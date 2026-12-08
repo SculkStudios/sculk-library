@@ -133,7 +133,7 @@ public fun Scenes(
     texts: ViewerTexts? = null,
 ): Scenes {
     val scenes = runtime.service(PaperScenes::class) {
-        PaperScenes(runtime.plugin, runtime.ownerTasks, runtime.scope, placeholders, text ?: Text.DEFAULT, texts)
+        PaperScenes(runtime.plugin, runtime.ownerTasks, runtime.scope, placeholders, text ?: Text.DEFAULT, texts, runtime.clock)
     }
     requireSameOption("Scenes", "placeholders", placeholders, scenes.placeholders)
     requireSameOption("Scenes", "text", text, scenes.text)

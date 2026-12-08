@@ -61,5 +61,6 @@ that learns it can press it.
   offline-mode and unsigned. The unsigned refusal is proved.
 - On 1.21.4 a callback pressed within the tick it was created is dropped by Paper; a player cannot
   click that fast.
-- The Paper `ClickCallbacks` lives in `sculk-chat`, so a plugin using callbacks in menus depends on
-  it; the neutral interface lets the implementation move later without breaking callers.
+- The Paper `ClickCallbacks` first lived in `sculk-chat`. Amended 2026-12-08: it moved to
+  `sculk-paper` (`studio.sculk.paper.ClickCallbacks`), so menus, books and dialogs use callbacks
+  without depending on chat; callers changed only the import.

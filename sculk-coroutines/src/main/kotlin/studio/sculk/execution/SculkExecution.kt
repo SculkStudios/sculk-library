@@ -118,7 +118,10 @@ public suspend fun <T> withEntity(entity: EntityRef, block: suspend CoroutineSco
 @SculkStable
 public suspend fun delayTicks(ticks: Long) {
     val coroutineContext = currentCoroutineContext()
-    val execution = coroutineContext[SculkExecution] ?: throw IllegalStateException("delayTicks needs a Sculk scope.")
+    val execution = coroutineContext[SculkExecution] ?: throw IllegalStateException(
+        "delayTicks($ticks) ran outside a Sculk scope, so there is no server tick to wait on. " +
+            "Call it from a coroutine Sculk started, such as sculk.scope.launch { } or a command executor.",
+    )
     val context = (coroutineContext[ContinuationInterceptor] as? ContextDispatcher)?.context ?: ExecutionContext.Async
     suspendCancellableCoroutine { continuation ->
         val wake = object : SculkExecutor.Work {

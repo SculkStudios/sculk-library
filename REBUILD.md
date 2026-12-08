@@ -60,6 +60,21 @@ Decisions that need research evidence are recorded as ADRs under `docs/adr/`.
 
 No milestone writes bulk code before the previous gate is green.
 
+### Status at a glance
+
+| Milestone | State |
+| --- | --- |
+| M0 research and architecture | done |
+| M1 build engineering | done; its supply-chain checks moved to M3, where they are in force, and M7 |
+| M2 core, platforms, concurrency | done: `sculk-core`, `sculk-coroutines`, `sculk-platform-api`, `sculk-testkit`, `sculk-paper`, `sculk-canvas`, `sculk-velocity`, threading proven on real Paper, Folia, Canvas and Velocity |
+| M3 author experience | done: text, config, commands, events, placeholders and permissions |
+| M4 content and UI | done: items, registry, recipes, menus, dialogs, presentation and the in-game config editor |
+| M5 world, effects, data and network | done: scenes (holograms are scene nodes), NPCs, world, effects, entities, resource packs, databases, caches, the network, packets, plugin integrations, the web server and Discord, each tested on real servers |
+| M6 tooling and docs | mostly done: BOM, version catalog, `sculk-paper-all`, the Gradle and Maven plugins, the project generator for Gradle with agent instructions (`AGENTS.md`, `sculkAgentFiles`), Modrinth and Hangar publishing, update checks, the Doctor at build time and at runtime, Markdown and `llms.txt` exports of the docs, the API index, and compiled snippets for the getting-started and reference pages; open: a Maven project template and compiled snippets on the remaining pages (below) |
+| M7 hardening and release candidate | in progress: leak, concurrency and fuzz tests, the SBOM, reproducible artifacts and the first security audit's hardening done; the release key, provenance attestations, macro benchmarks and the migration guide open |
+
+The milestone table below holds the scope and evidence of each.
+
 | Milestone | Scope | Gate |
 | --- | --- | --- |
 | M0 Research and architecture | Research reports, this charter, `ARCHITECTURE.md`, `MODULES.md`, `COMPATIBILITY.md`, `THREADING.md`, `PERFORMANCE.md`, `SECURITY.md`, `API_POLICY.md`, `MIGRATION_5_TO_6.md` skeleton, `DOCS_ARCHITECTURE.md`, `LICENSING.md`, ADRs. | Documents reviewed and approved. No production code. |
@@ -85,6 +100,27 @@ path is solid first:
 5. Dialects completed for every engine in the suite.
 6. Query DSL, compiled to prepared statements by the same dialects; nothing in it concatenates
    values into SQL.
+
+### Open in M6: compiled snippets everywhere
+
+`:tooling:docs-snippets` compiles every Kotlin and Java block of the pages marked `compiled: true` and of
+the README (`DOCS_ARCHITECTURE.md`, "Compiled examples"). Today that is Why Sculk, Your first plugin, Folia,
+Using Sculk from Java, the cheat sheet, common mistakes and Bukkit to Sculk. Before 6.0, per the release
+blocker below: the guides, concepts and migration pages, whose examples lean on names they never declare and
+need a stated context, as the cheat sheet does; build-script blocks titled `*.kts`, compiled against the
+Gradle plugin; and Velocity examples, which need a proxy-side classpath.
+
+### After 6.0: tooling for coding assistants
+
+Recorded so they are not built early. The docs already publish Markdown, `llms.txt`, an API index and
+generated `AGENTS.md` files (`docs/research/r5-llm-friendly.md`).
+
+- **An MCP server** that answers from the API index and the docs: look up a symbol, its stability and
+  platform support, and the page that explains it.
+- **A Claude Code plugin** bundling that server with skills for creating a project, adding a command or menu
+  and reviewing Folia safety.
+- **`sculkAgentDocs`**: a docs bundle published with each release and pinned to it, so an assistant
+  offline or on an older version reads the matching pages instead of the live site.
 
 ## Definition of done for a public feature
 

@@ -6,11 +6,14 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.event.ClickEvent
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import studio.sculk.annotation.SculkExperimental
+import org.junit.jupiter.api.assertThrows
 import studio.sculk.testkit.FakeClock
 import studio.sculk.testkit.FakeCommandSource
 import studio.sculk.testkit.FakeCooldownStore
@@ -23,6 +26,7 @@ class CommandDispatcherTest {
     private val dispatcher = CommandDispatcher(clock = clock)
     private val steve = FakeCommandSource("Steve")
     private val console = FakeCommandSource.console()
+    private val plain = PlainTextComponentSerializer.plainText()
 
     private fun register(spec: CommandSpec) = dispatcher.register(spec)
 
@@ -97,7 +101,7 @@ class CommandDispatcherTest {
     }
 
     @Test
-    fun `the command name and its aliases match exactly, as Paper's command tree does`() = runTest {
+    fun `the command name and its aliases match exactly by default, as Paper 26's dispatchCommand does`() = runTest {
         register(command("economy", "eco") { literal("give") { executes {} } })
         listOf("eco give", "economy give", "/eco give").forEach { input ->
             assertEquals(CommandResult.Success, dispatcher.execute(steve, input), input)
@@ -105,6 +109,16 @@ class CommandDispatcherTest {
         listOf("ECO give", "Economy give", "/eCo give").forEach { input ->
             assertTrue(dispatcher.execute(steve, input) is CommandResult.UnknownCommand, input)
         }
+    }
+
+    @Test
+    fun `a platform that ignores the case of the command name runs it in any case, while later words still match exactly`() = runTest {
+        val lenient = CommandDispatcher(labelCase = LabelCase.IGNORE_CASE)
+        lenient.register(command("economy", "eco") { literal("give") { executes {} } })
+        listOf("ECO give", "Economy give", "/eCo give").forEach { input ->
+            assertEquals(CommandResult.Success, lenient.execute(steve, input), input)
+        }
+        assertTrue(lenient.execute(steve, "ECO GIVE") is CommandResult.UnknownCommand)
     }
 
     @Test
@@ -116,7 +130,10 @@ class CommandDispatcherTest {
         }
         steve.clearMessages()
         dispatcher.execute(steve, "warp #home")
-        assertEquals(listOf("Invalid <name>: expected a word, using only letters, digits and _ - . +, found '#home'."), steve.plainMessages)
+        assertEquals(
+            listOf("Invalid <name>: expected a word, using only letters, digits and _ - . +, found '#home'.\nwarp #home<--[HERE]"),
+            steve.plainMessages,
+        )
     }
 
     @Test
@@ -141,7 +158,7 @@ class CommandDispatcherTest {
         register(command("heal") { integer("amount", min = 1, max = 20).also { executes {} } })
         val result = dispatcher.execute(steve, "heal 50") as CommandResult.InvalidArgument
         assertEquals("amount", result.argument)
-        assertEquals(listOf("Invalid <amount>: expected a whole number from 1 to 20, found '50'."), steve.plainMessages)
+        assertEquals(listOf("Invalid <amount>: expected a whole number from 1 to 20, found '50'.\nheal 50<--[HERE]"), steve.plainMessages)
     }
 
     @Test
@@ -189,9 +206,64 @@ class CommandDispatcherTest {
     @Test
     fun `a players-only executor refuses the console`() = runTest {
         register(command("fly") { player {} })
-        assertEquals(CommandResult.PlayersOnly, dispatcher.execute(console, "fly"))
+        assertEquals(CommandResult.WrongSender(setOf(SenderKind.PLAYER)), dispatcher.execute(console, "fly"))
         assertEquals(listOf("Only players can run this command."), console.plainMessages)
         assertEquals(CommandResult.Success, dispatcher.execute(steve, "fly"))
+    }
+
+    @Test
+    fun `each sender runs the body declared for its kind, and any other sender the executes body`() = runTest {
+        val ran = mutableListOf<String>()
+        register(
+            command("home") {
+                player { ran += "player ${uniqueId == steve.uniqueId}" }
+                console { ran += "console" }
+                executes { ran += "anyone ${source.kind}" }
+            },
+        )
+        dispatcher.execute(steve, "home")
+        dispatcher.execute(console, "home")
+        dispatcher.execute(FakeCommandSource("Rcon", SenderKind.REMOTE), "home")
+        dispatcher.execute(FakeCommandSource("Block", SenderKind.BLOCK), "home")
+        assertEquals(listOf("player true", "console", "console", "anyone BLOCK"), ran)
+    }
+
+    @Test
+    fun `a sender no body accepts is told who may run the command, and no middleware runs for it`() = runTest {
+        val block = FakeCommandSource("Block", SenderKind.BLOCK)
+        register(
+            command("purge") {
+                cooldown(1.hours)
+                console {}
+                entity {}
+            },
+        )
+        assertEquals(
+            CommandResult.WrongSender(setOf(SenderKind.CONSOLE, SenderKind.REMOTE, SenderKind.ENTITY)),
+            dispatcher.execute(block, "purge"),
+        )
+        assertEquals(listOf("This command is for the console and remote consoles and entities only."), block.plainMessages)
+        assertEquals(
+            CommandResult.WrongSender(setOf(SenderKind.CONSOLE, SenderKind.REMOTE, SenderKind.ENTITY)),
+            dispatcher.execute(steve, "purge"),
+        )
+        assertEquals(CommandResult.Success, dispatcher.execute(console, "purge"))
+    }
+
+    @Test
+    fun `two bodies for the same senders at one place are a wiring bug`() {
+        assertThrows<IllegalStateException> {
+            command("home") {
+                executes {}
+                executes {}
+            }
+        }
+        assertThrows<IllegalStateException> {
+            command("home") {
+                player {}
+                player {}
+            }
+        }
     }
 
     @Test
@@ -336,32 +408,74 @@ class CommandDispatcherTest {
         assertEquals(1, runs)
     }
 
-    @OptIn(SculkExperimental::class)
     @Test
-    fun `a cooldown kept in a shared store holds a sender off across cooldown instances`() = runTest {
+    fun `a cooldown kept in a shared store holds a sender off across servers, and only under its own command`() = runTest {
         val store = FakeCooldownStore()
         var runs = 0
         register(
             command("daily") {
-                use(Cooldown(1.hours, store))
+                cooldown(1.hours, store = store)
+                executes { runs++ }
+            },
+        )
+        register(
+            command("weekly") {
+                cooldown(1.hours, store = store)
                 executes { runs++ }
             },
         )
         val otherServer = CommandDispatcher().apply {
             register(
                 command("daily") {
-                    use(Cooldown(1.hours, store))
+                    cooldown(1.hours, store = store)
                     executes { runs++ }
                 },
             )
         }
         dispatcher.execute(steve, "daily")
         otherServer.execute(steve, "daily")
-        assertEquals(1, runs)
-        assertEquals(setOf(steve.uniqueId.toString()), store.running)
-        store.expire(steve.uniqueId.toString())
-        otherServer.execute(steve, "daily")
+        dispatcher.execute(steve, "weekly")
         assertEquals(2, runs)
+        assertEquals(setOf("daily:${steve.uniqueId}", "weekly:${steve.uniqueId}"), store.running)
+        store.expire("daily:${steve.uniqueId}")
+        otherServer.execute(steve, "daily")
+        assertEquals(3, runs)
+    }
+
+    @Test
+    fun `a cooldown per argument value holds each value apart, and the bypass permission skips it`() = runTest {
+        val claimed = mutableListOf<String>()
+        register(
+            command("kit") {
+                val kit = word("kit")
+                cooldown(1.hours, kit, bypass = "kits.nocooldown")
+                executes { claimed += this[kit] }
+            },
+        )
+        dispatcher.execute(steve, "kit food")
+        dispatcher.execute(steve, "kit tools")
+        dispatcher.execute(steve, "kit food")
+        assertEquals(listOf("food", "tools"), claimed)
+        steve.grant("kits.nocooldown")
+        dispatcher.execute(steve, "kit food")
+        assertEquals(listOf("food", "tools", "food"), claimed)
+    }
+
+    @Test
+    fun `a rate limit allows a burst within its window, then holds the sender until the oldest run leaves it`() = runTest {
+        var runs = 0
+        register(
+            command("ping") {
+                rateLimit(3, 10.seconds)
+                executes { runs++ }
+            },
+        )
+        repeat(4) { dispatcher.execute(steve, "ping") }
+        assertEquals(3, runs)
+        assertEquals(listOf("You are using this too often; try again in 10s."), steve.plainMessages)
+        clock.advance(10.seconds)
+        repeat(4) { dispatcher.execute(steve, "ping") }
+        assertEquals(6, runs)
     }
 
     @Test
@@ -488,11 +602,11 @@ class CommandDispatcherTest {
     }
 
     @Test
-    fun `suggestions offer the words and values that fit, for that sender`() {
+    fun `suggestions offer the words and values that fit, for that sender`() = runTest {
         register(
             command("gamemode") {
                 val mode = choice("mode", mapOf("survival" to 0, "creative" to 1, "spectator" to 3))
-                word("player").suggests { partial, _ -> listOf("Steve", "Alex").filter { it.startsWith(partial) } }
+                word("player").suggests("Steve", "Alex")
                 executes { this[mode] }
             },
         )
@@ -530,9 +644,76 @@ class CommandDispatcherTest {
             },
         )
         dispatcher.execute(steve, "warp help")
-        assertEquals(listOf("/warp can be used as:", "/warp help", "/warp <name>"), steve.plainMessages)
+        assertEquals(
+            listOf("/warp · page 1 of 1", "/warp help [page] · Shows how to use this command", "/warp <name>"),
+            steve.plainMessages,
+        )
         dispatcher.execute(console, "warp help")
-        assertEquals(listOf("/warp can be used as:", "/warp help", "/warp <name>", "/warp set <name>"), console.plainMessages)
+        assertEquals(
+            listOf("/warp · page 1 of 1", "/warp help [page] · Shows how to use this command", "/warp <name>", "/warp set <name>"),
+            console.plainMessages,
+        )
+    }
+
+    @Test
+    fun `help pages its forms, and each line fills in its form on click and explains its arguments on hover`() = runTest {
+        register(
+            command("kit") {
+                description = "Kits for every occasion"
+                help(pageSize = 2)
+                literal("give") {
+                    description = "Give a kit to a player"
+                    val target = word("player").describe("Who receives the kit")
+                    integer("amount", min = 1).optional(1)
+                    flag("silent", 's', description = "Do not tell them")
+                    executes { this[target] }
+                }
+                literal("list") { executes {} }
+            },
+        )
+        dispatcher.execute(console, "kit help")
+        val first = console.messages
+        assertEquals(
+            listOf(
+                "/kit · page 1 of 2",
+                "/kit help [page] · Shows how to use this command",
+                "/kit give <player> [amount] [--silent] · Give a kit to a player",
+                "next »",
+            ),
+            console.plainMessages,
+        )
+        val give = first[2]
+        assertEquals(ClickEvent.suggestCommand("/kit give "), give.clickEvent())
+        val hover = plain.serialize(give.hoverEvent()?.value() as Component)
+        assertEquals(
+            "Click to fill in /kit give <player> [amount] [--silent]\nplayer: Who receives the kit\namount: a whole number of at least 1\n--silent: Do not tell them",
+            hover,
+        )
+        assertEquals(ClickEvent.runCommand("/kit help 2"), first[3].clickEvent())
+        console.clearMessages()
+        dispatcher.execute(console, "kit help 2")
+        assertEquals(listOf("/kit · page 2 of 2", "/kit list · Kits for every occasion", "« previous"), console.plainMessages)
+        console.clearMessages()
+        dispatcher.execute(console, "kit help 3")
+        assertEquals(listOf("There is no such page; help has 2."), console.plainMessages)
+    }
+
+    @Test
+    fun `a command lists its forms with descriptions and the senders each one runs for`() {
+        val spec = command("home") {
+            description = "Go home"
+            player {}
+            literal("set") {
+                description = "Set your home here"
+                val name = word("name").describe("The home's name")
+                executes { this[name] }
+            }
+        }
+        val entries = spec.help(console)
+        assertEquals(listOf("/home", "/home set <name>"), entries.map { it.usage })
+        assertEquals(listOf("Go home", "Set your home here"), entries.map { it.description })
+        assertEquals(setOf(SenderKind.PLAYER), entries[0].accepts)
+        assertEquals("The home's name", entries[1].arguments.single().description)
     }
 
     @Test

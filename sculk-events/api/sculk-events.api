@@ -18,6 +18,11 @@ public abstract interface class studio/sculk/event/Cancellable {
 	public abstract fun setCancelled (Z)V
 }
 
+public final class studio/sculk/event/EventNodeKt {
+	public static final fun node (Lstudio/sculk/event/SculkEvents;Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/event/SculkEvents;
+	public static synthetic fun node$default (Lstudio/sculk/event/SculkEvents;Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/event/SculkEvents;
+}
+
 public final class studio/sculk/event/EventPriority : java/lang/Enum {
 	public static final field HIGH Lstudio/sculk/event/EventPriority;
 	public static final field HIGHEST Lstudio/sculk/event/EventPriority;
@@ -30,15 +35,46 @@ public final class studio/sculk/event/EventPriority : java/lang/Enum {
 	public static fun values ()[Lstudio/sculk/event/EventPriority;
 }
 
+public final class studio/sculk/event/Expiry {
+	public static final field Companion Lstudio/sculk/event/Expiry$Companion;
+	public fun <init> ()V
+	public synthetic fun <init> (Ljava/lang/Integer;Lkotlin/time/Duration;Lkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/Integer;Lkotlin/time/Duration;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAfter-FghU774 ()Lkotlin/time/Duration;
+	public final fun getCalls ()Ljava/lang/Integer;
+	public final fun getHolds ()Lkotlin/jvm/functions/Function0;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/event/Expiry$Companion {
+	public final fun getNEVER ()Lstudio/sculk/event/Expiry;
+}
+
+public final class studio/sculk/event/HandlerOptionsKt {
+	public static final fun listen (Lstudio/sculk/event/SculkEvents;Lkotlin/reflect/KClass;Lstudio/sculk/event/EventPriority;ZLkotlin/jvm/functions/Function1;Lstudio/sculk/event/Expiry;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkHandle;
+	public static synthetic fun listen$default (Lstudio/sculk/event/SculkEvents;Lkotlin/reflect/KClass;Lstudio/sculk/event/EventPriority;ZLkotlin/jvm/functions/Function1;Lstudio/sculk/event/Expiry;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
+	public static final fun observe (Lstudio/sculk/event/SculkEvents;Lkotlin/reflect/KClass;ZLkotlin/jvm/functions/Function1;Lstudio/sculk/event/Expiry;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
+	public static synthetic fun observe$default (Lstudio/sculk/event/SculkEvents;Lkotlin/reflect/KClass;ZLkotlin/jvm/functions/Function1;Lstudio/sculk/event/Expiry;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
+}
+
 public final class studio/sculk/event/LocalEventBus : studio/sculk/event/AwaitableEvents, studio/sculk/event/SculkEvents {
 	public fun <init> (Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function2;)V
 	public fun await (Lkotlin/reflect/KClass;Lstudio/sculk/event/EventPriority;JLkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
 	public final fun fire (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getScope ()Lstudio/sculk/execution/SculkScope;
+	public fun handlers ()Ljava/util/List;
 	public fun listen (Lkotlin/reflect/KClass;Lstudio/sculk/event/EventPriority;ZLkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkHandle;
 	public fun observe (Lkotlin/reflect/KClass;ZLkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
 }
 
+public final class studio/sculk/event/NextEventKt {
+	public static final fun next-SYHnMyU (Lstudio/sculk/event/SculkEvents;Lkotlin/reflect/KClass;JLstudio/sculk/event/EventPriority;ZLkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun next-SYHnMyU$default (Lstudio/sculk/event/SculkEvents;Lkotlin/reflect/KClass;JLstudio/sculk/event/EventPriority;ZLkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
 public abstract interface class studio/sculk/event/SculkEvents {
+	public abstract fun getScope ()Lstudio/sculk/execution/SculkScope;
+	public fun handlers ()Ljava/util/List;
 	public abstract fun listen (Lkotlin/reflect/KClass;Lstudio/sculk/event/EventPriority;ZLkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkHandle;
 	public static synthetic fun listen$default (Lstudio/sculk/event/SculkEvents;Lkotlin/reflect/KClass;Lstudio/sculk/event/EventPriority;ZLkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
 	public abstract fun observe (Lkotlin/reflect/KClass;ZLkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
@@ -46,6 +82,7 @@ public abstract interface class studio/sculk/event/SculkEvents {
 }
 
 public final class studio/sculk/event/SculkEvents$DefaultImpls {
+	public static fun handlers (Lstudio/sculk/event/SculkEvents;)Ljava/util/List;
 	public static synthetic fun listen$default (Lstudio/sculk/event/SculkEvents;Lkotlin/reflect/KClass;Lstudio/sculk/event/EventPriority;ZLkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
 	public static synthetic fun observe$default (Lstudio/sculk/event/SculkEvents;Lkotlin/reflect/KClass;ZLkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
 }

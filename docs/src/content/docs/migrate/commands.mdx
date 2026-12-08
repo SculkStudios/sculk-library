@@ -120,7 +120,7 @@ sculk.commands().register(pay)
 
 - `onlinePlayer` is Paper's own player argument, so the client checks it and `@p` works. `this[target]`
   is a `Player`. The same call on Velocity is `proxyPlayer`.
-- `player { }` runs only for players. A console sender gets the standard players-only message.
+- `player { }` runs only for players, `console { }` only for consoles; a sender no body accepts gets the standard wrong-sender message.
   `executes { }` runs for any sender; read `source.kind` to tell them apart.
 - `permission = "economy.pay"` checks a raw node. To give the node a default, register a
   permission group and pass the descriptor instead: `permission(EconomyPermissions.pay)`. See
@@ -150,19 +150,21 @@ public void difficulty(CommandActor actor, @Suggest({"easy", "normal", "hard"}) 
 
 ```kotlin
 private val difficulty = command("difficulty") {
-    val level = choice("level", mapOf("easy" to Difficulty.EASY, "normal" to Difficulty.NORMAL, "hard" to Difficulty.HARD))
+    val level = enum<Difficulty>("level")
     executes { reply("<muted>Set to <level>.", "level" to this[level].name) }
 }
 
 private val warp = command("warp") {
-    val name = word("name").suggests { partial, source -> warps.names().filter { it.startsWith(partial, ignoreCase = true) } }
+    val name = word("name").suggests { warps.names().forEach(::add) }
     executes { warps.teleport(this[name]) }
 }
 ```
 
-A fixed set is a `choice`, which maps each word to a value and suggests the words. A computed set is
-`suggests { partial, source -> List<String> }`, which replaces the argument's completions. For Paper
-types such as players, worlds and item stacks, use the native argument and the client suggests them.
+A fixed set is a `choice`, which maps each word to a value and suggests the words, or an `enum`. A
+computed set is `suggests { … }`, which replaces the argument's completions: it may suspend, reads
+`source` and `partial`, and offers each value with `add(value, tooltip)`, keeping those that match
+what was typed. For Paper types such as players, worlds and item stacks, use the native argument and
+the client suggests them.
 
 ## 3. Subcommands
 
@@ -264,7 +266,7 @@ default. Only the last arguments of a chain can be optional. Flags come after th
 | `@Description` | `description = "..."` |
 | `@Default`, `@Optional`, Lamp `@Default("x")` | `optional()` and `optional(default)` |
 | `@Syntax` | Generated from the tree; `help()` lists it |
-| `@CommandCompletion`, Lamp `@Suggest`, `@SuggestWith`, Cloud `@Suggestions`, CommandAPI `replaceSuggestions` | `choice(...)` or `argument.suggests { partial, source -> ... }` |
+| `@CommandCompletion`, Lamp `@Suggest`, `@SuggestWith`, Cloud `@Suggestions`, CommandAPI `replaceSuggestions` | `choice(...)`, `enum<E>(...)` or `argument.suggests { add(value, tooltip) }` |
 | ACF context resolvers, Lamp parameter types, Cloud parsers, CommandAPI custom arguments | Implement `ArgumentType<T>`: a shape, an expected-text, a `parse` that returns a `SculkResult`, and optional `suggest` |
 | `Player` as a method parameter or `playerExecutor` | `player { }` and `source`; `this[handle]` for arguments |
 | Cloud/Lamp flags | `flag(name, short)` and `flag(name, type, short)` |

@@ -1,31 +1,66 @@
 # Sculk Studio
 
-> The Kotlin platform for Paper, Folia, Canvas and Velocity plugins.
+> Write a Minecraft server plugin once in Kotlin. It runs on Paper, Folia, Canvas and Velocity, and every
+> task runs on the thread that owns what it touches.
 
 [![CI](https://github.com/SculkStudios/sculk-library/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/SculkStudios/sculk-library/actions/workflows/ci.yml)
+[![Docs](https://img.shields.io/badge/docs-docs.sculk.studio-5b4bdb)](https://docs.sculk.studio)
+[![Platforms](https://img.shields.io/badge/Paper%20%7C%20Folia%20%7C%20Canvas%20%7C%20Velocity-1.21.4%20to%2026.4%20(RC)-2b9348)](COMPATIBILITY.md)
+[![Java](https://img.shields.io/badge/Java-21%20%7C%2025-e76f00)](COMPATIBILITY.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**Sculk 6 is in development on this branch.** It is a ground-up rewrite; nothing here is released
-yet. Sculk 5 lives on [`main`](https://github.com/SculkStudios/sculk-library/tree/main) until 6.0 ships.
+```kotlin
+import studio.sculk.command.command
+import studio.sculk.command.paper.commands
+import studio.sculk.command.paper.onlinePlayer
+import studio.sculk.paper.SculkPaperPlugin
+import studio.sculk.paper.withEntity
+import studio.sculk.text.Text
 
-Documentation: [docs.daisy.cat](https://docs.daisy.cat).
+class WavePlugin : SculkPaperPlugin() {
+    override suspend fun start() {
+        sculk.commands().register(
+            command("wave") {
+                val target = onlinePlayer("player")    // parsed and tab-completed by the client
+                executes {
+                    val friend = this[target]
+                    withEntity(friend) {               // on the friend's own thread, Folia included
+                        friend.sendMessage(Text.DEFAULT.render("<primary><from> waves at you.", "from" to source.name))
+                    }
+                    reply("<success>You waved at <name>.", "name" to friend.name)
+                }
+            },
+        )
+    }
+}
+```
 
-## What it is
+That is a whole plugin: a Brigadier command with a typed argument, a message to another player sent from
+the thread that owns them, and names inserted as plain text, so a player called `<red>Steve` cannot inject
+formatting. The same jar runs on Paper, on Folia's region threads and on Canvas.
 
-The infrastructure most serious plugins end up building for themselves, built once and tested on
-real servers:
+**Sculk 6 is not released yet.** It is a ground-up rewrite on the `dev` branch; Sculk 5 stays on
+[`main`](https://github.com/SculkStudios/sculk-library/tree/main) until 6.0 ships.
 
-- **Threading by ownership.** Work names what it must own (the global region, a region, an entity or
-  nothing), and the same code runs correctly on Paper, Folia and Canvas.
-- **One API across versions.** Paper 1.21.4 through 26.3, and 26.4 as a release candidate; each feature
-  reports whether the running server supports it natively, emulated, degraded or not at all, so code
-  never compares versions.
-- **Specs as data.** Commands, items, menus and dialogs are immutable values compiled for the
-  platform, so they can be tested without a server.
-- **Native commands.** Commands compile to Paper's and Velocity's own Brigadier trees, so clients
-  validate and complete arguments themselves.
-- **Safe text.** Player values enter MiniMessage as placeholders and are never parsed as tags.
-- **Modular.** Depend on one module or on all of them.
+## Why Sculk
+
+- **Folia without the rewrite.** Code says what it touches (a player, a block, the world, nothing) and
+  Sculk runs it on the thread that owns it: the main thread on Paper, the right region on Folia and Canvas.
+- **One plugin, many server versions.** Paper 1.21.4 to 26.3, and 26.4 as a release candidate, from one
+  jar. Each feature reports whether the running server supports it, so your code never compares version numbers.
+- **The parts every plugin rebuilds.** Commands, menus, configs, scoreboards and HUDs, placeholders,
+  storage, items, dialogs, a cross-server network, Discord and a web server, as separate modules: depend on
+  one or all.
+- **Safe by default.** Player text never parses as MiniMessage, menus are locked against item theft, and
+  the listeners, tasks, menus and connections a plugin creates through Sculk close when it disables.
+- **Testable without a server.** Commands, menus, configs and placeholders are values, and every interface
+  ships a fake in `sculk-testkit`.
+- **Made for coding assistants too.** Every docs page is also plain Markdown, with an
+  [`llms.txt`](https://docs.sculk.studio/llms.txt) index and an [API index](https://docs.sculk.studio/api-index.txt)
+  of every signature. Generated projects carry an `AGENTS.md` with the rules an assistant gets wrong most.
+
+Sculk is written for Kotlin. A Java plugin can attach the runtime, but the rest needs Kotlin; see
+[Using Sculk from Java](https://docs.sculk.studio/start/java/).
 
 ## Platforms
 
@@ -36,37 +71,22 @@ real servers:
 | Canvas | 26.3 (no 26.4 build yet), 26.2, 26.1.2, 1.21.11, 1.21.8 | 25 |
 | Velocity | 4.3 (tested on 4.3.2-SNAPSHOT, which 26.4 clients need) | 25 |
 
-Published artifacts are JVM 21 bytecode and run on both Java generations. Detail in
+Canvas is a Folia fork. Minecraft 26.x is the year-based numbering that follows 1.21. Sculk's jars are
+Java 21 bytecode, so one plugin jar runs on both Java generations. Details in
 [`COMPATIBILITY.md`](COMPATIBILITY.md).
 
-## Status
+## Install
 
-| Milestone | State |
-| --- | --- |
-| M0 research and architecture | done |
-| M1 build engineering | done; its supply-chain checks moved to M3, where they are in force, and M7 |
-| M2 core, platforms, concurrency | done: `sculk-core`, `sculk-coroutines`, `sculk-platform-api`, `sculk-testkit`, `sculk-paper`, `sculk-canvas`, `sculk-velocity`, threading proven on real Paper, Folia, Canvas and Velocity |
-| M3 author experience | done: text, config, commands, events, placeholders and permissions |
-| M4 content and UI | done: items, registry, recipes, menus, dialogs, presentation and the in-game config editor |
-| M5 world, effects, data and network | done: scenes (holograms are scene nodes), NPCs, world, effects, entities, resource packs, databases, caches, the network, packets, plugin integrations, the web server and Discord, each tested on real servers |
-| M6 tooling and docs | mostly done: BOM, version catalog, `sculk-paper-all`, the Gradle and Maven plugins, the project generator for Gradle, Modrinth and Hangar publishing, update checks and the Doctor at build time and at runtime; open: a Maven project template and compiled documentation snippets |
-| M7 hardening and release candidate | in progress: leak, concurrency and fuzz tests, the SBOM, reproducible artifacts and the first security audit's hardening done; the release key, provenance attestations, macro benchmarks and the migration guide open |
-
-Which modules exist today and which are planned is in [`MODULES.md`](MODULES.md). The full plan is
-in [`REBUILD.md`](REBUILD.md); decisions are in [`docs/adr`](docs/adr).
-
-## Quick start
-
-Sculk 6 is not on Maven Central or the Gradle Plugin Portal yet. Publish it to your local Maven
-repository from this checkout first:
+Sculk 6 is not on Maven Central or the Gradle Plugin Portal yet. Until it is, publish it to your local
+Maven repository from a checkout of this branch (needs JDK 25 and JDK 21; Gradle downloads them if missing):
 
 ```
 ./gradlew publishToMavenLocal
 ```
 
-Then, in an empty directory, write a `settings.gradle.kts` that applies the project generator:
+Then generate a project. In an empty directory, write a `settings.gradle.kts`:
 
-```kotlin
+```kotlin title="settings.gradle.kts"
 pluginManagement {
     repositories {
         mavenLocal() // only while Sculk is a snapshot
@@ -79,7 +99,7 @@ plugins {
 }
 ```
 
-and run it (Gradle 9.7 or newer):
+and run the generator with Gradle 9.7 or newer:
 
 ```
 gradle sculkInit --name=MyPlugin --group=com.example
@@ -87,38 +107,24 @@ gradle sculkInit --name=MyPlugin --group=com.example
 ./gradlew runServer  # starts a Paper test server with the plugin
 ```
 
-The project applies the `studio.sculk` Gradle plugin, which writes the plugin metadata and loads
-or shades Sculk. Sculk attaches to a plain `JavaPlugin`:
+The project uses the `studio.sculk` Gradle plugin, which writes `paper-plugin.yml` from a `sculk { }` block
+and loads or shades Sculk for you. To add Sculk to a build you already have, see
+[Add Sculk to an existing project](https://docs.sculk.studio/start/installation/).
 
-```kotlin
-class MyPlugin : JavaPlugin() {
-    private var sculk: PaperRuntime? = null
+## Learn
 
-    override fun onEnable() {
-        val runtime = Sculk.attach(this)
-        sculk = runtime
-        runtime.scope.repeating(periodTicks = 20L * 60, context = ExecutionContext.Async) {
-            logger.info("Still running on ${runtime.platform.brand}.")
-        }
-    }
+- [Create a project](https://docs.sculk.studio/start/new-project/): every generator option.
+- [Your first plugin](https://docs.sculk.studio/start/first-plugin/): a warps plugin built step by step, with a
+  command, a config, a menu, a sidebar and a database.
+- [Cheat sheet](https://docs.sculk.studio/reference/cheat-sheet/) and
+  [common mistakes](https://docs.sculk.studio/reference/common-mistakes/).
+- [Bukkit to Sculk](https://docs.sculk.studio/reference/bukkit-to-sculk/) and the
+  [migration guides](https://docs.sculk.studio/migrate/overview/) from ACF, InvUI, FastBoard, Configurate and FoliaLib.
+- [Examples](examples/): economy, HUD, shop, staff tools and a Paper and Velocity network.
 
-    override fun onDisable() {
-        sculk?.close()
-        sculk = null
-    }
-}
-```
-
-Next: [create a project](https://docs.daisy.cat/start/new-project/) for every generator option and
-[your first plugin](https://docs.daisy.cat/start/first-plugin/) for the runtime.
-
-## Building Sculk
-
-```
-./gradlew build
-```
-
-Needs JDK 21 and JDK 25 installed or auto-provisioned; Gradle's toolchain resolver handles the rest.
+The plan and the status of each milestone are in [`REBUILD.md`](REBUILD.md), the modules in
+[`MODULES.md`](MODULES.md), and the decisions in [`docs/adr`](docs/adr). To build Sculk itself or contribute,
+read [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## License
 

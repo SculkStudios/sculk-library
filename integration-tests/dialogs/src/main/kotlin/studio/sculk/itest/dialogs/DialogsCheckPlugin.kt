@@ -1,5 +1,8 @@
+@file:OptIn(studio.sculk.annotation.SculkExperimental::class)
+
 package studio.sculk.itest.dialogs
 
+import kotlinx.coroutines.future.asCompletableFuture
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.Component
 import org.bukkit.Bukkit
@@ -13,15 +16,16 @@ import studio.sculk.SculkResult
 import studio.sculk.dialog.Dialogs
 import studio.sculk.dialog.dialog
 import studio.sculk.getOrThrow
+import studio.sculk.itest.bot.BotDriver
+import studio.sculk.itest.harness.Scenarios
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.paper.Sculk
-import studio.sculk.itest.bot.BotDriver
+import studio.sculk.task.Answer
 import java.io.File
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
-import studio.sculk.itest.harness.Scenarios
 
 /**
  * Shows a form to the test client and checks the answers it sends, valid and not, arrive typed on
@@ -96,6 +100,10 @@ class DialogsCheckPlugin : JavaPlugin(), Listener {
                         val links = dialogs.show(player, newTypes.links)
                         (links is SculkFailure.UnsupportedCapability) to "server links without a fallback gave $links"
                     }
+                    results.verdict("ask-returns-the-pressed-button-and-why-not") {
+                        val asked = sculk.scope.async { dialogs.ask(player, form) }.asCompletableFuture().get(15, TimeUnit.SECONDS)
+                        (asked == Answer.Cancelled(Answer.Reason.UNSUPPORTED)) to "asking without dialogs gave $asked"
+                    }
                     NEW_CHECKS.forEach { results[it] = "SKIP: no dialogs before Paper 1.21.7" }
                     return@use
                 }
@@ -138,6 +146,29 @@ class DialogsCheckPlugin : JavaPlugin(), Listener {
                     bot.answerDialog("Cancel")
                     val seen = answers.poll(2, TimeUnit.SECONDS)
                     (seen == null) to "a handler ran: '$seen'"
+                }
+                results.verdict("ask-returns-the-pressed-button-and-why-not") {
+                    val sure = dialog("Delete <shop>?") {
+                        button("Delete")
+                        button("Keep")
+                    }
+                    val pressed = sculk.scope.async { dialogs.ask(player, form) }
+                    bot.await("DIALOG") { it.fields[0] == "Shop setup" }
+                    bot.answerDialog("Save", "name" to "Daisy", "open" to true, "price" to 5, "colour" to "red")
+                    val answer = pressed.asCompletableFuture().get(15, TimeUnit.SECONDS)
+                    answers.poll(15, TimeUnit.SECONDS)
+                    val confirmed = sculk.scope.async { dialogs.confirm(player, sure, mapOf("shop" to "Daisy's")) }
+                    bot.await("DIALOG") { it.fields[0] == "Delete Daisy's?" }
+                    bot.answerDialog("Keep")
+                    val kept = confirmed.asCompletableFuture().get(15, TimeUnit.SECONDS)
+                    val closing = sculk.scope.async { dialogs.ask(player, form) }
+                    bot.await("DIALOG") { it.fields[0] == "Shop setup" }
+                    dialogs.close(player)
+                    val closed = closing.asCompletableFuture().get(15, TimeUnit.SECONDS)
+                    val response = (answer as? Answer.Given)?.value
+                    val ok = response?.button?.label == "Save" && response.text("name") == "Daisy" &&
+                        kept == Answer.Given(false) && closed == Answer.Cancelled(Answer.Reason.CLOSED)
+                    ok to "asked ${response?.button?.label} ${response?.text("name")}, confirm gave $kept, closing gave $closed"
                 }
                 newTypes.check(player, bot)
                 results["new-dialog-types-fall-back-like-every-dialog"] = "SKIP: this server has dialogs"

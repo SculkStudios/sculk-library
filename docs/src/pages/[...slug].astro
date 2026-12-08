@@ -4,6 +4,7 @@ import Support from '../components/Support.astro';
 import Toc from '../components/Toc.astro';
 import WhereItRuns from '../components/WhereItRuns.astro';
 import Site from '../layouts/Site.astro';
+import { exportedPages } from '../lib/llms';
 import { PLATFORM_LABELS, PLATFORMS, navigation, neighbours, sectionOf, type SupportLevel } from '../lib/nav';
 
 export async function getStaticPaths() {
@@ -21,7 +22,9 @@ const { Content, headings } = await render(entry);
 const { previous, next } = neighbours(sections, entry.id);
 const section = sectionOf(entry.id);
 const editUrl = `https://github.com/SculkStudios/sculk-library/edit/dev/docs/src/content/docs/${entry.id}.mdx`;
-const { title, description, runs, support } = entry.data;
+const { title, description, runs, support, compiled } = entry.data;
+const markdown = (await exportedPages()).get(entry.id)?.markdown ?? '';
+const markdownHref = `/${entry.id}.md`;
 
 // On screens without the margin, the support line speaks for the platform chosen in the masthead.
 const levels: Record<SupportLevel, string> = { full: 'supported', partial: 'in part', none: 'not supported', 'n/a': 'not applicable' };
@@ -29,14 +32,12 @@ const supportLines = support
 	? PLATFORMS.map((platform) => ({ platform, text: `On ${PLATFORM_LABELS[platform]}: ${support[platform].note ?? levels[support[platform].level]}.` }))
 	: [];
 ---
-<Site title={title} description={description} sections={sections} current={entry.id}>
+<Site title={title} description={description} sections={sections} current={entry.id} markdown={markdownHref}>
 	<article data-pagefind-body data-pagefind-meta={`section:${section ?? "Docs"}`}>
 		<nav aria-label="Breadcrumb"><ol class="crumbs">{section && <li>{section}</li>}<li aria-current="page">{title}</li></ol></nav>
 		<div class="title-row">
 			<h1 class="page-title">{title}</h1>
-			<button class="copy-page" type="button" data-pagefind-ignore data-source={`# ${title}
-
-${entry.body ?? ''}`}><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"></rect><path d="M10.5 5.5V3.75A1.25 1.25 0 009.25 2.5h-5.5A1.25 1.25 0 002.5 3.75v5.5a1.25 1.25 0 001.25 1.25H5.5"></path></svg><span>Copy page</span></button>
+			<button class="copy-page" type="button" data-pagefind-ignore data-source={markdown}><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"></rect><path d="M10.5 5.5V3.75A1.25 1.25 0 009.25 2.5h-5.5A1.25 1.25 0 002.5 3.75v5.5a1.25 1.25 0 001.25 1.25H5.5"></path></svg><span>Copy page</span></button>
 		</div>
 		{description && <p class="lede">{description}</p>}
 		{supportLines.length > 0 && <p class="support-line" data-pagefind-ignore>{supportLines.map((line) => <span data-platform={line.platform}>{line.text}</span>)}</p>}
@@ -49,12 +50,13 @@ ${entry.body ?? ''}`}><svg width="14" height="14" viewBox="0 0 16 16" fill="none
 		{previous && <a href={previous.href} rel="prev"><small>Previous</small><span>{previous.label}</span></a>}
 		{next && <a class="next" href={next.href} rel="next"><small>Next</small><span>{next.label}</span></a>}
 	</nav>
-	<p class="page-edit" data-pagefind-ignore><a href={editUrl}>Edit this page on GitHub</a></p>
+	<p class="page-edit" data-pagefind-ignore><a href={editUrl}>Edit this page on GitHub</a><span aria-hidden="true"> · </span><a href={markdownHref}>This page as Markdown</a><span aria-hidden="true"> · </span><a href="/llms.txt">llms.txt</a></p>
 	<p class="colophon">Sculk Studio is not an official Minecraft product and is not approved by or associated with Mojang or Microsoft.</p>
 	<Fragment slot="margin">
 		<section><Toc headings={headings} /></section>
 		{support && <section><p class="label">Support</p><Support support={support} /></section>}
 		{runs && <section><p class="label">Where it runs</p><WhereItRuns runs={runs} /></section>}
+		{compiled && <section><p class="label">Examples</p><p class="thread"><strong>Compiled on every build.</strong> The Kotlin examples on this page are compiled against Sculk, so they match the current API. Examples shown as wrong are not.</p></section>}
 	</Fragment>
 </Site>
 
@@ -68,7 +70,7 @@ ${entry.body ?? ''}`}><svg width="14" height="14" viewBox="0 0 16 16" fill="none
 		anchor.textContent = '#';
 		heading.append(anchor);
 	}
-	// Copies the page as Markdown, for pasting into an issue or an assistant.
+	// Copies the page's Markdown export, the same text as /<page>.md, for an issue or an assistant.
 	for (const button of document.querySelectorAll<HTMLButtonElement>('.copy-page')) {
 		button.addEventListener('click', async () => {
 			const label = button.querySelector('span');

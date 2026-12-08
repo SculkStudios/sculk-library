@@ -1,7 +1,9 @@
 package studio.sculk.execution
 
 import studio.sculk.SculkHandle
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
+import studio.sculk.diagnostics.TaskSnapshot
 
 /**
  * The platform's scheduler, seen through ownership. Implemented once per platform; everything else
@@ -44,6 +46,13 @@ public interface SculkExecutor {
     /** Runs [work] every [periodTicks] in [context], first after [delayTicks], until cancelled or retired. */
     public fun scheduleRepeating(context: ExecutionContext, delayTicks: Long, periodTicks: Long, work: Work): SculkHandle
 
+    /**
+     * The tasks scheduled and not yet finished, for diagnostics and leak tests; in development mode
+     * each says where it was scheduled. Empty for an executor that does not track its tasks.
+     */
+    @SculkExperimental
+    public fun liveTasks(): List<TaskSnapshot> = emptyList()
+
     /** Work an executor runs. [retired] runs instead of [run] when an entity left before its turn. */
     @SculkStable
     public interface Work {
@@ -70,11 +79,22 @@ public class UnsupportedContextException(public val context: ExecutionContext, p
 
 /**
  * Code ran on a thread that does not own what it touched. [requirement] names what it needed, such
- * as `Global` or `a region thread`.
+ * as `Global` or `a region thread`. [detail], when given, replaces the generic message, as the
+ * development [ThreadChecker] does with the call site and the fix.
  */
 @SculkStable
-public class WrongContextException(public val operation: String, public val requirement: String, cause: Throwable? = null) :
-    IllegalStateException("$operation requires $requirement, but the calling thread does not own it.", cause)
+public class WrongContextException(
+    public val operation: String,
+    public val requirement: String,
+    cause: Throwable? = null,
+    detail: String? = null,
+) : IllegalStateException(
+    detail ?: (
+        "$operation requires $requirement, but the calling thread does not own it. " +
+            "Run it inside withEntity, withRegion or withGlobal for what it touches."
+        ),
+    cause,
+)
 
 /** Throws [WrongContextException] unless the calling thread owns [context]. */
 @SculkStable

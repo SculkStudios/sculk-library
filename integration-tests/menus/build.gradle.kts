@@ -31,6 +31,7 @@ registerServerSuite(
         "burst-clicks-run-a-button-once-per-click",
         "a-purchase-is-checked-as-the-offer-actually-bought",
         "anvil-prompt-answers-checked-text",
+        "anvil-ask-returns-the-answer-or-why-not",
         "trade-menu-trades-and-refuses",
         "tab-switch-shows-the-tabs-items",
         "burst-tab-switches-and-clicks-never-take-an-item",

@@ -23,7 +23,7 @@ class ProfileResolutionTest {
         }
         root.addChild(
             PaperTreeCompiler { _, path, context ->
-                decisions += resolvesOffThread(path.single(), context)
+                decisions += resolvesOffThread(path.single().node, context)
                 1
             }.compile(spec),
         )

@@ -11,6 +11,7 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.capability.Capabilities
 import studio.sculk.diagnostics.DiagnosticReport
+import studio.sculk.diagnostics.HandlerSnapshot
 import studio.sculk.lifecycle.LifecyclePhase
 import studio.sculk.runtime.AbstractSculkRuntime
 import studio.sculk.runtime.PlatformInfo
@@ -36,8 +37,13 @@ public class VelocityRuntime internal constructor(
     log,
     developmentMode,
 ) {
+    private val eventsDelegate = lazy { VelocityEvents(this) }
+
     /** Velocity events through Sculk's listen, observe and await handlers, owned by the plugin scope. */
-    public val events: VelocityEvents by lazy { VelocityEvents(this) }
+    public val events: VelocityEvents by eventsDelegate
+
+    @SculkExperimental
+    override fun handlers(): List<HandlerSnapshot> = if (eventsDelegate.isInitialized()) events.handlers() else emptyList()
 
     /** Permission descriptors this plugin's checks resolve against, removed when the plugin scope closes. */
     public val permissions: VelocityPermissions by lazy { VelocityPermissions(this) }
@@ -72,7 +78,7 @@ public class VelocityRuntime internal constructor(
 
     override fun DiagnosticReport.Builder.platformSections() {
         section("Velocity") {
-            entry("Live tasks", executor.liveTasks)
+            entry("Live tasks", executor.liveTaskCount)
             entry("Players", proxy.playerCount)
             entry("Servers", proxy.allServers.size)
         }
@@ -99,7 +105,14 @@ public object SculkVelocity {
         logger: Logger,
         developmentMode: Boolean = SculkRuntime.developmentModeByDefault(),
     ): VelocityRuntime {
-        val runtime = VelocityRuntime(proxy, container, VelocityExecutor(proxy, container), Slf4jLog(logger), developmentMode)
+        val runtime =
+            VelocityRuntime(
+                proxy,
+                container,
+                VelocityExecutor(proxy, container, recordSites = developmentMode),
+                Slf4jLog(logger),
+                developmentMode,
+            )
         runtime.begin()
         return runtime
     }

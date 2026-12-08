@@ -20,6 +20,9 @@ import org.gradle.api.plugins.JavaPlugin
 import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.SourceSetContainer
 import org.gradle.jvm.tasks.Jar
+import org.gradle.jvm.toolchain.JavaLanguageVersion
+import org.gradle.jvm.toolchain.JavaToolchainService
+import org.gradle.jvm.toolchain.JvmVendorSpec
 import org.gradle.language.base.plugins.LifecycleBasePlugin
 import studio.sculk.annotation.SculkStable
 import studio.sculk.tooling.MinecraftVersions
@@ -29,6 +32,7 @@ import studio.sculk.tooling.PluginFlavour
 import studio.sculk.tooling.PluginLayout
 import studio.sculk.tooling.PluginMetadataFiles
 import studio.sculk.tooling.SculkModules
+import studio.sculk.tooling.metrics.BStats
 import studio.sculk.tooling.pack.PackEmbedding
 import studio.sculk.tooling.pack.PackFormats
 import studio.sculk.tooling.pack.PackSettings
@@ -86,6 +90,12 @@ public abstract class SculkPlugin : Plugin<Project> {
         pack.typedAssets.convention(true)
         pack.glyphFont.convention(pack.packName.map { "$it:glyphs" })
         pack.shiftFont.convention(false)
+        sculk.translations.directory.convention(project.layout.projectDirectory.dir("src/main/resources/lang"))
+        sculk.translations.defaultLocale.convention("en")
+        sculk.dev.developmentChecks.convention(true)
+        sculk.dev.hotswap.convention(false)
+        sculk.metrics.bstatsVersion.convention(BStats.VERSION)
+        sculk.metrics.metricsClass.convention(sculk.mainClass.map(BStats::defaultMetricsClass))
         pack.assetsClass.convention(
             sculk.mainClass.map { PluginLayout.mainPackage(it).let { pkg -> if (pkg.isEmpty()) "Assets" else "$pkg.Assets" } },
         )
@@ -146,6 +156,17 @@ public abstract class SculkPlugin : Plugin<Project> {
             },
         )
         library.dependencies.addAllLater(plan.map { modules -> modules.loaded.map { dependencies.create("$SCULK_GROUP:$it") } })
+        // bStats is always shaded, under the library loader too: it refuses to run unrelocated.
+        val metrics = sculk.metrics
+        configurations.getByName(JavaPlugin.IMPLEMENTATION_CONFIGURATION_NAME).dependencies.addAllLater(
+            project.provider {
+                listOfNotNull(
+                    metrics.serviceId.orNull?.let {
+                        dependencies.create(BStats.coordinates(sculk.flavour.get(), metrics.bstatsVersion.get()))
+                    },
+                )
+            },
+        )
         return Classpaths(libraryClasspath, shadeClasspath, configurations.getByName(JavaPlugin.COMPILE_CLASSPATH_CONFIGURATION_NAME))
     }
 
@@ -167,6 +188,9 @@ public abstract class SculkPlugin : Plugin<Project> {
         val tasks = project.tasks
         val loaded = classpaths.library.incoming.artifacts.resolvedArtifacts.map { ResolvedLibrary.toLoad(it, SculkModules.bundled()) }
         val loadedCoordinates = loaded.map { libraries -> libraries.map { it.coordinates } }
+        val notModules = classpaths.library.incoming.artifacts.resolvedArtifacts.map { artifacts ->
+            artifacts.map { it.id.componentIdentifier }.filter { it !is ModuleComponentIdentifier }.map { it.displayName }.distinct()
+        }
         val generated = project.layout.buildDirectory.dir("generated/sculk")
         val dependencies = project.provider {
             sculk.pluginDependencies.map { spec ->
@@ -192,6 +216,8 @@ public abstract class SculkPlugin : Plugin<Project> {
             it.dependencies.set(dependencies)
             it.modules.set(sculk.modules)
             it.libraries.set(loadedCoordinates)
+            it.notModules.set(notModules)
+            it.libraryRepositories.set(sculk.libraryRepositories)
             it.outputDirectory.set(generated.map { dir -> dir.dir("resources") })
         }
         val loader = tasks.register("generateSculkLoader", GenerateSculkLoader::class.java) {
@@ -203,13 +229,24 @@ public abstract class SculkPlugin : Plugin<Project> {
             it.repositories.set(sculk.libraryRepositories)
             it.outputDirectory.set(generated.map { dir -> dir.dir("loader") })
         }
+        val metrics = tasks.register("generateSculkMetrics", GenerateSculkMetrics::class.java) {
+            it.group = GROUP
+            it.description = "Writes the class that starts bStats with the service id in sculk { metrics { bstats(id) } }."
+            it.flavour.set(sculk.flavour)
+            it.serviceId.set(sculk.metrics.serviceId)
+            it.metricsClass.set(sculk.metrics.metricsClass)
+            it.bstatsVersion.set(sculk.metrics.bstatsVersion)
+            it.outputDirectory.set(generated.map { dir -> dir.dir("metrics") })
+        }
         val sourceSets = project.extensions.getByType(SourceSetContainer::class.java)
         sourceSets.named("main") {
             it.resources.srcDir(metadata.flatMap { task -> task.outputDirectory })
             it.java.srcDir(loader.flatMap { task -> task.outputDirectory })
+            it.java.srcDir(metrics.flatMap { task -> task.outputDirectory })
         }
 
-        val relocations = shading(sculk).zip(sculk.relocationPrefix.orElse("")) { shading, prefix ->
+        val prefix = sculk.relocationPrefix.orElse("")
+        val libraryRelocations = shading(sculk).zip(prefix) { shading, prefix ->
             if (!shading) {
                 emptyList()
             } else {
@@ -221,6 +258,13 @@ public abstract class SculkPlugin : Plugin<Project> {
                 PluginLayout.relocations(prefix).map { it.from to it.to }
             }
         }
+        val metricsRelocations = sculk.metrics.serviceId.zip(prefix) { _, prefix ->
+            if (prefix.isEmpty()) {
+                throw GradleException("Set sculk { mainClass } or sculk { relocationPrefix }: bStats is relocated under it.")
+            }
+            listOf(BStats.relocation(prefix).let { it.from to it.to })
+        }.orElse(emptyList())
+        val relocations = libraryRelocations.zip(metricsRelocations) { libraries, bstats -> libraries + bstats }
         tasks.named(JavaPlugin.JAR_TASK_NAME, Jar::class.java) { it.archiveClassifier.set("plain") }
         val shadowJar = tasks.named(SHADOW_JAR, ShadowJar::class.java) { shadow ->
             shadow.archiveClassifier.set("")
@@ -277,6 +321,12 @@ public abstract class SculkPlugin : Plugin<Project> {
             it.sculkVersion.set(sculk.sculkVersion)
             it.report.set(project.layout.buildDirectory.file("reports/sculk/migrate.txt"))
         }
+        tasks.register("sculkAgentFiles", SculkAgentFiles::class.java) {
+            it.group = GROUP
+            it.description = "Updates the Sculk block in AGENTS.md and adds CLAUDE.md and a Cursor rule where missing."
+            it.projectDirectory.set(project.rootProject.layout.projectDirectory)
+            it.sculkVersion.set(sculk.sculkVersion)
+        }
         val doctor = tasks.register("sculkDoctor", SculkDoctor::class.java) {
             it.group = LifecycleBasePlugin.VERIFICATION_GROUP
             it.description = "Checks the plugin jar and its libraries for the problems that stop plugins loading."
@@ -314,7 +364,21 @@ public abstract class SculkPlugin : Plugin<Project> {
             it.textReport.set(project.layout.buildDirectory.file("reports/sculk/doctor.txt"))
             it.jsonReport.set(project.layout.buildDirectory.file("reports/sculk/doctor.json"))
         }
-        tasks.named(LifecycleBasePlugin.CHECK_TASK_NAME) { it.dependsOn(doctor) }
+        val translations = tasks.register("sculkTranslations", SculkTranslations::class.java) {
+            it.group = LifecycleBasePlugin.VERIFICATION_GROUP
+            it.description = "Checks every translation bundle against the default locale's for missing keys and placeholders."
+            val spec = sculk.translations
+            val projectDirectory = project.projectDir
+            it.directory.set(spec.directory)
+            it.bundles.from(spec.directory.map { dir -> dir.asFileTree.matching { files -> files.include("messages*.properties") } })
+            it.displayDirectory.set(
+                spec.directory.map { dir -> dir.asFile.relativeToOrSelf(projectDirectory).invariantSeparatorsPath },
+            )
+            it.defaultLocale.set(spec.defaultLocale)
+            it.styles.set(spec.styles)
+            it.report.set(project.layout.buildDirectory.file("reports/sculk/translations.txt"))
+        }
+        tasks.named(LifecycleBasePlugin.CHECK_TASK_NAME) { it.dependsOn(doctor, translations) }
     }
 
     private fun configureResourcePack(project: Project, sculk: SculkExtension, sourceSets: SourceSetContainer) {
@@ -363,17 +427,39 @@ public abstract class SculkPlugin : Plugin<Project> {
 
     private fun configureRunTasks(project: Project, sculk: SculkExtension) {
         val servers = sculk.servers
+        val dev = sculk.dev
+        // Classes an IDE recompiles name the libraries unrelocated, so they cannot replace classes in a relocated jar.
+        val hotswap = dev.hotswap.zip(shading(sculk)) { wanted, shading -> wanted && !shading }
         project.tasks.named("runServer", RunServer::class.java) {
             it.version.set(servers.paperVersion)
             it.build.set(servers.paperBuild.map(DownloadsAPIService.Build::Specific))
+            it.jvmArgumentProviders.add(DevelopmentArguments(dev.developmentChecks, hotswap))
         }
         project.extensions.getByType(RunPaperExtension::class.java).folia.registerTask {
             it.version.set(servers.foliaVersion)
             it.build.set(servers.foliaBuild.map(DownloadsAPIService.Build::Specific))
+            it.jvmArgumentProviders.add(DevelopmentArguments(dev.developmentChecks, hotswap))
         }
         project.tasks.named("runVelocity", RunVelocity::class.java) {
             it.version.set(servers.velocityVersion)
             it.build.set(servers.velocityBuild.map(DownloadsAPIService.Build::Specific))
+            it.jvmArgumentProviders.add(DevelopmentArguments(dev.developmentChecks, project.provider { false }))
+        }
+        // run-task sets its own launcher convention after evaluation; the JetBrains Runtime replaces it only for hot swap.
+        project.afterEvaluate {
+            if (dev.hotswap.get() && !hotswap.get()) project.logger.warn(HOTSWAP_SHADED)
+            if (!hotswap.get()) return@afterEvaluate
+            val toolchains = project.extensions.getByType(JavaToolchainService::class.java)
+            project.tasks.withType(RunServer::class.java).configureEach { task ->
+                task.javaLauncher.set(
+                    toolchains.launcherFor { spec ->
+                        spec.vendor.set(JvmVendorSpec.JETBRAINS)
+                        spec.languageVersion.set(
+                            task.version.map { JavaLanguageVersion.of(MinecraftVersions.minimumJava(PluginFlavour.PAPER, it)) },
+                        )
+                    },
+                )
+            }
         }
     }
 
@@ -386,6 +472,9 @@ public abstract class SculkPlugin : Plugin<Project> {
         const val GROUP = "sculk"
         const val SHADOW = "com.gradleup.shadow"
         const val SHADOW_JAR = "shadowJar"
+        const val HOTSWAP_SHADED =
+            "sculk { dev { hotswap } } is ignored: the plugin shades and relocates its libraries, so recompiled classes " +
+                "would not match the jar. Use packaging LIBRARY_LOADER on Paper to hot swap."
         const val SCULK_GROUP = ResolvedLibrary.SCULK_GROUP
         val BUILD_FILES = listOf("build.gradle.kts", "build.gradle", "settings.gradle.kts", "settings.gradle", "gradle/libs.versions.toml")
     }

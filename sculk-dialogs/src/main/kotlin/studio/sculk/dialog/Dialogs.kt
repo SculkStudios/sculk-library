@@ -19,6 +19,8 @@ import studio.sculk.paper.PaperProbes
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.paper.requireSameOption
 import studio.sculk.paper.service
+import studio.sculk.task.Answer
+import studio.sculk.task.AnswerOnce
 import studio.sculk.text.Text
 import java.util.logging.Level
 
@@ -124,12 +126,64 @@ public class Dialogs internal constructor(
     public fun show(player: Player, spec: DialogSpec, values: Map<String, Any?>): SculkResult<Unit> =
         present(player, spec, text.placeholders(values), null, back = false)
 
+    /**
+     * Shows [spec] to [player] with [values] as [show] does, from a coroutine on any thread, and returns the
+     * [DialogResponse] of the button they pressed, after the button's own handler was handed to their
+     * thread. The ask ends with [Answer.Cancelled] when the dialog is closed through [close]
+     * ([Answer.Reason.CLOSED]), another dialog replaces it ([Answer.Reason.REPLACED]), the player leaves
+     * ([Answer.Reason.LEFT]) or the runtime closes ([Answer.Reason.SHUT_DOWN]), and at once with
+     * [Answer.Reason.UNSUPPORTED] where dialogs do not exist or a list names a registered dialog the server
+     * lacks; a spec's fallback is never shown. Cancelling the caller closes the dialog.
+     *
+     * Escape on a confirmation presses its second button; Escape on any other dialog tells the server
+     * nothing, so the ask waits until something above ends it: wrap it in `withTimeout` when the player may
+     * walk away.
+     */
+    @SculkExperimental
+    public suspend fun ask(player: Player, spec: DialogSpec, values: Map<String, Any?> = emptyMap()): Answer<DialogResponse> {
+        if (adapter == null) return Answer.Cancelled(Answer.Reason.UNSUPPORTED)
+        val asked = AnswerOnce<DialogPress>()
+        if (present(player, spec, text.placeholders(values), null, back = false, asked) is SculkFailure) {
+            return Answer.Cancelled(Answer.Reason.UNSUPPORTED)
+        }
+        return when (val answer = asked.await { dismiss(player, asked) }) {
+            is Answer.Given -> Answer.Given(respond(player, spec, answer.value))
+            is Answer.Cancelled -> answer
+        }
+    }
+
+    /**
+     * Asks [player] to confirm [spec], a dialog of two buttons, as [ask] does: true when they press the
+     * first button, false for the second or Escape. Throws [IllegalArgumentException] for any other dialog.
+     */
+    @SculkExperimental
+    public suspend fun confirm(player: Player, spec: DialogSpec, values: Map<String, Any?> = emptyMap()): Answer<Boolean> {
+        require(spec.type == DialogType.CONFIRMATION) { "confirm takes a dialog of two buttons, not a ${spec.type.name.lowercase()}" }
+        return when (val answer = ask(player, spec, values)) {
+            is Answer.Given -> Answer.Given(answer.value.button === spec.buttons.first())
+            is Answer.Cancelled -> answer
+        }
+    }
+
+    // Only presses of a button the dialog has settle a showing, so the lookup cannot fail here.
+    private fun respond(player: Player, spec: DialogSpec, press: DialogPress): DialogResponse {
+        val pressed = checkNotNull(spec.pressed(press))
+        return DialogResponse(player, pressed.spec, press.values, pressed.button)
+    }
+
+    // The caller gave up: close the dialog when it still shows this ask, on the player's thread.
+    private fun dismiss(player: Player, asked: AnswerOnce<DialogPress>) {
+        val shown = adapter ?: return
+        onPlayer(player) { if (showings.forget(player.uniqueId, asked)) shown.close(player) }
+    }
+
     private fun present(
         player: Player,
         spec: DialogSpec,
         values: TagResolver,
         from: DialogShowings.Showing?,
         back: Boolean,
+        asked: AnswerOnce<DialogPress> = AnswerOnce(),
     ): SculkResult<Unit> {
         val shown = adapter
         if (shown == null) {
@@ -140,17 +194,23 @@ public class Dialogs internal constructor(
         spec.registeredEntries.firstOrNull { !shown.exists(it) }?.let { missing ->
             return SculkFailure.InvalidInput("dialog list", "a registered dialog", missing.asString())
         }
-        onPlayer(player) {
-            val showing = showings.begin(player.uniqueId, spec.registeredEntries)
+        // Written and read on the player's thread: settled runs after the work, or instead of it once the player left.
+        var began = false
+        tasks.onEntity(
+            player,
+            refused = { asked.cancel(Answer.Reason.SHUT_DOWN) },
+            settled = { if (!began) asked.cancel(Answer.Reason.LEFT) },
+        ) {
+            val showing = showings.begin(player.uniqueId, spec.registeredEntries, asked)
+            began = true
             trails.shown(showing, { previous -> present(player, spec, values, previous, back = true) }, from, back)
             showing.onAnswer = handler@{ press ->
-                val pressed = spec.pressed(press.entry) ?: return@handler
-                val button = pressed.buttons.getOrNull(press.button) ?: return@handler
+                val pressed = spec.pressed(press) ?: return@handler
                 if (!plugin.isEnabled || !player.isOnline) return@handler
-                onPlayer(player) { act(player, showing, pressed, button, press.values, values) }
+                onPlayer(player) { act(player, showing, pressed.spec, pressed.button, press.values, values) }
             }
-            // Security boundary: the client picks which callbacks to send; one press of the latest showing counts.
-            shown.show(player, spec, text, values) { press -> showings.press(showing, press) }
+            // Security boundary: the client picks which callbacks to send; one press of a button the latest showing has counts.
+            shown.show(player, spec, text, values) { press -> if (spec.pressed(press) != null) showings.press(showing, press) }
         }
         return SculkResult.ok()
     }
@@ -177,7 +237,7 @@ public class Dialogs internal constructor(
 
     /** Closes whatever dialog [player] has open; a press of it that arrives later runs nothing. */
     public fun close(player: Player) {
-        showings.forget(player.uniqueId)
+        showings.forget(player.uniqueId, Answer.Reason.CLOSED)
         trails.forget(player.uniqueId)
         adapter?.let { shown -> onPlayer(player) { shown.close(player) } }
     }
@@ -196,7 +256,7 @@ public class Dialogs internal constructor(
         values: TagResolver,
     ) {
         try {
-            button.onPress?.invoke(DialogResponse(player, spec, answers))
+            button.onPress?.invoke(DialogResponse(player, spec, answers, button))
         } catch (failure: Exception) {
             plugin.logger.log(Level.SEVERE, "A dialog button '${button.label}' failed for ${player.name}", failure)
             return

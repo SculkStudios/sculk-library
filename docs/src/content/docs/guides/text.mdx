@@ -50,7 +50,8 @@ your own theme, MiniMessage or cache size, once, and pass that instance around.
 ## Quick messages
 
 For a one-off message, `mm` renders a template with the default theme and `send` renders and sends
-it in one call. Both are experimental, so the names may still change before 6.0.
+it in one call. Both are experimental, so the names may still change before 6.0: opt in with
+`@OptIn(SculkExperimental::class)` on the function or file that calls them.
 
 ```kotlin
 import studio.sculk.text.mm
@@ -196,3 +197,45 @@ its own name, so a gap is visible.
 Arguments are values: they fill tags as components or unparsed text and are never parsed as
 MiniMessage. Translated templates are trusted like any other template: translators may style them
 and use theme styles, players may not.
+
+### Sending by key
+
+To send a message by key with named values, without building a translatable component, use the
+experimental `sendKey` and `sendPlural`:
+
+```kotlin
+import studio.sculk.text.sendKey
+import studio.sculk.text.sendPlural
+
+player.sendKey(messages.translations, "shop.bought", "item" to item.name)
+server.sendPlural(messages.translations, "shop.coins", coins.toLong())
+```
+
+Each recipient reads the key in their own client locale, with the same fallback as above. A
+forwarding audience such as the server or a team is rendered per member, once per distinct locale;
+a member without a locale, such as the console, gets the default locale. Values are unparsed
+placeholders, as everywhere else. These do not need `register`; they read whatever
+`messages.translations` holds at the moment you send, so a reload takes effect on the next message.
+
+### Checking translations in the build
+
+With the [Gradle plugin](/start/gradle-plugin/#translations), `./gradlew check` runs `sculkTranslations`, which
+reads `src/main/resources/lang` and checks every bundle against the default locale's:
+
+```text
+Sculk translations: 2 errors, 1 warning against en
+  error: src/main/resources/lang/messages_de.properties: coins: is missing, so players with this locale see the en text. Translate it, or copy the en entry until it is translated.
+  error: src/main/resources/lang/messages_de.properties: shop.bought: leaves out <price>, so that value never shows. Use the same placeholders as the en text.
+  warning: src/main/resources/lang/messages_de.properties: shop.welcom: is not in the en bundle, so it is never looked up. Remove it, rename it to the key the en bundle uses, or add it there too.
+```
+
+- **Missing keys** fail the build. Plural forms count as one key, so `coins.one` and `coins.other` in English
+  are matched by `coins.one`, `coins.few`, `coins.many` and `coins.other` in Polish; every plural needs its
+  `other` form. A regional bundle (`pt_BR`) only needs what its language bundle (`pt`) lacks.
+- **Placeholders** a translation leaves out, or uses where the default text does not, fail the build; `<arg:N>`
+  counts by index. MiniMessage's own tags, `<glyph>`, `<shift>` and the default theme's styles are styling, not
+  placeholders; name your own theme styles with `sculk { translations { style("brand") } }`.
+- **Keys only a translation has** are warnings: `Translations` never looks them up.
+
+Set `directory` and `defaultLocale` in `sculk { translations { } }` if your bundles live elsewhere or your
+default is not English.

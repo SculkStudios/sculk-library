@@ -61,7 +61,7 @@ class FlagsTest {
     }
 
     @Test
-    fun `suggestions offer the flags not yet written`() {
+    fun `suggestions offer the flags not yet written`() = runTest {
         assertEquals(
             listOf("--all", "--amount", "--silent"),
             dispatcher.suggest(console, "give Steve diamond --"),

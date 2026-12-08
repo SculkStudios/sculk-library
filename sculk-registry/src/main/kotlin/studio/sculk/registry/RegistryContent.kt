@@ -176,8 +176,11 @@ internal object RegistryContent {
     /** The adapter, where the server's [field] of `RegistryEvents` says the registry accepts entries. */
     fun modern(field: String): ContentAdapter? = if (field in writable) adapter else null
 
-    fun unsupported(capability: String): SculkFailure =
-        SculkFailure.UnsupportedCapability(capability, "this server's registry does not accept new entries", "See COMPATIBILITY.md.")
+    fun unsupported(capability: String): SculkFailure = SculkFailure.UnsupportedCapability(
+        capability,
+        "this server's registry does not accept new entries",
+        "Check the server version against https://docs.sculk.studio/reference/compatibility/ and skip this content on older servers.",
+    )
 
     fun <T : Keyed> register(
         context: BootstrapContext,

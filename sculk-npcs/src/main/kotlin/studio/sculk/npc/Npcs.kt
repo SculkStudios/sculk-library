@@ -38,7 +38,7 @@ import studio.sculk.paper.withRegion
 import studio.sculk.runtime.SculkLog
 import studio.sculk.runtime.SculkRuntime
 import studio.sculk.text.Text
-import studio.sculk.time.SculkClock
+import studio.sculk.time.ClickLimiter
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -88,8 +88,10 @@ public class Npcs internal constructor(
     @Volatile private var closed = false
 
     internal val executor: SculkExecutor get() = runtime.scope.execution.executor
-    internal val clock: SculkClock get() = runtime.clock
     internal val log: SculkLog get() = runtime.log
+
+    // Per player, NPC and button: at most one click per the NPC's cooldown.
+    internal val clicks = ClickLimiter<NpcClickKey>(runtime.clock)
 
     private val skins = SkinCache(runtime.scope, runtime.scope.execution.dispatcher(ExecutionContext.Async), ::lookUpSkin)
 
@@ -362,8 +364,7 @@ public class Npcs internal constructor(
 
         @EventHandler(priority = EventPriority.MONITOR)
         fun onQuit(event: PlayerQuitEvent) {
-            val player = event.player.uniqueId
-            npcs.values.forEach { it.forget(player) }
+            clicks.forget(event.player.uniqueId)
         }
     }
 

@@ -146,21 +146,24 @@ public abstract interface class studio/sculk/item/CustomItemSource : studio/scul
 	public abstract fun getPlugin ()Ljava/lang/String;
 	public abstract fun ids ()Ljava/util/Set;
 	public abstract fun isLoaded ()Z
-	public abstract fun onLoad (Lstudio/sculk/ResourceScope;Lkotlin/jvm/functions/Function0;)Lstudio/sculk/SculkHandle;
+	public abstract fun onLoad (Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function0;)Lstudio/sculk/SculkHandle;
 }
 
 public final class studio/sculk/item/CustomItems {
-	public fun <init> ()V
 	public final fun create (Lnet/kyori/adventure/key/Key;ILstudio/sculk/text/Text;)Lstudio/sculk/SculkResult;
 	public final fun create (Lstudio/sculk/item/ItemRef;ILstudio/sculk/text/Text;)Lstudio/sculk/SculkResult;
 	public static synthetic fun create$default (Lstudio/sculk/item/CustomItems;Lnet/kyori/adventure/key/Key;ILstudio/sculk/text/Text;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
 	public static synthetic fun create$default (Lstudio/sculk/item/CustomItems;Lstudio/sculk/item/ItemRef;ILstudio/sculk/text/Text;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
-	public final fun define (Lstudio/sculk/ResourceScope;Lstudio/sculk/item/ItemSpec;)Lstudio/sculk/SculkHandle;
+	public final fun define (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/item/ItemSpec;)Lstudio/sculk/SculkHandle;
 	public final fun identify (Lorg/bukkit/inventory/ItemStack;)Lnet/kyori/adventure/key/Key;
 	public final fun matches (Lorg/bukkit/inventory/ItemStack;Lstudio/sculk/item/ItemRef;)Z
 	public final fun ref (Lorg/bukkit/inventory/ItemStack;)Lstudio/sculk/item/ItemRef;
-	public final fun register (Lstudio/sculk/ResourceScope;Lstudio/sculk/item/CustomItemProvider;)Lstudio/sculk/SculkHandle;
+	public final fun register (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/item/CustomItemProvider;)Lstudio/sculk/SculkHandle;
 	public final fun spec (Lnet/kyori/adventure/key/Key;)Lstudio/sculk/item/ItemSpec;
+}
+
+public final class studio/sculk/item/CustomItemsKt {
+	public static final fun CustomItems (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/item/CustomItems;
 }
 
 public final class studio/sculk/item/CustomModel {
@@ -781,7 +784,7 @@ public final class studio/sculk/item/testing/FakeCustomItemSource : studio/sculk
 	public fun ids ()Ljava/util/Set;
 	public fun isLoaded ()Z
 	public final fun load ()V
-	public fun onLoad (Lstudio/sculk/ResourceScope;Lkotlin/jvm/functions/Function0;)Lstudio/sculk/SculkHandle;
+	public fun onLoad (Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function0;)Lstudio/sculk/SculkHandle;
 }
 
 public final class studio/sculk/pdc/PdcCodec {
@@ -800,11 +803,14 @@ public final class studio/sculk/pdc/PdcCodec$Companion {
 	public final fun getDOUBLE ()Lstudio/sculk/pdc/PdcCodec;
 	public final fun getFLOAT ()Lstudio/sculk/pdc/PdcCodec;
 	public final fun getINT ()Lstudio/sculk/pdc/PdcCodec;
+	public final fun getITEM_STACK ()Lstudio/sculk/pdc/PdcCodec;
 	public final fun getKEY ()Lstudio/sculk/pdc/PdcCodec;
+	public final fun getLOCATION ()Lstudio/sculk/pdc/PdcCodec;
 	public final fun getLONG ()Lstudio/sculk/pdc/PdcCodec;
 	public final fun getSHORT ()Lstudio/sculk/pdc/PdcCodec;
 	public final fun getSTRING ()Lstudio/sculk/pdc/PdcCodec;
 	public final fun getUUID ()Lstudio/sculk/pdc/PdcCodec;
+	public final fun serializable (Lkotlinx/serialization/KSerializer;Ljava/lang/Class;)Lstudio/sculk/pdc/PdcCodec;
 }
 
 public final class studio/sculk/pdc/PdcKey {
@@ -834,5 +840,26 @@ public final class studio/sculk/pdc/PdcValue {
 	public final fun getValue ()Ljava/lang/Object;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/pdc/StoredLocation {
+	public static final field Companion Lstudio/sculk/pdc/StoredLocation$Companion;
+	public fun <init> (Lnet/kyori/adventure/key/Key;DDDFF)V
+	public synthetic fun <init> (Lnet/kyori/adventure/key/Key;DDDFFILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun at (Lorg/bukkit/World;)Lorg/bukkit/Location;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPitch ()F
+	public final fun getWorld ()Lnet/kyori/adventure/key/Key;
+	public final fun getX ()D
+	public final fun getY ()D
+	public final fun getYaw ()F
+	public final fun getZ ()D
+	public fun hashCode ()I
+	public final fun resolve ()Lorg/bukkit/Location;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/pdc/StoredLocation$Companion {
+	public final fun of (Lorg/bukkit/Location;)Lstudio/sculk/pdc/StoredLocation;
 }
 

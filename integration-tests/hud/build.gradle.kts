@@ -32,6 +32,7 @@ registerServerSuite(
         "a-player-unlisted-for-one-viewer-leaves-only-that-tab-list",
         "a-book-opens-without-being-given",
         "closing-removes-everything",
+        "a-default-hud-shows-to-everyone-and-each-joining-player",
         "a-new-huds-sweeps-stale-name-teams",
         "shutdown-removes-the-hud",
         "shutdown-leaves-no-name-teams-on-the-main-board",

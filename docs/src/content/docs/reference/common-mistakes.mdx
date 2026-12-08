@@ -1,0 +1,288 @@
+---
+title: Common mistakes
+description: "Code that compiles but breaks on Folia, leaks after a reload or lets a player inject formatting, each next to the version that works."
+compiled: true
+---
+
+Each mistake below compiles, and most work on a quiet Paper test server. They fail on Folia, under
+load, after `/reload`, or when a player types something unexpected. The wrong version is marked
+**Wrong** and is not compiled; the version under it is. As on the [cheat sheet](/reference/cheat-sheet/),
+`sculk`, `dataPath`, `player`, `entity` and `location` stand for values you already hold.
+
+## Touching the world from the wrong thread
+
+Paper lets an async task read and change entities most of the time. Folia throws, and Paper corrupts
+state under load.
+
+**Wrong:**
+
+```kotlin nocompile
+withAsync {
+    val coins = loadCoins(player.uniqueId)
+    player.level = coins            // an entity changed off its thread
+}
+```
+
+**Right:** do the slow part off-thread, then return to the entity's own thread.
+
+```kotlin
+import studio.sculk.execution.withAsync
+import studio.sculk.paper.withEntity
+
+suspend fun showCoins(loadCoins: (java.util.UUID) -> Int) {
+    val coins = withAsync { loadCoins(player.uniqueId) }
+    withEntity(player) { player.level = coins }
+}
+```
+
+`withEntity` returns `EntityResult.Gone` instead of running when the player left meanwhile. The same
+rule holds for blocks, with `withRegion(location) { }`. See [Threading](/concepts/execution/).
+
+## Scheduling with BukkitScheduler
+
+`Bukkit.getScheduler()` throws `UnsupportedOperationException` on Folia, and a task you forget to cancel
+keeps running after the plugin disables.
+
+**Wrong:**
+
+```kotlin nocompile
+Bukkit.getScheduler().runTaskTimer(plugin, Runnable { save() }, 0L, 20L * 60)
+```
+
+**Right:** a task in the plugin's scope runs on Folia and stops when the plugin does.
+
+```kotlin
+import studio.sculk.execution.ExecutionContext
+import studio.sculk.task.repeating
+
+fun scheduleSaves(save: suspend () -> Unit) {
+    sculk.scope.repeating(periodTicks = 20 * 60, context = ExecutionContext.Async) { save() }
+}
+```
+
+## Teleporting with `teleport`
+
+`Entity.teleport` throws on Folia when called from any thread but the entity's own, and the target may
+be in a region another thread owns.
+
+**Wrong:**
+
+```kotlin nocompile
+player.teleport(spawn)
+```
+
+**Right:**
+
+```kotlin
+import studio.sculk.paper.teleportTo
+
+suspend fun sendHome() {
+    player.teleportTo(location)
+}
+```
+
+## Building MiniMessage from player text
+
+A value concatenated or `replace`d into a template is parsed as markup, so a player named
+`<click:run_command:/op me>` gets a clickable command in your message.
+
+**Wrong:**
+
+```kotlin nocompile
+player.sendMessage(MiniMessage.miniMessage().deserialize("<green>Welcome, ${player.name}!"))
+val line = template.replace("<name>", nickname)
+```
+
+**Right:** the template is fixed; the value goes in as plain text.
+
+```kotlin
+import studio.sculk.text.Text
+
+fun welcome() {
+    player.sendMessage(Text.DEFAULT.render("<green>Welcome, <name>!", "name" to player.name))
+}
+```
+
+`reply` in commands, menu titles, item names and HUD lines all take values the same way. See
+[Text](/guides/text/).
+
+## Blocking a game thread
+
+`start()` begins on the thread that enables the plugin, and a `listen` handler runs on the thread that
+fired the event: both are game threads. A file,
+HTTP or database call there freezes the whole server until it returns.
+
+**Wrong:**
+
+```kotlin nocompile
+sculk.events.listen<PlayerJoinEvent> { event ->
+    val profile = runBlocking { database.load(event.player.uniqueId) }
+    Thread.sleep(50)
+}
+```
+
+**Right:** read and change the event in `listen`, which must not wait; do the slow work in `observe`,
+which runs after the event and may suspend.
+
+```kotlin
+import org.bukkit.event.player.PlayerJoinEvent
+import studio.sculk.event.observe
+
+fun loadOnJoin(load: suspend (java.util.UUID) -> Unit) {
+    sculk.events.observe<PlayerJoinEvent> { event -> load(event.player.uniqueId) }
+}
+```
+
+Sculk's own I/O (`Database`, `SculkConfig`, HTTP in `sculk-web`) never blocks the caller's thread; a
+`suspend` call is the sign that it waits without blocking.
+
+## Throwing on a player's mistake
+
+`getOrThrow()` turns a failure into an exception. In a command, that is a stack trace in the console and
+a generic error for the player, for what was only a typo.
+
+**Wrong:**
+
+```kotlin nocompile
+executes {
+    val amount = Amounts.DEFAULT.parse(this[input]).getOrThrow()
+}
+```
+
+**Right:** show the failure to the sender.
+
+```kotlin
+@file:OptIn(SculkExperimental::class)
+
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.command.command
+import studio.sculk.getOrElse
+import studio.sculk.text.Amounts
+
+val deposit = command("deposit") {
+    val input = word("amount")
+    executes {
+        val amount = Amounts.DEFAULT.parse(this[input]).getOrElse { failure -> fail("<danger><reason>", "reason" to failure.message) }
+        reply("<success>Deposited <amount>.", "amount" to amount)
+    }
+}
+```
+
+`getOrThrow()` is right where a failure means the plugin cannot run, such as a broken config in
+`start()`: the plugin then disables with the message. See [Results](/concepts/results/).
+
+## Keeping `Player` objects
+
+A `Player` held after the player leaves is stale: when they rejoin they get a new object, and the old
+one stays in memory with everything it references. On Folia it may only be touched from its own thread
+anyway.
+
+**Wrong:**
+
+```kotlin nocompile
+val bounties = HashMap<Player, Int>()
+```
+
+**Right:** key by UUID, and use a concurrent map: on Folia, handlers for different players run at the
+same time.
+
+```kotlin
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
+val bounties = ConcurrentHashMap<UUID, Int>()
+```
+
+## Coroutines outside the plugin's scope
+
+`GlobalScope.launch` and `runBlocking` outlive the plugin: after `/reload`, the old plugin's coroutines
+keep running against a closed classloader.
+
+**Wrong:**
+
+```kotlin nocompile
+GlobalScope.launch { refreshLeaderboard() }
+```
+
+**Right:** `sculk.scope` is cancelled when the plugin disables.
+
+```kotlin
+import kotlinx.coroutines.launch
+
+fun refresh(refreshLeaderboard: suspend () -> Unit) {
+    sculk.scope.launch { refreshLeaderboard() }
+}
+```
+
+## Creating a manager per call
+
+`Menus`, `Huds` and `PlaceholderRegistry` each track what they opened and close it with the plugin.
+One per call means several menus for one player fighting over the same inventory.
+
+**Wrong:**
+
+```kotlin nocompile
+player { Menus(sculk).open(player, shop, ShopState()) }
+```
+
+**Right:** create one in `start()` and pass it to whatever opens menus.
+
+```kotlin
+import studio.sculk.command.command
+import studio.sculk.command.paper.player
+import studio.sculk.inventory.MenuSpec
+import studio.sculk.inventory.Menus
+
+class ShopCommands(private val menus: Menus, private val shop: MenuSpec<Unit>) {
+    val open = command("shop") { player { menus.open(player, shop, Unit) } }
+}
+```
+
+## Registering commands through plugin.yml
+
+The Sculk Gradle plugin generates the plugin's metadata file, with no `commands:` section, and Sculk
+registers commands through Paper's Brigadier API. `getCommand` looks up a command from that section,
+so it returns null.
+
+**Wrong:**
+
+```kotlin nocompile
+getCommand("heal")?.setExecutor(HealExecutor())
+```
+
+**Right:** declare it in Kotlin and register it in `start()`:
+
+```kotlin
+import studio.sculk.command.command
+import studio.sculk.command.paper.commands
+
+suspend fun registerCommands() {
+    sculk.commands().register(command("heal") { executes { reply("Healed.") } })
+}
+```
+
+## Using an experimental API without opting in
+
+Experimental calls compile with a warning, which a build with warnings as errors rejects, and they
+may change in a minor release.
+
+**Wrong:**
+
+```kotlin nocompile
+player.send("<green>Hi")
+```
+
+**Right:** opt in where you use it, so the choice is visible in review.
+
+```kotlin
+@file:OptIn(SculkExperimental::class)
+
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.text.send
+
+fun greet() {
+    player.send("<green>Hi")
+}
+```
+
+[API stability](/reference/api-stability/) lists what each marker promises.

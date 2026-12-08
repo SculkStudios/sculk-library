@@ -148,6 +148,30 @@ class AlertChannel(scope: SculkScope) {
 The interval is measured on the throttler's `SculkClock` at 50 ms per tick, so it is wall-clock
 time; pass a `FakeClock` in tests. Thread-safe.
 
+## Cooldowns
+
+`Cooldowns<K>` keeps a cooldown per key in memory: a kit per player, an ability per entity. `tryUse`
+starts the key's cooldown and returns `true`, or returns `false` while it is still running; two
+threads racing for one key never both get through.
+
+```kotlin
+@OptIn(SculkExperimental::class)
+private val kits = Cooldowns<UUID>(30.minutes)
+
+fun claim(player: Player) {
+    if (!kits.tryUse(player.uniqueId)) {
+        player.send("<error>You can claim again in <time>.", "time" to kits.remaining(player.uniqueId))
+        return
+    }
+    giveKit(player)
+}
+```
+
+`start` restarts a cooldown whatever its state, `reset` ends one, and `tryUse(key, duration)` uses
+another length for one call. Time is the clock's monotonic time, so a test passes a `FakeClock` and
+advances it. Expired keys are forgotten as the map is used. Cooldowns are lost on restart; one that
+must survive belongs in a database.
+
 ## Testing tasks
 
 With [`sculk-testkit`](/concepts/testing/) a task runs on a `FakeExecutor` that only advances when

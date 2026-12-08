@@ -45,10 +45,11 @@ public object Arguments {
         BuiltinArgument.StringArgument(ArgumentShape.WORD, maxLength, pattern)
 
     /**
-     * One of the keys of [choices], ignoring case, read as its value. Each key is a word of letters,
-     * digits and `_ - . +`; keys that differ only in case throw.
+     * One of the keys of [choices], read as its value. Each key is a word of letters, digits and
+     * `_ - . +`; see [BuiltinArgument.ChoiceArgument] for what [ignoreCase] changes.
      */
-    public fun <T : Any> choice(choices: Map<String, T>): ArgumentType<T> = BuiltinArgument.ChoiceArgument(choices)
+    public fun <T : Any> choice(choices: Map<String, T>, ignoreCase: Boolean = true): ArgumentType<T> =
+        BuiltinArgument.ChoiceArgument(choices, ignoreCase)
 
     /**
      * An amount written plainly or compactly, `250`, `1.5k` or `2m`, read exactly as a [BigDecimal]
@@ -59,6 +60,31 @@ public object Arguments {
         require(min == null || max == null || min <= max) { "min $min is above max $max." }
         return AmountArgument(min, max, amounts)
     }
+
+    /**
+     * One of [values], written as [display] names it, lower case by default, and read as the
+     * constant. [describe] gives a tooltip template per constant; return null for none. With
+     * [ignoreCase] false the client underlines a wrong name as it is typed; see
+     * [BuiltinArgument.ChoiceArgument]. Two constants that display alike throw.
+     */
+    public fun <E : Enum<E>> enum(
+        values: Collection<E>,
+        ignoreCase: Boolean = true,
+        display: (E) -> String = { it.name.lowercase() },
+        describe: (E) -> String? = { null },
+    ): ArgumentType<E> {
+        val words = values.associateBy(display)
+        require(words.size == values.size) { "Two constants of ${values.first().declaringJavaClass.simpleName} display as the same word." }
+        val descriptions = values.mapNotNull { value -> describe(value)?.let { display(value) to it } }.toMap()
+        return BuiltinArgument.ChoiceArgument(words, ignoreCase, descriptions)
+    }
+
+    /**
+     * One of the keys [choices] gives for the sender, ignoring case, read as its value: worlds the
+     * sender may visit, kits they own. [choices] runs on the thread that parses or suggests, so it
+     * reads memory, never a database.
+     */
+    public fun <T : Any> choice(choices: (CommandSource) -> Map<String, T>): ArgumentType<T> = DynamicChoiceArgument(choices)
 
     /** A UUID in its usual hyphenated form. */
     public fun uuid(): ArgumentType<java.util.UUID> = BuiltinArgument.UuidArgument()

@@ -26,7 +26,7 @@ class TypedAnswersTest {
             price = amount("price", "Price")
             button("Save")
         }
-        val answer = DialogResponse(player, form, mapOf("name" to "Daisy", "open" to true, "price" to "1.5k"))
+        val answer = DialogResponse(player, form, mapOf("name" to "Daisy", "open" to true, "price" to "1.5k"), form.buttons.first())
         assertEquals("Daisy", answer[name])
         assertEquals(true, answer[open])
         assertEquals(BigDecimal("1500"), answer[price])
@@ -43,6 +43,6 @@ class TypedAnswersTest {
             elsewhere = text("name", "Name")
             button("Ok")
         }
-        assertThrows<IllegalArgumentException> { DialogResponse(player, form, mapOf("name" to "x"))[elsewhere] }
+        assertThrows<IllegalArgumentException> { DialogResponse(player, form, mapOf("name" to "x"), form.buttons.first())[elsewhere] }
     }
 }
