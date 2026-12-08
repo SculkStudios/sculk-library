@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
@@ -35,6 +36,8 @@ class WebServerTest {
 
     private suspend fun start(settings: WebSettings = WebSettings(port = 0), block: Routes.Builder.() -> Unit): WebServer =
         WebServer.start(scope, engine, settings, Routes.build(block)).getOrThrow()
+
+    private fun safe(path: String): SafePath = checkNotNull(SafePath.parse(path)) { "$path is not a safe path" }
 
     @Test
     fun `typed parameters reach the handler and a segment they cannot parse is not found`() = runTest {
@@ -315,6 +318,57 @@ class WebServerTest {
             assertTrue(response.status == 404 || response.status == 400, "$attempt answered ${response.status}")
             assertFalse(response.text().contains("outside") || response.text().contains("TOKEN"), attempt)
         }
+    }
+
+    @Test
+    fun `a file root refuses a real path whose names differ from the request but for case`(@TempDir dir: Path) {
+        val root = dir.toRealPath()
+        assertTrue(FileRoot.contains(root, safe("pack.zip"), root.resolve("pack.zip")))
+        assertTrue(FileRoot.contains(root, safe("PACK.ZIP"), root.resolve("pack.zip")), "Windows matches names without case")
+        assertFalse(FileRoot.contains(root, safe("ENV~1"), root.resolve(".env")), "a short name for a dotfile")
+        assertFalse(FileRoot.contains(root, safe("GIT~1/config"), root.resolve(".git/config")), "a short name for a dot directory")
+        assertFalse(FileRoot.contains(root, safe("link.txt"), root.resolve("target.txt")), "a link to another name")
+        assertFalse(FileRoot.contains(root, safe("a/b"), root.resolve("b")), "fewer segments than asked for")
+        assertFalse(FileRoot.contains(root, safe("x"), dir.parent.resolve("x")), "outside the root")
+    }
+
+    @Test
+    fun `a file root never follows a link to a dotfile inside it`(@TempDir dir: Path) {
+        val root = Files.createDirectories(dir.resolve("public")).toRealPath()
+        Files.writeString(root.resolve(".env"), "TOKEN=1")
+        val link = try {
+            Files.createSymbolicLink(root.resolve("env.txt"), root.resolve(".env"))
+        } catch (_: Exception) {
+            null
+        }
+        assumeTrue(link != null, "this platform or user cannot create symbolic links")
+        assertNull(FileRoot.of(root).getOrThrow().resolve(safe("env.txt")))
+    }
+
+    @Test
+    fun `a file root refuses a Windows short name for a dotfile`(@TempDir dir: Path) {
+        assumeTrue(System.getProperty("os.name").startsWith("Windows"), "short names exist only on Windows")
+        val root = Files.createDirectories(dir.resolve("public")).toRealPath()
+        val dotfile = Files.writeString(root.resolve(".env"), "TOKEN=1")
+        val short = shortName(dotfile)
+        assumeTrue(short != null && short != ".env", "8.3 short names are disabled on this volume")
+        val files = FileRoot.of(root).getOrThrow()
+        assertTrue(Files.isRegularFile(root.resolve(short)), "the short name $short reaches the dotfile")
+        assertNull(files.resolve(safe(checkNotNull(short))))
+    }
+
+    // `dir /x` lists each entry's 8.3 short name before its long name, or nothing where short names are disabled.
+    private fun shortName(file: Path): String? = try {
+        val process = ProcessBuilder("cmd.exe", "/c", "dir", "/x", "/a", file.parent.toString()).redirectErrorStream(true).start()
+        val lines = process.inputStream.bufferedReader().readLines()
+        process.waitFor()
+        val long = file.fileName.toString()
+        lines.map { it.trim().split(Regex("\\s+")) }
+            .firstOrNull { it.size >= 2 && it.last() == long }
+            ?.let { it[it.size - 2] }
+            ?.takeIf { '~' in it }
+    } catch (_: Exception) {
+        null
     }
 
     @Test
