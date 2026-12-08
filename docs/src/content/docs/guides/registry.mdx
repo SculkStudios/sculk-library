@@ -51,6 +51,19 @@ type, fails with a hint naming its parts; one that was removed says so.
 boot suite reads the registries of every supported Paper version and fails the build when a key
 disappears between two of them without an entry in it.
 
+Two more tables ship beside it, both generated and never edited by hand. `legacy-names.txt` maps
+the old Bukkit constant names configurations still hold (`INCREASE_DAMAGE`, `DAMAGE_ALL`,
+`GENERIC_MAX_HEALTH`, `REDSTONE`) to today's keys; it is read out of `FieldRename`, the table every
+Paper server uses to run plugins built against old constants. `availability.txt` lists each key
+that some supported version lacks, with the first and last version that has it. The boot suite
+writes both from every Paper anchor, and `verifyBoot` fails when the committed copies differ or a
+legacy name leads to a key a version lacks without a line in `aliases.txt`. After a new anchor is
+pinned, regenerate them:
+
+```
+./gradlew :integration-tests:boot:verifyBoot :integration-tests:boot:updateRegistryData
+```
+
 ## Entry sets from configuration
 
 `RegistryEntrySet` reads the lists operators write: an entry, a `#tag`, and `!` to exclude either.
