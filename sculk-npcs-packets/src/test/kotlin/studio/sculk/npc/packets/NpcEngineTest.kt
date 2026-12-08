@@ -154,6 +154,33 @@ class NpcEngineTest {
     }
 
     @Test
+    fun `range is checked every few ticks, at once after a teleport, and heads turn in between`() {
+        engine.draw(body(look = Look(8.0, 1)))
+        tickAt(steve.id, 500.0, 0.0, tick = 0)
+        tickAt(steve.id, 1.0, 0.0, tick = 1)
+        assertTrue(received(steve.id).isEmpty(), "walking in between checks waits for the next one")
+        tickAt(steve.id, 1.0, 0.0, tick = NpcEngine.VIEW_EVERY)
+        assertTrue(received(steve.id).any { it is PlayerInfoAdd })
+        tickAt(steve.id, 1.0, 3.0, tick = NpcEngine.VIEW_EVERY + 1)
+        assertTrue(received(steve.id).any { it is RotateHead }, "heads turn on every tick")
+        tickAt(alex.id, 500.0, 0.0, tick = 0)
+        engine.recheck(alex.id)
+        tickAt(alex.id, 1.0, 0.0, tick = 3)
+        assertTrue(received(alex.id).any { it is PlayerInfoAdd }, "a teleport is checked at the next tick")
+    }
+
+    @Test
+    fun `NPCs are found by where they stand, so a viewer far from all of them reaches none and one near any reaches it`() {
+        val far = body().copy(position = EntityPosition(-1000.5, 64.0, 2000.5))
+        val npc = engine.draw(far)
+        engine.draw(body())
+        tickAt(steve.id, -1010.0, 2010.0)
+        assertEquals(listOf(npc.uuid), received(steve.id).filterIsInstance<PlayerInfoAdd>().map { it.uuid })
+        tickAt(steve.id, -1100.0, 2010.0)
+        assertTrue(received(steve.id).any { it is PlayerInfoRemove }, "a shown NPC is checked wherever the viewer went")
+    }
+
+    @Test
     fun `without a name the nametag is hidden rather than drawn empty`() {
         engine.draw(body(name = null))
         tickAt(steve.id, 1.0, 0.0, name = null)
