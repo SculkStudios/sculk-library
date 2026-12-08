@@ -1,0 +1,74 @@
+---
+title: Migrating to Sculk
+description: "How to move a plugin from ACF, Cloud, Lamp, CommandAPI, InvUI, IF, triumph-gui, FastBoard, Configurate and FoliaLib to Sculk one feature at a time."
+---
+
+import { Aside } from '~/components/mdx';
+
+{/* Library versions checked are listed on each page: ACF 0.5.1-SNAPSHOT, Cloud 2.0.1, Lamp 4.0.1, CommandAPI 12.1.0, InvUI 2.5.1, IF 0.12.2, triumph-gui (README), FastBoard 2.2.2, Configurate 4.2.0, FoliaLib 0.5.2. Sculk side: dev at d2ea4e13. */}
+
+These guides show how to replace the libraries a Paper plugin usually carries with the matching
+Sculk module. Each page has the same parts: the common tasks as "before" and "after" code, a table
+mapping their concepts to Sculk's, what is different, and what Sculk does not cover.
+
+| You use | Read | Sculk module |
+| --- | --- | --- |
+| ACF, Cloud, Lamp, CommandAPI | [Commands](/migrate/commands/) | `sculk-commands`, with `sculk-commands-paper` or `sculk-commands-velocity` |
+| InvUI, IF (Inventory Framework), triumph-gui | [Menus](/migrate/menus/) | `sculk-inventory` |
+| FastBoard | [Scoreboards](/migrate/scoreboards/) | `sculk-presentation` |
+| Configurate, Bukkit `FileConfiguration` | [Configs](/migrate/config/) | `sculk-config` |
+| `BukkitScheduler`, FoliaLib | [Scheduling](/migrate/scheduling/) | `sculk-coroutines`, `sculk-paper` |
+
+## The approach
+
+**Move one feature at a time.** Sculk does not need to own your plugin class. Call
+`Sculk.attach(this)` in your own `JavaPlugin.onEnable`, close the runtime it returns in `onDisable`,
+and then replace one library at a time. See [your first plugin](/start/first-plugin/). Each module is a
+separate dependency, so you add only the ones you use, and the BOM versions them together.
+
+**Start with scheduling.** The other modules run their code on the right thread for you, but your
+own code still calls `Bukkit.getScheduler()` unless you change it. The scheduling page is short, and
+once it is done the rest are about shape and not about threads.
+
+**Then replace in this order**, which goes from the least to the most coupled:
+
+1. Configs. A config class has no thread concerns, and the rest of your code reads from it.
+2. Commands. Each command is independent.
+3. Scoreboards. One layout replaces a map of boards and a timer.
+4. Menus. They are the largest rewrite, because the model changes from mutation to state.
+
+**Keep the old library until its last user is gone.** Both can run in one plugin. Remove the
+dependency in the same commit that removes its last call, so a missed call is a compile error and
+not a runtime one.
+
+## What every page has in common
+
+These are the differences you will meet repeatedly, because they come from how Sculk is built and
+not from one module.
+
+- **Templates are trusted, values are placeholders.** Text you write is MiniMessage. A value from a
+  player or a file enters it as an unparsed or component placeholder, with `"name" to value` pairs,
+  never by joining strings. A player named `<red>` is printed, not obeyed.
+- **Failure is a value.** Fallible I/O and user input return a [`SculkResult`](/concepts/results/)
+  whose failure has a message and a hint a server owner can act on. Exceptions are for programmer
+  error.
+- **Folia-safe execution.** Work says what it owns, and Sculk runs it there: the player's region,
+  a chunk's region, the global region or no game thread. See [execution contexts](/concepts/execution/).
+- **Locked menus.** Nothing enters or leaves a menu except through its handlers.
+- **Everything has an owner.** What Sculk creates belongs to a scope and closes with the plugin, so
+  there are no listeners, boards or menus to remove in `onDisable`.
+- **Declared as data.** Commands, menus, HUD layouts and item specs are values, so they can be
+  constants, compared in a test, and built without a server. Every interface a consumer calls ships a
+  fake in [`sculk-testkit`](/concepts/testing/).
+
+## What the guides do not claim
+
+They show the common tasks, not every feature. Where another library does something Sculk does not,
+the page says so under "Not covered". The other libraries change; each page names the version it was
+checked against, and the library's own documentation is the authority for it.
+
+<Aside>
+  Sculk 6 is a rewrite of Sculk 5 and has no compatibility layer. These pages are for moving from
+  other libraries. For code on Sculk 5, see the
+  [migration guide](https://github.com/SculkStudios/sculk-library/blob/dev/MIGRATION_5_TO_6.md).
+</Aside>

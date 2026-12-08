@@ -85,6 +85,19 @@ export const CATEGORIES: readonly { id: string; label: string; icon: string; pag
 	},
 	{ id: 'integrations', label: 'Integrations', icon: 'layers', pages: [{ id: 'guides/integrations' }] },
 	{
+		id: 'migrate',
+		label: 'Migrating',
+		icon: 'layers',
+		pages: [
+			{ id: 'migrate/overview', label: 'Migration overview' },
+			{ id: 'migrate/commands', label: 'From ACF, Cloud, Lamp' },
+			{ id: 'migrate/menus', label: 'From InvUI, IF, triumph-gui' },
+			{ id: 'migrate/scoreboards', label: 'From FastBoard' },
+			{ id: 'migrate/config', label: 'From Configurate' },
+			{ id: 'migrate/scheduling', label: 'From BukkitScheduler' },
+		],
+	},
+	{
 		id: 'reference',
 		label: 'Reference',
 		icon: 'file',
