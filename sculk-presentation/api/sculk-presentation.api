@@ -7,6 +7,12 @@ public final class studio/sculk/presentation/Books$DefaultImpls {
 	public static synthetic fun open$default (Lstudio/sculk/presentation/Books;Lorg/bukkit/entity/Player;Ljava/lang/String;Ljava/util/List;Ljava/util/Map;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
 }
 
+public final class studio/sculk/presentation/ClientScreensKt {
+	public static final fun Books (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/text/Text;)Lstudio/sculk/presentation/Books;
+	public static synthetic fun Books$default (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/text/Text;ILjava/lang/Object;)Lstudio/sculk/presentation/Books;
+	public static final fun TabListEntries (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/presentation/TabListEntries;
+}
+
 public abstract interface class studio/sculk/presentation/HudBoard {
 	public abstract fun belowName (Lnet/kyori/adventure/text/Component;Lstudio/sculk/presentation/PerViewer;)Z
 	public static synthetic fun belowName$default (Lstudio/sculk/presentation/HudBoard;Lnet/kyori/adventure/text/Component;Lstudio/sculk/presentation/PerViewer;ILjava/lang/Object;)Z
@@ -53,9 +59,6 @@ public final class studio/sculk/presentation/HudLayoutKt {
 }
 
 public final class studio/sculk/presentation/Huds {
-	public fun <init> (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/ResourceScope;Lstudio/sculk/placeholder/PlaceholderRegistry;Lstudio/sculk/text/Text;)V
-	public synthetic fun <init> (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/ResourceScope;Lstudio/sculk/placeholder/PlaceholderRegistry;Lstudio/sculk/text/Text;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun <init> (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/ResourceScope;Lstudio/sculk/placeholder/PlaceholderRegistry;Lstudio/sculk/text/Text;Lstudio/sculk/presentation/HudBoards;)V
 	public final fun clearTitle (Lorg/bukkit/entity/Player;)V
 	public final fun getSidebarAvailable ()Z
 	public final fun hud (Lorg/bukkit/entity/Player;)Lstudio/sculk/presentation/PlayerHud;
@@ -64,6 +67,12 @@ public final class studio/sculk/presentation/Huds {
 	public final fun title (Lorg/bukkit/entity/Player;Ljava/lang/String;Ljava/lang/String;Lnet/kyori/adventure/title/Title$Times;)V
 	public static synthetic fun title$default (Lstudio/sculk/presentation/Huds;Lorg/bukkit/entity/Player;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Lnet/kyori/adventure/title/Title$Times;ILjava/lang/Object;)V
 	public static synthetic fun title$default (Lstudio/sculk/presentation/Huds;Lorg/bukkit/entity/Player;Ljava/lang/String;Ljava/lang/String;Lnet/kyori/adventure/title/Title$Times;ILjava/lang/Object;)V
+}
+
+public final class studio/sculk/presentation/HudsKt {
+	public static final fun Huds (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/placeholder/PlaceholderRegistry;Lstudio/sculk/text/Text;)Lstudio/sculk/presentation/Huds;
+	public static final fun Huds (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/placeholder/PlaceholderRegistry;Lstudio/sculk/text/Text;Lstudio/sculk/presentation/HudBoards;)Lstudio/sculk/presentation/Huds;
+	public static synthetic fun Huds$default (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/placeholder/PlaceholderRegistry;Lstudio/sculk/text/Text;ILjava/lang/Object;)Lstudio/sculk/presentation/Huds;
 }
 
 public final class studio/sculk/presentation/NametagText {
@@ -77,20 +86,6 @@ public final class studio/sculk/presentation/NametagText {
 	public final fun getSuffix ()Lnet/kyori/adventure/text/Component;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
-}
-
-public final class studio/sculk/presentation/PaperBooks : studio/sculk/presentation/Books {
-	public fun <init> (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/text/Text;)V
-	public synthetic fun <init> (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/text/Text;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun open (Lorg/bukkit/entity/Player;Ljava/lang/String;Ljava/util/List;Ljava/util/Map;)Lstudio/sculk/SculkResult;
-}
-
-public final class studio/sculk/presentation/PaperTabListEntries : studio/sculk/presentation/TabListEntries {
-	public fun <init> (Lstudio/sculk/paper/PaperRuntime;)V
-	public fun listed (Lorg/bukkit/entity/Player;Lorg/bukkit/entity/Player;Z)V
-	public fun name (Lorg/bukkit/entity/Player;Lnet/kyori/adventure/text/Component;)V
-	public fun name (Lorg/bukkit/entity/Player;Lorg/bukkit/entity/Player;Lnet/kyori/adventure/text/Component;)Lstudio/sculk/SculkResult;
-	public fun order (Lorg/bukkit/entity/Player;I)V
 }
 
 public abstract interface class studio/sculk/presentation/PerViewer {

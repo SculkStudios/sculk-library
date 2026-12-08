@@ -14,6 +14,8 @@ import studio.sculk.item.WrittenBook
 import studio.sculk.item.item
 import studio.sculk.paper.OwnerTasks
 import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.requireSameOption
+import studio.sculk.paper.service
 import studio.sculk.text.Text
 
 /**
@@ -40,12 +42,15 @@ public interface TabListEntries {
     public fun listed(viewer: Player, target: Player, listed: Boolean)
 }
 
-/** [TabListEntries] through Paper's own player-list API, on every anchor from 1.21.4. */
+/**
+ * The [TabListEntries] of [runtime]'s plugin, through Paper's own player-list API on every anchor
+ * from 1.21.4: made on the first call, the same instance on every later one.
+ */
 @SculkExperimental
-public class PaperTabListEntries internal constructor(private val tasks: OwnerTasks) : TabListEntries {
-    /** Entries changed through [runtime]'s tracked tasks. */
-    public constructor(runtime: PaperRuntime) : this(runtime.ownerTasks)
+public fun TabListEntries(runtime: PaperRuntime): TabListEntries =
+    runtime.service(PaperTabListEntries::class) { PaperTabListEntries(runtime.ownerTasks) }
 
+internal class PaperTabListEntries(private val tasks: OwnerTasks) : TabListEntries {
     override fun name(target: Player, name: Component?) {
         tasks.onEntity(target) { target.playerListName(name) }
     }
@@ -75,12 +80,19 @@ public interface Books {
     public fun open(player: Player, title: String, pages: List<String>, values: Map<String, Any?> = emptyMap()): SculkResult<Unit>
 }
 
-/** [Books] through Paper's `openBook`, on every anchor from 1.21.4. */
+/**
+ * The [Books] of [runtime]'s plugin, through Paper's `openBook` on every anchor from 1.21.4: made on
+ * the first call, the same instance on every later one. Pages render with [text], `Text()` unless
+ * the first call gave one; a later call naming a different one throws [IllegalStateException].
+ */
 @SculkExperimental
-public class PaperBooks internal constructor(private val tasks: OwnerTasks, private val text: Text) : Books {
-    /** Books opened through [runtime]'s tracked tasks, rendered with [text]. */
-    public constructor(runtime: PaperRuntime, text: Text = Text()) : this(runtime.ownerTasks, text)
+public fun Books(runtime: PaperRuntime, text: Text? = null): Books {
+    val books = runtime.service(PaperBooks::class) { PaperBooks(runtime.ownerTasks, text ?: Text()) }
+    requireSameOption("Books", "text", text, books.text)
+    return books
+}
 
+internal class PaperBooks(private val tasks: OwnerTasks, internal val text: Text) : Books {
     override fun open(player: Player, title: String, pages: List<String>, values: Map<String, Any?>): SculkResult<Unit> {
         val book = book(text, title, pages, values).getOrElse { return it }
         val spec = item(Material.WRITTEN_BOOK) { writtenBook = book }

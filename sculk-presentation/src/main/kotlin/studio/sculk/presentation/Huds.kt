@@ -28,6 +28,8 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.paper.OwnerTasks
 import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.requireSameOption
+import studio.sculk.paper.service
 import studio.sculk.placeholder.PlaceholderChange
 import studio.sculk.placeholder.PlaceholderRegistry
 import studio.sculk.text.Text
@@ -39,9 +41,38 @@ import java.util.concurrent.TimeUnit
 import java.util.logging.Level
 
 /**
+ * The [Huds] of [runtime]'s plugin: made on the first call, the same instance on every later one, and
+ * closed with the runtime, which ends every HUD. Templates render with [placeholders] and [text],
+ * `Text()` unless the first call gave one; a later call naming a different one throws
+ * [IllegalStateException].
+ */
+@SculkStable
+public fun Huds(runtime: PaperRuntime, placeholders: PlaceholderRegistry? = null, text: Text? = null): Huds =
+    huds(runtime, placeholders, text, null)
+
+/**
+ * The [Huds] of [runtime]'s plugin, as `Huds(runtime, placeholders, text)`, whose sidebars, nametags
+ * and below-name lines [boards] draws instead of the server's scoreboards, such as `PacketBoards` from
+ * `sculk-presentation-packets`, which works on Folia too. Only the first call decides the boards.
+ */
+@SculkExperimental
+public fun Huds(runtime: PaperRuntime, placeholders: PlaceholderRegistry?, text: Text?, boards: HudBoards): Huds =
+    huds(runtime, placeholders, text, boards)
+
+private fun huds(runtime: PaperRuntime, placeholders: PlaceholderRegistry?, text: Text?, boards: HudBoards?): Huds {
+    val huds = runtime.service(Huds::class) {
+        Huds(runtime.plugin, runtime.ownerTasks, runtime.scope.resources, placeholders, text ?: Text(), boards)
+    }
+    requireSameOption("Huds", "placeholders", placeholders, huds.placeholders)
+    requireSameOption("Huds", "text", text, huds.text)
+    requireSameOption("Huds", "boards", boards, huds.boards)
+    return huds
+}
+
+/**
  * Shows [HudLayout]s, one per player, and redraws each surface only when a placeholder it used
  * changed, its interval came round or its condition flipped (ADR-0030). Every HUD ends when its
- * player leaves or [scope] closes.
+ * player leaves or the runtime closes.
  *
  * Thread-safe. A HUD runs on its player's thread: the main thread on Paper, the player's region on
  * Folia and Canvas.
@@ -51,39 +82,13 @@ public class Huds internal constructor(
     private val plugin: Plugin,
     internal val tasks: OwnerTasks,
     scope: ResourceScope,
-    private val placeholders: PlaceholderRegistry?,
-    private val text: Text,
+    internal val placeholders: PlaceholderRegistry?,
+    internal val text: Text,
+    internal val boards: HudBoards? = null,
 ) {
-    /** HUDs for [runtime]'s plugin, rendered with [placeholders] and [text]; every HUD ends with [scope]. */
-    public constructor(
-        runtime: PaperRuntime,
-        scope: ResourceScope = runtime.scope.resources,
-        placeholders: PlaceholderRegistry? = null,
-        text: Text = Text(),
-    ) : this(runtime.plugin, runtime.ownerTasks, scope, placeholders, text)
-
-    /**
-     * A `Huds` whose sidebars, nametags and below-name lines [boards] draws instead of the server's
-     * scoreboards, such as `PacketBoards` from `sculk-presentation-packets`, which works on Folia too.
-     */
-    @SculkExperimental
-    public constructor(
-        runtime: PaperRuntime,
-        scope: ResourceScope,
-        placeholders: PlaceholderRegistry?,
-        text: Text,
-        boards: HudBoards,
-    ) : this(runtime.plugin, runtime.ownerTasks, scope, placeholders, text) {
-        this.boards = boards
-    }
-
     private val huds = ConcurrentHashMap<UUID, PlayerHud>()
     private val listener = QuitListener()
     internal val names = NameBoards(tasks)
-
-    // Set only by the constructor, before any HUD shows.
-    internal var boards: HudBoards? = null
-        private set
 
     init {
         plugin.server.pluginManager.registerEvents(listener, plugin)

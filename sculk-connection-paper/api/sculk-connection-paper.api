@@ -13,8 +13,7 @@ public final class studio/sculk/connection/paper/PaperConnections {
 }
 
 public final class studio/sculk/connection/paper/PaperConnectionsKt {
-	public static final fun PaperConnections (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/connection/paper/PaperConnections;
-	public static synthetic fun PaperConnections$default (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/execution/SculkScope;ILjava/lang/Object;)Lstudio/sculk/connection/paper/PaperConnections;
+	public static final fun PaperConnections (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/connection/paper/PaperConnections;
 }
 
 public final class studio/sculk/connection/paper/SpawnRequest {

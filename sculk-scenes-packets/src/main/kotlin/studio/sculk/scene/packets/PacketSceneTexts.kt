@@ -23,7 +23,7 @@ import java.util.logging.Logger
 
 /**
  * Per-viewer text for everyone on one shared text display, through whichever packet backend the
- * server runs (ADR-0032). Hand it to `Scenes(plugin, scope, placeholders, text, texts)`: a per-viewer
+ * server runs (ADR-0032). Hand it to `Scenes(runtime, placeholders, text, texts)`: a per-viewer
  * text node shown to everyone is then one entity, and each client the server sends it to gets its
  * own rendering in place of the entity's text, rewritten in the metadata packets the server sends and
  * updated with packets of its own when a placeholder changes. Other plugins' guards of entity metadata

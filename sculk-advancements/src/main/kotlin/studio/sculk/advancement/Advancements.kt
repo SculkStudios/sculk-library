@@ -1,7 +1,6 @@
 package studio.sculk.advancement
 
 import net.kyori.adventure.key.Key
-import org.bukkit.Bukkit
 import org.bukkit.NamespacedKey
 import org.bukkit.Server
 import org.bukkit.advancement.Advancement
@@ -9,11 +8,13 @@ import org.bukkit.advancement.AdvancementProgress
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.service
 import java.util.UUID
 
 /**
  * Grants and revokes advancements for players: those of [registerAdvancements], and any other the
- * server has. [PaperAdvancements] works on a server; `FakeAdvancements` in the `testing` package in
+ * server has. `Advancements(runtime)` works on a server; `FakeAdvancements` in the `testing` package in
  * tests. Every call runs on the player's thread (`Entity` context in THREADING.md), as changing an
  * advancement sends the player its new progress.
  */
@@ -33,9 +34,13 @@ public interface Advancements {
     public fun isDone(player: UUID, key: Key): SculkResult<Boolean>
 }
 
-/** [Advancements] on Paper, Folia and Canvas through the Bukkit advancement API. */
+/** The [Advancements] of [runtime]'s plugin: made on the first call, the same instance on every later one. */
 @SculkExperimental
-public class PaperAdvancements(private val server: Server = Bukkit.getServer()) : Advancements {
+public fun Advancements(runtime: PaperRuntime): Advancements =
+    runtime.service(PaperAdvancements::class) { PaperAdvancements(runtime.plugin.server) }
+
+/** [Advancements] on Paper, Folia and Canvas through the Bukkit advancement API. */
+internal class PaperAdvancements(private val server: Server) : Advancements {
     override fun grant(player: UUID, key: Key): SculkResult<Boolean> = withProgress(player, key) { progress ->
         val was = progress.isDone
         progress.remainingCriteria.toList().forEach(progress::awardCriteria)

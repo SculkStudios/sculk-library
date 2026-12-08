@@ -2,6 +2,7 @@
 
 package studio.sculk.itest.chat
 
+import studio.sculk.paper.Sculk
 import net.kyori.adventure.text.Component
 import org.bukkit.Bukkit
 import org.bukkit.entity.Player
@@ -14,7 +15,8 @@ import studio.sculk.chat.Chat
 import studio.sculk.chat.ChatChannel
 import studio.sculk.chat.ChatFormat
 import studio.sculk.chat.FilterResult
-import studio.sculk.chat.PaperClickCallbacks
+import studio.sculk.chat.ClickCallbacks
+import studio.sculk.text.ClickCallbacks
 import studio.sculk.execution.SculkScope
 import studio.sculk.itest.bot.BotDriver
 import studio.sculk.itest.bot.BotEvent
@@ -42,15 +44,15 @@ class ChatCheckPlugin : SculkPaperPlugin(), Listener {
 
     override suspend fun start() {
         val format = ChatFormat { _, viewer -> if (viewer?.hasPermission(staff.node) == true) "[S] <sender_name>: <message>" else "<sender_name>: <message>" }
-        val scope = sculk.scope.child("chat-check")
+        val owner = Sculk.attach(this).also { sculk.scope.resources.onClose(it::close) }
+        val scope = owner.scope
         val chat = Chat(
-            sculk,
+            owner,
             defaultChannel = ChatChannel("global", format),
             channels = listOf(ChatChannel("staff", ChatFormat.of("[Staff] <sender_name>: <message>"), read = staff, speak = staff, autoJoin = false)),
-            scope = scope,
         )
         chat.filter({ input -> if ("forbidden" in input.text) FilterResult.Block("Not that word.") else FilterResult.Allow })
-        val clicks = PaperClickCallbacks(sculk, scope)
+        val clicks = ClickCallbacks(owner)
         server.pluginManager.registerEvents(this, this)
         server.globalRegionScheduler.runDelayed(this, { thread(name = "chat-check") { check(chat, clicks, scope) } }, 20)
     }
@@ -62,7 +64,7 @@ class ChatCheckPlugin : SculkPaperPlugin(), Listener {
 
     private fun future(name: String): CompletableFuture<Player> = joined.computeIfAbsent(name) { CompletableFuture() }
 
-    private fun check(chat: Chat, clicks: PaperClickCallbacks, scope: SculkScope) {
+    private fun check(chat: Chat, clicks: ClickCallbacks, scope: SculkScope) {
         try {
             BotDriver("SculkBot", server.port).use { bot ->
                 bot.await("JOINED", 60)
@@ -82,7 +84,7 @@ class ChatCheckPlugin : SculkPaperPlugin(), Listener {
         server.globalRegionScheduler.run(this) { server.shutdown() }
     }
 
-    private fun checks(chat: Chat, clicks: PaperClickCallbacks, scope: SculkScope, bot: BotDriver, viewer: BotDriver, player: Player, other: Player) {
+    private fun checks(chat: Chat, clicks: ClickCallbacks, scope: SculkScope, bot: BotDriver, viewer: BotDriver, player: Player, other: Player) {
         results.verdict("each-viewer-sees-their-own-format-in-player-chat") {
             bot.chat("hello format")
             val own = bot.await("PLAYERCHAT") { "hello format" in it.fields[0] }
@@ -132,7 +134,7 @@ class ChatCheckPlugin : SculkPaperPlugin(), Listener {
             val first = ran.poll(10, TimeUnit.SECONDS)
             press(bot, shown)
             val second = ran.poll(2, TimeUnit.SECONDS)
-            (first == "${player.uniqueId} owned=true" && second == null && !click.isActive) to "first $first, second $second, via $shown (keyed ${clicks.keyed})"
+            (first == "${player.uniqueId} owned=true" && second == null && !click.isActive) to "first $first, second $second, via $shown"
         }
         results.verdict("a-forged-press-for-another-player-runs-nothing") {
             ran.clear()

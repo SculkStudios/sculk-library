@@ -16,6 +16,8 @@ import org.bukkit.inventory.StonecuttingRecipe
 import org.bukkit.inventory.TransmuteRecipe
 import org.bukkit.plugin.java.JavaPlugin
 import studio.sculk.ResourceScope
+import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.Sculk
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.item.item
 import studio.sculk.itest.harness.Scenarios
@@ -51,12 +53,19 @@ class RecipesCheckPlugin : JavaPlugin() {
         id = Key.key("sculk-itest:dust")
     }
 
+    private lateinit var sculk: PaperRuntime
+
     override fun onEnable() {
+        sculk = Sculk.attach(this)
         server.globalRegionScheduler.run(this) { check() }
     }
 
+    override fun onDisable() {
+        sculk.close()
+    }
+
     private fun check() {
-        val recipes = Recipes(server)
+        val recipes = Recipes(sculk)
         val scope = ResourceScope.root("recipes-check")
         val specs = listOf(
             shaped(key("blade"), blade) {

@@ -25,9 +25,9 @@ import org.bukkit.loot.LootTables
 import studio.sculk.item.item
 import studio.sculk.loot.LootEntry
 import studio.sculk.loot.LootRule
-import studio.sculk.loot.PaperLoot
+import studio.sculk.loot.Loot
 
-val loot = PaperLoot(plugin)
+val loot = Loot(sculk)
 val gem = item(Material.EMERALD) { name = "Sculk Gem" }
 
 loot.modify(scope, LootRule(

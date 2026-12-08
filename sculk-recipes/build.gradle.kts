@@ -7,6 +7,7 @@ description = "Sculk Studio recipes: every vanilla recipe type, brewing included
 
 dependencies {
     api(project(":sculk-items"))
+    api(project(":sculk-paper"))
     compileOnly(libs.paper.api.floor)
     testImplementation(libs.paper.api.floor)
 }

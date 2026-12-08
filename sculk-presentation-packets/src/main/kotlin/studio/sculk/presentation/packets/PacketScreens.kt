@@ -12,7 +12,6 @@ import studio.sculk.packet.PlayerListName
 import studio.sculk.packet.Toast
 import studio.sculk.packet.ToastFrame
 import studio.sculk.paper.PaperRuntime
-import studio.sculk.presentation.PaperTabListEntries
 import studio.sculk.presentation.TabListEntries
 import studio.sculk.presentation.ToastKind
 import studio.sculk.presentation.Toasts
@@ -40,11 +39,11 @@ public class PacketToasts(private val packets: Packets, private val text: Text =
 
 /**
  * [TabListEntries] with per-viewer names, sent as list-name packets to the one viewer; the rest goes
- * through Paper's API as [PaperTabListEntries]. A name Paper sends later, for any reason, replaces a
+ * through Paper's API as `TabListEntries(runtime)`. A name Paper sends later, for any reason, replaces a
  * per-viewer one: set them again after changing a player's list name.
  */
 @SculkExperimental
-public class PacketTabListEntries(runtime: PaperRuntime, private val packets: Packets) : TabListEntries by PaperTabListEntries(runtime) {
+public class PacketTabListEntries(runtime: PaperRuntime, private val packets: Packets) : TabListEntries by TabListEntries(runtime) {
     override fun name(viewer: Player, target: Player, name: Component?): SculkResult<Unit> =
         packets.send(viewer.uniqueId, PlayerListName(target.uniqueId, name ?: target.playerListName()))
 }

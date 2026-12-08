@@ -3,7 +3,6 @@ package studio.sculk.recipe
 import io.papermc.paper.potion.PotionMix
 import io.papermc.paper.registry.RegistryAccess
 import io.papermc.paper.registry.RegistryKey
-import org.bukkit.Bukkit
 import org.bukkit.Material
 import org.bukkit.NamespacedKey
 import org.bukkit.Server
@@ -25,6 +24,8 @@ import org.bukkit.inventory.meta.trim.TrimPattern
 import studio.sculk.ResourceScope
 import studio.sculk.SculkHandle
 import studio.sculk.annotation.SculkStable
+import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.service
 import java.lang.invoke.MethodHandle
 import java.lang.invoke.MethodHandles
 import java.lang.invoke.MethodType
@@ -37,7 +38,7 @@ import java.lang.invoke.MethodType
  * soon as they are registered; closing the scope removes them.
  */
 @SculkStable
-public class Recipes(private val server: Server = Bukkit.getServer()) {
+public class Recipes internal constructor(private val server: Server) {
     /**
      * Adds every one of [specs] and returns a handle that removes them, also run when [scope]
      * closes. Throws [IllegalArgumentException] when a key is taken, a tag or trim pattern does not
@@ -212,3 +213,7 @@ public class Recipes(private val server: Server = Bukkit.getServer()) {
         }.getOrNull()
     }
 }
+
+/** The [Recipes] of [runtime]'s plugin: made on the first call, the same instance on every later one. */
+@SculkStable
+public fun Recipes(runtime: PaperRuntime): Recipes = runtime.service(Recipes::class) { Recipes(runtime.plugin.server) }

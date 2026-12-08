@@ -14,6 +14,8 @@ import studio.sculk.annotation.SculkInternal
 import studio.sculk.annotation.SculkStable
 import studio.sculk.paper.OwnerTasks
 import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.requireSameOption
+import studio.sculk.paper.service
 import studio.sculk.text.Text
 import java.util.logging.Level
 
@@ -48,6 +50,18 @@ public interface DialogAdapter {
 }
 
 /**
+ * The [Dialogs] of [runtime]'s plugin: made on the first call, the same instance on every later one.
+ * Dialogs render with [text], `Text()` unless the first call gave one; a later call naming a
+ * different one throws [IllegalStateException].
+ */
+@SculkStable
+public fun Dialogs(runtime: PaperRuntime, text: Text? = null): Dialogs {
+    val dialogs = runtime.service(Dialogs::class) { Dialogs(runtime.plugin, runtime.ownerTasks, text ?: Text()) }
+    requireSameOption("Dialogs", "text", text, dialogs.text)
+    return dialogs
+}
+
+/**
  * Shows [DialogSpec]s. Answers run on the player's own thread: the main thread on Paper, the
  * player's region thread on Folia and Canvas.
  *
@@ -57,10 +71,7 @@ public interface DialogAdapter {
  * client and answer through the list's showing, once for the list and all its entries together.
  */
 @SculkStable
-public class Dialogs internal constructor(private val plugin: Plugin, private val tasks: OwnerTasks, private val text: Text) {
-    /** Dialogs for [runtime]'s plugin, rendered with [text]. */
-    public constructor(runtime: PaperRuntime, text: Text = Text()) : this(runtime.plugin, runtime.ownerTasks, text)
-
+public class Dialogs internal constructor(private val plugin: Plugin, private val tasks: OwnerTasks, internal val text: Text) {
     private val adapter = DialogAdapters.adapter
 
     init {

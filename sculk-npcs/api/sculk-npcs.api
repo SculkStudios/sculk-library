@@ -165,13 +165,16 @@ public final class studio/sculk/npc/NpcText {
 }
 
 public final class studio/sculk/npc/Npcs {
-	public fun <init> (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/text/Text;Lstudio/sculk/npc/NpcDrawings;)V
-	public synthetic fun <init> (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/text/Text;Lstudio/sculk/npc/NpcDrawings;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getSpawned ()Ljava/util/Collection;
 	public final fun isAvailable ()Z
 	public final fun npc (Lorg/bukkit/entity/Entity;)Lstudio/sculk/npc/Npc;
 	public final fun spawn (Lorg/bukkit/Location;Lstudio/sculk/npc/NpcSpec;Lstudio/sculk/ResourceScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun spawn$default (Lstudio/sculk/npc/Npcs;Lorg/bukkit/Location;Lstudio/sculk/npc/NpcSpec;Lstudio/sculk/ResourceScope;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/npc/NpcsKt {
+	public static final fun Npcs (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/text/Text;Lstudio/sculk/npc/NpcDrawings;)Lstudio/sculk/npc/Npcs;
+	public static synthetic fun Npcs$default (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/text/Text;Lstudio/sculk/npc/NpcDrawings;ILjava/lang/Object;)Lstudio/sculk/npc/Npcs;
 }
 
 public abstract class studio/sculk/npc/Skin {

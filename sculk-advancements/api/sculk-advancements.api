@@ -33,13 +33,8 @@ public abstract interface class studio/sculk/advancement/Advancements {
 	public abstract fun revoke (Ljava/util/UUID;Lnet/kyori/adventure/key/Key;)Lstudio/sculk/SculkResult;
 }
 
-public final class studio/sculk/advancement/PaperAdvancements : studio/sculk/advancement/Advancements {
-	public fun <init> ()V
-	public fun <init> (Lorg/bukkit/Server;)V
-	public synthetic fun <init> (Lorg/bukkit/Server;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun grant (Ljava/util/UUID;Lnet/kyori/adventure/key/Key;)Lstudio/sculk/SculkResult;
-	public fun isDone (Ljava/util/UUID;Lnet/kyori/adventure/key/Key;)Lstudio/sculk/SculkResult;
-	public fun revoke (Ljava/util/UUID;Lnet/kyori/adventure/key/Key;)Lstudio/sculk/SculkResult;
+public final class studio/sculk/advancement/AdvancementsKt {
+	public static final fun Advancements (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/advancement/Advancements;
 }
 
 public final class studio/sculk/advancement/testing/FakeAdvancements : studio/sculk/advancement/Advancements {

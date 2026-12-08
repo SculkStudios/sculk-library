@@ -38,7 +38,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** [Entities] on Paper, Folia and Canvas. */
-internal class PaperEntities(private val runtime: SculkRuntime, private val plugin: Plugin, private val text: Text) : Entities {
+internal class PaperEntities(private val runtime: SculkRuntime, private val plugin: Plugin, internal val text: Text) : Entities {
     private val handles = ConcurrentHashMap<UUID, PaperEntityHandle<*>>()
     private val seatsByEntity = ConcurrentHashMap<UUID, PaperSeat>()
     private val seatsByRider = ConcurrentHashMap<UUID, PaperSeat>()

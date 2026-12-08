@@ -45,7 +45,7 @@ val counter = menu<Counter>(MenuLayout.chest(3)) {
 }
 
 // once, in start():
-val menus = Menus(this, sculk.scope.resources)
+val menus = Menus(sculk) // the same Menus on every call; its menus close with the runtime
 menus.open(player, counter, Counter())
 ```
 

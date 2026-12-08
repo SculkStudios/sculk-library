@@ -13,6 +13,7 @@ import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.execution.WorldKey
 import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.service
 
 /**
  * A plugin's worlds, addressed by key: chunk tickets, region-partitioned block batches, and world
@@ -129,9 +130,7 @@ public interface Worlds {
 
 /** The [Worlds] of [runtime]'s plugin: the same instance on every call for one runtime. */
 @SculkExperimental
-public fun Worlds(runtime: PaperRuntime): Worlds = synchronized(runtime.services) {
-    runtime.services.find(PaperWorlds::class) ?: runtime.services.register(PaperWorlds::class, PaperWorlds(runtime))
-}
+public fun Worlds(runtime: PaperRuntime): Worlds = runtime.service(PaperWorlds::class) { PaperWorlds(runtime) }
 
 /** A chunk's position in its world, in chunk coordinates (block coordinates shifted right by 4). */
 @SculkExperimental
