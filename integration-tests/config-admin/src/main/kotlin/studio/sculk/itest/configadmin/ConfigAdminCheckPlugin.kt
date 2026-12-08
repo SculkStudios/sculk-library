@@ -14,6 +14,8 @@ import studio.sculk.config.SculkConfig
 import studio.sculk.config.admin.ConfigAdmin
 import studio.sculk.dialog.Dialogs
 import studio.sculk.getOrThrow
+import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.Sculk
 import studio.sculk.inventory.Menus
 import studio.sculk.itest.bot.BotDriver
 import studio.sculk.itest.bot.slots
@@ -42,20 +44,28 @@ data class ShopSettings(
 class ConfigAdminCheckPlugin : JavaPlugin(), Listener {
     private val results = Scenarios()
     private val joined = CompletableFuture<Player>()
-    private val scope = ResourceScope.root("config-admin-check")
+    private lateinit var owner: PaperRuntime
     private lateinit var settings: ConfigFile<ShopSettings>
     private lateinit var dialogs: Dialogs
     private lateinit var admin: ConfigAdmin
+    private lateinit var sculk: PaperRuntime
 
     override fun onEnable() {
+        sculk = Sculk.attach(this)
         // Each run edits the file, so it starts from the defaults or a rerun would see the last run's values.
         val file = dataFolder.toPath().resolve("shop.yml")
         Files.deleteIfExists(file)
         settings = SculkConfig.load<ShopSettings>(file).getOrThrow()
-        dialogs = Dialogs(this)
-        admin = ConfigAdmin(this, dialogs, Menus(this, scope))
+        dialogs = Dialogs(sculk)
+        owner = Sculk.attach(this)
+        admin = ConfigAdmin(sculk, dialogs, Menus(owner))
         server.pluginManager.registerEvents(this, this)
         server.globalRegionScheduler.runDelayed(this, { thread(name = "config-admin-check") { check() } }, 20)
+    }
+
+    override fun onDisable() {
+        owner.close()
+        sculk.close()
     }
 
     @EventHandler
@@ -73,7 +83,7 @@ class ConfigAdminCheckPlugin : JavaPlugin(), Listener {
         } catch (failure: Throwable) {
             results.putIfAbsent("editor-saves-changes", "FAIL: ${failure::class.simpleName}: ${failure.message}")
         }
-        scope.close()
+        owner.close()
         dataFolder.mkdirs()
         results.write(File(dataFolder, "results.properties"))
         server.globalRegionScheduler.run(this) { server.shutdown() }

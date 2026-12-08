@@ -17,12 +17,12 @@ import org.bukkit.event.player.PlayerMoveEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.event.player.PlayerRespawnEvent
 import org.bukkit.event.player.PlayerTeleportEvent
-import org.bukkit.plugin.IllegalPluginAccessException
 import studio.sculk.SculkHandle
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkScope
 import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.service
 import studio.sculk.text.Text
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -30,23 +30,38 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.logging.Level
 
 /**
- * Chat for the plugin [runtime] belongs to, owned by [scope]: its listeners and state end when the
- * scope closes. Players' chat goes to their focused channel, [defaultChannel] until they pick
- * another; [channels] are the others.
+ * The [Chat] of [runtime]'s plugin: made on the first call, the same instance on every later one, and
+ * closed with the runtime, which ends its listeners and state. Players' chat goes to their focused
+ * channel, [defaultChannel] until they pick another; [channels] are the others. Only the first call
+ * configures it: a later call naming any option throws [IllegalStateException].
  */
 @SculkExperimental
 public fun Chat(
     runtime: PaperRuntime,
-    defaultChannel: ChatChannel = ChatChannel("global"),
-    channels: List<ChatChannel> = emptyList(),
-    settings: ChatSettings = ChatSettings(),
-    text: Text = Text(),
-    scope: SculkScope = runtime.scope,
+    defaultChannel: ChatChannel? = null,
+    channels: List<ChatChannel>? = null,
+    settings: ChatSettings? = null,
+    text: Text? = null,
 ): Chat {
-    val platform = PaperChatPlatform(runtime, scope.child("chat"))
-    val engine = ChatEngine(channels, defaultChannel, settings, text, runtime.clock, platform)
-    platform.start(engine)
-    return engine
+    var made = false
+    val chat = runtime.service(ChatEngine::class) {
+        made = true
+        val platform = PaperChatPlatform(runtime, runtime.scope.child("chat"))
+        val engine = ChatEngine(
+            channels.orEmpty(),
+            defaultChannel ?: ChatChannel("global"),
+            settings ?: ChatSettings(),
+            text ?: Text(),
+            runtime.clock,
+            platform,
+        )
+        platform.start(engine)
+        engine
+    }
+    check(made || listOf(defaultChannel, channels, settings, text).all { it == null }) {
+        "Chat for this plugin already exists; configure it on the first call only."
+    }
+    return chat
 }
 
 /** The Paper `Player` behind [this], or null for a sender relayed from another server. */
@@ -201,12 +216,8 @@ internal class PaperChatPlatform(private val runtime: PaperRuntime, private val 
         }
     }
 
-    // A cue can arrive after the plugin disabled, when scheduling throws; there is nothing left to play.
+    // A cue can arrive after the plugin disabled, when the hop is refused; there is nothing left to play.
     private fun onPlayer(player: Player, action: () -> Unit) {
-        try {
-            player.scheduler.run(plugin, { action() }, null)
-        } catch (_: IllegalPluginAccessException) {
-            return
-        }
+        runtime.ownerTasks.onEntity(player, action = action)
     }
 }

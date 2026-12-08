@@ -149,6 +149,7 @@ include(
     ":sculk-craftengine",
     ":sculk-worldedit",
     ":sculk-packets-api",
+    ":sculk-packets-paper",
     ":sculk-packets-packetevents",
     ":sculk-packets-protocollib",
     ":sculk-doctor",

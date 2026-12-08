@@ -15,6 +15,7 @@ import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.execution.EntityResult
+import studio.sculk.execution.WrongContextException
 import studio.sculk.paper.withEntity
 import studio.sculk.paper.withRegion
 import java.util.concurrent.CompletableFuture
@@ -170,8 +171,11 @@ public object RayTraces {
         options: RayOptions = RayOptions(),
     ): SculkResult<RayResult> {
         val ray = Ray.of(start, direction, maxDistance) ?: return invalid(start, direction, maxDistance)
-        check(Bukkit.isOwnedByCurrentRegion(start)) {
-            "Tracing a ray must run on the thread owning its start; call the suspending trace, or wrap the call in withRegion."
+        if (!Bukkit.isOwnedByCurrentRegion(start)) {
+            throw WrongContextException(
+                "Tracing a ray",
+                "the thread owning its start; call the suspending trace, or wrap the call in withRegion",
+            )
         }
         return traceNow(ray, options)
     }

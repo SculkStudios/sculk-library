@@ -2,6 +2,7 @@
 
 package studio.sculk.itest.effects
 
+import studio.sculk.paper.Sculk
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.sound.Sound
 import org.bukkit.Bukkit
@@ -61,9 +62,10 @@ class EffectsCheckPlugin : SculkPaperPlugin(), Listener {
     private val joined = ConcurrentHashMap<String, CompletableFuture<Player>>()
 
     override suspend fun start() {
-        val scope = sculk.scope.child("effects-check")
-        val effects = Effects(sculk, scope)
-        val thrifty = Effects(sculk, sculk.scope.child("effects-budget"), VisualBudget(particlesPerTick = 10, burstTicks = 1))
+        val owner = Sculk.attach(this).also { sculk.scope.resources.onClose(it::close) }
+        val scope = owner.scope
+        val effects = Effects(owner)
+        val thrifty = Effects(Sculk.attach(this).also { sculk.scope.resources.onClose(it::close) }, VisualBudget(particlesPerTick = 10, burstTicks = 1))
         server.pluginManager.registerEvents(this, this)
         server.globalRegionScheduler.runDelayed(this, { thread(name = "effects-check") { check(effects, thrifty, scope) } }, 20)
     }

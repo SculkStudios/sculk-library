@@ -18,7 +18,7 @@ import studio.sculk.item.item
 class NativeViewsTest {
     private val server = FakeServer.start()
     private val scope = ResourceScope.root("views-test")
-    private val menus = Menus(server.plugin, scope)
+    private val menus = Menus(server.plugin, server.tasks, scope)
     private val views = server.listenersOf<NativeViews>()
     private val steve = server.player("Steve")
 

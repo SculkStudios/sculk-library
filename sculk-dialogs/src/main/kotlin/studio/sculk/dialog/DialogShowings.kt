@@ -15,9 +15,9 @@ public class DialogPress(public val entry: Int?, public val button: Int, public 
  * Which dialog showing each player may still answer. A client shows one dialog at a time, so only
  * the latest showing to a player counts, and it is answered once, by the first button press that
  * arrives: an exploit client that sends every button's callback, or a button of an older showing,
- * runs nothing. Shared by every [Dialogs] of the plugin, since they show to the same clients.
+ * runs nothing. One per [Dialogs], which is one per runtime.
  */
-internal object DialogShowings {
+internal class DialogShowings {
     /**
      * One dialog shown to [player]. [registered] holds the registered dialogs a press may come from: the
      * one shown by key, and those a list opens on the client without telling the server.

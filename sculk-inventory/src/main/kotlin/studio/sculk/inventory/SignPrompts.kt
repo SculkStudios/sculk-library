@@ -10,6 +10,8 @@ import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.plugin.Plugin
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkInternal
+import studio.sculk.paper.OwnerTasks
+import studio.sculk.paper.PaperProbes
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -101,8 +103,8 @@ public interface SignAdapter {
     /** Shows a sign holding [lines] to [player] near them, on their client only, opens its editor and returns where; on the player's thread. */
     public fun open(player: Player, lines: List<String>): Location
 
-    /** Shows [player] the real block at [at] again; from any thread. */
-    public fun restore(plugin: Plugin, player: Player, at: Location)
+    /** Shows [player] the real block at [at] again; on the thread owning [at]'s region. */
+    public fun restore(player: Player, at: Location)
 
     /** A listener passing each sign edit to [edited], which cancels it when it returns true. */
     public fun listener(edited: (player: Player, x: Int, y: Int, z: Int, lines: List<String>) -> Boolean): Listener
@@ -119,15 +121,16 @@ internal object SignAdapters {
     // Probed once: the client-only sign editor and its unchecked edit event exist on newer Paper only.
     private val probed: SignAdapter? by lazy {
         val loader = SignAdapters::class.java.classLoader
-        val present = runCatching {
-            Class.forName("io.papermc.paper.event.packet.UncheckedSignChangeEvent", false, loader)
-            Player::class.java.getMethod(
-                "openVirtualSign",
-                Class.forName("io.papermc.paper.math.Position", false, loader),
-                Class.forName("org.bukkit.block.sign.Side", false, loader),
-            )
-        }.isSuccess
-        if (present) Class.forName(ADAPTER, true, loader).getDeclaredConstructor().newInstance() as SignAdapter else null
+        val present = PaperProbes.classExists("io.papermc.paper.event.packet.UncheckedSignChangeEvent") &&
+            runCatching {
+                PaperProbes.methodExists(
+                    Player::class.java,
+                    "openVirtualSign",
+                    Class.forName("io.papermc.paper.math.Position", false, loader),
+                    Class.forName("org.bukkit.block.sign.Side", false, loader),
+                )
+            }.getOrDefault(false)
+        PaperProbes.loadIf(present, SignAdapter::class, ADAPTER)
     }
 }
 
@@ -135,7 +138,7 @@ internal object SignAdapters {
  * The sign prompts [Menus] has open, one per player. Exactly one of a prompt's answer and cancel runs:
  * an edit of the prompt's sign answers it, and a quit, a newer prompt or the menus closing cancel it.
  */
-internal class SignPrompts(private val plugin: Plugin, private val adapter: SignAdapter) : Listener {
+internal class SignPrompts(private val plugin: Plugin, private val tasks: OwnerTasks, private val adapter: SignAdapter) : Listener {
     class Open(val player: Player, val prompt: SignPrompt, val at: Location) {
         val settled = AtomicBoolean()
     }
@@ -158,10 +161,10 @@ internal class SignPrompts(private val plugin: Plugin, private val adapter: Sign
         val shown = open[player.uniqueId] ?: return false
         if (shown.at.blockX != x || shown.at.blockY != y || shown.at.blockZ != z) return false
         open.remove(player.uniqueId, shown)
-        adapter.restore(plugin, player, shown.at)
+        restore(player, shown.at)
         if (!shown.settled.compareAndSet(false, true)) return true
         val answer = shown.prompt.clean(lines)
-        onOwner(plugin, player, later = false, action = { guarded(player, "sign prompt answer") { shown.prompt.answer(player, answer) } })
+        tasks.onEntity(player) { guarded(player, "sign prompt answer") { shown.prompt.answer(player, answer) } }
         return true
     }
 
@@ -175,25 +178,28 @@ internal class SignPrompts(private val plugin: Plugin, private val adapter: Sign
         open.values.toList().forEach { shown ->
             if (!open.remove(shown.player.uniqueId, shown)) return@forEach
             reserve()
-            onOwner(
-                plugin,
+            tasks.onEntity(
                 shown.player,
-                later = false,
+                refused = { cancel(shown, restore = false) },
+                settled = settled,
                 action = {
                     // A close names no window the editor has, and the client closes whatever screen it shows.
                     shown.player.closeInventory()
                     cancel(shown, restore = true)
                 },
-                refused = { cancel(shown, restore = false) },
-                settled = settled,
             )
         }
     }
 
     private fun cancel(shown: Open, restore: Boolean) {
-        if (restore) adapter.restore(plugin, shown.player, shown.at)
+        if (restore) restore(shown.player, shown.at)
         if (!shown.settled.compareAndSet(false, true)) return
         shown.prompt.cancel?.let { cancel -> guarded(shown.player, "sign prompt cancel") { cancel(shown.player) } }
+    }
+
+    // The real block is read on the thread that owns its region, which on Folia is not the player's.
+    private fun restore(player: Player, at: Location) {
+        tasks.onRegion(at) { if (player.isOnline) adapter.restore(player, at) }
     }
 
     private fun guarded(player: Player, what: String, action: () -> Unit) {

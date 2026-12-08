@@ -96,6 +96,7 @@ import studio.sculk.packet.TeleportEntity
 import studio.sculk.packet.Toast
 import studio.sculk.packet.ToastFrame
 import studio.sculk.packet.TrackedWaypoint
+import studio.sculk.packet.paper.PaperViewers
 import studio.sculk.packet.spi.EntityLayout
 import studio.sculk.packet.spi.LazyBlocks
 import studio.sculk.packet.spi.PacketBackend

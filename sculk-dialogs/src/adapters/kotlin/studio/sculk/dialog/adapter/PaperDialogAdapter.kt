@@ -28,6 +28,7 @@ import net.kyori.adventure.text.event.ClickEvent
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
+import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
 import org.bukkit.plugin.Plugin
 import studio.sculk.annotation.SculkExperimental
@@ -96,7 +97,11 @@ internal class PaperDialogAdapter : DialogAdapter {
 
     override fun exists(key: Key): Boolean = RegistryAccess.registryAccess().getRegistry(RegistryKey.DIALOG).get(key) != null
 
-    override fun listen(plugin: Plugin, lookup: (Key) -> DialogSpec?, answer: (player: Player, key: Key, press: DialogPress) -> Unit) {
+    override fun listen(
+        plugin: Plugin,
+        lookup: (Key) -> DialogSpec?,
+        answer: (player: Player, key: Key, press: DialogPress) -> Unit,
+    ): AutoCloseable {
         val listener = object : Listener {
             @EventHandler
             fun onClick(event: PlayerCustomClickEvent) {
@@ -115,6 +120,10 @@ internal class PaperDialogAdapter : DialogAdapter {
             }
         }
         plugin.server.pluginManager.registerEvents(listener, plugin)
+        return AutoCloseable {
+            HandlerList.unregisterAll(listener)
+            showings.clear()
+        }
     }
 
     // One answer per showing, and only from the player it was shown to: the id travels through the client.

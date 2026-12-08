@@ -21,7 +21,11 @@ import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
+import studio.sculk.execution.WrongContextException
 import studio.sculk.item.ItemSpec
+import studio.sculk.paper.OwnerTasks
+import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.service
 import studio.sculk.text.Text
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -29,14 +33,35 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.logging.Level
 
 /**
- * Opens [MenuSpec]s for players and enforces their interaction policy. One per plugin; everything
- * it opened closes with [scope].
+ * The [Menus] of [runtime]'s plugin: made on the first call, the same instance on every later one,
+ * and closed with the runtime, which closes every menu it opened.
+ */
+@SculkStable
+public fun Menus(runtime: PaperRuntime): Menus =
+    runtime.service(Menus::class) { Menus(runtime.plugin, runtime.ownerTasks, runtime.scope.resources, runtime.developmentMode) }
+
+/**
+ * Opens [MenuSpec]s for players and enforces their interaction policy. One per plugin, from
+ * `Menus(runtime)`; everything it opened closes with the runtime.
  *
  * Thread-safe. A session belongs to its player: on Folia and Canvas it draws, takes clicks and runs
  * handlers on the player's region thread, and calls from any other thread hop there.
  */
 @SculkStable
-public class Menus(internal val plugin: Plugin, scope: ResourceScope) {
+public class Menus internal constructor(
+    internal val plugin: Plugin,
+    internal val tasks: OwnerTasks,
+    scope: ResourceScope,
+    private val development: Boolean = false,
+) {
+    /**
+     * THREADING rule 11: Paper does not check that a view is opened, closed or changed on its player's
+     * thread, so development mode does, before Sculk touches one.
+     */
+    internal fun requireOwner(player: Player, operation: String) {
+        if (development && !Bukkit.isOwnedByCurrentRegion(player)) throw WrongContextException(operation, "${player.name}'s own thread")
+    }
+
     private val sessions = ConcurrentHashMap.newKeySet<MenuSession<*>>()
     private val listener = MenuListener()
 
@@ -46,9 +71,9 @@ public class Menus(internal val plugin: Plugin, scope: ResourceScope) {
     internal var shutDown = false
         private set
 
-    private val views = NativeViews(plugin, this)
+    private val views = NativeViews(plugin, tasks, this)
 
-    private val signs = SignAdapters.adapter?.let { SignPrompts(plugin, it) }
+    private val signs = SignAdapters.adapter?.let { SignPrompts(plugin, tasks, it) }
 
     // Builds a slot's item; tests without a server swap it, as items need the server's registries.
     internal var icon: (ItemSpec, Text, TagResolver) -> ItemStack? = { item, text, resolver -> item.create(text, resolver) }
@@ -120,7 +145,7 @@ public class Menus(internal val plugin: Plugin, scope: ResourceScope) {
     // Paper forbids changing a player's open inventory inside an inventory event, so these always wait a
     // tick; once the scope has closed nothing opens, as the listeners that lock the view are gone.
     private fun nextTick(player: Player, action: () -> Unit) {
-        player.scheduler.run(plugin, { if (!shutDown) action() }, null)
+        tasks.onEntity(player, delayTicks = 1) { if (!shutDown) action() }
     }
 
     /**
@@ -319,6 +344,7 @@ public class MenuSession<S : Any> internal constructor(
 
     @OptIn(SculkExperimental::class)
     internal fun show() {
+        menus.requireOwner(player, "Opening a menu")
         val resolver = resolver()
         val newTitle = menu.title(current)
         val holder = MenuHolder(this)
@@ -379,6 +405,7 @@ public class MenuSession<S : Any> internal constructor(
     // A rebuild writes every drawn slot again, and still empties the slots the new render no longer draws.
     private fun draw(render: MenuRender<S>, resolver: TagResolver, rebuild: Boolean = false) {
         val inventory = holder?.contents ?: return
+        menus.requireOwner(player, "Drawing a menu")
         val writes = if (rebuild) diff(rendered, render.icons) + render.icons else diff(rendered, render.icons)
         writes.forEach { (slot, item) -> inventory.setItem(slot, item?.let { menus.icon(it, menu.text, resolver) }) }
         // Kept without a copy: a drawn render refuses further slots, so these maps never change again.
@@ -437,13 +464,11 @@ public class MenuSession<S : Any> internal constructor(
     // When the platform refuses the hop the view stays up without a listener, so its icons are emptied.
     internal fun closeAtShutdown(settled: () -> Unit) {
         leaving = true
-        onOwner(
-            menus.plugin,
+        menus.tasks.onEntity(
             player,
-            later = false,
-            action = { if (isOpen) player.closeInventory() },
             refused = { holder?.contents?.clear() },
             settled = settled,
+            action = { if (isOpen) player.closeInventory() },
         )
     }
 
@@ -451,7 +476,7 @@ public class MenuSession<S : Any> internal constructor(
 
     /** Runs [action] on the player's thread: now when already there and not [later], else on its next tick. */
     internal fun onPlayer(later: Boolean, action: () -> Unit) {
-        onOwner(menus.plugin, player, later, action)
+        menus.tasks.onEntity(player, delayTicks = if (later) 1 else 0, action = action)
     }
 
     override fun toString(): String = "MenuSession(${player.name}, $current)"

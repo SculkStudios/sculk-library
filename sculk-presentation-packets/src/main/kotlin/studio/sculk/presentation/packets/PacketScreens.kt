@@ -2,7 +2,6 @@ package studio.sculk.presentation.packets
 
 import net.kyori.adventure.text.Component
 import org.bukkit.entity.Player
-import org.bukkit.plugin.Plugin
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.item.ItemSpec
@@ -12,7 +11,7 @@ import studio.sculk.packet.Packets
 import studio.sculk.packet.PlayerListName
 import studio.sculk.packet.Toast
 import studio.sculk.packet.ToastFrame
-import studio.sculk.presentation.PaperTabListEntries
+import studio.sculk.paper.PaperRuntime
 import studio.sculk.presentation.TabListEntries
 import studio.sculk.presentation.ToastKind
 import studio.sculk.presentation.Toasts
@@ -40,11 +39,11 @@ public class PacketToasts(private val packets: Packets, private val text: Text =
 
 /**
  * [TabListEntries] with per-viewer names, sent as list-name packets to the one viewer; the rest goes
- * through Paper's API as [PaperTabListEntries]. A name Paper sends later, for any reason, replaces a
+ * through Paper's API as `TabListEntries(runtime)`. A name Paper sends later, for any reason, replaces a
  * per-viewer one: set them again after changing a player's list name.
  */
 @SculkExperimental
-public class PacketTabListEntries(plugin: Plugin, private val packets: Packets) : TabListEntries by PaperTabListEntries(plugin) {
+public class PacketTabListEntries(runtime: PaperRuntime, private val packets: Packets) : TabListEntries by TabListEntries(runtime) {
     override fun name(viewer: Player, target: Player, name: Component?): SculkResult<Unit> =
         packets.send(viewer.uniqueId, PlayerListName(target.uniqueId, name ?: target.playerListName()))
 }

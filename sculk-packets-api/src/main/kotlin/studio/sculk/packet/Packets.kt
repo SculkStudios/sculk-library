@@ -155,14 +155,27 @@ public object PacketBackends {
  * Packets for [runtime]'s plugin over the first of [backends] that this server can run: its module
  * is on the plugin's class path and its packet plugin is enabled. With none, an
  * [UnsupportedCapability][studio.sculk.SculkFailure.UnsupportedCapability] that names what each
- * candidate lacked. Everything it registers ends when [scope] closes. Call it once the packet
- * plugin has enabled: from `onEnable` with the plugin declared as a dependency, or later.
+ * candidate lacked. Call it once the packet plugin has enabled: from `onEnable` with the plugin
+ * declared as a dependency, or later.
+ *
+ * The first call that finds a backend makes the runtime's one packet engine, and every later call
+ * returns it; it closes with the runtime, and everything registered through it with it. A failure is
+ * not kept, so a later call tries again. Naming different [backends] once the engine exists throws
+ * [IllegalStateException]; null means [PacketBackends.DEFAULT], or whatever the engine was made with.
  */
 // A factory for Packets like the other modules' entry points; it answers a result because the backend may be missing.
 @Suppress("ktlint:standard:function-naming")
 @SculkExperimental
-public fun Packets(
-    runtime: SculkRuntime,
-    scope: SculkScope = runtime.scope,
-    backends: List<String> = PacketBackends.DEFAULT,
-): SculkResult<Packets> = PacketBackendLoader.load(runtime, backends).map { backend -> PacketEngine(runtime, scope, backend) }
+public fun Packets(runtime: SculkRuntime, backends: List<String>? = null): SculkResult<Packets> = synchronized(runtime.services) {
+    val engine = runtime.services.find(PacketEngine::class)
+    if (engine != null) {
+        check(backends == null || backends == engine.requested) {
+            "Packets for this plugin already run over ${engine.requested}; pass the same backends on every call, or none."
+        }
+        return SculkResult.success(engine)
+    }
+    val requested = backends ?: PacketBackends.DEFAULT
+    PacketBackendLoader.load(runtime, requested).map { backend ->
+        runtime.services.register(PacketEngine::class, PacketEngine(runtime, runtime.scope, backend, requested))
+    }
+}

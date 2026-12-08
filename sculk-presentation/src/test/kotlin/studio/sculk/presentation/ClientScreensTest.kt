@@ -5,7 +5,6 @@ package studio.sculk.presentation
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.entity.Player
-import org.bukkit.plugin.Plugin
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -15,8 +14,11 @@ import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.item.WrittenBook
+import studio.sculk.paper.OwnerTasks
 import studio.sculk.presentation.testing.FakeBooks
 import studio.sculk.presentation.testing.FakeTabListEntries
+import studio.sculk.testkit.FakeExecutor
+import studio.sculk.testkit.RecordingLog
 import java.lang.reflect.Proxy
 import java.util.UUID
 
@@ -80,8 +82,7 @@ class ClientScreensTest {
 
     @Test
     fun `paper's entries and a fake built without them refuse per-viewer names alike`() {
-        val plugin = Proxy.newProxyInstance(Plugin::class.java.classLoader, arrayOf(Plugin::class.java)) { _, _, _ -> null } as Plugin
-        val paper = PaperTabListEntries(plugin).name(steve, alex, Component.text("x"))
+        val paper = PaperTabListEntries(OwnerTasks(FakeExecutor(), RecordingLog(), "test")).name(steve, alex, Component.text("x"))
         val fake = FakeTabListEntries(perViewerNames = false).name(steve, alex, Component.text("x"))
         assertTrue(paper is SculkFailure.UnsupportedCapability, paper.toString())
         assertTrue(fake is SculkFailure.UnsupportedCapability, fake.toString())

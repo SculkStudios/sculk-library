@@ -273,8 +273,8 @@ public final class studio/sculk/scene/Scenes$DefaultImpls {
 }
 
 public final class studio/sculk/scene/ScenesKt {
-	public static final fun Scenes (Lorg/bukkit/plugin/Plugin;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/placeholder/PlaceholderRegistry;Lstudio/sculk/text/Text;Lstudio/sculk/scene/ViewerTexts;)Lstudio/sculk/scene/Scenes;
-	public static synthetic fun Scenes$default (Lorg/bukkit/plugin/Plugin;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/placeholder/PlaceholderRegistry;Lstudio/sculk/text/Text;Lstudio/sculk/scene/ViewerTexts;ILjava/lang/Object;)Lstudio/sculk/scene/Scenes;
+	public static final fun Scenes (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/placeholder/PlaceholderRegistry;Lstudio/sculk/text/Text;Lstudio/sculk/scene/ViewerTexts;)Lstudio/sculk/scene/Scenes;
+	public static synthetic fun Scenes$default (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/placeholder/PlaceholderRegistry;Lstudio/sculk/text/Text;Lstudio/sculk/scene/ViewerTexts;ILjava/lang/Object;)Lstudio/sculk/scene/Scenes;
 }
 
 public final class studio/sculk/scene/TextNode : studio/sculk/scene/SceneNode {

@@ -5,15 +5,20 @@ package studio.sculk.dialog
 import io.papermc.paper.plugin.bootstrap.BootstrapContext
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
-import org.bukkit.Bukkit
 import org.bukkit.entity.Player
-import org.bukkit.plugin.IllegalPluginAccessException
 import org.bukkit.plugin.Plugin
+import studio.sculk.ResourceScope
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.annotation.SculkStable
+import studio.sculk.paper.OwnerTasks
+import studio.sculk.paper.PaperCapabilities
+import studio.sculk.paper.PaperProbes
+import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.requireSameOption
+import studio.sculk.paper.service
 import studio.sculk.text.Text
 import java.util.logging.Level
 
@@ -40,11 +45,27 @@ public interface DialogAdapter {
 
     /**
      * Reports each press of a registered dialog's button that [lookup] knows to [answer], with the
-     * dialog's key, on whatever thread Paper reports it, for as long as [plugin] is enabled.
-     * Presses in dialogs [show] showed reach their own answer through the same listener, so call this
-     * before the first [show].
+     * dialog's key, on whatever thread Paper reports it, until the returned handle closes, which also
+     * forgets every showing. Presses in dialogs [show] showed reach their own answer through the same
+     * listener, so call this before the first [show].
      */
-    public fun listen(plugin: Plugin, lookup: (Key) -> DialogSpec?, answer: (player: Player, key: Key, press: DialogPress) -> Unit)
+    public fun listen(
+        plugin: Plugin,
+        lookup: (Key) -> DialogSpec?,
+        answer: (player: Player, key: Key, press: DialogPress) -> Unit,
+    ): AutoCloseable
+}
+
+/**
+ * The [Dialogs] of [runtime]'s plugin: made on the first call, the same instance on every later one.
+ * Dialogs render with [text], `Text()` unless the first call gave one; a later call naming a
+ * different one throws [IllegalStateException].
+ */
+@SculkStable
+public fun Dialogs(runtime: PaperRuntime, text: Text? = null): Dialogs {
+    val dialogs = runtime.service(Dialogs::class) { Dialogs(runtime.plugin, runtime.ownerTasks, runtime.scope.resources, text ?: Text()) }
+    requireSameOption("Dialogs", "text", text, dialogs.text)
+    return dialogs
 }
 
 /**
@@ -57,14 +78,29 @@ public interface DialogAdapter {
  * client and answer through the list's showing, once for the list and all its entries together.
  */
 @SculkStable
-public class Dialogs(private val plugin: Plugin, private val text: Text = Text()) {
-    private val adapter = DialogAdapters.adapter
+public class Dialogs internal constructor(
+    private val plugin: Plugin,
+    private val tasks: OwnerTasks,
+    scope: ResourceScope,
+    internal val text: Text,
+) {
+    // Per Dialogs, so per runtime: a reload starts with no showings, trails or handlers of the old plugin.
+    private val adapter = DialogAdapters.create()
+    private val showings = DialogShowings()
+    private val trails = DialogTrails()
 
     init {
         adapter?.let { shown ->
-            RegisteredDialogs.listen(plugin, shown, ::onPlayer) { player, showing, spec, button, answers ->
+            val listening = RegisteredDialogs.listen(plugin, shown, showings, trails, ::onPlayer) {
+                    player,
+                    showing,
+                    spec,
+                    button,
+                    answers,
+                ->
                 act(player, showing, spec, button, answers, TagResolver.empty())
             }
+            scope.own(listening)
         }
     }
 
@@ -103,8 +139,8 @@ public class Dialogs(private val plugin: Plugin, private val text: Text = Text()
             return SculkFailure.InvalidInput("dialog list", "a registered dialog", missing.asString())
         }
         onPlayer(player) {
-            val showing = DialogShowings.begin(player.uniqueId, spec.registeredEntries)
-            DialogTrails.shown(showing, { previous -> present(player, spec, values, previous, back = true) }, from, back)
+            val showing = showings.begin(player.uniqueId, spec.registeredEntries)
+            trails.shown(showing, { previous -> present(player, spec, values, previous, back = true) }, from, back)
             showing.onAnswer = handler@{ press ->
                 val pressed = spec.pressed(press.entry) ?: return@handler
                 val button = pressed.buttons.getOrNull(press.button) ?: return@handler
@@ -112,7 +148,7 @@ public class Dialogs(private val plugin: Plugin, private val text: Text = Text()
                 onPlayer(player) { act(player, showing, pressed, button, press.values, values) }
             }
             // Security boundary: the client picks which callbacks to send; one press of the latest showing counts.
-            shown.show(player, spec, text, values) { press -> DialogShowings.press(showing, press) }
+            shown.show(player, spec, text, values) { press -> showings.press(showing, press) }
         }
         return SculkResult.ok()
     }
@@ -130,8 +166,8 @@ public class Dialogs(private val plugin: Plugin, private val text: Text = Text()
             return SculkFailure.InvalidInput("dialog", "a dialog this plugin registered", key.asString())
         }
         onPlayer(player) {
-            val showing = DialogShowings.begin(player.uniqueId, key)
-            DialogTrails.shown(showing, { previous -> presentRegistered(player, key, previous, back = true) }, from, back)
+            val showing = showings.begin(player.uniqueId, key)
+            trails.shown(showing, { previous -> presentRegistered(player, key, previous, back = true) }, from, back)
             shown.showRegistered(player, key)
         }
         return SculkResult.ok()
@@ -139,8 +175,8 @@ public class Dialogs(private val plugin: Plugin, private val text: Text = Text()
 
     /** Closes whatever dialog [player] has open; a press of it that arrives later runs nothing. */
     public fun close(player: Player) {
-        DialogShowings.forget(player.uniqueId)
-        DialogTrails.forget(player.uniqueId)
+        showings.forget(player.uniqueId)
+        trails.forget(player.uniqueId)
         adapter?.let { shown -> onPlayer(player) { shown.close(player) } }
     }
 
@@ -177,7 +213,7 @@ public class Dialogs(private val plugin: Plugin, private val text: Text = Text()
             }
 
             DialogButtonAction.Back -> {
-                val previous = showing?.let(DialogTrails::back)
+                val previous = showing?.let(trails::back)
                 if (previous != null) previous.show(showing) else close(player)
             }
 
@@ -185,13 +221,9 @@ public class Dialogs(private val plugin: Plugin, private val text: Text = Text()
         }
     }
 
-    // A press can arrive after the plugin disabled, when scheduling for it throws; there is nothing left to run.
+    // A press can arrive after the plugin disabled, when the hop is refused; there is nothing left to run.
     private fun onPlayer(player: Player, action: () -> Unit) {
-        try {
-            if (Bukkit.isOwnedByCurrentRegion(player)) action() else player.scheduler.run(plugin, { action() }, null)
-        } catch (_: IllegalPluginAccessException) {
-            return
-        }
+        tasks.onEntity(player, action = action)
     }
 }
 
@@ -200,12 +232,7 @@ internal object DialogAdapters {
 
     // Probed once: the dialog API exists from Paper 1.21.7, and the adapter is compiled against the
     // newest anchor, so it is never linked where the API is missing.
-    val adapter: DialogAdapter? by lazy {
-        val loader = DialogAdapters::class.java.classLoader
-        if (runCatching { Class.forName("io.papermc.paper.dialog.Dialog", false, loader) }.isFailure) {
-            null
-        } else {
-            Class.forName(MODERN_ADAPTER, true, loader).getDeclaredConstructor().newInstance() as DialogAdapter
-        }
-    }
+
+    /** A new adapter, holding no showing yet, or null where the server has no dialogs. */
+    fun create(): DialogAdapter? = PaperProbes.loadIf(PaperProbes.has(PaperCapabilities.DIALOGS), DialogAdapter::class, MODERN_ADAPTER)
 }

@@ -3,16 +3,16 @@ package studio.sculk.chat
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.event.ClickCallback
 import net.kyori.adventure.text.event.ClickEvent
-import org.bukkit.Bukkit
 import org.bukkit.NamespacedKey
 import org.bukkit.entity.Player
-import org.bukkit.plugin.IllegalPluginAccessException
 import org.bukkit.plugin.Plugin
 import studio.sculk.ResourceScope
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.execution.SculkScope
+import studio.sculk.paper.PaperProbes
 import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.service
 import studio.sculk.text.CallbackClick
 import studio.sculk.text.CallbackOptions
 import studio.sculk.text.CallbackRegistry
@@ -34,8 +34,9 @@ public interface CustomClickAdapter {
 }
 
 /**
- * [ClickCallbacks] on Paper, Folia and Canvas for the plugin [runtime] belongs to. Callbacks run on
- * the clicking player's own thread and end with their scope, with [scope], or when the plugin disables.
+ * The [ClickCallbacks] of [runtime]'s plugin on Paper, Folia and Canvas: made on the first call, the
+ * same instance on every later one. Callbacks run on the clicking player's own thread and end with
+ * their scope or when the runtime closes.
  *
  * From Paper 1.21.7 a callback click is a keyed custom click that this object's own listener routes,
  * so nothing of the plugin stays referenced by Paper once its callbacks end. On 1.21.4, which has no
@@ -45,8 +46,12 @@ public interface CustomClickAdapter {
  * callback's player, permission, uses and lifetime before anything runs.
  */
 @SculkExperimental
-public class PaperClickCallbacks(runtime: PaperRuntime, scope: SculkScope = runtime.scope) : ClickCallbacks {
+public fun ClickCallbacks(runtime: PaperRuntime): ClickCallbacks =
+    runtime.service(PaperClickCallbacks::class) { PaperClickCallbacks(runtime, runtime.scope) }
+
+internal class PaperClickCallbacks(runtime: PaperRuntime, scope: SculkScope) : ClickCallbacks {
     private val plugin = runtime.plugin
+    private val tasks = runtime.ownerTasks
     private val adapter = CustomClicks.adapter
     private val namespace = NamespacedKey(plugin, PREFIX).namespace()
     private val registry = CallbackRegistry({ runtime.clock.monotonicNanos() }, ::clickFor)
@@ -61,9 +66,6 @@ public class PaperClickCallbacks(runtime: PaperRuntime, scope: SculkScope = runt
         }
         owner.resources.onClose { registry.clear() }
     }
-
-    /** Whether callback clicks route through keyed custom clicks (1.21.7+) rather than Adventure's callback command. */
-    public val keyed: Boolean get() = adapter != null
 
     override fun create(scope: ResourceScope, options: CallbackOptions, action: (ClickContext) -> Unit): CallbackClick =
         registry.create(scope, options, action)
@@ -94,13 +96,9 @@ public class PaperClickCallbacks(runtime: PaperRuntime, scope: SculkScope = runt
         return ClickEvent.callback(shim, paperOptions)
     }
 
-    // A press can arrive after the plugin disabled, when scheduling throws; there is nothing left to run.
+    // A press can arrive after the plugin disabled, when the hop is refused; there is nothing left to run.
     private fun onPlayer(player: Player, action: () -> Unit) {
-        try {
-            if (Bukkit.isOwnedByCurrentRegion(player)) action() else player.scheduler.run(plugin, { action() }, null)
-        } catch (_: IllegalPluginAccessException) {
-            return
-        }
+        tasks.onEntity(player, action = action)
     }
 
     private companion object {
@@ -113,11 +111,10 @@ internal object CustomClicks {
 
     // Probed once: custom clicks exist from Paper 1.21.7, and the adapter is compiled against the newest anchor.
     val adapter: CustomClickAdapter? by lazy {
-        val loader = CustomClicks::class.java.classLoader
-        if (runCatching { Class.forName("io.papermc.paper.event.player.PlayerCustomClickEvent", false, loader) }.isFailure) {
-            null
-        } else {
-            Class.forName(ADAPTER, true, loader).getDeclaredConstructor().newInstance() as CustomClickAdapter
-        }
+        PaperProbes.loadIf(
+            PaperProbes.classExists("io.papermc.paper.event.player.PlayerCustomClickEvent"),
+            CustomClickAdapter::class,
+            ADAPTER,
+        )
     }
 }

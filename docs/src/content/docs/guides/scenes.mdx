@@ -44,7 +44,7 @@ import studio.sculk.scene.scene
 
 // in start():
 val placeholders = PlaceholderRegistry(sculk.scope)
-val scenes = Scenes(this, sculk.scope, placeholders)
+val scenes = Scenes(sculk, placeholders) // the same Scenes on every call
 
 val board = scene {
     text("title", "<primary>Daily rewards") { transform = Transform(translation = Vec3(0f, 0.6f, 0f)) }
@@ -195,8 +195,8 @@ dependencies {
 import studio.sculk.scene.packets.PacketSceneTexts
 import studio.sculk.text.Text
 
-val texts = PacketSceneTexts.find(this, sculk).getOrThrow()
-val scenes = Scenes(this, sculk.scope, placeholders, Text(), texts)
+val texts = PacketSceneTexts.find(sculk).getOrThrow()
+val scenes = Scenes(sculk, placeholders, texts = texts)
 scenes.spawn(welcome, Anchor.at(lobby)) // everyone in range, each with their own text
 ```
 

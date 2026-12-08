@@ -61,7 +61,7 @@ class HudPlugin : SculkPaperPlugin() {
         // A value from the config enters templates as a placeholder, never pasted into them.
         placeholders.global("server:address") { settings.value.address }
 
-        huds = Huds(this, sculk.scope.resources, placeholders, text)
+        huds = Huds(sculk, placeholders, text)
         layout = layout(settings.value, huds.sidebarAvailable)
 
         sculk.events.listen<PlayerJoinEvent> { event ->

@@ -17,6 +17,7 @@ import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.execution.SculkScope
 import studio.sculk.packet.Packets
+import studio.sculk.paper.PaperRuntime
 import studio.sculk.presentation.HudBoard
 import studio.sculk.presentation.HudBoards
 import studio.sculk.runtime.SculkRuntime
@@ -25,7 +26,7 @@ import java.util.concurrent.ThreadLocalRandom
 
 /**
  * Sidebars, nametags and below-name lines drawn with packets, for a `Huds` on any server, Folia
- * included (ADR-0023). Hand it to `Huds(plugin, scope, placeholders, text, boards)`: the HUD renders
+ * included (ADR-0023). Hand it to `Huds(runtime, placeholders, text, boards)`: the HUD renders
  * the same templates and placeholders and sends only what changed, but the server's scoreboards are
  * never touched. Every player's sidebar is their own objective; each nametag is a team, and each
  * below-name line a score, sent to every player. Names are unique to this instance, so they never
@@ -83,21 +84,20 @@ public class PacketBoards private constructor(packets: Packets, scope: ResourceS
     @SculkExperimental
     public companion object {
         /**
-         * Boards over the packet backend [Packets] finds for [runtime], ending with [scope]. Without
+         * Boards over the runtime's one [Packets] engine, ending with [runtime]. Without
          * one, an [UnsupportedCapability][SculkFailure.UnsupportedCapability] that says to keep the
          * native surfaces, which need no backend on Paper and Canvas.
          */
-        public fun find(plugin: Plugin, runtime: SculkRuntime, scope: SculkScope = runtime.scope): SculkResult<PacketBoards> =
-            when (val found = Packets(runtime, scope)) {
-                is SculkResult.Success -> SculkResult.success(PacketBoards(plugin, found.value, scope.resources))
+        public fun find(runtime: PaperRuntime): SculkResult<PacketBoards> = when (val found = Packets(runtime)) {
+            is SculkResult.Success -> SculkResult.success(PacketBoards(runtime.plugin, found.value, runtime.scope.resources))
 
-                is SculkFailure -> SculkFailure.UnsupportedCapability(
-                    "Packet-backed sidebars, nametags and below-name lines",
-                    "no packet backend: ${(found as? SculkFailure.UnsupportedCapability)?.reason ?: found.message}",
-                    hint = "Keep the native surfaces (Huds without boards) on Paper and Canvas, or install PacketEvents " +
-                        "and add sculk-packets-packetevents for Folia.",
-                )
-            }
+            is SculkFailure -> SculkFailure.UnsupportedCapability(
+                "Packet-backed sidebars, nametags and below-name lines",
+                "no packet backend: ${(found as? SculkFailure.UnsupportedCapability)?.reason ?: found.message}",
+                hint = "Keep the native surfaces (Huds without boards) on Paper and Canvas, or install PacketEvents " +
+                    "and add sculk-packets-packetevents for Folia.",
+            )
+        }
     }
 
     private class Viewers(private val engine: BoardEngine) : Listener {

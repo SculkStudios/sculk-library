@@ -3,6 +3,7 @@ package studio.sculk.paper
 import org.bukkit.plugin.Plugin
 import studio.sculk.SculkHandle
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.annotation.SculkInternal
 import studio.sculk.annotation.SculkStable
 import studio.sculk.capability.Capabilities
 import studio.sculk.diagnostics.DiagnosticReport
@@ -43,6 +44,18 @@ public class PaperRuntime internal constructor(
     /** Plugin messaging with the proxy in front of this server; the channels this plugin opens close with its scope. */
     @SculkExperimental
     public val messaging: PaperMessaging by lazy { PaperMessaging(this) }
+
+    /** Tracked hops to an entity's, a region's or the global thread for Sculk's own modules. Not API. */
+    @SculkInternal
+    public val ownerTasks: OwnerTasks by lazy {
+        OwnerTasks(
+            executor,
+            log,
+            plugin.name,
+            closing = { lifecycle.phase?.isStartup == false },
+            cleanup = executor::scheduleUntracked,
+        )
+    }
 
     internal fun begin() {
         lifecycle.advance(LifecyclePhase.CONFIGURE)

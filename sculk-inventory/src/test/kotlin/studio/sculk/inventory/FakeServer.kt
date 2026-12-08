@@ -1,10 +1,13 @@
 package studio.sculk.inventory
 
 import io.papermc.paper.threadedregions.scheduler.EntityScheduler
+import io.papermc.paper.threadedregions.scheduler.RegionScheduler
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask
 import net.kyori.adventure.text.Component
 import org.bukkit.Bukkit
+import org.bukkit.NamespacedKey
 import org.bukkit.Server
+import org.bukkit.World
 import org.bukkit.entity.Player
 import org.bukkit.event.Event
 import org.bukkit.event.EventHandler
@@ -25,6 +28,9 @@ import org.bukkit.plugin.IllegalPluginAccessException
 import org.bukkit.plugin.Plugin
 import org.bukkit.plugin.PluginManager
 import org.bukkit.plugin.RegisteredListener
+import studio.sculk.paper.OwnerTasks
+import studio.sculk.paper.PaperExecutor
+import studio.sculk.runtime.SculkLog
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
@@ -48,9 +54,18 @@ internal class FakeServer : AutoCloseable {
 
     val logged = mutableListOf<String>()
 
+    /** The one world, owned like every player by the calling thread while [owned]. */
+    val world: World = fake(World::class.java) { method, _ ->
+        when (method.name) {
+            "getKey" -> NamespacedKey.minecraft("overworld")
+            "getName" -> "world"
+            else -> null
+        }
+    }
+
     /** Every inventory the server created, in order, to count what a menu wrote. */
     val inventories = mutableListOf<FakeInventory>()
-    private val tasks = ArrayList<Task>()
+    private val pendingTasks = ArrayList<Task>()
 
     val plugin: Plugin = fake(Plugin::class.java) { method, _ ->
         when (method.name) {
@@ -88,17 +103,44 @@ internal class FakeServer : AutoCloseable {
         current = this
     }
 
+    /** The hops Sculk's runtime would give the menus: through a real executor over this server's schedulers. */
+    val tasks: OwnerTasks = OwnerTasks(
+        PaperExecutor(plugin, "Fake", 4),
+        object : SculkLog {
+            override fun info(message: String) = logger.info(message)
+
+            override fun warn(message: String, cause: Throwable?) = logger.warning(message)
+
+            override fun error(message: String, cause: Throwable?) = logger.severe(message)
+        },
+        "MenusTest",
+    )
+
+    private val regions: RegionScheduler = fake(RegionScheduler::class.java) { method, args ->
+        when (method.name) {
+            "runDelayed" -> {
+                if (refusing) throw IllegalPluginAccessException("Plugin attempted to register task while disabled")
+                @Suppress("UNCHECKED_CAST")
+                val task = args[4] as java.util.function.Consumer<Any?>
+                synchronized(pendingTasks) { pendingTasks += Task(null, { task.accept(null) }, null) }
+                fake(ScheduledTask::class.java) { _, _ -> null }
+            }
+
+            else -> null
+        }
+    }
+
     /** Runs every task scheduled so far, and those they schedule, as the next ticks would. */
     fun tick() {
         repeat(MAX_TICKS) {
-            val due = synchronized(tasks) { tasks.toList().also { tasks.clear() } }
+            val due = synchronized(pendingTasks) { pendingTasks.toList().also { pendingTasks.clear() } }
             if (due.isEmpty()) return
             due.forEach { it.run() }
         }
         error("tasks kept scheduling tasks")
     }
 
-    val pending: Int get() = synchronized(tasks) { tasks.size }
+    val pending: Int get() = synchronized(pendingTasks) { pendingTasks.size }
 
     fun fire(event: Event): Event {
         event.handlers.registeredListeners.forEach { it.callEvent(event) }
@@ -153,6 +195,7 @@ internal class FakeServer : AutoCloseable {
                 "getName" -> name
                 "hasPermission" -> args[0] in permissions
                 "getScheduler" -> scheduler
+                "isValid", "isOnline" -> online
                 "getOpenInventory" -> view
                 "getInventory" -> own.inventory
                 "openInventory" -> open(args[0] as Inventory)
@@ -166,12 +209,12 @@ internal class FakeServer : AutoCloseable {
 
         private val scheduler: EntityScheduler = fake(EntityScheduler::class.java) { method, args ->
             when (method.name) {
-                "run" -> {
+                "run", "runDelayed" -> {
                     if (refusing) throw IllegalPluginAccessException("Plugin attempted to register task while disabled")
                     if (!online) return@fake null
                     @Suppress("UNCHECKED_CAST")
                     val task = args[1] as java.util.function.Consumer<Any?>
-                    synchronized(tasks) { tasks += Task(this, { task.accept(null) }, args[2] as Runnable?) }
+                    synchronized(pendingTasks) { pendingTasks += Task(this, { task.accept(null) }, args[2] as Runnable?) }
                     fake(ScheduledTask::class.java) { _, _ -> null }
                 }
 
@@ -224,7 +267,7 @@ internal class FakeServer : AutoCloseable {
             closeView()
             fire(PlayerQuitEvent(player, null as Component?, PlayerQuitEvent.QuitReason.DISCONNECTED))
             online = false
-            val retired = synchronized(tasks) { tasks.filter { it.owner === this }.also { tasks.removeAll(it) } }
+            val retired = synchronized(pendingTasks) { pendingTasks.filter { it.owner === this }.also { pendingTasks.removeAll(it) } }
             retired.forEach { it.retired?.run() }
         }
 
@@ -237,7 +280,7 @@ internal class FakeServer : AutoCloseable {
             as InventoryClickEvent
     }
 
-    private class Task(val owner: FakePlayer, val run: () -> Unit, val retired: Runnable?)
+    private class Task(val owner: FakePlayer?, val run: () -> Unit, val retired: Runnable?)
 
     /** An inventory that holds its slots; [holder] is what a menu reads back. Paper's InventoryType cannot load here, so it has none. */
     class FakeInventory(var holder: InventoryHolder?, val size: Int, kind: Class<out Inventory> = Inventory::class.java) {
@@ -285,6 +328,10 @@ internal class FakeServer : AutoCloseable {
                     "getPluginManager" -> now().pluginManager
 
                     "isOwnedByCurrentRegion" -> now().owned
+
+                    "getWorld" -> now().world
+
+                    "getRegionScheduler" -> now().regions
 
                     "createInventory" -> {
                         val holder = args[0] as InventoryHolder?

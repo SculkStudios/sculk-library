@@ -54,8 +54,8 @@ public final class studio/sculk/effect/Effects$DefaultImpls {
 }
 
 public final class studio/sculk/effect/EffectsKt {
-	public static final fun Effects (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/effect/VisualBudget;)Lstudio/sculk/effect/Effects;
-	public static synthetic fun Effects$default (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/effect/VisualBudget;ILjava/lang/Object;)Lstudio/sculk/effect/Effects;
+	public static final fun Effects (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/effect/VisualBudget;)Lstudio/sculk/effect/Effects;
+	public static synthetic fun Effects$default (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/effect/VisualBudget;ILjava/lang/Object;)Lstudio/sculk/effect/Effects;
 }
 
 public abstract interface class studio/sculk/effect/Emitter : studio/sculk/effect/EffectHandle {

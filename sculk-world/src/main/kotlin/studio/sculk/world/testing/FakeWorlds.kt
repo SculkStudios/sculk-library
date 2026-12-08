@@ -13,6 +13,7 @@ import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkScope
 import studio.sculk.execution.SectionPosition
 import studio.sculk.execution.WorldKey
+import studio.sculk.execution.checkOwned
 import studio.sculk.world.BatchOptions
 import studio.sculk.world.BatchRun
 import studio.sculk.world.BlockBatch
@@ -271,7 +272,7 @@ public class FakeWorlds(private val sculk: SculkScope, private val regionShift: 
 
         private fun owning(chunkX: Int, chunkZ: Int, what: String) {
             val region = ExecutionContext.Region(world, chunkX, chunkZ)
-            check(sculk.execution.executor.owns(region)) { "A batch tried to $what in $region without owning it." }
+            sculk.execution.executor.checkOwned(region, "A batch trying to $what")
         }
     }
 

@@ -6,9 +6,9 @@ import io.papermc.paper.plugin.bootstrap.BootstrapContext
 import net.kyori.adventure.key.Key
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
+import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerQuitEvent
-import org.bukkit.event.server.PluginDisableEvent
 import org.bukkit.plugin.Plugin
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
@@ -65,12 +65,15 @@ public fun BootstrapContext.registerDialog(
     canPress: (Player) -> Boolean,
 ): SculkResult<Unit> = RegisteredDialogs.register(this, key, spec, placements, text, canPress)
 
-/** The dialogs this plugin registered at bootstrap, which shares its class loader with the plugin. */
+/**
+ * The dialogs this plugin registered at bootstrap, which shares its class loader with the plugin. The
+ * entries are process-wide because bootstrap runs once, before any runtime, and the server's dialog
+ * registry keeps them until it stops; everything a press touches at run time belongs to a [Dialogs].
+ */
 internal object RegisteredDialogs {
     class Registered(val spec: DialogSpec, val placements: Set<DialogPlacement>, val canPress: ((Player) -> Boolean)?)
 
     val entries = ConcurrentHashMap<Key, Registered>()
-    private val listening: MutableSet<Plugin> = ConcurrentHashMap.newKeySet()
 
     fun register(
         context: BootstrapContext,
@@ -80,7 +83,7 @@ internal object RegisteredDialogs {
         text: Text,
         canPress: ((Player) -> Boolean)?,
     ): SculkResult<Unit> {
-        val adapter = DialogAdapters.adapter ?: return SculkFailure.UnsupportedCapability("Registered dialogs", "added in Paper 1.21.7")
+        val adapter = DialogAdapters.create() ?: return SculkFailure.UnsupportedCapability("Registered dialogs", "added in Paper 1.21.7")
         // Registered entries would be opened by key before every dialog of the registry exists; inline ones travel with the list.
         require(spec.registeredEntries.isEmpty()) { "a registered list's entries must be dialog specs, not keys" }
         val entry = Registered(spec, placements.toSet(), canPress)
@@ -97,8 +100,8 @@ internal object RegisteredDialogs {
      * the latest showing Sculk made to that player, of it or of a list that opens it, once; one with
      * placements for anyone.
      */
-    fun admits(player: UUID, key: Key, entry: Registered): Admission? {
-        val shown = DialogShowings.answerRegistered(player, key)
+    fun admits(showings: DialogShowings, player: UUID, key: Key, entry: Registered): Admission? {
+        val shown = showings.answerRegistered(player, key)
         return if (shown != null || entry.placements.isNotEmpty()) Admission(shown) else null
     }
 
@@ -107,29 +110,30 @@ internal object RegisteredDialogs {
         fun run(player: Player, showing: DialogShowings.Showing?, spec: DialogSpec, button: DialogButton, answers: Map<String, Any?>)
     }
 
-    // One listener per plugin, however many Dialogs it makes, so a button runs once per press.
-    fun listen(plugin: Plugin, adapter: DialogAdapter, onPlayer: (Player, () -> Unit) -> Unit, act: Act) {
-        if (!listening.add(plugin)) return
+    /**
+     * Routes presses of [plugin]'s dialogs to [act] until the returned handle closes. One Dialogs per runtime
+     * listens, so a button runs once per press. Closing drops every showing and trail: Paper keeps unexpired
+     * callbacks past the plugin's life, and dropping the handlers lets the old code be collected.
+     */
+    fun listen(
+        plugin: Plugin,
+        adapter: DialogAdapter,
+        showings: DialogShowings,
+        trails: DialogTrails,
+        onPlayer: (Player, () -> Unit) -> Unit,
+        act: Act,
+    ): AutoCloseable {
         val quits = object : Listener {
             @EventHandler
             fun onQuit(event: PlayerQuitEvent) {
-                DialogShowings.forget(event.player.uniqueId)
-                DialogTrails.forget(event.player.uniqueId)
-            }
-
-            // Paper keeps unexpired callbacks past the plugin's life; dropping the handlers lets the old code be collected.
-            @EventHandler
-            fun onDisable(event: PluginDisableEvent) {
-                if (event.plugin !== plugin) return
-                DialogShowings.clear()
-                DialogTrails.clear()
-                listening.remove(plugin)
+                showings.forget(event.player.uniqueId)
+                trails.forget(event.player.uniqueId)
             }
         }
         plugin.server.pluginManager.registerEvents(quits, plugin)
-        adapter.listen(plugin, { entries[it]?.spec }) { player, key, press ->
+        val clicks = adapter.listen(plugin, { entries[it]?.spec }) { player, key, press ->
             val entry = entries[key] ?: return@listen
-            val admission = admits(player.uniqueId, key, entry) ?: return@listen
+            val admission = admits(showings, player.uniqueId, key, entry) ?: return@listen
             val spec = entry.spec.pressed(press.entry) ?: return@listen
             val button = spec.buttons.getOrNull(press.button) ?: return@listen
             if (!player.isOnline || !plugin.isEnabled) return@listen
@@ -142,6 +146,12 @@ internal object RegisteredDialogs {
                 }
                 if (allowed) act.run(player, admission.showing, spec, button, press.values)
             }
+        }
+        return AutoCloseable {
+            HandlerList.unregisterAll(quits)
+            clicks.close()
+            showings.clear()
+            trails.clear()
         }
     }
 }

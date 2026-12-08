@@ -27,8 +27,12 @@ import kotlin.math.sqrt
  * The backend-neutral half of [Packets]: handler ordering and containment, virtual entities and
  * client blocks. The backend only moves bytes and reports chunk sends and departures.
  */
-internal class PacketEngine(private val runtime: SculkRuntime, private val scope: SculkScope, internal val source: PacketBackend) :
-    Packets,
+internal class PacketEngine(
+    private val runtime: SculkRuntime,
+    private val scope: SculkScope,
+    internal val source: PacketBackend,
+    internal val requested: List<String> = emptyList(),
+) : Packets,
     PacketSink {
     private val sequence = AtomicLong()
     private val handlers = ConcurrentHashMap<PacketType<*>, List<Registration>>()

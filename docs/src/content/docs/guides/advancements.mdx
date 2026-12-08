@@ -63,7 +63,7 @@ taking the world with it.
 ## Grant and revoke
 
 ```kotlin
-val advancements = PaperAdvancements()
+val advancements = Advancements(sculk)
 player.scheduler.run(plugin, { advancements.grant(player.uniqueId, Key.key("shop:first_buy")) }, null)
 ```
 
