@@ -44,6 +44,7 @@ registerServerSuite(
         "closing-a-batch-stops-it",
         "world-borders-change-on-the-global-region",
         "rays-hit-blocks-and-entities",
+        "blocks-parse-with-states-and-helpers",
         "worlds-are-created-and-unloaded-where-the-server-allows",
         "player-borders-reach-only-their-player",
         "player-files-are-where-the-server-saves-them",
