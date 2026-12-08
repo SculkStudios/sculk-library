@@ -33,12 +33,14 @@ public class Capabilities private constructor(private val resolved: Map<Capabili
     public class Builder {
         private val resolved = LinkedHashMap<CapabilityKey<*>, Capability<*>>()
 
+        /** Resolves [key] to [capability]; a key resolved twice, or two keys with one id, is a wiring bug and throws. */
         public fun <S : Any> resolve(key: CapabilityKey<S>, capability: Capability<S>): Builder = apply {
             check(key !in resolved) { "Capability '${key.id}' was resolved twice; one platform adapter must own it." }
             check(resolved.keys.none { it.id == key.id }) { "Two different keys use the id '${key.id}'; declare each key once." }
             resolved[key] = capability
         }
 
+        /** The capabilities resolved so far, in the order resolved. */
         public fun build(): Capabilities = Capabilities(LinkedHashMap(resolved))
     }
 

@@ -64,6 +64,7 @@ public interface NativeArgument
 public sealed class BuiltinArgument<T : Any> : ArgumentType<T> {
     protected fun invalid(found: String): SculkResult<T> = SculkFailure.InvalidInput("argument", expected, "'$found'")
 
+    /** Reads exactly `true` or `false`, in lower case. */
     @SculkStable
     public class BooleanArgument internal constructor() : BuiltinArgument<Boolean>() {
         override val shape: ArgumentShape get() = ArgumentShape.WORD
@@ -81,6 +82,7 @@ public sealed class BuiltinArgument<T : Any> : ArgumentType<T> {
         }
     }
 
+    /** Reads a whole number from [min] to [max]. */
     @SculkStable
     public class IntegerArgument internal constructor(public val min: Int, public val max: Int) : BuiltinArgument<Int>() {
         override val shape: ArgumentShape get() = ArgumentShape.WORD
@@ -92,6 +94,7 @@ public sealed class BuiltinArgument<T : Any> : ArgumentType<T> {
         }
     }
 
+    /** Reads a whole number from [min] to [max], as a `Long`. */
     @SculkStable
     public class LongArgument internal constructor(public val min: Long, public val max: Long) : BuiltinArgument<Long>() {
         override val shape: ArgumentShape get() = ArgumentShape.WORD
@@ -103,6 +106,7 @@ public sealed class BuiltinArgument<T : Any> : ArgumentType<T> {
         }
     }
 
+    /** Reads a finite decimal number from [min] to [max]. */
     @SculkStable
     public class DoubleArgument internal constructor(public val min: Double, public val max: Double) : BuiltinArgument<Double>() {
         override val shape: ArgumentShape get() = ArgumentShape.WORD
@@ -185,6 +189,7 @@ public sealed class BuiltinArgument<T : Any> : ArgumentType<T> {
         }
     }
 
+    /** Reads a UUID in its hyphenated form. */
     @SculkStable
     public class UuidArgument internal constructor() : BuiltinArgument<UUID>() {
         override val shape: ArgumentShape get() = ArgumentShape.WORD

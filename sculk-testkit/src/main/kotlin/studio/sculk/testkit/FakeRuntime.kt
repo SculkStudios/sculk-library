@@ -39,15 +39,19 @@ public class FakeRuntime(
 
     @SculkStable
     public companion object {
+        /** A Paper server on Minecraft [version], single-threaded. */
         public fun paper(version: String = "26.3"): PlatformInfo =
             PlatformInfo(PlatformInfo.Kind.PAPER, "Fake Paper", MinecraftVersion.parse(version).getOrThrow())
 
+        /** A Folia server on Minecraft [version], with region threads. */
         public fun folia(version: String = "26.2"): PlatformInfo =
             PlatformInfo(PlatformInfo.Kind.FOLIA, "Fake Folia", MinecraftVersion.parse(version).getOrThrow())
 
+        /** A Canvas server on Minecraft [version], with region threads. */
         public fun canvas(version: String = "26.3"): PlatformInfo =
             PlatformInfo(PlatformInfo.Kind.CANVAS, "Fake Canvas", MinecraftVersion.parse(version).getOrThrow())
 
+        /** A Velocity proxy. */
         public fun velocity(): PlatformInfo = PlatformInfo(PlatformInfo.Kind.VELOCITY, "Fake Velocity", null)
 
         private fun modelFor(platform: PlatformInfo): FakeExecutor.ThreadModel = when {
@@ -65,6 +69,7 @@ public class RecordingLog : SculkLog {
     @SculkStable
     public data class Entry(public val level: Level, public val message: String, public val cause: Throwable?)
 
+    /** How severe a logged line was. */
     @SculkStable
     public enum class Level { INFO, WARN, ERROR }
 

@@ -23,7 +23,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
- * Packs the proxy itself offers, on top of whatever each backend sends (ADR-0043). A proxy pack stays
+ * Packs the proxy itself offers, on top of whatever each backend sends. A proxy pack stays
  * applied across server switches: offer it once, when the player first reaches a backend.
  *
  * Give proxy packs ids from [PackIds.proxy]: an id a backend also uses would make the client replace

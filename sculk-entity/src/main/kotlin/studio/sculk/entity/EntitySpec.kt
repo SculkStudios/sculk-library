@@ -70,6 +70,8 @@ public class PrioritizedGoal internal constructor(public val priority: Int, publ
  *
  * Settings that only a living entity or a mob has are extensions that exist only for such a [T]:
  * [ai], [attribute], [equip] and [goal] do not compile on a spec for an entity that is not living.
+ *
+ * Building a spec touches no world, so any thread may; [Entities.spawn] states where spawning runs.
  */
 @SculkExperimental
 public class EntitySpec<T : Entity> internal constructor(builder: EntitySpecBuilder<T>) {

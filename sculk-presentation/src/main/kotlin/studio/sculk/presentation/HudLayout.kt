@@ -15,7 +15,7 @@ import studio.sculk.annotation.SculkStable
 @SculkStable
 public sealed class Update {
     /**
-     * When a placeholder the surface used signals a change (ADR-0026), never on a timer of its own;
+     * When a placeholder the surface used signals a change, never on a timer of its own;
      * an action bar also renders each time it is resent, every two seconds, as the client fades it.
      */
     @SculkStable
@@ -78,7 +78,7 @@ public sealed class Surface(public val update: Update, internal val showWhen: ((
 
     /**
      * The scoreboard sidebar: a [title] and up to fifteen [lines], top first, without score numbers.
-     * It needs the player's scoreboard, which Folia does not offer (ADR-0023).
+     * It needs the player's scoreboard, which Folia does not offer.
      */
     @SculkStable
     public class Sidebar private constructor(

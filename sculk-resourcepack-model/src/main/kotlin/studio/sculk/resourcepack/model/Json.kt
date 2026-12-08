@@ -71,7 +71,7 @@ public class JsonObject(entries: Map<String, JsonValue>) : JsonValue() {
     }
 }
 
-/** A JSON array. */
+/** An ordered list of values; two are equal when their items are. */
 @SculkExperimental
 public class JsonArray(items: List<JsonValue>) : JsonValue() {
     /** The items, in order. */
@@ -82,7 +82,7 @@ public class JsonArray(items: List<JsonValue>) : JsonValue() {
     override fun hashCode(): Int = items.hashCode()
 }
 
-/** A JSON string. */
+/** A string value; two are equal when their text is. */
 @SculkExperimental
 public class JsonString(public val value: String) : JsonValue() {
     override fun equals(other: Any?): Boolean = other is JsonString && other.value == value
@@ -124,15 +124,15 @@ public class JsonNumber private constructor(
     }
 }
 
-/** A JSON boolean. */
+/** A boolean value; [TRUE] and [FALSE] are the only instances. */
 @SculkExperimental
 public class JsonBoolean private constructor(public val value: Boolean) : JsonValue() {
     @SculkExperimental
     public companion object {
-        /** `true`. */
+        /** The one `true` instance. */
         public val TRUE: JsonBoolean = JsonBoolean(true)
 
-        /** `false`. */
+        /** The one `false` instance. */
         public val FALSE: JsonBoolean = JsonBoolean(false)
 
         /** [TRUE] or [FALSE]. */
@@ -140,7 +140,7 @@ public class JsonBoolean private constructor(public val value: Boolean) : JsonVa
     }
 }
 
-/** JSON `null`. */
+/** The one JSON `null` value, kept when written rather than dropped as a missing field. */
 @SculkExperimental
 public object JsonNull : JsonValue()
 

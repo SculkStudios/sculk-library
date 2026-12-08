@@ -94,6 +94,7 @@ public class VelocityCommands internal constructor(
         }
     }
 
+    /** Adds every spec in [specs] as [register] adds one; the plugin scope closes them. */
     public fun register(vararg specs: CommandSpec) {
         specs.forEach(::register)
     }

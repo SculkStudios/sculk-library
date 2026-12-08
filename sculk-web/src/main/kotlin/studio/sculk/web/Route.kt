@@ -134,10 +134,12 @@ public class Routes private constructor(public val all: List<Route>) {
     public class Builder internal constructor() {
         private val routes = ArrayList<Route>()
 
+        /** Adds [route] as built. */
         public fun route(route: Route) {
             routes += route
         }
 
+        /** Adds a `GET` route. */
         public fun get(
             pattern: String,
             vararg params: PathParam<*>,
@@ -148,6 +150,7 @@ public class Routes private constructor(public val all: List<Route>) {
             routes += Route(HttpMethod.GET, pattern, params.toList(), auth, rateLimit, null, handler)
         }
 
+        /** Adds a `POST` route. */
         public fun post(
             pattern: String,
             vararg params: PathParam<*>,
@@ -159,6 +162,7 @@ public class Routes private constructor(public val all: List<Route>) {
             routes += Route(HttpMethod.POST, pattern, params.toList(), auth, rateLimit, maxBodyBytes, handler)
         }
 
+        /** Adds a `PUT` route. */
         public fun put(
             pattern: String,
             vararg params: PathParam<*>,
@@ -170,6 +174,7 @@ public class Routes private constructor(public val all: List<Route>) {
             routes += Route(HttpMethod.PUT, pattern, params.toList(), auth, rateLimit, maxBodyBytes, handler)
         }
 
+        /** Adds a `DELETE` route. */
         public fun delete(
             pattern: String,
             vararg params: PathParam<*>,
@@ -200,8 +205,10 @@ public class Routes private constructor(public val all: List<Route>) {
     public companion object {
         public val NONE: Routes = Routes(emptyList())
 
+        /** [routes] as a set; two routes of one method and shape throw. */
         public fun of(routes: List<Route>): Routes = Routes(routes.toList())
 
+        /** The routes [block] adds; two routes of one method and shape throw. */
         public fun build(block: Builder.() -> Unit): Routes = Builder().apply(block).build()
     }
 }

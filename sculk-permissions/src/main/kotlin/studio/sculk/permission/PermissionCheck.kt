@@ -18,6 +18,7 @@ public sealed interface PermissionCheck {
      */
     public val contextKeys: Set<String>
 
+    /** Whether [subject] passes the check. */
     public fun test(subject: PermissionSubject): Boolean
 
     @SculkStable

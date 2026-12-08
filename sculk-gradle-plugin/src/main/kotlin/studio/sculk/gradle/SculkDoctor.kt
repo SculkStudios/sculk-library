@@ -84,6 +84,7 @@ public abstract class SculkDoctor : DefaultTask() {
 
     @get:OutputFile public abstract val jsonReport: RegularFileProperty
 
+    /** Writes the text and JSON reports from the build's facts; fails the build when a finding is an error. */
     @TaskAction
     public fun diagnose() {
         val flavour = flavour.get()

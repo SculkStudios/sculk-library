@@ -256,7 +256,7 @@ public abstract class TranslationsSpec {
 }
 
 /**
- * bStats for the plugin (ADR-0061): with a [serviceId], the build adds `bstats-bukkit` (Paper and Bukkit-style) or
+ * bStats for the plugin: with a [serviceId], the build adds `bstats-bukkit` (Paper and Bukkit-style) or
  * `bstats-velocity` to `implementation`, relocates `org.bstats` to `bstats` under the relocation prefix, and generates
  * [metricsClass], whose `start` the plugin calls once it is enabled.
  */

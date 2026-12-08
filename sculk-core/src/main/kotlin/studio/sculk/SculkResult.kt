@@ -48,11 +48,11 @@ public sealed interface SculkResult<out T> {
     }
 }
 
-/** True for [SculkResult.Success]. */
+/** True when the operation succeeded; [getOrNull] then returns the value, which may itself be null. */
 @SculkStable
 public val SculkResult<*>.isSuccess: Boolean get() = this is SculkResult.Success
 
-/** True for a [SculkFailure]. */
+/** True when the operation failed; [failureOrNull] then returns why. */
 @SculkStable
 public val SculkResult<*>.isFailure: Boolean get() = this is SculkFailure
 

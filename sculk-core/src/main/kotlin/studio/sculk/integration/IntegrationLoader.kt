@@ -20,7 +20,7 @@ public interface IntegrationHost {
 }
 
 /**
- * Loads an integration's adapter by name after probing for the upstream API (ADR-0028, ADR-0040), so
+ * Loads an integration's adapter by name after probing for the upstream API, so
  * no class that names an upstream type links on a server without the plugin. Every integration module
  * goes through here, so each one keeps the promise of returning a failure rather than throwing.
  *

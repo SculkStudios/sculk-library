@@ -24,7 +24,7 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 
-/** A login as a platform reports it to [LoginPipeline]. Not API. */
+/** A login as a platform reports it to [LoginPipeline]. */
 @SculkInternal
 public interface LoginConnection {
     public val playerId: UUID
@@ -41,7 +41,7 @@ public interface LoginConnection {
  * The login pipeline every platform shares: preloads at once, then gates in order, each guarded by
  * its timeout and failure policy, and the values held per player until [closed] or [sweep] releases
  * them. The platform calls [admit] for each login, [joined] when the player is in, and [closed] when
- * the connection ends at any stage. Not API.
+ * the connection ends at any stage.
  */
 @SculkInternal
 public class LoginPipeline(

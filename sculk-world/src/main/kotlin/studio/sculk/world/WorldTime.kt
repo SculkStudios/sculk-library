@@ -10,7 +10,7 @@ import studio.sculk.execution.withGlobal
 import studio.sculk.flatMap
 import studio.sculk.paper.PaperProbes
 
-/** World clocks and timelines on a server that has them (ADR-0028, ADR-0034). Not API. */
+/** World clocks and timelines on a server that has them. */
 @SculkInternal
 @OptIn(SculkExperimental::class)
 public interface ClockAdapter {

@@ -2,7 +2,7 @@ package studio.sculk.text
 
 import studio.sculk.annotation.SculkInternal
 
-/** The one naming rule for theme styles, placeholder names and placeholder arguments. Not API. */
+/** The one naming rule for theme styles, placeholder names and placeholder arguments. */
 @SculkInternal
 public object TagNames {
     /** One or more lower-case letters, digits, `_` or `-`, as a regular expression fragment. */

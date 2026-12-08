@@ -15,7 +15,7 @@ public enum class ToastFrame {
 /**
  * An advancement toast in the corner of the client's screen. The backend sends a hidden advancement
  * the client has completed and removes it in the same flush, so the server holds no state and nothing
- * reaches the player's saved advancements (ADR-0056). Sent only.
+ * reaches the player's saved advancements. Sent only.
  */
 @SculkExperimental
 public class Toast(public val title: Component, public val icon: PacketItem, public val frame: ToastFrame = ToastFrame.TASK) :

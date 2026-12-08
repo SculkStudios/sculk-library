@@ -22,7 +22,7 @@ import java.lang.ref.WeakReference
 import java.util.logging.Level
 import kotlin.time.toJavaDuration
 
-/** Builds and routes keyed custom clicks where the server has them (Paper 1.21.7 and later). Not API. */
+/** Builds and routes keyed custom clicks where the server has them (Paper 1.21.7 and later). */
 @SculkInternal
 public interface CustomClickAdapter {
     /** A custom click carrying [key]; `Any` because Adventure 5 made `ClickEvent` generic. */

@@ -98,7 +98,7 @@ public class SignPromptBuilder internal constructor() {
 @SculkExperimental
 public fun signPrompt(build: SignPromptBuilder.() -> Unit): SignPrompt = SignPromptBuilder().apply(build).build()
 
-/** Shows a client-only sign and reports its edits, where Paper can (ADR-0028). Not API. */
+/** Shows a client-only sign and reports its edits, where Paper can. */
 @SculkInternal
 public interface SignAdapter {
     /** Shows a sign holding [lines] to [player] near them, on their client only, opens its editor and returns where; on the player's thread. */

@@ -63,10 +63,13 @@ public interface HudBoard {
     /** Shows or changes the line under this player's name, per viewer as for [nametag]. */
     public fun belowName(text: Component, perViewer: PerViewer<Component>? = null): Boolean
 
+    /** Removes the sidebar; nothing happens when none is shown. */
     public fun hideSidebar()
 
+    /** Restores what other players see around this player's name; nothing happens when it was not changed. */
     public fun hideNametag()
 
+    /** Removes the line under this player's name; nothing happens when none is shown. */
     public fun hideBelowName()
 
     /** Removes everything still shown and ends the drawing; the HUD closed or the player left. Closing twice does nothing. */

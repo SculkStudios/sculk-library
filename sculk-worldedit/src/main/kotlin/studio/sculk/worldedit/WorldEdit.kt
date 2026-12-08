@@ -12,7 +12,7 @@ import studio.sculk.paper.PaperRuntime
 import java.nio.file.Path
 
 /**
- * WorldEdit, or FastAsyncWorldEdit, reached through the WorldEdit API (ADR-0040): player selections,
+ * WorldEdit, or FastAsyncWorldEdit, reached through the WorldEdit API: player selections,
  * schematics and large edits. Get one with [worldEdit].
  *
  * Threading. Reading a schematic file and writing one run on `Async`. An edit ([copy], [paste],

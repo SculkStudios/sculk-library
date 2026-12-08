@@ -25,7 +25,7 @@ internal sealed interface Call<T> {
 /** What a provider reported for a deposit, withdrawal or transfer. */
 internal class Outcome(val success: Boolean, val balance: BigDecimal?, val error: String?)
 
-/** A Vault API over the registered provider, with no upstream type in its signatures (ADR-0028). */
+/** A Vault API over the registered provider, with no upstream type in its signatures. */
 internal interface EconomyBackend {
     val api: EconomyApi
 

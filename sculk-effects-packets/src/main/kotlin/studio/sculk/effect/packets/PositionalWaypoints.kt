@@ -14,7 +14,7 @@ import java.util.UUID
 
 /**
  * Waypoints at a place on chosen players' locator bars (Minecraft 1.21.6 and later), which Paper
- * cannot draw without an entity (ADR-0035). Each viewer's client is sent the waypoint while they are
+ * cannot draw without an entity. Each viewer's client is sent the waypoint while they are
  * in its world and within [WaypointSpec.range] of it, and told to forget it otherwise; no entity is
  * spawned, nothing is saved, and other players never see it.
  *

@@ -8,7 +8,7 @@ import java.nio.file.Path
 /**
  * One engine: its JDBC driver, found by class name at runtime, and its [Dialect]. The
  * `sculk-data-sqlite`, `-mysql`, `-mariadb` and `-postgres` modules each provide one; none of
- * them bundles its driver (ADR-0014).
+ * them bundles its driver.
  */
 @SculkExperimental
 public interface DatabaseDriver {

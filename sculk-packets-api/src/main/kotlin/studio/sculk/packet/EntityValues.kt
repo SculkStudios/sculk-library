@@ -100,6 +100,7 @@ public class EntityValues private constructor(private val values: Map<EntityFiel
     /** The fields present, in [EntityField.ALL] order. */
     public val fields: List<EntityField<*>> get() = EntityField.ALL.filter { it in values }
 
+    /** Whether [field] is present. */
     public fun has(field: EntityField<*>): Boolean = field in values
 
     /** The value of [field]; throws [NoSuchElementException] when it is not present. */
@@ -129,6 +130,7 @@ public class EntityValues private constructor(private val values: Map<EntityFiel
     public class Builder internal constructor() {
         private val values = LinkedHashMap<EntityField<*>, Any?>()
 
+        /** Sets [field] to [value], replacing an earlier value. */
         public fun <T> set(field: EntityField<T>, value: T) {
             values[field] = value
         }

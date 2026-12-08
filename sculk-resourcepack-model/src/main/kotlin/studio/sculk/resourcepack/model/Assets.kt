@@ -268,7 +268,7 @@ public class EquipmentLayerType private constructor(public val name: String) {
         /** Llama carpets. */
         public val LLAMA_BODY: EquipmentLayerType = EquipmentLayerType("llama_body")
 
-        /** Pig saddles. */
+        /** The saddle a pig wears. */
         public val PIG_SADDLE: EquipmentLayerType = EquipmentLayerType("pig_saddle")
 
         /** A layer type this list does not name, such as one a newer version added. */

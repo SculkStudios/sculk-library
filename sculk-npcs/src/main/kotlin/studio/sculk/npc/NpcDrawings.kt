@@ -11,7 +11,7 @@ import java.util.UUID
 
 /**
  * What [Npcs] cannot do with mannequins alone, done another way: drawing NPCs on servers without
- * mannequins, and giving a mannequin's name per viewer (ADR-0047). `sculk-npcs-packets` draws both
+ * mannequins, and giving a mannequin's name per viewer. `sculk-npcs-packets` draws both
  * with packets; `sculk-npcs` itself sends none. Thread-safe.
  */
 @SculkExperimental
@@ -78,7 +78,7 @@ public class DrawnNpc internal constructor(
     /**
      * The name [viewer] sees: their own when the spec has [NpcSpec.nameFor], otherwise [name]. Call
      * on [viewer]'s own thread, where the spec's function may read them. A failing function is
-     * logged and shows [name].
+     * logged and shows [name]. Null when the NPC shows no name.
      */
     public fun nameFor(viewer: Player): Component? = names(viewer)
 

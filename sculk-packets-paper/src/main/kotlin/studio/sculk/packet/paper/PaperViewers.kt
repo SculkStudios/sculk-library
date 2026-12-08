@@ -29,7 +29,7 @@ import java.lang.invoke.MethodHandles
 import java.lang.invoke.MethodType
 import java.util.UUID
 
-/** The Paper half of every packet backend: players, worlds, entity ids, real blocks, chunk sends and departures. Not API. */
+/** The Paper half of every packet backend: players, worlds, entity ids, real blocks, chunk sends and departures. */
 @SculkInternal
 public class PaperViewers(private val runtime: PaperRuntime) {
     /** The online player [viewer], or null. */

@@ -16,7 +16,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * The server's economy, whichever plugin provides it, reached through VaultUnlocked or, when only a
- * legacy provider is registered, through Vault's `Economy` service (ADR-0040). Get one with
+ * legacy provider is registered, through Vault's `Economy` service. Get one with
  * [economy].
  *
  * The provider is looked up at every call, so one that registers after this plugin enabled is used

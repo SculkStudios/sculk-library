@@ -10,7 +10,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
-/** One button press as a client reports it: [entry] names the list entry it came from, null for the dialog itself. Not API. */
+/** One button press as a client reports it: [entry] names the list entry it came from, null for the dialog itself. */
 @SculkInternal
 public class DialogPress(public val entry: Int?, public val button: Int, public val values: Map<String, Any?>)
 

@@ -6,7 +6,7 @@ import studio.sculk.integration.IntegrationLoader
 import java.util.UUID
 
 /**
- * The protocol each connected client speaks, as ViaVersion reports it (ADR-0040): for hiding a
+ * The protocol each connected client speaks, as ViaVersion reports it: for hiding a
  * feature from a client too old to render it, or telling a player to update. Get one with
  * [clientVersions].
  *
@@ -32,6 +32,7 @@ public interface ClientVersions {
 public class ClientProtocol(public val number: Int, public val name: String) : Comparable<ClientProtocol> {
     override fun compareTo(other: ClientProtocol): Int = number.compareTo(other.number)
 
+    /** Whether this protocol came before [other]. */
     public fun isOlderThan(other: ClientProtocol): Boolean = number < other.number
 
     override fun equals(other: Any?): Boolean = other is ClientProtocol && other.number == number

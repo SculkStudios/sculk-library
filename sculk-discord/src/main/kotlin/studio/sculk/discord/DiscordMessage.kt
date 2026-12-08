@@ -96,6 +96,7 @@ public class DiscordAttachment(public val name: String, bytes: ByteArray, public
 
     public val size: Int get() = content.size
 
+    /** A copy of the file's bytes. */
     public fun bytes(): ByteArray = content.copyOf()
 
     internal fun raw(): ByteArray = content
@@ -121,11 +122,14 @@ public class Embed(
     public val fields: List<EmbedField> = fields.toList()
 }
 
+/** One name and value pair of an embed; [inline] fields share a row. */
 @SculkExperimental
 public class EmbedField(public val name: String, public val value: String, public val inline: Boolean = false)
 
+/** The small line under an embed, with an optional icon. */
 @SculkExperimental
 public class EmbedFooter(public val text: String, public val iconUrl: String? = null)
 
+/** The line above an embed's title, optionally linked to [url] and with an icon. */
 @SculkExperimental
 public class EmbedAuthor(public val name: String, public val url: String? = null, public val iconUrl: String? = null)

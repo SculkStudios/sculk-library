@@ -5,7 +5,7 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.integration.IntegrationLoader
 
 /**
- * Server health as spark measures it (ADR-0040): ticks per second, tick durations and CPU usage, for
+ * Server health as spark measures it: ticks per second, tick durations and CPU usage, for
  * a status command, a HUD line or backing off heavy work while the server struggles. Get one with
  * [serverMetrics].
  *

@@ -15,6 +15,10 @@ import kotlin.time.DurationUnit
  */
 @SculkStable
 public fun interface CommandMiddleware {
+    /**
+     * Runs around the executor, in its execution context: call [proceed] at most once to run the rest of
+     * the chain, or return without calling it to stop the command.
+     */
     public suspend fun intercept(context: CommandContext, proceed: suspend () -> Unit)
 }
 

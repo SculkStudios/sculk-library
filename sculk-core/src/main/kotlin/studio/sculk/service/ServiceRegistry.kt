@@ -34,11 +34,14 @@ public class ServiceRegistry {
     public val types: Set<KClass<*>> get() = services.keys.toSet()
 }
 
+/** Registers [service] as [T], its static type, and returns it; a second registration of [T] throws. */
 @SculkStable
 public inline fun <reified T : Any> ServiceRegistry.register(service: T): T = register(T::class, service)
 
+/** The service registered as exactly [T], or null when none is. */
 @SculkStable
 public inline fun <reified T : Any> ServiceRegistry.find(): T? = find(T::class)
 
+/** The service registered as exactly [T]; a missing one is a wiring bug and throws [IllegalStateException]. */
 @SculkStable
 public inline fun <reified T : Any> ServiceRegistry.require(): T = require(T::class)

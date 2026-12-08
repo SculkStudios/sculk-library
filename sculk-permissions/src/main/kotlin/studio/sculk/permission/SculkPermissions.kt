@@ -21,5 +21,6 @@ public interface SculkPermissions {
     /** Registers every descriptor of [group], in declaration order. */
     public fun register(group: PermissionGroup): SculkHandle = register(group.permissions)
 
+    /** Registers [permissions] together, as the overload taking a collection does. */
     public fun register(vararg permissions: Permission): SculkHandle = register(permissions.asList())
 }

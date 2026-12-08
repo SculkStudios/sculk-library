@@ -8,7 +8,7 @@ import studio.sculk.packet.spi.PacketBackend
 import studio.sculk.packet.spi.PacketBackendProvider
 import studio.sculk.runtime.SculkRuntime
 
-/** Loads backend providers by class name and returns the first that starts (ADR-0028). */
+/** Loads backend providers by class name and returns the first that starts. */
 internal object PacketBackendLoader {
     fun load(runtime: SculkRuntime, providers: List<String>): SculkResult<PacketBackend> {
         require(providers.isNotEmpty()) { "Name at least one packet backend provider." }
@@ -42,6 +42,6 @@ internal object PacketBackendLoader {
     }
 }
 
-/** Packets over [backend], for backends' own tests and the test kit's fake. Not API. */
+/** Packets over [backend], for backends' own tests and the test kit's fake. */
 @SculkInternal
 public fun packetsOver(runtime: SculkRuntime, scope: SculkScope, backend: PacketBackend): Packets = PacketEngine(runtime, scope, backend)

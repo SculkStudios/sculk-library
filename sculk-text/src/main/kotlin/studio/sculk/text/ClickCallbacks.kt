@@ -104,7 +104,7 @@ public interface ClickCallbacks {
 
 /**
  * The live callbacks of one [ClickCallbacks], shared by every implementation so the server and the
- * fake refuse exactly the same presses. Not API.
+ * fake refuse exactly the same presses.
  */
 @SculkInternal
 public class CallbackRegistry(
@@ -118,6 +118,7 @@ public class CallbackRegistry(
     /** How many callbacks are live, including expired ones not yet purged. */
     public val size: Int get() = live.size
 
+    /** A new callback that runs [action] until [options] expire it or [scope] closes. */
     public fun create(scope: ResourceScope, options: CallbackOptions, action: (ClickContext) -> Unit): CallbackClick {
         purge()
         val id = UUID.randomUUID().toString().replace("-", "")

@@ -66,7 +66,7 @@ public class PublishFailure(public val service: String, public val status: Int?,
 
 /**
  * Uploads releases to Modrinth (`POST /v2/version`) and Hangar (`POST /api/v1/authenticate`, then
- * `POST /api/v1/projects/{id}/upload`) over the JDK client, and checks that a token was not committed (ADR-0060).
+ * `POST /api/v1/projects/{id}/upload`) over the JDK client, and checks that a token was not committed.
  */
 @SculkInternal
 public object Publishing {

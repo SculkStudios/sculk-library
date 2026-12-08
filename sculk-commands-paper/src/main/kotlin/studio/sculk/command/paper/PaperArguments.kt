@@ -121,6 +121,7 @@ public fun CommandBuilder.playerProfiles(name: String): ArgumentRef<Collection<P
 public fun CommandBuilder.entity(name: String): ArgumentRef<Entity> =
     argument(name, paper(ArgumentTypes.entity(), "an entity") { resolver, stack -> resolver.resolve(stack).first() })
 
+/** One or more entities by selector, name or UUID; the list is never empty. */
 @SculkStable
 public fun CommandBuilder.entities(name: String): ArgumentRef<List<Entity>> =
     argument(name, paper(ArgumentTypes.entities(), "entities") { resolver, stack -> resolver.resolve(stack) })
@@ -153,10 +154,12 @@ public fun CommandBuilder.entityAnchor(name: String): ArgumentRef<LookAnchor> =
 public fun CommandBuilder.heightMap(name: String): ArgumentRef<HeightMap> =
     argument(name, paper(ArgumentTypes.heightMap(), "a height map") { map, _ -> map })
 
+/** A loaded world, by key. */
 @SculkStable
 public fun CommandBuilder.world(name: String): ArgumentRef<World> =
     argument(name, paper(ArgumentTypes.world(), "a world") { world, _ -> world })
 
+/** A game mode, by its lower-case name. */
 @SculkStable
 public fun CommandBuilder.gameMode(name: String): ArgumentRef<GameMode> =
     argument(name, paper(ArgumentTypes.gameMode(), "a game mode") { mode, _ -> mode })
@@ -179,6 +182,7 @@ public fun CommandBuilder.itemStack(name: String): ArgumentRef<ItemStack> =
 public fun CommandBuilder.blockState(name: String): ArgumentRef<BlockState> =
     argument(name, paper(ArgumentTypes.blockState(), "a block") { state, _ -> state })
 
+/** One of the sixteen named text colours, such as `gold`. */
 @SculkStable
 public fun CommandBuilder.namedColor(name: String): ArgumentRef<NamedTextColor> =
     argument(name, paper(ArgumentTypes.namedColor(), "a colour name") { colour, _ -> colour })

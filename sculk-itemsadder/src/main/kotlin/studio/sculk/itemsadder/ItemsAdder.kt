@@ -9,7 +9,7 @@ import studio.sculk.paper.PaperIntegrationHost
 import studio.sculk.paper.PaperRuntime
 
 /**
- * ItemsAdder's items, blocks and furniture as a [CustomItemSource] (ADR-0040), when ItemsAdder is
+ * ItemsAdder's items, blocks and furniture as a [CustomItemSource], when ItemsAdder is
  * installed and enabled; otherwise a `SculkFailure.MissingIntegration`. Ids are ItemsAdder's own
  * namespaced ids, such as `iasurvival:ruby`.
  *

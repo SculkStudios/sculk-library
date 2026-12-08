@@ -83,6 +83,10 @@ public abstract class BuildSculkResourcePack : DefaultTask() {
     /** The files the plugin jar carries under `META-INF/sculk/resourcepacks/`. */
     @get:OutputDirectory public abstract val jarResources: DirectoryProperty
 
+    /**
+     * Builds the pack and writes its zip, SHA-1, report and jar resources; fails the build on an invalid
+     * setting or an error in the pack.
+     */
     @TaskAction
     public fun build() {
         val name = packName.get()
@@ -180,6 +184,7 @@ public abstract class GenerateSculkAssets : DefaultTask() {
 
     @get:OutputDirectory public abstract val outputDirectory: DirectoryProperty
 
+    /** Replaces the output directory with the generated pack sources. */
     @TaskAction
     public fun generate() {
         val directory = outputDirectory.get().asFile

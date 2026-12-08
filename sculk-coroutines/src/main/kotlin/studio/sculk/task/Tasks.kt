@@ -149,6 +149,7 @@ public class Debouncer(
     private val running = Mutex()
     private var waiting: Job? = null
 
+    /** Starts or restarts the wait; [action] runs once the triggers stop for the wait. Callable from any thread. */
     public fun trigger() {
         synchronized(lock) {
             waiting?.cancel()

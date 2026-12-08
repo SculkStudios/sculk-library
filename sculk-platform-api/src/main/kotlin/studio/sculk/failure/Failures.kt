@@ -53,6 +53,7 @@ public class FailureReport(
  */
 @SculkExperimental
 public fun interface FailureSink {
+    /** Delivers [report]; may block or suspend. */
     public suspend fun write(report: FailureReport)
 
     @SculkExperimental

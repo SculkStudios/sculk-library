@@ -18,12 +18,16 @@ public interface CacheStore<K : Any, V : Any> {
     /** Stores [value] for [key], or an absence when it is null, timed from now. */
     public fun write(key: K, value: V?)
 
+    /** Drops the entry for [key], live or expired; nothing happens when there is none. */
     public fun remove(key: K)
 
+    /** Drops every entry. */
     public fun removeAll()
 
+    /** Drops each entry whose key matches [predicate], which may run on any thread and must not block. */
     public fun removeIf(predicate: (K) -> Boolean)
 
+    /** Roughly how many entries are held, expired ones included until the store evicts them; for metrics, never for logic. */
     public fun estimatedSize(): Long
 
     /** Nanoseconds since the value held for [key] was written, without recording an access; null when no value is held. */

@@ -36,6 +36,7 @@ public abstract class GenerateSculkMetrics : DefaultTask() {
 
     @get:OutputDirectory public abstract val outputDirectory: DirectoryProperty
 
+    /** Replaces the output directory with the generated metrics sources. */
     @TaskAction
     public fun generate() {
         val directory = outputDirectory.get().asFile

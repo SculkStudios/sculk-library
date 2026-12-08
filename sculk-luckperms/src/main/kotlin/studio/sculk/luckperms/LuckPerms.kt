@@ -8,7 +8,7 @@ import studio.sculk.permission.PermissionSubject
 import java.util.UUID
 
 /**
- * LuckPerms, reached through its API (ADR-0040): the contexts it computes, users online or not, and
+ * LuckPerms, reached through its API: the contexts it computes, users online or not, and
  * their permissions, meta and groups. Get one with [luckPerms].
  *
  * Contexts are LuckPerms's own: its keys and values, such as `world=world_nether` on Paper, not the

@@ -242,6 +242,7 @@ public sealed class CommandResult {
     /** What the sender is told, rendered with [text] from [messages]; null when there is nothing to say. */
     public abstract fun message(text: Text, messages: CommandMessages): Component?
 
+    /** The executor ran to the end; the sender is told nothing. */
     @SculkStable
     public data object Success : CommandResult() {
         override fun message(text: Text, messages: CommandMessages): Component? = null

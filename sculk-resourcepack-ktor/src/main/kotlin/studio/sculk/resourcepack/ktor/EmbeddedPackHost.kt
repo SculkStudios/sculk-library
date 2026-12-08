@@ -101,7 +101,7 @@ public class PackHostSettings(
 }
 
 /**
- * A [PackHost] that serves packs itself over `sculk-web` (ADR-0042, ADR-0043). A pack is served at
+ * A [PackHost] that serves packs itself over `sculk-web`. A pack is served at
  * `<publicUrl>/packs/<sha1>.zip`, so a new build gets a new URL and no cache can serve a stale pack.
  * Responses carry the SHA-1 as a strong `ETag`, and a matching `If-None-Match` gets 304 with no body.
  * Anything but a published pack's path, the health endpoint included, is 404.

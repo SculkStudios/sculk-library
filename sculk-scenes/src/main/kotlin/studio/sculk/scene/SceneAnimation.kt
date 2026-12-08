@@ -9,7 +9,7 @@ import kotlin.math.abs
 import kotlin.math.floor
 
 /**
- * A node's transform driven by a `sculk-effects` [Track] (ADR-0035), from `Scene.animate`. While it
+ * A node's transform driven by a `sculk-effects` [Track], from `Scene.animate`. While it
  * runs it owns the node's transform: spec updates still change everything else. Closing it, or a later
  * animation of the same node, ends it, and the node slides back to its spec transform. Closing twice
  * does nothing.

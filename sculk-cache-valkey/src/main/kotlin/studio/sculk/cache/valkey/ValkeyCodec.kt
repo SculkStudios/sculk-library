@@ -12,8 +12,10 @@ import studio.sculk.annotation.SculkExperimental
  */
 @SculkExperimental
 public interface ValkeyCodec<T : Any> {
+    /** The bytes for [value]; equal values give equal bytes. */
     public fun encode(value: T): ByteArray
 
+    /** The value [bytes] hold, or throws when they do not hold one this codec wrote. */
     public fun decode(bytes: ByteArray): T
 
     @SculkExperimental

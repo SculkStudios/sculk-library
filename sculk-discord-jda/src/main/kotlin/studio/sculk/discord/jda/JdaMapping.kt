@@ -130,6 +130,7 @@ public object JdaMapping {
     /** [message] as JDA edit data, replacing the whole message. */
     public fun edit(message: DiscordMessage): MessageEditData = MessageEditData.fromCreateData(create(message))
 
+    /** [modal] as a JDA modal, with its inputs in order. */
     public fun modal(modal: Modal): JdaModal = JdaModal.create(modal.customId, modal.title)
         .addComponents(
             modal.components.map { component ->
@@ -141,6 +142,7 @@ public object JdaMapping {
         )
         .build()
 
+    /** [spec] as JDA command data, with its options, contexts, install types and default permissions. */
     public fun command(spec: DiscordCommandSpec): CommandData {
         val data: CommandData = when (spec) {
             is SlashCommand -> Commands.slash(spec.name, spec.description).also { slash ->

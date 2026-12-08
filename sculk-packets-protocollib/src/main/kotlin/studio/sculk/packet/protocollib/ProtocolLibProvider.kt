@@ -11,7 +11,7 @@ import studio.sculk.runtime.SculkRuntime
 
 /**
  * Finds ProtocolLib. Links only Paper: the backend class, which links ProtocolLib, is loaded by
- * name once the plugin is known to be enabled (ADR-0028). Not API; `packets(runtime)` loads it.
+ * name once the plugin is known to be enabled. `packets(runtime)` loads it.
  */
 @SculkInternal
 public class ProtocolLibProvider : PacketBackendProvider {

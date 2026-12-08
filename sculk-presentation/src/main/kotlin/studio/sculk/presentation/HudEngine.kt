@@ -64,7 +64,7 @@ internal class Rendered(val component: Component, val tags: Set<String>)
 internal typealias ViewerRender = (viewer: UUID, template: String) -> Rendered?
 
 /**
- * One player's HUD as a render graph (ADR-0030): each surface remembers what it last sent and the
+ * One player's HUD as a render graph: each surface remembers what it last sent and the
  * placeholder tags it used, and [wake] renders only what is dirty, due or newly shown or hidden.
  * Not thread-safe: the driver calls it on the player's thread only.
  */

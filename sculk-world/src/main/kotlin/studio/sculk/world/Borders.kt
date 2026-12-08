@@ -57,7 +57,7 @@ public data class BorderSpec(
 }
 
 /**
- * World borders, for a whole world and for single players (ADR-0045). Every supported server has
+ * World borders, for a whole world and for single players. Every supported server has
  * both through the API.
  *
  * A world's border is global state: writes run on the global region (the main thread on Paper, the

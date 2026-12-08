@@ -290,6 +290,7 @@ public class Requirement internal constructor(
     @SculkExperimental
     public val checks: List<PermissionCheck> get() = listOfNotNull(check) + also?.checks.orEmpty()
 
+    /** Whether [source] passes the permission check, the condition and every requirement this one was joined with. */
     public fun test(source: CommandSource): Boolean =
         (check == null || check.test(source)) && (condition == null || condition(source)) && (also == null || also.test(source))
 

@@ -58,7 +58,7 @@ public class PaperRuntime internal constructor(
     @SculkExperimental
     public val messaging: PluginMessaging by lazy { PaperMessaging(this) }
 
-    /** Tracked hops to an entity's, a region's or the global thread for Sculk's own modules. Not API. */
+    /** Tracked hops to an entity's, a region's or the global thread for Sculk's own modules. */
     @SculkInternal
     public val ownerTasks: OwnerTasks by lazy {
         OwnerTasks(

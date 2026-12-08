@@ -57,14 +57,17 @@ public class FakeCommandSource(
         "*" in granted || permission.node in granted || permission.default.appliesTo(operator = false)
     }
 
+    /** Grants [permission]; `*` grants every node. */
     public fun grant(permission: String) {
         synchronized(lock) { granted += permission }
     }
 
+    /** Takes back [permission] if it was granted. */
     public fun revoke(permission: String) {
         synchronized(lock) { granted -= permission }
     }
 
+    /** Forgets every message received so far. */
     public fun clearMessages() {
         synchronized(lock) { received.clear() }
     }

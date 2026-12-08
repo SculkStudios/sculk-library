@@ -39,7 +39,7 @@ public class TextAction private constructor(
     public companion object {
         /**
          * A click that a [ClickCallbacks] implementation routes back to its callback [id]. [event] is
-         * the platform's click, passed as `Any` because Adventure 5 made the type generic. Not API.
+         * the platform's click, passed as `Any` because Adventure 5 made the type generic.
          */
         @SculkInternal
         public fun callback(id: String, event: Any): TextAction = TextAction(Kind.CALLBACK, id, event as ClickEvent)

@@ -23,9 +23,10 @@ import studio.sculk.pdc.PdcCodec
 import studio.sculk.pdc.PdcKey
 import studio.sculk.text.Text
 
-/** The parts of compiling a spec that differ across Paper versions (ADR-0028). Not API. */
+/** The parts of compiling a spec that differ across Paper versions; any thread, on a stack only the caller holds. */
 @SculkInternal
 public interface ItemAdapter {
+    /** Makes [stack] unbreakable. */
     public fun unbreakable(stack: ItemStack)
 
     /**
@@ -36,7 +37,7 @@ public interface ItemAdapter {
     public fun hide(stack: ItemStack, tooltip: Boolean, parts: Set<TooltipPart>, components: Set<DataComponentType>, splitLines: Boolean?)
 }
 
-/** Writes the components of [NewerComponent], all newer than the 1.21.4 floor (ADR-0028). Not API. */
+/** Writes the components of [NewerComponent], all newer than the 1.21.4 floor. */
 @SculkInternal
 public interface CombatAdapter {
     /** Writes each such component [spec] sets; the caller has confirmed the server has every one of them. */
@@ -64,7 +65,10 @@ internal enum class NewerComponent(val property: String, val id: String, private
     }
 }
 
-/** Compiles [ItemSpec]s. Components whose API is the same on every supported version are written here. */
+/**
+ * Compiles [ItemSpec]s. Components whose API is the same on every supported version are written here.
+ * A new stack belongs to no world or inventory, so compiling runs on any thread.
+ */
 @OptIn(SculkExperimental::class)
 internal object ItemCompiler {
     /** Written on every stack of a spec with an id; read by [CustomItems.identify]. */
