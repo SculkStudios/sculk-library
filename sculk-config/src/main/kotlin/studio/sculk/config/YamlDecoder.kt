@@ -19,8 +19,8 @@ import org.snakeyaml.engine.v2.nodes.Tag
 import studio.sculk.Secret
 import studio.sculk.annotation.SculkExperimental
 
-/** A key the file has and the schema does not read. */
-internal class UnknownKey(val path: String, val line: Int?)
+/** A key the file has and the schema does not read, with the read key at its level it most likely meant. */
+internal class UnknownKey(val path: String, val line: Int?, val nearest: String?)
 
 /**
  * What every decoder in one decode shares: the file name for errors, the environment, the serializers
@@ -242,7 +242,10 @@ internal class MappingDecoder(
     override var annotations: List<Annotation> = emptyList()
 
     override fun endStructure(descriptor: SerialDescriptor) {
-        (entries - keys.toSet()).forEach { (key, tuple) -> context.unknownKeys += UnknownKey(child(basePath, key), tuple.keyNode.line()) }
+        (entries - keys.toSet()).forEach { (key, tuple) ->
+            val nearest = nearestKey(key, keys)?.let { child(basePath, it) }
+            context.unknownKeys += UnknownKey(child(basePath, key), tuple.keyNode.line(), nearest)
+        }
     }
 
     override fun decodeElementIndex(descriptor: SerialDescriptor): Int {

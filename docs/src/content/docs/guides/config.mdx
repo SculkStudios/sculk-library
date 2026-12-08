@@ -102,9 +102,13 @@ A bad value produces a message a server owner can act on without reading code, s
   setting the file reads from the environment has `fromEnvironment` set and shows its placeholder,
   never the variable's value; `update` writes text literally, so an editor's input cannot read a
   variable either.
-- **Unknown keys.** A key the file has and the type does not, such as a typo, is kept and warned
-  about once, with the file and line, through `warn` (the platform log unless you set it to your
-  logger). Set `onUnknownKey` to handle it yourself, or to `{ _, _ -> }` to stay silent.
+- **Unknown keys.** A key the file has and the type does not, such as a typo or a key a newer
+  version renamed, is kept and warned about once, with the file, the line and the key it most likely
+  meant, through `warn` (the platform log unless you set it to your logger):
+  `config.yml: unknown key 'npc.click-cooldown-millis' (line 12) is kept but not read; did you mean 'npc.click-cooldown'?`.
+  Set `onUnknownKey` to handle it yourself, or to `{ _, _ -> }` to stay silent. With `strict = true`
+  the first unknown key fails the load or reload instead, as an `InvalidConfig` naming the same key,
+  line and guess, and nothing is written.
 - **Secrets.** A value typed `ConfigSecret` (a `Secret`) is never echoed in an error message.
 
 The options are set in the trailing block of `load`:
