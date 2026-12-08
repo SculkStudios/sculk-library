@@ -68,9 +68,19 @@ val network = Network.open(sculk, PluginMessagingTransport(sculk.messaging), Net
     .getOrElse { return logger.error(it.describe()) }
 ```
 
-The secret must be the same on every node and at least 12 characters. You may reuse Velocity's
-`forwarding.secret`. Keep it out of your plugin jar and out of any file players can read. The network
-closes with your plugin.
+The secret must be the same on every node and at least 12 characters. Generate a dedicated random
+one, for example with `openssl rand -base64 32`, and never reuse Velocity's `forwarding.secret`: the
+network secret sits in plugin config files, which get pasted into support channels and backed up in
+places the proxy's secret never goes, and anyone who learns the forwarding secret can connect to a
+backend directly and log in as any UUID, an operator's included. Keep it out of your plugin jar and
+out of any file players can read. The network closes with your plugin.
+
+Every node that holds the shared secret can sign a frame in any node's name. Over plugin messaging the
+proxy drops a frame whose sender is not the backend it came from, but over Valkey nothing does, so a
+compromised backend could speak as the proxy. If a backend could be compromised, give each node a
+`NodeIdentity`: its own Ed25519 key, generated once with `NodeIdentity.generate()`, plus the public
+key of every other node. Each frame is then signed with its sender's key and checked against the key
+the receiver holds for that sender. Every node of a network uses an identity or none does.
 
 ## Send and listen
 
