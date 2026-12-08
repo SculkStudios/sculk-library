@@ -9,6 +9,7 @@ support:
   folia: { level: full, note: 'handlers run off the game threads; reach the world with withGlobal, withRegion or withEntity' }
   canvas: { level: full, note: 'as on Folia' }
   velocity: { level: full, note: 'shade JDA yourself; Velocity has no library loader' }
+compiled: true
 ---
 
 import { Aside } from '~/components/mdx';
@@ -54,7 +55,7 @@ import studio.sculk.discord.componentsMessage
 val status = componentsMessage {
     container(accentColor = 0x57F287) {
         section(Thumbnail(MediaItem("https://cdn.example.com/icons/server.png"), description = "Server icon")) {
-            text("## <server> is online", "server" to server.name)
+            text("## <server> is online", "server" to serverName)
             text("All systems normal · <players> players on <version>", "players" to online, "version" to version)
         }
         separator()
@@ -94,7 +95,7 @@ Discord, listing every problem with where it is:
 ```kotlin
 when (val checked = status.validate()) {
     is SculkResult.Success -> Unit
-    is SculkFailure -> logger.warn(checked.describe())
+    is SculkFailure -> logger.warning(checked.describe())
     // components[0].children[3]: a gallery holds 1 to 10 items, not 12
 }
 ```
@@ -108,19 +109,19 @@ the content, embed, modal and command limits Discord documents.
 A webhook needs no bot and no gateway. Keep its URL in your config as a secret: it is a credential.
 
 ```kotlin
-import studio.sculk.Secret
 import studio.sculk.discord.DiscordWebhook
 import studio.sculk.discord.WebhookOptions
 
-val webhook = DiscordWebhook.parse(Secret(config.statusWebhook)).getOrElse { failure ->
-    logger.error(failure.describe())
+// settings.statusWebhook: a Secret from your config
+val webhook = DiscordWebhook.parse(settings.statusWebhook).getOrElse { failure ->
+    logger.severe(failure.describe())
     return
 }
 
 sculk.scope.launch(Dispatchers.IO) {
     when (val sent = webhook.send(status, WebhookOptions(username = "Status"))) {
         is SculkResult.Success -> lastStatusId = sent.value.id
-        is SculkFailure -> logger.warn(sent.describe())
+        is SculkFailure -> logger.warning(sent.describe())
     }
 }
 ```
@@ -149,8 +150,8 @@ import studio.sculk.discord.DiscordBot
 import studio.sculk.discord.SlashCommand
 import studio.sculk.discord.jda.JdaBackend
 
-val bot = DiscordBot.open(sculk.scope, JdaBackend(Secret(config.botToken))).getOrElse { failure ->
-    logger.error(failure.describe())
+val bot = DiscordBot.open(sculk.scope, JdaBackend(settings.botToken)).getOrElse { failure ->
+    logger.severe(failure.describe())
     return
 }
 
