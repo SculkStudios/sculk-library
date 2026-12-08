@@ -118,6 +118,8 @@ public final class studio/sculk/dialog/Dialogs {
 
 public final class studio/sculk/dialog/RegisteredDialogsKt {
 	public static final fun registerDialog (Lio/papermc/paper/plugin/bootstrap/BootstrapContext;Lnet/kyori/adventure/key/Key;Lstudio/sculk/dialog/DialogSpec;Ljava/util/Set;Lstudio/sculk/text/Text;)Lstudio/sculk/SculkResult;
+	public static final fun registerDialog (Lio/papermc/paper/plugin/bootstrap/BootstrapContext;Lnet/kyori/adventure/key/Key;Lstudio/sculk/dialog/DialogSpec;Ljava/util/Set;Lstudio/sculk/text/Text;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkResult;
 	public static synthetic fun registerDialog$default (Lio/papermc/paper/plugin/bootstrap/BootstrapContext;Lnet/kyori/adventure/key/Key;Lstudio/sculk/dialog/DialogSpec;Ljava/util/Set;Lstudio/sculk/text/Text;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+	public static synthetic fun registerDialog$default (Lio/papermc/paper/plugin/bootstrap/BootstrapContext;Lnet/kyori/adventure/key/Key;Lstudio/sculk/dialog/DialogSpec;Ljava/util/Set;Lstudio/sculk/text/Text;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
 }
 

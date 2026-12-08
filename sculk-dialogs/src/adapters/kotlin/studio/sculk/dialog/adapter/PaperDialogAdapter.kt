@@ -49,7 +49,7 @@ internal class PaperDialogAdapter : DialogAdapter {
         answer: (button: Int, values: Map<String, Any?>) -> Unit,
     ) {
         val render = { template: String -> text.render(template, values) }
-        // One use per showing; an unanswered dialog's callbacks expire with the lifetime.
+        // One use per button; Dialogs lets only the first press of the latest showing through, and unanswered callbacks expire.
         val type = type(spec, render) { index -> DialogAction.customClick({ view, _ -> answer(index, read(spec, view)) }, OPTIONS) }
         player.showDialog(Dialog.create { factory -> factory.empty().base(base(spec, render)).type(type) })
     }
@@ -86,7 +86,7 @@ internal class PaperDialogAdapter : DialogAdapter {
     override fun listen(
         plugin: Plugin,
         lookup: (Key) -> DialogSpec?,
-        answer: (player: Player, spec: DialogSpec, button: Int, values: Map<String, Any?>) -> Unit,
+        answer: (player: Player, key: Key, button: Int, values: Map<String, Any?>) -> Unit,
     ) {
         val listener = object : Listener {
             @EventHandler
@@ -97,8 +97,9 @@ internal class PaperDialogAdapter : DialogAdapter {
                 val at = id.value().lastIndexOf(BUTTON)
                 if (at < 0) return
                 val button = id.value().substring(at + BUTTON.length).toIntOrNull() ?: return
-                val spec = lookup(Key.key(id.namespace(), id.value().substring(0, at))) ?: return
-                answer(player, spec, button, event.dialogResponseView?.let { read(spec, it) } ?: emptyMap())
+                val key = Key.key(id.namespace(), id.value().substring(0, at))
+                val spec = lookup(key) ?: return
+                answer(player, key, button, event.dialogResponseView?.let { read(spec, it) } ?: emptyMap())
             }
         }
         plugin.server.pluginManager.registerEvents(listener, plugin)
@@ -162,6 +163,6 @@ internal class PaperDialogAdapter : DialogAdapter {
     private companion object {
         const val BUTTON = "/button/"
 
-        val OPTIONS: ClickCallback.Options = ClickCallback.Options.builder().uses(1).lifetime(Duration.ofMinutes(10)).build()
+        val OPTIONS: ClickCallback.Options = ClickCallback.Options.builder().uses(1).lifetime(Duration.ofMinutes(5)).build()
     }
 }
