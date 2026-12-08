@@ -1,11 +1,17 @@
 package studio.sculk.resourcepack
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.future.await
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
+import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.URI
@@ -140,9 +146,10 @@ public class ExternalPackHost(
          * SHA-1 of what was served: for a pack someone else built and hosts. Does network I/O.
          *
          * Only `https` to public addresses unless [allowPrivateNetwork]: plain `http`, and a host that
-         * resolves to a loopback, private, link-local or wildcard address, fail with
-         * [PackFailure.Refused], each redirect (at most three) checked again, so a configured URL
-         * cannot reach into the server's own network.
+         * resolves to a loopback, private, carrier-grade NAT, link-local or wildcard address, fail
+         * with [PackFailure.Refused], each redirect (at most three) checked again, so a configured
+         * URL cannot reach into the server's own network. [timeout] bounds the whole fetch, redirects
+         * and body included; a malformed redirect fails with [PackFailure.Unreachable].
          */
         public suspend fun fetch(
             url: URI,
@@ -152,42 +159,61 @@ public class ExternalPackHost(
         ): SculkResult<HostedPack> {
             val client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).connectTimeout(timeout.toJavaDuration()).build()
             return try {
-                var target = url
-                var response: HttpResponse<java.io.InputStream>
-                var redirects = 0
-                while (true) {
-                    refusal(target, allowPrivateNetwork)?.let { return it }
-                    val request = HttpRequest.newBuilder(target).timeout(timeout.toJavaDuration()).GET().build()
-                    response = client.sendAsync(request, HttpResponse.BodyHandlers.ofInputStream()).await()
-                    val location = response.headers().firstValue("Location").orElse(null)
-                    if (response.statusCode() !in REDIRECTS || location == null) break
-                    response.body().close()
-                    if (++redirects > MAX_REDIRECTS) return PackFailure.Unreachable(url, "more than $MAX_REDIRECTS redirects")
-                    target = target.resolve(location)
-                }
-                if (response.statusCode() != HTTP_OK) {
-                    response.body().close()
-                    return PackFailure.Unreachable(url, "HTTP ${response.statusCode()}")
-                }
-                val bytes = response.body().use { input ->
-                    val out = ByteArrayOutputStream()
-                    val buffer = ByteArray(BUFFER)
-                    var total = 0L
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        total += read
-                        if (total > maxBytes) return PackFailure.Unreachable(url, "more than $maxBytes bytes")
-                        out.write(buffer, 0, read)
-                    }
-                    out.toByteArray()
-                }
-                val name = url.path.substringAfterLast('/').substringBeforeLast('.').ifEmpty { "pack" }
-                SculkResult.success(HostedPack(name, url, Sha1.of(bytes), bytes.size.toLong()))
+                // One deadline for every redirect and the whole body, so a server that trickles bytes cannot hold the
+                // fetch open; timed on the I/O dispatcher, so it is wall time even under a test's virtual time.
+                withContext(Dispatchers.IO) { withTimeoutOrNull(timeout) { download(client, url, maxBytes, timeout, allowPrivateNetwork) } }
+                    ?: PackFailure.Unreachable(url, "no complete response within $timeout")
             } catch (failure: IOException) {
                 PackFailure.Unreachable(url, failure.message ?: failure::class.simpleName.orEmpty(), failure)
+            } catch (malformed: IllegalArgumentException) {
+                PackFailure.Unreachable(url, "a malformed URL or redirect", malformed)
             } finally {
                 client.close()
+            }
+        }
+
+        private suspend fun download(
+            client: HttpClient,
+            url: URI,
+            maxBytes: Long,
+            timeout: Duration,
+            allowPrivateNetwork: Boolean,
+        ): SculkResult<HostedPack> {
+            var target = url
+            var response: HttpResponse<InputStream>
+            var redirects = 0
+            while (true) {
+                refusal(target, allowPrivateNetwork)?.let { return it }
+                val request = HttpRequest.newBuilder(target).timeout(timeout.toJavaDuration()).GET().build()
+                response = client.sendAsync(request, HttpResponse.BodyHandlers.ofInputStream()).await()
+                val location = response.headers().firstValue("Location").orElse(null)
+                if (response.statusCode() !in REDIRECTS || location == null) break
+                response.body().close()
+                if (++redirects > MAX_REDIRECTS) return PackFailure.Unreachable(url, "more than $MAX_REDIRECTS redirects")
+                target = target.resolve(location)
+            }
+            if (response.statusCode() != HTTP_OK) {
+                response.body().close()
+                return PackFailure.Unreachable(url, "HTTP ${response.statusCode()}")
+            }
+            // Interruptible, so the deadline's cancellation stops a blocked read; the stream closes either way.
+            val bytes = runInterruptible(Dispatchers.IO) { response.body().use { readAtMost(it, maxBytes) } }
+                ?: return PackFailure.Unreachable(url, "more than $maxBytes bytes")
+            val name = url.path.substringAfterLast('/').substringBeforeLast('.').ifEmpty { "pack" }
+            return SculkResult.success(HostedPack(name, url, Sha1.of(bytes), bytes.size.toLong()))
+        }
+
+        /** All of [input], or null as soon as it exceeds [maxBytes]. */
+        private fun readAtMost(input: InputStream, maxBytes: Long): ByteArray? {
+            val out = ByteArrayOutputStream()
+            val buffer = ByteArray(BUFFER)
+            var total = 0L
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) return out.toByteArray()
+                total += read
+                if (total > maxBytes) return null
+                out.write(buffer, 0, read)
             }
         }
 
@@ -205,7 +231,9 @@ public class ExternalPackHost(
             val private = addresses.firstOrNull {
                 it.isLoopbackAddress || it.isSiteLocalAddress || it.isLinkLocalAddress || it.isAnyLocalAddress ||
                     // IPv6 unique local addresses, fc00::/7, which isSiteLocalAddress does not cover.
-                    (it is Inet6Address && (it.address[0].toInt() and UNIQUE_LOCAL_MASK) == UNIQUE_LOCAL_PREFIX)
+                    (it is Inet6Address && (it.address[0].toInt() and UNIQUE_LOCAL_MASK) == UNIQUE_LOCAL_PREFIX) ||
+                    // Carrier-grade NAT, 100.64.0.0/10: shared address space inside a provider's or cloud's network.
+                    (it is Inet4Address && it.address[0].toInt() == CGNAT_FIRST && (it.address[1].toInt() and CGNAT_MASK) == CGNAT_SECOND)
             }
             return private?.let { PackFailure.Refused(url, "${it.hostAddress} is not a public address") }
         }
@@ -216,5 +244,8 @@ public class ExternalPackHost(
         private val REDIRECTS = setOf(301, 302, 303, 307, 308)
         private const val UNIQUE_LOCAL_MASK = 0xFE
         private const val UNIQUE_LOCAL_PREFIX = 0xFC
+        private const val CGNAT_FIRST = 100
+        private const val CGNAT_SECOND = 64
+        private const val CGNAT_MASK = 0xC0
     }
 }
