@@ -44,7 +44,7 @@ public class WebhookSettings(
     /** The longest rate-limit wait accepted; a longer one fails with [DiscordFailure.RateLimited] at once. */
     public val maxRetryWait: Duration = 30.seconds,
     /** The limit on one HTTP exchange. */
-    public val timeout: Duration = 15.seconds,
+    public val requestTimeout: Duration = 15.seconds,
     /** Discord's API root. Only a test or a trusted proxy changes it; the token is sent there. */
     public val apiBase: URI = URI.create("https://discord.com/api/v10"),
     /** Sends that may wait behind the one in flight; past it, [overflow] decides. */
@@ -55,7 +55,7 @@ public class WebhookSettings(
     init {
         require(maxRetries >= 0) { "maxRetries must not be negative." }
         require(maxQueued >= 0) { "maxQueued must not be negative." }
-        require(maxRetryWait >= Duration.ZERO && timeout > Duration.ZERO) { "Waits and timeouts must be positive." }
+        require(maxRetryWait >= Duration.ZERO && requestTimeout > Duration.ZERO) { "Waits and timeouts must be positive." }
     }
 }
 
@@ -232,8 +232,8 @@ public class DiscordWebhook private constructor(
                 if (wait.isPositive()) delay(wait)
             }
             val response = try {
-                withTimeoutOrNull(settings.timeout) { http.send(request) }
-                    ?: return DiscordFailure.Unreachable("no answer within ${settings.timeout}")
+                withTimeoutOrNull(settings.requestTimeout) { http.send(request) }
+                    ?: return DiscordFailure.Unreachable("no answer within ${settings.requestTimeout}")
             } catch (error: IOException) {
                 return DiscordFailure.Unreachable(redact(error.message ?: error::class.simpleName.orEmpty()))
             }

@@ -42,15 +42,15 @@ public interface UpdateChecker {
     public companion object {
         /**
          * A checker that reads [source] over HTTP for a plugin running [current], caching an answer for [cacheFor]
-         * and giving up on a request after [timeout].
+         * and giving up on a request after [requestTimeout].
          */
         public fun http(
             source: UpdateSource,
             current: String,
             cacheFor: Duration = 6.hours,
-            timeout: Duration = 10.seconds,
+            requestTimeout: Duration = 10.seconds,
             clock: SculkClock = SculkClock.SYSTEM,
-        ): UpdateChecker = HttpUpdateChecker(source, current, cacheFor, timeout, clock)
+        ): UpdateChecker = HttpUpdateChecker(source, current, cacheFor, requestTimeout, clock)
     }
 }
 

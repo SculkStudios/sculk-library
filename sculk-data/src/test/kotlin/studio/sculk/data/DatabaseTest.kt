@@ -88,7 +88,7 @@ class DatabaseTest {
 
     @Test
     fun `a caller that gets no connection in time is told so`() = real {
-        val database = open(Sqlite.file(directory.resolve("data.db")).copy(connectionTimeout = 300.milliseconds))
+        val database = open(Sqlite.file(directory.resolve("data.db")).with { connectionTimeout = 300.milliseconds })
         val ledger = database.repository<Entry, Long>("ledger").getOrThrow()
         val holding = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
@@ -205,7 +205,7 @@ class DatabaseTest {
             override val library: String get() = "Example JDBC"
         }
 
-        val outcome = Database.open(scope, Sqlite.file(directory.resolve("x.db")).copy(driver = absent)) {}
+        val outcome = Database.open(scope, Sqlite.file(directory.resolve("x.db")).with { driver = absent }) {}
 
         assertEquals("Example JDBC", assertInstanceOf(SculkFailure.MissingIntegration::class.java, outcome).integration)
     }
@@ -323,7 +323,7 @@ class DatabaseTest {
 
     @Test
     fun `every repository statement carries the configured query timeout`() = real {
-        val database = open(RecordingSqlite.file(directory.resolve("bounded.db")).copy(queryTimeout = 7.seconds))
+        val database = open(RecordingSqlite.file(directory.resolve("bounded.db")).with { queryTimeout = 7.seconds })
         val ledger = database.repository<Entry, Long>("ledger").getOrThrow()
         RecordingSqlite.queryTimeouts.clear()
 

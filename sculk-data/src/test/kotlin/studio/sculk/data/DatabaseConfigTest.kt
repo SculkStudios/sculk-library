@@ -10,6 +10,8 @@ import studio.sculk.SculkResult
 import studio.sculk.Secret
 import studio.sculk.getOrNull
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 class DatabaseConfigTest {
     private val driver = object : DatabaseDriver {
@@ -39,6 +41,17 @@ class DatabaseConfigTest {
         assertThrows<IllegalArgumentException> { DatabaseConfig(driver, "mysql://db/game") }
         assertThrows<IllegalArgumentException> { DatabaseConfig(driver, "jdbc:x", maximumPoolSize = 0) }
         assertThrows<IllegalArgumentException> { DatabaseConfig(driver, "jdbc:x", connectionTimeout = 100.milliseconds) }
+        assertThrows<IllegalArgumentException> { DatabaseConfig(driver, "jdbc:x").with { maximumPoolSize = 0 } }
+    }
+
+    @Test
+    fun `with changes only what its block sets`() {
+        val base = DatabaseConfig(driver, "jdbc:x", username = "steve", maximumPoolSize = 4)
+        val changed = base.with { queryTimeout = 7.seconds }
+        assertEquals(7.seconds, changed.queryTimeout)
+        assertEquals("steve", changed.username)
+        assertEquals(4, changed.maximumPoolSize)
+        assertEquals(1.minutes, base.queryTimeout)
     }
 
     @Test

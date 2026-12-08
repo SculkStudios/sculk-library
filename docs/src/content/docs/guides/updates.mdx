@@ -38,8 +38,8 @@ override suspend fun start() {
 }
 ```
 
-- The first check runs five seconds after `start`, so it never competes with the server starting; later ones run
-  every `checkEveryHours`. Requests run on the async context, suspend instead of blocking, and give up after ten
+- The first check runs five seconds after `open`, so it never competes with the server starting; later ones run
+  every `checkEvery` (six hours, at least one). Requests run on the async context, suspend instead of blocking, and give up after ten
   seconds.
 - An answer is cached for six hours; `greet` reads only the cache, so a join never waits for the network.
 - The console hears once per new version, and once per outage rather than once per failed attempt.
@@ -70,7 +70,7 @@ data class Settings(
 updates:
   enabled: true
   notifyOnJoin: true
-  checkEveryHours: 6
+  checkEvery: 6h
 ```
 
 The JVM flag `-Dsculk.updates=false` switches the checks of every Sculk plugin on the server off at once.
