@@ -221,6 +221,21 @@ class MenuInputTest {
     }
 
     @Test
+    fun `a plugin disabling, whose listeners no longer hear the close, still gives the items back`() {
+        val session = open()
+        steve.cursor = stack(Material.EMERALD, 7)
+        steve.click(1)
+        val window = checkNotNull(steve.menu).contents
+        server.disabling = true
+        scope.close()
+        server.tick()
+        assertEquals(listOf(stack(Material.EMERALD, 7)), held().values.toList())
+        assertNull(window.getItem(1))
+        assertFalse(session.isOpen)
+        assertTrue(menus.open.isEmpty())
+    }
+
+    @Test
     fun `a title change reopens the window with the inputs and leaves no copy in the old one`() {
         val session = open()
         val old = checkNotNull(steve.menu).contents

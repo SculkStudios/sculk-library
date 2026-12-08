@@ -781,7 +781,12 @@ public class MenuSession<S : Any> internal constructor(
                 onEnd?.invoke(Answer.Reason.SHUT_DOWN)
             },
             settled = settled,
-            action = { if (isOpen) player.closeInventory() },
+            action = {
+                val contents = holder?.contents
+                if (isOpen) player.closeInventory()
+                // Bukkit skips a disabled plugin's listeners, so a close during onDisable is never heard: end the session here.
+                if (contents != null) closed(contents)
+            },
         )
     }
 

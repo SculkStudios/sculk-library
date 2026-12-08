@@ -13,8 +13,9 @@ graph limited to MIT, Apache-2.0, BSD and public-domain libraries (Kotlin, kotli
 HikariCP and the SLF4J API it needs, Caffeine). Adventure is provided by the server and never
 bundled.
 
-The build enforces this: `check` runs a licence report against `gradle/allowed-licenses.json` and
-fails when anything else reaches a published module's runtime classpath.
+The build enforces this: `checkLicense`, which CI runs on every build and every publish task depends on,
+checks each published module against `gradle/allowed-licenses.json` and fails when anything else reaches its
+runtime classpath.
 
 ## Data Sculk ships
 
@@ -88,7 +89,8 @@ when the operator has installed the upstream plugin or library.
 | VaultUnlocked, Vault | LGPL-3.0 or later | `sculk-vault` | Against `VaultUnlockedAPI`, which carries both the VaultUnlocked (`net.milkbowl.vault2`) and the legacy Vault (`net.milkbowl.vault`) interfaces. Vault itself has had no commit since March 2024. |
 | LuckPerms API | MIT | `sculk-luckperms` | |
 | MiniPlaceholders | Apache-2.0 | `sculk-miniplaceholders` | |
-| Floodgate | MIT | `sculk-floodgate` | |
+| Floodgate | MIT | `sculk-floodgate`, `sculk-prompts-floodgate` | |
+| Cumulus (`org.geysermc.cumulus:cumulus` 1.1.2) | MIT | `sculk-prompts-floodgate` | Bedrock forms; compileOnly, carried at runtime by the Floodgate plugin, and loaded only when Floodgate is installed. |
 | CraftEngine | GPL-3.0, declared in the POMs of both API artifacts, `net.momirealms:craft-engine-core` and `craft-engine-bukkit` 26.11, read 2026-12-07; neither jar carries a licence file. The repository and the Modrinth listing say GPL-3.0-only | `sculk-craftengine` | Compiled against the two API artifacts from `repo.momirealms.net`, like PlaceholderAPI. `craft-engine-core` shades relocated libraries (Adventure, NBT, an expression parser) under `net.momirealms.craftengine.libraries`; Sculk calls none of them. |
 | Oraxen | Oraxen License 1.0: not OSI-approved; forbids redistributing full, partial or modified versions; does not apply to code that uses Oraxen without containing it | `sculk-oraxen` | Never shaded, never vendored, never published in a test fixture. |
 | Nexo | Proprietary; no licence published for its API, and `com.nexomc:nexo` 1.30.2's POM declares none (read 2026-12-07) | `sculk-nexo` | Treated as all rights reserved: never shaded or redistributed. The artifact is the plugin itself, used only to compile against. |
@@ -139,7 +141,7 @@ Three supported ways to ship Sculk inside a plugin, in order of preference:
 | Item | State |
 | --- | --- |
 | Dependency verification (`gradle/verification-metadata.xml`) | In force since M3. Every resolved artifact must match a recorded SHA-256 and, where the publisher signs, a PGP signature from a key in `gradle/verification-keyring.keys`. A mismatch fails the build. The frozen Paper 1.21.x snapshot APIs are trusted by version pattern: Gradle cannot record timestamped snapshots, and Sculk only compiles against them and never ships them. The Floodgate, Geyser `common` and `spark-api` snapshots (ADR-0040) are pinned by timestamp in the catalog and trusted the same way, because a recorded snapshot entry makes `--write-verification-metadata` fail with a duplicate key. |
-| Licence allow-list | In force since M3. `check` fails when a published module's runtime classpath reaches a licence not in `gradle/allowed-licenses.json` (Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause, public domain). |
+| Licence allow-list | In force since M3. `checkLicense` (run by CI and before every publish) fails when a published module's runtime classpath reaches a licence not in `gradle/allowed-licenses.json` (Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause, public domain). |
 | Dependency lockfiles | Not used. No dependency uses a dynamic version, so resolution is already fixed, and verification fails on any artifact whose checksum is not recorded, which also catches a changed transitive dependency. Lockfiles would add one file per project without catching anything more. |
 | CycloneDX SBOM | Since M7. Every published module carries `<artifact>-<version>-cyclonedx.json` (CycloneDX 1.6) of its runtime classpath, except the Gradle plugin, whose publications also go to the Plugin Portal, which refuses JSON classifiers; `./gradlew cyclonedxBom` writes the aggregate of all of them to `build/reports/cyclonedx/bom.json`. The SBOMs carry no serial number, build URL or generation time, so they rebuild byte for byte like the jars. |
 | Central bundle | Since M7. `sculk.release` gathers every published module into one Central Portal deployment (nmcp, `USER_MANAGED`); `verifyCentralBundle` checks it (every component, POM name, description, URL, licence, developer and SCM, jar, sources and javadoc, SBOM, matching `.md5` and `.sha1`, and an `.asc` beside every file for a release) and the upload depends on it. Rehearsed with a throwaway key; no upload has been made. |

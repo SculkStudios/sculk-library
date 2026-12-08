@@ -138,6 +138,8 @@ class LeakSubjectPlugin : SculkPaperPlugin() {
         val panel = menu<Unit>(MenuLayout.chest(3)) {
             this.text = text
             title("<primary>Leak subject")
+            // The watcher leaves emeralds here: disabling the plugin must hand them back.
+            input(listOf(10, 11))
             render { slot(13, item(Material.DIAMOND) { name = "<primary>Still here" }) { refresh() } }
         }
         val question = dialog("<primary>Leak subject") {

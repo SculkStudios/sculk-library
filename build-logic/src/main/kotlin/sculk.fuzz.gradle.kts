@@ -42,8 +42,10 @@ tasks.register<Test>("fuzz") {
     systemProperty("jazzer.instrument", "studio.sculk.**,kotlinx.serialization.**,net.kyori.**,org.snakeyaml.**")
     workingDir = fuzzDirectory.get().asFile
     outputs.upToDateWhen { false }
+    // A local, so the action captures the provider and not the script (configuration cache).
+    val target = fuzzTarget
     doFirst {
-        check(fuzzTarget.isPresent) { "Name the fuzz target: -Psculk.fuzz.target=<fully qualified class>[.<method>]." }
+        check(target.isPresent) { "Name the fuzz target: -Psculk.fuzz.target=<fully qualified class>[.<method>]." }
         workingDir.mkdirs()
     }
 }

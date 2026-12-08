@@ -29,12 +29,14 @@ public abstract interface class studio/sculk/presentation/HudBoard {
 	public abstract fun hideSidebar ()V
 	public abstract fun nametag (Lstudio/sculk/presentation/NametagText;Lstudio/sculk/presentation/PerViewer;)Z
 	public static synthetic fun nametag$default (Lstudio/sculk/presentation/HudBoard;Lstudio/sculk/presentation/NametagText;Lstudio/sculk/presentation/PerViewer;ILjava/lang/Object;)Z
-	public abstract fun sidebar (Lnet/kyori/adventure/text/Component;Ljava/util/List;)Z
+	public abstract fun sidebar (Lnet/kyori/adventure/text/Component;Ljava/util/List;Lnet/kyori/adventure/text/format/Style;)Z
+	public static synthetic fun sidebar$default (Lstudio/sculk/presentation/HudBoard;Lnet/kyori/adventure/text/Component;Ljava/util/List;Lnet/kyori/adventure/text/format/Style;ILjava/lang/Object;)Z
 }
 
 public final class studio/sculk/presentation/HudBoard$DefaultImpls {
 	public static synthetic fun belowName$default (Lstudio/sculk/presentation/HudBoard;Lnet/kyori/adventure/text/Component;Lstudio/sculk/presentation/PerViewer;ILjava/lang/Object;)Z
 	public static synthetic fun nametag$default (Lstudio/sculk/presentation/HudBoard;Lstudio/sculk/presentation/NametagText;Lstudio/sculk/presentation/PerViewer;ILjava/lang/Object;)Z
+	public static synthetic fun sidebar$default (Lstudio/sculk/presentation/HudBoard;Lnet/kyori/adventure/text/Component;Ljava/util/List;Lnet/kyori/adventure/text/format/Style;ILjava/lang/Object;)Z
 }
 
 public abstract interface class studio/sculk/presentation/HudBoards {
@@ -51,7 +53,9 @@ public final class studio/sculk/presentation/HudBuilder {
 	public static synthetic fun belowName$default (Lstudio/sculk/presentation/HudBuilder;Ljava/lang/String;Lstudio/sculk/presentation/Update;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 	public final fun nametag (Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/presentation/Update;Lkotlin/jvm/functions/Function1;)V
 	public static synthetic fun nametag$default (Lstudio/sculk/presentation/HudBuilder;Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/presentation/Update;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public final fun sidebar (Ljava/lang/String;Ljava/util/List;Lnet/kyori/adventure/text/format/Style;Lstudio/sculk/presentation/SidebarAlign;Lstudio/sculk/presentation/Update;Lkotlin/jvm/functions/Function1;)V
 	public final fun sidebar (Ljava/lang/String;[Ljava/lang/String;Lstudio/sculk/presentation/Update;Lkotlin/jvm/functions/Function1;)V
+	public static synthetic fun sidebar$default (Lstudio/sculk/presentation/HudBuilder;Ljava/lang/String;Ljava/util/List;Lnet/kyori/adventure/text/format/Style;Lstudio/sculk/presentation/SidebarAlign;Lstudio/sculk/presentation/Update;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 	public static synthetic fun sidebar$default (Lstudio/sculk/presentation/HudBuilder;Ljava/lang/String;[Ljava/lang/String;Lstudio/sculk/presentation/Update;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 	public final fun surface (Lstudio/sculk/presentation/Surface;)V
 	public final fun tabList (Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/presentation/Update;Lkotlin/jvm/functions/Function1;)V
@@ -98,11 +102,13 @@ public final class studio/sculk/presentation/HudRulesKt {
 public final class studio/sculk/presentation/Huds {
 	public final fun clearTitle (Lorg/bukkit/entity/Player;)V
 	public final fun getSidebarAvailable ()Z
+	public final fun getSidebarSections ()Ljava/util/List;
 	public final fun hide (Lorg/bukkit/entity/Player;)V
 	public final fun hud (Lorg/bukkit/entity/Player;)Lstudio/sculk/presentation/PlayerHud;
 	public final fun isHidden (Lorg/bukkit/entity/Player;)Z
 	public final fun rules (Lstudio/sculk/presentation/HudRules;J)Lstudio/sculk/SculkResult;
 	public static synthetic fun rules$default (Lstudio/sculk/presentation/Huds;Lstudio/sculk/presentation/HudRules;JILjava/lang/Object;)Lstudio/sculk/SculkResult;
+	public final fun section (Lstudio/sculk/presentation/SidebarSection;)Lstudio/sculk/SculkHandle;
 	public final fun show (Lorg/bukkit/entity/Player;Lstudio/sculk/presentation/HudLayout;)Lstudio/sculk/SculkResult;
 	public final fun showByDefault (Lstudio/sculk/presentation/HudLayout;)Lstudio/sculk/SculkResult;
 	public final fun title (Lorg/bukkit/entity/Player;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Lnet/kyori/adventure/title/Title$Times;)V
@@ -142,6 +148,52 @@ public final class studio/sculk/presentation/PlayerHud {
 	public final fun refresh ()V
 }
 
+public final class studio/sculk/presentation/SidebarAlign : java/lang/Enum {
+	public static final field CENTER Lstudio/sculk/presentation/SidebarAlign;
+	public static final field LEFT Lstudio/sculk/presentation/SidebarAlign;
+	public static final field RIGHT Lstudio/sculk/presentation/SidebarAlign;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/presentation/SidebarAlign;
+	public static fun values ()[Lstudio/sculk/presentation/SidebarAlign;
+}
+
+public final class studio/sculk/presentation/SidebarLine {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/presentation/SidebarLine;
+	public static synthetic fun copy$default (Lstudio/sculk/presentation/SidebarLine;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/presentation/SidebarLine;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getNumber ()Ljava/lang/String;
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/presentation/SidebarRow {
+	public fun <init> (Lnet/kyori/adventure/text/Component;Lnet/kyori/adventure/text/Component;)V
+	public synthetic fun <init> (Lnet/kyori/adventure/text/Component;Lnet/kyori/adventure/text/Component;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lnet/kyori/adventure/text/Component;
+	public final fun component2 ()Lnet/kyori/adventure/text/Component;
+	public final fun copy (Lnet/kyori/adventure/text/Component;Lnet/kyori/adventure/text/Component;)Lstudio/sculk/presentation/SidebarRow;
+	public static synthetic fun copy$default (Lstudio/sculk/presentation/SidebarRow;Lnet/kyori/adventure/text/Component;Lnet/kyori/adventure/text/Component;ILjava/lang/Object;)Lstudio/sculk/presentation/SidebarRow;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getNumber ()Lnet/kyori/adventure/text/Component;
+	public final fun getText ()Lnet/kyori/adventure/text/Component;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/presentation/SidebarSection {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;ILkotlin/jvm/functions/Function1;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;ILkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getId ()Ljava/lang/String;
+	public final fun getLines ()Ljava/util/List;
+	public final fun getPriority ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract class studio/sculk/presentation/Surface {
 	public synthetic fun <init> (Lstudio/sculk/presentation/Update;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getUpdate ()Lstudio/sculk/presentation/Update;
@@ -179,9 +231,14 @@ public final class studio/sculk/presentation/Surface$Nametag : studio/sculk/pres
 public final class studio/sculk/presentation/Surface$Sidebar : studio/sculk/presentation/Surface {
 	public static final field Companion Lstudio/sculk/presentation/Surface$Sidebar$Companion;
 	public static final field MAX_LINES I
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Lnet/kyori/adventure/text/format/Style;Lstudio/sculk/presentation/SidebarAlign;Lstudio/sculk/presentation/Update;Lkotlin/jvm/functions/Function1;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Lnet/kyori/adventure/text/format/Style;Lstudio/sculk/presentation/SidebarAlign;Lstudio/sculk/presentation/Update;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun <init> (Ljava/lang/String;Ljava/util/List;Lstudio/sculk/presentation/Update;Lkotlin/jvm/functions/Function1;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Lstudio/sculk/presentation/Update;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAlign ()Lstudio/sculk/presentation/SidebarAlign;
 	public final fun getLines ()Ljava/util/List;
+	public final fun getNumberStyle ()Lnet/kyori/adventure/text/format/Style;
+	public final fun getNumbers ()Ljava/util/List;
 	public final fun getTitle ()Ljava/lang/String;
 }
 
@@ -270,6 +327,7 @@ public final class studio/sculk/presentation/testing/FakeHud {
 	public final fun getSidebar ()Ljava/util/List;
 	public final fun getTicks ()J
 	public final fun refresh ()V
+	public final fun section (Lstudio/sculk/presentation/SidebarSection;)Lstudio/sculk/SculkHandle;
 	public final fun snapshot ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
 }

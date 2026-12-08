@@ -55,6 +55,7 @@ test plugins, never published · `tooling/*` build tooling · `docs` documentati
 
 ```
 ./gradlew build                               # compile, ktlint, tests on 21 and 25, ABI, architecture, bytecode
+./gradlew checkLicense                        # runtime dependency licences of every published module (CI runs it)
 ./gradlew updateKotlinAbi                     # after a deliberate public API change
 ./gradlew :integration-tests:boot:verifyBoot  # real Paper 1.21.4 on Java 21 and 26.3 on Java 25
 ./gradlew :tooling:compatibility:scanPaperApi # regenerate the Paper API compatibility data

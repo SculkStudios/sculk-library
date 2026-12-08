@@ -13,6 +13,7 @@ dependencies {
     implementation(project(":sculk-placeholderapi"))
     implementation(project(":sculk-miniplaceholders"))
     implementation(project(":sculk-floodgate"))
+    implementation(project(":sculk-prompts-floodgate"))
     implementation(project(":sculk-viaversion"))
     implementation(project(":sculk-spark"))
     implementation(project(":sculk-craftengine"))
@@ -77,6 +78,7 @@ registerResultsVerification(
         "miniplaceholders-closing-unregisters",
         "floodgate-ran-to-the-end",
         "floodgate-a-java-or-unknown-player-is-not-bedrock",
+        "floodgate-prompt-forms-build-against-the-installed-cumulus",
         "viaversion-ran-to-the-end",
         "viaversion-reports-the-server-protocol",
         "viaversion-a-player-not-connected-is-refused",

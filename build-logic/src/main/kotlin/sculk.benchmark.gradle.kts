@@ -45,7 +45,7 @@ tasks.named("check") {
 // -Pbenchmarks.include=<regex> runs only the matching benchmarks.
 val quick = providers.gradleProperty("benchmarks.quick").isPresent
 val include = providers.gradleProperty("benchmarks.include").orElse(".*")
-val results = layout.buildDirectory.file("reports/benchmarks/results.json")
+val resultsFile = layout.buildDirectory.file("reports/benchmarks/results.json")
 
 val runBenchmarks = tasks.register<JavaExec>("benchmarks") {
     group = "benchmark"
@@ -58,25 +58,28 @@ val runBenchmarks = tasks.register<JavaExec>("benchmarks") {
     maxHeapSize = "256m"
     val warmups = if (quick) "1" else "3"
     val iterations = if (quick) "2" else "5"
+    // Locals, so the actions capture providers and not the script (configuration cache).
+    val filter = include
+    val output = resultsFile
     argumentProviders.add {
         listOf(
-            include.get(),
+            filter.get(),
             "-f", "1", "-wi", warmups, "-w", "1s", "-i", iterations, "-r", "1s",
             "-bm", "avgt", "-tu", "ns", "-prof", "gc",
             "-jvmArgs", "-Xms1g -Xmx1g",
-            "-rf", "json", "-rff", results.get().asFile.absolutePath,
+            "-rf", "json", "-rff", output.get().asFile.absolutePath,
         )
     }
-    outputs.file(results)
+    outputs.file(output)
     outputs.upToDateWhen { false }
-    doFirst { results.get().asFile.parentFile.mkdirs() }
+    doFirst { output.get().asFile.parentFile.mkdirs() }
 }
 
 tasks.register<CompareBenchmarks>("compareBenchmarks") {
     group = "benchmark"
     description = "Fails when a benchmark in -Pbenchmarks.baseline=<file, from the repository root> got more than 20% slower or allocates more than 20% more."
     mustRunAfter(runBenchmarks)
-    this.results = results
+    results = resultsFile
     baseline = providers.gradleProperty("benchmarks.baseline").map { layout.settingsDirectory.file(it) }
     threshold = providers.gradleProperty("benchmarks.threshold").map(String::toDouble).orElse(0.2)
     report = layout.buildDirectory.file("reports/benchmarks/comparison.md")

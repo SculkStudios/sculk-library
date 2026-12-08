@@ -34,7 +34,9 @@ import org.geysermc.mcprotocollib.protocol.data.game.BossBarAction
 import org.geysermc.mcprotocollib.protocol.data.game.scoreboard.ObjectiveAction
 import org.geysermc.mcprotocollib.protocol.data.game.scoreboard.ScoreboardPosition
 import org.geysermc.mcprotocollib.protocol.data.game.scoreboard.TeamAction
+import org.geysermc.mcprotocollib.protocol.data.game.chat.numbers.BlankFormat
 import org.geysermc.mcprotocollib.protocol.data.game.chat.numbers.FixedFormat
+import org.geysermc.mcprotocollib.protocol.data.game.chat.numbers.StyledFormat
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundBossEventPacket
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundCommandSuggestionsPacket
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundCommandsPacket
@@ -103,7 +105,8 @@ private const val TICK_MILLIS = 50L
  *   `BLOCK x y z state`, `ENTITY id type x y z`, `ENTITYDATA id index=kind:value...`, `ENTITYMOVE id x y z`, `ENTITYGONE id` (see PacketWatch),
  *   `PASSENGERS vehicle ids`, `LEASH entity holder`, `BLOCKENTITY x y z type nbt` (see RidingWatch),
  *   `TITLE title subtitle`, `TITLECLEARED`, `NAMETAG player prefix suffix`, `BELOWNAME player text`, `TAB header footer`, `SIDEBAR title lines` (lines top to bottom, `|`-separated, empty when none shows),
- *   `SIGNEDITOR x y z`, `OPENBOOK hand title pages`, `TABNAME uuid text`, `TABORDER uuid order`, `TABLISTED uuid listed` (see UiWatch),
+ *   `SIDEBARNUMBERS format numbers` (the objective's format, BLANK, STYLED:color, FIXED:text or NONE, and each line's number or fixed text),
+ *   `SIGNEDITOR x y z`, `OPENBOOK hand title pages`, `TABNAME uuid text`, `TABORDER uuid order`, `TABLISTED uuid listed`, `TABLATENCY uuid ms` (see UiWatch),
  *   `PACK`, `PACKFETCH`, `PACKSTATUS`, `PACKPOP` (see PackWatch, which answers offers as the optional argument `packs=LOAD|DECLINE|SILENT` says),
  *   `ADVANCEMENT id toast title`, `ADVANCEMENTPROGRESS id achieved/total`, `ADVANCEMENTGONE id` (see AdvancementWatch),
  *   `COOKIESTORE key hex`, `COOKIEREQ key`, `TRANSFER host port`, `LINKS type=url|...` (see ConnectionWatch; transfers are never followed),
@@ -187,6 +190,7 @@ private class Bot(private val out: PrintStream, packMode: String, private val tr
 
     // The scoreboard as the client keeps it: objective titles, scores per objective, and which shows.
     private val objectives = HashMap<String, String>()
+    private val formats = HashMap<String, String>()
     private val scores = HashMap<String, HashMap<String, Pair<Int, String>>>()
 
     // What a client draws around each name: its team's prefix and suffix, and the below-name text,
@@ -203,6 +207,7 @@ private class Bot(private val out: PrintStream, packMode: String, private val tr
     // The server sends a title's subtitle first; the title packet is what makes it show.
     private var subtitle = ""
     private var lastSidebar: String? = null
+    private var lastNumbers: String? = null
 
     fun connect(host: String, port: Int, name: String) {
         session = ClientNetworkSessionFactory.factory().setAddress(host, port).setProtocol(Protocols.create(name)).create()
@@ -317,11 +322,20 @@ private class Bot(private val out: PrintStream, packMode: String, private val tr
                 when (packet.action) {
                     ObjectiveAction.REMOVE -> {
                         objectives.remove(packet.name)
+                        formats.remove(packet.name)
                         scores.remove(packet.name)
                         fixed.remove(packet.name)
                         if (belowName == packet.name) belowName = null
                     }
-                    else -> objectives[packet.name] = packet.displayName?.let { plain.serialize(it) }.orEmpty()
+                    else -> {
+                        objectives[packet.name] = packet.displayName?.let { plain.serialize(it) }.orEmpty()
+                        formats[packet.name] = when (val format = packet.numberFormat) {
+                            is BlankFormat -> "BLANK"
+                            is StyledFormat -> "STYLED:" + format.style.getString("color", "")
+                            is FixedFormat -> "FIXED:" + text(format.value)
+                            else -> "NONE"
+                        }
+                    }
                 }
                 sidebarChanged()
                 belowNamesChanged()
@@ -502,15 +516,35 @@ private class Bot(private val out: PrintStream, packMode: String, private val tr
         }
     }
 
+    // What shows at the right of each sidebar line, top first: a line's own fixed text, else its score in the
+    // objective's style, else nothing; reported as the objective's format and the numbers.
+    private fun sidebarNumbersChanged() {
+        val shown = sidebar?.let { name ->
+            val format = formats[name] ?: "NONE"
+            val own = fixed[name].orEmpty()
+            val numbers = scores[name].orEmpty().entries.sortedByDescending { it.value.first }.joinToString("|") { (owner, score) ->
+                own[owner] ?: if (format == "BLANK") "" else "${score.first}"
+            }
+            "$format\t$numbers"
+        } ?: "\t"
+        if (shown == lastNumbers) return
+        lastNumbers = shown
+        val (format, numbers) = shown.split('\t', limit = 2)
+        emit("SIDEBARNUMBERS", format, numbers)
+    }
+
     private fun sidebarChanged() {
         val shown = sidebar?.let { name ->
             val lines = scores[name].orEmpty().values.sortedByDescending { it.first }.joinToString("|") { it.second }
             "${objectives[name].orEmpty()}\t$lines"
         } ?: "\t"
-        if (shown == lastSidebar) return
-        lastSidebar = shown
-        val (title, lines) = shown.split('\t', limit = 2)
-        emit("SIDEBAR", title, lines)
+        if (shown != lastSidebar) {
+            lastSidebar = shown
+            val (title, lines) = shown.split('\t', limit = 2)
+            emit("SIDEBAR", title, lines)
+        }
+        // After the lines, so a test that waits for the lines then finds the numbers they show with.
+        sidebarNumbersChanged()
     }
 
     /** The buttons of a dialog in the order the client shows them, a list's or the server links' exit last. */
