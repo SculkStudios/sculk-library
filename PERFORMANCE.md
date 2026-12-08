@@ -43,32 +43,119 @@ pull request so it cannot rot.
 
 ### Baselines
 
-Recorded with `./gradlew :benchmarks:benchmark` (JMH 1.37 through kotlinx-benchmark, 3 warm-ups and
-5 one-second iterations, average time). Raw results live in `benchmarks/baselines/`. A change that
-moves one of these by more than its error band needs a reason in the commit.
+Run with `./gradlew :benchmarks:benchmarks`: JMH 1.37 through kotlinx-benchmark, one fork with a
+1 GB heap, 3 warm-ups and 5 one-second iterations, average time, `-prof gc` for bytes allocated per
+operation. `-Pbenchmarks.quick` cuts to 1 warm-up and 2 iterations, and `-Pbenchmarks.include=<regex>`
+picks benchmarks. Results go to `benchmarks/build/reports/benchmarks/results.json`. Raw baselines
+live in `benchmarks/baselines/`. A change that moves one of these by more than its error band needs a
+reason in the commit.
 
-| Benchmark | What it measures | 2026-10-12, Ryzen 7 9850X3D, JDK 25.0.4 |
+`./gradlew :benchmarks:compareBenchmarks -Pbenchmarks.baseline=benchmarks/baselines/<file>.json`
+compares the last run with a baseline. It writes `comparison.md` and fails when a benchmark is more
+than 20% slower (`-Pbenchmarks.threshold`), or allocates more than 20% and more than 32 bytes extra.
+Compare only runs from the same machine. The `Benchmarks` workflow runs the suite on demand
+(`workflow_dispatch`, never on push or pull request), uploads the results, and compares them with
+`benchmarks/baselines/ci-ubuntu-latest.json` once that file is committed from a run of the workflow.
+
+2026-12-08, Ryzen 7 9850X3D, JDK 25, `2026-12-08-ryzen7-9850x3d-jdk25.json`. The machine was running
+other server suites at the same time, so the error bands are wide. Read the allocation column, which
+is exact, before the time column.
+
+| Benchmark | What it measures | Time | Allocated |
+| --- | --- | --- | --- |
+| `PacketBenchmark.noHandler` | Pre-filter of a packet no plugin asked for | 0.8 ns | 0 B |
+| `PacketBenchmark.unclaimedEntity` | Entity packet when handlers exist but none claims the entity | 7.1 ns | 0 B |
+| `PacketBenchmark.unclaimedBlock` | Block packet for a viewer with no client blocks | 6.0 ns | 0 B |
+| `PacketBenchmark.claimedEntity` | Entity packet a guard claims and rewrites | 26 ns | 184 B |
+| `HudBenchmark.idleTick` | One HUD (action bar, boss bar, tab list, 9-line sidebar) woken with nothing dirty | 54 ns | 222 B |
+| `HudBenchmark.oneTagChanged` | The same HUD after one placeholder used by one sidebar line changed | 4.9 µs | 19 KB |
+| `HudBenchmark.everythingDirty` | The same HUD with every surface redrawn | 29 µs | 102 KB |
+| `MenuBenchmark.redraw` | Draw a 54-slot menu and diff it with the shown one, 1 / 9 / 54 changed slots | 0.58 / 0.67 / 0.90 µs | 6.3 / 6.6 / 9.3 KB |
+| `TextBenchmark.render` | A themed line with two values, template cache warm | 6.8 µs | 16 KB |
+| `TextBenchmark.header` | A gradient header with two values | 4.2 µs | 16 KB |
+| `TextBenchmark.withPlaceholders` | A line with a global, a live and two audience placeholders | 4.8 µs | 17 KB |
+| `TextBenchmark.adventureBaseline` | The same line through plain MiniMessage, for comparison | 5.7 µs | 15 KB |
+| `SceneTextBenchmark.redrawForEveryViewer` | One per-viewer scene text rendered for 50 viewers | 308 µs | 879 KB |
+| `ChatBenchmark.message` | One message through anti-spam, link and word filters, formatted for 50 readers | 14 µs | 57 KB |
+| `CommandBenchmark.execute` | Interpret `eco give Steve 125.5` | 180 ns | 1,072 B |
+| `CommandBenchmark.suggest` | Suggestions for `eco gi` | 47 ns | 472 B |
+| `ItemBenchmark.build` | Build a sword `ItemSpec` with name, lore, enchantment and flags | 22 ns | 488 B |
+| `ItemBenchmark.compare` | Compare two equal specs | 26 ns | 0 B |
+| `ConfigBenchmark.reload` | Read, decode and validate a small plugin config from disk | 34 µs | 89 KB |
+| `CacheBenchmark.localPresent` / `localGet` | Local cache hit, and a `get` that loads | 30 / 90 ns | 16 / 208 B |
+| `CacheBenchmark.caffeinePresent` / `caffeineGet` | The same on Caffeine | 36 / 90 ns | 16 / 208 B |
+
+Sculk text costs what MiniMessage costs: every rendered line is 4 to 7 µs and about 16 KB, and that
+cost sets every other number here. A HUD costs nothing while idle (the 222 B is the action bar's
+40-tick resend averaged over every tick), and a change re-renders only the lines that use it.
+
+Not measured yet: compiling specs to Paper and Velocity trees (needs a server classpath), glyph
+measurement and wrapping, a 500-line config with migrations, and `ItemSpec` to `ItemStack` (needs the
+server's registries; the macro benchmark covers it).
+
+### Hot spot fixed: sidebar redraws
+
+`HudBenchmark.oneTagChanged` showed a sidebar re-rendering all of its lines when one placeholder
+changed. `HudEngine` now keeps each template's last render and the tags marked since the last draw,
+and re-renders a line only when one of its tags changed. A timed surface, a fade resend and
+`markAll` still redraw everything. Same machine and settings:
+
+| Benchmark | Before | After |
 | --- | --- | --- |
-| `CommandBenchmark.execute` | Interpret `eco give Steve 125.5`: permission, literal, two typed arguments, empty executor | 0.19 ± 0.08 µs |
-| `CommandBenchmark.suggest` | Suggestions for `eco gi` | 0.05 ± 0.02 µs |
-| `TextBenchmark.render` | A themed line with two values, template cache warm | 4.5 ± 0.9 µs |
-| `TextBenchmark.header` | A gradient header with two values | 4.6 ± 1.5 µs |
-| `ConfigBenchmark.reload` | Read, decode and validate a small plugin config from disk | 44.7 ± 6.2 µs |
+| `HudBenchmark.oneTagChanged` | 22.4 ± 12.3 µs, 77.8 KB | 4.6 ± 0.1 µs, 19.4 KB |
+| `HudBenchmark.everythingDirty` | 25.3 µs, 102.5 KB | 24.8 µs, 103.8 KB |
+| `HudBenchmark.idleTick` | 52.8 ns, 220 B | 55.0 ns, 218 B |
 
-Not measured yet from the table above: compiling specs to Paper and Velocity trees (needs a
-server classpath), glyph measurement and wrapping, and loading a 500-line config with migrations.
-They are added with the modules that follow.
+On a real Paper 26.3 server with 50 players, the cost of the whole macro load dropped from +6.16 ms to
++3.44 ms mean MSPT (see below).
 
 ## Macro benchmarks
 
-Real servers measured with simulated viewers. Run before each release and whenever a
-presentation or scene change lands. Metrics: CPU, allocation rate, heap, p50/p95/p99 latency,
-MSPT impact, packets sent.
+`integration-tests/macro` is a plugin started on a real server with a swarm of real protocol clients
+(MCProtocolLib, in a separate JVM). It measures the server twice: first with the players connected
+and nothing of Sculk running (baseline), then with the Sculk load running. Each window is 60 s after
+15 s of warm-up. It records tick time (Paper's `ServerTickEndEvent`; Folia's region tick report, read
+by reflection), allocation rate, CPU and GC. One server runs at a time.
+
+```
+./gradlew :integration-tests:macro:runMacro            # Paper 26.3, then Folia 26.3
+./gradlew :integration-tests:macro:macroPaper263       # one server
+  -Psculk.macro.viewers=50 -Psculk.macro.seconds=60 -Psculk.macro.warmup=15
+  -Psculk.macro.features=hud,menus,scenes,chat         # any subset, to attribute the cost
+```
+
+Results land in `build/servers/<run>/plugins/SculkMacro/results.properties`.
+
+The load with 50 viewers:
+
+- a HUD per player redrawn every tick: an action bar, a boss bar, a tab list and, on Paper, a 9-line sidebar, over placeholders that change every tick and every second
+- a 54-slot menu for half the players, with 9 slots changing every tick
+- 5 scenes with a shared title and a per-viewer text for every viewer (250 text displays)
+- 5 chat messages a second through anti-spam, link and word filters, formatted for each reader
+
+This is far heavier than a real server would run. It is a stress test of the hot paths, not a
+typical cost.
+
+2026-12-08, Ryzen 7 9850X3D, Java 25, 50 of 50 players joined in every run. Another process was
+running server suites on the same machine, so expect a few tenths of a millisecond of noise.
+
+| Server | Baseline MSPT | With Sculk MSPT | Sculk cost |
+| --- | --- | --- | --- |
+| Paper 26.3, before the sidebar fix | mean 0.75, p95 1.11, p99 1.33 | mean 6.91, p95 9.67, p99 10.90; 331 MB/s | +6.16 ms mean |
+| Paper 26.3 | mean 0.74, p95 1.16, p99 1.53 | mean 4.18, p95 6.45, p99 7.74, max 15.25; 266 MB/s, 0.43 cores | +3.44 ms mean, +5.28 ms p95, +262 MB/s |
+| Paper 26.3, menus only | mean 0.41, p95 0.66 | mean 1.85, p95 2.67; 173 MB/s | +1.44 ms mean, +169 MB/s |
+| Folia 26.3 (no sidebar: Folia has no scoreboards) | mean 0.50, p95 1.08 | mean 4.36, p95 6.24, p99 7.55, max 17.23; 232 MB/s, 0.43 cores | +3.85 ms mean |
+
+Every run stayed far under the 50 ms tick. About 40% of the Paper cost is the menu load: 225 slots
+change every tick, and each builds an `ItemStack` from its spec, rendering its name and lore through
+MiniMessage. A real menu that changes a few slots a second costs a small fraction of this.
+
+Not run yet: 100 and 500 viewers, Canvas, and the scenarios below that need a larger client swarm or
+another server.
 
 | Scenario | Viewers |
 | --- | --- |
 | Animated sidebar with 10 placeholders | 100, 500 |
-| Menu refresh storm | 100 |
 | Particle scene with 50 emitters | 50 |
 | 1,000 virtual entities | 100 |
 | 1,000 commands per second | — |
