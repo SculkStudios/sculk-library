@@ -43,7 +43,7 @@ public class ItemComponents private constructor(private val stack: ItemStack) {
     public val name: Component? get() = stack.getData(DataComponentTypes.ITEM_NAME)
     public val customName: Component? get() = stack.getData(DataComponentTypes.CUSTOM_NAME)
     public val lore: List<Component> get() = stack.getData(DataComponentTypes.LORE)?.lines().orEmpty()
-    public val unbreakable: Boolean get() = stack.hasData(DataComponentTypes.UNBREAKABLE)
+    public val unbreakable: Boolean get() = stack.hasData(NewerApi.unbreakableType)
     public val glider: Boolean get() = stack.hasData(DataComponentTypes.GLIDER)
     public val tooltipStyle: Key? get() = stack.getData(DataComponentTypes.TOOLTIP_STYLE)
     public val enchantable: Int? get() = stack.getData(DataComponentTypes.ENCHANTABLE)?.value()

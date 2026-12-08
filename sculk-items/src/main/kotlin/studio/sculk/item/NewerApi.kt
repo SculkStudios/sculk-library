@@ -43,6 +43,10 @@ internal object NewerApi {
     // 1.21.11 renamed the trident's animation from SPEAR to TRIDENT and gave SPEAR to the new spear.
     val hasSpearAnimation: Boolean by lazy { ItemUseAnimation.entries.any { it.name == "TRIDENT" } }
 
+    // Valued on 1.21.4 and a flag from 1.21.5: a direct field reference compiled against the floor
+    // names the valued type and fails to link on a newer server.
+    val unbreakableType: DataComponentType by lazy { DataComponentTypes::class.java.getField("UNBREAKABLE").get(null) as DataComponentType }
+
     // MAP_COLOR and MapItemColor are gone in 26.3.
     val hasMapColor: Boolean by lazy { runCatching { DataComponentTypes::class.java.getField("MAP_COLOR") }.isSuccess }
 
