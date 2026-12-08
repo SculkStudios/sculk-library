@@ -178,4 +178,12 @@ class ItemConfigTest {
         assertEquals("reward", (typo as InvalidConfig).path)
         assertTrue("amount" in typo.describe(), typo.describe())
     }
+
+    @Test
+    fun `item references read vanilla names as people type them`() {
+        assertEquals(ItemRef.of(Key.key("minecraft:diamond_sword")), ItemRef.parse("DIAMOND_SWORD").getOrThrow())
+        assertEquals(ItemRef.of(Key.key("minecraft:diamond_sword")), ItemRef.parse("Diamond Sword").getOrThrow())
+        assertEquals(ItemRef.of(Key.key("nexo:ruby")), ItemRef.parse("nexo:ruby").getOrThrow())
+        assertEquals(ItemRef.of(Key.key("minecraft:not_yet_added")), ItemRef.parse("not_yet_added").getOrThrow())
+    }
 }

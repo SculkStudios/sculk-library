@@ -67,6 +67,11 @@ as `minecraft:copper_golem_statue needs Minecraft 1.21.11 and later; this server
 adds it to the enchantments and entries it rejects. The data is `availability.txt`, generated with
 `legacy-names.txt` from every anchor's real registries.
 
+The same resolver reads every name Sculk takes from configuration: `ItemConfig` and `ItemImport`
+materials, enchantments and attributes, `ItemRef.parse`, `StatusEffects.parse`, `SoundCue.parse`
+and `ParticleSpec.parse`. `AttributeKey.parse` also takes Bukkit's old constants such as
+`GENERIC_MAX_HEALTH`, and an unknown custom item id suggests the closest defined one.
+
 ## Renamed and removed keys
 
 Minecraft renames registry entries now and then, and a server owner's configuration should not

@@ -46,14 +46,22 @@ public class AttributeKey private constructor(
 
         /**
          * The attribute named by [text] from configuration or another untrusted source: a namespaced
-         * key, a bare `minecraft` path, or a pre-1.21.2 name such as `generic.max_health`.
+         * key, a bare `minecraft` path, a pre-1.21.2 name such as `generic.max_health`, or Bukkit's old
+         * constant such as `GENERIC_MAX_HEALTH`.
          * [SculkFailure.InvalidInput] when it is not a key. Whether the server has it is decided where it is used.
          */
         public fun parse(text: String): SculkResult<AttributeKey> {
             val trimmed = text.trim().lowercase()
             val namespace = trimmed.substringBefore(':', "minecraft")
             var path = trimmed.substringAfter(':')
-            if (namespace == "minecraft") LEGACY_PREFIXES.firstOrNull(path::startsWith)?.let { path = path.removePrefix(it) }
+            // Bukkit's pre-1.21.3 constants, such as GENERIC_MAX_HEALTH, are the old paths with '_' for '.'.
+            if (namespace == "minecraft") {
+                path = path.replace(' ', '_')
+                LEGACY_PREFIXES.firstOrNull { path.startsWith(it) || path.startsWith(it.replace('.', '_')) }?.let {
+                    path =
+                        path.drop(it.length)
+                }
+            }
             if (!NAMESPACE.matches(namespace) || !PATH.matches(path)) {
                 return SculkFailure.InvalidInput("attribute", "a namespaced key such as minecraft:max_health", "'$text'")
             }

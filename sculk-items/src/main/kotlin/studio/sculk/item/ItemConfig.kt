@@ -198,7 +198,7 @@ internal class ItemReader(section: Map<String, Any?>, private val names: (Regist
 
     private fun material(value: Any): Material {
         val text = text("material", value)
-        val key = when (val resolved = MATERIALS.resolve(text)) {
+        val key = when (val resolved = VanillaItems.names.resolve(text)) {
             is SculkResult.Success -> resolved.value
             is SculkFailure -> throw Rejected(resolved)
         }
@@ -378,11 +378,6 @@ internal class ItemReader(section: Map<String, Any?>, private val names: (Regist
             "flags", "item-model", "custom-model-data", "max-stack-size", "max-damage", "damage", "rarity", "color", "head", "attributes",
             "tooltip-style", "enchantable", "id",
         )
-
-        // Every material that is not a pre-1.13 legacy constant, read from the enum, so no server is needed.
-        private val MATERIALS: RegistryNames by lazy {
-            RegistryNames.of(RegistryKey.ITEM.key(), Material.entries.filterNot { it.name.startsWith("LEGACY_") }.map { it.key })
-        }
 
         private val FLAGS: Map<String, Any> = mapOf(
             "ENCHANTMENTS" to TooltipPart.ENCHANTMENTS,
