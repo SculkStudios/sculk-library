@@ -27,7 +27,7 @@ internal object PacketBackendLoader {
         return SculkFailure.UnsupportedCapability(
             "Packets",
             reasons.joinToString("; "),
-            hint = "Install PacketEvents 2.14.0 or newer and add sculk-packets-packetevents to the plugin.",
+            hint = "Install PacketEvents 2.15.0 or newer and add sculk-packets-packetevents to the plugin.",
         )
     }
 

@@ -20,7 +20,7 @@ import java.util.UUID
  */
 @SculkExperimental
 public interface Packets {
-    /** The packet plugin carrying the bytes, with its version, such as `PacketEvents 2.14.0`. */
+    /** The packet plugin carrying the bytes, with its version, such as `PacketEvents 2.15.0`. */
     public val backend: String
 
     /**
@@ -142,7 +142,7 @@ public interface PacketHandle : SculkHandle {
 /** Class names of the backend providers Sculk ships, in the order [Packets] tries them by default. */
 @SculkExperimental
 public object PacketBackends {
-    /** `sculk-packets-packetevents`, for PacketEvents 2.14.0 or newer. */
+    /** `sculk-packets-packetevents`, for PacketEvents 2.15.0 or newer. */
     public const val PACKETEVENTS: String = "studio.sculk.packet.packetevents.PacketEventsProvider"
 
     /** `sculk-packets-protocollib`, best effort, for ProtocolLib 5.4.0 or a newer development build. */

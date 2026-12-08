@@ -30,7 +30,7 @@ public interface PacketBackendProvider {
 /** One packet plugin, seen through the operations Sculk needs. Thread-safe; every call may come from any thread. */
 @SculkInternal
 public interface PacketBackend {
-    /** The plugin and its version, such as `PacketEvents 2.14.0`. */
+    /** The plugin and its version, such as `PacketEvents 2.15.0`. */
     public val name: String
 
     /** The types it decodes for handlers; it can send every [ClientboundPacket] regardless. */
