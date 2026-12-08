@@ -97,6 +97,9 @@ public interface Database : SculkHandle {
      */
     public suspend fun <R> connection(block: (Connection) -> R): SculkResult<R>
 
+    /** The pool's connections, waiters and counters now; after [close], every connection reads as gone. */
+    public fun stats(): DatabaseStats
+
     /**
      * Applies each of [scripts] not yet recorded in the [history] table, in version order, and records
      * it with its checksum; the table is created when missing. Each script and its record commit

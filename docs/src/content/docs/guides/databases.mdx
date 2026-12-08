@@ -269,6 +269,19 @@ sculk.scope.launch {
 }
 ```
 
+`database.stats()` shows how the pool is doing, for a status command or your own metrics:
+
+| Field | Meaning |
+| --- | --- |
+| `connections` | the pool's size, `maximumPoolSize` |
+| `active`, `idle` | connections in use and connections free now |
+| `waiting` | callers waiting for a connection now |
+| `exhausted` | waits since opening that ran out of `connectionTimeout` |
+| `retries` | transaction runs repeated after a conflict since opening |
+
+A pool that is always waiting, or whose `exhausted` keeps climbing, needs shorter transactions or more
+connections.
+
 ## Transactions
 
 ```kotlin

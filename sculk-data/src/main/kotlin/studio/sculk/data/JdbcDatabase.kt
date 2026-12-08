@@ -25,6 +25,7 @@ import studio.sculk.onFailure
 import java.sql.Connection
 import java.sql.SQLException
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.AbstractCoroutineContextElement
@@ -64,6 +65,8 @@ internal class JdbcDatabase private constructor(
     private val permits = Semaphore(config.maximumPoolSize)
     private val transactionKey = TransactionKey()
     private val retried = AtomicLong()
+    private val waiting = AtomicInteger()
+    private val exhaustedWaits = AtomicLong()
 
     override val name: String get() = config.name
 
@@ -216,13 +219,37 @@ internal class JdbcDatabase private constructor(
         }
     }
 
-    private suspend fun acquire(): Boolean = withTimeoutOrNull(config.connectionTimeout) { permits.acquire() } != null
+    private suspend fun acquire(): Boolean {
+        if (permits.tryAcquire()) return true
+        waiting.incrementAndGet()
+        try {
+            return withTimeoutOrNull(config.connectionTimeout) { permits.acquire() } != null
+        } finally {
+            waiting.decrementAndGet()
+        }
+    }
 
-    private fun exhausted(): SculkFailure = SculkFailure.Timeout(
-        "Waiting for a connection to database $name",
-        config.connectionTimeout,
-        hint = "All ${config.maximumPoolSize} connections stayed busy; shorten transactions or raise maximumPoolSize.",
-    )
+    override fun stats(): DatabaseStats {
+        // The MX bean is null until the pool has started, and reads zero connections once it closed.
+        val bean = pool.hikariPoolMXBean
+        return DatabaseStats(
+            connections = config.maximumPoolSize,
+            active = bean?.activeConnections ?: 0,
+            idle = bean?.idleConnections ?: 0,
+            waiting = waiting.get(),
+            exhausted = exhaustedWaits.get(),
+            retries = retried.get(),
+        )
+    }
+
+    private fun exhausted(): SculkFailure {
+        exhaustedWaits.incrementAndGet()
+        return SculkFailure.Timeout(
+            "Waiting for a connection to database $name",
+            config.connectionTimeout,
+            hint = "All ${config.maximumPoolSize} connections stayed busy; shorten transactions or raise maximumPoolSize.",
+        )
+    }
 
     private fun begin(options: TransactionOptions): Connection {
         val connection = pool.connection

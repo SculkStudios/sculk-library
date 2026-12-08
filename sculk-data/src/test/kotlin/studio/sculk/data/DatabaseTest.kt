@@ -7,6 +7,7 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -100,6 +101,48 @@ class DatabaseTest {
         release.complete(Unit)
         transaction.await().getOrThrow()
         assertInstanceOf(SculkFailure.Timeout::class.java, outcome)
+    }
+
+    @Test
+    fun `stats show the held connection, the caller waiting for it and the wait that ran out`() = real {
+        val database = open(Sqlite.file(directory.resolve("data.db")).with { connectionTimeout = 500.milliseconds })
+        val ledger = database.repository<Entry, Long>("ledger").getOrThrow()
+        assertEquals(DatabaseStats(1, 0, 1, 0, 0, 0), database.stats())
+        val holding = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val transaction = async { database.transaction { holding.complete(Unit).also { release.await() } } }
+        holding.await()
+
+        val waiter = async { ledger.count() }
+        while (database.stats().waiting == 0) delay(5.milliseconds)
+        val busy = database.stats()
+        waiter.await()
+        release.complete(Unit)
+        transaction.await().getOrThrow()
+
+        assertEquals(1, busy.active)
+        assertEquals(0, busy.idle)
+        assertEquals(1, busy.waiting)
+        assertEquals(DatabaseStats(1, 0, 1, 0, exhausted = 1, retries = 0), database.stats())
+        database.close()
+        assertEquals(0, database.stats().idle)
+    }
+
+    @Test
+    fun `the fake reports its one connection and the transactions queued behind it`() = real {
+        val database = studio.sculk.data.testing.FakeDatabase()
+        val holding = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val first = async { database.transaction { holding.complete(Unit).also { release.await() } } }
+        holding.await()
+        val second = async { database.transaction { } }
+        while (database.stats().waiting == 0) delay(5.milliseconds)
+
+        assertEquals(DatabaseStats(1, 1, 0, 1, 0, 0), database.stats())
+        release.complete(Unit)
+        first.await().getOrThrow()
+        second.await().getOrThrow()
+        assertEquals(DatabaseStats(1, 0, 1, 0, 0, 0), database.stats())
     }
 
     @Test
