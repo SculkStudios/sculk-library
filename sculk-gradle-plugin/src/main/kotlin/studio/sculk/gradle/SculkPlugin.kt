@@ -29,6 +29,7 @@ import studio.sculk.tooling.PluginFlavour
 import studio.sculk.tooling.PluginLayout
 import studio.sculk.tooling.PluginMetadataFiles
 import studio.sculk.tooling.SculkModules
+import studio.sculk.tooling.metrics.BStats
 import studio.sculk.tooling.pack.PackEmbedding
 import studio.sculk.tooling.pack.PackFormats
 import studio.sculk.tooling.pack.PackSettings
@@ -88,6 +89,8 @@ public abstract class SculkPlugin : Plugin<Project> {
         pack.shiftFont.convention(false)
         sculk.translations.directory.convention(project.layout.projectDirectory.dir("src/main/resources/lang"))
         sculk.translations.defaultLocale.convention("en")
+        sculk.metrics.bstatsVersion.convention(BStats.VERSION)
+        sculk.metrics.metricsClass.convention(sculk.mainClass.map(BStats::defaultMetricsClass))
         pack.assetsClass.convention(
             sculk.mainClass.map { PluginLayout.mainPackage(it).let { pkg -> if (pkg.isEmpty()) "Assets" else "$pkg.Assets" } },
         )
@@ -148,6 +151,17 @@ public abstract class SculkPlugin : Plugin<Project> {
             },
         )
         library.dependencies.addAllLater(plan.map { modules -> modules.loaded.map { dependencies.create("$SCULK_GROUP:$it") } })
+        // bStats is always shaded, under the library loader too: it refuses to run unrelocated.
+        val metrics = sculk.metrics
+        configurations.getByName(JavaPlugin.IMPLEMENTATION_CONFIGURATION_NAME).dependencies.addAllLater(
+            project.provider {
+                listOfNotNull(
+                    metrics.serviceId.orNull?.let {
+                        dependencies.create(BStats.coordinates(sculk.flavour.get(), metrics.bstatsVersion.get()))
+                    },
+                )
+            },
+        )
         return Classpaths(libraryClasspath, shadeClasspath, configurations.getByName(JavaPlugin.COMPILE_CLASSPATH_CONFIGURATION_NAME))
     }
 
@@ -210,13 +224,24 @@ public abstract class SculkPlugin : Plugin<Project> {
             it.repositories.set(sculk.libraryRepositories)
             it.outputDirectory.set(generated.map { dir -> dir.dir("loader") })
         }
+        val metrics = tasks.register("generateSculkMetrics", GenerateSculkMetrics::class.java) {
+            it.group = GROUP
+            it.description = "Writes the class that starts bStats with the service id in sculk { metrics { bstats(id) } }."
+            it.flavour.set(sculk.flavour)
+            it.serviceId.set(sculk.metrics.serviceId)
+            it.metricsClass.set(sculk.metrics.metricsClass)
+            it.bstatsVersion.set(sculk.metrics.bstatsVersion)
+            it.outputDirectory.set(generated.map { dir -> dir.dir("metrics") })
+        }
         val sourceSets = project.extensions.getByType(SourceSetContainer::class.java)
         sourceSets.named("main") {
             it.resources.srcDir(metadata.flatMap { task -> task.outputDirectory })
             it.java.srcDir(loader.flatMap { task -> task.outputDirectory })
+            it.java.srcDir(metrics.flatMap { task -> task.outputDirectory })
         }
 
-        val relocations = shading(sculk).zip(sculk.relocationPrefix.orElse("")) { shading, prefix ->
+        val prefix = sculk.relocationPrefix.orElse("")
+        val libraryRelocations = shading(sculk).zip(prefix) { shading, prefix ->
             if (!shading) {
                 emptyList()
             } else {
@@ -228,6 +253,13 @@ public abstract class SculkPlugin : Plugin<Project> {
                 PluginLayout.relocations(prefix).map { it.from to it.to }
             }
         }
+        val metricsRelocations = sculk.metrics.serviceId.zip(prefix) { _, prefix ->
+            if (prefix.isEmpty()) {
+                throw GradleException("Set sculk { mainClass } or sculk { relocationPrefix }: bStats is relocated under it.")
+            }
+            listOf(BStats.relocation(prefix).let { it.from to it.to })
+        }.orElse(emptyList())
+        val relocations = libraryRelocations.zip(metricsRelocations) { libraries, bstats -> libraries + bstats }
         tasks.named(JavaPlugin.JAR_TASK_NAME, Jar::class.java) { it.archiveClassifier.set("plain") }
         val shadowJar = tasks.named(SHADOW_JAR, ShadowJar::class.java) { shadow ->
             shadow.archiveClassifier.set("")

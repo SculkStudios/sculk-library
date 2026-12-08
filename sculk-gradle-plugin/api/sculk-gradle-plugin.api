@@ -71,6 +71,16 @@ public abstract class studio/sculk/gradle/GenerateSculkMetadata : org/gradle/api
 	public abstract fun getWebsite ()Lorg/gradle/api/provider/Property;
 }
 
+public abstract class studio/sculk/gradle/GenerateSculkMetrics : org/gradle/api/DefaultTask {
+	public fun <init> ()V
+	public final fun generate ()V
+	public abstract fun getBstatsVersion ()Lorg/gradle/api/provider/Property;
+	public abstract fun getFlavour ()Lorg/gradle/api/provider/Property;
+	public abstract fun getMetricsClass ()Lorg/gradle/api/provider/Property;
+	public abstract fun getOutputDirectory ()Lorg/gradle/api/file/DirectoryProperty;
+	public abstract fun getServiceId ()Lorg/gradle/api/provider/Property;
+}
+
 public abstract class studio/sculk/gradle/HangarSpec {
 	public fun <init> ()V
 	public abstract fun getApiUrl ()Lorg/gradle/api/provider/Property;
@@ -79,6 +89,14 @@ public abstract class studio/sculk/gradle/HangarSpec {
 	public abstract fun getPlatformVersions ()Lorg/gradle/api/provider/ListProperty;
 	public abstract fun getProjectId ()Lorg/gradle/api/provider/Property;
 	public abstract fun getTokenVariable ()Lorg/gradle/api/provider/Property;
+}
+
+public abstract class studio/sculk/gradle/MetricsSpec {
+	public fun <init> ()V
+	public final fun bstats (I)V
+	public abstract fun getBstatsVersion ()Lorg/gradle/api/provider/Property;
+	public abstract fun getMetricsClass ()Lorg/gradle/api/provider/Property;
+	public abstract fun getServiceId ()Lorg/gradle/api/provider/Property;
 }
 
 public abstract class studio/sculk/gradle/ModrinthSpec {
@@ -170,6 +188,7 @@ public abstract class studio/sculk/gradle/SculkExtension {
 	public abstract fun getLibraryRepositories ()Lorg/gradle/api/provider/MapProperty;
 	public abstract fun getLoaderClass ()Lorg/gradle/api/provider/Property;
 	public abstract fun getMainClass ()Lorg/gradle/api/provider/Property;
+	public final fun getMetrics ()Lstudio/sculk/gradle/MetricsSpec;
 	public abstract fun getMinimumJava ()Lorg/gradle/api/provider/Property;
 	public abstract fun getModules ()Lorg/gradle/api/provider/SetProperty;
 	public abstract fun getPackaging ()Lorg/gradle/api/provider/Property;
@@ -185,6 +204,7 @@ public abstract class studio/sculk/gradle/SculkExtension {
 	public final fun getTranslations ()Lstudio/sculk/gradle/TranslationsSpec;
 	public abstract fun getWebsite ()Lorg/gradle/api/provider/Property;
 	public final fun libraryRepository (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun metrics (Lorg/gradle/api/Action;)V
 	public final fun module (Ljava/lang/String;)V
 	public final fun modules ([Ljava/lang/String;)V
 	public final fun pluginDependency (Ljava/lang/String;)V

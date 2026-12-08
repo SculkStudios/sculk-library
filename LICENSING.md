@@ -43,9 +43,12 @@ repository on 2026-12-07 and 2026-12-08):
 
 The project generator (`sculkInit`, ADR-0060) writes files from templates that are Sculk's own MIT source; the
 projects it writes belong to their authors and pull only the dependencies listed above and Paper or Velocity API.
-Modrinth and Hangar publishing uses the JDK's HTTP client and no library. Metrics are not a Sculk module: bStats
-(MIT, licence not re-read for this entry) is documented for authors to shade and relocate themselves, and is never
-a dependency of a Sculk artifact.
+Modrinth and Hangar publishing uses the JDK's HTTP client and no library. Metrics are not a Sculk module: with
+`sculk { metrics { bstats(id) } }` the Gradle plugin adds bStats 3.2.1 (`org.bstats:bstats-bukkit` or
+`bstats-velocity`, with `bstats-base`; MIT, read from their POMs on Maven Central on 2026-12-08) to the author's
+`implementation` and relocates it into their plugin (ADR-0061). It is never a dependency of a Sculk artifact; the
+author's jar carries it. The bStats jars hold no licence file, so an author who ships one includes bStats' MIT
+notice with the plugin.
 
 The provided-API list above has an executable copy in `sculk-tooling-core` (`ProvidedApis`), which the
 Doctor's SD005 check reads; the two change together.
