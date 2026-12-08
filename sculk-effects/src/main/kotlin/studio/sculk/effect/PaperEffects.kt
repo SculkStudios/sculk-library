@@ -34,6 +34,7 @@ internal class PaperEffects(
     waypointAdapter: () -> WaypointAdapter?,
 ) : Effects {
     val plugin: Plugin = runtime.plugin
+    private val tasks = runtime.ownerTasks
     val scope: SculkScope = parent.child("effects")
     val ledger = BudgetLedger(budget, runtime.clock)
     private val running = ConcurrentHashMap.newKeySet<Emitter>()
@@ -122,18 +123,10 @@ internal class PaperEffects(
         }
     }
 
-    /**
-     * Runs [work] for [entity] while the scope closes: at once where this thread owns it, as at
-     * shutdown, where every ownership check passes and nothing scheduled would run (THREADING.md
-     * rule 8); otherwise on the entity's own scheduler.
-     */
+    /** Runs [work] for [entity] while the scope closes, on its owner or here at shutdown (THREADING.md rule 8). */
     fun finallyOn(entity: Entity, work: () -> Unit) {
         try {
-            if (Bukkit.isOwnedByCurrentRegion(entity)) {
-                work()
-            } else {
-                entity.scheduler.run(plugin, { work() }, null)
-            }
+            tasks.onEntity(entity, action = work)
         } catch (failure: RuntimeException) {
             plugin.logger.log(Level.WARNING, "Sculk effects could not restore ${entity.uniqueId} while closing", failure)
         }

@@ -48,9 +48,9 @@ class StaffPlugin : SculkPaperPlugin() {
             header = listOf("Staff tools example for Sculk Studio.")
         }.getOrThrow()
         sculk.permissions.register(StaffPermissions)
-        menus = Menus(this, sculk.scope.resources)
-        dialogs = Dialogs(this, messages)
-        val admin = ConfigAdmin(this, dialogs, menus, messages)
+        menus = Menus(sculk)
+        dialogs = Dialogs(sculk, messages)
+        val admin = ConfigAdmin(sculk, dialogs, menus, messages)
 
         sculk.events.listen<PlayerMoveEvent> { event ->
             if (event.hasChangedPosition() && staff.isFrozen(event.player.uniqueId)) event.isCancelled = true

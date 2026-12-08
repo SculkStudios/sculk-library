@@ -17,7 +17,6 @@ import org.bukkit.event.player.PlayerMoveEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.event.player.PlayerRespawnEvent
 import org.bukkit.event.player.PlayerTeleportEvent
-import org.bukkit.plugin.IllegalPluginAccessException
 import studio.sculk.SculkHandle
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.execution.ExecutionContext
@@ -201,12 +200,8 @@ internal class PaperChatPlatform(private val runtime: PaperRuntime, private val 
         }
     }
 
-    // A cue can arrive after the plugin disabled, when scheduling throws; there is nothing left to play.
+    // A cue can arrive after the plugin disabled, when the hop is refused; there is nothing left to play.
     private fun onPlayer(player: Player, action: () -> Unit) {
-        try {
-            player.scheduler.run(plugin, { action() }, null)
-        } catch (_: IllegalPluginAccessException) {
-            return
-        }
+        runtime.ownerTasks.onEntity(player, action = action)
     }
 }

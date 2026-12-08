@@ -20,7 +20,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 class ScrollMenuTest {
     private val server = FakeServer.start()
     private val scope = ResourceScope.root("scroll-test")
-    private val menus = Menus(server.plugin, scope).apply { icon = { _, _, _ -> null } }
+    private val menus = Menus(server.plugin, server.tasks, scope).apply { icon = { _, _, _ -> null } }
     private val steve = server.player("Steve")
     private val up = item(Material.ARROW) { amount = 1 }
     private val down = item(Material.ARROW) { amount = 2 }

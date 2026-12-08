@@ -14,6 +14,8 @@ import studio.sculk.config.SculkConfig
 import studio.sculk.config.admin.ConfigAdmin
 import studio.sculk.dialog.Dialogs
 import studio.sculk.getOrThrow
+import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.Sculk
 import studio.sculk.inventory.Menus
 import studio.sculk.itest.bot.BotDriver
 import studio.sculk.itest.bot.slots
@@ -46,16 +48,22 @@ class ConfigAdminCheckPlugin : JavaPlugin(), Listener {
     private lateinit var settings: ConfigFile<ShopSettings>
     private lateinit var dialogs: Dialogs
     private lateinit var admin: ConfigAdmin
+    private lateinit var sculk: PaperRuntime
 
     override fun onEnable() {
+        sculk = Sculk.attach(this)
         // Each run edits the file, so it starts from the defaults or a rerun would see the last run's values.
         val file = dataFolder.toPath().resolve("shop.yml")
         Files.deleteIfExists(file)
         settings = SculkConfig.load<ShopSettings>(file).getOrThrow()
-        dialogs = Dialogs(this)
-        admin = ConfigAdmin(this, dialogs, Menus(this, scope))
+        dialogs = Dialogs(sculk)
+        admin = ConfigAdmin(sculk, dialogs, Menus(sculk, scope))
         server.pluginManager.registerEvents(this, this)
         server.globalRegionScheduler.runDelayed(this, { thread(name = "config-admin-check") { check() } }, 20)
+    }
+
+    override fun onDisable() {
+        sculk.close()
     }
 
     @EventHandler

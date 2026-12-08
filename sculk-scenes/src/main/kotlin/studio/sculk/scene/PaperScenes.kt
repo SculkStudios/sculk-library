@@ -17,6 +17,7 @@ import org.bukkit.plugin.Plugin
 import studio.sculk.SculkResult
 import studio.sculk.execution.SculkScope
 import studio.sculk.failureOrNull
+import studio.sculk.paper.OwnerTasks
 import studio.sculk.placeholder.PlaceholderChange
 import studio.sculk.placeholder.PlaceholderRegistry
 import studio.sculk.text.Text
@@ -34,6 +35,7 @@ internal data class ChunkKey(val world: UUID, val x: Int, val z: Int)
  */
 internal class PaperScenes(
     val plugin: Plugin,
+    val tasks: OwnerTasks,
     parent: SculkScope,
     val placeholders: PlaceholderRegistry?,
     val text: Text,

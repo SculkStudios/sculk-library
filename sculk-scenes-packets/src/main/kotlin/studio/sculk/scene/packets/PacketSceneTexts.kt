@@ -7,15 +7,13 @@ import org.bukkit.event.EventPriority
 import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerQuitEvent
-import org.bukkit.plugin.IllegalPluginAccessException
-import org.bukkit.plugin.Plugin
 import studio.sculk.ResourceScope
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.execution.SculkScope
 import studio.sculk.packet.Packets
-import studio.sculk.runtime.SculkRuntime
+import studio.sculk.paper.PaperRuntime
 import studio.sculk.scene.ViewerText
 import studio.sculk.scene.ViewerTexts
 import java.util.UUID
@@ -54,13 +52,13 @@ public class PacketSceneTexts private constructor(
         scope.onClose { engine.close() }
     }
 
-    /** Texts for [plugin]'s scenes, which learn of players leaving from the server. */
-    public constructor(plugin: Plugin, packets: Packets, scope: ResourceScope) :
+    /** Texts for [runtime]'s scenes, which learn of players leaving from the server. */
+    public constructor(runtime: PaperRuntime, packets: Packets, scope: ResourceScope) :
         this(packets, scope, { viewer ->
             Bukkit.getPlayer(viewer)?.world?.uid
-        }, { viewer, work -> onPlayer(plugin, viewer, work) }, plugin.logger) {
+        }, { viewer, work -> onPlayer(runtime, viewer, work) }, runtime.plugin.logger) {
         val listener = Departures(engine)
-        plugin.server.pluginManager.registerEvents(listener, plugin)
+        runtime.plugin.server.pluginManager.registerEvents(listener, runtime.plugin)
         scope.onClose { HandlerList.unregisterAll(listener) }
     }
 
@@ -90,17 +88,10 @@ public class PacketSceneTexts private constructor(
         private const val FAILURE_REPORT_EVERY = 100L
 
         // The viewer's entity scheduler runs on their region on Folia and Canvas and on the main thread on Paper.
-        private fun onPlayer(plugin: Plugin, viewer: UUID, work: () -> Unit) {
+        // Refused only while the plugin disables and its scope closes: the text is never needed then.
+        private fun onPlayer(runtime: PaperRuntime, viewer: UUID, work: () -> Unit) {
             val player = Bukkit.getPlayer(viewer) ?: return
-            if (Bukkit.isOwnedByCurrentRegion(player)) {
-                work()
-                return
-            }
-            try {
-                player.scheduler.run(plugin, { work() }, null)
-            } catch (_: IllegalPluginAccessException) {
-                // The plugin is disabling and its scope closing: the text is never needed.
-            }
+            runtime.ownerTasks.onEntity(player, action = work)
         }
 
         /**
@@ -108,9 +99,9 @@ public class PacketSceneTexts private constructor(
          * an [UnsupportedCapability][SculkFailure.UnsupportedCapability] that says to show per-viewer text to
          * chosen players instead, which needs no backend.
          */
-        public fun find(plugin: Plugin, runtime: SculkRuntime, scope: SculkScope = runtime.scope): SculkResult<PacketSceneTexts> =
+        public fun find(runtime: PaperRuntime, scope: SculkScope = runtime.scope): SculkResult<PacketSceneTexts> =
             when (val found = Packets(runtime, scope)) {
-                is SculkResult.Success -> SculkResult.success(PacketSceneTexts(plugin, found.value, scope.resources))
+                is SculkResult.Success -> SculkResult.success(PacketSceneTexts(runtime, found.value, scope.resources))
 
                 is SculkFailure -> SculkFailure.UnsupportedCapability(
                     "Per-viewer scene text for everyone",

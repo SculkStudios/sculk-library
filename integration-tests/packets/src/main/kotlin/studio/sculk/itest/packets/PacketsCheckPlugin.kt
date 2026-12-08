@@ -180,7 +180,7 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
             }
             results.verdict("a-per-viewer-tab-name-reaches-only-that-viewer") {
                 if (!packets.canSend(PacketType.PLAYER_LIST_NAME)) throw SkipScenario("${packets.backend} cannot send list names")
-                val entries = PacketTabListEntries(this@PacketsCheckPlugin, packets)
+                val entries = PacketTabListEntries(sculk, packets)
                 val target = requireNotNull(server.getPlayerExact("OtherBot"))
                 entries.name(player, target, Component.text("Rival")).getOrThrow()
                 val seen = bot.await("TABNAME") { it.fields[0] == "${target.uniqueId}" }
@@ -200,8 +200,7 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
                 Thread.sleep(SLOW_PLACEHOLDER_MILLIS)
                 (audience as? Player)?.name?.plus(suffix.get())
             }
-            val plugin = this@PacketsCheckPlugin
-            val scenes = Scenes(plugin, scope, placeholders, Text(), PacketSceneTexts(plugin, packets, scope.resources))
+            val scenes = Scenes(sculk, scope, placeholders, Text(), PacketSceneTexts(sculk, packets, scope.resources))
             val spec = scene { text("hello", "Hello <itest_greeted>", perViewer = true) }
             var shown: Scene? = null
             var id = ""
@@ -262,7 +261,7 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
                 if (viewerId == targetId) "self" else stance.get()
             }
             val plugin = this@PacketsCheckPlugin
-            val huds = Huds(plugin, scope.resources, placeholders, Text(), PacketBoards(plugin, packets, scope.resources))
+            val huds = Huds(sculk, scope.resources, placeholders, Text(), PacketBoards(plugin, packets, scope.resources))
             val layout = hud {
                 sidebar("Sculk", "Coins <itest_coins>", "Static line")
                 nametag(prefix = "[<itest_coins>]", suffix = "<itest_stance>")

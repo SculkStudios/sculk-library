@@ -278,8 +278,8 @@ public final class studio/sculk/dialog/DialogUrl$Companion {
 }
 
 public final class studio/sculk/dialog/Dialogs {
-	public fun <init> (Lorg/bukkit/plugin/Plugin;Lstudio/sculk/text/Text;)V
-	public synthetic fun <init> (Lorg/bukkit/plugin/Plugin;Lstudio/sculk/text/Text;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/text/Text;)V
+	public synthetic fun <init> (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/text/Text;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun close (Lorg/bukkit/entity/Player;)V
 	public final fun isAvailable ()Z
 	public final fun show (Lorg/bukkit/entity/Player;Lnet/kyori/adventure/key/Key;)Lstudio/sculk/SculkResult;

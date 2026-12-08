@@ -45,8 +45,8 @@ class ShopPlugin : SculkPaperPlugin() {
             }
         }.getOrThrow()
         sculk.permissions.register(ShopPermissions)
-        menus = Menus(this, sculk.scope.resources)
-        dialogs = Dialogs(this, messages)
+        menus = Menus(sculk)
+        dialogs = Dialogs(sculk, messages)
 
         sculk.commands().register(
             command("shop") {

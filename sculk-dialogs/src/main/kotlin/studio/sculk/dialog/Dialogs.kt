@@ -5,15 +5,15 @@ package studio.sculk.dialog
 import io.papermc.paper.plugin.bootstrap.BootstrapContext
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
-import org.bukkit.Bukkit
 import org.bukkit.entity.Player
-import org.bukkit.plugin.IllegalPluginAccessException
 import org.bukkit.plugin.Plugin
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.annotation.SculkStable
+import studio.sculk.paper.OwnerTasks
+import studio.sculk.paper.PaperRuntime
 import studio.sculk.text.Text
 import java.util.logging.Level
 
@@ -57,7 +57,10 @@ public interface DialogAdapter {
  * client and answer through the list's showing, once for the list and all its entries together.
  */
 @SculkStable
-public class Dialogs(private val plugin: Plugin, private val text: Text = Text()) {
+public class Dialogs internal constructor(private val plugin: Plugin, private val tasks: OwnerTasks, private val text: Text) {
+    /** Dialogs for [runtime]'s plugin, rendered with [text]. */
+    public constructor(runtime: PaperRuntime, text: Text = Text()) : this(runtime.plugin, runtime.ownerTasks, text)
+
     private val adapter = DialogAdapters.adapter
 
     init {
@@ -185,13 +188,9 @@ public class Dialogs(private val plugin: Plugin, private val text: Text = Text()
         }
     }
 
-    // A press can arrive after the plugin disabled, when scheduling for it throws; there is nothing left to run.
+    // A press can arrive after the plugin disabled, when the hop is refused; there is nothing left to run.
     private fun onPlayer(player: Player, action: () -> Unit) {
-        try {
-            if (Bukkit.isOwnedByCurrentRegion(player)) action() else player.scheduler.run(plugin, { action() }, null)
-        } catch (_: IllegalPluginAccessException) {
-            return
-        }
+        tasks.onEntity(player, action = action)
     }
 }
 

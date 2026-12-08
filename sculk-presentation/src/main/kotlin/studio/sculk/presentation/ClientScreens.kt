@@ -5,7 +5,6 @@ package studio.sculk.presentation
 import net.kyori.adventure.text.Component
 import org.bukkit.Material
 import org.bukkit.entity.Player
-import org.bukkit.plugin.Plugin
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
@@ -13,6 +12,8 @@ import studio.sculk.getOrElse
 import studio.sculk.item.ItemSpec
 import studio.sculk.item.WrittenBook
 import studio.sculk.item.item
+import studio.sculk.paper.OwnerTasks
+import studio.sculk.paper.PaperRuntime
 import studio.sculk.text.Text
 
 /**
@@ -41,20 +42,23 @@ public interface TabListEntries {
 
 /** [TabListEntries] through Paper's own player-list API, on every anchor from 1.21.4. */
 @SculkExperimental
-public class PaperTabListEntries(private val plugin: Plugin) : TabListEntries {
+public class PaperTabListEntries internal constructor(private val tasks: OwnerTasks) : TabListEntries {
+    /** Entries changed through [runtime]'s tracked tasks. */
+    public constructor(runtime: PaperRuntime) : this(runtime.ownerTasks)
+
     override fun name(target: Player, name: Component?) {
-        onOwner(plugin, target, { target.playerListName(name) })
+        tasks.onEntity(target) { target.playerListName(name) }
     }
 
     override fun name(viewer: Player, target: Player, name: Component?): SculkResult<Unit> =
         SculkFailure.UnsupportedCapability("Per-viewer tab list names", "Paper has no API for them; use PacketTabListEntries")
 
     override fun order(target: Player, order: Int) {
-        onOwner(plugin, target, { target.playerListOrder = order })
+        tasks.onEntity(target) { target.playerListOrder = order }
     }
 
     override fun listed(viewer: Player, target: Player, listed: Boolean) {
-        onOwner(plugin, viewer, { if (listed) viewer.listPlayer(target) else viewer.unlistPlayer(target) })
+        tasks.onEntity(viewer) { if (listed) viewer.listPlayer(target) else viewer.unlistPlayer(target) }
     }
 }
 
@@ -73,11 +77,14 @@ public interface Books {
 
 /** [Books] through Paper's `openBook`, on every anchor from 1.21.4. */
 @SculkExperimental
-public class PaperBooks(private val plugin: Plugin, private val text: Text = Text()) : Books {
+public class PaperBooks internal constructor(private val tasks: OwnerTasks, private val text: Text) : Books {
+    /** Books opened through [runtime]'s tracked tasks, rendered with [text]. */
+    public constructor(runtime: PaperRuntime, text: Text = Text()) : this(runtime.ownerTasks, text)
+
     override fun open(player: Player, title: String, pages: List<String>, values: Map<String, Any?>): SculkResult<Unit> {
         val book = book(text, title, pages, values).getOrElse { return it }
         val spec = item(Material.WRITTEN_BOOK) { writtenBook = book }
-        onOwner(plugin, player, { player.openBook(spec.create(text)) })
+        tasks.onEntity(player) { player.openBook(spec.create(text)) }
         return SculkResult.ok()
     }
 }

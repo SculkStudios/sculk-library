@@ -16,7 +16,6 @@ import org.bukkit.event.EventHandler
 import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerQuitEvent
-import org.bukkit.plugin.IllegalPluginAccessException
 import org.bukkit.plugin.Plugin
 import org.bukkit.scoreboard.Criteria
 import org.bukkit.scoreboard.DisplaySlot
@@ -27,6 +26,8 @@ import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
+import studio.sculk.paper.OwnerTasks
+import studio.sculk.paper.PaperRuntime
 import studio.sculk.placeholder.PlaceholderChange
 import studio.sculk.placeholder.PlaceholderRegistry
 import studio.sculk.text.Text
@@ -46,30 +47,39 @@ import java.util.logging.Level
  * Folia and Canvas.
  */
 @SculkStable
-public class Huds(
+public class Huds internal constructor(
     private val plugin: Plugin,
+    internal val tasks: OwnerTasks,
     scope: ResourceScope,
-    private val placeholders: PlaceholderRegistry? = null,
-    private val text: Text = Text(),
+    private val placeholders: PlaceholderRegistry?,
+    private val text: Text,
 ) {
+    /** HUDs for [runtime]'s plugin, rendered with [placeholders] and [text]; every HUD ends with [scope]. */
+    public constructor(
+        runtime: PaperRuntime,
+        scope: ResourceScope = runtime.scope.resources,
+        placeholders: PlaceholderRegistry? = null,
+        text: Text = Text(),
+    ) : this(runtime.plugin, runtime.ownerTasks, scope, placeholders, text)
+
     /**
      * A `Huds` whose sidebars, nametags and below-name lines [boards] draws instead of the server's
      * scoreboards, such as `PacketBoards` from `sculk-presentation-packets`, which works on Folia too.
      */
     @SculkExperimental
     public constructor(
-        plugin: Plugin,
+        runtime: PaperRuntime,
         scope: ResourceScope,
         placeholders: PlaceholderRegistry?,
         text: Text,
         boards: HudBoards,
-    ) : this(plugin, scope, placeholders, text) {
+    ) : this(runtime.plugin, runtime.ownerTasks, scope, placeholders, text) {
         this.boards = boards
     }
 
     private val huds = ConcurrentHashMap<UUID, PlayerHud>()
     private val listener = QuitListener()
-    internal val names = NameBoards(plugin)
+    internal val names = NameBoards(tasks)
 
     // Set only by the constructor, before any HUD shows.
     internal var boards: HudBoards? = null
@@ -140,12 +150,12 @@ public class Huds(
             val resolver = TagResolver.resolver(values, placeholders?.resolver(player) ?: TagResolver.empty())
             player.showTitle(Title.title(text.render(title, resolver), text.render(subtitle, resolver), times))
         }
-        onOwner(plugin, player, show)
+        tasks.onEntity(player, action = show)
     }
 
     /** Clears [player]'s title, from any thread. */
     public fun clearTitle(player: Player) {
-        onOwner(plugin, player, { player.clearTitle() })
+        tasks.onEntity(player) { player.clearTitle() }
     }
 
     /** The HUD [player] has from this `Huds`, if any. */
@@ -196,7 +206,7 @@ public class PlayerHud internal constructor(
     private val text: Text,
     private val placeholders: PlaceholderRegistry?,
 ) {
-    private val sink: HudSink = PaperSink(plugin, player, huds.names).let { native ->
+    private val sink: HudSink = PaperSink(huds.tasks, player, huds.names).let { native ->
         huds.boards?.let { BoardSink(native, it.open(player, ::refresh)) } ?: native
     }
     private val engine = HudEngine(layout, player, ::render, sink, ::renderFor)
@@ -225,7 +235,7 @@ public class PlayerHud internal constructor(
         huds.ended(this)
         // Refused only while the plugin disables outside a shutdown: nothing of the HUD runs on the player's
         // thread again then, and bars left up would stay until the player relogs.
-        onOwner(plugin, player, ::remove, refused = ::remove)
+        huds.tasks.onEntity(player, refused = ::remove, action = ::remove)
     }
 
     private fun remove() {
@@ -278,12 +288,8 @@ public class PlayerHud internal constructor(
         pending?.let { if (it <= tick) return }
         pending = tick
         val delay = (tick - now()).coerceAtLeast(1)
-        try {
-            player.scheduler.runDelayed(plugin, { _ -> run(tick) }, null, delay)
-        } catch (_: IllegalPluginAccessException) {
-            // The plugin is disabling, and its scope closes every HUD.
-            pending = null
-        }
+        // Refused only while the plugin disables, when its scope closes every HUD.
+        huds.tasks.onEntity(player, delayTicks = delay, refused = { pending = null }) { run(tick) }
     }
 
     private fun run(tick: Long) {
@@ -295,7 +301,7 @@ public class PlayerHud internal constructor(
     private fun now(): Long = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start) / MILLIS_PER_TICK
 
     private fun onPlayer(action: () -> Unit) {
-        onOwner(plugin, player, action)
+        huds.tasks.onEntity(player, action = action)
     }
 
     /** Records which tags a render resolved, so a change to one marks this surface. */
@@ -318,7 +324,7 @@ public class PlayerHud internal constructor(
  * Draws on a real player. Scoreboard writes go to the global region on Canvas, which requires them
  * there, and run inline on Paper; assigning the player's board stays on the player's thread.
  */
-private class PaperSink(private val plugin: Plugin, private val player: Player, private val names: NameBoards) : HudSink {
+private class PaperSink(private val tasks: OwnerTasks, private val player: Player, private val names: NameBoards) : HudSink {
     private val bars = HashMap<String, BossBar>()
 
     // Written on the global tick on Canvas and read on the player's thread.
@@ -437,11 +443,11 @@ private class PaperSink(private val plugin: Plugin, private val player: Player, 
     }
 
     private fun writes(action: () -> Unit) {
-        if (REGIONIZED) onGlobal(plugin, action) else action()
+        if (REGIONIZED) tasks.onGlobal(action = action) else action()
     }
 
     private fun onPlayer(action: () -> Unit) {
-        onOwner(plugin, player, action)
+        tasks.onEntity(player, action = action)
     }
 
     private companion object {
@@ -485,7 +491,7 @@ private class BoardSink(private val native: PaperSink, private val board: HudBoa
  * on the main board and copied onto each board Sculk gave a player for a sidebar, so the cost grows
  * with the player count, not its square. Text is the target's, the same for every viewer.
  */
-internal class NameBoards(private val plugin: Plugin) {
+internal class NameBoards(private val tasks: OwnerTasks) {
     // Touched only inside writes: the main thread on Paper, the global tick on Canvas.
     private val nametags = HashMap<String, Shown.Nametag>()
     private val belowNames = HashMap<String, Component>()
@@ -539,7 +545,7 @@ internal class NameBoards(private val plugin: Plugin) {
      * another `Huds` loses nothing.
      */
     fun sweep() {
-        onGlobal(plugin, {
+        tasks.onGlobal {
             val main = Bukkit.getScoreboardManager().mainScoreboard
             for (team in main.teams.toList()) {
                 if (team.name.startsWith(TEAM) && Bukkit.getPlayerExact(team.name.removePrefix(TEAM)) == null) team.unregister()
@@ -550,7 +556,7 @@ internal class NameBoards(private val plugin: Plugin) {
                 if (score.isScoreSet && Bukkit.getPlayerExact(entry) == null) score.resetScore()
             }
             if (main.entries.none { objective.getScore(it).isScoreSet }) objective.unregister()
-        })
+        }
     }
 
     /** Copies everything onto [board], a board Sculk just made; called inside writes. */
@@ -599,7 +605,7 @@ internal class NameBoards(private val plugin: Plugin) {
     }
 
     private fun writes(action: () -> Unit) {
-        if (REGIONIZED) onGlobal(plugin, action) else action()
+        if (REGIONIZED) tasks.onGlobal(action = action) else action()
     }
 
     private companion object {
