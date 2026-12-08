@@ -73,6 +73,16 @@ class WebServerTest {
     }
 
     @Test
+    fun `a string parameter never matches a dot segment or a decoded slash or backslash`() = runTest {
+        val name = PathParam.string("name")
+        start { get("/echo/{name}", name) { request -> WebResponse.text(request.param(name)) } }
+        for (attempt in listOf("/echo/..", "/echo/.", "/echo/%2e%2e", "/echo/a%2Fb", "/echo/..%2Fsecret", "/echo/a%5Cb")) {
+            assertEquals(404, engine.get(attempt).status, attempt)
+        }
+        assertEquals("a.b", engine.get("/echo/a.b").text())
+    }
+
+    @Test
     fun `a known path with another method is 405 and lists the allowed methods`() = runTest {
         start {
             get("/thing") { WebResponse.text("got") }
