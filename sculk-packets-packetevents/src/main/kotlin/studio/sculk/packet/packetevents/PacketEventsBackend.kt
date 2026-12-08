@@ -196,15 +196,16 @@ internal class PacketEventsBackend(private val runtime: PaperRuntime) : PacketBa
         }
     }
 
+    // Most packets of a wanted type are claimed by nothing, so this path decides from the key alone and allocates nothing.
     private fun handle(sink: PacketSink, event: ProtocolPacketEvent, sculk: PacketType<*>) {
         val viewer = event.user.uuid ?: return
         if (!sink.wants(sculk)) return
-        val admits = { key: Long -> sink.interested(sculk, viewer, key) }
-        if (event.packetType == Play.Server.ENTITY_METADATA) {
-            val entityId = peekEntityId(event)
-            if (entityId != null && !admits(PacketKeys.entity(entityId))) return
-        }
-        val (wrapper, packet) = decode(event, admits) ?: return
+        val key = peekKey(event)
+        if (key != PacketKeys.NONE && !sink.interested(sculk, viewer, key)) return
+        val (wrapper, packet) = decode(event) ?: return
+        // Another listener's wrapper kept the key from being peeked: it is read from the decoded packet instead.
+        val decodedKey = if (key == PacketKeys.NONE && event.packetType in KEYED) PacketKeys.of(packet) else null
+        if (decodedKey != null && !sink.interested(sculk, viewer, decodedKey)) return
         when (val verdict = sink.received(viewer, packet)) {
             PacketVerdict.Keep -> {}
 
@@ -217,11 +218,37 @@ internal class PacketEventsBackend(private val runtime: PaperRuntime) : PacketBa
         }
     }
 
-    // The entity id leads the packet. Read straight from the buffer, unless another listener's wrapper already
-    // read it, which leaves the buffer's position its own; the decode that follows then reads nothing again.
-    private fun peekEntityId(event: ProtocolPacketEvent): Int? {
-        (event.lastUsedWrapper as? WrapperPlayServerEntityMetadata)?.let { return it.entityId }
-        if (event.lastUsedWrapper != null) return null
+    /**
+     * The key leading a keyed packet: the entity id of metadata, the packed position of a block change or section
+     * of a multi-block change. Read straight from the buffer, unless another listener's wrapper already read it,
+     * which leaves the buffer's position its own; then from that wrapper, or [PacketKeys.NONE] when it is another.
+     */
+    private fun peekKey(event: ProtocolPacketEvent): Long {
+        val read = event.lastUsedWrapper
+        return when (event.packetType) {
+            Play.Server.ENTITY_METADATA -> when (read) {
+                null -> PacketKeys.entity(peekVarInt(event))
+                is WrapperPlayServerEntityMetadata -> PacketKeys.entity(read.entityId)
+                else -> PacketKeys.NONE
+            }
+
+            Play.Server.BLOCK_CHANGE -> when (read) {
+                null -> PacketKeys.block(peekLong(event))
+                is WrapperPlayServerBlockChange -> read.blockPosition.let { PacketKeys.chunk(it.x shr 4, it.z shr 4) }
+                else -> PacketKeys.NONE
+            }
+
+            Play.Server.MULTI_BLOCK_CHANGE -> when (read) {
+                null -> PacketKeys.section(peekLong(event))
+                is WrapperPlayServerMultiBlockChange -> read.chunkPosition.let { PacketKeys.chunk(it.x, it.z) }
+                else -> PacketKeys.NONE
+            }
+
+            else -> PacketKeys.NONE
+        }
+    }
+
+    private fun peekVarInt(event: ProtocolPacketEvent): Int {
         val buffer = event.byteBuf
         val start = ByteBufHelper.readerIndex(buffer)
         return try {
@@ -231,16 +258,23 @@ internal class PacketEventsBackend(private val runtime: PaperRuntime) : PacketBa
         }
     }
 
-    /** The packet as Sculk models it, or null when [admits] turns its key away before the costly part is decoded. */
-    private fun decode(event: ProtocolPacketEvent, admits: (Long) -> Boolean): Pair<PacketWrapper<*>, Packet>? = when (event.packetType) {
+    private fun peekLong(event: ProtocolPacketEvent): Long {
+        val buffer = event.byteBuf
+        val start = ByteBufHelper.readerIndex(buffer)
+        return try {
+            ByteBufHelper.readLong(buffer)
+        } finally {
+            ByteBufHelper.readerIndex(buffer, start)
+        }
+    }
+
+    /** The packet as Sculk models it, decoded in full: a keyed packet reaches here only once its key is claimed. */
+    private fun decode(event: ProtocolPacketEvent): Pair<PacketWrapper<*>, Packet>? = when (event.packetType) {
         Play.Server.BLOCK_CHANGE -> WrapperPlayServerBlockChange(event as PacketSendEvent).let { w ->
-            val at = position(w.blockPosition)
-            if (!admits(PacketKeys.chunk(at.chunkX, at.chunkZ))) return null
-            w to BlockChange(at, block(w.blockState))
+            w to BlockChange(position(w.blockPosition), block(w.blockState))
         }
 
         Play.Server.MULTI_BLOCK_CHANGE -> WrapperPlayServerMultiBlockChange(event as PacketSendEvent).let { w ->
-            if (!admits(PacketKeys.chunk(w.chunkPosition.x, w.chunkPosition.z))) return null
             val client = event.user.clientVersion
             val encoded = w.blocks
             val positions = encoded.map { BlockPosition(it.x, it.y, it.z) }
@@ -568,5 +602,8 @@ internal class PacketEventsBackend(private val runtime: PaperRuntime) : PacketBa
             Play.Client.INTERACT_ENTITY to PacketType.INTERACT_ENTITY,
             Play.Client.ATTACK to PacketType.INTERACT_ENTITY,
         )
+
+        // The types whose key is checked before they are decoded, as the engine's guards claim them by key.
+        val KEYED: Set<Any> = setOf(Play.Server.BLOCK_CHANGE, Play.Server.MULTI_BLOCK_CHANGE, Play.Server.ENTITY_METADATA)
     }
 }

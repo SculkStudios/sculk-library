@@ -110,6 +110,16 @@ and re-renders a line only when one of its tags changed. A timed surface, a fade
 On a real Paper 26.3 server with 50 players, the cost of the whole macro load dropped from +6.16 ms to
 +3.44 ms mean MSPT (see below).
 
+### Unclaimed packets allocate nothing in the backends
+
+The sink's answer for an unclaimed packet allocates nothing (`PacketBenchmark` above), but the backends
+used to allocate before asking it: a closure per wanted packet, and on PacketEvents a full wrapper for
+every block change. PacketEvents now reads the key straight from the packet's buffer (the entity id,
+or the packed block or section position) and builds a wrapper only for a claimed packet; ProtocolLib
+asks the sink directly. ProtocolLib still boxes the entity id and wraps the block position it reads,
+which its public API cannot avoid. These paths need a live PacketEvents or ProtocolLib, so no JMH
+number covers them; the packets suites check their behaviour.
+
 ### Hot spot fixed: menu icons
 
 Every slot a menu redraw wrote built its `ItemStack` from the spec again, rendering name and lore
