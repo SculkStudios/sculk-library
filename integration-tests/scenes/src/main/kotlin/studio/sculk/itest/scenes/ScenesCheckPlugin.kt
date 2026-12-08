@@ -4,6 +4,7 @@ package studio.sculk.itest.scenes
 
 import org.bukkit.Bukkit
 import org.bukkit.Color
+import org.bukkit.Difficulty
 import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.entity.Display
@@ -56,7 +57,16 @@ class ScenesCheckPlugin : SculkPaperPlugin(), Listener {
         val scope = sculk.scope.child("scenes-check")
         val scenes = Scenes(this, scope, placeholders)
         server.pluginManager.registerEvents(this, this)
-        server.globalRegionScheduler.runDelayed(this, { thread(name = "scenes-check") { check(scenes, scope, coinsTag::invalidate) } }, 20)
+        server.globalRegionScheduler.runDelayed(
+            this,
+            {
+                // The run directory's flat world is reused and gathers slimes, which kill the idle test clients
+                // within a slow run; a dead player can neither be teleported nor click.
+                server.worlds.forEach { it.difficulty = Difficulty.PEACEFUL }
+                thread(name = "scenes-check") { check(scenes, scope, coinsTag::invalidate) }
+            },
+            20,
+        )
     }
 
     @EventHandler
@@ -344,11 +354,14 @@ class ScenesCheckPlugin : SculkPaperPlugin(), Listener {
 
     private fun values(event: BotEvent): List<String> = event.fields.drop(1).map { it.substringAfter('=') }
 
+    // Fails at once when the server refuses, as it does for a dead player, rather than leaving a later wait to time out.
     private fun teleport(player: Player, to: Location) {
-        onPlayer(player) {
+        val moved = onPlayer(player) {
+            check(!player.isDead) { "${player.name} is dead and cannot be teleported" }
             player.allowFlight = true
             player.teleportAsync(to)
         }.get(30, TimeUnit.SECONDS)
+        check(moved) { "the server refused to teleport ${player.name} to ${to.blockX} ${to.blockY} ${to.blockZ}" }
     }
 
     private fun waitFor(millis: Long, condition: () -> Boolean): Boolean {
@@ -362,7 +375,7 @@ class ScenesCheckPlugin : SculkPaperPlugin(), Listener {
 
     private fun <T> onPlayer(player: Player, action: () -> T): T {
         val result = CompletableFuture<T>()
-        player.scheduler.run(this, { result.complete(action()) }, null)
+        player.scheduler.run(this, { runCatching(action).fold(result::complete, result::completeExceptionally) }, null)
         return result.get(10, TimeUnit.SECONDS)
     }
 
