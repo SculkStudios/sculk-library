@@ -45,10 +45,11 @@ public object Arguments {
         BuiltinArgument.StringArgument(ArgumentShape.WORD, maxLength, pattern)
 
     /**
-     * One of the keys of [choices], ignoring case, read as its value. Each key is a word of letters,
-     * digits and `_ - . +`; keys that differ only in case throw.
+     * One of the keys of [choices], read as its value. Each key is a word of letters, digits and
+     * `_ - . +`; see [BuiltinArgument.ChoiceArgument] for what [ignoreCase] changes.
      */
-    public fun <T : Any> choice(choices: Map<String, T>): ArgumentType<T> = BuiltinArgument.ChoiceArgument(choices)
+    public fun <T : Any> choice(choices: Map<String, T>, ignoreCase: Boolean = true): ArgumentType<T> =
+        BuiltinArgument.ChoiceArgument(choices, ignoreCase)
 
     /**
      * An amount written plainly or compactly, `250`, `1.5k` or `2m`, read exactly as a [BigDecimal]

@@ -46,7 +46,45 @@ class VelocityTreeTest {
         assertEquals(setOf("balance", "give"), shown(admin))
     }
 
-    private fun runs(input: String, source: CommandSource): Boolean {
+    @Test
+    fun `a case-sensitive choice becomes one word per value, each delivering its value`() {
+        val delivered = mutableListOf<Any?>()
+        val modes = CommandDispatcher<CommandSource>().apply {
+            val spec = command("mode") {
+                choice("mode", mapOf("survival" to 0, "creative" to 1), ignoreCase = false).also { executes {} }
+            }
+            root.addChild(
+                VelocityTreeCompiler({ senders.getValue(it) }, execute = { _, path, _ ->
+                    delivered += path.single().literal
+                    1
+                }).compile(spec).build(),
+            )
+        }
+        val user = source()
+        assertEquals(setOf("survival", "creative"), modes.root.getChild("mode").children.map { it.name }.toSet())
+        modes.execute("mode creative", user)
+        assertFalse(runs(modes, "mode CREATIVE", user))
+        assertEquals(listOf<Any?>(1), delivered)
+    }
+
+    @Test
+    fun `a value the client receives as text is explained as it is typed`() {
+        val mutes = CommandDispatcher<CommandSource>().apply {
+            root.addChild(
+                VelocityTreeCompiler({ senders.getValue(it) }, execute = { _, _, _ -> 1 })
+                    .compile(command("mute") { duration("length").also { executes {} } })
+                    .build(),
+            )
+        }
+        val user = source()
+        val offered = mutes.getCompletionSuggestions(mutes.parse("mute 5x", user)).join().list
+        assertEquals(listOf("5x"), offered.map { it.text })
+        assertTrue(offered.single().tooltip.string.contains("expected a duration"))
+    }
+
+    private fun runs(input: String, source: CommandSource): Boolean = runs(dispatcher, input, source)
+
+    private fun runs(dispatcher: CommandDispatcher<CommandSource>, input: String, source: CommandSource): Boolean {
         val parsed = dispatcher.parse(input, source)
         return !parsed.reader.canRead() && parsed.context.command != null
     }

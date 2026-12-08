@@ -8,6 +8,7 @@ import com.mojang.brigadier.arguments.LongArgumentType
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.ArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
+import com.mojang.brigadier.context.StringRange
 import com.mojang.brigadier.exceptions.CommandSyntaxException
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType
 import com.mojang.brigadier.suggestion.Suggestions
@@ -31,8 +32,11 @@ import studio.sculk.command.CommandResult
 import studio.sculk.command.CommandSpec
 import studio.sculk.command.Suggestion
 import studio.sculk.command.SuggestionProvider
+import studio.sculk.command.compilesToLiterals
+import studio.sculk.command.suggestOrExplain
 import studio.sculk.text.Text
 import java.util.concurrent.CompletableFuture
+import com.mojang.brigadier.suggestion.Suggestion as BrigadierSuggestion
 import studio.sculk.command.Suggestions as SculkSuggestions
 
 /**
@@ -49,38 +53,41 @@ internal class PaperTreeCompiler(
     private val provide: (SuggestionProvider, SculkSuggestions) -> CompletableFuture<List<Suggestion>> = { _, _ ->
         CompletableFuture.completedFuture(emptyList())
     },
-    private val execute: (CommandExecutor, List<CommandNode.Argument<*>>, CommandContext<CommandSourceStack>) -> Int,
+    private val execute: (CommandExecutor, List<Bound>, CommandContext<CommandSourceStack>) -> Int,
 ) {
     fun compile(spec: CommandSpec): LiteralCommandNode<CommandSourceStack> {
         @Suppress("UNCHECKED_CAST")
-        return compileNode(spec.root, emptyList()).build() as LiteralCommandNode<CommandSourceStack>
+        return compileNode(spec.root, emptyList()).single().build() as LiteralCommandNode<CommandSourceStack>
     }
 
-    /** A literal's aliases become sibling literals with the same subtree, which is how Brigadier spells an alias. */
-    private fun compileWithAliases(node: CommandNode, path: List<CommandNode.Argument<*>>): List<ArgumentBuilder<CommandSourceStack, *>> =
-        if (node is CommandNode.Literal) {
-            (listOf(node.name) + node.aliases).map { word -> compileNode(node, path, word) }
-        } else {
-            listOf(compileNode(node, path))
-        }
+    /**
+     * The Brigadier nodes for [node]: one per word for a literal and its aliases, which is how Brigadier spells an alias;
+     * one per choice for a choice the client validates as literals; otherwise one argument node.
+     */
+    private fun compileNode(node: CommandNode, path: List<Bound>): List<ArgumentBuilder<CommandSourceStack, *>> = when (node) {
+        is CommandNode.Literal -> (listOf(node.name) + node.aliases).map { word -> finish(Commands.literal(word), node, path) }
 
-    private fun compileNode(
-        node: CommandNode,
-        path: List<CommandNode.Argument<*>>,
-        word: String = node.name,
-    ): ArgumentBuilder<CommandSourceStack, *> {
-        val here = if (node is CommandNode.Argument<*>) path + node else path
-        val builder = when (node) {
-            is CommandNode.Literal -> Commands.literal(word)
-
-            is CommandNode.Argument<*> -> Commands.argument(node.name, nativeType(node)).also { argument ->
+        is CommandNode.Argument<*> -> {
+            val type = node.type
+            if (type is BuiltinArgument.ChoiceArgument<*> && type.compilesToLiterals) {
+                type.choices.map { (word, value) -> finish(Commands.literal(word), node, path + Bound(node, value)) }
+            } else {
+                val argument = Commands.argument(node.name, nativeType(node))
                 node.suggestions?.let { provider -> argument.suggests { context, suggestions -> suggest(provider, context, suggestions) } }
+                listOf(finish(argument, node, path + Bound(node, null)))
             }
         }
+    }
+
+    private fun finish(
+        builder: ArgumentBuilder<CommandSourceStack, *>,
+        node: CommandNode,
+        here: List<Bound>,
+    ): ArgumentBuilder<CommandSourceStack, *> {
         val requirement = node.requirement
         builder.requires { stack -> requirement.test(PaperCommandSource(stack)) }
         node.executor?.let { executor -> builder.executes { context -> execute(executor, here, context) } }
-        node.children.forEach { child -> compileWithAliases(child, here).forEach(builder::then) }
+        node.children.forEach { child -> compileNode(child, here).forEach(builder::then) }
         return builder
     }
 
@@ -119,12 +126,12 @@ internal class PaperTreeCompiler(
         return provide(provider, suggestions).thenApply { offered -> builder.offer(offered) }
     }
 
+    // Built directly, not through suggest(), which drops a value equal to the typed text, as an explained refusal is.
     private fun SuggestionsBuilder.offer(offered: List<Suggestion>): Suggestions {
-        offered.forEach { suggestion ->
-            val tooltip = suggestion.tooltip
-            if (tooltip == null) suggest(suggestion.text) else suggest(suggestion.text, toMessage(tooltip))
-        }
-        return build()
+        if (offered.isEmpty()) return build()
+        val range = StringRange.between(start, input.length)
+        val entries = offered.map { BrigadierSuggestion(range, it.text, it.tooltip?.let(toMessage)) }
+        return Suggestions(range, entries.sortedWith { a, b -> a.compareToIgnoreCase(b) })
     }
 
     /**
@@ -147,7 +154,7 @@ internal class PaperTreeCompiler(
         override fun <S : Any> listSuggestions(context: CommandContext<S>, builder: SuggestionsBuilder): CompletableFuture<Suggestions> {
             val stack = context.source as? CommandSourceStack ?: return builder.buildFuture()
             val suggestions = SculkSuggestions.of(PaperCommandSource(stack), builder.remaining, builder.input, text)
-            type.suggest(suggestions)
+            suggestOrExplain(name, type, suggestions, messages)
             return CompletableFuture.completedFuture(builder.offer(suggestions.offered))
         }
 
@@ -156,6 +163,12 @@ internal class PaperTreeCompiler(
             SimpleCommandExceptionType(toMessage(CommandResult.InvalidArgument(name, expected, found).message(text, messages))).create()
     }
 }
+
+/**
+ * An argument on the path to an executor. A choice compiled to literals has its [literal] value fixed by the word the
+ * sender wrote; null means the value is read from the parsed context.
+ */
+internal class Bound(val node: CommandNode.Argument<*>, val literal: Any?)
 
 private fun stringType(shape: ArgumentShape): StringArgumentType = when (shape) {
     ArgumentShape.WORD -> StringArgumentType.word()

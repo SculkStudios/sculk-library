@@ -78,14 +78,18 @@ public class VelocityCommands internal constructor(
         onFailure = { error -> runtime.log.warn("A command suggestion provider failed.", error) },
     )
 
-    private val compiler = VelocityTreeCompiler(::sourceOf, text, suggestionRunner::run, ::execute)
+    private val compiler = VelocityTreeCompiler(::sourceOf, text, messages, suggestionRunner::run, ::execute)
 
     private fun compile(spec: CommandSpec): LiteralArgumentBuilder<VelocitySource> = compiler.compile(spec)
 
-    private fun execute(executor: CommandExecutor, path: List<CommandNode.Argument<*>>, context: CommandContext<VelocitySource>): Int {
+    private fun execute(executor: CommandExecutor, path: List<Bound>, context: CommandContext<VelocitySource>): Int {
         val source = sourceOf(context.source)
         val values = LinkedHashMap<ArgumentHandle<*>, Any?>()
-        for (node in path) {
+        for ((node, literal) in path.map { it.node to it.literal }) {
+            if (literal != null) {
+                values[node.handle] = literal
+                continue
+            }
             val raw = context.getArgument(node.name, Any::class.java)
             values[node.handle] = when (val parsed = parse(node, raw, source)) {
                 is SculkResult.Success -> parsed.value

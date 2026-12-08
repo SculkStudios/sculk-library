@@ -179,11 +179,12 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
         argument(name, BuiltinArgument.StringArgument(ArgumentShape.GREEDY, maxLength, null))
 
     /**
-     * One of the keys of [choices], ignoring case, read as its value. Each key is a word as [word]
-     * reads it; keys that differ only in case throw.
+     * One of the keys of [choices], read as its value. Each key is a word as [word] reads it. With
+     * [ignoreCase], the default, keys that differ only in case throw and the server checks the word;
+     * without it the client underlines a wrong word as it is typed; see [BuiltinArgument.ChoiceArgument].
      */
-    public fun <T : Any> choice(name: String, choices: Map<String, T>): ArgumentHandle<T> =
-        argument(name, BuiltinArgument.ChoiceArgument(choices))
+    public fun <T : Any> choice(name: String, choices: Map<String, T>, ignoreCase: Boolean = true): ArgumentHandle<T> =
+        argument(name, BuiltinArgument.ChoiceArgument(choices, ignoreCase))
 
     /** A UUID in its usual hyphenated form. */
     public fun uuid(name: String): ArgumentHandle<java.util.UUID> = argument(name, BuiltinArgument.UuidArgument())
@@ -364,11 +365,15 @@ internal class Draft private constructor(val name: String, val aliases: List<Str
     var executor: PendingExecutor? = null
     var requirement: Requirement = Requirement.NONE
 
-    fun clashesWith(other: Draft): Boolean = when {
-        argument != null && other.argument != null -> true
-        argument == null && other.argument == null -> (aliases + name).any { it in other.aliases || it == other.name }
-        else -> false
-    }
+    /** The words this node puts in the platform's tree: its own and its aliases, or a choice's literals. */
+    private val words: Set<String>
+        get() = when (val type = argument?.type) {
+            null -> (aliases + name).toSet()
+            is BuiltinArgument.ChoiceArgument<*> -> if (type.compilesToLiterals) type.choices.keys else emptySet()
+            else -> emptySet()
+        }
+
+    fun clashesWith(other: Draft): Boolean = (argument != null && other.argument != null) || words.any { it in other.words }
 
     fun find(declaration: ArgumentDeclaration): Draft? =
         if (argument === declaration) this else children.firstNotNullOfOrNull { if (it.argument != null) it.find(declaration) else null }
