@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import studio.sculk.command.CommandDispatcher
 import studio.sculk.command.CommandResult
+import studio.sculk.command.SenderKind
 import studio.sculk.testkit.FakeCommandSource
 import java.util.UUID
 
@@ -43,7 +44,7 @@ class EconomyCommandsTest {
 
     @Test
     fun `the console pays nobody, since it has no account`() = runTest {
-        assertEquals(CommandResult.PlayersOnly, dispatcher.execute(admin, "pay Alex 5"))
+        assertEquals(CommandResult.WrongSender(setOf(SenderKind.PLAYER)), dispatcher.execute(admin, "pay Alex 5"))
     }
 
     @Test

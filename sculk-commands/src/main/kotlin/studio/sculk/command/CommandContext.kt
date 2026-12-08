@@ -5,6 +5,7 @@ import studio.sculk.annotation.SculkInternal
 import studio.sculk.annotation.SculkStable
 import studio.sculk.text.Text
 import studio.sculk.time.SculkClock
+import java.util.UUID
 
 /**
  * What an executor sees: who ran the command, the values of its arguments, and a way to answer.
@@ -13,7 +14,7 @@ import studio.sculk.time.SculkClock
  * theme, wording and clock.
  */
 @SculkStable
-public class CommandContext internal constructor(
+public open class CommandContext internal constructor(
     public val source: CommandSource,
     /** The full input, without the leading slash. */
     public val input: String,
@@ -26,6 +27,16 @@ public class CommandContext internal constructor(
     /** The clock time-based middleware reads; a fake one in tests. */
     public val clock: SculkClock,
 ) {
+    internal constructor(context: CommandContext) : this(
+        context.source,
+        context.input,
+        context.label,
+        context.values,
+        context.text,
+        context.messages,
+        context.clock,
+    )
+
     /**
      * The value of [argument]. An optional argument the sender left out reads as its default, or
      * null. Reading an argument that is not on the path that ran is a wiring bug and throws.
@@ -83,6 +94,23 @@ public class CommandContext internal constructor(
 }
 
 /**
+ * What a `player { }` body sees: a context whose sender is a player, so [uniqueId] is never null.
+ * The platform modules add the player itself: `player` is Paper's or Velocity's player object.
+ */
+@SculkStable
+public class PlayerContext internal constructor(context: CommandContext) : CommandContext(context) {
+    /** The player's unique id. */
+    public val uniqueId: UUID = checkNotNull(context.source.uniqueId) { "${context.source} is a player without a unique id." }
+}
+
+/**
+ * What an `entity { }` body sees: a context whose sender is an entity other than a player, such as
+ * one running a command through `/execute as`. Paper adds the entity itself as `entity`.
+ */
+@SculkStable
+public class EntityContext internal constructor(context: CommandContext) : CommandContext(context)
+
+/**
  * Thrown by [CommandContext.fail] to end a command with a message. Not an error: the dispatcher
  * shows the message and logs nothing.
  */
@@ -96,6 +124,9 @@ public class CommandMessages(
     public val incompleteCommand: String = "<danger>Incomplete command. <muted>Usage: <usage>",
     public val invalidArgument: String = "<danger>Invalid <argument>: expected <expected>, found <found>.",
     public val playersOnly: String = "<danger>Only players can run this command.",
+    public val consoleOnly: String = "<danger>Only the console can run this command.",
+    /** For a command no other template fits; `<senders>` lists who may run it. */
+    public val wrongSender: String = "<danger>This command is for <senders> only.",
     public val cooldown: String = "<warning>You can use this again in <remaining>.",
     public val confirm: String = "<warning>Run the command again within <window> to confirm.",
     public val internalError: String = "<danger>Something went wrong running this command; the server log has the details.",

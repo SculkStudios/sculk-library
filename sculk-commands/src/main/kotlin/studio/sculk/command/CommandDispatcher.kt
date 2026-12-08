@@ -233,9 +233,22 @@ public sealed class CommandResult {
         )
     }
 
+    /** The command has no body for the sender's kind; [accepts] is who may run it. */
     @SculkStable
-    public data object PlayersOnly : CommandResult() {
-        override fun message(text: Text, messages: CommandMessages): Component = text.render(messages.playersOnly)
+    public class WrongSender(accepts: Set<SenderKind>) : CommandResult() {
+        public val accepts: Set<SenderKind> = accepts.toSet()
+
+        override fun message(text: Text, messages: CommandMessages): Component = when {
+            accepts == setOf(SenderKind.PLAYER) -> text.render(messages.playersOnly)
+            accepts.isNotEmpty() && accepts.all { it == SenderKind.CONSOLE || it == SenderKind.REMOTE } -> text.render(messages.consoleOnly)
+            else -> text.render(messages.wrongSender, "senders" to accepts.joinToString(" and ") { it.describe() })
+        }
+
+        override fun equals(other: Any?): Boolean = other is WrongSender && other.accepts == accepts
+
+        override fun hashCode(): Int = accepts.hashCode()
+
+        override fun toString(): String = "WrongSender($accepts)"
     }
 
     /** The executor threw; the sender saw a generic message, and [cause] belongs in the log. */

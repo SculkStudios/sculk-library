@@ -108,7 +108,9 @@ public final class studio/sculk/command/paper/PaperCommandSource : studio/sculk/
 }
 
 public final class studio/sculk/command/paper/PaperCommandSourceKt {
-	public static final fun getPlayer (Lstudio/sculk/command/CommandContext;)Lorg/bukkit/entity/Player;
+	public static final fun getEntity (Lstudio/sculk/command/EntityContext;)Lorg/bukkit/entity/Entity;
+	public static final fun getPlayer (Lstudio/sculk/command/PlayerContext;)Lorg/bukkit/entity/Player;
+	public static final fun getPlayerOrNull (Lstudio/sculk/command/CommandContext;)Lorg/bukkit/entity/Player;
 	public static final fun getStack (Lstudio/sculk/command/CommandContext;)Lio/papermc/paper/command/brigadier/CommandSourceStack;
 }
 

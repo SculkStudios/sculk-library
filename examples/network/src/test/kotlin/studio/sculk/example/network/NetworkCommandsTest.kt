@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test
 import studio.sculk.SculkResult
 import studio.sculk.command.CommandDispatcher
 import studio.sculk.command.CommandResult
+import studio.sculk.command.SenderKind
 import studio.sculk.testkit.FakeCommandSource
 import java.util.UUID
 
@@ -55,7 +56,7 @@ class NetworkCommandsTest {
 
     @Test
     fun `the console has no server to be sent to`() = runTest {
-        assertEquals(CommandResult.PlayersOnly, dispatcher.execute(console, "hub"))
+        assertEquals(CommandResult.WrongSender(setOf(SenderKind.PLAYER)), dispatcher.execute(console, "hub"))
     }
 
     @Test

@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.testkit.FakeClock
 import studio.sculk.testkit.FakeCommandSource
@@ -189,9 +190,64 @@ class CommandDispatcherTest {
     @Test
     fun `a players-only executor refuses the console`() = runTest {
         register(command("fly") { player {} })
-        assertEquals(CommandResult.PlayersOnly, dispatcher.execute(console, "fly"))
+        assertEquals(CommandResult.WrongSender(setOf(SenderKind.PLAYER)), dispatcher.execute(console, "fly"))
         assertEquals(listOf("Only players can run this command."), console.plainMessages)
         assertEquals(CommandResult.Success, dispatcher.execute(steve, "fly"))
+    }
+
+    @Test
+    fun `each sender runs the body declared for its kind, and any other sender the executes body`() = runTest {
+        val ran = mutableListOf<String>()
+        register(
+            command("home") {
+                player { ran += "player ${uniqueId == steve.uniqueId}" }
+                console { ran += "console" }
+                executes { ran += "anyone ${source.kind}" }
+            },
+        )
+        dispatcher.execute(steve, "home")
+        dispatcher.execute(console, "home")
+        dispatcher.execute(FakeCommandSource("Rcon", SenderKind.REMOTE), "home")
+        dispatcher.execute(FakeCommandSource("Block", SenderKind.BLOCK), "home")
+        assertEquals(listOf("player true", "console", "console", "anyone BLOCK"), ran)
+    }
+
+    @Test
+    fun `a sender no body accepts is told who may run the command, and no middleware runs for it`() = runTest {
+        val block = FakeCommandSource("Block", SenderKind.BLOCK)
+        register(
+            command("purge") {
+                cooldown(1.hours)
+                console {}
+                entity {}
+            },
+        )
+        assertEquals(
+            CommandResult.WrongSender(setOf(SenderKind.CONSOLE, SenderKind.REMOTE, SenderKind.ENTITY)),
+            dispatcher.execute(block, "purge"),
+        )
+        assertEquals(listOf("This command is for the console and remote consoles and entities only."), block.plainMessages)
+        assertEquals(
+            CommandResult.WrongSender(setOf(SenderKind.CONSOLE, SenderKind.REMOTE, SenderKind.ENTITY)),
+            dispatcher.execute(steve, "purge"),
+        )
+        assertEquals(CommandResult.Success, dispatcher.execute(console, "purge"))
+    }
+
+    @Test
+    fun `two bodies for the same senders at one place are a wiring bug`() {
+        assertThrows<IllegalStateException> {
+            command("home") {
+                executes {}
+                executes {}
+            }
+        }
+        assertThrows<IllegalStateException> {
+            command("home") {
+                player {}
+                player {}
+            }
+        }
     }
 
     @Test
