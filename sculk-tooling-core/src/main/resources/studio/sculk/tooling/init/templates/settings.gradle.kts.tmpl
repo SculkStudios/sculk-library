@@ -7,6 +7,14 @@ pluginManagement {
             filter { includeGroupAndSubgroups("studio.sculk") }
         }
 {{/if}}
+{{#if sculkRepository}}
+        exclusiveContent {
+            forRepository { maven("{{sculkRepository}}") }
+            filter { includeGroupAndSubgroups("studio.sculk") }
+        }
+{{/if}}
+        // The Sculk Gradle plugin is published to Maven Central, not to the Gradle Plugin Portal.
+        mavenCentral()
         gradlePluginPortal()
     }
 }
@@ -22,6 +30,12 @@ dependencyResolutionManagement {
 {{#if snapshot}}
         exclusiveContent {
             forRepository { mavenLocal() }
+            filter { includeGroupAndSubgroups("studio.sculk") }
+        }
+{{/if}}
+{{#if sculkRepository}}
+        exclusiveContent {
+            forRepository { maven("{{sculkRepository}}") }
             filter { includeGroupAndSubgroups("studio.sculk") }
         }
 {{/if}}
