@@ -1,5 +1,6 @@
 import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 import studio.sculk.gradle.PublishedModules
+import studio.sculk.gradle.serverMatrix
 import studio.sculk.gradle.whenAllProjectsEvaluated
 
 plugins {
@@ -20,6 +21,8 @@ kotlin {
 }
 
 dependencies {
+    // Reads compiled plugins for the compatibility report (BSD-3-Clause; Shadow already puts it on the Gradle plugin's classpath).
+    implementation(libs.asm)
     // The stability markers have binary retention; nothing loads them at run time.
     compileOnly(project(":sculk-core"))
     testImplementation(project(":sculk-core"))
@@ -43,6 +46,30 @@ val generateModuleTable = tasks.register("generateModuleTable") {
     }
 }
 
+// The Paper API index scanPaperApi writes from the pinned anchors, so the compatibility report needs no
+// network where it runs (ADR-0051).
+val paperApiIndex = configurations.create("paperApiIndex") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+dependencies {
+    paperApiIndex(project(path = ":tooling:compatibility", configuration = "paperApiIndex"))
+}
+val bundlePaperApiIndex = tasks.register<Sync>("bundlePaperApiIndex") {
+    description = "Copies the Paper API index into the tooling core's resources."
+    from(paperApiIndex)
+    into(layout.buildDirectory.dir("generated/sculk-paper-api-index/studio/sculk/tooling/compat"))
+    rename { "paper-api-index.tsv" }
+}
+
 sourceSets.main {
     resources.srcDir(generateModuleTable)
+    resources.srcDir(files(layout.buildDirectory.dir("generated/sculk-paper-api-index")).builtBy(bundlePaperApiIndex))
+}
+
+// The pack-format table must name every pinned Paper anchor; the test reads the anchors from here.
+tasks.withType<Test>().configureEach {
+    val anchors = serverMatrix().paper.map { it.version }
+    inputs.property("paperAnchors", anchors)
+    systemProperty("sculk.paperAnchors", anchors.joinToString(","))
 }

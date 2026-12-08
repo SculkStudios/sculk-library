@@ -11,6 +11,7 @@ import org.gradle.api.provider.Property
 import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
@@ -56,6 +57,14 @@ abstract class CompatibilityScan : DefaultTask() {
     @get:OutputFile
     abstract val output: RegularFileProperty
 
+    /**
+     * The index the Sculk author tooling ships (`sculk-tooling-core`): every public class, and every public
+     * member of any class, whose presence differs from its class's or that is experimental on some anchor.
+     */
+    @get:OutputFile
+    @get:Optional
+    abstract val index: RegularFileProperty
+
     @TaskAction
     fun scan() {
         val names = anchorNames.get()
@@ -70,7 +79,8 @@ abstract class CompatibilityScan : DefaultTask() {
             )
         }
 
-        val scans = names.zip(jars).associate { (name, jar) -> name to scanJar(jar, probes) }
+        val indexFile = index.orNull?.asFile
+        val scans = names.zip(jars).associate { (name, jar) -> name to scanJar(jar, probes, allMembers = indexFile != null) }
         val allClasses = scans.values.flatMap { it.keys }.toSortedSet()
         val varying = allClasses.mapNotNull { className ->
             val perAnchor = names.map { scans.getValue(it)[className]?.withoutMembers() }
@@ -83,6 +93,7 @@ abstract class CompatibilityScan : DefaultTask() {
             )
         }.toMap()
         val members = probes.sorted().associateWith { probe -> varyingMembers(names) { scans.getValue(it)[probe]?.members.orEmpty() } }
+        indexFile?.apply { parentFile.mkdirs() }?.writeText(indexText(names, scans, allClasses))
         val missingProbes = probes.filter { probe -> scans.values.none { probe in it } }
         if (missingProbes.isNotEmpty()) throw GradleException("Probe classes exist on no anchor: $missingProbes")
 
@@ -124,6 +135,29 @@ abstract class CompatibilityScan : DefaultTask() {
         }.toMap()
     }
 
+    // Bit strings run in anchor order; a member row is written only when it differs from its class's row,
+    // so a class added on one anchor costs one line, not one per member.
+    private fun indexText(names: List<String>, scans: Map<String, Map<String, ClassFacts>>, classes: Set<String>): String = buildString {
+        append("# Sculk Paper API index, schema 1: public classes and members not on every anchor, or experimental on one.\n")
+        append("anchors\t").append(names.joinToString("\t")).append('\n')
+        for (className in classes) {
+            val perAnchor = names.map { scans.getValue(it)[className] }
+            val present = perAnchor.joinToString("") { if (it != null) "1" else "0" }
+            val experimental = perAnchor.joinToString("") { if (it?.experimental == true) "1" else "0" }
+            val internal = className.replace('.', '/')
+            if ('0' in present || '1' in experimental) append("C\t$internal\t$present\t$experimental\n")
+            val memberKeys = perAnchor.flatMap { it?.members?.keys.orEmpty() }.toSortedSet()
+            for (member in memberKeys) {
+                val facts = perAnchor.map { it?.members?.get(member) }
+                val memberPresent = facts.joinToString("") { if (it != null) "1" else "0" }
+                val memberExperimental = facts.joinToString("") { if (it?.experimental == true) "1" else "0" }
+                if (memberPresent == present && '1' !in memberExperimental) continue
+                val row = if ('(' in member) "M\t$internal\t${member.substringBefore('(')}\t(${member.substringAfter('(')}" else "F\t$internal\t$member\t-"
+                append("$row\t$memberPresent\t$memberExperimental\n")
+            }
+        }
+    }
+
     private fun Map<String, String>.collapse(): Any = if (values.distinct().size == 1) values.first() else this
 
     private data class MemberFacts(val experimental: Boolean, val deprecated: Boolean)
@@ -132,14 +166,14 @@ abstract class CompatibilityScan : DefaultTask() {
         fun withoutMembers(): ClassFacts = copy(members = emptyMap())
     }
 
-    private fun scanJar(jar: File, probes: Set<String>): Map<String, ClassFacts> = ZipFile(jar).use { zip ->
+    private fun scanJar(jar: File, probes: Set<String>, allMembers: Boolean): Map<String, ClassFacts> = ZipFile(jar).use { zip ->
         zip.entries().asSequence()
             .filter { it.name.endsWith(".class") && !it.name.endsWith("module-info.class") && !it.name.endsWith("package-info.class") }
-            .mapNotNull { entry -> zip.getInputStream(entry).use { readFacts(ClassReader(it), probes) } }
+            .mapNotNull { entry -> zip.getInputStream(entry).use { readFacts(ClassReader(it), probes, allMembers) } }
             .toMap()
     }
 
-    private fun readFacts(reader: ClassReader, probes: Set<String>): Pair<String, ClassFacts>? {
+    private fun readFacts(reader: ClassReader, probes: Set<String>, allMembers: Boolean): Pair<String, ClassFacts>? {
         var facts: ClassFacts? = null
         var name = ""
         reader.accept(
@@ -147,7 +181,7 @@ abstract class CompatibilityScan : DefaultTask() {
                 var access = 0
                 val status = Status()
                 val members = HashMap<String, MemberFacts>()
-                val probed get() = name in probes
+                val probed get() = allMembers || name in probes
 
                 override fun visit(version: Int, access: Int, className: String, signature: String?, superName: String?, interfaces: Array<out String>?) {
                     this.access = access
