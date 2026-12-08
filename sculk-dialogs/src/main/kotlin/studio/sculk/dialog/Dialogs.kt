@@ -5,6 +5,7 @@ import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
 import org.bukkit.Bukkit
 import org.bukkit.entity.Player
+import org.bukkit.plugin.IllegalPluginAccessException
 import org.bukkit.plugin.Plugin
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
@@ -91,22 +92,20 @@ public class Dialogs(private val plugin: Plugin, private val text: Text = Text()
         }
         onPlayer(player) {
             val showing = DialogShowings.begin(player.uniqueId)
-            shown.show(player, spec, text, values) { button, answers ->
-                // Security boundary: the client picks which callbacks to send; one press of the latest showing counts.
-                if (!DialogShowings.answer(showing) || !player.isOnline) return@show
-                val onPress = spec.buttons.getOrNull(button)?.onPress ?: return@show
+            showing.onAnswer = handler@{ button, answers ->
+                val onPress = spec.buttons.getOrNull(button)?.onPress ?: return@handler
+                if (!plugin.isEnabled || !player.isOnline) return@handler
                 onPlayer(player) {
                     try {
                         onPress(DialogResponse(player, spec, answers))
                     } catch (failure: Exception) {
-                        plugin.logger.log(
-                            Level.SEVERE,
-                            "A dialog button '${spec.buttons[button].label}' failed for ${player.name}",
-                            failure,
-                        )
+                        val label = spec.buttons[button].label
+                        plugin.logger.log(Level.SEVERE, "A dialog button '$label' failed for ${player.name}", failure)
                     }
                 }
             }
+            // Security boundary: the client picks which callbacks to send; one press of the latest showing counts.
+            shown.show(player, spec, text, values) { button, answers -> DialogShowings.press(showing, button, answers) }
         }
         return SculkResult.ok()
     }
@@ -134,8 +133,13 @@ public class Dialogs(private val plugin: Plugin, private val text: Text = Text()
         adapter?.let { shown -> onPlayer(player) { shown.close(player) } }
     }
 
+    // A press can arrive after the plugin disabled, when scheduling for it throws; there is nothing left to run.
     private fun onPlayer(player: Player, action: () -> Unit) {
-        if (Bukkit.isOwnedByCurrentRegion(player)) action() else player.scheduler.run(plugin, { action() }, null)
+        try {
+            if (Bukkit.isOwnedByCurrentRegion(player)) action() else player.scheduler.run(plugin, { action() }, null)
+        } catch (_: IllegalPluginAccessException) {
+            return
+        }
     }
 }
 

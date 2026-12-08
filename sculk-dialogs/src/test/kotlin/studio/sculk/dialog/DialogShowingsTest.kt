@@ -3,6 +3,7 @@ package studio.sculk.dialog
 import net.kyori.adventure.key.Key
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.util.UUID
@@ -37,6 +38,29 @@ class DialogShowingsTest {
         val showing = DialogShowings.begin(player)
         DialogShowings.forget(player)
         assertFalse(DialogShowings.answer(showing))
+    }
+
+    @Test
+    fun `a showing's handler runs once and is dropped when it is replaced, closed or the plugin disables`() {
+        val player = UUID.randomUUID()
+        val presses = mutableListOf<Int>()
+        val first = DialogShowings.begin(player).apply { onAnswer = { button, _ -> presses += button } }
+        val second = DialogShowings.begin(player).apply { onAnswer = { button, _ -> presses += button } }
+        assertNull(first.onAnswer, "a replaced showing holds no handler")
+        DialogShowings.press(first, 0, emptyMap())
+        DialogShowings.press(second, 1, emptyMap())
+        DialogShowings.press(second, 2, emptyMap())
+        assertEquals(listOf(1), presses)
+        assertNull(second.onAnswer)
+
+        val closed = DialogShowings.begin(player).apply { onAnswer = { button, _ -> presses += button } }
+        DialogShowings.forget(player)
+        assertNull(closed.onAnswer)
+        val disabled = DialogShowings.begin(player).apply { onAnswer = { button, _ -> presses += button } }
+        DialogShowings.clear()
+        DialogShowings.press(disabled, 3, emptyMap())
+        assertNull(disabled.onAnswer)
+        assertEquals(listOf(1), presses)
     }
 
     @Test
