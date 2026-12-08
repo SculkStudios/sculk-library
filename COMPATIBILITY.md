@@ -93,6 +93,9 @@ Seed table from the jar scans (native since; states on older anchors). Only vers
 | Mannequins | 1.21.9 (first pinned: 1.21.11) | On 1.21.4 `sculk-npcs` returns UnsupportedCapability unless `sculk-npcs-packets` draws player NPCs with packets through the installed backend (ADR-0047) |
 | Entity removal reason | 26.2 b109 | Degraded through `EntityRemoveEvent.getCause`, which `sculk-entity` handles use on every anchor |
 | Entity attributes by registry key | per attribute: the `AttributeKey.EVERY_VERSION` set on every anchor; waypoint ranges and camera distance from the 1.21.11 anchor; air drag, friction, bounciness and name distances from 26.2 | `sculk-entity` returns UnsupportedCapability for an attribute the server's registry lacks |
+| Pig, cow and chicken variants | 1.21.5 (first pinned: 1.21.11) | `sculk-entity`'s `setVariant` returns UnsupportedCapability on 1.21.4; cat, wolf and frog variants, poses, leashes, damage sources and transient attribute modifiers work on every anchor |
+| Passengers through a teleport | every anchor, but Folia ignores `RETAIN_PASSENGERS` | Emulated: `sculk-entity` takes the riders off, teleports the vehicle and each rider, and remounts them on the owning thread at the destination, across regions and worlds; on Folia a vehicle that changes region gets a new entity id |
+| Display shadow and glow colour, typed sculk particles, game events and block entities | every anchor | — ; `sculk-scenes` shadow and glow, `sculk-effects` trail, vibration, shriek and sculk charge data, `sculk-world` game events, vibrations and sign, container, head and spawner edits in batches |
 | `GameRules` registry | 1.21.11 | Legacy `GameRule` names |
 | Display entities, async teleport, chunk tickets, Folia schedulers, resource-pack stacking | 1.21, so every anchor | — |
 | Level storage in one folder (`world/dimensions/<namespace>/<path>`, `world/players`) | 26.1 (`Server.getLevelDirectory` 26.1.2) | Per-world folders (`world_nether/DIM-1`, `world/playerdata`); `sculk-world`'s `WorldStorage` gives the right paths for either, found by probing `getLevelDirectory` |
@@ -196,7 +199,7 @@ Differences the capability engine must paper over, with the version they appear 
 | 1.21.5 | Tooltip components reworked: `showInTooltip` flags and `HIDE_TOOLTIP` give way to `TooltipDisplay`; `UNBREAKABLE` loses its value | `ItemSpec` hides tooltip parts through the flags on 1.21.4 and through `TooltipDisplay` from 1.21.5, chosen by a class probe (ADR-0028); `integration-tests/items` checks both on every anchor |
 | 1.21.6 → 1.21.11 | `RegistryFreezeEvent` → `RegistryComposeEvent` | Registry adapter per anchor |
 | 1.21.7 | `PlayerLoginEvent` deprecated for connection events | Connection lifecycle adapter |
-| 1.21.10 | Teleport keeps vanilla passenger semantics; `TeleportFlag.EntityState` is a no-op | Explicit `retainPassengers` option implemented per anchor |
+| 1.21.10 | Teleport keeps vanilla passenger semantics; `TeleportFlag.EntityState` is a no-op | `teleportThen` never uses the flag: it dismounts, teleports and remounts on every anchor, Folia included |
 | 1.21.11 | Gamerules keyed by registry | Key-based gamerule access |
 | 1.21.11 | `ItemUseAnimation.SPEAR` renamed `TRIDENT`, a new `SPEAR` added; `Equippable` and `Tool` gain fields | `ItemSpec` writes `TRIDENT` by whichever name the server has and refuses the spear and the new fields where they are absent (ADR-0053); `integration-tests/items` checks each anchor |
 | 26.1 | World identity by key; `WorldInfo.getName` obsolete; storage layout moved | Keys in persistence; name migration helper |

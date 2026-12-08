@@ -119,6 +119,18 @@ withEntity(zombie) {
 These check the thread and throw `WrongContextException` from any other. `setBaseAttribute` adds an
 attribute the entity type lacks; Minecraft clamps the value to the attribute's range.
 
+### Modifiers that end with a scope
+
+```kotlin
+val haste = ScopedModifier(Key.key("myplugin", "haste"), 0.5, AttributeModifier.Operation.ADD_SCALAR)
+val boost = entities.modify(player, AttributeKey.MOVEMENT_SPEED, haste, event.scope).getOrThrow()
+```
+
+`modify` adds a transient modifier, one the server never saves, and hands back a `ModifierHandle`.
+It is removed when its scope closes, when `boost.close()` is called, when the player quits and when
+the plugin disables, so a crash or a restart never leaves it on a player. A modifier with the same key
+replaces the one before. Call it from a coroutine on any thread; it runs on the entity's.
+
 ## How long it lives
 
 An `EntityHandle` follows its entity by UUID:
@@ -173,15 +185,84 @@ teleport, or `Gone` when the entity was removed first. In the last two the block
 
 Riding entities:
 
-- `Passengers.CARRY`, the default, keeps passengers on board. Up to 1.21.8 Paper refuses to move an
-  entity with passengers unless asked to keep them, which Sculk does; from 1.21.10 they come along
-  anyway. `Passengers.DISMOUNT` ejects them first, and they stay where they were.
+- `Passengers.CARRY`, the default, keeps passengers on board. Sculk does not rely on Paper's
+  `RETAIN_PASSENGERS` flag, which Folia does not honour: it takes the riders off, teleports the
+  vehicle, teleports each rider (with its own riders) to the same place, and mounts them again on the
+  thread that owns them there. A rider a plugin will not let through stays behind.
+  `Passengers.DISMOUNT` ejects them first, and they stay where they were.
+- On Folia an entity that changes region gets a new entity id; the UUID stays. Code that tracks
+  entities by id reads it again after a teleport.
 - An entity that is riding another is dismounted and teleported alone, on every platform. Paper
   does this itself; Folia would refuse the teleport, so Sculk dismounts it first.
 - A teleport to another world keeps the handle: the entity keeps its UUID and the handle follows it.
 
 To teleport and simply carry on where you are, `sculk-paper`'s `entity.teleportTo(location)` does
 that.
+
+## Riding and seats
+
+```kotlin
+player.mount(horse).getOrThrow()          // on the horse's thread
+horse.stack(listOf(player, parrot))       // the player rides the horse, the parrot rides the player
+player.dismount()
+```
+
+`mount`, `stack` and `dismount` suspend and run on the right thread. On Folia and Canvas a rider and
+its vehicle must stand in one region, so move the rider next to the vehicle first; otherwise `mount`
+returns `InvalidInput`. A cancelled `EntityMountEvent` gives `MountRefused`. On an entity's thread,
+`allPassengers()` lists the whole stack it carries.
+
+A seat puts a player on a spot with nothing to ride:
+
+```kotlin
+val seat = entities.sit(player, bench.location.add(0.5, 0.3, 0.5), event.scope).getOrThrow()
+when (seat.awaitEnd()) {
+    SeatEnd.DISMOUNTED -> player.sendMessage(Component.text("You stood up."))
+    else -> Unit
+}
+```
+
+The seat is an invisible display entity with no hitbox that the server never saves. It ends, and is
+removed, when the player sneaks off (`DISMOUNTED`), quits (`QUIT`), dies (`DIED`), when the seat is
+removed or its chunk unloads (`REMOVED`), and when its scope closes or `seat.close()` is called
+(`CLOSED`). When it ends while the player is still beside it, the player is put back where they stood
+when they sat, so a seat in a wall never leaves them inside it. A player already riding or seated is
+refused.
+
+## Damage
+
+```kotlin
+withEntity(target) {
+    target.hurt(Damage.by(Key.key("minecraft", "player_attack"), 6.0, causing = attacker))
+}
+```
+
+`hurt` deals damage through a real damage source built from a damage type key, so armour,
+enchantments, kill credit and the death message follow Minecraft's rules: a mob killed this way counts
+as killed by the attacker, and a player's death message names them. `Damage.by` names the entity behind
+it and, for a projectile, the `direct` one; `Damage.from` a location, as an explosion has; `Damage.of`
+nothing at all. A damage type the server lacks gives `UnsupportedCapability`; register custom types
+with `sculk-registry` at bootstrap. It returns `DamageOutcome.Dealt(lost, killed)`, or `Prevented` when
+an event cancelled it, and must run on the target's thread.
+
+On any `EntityDamageEvent`, `event.damageInfo` reads the type key, the causing and direct entity, the
+location and whether the damage was indirect.
+
+## Variants, poses and leashes
+
+On the entity's thread:
+
+```kotlin
+cat.setVariant(Key.key("minecraft", "all_black"))
+wolf.setVariant(Key.key("minecraft", "snowy"))
+zombie.fixPose(Pose.SLEEPING)
+```
+
+`setVariant` takes a key from the variant registry: cats, wolves and frogs on every version; pigs,
+cows and chickens from Minecraft 1.21.5, with `UnsupportedCapability` before. A key the registry does
+not have gives `InvalidInput`. `fixPose` holds a pose until `releasePose()`; a player's pose is the
+client's, so it is refused. `mob.leashTo(holder)` suspends, leashes a mob to an entity in its region,
+and `leashTo(null)` lets it go.
 
 ## Walking
 
@@ -235,7 +316,8 @@ API does not reach, and reading or replacing Minecraft's own goal instances.
 
 `FakeEntities` in `studio.sculk.entity.testing` is an `Entities` for tests without a server. It
 records every spawn and models the handle's lifecycle: closing scopes, `unload()`, `load()` and
-`removeBy(removal)`. It has no world, so `handle.entity` throws and specs are not checked against a
+`removeBy(removal)`. It records seats in `seats` and modifiers in `modifiers`; end a seat with
+`endBy(SeatEnd)` and drop a modifier as a quit would with `entityLeft()`. It has no world, so `handle.entity` throws and specs are not checked against a
 registry.
 
 <Aside>
@@ -243,5 +325,7 @@ registry.
   It checks the spec as a spawn listener sees it, every attribute key, refused spawns, removal
   reasons, scope closing, a persistent entity across a chunk reload with its goals back, teleports
   across regions, to the nether and with passengers, walks that arrive, give up, time out or lose
-  their mob, and goals running on the mob's thread.
+  their mob, and goals running on the mob's thread. A real client sits on a seat and sneaks off it,
+  rides a pig across regions and to the nether, is killed through a damage source and gets the death
+  message, sees a variant, a pose and a leash arrive, and rejoins without a scoped modifier.
 </Aside>
