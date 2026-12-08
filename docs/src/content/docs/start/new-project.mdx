@@ -15,26 +15,21 @@ macOS), `brew install gradle` (macOS), `scoop install gradle` (Windows), or unzi
 [gradle.org/releases](https://gradle.org/releases/) and put its `bin` folder on your `PATH`. Gradle 9 runs on
 JDK 17 or newer.
 
-<Aside type="caution" title="Not published yet">
-  Until Sculk 6 is on Maven Central and the Gradle Plugin Portal, publish it from a Sculk checkout first with
-  `./gradlew publishToMavenLocal`. A project generated from a snapshot reads Sculk from your local Maven
-  repository only.
-</Aside>
-
 ## Generate
 
-In an empty directory, write one settings file:
+In an empty directory, write one settings file. The generator, like the `studio.sculk` plugin, is on Maven
+Central and not on the Gradle Plugin Portal, so `pluginManagement` lists Central:
 
 ```kotlin title="settings.gradle.kts"
 pluginManagement {
     repositories {
-        mavenLocal() // only while Sculk is a snapshot
+        mavenCentral() // studio.sculk.init
         gradlePluginPortal()
     }
 }
 
 plugins {
-    id("studio.sculk.init") version "6.0.0-SNAPSHOT"
+    id("studio.sculk.init") version "6.0.0"
 }
 ```
 

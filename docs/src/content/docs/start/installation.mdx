@@ -1,17 +1,13 @@
 ---
 title: Add Sculk to an existing project
-description: "Build Sculk locally, add it through the BOM, the version catalog or sculk-paper-all in Gradle or Maven, and package it into your plugin."
+description: "Add Sculk from Maven Central through the BOM, the version catalog or sculk-paper-all in Gradle or Maven, and package it into your plugin."
 ---
 
-import { Aside, Steps } from '~/components/mdx';
+import { Aside } from '~/components/mdx';
 
-<Aside type="caution" title="Not published yet">
-  Sculk 6 artifacts are **not on Maven Central** yet, and there is no release. The coordinates are
-  `studio.sculk:<module>:6.0.0-SNAPSHOT`, and the only way to get them is to build them
-  yourself and install them into your local Maven repository. Publishing to Maven Central through
-  the Central Portal is decided ([ADR-0015](https://github.com/SculkStudios/sculk-library/blob/dev/docs/adr/0015-distribution-and-publishing.md))
-  but not done. The 5.x JitPack coordinates do not apply to Sculk 6.
-</Aside>
+Sculk 6 is on Maven Central as `studio.sculk:<module>:6.0.0`. Gradle needs `mavenCentral()`, which most
+builds already have; Maven reads Central with no configuration. The 5.x JitPack coordinates do not apply to
+Sculk 6.
 
 ## Requirements
 
@@ -19,36 +15,22 @@ import { Aside, Steps } from '~/components/mdx';
 | --- | --- |
 | Server | Paper 1.21.4, 1.21.11, 26.1.2, 26.2 or 26.3, or the 26.4 release candidate; Folia and Canvas builds up to 26.3; or Velocity 4.3 (4.3.2 for 26.4 clients). See [compatibility](/reference/compatibility/). |
 | Java at runtime | 21 for Paper 1.21.x, 25 for Paper 26.x, Canvas and Velocity 4 |
-| Java to build Sculk | JDK 25 and JDK 21; the Gradle toolchain resolver downloads them when missing |
 | Kotlin | 2.4 or newer for your plugin. Sculk is built with 2.5.0 (`gradle/libs.versions.toml`), and Kotlin reads metadata one version ahead, so 2.4 is the floor; 2.5.0 is recommended |
 
 Every Sculk artifact is JVM 21 bytecode, so one plugin jar runs on both Java generations.
 
-## Build Sculk into your local Maven repository
+## Where Sculk is published
 
-<Steps>
+Every release goes to two repositories with the same coordinates and the same signed files:
 
-1. Clone the repository and switch to the `dev` branch, where Sculk 6 lives. `main` still carries 5.x.
+| Repository | URL | Use it |
+| --- | --- | --- |
+| Maven Central | `mavenCentral()` in Gradle; built into Maven | Always; nothing else is needed |
+| repo.sculk.studio | `https://repo.sculk.studio` | As a mirror, if Central is blocked where you build, or in the minutes after a release before Central's mirrors have it |
 
-   ```sh
-   git clone https://github.com/SculkStudios/sculk-library.git
-   cd sculk-library
-   git switch dev
-   ```
-
-2. Publish every module to `~/.m2/repository`:
-
-   ```sh
-   ./gradlew publishToMavenLocal
-   ```
-
-   This installs every `studio.sculk:sculk-*` module at `6.0.0-SNAPSHOT`, together with three
-   artifacts that hold no code: `sculk-bom`, `sculk-catalog` and `sculk-paper-all`, and the build
-   tooling: `sculk-gradle-plugin`, `sculk-maven-plugin` and `sculk-tooling-core`.
-
-</Steps>
-
-Rebuild after pulling: a snapshot changes without its version changing.
+Every module, `sculk-bom`, `sculk-catalog`, `sculk-paper-all`, the [Gradle plugin](/start/gradle-plugin/) and
+the [Maven plugin](/start/maven-plugin/) are there. Artifacts are signed by the key
+`6F128C3A9B1013A0D311202DD1CB3D94A75B9306` (Sculk Studios Releases), published on keys.openpgp.org.
 
 ## Choose how to declare Sculk
 
@@ -76,12 +58,11 @@ do not call it `libs` if you already have `gradle/libs.versions.toml`.
 ```kotlin title="settings.gradle.kts"
 dependencyResolutionManagement {
     repositories {
-        mavenLocal() // Sculk 6 snapshots, until they are on Maven Central
-        mavenCentral()
+        mavenCentral() // Sculk
         maven("https://repo.papermc.io/repository/maven-public/")
     }
     versionCatalogs {
-        create("sculk") { from("studio.sculk:sculk-catalog:6.0.0-SNAPSHOT") }
+        create("sculkLibs") { from("studio.sculk:sculk-catalog:6.0.0") }
     }
 }
 ```
@@ -96,12 +77,12 @@ dependencies {
     // Compile against the oldest Paper you support; Sculk itself compiles against 1.21.4.
     compileOnly("io.papermc.paper:paper-api:1.21.4-R0.1-SNAPSHOT")
 
-    implementation(platform(sculk.bom)) // keeps Sculk modules other libraries bring in on the same version
-    implementation(sculk.paper)
-    implementation(sculk.commandsPaper)
-    implementation(sculk.config)
+    implementation(platform(sculkLibs.bom)) // keeps Sculk modules other libraries bring in on the same version
+    implementation(sculkLibs.paper)
+    implementation(sculkLibs.commandsPaper)
+    implementation(sculkLibs.config)
 
-    testImplementation(sculk.testkit)
+    testImplementation(sculkLibs.testkit)
 }
 
 kotlin {
@@ -110,11 +91,14 @@ kotlin {
 ```
 
 An alias is the module name without `sculk-`, in camel case: `sculk-commands-paper` is
-`sculk.commandsPaper`, `sculk-data-sqlite` is `sculk.dataSqlite`, and `sculk-paper-all` is
-`sculk.paperAll`. The catalog version is `sculk.versions.sculk`, the BOM is `sculk.bom`, and the
-[Gradle plugin](/start/gradle-plugin/) is `sculk.plugins.sculk`, so a `plugins { }` block can say
-`alias(sculk.plugins.sculk)`. Test fixtures need a classifier, which a catalog cannot express;
+`sculkLibs.commandsPaper`, `sculk-data-sqlite` is `sculkLibs.dataSqlite`, and `sculk-paper-all` is
+`sculkLibs.paperAll`. The catalog version is `sculkLibs.versions.sculk`, the BOM is `sculkLibs.bom`, and the
+[Gradle plugin](/start/gradle-plugin/) is `sculkLibs.plugins.sculk`, so a `plugins { }` block can say
+`alias(sculkLibs.plugins.sculk)`. Test fixtures need a classifier, which a catalog cannot express;
 declare those by coordinate.
+
+Do not name the catalog `sculk`. Gradle adds every catalog to each project as an extension of the same name,
+and the Gradle plugin's `sculk { }` block is an extension too, so the two would clash.
 
 ## Gradle with the BOM
 
@@ -124,7 +108,7 @@ Without a catalog, import the BOM as a platform and leave the version off every 
 dependencies {
     compileOnly("io.papermc.paper:paper-api:1.21.4-R0.1-SNAPSHOT")
 
-    implementation(platform("studio.sculk:sculk-bom:6.0.0-SNAPSHOT"))
+    implementation(platform("studio.sculk:sculk-bom:6.0.0"))
     implementation("studio.sculk:sculk-paper")
     implementation("studio.sculk:sculk-commands-paper")
 
@@ -151,7 +135,7 @@ each module. `sculk-paper-all` has no jar of its own; declare it with `<type>pom
     <dependency>
       <groupId>studio.sculk</groupId>
       <artifactId>sculk-bom</artifactId>
-      <version>6.0.0-SNAPSHOT</version>
+      <version>6.0.0</version>
       <type>pom</type>
       <scope>import</scope>
     </dependency>
@@ -180,11 +164,24 @@ each module. `sculk-paper-all` has no jar of its own; declare it with `<type>pom
 ```
 
 Add the PaperMC repository (`https://repo.papermc.io/repository/maven-public/`) to `<repositories>`
-for `paper-api`; Sculk itself comes from your local repository until it is on Maven Central. Compile
+for `paper-api`; Sculk comes from Maven Central, which Maven reads without configuration. Compile
 Kotlin sources with `kotlin-maven-plugin` at the Kotlin version above, and set
 `<maven.compiler.release>21</maven.compiler.release>` (or 25 for a Paper 26.x-only plugin). The Sculk
-build checks every one of these routes against freshly published artifacts with
+build checks every one of these routes, and the release checks them against the staged release, with
 `./gradlew :integration-tests:consumers:verifyConsumers`.
+
+To read Sculk from repo.sculk.studio as well, for example where Central is blocked, add it beside Central:
+
+```xml title="pom.xml"
+<repositories>
+  <repository>
+    <id>sculk</id>
+    <url>https://repo.sculk.studio</url>
+  </repository>
+</repositories>
+```
+
+In Gradle, the same mirror is `maven("https://repo.sculk.studio")` in `repositories`.
 
 The [Sculk Maven plugin](/start/maven-plugin/) writes `plugin.yml`, `paper-plugin.yml` or
 `velocity-plugin.json` from this dependency list, generates the Paper library loader, prints the
@@ -213,8 +210,7 @@ Velocity API, and never shade a GPL or proprietary plugin API; the reasons are i
 <Aside>
   On Paper the preferred route is to let the server download Sculk through Paper's library loader
   instead of shading it. The [Sculk Gradle plugin](/start/gradle-plugin/) configures either route for
-  you, and the [Sculk Maven plugin](/start/maven-plugin/) writes the library list and checks the result;
-  the library loader needs Sculk on Maven Central, and Sculk 6 is not published there.
+  you, and the [Sculk Maven plugin](/start/maven-plugin/) writes the library list and checks the result.
 </Aside>
 
 ## Declare Folia support

@@ -33,7 +33,7 @@ consequences matter more than exhaustive option surveys.
 | 0012 | [Packet backend strategy](0012-packet-backend.md) | Superseded by ADR-0023 |
 | 0013 | [Resource-pack architecture](0013-resource-packs.md) | Accepted |
 | 0014 | [Persistence architecture](0014-persistence.md) | Accepted |
-| 0015 | [Distribution and publishing](0015-distribution-and-publishing.md) | Accepted |
+| 0015 | [Distribution and publishing](0015-distribution-and-publishing.md) | Accepted; amended by ADR-0062 |
 | 0016 | [Documentation platform](0016-docs-platform.md) | Superseded by ADR-0031 |
 | 0017 | [No Sculk 5 compatibility facade](0017-no-v5-compatibility-facade.md) | Accepted |
 | 0018 | [Repository and branches](0018-repository-and-branches.md) | Superseded by ADR-0020 |
@@ -80,3 +80,4 @@ consequences matter more than exhaustive option surveys.
 | 0059 | [A neutral pack model shared by the server and the build, and glyph tags in text](0059-neutral-pack-model-and-glyphs.md) | Accepted |
 | 0060 | [The project generator, Modrinth and Hangar publishing, and opt-in update checks](0060-project-generator-publishing-and-update-checks.md) | Accepted; its metrics bullet superseded by ADR-0061 |
 | 0061 | [bStats as a build feature of the Gradle plugin](0061-bstats-as-a-build-feature.md) | Proposed |
+| 0062 | [Releases on Maven Central and repo.sculk.studio](0062-maven-central-and-repo-sculk-studio.md) | Accepted |
