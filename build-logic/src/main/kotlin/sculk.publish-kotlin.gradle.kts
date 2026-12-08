@@ -19,12 +19,13 @@ licenseReport {
     filters = arrayOf(LicenseBundleNormalizer())
 }
 
-tasks.named("check") {
+// Nothing publishes without the gate. It stays out of `check` because gradle-license-report 3.1.6 (the latest)
+// keeps the Project in its tasks, so any build that schedules them loses the configuration cache. CI runs
+// `./gradlew checkLicense`, which selects it in every published module.
+tasks.withType<AbstractPublishToMaven>().configureEach {
     dependsOn("checkLicense")
 }
 
-// gradle-license-report 3.1.6 (the latest) keeps the Project in these tasks and resolves POMs through it
-// while they run; a build that schedules them runs without the configuration cache until upstream fixes it.
 tasks.named { it in setOf("checkLicensePreparation", "generateLicenseReport", "checkLicense") }.configureEach {
     notCompatibleWithConfigurationCache("gradle-license-report 3.1.6 reads the Project at execution time")
 }

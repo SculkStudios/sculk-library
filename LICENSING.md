@@ -13,8 +13,9 @@ graph limited to MIT, Apache-2.0, BSD and public-domain libraries (Kotlin, kotli
 HikariCP and the SLF4J API it needs, Caffeine). Adventure is provided by the server and never
 bundled.
 
-The build enforces this: `check` runs a licence report against `gradle/allowed-licenses.json` and
-fails when anything else reaches a published module's runtime classpath.
+The build enforces this: `checkLicense`, which CI runs on every build and every publish task depends on,
+checks each published module against `gradle/allowed-licenses.json` and fails when anything else reaches its
+runtime classpath.
 
 ## Data Sculk ships
 
@@ -139,7 +140,7 @@ Three supported ways to ship Sculk inside a plugin, in order of preference:
 | Item | State |
 | --- | --- |
 | Dependency verification (`gradle/verification-metadata.xml`) | In force since M3. Every resolved artifact must match a recorded SHA-256 and, where the publisher signs, a PGP signature from a key in `gradle/verification-keyring.keys`. A mismatch fails the build. The frozen Paper 1.21.x snapshot APIs are trusted by version pattern: Gradle cannot record timestamped snapshots, and Sculk only compiles against them and never ships them. The Floodgate, Geyser `common` and `spark-api` snapshots (ADR-0040) are pinned by timestamp in the catalog and trusted the same way, because a recorded snapshot entry makes `--write-verification-metadata` fail with a duplicate key. |
-| Licence allow-list | In force since M3. `check` fails when a published module's runtime classpath reaches a licence not in `gradle/allowed-licenses.json` (Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause, public domain). |
+| Licence allow-list | In force since M3. `checkLicense` (run by CI and before every publish) fails when a published module's runtime classpath reaches a licence not in `gradle/allowed-licenses.json` (Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause, public domain). |
 | Dependency lockfiles | Not used. No dependency uses a dynamic version, so resolution is already fixed, and verification fails on any artifact whose checksum is not recorded, which also catches a changed transitive dependency. Lockfiles would add one file per project without catching anything more. |
 | CycloneDX SBOM | Since M7. Every published module carries `<artifact>-<version>-cyclonedx.json` (CycloneDX 1.6) of its runtime classpath, except the Gradle plugin, whose publications also go to the Plugin Portal, which refuses JSON classifiers; `./gradlew cyclonedxBom` writes the aggregate of all of them to `build/reports/cyclonedx/bom.json`. The SBOMs carry no serial number, build URL or generation time, so they rebuild byte for byte like the jars. |
 | Central bundle | Since M7. `sculk.release` gathers every published module into one Central Portal deployment (nmcp, `USER_MANAGED`); `verifyCentralBundle` checks it (every component, POM name, description, URL, licence, developer and SCM, jar, sources and javadoc, SBOM, matching `.md5` and `.sha1`, and an `.asc` beside every file for a release) and the upload depends on it. Rehearsed with a throwaway key; no upload has been made. |

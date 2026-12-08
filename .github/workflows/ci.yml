@@ -123,8 +123,8 @@ jobs:
           cache-read-only: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/dev' }}
           cache-cleanup: never
 
-      - name: Build, test on Java 21 and 25, check ABI, architecture and bytecode level
-        run: ./gradlew build
+      - name: Build, test on Java 21 and 25, check ABI, architecture, bytecode level and dependency licences
+        run: ./gradlew build checkLicense
 
       # The Maven plugin's functional tests resolve Maven's own plugins into a repository in the Gradle home; the
       # tests delete Sculk's artifacts from it first, so only third-party files are reused.
