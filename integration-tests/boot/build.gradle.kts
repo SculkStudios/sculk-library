@@ -1,4 +1,5 @@
 import studio.sculk.gradle.RegistryAliasCheck
+import studio.sculk.gradle.RegistryData
 import studio.sculk.gradle.serverMatrix
 import studio.sculk.gradle.registerResultsVerification
 import studio.sculk.gradle.registerServerRun
@@ -43,3 +44,26 @@ val checkRegistryAliases = tasks.register<RegistryAliasCheck>("checkRegistryAlia
 }
 
 tasks.named("verifyBoot") { finalizedBy(checkRegistryAliases) }
+
+// The legacy-name and availability tables sculk-registry ships are generated from the same boots.
+val registryTables = rootProject.layout.projectDirectory.dir("sculk-registry/src/main/resources/studio/sculk/registry")
+fun registerRegistryData(name: String, write: Boolean, text: String) = tasks.register<RegistryData>(name) {
+    group = "verification"
+    description = text
+    mustRunAfter(runs.map { it.second })
+    labels = paperAnchors.map { it.version }
+    dumps.from(paperAnchors.map { server -> layout.buildDirectory.file("servers/boot${server.id}/plugins/SculkBoot/registry-keys.txt") })
+    fieldRenames.from(paperAnchors.map { server -> layout.buildDirectory.file("servers/boot${server.id}/plugins/SculkBoot/FieldRename.class") })
+    tables = registryTables
+    aliases = registryTables.file("aliases.txt")
+    this.write = write
+}
+
+val checkRegistryData = registerRegistryData(
+    "checkRegistryData",
+    false,
+    "Fails when sculk-registry's legacy-name or availability table differs from what the Paper anchors report.",
+)
+registerRegistryData("updateRegistryData", true, "Writes sculk-registry's legacy-name and availability tables from the last boot of every Paper anchor.")
+
+tasks.named("verifyBoot") { finalizedBy(checkRegistryData) }
