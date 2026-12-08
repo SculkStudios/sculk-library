@@ -5,9 +5,12 @@ import studio.sculk.Secret
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.data.DatabaseConfig
 import studio.sculk.data.DatabaseDriver
+import studio.sculk.data.DatabaseEngine
+import studio.sculk.data.DatabaseSettings
 import studio.sculk.data.Dialect
 import studio.sculk.data.DriverSupport
 import studio.sculk.map
+import java.nio.file.Path
 
 /**
  * PostgreSQL 9.5 or later through the PostgreSQL JDBC driver (`org.postgresql:postgresql`). Sculk
@@ -26,6 +29,11 @@ public object Postgres : DatabaseDriver {
     override val library: String get() = "PostgreSQL JDBC (org.postgresql:postgresql)"
 
     override fun prepare(config: DatabaseConfig): DatabaseConfig = config.with { properties = DEFAULTS + properties }
+
+    override val engine: DatabaseEngine get() = DatabaseEngine.POSTGRESQL
+
+    override fun configure(settings: DatabaseSettings, dataFolder: Path): SculkResult<DatabaseConfig> =
+        server(settings.host, settings.database, settings.username, settings.password, settings.port ?: engine.defaultPort ?: 0)
 
     /**
      * A database on the PostgreSQL server at [host]. Fails with [studio.sculk.SculkFailure.InvalidInput]

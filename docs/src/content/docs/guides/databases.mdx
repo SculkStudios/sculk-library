@@ -93,6 +93,47 @@ SQLite always gets one connection, because it has one writer. Every SQLite conne
 write-ahead log, `synchronous=NORMAL`, foreign keys and a five-second busy timeout unless your
 config's `properties` say otherwise.
 
+### From a config file
+
+`DatabaseSettings` is a `@Serializable` section for server owners to edit. Put it in your
+`sculk-config` file and turn it into a config with the drivers your plugin ships:
+
+```kotlin
+import studio.sculk.data.DatabaseSettings
+import studio.sculk.data.mysql.MySql
+import studio.sculk.data.sqlite.Sqlite
+
+@Serializable
+data class PluginConfig(val database: DatabaseSettings = DatabaseSettings())
+
+val settings = SculkConfig.load<PluginConfig>(dataFolder.toPath().resolve("config.yml")).getOrThrow().value
+val config = settings.database.toConfig(dataFolder.toPath(), Sqlite, MySql)
+    .getOrElse { failure -> logger.severe(failure.describe()); return }
+```
+
+```yaml title="config.yml"
+database:
+  engine: sqlite        # sqlite, mysql, mariadb or postgresql
+  file: data.db         # SQLite only, inside the plugin's folder
+  host: localhost
+  port: null            # the engine's default
+  database: minecraft
+  username: minecraft
+  password: ''
+  pool:
+    size: 10
+    connection-timeout: 30s
+    idle-timeout: 10m
+    max-lifetime: 30m
+    query-timeout: 1m
+```
+
+- The password is a `Secret`: an error reading the file never shows it, and printing the settings or
+  the config shows it redacted.
+- An engine none of the drivers serves fails with `MissingIntegration`. A host, port or database name
+  the engine refuses, a pool value the pool refuses, or a `file` that leads out of the plugin's
+  folder fails with `InvalidInput`.
+
 ## Define an entity
 
 ```kotlin

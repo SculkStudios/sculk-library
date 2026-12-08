@@ -86,14 +86,34 @@ public final class studio/sculk/data/DatabaseConfig$Builder {
 }
 
 public abstract interface class studio/sculk/data/DatabaseDriver {
+	public fun configure (Lstudio/sculk/data/DatabaseSettings;Ljava/nio/file/Path;)Lstudio/sculk/SculkResult;
 	public abstract fun getDialect ()Lstudio/sculk/data/Dialect;
 	public abstract fun getDriverClassName ()Ljava/lang/String;
+	public fun getEngine ()Lstudio/sculk/data/DatabaseEngine;
 	public abstract fun getLibrary ()Ljava/lang/String;
 	public fun prepare (Lstudio/sculk/data/DatabaseConfig;)Lstudio/sculk/data/DatabaseConfig;
 }
 
 public final class studio/sculk/data/DatabaseDriver$DefaultImpls {
+	public static fun configure (Lstudio/sculk/data/DatabaseDriver;Lstudio/sculk/data/DatabaseSettings;Ljava/nio/file/Path;)Lstudio/sculk/SculkResult;
+	public static fun getEngine (Lstudio/sculk/data/DatabaseDriver;)Lstudio/sculk/data/DatabaseEngine;
 	public static fun prepare (Lstudio/sculk/data/DatabaseDriver;Lstudio/sculk/data/DatabaseConfig;)Lstudio/sculk/data/DatabaseConfig;
+}
+
+public final class studio/sculk/data/DatabaseEngine : java/lang/Enum {
+	public static final field Companion Lstudio/sculk/data/DatabaseEngine$Companion;
+	public static final field MARIADB Lstudio/sculk/data/DatabaseEngine;
+	public static final field MYSQL Lstudio/sculk/data/DatabaseEngine;
+	public static final field POSTGRESQL Lstudio/sculk/data/DatabaseEngine;
+	public static final field SQLITE Lstudio/sculk/data/DatabaseEngine;
+	public final fun getDefaultPort ()Ljava/lang/Integer;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/data/DatabaseEngine;
+	public static fun values ()[Lstudio/sculk/data/DatabaseEngine;
+}
+
+public final class studio/sculk/data/DatabaseEngine$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
 }
 
 public abstract class studio/sculk/data/DatabaseFailure : studio/sculk/SculkFailure {
@@ -149,6 +169,40 @@ public final class studio/sculk/data/DatabaseFailure$SchemaDrift : studio/sculk/
 	public fun getDatabase ()Ljava/lang/String;
 	public final fun getDetail ()Ljava/lang/String;
 	public fun getMessage ()Ljava/lang/String;
+}
+
+public final class studio/sculk/data/DatabaseSettings {
+	public static final field Companion Lstudio/sculk/data/DatabaseSettings$Companion;
+	public fun <init> ()V
+	public synthetic fun <init> (Lstudio/sculk/data/DatabaseEngine;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/data/PoolSettings;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lstudio/sculk/data/DatabaseEngine;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/data/PoolSettings;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun fileIn (Ljava/nio/file/Path;)Lstudio/sculk/SculkResult;
+	public final fun getDatabase ()Ljava/lang/String;
+	public final fun getEngine ()Lstudio/sculk/data/DatabaseEngine;
+	public final fun getFile ()Ljava/lang/String;
+	public final fun getHost ()Ljava/lang/String;
+	public final fun getPassword-0bIejog ()Ljava/lang/String;
+	public final fun getPool ()Lstudio/sculk/data/PoolSettings;
+	public final fun getPort ()Ljava/lang/Integer;
+	public final fun getUsername ()Ljava/lang/String;
+	public final fun toConfig (Ljava/nio/file/Path;[Lstudio/sculk/data/DatabaseDriver;Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public static synthetic fun toConfig$default (Lstudio/sculk/data/DatabaseSettings;Ljava/nio/file/Path;[Lstudio/sculk/data/DatabaseDriver;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class studio/sculk/data/DatabaseSettings$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lstudio/sculk/data/DatabaseSettings$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lstudio/sculk/data/DatabaseSettings;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lstudio/sculk/data/DatabaseSettings;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class studio/sculk/data/DatabaseSettings$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
 }
 
 public final class studio/sculk/data/DatabaseStats {
@@ -268,6 +322,34 @@ public final class studio/sculk/data/MigrationScript$Companion {
 
 public final class studio/sculk/data/Order {
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/data/PoolSettings {
+	public static final field Companion Lstudio/sculk/data/PoolSettings$Companion;
+	public fun <init> ()V
+	public synthetic fun <init> (IJJJJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (IJJJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getConnectionTimeout-UwyO8pc ()J
+	public final fun getIdleTimeout-UwyO8pc ()J
+	public final fun getMaxLifetime-UwyO8pc ()J
+	public final fun getQueryTimeout-UwyO8pc ()J
+	public final fun getSize ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class studio/sculk/data/PoolSettings$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lstudio/sculk/data/PoolSettings$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lstudio/sculk/data/PoolSettings;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lstudio/sculk/data/PoolSettings;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class studio/sculk/data/PoolSettings$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
 }
 
 public final class studio/sculk/data/Query {

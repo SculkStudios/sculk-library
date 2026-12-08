@@ -12,6 +12,7 @@ dependencies {
     api(project(":sculk-coroutines"))
     implementation(libs.hikari)
     testImplementation(project(":sculk-data-sqlite"))
+    testImplementation(project(":sculk-config"))
     testImplementation(project(":sculk-testkit"))
     testImplementation(libs.coroutines.test)
     testRuntimeOnly(libs.sqlite.jdbc)
