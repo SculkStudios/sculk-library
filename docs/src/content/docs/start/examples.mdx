@@ -1,20 +1,21 @@
 ---
 title: Examples
-description: "Complete plugins built with Sculk, run in CI on every pinned Paper version, Folia and Canvas with a real Minecraft client."
+description: "Complete plugins built with Sculk, run in CI on real servers with a real Minecraft client."
 ---
 
 The repository's `examples/` folder holds complete plugins, not fragments. Each compiles with the
-build, has unit tests, and runs together with the others on every pinned Paper version, Folia and
-Canvas, where a real Minecraft client uses them the way a player would. Read them as the reference for how
-the modules fit together.
+build and has unit tests. The four Paper examples run together on every server in the integration
+matrix (see [compatibility](/reference/compatibility/)), where a real Minecraft client uses them the
+way a player would; the network example runs on a real Velocity proxy. Read them as the reference for
+how the modules fit together.
 
 | Example | What it shows | Modules |
 | --- | --- | --- |
-| `examples/economy` | Balances with a typed config, permission descriptors, commands with help, flags and confirmation, a balance placeholder and autosave | config, commands, permissions, placeholders |
-| `examples/hud` | A network HUD: sidebar, rank nametags, health under every name, tab list, an event boss bar and a welcome title, all from placeholders; `/hud` turns it off and on | presentation, placeholders, config |
-| `examples/shop` | A paged shop paid in emeralds, a quantity form that falls back to a confirmation menu on 1.21.4, and a trader on the villager trading screen | inventory, dialogs, items, config |
-| `examples/staff` | `/staff`: online players in a menu, freeze, teleport, notes typed in an anvil, removal through a form or a menu of reasons, and `/staff config` to edit the settings in game | inventory, dialogs, config admin, items |
-| `examples/network` | A Velocity proxy: `/hub`, `/find`, maintenance mode with a login gate and a ping MOTD | Velocity, commands, config |
+| `examples/economy` | Balances with a typed config, permission descriptors, commands with help, flags and confirmation, a balance placeholder and autosave | paper, config, commands-paper, placeholders |
+| `examples/hud` | A network HUD: sidebar, rank nametags, health under every name, tab list, an event boss bar and a welcome title, all from placeholders; `/hud` turns it off and on | paper, config, commands-paper, presentation |
+| `examples/shop` | A paged shop paid in emeralds, a quantity form that falls back to a confirmation menu on 1.21.4, and a trader on the villager trading screen | paper, config, dialogs, inventory, commands-paper |
+| `examples/staff` | `/staff`: online players in a menu, freeze, teleport, notes typed in an anvil, removal through a form or a menu of reasons, and `/staff config` to edit the settings in game | paper, config-admin, commands-paper |
+| `examples/network` | A Velocity proxy: `/hub`, `/find`, maintenance mode with a login gate and a ping MOTD | velocity, config, commands-velocity |
 
 ## What to look for
 

@@ -146,7 +146,7 @@ you create child scopes and close them yourself.
 `SculkHandle` is a `fun interface` extending `AutoCloseable`: it undoes whatever created it.
 Every handle Sculk returns is idempotent. `SculkHandle.once { }` makes a lambda handle idempotent
 and thread-safe, `SculkHandle.all(handles)` closes several in reverse order, and `SculkHandle.NONE`
-does nothing. Hand a handle to a scope with `scope.own(handle)` to tie its lifetime to the scope.
+does nothing. Hand a handle to a scope with `scope.resources.own(handle)` to tie its lifetime to the scope.
 
 ## Services and modules
 

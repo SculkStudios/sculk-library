@@ -196,6 +196,40 @@ Other plugins' items join through `CustomItemProvider`: `items.register(scope, p
 provider for a namespace (`nexo:ruby_sword`), and `create` and `identify` consult it after your own
 specs. Definitions and providers end with the scope they were registered in.
 
+`items.create(id, amount)` returns a result: an unknown id or an amount outside 1 to the item's
+stack size is an `InvalidInput` failure, and a spec that sets a component the server lacks is an
+`UnsupportedCapability`. `items.spec(id)` returns a defined spec, and `items.identify(stack)`
+reads Sculk's own mark first and then each provider in registration order.
+
+### Plugin item sources
+
+An integration such as [Nexo or ItemsAdder](/guides/integrations/) registers a `CustomItemSource`,
+a provider that also knows when its plugin has finished loading. These plugins load their items
+after they enable and again on every reload, so read items from `onLoad`, never from `onEnable`:
+
+```kotlin
+items.register(sculk.scope.resources, nexoSource)
+nexoSource.onLoad(sculk.scope.resources) { logger.info("Nexo items: ${nexoSource.ids().size}") }
+```
+
+Before the first load `isLoaded` is false, `ids()` is empty, and `items.create` returns an
+`ItemsNotLoaded` failure. A source may also expose `blocks` and `furniture` (`CustomBlocks` and
+`CustomFurniture`: `ids`, `identify`, `place`, `remove`), or null when its plugin has none; both
+run on the thread that owns the location. `CustomItemSource`, `CustomBlocks`, `CustomFurniture`,
+`ItemRef` and the custom-item methods that take an `ItemRef` are `@SculkExperimental`.
+
+### Item references in configuration
+
+`ItemRef.parse("diamond")` reads what an operator writes: a vanilla item (`minecraft` is the default
+namespace), one of your defined ids (`shop:sculk_blade`) or a plugin's (`nexo:ruby`). Text that is
+not a valid key is an `InvalidInput` failure. `items.create(ref, amount)` builds a stack for any of
+them, `items.ref(stack)` names the item a stack is, and `items.matches(stack, ref)` tests one; a
+vanilla reference never matches a custom item of the same type.
+
+`sculk-items` ships `FakeCustomItemSource` in `studio.sculk.item.testing` for tests: it holds the
+ids you `define`, shows none until you call `load()`, and builds stacks with a factory you pass in,
+since stacks need a server.
+
 ## Testing
 
 `sculk-testkit-paper` has a `FakePersistentDataContainer` for testing persistent data code without

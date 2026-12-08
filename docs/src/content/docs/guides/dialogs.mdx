@@ -52,8 +52,10 @@ dialogs.show(player, setup)
 - One button makes a notice, two a confirmation (Escape presses the second), more a list of
   actions. A button without a handler only closes the dialog.
 - Each input function returns the input, and `answer[input]` reads its answer with the input's
-  own type: a text is a `String?`, a toggle a `Boolean?`, an amount a `BigDecimal?`. The string form,
-  `answer.text("name")`, reads the same values by key.
+  own type: a text is a `String?`, a toggle a `Boolean?`, a number a `Float?`, an amount a
+  `BigDecimal?` and a choice the chosen id as a `String?`. The string form, `answer.text("name")`,
+  reads the same values by key. `answer[input]`, `amount`, and `show` with placeholder values are
+  `@SculkExperimental`.
 - Answers run on the player's thread: the main thread on Paper, the player's region thread on
   Folia and Canvas. `show` may be called from any thread.
 
@@ -110,13 +112,16 @@ dialogs.show(player, Forms.rules)
 A registered dialog is the same for every player, so its templates are rendered once, without
 placeholders. Its buttons run as soon as the plugin has made a `Dialogs`, with answers checked and
 delivered on the player's thread as for any other dialog, whether the player opened it from the
-pause screen or the plugin showed it. On a server without dialogs `registerDialog` returns an
-`UnsupportedCapability` failure.
+pause screen or the plugin showed it. A spec's `fallback` has no meaning for a registered dialog.
+On a server without dialogs `registerDialog` and `dialogs.show(player, key)` return an
+`UnsupportedCapability` failure; `show` with a key this plugin did not register returns
+`InvalidInput`, and registering a key twice throws.
 
 ## Older servers
 
-Dialogs arrived in Minecraft 1.21.6, so they work on every supported version except the oldest:
-Paper 1.21.11 and every 26.x release have them, 1.21.4 does not. There (`dialogs.isAvailable` is
+Dialogs arrived in Minecraft 1.21.6 and Paper's API for them in 1.21.7, so they work on every
+supported version except the oldest: Paper 1.21.11 and every 26.x release have them, 1.21.4 does
+not. There (`dialogs.isAvailable` is
 false) a dialog shows its `fallback` instead, on the player's thread. A dialog without one makes
 `show` return an `UnsupportedCapability` failure: what a form should become without dialogs, a chat
 prompt, a [menu](/guides/menus/) or nothing, is a decision only your plugin can make.

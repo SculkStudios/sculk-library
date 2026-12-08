@@ -153,7 +153,8 @@ modified client sends are dropped there.
 ## Valkey reaches every server
 
 With `sculk-network-valkey`, frames travel over Valkey (or Redis) pub/sub, so servers with nobody
-online can talk, and frames may be up to 1 MiB.
+online can talk, and the transport carries frames up to 1 MiB. A payload is still limited by
+`NetworkSettings.maxPayload`, 32 000 bytes unless you raise it (up to 16 MiB).
 
 ```kotlin
 val client = RedisClient.create("redis://127.0.0.1:6379")

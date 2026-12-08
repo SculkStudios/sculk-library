@@ -1,6 +1,9 @@
 ---
 title: Text and MiniMessage
 description: "MiniMessage with themes, where your templates are trusted and player-supplied values are never parsed as tags."
+module: sculk-text
+since: '6.0'
+runs: any
 support:
   paper: { level: full }
   folia: { level: full }
@@ -99,10 +102,24 @@ cannot pull in a style. A style name may not shadow a MiniMessage tag, and a pla
 share its name with a style. The default theme defines `primary`, `secondary`, `value`, `muted`,
 `success`, `warning` and `danger`; each plugin is expected to choose its own colours.
 
+```kotlin
+import studio.sculk.text.Text
+import studio.sculk.text.Theme
+import studio.sculk.text.ThemeStyle
+
+val text = Text(Theme.DEFAULT.with("primary", ThemeStyle.Solid("#FF8800", listOf("bold"))))
+```
+
 ## Measuring text
 
 `GlyphWidths` holds the pixel advances of a font's glyphs, with a table for Minecraft's default
-font, for measuring and centring components in chat.
+font (`GlyphWidths.DEFAULT`), for measuring, wrapping (`wrap`) and centring (`centre`) text in chat.
+[`sculk-resourcepack`](/guides/resource-packs/) can feed it the glyphs of a pack's fonts.
+
+## In commands and placeholders
+
+[Commands](/guides/commands/) render their replies through `Text`, and
+[placeholders](/guides/placeholders/) are MiniMessage tags that any `Text` render can resolve.
 
 ## Translations and plurals
 

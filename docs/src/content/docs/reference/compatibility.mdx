@@ -17,7 +17,7 @@ every 26.x version is newer than every 1.21.x one.
 | Compatible | Paper 1.21.4 (floor), 1.21.11, 26.1.2, 26.2 | The same high-level API where the semantics hold; capabilities report where they do not. |
 | Platform-specialised | Folia, Canvas | Region-aware implementations and platform-exclusive features, tested on obtainable builds only. |
 | Proxy | Velocity 4.3.1 | The same core, scopes, tasks and commands as on a server, with the proxy's own execution contexts. |
-| Canary | Upcoming Paper, Folia, Canvas and Velocity builds | Checked by a scheduled CI run so breaking builds are known early; never advertised as supported. |
+| Canary | The newest stable builds of the pinned Paper, Folia, Canvas and Velocity versions | Checked by the canary workflow so breaking builds are known early; failures open an issue and never block a release. Until 6.0 ships GitHub cannot schedule it (the default branch carries 5.x), so it runs when `dev` changes a pin and when started by hand. |
 
 ## Pinned targets
 
@@ -34,6 +34,7 @@ release line, so a version threshold would be wrong on one side of a backport.
 | Platform | Folia | Obtainable builds only: 26.3 (stable since build 8, 2026-11-15), 26.2 (beta builds only), 26.1.2, 1.21.11, 1.21.8, 1.21.6, 1.21.5, 1.21.4. | as Paper | as Paper |
 | Platform | Canvas | 26.3 stable (build 1058 pinned), 26.2, 26.1.2, 1.21.11, 1.21.8 | 25 | as Paper |
 | Proxy | Velocity | `com.velocitypowered:velocity-api:4.3.1` | 25 | 5.2.0 |
+| Packets | PacketEvents 2.14.0, ProtocolLib 5.4.0 | `compileOnly`; PacketEvents is tested on every Paper anchor, Folia and Canvas. ProtocolLib is best effort: 5.4.0 on 1.21.4 and its 26.x development build on 26.3. | as server | n/a |
 
 ## Not supported
 
@@ -76,9 +77,9 @@ both lines.
 
 Every push boots every pinned Paper version (1.21.4, 1.21.11, 26.1.2, 26.2 and 26.3), each on the Java its
 line requires, runs the threading scenarios from `THREADING.md` on Paper 1.21.4, Paper 26.3, Folia
-26.3 and Canvas 26.3, runs the economy, HUD, shop and staff examples on every server in the matrix, and runs the proxy scenarios on Velocity 4.3.1.
+26.3 and Canvas 26.3, runs the economy, HUD, shop and staff examples on every server in the matrix, and runs Velocity 4.3.1 with the network example and a Paper 26.3 backend exchanging signed messages and requests over plugin messaging.
 
 Every one of those servers is pinned to an exact build in `gradle/servers.json`, and the build fails
 if the version catalog or `COMPATIBILITY.md` disagrees with it. A canary run boots the newest stable build of
 each pinned version and lists newer Minecraft versions, so a breaking upstream build is known before
-the pins move. Intermediate versions such as 1.21.8 are not tested yet.
+the pins move. Intermediate versions such as 1.21.8 and Folia beta builds are not tested yet.

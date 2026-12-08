@@ -22,14 +22,15 @@ Folia 26.3 server. See [compatibility](/reference/compatibility/).
 ## Declare support
 
 Folia only loads a plugin whose descriptor says it supports Folia. Declare it once no part of your
-plugin uses the Bukkit scheduler or touches the world from a thread that does not own it:
+plugin uses the Bukkit scheduler or touches the world from a thread that does not own it. With the
+[Gradle plugin](/start/gradle-plugin/), set `foliaSupported = true` and it writes the line for you.
 
 ```yaml
 # plugin.yml
 name: MyPlugin
 version: 1.0.0
 main: com.example.myplugin.MyPlugin
-api-version: "1.21"
+api-version: "1.21.4"
 folia-supported: true
 ```
 
@@ -70,9 +71,10 @@ the work could run. The full contract is in [threading](/concepts/execution/).
   so read a `Chunk` or `Block` again after a suspension instead of keeping it.
 - **Shutdown does not schedule.** `onDisable` runs after the tick threads have stopped. Save
   synchronously in `stop()` or a `STOPPING` lifecycle action; scheduled work would never run.
-- **There are no scoreboards.** The sidebar, nametags and below-name lines from
-  [scoreboards and HUD](/guides/hud/) are unavailable; action bars, boss bars, tab lists and titles
-  work.
+- **There are no scoreboards.** Folia throws on scoreboard writes, so the sidebar, nametags and
+  below-name lines from [scoreboards and HUD](/guides/hud/) report `Unavailable` unless
+  `sculk-presentation-packets` draws them with packets through an installed packet backend. Action
+  bars, boss bars, tab lists and titles work without it.
 
 <Aside type="tip" title="Test the Folia model without a server">
 	Run your tests against `FakeRuntime(platform = FakeRuntime.folia())` as well as

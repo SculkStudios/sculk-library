@@ -198,7 +198,9 @@ val scenes = Scenes(this, sculk.scope, placeholders, Text(), texts)
 scenes.spawn(welcome, Anchor.at(lobby)) // everyone in range, each with their own text
 ```
 
-With `texts`, a per-viewer node shown to everyone is one display. Each client the server sends it
+`PacketSceneTexts` implements `ViewerTexts`, the seam `Scenes` takes as its last parameter, so
+another packet module could supply its own. With `texts`, a per-viewer node shown to everyone is one
+display. Each client the server sends it
 to receives the text rendered for that player, written into the metadata packets the server sends
 and updated with packets of its own when a placeholder changes. Other plugins that watch entity
 metadata see each viewer's text. Without a packet backend, `find` returns `UnsupportedCapability`,
@@ -264,7 +266,8 @@ It has no world, so it cannot say whether anything spawned: `isSpawned` throws.
 - `scene.click(SceneClick(...))` calls a node's click handler as a server would.
 - `scene.animations` lists every animation started, with its track.
 - `PacketSceneTexts(packets, scope)` runs over `FakePackets` without a server, so you can check what
-  each viewer's client receives.
+  each viewer's client receives; report a player leaving with `left(viewer)`. Without a server it
+  cannot tell two worlds' displays with one id apart, and draws neither.
 
 <Aside>
   Sculk's `integration-tests/scenes` suite shows scenes to two real clients on every supported Paper

@@ -1,6 +1,7 @@
 ---
 title: Recipes
 description: "Every vanilla recipe type, brewing included, registered from code and removed when your plugin stops."
+runs: global
 support:
   paper: { level: full }
   folia: { level: full }
@@ -67,8 +68,8 @@ val ingot = cooking(NamespacedKey(this, "sculk_ingot"), RecipeSpec.Cooker.BLASTI
 }
 ```
 
-Brewing mixes became ordinary recipes in 26.3; Sculk registers them the same way on every
-version.
+A brewing recipe is added to Paper's potion brewer as a potion mix under its key, and removed from
+it with the scope. Unlike the other types, its key is not checked against taken recipe keys.
 
 ## Ingredients
 

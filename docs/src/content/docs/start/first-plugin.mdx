@@ -117,6 +117,9 @@ class MyPlugin : SculkPaperPlugin() {
 | `capabilities` | What this server provides; see [capabilities](/concepts/capabilities/). |
 | `platform` | `PlatformInfo`: `kind` (`PAPER`, `FOLIA`, `CANVAS`), `brand`, `minecraft`, `javaVersion`. |
 | `regionShift` | The server's region section size as a power of two; Folia's and Canvas's `grid-exponent`. |
+| `events` | Paper events through Sculk's `listen`, `observe` and `await` handlers, owned by the plugin scope; see [events](/guides/events/) |
+| `permissions` | Permission descriptors registered with Bukkit and removed when the plugin scope closes |
+| `messaging` | Experimental plugin messaging with the proxy in front of this server |
 | `services` | A type-keyed `ServiceRegistry`, so plugins shading Sculk never share static state. |
 | `log` | Sculk's logger, adapted to the plugin's logger. |
 | `clock` | The `SculkClock` Sculk measures time with. |

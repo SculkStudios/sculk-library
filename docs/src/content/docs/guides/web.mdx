@@ -102,7 +102,10 @@ val store = WebAuth.hmacSha256("X-Hub-Signature-256", Secret(config.webhookSecre
 
 val routes = Routes.build {
     get("/admin/stats", auth = admin) { WebResponse.json(stats.json()) }
-    post("/hooks/store", auth = store) { request -> orders.accept(request.bodyText()) }
+    post("/hooks/store", auth = store) { request ->
+        orders.accept(request.bodyText())
+        WebResponse.status(204)
+    }
 }
 ```
 

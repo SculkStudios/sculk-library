@@ -51,7 +51,12 @@ logger.info("Packets over ${packets.backend}")
 `Packets(sculk)` returns `UnsupportedCapability` when neither PacketEvents nor ProtocolLib is
 installed and enabled, naming why each was not used. Call it once the packet plugin has enabled:
 from `start` with the plugin in `softdepend` or `depend`. Everything it registers ends when the
-scope you pass (the plugin's by default) closes.
+scope you pass (the plugin's by default) closes. `backends` takes provider class names to try in
+order; `PacketBackends.DEFAULT` is PacketEvents, then ProtocolLib.
+
+Use packets only for what the platform cannot do: client-only entities, per-viewer metadata and
+reading or changing packets in flight. Paper already sends client blocks, equipment and per-player
+visibility natively.
 
 ## Sending
 
@@ -60,8 +65,16 @@ packets.send(player.uniqueId, BlockChange(BlockPosition(10, 64, 10), PacketBlock
 ```
 
 A send goes through other plugins' listeners and your own guards unless you pass
-`silently = true`. It fails with `InvalidInput` when the player is offline. Blocks are written as
-block states, `minecraft:oak_stairs[facing=east]`, checked for shape when built.
+`silently = true`. It fails with `InvalidInput` when the player is offline, with
+`UnsupportedCapability` for a type the backend cannot build (see `canSend` below) and with
+`OperationFailed` when the backend cannot build that packet. Blocks are written as block states,
+`minecraft:oak_stairs[facing=east]`, checked for shape when built.
+
+Some clientbound types are sent only and never decoded, so no observer or guard of them runs:
+the scoreboard types, `PlayerInfoAdd` and `PlayerInfoRemove`, `EntityEquipment`, `RotateHead`,
+`RotateEntity` and `TrackedWaypoint`. `BlockChange`, `MultiBlockChange`, `SpawnEntity`,
+`EntityMetadata`, `TeleportEntity`, `DestroyEntities`, `ChatCommand` and `InteractEntity` can be
+watched.
 
 Scoreboard packets (`ScoreboardObjective`, `DisplayObjective`, `ScoreboardScore`, `ResetScore`,
 `ScoreboardTeam`) change only the client's copy of a scoreboard. They are sent, never decoded, so
@@ -148,6 +161,11 @@ so it never collides with a real entity; ids are freed when it closes. It is sho
 while they are in its world, and spawned again when its chunk is sent to them. `update` merges the
 fields you set; `BILLBOARD` and `TEXT` are refused on entities that are not displays.
 
+A `minecraft:player` virtual entity is drawn by a client only while it holds a `PlayerInfoAdd` for
+the entity's `uuid`: send one before showing it and a `PlayerInfoRemove` after hiding it. With
+`listed = false` the entry stays out of the tab list. `EntityEquipment`, `RotateHead` and
+`RotateEntity` dress and turn it. `sculk-npcs-packets` does all of this for NPCs.
+
 A click is kept from the server and handed to `onClick` on the viewer's own thread, where their
 player may be touched. One right click calls it once, even when the client sends it as `INTERACT_AT`
 and then `INTERACT`; an attack is always a click of its own.
@@ -164,6 +182,18 @@ and then `INTERACT`; an attack is always a click of its own.
 `packets.types` lists what the backend decodes, and `packets.canSend(type)` what it can send. A
 handler for another type is logged and returned inactive. `send` of a type the backend cannot build,
 such as a teleport over ProtocolLib, returns `UnsupportedCapability`.
+
+## Modules built on packets
+
+Each of these takes a `Packets` or finds one itself, and answers `UnsupportedCapability` without a
+backend:
+
+| Module | What it adds |
+| --- | --- |
+| `sculk-presentation-packets` | Sidebars, nametags and below-name lines per viewer, for Folia ([HUD](/guides/hud/#packet-backed-surfaces)) |
+| `sculk-scenes-packets` | One shared text display that each client sees rendered for it ([scenes](/guides/scenes/#text-that-differs-per-viewer)) |
+| `sculk-effects-packets` | Waypoints at a place on chosen players' locator bars ([effects](/guides/effects/#waypoints-at-a-place)) |
+| `sculk-npcs-packets` | Player NPCs where mannequins are missing, and names per viewer ([NPCs](/guides/npcs/#packet-npcs-and-names-per-viewer)) |
 
 ## Threads and cleanup
 
@@ -185,7 +215,10 @@ assertEquals(BlockChange(ore, stone), packets.serverSends(player.id, BlockChange
 
 `serverSends` and `clientSends` pass a packet through every guard and observer and return what
 arrives, or null when cancelled; `received` lists what a player was sent. It refuses what it
-cannot model: `protocolVersion` throws unless `join` was given one.
+cannot model: `protocolVersion` throws unless `join` was given one, and it has no world, so report
+chunk sends with `chunkSent` and read restored blocks from `restored`. Its backend is named
+`FakePackets`, it decodes every type and `canSend` is true for all of them, so it cannot tell you
+that a real backend would refuse a type; check `canSend` against a real server for that.
 
 <Aside>
   Sculk's `integration-tests/packets` suite runs with two real clients over PacketEvents on every

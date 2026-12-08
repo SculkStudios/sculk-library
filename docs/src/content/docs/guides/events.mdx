@@ -1,6 +1,14 @@
 ---
 title: Events and listeners
 description: "Listen to events the same way on every platform, and publish events of your own."
+module: sculk-events
+since: '6.0'
+runs: any
+support:
+  paper: { level: full }
+  folia: { level: full, note: "handlers run in parallel across regions" }
+  canvas: { level: full, note: "handlers run in parallel across regions" }
+  velocity: { level: full }
 ---
 
 import { Aside } from '~/components/mdx';
