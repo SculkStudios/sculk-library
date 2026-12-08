@@ -1,6 +1,7 @@
 package studio.sculk.execution
 
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.annotation.SculkInternal
 import java.util.concurrent.ConcurrentLinkedDeque
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -75,20 +76,22 @@ public class ThreadViolation(
     override fun toString(): String = "ThreadViolation(${describe()})"
 }
 
-/** Finds the plugin frame behind a call into Sculk; relocation-safe, as Sculk's own package is read at runtime. */
+/** Finds the plugin frame behind a call into Sculk; relocation-safe, as Sculk's own package is read at runtime. Not API. */
+@SculkInternal
 @OptIn(SculkExperimental::class)
-internal object CallSites {
+public object CallSites {
     private val sculkRoot: String = ThreadChecker::class.java.packageName.substringBeforeLast('.') + "."
     private val libraries =
         listOf("java.", "javax.", "jdk.", "sun.", "kotlin.", "kotlinx.", "org.bukkit.", "io.papermc.", "com.destroystokyo.")
     private val walker: StackWalker = StackWalker.getInstance()
 
-    fun caller(): StackTraceElement? = walker.walk { frames ->
+    /** The first plugin frame on the calling thread's stack, or null when every frame is library code. */
+    public fun caller(): StackTraceElement? = walker.walk { frames ->
         frames.map { it.toStackTraceElement() }.filter { isPluginCode(it.className) }.findFirst().orElse(null)
     }
 
     // Test plugins, examples and tests live under Sculk's package but are callers, not the library.
-    fun isPluginCode(className: String): Boolean = when {
+    internal fun isPluginCode(className: String): Boolean = when {
         libraries.any(className::startsWith) -> false
         !className.startsWith(sculkRoot) -> true
         else -> listOf(".itest.", ".example").any { it in className } || className.substringBefore('$').endsWith("Test")

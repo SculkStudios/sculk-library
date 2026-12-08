@@ -123,6 +123,7 @@ public abstract interface class studio/sculk/execution/SculkExecutor {
 	public static final field MILLIS_PER_TICK J
 	public abstract fun getPlatform ()Ljava/lang/String;
 	public abstract fun getRegionShift ()I
+	public fun liveTasks ()Ljava/util/List;
 	public abstract fun owns (Lstudio/sculk/execution/ExecutionContext;)Z
 	public abstract fun schedule (Lstudio/sculk/execution/ExecutionContext;JLstudio/sculk/execution/SculkExecutor$Work;)Lstudio/sculk/SculkHandle;
 	public abstract fun scheduleRepeating (Lstudio/sculk/execution/ExecutionContext;JJLstudio/sculk/execution/SculkExecutor$Work;)Lstudio/sculk/SculkHandle;
@@ -131,6 +132,10 @@ public abstract interface class studio/sculk/execution/SculkExecutor {
 
 public final class studio/sculk/execution/SculkExecutor$Companion {
 	public static final field MILLIS_PER_TICK J
+}
+
+public final class studio/sculk/execution/SculkExecutor$DefaultImpls {
+	public static fun liveTasks (Lstudio/sculk/execution/SculkExecutor;)Ljava/util/List;
 }
 
 public abstract interface class studio/sculk/execution/SculkExecutor$Work {
@@ -160,6 +165,7 @@ public final class studio/sculk/execution/SculkScope : kotlinx/coroutines/Corout
 	public final fun isClosed ()Z
 	public final fun launch (Lkotlin/coroutines/CoroutineContext;Lkotlinx/coroutines/CoroutineStart;Lkotlin/jvm/functions/Function2;)Lkotlinx/coroutines/Job;
 	public static synthetic fun launch$default (Lstudio/sculk/execution/SculkScope;Lkotlin/coroutines/CoroutineContext;Lkotlinx/coroutines/CoroutineStart;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lkotlinx/coroutines/Job;
+	public final fun snapshot ()Lstudio/sculk/diagnostics/ScopeSnapshot;
 	public fun toString ()Ljava/lang/String;
 }
 

@@ -1,4 +1,4 @@
-@file:OptIn(SculkExperimental::class)
+@file:OptIn(SculkExperimental::class, SculkInternal::class)
 
 package studio.sculk.paper
 
@@ -17,12 +17,16 @@ import org.bukkit.event.vehicle.VehicleEvent
 import org.bukkit.plugin.EventExecutor
 import studio.sculk.SculkHandle
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.annotation.SculkInternal
 import studio.sculk.annotation.SculkStable
+import studio.sculk.diagnostics.HandlerSnapshot
 import studio.sculk.event.EventPriority
 import studio.sculk.event.SculkEvents
+import studio.sculk.execution.CallSites
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkScope
 import studio.sculk.execution.WorldKey
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.reflect.KClass
 import org.bukkit.event.EventPriority as BukkitPriority
 
@@ -39,8 +43,12 @@ public class PaperEvents internal constructor(private val runtime: PaperRuntime)
     @SculkExperimental
     override val scope: SculkScope get() = runtime.scope
 
+    private val live = ConcurrentHashMap.newKeySet<HandlerSnapshot>()
+
+    override fun handlers(): List<HandlerSnapshot> = live.toList()
+
     override fun <E : Any> listen(type: KClass<E>, priority: EventPriority, includeCancelled: Boolean, handler: (E) -> Unit): SculkHandle =
-        register(type, priority.bukkit, includeCancelled) { event -> handler(event) }
+        register(type, priority.bukkit, includeCancelled, "listen") { event -> handler(event) }
 
     /**
      * Observers run at MONITOR, when every decision is final. Each starts at once on the thread that
@@ -49,14 +57,20 @@ public class PaperEvents internal constructor(private val runtime: PaperRuntime)
      * An asynchronous event, such as chat, belongs to no game thread: its observer resumes in Async.
      */
     override fun <E : Any> observe(type: KClass<E>, includeCancelled: Boolean, handler: suspend (E) -> Unit): SculkHandle =
-        register(type, BukkitPriority.MONITOR, includeCancelled) { event ->
+        register(type, BukkitPriority.MONITOR, includeCancelled, "observe") { event ->
             val scope = runtime.scope
             scope.launch(scope.execution.dispatcher(contextOf(event)), CoroutineStart.UNDISPATCHED) {
                 report(type) { handler(event) }
             }
         }
 
-    private fun <E : Any> register(type: KClass<E>, priority: BukkitPriority, includeCancelled: Boolean, run: (E) -> Unit): SculkHandle {
+    private fun <E : Any> register(
+        type: KClass<E>,
+        priority: BukkitPriority,
+        includeCancelled: Boolean,
+        kind: String,
+        run: (E) -> Unit,
+    ): SculkHandle {
         val eventType = bukkitType(type)
         val listener = object : Listener {}
         val executor = EventExecutor { _, event ->
@@ -65,8 +79,14 @@ public class PaperEvents internal constructor(private val runtime: PaperRuntime)
             @Suppress("UNCHECKED_CAST")
             report(type) { run(event as E) }
         }
+        val site = if (runtime.developmentMode) CallSites.caller() else null
+        val snapshot = HandlerSnapshot(type.qualifiedName ?: eventType.name, kind, priority.name, site)
         Bukkit.getPluginManager().registerEvent(eventType, listener, priority, executor, runtime.plugin, false)
-        return runtime.scope.resources.ownedHandle { HandlerList.unregisterAll(listener) }
+        live += snapshot
+        return runtime.scope.resources.ownedHandle {
+            live -= snapshot
+            HandlerList.unregisterAll(listener)
+        }
     }
 
     private fun bukkitType(type: KClass<*>): Class<out Event> {

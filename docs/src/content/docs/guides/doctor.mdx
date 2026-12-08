@@ -75,6 +75,23 @@ sculk.doctor(
   `@OptIn(SculkExperimental::class)`, or once for your module.
 </Aside>
 
+## What's alive right now
+
+`/<plugin> doctor live` lists what the plugin's runtime holds at this moment: every open scope with
+its running coroutines, every pending task, every event handler and the thread checker's recent
+violations. With development mode on, each task and handler also names the line that made it.
+
+```text
+3 scopes, 2 coroutines, 1 tasks, 4 handlers, 0 thread violations
+scope Shop: 6 resources, 1 coroutines
+  scope Shop/player/Steve: 2 resources, 1 coroutines
+task: repeating in Global from com.example.shop.Restock.start(Restock.kt:31)
+handler: listen org.bukkit.event.player.PlayerJoinEvent at NORMAL from com.example.shop.Shop.start(Shop.kt:18)
+```
+
+The same data is `runtime.inspect()`, for a command of your own or a test, and its totals appear in
+`runtime.diagnostics()` under "Live". A count that only grows while players come and go is a leak.
+
 ## What the runtime Doctor reads
 
 Facts are read on the Async context, never on a tick thread. The Doctor never loads another plugin's

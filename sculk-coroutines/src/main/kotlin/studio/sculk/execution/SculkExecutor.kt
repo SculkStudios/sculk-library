@@ -1,7 +1,9 @@
 package studio.sculk.execution
 
 import studio.sculk.SculkHandle
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
+import studio.sculk.diagnostics.TaskSnapshot
 
 /**
  * The platform's scheduler, seen through ownership. Implemented once per platform; everything else
@@ -43,6 +45,13 @@ public interface SculkExecutor {
 
     /** Runs [work] every [periodTicks] in [context], first after [delayTicks], until cancelled or retired. */
     public fun scheduleRepeating(context: ExecutionContext, delayTicks: Long, periodTicks: Long, work: Work): SculkHandle
+
+    /**
+     * The tasks scheduled and not yet finished, for diagnostics and leak tests; in development mode
+     * each says where it was scheduled. Empty for an executor that does not track its tasks.
+     */
+    @SculkExperimental
+    public fun liveTasks(): List<TaskSnapshot> = emptyList()
 
     /** Work an executor runs. [retired] runs instead of [run] when an entity left before its turn. */
     @SculkStable

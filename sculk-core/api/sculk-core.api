@@ -11,6 +11,7 @@ public final class studio/sculk/ResourceScope : studio/sculk/SculkHandle {
 	public static final field Companion Lstudio/sculk/ResourceScope$Companion;
 	public final fun child (Ljava/lang/String;)Lstudio/sculk/ResourceScope;
 	public fun close ()V
+	public final fun getChildren ()Ljava/util/List;
 	public final fun getName ()Ljava/lang/String;
 	public final fun isClosed ()Z
 	public final fun onClose (Lkotlin/jvm/functions/Function0;)Lstudio/sculk/SculkHandle;
@@ -18,6 +19,7 @@ public final class studio/sculk/ResourceScope : studio/sculk/SculkHandle {
 	public final fun own (Ljava/lang/AutoCloseable;)Ljava/lang/AutoCloseable;
 	public final fun ownedHandle (Lkotlin/jvm/functions/Function0;)Lstudio/sculk/SculkHandle;
 	public final fun release (Ljava/lang/AutoCloseable;)V
+	public final fun snapshot ()Lstudio/sculk/diagnostics/ScopeSnapshot;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -318,6 +320,36 @@ public final class studio/sculk/diagnostics/Finding {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class studio/sculk/diagnostics/HandlerSnapshot {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/StackTraceElement;)V
+	public final fun getEvent ()Ljava/lang/String;
+	public final fun getKind ()Ljava/lang/String;
+	public final fun getPriority ()Ljava/lang/String;
+	public final fun getRegisteredAt ()Ljava/lang/StackTraceElement;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/diagnostics/RuntimeSnapshot {
+	public fun <init> (Lstudio/sculk/diagnostics/ScopeSnapshot;Ljava/util/List;Ljava/util/List;Ljava/util/List;)V
+	public final fun describe ()Ljava/util/List;
+	public final fun getHandlers ()Ljava/util/List;
+	public final fun getScopes ()Lstudio/sculk/diagnostics/ScopeSnapshot;
+	public final fun getTasks ()Ljava/util/List;
+	public final fun getViolations ()Ljava/util/List;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/diagnostics/ScopeSnapshot {
+	public fun <init> (Ljava/lang/String;ZIILjava/util/List;)V
+	public final fun all ()Ljava/util/List;
+	public final fun getChildren ()Ljava/util/List;
+	public final fun getClosed ()Z
+	public final fun getCoroutines ()I
+	public final fun getName ()Ljava/lang/String;
+	public final fun getResources ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class studio/sculk/diagnostics/Severity : java/lang/Enum {
 	public static final field ERROR Lstudio/sculk/diagnostics/Severity;
 	public static final field INFO Lstudio/sculk/diagnostics/Severity;
@@ -325,6 +357,14 @@ public final class studio/sculk/diagnostics/Severity : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/diagnostics/Severity;
 	public static fun values ()[Lstudio/sculk/diagnostics/Severity;
+}
+
+public final class studio/sculk/diagnostics/TaskSnapshot {
+	public fun <init> (Ljava/lang/String;ZLjava/lang/StackTraceElement;)V
+	public final fun getContext ()Ljava/lang/String;
+	public final fun getRepeating ()Z
+	public final fun getScheduledAt ()Ljava/lang/StackTraceElement;
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class studio/sculk/lifecycle/Lifecycle {
