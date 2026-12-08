@@ -68,7 +68,7 @@ public interface ConfiguringPlayer {
 
 /**
  * Ordered steps every connecting player goes through before playing: load a profile, check a pack,
- * show the rules. Steps run lowest [order] first, then in the order added; each is bounded by its
+ * show the rules. Steps run lowest `order` first, then in the order added; each is bounded by its
  * timeout and handled by its [OnFailure] when it throws or overruns.
  *
  * On Paper the steps run after `sculk-resourcepack` has settled its join packs, so a step may rely on

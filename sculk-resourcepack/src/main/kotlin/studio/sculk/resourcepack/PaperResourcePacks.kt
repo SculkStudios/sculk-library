@@ -51,7 +51,7 @@ public fun ResourcePacks(
 @SculkExperimental
 public fun ResourcePacks.stack(player: Player): PackStack? = stack(player.uniqueId)
 
-/** What a policy decides once a join pack is terminal, or timed out when [state] is null. */
+/** What a policy decides once a join pack is terminal, or timed out when its state is null. */
 internal sealed interface Verdict {
     data object Admit : Verdict
 

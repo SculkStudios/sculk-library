@@ -228,7 +228,7 @@ public class DeathProtection(effects: List<ConsumeEffect> = emptyList()) {
     override fun toString(): String = "DeathProtection(effects=$effects)"
 }
 
-/** The status effect keys [effects] names, for the registry check. */
+/** The status effect keys these effects name, for the registry check. */
 internal fun List<ConsumeEffect>.effectTypes(): List<Key> = flatMap { effect ->
     when (effect) {
         is ConsumeEffect.ApplyEffects -> effect.effects.map { it.type }

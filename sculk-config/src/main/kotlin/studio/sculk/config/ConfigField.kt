@@ -49,7 +49,7 @@ public class ConfigField internal constructor(
 
 /**
  * Lists the scalar settings of a configuration class, depth first, and reads their values from an
- * encoded tree, or as [raw], the file's own tree, writes them where it reads the environment.
+ * encoded tree, or as `raw`, the file's own tree, writes them where it reads the environment.
  * Lists, maps and sealed choices are not scalars and are left to the file.
  */
 internal object ConfigFields {

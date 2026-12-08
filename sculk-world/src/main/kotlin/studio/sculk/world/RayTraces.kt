@@ -52,7 +52,7 @@ public data class RayOptions(
 }
 
 /**
- * Where a ray ended. A hit's [x], [y], [z] is the exact point it struck. The [Block] and [Entity] it
+ * Where a ray ended. A hit's `x`, `y`, `z` is the exact point it struck. The [Block] and [Entity] it
  * carries are live server objects: read them only on the thread that owns them, inside
  * `withRegion` or `withEntity`, as everything in the world.
  */
