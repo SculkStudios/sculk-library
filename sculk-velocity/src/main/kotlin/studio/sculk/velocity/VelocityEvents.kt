@@ -38,7 +38,7 @@ public class VelocityEvents internal constructor(private val runtime: VelocityRu
     /** Observers run after every other handler and are not waited for; they start on the plugin executor. */
     override fun <E : Any> observe(type: KClass<E>, includeCancelled: Boolean, handler: suspend (E) -> Unit): SculkHandle =
         register(type, Short.MIN_VALUE) { event ->
-            if (includeCancelled || !event.isDenied) runtime.scope.launch { report(type) { handler(event) } }
+            if (includeCancelled || !event.isDenied) launchThenResume(runtime.scope, resume = {}) { report(type) { handler(event) } }
             null
         }
 
@@ -47,16 +47,12 @@ public class VelocityEvents internal constructor(private val runtime: VelocityRu
         return register(type, priority.velocity) { event ->
             if (event.isDenied) return@register null
             EventTask.withContinuation { continuation ->
-                runtime.scope.launch {
-                    try {
-                        report(type) {
-                            withTimeoutOrNull(timeoutMillis) { handler(event) }
-                                ?: throw TimeoutException(
-                                    "A ${type.simpleName} handler did not answer within $timeoutMillis ms; the event went on without it.",
-                                )
-                        }
-                    } finally {
-                        continuation.resume()
+                launchThenResume(runtime.scope, continuation::resume) {
+                    report(type) {
+                        withTimeoutOrNull(timeoutMillis) { handler(event) }
+                            ?: throw TimeoutException(
+                                "A ${type.simpleName} handler did not answer within $timeoutMillis ms; the event went on without it.",
+                            )
                     }
                 }
             }
