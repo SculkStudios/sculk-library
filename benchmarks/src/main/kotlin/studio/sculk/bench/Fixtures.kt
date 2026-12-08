@@ -3,6 +3,7 @@ package studio.sculk.bench
 import net.kyori.adventure.identity.Identity
 import net.kyori.adventure.pointer.Pointer
 import net.kyori.adventure.text.minimessage.Context
+import net.kyori.adventure.text.minimessage.MiniMessage
 import net.kyori.adventure.text.minimessage.tag.Tag
 import net.kyori.adventure.text.minimessage.tag.resolver.ArgumentQueue
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
@@ -65,4 +66,14 @@ internal class RecordingResolver(private val delegate: TagResolver, private val 
         delegate.resolve(name, arguments, context).also { if (it != null) used += name }
 
     override fun has(name: String): Boolean = delegate.has(name)
+}
+
+/**
+ * The MiniMessage a benchmark's `Text` parses with: the stock instance, which Sculk compiles templates for, or an
+ * equal one built apart, with which every render parses in full.
+ */
+internal fun miniMessage(templates: String): MiniMessage = when (templates) {
+    "compiled" -> MiniMessage.miniMessage()
+    "parsed" -> MiniMessage.builder().build()
+    else -> error("unknown templates mode $templates")
 }

@@ -1,6 +1,7 @@
 package studio.sculk.bench
 
 import kotlinx.benchmark.Benchmark
+import kotlinx.benchmark.Param
 import kotlinx.benchmark.Scope
 import kotlinx.benchmark.Setup
 import kotlinx.benchmark.State
@@ -21,13 +22,17 @@ import studio.sculk.text.ThemeStyle
  */
 @State(Scope.Benchmark)
 class TextBenchmark {
+    /** `compiled` renders through Sculk's compiled templates; `parsed` gives Text its own MiniMessage, so every render parses in full. */
+    @Param("compiled", "parsed")
+    lateinit var templates: String
+
     private lateinit var text: Text
     private lateinit var placeholders: BenchPlaceholders
     private lateinit var player: Player
 
     @Setup
     fun setUp() {
-        text = Text(Theme.DEFAULT.with("header", ThemeStyle.Gradient(listOf("#8B7CF6", "#5EC4D6"))))
+        text = Text(Theme.DEFAULT.with("header", ThemeStyle.Gradient(listOf("#8B7CF6", "#5EC4D6"))), miniMessage(templates))
         placeholders = BenchPlaceholders()
         player = benchPlayer(7)
         render()

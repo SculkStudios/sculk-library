@@ -623,7 +623,12 @@ public class MenuSession<S : Any> internal constructor(
         render.drawn = true
         rendered = render.icons
         handlers = render.handlers
-        val changed = (keys.keys + render.keys.keys).filter { keys[it] != render.keys[it] }
+        // Most menus key no slot; then a redraw every tick allocates nothing here.
+        val changed = if (keys.isEmpty() && render.keys.isEmpty()) {
+            emptyList()
+        } else {
+            (keys.keys + render.keys.keys).filter { keys[it] != render.keys[it] }
+        }
         keys = render.keys
         if (changed.isEmpty()) return
         fresh += changed
