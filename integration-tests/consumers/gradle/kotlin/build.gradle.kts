@@ -15,7 +15,7 @@ kotlin {
 }
 
 dependencies {
-    "implementation"(platform(sculk.bom))
-    "implementation"(sculk.core)
-    "implementation"(sculk.config)
+    "implementation"(platform(sculkLibs.bom))
+    "implementation"(sculkLibs.core)
+    "implementation"(sculkLibs.config)
 }

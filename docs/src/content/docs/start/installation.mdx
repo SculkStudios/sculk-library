@@ -62,7 +62,7 @@ dependencyResolutionManagement {
         maven("https://repo.papermc.io/repository/maven-public/")
     }
     versionCatalogs {
-        create("sculk") { from("studio.sculk:sculk-catalog:6.0.0") }
+        create("sculkLibs") { from("studio.sculk:sculk-catalog:6.0.0") }
     }
 }
 ```
@@ -77,12 +77,12 @@ dependencies {
     // Compile against the oldest Paper you support; Sculk itself compiles against 1.21.4.
     compileOnly("io.papermc.paper:paper-api:1.21.4-R0.1-SNAPSHOT")
 
-    implementation(platform(sculk.bom)) // keeps Sculk modules other libraries bring in on the same version
-    implementation(sculk.paper)
-    implementation(sculk.commandsPaper)
-    implementation(sculk.config)
+    implementation(platform(sculkLibs.bom)) // keeps Sculk modules other libraries bring in on the same version
+    implementation(sculkLibs.paper)
+    implementation(sculkLibs.commandsPaper)
+    implementation(sculkLibs.config)
 
-    testImplementation(sculk.testkit)
+    testImplementation(sculkLibs.testkit)
 }
 
 kotlin {
@@ -91,11 +91,14 @@ kotlin {
 ```
 
 An alias is the module name without `sculk-`, in camel case: `sculk-commands-paper` is
-`sculk.commandsPaper`, `sculk-data-sqlite` is `sculk.dataSqlite`, and `sculk-paper-all` is
-`sculk.paperAll`. The catalog version is `sculk.versions.sculk`, the BOM is `sculk.bom`, and the
-[Gradle plugin](/start/gradle-plugin/) is `sculk.plugins.sculk`, so a `plugins { }` block can say
-`alias(sculk.plugins.sculk)`. Test fixtures need a classifier, which a catalog cannot express;
+`sculkLibs.commandsPaper`, `sculk-data-sqlite` is `sculkLibs.dataSqlite`, and `sculk-paper-all` is
+`sculkLibs.paperAll`. The catalog version is `sculkLibs.versions.sculk`, the BOM is `sculkLibs.bom`, and the
+[Gradle plugin](/start/gradle-plugin/) is `sculkLibs.plugins.sculk`, so a `plugins { }` block can say
+`alias(sculkLibs.plugins.sculk)`. Test fixtures need a classifier, which a catalog cannot express;
 declare those by coordinate.
+
+Do not name the catalog `sculk`. Gradle adds every catalog to each project as an extension of the same name,
+and the Gradle plugin's `sculk { }` block is an extension too, so the two would clash.
 
 ## Gradle with the BOM
 
