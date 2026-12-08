@@ -17,7 +17,6 @@ import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.command.ArgumentHandle
-import studio.sculk.command.CommandContext as SculkContext
 import studio.sculk.command.CommandExecutor
 import studio.sculk.command.CommandMessages
 import studio.sculk.command.CommandNode
@@ -31,6 +30,7 @@ import studio.sculk.text.Text
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import studio.sculk.command.CommandContext as SculkContext
 
 /**
  * Registers command specs with Paper through `LifecycleEvents.COMMANDS`, compiling each into
