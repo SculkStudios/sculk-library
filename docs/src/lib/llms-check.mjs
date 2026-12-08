@@ -29,6 +29,17 @@ function publishedIds() {
 	return ids.sort();
 }
 
+/**
+ * Whether a module has Kotlin sources and a non-empty committed ABI dump: a module whose public types are all
+ * @SculkInternal dumps nothing and has nothing to index.
+ * @param {string} module
+ */
+function hasPublicKotlinApi(module) {
+	const api = join(module, 'api');
+	if (!existsSync(join(module, 'src/main/kotlin')) || !existsSync(api)) return false;
+	return readdirSync(api).some((file) => file.endsWith('.api') && readFileSync(join(api, file), 'utf8').trim() !== '');
+}
+
 /** @returns {import('astro').AstroIntegration} */
 export function llmsCheck() {
 	return {
@@ -54,8 +65,17 @@ export function llmsCheck() {
 				if (!index) problems.push('llms.txt was not written');
 				else for (const id of ids) if (!index.includes(`(${markdownUrl(id)})`)) problems.push(`llms.txt does not link ${id}`);
 				for (const file of ['llms-full.txt', 'llms-small.txt']) if (!existsSync(join(site, file))) problems.push(`${file} was not written`);
+				// The API index must hold every published module, or an assistant reads a missing module as a missing API.
+				const apiIndexFile = join(site, 'api-index.txt');
+				const apiIndex = existsSync(apiIndexFile) ? readFileSync(apiIndexFile, 'utf8') : '';
+				const root = join(site, '..', '..');
+				const modules = readdirSync(root).filter((name) => name.startsWith('sculk-') && hasPublicKotlinApi(join(root, name)));
+				for (const module of modules) {
+					if (!apiIndex.includes(`\n# ${module} (`)) problems.push(`api-index.txt has no ${module}`);
+					if (!existsSync(join(site, 'api-index', `${module}.txt`))) problems.push(`api-index/${module}.txt was not written`);
+				}
 				if (problems.length > 0) throw new Error(`The Markdown exports are incomplete:\n  ${problems.join('\n  ')}`);
-				logger.info(`Markdown: ${ids.length} pages exported, each linked from llms.txt.`);
+				logger.info(`Markdown: ${ids.length} pages exported, each linked from llms.txt; API index covers ${modules.length} modules.`);
 			},
 		},
 	};
