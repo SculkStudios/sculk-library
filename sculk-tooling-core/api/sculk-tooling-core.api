@@ -34,3 +34,12 @@ public final class studio/sculk/tooling/pack/PackEmbedding : java/lang/Enum {
 	public static fun values ()[Lstudio/sculk/tooling/pack/PackEmbedding;
 }
 
+public final class studio/sculk/tooling/publish/ReleaseChannel : java/lang/Enum {
+	public static final field ALPHA Lstudio/sculk/tooling/publish/ReleaseChannel;
+	public static final field BETA Lstudio/sculk/tooling/publish/ReleaseChannel;
+	public static final field RELEASE Lstudio/sculk/tooling/publish/ReleaseChannel;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/tooling/publish/ReleaseChannel;
+	public static fun values ()[Lstudio/sculk/tooling/publish/ReleaseChannel;
+}
+
