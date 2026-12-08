@@ -400,6 +400,43 @@ public final class studio/sculk/service/ServiceRegistry {
 	public final fun require (Lkotlin/reflect/KClass;)Ljava/lang/Object;
 }
 
+public final class studio/sculk/state/Cooldowns {
+	public synthetic fun <init> (JLstudio/sculk/time/SculkClock;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLstudio/sculk/time/SculkClock;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun clear ()V
+	public final fun getDuration-UwyO8pc ()J
+	public final fun getRunning ()Ljava/util/Set;
+	public final fun isReady (Ljava/lang/Object;)Z
+	public final fun remaining-5sfh64U (Ljava/lang/Object;)J
+	public final fun reset (Ljava/lang/Object;)V
+	public final fun start-HG0u8IE (Ljava/lang/Object;J)V
+	public static synthetic fun start-HG0u8IE$default (Lstudio/sculk/state/Cooldowns;Ljava/lang/Object;JILjava/lang/Object;)V
+	public final fun tryUse-HG0u8IE (Ljava/lang/Object;J)Z
+	public static synthetic fun tryUse-HG0u8IE$default (Lstudio/sculk/state/Cooldowns;Ljava/lang/Object;JILjava/lang/Object;)Z
+}
+
+public final class studio/sculk/state/MetaKey {
+	public synthetic fun <init> (Ljava/lang/String;Lkotlin/time/Duration;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Lkotlin/time/Duration;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getName ()Ljava/lang/String;
+	public final fun getTtl-FghU774 ()Lkotlin/time/Duration;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/state/Metadata {
+	public fun <init> ()V
+	public fun <init> (Lstudio/sculk/time/SculkClock;)V
+	public synthetic fun <init> (Lstudio/sculk/time/SculkClock;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun clear (Ljava/lang/Object;)V
+	public final fun get (Ljava/lang/Object;Lstudio/sculk/state/MetaKey;)Ljava/lang/Object;
+	public final fun getOwnerCount ()I
+	public final fun remove (Ljava/lang/Object;Lstudio/sculk/state/MetaKey;)Ljava/lang/Object;
+	public final fun set-Q2Q30fc (Ljava/lang/Object;Lstudio/sculk/state/MetaKey;Ljava/lang/Object;Lkotlin/time/Duration;)V
+	public static synthetic fun set-Q2Q30fc$default (Lstudio/sculk/state/Metadata;Ljava/lang/Object;Lstudio/sculk/state/MetaKey;Ljava/lang/Object;Lkotlin/time/Duration;ILjava/lang/Object;)V
+	public final fun sweep ()V
+	public final fun update (Ljava/lang/Object;Lstudio/sculk/state/MetaKey;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+}
+
 public final class studio/sculk/testing/Faults {
 	public final fun clear ()V
 	public final fun dropNext (ILjava/lang/String;)V

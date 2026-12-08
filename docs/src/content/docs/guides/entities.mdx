@@ -312,6 +312,27 @@ and `mob.removeGoals(type)` do the same by hand; those last only until the next 
 Not covered: brain-driven mobs such as villagers, piglins and axolotls, whose behaviour Paper's Goal
 API does not reach, and reading or replacing Minecraft's own goal instances.
 
+## Volatile metadata
+
+`EntityMetadata(runtime)` attaches typed, in-memory values to players and entities and clears them
+itself: a player's when they quit, any other entity's when it leaves its world by dying, despawning,
+unloading or changing dimension. A `MetaKey` may give its values a time to live.
+
+```kotlin
+@OptIn(SculkExperimental::class)
+private val combo = MetaKey<Int>("combo", ttl = 3.seconds)
+
+fun onHit(attacker: Player) {
+    val hits = EntityMetadata(sculk).update(attacker, combo) { (it ?: 0) + 1 }
+    if (hits == 5) attacker.send("<success>Five in a row!")
+}
+```
+
+Keys compare by identity, so declare each once: two keys named `combo` never see each other's
+values. `update` is atomic and renews the time to live. Expired values read as absent and are swept
+every minute. Outside Paper, or for owners of your own, `Metadata<O>` in `sculk-core` is the same
+store without the automatic clearing.
+
 ## Testing
 
 `FakeEntities` in `studio.sculk.entity.testing` is an `Entities` for tests without a server. It
