@@ -1,6 +1,6 @@
 # ADR-0060: The project generator, Modrinth and Hangar publishing, and opt-in update checks
 
-**Status**: Proposed · **Date**: 2026-12-08 · **Supersedes**: —
+**Status**: Accepted · **Date**: 2026-12-08 · **Supersedes**: —
 
 ## Context
 

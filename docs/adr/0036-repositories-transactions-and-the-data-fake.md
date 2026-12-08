@@ -1,6 +1,6 @@
 # ADR-0036: Repositories, transactions and the data fake
 
-**Status**: Proposed · **Date**: 2026-11-17 · **Supersedes**: —
+**Status**: Accepted · **Date**: 2026-11-17 · **Supersedes**: —
 
 ## Context
 

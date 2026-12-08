@@ -1,6 +1,6 @@
 # ADR-0037: One cache contract, with shared loads coordinated above the backends
 
-**Status**: Proposed · **Date**: 2026-11-17 · **Supersedes**: —
+**Status**: Accepted · **Date**: 2026-11-17 · **Supersedes**: —
 
 ## Context
 

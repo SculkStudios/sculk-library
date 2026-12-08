@@ -1,6 +1,6 @@
 # ADR-0046: Scene interactions and animation, per-viewer text for everyone, and positional waypoints
 
-**Status**: Proposed · **Date**: 2026-12-07 · **Amends**: ADR-0032, ADR-0035, ADR-0039
+**Status**: Accepted · **Date**: 2026-12-07 · **Amends**: ADR-0032, ADR-0035, ADR-0039
 
 ## Context
 

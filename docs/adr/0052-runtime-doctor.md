@@ -1,6 +1,6 @@
 # ADR-0052: The runtime Doctor and the shared finding model
 
-**Status**: Proposed · **Date**: 2026-12-08 · **Supersedes**: —
+**Status**: Accepted · **Date**: 2026-12-08 · **Supersedes**: —
 
 ## Context
 

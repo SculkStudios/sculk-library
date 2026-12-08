@@ -1,6 +1,6 @@
 # ADR-0034: Game rules, world clocks and timelines in sculk-world
 
-**Status**: Proposed · **Date**: 2026-11-17 · **Supersedes**: —
+**Status**: Accepted · **Date**: 2026-11-17 · **Supersedes**: —
 
 ## Context
 

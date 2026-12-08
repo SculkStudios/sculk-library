@@ -1,6 +1,6 @@
 # ADR-0047: Packet NPCs and per-viewer NPC names
 
-**Status**: Proposed · **Date**: 2026-12-07 · **Amends**: ADR-0033, ADR-0039
+**Status**: Accepted · **Date**: 2026-12-07 · **Amends**: ADR-0033, ADR-0039
 
 ## Context
 

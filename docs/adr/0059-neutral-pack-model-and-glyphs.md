@@ -1,6 +1,6 @@
 # ADR-0059: A neutral pack model shared by the server and the build, and glyph tags in text
 
-**Status**: Proposed · **Date**: 2026-12-08 · **Supersedes**: —
+**Status**: Accepted · **Date**: 2026-12-08 · **Supersedes**: —
 
 ## Context
 

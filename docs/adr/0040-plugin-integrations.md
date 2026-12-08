@@ -1,6 +1,6 @@
 # ADR-0040: Plugin integrations: activation, licensing boundary and snapshot APIs
 
-**Status**: Proposed · **Date**: 2026-12-07 · **Supersedes**: —
+**Status**: Accepted · **Date**: 2026-12-07 · **Supersedes**: —
 
 ## Context
 
