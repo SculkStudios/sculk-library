@@ -1,6 +1,6 @@
 ---
 title: Gradle plugin
-description: "Let the studio.sculk Gradle plugin write plugin.yml, paper-plugin.yml or velocity-plugin.json, load or shade Sculk, start test servers and check the jar before it ships."
+description: "Let the studio.sculk Gradle plugin write plugin.yml, paper-plugin.yml or velocity-plugin.json, load or shade Sculk, build your resource pack, check Paper API use against every version you claim, migrate from Sculk 5, start test servers and check the jar before it ships."
 ---
 
 import { Aside } from '~/components/mdx';
@@ -129,6 +129,96 @@ on errors. The report is in `build/reports/sculk/doctor.txt` and, for CI, `docto
 | SD004 | `relocation-collision` | Relocations that collide, chain or land in a reserved namespace; service files left naming moved classes |
 | SD005 | `shaded-provided-api` | A shaded GPL plugin API or any API a server or plugin provides (the list in `LICENSING.md`) |
 | SD006 | `api-version` | A missing or malformed `api-version`, one older than Sculk supports or newer than the Paper API you compile against |
+| SD007 | `api-version-below-usage` | Paper API your classes use that is missing on a version your `api-version` claims (see [the compatibility report](#the-compatibility-report)) |
+| SD008 | `paper-api-at-risk` | A warning: Paper API removed on the newest version, experimental, or not checked for an `api-version` between tested versions |
 
 Use the `sculkLibrary` configuration or `modules(...)` instead of `compileOnly` for Sculk modules; SD003
 exists because that mistake compiles and then fails on the server.
+
+## Resource packs
+
+Put an unpacked pack in `src/main/resourcepack` (`assets/<namespace>/...`, optionally your own
+`pack.mcmeta`) and `./gradlew build` does the rest: `sculkResourcePack` checks it, zips it so the same files
+always give the same bytes and SHA-1, and puts it into the jar; `generateSculkAssets` writes constants for what
+it defines. Without the directory both tasks are skipped.
+
+```kotlin title="build.gradle.kts"
+import studio.sculk.tooling.pack.PackEmbedding
+
+sculk {
+    resourcePack {
+        description = "HUD assets"            // the generated pack.mcmeta's description
+        embedding = PackEmbedding.HASH_AND_URL // or ZIP (default) or NONE
+        url = "https://cdn.example.com/hud-{sha1}.zip"
+        assetsClass = "com.example.hud.HudAssets"
+    }
+}
+```
+
+| Property | Default | Meaning |
+| --- | --- | --- |
+| `source` | `src/main/resourcepack` | The unpacked pack |
+| `packName` | the plugin id | Its name in the jar and at its host |
+| `description` | the plugin name | Written into a generated `pack.mcmeta` |
+| `minFormat`, `maxFormat` | the format of `apiVersion`, and of the newest Minecraft Sculk is tested on | The formats the pack claims, such as `"46"` and `"97.1"` |
+| `embedding` | `ZIP` | `ZIP` puts the zip and its SHA-1 in the jar; `HASH_AND_URL` only the SHA-1 and `url` (`{sha1}` is replaced); `NONE` nothing |
+| `maxFileSize` | 8 MiB | The largest file the pack may hold |
+| `typedAssets`, `assetsClass` | `true`, `<main package>.Assets` | The generated constants, for Kotlin projects |
+
+The build fails, listing every problem, on malformed JSON, paths a client skips, a model's missing parent or
+texture, an item model definition's missing model, a font's missing bitmap, a sound file `sounds.json` names
+but the pack lacks, a file that is not a PNG but says so, and files over `maxFileSize`. References into
+`minecraft:` are not checked. The zip and its SHA-1 are also in `build/sculk/resourcepack/`, and the report in
+`build/reports/sculk/resourcepack.txt`.
+
+At run time `sculk-resourcepack` reads the pack back:
+
+```kotlin
+val pack = BundledPack.load("hud", javaClass.classLoader).getOrThrow()
+val hosted = pack.publish(host).getOrThrow() // ZIP: through your PackHost
+// HASH_AND_URL: pack.hosted()
+```
+
+Typed assets are a Kotlin object with `Sounds`, `Fonts`, `Glyphs` and `ItemModels`, each a set of string
+constants: `Assets.Sounds.UI_CLICK` is `"hud:ui.click"`, `Assets.Glyphs.HUD_COIN` the character that draws
+`coin.png` in the `hud` font. Names are the path in upper snake case; a category with several namespaces
+prefixes them. Make a key with `Key.key(Assets.Sounds.UI_CLICK)`. The file compiles in explicit API mode.
+
+## The compatibility report
+
+`./gradlew sculkCompatibility` checks every Paper class, method and field your own classes use against each
+Minecraft version Sculk is tested on, from your `apiVersion` to the newest, using data that ships with the
+plugin (no network). It writes `build/reports/sculk/compatibility.txt` and `.json`:
+
+```text
+Sculk compatibility: api-version 1.21.4, 12 Paper API symbols checked against 1.21.4, 1.21.11, 26.1.2, 26.2, 26.3
+  claims: 1.21.4, 1.21.11, 26.1.2, 26.2, 26.3
+  api-version must be at least 1.21.11 for what the plugin uses
+  TOO_NEW (1)
+    org.bukkit.Bukkit#forcesDefaultGameMode()Z
+      1.21.4 MISSING  1.21.11 ok  26.1.2 ok  26.2 ok  26.3 ok
+      used by com.example.Main
+```
+
+The Doctor runs the same analysis: SD007 fails the build when `apiVersion` is lower than what you use, SD008
+warns about removed and experimental API. If you guard a call yourself, leave it out:
+
+```kotlin
+sculk {
+    compatibility {
+        ignore("org.bukkit.Bukkit#forcesDefaultGameMode") // a member
+        ignore("io.papermc.paper.datacomponent.")         // a package, ending in a dot
+    }
+}
+```
+
+Only your own classes are checked; Sculk's modules adapt to the server themselves. Adventure and Brigadier
+differences between versions are not covered.
+
+## Migrate from Sculk 5
+
+Apply the plugin to a Sculk 5 project and run `./gradlew sculkMigrate`. It prints what it would change: JitPack
+coordinates and catalog versions to Sculk 6, imports of classes that moved, and a renamed class's uses in the
+same file. `./gradlew sculkMigrate --apply` writes them. Everything it cannot change safely, such as a 5.x menu
+or a `setup()` that must become `suspend fun start()`, is listed with file and line. The full mapping is in
+`MIGRATION_5_TO_6.md`.
