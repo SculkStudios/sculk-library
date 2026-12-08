@@ -2,7 +2,7 @@ package studio.sculk.registry
 
 import io.papermc.paper.plugin.bootstrap.BootstrapContext
 import io.papermc.paper.registry.RegistryBuilder
-import io.papermc.paper.registry.event.RegistryEventProvider
+import io.papermc.paper.registry.RegistryKey
 import io.papermc.paper.registry.event.WritableRegistry
 import io.papermc.paper.registry.tag.Tag
 import io.papermc.paper.registry.tag.TagKey
@@ -16,10 +16,10 @@ import org.bukkit.Keyed
 internal class FreezeEventAdapter : ComposeAdapter {
     override fun <T : Any, B : RegistryBuilder<T>> compose(
         context: BootstrapContext,
-        provider: RegistryEventProvider<T, B>,
+        registry: RegistryKey<T>,
         action: (WritableRegistry<T, B>, ComposeTags) -> Unit,
     ) {
-        val handler = provider.freeze().newHandler { event ->
+        val handler = RegistryEventLookup.provider<T, B>(registry).freeze().newHandler { event ->
             val tags = object : ComposeTags {
                 override fun <V : Keyed> tag(key: TagKey<V>): Tag<V> = event.getOrCreateTag(key)
             }

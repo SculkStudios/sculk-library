@@ -7,8 +7,10 @@ import io.papermc.paper.registry.RegistryBuilderFactory
 import io.papermc.paper.registry.RegistryKey
 import io.papermc.paper.registry.TypedKey
 import io.papermc.paper.registry.data.InstrumentRegistryEntry
+import io.papermc.paper.registry.data.JukeboxSongRegistryEntry
 import io.papermc.paper.registry.data.SoundEventRegistryEntry
-import io.papermc.paper.registry.event.RegistryEvents
+import io.papermc.paper.registry.data.TrimMaterialRegistryEntry
+import io.papermc.paper.registry.data.TrimPatternRegistryEntry
 import org.bukkit.JukeboxSong
 import org.bukkit.MusicInstrument
 import org.bukkit.Sound
@@ -22,6 +24,7 @@ import studio.sculk.registry.SoundEventRef
 import studio.sculk.registry.TrimMaterialSpec
 import studio.sculk.registry.TrimPatternSpec
 import studio.sculk.registry.composeRegistry
+import java.lang.reflect.Method
 import java.util.function.Consumer
 
 /**
@@ -30,7 +33,7 @@ import java.util.function.Consumer
  */
 internal class ModernContentAdapter : ContentAdapter {
     override fun jukeboxSong(context: BootstrapContext, key: TypedKey<JukeboxSong>, spec: JukeboxSongSpec) {
-        context.composeRegistry(RegistryEvents.JUKEBOX_SONG) { registry ->
+        context.composeRegistry<JukeboxSong, JukeboxSongRegistryEntry.Builder>(RegistryKey.JUKEBOX_SONG) { registry ->
             registry.register(key) { builder ->
                 when (val sound = spec.sound) {
                     is SoundEventRef.Registered -> builder.soundEvent(TypedKey.create(RegistryKey.SOUND_EVENT, sound.key))
@@ -42,7 +45,7 @@ internal class ModernContentAdapter : ContentAdapter {
     }
 
     override fun instrument(context: BootstrapContext, key: TypedKey<MusicInstrument>, spec: InstrumentSpec) {
-        context.composeRegistry(RegistryEvents.INSTRUMENT) { registry ->
+        context.composeRegistry<MusicInstrument, InstrumentRegistryEntry.Builder>(RegistryKey.INSTRUMENT) { registry ->
             registry.register(key) { builder ->
                 when (val sound = spec.sound) {
                     is SoundEventRef.Registered -> builder.soundEvent(TypedKey.create(RegistryKey.SOUND_EVENT, sound.key))
@@ -56,15 +59,25 @@ internal class ModernContentAdapter : ContentAdapter {
     }
 
     override fun trimMaterial(context: BootstrapContext, key: TypedKey<TrimMaterial>, spec: TrimMaterialSpec) {
-        context.composeRegistry(RegistryEvents.TRIM_MATERIAL) { registry ->
-            registry.register(key) { builder -> builder.paletteId(spec.palette).description(spec.description) }
+        context.composeRegistry<TrimMaterial, TrimMaterialRegistryEntry.Builder>(RegistryKey.TRIM_MATERIAL) { registry ->
+            registry.register(key) { builder ->
+                val legacyPalette = baseAssetPath
+                if (legacyPalette == null) builder.paletteId(spec.palette) else legacyPalette.invoke(builder, spec.palette.value())
+                builder.description(spec.description)
+            }
         }
     }
 
     override fun trimPattern(context: BootstrapContext, key: TypedKey<TrimPattern>, spec: TrimPatternSpec) {
-        context.composeRegistry(RegistryEvents.TRIM_PATTERN) { registry ->
+        context.composeRegistry<TrimPattern, TrimPatternRegistryEntry.Builder>(RegistryKey.TRIM_PATTERN) { registry ->
             registry.register(key) { builder -> builder.assetId(spec.assetId).description(spec.description).decal(spec.decal) }
         }
+    }
+
+    // Paper 26.2 names the palette by a namespace-less asset suffix; 26.3 replaced it with paletteId(Key).
+    // Lazy: the builder class is missing before 26.2, where this adapter still loads for songs and instruments.
+    private val baseAssetPath: Method? by lazy {
+        TrimMaterialRegistryEntry.Builder::class.java.methods.firstOrNull { it.name == "baseAssetPath" && it.parameterCount == 1 }
     }
 
     private val durability: Boolean =
