@@ -58,7 +58,8 @@ fun run(name: String, server: studio.sculk.gradle.ServerMatrix.Server, port: Int
         client = true,
     ).also { run -> run.configure { dependsOn("download$jar") } }
 
-val packetEventsRuns = (matrix.paper + matrix.folia + matrix.canvas).mapIndexed { index, server ->
+// PacketEvents has no release for a pre-release anchor yet (26.4: https://github.com/retrooper/packetevents/pull/1643).
+val packetEventsRuns = (matrix.paper.filterNot { it.isPreRelease } + matrix.folia + matrix.canvas).mapIndexed { index, server ->
     run("packetsPacketEvents${server.id}", server, 25851 + index, "PacketEvents", packetEvents)
 }
 val protocolLibRuns = listOf(

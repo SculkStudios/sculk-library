@@ -42,7 +42,7 @@ val runs = listOf(matrix.paperCurrent, matrix.folia).mapIndexed { index, server 
         client = true,
         serverProperties = mapOf("max-players" to "${viewers + 10}", "view-distance" to "6", "simulation-distance" to "6"),
     )
-    // The shared test-server bukkit.yml turns Bukkit's join throttle off, which the swarm needs.
+    // The shared test-server configuration turns the join throttle off, which the swarm needs.
     server.label to run
 }
 // One server at a time: two would compete for the same cores and spoil both measurements.

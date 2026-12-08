@@ -1,7 +1,6 @@
 package studio.sculk.resourcepack.model
 
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -13,23 +12,23 @@ class PackFormatTableTest {
             val row = PackFormatTable.row(version)
             assertTrue(row != null && row.anchored, "$version needs an anchored row in src/data/pack-formats.tsv")
         }
-        assertEquals(anchors.sorted(), PackFormatTable.ANCHORS.map { it.version }.sorted())
+        assertEquals(anchors.map { it.substringBefore('-') }.sorted(), PackFormatTable.ANCHORS.map { it.version }.sorted())
     }
 
     @Test
     fun `the anchors carry the formats read from their server jars`() {
         assertEquals(
-            listOf("1.21.4=46", "1.21.11=75", "26.1.2=84", "26.2=88", "26.3=97.1"),
+            listOf("1.21.4=46", "1.21.11=75", "26.1.2=84", "26.2=88", "26.3=97.1", "26.4=104"),
             PackFormatTable.ANCHORS.map { "${it.version}=${it.format}" },
         )
-        assertEquals(PackFormatNumber(97, 1), PackFormatTable.NEWEST_ANCHORED)
+        assertEquals(PackFormatNumber(104), PackFormatTable.NEWEST_ANCHORED)
     }
 
     @Test
-    fun `26-4 is known as format 104 but is not an anchor until Paper 26-4 is stable`() {
-        val row = PackFormatTable.row("26.4")
-        assertEquals(PackFormatNumber(104), row?.format)
-        assertFalse(row?.anchored ?: true)
+    fun `a release candidate reads its release's row`() {
+        assertEquals(PackFormatTable.row("26.4"), PackFormatTable.row("26.4-rc-2"))
+        assertEquals(PackFormatNumber(104), PackFormatTable.formatOf("26.4-rc-2"))
+        assertEquals(PackFormatNumber(97, 1), PackFormatTable.formatOf("26.3-rc-1"))
     }
 
     @Test

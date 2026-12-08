@@ -8,7 +8,6 @@ import org.geysermc.mcprotocollib.network.event.session.DisconnectedEvent
 import org.geysermc.mcprotocollib.network.event.session.SessionAdapter
 import org.geysermc.mcprotocollib.network.factory.ClientNetworkSessionFactory
 import org.geysermc.mcprotocollib.network.packet.Packet
-import org.geysermc.mcprotocollib.protocol.MinecraftProtocol
 import org.geysermc.mcprotocollib.protocol.data.game.inventory.ClickItemAction
 import org.cloudburstmc.math.vector.Vector3d
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.player.ServerboundInteractPacket
@@ -205,7 +204,7 @@ private class Bot(private val out: PrintStream, packMode: String, private val tr
     private var lastSidebar: String? = null
 
     fun connect(host: String, port: Int, name: String) {
-        session = ClientNetworkSessionFactory.factory().setAddress(host, port).setProtocol(MinecraftProtocol(name)).create()
+        session = ClientNetworkSessionFactory.factory().setAddress(host, port).setProtocol(Protocols.create(name)).create()
         // A transfer is reported for the test to check, never followed to another server.
         session.setFlag(org.geysermc.mcprotocollib.protocol.MinecraftConstants.FOLLOW_TRANSFERS, false)
         session.addListener(

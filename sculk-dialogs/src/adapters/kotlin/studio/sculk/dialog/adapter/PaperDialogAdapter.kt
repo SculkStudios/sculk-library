@@ -13,12 +13,12 @@ import io.papermc.paper.registry.RegistryKey
 import io.papermc.paper.registry.TypedKey
 import io.papermc.paper.registry.data.dialog.ActionButton
 import io.papermc.paper.registry.data.dialog.DialogBase
+import io.papermc.paper.registry.data.dialog.DialogRegistryEntry
 import io.papermc.paper.registry.data.dialog.action.DialogAction
 import io.papermc.paper.registry.data.dialog.body.DialogBody
 import io.papermc.paper.registry.data.dialog.input.SingleOptionDialogInput
 import io.papermc.paper.registry.data.dialog.input.TextDialogInput
 import io.papermc.paper.registry.data.dialog.type.DialogType
-import io.papermc.paper.registry.event.RegistryEvents
 import io.papermc.paper.registry.keys.tags.DialogTagKeys
 import io.papermc.paper.registry.set.RegistrySet
 import io.papermc.paper.tag.TagEntry
@@ -76,7 +76,9 @@ internal class PaperDialogAdapter : DialogAdapter {
         val clicks = { path: String -> Key.key(key.namespace(), "${key.value()}$path") }
         val base = base(spec, render)
         val type = type(spec, render, clicks)
-        context.composeRegistry(RegistryEvents.DIALOG) { registry -> registry.register(typed) { builder -> builder.base(base).type(type) } }
+        context.composeRegistry<Dialog, DialogRegistryEntry.Builder>(RegistryKey.DIALOG) { registry ->
+            registry.register(typed) { builder -> builder.base(base).type(type) }
+        }
         if (placements.isEmpty()) return
         context.lifecycleManager.registerEventHandler(LifecycleEvents.TAGS.preFlatten(RegistryKey.DIALOG)) { event ->
             placements.forEach { placement ->

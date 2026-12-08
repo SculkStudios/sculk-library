@@ -17,10 +17,10 @@ dependencies {
 }
 
 // Real clients answer a required join pack served by the embedded host (ADR-0043): through the
-// configuration phase on the newest anchor, on join with a hold on the oldest, which has no
-// configuration hook.
+// configuration phase on the newest stable anchor and a pre-release one, on join with a hold on the oldest,
+// which has no configuration hook.
 val matrix = serverMatrix()
-val runs = listOf(matrix.paperFloor, matrix.paperCurrent).mapIndexed { index, server ->
+val runs = listOfNotNull(matrix.paperFloor, matrix.paperCurrent, matrix.paperPreview).mapIndexed { index, server ->
     server.label to registerServerRun(
         "resourcepacks${server.id}",
         server,
@@ -33,7 +33,7 @@ val runs = listOf(matrix.paperFloor, matrix.paperCurrent).mapIndexed { index, se
 
 registerResultsVerification(
     "verifyResourcePacks",
-    "Sends a required pack from the embedded host to real clients on the oldest and newest Paper anchors.",
+    "Sends a required pack from the embedded host to real clients on the oldest and newest Paper anchors and a pre-release one.",
     runs,
     resultsPath = "plugins/SculkResourcePacks/results.properties",
     required = listOf(

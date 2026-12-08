@@ -5,7 +5,6 @@ import io.papermc.paper.plugin.bootstrap.PluginBootstrap
 import io.papermc.paper.registry.RegistryKey
 import io.papermc.paper.registry.TypedKey
 import io.papermc.paper.registry.data.EnchantmentRegistryEntry
-import io.papermc.paper.registry.event.RegistryEvents
 import io.papermc.paper.registry.keys.EnchantmentKeys
 import io.papermc.paper.registry.set.RegistrySet
 import net.kyori.adventure.key.Key
@@ -16,6 +15,7 @@ import org.bukkit.Material
 import org.bukkit.block.Chest
 import org.bukkit.block.Jukebox
 import org.bukkit.damage.DamageSource
+import org.bukkit.enchantments.Enchantment
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
@@ -97,7 +97,7 @@ internal val BOOTSTRAPPED: MutableMap<String, SculkResult<*>> = ConcurrentHashMa
 @OptIn(SculkExperimental::class)
 class RegistryCheckBootstrap : PluginBootstrap {
     override fun bootstrap(context: BootstrapContext) {
-        context.composeRegistry(RegistryEvents.ENCHANTMENT) { registry ->
+        context.composeRegistry<Enchantment, EnchantmentRegistryEntry.Builder>(RegistryKey.ENCHANTMENT) { registry ->
             registry.register(TypedKey.create(RegistryKey.ENCHANTMENT, ECHO)) { builder ->
                 builder.description(Component.text("Echo"))
                     .supportedItems(RegistrySet.keySet(RegistryKey.ITEM, TypedKey.create(RegistryKey.ITEM, Key.key("minecraft:diamond_sword"))))
@@ -109,7 +109,9 @@ class RegistryCheckBootstrap : PluginBootstrap {
                     .activeSlots(EquipmentSlotGroup.MAINHAND)
             }
         }
-        context.modifyEntries(RegistryEvents.ENCHANTMENT, listOf(EnchantmentKeys.SHARPNESS)) { _, builder -> builder.maxLevel(10) }
+        context.modifyEntries<Enchantment, EnchantmentRegistryEntry.Builder>(RegistryKey.ENCHANTMENT, listOf(EnchantmentKeys.SHARPNESS)) { _, builder ->
+            builder.maxLevel(10)
+        }
         context.discoverDatapack(javaClass.classLoader, "sculk-pack", "sculk-itest")
 
         fun text(value: String): Component = Component.text(value)

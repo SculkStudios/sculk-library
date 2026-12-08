@@ -5,7 +5,7 @@
 
 [![CI](https://github.com/SculkStudios/sculk-library/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/SculkStudios/sculk-library/actions/workflows/ci.yml)
 [![Docs](https://img.shields.io/badge/docs-docs.sculk.studio-5b4bdb)](https://docs.sculk.studio)
-[![Platforms](https://img.shields.io/badge/Paper%20%7C%20Folia%20%7C%20Canvas%20%7C%20Velocity-1.21.4%20to%2026.3-2b9348)](COMPATIBILITY.md)
+[![Platforms](https://img.shields.io/badge/Paper%20%7C%20Folia%20%7C%20Canvas%20%7C%20Velocity-1.21.4%20to%2026.4%20(RC)-2b9348)](COMPATIBILITY.md)
 [![Java](https://img.shields.io/badge/Java-21%20%7C%2025-e76f00)](COMPATIBILITY.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
@@ -46,8 +46,8 @@ formatting. The same jar runs on Paper, on Folia's region threads and on Canvas.
 
 - **Folia without the rewrite.** Code says what it touches (a player, a block, the world, nothing) and
   Sculk runs it on the thread that owns it: the main thread on Paper, the right region on Folia and Canvas.
-- **One plugin, many server versions.** Paper 1.21.4 to 26.3 from one jar. Each feature reports whether the
-  running server supports it, so your code never compares version numbers.
+- **One plugin, many server versions.** Paper 1.21.4 to 26.3, and 26.4 as a release candidate, from one
+  jar. Each feature reports whether the running server supports it, so your code never compares version numbers.
 - **The parts every plugin rebuilds.** Commands, menus, configs, scoreboards and HUDs, placeholders,
   storage, items, dialogs, a cross-server network, Discord and a web server, as separate modules: depend on
   one or all.
@@ -66,10 +66,10 @@ Sculk is written for Kotlin. A Java plugin can attach the runtime, but the rest 
 
 | Platform | Versions | Java |
 | --- | --- | --- |
-| Paper | 1.21.4, 1.21.11, 26.1.2, 26.2, 26.3 | 21 for 1.21.x, 25 for 26.x |
-| Folia | 26.3, 26.2 (beta), 26.1.2, 1.21.11, 1.21.8, 1.21.6, 1.21.5, 1.21.4 | as Paper |
-| Canvas | 26.3, 26.2, 26.1.2, 1.21.11, 1.21.8 | 25 |
-| Velocity | 4.3.1 | 25 |
+| Paper | 1.21.4, 1.21.11, 26.1.2, 26.2, 26.3, 26.4 (RC) | 21 for 1.21.x, 25 for 26.x |
+| Folia | 26.3 (no 26.4 build yet), 26.2 (beta), 26.1.2, 1.21.11, 1.21.8, 1.21.6, 1.21.5, 1.21.4 | as Paper |
+| Canvas | 26.3 (no 26.4 build yet), 26.2, 26.1.2, 1.21.11, 1.21.8 | 25 |
+| Velocity | 4.3 (tested on 4.3.2-SNAPSHOT, which 26.4 clients need) | 25 |
 
 Canvas is a Folia fork. Minecraft 26.x is the year-based numbering that follows 1.21. Sculk's jars are
 Java 21 bytecode, so one plugin jar runs on both Java generations. Details in

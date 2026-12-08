@@ -27,6 +27,8 @@ maven-plugin-tools = "3.16.0"
 lincheck = "4.0"
 jazzer = "0.30.0"
 mcprotocollib = "26.3-4"
+# The preview client for a pre-release Paper anchor (gradle/servers.json client.preview).
+mcprotocollib-preview = "26.4-20261206.225329-10"
 hikari = "7.1.0"
 # JDBC drivers are compileOnly in the sculk-data-* modules (ADR-0014); these versions only run the tests.
 sqlite-jdbc = "3.54.1.0"
@@ -104,6 +106,7 @@ archunit = { module = "com.tngtech.archunit:archunit", version.ref = "archunit" 
 kotlin-metadata = { module = "org.jetbrains.kotlin:kotlin-metadata-jvm", version.ref = "kotlin" }
 paper-api-floor = { module = "io.papermc.paper:paper-api", version.ref = "paper-floor" }
 mcprotocollib = { module = "org.geysermc.mcprotocollib:protocol", version.ref = "mcprotocollib" }
+mcprotocollib-preview = { module = "org.geysermc.mcprotocollib:protocol", version.ref = "mcprotocollib-preview" }
 packetevents-api = { module = "com.github.retrooper:packetevents-api", version.ref = "packetevents" }
 packetevents-spigot = { module = "com.github.retrooper:packetevents-spigot", version.ref = "packetevents" }
 protocollib = { module = "net.dmulloy2:ProtocolLib", version.ref = "protocollib" }

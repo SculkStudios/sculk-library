@@ -40,8 +40,8 @@ public class PackFormatNumber(public val major: Int, public val minor: Int = 0) 
 /**
  * The resource pack format of each Minecraft version from 1.21.4 on, generated from `src/data/pack-formats.tsv`.
  * Anchored rows were read from `version.json` in the server jars `gradle/servers.json` pins, and a test fails when
- * a pinned anchor is missing; the rest come from minecraft.wiki. 26.4 (104.0) is a row but not an anchor: Paper
- * 26.4 was not stable on 2026-12-08. On a running server read the format from the server itself instead.
+ * a pinned anchor is missing; the rest come from minecraft.wiki. The 26.4 row (104.0) was read from the 26.4-rc-2
+ * jar, the pre-release anchor. On a running server read the format from the server itself instead.
  */
 @SculkExperimental
 public object PackFormatTable {
@@ -68,8 +68,8 @@ public object PackFormatTable {
     /** The newest anchored row's format: the newest format Sculk is tested on. */
     public val NEWEST_ANCHORED: PackFormatNumber get() = ANCHORS.last().format
 
-    /** The row for exactly [version], or null. */
-    public fun row(version: String): Row? = ROWS.firstOrNull { it.version == version }
+    /** The row for exactly [version], or null; a pre-release such as `26.4-rc-2` has its release's row. */
+    public fun row(version: String): Row? = version.substringBefore('-').let { release -> ROWS.firstOrNull { it.version == release } }
 
     /**
      * The format of [version]: its row's, or for a version between rows the row below it, which over-claims
@@ -81,10 +81,10 @@ public object PackFormatTable {
     /** The format the Minecraft [version] introduced, for rules: throws [IllegalArgumentException] when no row names it. */
     internal fun since(version: String): PackFormatNumber = requireNotNull(row(version)) { "No pack format row for $version." }.format
 
-    /** Compares dotted versions numerically: `1.21.11` is newer than `1.21.4`, and `26.1` than both. */
+    /** Compares dotted versions numerically, `1.21.11` newer than `1.21.4` and `26.1` than both, ignoring a pre-release suffix. */
     public fun compareVersions(left: String, right: String): Int {
-        val a = left.split('.').map { it.toIntOrNull() ?: 0 }
-        val b = right.split('.').map { it.toIntOrNull() ?: 0 }
+        val a = left.substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
+        val b = right.substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
         for (index in 0 until maxOf(a.size, b.size)) {
             val difference = a.getOrElse(index) { 0 } - b.getOrElse(index) { 0 }
             if (difference != 0) return difference

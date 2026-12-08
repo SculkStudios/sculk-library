@@ -112,9 +112,10 @@ public final class studio/sculk/registry/RegistryAlias {
 }
 
 public final class studio/sculk/registry/RegistryBootstrapKt {
-	public static final fun composeRegistry (Lio/papermc/paper/plugin/bootstrap/BootstrapContext;Lio/papermc/paper/registry/event/RegistryEventProvider;Lkotlin/jvm/functions/Function1;)V
+	public static final fun composeRegistry (Lio/papermc/paper/plugin/bootstrap/BootstrapContext;Lio/papermc/paper/registry/RegistryKey;Lkotlin/jvm/functions/Function1;)V
 	public static final fun discoverDatapack (Lio/papermc/paper/plugin/bootstrap/BootstrapContext;Ljava/lang/ClassLoader;Ljava/lang/String;Ljava/lang/String;)V
-	public static final fun modifyEntries (Lio/papermc/paper/plugin/bootstrap/BootstrapContext;Lio/papermc/paper/registry/event/RegistryEventProvider;Ljava/util/Collection;Lkotlin/jvm/functions/Function2;)V
+	public static final fun isWritableRegistry (Lio/papermc/paper/registry/RegistryKey;)Z
+	public static final fun modifyEntries (Lio/papermc/paper/plugin/bootstrap/BootstrapContext;Lio/papermc/paper/registry/RegistryKey;Ljava/util/Collection;Lkotlin/jvm/functions/Function2;)V
 }
 
 public final class studio/sculk/registry/RegistryContentKt {
