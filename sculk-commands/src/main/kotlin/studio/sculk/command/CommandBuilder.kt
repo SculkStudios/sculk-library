@@ -34,14 +34,16 @@ public annotation class CommandDsl
  *
  * The tree is checked as it is built: duplicate words, two arguments at one position, a greedy
  * argument with anything after it, or a required argument after an optional one each throw, since
- * each is a wiring bug.
+ * each is a wiring bug. [name] and [aliases] are checked before [block] runs: each is one lower-case
+ * word, and none repeats another. The platforms match the name and aliases a sender types without
+ * regard to case, and every word after them exactly.
  */
 @SculkStable
 public fun command(name: String, vararg aliases: String, block: CommandBuilder.() -> Unit): CommandSpec {
+    validWords(name, aliases.asList())
+    // The aliases are the spec's, registered as labels by the platform, not alternatives inside the tree.
     val builder = CommandBuilder(Draft.literal(name), parent = null).apply(block)
-    val root = builder.build()
-    aliases.forEach(::validWord)
-    return CommandSpec(root as CommandNode.Literal, aliases.toList(), builder.description).also { builder.built = it }
+    return CommandSpec(builder.build() as CommandNode.Literal, aliases.toList(), builder.description).also { builder.built = it }
 }
 
 @SculkStable
@@ -397,8 +399,7 @@ internal class Draft private constructor(val name: String, val aliases: List<Str
 
     companion object {
         fun literal(name: String, aliases: List<String> = emptyList()): Draft {
-            validWord(name)
-            aliases.forEach(::validWord)
+            validWords(name, aliases)
             return Draft(name, aliases, null)
         }
 
@@ -410,4 +411,12 @@ internal fun validWord(word: String) {
     require(word.isNotEmpty() && word.none { it.isWhitespace() } && word == word.lowercase()) {
         "Command word '$word' must be lower case with no spaces."
     }
+}
+
+/** [name] and its [aliases] are each a valid word, and no two are the same. */
+internal fun validWords(name: String, aliases: List<String>) {
+    validWord(name)
+    aliases.forEach(::validWord)
+    val repeated = (listOf(name) + aliases).groupBy { it }.filterValues { it.size > 1 }.keys
+    require(repeated.isEmpty()) { "'${repeated.first()}' is given twice among '$name' and its aliases." }
 }

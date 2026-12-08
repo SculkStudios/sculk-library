@@ -97,6 +97,14 @@ class CommandDispatcherTest {
     }
 
     @Test
+    fun `the command name and its aliases match in any case, as server labels do`() = runTest {
+        register(command("economy", "eco") { literal("give") { executes {} } })
+        listOf("ECO give", "Economy give", "/eCo give").forEach { input ->
+            assertEquals(CommandResult.Success, dispatcher.execute(steve, input), input)
+        }
+    }
+
+    @Test
     fun `a word holds only the characters a server reads unquoted`() = runTest {
         register(command("warp") { word("name").also { executes {} } })
         assertEquals(CommandResult.Success, dispatcher.execute(steve, "warp Spawn_1.a-b+c"))
