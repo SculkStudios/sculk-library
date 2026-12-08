@@ -81,7 +81,7 @@ public class ValkeyCaches private constructor(
      * sharing it uses the same name, settings and types. One cache per name: a second throws
      * [IllegalStateException] until the first one closes or its [scope] ends. [clock] times entries as
      * [Cache.open] does and stamps what is shared, so servers sharing a cache keep their clocks in
-     * step; loads follow [Cache.open], [loadContext] included.
+     * step; loads follow [Cache.open], [loadContext] and [onFailure] for a failed refresh included.
      */
     public fun <K : Any, V : Any> cache(
         name: String,
@@ -91,7 +91,8 @@ public class ValkeyCaches private constructor(
         scope: SculkScope = this.scope,
         clock: SculkClock = SculkClock.SYSTEM,
         loadContext: CoroutineContext? = null,
-    ): Cache<K, V> = cache(name, settings, ValkeyCodec.cbor(keys), ValkeyCodec.cbor(values), scope, clock, loadContext)
+        onFailure: FailureReporter = scope.failures,
+    ): Cache<K, V> = cache(name, settings, ValkeyCodec.cbor(keys), ValkeyCodec.cbor(values), scope, clock, loadContext, onFailure)
 
     /** As the other overload, with codecs of the plugin's choosing. */
     public fun <K : Any, V : Any> cache(
@@ -102,10 +103,11 @@ public class ValkeyCaches private constructor(
         scope: SculkScope = this.scope,
         clock: SculkClock = SculkClock.SYSTEM,
         loadContext: CoroutineContext? = null,
+        onFailure: FailureReporter = scope.failures,
     ): Cache<K, V> {
         require(NAME.matches(name)) { "A cache name is 1 to 64 letters, digits, '_', '.' or '-', not '$name'." }
         val shared = Shared(name, settings, keys, values, clock)
-        val cache = ValkeyCache(scope, settings, clock, loadContext, shared) { caches.remove(name, it) }
+        val cache = ValkeyCache(scope, settings, clock, loadContext, onFailure, shared) { caches.remove(name, it) }
         check(caches.putIfAbsent(name, cache) == null) { "A cache named $name is already open." }
         requireNotNull(scope.coroutineContext[Job]) { "A cache needs a scope with a Job to own its loads." }
             .invokeOnCompletion { caches.remove(name, cache) }

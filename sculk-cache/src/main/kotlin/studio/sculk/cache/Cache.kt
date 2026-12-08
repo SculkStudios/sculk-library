@@ -1,5 +1,6 @@
 package studio.sculk.cache
 
+import studio.sculk.FailureReporter
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
@@ -40,6 +41,19 @@ public interface Cache<K : Any, V : Any> : SculkHandle {
      */
     public suspend fun get(key: K, load: suspend (K) -> SculkResult<V?>): SculkResult<V?>
 
+    /**
+     * The values for [keys], loading every key nothing is cached for with one call of [loadAll], and
+     * leaving out keys with no value. Each key behaves as it would in [get]: a key another caller is
+     * already loading joins that load instead of being asked of [loadAll] again, a result is cached
+     * unless the key is put or invalidated meanwhile, and a key [loadAll] leaves out of its map is a
+     * value it did not find. Keys [loadAll] returns that were not asked for are ignored.
+     *
+     * The first failure among the keys is returned, and loads no other caller waits for are cancelled
+     * then; values that already loaded stay cached. A load of a key cancelled by its own context runs
+     * again for that key alone, through [loadAll] with one key.
+     */
+    public suspend fun getAll(keys: Collection<K>, loadAll: suspend (Set<K>) -> SculkResult<Map<K, V?>>): SculkResult<Map<K, V>>
+
     /** What is cached for [key], without loading. Reading a value counts as an access for [CacheSettings.expireAfterAccess]. */
     public fun getIfPresent(key: K): CacheLookup<V>
 
@@ -62,18 +76,23 @@ public interface Cache<K : Any, V : Any> : SculkHandle {
     /** About how many entries the cache holds; it may still count some that have expired. */
     public fun estimatedSize(): Long
 
+    /** Lookups, loads, evictions and refreshes since the cache opened. */
+    public fun stats(): CacheStats
+
     @SculkExperimental
     public companion object {
         /**
          * A cache held in this process's memory that evicts the least recently used entry when
          * full, owned by [scope]. [clock] decides when entries expire; [loadContext], when not null, is where every
-         * load runs instead of its first caller's context.
+         * load runs instead of its first caller's context. A reload [CacheSettings.refreshAfterWrite]
+         * started that fails is reported to [onFailure], which defaults to the scope's.
          */
         public fun <K : Any, V : Any> open(
             scope: SculkScope,
             settings: CacheSettings,
             clock: SculkClock = SculkClock.SYSTEM,
             loadContext: CoroutineContext? = null,
-        ): Cache<K, V> = storeBackedCache(scope, settings, LocalStore(settings, clock), loadContext)
+            onFailure: FailureReporter = scope.failures,
+        ): Cache<K, V> = storeBackedCache(scope, settings, LocalStore(settings, clock), loadContext, onFailure)
     }
 }
