@@ -94,7 +94,7 @@ internal class ChatEngine(
     init {
         all += defaultChannel
         channels.filter { it !== defaultChannel }.forEach { channel ->
-            require(all.none { it.name == channel.name }) { "Two channels are named '${channel.name}'." }
+            require(all.none { it.name == channel.name }) { "Two chat channels are named '${channel.name}'; rename one." }
             all += channel
         }
         all.forEach { members[it.name] = ConcurrentHashMap.newKeySet() }
