@@ -1,0 +1,177 @@
+---
+title: Doctor
+description: "Find the problems that stop a Sculk plugin working: at build time with sculkDoctor, on a live server with /sculk doctor."
+module: sculk-doctor
+since: '6.0'
+support:
+  paper: { level: full }
+  folia: { level: full }
+  canvas: { level: full }
+  velocity: { level: full, note: 'no Folia, library-loader or server-log checks on a proxy' }
+---
+
+import { Aside } from '~/components/mdx';
+
+The Doctor is one catalogue of checks with two halves. The build half runs in `./gradlew sculkDoctor` and
+reads your jar (see [the Gradle plugin](/start/gradle-plugin/)). The runtime half, `sculk-doctor`, runs on the
+server or proxy and reads what only a live server knows: the Java it runs, its build, the other plugins
+beside yours and what the server logged. Both report the same way: an id, a severity, a message and a one-line
+fix, and every id has a section on this page.
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    implementation("studio.sculk:sculk-doctor-paper:6.0.0-SNAPSHOT")    // Paper, Folia, Canvas
+    implementation("studio.sculk:sculk-doctor-velocity:6.0.0-SNAPSHOT") // Velocity
+}
+```
+
+```kotlin
+override suspend fun start() {
+    val doctor = sculk.doctor()
+    sculk.commands().register(doctor.command()) // /sculk doctor
+}
+```
+
+That is all a plugin needs. Once every plugin has enabled, the Doctor runs once, writes `doctor.json` to the
+plugin's data folder and logs a summary: one line when nothing is wrong or there are only warnings, every
+finding at error level when any is an error. `/sculk doctor` runs it again, writes the file again and shows
+the report to the sender:
+
+```text
+Sculk Doctor for Shop on Paper 26.3 build 273
+0 errors, 1 warnings, 0 notes, 9 checks run
+WARN SD107 integrations sculk-luckperms is present, but LuckPerms is not installed.
+  fix: Install LuckPerms, or leave sculk-luckperms out if the plugin does not need it. docs
+```
+
+The command needs `sculk.doctor`; on Paper an unregistered node belongs to operators, on Velocity to whoever
+your permission plugin grants it. Another plugin may register `/sculk` too, and the server then keeps only
+one of them unprefixed. To avoid that, put the branch under your own command:
+
+```kotlin
+sculk.commands().register(command("shop") { doctor.addBranch(this) }) // /shop doctor
+```
+
+On Velocity, pass your `@DataDirectory` path: `sculk.doctor(dataDirectory = dataDirectory)`.
+
+### Telling the Doctor what you need
+
+By default an integration whose plugin is missing, or packet features with no backend, are warnings: each
+module degrades to a typed failure. Make them errors when your plugin cannot work without them:
+
+```kotlin
+sculk.doctor(
+    DoctorOptions(
+        requiredIntegrations = setOf("sculk-luckperms"),
+        packetsRequired = true,
+        supportedMinecraft = MinecraftVersion.of(1, 21, 11)..MinecraftVersion.of(26, 3),
+        runAtStartup = true,
+    ),
+)
+```
+
+<Aside type="caution" title="Experimental">
+  The whole module is `@SculkExperimental` and may change in a minor release. Opt in with
+  `@OptIn(SculkExperimental::class)`, or once for your module.
+</Aside>
+
+## What the runtime Doctor reads
+
+Facts are read on the Async context, never on a tick thread. The Doctor never loads another plugin's
+classes: it opens jars as zip files and asks class loaders for resources. Every Sculk module carries a
+`META-INF/sculk/<module>.properties` marker with its version, which survives shading, so the Doctor can tell
+which modules your plugin carries and from which release. The versions Sculk was tested on are the server
+builds and plugin versions pinned when your Sculk release was built.
+
+In tests, give a `Doctor` a `FakeFactSource` (package `studio.sculk.doctor.testing`) and change its
+`facts` to model a broken server.
+
+## Build-time checks
+
+### SD001
+
+`java-level`, error. A class in the jar, or in a library the server loads, needs a newer Java than the
+servers your `api-version` targets run. Compile for that Java or raise `api-version`.
+
+### SD002
+
+`kotlin-stdlib-twice`, error. Kotlin is both shaded and loaded, shaded twice or listed at two versions.
+Keep it out of the shaded set under `LIBRARY_LOADER`, or use `SHADE`.
+
+### SD003
+
+`missing-runtime-entry`, error. A Sculk module you compile against reaches neither the jar nor the library
+list, a library is both shaded and loaded, or an integration is listed for the library loader. Use
+`sculkLibrary` or `modules(...)`.
+
+### SD004
+
+`relocation-collision`, error. Relocations collide, chain or land in a reserved namespace, or a service file
+still names a moved class.
+
+### SD005
+
+`shaded-provided-api`, error. A GPL plugin API, or an API a server or plugin provides, is in the jar.
+
+### SD006
+
+`api-version`, error or warning. `api-version` is missing, malformed, older than Sculk supports or newer than
+the Paper API you compile against.
+
+## Runtime checks
+
+### SD101
+
+`java-runtime`, error. The server runs an older Java than your plugin's classes need, than its Minecraft
+version needs (26.x and Velocity need Java 25) or than Sculk needs (21). Start the server on that Java.
+
+### SD102
+
+`server-version`. An error below Paper 1.21.4, Sculk's floor, below your `api-version`, or outside
+`supportedMinecraft`. A warning when the server, or the proxy, is newer than every version Sculk was tested
+on, or is another Velocity major. A note for a supported version that is not a tested anchor, or an older
+build of one: backports land mid-line, so the pinned build is what was proved.
+
+### SD103
+
+`folia-supported`, error. The server is Folia or Canvas and your metadata does not set
+`folia-supported: true`. Set it once your world access follows the threading rules.
+
+### SD104
+
+`shared-runtimes`, warning. Enabled plugins expose unrelocated Sculk or Kotlin at different versions, by
+shading them or by listing them as libraries. Relocate when shading (packaging `SHADE` does), or align the
+plugins. A shaded Kotlin's version is not recorded in the jar; such copies show as `unknown` and are not
+compared.
+
+### SD105
+
+`module-versions`, error. Your plugin carries Sculk modules from more than one release, typically a shaded
+integration and loaded modules that resolved differently. Import `sculk-bom`, or use the Gradle plugin.
+
+### SD106
+
+`packet-backend`, warning, or error with `packetsRequired`. Your plugin carries a packet module but no backend
+module, or the backend's plugin is not enabled. Add `sculk-packets-packetevents` and install PacketEvents.
+
+### SD107
+
+`integrations`, warning, or error for a required integration. An integration module is present but its
+plugin is not installed or not enabled, or is older than the version Sculk tested, or a required integration
+module is missing from the jar.
+
+### SD108
+
+`unloaded-plugins`, warning. A jar in `plugins/` did not load. A library the server could not download, a
+missing dependency or bad metadata are the usual causes; the startup log has the reason. This is also how a
+library-loader failure shows: a plugin that failed that way cannot report on itself, but any other Sculk
+plugin reports it.
+
+### SD109
+
+`server-warnings`, warning. The server logged a warning naming your plugin and deprecated, experimental or
+legacy API, an `api-version` or a Maven Central download (Paper only; read from `logs/latest.log`). The match
+is by wording, so a reworded warning may be missed.
+
+Primary-thread blocking is not a check: Sculk's executors do not measure it yet. The development thread
+checker that will is planned.
