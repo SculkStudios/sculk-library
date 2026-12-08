@@ -3,6 +3,7 @@ package studio.sculk.entity
 import org.bukkit.Location
 import org.bukkit.entity.Entity
 import org.bukkit.entity.LivingEntity
+import org.bukkit.entity.Mob
 import org.bukkit.entity.Player
 import studio.sculk.ResourceScope
 import studio.sculk.SculkFailure
@@ -87,6 +88,23 @@ public interface Entities {
         modifier: ScopedModifier,
         scope: ResourceScope = this.scope,
     ): SculkResult<ModifierHandle>
+
+    /**
+     * Gives [mob] [goal] at [priority] (lower runs first) until the returned handle closes, [scope]
+     * closes or the mob leaves the world, replacing a goal under the same key. Unlike `addGoal`, the
+     * goal never outlives the plugin: closing removes it on the mob's thread, unless another goal has
+     * replaced it since. A chunk unload ends the handle, as the reloaded mob has none of its goals.
+     * Call from a coroutine in a Sculk scope, on any thread.
+     *
+     * Fails with [SculkFailure.InvalidInput] when [mob] is gone. Throws [IllegalArgumentException] for
+     * a negative [priority] and [IllegalStateException] for a closed [scope].
+     */
+    public suspend fun <T : Mob> goal(
+        mob: T,
+        priority: Int,
+        goal: MobGoal<in T>,
+        scope: ResourceScope = this.scope,
+    ): SculkResult<GoalHandle>
 
     /**
      * Follows the movement keys [rider] holds until the returned handle closes, [scope] closes or the

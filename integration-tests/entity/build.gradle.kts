@@ -41,6 +41,7 @@ registerServerSuite(
         "walk-arrives",
         "walk-gives-up-times-out-or-reports-gone",
         "goals-run-on-the-mobs-thread",
+        "a-scoped-goal-leaves-the-mob-with-its-scope",
         "helpers-refuse-the-wrong-thread",
         "a-seat-sits-stands-up-and-leaves-no-entity",
         "a-teleport-carries-a-riding-player-across-regions-and-worlds",

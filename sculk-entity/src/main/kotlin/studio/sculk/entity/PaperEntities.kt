@@ -45,6 +45,7 @@ internal class PaperEntities(private val runtime: SculkRuntime, private val plug
     private val seatsByRider = ConcurrentHashMap<UUID, PaperSeat>()
     private val modifiers: MutableSet<PaperModifier> = ConcurrentHashMap.newKeySet()
     private val controls: MutableSet<PaperControls> = ConcurrentHashMap.newKeySet()
+    private val goals: MutableSet<PaperGoalHandle> = ConcurrentHashMap.newKeySet()
     private val listener = TrackingListener()
     private val listening = AtomicBoolean()
 
@@ -177,6 +178,27 @@ internal class PaperEntities(private val runtime: SculkRuntime, private val plug
             ?: SculkFailure.InvalidInput("rider ${rider.uniqueId}", "a player on the server", "one who left")
     }
 
+    override suspend fun <T : Mob> goal(mob: T, priority: Int, goal: MobGoal<in T>, scope: ResourceScope): SculkResult<GoalHandle> {
+        require(priority >= 0) { "a goal's priority is 0 or more, was $priority" }
+        check(!closed && !scope.isClosed) { "Cannot give a goal for closed scope '${scope.name}'." }
+        listen()
+        val outcome = withEntity(mob) {
+            if (!mob.isValid) return@withEntity null
+            // A goal under the same key is replaced on the mob, so the handle that added it ends.
+            goals.filter { it.entity == mob.uniqueId && it.goal.key == goal.key }.forEach { it.finish(removeFromEntity = false) }
+            val handle = PaperGoalHandle(this@PaperEntities, mob, goal, priority, scope, attachGoal(mob, priority, goal))
+            goals += handle
+            scope.own(handle)
+            handle
+        }
+        return outcome.getOrNull()?.let { SculkResult.success(it) }
+            ?: SculkFailure.InvalidInput("mob ${mob.uniqueId}", "a mob in the world", "one that was removed")
+    }
+
+    internal fun forget(goal: PaperGoalHandle) {
+        goals.remove(goal)
+    }
+
     internal fun forget(controls: PaperControls) {
         this.controls.remove(controls)
     }
@@ -243,6 +265,7 @@ internal class PaperEntities(private val runtime: SculkRuntime, private val plug
         seatsByEntity.values.toList().forEach(PaperSeat::close)
         modifiers.toList().forEach(PaperModifier::close)
         controls.toList().forEach(PaperControls::close)
+        goals.toList().forEach(PaperGoalHandle::close)
         if (listening.get()) HandlerList.unregisterAll(listener)
     }
 
@@ -257,6 +280,7 @@ internal class PaperEntities(private val runtime: SculkRuntime, private val plug
             handles[id]?.leftWorld(event.entity, cause.name)
             seatsByEntity[id]?.finish(SeatEnd.REMOVED)
             if (event.entity !is Player) modifiers.filter { it.entity == id }.forEach { it.finish(removeFromEntity = false) }
+            goals.filter { it.entity == id }.forEach { it.finish(removeFromEntity = false) }
         }
 
         @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)

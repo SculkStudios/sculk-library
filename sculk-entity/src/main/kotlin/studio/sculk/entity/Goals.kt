@@ -6,8 +6,10 @@ import com.destroystokyo.paper.entity.ai.GoalType
 import org.bukkit.Bukkit
 import org.bukkit.NamespacedKey
 import org.bukkit.entity.Mob
+import studio.sculk.SculkHandle
 import studio.sculk.annotation.SculkExperimental
 import java.util.EnumSet
+import java.util.UUID
 import java.util.logging.Level
 
 /**
@@ -151,13 +153,30 @@ public fun Mob.removeGoals(type: GoalType) {
     Bukkit.getMobGoals().removeAllGoals(this, type)
 }
 
+/**
+ * A goal a plugin gave one mob through `Entities.goal`, removed when the handle closes, its scope
+ * closes or the mob leaves the world. Every member is thread-safe; closing is safe to repeat.
+ */
+@SculkExperimental
+public interface GoalHandle : SculkHandle {
+    /** The mob's UUID. */
+    public val entity: UUID
+
+    public val goal: MobGoal<*>
+
+    public val priority: Int
+
+    /** True until the goal is removed, or replaced by another goal under the same key. */
+    public val isActive: Boolean
+}
+
 // The builder's types guarantee the goal fits the mob; Paper's generics cannot say `in T`.
 @Suppress("UNCHECKED_CAST")
-internal fun attachGoal(mob: Mob, priority: Int, goal: MobGoal<*>) {
+internal fun attachGoal(mob: Mob, priority: Int, goal: MobGoal<*>): Goal<Mob> {
     val typed = goal as MobGoal<Mob>
     val goals = Bukkit.getMobGoals()
     goals.removeGoal(mob, typed.goalKey)
-    goals.addGoal(mob, priority, PaperGoal(mob, typed))
+    return PaperGoal(mob, typed).also { goals.addGoal(mob, priority, it) }
 }
 
 @Suppress("UNCHECKED_CAST")

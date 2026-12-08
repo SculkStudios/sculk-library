@@ -333,6 +333,17 @@ and `removeGoals` in a spec are therefore applied again by the handle every time
 On any mob, on its thread, `mob.addGoal(priority, goal)`, `mob.removeGoal(goal)`, `mob.hasGoal(goal)`
 and `mob.removeGoals(type)` do the same by hand; those last only until the next reload.
 
+A goal on a mob your plugin did not spawn, such as a wild zombie that starts guarding a player, should
+end with your plugin. `entities.goal(mob, priority, goal, scope)` adds it from any coroutine and
+returns a `GoalHandle`: closing it or its scope removes the goal on the mob's thread, so no mob keeps
+running code of a disabled plugin. The handle ends by itself when the mob leaves the world or a goal
+under the same key replaces it. `FakeEntities` records these as `goals`.
+
+```kotlin
+val guarding = entities.goal(zombie, 1, guardPlayer, scope = arena.scope).getOrThrow()
+guarding.close()   // or let the arena's scope close it
+```
+
 Not covered: brain-driven mobs such as villagers, piglins and axolotls, whose behaviour Paper's Goal
 API does not reach, and reading or replacing Minecraft's own goal instances.
 
