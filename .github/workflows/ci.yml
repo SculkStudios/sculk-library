@@ -37,8 +37,9 @@ jobs:
 
   # What a change touches. Docs-only changes (docs/ but the Dokka stylesheet, and top-level Markdown but
   # COMPATIBILITY.md, which checkServerMatrix reads) skip the Gradle jobs. Tooling proofs run on every pull
-  # request and main push, and on a dev push only when the build, the tooling or a pin changed; of those, the
-  # Gradle and Maven plugins' functional tests run on a dev push only when the plugins or the build changed.
+  # request and main push, and on a dev push only when build-logic, the root build, the wrapper or the tooling
+  # changed (a module's own build script or the version catalog waits for the pull request); of those, the Gradle
+  # and Maven plugins' functional tests run on a dev push only when the plugins or build-logic changed.
   changes:
     name: Changed paths
     runs-on: ubuntu-latest
@@ -80,13 +81,14 @@ jobs:
               *) code=true ;;
             esac
             case "$path" in
-              build-logic/*|gradle/*|tooling/*|sculk-bom/*|sculk-catalog/*|sculk-paper-all/*|sculk-tooling-core/*|\
-              sculk-gradle-plugin/*|sculk-maven-plugin/*|integration-tests/consumers/*|*.gradle.kts|gradle.properties)
+              build-logic/*|gradle/wrapper/*|tooling/*|sculk-bom/*|sculk-catalog/*|sculk-paper-all/*|sculk-tooling-core/*|\
+              sculk-gradle-plugin/*|sculk-maven-plugin/*|integration-tests/consumers/*|settings.gradle.kts|build.gradle.kts|\
+              gradle.properties)
                 tooling=true ;;
             esac
             case "$path" in
-              build-logic/*|gradle/*|sculk-tooling-core/*|sculk-gradle-plugin/*|sculk-maven-plugin/*|tooling/maven-descriptor/*|\
-              settings.gradle.kts|build.gradle.kts|gradle.properties)
+              build-logic/*|gradle/wrapper/*|sculk-tooling-core/*|sculk-gradle-plugin/*|sculk-maven-plugin/*|\
+              tooling/maven-descriptor/*|gradle.properties)
                 plugins=true ;;
             esac
           done < <(git diff --name-only "$base" HEAD)
