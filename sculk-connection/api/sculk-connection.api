@@ -303,8 +303,8 @@ public final class studio/sculk/connection/PingResponse {
 	public static final field Companion Lstudio/sculk/connection/PingResponse$Companion;
 	public static final field MAX_SAMPLE I
 	public fun <init> ()V
-	public fun <init> (Lnet/kyori/adventure/text/Component;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/util/List;ZLstudio/sculk/connection/Favicon;)V
-	public synthetic fun <init> (Lnet/kyori/adventure/text/Component;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/util/List;ZLstudio/sculk/connection/Favicon;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lnet/kyori/adventure/text/Component;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/util/List;ZLstudio/sculk/connection/Favicon;Ljava/lang/String;)V
+	public synthetic fun <init> (Lnet/kyori/adventure/text/Component;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/util/List;ZLstudio/sculk/connection/Favicon;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Lnet/kyori/adventure/text/Component;
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()Ljava/lang/Integer;
@@ -312,9 +312,11 @@ public final class studio/sculk/connection/PingResponse {
 	public final fun component5 ()Ljava/util/List;
 	public final fun component6 ()Z
 	public final fun component7 ()Lstudio/sculk/connection/Favicon;
-	public final fun copy (Lnet/kyori/adventure/text/Component;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/util/List;ZLstudio/sculk/connection/Favicon;)Lstudio/sculk/connection/PingResponse;
-	public static synthetic fun copy$default (Lstudio/sculk/connection/PingResponse;Lnet/kyori/adventure/text/Component;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/util/List;ZLstudio/sculk/connection/Favicon;ILjava/lang/Object;)Lstudio/sculk/connection/PingResponse;
+	public final fun component8 ()Ljava/lang/String;
+	public final fun copy (Lnet/kyori/adventure/text/Component;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/util/List;ZLstudio/sculk/connection/Favicon;Ljava/lang/String;)Lstudio/sculk/connection/PingResponse;
+	public static synthetic fun copy$default (Lstudio/sculk/connection/PingResponse;Lnet/kyori/adventure/text/Component;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/util/List;ZLstudio/sculk/connection/Favicon;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/connection/PingResponse;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getContact ()Ljava/lang/String;
 	public final fun getDescription ()Lnet/kyori/adventure/text/Component;
 	public final fun getFavicon ()Lstudio/sculk/connection/Favicon;
 	public final fun getHidePlayers ()Z
