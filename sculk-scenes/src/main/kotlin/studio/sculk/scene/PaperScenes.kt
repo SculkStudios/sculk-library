@@ -108,7 +108,7 @@ internal class PaperScenes(
         @EventHandler(priority = EventPriority.MONITOR)
         fun onRemove(event: EntityRemoveEvent) {
             val id = event.entity.uniqueId
-            owners.remove(id)?.removed(id, unloaded = event.cause == EntityRemoveEvent.Cause.UNLOAD)
+            owners.remove(id)?.removed(id)
         }
 
         @EventHandler(priority = EventPriority.MONITOR)
