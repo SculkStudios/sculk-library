@@ -256,20 +256,61 @@ internal class NetworkNode private constructor(
         private val dispatcher: CoroutineDispatcher,
         private val handler: suspend (String, T) -> Unit,
     ) {
+        // Messages waiting per sender; a sender has an entry exactly while one coroutine drains it, so
+        // one sender's messages run one at a time in arrival order, and different senders in parallel.
+        private val waiting = HashMap<String, ArrayDeque<T>>()
+
         fun deliver(frame: Frame) {
             val message = decode(type.serializer, frame.payload)
             if (message == null) {
                 malformed.incrementAndGet()
                 return
             }
-            launch(dispatcher) {
-                try {
-                    handler(frame.from, message)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
-                    runtime.log.error("The ${type.id} handler on $node failed for a message from ${frame.from}.", error)
+            val start = synchronized(waiting) {
+                val queue = waiting[frame.from]
+                when {
+                    queue == null -> {
+                        waiting[frame.from] = ArrayDeque(listOf(message))
+                        true
+                    }
+
+                    queue.size >= MAX_WAITING -> {
+                        unhandled.incrementAndGet()
+                        runtime.log.warn("Dropped a ${type.id} message from ${frame.from}: $MAX_WAITING are already waiting on $node.")
+                        false
+                    }
+
+                    else -> {
+                        queue.addLast(message)
+                        false
+                    }
                 }
+            }
+            if (start) launch(dispatcher) { drain(frame.from) }
+        }
+
+        private suspend fun drain(from: String) {
+            var drained = false
+            try {
+                while (!drained) {
+                    val next = synchronized(waiting) {
+                        waiting.getValue(from).removeFirstOrNull().also { if (it == null) waiting.remove(from) }
+                    }
+                    if (next == null) drained = true else run(from, next)
+                }
+            } finally {
+                // Cancelled with messages left: they are dropped, and the next one starts a new drain.
+                if (!drained) synchronized(waiting) { waiting.remove(from) }
+            }
+        }
+
+        private suspend fun run(from: String, message: T) {
+            try {
+                handler(from, message)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                runtime.log.error("The ${type.id} handler on $node failed for a message from $from.", error)
             }
         }
     }
@@ -416,6 +457,7 @@ internal class NetworkNode private constructor(
         private const val REMOTE: Byte = 2
         private const val MAX_REASON = 500
         private const val MAX_KEY = 64
+        private const val MAX_WAITING = 1024
 
         suspend fun open(runtime: SculkRuntime, transport: NetworkTransport, settings: NetworkSettings): SculkResult<Network> {
             val network = NetworkNode(runtime, transport, settings)
