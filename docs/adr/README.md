@@ -72,3 +72,4 @@ consequences matter more than exhaustive option surveys.
 | 0051 | [Resource packs, the compatibility report and Migrate in the Gradle plugin](0051-gradle-plugin-packs-compatibility-migrate.md) | Proposed |
 | 0052 | [The runtime Doctor and the shared finding model](0052-runtime-doctor.md) | Proposed |
 | 0053 | [Item component coverage, the raw hatch and specs read from stacks](0053-item-component-coverage.md) | Proposed |
+| 0055 | [Connection-level APIs: login gates, steps, cookies, transfers, links and pings](0055-connections.md) | Proposed |
