@@ -16,6 +16,7 @@ import studio.sculk.paper.ref
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import java.util.logging.Level
 
 /** A [Seat] on Paper, Folia and Canvas. Its seat entity is never saved, so a crash cannot leave it in the world. */
 internal class PaperSeat(
@@ -115,6 +116,43 @@ internal class PaperModifier(
     }
 
     override fun toString(): String = "ModifierHandle(${modifier.key} on $attribute of $entity, active=$isActive)"
+}
+
+/** [Controls] on Paper, Folia and Canvas; [changed] runs on the rider's thread only. */
+internal class PaperControls(
+    private val owner: PaperEntities,
+    private val player: Player,
+    private val onChange: (Steering) -> Unit,
+    private val scope: ResourceScope,
+) : Controls {
+    override val rider: UUID = player.uniqueId
+
+    private val active = AtomicBoolean(true)
+
+    @Volatile private var held: Steering = Steering.NONE
+
+    override val steering: Steering get() = if (active.get()) held else Steering.NONE
+
+    override val isActive: Boolean get() = active.get()
+
+    /** Records [steering] and hands it to the callback; the client resends unchanged keys, which are dropped. */
+    fun changed(steering: Steering, first: Boolean = false) {
+        if (!active.get() || (!first && steering == held)) return
+        held = steering
+        try {
+            onChange(steering)
+        } catch (failure: Exception) {
+            player.server.logger.log(Level.WARNING, "A controls callback for ${player.name} threw; it keeps receiving input.", failure)
+        }
+    }
+
+    override fun close() {
+        if (!active.compareAndSet(true, false)) return
+        owner.forget(this)
+        scope.release(this)
+    }
+
+    override fun toString(): String = "Controls(${player.name}, ${if (isActive) held else "ended"})"
 }
 
 /**

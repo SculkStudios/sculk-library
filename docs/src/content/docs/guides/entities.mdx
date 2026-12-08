@@ -229,6 +229,27 @@ removed or its chunk unloads (`REMOVED`), and when its scope closes or `seat.clo
 when they sat, so a seat in a wall never leaves them inside it. A player already riding or seated is
 refused.
 
+### Steering
+
+A player's client reports the movement keys it holds, riding or not. `controls` hands them to you,
+so a seat, a display or a mob can be driven like a vehicle:
+
+```kotlin
+val seat = entities.sit(player, cart.location, event.scope).getOrThrow()
+entities.controls(player, event.scope) { keys ->
+    // On the player's thread, once with the keys held now and again on every change.
+    cart.speed = keys.ahead * 0.4
+    cart.turn = keys.sideways * 5f
+}.getOrThrow()
+```
+
+`Steering` holds `forward`, `backward`, `left`, `right`, `jump`, `sneak` and `sprint`; `ahead` and
+`sideways` fold opposite keys into 1, 0 or -1. `controls.steering` reads the keys held now from any
+thread. The handle ends when it or its scope closes, or the player quits. Sneaking still dismounts a
+rider, as in vanilla; cancel `EntityDismountEvent` to keep them seated. Input reaches the server from
+Minecraft 1.21.2, so every supported version has it. `FakeEntities` records controls and lets a test
+`press(Steering(...))` as the client would.
+
 ## Damage
 
 ```kotlin
