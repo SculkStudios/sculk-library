@@ -21,7 +21,7 @@ import io.github.miniplaceholders.api.placeholder.GlobalPlaceholder as MpGlobalP
 import io.github.miniplaceholders.api.placeholder.RelationalPlaceholder as MpRelationalPlaceholder
 
 /** The [MiniPlaceholdersBridge] over the real API; loaded by name only once MiniPlaceholders's classes are present. */
-internal class MiniPlaceholdersAdapter : MiniPlaceholdersBridge {
+internal class MiniPlaceholdersAdapter(private val trusted: Set<String>) : MiniPlaceholdersBridge {
     override fun export(registry: PlaceholderRegistry, namespace: String): SculkResult<SculkHandle> {
         val placeholders = registry.registered.filter { it.key.namespace == namespace }
         if (placeholders.isEmpty()) {
@@ -56,29 +56,34 @@ internal class MiniPlaceholdersAdapter : MiniPlaceholdersBridge {
         return SculkResult.success(SculkHandle.once { if (expansion.registered()) expansion.unregister() })
     }
 
-    override fun resolver(): TagResolver = Imported(null, null)
+    override fun resolver(): TagResolver = Imported(null, null, trusted)
 
-    override fun resolver(audience: Audience): TagResolver = Imported(audience, null)
+    override fun resolver(audience: Audience): TagResolver = Imported(audience, null, trusted)
 
-    override fun resolver(viewer: Audience, target: Audience): TagResolver = Imported(target, viewer to target)
+    override fun resolver(viewer: Audience, target: Audience): TagResolver = Imported(target, viewer to target, trusted)
 }
 
 /**
  * Every registered expansion's placeholders for one render. Expansions are read at each tag, so one
  * registered after the resolver was made still resolves.
  */
-private class Imported(private val audience: Audience?, private val pair: Pair<Audience, Audience>?) : TagResolver {
+private class Imported(private val audience: Audience?, private val pair: Pair<Audience, Audience>?, private val trusted: Set<String>) :
+    TagResolver {
     override fun has(name: String): Boolean = find(name) != null
 
-    override fun resolve(name: String, arguments: ArgumentQueue, ctx: Context): Tag? = find(name)?.invoke(arguments, ctx)
+    override fun resolve(name: String, arguments: ArgumentQueue, ctx: Context): Tag? {
+        val (expansion, tag) = find(name) ?: return null
+        return ImportedTags.sanitize(tag(arguments, ctx), expansion in trusted)
+    }
 
-    private fun find(name: String): ((ArgumentQueue, Context) -> Tag?)? {
+    /** The expansion holding [name], and how to resolve it. */
+    private fun find(name: String): Pair<String, (ArgumentQueue, Context) -> Tag?>? {
         for (expansion in MiniPlaceholders.expansionsAvailable()) {
             val prefix = expansion.name() + "_"
             if (!name.startsWith(prefix)) continue
             val placeholder = name.substring(prefix.length)
             val global: MpGlobalPlaceholder? = expansion.globalPlaceholderByName(placeholder)
-            if (global != null) return { arguments, ctx -> global.resolver().tag(arguments, ctx) }
+            if (global != null) return expansion.name() to { arguments, ctx -> global.resolver().tag(arguments, ctx) }
             val target = audience
             if (target != null) {
                 val found: MpAudiencePlaceholder<*>? = expansion.audiencePlaceholderByName(placeholder)
@@ -86,7 +91,7 @@ private class Imported(private val audience: Audience?, private val pair: Pair<A
                 if (found != null && found.targetClass()?.isInstance(target) != false) {
                     @Suppress("UNCHECKED_CAST")
                     val resolver = found.resolver() as AudienceTagResolver<Audience>
-                    return { arguments, ctx -> resolver.tag(target, arguments, ctx) }
+                    return expansion.name() to { arguments, ctx -> resolver.tag(target, arguments, ctx) }
                 }
             }
             // MiniPlaceholders writes relational tags as <expansion_rel_name>.
@@ -97,7 +102,7 @@ private class Imported(private val audience: Audience?, private val pair: Pair<A
             if (found != null && (type == null || (type.isInstance(viewer) && type.isInstance(other)))) {
                 @Suppress("UNCHECKED_CAST")
                 val resolver = found.resolver() as RelationalTagResolver<Audience>
-                return { arguments, ctx -> resolver.tag(viewer, other, arguments, ctx) }
+                return expansion.name() to { arguments, ctx -> resolver.tag(viewer, other, arguments, ctx) }
             }
         }
         return null

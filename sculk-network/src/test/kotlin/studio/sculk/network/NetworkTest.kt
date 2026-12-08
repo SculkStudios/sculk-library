@@ -2,6 +2,7 @@ package studio.sculk.network
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -10,6 +11,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import studio.sculk.SculkFailure
+import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.Secret
 import studio.sculk.capability.Capability
@@ -63,6 +65,38 @@ class NetworkTest {
             check(System.nanoTime() < deadline) { "The condition did not hold within 5 seconds." }
             runtimes.forEach { it.executor.tick() }
             if (!done()) Thread.sleep(1)
+        }
+    }
+
+    private fun node(name: String, bus: Bus, identity: NodeIdentity): Network {
+        val runtime = FakeRuntime(name, if (name == Network.PROXY) FakeRuntime.velocity() else FakeRuntime.paper()).also { it.start() }
+        runtimes += runtime
+        return await(runtime) {
+            Network.open(runtime, bus.transport(), NetworkSettings(name, Secret(SECRET), identity = identity)).getOrThrow()
+        }
+    }
+
+    /** A pub/sub bus in memory, as Valkey is: every subscriber of a broadcast hears it, its sender included. */
+    private class Bus {
+        private val inboxes = java.util.concurrent.ConcurrentHashMap<String, TransportInbound>()
+
+        fun deliver(to: String, frame: ByteArray) = inboxes.getValue(to).receive(frame)
+
+        fun transport(): NetworkTransport = object : NetworkTransport {
+            override val name: String get() = "bus"
+            override val maxFrameSize: Int get() = 1 shl 20
+
+            override fun carrier(node: String): Capability<Carrier> = Capability.Native(Carrier("bus"))
+
+            override suspend fun send(node: String, frame: ByteArray): SculkResult<Unit> {
+                if (node == Network.BROADCAST) inboxes.values.forEach { it.receive(frame) } else deliver(node, frame)
+                return SculkResult.ok()
+            }
+
+            override suspend fun open(local: String, inbound: TransportInbound): SculkResult<SculkHandle> {
+                inboxes[local] = inbound
+                return SculkResult.success(SculkHandle.once { inboxes.remove(local, inbound) })
+            }
         }
     }
 
@@ -143,12 +177,106 @@ class NetworkTest {
     }
 
     @Test
+    fun `a full replay window refuses new frames instead of forgetting one that could be replayed`() {
+        val clock = FakeClock()
+        val runtime = FakeRuntime("lobby", FakeRuntime.paper(), clock = clock).also { it.start() }
+        runtimes += runtime
+        val bus = Bus()
+        val settings = NetworkSettings("lobby", Secret(SECRET), replayCapacity = 2)
+        val lobby = await(runtime) { Network.open(runtime, bus.transport(), settings).getOrThrow() }
+        val heard = CopyOnWriteArrayList<String>()
+        lobby.listen(ANNOUNCE, ExecutionContext.Async) { _, message -> heard += message.text }
+        val codec = FrameCodec(Secret(SECRET))
+        fun frame(id: Long, text: String): ByteArray {
+            val payload = kotlinx.serialization.cbor.Cbor.encodeToByteArray(Announcement.serializer(), Announcement(text))
+            return codec.encode(
+                Frame(FrameKind.MESSAGE, id, 0, clock.now().toEpochMilli(), 0, Network.PROXY, "lobby", ANNOUNCE.id, payload),
+            )
+        }
+        val first = frame(1, "first")
+
+        bus.deliver("lobby", first)
+        bus.deliver("lobby", frame(2, "second"))
+        bus.deliver("lobby", frame(3, "third"))
+        bus.deliver("lobby", first)
+        tickUntil { heard.size == 2 }
+        runtimes.forEach { it.executor.tick(5) }
+
+        assertEquals(listOf("first", "second"), heard.toList())
+        assertEquals(2, lobby.stats().rejectedReplay)
+    }
+
+    @Test
     fun `a proxy with the channel open consumes a client's frames so no backend sees them`() {
         node(Network.PROXY, wires.proxy)
         val lobby = node("lobby", wires.server("lobby"))
         wires.connect("Mallory", "lobby")
         assertFalse(wires.clientSends("Mallory", PluginMessagingTransport.DEFAULT_CHANNEL, ByteArray(64)))
         assertEquals(0, lobby.stats().rejectedAuthentication)
+    }
+
+    @Test
+    fun `the proxy drops a frame a backend signs in another node's name, even with the shared secret`() {
+        val proxy = node(Network.PROXY, wires.proxy)
+        val lobby = node("lobby", wires.server("lobby"))
+        val rogue = wires.server("rogue").open(PluginMessagingTransport.DEFAULT_CHANNEL) { _, _ -> }
+        wires.connect("Steve", "lobby")
+        wires.connect("Mallory", "rogue")
+        val heard = CopyOnWriteArrayList<String>()
+        lobby.listen(ANNOUNCE, ExecutionContext.Async) { from, message -> heard += "lobby<-$from:${message.text}" }
+        proxy.listen(ANNOUNCE, ExecutionContext.Async) { from, message -> heard += "proxy<-$from:${message.text}" }
+        val payload = kotlinx.serialization.cbor.Cbor.encodeToByteArray(Announcement.serializer(), Announcement("op Mallory"))
+        val now = runtimeOf(lobby).clock.now().toEpochMilli()
+        fun forged(id: Long, from: String, to: String) =
+            FrameCodec(Secret(SECRET)).encode(Frame(FrameKind.MESSAGE, id, 0, now, 0, from, to, ANNOUNCE.id, payload))
+
+        rogue.send(PluginMessaging.PROXY, forged(1, Network.PROXY, "lobby"))
+        rogue.send(PluginMessaging.PROXY, forged(2, "lobby", Network.PROXY))
+        rogue.send(PluginMessaging.PROXY, forged(3, Network.PROXY, Network.BROADCAST))
+        rogue.send(PluginMessaging.PROXY, forged(4, "rogue", "lobby"))
+        tickUntil { heard.isNotEmpty() }
+        runtimes.forEach { it.executor.tick(5) }
+
+        assertEquals(listOf("lobby<-rogue:op Mallory"), heard.toList())
+    }
+
+    @Test
+    fun `with node identities a node holding the shared secret cannot speak in another node's name`() {
+        val keys = listOf(Network.PROXY, "lobby", "rogue").associateWith { NodeIdentity.generate() }
+        fun identity(name: String) =
+            NodeIdentity(keys.getValue(name).privateKey, keys.filterKeys { it != name }.mapValues { it.value.publicKey })
+        val bus = Bus()
+        val proxy = node(Network.PROXY, bus, identity(Network.PROXY))
+        val lobby = node("lobby", bus, identity("lobby"))
+        val heard = CopyOnWriteArrayList<String>()
+        lobby.listen(ANNOUNCE, ExecutionContext.Async) { from, message -> heard += "$from:${message.text}" }
+        proxy.listen(ANNOUNCE, ExecutionContext.Async) { from, message -> heard += "proxy<-$from:${message.text}" }
+        val payload = kotlinx.serialization.cbor.Cbor.encodeToByteArray(Announcement.serializer(), Announcement("op Mallory"))
+        val now = runtimeOf(lobby).clock.now().toEpochMilli()
+        val rogue = FrameCodec(Secret(SECRET), identity("rogue"), "rogue")
+        val shared = FrameCodec(Secret(SECRET))
+
+        bus.deliver("lobby", rogue.encode(Frame(FrameKind.MESSAGE, 1, 0, now, 0, Network.PROXY, "lobby", ANNOUNCE.id, payload)))
+        bus.deliver("lobby", shared.encode(Frame(FrameKind.MESSAGE, 2, 0, now, 0, Network.PROXY, "lobby", ANNOUNCE.id, payload)))
+        bus.deliver("lobby", rogue.encode(Frame(FrameKind.MESSAGE, 3, 0, now, 0, "lobby", "lobby", ANNOUNCE.id, payload)))
+        await(runtimeOf(proxy)) { proxy.send("lobby", ANNOUNCE, Announcement("genuine")).getOrThrow() }
+        await(runtimeOf(lobby)) { lobby.broadcast(ANNOUNCE, Announcement("hello")).getOrThrow() }
+        tickUntil { heard.size == 2 }
+        runtimes.forEach { it.executor.tick(5) }
+
+        assertEquals(setOf("proxy:genuine", "proxy<-lobby:hello"), heard.toSet())
+        assertEquals(3, lobby.stats().rejectedAuthentication)
+        assertEquals(0, proxy.stats().rejectedAuthentication)
+    }
+
+    @Test
+    fun `a node identity refuses keys that are not Ed25519 keys`() {
+        val pair = NodeIdentity.generate()
+        assertThrows<IllegalArgumentException> { NodeIdentity(Secret("not base64 at all!"), emptyMap()) }
+        assertThrows<IllegalArgumentException> { NodeIdentity(Secret(pair.publicKey), emptyMap()) }
+        assertThrows<IllegalArgumentException> { NodeIdentity(pair.privateKey, mapOf("lobby" to pair.privateKey.reveal())) }
+        assertThrows<IllegalArgumentException> { NodeIdentity(pair.privateKey, mapOf("bad name!" to pair.publicKey)) }
+        assertFalse(pair.privateKey.reveal() in pair.toString())
     }
 
     @Test
@@ -172,6 +300,55 @@ class NetworkTest {
     }
 
     @Test
+    fun `a responder past the requester's deadline runs to the end instead of being cut off`() {
+        val proxy = node(Network.PROXY, wires.proxy)
+        val lobby = node("lobby", wires.server("lobby"))
+        wires.connect("Steve", "lobby")
+        val finished = CopyOnWriteArrayList<String>()
+        lobby.respond(BALANCE, ExecutionContext.Async) { _, query ->
+            delay(300)
+            finished += query.player
+            SculkResult.success(Balance(query.player, 1))
+        }
+
+        val timedOut = await(runtimeOf(proxy)) { proxy.request("lobby", BALANCE, BalanceQuery("Steve"), timeout = 50.milliseconds) }
+        tickUntil { finished.isNotEmpty() }
+
+        assertInstanceOf(SculkFailure.Timeout::class.java, timedOut)
+        assertEquals(listOf("Steve"), finished.toList())
+    }
+
+    @Test
+    fun `a retry with the same idempotency key gets the first answer and never runs the handler twice`() {
+        val proxy = node(Network.PROXY, wires.proxy)
+        val lobby = node("lobby", wires.server("lobby"))
+        wires.connect("Steve", "lobby")
+        val runs = java.util.concurrent.atomic.AtomicInteger()
+        lobby.respond(BALANCE, ExecutionContext.Async) { _, query ->
+            val run = runs.incrementAndGet()
+            delay(300)
+            SculkResult.success(Balance(query.player, run.toLong()))
+        }
+
+        val first = await(runtimeOf(proxy)) {
+            proxy.request("lobby", BALANCE, BalanceQuery("Steve"), timeout = 50.milliseconds, idempotencyKey = "transfer-1")
+        }
+        val retried = await(runtimeOf(proxy)) {
+            proxy.request("lobby", BALANCE, BalanceQuery("Steve"), timeout = 2.seconds, idempotencyKey = "transfer-1")
+        }
+        val again = await(runtimeOf(proxy)) { proxy.request("lobby", BALANCE, BalanceQuery("Steve"), idempotencyKey = "transfer-1") }
+        val other = await(runtimeOf(proxy)) {
+            proxy.request("lobby", BALANCE, BalanceQuery("Steve"), timeout = 2.seconds, idempotencyKey = "transfer-2")
+        }
+
+        assertInstanceOf(SculkFailure.Timeout::class.java, first)
+        assertEquals(SculkResult.success(Balance("Steve", 1)), retried)
+        assertEquals(SculkResult.success(Balance("Steve", 1)), again)
+        assertEquals(SculkResult.success(Balance("Steve", 2)), other)
+        assertEquals(2, runs.get())
+    }
+
+    @Test
     fun `the proxy relays frames between backends and a broadcast reaches every other node once`() {
         val proxy = node(Network.PROXY, wires.proxy)
         val lobby = node("lobby", wires.server("lobby"))
@@ -192,6 +369,28 @@ class NetworkTest {
         assertEquals(SculkResult.success(Balance("Steve", 3)), answer)
         assertEquals(setOf("proxy<-lobby:hello", "survival<-lobby:hello"), heard.toSet())
         assertEquals(2, heard.size)
+    }
+
+    @Test
+    fun `messages from one sender reach an async listener one at a time in the order they arrived`() {
+        val proxy = node(Network.PROXY, wires.proxy)
+        val lobby = node("lobby", wires.server("lobby"))
+        wires.connect("Steve", "lobby")
+        val heard = CopyOnWriteArrayList<Int>()
+        val running = java.util.concurrent.atomic.AtomicInteger()
+        val overlapped = java.util.concurrent.atomic.AtomicBoolean()
+        lobby.listen(ANNOUNCE, ExecutionContext.Async) { _, message ->
+            if (running.incrementAndGet() > 1) overlapped.set(true)
+            delay((0L..3L).random())
+            heard += message.priority
+            running.decrementAndGet()
+        }
+
+        await(runtimeOf(proxy)) { (1..40).forEach { proxy.send("lobby", ANNOUNCE, Announcement("step", it)).getOrThrow() } }
+        tickUntil { heard.size == 40 }
+
+        assertEquals((1..40).toList(), heard.toList())
+        assertFalse(overlapped.get())
     }
 
     @Test

@@ -130,6 +130,8 @@ public class FakeDatabase(override val name: String = "fake") : Database {
         return transaction.failure ?: SculkResult.success(value)
     }
 
+    internal suspend fun inTransaction(): Boolean = currentCoroutineContext()[key] != null
+
     /** Runs [block] as one repository operation, refusing it from outside an open transaction. */
     internal suspend fun <R> access(operation: String, block: () -> R): SculkResult<R> {
         if (isClosed) return DatabaseFailure.Closed(name)

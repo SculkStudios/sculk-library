@@ -38,10 +38,11 @@ public final class studio/sculk/data/Database$DefaultImpls {
 }
 
 public final class studio/sculk/data/DatabaseConfig {
-	public synthetic fun <init> (Lstudio/sculk/data/DatabaseDriver;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IJJJLjava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Lstudio/sculk/data/DatabaseDriver;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IJJJLjava/util/Map;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lstudio/sculk/data/DatabaseDriver;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IJJJLjava/util/Map;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lstudio/sculk/data/DatabaseDriver;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IJJJLjava/util/Map;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Lstudio/sculk/data/DatabaseDriver;
 	public final fun component10 ()Ljava/util/Map;
+	public final fun component11-UwyO8pc ()J
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()Ljava/lang/String;
 	public final fun component4-VQxWGJg ()Ljava/lang/String;
@@ -50,8 +51,8 @@ public final class studio/sculk/data/DatabaseConfig {
 	public final fun component7-UwyO8pc ()J
 	public final fun component8-UwyO8pc ()J
 	public final fun component9-UwyO8pc ()J
-	public final fun copy-sKalL40 (Lstudio/sculk/data/DatabaseDriver;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IJJJLjava/util/Map;)Lstudio/sculk/data/DatabaseConfig;
-	public static synthetic fun copy-sKalL40$default (Lstudio/sculk/data/DatabaseConfig;Lstudio/sculk/data/DatabaseDriver;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IJJJLjava/util/Map;ILjava/lang/Object;)Lstudio/sculk/data/DatabaseConfig;
+	public final fun copy-KjHFb1g (Lstudio/sculk/data/DatabaseDriver;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IJJJLjava/util/Map;J)Lstudio/sculk/data/DatabaseConfig;
+	public static synthetic fun copy-KjHFb1g$default (Lstudio/sculk/data/DatabaseConfig;Lstudio/sculk/data/DatabaseDriver;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IJJJLjava/util/Map;JILjava/lang/Object;)Lstudio/sculk/data/DatabaseConfig;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getConnectionTimeout-UwyO8pc ()J
 	public final fun getDriver ()Lstudio/sculk/data/DatabaseDriver;
@@ -61,6 +62,7 @@ public final class studio/sculk/data/DatabaseConfig {
 	public final fun getName ()Ljava/lang/String;
 	public final fun getPassword-VQxWGJg ()Ljava/lang/String;
 	public final fun getProperties ()Ljava/util/Map;
+	public final fun getQueryTimeout-UwyO8pc ()J
 	public final fun getUrl ()Ljava/lang/String;
 	public final fun getUsername ()Ljava/lang/String;
 	public fun hashCode ()I
@@ -126,6 +128,7 @@ public final class studio/sculk/data/DatabaseFailure$QueryFailed : studio/sculk/
 public abstract interface class studio/sculk/data/Dialect {
 	public abstract fun columnType (Lstudio/sculk/data/ColumnType;Z)Ljava/lang/String;
 	public abstract fun generatedKey (Lstudio/sculk/data/ColumnType;)Ljava/lang/String;
+	public fun getForUpdate ()Ljava/lang/String;
 	public abstract fun getName ()Ljava/lang/String;
 	public fun getTableOptions ()Ljava/lang/String;
 	public abstract fun getTransactionalDdl ()Z
@@ -143,6 +146,7 @@ public abstract interface class studio/sculk/data/Dialect {
 }
 
 public final class studio/sculk/data/Dialect$DefaultImpls {
+	public static fun getForUpdate (Lstudio/sculk/data/Dialect;)Ljava/lang/String;
 	public static fun getTableOptions (Lstudio/sculk/data/Dialect;)Ljava/lang/String;
 	public static fun isConstraintViolation (Lstudio/sculk/data/Dialect;Ljava/sql/SQLException;)Z
 	public static fun like (Lstudio/sculk/data/Dialect;Ljava/lang/String;)Ljava/lang/String;
@@ -165,7 +169,9 @@ public final class studio/sculk/data/Field {
 	public final fun isNull ()Lstudio/sculk/data/Condition;
 	public final fun le (Ljava/lang/Object;)Lstudio/sculk/data/Condition;
 	public final fun lt (Ljava/lang/Object;)Lstudio/sculk/data/Condition;
+	public final fun minus (Ljava/lang/Object;)Lstudio/sculk/data/Assignment;
 	public final fun ne (Ljava/lang/Object;)Lstudio/sculk/data/Condition;
+	public final fun plus (Ljava/lang/Object;)Lstudio/sculk/data/Assignment;
 	public final fun setTo (Ljava/lang/Object;)Lstudio/sculk/data/Assignment;
 	public fun toString ()Ljava/lang/String;
 }
@@ -210,6 +216,7 @@ public final class studio/sculk/data/Order {
 
 public final class studio/sculk/data/Query {
 	public static final field Companion Lstudio/sculk/data/Query$Companion;
+	public final fun forUpdate ()Lstudio/sculk/data/Query;
 	public final fun limit (I)Lstudio/sculk/data/Query;
 	public final fun offset (J)Lstudio/sculk/data/Query;
 	public final fun orderBy ([Lstudio/sculk/data/Order;)Lstudio/sculk/data/Query;

@@ -11,6 +11,7 @@ import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.miniplaceholders.ImportedTags
 import studio.sculk.miniplaceholders.MiniPlaceholdersBridge
 import studio.sculk.placeholder.PlaceholderKey
 import studio.sculk.placeholder.PlaceholderRegistry
@@ -21,13 +22,15 @@ import java.util.concurrent.ConcurrentHashMap
  * A [MiniPlaceholdersBridge] for tests that need no MiniPlaceholders on the class path. Imported tags
  * answer the components given to [set], for everyone or for one audience's `Identity.UUID`; they
  * take no arguments, and the fake has no relational values, so a tag with arguments throws rather
- * than guess. [export] records which keys a namespace exported, refusing what the real one refuses.
+ * than guess. As on the real one, click, hover and insertion are removed from a value unless the tag
+ * belongs to an expansion in [trustedExpansions] (the part of the tag before its first `_`).
+ * [export] records which keys a namespace exported, refusing what the real one refuses.
  *
  * MiniPlaceholders's API is a plain library: a test that wants real expansions can call
  * `miniPlaceholders()` with it on the test class path instead. Thread-safe.
  */
 @SculkExperimental
-public class FakeMiniPlaceholders : MiniPlaceholdersBridge {
+public class FakeMiniPlaceholders(private val trustedExpansions: Set<String> = emptySet()) : MiniPlaceholdersBridge {
     private val values = ConcurrentHashMap<Pair<String, UUID?>, Component>()
     private val exports = ConcurrentHashMap<String, List<PlaceholderKey>>()
 
@@ -62,7 +65,7 @@ public class FakeMiniPlaceholders : MiniPlaceholdersBridge {
         override fun resolve(name: String, arguments: ArgumentQueue, ctx: Context): Tag? {
             val value = find(name) ?: return null
             check(!arguments.hasNext()) { "FakeMiniPlaceholders values take no arguments, but <$name> had some." }
-            return Tag.selfClosingInserting(value)
+            return ImportedTags.sanitize(Tag.selfClosingInserting(value), name.substringBefore('_') in trustedExpansions)
         }
     }
 }

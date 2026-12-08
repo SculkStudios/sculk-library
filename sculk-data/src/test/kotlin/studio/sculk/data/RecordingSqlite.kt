@@ -2,11 +2,13 @@ package studio.sculk.data
 
 import studio.sculk.data.sqlite.Sqlite
 import java.lang.reflect.InvocationTargetException
+import java.lang.reflect.Method
 import java.lang.reflect.Proxy
 import java.nio.file.Path
 import java.sql.Connection
 import java.sql.Driver
 import java.sql.DriverPropertyInfo
+import java.sql.PreparedStatement
 import java.util.Properties
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.logging.Logger
@@ -14,6 +16,13 @@ import java.util.logging.Logger
 /** SQLite behind a driver that records the thread every statement is prepared on. */
 object RecordingSqlite : DatabaseDriver {
     val threads: ConcurrentLinkedQueue<String> = ConcurrentLinkedQueue()
+
+    /** Runs on the statement's thread before each statement is prepared; a test uses it to hold one mid-flight. */
+    @Volatile
+    var beforeStatement: (() -> Unit)? = null
+
+    /** The query timeout, in seconds, of every prepared statement when it is executed. */
+    val queryTimeouts: ConcurrentLinkedQueue<Int> = ConcurrentLinkedQueue()
 
     override val dialect: Dialect get() = Sqlite.dialect
 
@@ -37,13 +46,23 @@ class RecordingDriver : Driver {
                 method.name == "createStatement"
             ) {
                 RecordingSqlite.threads += Thread.currentThread().name
+                RecordingSqlite.beforeStatement?.invoke()
             }
-            try {
-                method.invoke(connection, *(args ?: emptyArray()))
-            } catch (error: InvocationTargetException) {
-                throw error.targetException
-            }
+            val result = invoke(connection, method, args)
+            if (result is PreparedStatement) recording(result) else result
         } as Connection
+    }
+
+    private fun recording(statement: PreparedStatement): PreparedStatement =
+        Proxy.newProxyInstance(javaClass.classLoader, arrayOf(PreparedStatement::class.java)) { _, method, args ->
+            if (method.name.startsWith("execute")) RecordingSqlite.queryTimeouts += statement.queryTimeout
+            invoke(statement, method, args)
+        } as PreparedStatement
+
+    private fun invoke(target: Any, method: Method, args: Array<Any?>?): Any? = try {
+        method.invoke(target, *(args ?: emptyArray()))
+    } catch (error: InvocationTargetException) {
+        throw error.targetException
     }
 
     override fun acceptsURL(url: String): Boolean = url.startsWith(PREFIX)

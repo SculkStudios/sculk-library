@@ -130,6 +130,9 @@ sculk.scope.launch(Dispatchers.IO) {
 - Rate limits are handled: a 429 waits the time Discord asks for and retries, and a bucket Discord
   reports as empty is waited out before the next send. Sends on one webhook go one at a time. A wait
   longer than `WebhookSettings.maxRetryWait` fails with `DiscordFailure.RateLimited` instead.
+- At most `WebhookSettings.maxQueued` sends (50 by default) wait behind the one in flight. Past that,
+  a send fails with `DiscordFailure.Busy`: the newest by default, or the oldest waiting one with
+  `overflow = WebhookOverflow.DROP_OLDEST`, for a status feed where only the latest update matters.
 - `DiscordFailure.WebhookGone` means the webhook was deleted: stop using it and tell the operator.
 - No failure, log line or `toString` contains the token.
 - A webhook you created in Discord's settings can only send link buttons. A webhook your bot's
@@ -186,7 +189,21 @@ when (val press = bot.awaitButton(id, 2.minutes) { it.user.id in staff }) {
 ```
 
 While a collector waits, that button goes to it and to no handler; presses it filters out still reach
-the handlers. The wait ends at its timeout, when its coroutine is cancelled, or when the scope closes.
+the handlers. The filter is required: anyone who can see a message can press its buttons, so say who
+may answer.
+
+Handlers run for whoever used the command or component. Before one acts for staff, check the member
+Discord sent with the interaction; outside a guild there is none, and the check fails:
+
+```kotlin
+bot.onButton("ban") { press ->
+    if (!press.requirePermissions(DiscordPermissions.BAN_MEMBERS)) return@onButton
+    // ...
+}
+```
+
+`requireRoles(anyOf = staffRoles)` does the same for roles. Both answer the user privately when they
+refuse. A command's default permissions are only a default that a server's admins can change. The wait ends at its timeout, when its coroutine is cancelled, or when the scope closes.
 
 Modals hold labelled inputs: text, string selects, radio groups, checkbox groups and single
 checkboxes.

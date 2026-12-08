@@ -62,6 +62,8 @@ internal class JdbcDatabase private constructor(
 
     override val name: String get() = config.name
 
+    internal val queryTimeoutSeconds: Int = config.queryTimeout.inWholeSeconds.coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
+
     override val isClosed: Boolean get() = closed.get()
 
     override suspend fun <T : Any, K : Any> repository(
@@ -141,9 +143,13 @@ internal class JdbcDatabase private constructor(
 
     /**
      * Runs [block] with a connection: the open transaction's when there is one, which a failure then
-     * marks for rollback, or a pooled one in auto-commit otherwise.
+     * marks for rollback, or a pooled one in auto-commit otherwise. A [write] in auto-commit, once it
+     * has a connection, runs to the end even if the caller is cancelled and returns its outcome: a
+     * cancellation there would hide a change that committed.
      */
-    internal suspend fun <R> withConnection(operation: String, block: (Connection) -> R): SculkResult<R> {
+    internal suspend fun inTransaction(): Boolean = currentCoroutineContext()[transactionKey] != null
+
+    internal suspend fun <R> withConnection(operation: String, write: Boolean = false, block: (Connection) -> R): SculkResult<R> {
         currentCoroutineContext()[transactionKey]?.let { transaction ->
             if (isClosed) return DatabaseFailure.Closed(name)
             return transaction.lock.withLock { onDispatcher(operation) { block(transaction.connection) } }
@@ -152,7 +158,7 @@ internal class JdbcDatabase private constructor(
         if (isClosed) return DatabaseFailure.Closed(name)
         if (!acquire()) return exhausted()
         try {
-            return onDispatcher(operation) { pool.connection.use(block) }
+            return onDispatcher(operation, if (write) NonCancellable else EmptyCoroutineContext) { pool.connection.use(block) }
         } finally {
             permits.release()
         }
@@ -163,8 +169,8 @@ internal class JdbcDatabase private constructor(
      * its own that commits all of it or none.
      */
     internal suspend fun <R> atomically(operation: String, block: (Connection) -> R): SculkResult<R> {
-        if (currentCoroutineContext()[transactionKey] != null) return withConnection(operation, block)
-        return withConnection(operation) { connection ->
+        if (currentCoroutineContext()[transactionKey] != null) return withConnection(operation, write = true, block)
+        return withConnection(operation, write = true) { connection ->
             connection.autoCommit = false
             try {
                 block(connection).also { connection.commit() }
@@ -211,7 +217,9 @@ internal class JdbcDatabase private constructor(
         context: CoroutineContext = EmptyCoroutineContext,
         block: () -> R,
     ): SculkResult<R> = try {
-        SculkResult.success(withContext(context + dispatcher) { block() })
+        // Two steps: returning from the dispatcher to a cancelled caller throws, unless that return
+        // lands in [context] first, so a NonCancellable block's result reaches the caller.
+        SculkResult.success(withContext(context) { withContext(dispatcher) { block() } })
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (error: Exception) {

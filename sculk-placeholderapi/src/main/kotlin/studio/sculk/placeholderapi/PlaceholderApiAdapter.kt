@@ -18,14 +18,14 @@ import java.util.logging.Level
 internal class PlaceholderApiAdapter(private val runtime: PaperRuntime) : PlaceholderApiBridge {
     private val reader = StringReader()
 
-    override fun export(registry: PlaceholderRegistry, namespace: String): SculkResult<SculkHandle> {
+    override fun export(registry: PlaceholderRegistry, namespace: String, escaping: ExportEscaping): SculkResult<SculkHandle> {
         require(NAMESPACE.matches(namespace)) {
             "PlaceholderAPI identifier '$namespace' must be a Sculk placeholder namespace: lower-case letters, digits or '-'."
         }
         if (PlaceholderAPI.isRegistered(namespace)) {
             return SculkFailure.InvalidInput("PlaceholderAPI identifier", "one no other expansion holds", namespace)
         }
-        val export = PlaceholderExport(registry, namespace) { placeholder, failure ->
+        val export = PlaceholderExport(registry, namespace, escaping) { placeholder, failure ->
             runtime.plugin.logger.log(Level.WARNING, "Placeholder ${placeholder.key} failed for PlaceholderAPI.", failure)
         }
         val expansion = SculkExpansion(export, runtime)

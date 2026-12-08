@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
@@ -16,14 +17,18 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
 import studio.sculk.ResourceScope
 import studio.sculk.SculkFailure
+import studio.sculk.SculkResult
 import studio.sculk.data.sqlite.Sqlite
 import studio.sculk.getOrThrow
 import java.nio.file.Path
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 class DatabaseTest {
     @TempDir
@@ -271,5 +276,67 @@ class DatabaseTest {
         val outcome = database.transaction { database.migrate(scripts) }
 
         assertInstanceOf(SculkFailure.OperationFailed::class.java, outcome)
+    }
+
+    @Test
+    fun `of a hundred concurrent guarded withdrawals of 60 from 100 exactly one succeeds`() = real {
+        val database = open()
+        val accounts = database.repository<Account, String>("accounts").getOrThrow()
+        accounts.insert(Account("steve", Coins(100), Rank.MEMBER, active = true, level = 1)).getOrThrow()
+        val id = field<String>("id")
+        val balance = field<Coins>("balance")
+
+        val spent = (1..100).map {
+            async { accounts.update((id eq "steve") and (balance ge Coins(60)), balance minus Coins(60)).getOrThrow() }
+        }.awaitAll()
+
+        assertEquals(1, spent.sum())
+        assertEquals(Coins(40), accounts.findById("steve").getOrThrow()?.balance)
+    }
+
+    @Test
+    fun `a write whose caller is cancelled mid-statement still completes and reports that it committed`() = real {
+        val database = open(RecordingSqlite.file(directory.resolve("cancelled.db")))
+        val ledger = database.repository<Entry, Long>("ledger").getOrThrow()
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        RecordingSqlite.beforeStatement = {
+            started.countDown()
+            release.await()
+        }
+        val outcome = CompletableDeferred<SculkResult<Unit>>()
+        val caller = launch { outcome.complete(ledger.insert(Entry(1, "steve", 60))) }
+        try {
+            withContext(Dispatchers.IO) { started.await() }
+            caller.cancel()
+        } finally {
+            RecordingSqlite.beforeStatement = null
+            release.countDown()
+        }
+        caller.join()
+
+        assertTrue(outcome.isCompleted, "the caller was told nothing about a write that committed")
+        outcome.await().getOrThrow()
+        assertEquals(1L, ledger.count().getOrThrow())
+    }
+
+    @Test
+    fun `every repository statement carries the configured query timeout`() = real {
+        val database = open(RecordingSqlite.file(directory.resolve("bounded.db")).copy(queryTimeout = 7.seconds))
+        val ledger = database.repository<Entry, Long>("ledger").getOrThrow()
+        RecordingSqlite.queryTimeouts.clear()
+
+        ledger.insert(Entry(1, "steve", 60)).getOrThrow()
+        ledger.findById(1).getOrThrow()
+        ledger.update(field<Long>("id") eq 1, field<Long>("amount") minus 10).getOrThrow()
+
+        assertEquals(listOf(7, 7, 7), RecordingSqlite.queryTimeouts.toList())
+    }
+
+    @Test
+    fun `a locking select outside a transaction is refused`() = real {
+        val accounts = open().repository<Account, String>("accounts").getOrThrow()
+
+        assertThrows<IllegalStateException> { accounts.select(Query.all().forUpdate()) }
     }
 }
