@@ -60,7 +60,7 @@ export const CATEGORIES: readonly { id: string; label: string; icon: string; pag
 		id: 'text',
 		label: 'Text and configs',
 		icon: 'message',
-		pages: [{ id: 'guides/text' }, { id: 'guides/placeholders' }, { id: 'guides/config' }, { id: 'guides/config-admin' }],
+		pages: [{ id: 'guides/text' }, { id: 'guides/chat' }, { id: 'guides/placeholders' }, { id: 'guides/config' }, { id: 'guides/config-admin' }],
 	},
 	{
 		id: 'interface',
