@@ -1,3 +1,5 @@
+@file:OptIn(SculkExperimental::class)
+
 package studio.sculk.config
 
 import kotlinx.serialization.SerializationStrategy
@@ -17,6 +19,7 @@ import org.snakeyaml.engine.v2.nodes.NodeTuple
 import org.snakeyaml.engine.v2.nodes.ScalarNode
 import org.snakeyaml.engine.v2.nodes.SequenceNode
 import org.snakeyaml.engine.v2.nodes.Tag
+import studio.sculk.annotation.SculkExperimental
 import java.util.Optional
 
 /** Encodes a value into a node tree with `@Comment` text on its keys. Defaults are always written. */
@@ -49,8 +52,10 @@ internal open class NodeEncoder(final override val serializersModule: Serializer
     AbstractEncoder() {
     protected open fun place(node: Node) = put(node)
 
-    override fun <T> encodeSerializableValue(serializer: SerializationStrategy<T>, value: T) =
+    override fun <T> encodeSerializableValue(serializer: SerializationStrategy<T>, value: T) {
+        if (serializer === ConfigSection) return place(Sections.write(value))
         Durations.writer(serializer, serializersModule).serialize(this, value)
+    }
 
     override fun encodeString(value: String) = place(YamlEncoding.scalar(Placeholders.escape(value)))
 

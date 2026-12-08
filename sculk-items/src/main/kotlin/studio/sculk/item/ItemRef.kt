@@ -1,9 +1,12 @@
+@file:OptIn(SculkExperimental::class)
+
 package studio.sculk.item
 
 import net.kyori.adventure.key.Key
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.getOrNull
 
 /**
  * An item named in configuration: a vanilla item (`diamond`, `minecraft:diamond`), one of your own
@@ -28,11 +31,16 @@ public class ItemRef private constructor(public val key: Key) {
         public fun of(key: Key): ItemRef = ItemRef(key)
 
         /**
-         * The item [text] names, with `minecraft` as the namespace when it has none. Text from
-         * configuration that is not a valid key is an [SculkFailure.InvalidInput].
+         * The item [text] names, with `minecraft` as the namespace when it has none. Vanilla names are
+         * read as `Registries.parse` reads them, so `DIAMOND_SWORD`, `Diamond Sword` and pre-1.13
+         * constant names find their items; a vanilla name this server lacks is kept as its key, for
+         * [CustomItems.create] to report. Text that is not a valid key is an [SculkFailure.InvalidInput].
          */
         public fun parse(text: String): SculkResult<ItemRef> {
             val trimmed = text.trim()
+            if (!trimmed.contains(':') || trimmed.startsWith("minecraft:", ignoreCase = true)) {
+                VanillaItems.names.resolve(trimmed).getOrNull()?.let { return SculkResult.success(ItemRef(it)) }
+            }
             val namespaced = if (':' in trimmed) trimmed else "${Key.MINECRAFT_NAMESPACE}:$trimmed"
             val namespace = namespaced.substringBefore(':')
             val value = namespaced.substringAfter(':')

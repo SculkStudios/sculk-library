@@ -19,8 +19,15 @@ licenseReport {
     filters = arrayOf(LicenseBundleNormalizer())
 }
 
-tasks.named("check") {
+// Nothing publishes without the gate. It stays out of `check` because gradle-license-report 3.1.6 (the latest)
+// keeps the Project in its tasks, so any build that schedules them loses the configuration cache. CI runs
+// `./gradlew checkLicense`, which selects it in every published module.
+tasks.withType<AbstractPublishToMaven>().configureEach {
     dependsOn("checkLicense")
+}
+
+tasks.named { it in setOf("checkLicensePreparation", "generateLicenseReport", "checkLicense") }.configureEach {
+    notCompatibleWithConfigurationCache("gradle-license-report 3.1.6 reads the Project at execution time")
 }
 
 // Dokka reads a module's summary from a Markdown file whose first heading names the module, so the

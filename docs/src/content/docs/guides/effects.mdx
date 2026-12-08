@@ -49,7 +49,9 @@ effects.emit(ring, Origin.at(altar))
 ```
 
 - A `Shape` is a set of points around an origin: `line`, `circle`, `arc`, `polygon`, `sphere`,
-  `helix`, `cube` and `cuboid`, or `Shape.of(points)`. `density` is points per block (4 by default);
+  `helix`, `spiral`, `heart`, `cube` and `cuboid`, or `Shape.of(points)`. `Shape.text("GG", height = 2.0)`
+  writes text with the JVM's fonts, `Shape.bitmap(rows)` draws a picture written out as strings,
+  and `Shape.image(bufferedImage)` its opaque pixels; these three stand upright in the X-Y plane. `density` is points per block (4 by default);
   a shape holds at most 4096 points. `moved`, `rotated`, `scaled` and `plus` make new shapes.
 - An emitter draws its shape every `periodTicks`, for `durationTicks` or until you close it, to
   players within `range` blocks (32 by default, up to 512; past 32 Minecraft has to force the
@@ -79,9 +81,24 @@ built, not when it is drawn. `count`, `spread` and `speed` are Minecraft's own: 
 scattered up to `spread` blocks around each point, or with `count = 0` a single particle moving along
 `spread`. A block is kept as its state string and an item as a copy, so a spec never changes.
 
-`ParticleSpec.parse("end_rod")` reads a particle name from configuration and returns an
-`InvalidInput` failure for a malformed name, one the server does not have (newer versions add
-particles), or one that needs data.
+`ParticleSpec.parse` reads a particle from configuration: its name, its data, then optional spawn
+parameters.
+
+```yaml
+particles:
+  - flame
+  - dust #ff0000 1.5                       # colour (#rrggbb or r,g,b) and size
+  - dust_color_transition #ff0000 #0000ff
+  - block stone                             # also falling_dust, block_marker: oak_log[axis=y]
+  - item diamond
+  - entity_effect #8000ff
+  - end_rod count=5 spread=0.2 speed=0.01   # spread is one number or x,y,z
+```
+
+Names go through the registry name resolver, so `REDSTONE` or `SPELL_MOB` from an old configuration
+find the particles they became, and a misspelt name fails with the closest real ones. Trails and
+vibrations need a place, so only code builds them. `item` data builds an item stack and needs a
+running server; nothing else does.
 
 ## Animation
 
@@ -177,6 +194,27 @@ sound reaches the viewers within hearing when it plays (16 blocks, or 16 times t
 following an entity, it is attached to the entity, so the client moves it with the entity as it
 plays. `play` returns a `Playback` you can close early.
 A key may name a resource-pack sound.
+
+### Sounds in configuration
+
+`SoundCue.parse` reads the sounds operators write: a name, then optionally a volume, a pitch, a
+source and a time, one sound per line of a `sounds:` list or several separated by `;`.
+
+```yaml
+sounds:
+  - entity.player.levelup 1 1.2          # name, volume, pitch
+  - ENTITY_EXPERIENCE_ORB_PICKUP, 0.5, 2 # XSound's form and Bukkit constants work too
+  - block.note_block.chime player +4     # source player, four ticks after the sound before
+  - shop:jingle 1 1 @20                  # a resource-pack sound at tick 20
+```
+
+```kotlin
+val cue = SoundCue.parse(config.sounds).getOrThrow()   // List<String>
+config.sounds = cue.toLines()                          // and back
+```
+
+Names go through `Registries.parse`, so a misspelt name fails with the closest real ones. Parsing
+reads the server's sound registry, so call it once the server has started.
 
 ## Screen effects
 

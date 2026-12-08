@@ -206,6 +206,27 @@ sign by default so players cannot edit it. `Contents` fills a container's slots 
 `edit` checks every one before the batch starts: one that does not fit its block, or a mob the server
 does not have, gives `InvalidInput` and nothing is written.
 
+## Blocks from configuration
+
+`Blocks.parse` reads a block state as `/setblock` writes it, with names read leniently:
+
+```kotlin
+val wheat = Blocks.parse("WHEAT[age=3]").getOrThrow()          // or wheat, Wheat, minecraft:wheat
+val stairs = Blocks.parse("oak_stairs").getOrThrow()
+    .withFacing(BlockFace.EAST)
+    .withWaterlogged(true)
+
+wheat.ageOrNull            // 3
+wheat.isRipe               // false
+wheat.ripened()            // wheat[age=7]
+Blocks.write(stairs)       // "minecraft:oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=true]"
+```
+
+A misspelt name fails with the closest blocks, and a property the block does not have is an
+`InvalidInput`. Parsing builds block data, so it needs a running server, on any thread. The helpers
+return new block data and never touch a world; `withAge`, `withFacing` and `withWaterlogged` throw
+for a block without that property, since that is a mistake in code, not in a file.
+
 ## Game events and vibrations
 
 ```kotlin

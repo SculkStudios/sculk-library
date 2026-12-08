@@ -1,3 +1,17 @@
+public final class studio/sculk/registry/Availability {
+	public static final field Companion Lstudio/sculk/registry/Availability$Companion;
+	public final fun describe ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getSince ()Ljava/lang/String;
+	public final fun getUntil ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/registry/Availability$Companion {
+	public final fun of (Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;)Lstudio/sculk/registry/Availability;
+}
+
 public final class studio/sculk/registry/BannerPatternSpec {
 	public fun <init> (Lnet/kyori/adventure/key/Key;Ljava/lang/String;)V
 	public final fun getAssetId ()Lnet/kyori/adventure/key/Key;
@@ -101,6 +115,10 @@ public final class studio/sculk/registry/Registries {
 	public final fun get (Lio/papermc/paper/registry/RegistryKey;Lnet/kyori/adventure/key/Key;)Lstudio/sculk/SculkResult;
 	public final fun getAliases ()Ljava/util/List;
 	public final fun isTagged (Lio/papermc/paper/registry/RegistryKey;Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;)Lstudio/sculk/SculkResult;
+	public final fun names (Lio/papermc/paper/registry/RegistryKey;)Lstudio/sculk/registry/RegistryNames;
+	public final fun parse (Lio/papermc/paper/registry/RegistryKey;Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public final fun suggest (Lio/papermc/paper/registry/RegistryKey;Ljava/lang/String;I)Ljava/util/List;
+	public static synthetic fun suggest$default (Lstudio/sculk/registry/Registries;Lio/papermc/paper/registry/RegistryKey;Ljava/lang/String;IILjava/lang/Object;)Ljava/util/List;
 	public final fun tag (Lio/papermc/paper/registry/RegistryKey;Lnet/kyori/adventure/key/Key;)Lstudio/sculk/SculkResult;
 }
 
@@ -153,6 +171,27 @@ public final class studio/sculk/registry/RegistryEntrySet$Selector {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class studio/sculk/registry/RegistryNames {
+	public static final field Companion Lstudio/sculk/registry/RegistryNames$Companion;
+	public static final field DEFAULT_CLOSEST I
+	public static final field DEFAULT_SUGGESTIONS I
+	public final fun closest (Ljava/lang/String;I)Ljava/util/List;
+	public static synthetic fun closest$default (Lstudio/sculk/registry/RegistryNames;Ljava/lang/String;IILjava/lang/Object;)Ljava/util/List;
+	public final fun getKeys ()Ljava/util/Set;
+	public final fun getRegistry ()Lnet/kyori/adventure/key/Key;
+	public final fun resolve (Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public final fun suggest (Ljava/lang/String;I)Ljava/util/List;
+	public static synthetic fun suggest$default (Lstudio/sculk/registry/RegistryNames;Ljava/lang/String;IILjava/lang/Object;)Ljava/util/List;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/registry/RegistryNames$Companion {
+	public final fun closest (Ljava/lang/String;Ljava/util/Collection;I)Ljava/util/List;
+	public static synthetic fun closest$default (Lstudio/sculk/registry/RegistryNames$Companion;Ljava/lang/String;Ljava/util/Collection;IILjava/lang/Object;)Ljava/util/List;
+	public final fun constant (Ljava/lang/String;)Ljava/lang/String;
+	public final fun of (Lnet/kyori/adventure/key/Key;Ljava/util/Collection;)Lstudio/sculk/registry/RegistryNames;
+}
+
 public abstract class studio/sculk/registry/SoundEventRef {
 	public static final field Companion Lstudio/sculk/registry/SoundEventRef$Companion;
 }
@@ -202,5 +241,16 @@ public final class studio/sculk/registry/TrimPatternSpec {
 	public final fun getAssetId ()Lnet/kyori/adventure/key/Key;
 	public final fun getDecal ()Z
 	public final fun getDescription ()Lnet/kyori/adventure/text/Component;
+}
+
+public final class studio/sculk/registry/UnknownEntry : studio/sculk/SculkFailure {
+	public fun <init> (Lnet/kyori/adventure/key/Key;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;)V
+	public synthetic fun <init> (Lnet/kyori/adventure/key/Key;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getHint ()Ljava/lang/String;
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getReason ()Ljava/lang/String;
+	public final fun getReceived ()Ljava/lang/String;
+	public final fun getRegistry ()Lnet/kyori/adventure/key/Key;
+	public final fun getSuggestions ()Ljava/util/List;
 }
 

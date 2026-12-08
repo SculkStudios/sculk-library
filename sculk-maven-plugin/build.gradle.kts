@@ -79,7 +79,10 @@ val functionalTestTask = tasks.register<Test>("functionalTest") {
     systemProperty("sculk.paperApi", libs.versions.paper.floor.get())
     systemProperty("sculk.velocityApi", libs.versions.velocity.get())
     systemProperty("sculk.repository", repository.get().asFile.toURI().toString())
-    systemProperty("sculk.localRepository", layout.buildDirectory.dir("functional-m2").get().asFile.absolutePath)
+    // Outside build/, so Maven's own plugins and libraries survive a clean and CI restores them with the Gradle home;
+    // one per checkout, since the test deletes studio/sculk from it first. Every run still resolves Sculk afresh.
+    val checkout = rootDir.absolutePath.hashCode().toUInt().toString(16)
+    systemProperty("sculk.localRepository", gradle.gradleUserHomeDir.resolve("sculk-functional-m2/$checkout").absolutePath)
     val pluginJar = tasks.jar.flatMap { it.archiveFile }
     inputs.file(pluginJar).withPropertyName("pluginJar")
     systemProperty("sculk.pluginJar", pluginJar.get().asFile.absolutePath)

@@ -24,17 +24,24 @@ class AttributeKeyTest {
     }
 
     @Test
+    fun `Bukkit's old constants and spaced names read as the attribute they mean`() {
+        assertEquals(AttributeKey.MAX_HEALTH, AttributeKey.parse("GENERIC_MAX_HEALTH").getOrNull())
+        assertEquals(AttributeKey.BLOCK_INTERACTION_RANGE, AttributeKey.parse("PLAYER_BLOCK_INTERACTION_RANGE").getOrNull())
+        assertEquals(AttributeKey.MAX_HEALTH, AttributeKey.parse("Max Health").getOrNull())
+    }
+
+    @Test
     fun `another namespace keeps its path as written`() {
         assertEquals("example:generic.power", AttributeKey.of("example:generic.power").key)
     }
 
     @Test
     fun `text that is not a key is invalid input from configuration and a programming error from code`() {
-        val failure = AttributeKey.parse("max health") as SculkFailure.InvalidInput
+        val failure = AttributeKey.parse("max health!") as SculkFailure.InvalidInput
         assertEquals("attribute", failure.location)
         assertTrue(AttributeKey.parse("a:b:c") is SculkFailure.InvalidInput)
         assertTrue(AttributeKey.parse("") is SculkFailure.InvalidInput)
-        assertThrows<IllegalArgumentException> { AttributeKey.of("not a key") }
+        assertThrows<IllegalArgumentException> { AttributeKey.of("not a key!") }
     }
 
     @Test
