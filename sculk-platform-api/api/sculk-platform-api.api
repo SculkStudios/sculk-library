@@ -1,3 +1,57 @@
+public final class studio/sculk/failure/FailureReport {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;IILjava/util/Map;)V
+	public final fun describe ()Ljava/lang/String;
+	public final fun getAt ()Ljava/time/Instant;
+	public final fun getDropped ()I
+	public final fun getFacts ()Ljava/util/Map;
+	public final fun getKind ()Ljava/lang/String;
+	public final fun getRepeats ()I
+	public final fun getText ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/failure/FailureSettings {
+	public static final field Companion Lstudio/sculk/failure/FailureSettings$Companion;
+	public fun <init> ()V
+	public synthetic fun <init> (JILjava/util/List;Ljava/util/List;Ljava/util/Map;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JILjava/util/List;Ljava/util/List;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getDedupWindow-UwyO8pc ()J
+	public final fun getFacts ()Ljava/util/Map;
+	public final fun getPerMinute ()I
+	public final fun getQueue ()I
+	public final fun getRedact ()Ljava/util/List;
+	public final fun getSecrets ()Ljava/util/List;
+}
+
+public final class studio/sculk/failure/FailureSettings$Companion {
+	public final fun getDEFAULT_REDACTIONS ()Ljava/util/List;
+}
+
+public abstract interface class studio/sculk/failure/FailureSink {
+	public static final field Companion Lstudio/sculk/failure/FailureSink$Companion;
+	public static final field DEFAULT_FILE_BYTES J
+	public abstract fun write (Lstudio/sculk/failure/FailureReport;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/failure/FailureSink$Companion {
+	public static final field DEFAULT_FILE_BYTES J
+	public final fun file (Ljava/nio/file/Path;J)Lstudio/sculk/failure/FailureSink;
+	public static synthetic fun file$default (Lstudio/sculk/failure/FailureSink$Companion;Ljava/nio/file/Path;JILjava/lang/Object;)Lstudio/sculk/failure/FailureSink;
+	public final fun log (Lstudio/sculk/runtime/SculkLog;)Lstudio/sculk/failure/FailureSink;
+}
+
+public final class studio/sculk/failure/Failures : studio/sculk/FailureReporter, studio/sculk/SculkHandle {
+	public static final field Companion Lstudio/sculk/failure/Failures$Companion;
+	public fun close ()V
+	public final fun getFailedWrites ()I
+	public fun report (Lstudio/sculk/SculkFailure;)V
+}
+
+public final class studio/sculk/failure/Failures$Companion {
+	public final fun open (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/failure/FailureSettings;Ljava/util/List;Lstudio/sculk/time/SculkClock;)Lstudio/sculk/failure/Failures;
+	public static synthetic fun open$default (Lstudio/sculk/failure/Failures$Companion;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/failure/FailureSettings;Ljava/util/List;Lstudio/sculk/time/SculkClock;ILjava/lang/Object;)Lstudio/sculk/failure/Failures;
+}
+
 public abstract interface class studio/sculk/messaging/PluginChannel : studio/sculk/SculkHandle {
 	public abstract fun getChannel ()Ljava/lang/String;
 	public abstract fun reachable ()Ljava/util/Set;
@@ -77,6 +131,8 @@ public abstract interface class studio/sculk/runtime/SculkRuntime : studio/sculk
 	public abstract fun getPlatform ()Lstudio/sculk/runtime/PlatformInfo;
 	public abstract fun getScope ()Lstudio/sculk/execution/SculkScope;
 	public abstract fun getServices ()Lstudio/sculk/service/ServiceRegistry;
+	public abstract fun getThreads ()Lstudio/sculk/execution/ThreadChecker;
+	public abstract fun inspect ()Lstudio/sculk/diagnostics/RuntimeSnapshot;
 	public abstract fun install (Lstudio/sculk/runtime/SculkModule;)V
 }
 

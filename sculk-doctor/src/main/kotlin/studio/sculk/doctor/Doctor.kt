@@ -83,7 +83,10 @@ public class Doctor(
     public fun command(name: String = DEFAULT_COMMAND, vararg aliases: String, permission: String = PERMISSION): CommandSpec =
         commandSpec(name, *aliases) { addBranch(this, permission) }
 
-    /** Adds the `doctor` branch to [builder], a command the plugin already has, giving `/myplugin doctor`. */
+    /**
+     * Adds the `doctor` branch to [builder], a command the plugin already has, giving `/myplugin doctor`
+     * and `/myplugin doctor live`, which lists what the runtime has alive ([SculkRuntime.inspect]).
+     */
     public fun addBranch(builder: CommandBuilder, permission: String = PERMISSION) {
         val doctor = this
         builder.literal("doctor") {
@@ -93,6 +96,10 @@ public class Doctor(
                 val report = doctor.run()
                 withContext(runtime.scope.execution.dispatcher(ExecutionContext.Async)) { doctor.writeJson(report) }
                 reply(report.render(doctor.text))
+            }
+            literal("live") {
+                description = "Lists this plugin's open scopes, pending tasks and event handlers."
+                executes { runtime.inspect().describe().forEach { line -> reply("<line>", "line" to line) } }
             }
         }
     }

@@ -1,3 +1,17 @@
+public final class studio/sculk/paper/EntityMetadata {
+	public final fun clear (Lorg/bukkit/entity/Entity;)V
+	public final fun get (Lorg/bukkit/entity/Entity;Lstudio/sculk/state/MetaKey;)Ljava/lang/Object;
+	public final fun getOwnerCount ()I
+	public final fun remove (Lorg/bukkit/entity/Entity;Lstudio/sculk/state/MetaKey;)Ljava/lang/Object;
+	public final fun set-Q2Q30fc (Lorg/bukkit/entity/Entity;Lstudio/sculk/state/MetaKey;Ljava/lang/Object;Lkotlin/time/Duration;)V
+	public static synthetic fun set-Q2Q30fc$default (Lstudio/sculk/paper/EntityMetadata;Lorg/bukkit/entity/Entity;Lstudio/sculk/state/MetaKey;Ljava/lang/Object;Lkotlin/time/Duration;ILjava/lang/Object;)V
+	public final fun update (Lorg/bukkit/entity/Entity;Lstudio/sculk/state/MetaKey;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/paper/EntityMetadataKt {
+	public static final fun EntityMetadata (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/paper/EntityMetadata;
+}
+
 public final class studio/sculk/paper/PaperCapabilities {
 	public static final field INSTANCE Lstudio/sculk/paper/PaperCapabilities;
 	public final fun getCONFIGURATION_PHASE ()Lstudio/sculk/capability/CapabilityKey;
@@ -79,6 +93,29 @@ public final class studio/sculk/paper/PaperRuntime : studio/sculk/runtime/Abstra
 	public final fun getPermissions ()Lstudio/sculk/paper/PaperPermissions;
 	public final fun getPlugin ()Lorg/bukkit/plugin/Plugin;
 	public final fun getRegionShift ()I
+}
+
+public final class studio/sculk/paper/PaperThreadChecksKt {
+	public static final fun requireGlobal (Lstudio/sculk/execution/ThreadChecker;Ljava/lang/String;)V
+	public static final fun requireOwner (Lstudio/sculk/execution/ThreadChecker;Lorg/bukkit/Location;Ljava/lang/String;)V
+	public static final fun requireOwner (Lstudio/sculk/execution/ThreadChecker;Lorg/bukkit/block/Block;Ljava/lang/String;)V
+	public static final fun requireOwner (Lstudio/sculk/execution/ThreadChecker;Lorg/bukkit/entity/Entity;Ljava/lang/String;)V
+}
+
+public final class studio/sculk/paper/PlayerScopes {
+	public final fun events (Lorg/bukkit/entity/Player;)Lstudio/sculk/event/SculkEvents;
+	public final fun getOpen ()I
+	public final fun of (Lorg/bukkit/entity/Player;)Lstudio/sculk/execution/SculkScope;
+}
+
+public final class studio/sculk/paper/PlayerScopesKt {
+	public static final fun PlayerScopes (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/paper/PlayerScopes;
+}
+
+public final class studio/sculk/paper/PublishedServicesKt {
+	public static final fun findService (Lstudio/sculk/paper/PaperRuntime;Lkotlin/reflect/KClass;)Ljava/lang/Object;
+	public static final fun publishService (Lstudio/sculk/paper/PaperRuntime;Lkotlin/reflect/KClass;Ljava/lang/Object;Lorg/bukkit/plugin/ServicePriority;Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/SculkHandle;
+	public static synthetic fun publishService$default (Lstudio/sculk/paper/PaperRuntime;Lkotlin/reflect/KClass;Ljava/lang/Object;Lorg/bukkit/plugin/ServicePriority;Lstudio/sculk/execution/SculkScope;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
 }
 
 public final class studio/sculk/paper/Sculk {

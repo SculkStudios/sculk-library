@@ -224,6 +224,7 @@ public final class studio/sculk/testkit/FakeExecutor : studio/sculk/execution/Sc
 	public final fun getPendingCount ()I
 	public fun getPlatform ()Ljava/lang/String;
 	public fun getRegionShift ()I
+	public fun liveTasks ()Ljava/util/List;
 	public fun owns (Lstudio/sculk/execution/ExecutionContext;)Z
 	public final fun remove (Lstudio/sculk/execution/EntityRef;)V
 	public final fun run (IJLkotlin/jvm/functions/Function2;)Ljava/lang/Object;
@@ -433,6 +434,24 @@ public final class studio/sculk/testkit/FakeWebResponse {
 	public final fun header (Ljava/lang/String;)Ljava/lang/String;
 	public final fun text ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/testkit/LeakAudit {
+	public final fun assertClean (I)V
+	public static synthetic fun assertClean$default (Lstudio/sculk/testkit/LeakAudit;IILjava/lang/Object;)V
+	public final fun getBaseline ()Lstudio/sculk/diagnostics/RuntimeSnapshot;
+}
+
+public final class studio/sculk/testkit/LeakAuditKt {
+	public static final fun assertClean (Lstudio/sculk/testkit/FakeRuntime;I)V
+	public static synthetic fun assertClean$default (Lstudio/sculk/testkit/FakeRuntime;IILjava/lang/Object;)V
+	public static final fun leakAudit (Lstudio/sculk/runtime/SculkRuntime;)Lstudio/sculk/testkit/LeakAudit;
+}
+
+public final class studio/sculk/testkit/RecordingFailureSink : studio/sculk/failure/FailureSink {
+	public fun <init> ()V
+	public final fun getReports ()Ljava/util/List;
+	public fun write (Lstudio/sculk/failure/FailureReport;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class studio/sculk/testkit/RecordingLog : studio/sculk/runtime/SculkLog {
