@@ -24,7 +24,8 @@ public fun interface CommandMiddleware {
  * run that fails, throws or is cancelled after a side effect still holds the sender off; a second run
  * while one is still going is refused as well, unless it outlasts [duration]. Senders are told apart
  * by unique id, and senders without one, such as the console or a command block, by kind and name, so
- * command blocks that share a name share a cooldown.
+ * command blocks that share a name share a cooldown. A refused sender is told
+ * [CommandMessages.cooldown] from the context's messages, and windows are measured on its clock.
  *
  * Anti-spam, not entitlement: with the default store the windows live in this server's memory, are
  * lost on restart and are not shared with other servers. A once-a-day reward or anything worth
@@ -32,16 +33,10 @@ public fun interface CommandMiddleware {
  */
 @SculkStable
 @OptIn(SculkExperimental::class)
-public class Cooldown @SculkExperimental constructor(
-    public val duration: Duration,
-    private val store: CooldownStore,
-    private val messages: CommandMessages = CommandMessages.DEFAULT,
-) : CommandMiddleware {
-    public constructor(
-        duration: Duration,
-        clock: SculkClock = SculkClock.SYSTEM,
-        messages: CommandMessages = CommandMessages.DEFAULT,
-    ) : this(duration, MemoryCooldownStore(clock), messages)
+public class Cooldown @SculkExperimental constructor(public val duration: Duration, private val store: CooldownStore) :
+    CommandMiddleware {
+    /** A cooldown whose windows live in this server's memory. */
+    public constructor(duration: Duration) : this(duration, MemoryCooldownStore())
 
     init {
         require(duration.isPositive() && duration.isFinite()) { "A cooldown must be positive and finite, but was $duration." }
@@ -51,9 +46,9 @@ public class Cooldown @SculkExperimental constructor(
     internal val trackedSenders: Int get() = (store as? MemoryCooldownStore)?.size ?: 0
 
     override suspend fun intercept(context: CommandContext, proceed: suspend () -> Unit) {
-        val remaining = store.start(senderKey(context.source), duration)
+        val remaining = store.start(senderKey(context.source), duration, context.clock)
         if (remaining != null) {
-            context.reply(messages.cooldown, "remaining" to readable(remaining))
+            context.reply(context.messages.cooldown, "remaining" to readable(remaining))
             return
         }
         proceed()
@@ -67,51 +62,45 @@ public class Cooldown @SculkExperimental constructor(
  */
 @SculkExperimental
 public interface CooldownStore {
-    /** Starts a window of [duration] for [key] unless one is running; null when it started, otherwise the time left on the running one. */
-    public suspend fun start(key: String, duration: Duration): Duration?
+    /**
+     * Starts a window of [duration] for [key] unless one is running; null when it started, otherwise
+     * the time left on the running one. [clock] is the command registry's and the window is measured
+     * on it: its monotonic reading for a store in memory, its wall clock for one that outlives the process.
+     */
+    public suspend fun start(key: String, duration: Duration, clock: SculkClock): Duration?
 }
 
-/** Windows in this server's memory, on [clock]'s monotonic time; expired ones are swept as new runs arrive. */
+/** Windows in this server's memory, on the caller's monotonic time; expired ones are swept as new runs arrive. */
 @OptIn(SculkExperimental::class)
-internal class MemoryCooldownStore(private val clock: SculkClock) : CooldownStore {
+internal class MemoryCooldownStore : CooldownStore {
     private val windows = ConcurrentHashMap<String, Long>()
-    private val lastSweep = AtomicLong(clock.monotonicNanos())
+    private val sweeper = Sweeper()
 
     val size: Int get() = windows.size
 
-    override suspend fun start(key: String, duration: Duration): Duration? {
+    override suspend fun start(key: String, duration: Duration, clock: SculkClock): Duration? {
         val now = clock.monotonicNanos()
-        sweep(now, duration.inWholeNanoseconds)
+        sweeper.sweep(windows, now, duration.inWholeNanoseconds) { now - it >= 0 }
         val until = now + duration.inWholeNanoseconds
         var holding: Long? = null
         windows.compute(key) { _, current -> if (current != null && now - current < 0) current.also { holding = it } else until }
         return holding?.let { (it - now).nanoseconds }
-    }
-
-    // At most once per window length, so senders who never come back do not stay in memory.
-    private fun sweep(now: Long, period: Long) {
-        val last = lastSweep.get()
-        if (now - last < period || !lastSweep.compareAndSet(last, now)) return
-        windows.values.removeIf { now - it >= 0 }
     }
 }
 
 /**
  * Asks the sender to run the command a second time within [window] before it proceeds. For
  * commands that delete or reset something. Senders are told apart as [Cooldown] tells them apart.
+ * The request is [CommandMessages.confirm] from the context's messages, and the window is measured
+ * on its clock.
  */
 @SculkStable
-public class Confirmation(
-    public val window: Duration,
-    private val clock: SculkClock = SculkClock.SYSTEM,
-    private val messages: CommandMessages = CommandMessages.DEFAULT,
-) : CommandMiddleware {
+public class Confirmation(public val window: Duration) : CommandMiddleware {
     private val pending = ConcurrentHashMap<String, Pair<String, Long>>()
-    private val sweeper: Sweeper
+    private val sweeper = Sweeper()
 
     init {
         require(window.isPositive() && window.isFinite()) { "A confirmation window must be positive and finite, but was $window." }
-        sweeper = Sweeper(window.inWholeNanoseconds, clock.monotonicNanos())
     }
 
     /** Senders with a request still waiting and not yet swept. */
@@ -119,8 +108,8 @@ public class Confirmation(
 
     override suspend fun intercept(context: CommandContext, proceed: suspend () -> Unit) {
         val key = senderKey(context.source)
-        val now = clock.monotonicNanos()
-        sweeper.sweep(pending, now) { now - it.second >= 0 }
+        val now = context.clock.monotonicNanos()
+        sweeper.sweep(pending, now, window.inWholeNanoseconds) { now - it.second >= 0 }
         var confirmed = false
         // One step per sender: two requests racing must not both take the pending one and both leave a new one.
         pending.compute(key) { _, waiting ->
@@ -131,24 +120,33 @@ public class Confirmation(
             proceed()
             return
         }
-        context.reply(messages.confirm, "window" to readable(window))
+        context.reply(context.messages.confirm, "window" to readable(window))
     }
 }
 
 private fun senderKey(source: CommandSource): String = source.uniqueId?.toString() ?: "${source.kind}:${source.name}"
 
 /**
- * Drops expired entries at most once per [period], so senders who never come back do not stay in
- * memory; an entry outlives its expiry by at most one period.
+ * Drops expired entries at most once per period, counted from the first reading it sees, so senders
+ * who never come back do not stay in memory; an entry outlives its expiry by at most one period.
  */
-private class Sweeper(private val period: Long, start: Long) {
-    private val lastSweep = AtomicLong(start)
+private class Sweeper {
+    // Unset until the first reading: the clock is the caller's, so there is no start time to take at construction.
+    private val lastSweep = AtomicLong(UNSET)
 
-    fun <V : Any> sweep(entries: ConcurrentHashMap<String, V>, now: Long, expired: (V) -> Boolean) {
+    fun <V : Any> sweep(entries: ConcurrentHashMap<String, V>, now: Long, period: Long, expired: (V) -> Boolean) {
         val last = lastSweep.get()
+        if (last == UNSET) {
+            lastSweep.compareAndSet(UNSET, now)
+            return
+        }
         if (now - last < period || !lastSweep.compareAndSet(last, now)) return
         // Removes only the value it tested, so an entry replaced meanwhile survives.
         entries.values.removeIf { expired(it) }
+    }
+
+    private companion object {
+        const val UNSET = Long.MIN_VALUE
     }
 }
 

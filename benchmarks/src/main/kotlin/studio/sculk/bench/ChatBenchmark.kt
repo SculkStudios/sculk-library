@@ -12,8 +12,8 @@ import studio.sculk.chat.testing.FakeChat
 import studio.sculk.chat.testing.FakeChatPlayer
 import studio.sculk.chat.testing.FakeDelivery
 import studio.sculk.testkit.FakeClock
-import java.time.Duration
 import java.util.UUID
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * One chat message through the same pipeline as Paper's chat renderer: anti-spam, link and word
@@ -42,7 +42,7 @@ class ChatBenchmark {
 
     @Benchmark
     fun message(): FakeDelivery {
-        clock.advance(Duration.ofSeconds(1))
+        clock.advance(1.seconds)
         val sender = players[sent++ % READERS]
         return chat.chat(sender.id, "hey @Player${(sent + 1) % READERS}, the shop at spawn sells diamonds for ${sent % 97} coins today")
     }

@@ -50,7 +50,7 @@ class EntitySpecTest {
     fun `values reach the name as plain text and never as markup`() {
         val spec = entity<ArmorStand> { name("<gold>Guard <who>", "who" to "<red>Mallory") }
         val name = requireNotNull(spec.name)
-        assertEquals("Guard <red>Mallory", plain.serialize(name.render(Text())))
+        assertEquals("Guard <red>Mallory", plain.serialize(name.render(Text.DEFAULT)))
         assertTrue(spec.nameVisible)
     }
 

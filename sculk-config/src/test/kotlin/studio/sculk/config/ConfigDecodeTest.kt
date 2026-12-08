@@ -119,6 +119,18 @@ class ConfigDecodeTest {
     }
 
     @Test
+    fun `by default an unknown key is warned about once, with the file and line, however often the file reloads`() {
+        file.writeText("max-playres: 20\n")
+        val warnings = mutableListOf<String>()
+        val config = SculkConfig.load<Settings>(file) { warn = { warnings += it } }.getOrThrow()
+        config.reload().getOrThrow()
+        assertEquals(
+            listOf("config.yml: unknown key 'max-playres' (line 1) is kept but not read; check its spelling or remove it."),
+            warnings,
+        )
+    }
+
+    @Test
     fun `a syntax error names the line but never quotes it`() {
         file.writeText("storage:\n  type: mysql\n  password: hunter2 [\n  host: [unclosed\n")
         val failure = SculkConfig.load<Settings>(file) as InvalidConfig

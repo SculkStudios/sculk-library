@@ -12,7 +12,6 @@ import studio.sculk.SculkResult
 import studio.sculk.Secret
 import studio.sculk.getOrThrow
 import java.nio.file.Path
-import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 

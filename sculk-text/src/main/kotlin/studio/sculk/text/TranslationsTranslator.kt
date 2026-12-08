@@ -17,7 +17,7 @@ import java.util.Locale
 internal class TranslationsTranslator(private val name: Key, text: Text, private val translations: () -> Translations) : Translator {
     // MiniMessageTranslationStore has no plural selection or theme expansion, so the bundles stay
     // Sculk's and MiniMessageTranslator only parses the templates and fills in the arguments.
-    private val templates = object : MiniMessageTranslator(text.miniMessage) {
+    private val templates = object : MiniMessageTranslator(text.translationMiniMessage) {
         override fun name(): Key = name
 
         override fun getMiniMessageString(key: String, locale: Locale): String? = translations().expandedTemplate(key, locale)

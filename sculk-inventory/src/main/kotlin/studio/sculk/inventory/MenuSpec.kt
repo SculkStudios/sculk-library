@@ -373,7 +373,7 @@ public class MenuBuilder<S : Any> internal constructor(private val layout: MenuL
     private var onClose: ((S, Player) -> Unit)? = null
 
     /** Renders titles and item names; set it to use a theme. */
-    public var text: Text = Text()
+    public var text: Text = Text.DEFAULT
 
     /** Whether the player may use their own inventory while the menu is open; nothing reaches the menu either way. */
     public var allowPlayerInventory: Boolean = false

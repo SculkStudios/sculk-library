@@ -68,7 +68,7 @@ public class FakeTabListEntries(private val perViewerNames: Boolean = true) : Ta
  * does, refusing the same books, and keeps those it would have opened. Thread-safe.
  */
 @SculkExperimental
-public class FakeBooks(private val text: Text = Text()) : Books {
+public class FakeBooks(private val text: Text = Text.DEFAULT) : Books {
     /** A book opened for [player]. */
     @SculkExperimental
     public class Opened(public val player: UUID, public val book: WrittenBook)
@@ -94,7 +94,7 @@ public class FakeBooks(private val text: Text = Text()) : Books {
  * `PacketToasts` does over a backend that cannot send them when not [available]. Thread-safe.
  */
 @SculkExperimental
-public class FakeToasts(private val available: Boolean = true, private val text: Text = Text()) : Toasts {
+public class FakeToasts(private val available: Boolean = true, private val text: Text = Text.DEFAULT) : Toasts {
     /** A toast shown to [player]. */
     @SculkExperimental
     public class Shown(public val player: UUID, public val title: Component, public val icon: ItemSpec, public val kind: ToastKind)

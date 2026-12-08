@@ -20,7 +20,7 @@ class PaperEntitiesTest {
     private fun entities(): Pair<FakeRuntime, Entities> {
         val runtime = FakeRuntime()
         runtime.start()
-        return runtime to PaperEntities(runtime, plugin, Text())
+        return runtime to PaperEntities(runtime, plugin, Text.DEFAULT)
     }
 
     @Test

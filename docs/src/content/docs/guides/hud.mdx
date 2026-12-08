@@ -144,7 +144,7 @@ from any thread and runs on the thread that owns the player it changes.
 
 ```kotlin
 val entries = TabListEntries(sculk)
-entries.name(player, Text().render("<gold>VIP</gold> <name>", "name" to player.name)) // everyone sees it
+entries.name(player, Text.DEFAULT.render("<gold>VIP</gold> <name>", "name" to player.name)) // everyone sees it
 entries.order(player, 10)                     // higher sorts first
 entries.listed(viewer, player, false)         // gone from viewer's list only
 ```

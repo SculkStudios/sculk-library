@@ -32,7 +32,7 @@ class HudBenchmark {
     @Setup
     fun setUp() {
         placeholders = BenchPlaceholders()
-        val text = Text()
+        val text = Text.DEFAULT
         val player = benchPlayer(1)
         val layout = hud {
             actionBar("<primary>Coins <bench_coins>")

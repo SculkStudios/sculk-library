@@ -40,7 +40,7 @@ public class EquipmentItem(public val item: ItemSpec, public val dropChance: Flo
  * chance on an entity that is not a [Mob], which Paper refuses.
  */
 @SculkExperimental
-public fun LivingEntity.equip(slot: EquipmentSlot, item: EquipmentItem, text: Text = Text()): SculkResult<Unit> {
+public fun LivingEntity.equip(slot: EquipmentSlot, item: EquipmentItem, text: Text = Text.DEFAULT): SculkResult<Unit> {
     require(item.dropChance == null || this is Mob) { "only a mob has drop chances; ${type.key} is not one" }
     requireOwner(this, "Equipping an entity")
     item.item.check().failureOrNull()?.let { return it }

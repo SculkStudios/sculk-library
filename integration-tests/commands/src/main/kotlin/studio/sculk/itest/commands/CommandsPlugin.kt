@@ -110,6 +110,8 @@ class CommandsPlugin : SculkPaperPlugin() {
         "itest-heal 21",
         "itest-eco give 30",
         "itest-economy add 5",
+        "ITEST-Eco give 30",
+        "itest-eco GIVE 30",
         "itest-eco reset",
         "itest-eco take 5",
         "itest-mode CREATIVE",

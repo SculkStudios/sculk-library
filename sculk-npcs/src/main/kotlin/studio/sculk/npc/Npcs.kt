@@ -45,13 +45,13 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * The [Npcs] of [runtime]'s plugin: made on the first call, the same instance on every later one, and
- * closed with the runtime. Names and descriptions render with [text], `Text()` unless the first call
+ * closed with the runtime. Names and descriptions render with [text], `Text.DEFAULT` unless the first call
  * gave one, and [drawings] draws what mannequins cannot; a later call naming a different [text] or
  * [drawings] throws [IllegalStateException].
  */
 @SculkExperimental
 public fun Npcs(runtime: PaperRuntime, text: Text? = null, drawings: NpcDrawings? = null): Npcs {
-    val npcs = runtime.service(Npcs::class) { Npcs(runtime, runtime.plugin, text ?: Text(), drawings, MannequinAdapters::load) }
+    val npcs = runtime.service(Npcs::class) { Npcs(runtime, runtime.plugin, text ?: Text.DEFAULT, drawings, MannequinAdapters::load) }
     requireSameOption("Npcs", "text", text, npcs.text)
     requireSameOption("Npcs", "drawings", drawings, npcs.drawings)
     return npcs

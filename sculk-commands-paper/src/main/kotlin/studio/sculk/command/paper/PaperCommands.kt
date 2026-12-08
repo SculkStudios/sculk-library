@@ -11,9 +11,7 @@ import kotlinx.coroutines.withContext
 import org.bukkit.Bukkit
 import org.bukkit.command.PluginIdentifiableCommand
 import org.bukkit.help.IndexHelpTopic
-import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
-import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.command.ArgumentHandle
@@ -27,7 +25,6 @@ import studio.sculk.paper.PaperRuntime
 import studio.sculk.service.find
 import studio.sculk.service.register
 import studio.sculk.text.Text
-import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import studio.sculk.command.CommandContext as SculkContext
@@ -104,7 +101,7 @@ public class PaperCommands internal constructor(
         specs.forEach(::register)
     }
 
-    private val compiler = PaperTreeCompiler(::execute)
+    private val compiler = PaperTreeCompiler(text, messages, execute = ::execute)
 
     internal fun compile(spec: CommandSpec): LiteralCommandNode<CommandSourceStack> = compiler.compile(spec)
 
@@ -131,7 +128,7 @@ public class PaperCommands internal constructor(
                 return@launch
             }
             val all = path.associate { node -> node.handle to (values[node.handle] ?: resolved[node.handle]) }
-            val result = executor.run(SculkContext.of(source, context.input, label, all, text))
+            val result = executor.run(SculkContext.of(source, context.input, label, all, text, messages, runtime.clock))
             result.message(text, messages)?.let(source.audience::sendMessage)
             if (result is CommandResult.Error) runtime.log.error("/${context.input} failed for ${source.name}.", result.cause)
         }
@@ -152,7 +149,7 @@ public class PaperCommands internal constructor(
  * its handler is in place before Paper builds the command tree.
  */
 @SculkStable
-public fun PaperRuntime.commands(text: Text = Text(), messages: CommandMessages = CommandMessages.DEFAULT): PaperCommands =
+public fun PaperRuntime.commands(text: Text = Text.DEFAULT, messages: CommandMessages = CommandMessages.DEFAULT): PaperCommands =
     synchronized(services) { services.find<PaperCommands>() ?: services.register(PaperCommands(this, text, messages)) }
 
 // A player spamming uncached names would stall their region for a network lookup each, so a written name resolves off it.

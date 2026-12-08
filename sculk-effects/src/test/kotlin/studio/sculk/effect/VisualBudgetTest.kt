@@ -4,8 +4,9 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import studio.sculk.testkit.FakeClock
-import java.time.Duration
 import java.util.UUID
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 
 /** The visual budget: how much each player gets, how it refills, and that a big frame thins rather than vanishes. */
 class VisualBudgetTest {
@@ -42,7 +43,7 @@ class VisualBudgetTest {
     fun `quiet time saves up no more than the burst`() {
         val ledger = BudgetLedger(VisualBudget(particlesPerTick = 10, burstTicks = 2), clock)
         ledger.take(alex, 20, 1)
-        clock.advance(Duration.ofMinutes(5))
+        clock.advance(5.minutes)
         assertEquals(20, ledger.take(alex, 1000, 1))
     }
 
@@ -53,7 +54,7 @@ class VisualBudgetTest {
         var sent = 0
         // Ten ticks of 100 ms each: a server at 10 TPS for one second.
         repeat(10) {
-            clock.advance(Duration.ofMillis(100))
+            clock.advance(100.milliseconds)
             sent += ledger.take(alex, 1000, 1)
         }
         assertEquals(100, sent)

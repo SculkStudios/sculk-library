@@ -145,7 +145,7 @@ public class TabMenuBuilder<S : Any> internal constructor(private val layout: Me
     private var onTabChange: ((Player, String, String) -> Unit)? = null
 
     /** Renders titles and item names; set it to use a theme. */
-    public var text: Text = Text()
+    public var text: Text = Text.DEFAULT
 
     /** Whether the player may use their own inventory while the menu is open; nothing reaches the menu either way. */
     public var allowPlayerInventory: Boolean = false

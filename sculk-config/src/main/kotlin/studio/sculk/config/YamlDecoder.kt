@@ -7,7 +7,6 @@ import kotlinx.serialization.descriptors.StructureKind
 import kotlinx.serialization.descriptors.elementNames
 import kotlinx.serialization.encoding.AbstractDecoder
 import kotlinx.serialization.encoding.CompositeDecoder
-import kotlinx.serialization.modules.EmptySerializersModule
 import kotlinx.serialization.modules.SerializersModule
 import org.snakeyaml.engine.v2.nodes.MappingNode
 import org.snakeyaml.engine.v2.nodes.Node
@@ -20,8 +19,11 @@ import studio.sculk.Secret
 /** A key the file has and the schema does not read. */
 internal class UnknownKey(val path: String, val line: Int?)
 
-/** What every decoder in one decode shares: the file name for errors, the environment, and the keys nothing read. */
-internal class DecodeContext(val file: String, val environment: (String) -> String?) {
+/**
+ * What every decoder in one decode shares: the file name for errors, the environment, the serializers
+ * module, and the keys nothing read.
+ */
+internal class DecodeContext(val file: String, val environment: (String) -> String?, val module: SerializersModule) {
     val unknownKeys: MutableList<UnknownKey> = mutableListOf()
 }
 
@@ -31,7 +33,7 @@ internal class DecodeContext(val file: String, val environment: (String) -> Stri
  */
 @Suppress("TooManyFunctions")
 internal abstract class NodeDecoder(protected val context: DecodeContext) : AbstractDecoder() {
-    override val serializersModule: SerializersModule = EmptySerializersModule()
+    override val serializersModule: SerializersModule get() = context.module
 
     protected abstract val node: Node?
     protected abstract val path: String
@@ -127,8 +129,9 @@ internal abstract class NodeDecoder(protected val context: DecodeContext) : Abst
         val at = node
         val where = path
         secret = deserializer.descriptor.serialName == SECRET
+        val chosen = Durations.reader(deserializer, serializersModule)
         return try {
-            deserializer.deserialize(this)
+            chosen.deserialize(this)
         } catch (rejected: IllegalArgumentException) {
             val found = at?.let { if (secret && it is ScalarNode) Secret.REDACTED else describe(it) } ?: "nothing"
             fail(rejected.message ?: "a value ${deserializer.descriptor.serialName} accepts", found, at, where)

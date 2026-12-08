@@ -194,12 +194,12 @@ public class EntitySpawnRefused(public val type: String) : SculkFailure() {
 /**
  * The [Entities] of [runtime]'s plugin: made on the first call, the same instance on every later one,
  * and closed with the runtime, which removes everything it spawned that is not persistent. Names
- * render with [text], `Text()` unless the first call gave one; a later call naming a different one
+ * render with [text], `Text.DEFAULT` unless the first call gave one; a later call naming a different one
  * throws [IllegalStateException].
  */
 @SculkExperimental
 public fun Entities(runtime: PaperRuntime, text: Text? = null): Entities {
-    val entities = runtime.service(PaperEntities::class) { PaperEntities(runtime, runtime.plugin, text ?: Text()) }
+    val entities = runtime.service(PaperEntities::class) { PaperEntities(runtime, runtime.plugin, text ?: Text.DEFAULT) }
     requireSameOption("Entities", "text", text, entities.text)
     return entities
 }

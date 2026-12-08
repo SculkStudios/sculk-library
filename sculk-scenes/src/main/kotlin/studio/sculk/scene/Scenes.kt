@@ -5,7 +5,6 @@ import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.effect.Track
-import studio.sculk.execution.SculkScope
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.paper.requireSameOption
 import studio.sculk.paper.service
@@ -134,7 +133,7 @@ public fun Scenes(
     texts: ViewerTexts? = null,
 ): Scenes {
     val scenes = runtime.service(PaperScenes::class) {
-        PaperScenes(runtime.plugin, runtime.ownerTasks, runtime.scope, placeholders, text ?: Text(), texts)
+        PaperScenes(runtime.plugin, runtime.ownerTasks, runtime.scope, placeholders, text ?: Text.DEFAULT, texts)
     }
     requireSameOption("Scenes", "placeholders", placeholders, scenes.placeholders)
     requireSameOption("Scenes", "text", text, scenes.text)

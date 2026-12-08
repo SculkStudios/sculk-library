@@ -1,10 +1,12 @@
 package studio.sculk.velocity
 
+import com.velocitypowered.api.event.EventHandler
 import com.velocitypowered.api.event.proxy.ListenerBoundEvent
 import com.velocitypowered.api.network.ListenerType
 import com.velocitypowered.api.plugin.PluginContainer
 import com.velocitypowered.api.proxy.ProxyServer
 import org.slf4j.Logger
+import studio.sculk.SculkHandle
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.capability.Capabilities
@@ -54,15 +56,18 @@ public class VelocityRuntime internal constructor(
 
     /**
      * Enters READY when the proxy starts accepting players, after every plugin's initialisation,
-     * as Paper's first tick does for a server.
+     * as Paper's first tick does for a server. The handler belongs to the plugin scope, so a plugin
+     * reloaded on a running proxy leaves no handler holding its runtime behind.
      */
     private fun readyWhenListening() {
         val plugin = container.instance.orElseThrow { IllegalStateException("${container.description.id} has no instance yet.") }
-        proxy.eventManager.register(plugin, ListenerBoundEvent::class.java) { event ->
+        val handler = EventHandler<ListenerBoundEvent> { event ->
             if (event.listenerType == ListenerType.MINECRAFT && !lifecycle.hasReached(LifecyclePhase.READY)) {
                 lifecycle.advance(LifecyclePhase.READY)
             }
         }
+        proxy.eventManager.register(plugin, ListenerBoundEvent::class.java, handler)
+        scope.resources.own(SculkHandle.once { proxy.eventManager.unregister(plugin, handler) })
     }
 
     override fun DiagnosticReport.Builder.platformSections() {

@@ -58,7 +58,7 @@ class PackModelTest {
     @Test
     fun `a built pack renders its glyphs by name through Text`() {
         val glyphs = built.glyphs.toGlyphs()
-        val text = Text().withGlyphs(glyphs)
+        val text = Text.DEFAULT.withGlyphs(glyphs)
         assertEquals(glyphs.widths().width(text.render("<glyph:coin>")), built.glyphs.glyphs.first { it.name == "coin" }.advance)
     }
 

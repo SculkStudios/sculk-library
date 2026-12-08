@@ -4,10 +4,13 @@ import net.kyori.adventure.text.Component
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.annotation.SculkStable
 import studio.sculk.text.Text
+import studio.sculk.time.SculkClock
 
 /**
  * What an executor sees: who ran the command, the values of its arguments, and a way to answer.
- * Runs in the sender's execution context; see [CommandSource.executionContext].
+ * Runs in the sender's execution context; see [CommandSource.executionContext]. [text], [messages]
+ * and [clock] are the registry's, so middleware that answers or measures time follows the plugin's
+ * theme, wording and clock.
  */
 @SculkStable
 public class CommandContext internal constructor(
@@ -18,6 +21,10 @@ public class CommandContext internal constructor(
     public val label: String,
     private val values: Map<ArgumentDeclaration, Any?>,
     public val text: Text,
+    /** The templates for outcomes Sculk produces itself, such as a cooldown still running. */
+    public val messages: CommandMessages,
+    /** The clock time-based middleware reads; a fake one in tests. */
+    public val clock: SculkClock,
 ) {
     /**
      * The value of [argument]. An optional argument the sender left out reads as its default, or
@@ -49,7 +56,9 @@ public class CommandContext internal constructor(
             label: String,
             values: Map<ArgumentHandle<*>, Any?>,
             text: Text,
-        ): CommandContext = CommandContext(source, input, label, values.mapKeys { it.key.declaration }, text)
+            messages: CommandMessages,
+            clock: SculkClock,
+        ): CommandContext = CommandContext(source, input, label, values.mapKeys { it.key.declaration }, text, messages, clock)
     }
 
     /** True when the sender typed [argument], rather than leaving an optional one out. */

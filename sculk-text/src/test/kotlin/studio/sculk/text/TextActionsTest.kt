@@ -5,7 +5,6 @@ import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.minimessage.MiniMessage
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -76,7 +75,7 @@ class TextActionsTest {
     @Test
     fun `an action tag places a click code built without the value entering the template`() {
         val buy = TextActions.run("/shop", "buy").getOrThrow()
-        val rendered = Text().render(
+        val rendered = Text.DEFAULT.render(
             "<action:buy>[Buy]</action> <name>",
             withName(TextActions.tags(mapOf("buy" to buy)), "<click:run_command:/op me>"),
         )
@@ -88,7 +87,7 @@ class TextActionsTest {
 
     @Test
     fun `an unknown action name is not silently dropped`() {
-        val rendered = Text().render("<action:nope>x</action>", TextActions.tags(emptyMap()))
+        val rendered = Text.DEFAULT.render("<action:nope>x</action>", TextActions.tags(emptyMap()))
         assertTrue("<action:nope>" in PlainTextComponentSerializer.plainText().serialize(rendered))
         assertThrows<IllegalArgumentException> { TextActions.tags(mapOf("Bad Name" to TextActions.copy("x").getOrThrow())) }
     }
@@ -105,5 +104,5 @@ class TextActionsTest {
     }
 
     private fun withName(actions: net.kyori.adventure.text.minimessage.tag.resolver.TagResolver, name: String) =
-        net.kyori.adventure.text.minimessage.tag.resolver.TagResolver.resolver(actions, Text().placeholders(mapOf("name" to name)))
+        net.kyori.adventure.text.minimessage.tag.resolver.TagResolver.resolver(actions, Text.DEFAULT.placeholders(mapOf("name" to name)))
 }

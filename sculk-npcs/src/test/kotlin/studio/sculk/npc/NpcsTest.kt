@@ -26,7 +26,7 @@ class NpcsTest {
         val state = if (mannequins) Capability.Native(Unit) else Capability.Unavailable("added in Minecraft 1.21.11")
         val runtime = FakeRuntime { resolve(PaperCapabilities.MANNEQUINS, state) }
         runtime.start()
-        return runtime to Npcs(runtime, plugin, Text()) { error("no adapter is loaded before a spawn reaches the world") }
+        return runtime to Npcs(runtime, plugin, Text.DEFAULT) { error("no adapter is loaded before a spawn reaches the world") }
     }
 
     @Test
@@ -92,7 +92,7 @@ class NpcsTest {
         val runtime = FakeRuntime { resolve(PaperCapabilities.MANNEQUINS, Capability.Unavailable("added in Minecraft 1.21.9")) }
         runtime.start()
         val drawings = RecordingDrawings(replacesMannequins = false)
-        val npcs = Npcs(runtime, quiet(Plugin::class.java), Text(), drawings) { error("no mannequin adapter on this server") }
+        val npcs = Npcs(runtime, quiet(Plugin::class.java), Text.DEFAULT, drawings) { error("no mannequin adapter on this server") }
         assertTrue(npcs.isAvailable)
         val scope = runtime.scope.resources.child("drawn")
         val at = Location(quiet(org.bukkit.World::class.java), 1.0, 64.0, 2.0, 90f, 0f)

@@ -18,7 +18,7 @@ import studio.sculk.text.Text
 class SceneTextBenchmark {
     private lateinit var placeholders: BenchPlaceholders
     private lateinit var viewers: List<Player>
-    private val text = Text()
+    private val text = Text.DEFAULT
     private val used = HashSet<String>()
 
     @Setup

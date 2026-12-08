@@ -56,7 +56,7 @@ public class TranslationFiles private constructor(private val loader: () -> Scul
             resources: String,
             overrides: Path,
             defaultLocale: Locale,
-            text: Text = Text(),
+            text: Text = Text.DEFAULT,
         ): SculkResult<TranslationFiles> {
             val loader = { Translations.load(classLoader, resources, overrides, defaultLocale, text) }
             return loader().map { TranslationFiles(loader, it) }
