@@ -16,7 +16,7 @@ internal object PluginCoroutines {
     /** Runs when the runtime closes, after its scope has cancelled every coroutine it started. */
     @OptIn(DelicateCoroutinesApi::class)
     fun release(plugin: Plugin, log: SculkLog) {
-        if (!isOwn(Dispatchers::class.java.classLoader, plugin.javaClass.classLoader)) return
+        if (!releases(plugin.isEnabled, Dispatchers::class.java.classLoader, plugin.javaClass.classLoader)) return
         forgetThreadEventLoop()
         // The shutdown joins every worker; a worker stuck in blocking code must not hang the disabling thread.
         val stopping = Thread({ Dispatchers.shutdown() }, "sculk-${plugin.name}-coroutines-shutdown").apply {
@@ -48,6 +48,12 @@ internal object PluginCoroutines {
             if (loop.javaClass.getMethod("isActive").invoke(loop) == false) ref.remove()
         }
     }
+
+    /**
+     * Whether closing a runtime shuts the plugin's copy down. Only while the plugin disables: a shutdown cannot be
+     * undone, and a plugin that closes one runtime and keeps running (a second runtime, a reload) still needs its dispatchers.
+     */
+    fun releases(pluginEnabled: Boolean, library: ClassLoader?, plugin: ClassLoader?): Boolean = !pluginEnabled && isOwn(library, plugin)
 
     /** Whether [library] is [plugin]'s own loader or the library loader Paper made for that plugin alone. */
     fun isOwn(library: ClassLoader?, plugin: ClassLoader?): Boolean =
