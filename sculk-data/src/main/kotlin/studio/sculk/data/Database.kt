@@ -58,7 +58,11 @@ public interface Database : SculkHandle {
      * Holds one connection until it ends; with a pool of one, as on SQLite, a repository call from a
      * coroutine outside the transaction waits until it ends.
      *
-     * Isolation is the engine's default, and none of them stops a lost update on its own: MySQL and
+     * [options] set the isolation, read-only, a timeout and retries ([TransactionOptions]). A
+     * transaction started inside another joins it and keeps the outer one's options; a conflict inside
+     * it fails the outer transaction, which retries only if the outer options say so.
+     *
+     * Isolation is the engine's default unless [options] say otherwise, and none of the defaults stops a lost update on its own: MySQL and
      * MariaDB give REPEATABLE READ and PostgreSQL READ COMMITTED, so two transactions that both read a
      * balance of 100 and both write back 40 both commit. Only SQLite runs transactions one at a time
      * (each takes the write lock when it begins). For balances, stock and anything else spent, change
@@ -68,7 +72,10 @@ public interface Database : SculkHandle {
      * with [Query.forUpdate] inside the transaction. Never [Repository.upsert] a row read earlier: it
      * writes every column back and undoes whatever changed them in between.
      */
-    public suspend fun <R> transaction(block: suspend () -> R): SculkResult<R>
+    public suspend fun <R> transaction(options: TransactionOptions, block: suspend () -> R): SculkResult<R>
+
+    /** [transaction] with [TransactionOptions.DEFAULT]: the engine's isolation, no timeout and no retry. */
+    public suspend fun <R> transaction(block: suspend () -> R): SculkResult<R> = transaction(TransactionOptions.DEFAULT, block)
 
     /**
      * Applies each of [scripts] not yet recorded in the [history] table, in version order, and records

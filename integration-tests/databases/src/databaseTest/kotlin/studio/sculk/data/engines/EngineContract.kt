@@ -6,9 +6,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
@@ -20,11 +22,15 @@ import org.junit.jupiter.api.TestInstance
 import studio.sculk.execution.SculkScope
 import studio.sculk.testkit.FakeExecutor
 import studio.sculk.SculkFailure
+import studio.sculk.SculkResult
 import studio.sculk.data.Database
 import studio.sculk.data.DatabaseConfig
 import studio.sculk.data.DatabaseFailure
+import studio.sculk.data.Isolation
 import studio.sculk.data.MigrationScript
 import studio.sculk.data.Query
+import studio.sculk.data.TransactionOptions
+import studio.sculk.data.TransactionRetry
 import studio.sculk.data.field
 import studio.sculk.data.findBy
 import studio.sculk.data.like
@@ -32,9 +38,12 @@ import studio.sculk.data.likeLiteral
 import studio.sculk.data.repository
 import studio.sculk.data.testing.FakeDatabase
 import studio.sculk.getOrThrow
+import studio.sculk.map
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * What every engine must do the same. Each subclass is one engine; the suite fails when any of them
@@ -243,6 +252,66 @@ abstract class EngineContract {
 
         assertEquals(1, spent.count { it })
         assertEquals(40, players.findById("steve").getOrThrow()?.coins)
+    }
+
+    @Test
+    fun `a read-only transaction reads but every write in it fails, and the connection writes again afterwards`() = real {
+        val players = database.repository<Player, String>(table("wallets")).getOrThrow()
+        players.insert(Player("steve", 100)).getOrThrow()
+
+        val outcome = database.transaction(TransactionOptions(readOnly = true, isolation = Isolation.SERIALIZABLE)) {
+            assertEquals(100, players.findById("steve").getOrThrow()?.coins)
+            players.insert(Player("alex", 5))
+        }
+
+        assertInstanceOf(DatabaseFailure.QueryFailed::class.java, outcome)
+        assertNull(players.findById("alex").getOrThrow())
+        players.insert(Player("alex", 5)).getOrThrow()
+        database.transaction { players.update(field<String>("id") eq "alex", field<Int>("coins") setTo 6).getOrThrow() }.getOrThrow()
+        assertEquals(6, players.findById("alex").getOrThrow()?.coins)
+    }
+
+    @Test
+    fun `a transaction that runs past its timeout is rolled back and fails with Timeout`() = real {
+        val entries = database.repository<Entry, Long>(table("entries")).getOrThrow()
+
+        val outcome = database.transaction(TransactionOptions(timeout = 500.milliseconds)) {
+            entries.insert(Entry(1, "x", 1)).getOrThrow()
+            delay(5.seconds)
+        }
+
+        assertInstanceOf(SculkFailure.Timeout::class.java, outcome)
+        assertEquals(0L, entries.count().getOrThrow())
+    }
+
+    @Test
+    fun `two transactions locking rows in opposite order both commit when retried after the deadlock`() = real {
+        val players = database.repository<Player, String>(table("wallets")).getOrThrow()
+        players.insertAll(listOf(Player("a", 0), Player("b", 0))).getOrThrow()
+        val id = field<String>("id")
+        val coins = field<Int>("coins")
+        val runs = AtomicInteger()
+        val bothLocked = CompletableDeferred<Unit>()
+        val locked = AtomicInteger()
+        val retry = TransactionOptions(retry = TransactionRetry(maxAttempts = 5))
+
+        fun transfer(first: String, second: String) = async {
+            database.transaction(retry) {
+                runs.incrementAndGet()
+                players.update(id eq first, coins plus 1).getOrThrow()
+                if (locked.incrementAndGet() == 2) bothLocked.complete(Unit)
+                // SQLite runs one transaction at a time, so the other never arrives there.
+                withTimeoutOrNull(2.seconds) { bothLocked.await() }
+                players.update(id eq second, coins plus 1).getOrThrow()
+            }
+        }
+
+        val outcomes = listOf(transfer("a", "b"), transfer("b", "a")).awaitAll()
+
+        outcomes.forEach { assertEquals(SculkResult.ok(), it.map { }) }
+        assertEquals(2, players.findById("a").getOrThrow()?.coins)
+        assertEquals(2, players.findById("b").getOrThrow()?.coins)
+        if (config.driver.dialect.forUpdate != null) assertTrue(runs.get() > 2, "no deadlock was retried: ${runs.get()} runs")
     }
 
     @Test
