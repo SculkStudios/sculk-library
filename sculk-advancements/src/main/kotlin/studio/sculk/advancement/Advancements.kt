@@ -8,6 +8,7 @@ import org.bukkit.advancement.AdvancementProgress
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.execution.WrongContextException
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.paper.service
 import java.util.UUID
@@ -57,7 +58,12 @@ internal class PaperAdvancements(private val server: Server) : Advancements {
 
     private fun withProgress(player: UUID, key: Key, action: (AdvancementProgress) -> Boolean): SculkResult<Boolean> {
         val online = server.getPlayer(player) ?: return SculkFailure.InvalidInput("player", "an online player", player.toString())
-        check(server.isOwnedByCurrentRegion(online)) { "change ${online.name}'s advancements on the player's own thread" }
+        if (!server.isOwnedByCurrentRegion(
+                online,
+            )
+        ) {
+            throw WrongContextException("Changing ${online.name}'s advancements", "the player's own thread")
+        }
         val advancement = find(key) ?: return SculkFailure.InvalidInput(
             "advancement",
             "a loaded advancement",

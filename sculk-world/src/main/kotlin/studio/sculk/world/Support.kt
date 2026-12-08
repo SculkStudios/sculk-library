@@ -3,13 +3,16 @@ package studio.sculk.world
 import net.kyori.adventure.key.InvalidKeyException
 import net.kyori.adventure.key.Key
 import org.bukkit.Bukkit
+import studio.sculk.execution.WrongContextException
 import studio.sculk.paper.PaperProbes
 
-/** Throws [IllegalStateException] unless the caller is on the global region, the main thread on Paper. */
+/** Throws [WrongContextException] unless the caller is on the global region, the main thread on Paper. */
 internal fun requireGlobal(what: String) {
-    check(Bukkit.isGlobalTickThread()) {
-        "$what must run on the global region (the main thread on Paper); call the suspending variant, or wrap the call in withGlobal."
-    }
+    if (Bukkit.isGlobalTickThread()) return
+    throw WrongContextException(
+        what,
+        "the global region (the main thread on Paper); call the suspending variant, or wrap the call in withGlobal",
+    )
 }
 
 /** Whether the server has the class [name]; probed without initialising it. */

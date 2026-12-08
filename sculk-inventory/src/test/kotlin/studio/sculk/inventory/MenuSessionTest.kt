@@ -11,7 +11,9 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import studio.sculk.ResourceScope
+import studio.sculk.execution.WrongContextException
 import studio.sculk.item.item
 
 /** Menus driven through the real listeners by a [FakeServer]: what a click can and cannot make happen. */
@@ -28,6 +30,24 @@ class MenuSessionTest {
         if (!scope.isClosed) scope.close()
         server.tick()
         server.close()
+    }
+
+    @Test
+    fun `in development mode a menu drawn off its player's thread is refused before the view is touched`() {
+        val checked = Menus(server.plugin, server.tasks, scope, development = true).apply { icon = { _, _, _ -> null } }
+        val session = checked.open(steve.player, claimMenu(mutableListOf()), 0)
+        server.owned = false
+        val refused = assertThrows<WrongContextException> { session.show() }
+        assertTrue(refused.message.orEmpty().contains("Steve's own thread"), refused.message)
+        server.owned = true
+    }
+
+    @Test
+    fun `outside development mode Sculk trusts its own hops and does not check`() {
+        val session = menus.open(steve.player, claimMenu(mutableListOf()), 0)
+        server.owned = false
+        session.show()
+        server.owned = true
     }
 
     private fun claimMenu(claims: MutableList<Int>) = menu<Int>(MenuLayout.chest(1)) {
