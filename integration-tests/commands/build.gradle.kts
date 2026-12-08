@@ -30,5 +30,7 @@ registerServerSuite(
         "a-misspelt-command-name-is-corrected",
         "a-player-body-gets-the-player-without-a-cast",
         "a-command-added-at-run-time-reaches-the-client",
+        "a-success-reaches-the-sender-as-vanilla-feedback",
+        "a-privileged-command-is-restricted-for-the-client",
     ),
 )

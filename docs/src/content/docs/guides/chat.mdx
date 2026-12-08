@@ -68,7 +68,7 @@ val chat = Chat(
     defaultChannel = ChatChannel("global"),
     channels = listOf(
         ChatChannel("local", recipients = Recipients.range(100.0)),
-        ChatChannel("staff", ChatFormat.of("<accent>[Staff]</accent> <sender>: <message>"), read = staff, speak = staff, autoJoin = false),
+        ChatChannel("staff", ChatFormat.of("<primary>[Staff]</primary> <sender>: <message>"), read = staff, speak = staff, autoJoin = false),
     ),
 )
 chat.focus(player.uniqueId, "staff")   // their chat goes to staff until they focus another channel

@@ -2,6 +2,10 @@
 
 package studio.sculk.itest.effects
 
+import studio.sculk.ResourceScope
+import kotlinx.coroutines.future.future
+import studio.sculk.item.MapScreens
+import studio.sculk.item.MapPicture
 import studio.sculk.paper.Sculk
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.sound.Sound
@@ -118,6 +122,7 @@ class EffectsCheckPlugin : SculkPaperPlugin(), Listener {
             sounds()
             postEffects()
             waypoints()
+            maps()
             closing()
         }
 
@@ -251,6 +256,20 @@ class EffectsCheckPlugin : SculkPaperPlugin(), Listener {
                     "heard at ${mine.fields[4]}, OtherBot heard the chosen one too: $otherHeard"
             }
 
+            results.verdict("a-ranged-sound-carries-its-range") {
+                // Paper 26.4 sends the range itself; older servers send the volume that carries as far.
+                val inline = runCatching {
+                    org.bukkit.Sound::class.java.getMethod("create", Key::class.java, Float::class.javaObjectType)
+                }.isSuccess
+                val horn = soundCue { at(0, Key.key("sculk-itest:horn"), Sound.Source.AMBIENT, volume = 0.5f, range = 40f) }
+                effects.play(horn, Origin.at(home.clone().add(0.0, 0.0, 24.0)), Viewers.only(player))
+                val heard = bot.await("SOUND") { it.fields[0] == "sculk-itest:horn" }
+                val volume = heard.fields[2].toFloat()
+                val range = heard.fields.getOrElse(5) { "" }
+                val ok = if (inline) range == "40.0" && volume == 0.5f else range.isEmpty() && volume == 2.5f
+                ok to "inline $inline, heard ${heard.fields}"
+            }
+
             results.verdict("a-sound-following-an-entity-is-sent-as-the-entitys") {
                 val chime = SoundCue.of(Sound.sound(Key.key("block.amethyst_block.chime"), Sound.Source.PLAYER, 1f, 1f))
                 effects.play(chime, Origin.following(player), Viewers.only(player))
@@ -310,6 +329,33 @@ class EffectsCheckPlugin : SculkPaperPlugin(), Listener {
                 handle.close()
                 bot.await("WAYPOINT") { it.fields[0] == "TRACK" && it.fields[1] == id }
                 true to ""
+            }
+        }
+
+        private fun maps() {
+            results.verdict("a-map-shows-each-viewer-their-own-picture") {
+                val mapScope = ResourceScope.root("maps")
+                val screens = MapScreens(sculk)
+                val red = MapPicture.filled(0xFFFF0000.toInt())
+                val blue = MapPicture.filled(0xFF0000FF.toInt())
+                val screen = sculk.scope.future { screens.create(home.world, red, mapScope) }.get(10, TimeUnit.SECONDS).getOrThrow()
+                screen.show(player.uniqueId, blue)
+                bot.skipPending()
+                other.skipPending()
+                onPlayer(player) { player.inventory.setItemInMainHand(screen.item()) }
+                onPlayer(otherPlayer) { otherPlayer.inventory.setItemInMainHand(screen.item()) }
+                val id = "${screen.mapId}"
+                val mine = bot.await("MAP") { it.fields[0] == id }
+                val theirs = other.await("MAP") { it.fields[0] == id }
+                screen.clear(player.uniqueId)
+                // A picture rendered before the clear may still be on its way; wait for the shared one.
+                val shared = bot.await("MAP") { it.fields[0] == id && it.fields[2] == theirs.fields[2] }
+                mapScope.close()
+                onPlayer(player) { player.inventory.setItemInMainHand(null) }
+                onPlayer(otherPlayer) { otherPlayer.inventory.setItemInMainHand(null) }
+                val whole = listOf(mine, theirs, shared).all { it.fields[1] == "128x128" && it.fields[3] == "1" }
+                val ok = whole && mine.fields[2] != theirs.fields[2] && shared.fields[2] == theirs.fields[2] && !screen.isOpen
+                ok to "own ${mine.fields}, other's ${theirs.fields}, after clearing ${shared.fields}"
             }
         }
 

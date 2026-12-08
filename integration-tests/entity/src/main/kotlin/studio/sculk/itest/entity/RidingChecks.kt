@@ -34,6 +34,7 @@ import studio.sculk.entity.EntityHandle
 import studio.sculk.entity.Passengers
 import studio.sculk.entity.ScopedModifier
 import studio.sculk.entity.SeatEnd
+import studio.sculk.entity.Steering
 import studio.sculk.entity.TeleportResult
 import studio.sculk.entity.ai
 import studio.sculk.entity.damageInfo
@@ -89,6 +90,7 @@ internal class RidingChecks(
             var player = withTimeout(60.seconds) { joins.receive() }
             delayTicks(60)
             seats(bot, player)
+            steering(bot, player)
             carried(bot, player)
             damage(bot, player)
             looks(bot, player)
@@ -120,6 +122,25 @@ internal class RidingChecks(
         val ok = sitting && ended == SeatEnd.DISMOUNTED && back && closed == SeatEnd.CLOSED && left == 0 && free
         ok to "sat $sitting (client saw ${shown.fields}), sneaking ended it $ended, back where they stood $back, " +
             "closing gave $closed, seats left $left, riding nothing $free"
+    }
+
+    private suspend fun steering(bot: BotDriver, player: Player) = verdict("a-seated-player-steers-with-their-keys") {
+        val scope = sculk.scope.child("steering")
+        val chair = on(player) { player.location.clone().add(1.5, 0.0, 0.5) }
+        val seat = entities.sit(player, chair, scope.resources).getOrThrow()
+        val seen = Channel<Steering>(Channel.UNLIMITED)
+        val controls = entities.controls(player, scope.resources) { seen.trySend(it) }.getOrThrow()
+        val first = withTimeout(5.seconds) { seen.receive() }
+        withAsync { bot.hold("forward", "left") }
+        val pressed = withTimeout(10.seconds) { seen.receive() }
+        val held = controls.steering
+        withAsync { bot.hold() }
+        val released = withTimeout(10.seconds) { seen.receive() }
+        scope.close()
+        val ended = withTimeout(10.seconds) { seat.awaitEnd() }
+        val ok = first.isIdle && pressed == Steering(forward = true, left = true) && pressed.ahead == 1 && pressed.sideways == 1 &&
+            held == pressed && released.isIdle && !controls.isActive && ended == SeatEnd.CLOSED
+        ok to "first $first, pressed $pressed, held $held, released $released, active ${controls.isActive}, seat $ended"
     }
 
     private suspend fun carried(bot: BotDriver, player: Player) = verdict("a-teleport-carries-a-riding-player-across-regions-and-worlds") {

@@ -122,7 +122,8 @@ private const val TICK_MILLIS = 50L
  *   `SIGN line...` (close the open sign editor with up to four lines, as Done would),
  *   `PAYLOAD channel hex` (a plugin message, as a modified client can send), `PACKMODE LOAD|LATE|DECLINE|SILENT` (for later offers),
  *   `COOKIESET key hex` (replace a cookie in the client's jar, as a modified client can),
- *   `SNEAK ON|OFF` (holds or releases sneak, which dismounts a riding player), `QUIT`.
+ *   `SNEAK ON|OFF` (holds or releases sneak, which dismounts a riding player),
+ *   `INPUT key,...|NONE` (holds exactly those of forward, backward, left, right, jump, sneak, sprint), `QUIT`.
  *
  * A slot's name is its item name or custom name in plain text, `#id` for an unnamed item, and the
  * slot is left out when it is empty. Only the open window's state is tracked.
@@ -283,7 +284,10 @@ private class Bot(private val out: PrintStream, packMode: String, private val tr
             )
             is ClientboundSystemChatPacket -> if (!packet.isOverlay) emit("CHAT", plain.serialize(packet.content))
             is ClientboundCommandSuggestionsPacket -> emit("SUGGESTIONS", *CommandWatch.suggestions(packet).toTypedArray())
-            is ClientboundCommandsPacket -> emit("TREE", *CommandWatch.tree(packet).toTypedArray())
+            is ClientboundCommandsPacket -> {
+                emit("TREE", *CommandWatch.tree(packet).toTypedArray())
+                emit("RESTRICTED", *CommandWatch.restricted(packet).toTypedArray())
+            }
             is ClientboundShowDialogGamePacket -> {
                 val shown = if (packet.dialog.isCustom) packet.dialog.custom() else dialogRegistry.getOrNull(packet.dialog.id())?.second
                 if (shown == null) {
@@ -415,11 +419,22 @@ private class Bot(private val out: PrintStream, packMode: String, private val tr
             "PACKMODE" -> packs.mode = parts[1]
             "COOKIESET" -> connection.set(Key.key(parts[1]).asString(), HexFormat.of().parseHex(parts[2]))
             "SNEAK" -> session.send(ServerboundPlayerInputPacket(false, false, false, false, false, parts[1] == "ON", false))
+            "INPUT" -> session.send(input(parts.getOrElse(1) { "NONE" }.lowercase().split(',').toSet()))
             "QUIT" -> return false
             else -> emit("ERROR", "unknown command '${parts[0]}'")
         }
         return true
     }
+
+    private fun input(keys: Set<String>) = ServerboundPlayerInputPacket(
+        "forward" in keys,
+        "backward" in keys,
+        "left" in keys,
+        "right" in keys,
+        "jump" in keys,
+        "sneak" in keys,
+        "sprint" in keys,
+    )
 
     // The carried item and changed slots are the client's prediction; sending none makes the
     // server resynchronise the window after applying the click, which is what a test wants to see.

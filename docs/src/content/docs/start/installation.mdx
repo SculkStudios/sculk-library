@@ -7,7 +7,7 @@ import { Aside, Steps } from '~/components/mdx';
 
 <Aside type="caution" title="Not published yet">
   Sculk 6 artifacts are **not on Maven Central** yet, and there is no release. The coordinates are
-  `studio.sculk:<module>:6.0.0-SNAPSHOT`, and today the only way to get them is to build them
+  `studio.sculk:<module>:6.0.0-SNAPSHOT`, and the only way to get them is to build them
   yourself and install them into your local Maven repository. Publishing to Maven Central through
   the Central Portal is decided ([ADR-0015](https://github.com/SculkStudios/sculk-library/blob/dev/docs/adr/0015-distribution-and-publishing.md))
   but not done. The 5.x JitPack coordinates do not apply to Sculk 6.
@@ -214,7 +214,7 @@ Velocity API, and never shade a GPL or proprietary plugin API; the reasons are i
   On Paper the preferred route is to let the server download Sculk through Paper's library loader
   instead of shading it. The [Sculk Gradle plugin](/start/gradle-plugin/) configures either route for
   you, and the [Sculk Maven plugin](/start/maven-plugin/) writes the library list and checks the result;
-  the library loader needs Sculk on Maven Central, which it is not yet.
+  the library loader needs Sculk on Maven Central, and Sculk 6 is not published there.
 </Aside>
 
 ## Declare Folia support

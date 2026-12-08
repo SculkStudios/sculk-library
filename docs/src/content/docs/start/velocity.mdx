@@ -44,8 +44,8 @@ tasks.shadowJar {
 
 Relocation matters more on Velocity than on Paper: Velocity's plugin class loaders fall through to
 every other plugin's loader, so two plugins that shade Kotlin without relocating it collide. The
-planned `sculk-velocity-runtime` provider plugin will carry Kotlin, kotlinx and Sculk once per
-proxy; it does not exist yet.
+`sculk-velocity-runtime` provider plugin, which will carry Kotlin, kotlinx and Sculk once per proxy,
+is planned and has no code.
 
 The [Gradle plugin](/start/gradle-plugin/) with `flavour = PluginFlavour.VELOCITY` writes the
 descriptor, shades and relocates Sculk for you and adds a `runVelocity` task. Otherwise the plugin
@@ -155,7 +155,7 @@ property unless you pass `developmentMode`.
   a proxy does not tick.
 - **Ready means listening.** The runtime enters `READY` when the proxy binds its Minecraft
   listener, after every plugin has initialised, as Paper's first tick does for a server.
-- **Capabilities.** The proxy runtime resolves no capabilities today; every key reports
+- **Capabilities.** The proxy runtime resolves no capabilities; every key reports
   `Unavailable`.
 
 Inside `start`, or any coroutine in the plugin scope, blocking work moves to `Async` and the code
@@ -196,7 +196,7 @@ configured hub and waits for Velocity's answer, `/find` names a player's server,
 `/maintenance` (with confirmation) saves its state to a typed config, turns away logins without
 `network.maintenance.bypass` and changes the server list. Its commands are built without Velocity
 types, so its unit tests run them through `CommandDispatcher` with the test kit's fakes, and CI
-runs it on a real Velocity on every push.
+runs it on a real Velocity for every pull request.
 
 Commands on the proxy compile into Velocity's own `BrigadierCommand` through
 `sculk-commands-velocity`; see the [commands guide](/guides/commands/).

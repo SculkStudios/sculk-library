@@ -13,11 +13,10 @@ support:
 
 import { Aside } from '~/components/mdx';
 
-{/* Checked against: Configurate 4.2.0 (configurate-yaml; wiki Object Mapper and Kotlin pages, YamlConfigurationLoader reference), Bukkit FileConfiguration as in the Paper API (saveDefaultConfig, getConfig, reloadConfig). Sculk side checked against dev at d2ea4e13: sculk-config/api, ConfigFile.kt, examples/economy, examples/shop. */}
-
 This page moves a config from Configurate or Bukkit's `FileConfiguration` to
 [`sculk-config`](/guides/config/). Read that guide for validation, migrations and environment
-placeholders. `sculk-config` reads YAML into a Kotlin data class with kotlinx.serialization.
+placeholders. `sculk-config` reads YAML into a Kotlin data class with kotlinx.serialization. The comparisons use
+Configurate 4.2.0 and Bukkit's `FileConfiguration` as the Paper API has it.
 
 ```kotlin title="build.gradle.kts"
 plugins {

@@ -1,12 +1,15 @@
 package studio.sculk.entity
 
+import com.destroystokyo.paper.entity.ai.Goal
 import kotlinx.coroutines.CompletableDeferred
+import org.bukkit.Bukkit
 import org.bukkit.Location
 import org.bukkit.NamespacedKey
 import org.bukkit.attribute.Attribute
 import org.bukkit.attribute.AttributeModifier
 import org.bukkit.entity.Entity
 import org.bukkit.entity.LivingEntity
+import org.bukkit.entity.Mob
 import org.bukkit.entity.Player
 import org.bukkit.event.player.PlayerTeleportEvent
 import studio.sculk.ResourceScope
@@ -16,6 +19,7 @@ import studio.sculk.paper.ref
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import java.util.logging.Level
 
 /** A [Seat] on Paper, Folia and Canvas. Its seat entity is never saved, so a crash cannot leave it in the world. */
 internal class PaperSeat(
@@ -70,6 +74,38 @@ internal class PaperSeat(
 }
 
 /** A [ModifierHandle] on Paper, Folia and Canvas. */
+internal class PaperGoalHandle(
+    private val owner: PaperEntities,
+    private val mob: Mob,
+    override val goal: MobGoal<*>,
+    override val priority: Int,
+    private val scope: ResourceScope,
+    private val added: Goal<Mob>,
+) : GoalHandle {
+    override val entity: UUID = mob.uniqueId
+
+    private val active = AtomicBoolean(true)
+
+    override val isActive: Boolean get() = active.get()
+
+    override fun close() = finish(removeFromEntity = true)
+
+    /** Ends the handle once, removing the goal on the mob's thread unless the mob is already gone. */
+    fun finish(removeFromEntity: Boolean) {
+        if (!active.compareAndSet(true, false)) return
+        owner.forget(this)
+        scope.release(this)
+        if (removeFromEntity) {
+            owner.run(mob) {
+                // Another goal under the same key may have replaced this one since; it stays.
+                if (Bukkit.getMobGoals().getAllGoals(mob).any { it === added }) detachGoal(mob, goal)
+            }
+        }
+    }
+
+    override fun toString(): String = "GoalHandle(${goal.key} at $priority on $entity, active=$isActive)"
+}
+
 internal class PaperModifier(
     private val owner: PaperEntities,
     private val target: LivingEntity,
@@ -115,6 +151,43 @@ internal class PaperModifier(
     }
 
     override fun toString(): String = "ModifierHandle(${modifier.key} on $attribute of $entity, active=$isActive)"
+}
+
+/** [Controls] on Paper, Folia and Canvas; [changed] runs on the rider's thread only. */
+internal class PaperControls(
+    private val owner: PaperEntities,
+    private val player: Player,
+    private val onChange: (Steering) -> Unit,
+    private val scope: ResourceScope,
+) : Controls {
+    override val rider: UUID = player.uniqueId
+
+    private val active = AtomicBoolean(true)
+
+    @Volatile private var held: Steering = Steering.NONE
+
+    override val steering: Steering get() = if (active.get()) held else Steering.NONE
+
+    override val isActive: Boolean get() = active.get()
+
+    /** Records [steering] and hands it to the callback; the client resends unchanged keys, which are dropped. */
+    fun changed(steering: Steering, first: Boolean = false) {
+        if (!active.get() || (!first && steering == held)) return
+        held = steering
+        try {
+            onChange(steering)
+        } catch (failure: Exception) {
+            player.server.logger.log(Level.WARNING, "A controls callback for ${player.name} threw; it keeps receiving input.", failure)
+        }
+    }
+
+    override fun close() {
+        if (!active.compareAndSet(true, false)) return
+        owner.forget(this)
+        scope.release(this)
+    }
+
+    override fun toString(): String = "Controls(${player.name}, ${if (isActive) held else "ended"})"
 }
 
 /**
