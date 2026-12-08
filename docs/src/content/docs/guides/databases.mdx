@@ -55,6 +55,8 @@ val database: Database = Database.open(
 ```
 
 - The database closes with the scope you pass. A call after that fails with `DatabaseFailure.Closed`.
+  Closing waits at most five seconds for the pool, so a scope closing on a game thread is never held
+  longer; a pool still closing finishes in the background and the warning callback says so.
 - `open` checks it can connect. A missing driver fails with `MissingIntegration`; a server that is
   down or refuses the password fails with `DatabaseFailure.ConnectionFailed`.
 - The callback receives every schema problem a repository finds and cannot fix. Log it.

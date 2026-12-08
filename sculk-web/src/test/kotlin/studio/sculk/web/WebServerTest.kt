@@ -1,7 +1,12 @@
 package studio.sculk.web
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
@@ -184,6 +189,30 @@ class WebServerTest {
         assertEquals(413, engine.post("/small", "123456789").status)
         assertEquals(204, engine.post("/small", "12345678").status)
         assertEquals(204, engine.post("/large", "123456789").status)
+        assertEquals(2, ran)
+    }
+
+    @Test
+    fun `a request over the concurrency cap is answered 503 with Retry-After and runs nothing`() = runTest {
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        var ran = 0
+        start(WebSettings(port = 0, limits = WebLimits(maxConcurrentRequests = 1))) {
+            get("/held") {
+                ran++
+                started.complete(Unit)
+                release.await()
+                WebResponse.text("done")
+            }
+        }
+        val first = async { engine.get("/held") }
+        withContext(Dispatchers.IO) { withTimeout(5.seconds) { started.await() } }
+        val refused = engine.get("/held")
+        assertEquals(503, refused.status)
+        assertEquals("1", refused.header("Retry-After"))
+        release.complete(Unit)
+        assertEquals(200, first.await().status)
+        assertEquals(200, engine.get("/held").status)
         assertEquals(2, ran)
     }
 

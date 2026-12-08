@@ -1,6 +1,7 @@
 package studio.sculk.resourcepack
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.future.await
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
@@ -20,6 +21,7 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toJavaDuration
@@ -219,12 +221,13 @@ public class ExternalPackHost(
 
         // Resolves the host; the connection resolves it again, so this bounds mistakes in
         // configuration rather than an attacker who controls DNS.
-        private fun refusal(url: URI, allowPrivateNetwork: Boolean): PackFailure.Refused? {
+        private suspend fun refusal(url: URI, allowPrivateNetwork: Boolean): PackFailure.Refused? {
             if (allowPrivateNetwork) return null
             if (url.scheme != "https") return PackFailure.Refused(url, "not https")
             val host = url.host ?: return PackFailure.Refused(url, "no host")
             val addresses = try {
-                InetAddress.getAllByName(host).toList()
+                // A lookup ignores interrupts; awaiting it rather than running it lets the fetch's deadline give up on a hung resolver.
+                CompletableFuture.supplyAsync({ InetAddress.getAllByName(host).toList() }, Dispatchers.IO.asExecutor()).await()
             } catch (unknown: UnknownHostException) {
                 return PackFailure.Refused(url, "the host does not resolve")
             }

@@ -237,10 +237,11 @@ public final class studio/sculk/web/WebHealth {
 
 public final class studio/sculk/web/WebLimits {
 	public fun <init> ()V
+	public synthetic fun <init> (JJJIIILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (JJJIILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (JJJILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getIdleTimeout-UwyO8pc ()J
 	public final fun getMaxBodyBytes ()J
+	public final fun getMaxConcurrentRequests ()I
 	public final fun getMaxTargetLength ()I
 	public final fun getRequestTimeout-UwyO8pc ()J
 	public fun toString ()Ljava/lang/String;

@@ -1,4 +1,5 @@
 public abstract interface class studio/sculk/vault/Economy {
+	public static final field Companion Lstudio/sculk/vault/Economy$Companion;
 	public abstract fun balance (Ljava/util/UUID;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun balance$default (Lstudio/sculk/vault/Economy;Ljava/util/UUID;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun createAccount (Ljava/util/UUID;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -15,6 +16,10 @@ public abstract interface class studio/sculk/vault/Economy {
 	public static synthetic fun transfer$default (Lstudio/sculk/vault/Economy;Ljava/util/UUID;Ljava/util/UUID;Ljava/math/BigDecimal;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun withdraw (Ljava/util/UUID;Ljava/math/BigDecimal;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun withdraw$default (Lstudio/sculk/vault/Economy;Ljava/util/UUID;Ljava/math/BigDecimal;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/vault/Economy$Companion {
+	public final fun getDEFAULT_PROVIDER_TIMEOUT-UwyO8pc ()J
 }
 
 public final class studio/sculk/vault/Economy$DefaultImpls {
@@ -44,8 +49,8 @@ public final class studio/sculk/vault/EconomyFailure : studio/sculk/SculkFailure
 }
 
 public final class studio/sculk/vault/EconomyKt {
-	public static final fun economy (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/vault/EconomyApi;)Lstudio/sculk/SculkResult;
-	public static synthetic fun economy$default (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/vault/EconomyApi;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+	public static final fun economy-SxA4cEA (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/vault/EconomyApi;J)Lstudio/sculk/SculkResult;
+	public static synthetic fun economy-SxA4cEA$default (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/vault/EconomyApi;JILjava/lang/Object;)Lstudio/sculk/SculkResult;
 }
 
 public final class studio/sculk/vault/testing/FakeEconomy : studio/sculk/vault/Economy {
