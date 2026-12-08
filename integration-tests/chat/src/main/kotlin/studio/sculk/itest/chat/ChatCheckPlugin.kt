@@ -101,11 +101,15 @@ class ChatCheckPlugin : SculkPaperPlugin(), Listener {
             (own.fields[0] == "[Staff] SculkBot: staff only" && !leaked) to "sender saw $own, leaked to viewer: $leaked"
         }
         results.verdict("a-mention-is-highlighted-and-heard-by-the-mentioned-player-alone") {
+            val ping: (BotEvent) -> Boolean = { "experience_orb" in it.fields[0].lowercase() }
+            val pingsBefore = viewer.count("SOUND", ping)
             bot.chat("hi @viewer")
             val own = bot.await("PLAYERCHAT") { "hi @viewer" in it.fields[0] }
             val seen = viewer.await("PLAYERCHAT") { "hi @viewer" in it.fields[0] }
-            val heard = viewer.await("SOUND") { "experience_orb" in it.fields[0].lowercase() }
-            val ok = seen.fields[0] == "SculkBot: hi @viewer" && seen.fields.getOrElse(1) { "" } == "@viewer" && own.fields.getOrElse(1) { "" }.isEmpty()
+            // Paper 26.4 sends the mention sound before the chat line, so the wait above may have passed it.
+            val heard = viewer.count("SOUND", ping) > pingsBefore || viewer.sees("SOUND", 30_000, ping)
+            val ok = heard && seen.fields[0] == "SculkBot: hi @viewer" && seen.fields.getOrElse(1) { "" } == "@viewer" &&
+                own.fields.getOrElse(1) { "" }.isEmpty()
             ok to "viewer saw $seen and heard $heard, sender saw $own"
         }
         results.verdict("a-blocking-filter-stops-the-message-and-tells-the-sender") {
