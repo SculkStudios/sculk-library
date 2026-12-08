@@ -105,8 +105,12 @@ Each anchor also lists the Adventure, Brigadier and JSpecify versions its `paper
 read from the published metadata; the scan fails if the floor's Adventure is not the catalog's
 `adventure-floor`. Today that is Adventure 4.20.0 (1.21.4), 4.26.1 (1.21.11, 26.1.2) and 5.2.0
 (26.2, 26.3); Brigadier 1.3.10 everywhere except 1.3.11 on 26.3; JSpecify 1.0.0 everywhere.
-Planned extensions: runtime probe lists, the documentation badges and the compatibility report
-(M6). The generator does not prove behaviour; real servers do.
+It also writes `paper-api-index.tsv`: for every class, each public member whose presence differs from
+its class's or that is experimental on an anchor, and each class not on every anchor. `sculk-tooling-core`
+embeds it, and the Gradle plugin's `sculkCompatibility` and Doctor checks SD007 and SD008 check a plugin's
+compiled references against it from its `api-version` to the newest anchor, offline (ADR-0051). Planned
+extensions: runtime probe lists and the documentation badges. The generator does not prove behaviour; real
+servers do.
 
 ## Adventure
 

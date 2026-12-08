@@ -78,7 +78,7 @@ needs the same files, without a model.
   Reports go to `build/reports/sculk/doctor.txt` and `doctor.json`.
 - **Seams, not features.** Resource-pack builds and typed assets, Migrate, the compatibility report, the
   Maven plugin and the project generator are not in this step; each attaches to the tooling core or to a
-  task the plugin already registers.
+  task the plugin already registers. ADR-0051 adds the first three.
 
 ## Alternatives considered
 

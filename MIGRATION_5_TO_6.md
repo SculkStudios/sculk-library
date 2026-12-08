@@ -2,7 +2,7 @@
 
 Sculk 6 is a rewrite. There is no compatibility facade (ADR-0017). This guide maps every public
 5.2.0 symbol to its 6 replacement and records behaviour that changed on purpose. The `sculkMigrate`
-Gradle task detects 5.x imports in a consumer project and prints the rows below that apply.
+Gradle task does the mechanical part and lists the rest (see [Migrate](#migrate)).
 
 Status: skeleton. Module rows are completed as each 6 module lands (M2 to M5). The 5.2.0 surface
 is inventoried in `docs/research/a-sculk5-audit.md` §2.
@@ -78,9 +78,31 @@ packets, discord, web) are written when those modules land.
 | `PacketDebugService` | Undocumented and unused; PacketEvents' own tooling covers it. |
 | `LegacyCodes` on the public surface | Legacy colour codes are not part of the 6 API; a one-shot migration utility converts stored templates. |
 
+## Migrate
+
+Apply `id("studio.sculk")` to the 5.x project and run `./gradlew sculkMigrate`: a dry run that prints, and
+writes to `build/reports/sculk/migrate.txt`, what it would change and what needs a person.
+`./gradlew sculkMigrate --apply` writes the changes; a second run changes nothing. It works on the project it is
+applied to, so run it in each subproject of a multi-project build. The table it uses is
+`MigrationTable` in `sculk-tooling-core` (ADR-0051).
+
+| Rewritten | Example |
+| --- | --- |
+| JitPack coordinates in `build.gradle(.kts)`, `settings.gradle(.kts)` and `gradle/libs.versions.toml` | `com.github.SculkStudios.sculk-library:sculk-platform:5.2.0` → `studio.sculk:sculk-paper:<6 version>` |
+| Catalog versions named `sculk*` with a 5.x value | `sculk = "5.2.0"` → `sculk = "<6 version>"` |
+| Imports of classes that moved package or were renamed | `studio.sculk.discord.webhook.DiscordWebhook` → `studio.sculk.discord.DiscordWebhook`; `studio.sculk.platform.SculkPlugin` → `studio.sculk.paper.SculkPaperPlugin`, and its uses in that file |
+| Wildcard imports of folded packages | `studio.sculk.discord.message.*` → `studio.sculk.discord.*`, merged with any duplicate |
+
+Reported with file and line, never rewritten: imports from a 5 package that has no 6 package (`gui`, `hud`,
+`visual`, `series`, `scheduler`, `coroutine`, the rest of `platform`, `items` and `integrations`); the split
+`sculk-integrations` artifact; `override fun setup()`, `SculkResult.failure(...)`, unary-plus registration,
+`keep(...)`, the scheduler and coroutine scope, `sculk.events.listen`, `ItemBuilder`, `SculkMessages`,
+`SculkTheme`, `MinecraftFont`, `LegacyCodes`; a JitPack repository. Behaviour changes (below) are never
+detected; read them.
+
 ## Procedure
 
-1. Run `./gradlew sculkMigrate` on the 5.x project for the report.
+1. Run `./gradlew sculkMigrate` on the 5.x project for the report, then `sculkMigrate --apply`.
 2. Replace module coordinates per the table above and import the 6 BOM.
 3. Fix imports module by module, following the symbol tables.
 4. Review every command executor and scheduled task for the execution context it needs.
