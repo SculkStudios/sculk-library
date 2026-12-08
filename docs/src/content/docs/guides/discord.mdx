@@ -130,6 +130,9 @@ sculk.scope.launch(Dispatchers.IO) {
 - Rate limits are handled: a 429 waits the time Discord asks for and retries, and a bucket Discord
   reports as empty is waited out before the next send. Sends on one webhook go one at a time. A wait
   longer than `WebhookSettings.maxRetryWait` fails with `DiscordFailure.RateLimited` instead.
+- At most `WebhookSettings.maxQueued` sends (50 by default) wait behind the one in flight. Past that,
+  a send fails with `DiscordFailure.Busy`: the newest by default, or the oldest waiting one with
+  `overflow = WebhookOverflow.DROP_OLDEST`, for a status feed where only the latest update matters.
 - `DiscordFailure.WebhookGone` means the webhook was deleted: stop using it and tell the operator.
 - No failure, log line or `toString` contains the token.
 - A webhook you created in Discord's settings can only send link buttons. A webhook your bot's

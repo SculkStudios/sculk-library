@@ -39,6 +39,16 @@ public sealed class DiscordFailure : SculkFailure() {
         override val hint: String get() = "Send less often, or batch updates into one message."
     }
 
+    /**
+     * The webhook already held [queued] sends waiting their turn, so this one was refused, or was
+     * dropped for a newer one under [WebhookOverflow.DROP_OLDEST]. Nothing was sent.
+     */
+    @SculkExperimental
+    public class Busy(public val queued: Int) : DiscordFailure() {
+        override val message: String get() = "The Discord webhook already has $queued sends waiting, so this one was not sent."
+        override val hint: String get() = "Send less often, batch updates into one message, or raise WebhookSettings.maxQueued."
+    }
+
     /** Discord answered [status] with error [code] and [discordMessage]. */
     @SculkExperimental
     public class Rejected(public val status: Int, public val code: Int?, public val discordMessage: String) : DiscordFailure() {
