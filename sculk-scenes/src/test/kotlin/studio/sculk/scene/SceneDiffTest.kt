@@ -21,6 +21,25 @@ class SceneDiffTest {
     }
 
     @Test
+    fun `a new shadow or glow colour redraws the look alone`() {
+        val glowing = base.with {
+            block("base", Fixtures.block("minecraft:stone")) {
+                shadowRadius = 1.5f
+                glowColor = Color.AQUA
+            }
+        }
+        val change = SceneDiff.between(base, glowing).single() as NodeChange.Changed
+        assertEquals(setOf(Part.LOOK), change.parts)
+    }
+
+    @Test
+    fun `shadows stay within what Minecraft draws`() {
+        org.junit.jupiter.api.assertThrows<IllegalArgumentException> { DisplayOptions(shadowRadius = -1f) }
+        org.junit.jupiter.api.assertThrows<IllegalArgumentException> { DisplayOptions(shadowStrength = 1.5f) }
+        org.junit.jupiter.api.assertThrows<IllegalArgumentException> { DisplayOptions(shadowRadius = 65f) }
+    }
+
+    @Test
     fun `new text redraws the text alone`() {
         val changes = SceneDiff.between(base, base.withText("title", "Gems <gems>"))
         assertEquals(listOf(NodeChange.Changed(base.withText("title", "Gems <gems>").requireNode("title"), setOf(Part.TEXT))), changes)
