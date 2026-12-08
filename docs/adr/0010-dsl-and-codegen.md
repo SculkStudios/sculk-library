@@ -2,6 +2,9 @@
 
 **Status**: Accepted · **Date**: 2026-10-12 · **Supersedes**: —
 
+> **Status note (2026-12-08):** 6.0 ships the DSL only. `sculk-codegen-annotations` and
+> `sculk-codegen-ksp` are planned after 6.0 (`MODULES.md`); the decision below stands for when they are built.
+
 ## Context
 
 Annotation-driven commands and listeners are popular and concise, but every major command library

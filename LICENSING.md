@@ -128,8 +128,8 @@ Three supported ways to ship Sculk inside a plugin, in order of preference:
 2. Shade and relocate `studio.sculk`, `kotlin` and `kotlinx` with minimisation off. The Gradle
    plugin configures this (`packaging = SHADE`, always on Velocity), and its Doctor fails a build that
    shades any upstream listed above.
-3. On Velocity, the optional `sculk-velocity-runtime` provider plugin, which ships in 6.0 and
-   carries Kotlin, kotlinx and Sculk once per proxy. Velocity's plugin class loaders fall through
+3. On Velocity, the optional `sculk-velocity-runtime` provider plugin, planned after 6.0, which will
+   carry Kotlin, kotlinx and Sculk once per proxy. Velocity's plugin class loaders fall through
    to every other plugin's loader, so two plugins shading unrelocated Kotlin collide; plugins
    that depend on the provider avoid that, and plugins that shade and relocate (option 2) keep
    working without it. Paper gets no shared library plugin: option 1 already gives each plugin its
