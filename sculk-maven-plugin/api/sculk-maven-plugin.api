@@ -1,0 +1,19 @@
+public class studio/sculk/maven/DoctorMojo : studio/sculk/maven/AbstractSculkMojo {
+	public fun <init> ()V
+	public fun execute ()V
+}
+
+public class studio/sculk/maven/MetadataMojo : studio/sculk/maven/AbstractSculkMojo {
+	public fun <init> ()V
+	public fun execute ()V
+}
+
+public class studio/sculk/maven/PluginDependency {
+	public fun <init> ()V
+}
+
+public class studio/sculk/maven/RelocationsMojo : studio/sculk/maven/AbstractSculkMojo {
+	public fun <init> ()V
+	public fun execute ()V
+}
+

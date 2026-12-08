@@ -1,6 +1,7 @@
 package studio.sculk.tooling.doctor
 
 import studio.sculk.annotation.SculkInternal
+import studio.sculk.tooling.BuildTool
 import studio.sculk.tooling.Packaging
 import studio.sculk.tooling.PluginFlavour
 import java.io.DataInputStream
@@ -101,4 +102,6 @@ public data class BuildFacts(
     val sculkModules: List<Coordinates>,
     /** The relocations applied while shading. */
     val relocations: List<Relocation>,
+    /** The build tool that collected the facts; findings name the setting that fixes them there. */
+    val tool: BuildTool = BuildTool.GRADLE,
 )

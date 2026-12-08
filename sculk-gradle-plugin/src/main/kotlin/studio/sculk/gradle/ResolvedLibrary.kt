@@ -2,7 +2,7 @@ package studio.sculk.gradle
 
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.result.ResolvedArtifactResult
-import studio.sculk.tooling.ProvidedApis
+import studio.sculk.tooling.PluginLayout
 import studio.sculk.tooling.SculkModules
 import java.io.File
 
@@ -27,9 +27,9 @@ internal data class ResolvedLibrary(val coordinates: String, val file: File) {
         fun toLoad(artifacts: Collection<ResolvedArtifactResult>, modules: SculkModules): List<ResolvedLibrary> =
             of(artifacts).filterNot { library ->
                 val (group, name) = library.coordinates.split(':')
-                ProvidedApis.isServerGroup(group) || (group == SCULK_GROUP && modules.mustShade(name))
+                !PluginLayout.isLoadable(group, name, modules)
             }
 
-        const val SCULK_GROUP: String = "studio.sculk"
+        const val SCULK_GROUP: String = PluginLayout.SCULK_GROUP
     }
 }

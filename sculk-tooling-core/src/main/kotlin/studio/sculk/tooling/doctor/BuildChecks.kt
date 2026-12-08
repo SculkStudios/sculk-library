@@ -1,6 +1,7 @@
 package studio.sculk.tooling.doctor
 
 import studio.sculk.annotation.SculkInternal
+import studio.sculk.tooling.BuildTool
 import studio.sculk.tooling.MinecraftVersions
 import studio.sculk.tooling.PluginFlavour
 import studio.sculk.tooling.ProvidedApis
@@ -27,6 +28,9 @@ public object BuildChecks {
     public fun catalogue(modules: SculkModules = SculkModules.bundled()): List<DoctorCheck<BuildFacts>> =
         listOf(javaLevel, kotlinTwice, MissingRuntimeEntry(modules), relocations, shadedProvidedApi, apiVersion)
 
+    // Each finding names the setting that fixes it in the build tool the author uses.
+    private fun BuildFacts.advice(gradle: String, maven: String): String = if (tool == BuildTool.MAVEN) maven else gradle
+
     private fun check(id: String, name: String, summary: String, body: (BuildFacts) -> List<Finding>) = object : DoctorCheck<BuildFacts> {
         override val id = id
         override val name = name
@@ -48,7 +52,10 @@ public object BuildChecks {
                 Severity.ERROR,
                 "${jar.name} contains classes for Java ${jar.maxClassMajor - CLASS_FILE_OFFSET} (${jar.newestClasses.joinToString()}), " +
                     "but the servers this plugin declares run Java ${facts.minimumJava}.",
-                "Compile for Java ${facts.minimumJava} (options.release / jvmTarget), or raise api-version to a Minecraft version whose servers run newer Java.",
+                facts.advice(
+                    "Compile for Java ${facts.minimumJava} (options.release / jvmTarget), or raise api-version to a Minecraft version whose servers run newer Java.",
+                    "Compile for Java ${facts.minimumJava} (maven.compiler.release), or raise api-version to a Minecraft version whose servers run newer Java.",
+                ),
             )
         }
     }
@@ -68,7 +75,10 @@ public object BuildChecks {
                         "SD002",
                         Severity.ERROR,
                         "The jar contains the Kotlin standard library (${shadedCopies.first()}) and also asks the server to load ${loaded.first()}.",
-                        "Keep kotlin-stdlib out of the shaded set (the Sculk plugin excludes it under LIBRARY_LOADER) or use packaging SHADE.",
+                        facts.advice(
+                            "Keep kotlin-stdlib out of the shaded set (the Sculk plugin excludes it under LIBRARY_LOADER) or use packaging SHADE.",
+                            "Keep kotlin-stdlib out of maven-shade-plugin's artifactSet (mvn sculk:relocations prints it) or use packaging SHADE.",
+                        ),
                     ),
                 )
             }
@@ -124,7 +134,10 @@ public object BuildChecks {
                         id,
                         Severity.ERROR,
                         "The plugin compiles against ${module.name} but neither shades it nor asks the server to load it.",
-                        "Add it with sculk { modules(\"${module.name.removePrefix("sculk-")}\") } instead of a compileOnly dependency.",
+                        facts.advice(
+                            "Add it with sculk { modules(\"${module.name.removePrefix("sculk-")}\") } instead of a compileOnly dependency.",
+                            "Give ${module.name} compile scope instead of provided, so the server loads it or maven-shade-plugin shades it.",
+                        ),
                     ),
                 )
             }
@@ -134,7 +147,10 @@ public object BuildChecks {
                         id,
                         Severity.ERROR,
                         "$both is shaded into the jar and also loaded by the server, so two copies of its classes meet.",
-                        "Declare it in one configuration only: sculkLibrary to load it, implementation to shade it.",
+                        facts.advice(
+                            "Declare it in one configuration only: sculkLibrary to load it, implementation to shade it.",
+                            "Remove it from maven-shade-plugin's artifactSet; the server loads it (mvn sculk:relocations prints the set to shade).",
+                        ),
                     ),
                 )
             }
@@ -144,7 +160,10 @@ public object BuildChecks {
                         id,
                         Severity.ERROR,
                         "${module.name} links against another plugin's API, which Paper's library class loader cannot see.",
-                        "Shade it: modules added through sculk { modules(...) } are shaded automatically.",
+                        facts.advice(
+                            "Shade it: modules added through sculk { modules(...) } are shaded automatically.",
+                            "Add it to maven-shade-plugin's artifactSet; mvn sculk:relocations prints the configuration.",
+                        ),
                     ),
                 )
             }
@@ -154,7 +173,10 @@ public object BuildChecks {
                         id,
                         Severity.ERROR,
                         "Velocity has no library loader, but ${facts.libraries.size} libraries are listed for it.",
-                        "Move them from sculkLibrary to implementation so they are shaded.",
+                        facts.advice(
+                            "Move them from sculkLibrary to implementation so they are shaded.",
+                            "Shade every library with maven-shade-plugin; mvn sculk:relocations prints the configuration.",
+                        ),
                     ),
                 )
             }
@@ -249,7 +271,10 @@ public object BuildChecks {
                                 "SD004",
                                 Severity.ERROR,
                                 "META-INF/services/$service names $provider, but relocation moved that class, so ServiceLoader finds nothing.",
-                                "Call mergeServiceFiles() on the shadow jar task; the Sculk plugin does under packaging SHADE.",
+                                facts.advice(
+                                    "Call mergeServiceFiles() on the shadow jar task; the Sculk plugin does under packaging SHADE.",
+                                    "Add ServicesResourceTransformer to maven-shade-plugin's transformers.",
+                                ),
                             ),
                         )
                     }
@@ -277,7 +302,10 @@ public object BuildChecks {
                 "SD005",
                 Severity.ERROR,
                 "The jar shades ${api.owner} ($what): ${api.reason.explanation}.",
-                "Depend on it with compileOnly and declare the plugin as a dependency; never shade it.",
+                facts.advice(
+                    "Depend on it with compileOnly and declare the plugin as a dependency; never shade it.",
+                    "Depend on it with provided scope and declare the plugin as a dependency; never shade it.",
+                ),
             )
         }
     }
@@ -297,7 +325,10 @@ public object BuildChecks {
                         "SD006",
                         Severity.ERROR,
                         "${facts.flavour.metadataFile} declares no api-version.",
-                        "Set sculk { apiVersion = \"1.21.4\" }.",
+                        facts.advice(
+                            "Set sculk { apiVersion = \"1.21.4\" }.",
+                            "Set <apiVersion>1.21.4</apiVersion> in the sculk-maven-plugin configuration.",
+                        ),
                     ),
                 )
 

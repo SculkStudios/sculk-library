@@ -24,10 +24,10 @@ fails when anything else reaches a published module's runtime classpath.
 
 ## Build tooling Sculk publishes
 
-`sculk-gradle-plugin` and `sculk-tooling-core` are MIT and run in the author's build, never on a server;
-nothing from them reaches a plugin jar except the metadata file and the generated loader source, which the
-author's build writes. The plugin depends on these at build time (licences read from each repository on
-2026-12-07):
+`sculk-gradle-plugin`, `sculk-maven-plugin` and `sculk-tooling-core` are MIT and run in the author's build,
+never on a server; nothing from them reaches a plugin jar except the metadata file and the generated loader
+source, which the author's build writes. The plugins depend on these at build time (licences read from each
+repository on 2026-12-07 and 2026-12-08):
 
 | Upstream | Licence | Used for | Notes |
 | --- | --- | --- | --- |
@@ -35,6 +35,10 @@ author's build writes. The plugin depends on these at build time (licences read 
 | Shadow 9.6.1 (`com.gradleup.shadow`) | Apache-2.0 | Shading, relocation, service-file merging | Brings Ant, commons-io, commons-codec, jdependency, plexus-utils, plexus-xml, log4j-core and kotlin-metadata-jvm (Apache-2.0), ASM (BSD-3-Clause, through jdependency) and JDOM 2 (BSD-style JDOM licence) into the build only. |
 | Gradle plugin-publish 2.2.1 | Apache-2.0 | Publishing the plugin | Sculk's own build only; brings `maven-model` (Apache-2.0). |
 | jpenilla resource-factory 1.5.0 | Apache-2.0 | Not used | Assessed (ADR-0049): its runtime variant requires Gradle 9.9.2. The metadata writers in `sculk-tooling-core` are Sculk's own code. |
+| Maven 3.9.16 API (`maven-plugin-api`, `maven-core`, `maven-model`, `maven-artifact`) | Apache-2.0 | Compiling `sculk-maven-plugin`'s Mojos | `compileOnly`, without their dependencies: Maven itself supplies them to every plugin at run time, so they are not in the plugin's POM. |
+| `maven-plugin-annotations` 3.16.0 | Apache-2.0 | The Mojo annotations | `compileOnly`, class retention; read by Sculk's own descriptor processor (`tooling/maven-descriptor`, never published, ADR-0050). |
+| `maven-shade-plugin` 3.6.2 | Apache-2.0 | Shading in a Maven build | Not a dependency: `sculk:relocations` prints its configuration for the author's POM. |
+| `maven-plugin-plugin` 3.16.0 | Apache-2.0 | Not used to build | Only the functional test runs it, to compare its descriptor with Sculk's (ADR-0050). |
 | paperweight-userdev | LGPL-2.1 | Not used | Never a dependency of the plugin; authors who need it apply it themselves. |
 
 The provided-API list above has an executable copy in `sculk-tooling-core` (`ProvidedApis`), which the
@@ -95,7 +99,7 @@ libraries, and makes the consequence explicit: a consumer who shades a GPL libra
 jar distributes a GPL-governed work, and a consumer who shades Oraxen, Nexo or ItemsAdder
 redistributes code they have no licence to redistribute.
 
-The Sculk Gradle plugin's Doctor (SD005, ADR-0049) fails the build with the reason when any of these is shaded:
+The Doctor in the Sculk Gradle and Maven plugins (SD005, ADR-0049, ADR-0050) fails the build with the reason when any of these is shaded:
 PacketEvents, ProtocolLib, WorldEdit, FastAsyncWorldEdit, ViaVersion, spark, PlaceholderAPI,
 Vault, VaultUnlocked, Oraxen, Nexo, ItemsAdder, CraftEngine, and the Paper and Velocity APIs. The
 MIT and Apache-2.0 plugin APIs in the list (LuckPerms, MiniPlaceholders, Floodgate,

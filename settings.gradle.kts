@@ -151,8 +151,8 @@ include(
 // Published, generated from the modules above (ADR-0048); they carry no code.
 include(":sculk-bom", ":sculk-catalog", ":sculk-paper-all")
 
-// Published author tooling (ADR-0049); neither is a library, so neither is in the BOM.
-include(":sculk-tooling-core", ":sculk-gradle-plugin")
+// Published author tooling (ADR-0049, ADR-0050); none is a library, so none is in the BOM.
+include(":sculk-tooling-core", ":sculk-gradle-plugin", ":sculk-maven-plugin")
 
 // Never published. Each proves something about the published modules on a real server.
 include(
@@ -192,4 +192,4 @@ include(
 )
 
 // Build tooling that is not itself a Gradle plugin.
-include(":tooling:compatibility")
+include(":tooling:compatibility", ":tooling:maven-descriptor")

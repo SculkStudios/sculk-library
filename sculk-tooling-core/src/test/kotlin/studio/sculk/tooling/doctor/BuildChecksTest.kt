@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import studio.sculk.tooling.BuildTool
 import studio.sculk.tooling.Packaging
 import studio.sculk.tooling.PluginFlavour
 import java.io.File
@@ -84,6 +85,18 @@ class BuildChecksTest {
         val findings = BuildChecks.run(healthy.copy(sculkModules = listOf(core.coordinates, config))).findings
         assertEquals(listOf("SD003"), findings.map { it.checkId })
         assertTrue(findings.single().message.contains("sculk-config"))
+        assertTrue(findings.single().fix.contains("sculk { modules(\"config\") }"), findings.single().fix)
+    }
+
+    @Test
+    fun `a finding in a Maven build names the Maven setting that fixes it`() {
+        val config = coordinates("studio.sculk:sculk-config:6.0.0")
+        val facts = healthy.copy(sculkModules = listOf(core.coordinates, config), apiVersion = null, tool = BuildTool.MAVEN)
+        val fixes = BuildChecks.run(facts).findings.associate { it.checkId to it.fix }
+        assertEquals(setOf("SD003", "SD006"), fixes.keys)
+        assertTrue(fixes.getValue("SD003").contains("compile scope instead of provided"), fixes.toString())
+        assertTrue(fixes.getValue("SD006").contains("<apiVersion>1.21.4</apiVersion>"), fixes.toString())
+        assertFalse(fixes.values.any { "sculk {" in it }, fixes.toString())
     }
 
     @Test
