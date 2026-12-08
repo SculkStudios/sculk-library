@@ -4,7 +4,7 @@ import studio.sculk.annotation.SculkExperimental
 import kotlin.math.floor
 
 /**
- * Blends two values of [T]: [fraction] 0 is [from], 1 is [to]. A fraction outside 0 to 1 comes from
+ * Blends two values of [T]: a `fraction` of 0 is `from`, 1 is `to`. A fraction outside 0 to 1 comes from
  * an overshooting easing and should carry on past the nearer value. Must be pure, like [Easing].
  */
 @SculkExperimental

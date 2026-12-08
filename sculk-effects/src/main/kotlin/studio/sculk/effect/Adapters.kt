@@ -8,7 +8,7 @@ import org.bukkit.entity.LivingEntity
 import org.bukkit.entity.Player
 import studio.sculk.annotation.SculkInternal
 
-/** Paper's `PlayerPostEffects`, from Minecraft 26.3 (ADR-0028, ADR-0035). Not API. Every call runs on [player]'s thread. */
+/** Paper's `PlayerPostEffects`, from Minecraft 26.3 (ADR-0028, ADR-0035). Not API. Every call runs on the player's thread. */
 @SculkInternal
 public interface PostEffectAdapter {
     /** Appends [effect] to [player]'s list; false when it is already there. */

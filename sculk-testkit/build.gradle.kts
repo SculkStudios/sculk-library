@@ -28,4 +28,7 @@ dependencies {
     // The connection fakes likewise reach only plugins that already depend on sculk-connection.
     compileOnly(project(":sculk-connection"))
     testImplementation(project(":sculk-connection"))
+    // FakeNetwork likewise reaches only plugins that already depend on sculk-network.
+    compileOnly(project(":sculk-network"))
+    testImplementation(project(":sculk-network"))
 }

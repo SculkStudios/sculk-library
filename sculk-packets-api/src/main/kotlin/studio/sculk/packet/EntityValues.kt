@@ -124,7 +124,7 @@ public class EntityValues private constructor(private val values: Map<EntityFiel
 
     override fun toString(): String = fields.joinToString(prefix = "EntityValues(", postfix = ")") { "$it=${values[it]}" }
 
-    /** Collects values for [entityValues]. */
+    /** Collects values for [EntityValues.of]. */
     @SculkExperimental
     public class Builder internal constructor() {
         private val values = LinkedHashMap<EntityField<*>, Any?>()

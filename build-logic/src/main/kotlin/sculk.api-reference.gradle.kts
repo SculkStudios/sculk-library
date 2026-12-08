@@ -5,6 +5,8 @@ plugins {
 }
 
 // The same list as the BOM (PublishedModules): the code modules, not the BOM, catalog or aggregate.
+// The build tooling stays out (ADR-0049): sculk-tooling-core is @SculkInternal apart from the enums
+// the build plugins' DSL takes, which the Gradle plugin and publishing guides document.
 subprojects.forEach { module ->
     module.pluginManager.withPlugin(studio.sculk.gradle.PublishedModules.LIBRARY_PLUGIN) {
         dependencies.add("dokka", dependencies.project(mapOf("path" to module.path)))
