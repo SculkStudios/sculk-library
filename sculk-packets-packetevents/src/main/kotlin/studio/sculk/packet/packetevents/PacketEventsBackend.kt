@@ -8,6 +8,11 @@ import com.github.retrooper.packetevents.event.PacketSendEvent
 import com.github.retrooper.packetevents.event.ProtocolPacketEvent
 import com.github.retrooper.packetevents.netty.buffer.ByteBufHelper
 import com.github.retrooper.packetevents.protocol.ConnectionState
+import com.github.retrooper.packetevents.protocol.advancements.Advancement
+import com.github.retrooper.packetevents.protocol.advancements.AdvancementDisplay
+import com.github.retrooper.packetevents.protocol.advancements.AdvancementHolder
+import com.github.retrooper.packetevents.protocol.advancements.AdvancementProgress
+import com.github.retrooper.packetevents.protocol.advancements.AdvancementType
 import com.github.retrooper.packetevents.protocol.entity.data.EntityData
 import com.github.retrooper.packetevents.protocol.entity.data.EntityDataTypes
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes
@@ -48,6 +53,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSc
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerTeams
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerTeams.NameTagVisibility
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateAdvancements
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateScore
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWaypoint
 import io.github.retrooper.packetevents.util.SpigotConversionUtil
@@ -77,6 +83,7 @@ import studio.sculk.packet.PacketItem
 import studio.sculk.packet.PacketType
 import studio.sculk.packet.PlayerInfoAdd
 import studio.sculk.packet.PlayerInfoRemove
+import studio.sculk.packet.PlayerListName
 import studio.sculk.packet.ResetScore
 import studio.sculk.packet.RotateEntity
 import studio.sculk.packet.RotateHead
@@ -86,6 +93,8 @@ import studio.sculk.packet.ScoreboardScore
 import studio.sculk.packet.ScoreboardTeam
 import studio.sculk.packet.SpawnEntity
 import studio.sculk.packet.TeleportEntity
+import studio.sculk.packet.Toast
+import studio.sculk.packet.ToastFrame
 import studio.sculk.packet.TrackedWaypoint
 import studio.sculk.packet.spi.EntityLayout
 import studio.sculk.packet.spi.LazyBlocks
@@ -414,6 +423,34 @@ internal class PacketEventsBackend(private val runtime: PaperRuntime) : PacketBa
         is RotateEntity -> listOf(WrapperPlayServerEntityRotation(packet.entityId, packet.yaw, packet.pitch, packet.onGround))
 
         is TrackedWaypoint -> listOf(waypoint(packet))
+
+        is Toast -> toast(packet)
+
+        is PlayerListName -> listOf(
+            WrapperPlayServerPlayerInfoUpdate(
+                EnumSet.of(WrapperPlayServerPlayerInfoUpdate.Action.UPDATE_DISPLAY_NAME),
+                listOf(WrapperPlayServerPlayerInfoUpdate.PlayerInfo(packet.uuid).apply { displayName = packet.name }),
+            ),
+        )
+    }
+
+    // ADR-0056: a hidden advancement, already completed, shows its toast; removed in the same flush, it
+    // never reaches the server's advancement data or the advancements screen.
+    private fun toast(packet: Toast): List<PacketWrapper<*>> {
+        val key = ResourceLocation("sculk", "toast/${UUID.randomUUID()}")
+        val frame = when (packet.frame) {
+            ToastFrame.TASK -> AdvancementType.TASK
+            ToastFrame.GOAL -> AdvancementType.GOAL
+            ToastFrame.CHALLENGE -> AdvancementType.CHALLENGE
+        }
+        val icon = SpigotConversionUtil.fromBukkitItemStack(bukkit(packet.icon))
+        val display = AdvancementDisplay(packet.title, Component.empty(), icon, frame, null, true, true)
+        val advancement = Advancement(null, display, listOf(TOAST_CRITERION), listOf(listOf(TOAST_CRITERION)), false)
+        val done = AdvancementProgress(mapOf(TOAST_CRITERION to AdvancementProgress.CriterionProgress(System.currentTimeMillis())))
+        return listOf(
+            WrapperPlayServerUpdateAdvancements(false, listOf(AdvancementHolder(key, advancement)), emptySet(), mapOf(key to done), false),
+            WrapperPlayServerUpdateAdvancements(false, emptyList(), setOf(key), emptyMap(), false),
+        )
     }
 
     private fun waypoint(packet: TrackedWaypoint): WrapperPlayServerWaypoint {
@@ -514,6 +551,7 @@ internal class PacketEventsBackend(private val runtime: PaperRuntime) : PacketBa
 
     private companion object {
         const val TEXTURES = "textures"
+        const val TOAST_CRITERION = "shown"
 
         val WAYPOINTS: MinecraftVersion = MinecraftVersion.of(1, 21, 6)
 

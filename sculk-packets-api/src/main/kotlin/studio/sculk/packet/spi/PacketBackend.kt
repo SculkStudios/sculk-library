@@ -40,7 +40,8 @@ public interface PacketBackend {
     public val teleports: Boolean
 
     /** Whether it can send [type] on this server; teleports are answered by [teleports]. */
-    public fun sends(type: PacketType<*>): Boolean = type != PacketType.TRACKED_WAYPOINT
+    public fun sends(type: PacketType<*>): Boolean =
+        type != PacketType.TRACKED_WAYPOINT && type != PacketType.TOAST && type != PacketType.PLAYER_LIST_NAME
 
     /**
      * Starts delivering modelled packets, chunk sends and departures to [sink], until the handle
