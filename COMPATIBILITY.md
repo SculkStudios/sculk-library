@@ -169,6 +169,31 @@ phase (Paper 26.3 build 273); Sculk follows the Adventure request callback inste
 both paths. The pack format comes from the running server's `version.json`: 46 on 1.21.4 and 97.1 on
 26.3, as read on those servers (ADR-0043).
 
+Off-server, the build and `PackRules` use `PackFormatTable`, generated from
+`sculk-resourcepack-model/src/data/pack-formats.tsv`; a test fails when `gradle/servers.json` pins an anchor the
+table lacks (ADR-0059).
+
+| Minecraft | Pack format | Anchored | Source |
+| --- | --- | --- | --- |
+| 1.21.4 | 46 | yes | server jar `version.json` |
+| 1.21.5 | 55 | no | minecraft.wiki |
+| 1.21.6 | 63 | no | minecraft.wiki |
+| 1.21.7, 1.21.8 | 64 | no | minecraft.wiki |
+| 1.21.9, 1.21.10 | 69.0 | no | minecraft.wiki |
+| 1.21.11 | 75.0 | yes | server jar `version.json` |
+| 26.1, 26.1.2 | 84.0 | 26.1.2 | server jar `version.json` |
+| 26.2 | 88.0 | yes | server jar `version.json` |
+| 26.3 | 97.1 | yes | server jar `version.json` |
+| 26.4 | 104.0 | no: Paper 26.4 is not stable | minecraft.wiki (26.4-rc-2) |
+
+`PackRules` keys its version rules on these rows: special models `bed`, `standing_sign` and `hanging_sign`
+removed in 26.2, the `map_color` tint removed in 26.3, the `component` property from 1.21.5, `oversized_in_gui`
+from 1.21.6, `on_shelf` from 1.21.9, `swap_animation_scale` and `mipmap_strategy` from 1.21.11,
+`transformation` from 26.1, palettes moved in 26.3, and `intentionally_empty` and the reserved
+`menu.custom_options` and `menu.custom_screen_info` keys in 26.4. The rules come from minecraft.wiki; only
+the 1.21.4 and 26.3 rows are exercised on a server, where the test client downloads a built pack and reports it
+loaded; that client checks the SHA-1, not the assets, so no rule is proved against a rendering client.
+
 ## Connections
 
 | Server | Login gates | Configuration steps | Cookies at login | Spawn hook | Proved |
