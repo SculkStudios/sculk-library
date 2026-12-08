@@ -28,6 +28,7 @@ import java.nio.file.Path
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 class DatabaseTest {
     @TempDir
@@ -317,6 +318,19 @@ class DatabaseTest {
         assertTrue(outcome.isCompleted, "the caller was told nothing about a write that committed")
         outcome.await().getOrThrow()
         assertEquals(1L, ledger.count().getOrThrow())
+    }
+
+    @Test
+    fun `every repository statement carries the configured query timeout`() = real {
+        val database = open(RecordingSqlite.file(directory.resolve("bounded.db")).copy(queryTimeout = 7.seconds))
+        val ledger = database.repository<Entry, Long>("ledger").getOrThrow()
+        RecordingSqlite.queryTimeouts.clear()
+
+        ledger.insert(Entry(1, "steve", 60)).getOrThrow()
+        ledger.findById(1).getOrThrow()
+        ledger.update(field<Long>("id") eq 1, field<Long>("amount") minus 10).getOrThrow()
+
+        assertEquals(listOf(7, 7, 7), RecordingSqlite.queryTimeouts.toList())
     }
 
     @Test
