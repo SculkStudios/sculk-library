@@ -237,6 +237,17 @@ public final class studio/sculk/testkit/FakeLoginGates : studio/sculk/connection
 	public fun preloaded (Ljava/util/UUID;Lstudio/sculk/connection/PreloadKey;)Ljava/lang/Object;
 }
 
+public final class studio/sculk/testkit/FakeNetwork {
+	public synthetic fun <init> (Lkotlinx/coroutines/CoroutineScope;IJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lkotlinx/coroutines/CoroutineScope;IJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun connect (Ljava/lang/String;)V
+	public final fun disconnect (Ljava/lang/String;)V
+	public final fun getFailures ()Ljava/util/List;
+	public final fun getMaxPayload ()I
+	public final fun getRequestTimeout-UwyO8pc ()J
+	public final fun node (Ljava/lang/String;)Lstudio/sculk/network/Network;
+}
+
 public final class studio/sculk/testkit/FakePackets : studio/sculk/packet/Packets {
 	public fun <init> (Lstudio/sculk/runtime/SculkRuntime;Lstudio/sculk/execution/SculkScope;)V
 	public synthetic fun <init> (Lstudio/sculk/runtime/SculkRuntime;Lstudio/sculk/execution/SculkScope;ILkotlin/jvm/internal/DefaultConstructorMarker;)V

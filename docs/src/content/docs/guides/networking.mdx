@@ -201,7 +201,26 @@ same secret, so any node can speak for any other.
 
 ## Test without servers
 
-`FakePluginNetwork` from `sculk-testkit` links a fake proxy and fake backends, with players you
+`FakeNetwork` from `sculk-testkit` gives you nodes of a `Network` in memory, with no runtime,
+transport or secret. Messages and requests are encoded as CBOR and decoded at the other end, and
+the guarantees hold as on servers: one sender's messages arrive in order, a responder runs to the
+end past a timeout, and an idempotency key runs a handler once. Handlers run in the scope you pass;
+in `runTest`, give it `backgroundScope` and deliver with `runCurrent()` or `advanceTimeBy`:
+
+```kotlin
+@Test
+fun `the proxy answers where a player is`() = runTest {
+    val network = FakeNetwork(backgroundScope)
+    network.node(Network.PROXY).respond(WHERE_IS, ExecutionContext.Proxy) { _, _ -> SculkResult.success(Location("lobby")) }
+    val lobby = network.node("lobby")
+
+    assertEquals(SculkResult.success(Location("lobby")), lobby.request(Network.PROXY, WHERE_IS, WhereIs("Steve")))
+    network.disconnect(Network.PROXY) // no carrier now: the next request fails with NoCarrier
+}
+```
+
+It does not model frames. To test signing, replays or a forging client, open the real network over
+`FakePluginNetwork`, which links a fake proxy and fake backends, with players you
 connect and disconnect, so you can test both sides of a conversation in one test:
 
 ```kotlin
