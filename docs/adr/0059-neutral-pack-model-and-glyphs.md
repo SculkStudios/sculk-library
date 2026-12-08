@@ -15,7 +15,7 @@ ADR-0049's language-level limit rules it out for the second. A second model in `
 ## Decision
 
 - **A new neutral module, `sculk-resourcepack-model`**, depending only on `sculk-core` and compiled at language and
-  API level 2.2 like `sculk-tooling-core`. It is a library (in the BOM), so plugins use it at run time;
+  API level 2.3 like `sculk-tooling-core`. It is a library (in the BOM), so plugins use it at run time;
   `sculk-resourcepack` exposes it with `api`, and `sculk-tooling-core` with `api`, so the Gradle and Maven plugins
   reach the same classes. Its whole surface is experimental. `ModuleRules` lists it as neutral and build-tool free.
 - **JSON only through a serializer.** The module has its own small JSON tree, writer and strict reader (no new

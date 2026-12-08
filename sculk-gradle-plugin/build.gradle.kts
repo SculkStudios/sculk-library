@@ -15,11 +15,11 @@ description = "Sculk Studio Gradle plugin: plugin metadata, library loading or s
 
 kotlin {
     compilerOptions {
-        // Gradle loads the plugin with its embedded Kotlin standard library and reads its metadata at
-        // language level 2.2 from Gradle 9.7 on; class-compiled lambdas keep providers serialisable for
-        // the configuration cache.
-        languageVersion = KotlinVersion.KOTLIN_2_2
-        apiVersion = KotlinVersion.KOTLIN_2_2
+        // Gradle loads the plugin with its embedded Kotlin standard library (2.4.0 on 9.7) and reads its
+        // metadata at language level 2.2, which accepts 2.3 and nothing newer; class-compiled lambdas keep
+        // providers serialisable for the configuration cache.
+        languageVersion = KotlinVersion.KOTLIN_2_3
+        apiVersion = KotlinVersion.KOTLIN_2_3
         freeCompilerArgs.addAll("-Xlambdas=class", "-Xsam-conversions=class")
         // The Doctor's finding model in sculk-core is experimental and shared with the runtime Doctor (ADR-0052).
         optIn.add("studio.sculk.annotation.SculkExperimental")

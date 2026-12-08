@@ -1,0 +1,21 @@
+default:
+  name: Sculk Studio
+  icon: https://raw.githubusercontent.com/SculkStudios/sculk-library/dev/.github/assets/sculk.png
+  color: "#2DD4BF"
+areas:
+  - name: Sculk Docs
+    paths: ["docs/**", "*.md", "docs/adr/**"]
+    icon: https://raw.githubusercontent.com/SculkStudios/sculk-library/dev/.github/assets/sculk.png
+  - name: Sculk Build
+    paths: ["build-logic/**", "gradle/**", "*.gradle.kts", ".github/**", "tooling/**"]
+    icon: https://raw.githubusercontent.com/SculkStudios/sculk-library/dev/.github/assets/sculk.png
+  - name: Sculk Tests
+    paths: ["integration-tests/**", "benchmarks/**"]
+    icon: https://raw.githubusercontent.com/SculkStudios/sculk-library/dev/.github/assets/sculk.png
+housekeeping:
+  - "**/api/*.api"
+  - "gradle/verification-metadata.xml"
+  - "docs/bun.lock"
+  - "**/*.baseline.json"
+tests:
+  - "integration-tests/**"

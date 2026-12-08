@@ -8,13 +8,25 @@
     "group:junit-frameworkMonorepo"
   ],
   "baseBranchPatterns": [
-    "dev"
+    "main",
+    "5.x"
   ],
   "dependencyDashboard": true,
   "dependencyDashboardApproval": true,
   "automerge": false,
   "minimumReleaseAge": "7 days",
   "packageRules": [
+    {
+      "description": "5.x is maintenance only: it takes patch releases and security fixes, never a new minor or major.",
+      "matchBaseBranches": [
+        "5.x"
+      ],
+      "matchUpdateTypes": [
+        "major",
+        "minor"
+      ],
+      "enabled": false
+    },
     {
       "groupName": "Kotlin toolchain",
       "matchPackageNames": [

@@ -15,8 +15,10 @@
       <ignored-keys>
          <ignored-key id="0FEE2C7D899F676A" reason="team.unnamed:inject, recorded by hand; its jar checksum was checked against Maven Central"/>
          <ignored-key id="1D2BA80E0AB971B7" reason="Key couldn't be downloaded from any key server"/>
+         <ignored-key id="1F318213E56E467A" reason="Key couldn't be downloaded from any key server"/>
          <ignored-key id="2C7B12F2A511E325" reason="Key couldn't be downloaded from any key server"/>
          <ignored-key id="36A22209606109DC" reason="Key couldn't be downloaded from any key server"/>
+         <ignored-key id="55A58E21609DEC6E" reason="Key couldn't be downloaded from any key server"/>
          <ignored-key id="5E975CB00C643DBF" reason="Key couldn't be downloaded from any key server"/>
          <ignored-key id="5F62A01FF86B4003" reason="Key couldn't be downloaded from any key server"/>
          <ignored-key id="6329ADE2B25B244B" reason="Key couldn't be downloaded from any key server"/>
@@ -34,7 +36,10 @@
             <trusting group="org.codehaus.plexus" name="plexus-utils" version="4.0.3"/>
          </trusted-key>
          <trusted-key id="019082BC00E0324E2AEF4CF00D3B328562A119A7" group="org.openjdk.jmh"/>
-         <trusted-key id="03C123038C20AAE9E286C857479D601F3A7B5C1A" group="com.github.ajalt.clikt"/>
+         <trusted-key id="03C123038C20AAE9E286C857479D601F3A7B5C1A">
+            <trusting group="com.github.ajalt.clikt"/>
+            <trusting group="^com[.]github[.]ajalt($|([.].*))" regex="true"/>
+         </trusted-key>
          <trusted-key id="03C4EFFEC6BB051F67893B3B0FE36DD06EB784A8" group="net.lenni0451.commons"/>
          <trusted-key id="077E8893A6DCC33DD4A4D5B256E73BA9A0B592D0">
             <trusting group="org.apache.logging" name="logging-parent" version="11.3.0"/>
@@ -45,6 +50,7 @@
          <trusted-key id="0CB5871FB7BF3B351614BBF6CA85FFE638D4407A" group="it.unimi.dsi" name="fastutil"/>
          <trusted-key id="0CDE80149711EB46DFF17AE421A24B3F8B0F594A" group="org.apache" name="apache" version="16"/>
          <trusted-key id="0D35D3F60078655126908E8AF3D1600878E85A3D" group="io.netty"/>
+         <trusted-key id="0F631C1DD2A656869B1F47350FDF10E71780F7FD" group="io.github.ktlint.core"/>
          <trusted-key id="10F3C7A02ECA55E502BADCF3991EFB94DB91127D" group="org.ow2" name="ow2" version="1.5.1"/>
          <trusted-key id="120D6F34E627ED3A772EBBFE55C7E5E701832382" group="org.yaml" name="snakeyaml" version="2.2"/>
          <trusted-key id="12487D8F0DA2EECAE389A5C00F6BB0657A03AC94" group="net.raphimc" name="MinecraftAuth" version="5.0.0"/>
@@ -88,6 +94,7 @@
             <trusting group="org.apache.groovy" name="groovy-bom" version="4.0.22"/>
             <trusting group="org.apache.groovy" name="groovy-bom" version="4.0.27"/>
          </trusted-key>
+         <trusted-key id="3F05DDA9F317301E927136D417A27CE7A60FF5F0" group="io.opentelemetry"/>
          <trusted-key id="4021EEEAFF5DE8404DCD0A270AA3E5C3D232E79B" group="jakarta.inject" name="jakarta.inject-api" version="2.0.1"/>
          <trusted-key id="41A1A08C62FCA78B79D3081164A16FAAEC16A4BE" group="org.apache.commons" name="commons-math3" version="3.6.1"/>
          <trusted-key id="41B962CF9AA2A26FF1F234D2A6144824624A3CBA" group="io.leangen.geantyref" name="geantyref" version="1.3.16"/>
@@ -104,16 +111,25 @@
             <trusting group="io.projectreactor" name="reactor-core" version="3.8.7"/>
             <trusting group="org.springframework" name="spring-framework-bom" version="5.3.39"/>
          </trusted-key>
-         <trusted-key id="4C470FFFEFC4D3DC59778655CE1A3DD5E3C94F49" group="org.mariadb.jdbc" name="mariadb-java-client" version="3.5.11"/>
+         <trusted-key id="4C470FFFEFC4D3DC59778655CE1A3DD5E3C94F49">
+            <trusting group="org.mariadb.jdbc" name="mariadb-java-client" version="3.5.11"/>
+            <trusting group="org.mariadb.jdbc" name="mariadb-java-client" version="4.0.0"/>
+         </trusted-key>
          <trusted-key id="517B94F8D0A46317A28D8AB30DA8A5EC02D11EAD" group="net.sf.jopt-simple" name="jopt-simple" version="5.0.4"/>
          <trusted-key id="56CEE778E1531BD70ECB0F47BEC27E87C49F2E2B" group="com.google.inject"/>
+         <trusted-key id="5719E50EAC5A4B1DD390B72C2A742740E08E7F8D" group="org.antlr"/>
          <trusted-key id="5DD80B0DDCCBE005F0A47FD66751E1A6E2001B8D" group="^com[.]squareup($|([.].*))" regex="true"/>
          <trusted-key id="5F11D9ED3563C0AE8D7FADA04300F890D2E7B4B2" group="net.kyori"/>
+         <trusted-key id="5F6C2148AD4911FE308110E5F0D0AE433308B042" group="io.github.detekt.sarif4k"/>
          <trusted-key id="60200AC4AE761F1614D6C46766D68DAA073BE985">
             <trusting group="ch.qos.logback"/>
             <trusting group="org.slf4j"/>
          </trusted-key>
-         <trusted-key id="635EE627345F3C1DD422B2E207D3516820BCF6B1" group="com.github.ben-manes.caffeine" name="caffeine" version="3.3.1"/>
+         <trusted-key id="6214760097DC5CFAD0175AC2C9FBAA83A8753994" group="org.codehaus.woodstox"/>
+         <trusted-key id="635EE627345F3C1DD422B2E207D3516820BCF6B1">
+            <trusting group="com.github.ben-manes.caffeine" name="caffeine" version="2.9.3"/>
+            <trusting group="com.github.ben-manes.caffeine" name="caffeine" version="3.3.1"/>
+         </trusted-key>
          <trusted-key id="64B8CDE8F954E64E5BC980399FFA6739E3F58E5C" group="com.neovisionaries" name="nv-websocket-client" version="2.14"/>
          <trusted-key id="682F765EEA718D250BBDB2F1685C46769DBB5E5D" group="com.squareup" name="kotlinpoet" version="1.3.0"/>
          <trusted-key id="694621A7227D8D5289699830ABE9F3126BB741C1" group="com.google.guava" name="guava-parent" version="26.0-android"/>
@@ -137,7 +153,10 @@
             <trusting group="^org[.]apache($|([.].*))" regex="true"/>
          </trusted-key>
          <trusted-key id="8569C95CADC508B09FE90F3002216ED811210DAA" group="io.github.detekt.sarif4k"/>
-         <trusted-key id="86C0144909739E0EE3D1B545305F296EAC47556B" group="org.postgresql" name="postgresql" version="42.7.14"/>
+         <trusted-key id="86C0144909739E0EE3D1B545305F296EAC47556B">
+            <trusting group="org.postgresql" name="postgresql" version="42.7.14"/>
+            <trusting group="org.postgresql" name="postgresql" version="42.7.15"/>
+         </trusted-key>
          <trusted-key id="8756C4F765C9AC3CB6B85D62379CE192D401AB61" group="org.rnorth.duct-tape" name="duct-tape" version="1.0.8"/>
          <trusted-key id="87CE80B8DF4E5CF5B69E7EA75DC7826B6CE040DC" group="beer.devs" name="itemsadder-api" version="4.0.18-beta-10"/>
          <trusted-key id="88BE34F94BDB2B5357044E2E3A387D43964143E3">
@@ -145,6 +164,7 @@
             <trusting group="org.apache.maven.resolver"/>
             <trusting group="org.eclipse.sisu"/>
          </trusted-key>
+         <trusted-key id="8A10792983023D5D14C93B488D7F1BEC1E2ECAE7" group="com.fasterxml"/>
          <trusted-key id="8E3A02905A1AE67E7B0F9ACD3967D4EDA591B991">
             <trusting group="io.ktor"/>
             <trusting group="org.jetbrains.kotlinx" name="kotlinx-html-jvm" version="0.9.1"/>
@@ -160,6 +180,7 @@
          <trusted-key id="A5FFC3276C9954A9CAB05AF1158F5701A6AAD00C" group="com.intellectualsites.bom" name="bom-newest"/>
          <trusted-key id="A7892505CF1A58076453E52D7999BEFBA1039E8B" group="net.bytebuddy"/>
          <trusted-key id="AA70C7C433D501636392EC02153E7A3C2B4E5118" group="org.eclipse.ee4j" name="project"/>
+         <trusted-key id="AC0DEC49536DBA0E75C27D56E3BA60ACAC1A05AE" group="com.mysql" name="mysql-connector-j" version="26.10.0"/>
          <trusted-key id="ADBC987D1A7B91DB6B0AAA81995EFBF4A3D20BEB" group="com.pinterest.ktlint"/>
          <trusted-key id="AEB1E1AEC035C66FA39589D13EFC46EE83C40224" group="com.networknt" name="json-schema-validator" version="2.0.8"/>
          <trusted-key id="B1DCB69DFBAD15DFC6214C44717134BDA955E8F3" group="com.googlecode.json-simple" name="json-simple" version="1.1.1"/>
@@ -177,7 +198,9 @@
          <trusted-key id="D233B6C6E7EDC0866D486C166054D87C226DFDC2" group="com.code-intelligence"/>
          <trusted-key id="DB467D22A2666D061FDD120DB5BD4591883D638C" group="com.tngtech.archunit" name="archunit" version="1.5.1"/>
          <trusted-key id="DBD744ACE7ADE6AA50DD591F66B50994442D2D40" group="^com[.]squareup($|([.].*))" regex="true"/>
+         <trusted-key id="DC98224C6421A7A5BB87F346ED2378CD09A08CDE" group="org.fusesource.jansi" name="jansi" version="2.4.0"/>
          <trusted-key id="E557B8C86E0CE329D6C58EF9F379C293F178751F" group="net.dmulloy2" name="ProtocolLib" version="5.4.0"/>
+         <trusted-key id="E77417AC194160A3FABD04969A259C7EE636C5ED" group="com.google.errorprone"/>
          <trusted-key id="E7DC75FC24FB3C8DFE8086AD3D5839A2262CBBFB">
             <trusting group="org.jetbrains.kotlinx"/>
             <trusting group="org.jetbrains.lincheck"/>
@@ -205,7 +228,10 @@
             <trusting group="org.apache.maven" name="maven-parent" version="49"/>
             <trusting group="org.codehaus.plexus"/>
          </trusted-key>
-         <trusted-key id="FA7929F83AD44C4590F6CC6815C71C0A4E0B8EDD" group="net.java.dev.jna" name="jna" version="5.18.1"/>
+         <trusted-key id="FA7929F83AD44C4590F6CC6815C71C0A4E0B8EDD">
+            <trusting group="net.java.dev.jna" name="jna" version="5.18.1"/>
+            <trusting group="net.java.dev.jna" name="jna" version="5.19.1"/>
+         </trusted-key>
          <trusted-key id="FEB9209F2F2F3F4664841E55AC107B386692DADD" group="software.amazon.awssdk"/>
          <trusted-key id="FF6E2C001948C5F2F38B0CC385911F425EC61B51">
             <trusting group="org.apiguardian"/>
@@ -244,6 +270,11 @@
          </artifact>
          <artifact name="itu-1.14.0.pom">
             <sha256 value="0d5ae0bec09495529c63cc8a6c13253870686832a4e3b206c138165035ae4bc5" origin="Generated by Gradle" reason="A key couldn't be downloaded"/>
+         </artifact>
+      </component>
+      <component group="com.fasterxml" name="oss-parent" version="38">
+         <artifact name="oss-parent-38.pom">
+            <pgp value="6214760097DC5CFAD0175AC2C9FBAA83A8753994"/>
          </artifact>
       </component>
       <component group="com.fasterxml" name="oss-parent" version="79">
@@ -304,6 +335,14 @@
             <sha256 value="349aa050460e1b266b1a13552a32a1de298c9a56259735b0f78cb5929a79429c" origin="Generated by Gradle" reason="Artifact is not signed"/>
          </artifact>
       </component>
+      <component group="com.github.jk1" name="gradle-license-report" version="3.1.6">
+         <artifact name="gradle-license-report-3.1.6.jar">
+            <sha256 value="50071223bedf3179f4e967645ba6a7f6e8c2cee65194ecb817d0000cf29ce81e" origin="Generated by Gradle" reason="Artifact is not signed"/>
+         </artifact>
+         <artifact name="gradle-license-report-3.1.6.module">
+            <sha256 value="4ba3d575dd8632fa89e6a613fd8e3bff8dc4059a93f83688c09b2d4317967925" origin="Generated by Gradle" reason="Artifact is not signed"/>
+         </artifact>
+      </component>
       <component group="com.github.package-url" name="packageurl-java" version="1.5.0">
          <artifact name="packageurl-java-1.5.0.jar">
             <sha256 value="e45551727707acc0c56ac62d56964332ea0f138d6cc3656d988b9369150f5247" origin="Generated by Gradle" reason="A key couldn't be downloaded"/>
@@ -337,6 +376,11 @@
       <component group="com.google.auto.service" name="auto-service-annotations" version="1.1.1">
          <artifact name="auto-service-annotations-1.1.1.pom">
             <sha256 value="1659fd0a25cea9fa9abfb18deb9d7b180cce3aceab16ff9e625461567e44a2df" origin="Generated by Gradle"/>
+         </artifact>
+      </component>
+      <component group="com.google.code.findbugs" name="jsr305" version="1.3.9">
+         <artifact name="jsr305-1.3.9.pom">
+            <sha256 value="feab9191311c3d7aeef2b66d6064afc80d3d1d52d980fb07ae43c78c987ba93a" origin="Generated by Gradle" reason="Artifact is not signed"/>
          </artifact>
       </component>
       <component group="com.google.code.findbugs" name="jsr305" version="3.0.2">
@@ -392,6 +436,11 @@
       <component group="com.google.errorprone" name="error_prone_annotations" version="2.50.0">
          <artifact name="error_prone_annotations-2.50.0.pom">
             <sha256 value="71a0680d277324bab46bec4b00f6f111c1b794a931d0d8cda79bcb9246982f92" origin="Generated by Gradle"/>
+         </artifact>
+      </component>
+      <component group="com.google.errorprone" name="error_prone_parent" version="2.50.0">
+         <artifact name="error_prone_parent-2.50.0.pom">
+            <sha256 value="abf45a019db125b50ff55134ec2af94ae3519761038adf0a60b9bd7b4b8b6254" origin="Generated by Gradle"/>
          </artifact>
       </component>
       <component group="com.google.guava" name="failureaccess" version="1.0.2">
@@ -1258,6 +1307,27 @@
             <sha256 value="da12e886687cd9969652ddc0f957f02684928e95b2476ae4293abcfab7344f88" origin="Generated by Gradle" reason="Artifact is not signed"/>
          </artifact>
       </component>
+      <component group="io.vavr" name="vavr" version="0.10.4">
+         <artifact name="vavr-0.10.4.jar">
+            <sha256 value="12622deeea2618b59b284051a9484f1def8ccbebc847c350358f12d325ba9dd5" origin="Generated by Gradle" reason="A key couldn't be downloaded"/>
+         </artifact>
+         <artifact name="vavr-0.10.4.pom">
+            <sha256 value="19839b6d1d36020c85c1bddb58dce3f548a593700fb349dcdd0dd81d7b9db4ea" origin="Generated by Gradle" reason="A key couldn't be downloaded"/>
+         </artifact>
+      </component>
+      <component group="io.vavr" name="vavr-match" version="0.10.4">
+         <artifact name="vavr-match-0.10.4.jar">
+            <sha256 value="d46f96bf59ccd5800261eec5869a6877ee0a37ea781312e6735be55539f50354" origin="Generated by Gradle" reason="A key couldn't be downloaded"/>
+         </artifact>
+         <artifact name="vavr-match-0.10.4.pom">
+            <sha256 value="98ee804de192aa556a5646ccffc49a8695d2abc9c46d3f79d514d3e77a2d4176" origin="Generated by Gradle" reason="A key couldn't be downloaded"/>
+         </artifact>
+      </component>
+      <component group="io.vavr" name="vavr-parent" version="0.10.4">
+         <artifact name="vavr-parent-0.10.4.pom">
+            <sha256 value="529629ac697f04ca17b5b9ed6d4d65d5fd875f1b16c9a6fb3b7495deabf2317e" origin="Generated by Gradle" reason="A key couldn't be downloaded"/>
+         </artifact>
+      </component>
       <component group="it.unimi.dsi" name="fastutil" version="8.5.15">
          <artifact name="fastutil-8.5.15.pom">
             <sha256 value="7f66da1277b413b32772868d3b50b55c5fe54e2643f1b54e4596e4f52a1fbed8" origin="Generated by Gradle"/>
@@ -1357,6 +1427,14 @@
       <component group="net.sf.jopt-simple" name="jopt-simple" version="5.0.4">
          <artifact name="jopt-simple-5.0.4.pom">
             <sha256 value="6a67763b76afcd9c80b95e5c5e24782d18cc1b0e3d9b454ad3f8754c76b76815" origin="Generated by Gradle"/>
+         </artifact>
+      </component>
+      <component group="one.util" name="streamex" version="0.7.2">
+         <artifact name="streamex-0.7.2.multi-release-jar">
+            <sha256 value="2ee26418e492a618dcdeeca33218aaf8c88e4129999d75be3a25d2153a7eb5d2" origin="Generated by Gradle" reason="Artifact is not signed"/>
+         </artifact>
+         <artifact name="streamex-0.7.2.pom">
+            <pgp value="DCC3D5116C91653E8A01EE1624C4E4EE1AC60DFB"/>
          </artifact>
       </component>
       <component group="org.apache" name="apache" version="16">
@@ -1760,6 +1838,11 @@
             <sha256 value="42a27bbd684131be8d89b31de0efad3c46eb230c261b92ac0740c7887edad79f" origin="Generated by Gradle" reason="Artifact is not signed"/>
          </artifact>
       </component>
+      <component group="org.fusesource" name="fusesource-pom" version="1.12">
+         <artifact name="fusesource-pom-1.12.pom">
+            <sha256 value="c40d960daadcef7b01c1b1c6657afbac4fffb5e53168f8fcb0b28b84e6fdcca1" origin="Generated by Gradle" reason="Artifact is not signed"/>
+         </artifact>
+      </component>
       <component group="org.geysermc.mcprotocollib" name="protocol" version="26.3-4">
          <artifact name="protocol-26.3-4.jar">
             <sha256 value="aac3344ae89b14d1dca961ff462532c4b75a7da42a4c73c470535e7c17a97874" origin="Generated by Gradle" reason="Artifact is not signed"/>
@@ -1909,6 +1992,11 @@
             <sha256 value="95236a3a7e9953545e2ff7c6dc0ea7ffeb27560000f20abe89dc53790fec3c7e" origin="Generated by Gradle"/>
          </artifact>
       </component>
+      <component group="org.jetbrains.kotlin" name="kotlin-gradle-plugins-bom" version="2.4.21">
+         <artifact name="kotlin-gradle-plugins-bom-2.4.21.pom">
+            <sha256 value="624c0c869b3fcf1665afec9c5c51a807be0a8c983931ebb188548ddcdb055780" origin="Generated by Gradle"/>
+         </artifact>
+      </component>
       <component group="org.jetbrains.kotlin" name="kotlin-klib-commonizer-embeddable" version="2.4.21">
          <artifact name="kotlin-klib-commonizer-embeddable-2.4.21.pom">
             <sha256 value="5f43d7cae54104cf0acc0e0f9dbce0f13f1df0c0138256b0f3299f5ff1e04a07" origin="Generated by Gradle"/>
@@ -2014,6 +2102,21 @@
             <sha256 value="b26b1cb6480001519d4650586cdc6054ea2d2d486ff332431c543eb8f76f41ce" origin="Generated by Gradle"/>
          </artifact>
       </component>
+      <component group="org.jetbrains.kotlin.jvm" name="org.jetbrains.kotlin.jvm.gradle.plugin" version="2.4.21">
+         <artifact name="org.jetbrains.kotlin.jvm.gradle.plugin-2.4.21.pom">
+            <sha256 value="c250047db1cbab6f0d801c44615172892bd3892aa9bc9cc8ef9ecaa4149fda67" origin="Generated by Gradle" reason="Artifact is not signed"/>
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlin.plugin.serialization" name="org.jetbrains.kotlin.plugin.serialization.gradle.plugin" version="2.4.21">
+         <artifact name="org.jetbrains.kotlin.plugin.serialization.gradle.plugin-2.4.21.pom">
+            <sha256 value="8d8de0fa5dd4025c36ab151512638b34111846eac21942c1be19201ffe3ebcf9" origin="Generated by Gradle" reason="Artifact is not signed"/>
+         </artifact>
+      </component>
+      <component group="org.jetbrains.kotlinx" name="kotlinx-coroutines-bom" version="1.11.0">
+         <artifact name="kotlinx-coroutines-bom-1.11.0.pom">
+            <sha256 value="f65860bce58a2bfadf05fdc516d38333421f0e387fef87e24449c0394c80d254" origin="Generated by Gradle"/>
+         </artifact>
+      </component>
       <component group="org.jetbrains.kotlinx" name="kotlinx-coroutines-bom" version="1.7.3">
          <artifact name="kotlinx-coroutines-bom-1.7.3.pom">
             <sha256 value="4e5d1900e6379ef3f5970d04a8f30529adc82f859e8cc107c21ce8149ef666c4" origin="Generated by Gradle"/>
@@ -2030,6 +2133,14 @@
          </artifact>
          <artifact name="ktlint-gradle-14.2.0.module">
             <sha256 value="782d173e11496d2414f05190c864f78775f02adb06899cec2feef6d0b7b077b4" origin="Generated by Gradle" reason="Artifact is not signed"/>
+         </artifact>
+      </component>
+      <component group="org.jlleitschuh.gradle" name="ktlint-gradle" version="15.0.0">
+         <artifact name="ktlint-gradle-15.0.0.jar">
+            <sha256 value="b9922d43876d98a29227a655db456801026c4f64541b229bcfc6834a67fc0945" origin="Generated by Gradle" reason="Artifact is not signed"/>
+         </artifact>
+         <artifact name="ktlint-gradle-15.0.0.module">
+            <sha256 value="67840a4a5898318327f4a6f25824e8f9ecca9084ad4824668271fcb52c94f73b" origin="Generated by Gradle" reason="Artifact is not signed"/>
          </artifact>
       </component>
       <component group="org.jsoup" name="jsoup" version="1.23.2">
@@ -2055,6 +2166,19 @@
       <component group="org.junit" name="junit-bom" version="5.14.3">
          <artifact name="junit-bom-5.14.3.pom">
             <sha256 value="08a02856e487c9357f9b29e38745f8ae805848111e72d15aad0352338f1632e1" origin="Generated by Gradle"/>
+         </artifact>
+      </component>
+      <component group="org.junit" name="junit-bom" version="6.1.3">
+         <artifact name="junit-bom-6.1.3.pom">
+            <sha256 value="a9000043610a3e90c852e779a6b1a8eb724a9f312cf5f7ddd57862b010c65dc8" origin="Generated by Gradle"/>
+         </artifact>
+      </component>
+      <component group="org.lz4" name="lz4-java" version="1.7.1">
+         <artifact name="lz4-java-1.7.1.jar">
+            <sha256 value="f1167a45d4b8002053670ef6991ca66d1bab9dcc03e4ef00183674d2f3fb9cac" origin="Generated by Gradle" reason="A key couldn't be downloaded"/>
+         </artifact>
+         <artifact name="lz4-java-1.7.1.pom">
+            <sha256 value="2cb726d89098c141879cceadcee532ac99a9c016d5429e440123aa112fc96a02" origin="Generated by Gradle" reason="A key couldn't be downloaded"/>
          </artifact>
       </component>
       <component group="org.mariadb.jdbc" name="mariadb-java-client" version="3.5.11">
@@ -2115,6 +2239,7 @@
       <component group="org.ow2" name="ow2" version="1.5.1">
          <artifact name="ow2-1.5.1.pom">
             <pgp value="10F3C7A02ECA55E502BADCF3991EFB94DB91127D"/>
+            <sha256 value="321ddbb7ee6fe4f53dea6b4cd6db74154d6bfa42391c1f763b361b9f485acf05" origin="Generated by Gradle"/>
          </artifact>
       </component>
       <component group="org.ow2.asm" name="asm" version="9.11.1">
@@ -2181,6 +2306,11 @@
             <sha256 value="9c3a654f9d0aa1a34b3178ebe53a89c76792e1d81fc1e9739cbe9b1610523385" origin="Generated by Gradle"/>
          </artifact>
       </component>
+      <component group="org.slf4j" name="slf4j-bom" version="2.0.17">
+         <artifact name="slf4j-bom-2.0.17.pom">
+            <sha256 value="f78d27b642b4b886eb839fc102b5cd9fe7f30f37599ffe68185be4e1609031e9" origin="Generated by Gradle"/>
+         </artifact>
+      </component>
       <component group="org.slf4j" name="slf4j-bom" version="2.0.19">
          <artifact name="slf4j-bom-2.0.19.pom">
             <sha256 value="e14a9ab180f60247f347de369b7a44ccd591d0c47f4d96bc644056c4f83b51a0" origin="Generated by Gradle"/>
@@ -2189,6 +2319,11 @@
       <component group="org.slf4j" name="slf4j-parent" version="1.7.36">
          <artifact name="slf4j-parent-1.7.36.pom">
             <sha256 value="bb388d37fbcdd3cde64c3cede21838693218dc451f04040c5df360a78ed7e812" origin="Generated by Gradle" reason="A key couldn't be downloaded"/>
+         </artifact>
+      </component>
+      <component group="org.slf4j" name="slf4j-parent" version="2.0.17">
+         <artifact name="slf4j-parent-2.0.17.pom">
+            <sha256 value="95cd71e852dfdb29126e58b7b939d57ec2b2e6024391852e0b545dee082bbf3b" origin="Generated by Gradle"/>
          </artifact>
       </component>
       <component group="org.slf4j" name="slf4j-parent" version="2.0.19">
@@ -2280,6 +2415,14 @@
       <component group="org.yaml" name="snakeyaml" version="2.7">
          <artifact name="snakeyaml-2.7.pom">
             <sha256 value="59e8bbfd43e3541c1a3e26f168c95ec8fee0076db91acfa4d78ede95509f26b4" origin="Generated by Gradle"/>
+         </artifact>
+      </component>
+      <component group="oro" name="oro" version="2.0.8">
+         <artifact name="oro-2.0.8.jar">
+            <sha256 value="e00ccdad5df7eb43fdee44232ef64602bf63807c2d133a7be83ba09fd49af26e" origin="Generated by Gradle" reason="Artifact is not signed"/>
+         </artifact>
+         <artifact name="oro-2.0.8.pom">
+            <sha256 value="9aa9dfeb2e85e1d5e7932c87140697cecc2b0fadd933d679fd420a2e43831a82" origin="Generated by Gradle" reason="Artifact is not signed"/>
          </artifact>
       </component>
       <component group="redis.clients.authentication" name="redis-authx-core" version="0.2.0">
