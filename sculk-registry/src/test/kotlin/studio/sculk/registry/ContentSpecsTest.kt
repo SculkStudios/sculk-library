@@ -70,4 +70,29 @@ class ContentSpecsTest {
         assertTrue(all.isTag)
         assertThrows<IllegalArgumentException> { TagChanges(RegistryKey.ITEM).add(Key.key("minecraft:swords")) }
     }
+
+    @Test
+    fun `a mob variant names its own registry and keeps to the models its mob has`() {
+        val texture = Key.key("shop:entity/pig/void")
+        assertEquals(Key.key("minecraft:pig_variant"), PigVariantSpec(texture, VariantModel.COLD).registry)
+        assertEquals("ZOMBIE_NAUTILUS_VARIANT", ZombieNautilusVariantSpec(texture, VariantModel.WARM).event)
+        assertEquals(texture, CatVariantSpec(texture).babyTexture)
+        assertThrows<IllegalArgumentException> { PigVariantSpec(texture, VariantModel.WARM) }
+        assertThrows<IllegalArgumentException> { ChickenVariantSpec(texture, VariantModel.WARM) }
+        assertThrows<IllegalArgumentException> { ZombieNautilusVariantSpec(texture, VariantModel.COLD) }
+    }
+
+    @Test
+    fun `sound variants list their sounds in Paper's order with babies like adults by default`() {
+        val names = listOf("ambient", "death", "growl", "hurt", "pant", "whine", "step")
+        val (ambient, death, growl, hurt, pant) = names.map { Key.key("minecraft:entity.wolf.$it") }
+        val adult =
+            WolfSounds(ambient, death, growl, hurt, pant, Key.key("minecraft:entity.wolf.whine"), Key.key("minecraft:entity.wolf.step"))
+        val wolf = WolfSoundVariantSpec(adult)
+        assertEquals(names, wolf.sets[0].map { it.value().substringAfterLast('.') })
+        assertEquals(wolf.sets[0], wolf.sets[1])
+        assertEquals(Key.key("minecraft:wolf_sound_variant"), wolf.registry)
+        val cow = CowSoundVariantSpec(ambient, hurt, death, ambient)
+        assertEquals(1, cow.sets.size)
+    }
 }

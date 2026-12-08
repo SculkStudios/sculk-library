@@ -397,7 +397,9 @@ public final class studio/sculk/entity/VariantsKt {
 	public static final fun fixPose (Lorg/bukkit/entity/Entity;Lorg/bukkit/entity/Pose;)Lstudio/sculk/SculkResult;
 	public static final fun leashTo (Lorg/bukkit/entity/LivingEntity;Lorg/bukkit/entity/Entity;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun releasePose (Lorg/bukkit/entity/Entity;)V
+	public static final fun setSoundVariant (Lorg/bukkit/entity/Entity;Lnet/kyori/adventure/key/Key;)Lstudio/sculk/SculkResult;
 	public static final fun setVariant (Lorg/bukkit/entity/Entity;Lnet/kyori/adventure/key/Key;)Lstudio/sculk/SculkResult;
+	public static final fun soundVariant (Lorg/bukkit/entity/Entity;)Lnet/kyori/adventure/key/Key;
 }
 
 public final class studio/sculk/entity/WalkResult : java/lang/Enum {
