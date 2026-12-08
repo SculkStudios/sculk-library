@@ -41,6 +41,18 @@ class PluginCoroutinesTest {
     }
 
     @Test
+    fun `an own copy is shut down only while the plugin disables`() {
+        val plugin = PluginLoader(null)
+        assertTrue(PluginCoroutines.releases(pluginEnabled = false, plugin, plugin))
+        assertFalse(PluginCoroutines.releases(pluginEnabled = true, plugin, plugin))
+    }
+
+    @Test
+    fun `a shared copy is never shut down, even while the plugin disables`() {
+        assertFalse(PluginCoroutines.releases(pluginEnabled = false, Loader(), PluginLoader(Loader())))
+    }
+
+    @Test
     fun `the event loop an undispatched resumption leaves on the closing thread is removed`() {
         val seen = ArrayList<Boolean>()
         val thread = Thread {
