@@ -1,0 +1,305 @@
+---
+title: Cheat sheet
+description: "The Sculk calls a plugin uses most, one line each, with the import it needs and the thread it runs on."
+compiled: true
+---
+
+import { Aside } from '~/components/mdx';
+
+One line per call, grouped by job. Each block lists its imports. In these lines `sculk` is the plugin's
+runtime (the `sculk` property of `SculkPaperPlugin`), `dataPath` its data folder, and `player`, `entity`
+and `location` stand for values you already hold. Calls marked **experimental** need
+`@OptIn(SculkExperimental::class)` and may change in a minor release; see
+[API stability](/reference/api-stability/).
+
+## Plugin
+
+```kotlin
+import studio.sculk.paper.SculkPaperPlugin
+
+class MyPlugin : SculkPaperPlugin() {
+    override suspend fun start() { /* register everything here; a throw disables the plugin */ }
+
+    override fun stop() { /* optional: runs before the runtime closes */ }
+}
+```
+
+`Sculk.attach(this)` in `onEnable` does the same for a `JavaPlugin` you keep; see
+[Your first plugin](/start/first-plugin/#adding-sculk-to-a-plugin-you-already-have).
+
+## Commands
+
+```kotlin
+import studio.sculk.command.CommandSpec
+import studio.sculk.command.command
+import studio.sculk.command.paper.commands
+import studio.sculk.command.paper.onlinePlayer
+import studio.sculk.command.paper.player
+import studio.sculk.paper.teleportTo
+import kotlin.time.Duration.Companion.seconds
+
+val heal: CommandSpec = command("heal", "h") {           // name, then aliases
+    permission = "myplugin.heal"                          // a raw node; or permission(MyPermissions.heal)
+    val amount = double("amount", min = 1.0, max = 20.0).optional(20.0) // typed argument, read with this[amount]
+    cooldown(5.seconds)
+    player {                                              // players only, on the player's own thread
+        player.health = this[amount]
+        reply("<success>Healed to <amount>.", "amount" to this[amount])
+    }
+}
+
+val ping: CommandSpec = command("ping") {
+    val target = onlinePlayer("target")
+    executes {                                            // anyone: players, console, command blocks
+        reply("<name>: <ping> ms", "name" to this[target].name, "ping" to this[target].ping)
+    }
+}
+
+val spawn: CommandSpec = command("spawn") {
+    player { player.teleportTo(player.world.spawnLocation) }
+}
+
+sculk.commands().register(heal, ping, spawn)              // in start()
+```
+
+| Call | What it does |
+| --- | --- |
+| `word`, `string`, `greedy`, `integer`, `double`, `choice("mode", "a", "b")` | Arguments, each returning a handle |
+| `literal("give", "add") { }` | A sub-command and its aliases |
+| `flag("silent", short = 's')` | `--silent` or `-s`, in any order after the arguments |
+| `fail(template, ...)` | Ends the command with a message; not an error |
+| `confirm(10.seconds)` | Asks the sender to run it again to confirm |
+| `help()` | Adds a `help` word generated from the tree |
+
+## Events
+
+```kotlin
+import org.bukkit.event.player.PlayerJoinEvent
+import org.bukkit.event.player.PlayerQuitEvent
+import studio.sculk.event.EventPriority
+import studio.sculk.event.listen
+import studio.sculk.event.observe
+
+sculk.events.listen<PlayerJoinEvent> { event -> event.joinMessage(null) }            // on the firing thread; may cancel
+sculk.events.listen<PlayerJoinEvent>(EventPriority.HIGH) { event -> event.player.sendMessage("Hi") }
+sculk.events.observe<PlayerQuitEvent> { event -> sculk.log.info("${event.player.name} left") } // suspends; cannot change the event
+```
+
+Every listener ends with the plugin. `listen` returns a `SculkHandle`; `close()` it to stop earlier.
+
+## Threads
+
+```kotlin
+import kotlinx.coroutines.launch
+import org.bukkit.Material
+import studio.sculk.execution.delayTicks
+import studio.sculk.execution.withAsync
+import studio.sculk.execution.withGlobal
+import studio.sculk.paper.teleportTo
+import studio.sculk.paper.withEntity
+import studio.sculk.paper.withRegion
+
+withEntity(entity) { entity.fireTicks = 0 }           // on the thread that owns the entity; Gone if it left
+withRegion(location) { location.block.type = Material.STONE } // on the thread that owns the block
+withGlobal { player.server.worlds.size }              // on the global thread: world list, game rules, time
+withAsync { java.nio.file.Files.readString(dataPath.resolve("motd.txt")) } // off every game thread
+delayTicks(20)                                        // waits a second without blocking a thread
+player.teleportTo(location)                           // teleports from the right thread on Folia
+sculk.scope.launch { /* a coroutine that ends when the plugin disables */ }
+```
+
+`studio.sculk.execution` also has `withEntity(EntityRef)` and `withRegion(world, chunkX, chunkZ)` for
+code that does not see Bukkit types. [Threading](/concepts/execution/) explains which thread owns what.
+
+## Tasks
+
+```kotlin
+import studio.sculk.execution.ExecutionContext
+import studio.sculk.task.delayed
+import studio.sculk.task.repeating
+
+sculk.scope.repeating(periodTicks = 20 * 60) { /* every minute, on the global thread */ }
+sculk.scope.repeating(periodTicks = 20 * 300, context = ExecutionContext.Async) { /* autosave, off-thread */ }
+sculk.scope.delayed(delayTicks = 100) { /* once, five seconds from now */ }
+```
+
+## Text
+
+```kotlin
+@file:OptIn(SculkExperimental::class)
+
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.text.Text
+import studio.sculk.text.mm
+import studio.sculk.text.send
+
+player.send("<primary>Hello, <name>!", "name" to player.name)    // experimental; values are plain text
+val line = "<muted>Balance: <value><coins>".mm("coins" to 120)    // experimental; a Component
+val component = Text.DEFAULT.render("<success>Saved <file>.", "file" to "config.yml")
+```
+
+The template is trusted; every value goes in as plain text, so `<red>` in a player's name is shown,
+not obeyed. `<primary>`, `<success>`, `<danger>`, `<muted>` and `<value>` are theme colours.
+
+## Config
+
+```kotlin
+import kotlinx.serialization.Serializable
+import studio.sculk.config.Comment
+import studio.sculk.config.Range
+import studio.sculk.config.SculkConfig
+import studio.sculk.getOrThrow
+
+@Serializable
+data class Settings(@Comment("Coins a new player starts with.") @Range(min = 0, max = 10_000) val startingCoins: Int = 100)
+
+suspend fun loadSettings() {
+    val config = SculkConfig.load<Settings>(dataPath.resolve("config.yml")).getOrThrow() // writes defaults if missing
+    val coins = config.value.startingCoins
+    config.reload()                                     // a SculkResult; the old value stays on failure
+    config.onChange { settings -> sculk.log.info("Starting coins: ${settings.startingCoins}") }
+    config.save(config.value.copy(startingCoins = coins + 10))
+}
+```
+
+## Results
+
+```kotlin
+import studio.sculk.SculkResult
+import studio.sculk.getOrElse
+import studio.sculk.getOrNull
+import studio.sculk.onFailure
+
+fun parsePort(text: String): SculkResult<Int> = SculkResult.catching("parse the port") { text.toInt() }
+
+suspend fun results() {
+    val port = parsePort("25565").getOrElse { failure -> sculk.log.warn(failure.describe()); 25565 }
+    val maybe: Int? = parsePort("x").getOrNull()
+    parsePort("x").onFailure { failure -> player.sendMessage(failure.message) }
+}
+```
+
+`SculkResult` is for things that fail because of input or the world: files, players, the network. A
+bug in your own code still throws. See [Results](/concepts/results/).
+
+## Items and menus
+
+```kotlin
+import org.bukkit.Material
+import org.bukkit.enchantments.Enchantment
+import studio.sculk.inventory.MenuLayout
+import studio.sculk.inventory.MenuSpec
+import studio.sculk.inventory.Menus
+import studio.sculk.inventory.menu
+import studio.sculk.item.item
+
+val sword = item(Material.DIAMOND_SWORD) { name = "<aqua>Blade"; lore("<muted>Sharp."); enchant(Enchantment.SHARPNESS, 3) }
+
+data class Counter(val clicks: Int = 0)
+
+val counter: MenuSpec<Counter> = menu(MenuLayout.chest(3)) {
+    title("<primary>Clicker")
+    render { state ->
+        slot(13, item(Material.EMERALD) { name = "Clicked ${state.clicks} times" }) { update { it.copy(clicks = it.clicks + 1) } }
+    }
+}
+
+suspend fun open() {
+    player.inventory.addItem(sword.create())               // an ItemStack, name and lore rendered
+    Menus(sculk).open(player, counter, Counter())          // create Menus once, in start()
+}
+```
+
+## HUD and placeholders
+
+```kotlin
+import org.bukkit.Bukkit
+import org.bukkit.event.player.PlayerJoinEvent
+import studio.sculk.event.listen
+import studio.sculk.placeholder.PlaceholderRegistry
+import studio.sculk.presentation.Huds
+import studio.sculk.presentation.hud
+
+suspend fun scoreboard() {
+    val placeholders = PlaceholderRegistry(sculk.scope)
+    placeholders.global("server:online") { Bukkit.getOnlinePlayers().size }            // the tag <server_online>
+    placeholders.audience("player:ping") { (audience as? org.bukkit.entity.Player)?.ping } // per player: <player_ping>
+    val huds = Huds(sculk, placeholders)
+    val layout = hud { sidebar("<primary>My Server", "Online: <server_online>", "Ping: <player_ping>") }
+    sculk.events.listen<PlayerJoinEvent> { event -> huds.show(event.player, layout) }
+}
+```
+
+## Permissions
+
+```kotlin
+import studio.sculk.permission.PermissionDefault
+import studio.sculk.permission.PermissionGroup
+
+object MyPermissions : PermissionGroup("myplugin") {
+    val heal = permission("heal", "Heal a player")                       // myplugin.heal, operators by default
+    val spawn = permission("spawn", "Go to spawn", PermissionDefault.EVERYONE)
+}
+
+suspend fun permissions() {
+    sculk.permissions.register(MyPermissions)                            // in start()
+    val allowed = player.hasPermission(MyPermissions.spawn.node)
+}
+```
+
+## Storage (experimental)
+
+```kotlin
+@file:OptIn(SculkExperimental::class)
+
+import kotlinx.serialization.Serializable
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.data.Database
+import studio.sculk.data.Id
+import studio.sculk.data.repository
+import studio.sculk.data.sqlite.Sqlite
+import studio.sculk.getOrThrow
+
+@Serializable
+data class Account(@Id val uuid: String, val coins: Long = 0)
+
+suspend fun storage() {
+    val database = Database.open(sculk.scope, Sqlite.file(dataPath.resolve("data.db"))).getOrThrow() // suspends
+    val accounts = database.repository<Account, String>("accounts").getOrThrow()                    // creates the table
+    accounts.upsert(Account(player.uniqueId.toString(), coins = 50)).getOrThrow()
+    val account: Account? = accounts.findById(player.uniqueId.toString()).getOrThrow()
+}
+```
+
+Every repository call suspends and runs on the database's own threads, so call it from `start()`, a
+command executor or `sculk.scope.launch`, never from a plain `listen` handler.
+
+## Tests
+
+```kotlin
+import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+import studio.sculk.command.CommandDispatcher
+import studio.sculk.command.command
+import studio.sculk.testkit.FakeCommandSource
+
+class HelloTest {
+    private val hello = command("hello") { executes { reply("Hello, <name>!", "name" to source.name) } }
+
+    @Test
+    fun `hello greets the sender by name`() = runTest {
+        val steve = FakeCommandSource("Steve")
+        CommandDispatcher().apply { register(hello) }.execute(steve, "hello")
+        assertEquals(listOf("Hello, Steve!"), steve.plainMessages)
+    }
+}
+```
+
+`sculk-testkit` holds the fakes: `FakeCommandSource`, `FakeRuntime`, `FakeExecutor` and the rest. See
+[Testing](/concepts/testing/).
+
+<Aside type="tip">
+  The same lines as Markdown, for an assistant: [/reference/cheat-sheet.md](/reference/cheat-sheet.md).
+  Every public signature, one line each: [/api-index.txt](/api-index.txt).
+</Aside>

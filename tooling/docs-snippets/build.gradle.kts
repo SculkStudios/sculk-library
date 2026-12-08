@@ -120,6 +120,9 @@ abstract class ExtractDocSnippets : DefaultTask() {
             imports.filter { it.startsWith("@file:") }.forEach { append(it).append('\n') }
             append("package $pkg\n\n")
             imports.filter { it.startsWith("import ") }.forEach { append(it).append('\n') }
+            // The names a page states it assumes, such as sculk and player: src/main/kotlin/docs/given/Given.kt.
+            // A star import loses to every explicit import and member, so a block that declares them keeps its own.
+            append("import docs.given.*\n")
             append('\n')
             if (isFile) {
                 body.forEach { append(it).append('\n') }

@@ -57,6 +57,10 @@ export const SMALL_SET: readonly string[] = [
 	'start/first-plugin',
 	'concepts/execution',
 	'concepts/results',
+	'reference/cheat-sheet',
+	'reference/common-mistakes',
+	'reference/bukkit-to-sculk',
+	'reference/glossary',
 ];
 
 /** Section files hold one sidebar category each; the index links them. */
@@ -75,7 +79,7 @@ export async function llmsIndex(): Promise<string> {
 		'',
 		'Before writing Sculk code:',
 		'',
-		`- Sculk 6 is a rewrite. Sculk 5 names (\`SculkPlugin\`, \`ItemBuilder\`, \`sculk-common\`) and plain Bukkit idioms are usually wrong here. The [migration guides](${markdownUrl('migrate/overview')}) map them to Sculk.`,
+		`- Sculk 6 is a rewrite. Sculk 5 names (\`SculkPlugin\`, \`ItemBuilder\`, \`sculk-common\`) and plain Bukkit idioms are usually wrong here. Read the [cheat sheet](${markdownUrl('reference/cheat-sheet')}) and [common mistakes](${markdownUrl('reference/common-mistakes')}) first; [Bukkit to Sculk](${markdownUrl('reference/bukkit-to-sculk')}) maps the Bukkit calls.`,
 		`- Do not use the Bukkit scheduler or \`runBlocking\`. Work runs in Sculk execution contexts: \`withEntity\`, \`withRegion\`, \`withGlobal\`, \`withAsync\` ([execution](${markdownUrl('concepts/execution')})).`,
 		`- Values enter MiniMessage as placeholders, never by concatenation or \`replace()\` ([text](${markdownUrl('guides/text')})).`,
 		`- Fallible I/O and user input return \`SculkResult\`; branch on it ([results](${markdownUrl('concepts/results')})).`,
@@ -97,7 +101,7 @@ export async function llmsIndex(): Promise<string> {
 	lines.push(
 		'## Optional',
 		'',
-		`- [Short docs](${SITE}/llms-small.txt): the pages to read first`,
+		`- [Short docs](${SITE}/llms-small.txt): the cheat sheet, common mistakes, glossary and the pages to read first`,
 		`- [Full docs](${SITE}/llms-full.txt): every page in one file, about ${Math.round(full.length / 1024)} KB`,
 		...CATEGORIES.map((category) => `- [${category.label}](${SITE}${sectionFile(category.id)}): every page of the section in one file`),
 		`- [API reference](${SITE}/api/): Dokka HTML`,
