@@ -25,8 +25,8 @@ import studio.sculk.paper.withEntity
 /**
  * Sets this entity's variant to the registry entry [variant], such as `minecraft:tabby` for a cat or
  * `minecraft:warm` for a pig. Cats, wolves and frogs have registry variants on every supported
- * version; pigs, cows and chickens from 1.21.5 (the 1.21.11 anchor here), which Sculk reaches through
- * an adapter (ADR-0028). Custom variants a plugin registered resolve like the vanilla ones.
+ * version; pigs, cows and chickens from 1.21.5 and zombie nautiluses from 1.21.11, which Sculk reaches
+ * through an adapter (ADR-0028). Custom variants a plugin registered resolve like the vanilla ones.
  *
  * Runs on the thread that owns this entity, which it checks. [SculkFailure.UnsupportedCapability]
  * when this kind of entity has no variants on this server, [SculkFailure.InvalidInput] when the
@@ -53,6 +53,45 @@ public fun Entity.setVariant(variant: Key): SculkResult<Unit> {
 
         true -> SculkResult.ok()
     }
+}
+
+/**
+ * Sets the sounds this entity makes to the sound variant [variant], such as `minecraft:big` for a
+ * wolf; a plugin's own come from `registerMobSoundVariant` in `sculk-registry`. Wolves have sound
+ * variants from Minecraft 1.21.5 (the 1.21.11 anchor here), cats, pigs, cows and chickens from 26.1.
+ *
+ * Runs on the thread that owns this entity, which it checks. [SculkFailure.UnsupportedCapability]
+ * when this kind of entity has no sound variants on this server, [SculkFailure.InvalidInput] when
+ * the sound variant registry has no [variant].
+ */
+@SculkExperimental
+public fun Entity.setSoundVariant(variant: Key): SculkResult<Unit> {
+    requireOwner(this, "Setting a sound variant")
+    return when (EntityAdapters.variants?.setSound(this, NamespacedKey(variant.namespace(), variant.value()))) {
+        null -> SculkFailure.UnsupportedCapability(
+            "Sound variants of ${type.key}",
+            "this kind of entity has no sound variants on this server",
+            hint = "Wolves have sound variants from Minecraft 1.21.5; cats, pigs, cows and chickens from 26.1.",
+        )
+
+        false -> SculkFailure.InvalidInput(
+            "sound variant of ${type.key}",
+            "an entry of its sound variant registry",
+            "'${variant.asString()}'",
+        )
+
+        true -> SculkResult.ok()
+    }
+}
+
+/**
+ * The key of this entity's sound variant, or null when its kind has none on this server. Runs on the
+ * thread that owns this entity, which it checks.
+ */
+@SculkExperimental
+public fun Entity.soundVariant(): Key? {
+    requireOwner(this, "Reading a sound variant")
+    return EntityAdapters.variants?.sound(this)
 }
 
 private fun <T : Keyed> registry(key: RegistryKey<T>): Registry<T> = RegistryAccess.registryAccess().getRegistry(key)
@@ -125,11 +164,17 @@ public suspend fun LivingEntity.leashTo(holder: Entity?): SculkResult<Unit> {
     }
 }
 
-/** Registry variants of pigs, cows and chickens, from Minecraft 1.21.5 (ADR-0028). Not API. Runs on the entity's thread. */
+/** Registry variants of pigs, cows, chickens and zombie nautiluses, and sound variants (ADR-0028). Not API. Runs on the entity's thread. */
 @SculkInternal
 public interface VariantAdapter {
     /** Sets [entity]'s variant to [key]: null when its kind has no variants here, false when the registry lacks [key]. */
     public fun set(entity: Entity, key: NamespacedKey): Boolean?
+
+    /** Sets [entity]'s sound variant to [key]: null when its kind has none here, false when the registry lacks [key]. */
+    public fun setSound(entity: Entity, key: NamespacedKey): Boolean?
+
+    /** [entity]'s sound variant, or null when its kind has none here. */
+    public fun sound(entity: Entity): Key?
 }
 
 /** Loads each adapter by name after probing the types it links against; never linked on a server without them. */

@@ -4,6 +4,7 @@ import kotlinx.coroutines.CompletableDeferred
 import org.bukkit.Location
 import org.bukkit.entity.Entity
 import org.bukkit.entity.LivingEntity
+import org.bukkit.entity.Mob
 import org.bukkit.entity.Player
 import studio.sculk.ResourceScope
 import studio.sculk.SculkFailure
@@ -11,15 +12,19 @@ import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.entity.AttributeKey
 import studio.sculk.entity.CLOSED_BY_HANDLE
+import studio.sculk.entity.Controls
 import studio.sculk.entity.Entities
 import studio.sculk.entity.EntityHandle
 import studio.sculk.entity.EntityRemoval
 import studio.sculk.entity.EntitySpec
 import studio.sculk.entity.EntityState
+import studio.sculk.entity.GoalHandle
+import studio.sculk.entity.MobGoal
 import studio.sculk.entity.ModifierHandle
 import studio.sculk.entity.ScopedModifier
 import studio.sculk.entity.Seat
 import studio.sculk.entity.SeatEnd
+import studio.sculk.entity.Steering
 import studio.sculk.entity.Tracking
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -104,6 +109,78 @@ public class FakeEntities(override val scope: ResourceScope = ResourceScope.root
         scope.own(handle)
         return SculkResult.success(handle)
     }
+
+    private val goalList = CopyOnWriteArrayList<FakeGoalHandle>()
+
+    /** Every goal given here, removed or not, in order. */
+    public val goals: List<FakeGoalHandle> get() = goalList.toList()
+
+    /**
+     * Records [goal] on [mob] at [priority], owned by [scope]. It reads only the mob's UUID and never
+     * runs the goal's callbacks; the test ends it with [FakeGoalHandle.entityLeft] as a removal would.
+     * Throws [IllegalArgumentException] for a negative priority and [IllegalStateException] for a closed scope.
+     */
+    override suspend fun <T : Mob> goal(mob: T, priority: Int, goal: MobGoal<in T>, scope: ResourceScope): SculkResult<GoalHandle> {
+        require(priority >= 0) { "a goal's priority is 0 or more, was $priority" }
+        check(!scope.isClosed) { "Cannot give a goal for closed scope '${scope.name}'." }
+        // The same key replaces the earlier goal on that mob, as on a server.
+        goalList.filter { it.entity == mob.uniqueId && it.goal.key == goal.key }.forEach(FakeGoalHandle::entityLeft)
+        val handle = FakeGoalHandle(mob.uniqueId, goal, priority, scope)
+        goalList += handle
+        scope.own(handle)
+        return SculkResult.success(handle)
+    }
+
+    private val controlList = CopyOnWriteArrayList<FakeControls>()
+
+    /** Every controls handle opened here, ended or not, in order. */
+    public val controls: List<FakeControls> get() = controlList.toList()
+
+    /**
+     * Records controls for [rider] owned by [scope] and hands [onChange] [Steering.NONE] at once, as a
+     * player holding nothing; the test presses keys with [FakeControls.press] and ends it with
+     * [FakeControls.riderLeft]. It reads only the rider's UUID. Throws [IllegalStateException] for a closed scope.
+     */
+    override suspend fun controls(rider: Player, scope: ResourceScope, onChange: (Steering) -> Unit): SculkResult<Controls> {
+        check(!scope.isClosed) { "Cannot follow controls for closed scope '${scope.name}'." }
+        val handle = FakeControls(rider.uniqueId, onChange, scope)
+        controlList += handle
+        scope.own(handle)
+        onChange(Steering.NONE)
+        return SculkResult.success(handle)
+    }
+}
+
+/** Controls of [FakeEntities]: the test plays the client. */
+@SculkExperimental
+public class FakeControls internal constructor(
+    override val rider: UUID,
+    private val onChange: (Steering) -> Unit,
+    private val scope: ResourceScope,
+) : Controls {
+    private val active = AtomicBoolean(true)
+
+    @Volatile private var held: Steering = Steering.NONE
+
+    override val steering: Steering get() = if (active.get()) held else Steering.NONE
+
+    override val isActive: Boolean get() = active.get()
+
+    /** Holds [steering] as the client would report it; delivered only when it differs from the keys held, as on a server. */
+    public fun press(steering: Steering) {
+        if (!active.get() || steering == held) return
+        held = steering
+        onChange(steering)
+    }
+
+    override fun close(): Unit = riderLeft()
+
+    /** Ends the handle as the rider quitting would; once only. */
+    public fun riderLeft() {
+        if (active.compareAndSet(true, false)) scope.release(this)
+    }
+
+    override fun toString(): String = "FakeControls($rider, ${if (isActive) held else "ended"})"
 }
 
 /** A seat of [FakeEntities]. */
@@ -132,6 +209,28 @@ public class FakeSeat internal constructor(
     }
 
     override fun toString(): String = "FakeSeat($rider, ${end ?: "seated"})"
+}
+
+/** A goal of [FakeEntities]. */
+@SculkExperimental
+public class FakeGoalHandle internal constructor(
+    override val entity: UUID,
+    override val goal: MobGoal<*>,
+    override val priority: Int,
+    private val scope: ResourceScope,
+) : GoalHandle {
+    private val active = AtomicBoolean(true)
+
+    override val isActive: Boolean get() = active.get()
+
+    override fun close(): Unit = entityLeft()
+
+    /** Removes the goal as the mob leaving the world or a replacing goal would; once only. */
+    public fun entityLeft() {
+        if (active.compareAndSet(true, false)) scope.release(this)
+    }
+
+    override fun toString(): String = "FakeGoalHandle(${goal.key} at $priority on $entity, active=$isActive)"
 }
 
 /** A modifier of [FakeEntities]. */

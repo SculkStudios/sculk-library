@@ -195,10 +195,22 @@ following an entity, it is attached to the entity, so the client moves it with t
 plays. `play` returns a `Playback` you can close early.
 A key may name a resource-pack sound.
 
+A sound can also carry a fixed **range**, how far away it is heard whatever its volume: a quiet
+horn heard across the valley, or a loud click only those nearby hear.
+
+```kotlin
+val horn = soundCue { at(0, Key.key("shop:horn"), Sound.Source.AMBIENT, volume = 0.4f, range = 96f) }
+```
+
+On Paper 26.4 a ranged sound travels as an inline sound event (`Sound.create`), so the client
+attenuates it over the range at the volume you gave. Older servers have no inline sounds and send it
+at the volume that carries as far, which plays at full loudness; on every version only viewers within
+the range receive it.
+
 ### Sounds in configuration
 
 `SoundCue.parse` reads the sounds operators write: a name, then optionally a volume, a pitch, a
-source and a time, one sound per line of a `sounds:` list or several separated by `;`.
+source, a time and a `~range`, one sound per line of a `sounds:` list or several separated by `;`.
 
 ```yaml
 sounds:
@@ -206,6 +218,7 @@ sounds:
   - ENTITY_EXPERIENCE_ORB_PICKUP, 0.5, 2 # XSound's form and Bukkit constants work too
   - block.note_block.chime player +4     # source player, four ticks after the sound before
   - shop:jingle 1 1 @20                  # a resource-pack sound at tick 20
+  - shop:horn 0.4 1 ambient ~96          # heard 96 blocks away
 ```
 
 ```kotlin

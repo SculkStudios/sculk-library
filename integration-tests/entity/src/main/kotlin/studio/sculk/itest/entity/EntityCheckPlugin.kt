@@ -20,6 +20,7 @@ import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
 import org.bukkit.event.entity.CreatureSpawnEvent
 import org.bukkit.inventory.EquipmentSlot
+import studio.sculk.ResourceScope
 import studio.sculk.SculkFailure
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.entity.AttributeKey
@@ -387,6 +388,26 @@ class EntityCheckPlugin :
             val ok = added && ticked && removed && elsewhere.get() == 0 && owned.get() == after && throws.get() == 1
             ok to "added $added, ticks on the owner ${owned.get()}, elsewhere ${elsewhere.get()}, after removal ${owned.get() - after}, " +
                 "failing goal ran ${throws.get()} times"
+        }
+
+        verdict("a-scoped-goal-leaves-the-mob-with-its-scope") {
+            val runs = AtomicInteger()
+            val pacing = mobGoal<Zombie>(NamespacedKey(this, "pacing"), GoalType.LOOK) {
+                activateWhen { true }
+                onTick { runs.incrementAndGet() }
+            }
+            val goalScope = ResourceScope.root("goal-check")
+            val handle = entities.spawn(entity<Zombie> { invulnerable = true }, home).getOrThrow()
+            val zombie = live(handle)
+            val given = entities.goal(zombie, 0, pacing, goalScope).getOrThrow()
+            val has = on(zombie) { zombie.hasGoal(pacing) }
+            val ran = waitFor(10) { runs.get() >= 5 }
+            goalScope.close()
+            delayTicks(2)
+            val kept = on(zombie) { zombie.hasGoal(pacing) }
+            handle.remove()
+            val ok = has && ran && !kept && !given.isActive
+            ok to "had it $has, ran $ran (${runs.get()} ticks), kept after the scope closed $kept, handle active ${given.isActive}"
         }
 
         verdict("helpers-refuse-the-wrong-thread") {

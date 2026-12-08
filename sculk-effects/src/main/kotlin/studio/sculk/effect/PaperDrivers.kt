@@ -1,7 +1,6 @@
 package studio.sculk.effect
 
 import kotlinx.coroutines.Job
-import net.kyori.adventure.sound.Sound
 import org.bukkit.Location
 import org.bukkit.entity.Player
 import studio.sculk.execution.ExecutionContext
@@ -114,14 +113,14 @@ internal class PaperPlayback(private val effects: PaperEffects, override val cue
     /** One step, on the target's thread. */
     private fun play(step: SoundStep) {
         when (target) {
-            is Target.ToPlayer -> target.player.playSound(step.sound, Sound.Emitter.self())
+            is Target.ToPlayer -> RangedSounds.following(target.player, step, target.player)
 
             is Target.At -> {
                 val at = effects.locate(target.origin) ?: return
                 val listeners = effects.receivers(at, step.audibleRange, target.viewers)
                 when (val origin = target.origin) {
-                    is Origin.At -> listeners.forEach { it.playSound(step.sound, at.x, at.y, at.z) }
-                    is Origin.Following -> listeners.forEach { it.playSound(step.sound, origin.entity) }
+                    is Origin.At -> listeners.forEach { RangedSounds.at(it, step, at) }
+                    is Origin.Following -> listeners.forEach { RangedSounds.following(it, step, origin.entity) }
                 }
             }
         }

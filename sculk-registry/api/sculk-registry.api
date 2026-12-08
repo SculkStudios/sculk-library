@@ -18,6 +18,72 @@ public final class studio/sculk/registry/BannerPatternSpec {
 	public final fun getTranslationKey ()Ljava/lang/String;
 }
 
+public final class studio/sculk/registry/CatSoundVariantSpec : studio/sculk/registry/MobSoundVariantSpec {
+	public fun <init> (Lstudio/sculk/registry/CatSounds;Lstudio/sculk/registry/CatSounds;)V
+	public synthetic fun <init> (Lstudio/sculk/registry/CatSounds;Lstudio/sculk/registry/CatSounds;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAdult ()Lstudio/sculk/registry/CatSounds;
+	public final fun getBaby ()Lstudio/sculk/registry/CatSounds;
+}
+
+public final class studio/sculk/registry/CatSounds {
+	public fun <init> (Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;)V
+	public final fun getAmbient ()Lnet/kyori/adventure/key/Key;
+	public final fun getBegForFood ()Lnet/kyori/adventure/key/Key;
+	public final fun getDeath ()Lnet/kyori/adventure/key/Key;
+	public final fun getEat ()Lnet/kyori/adventure/key/Key;
+	public final fun getHiss ()Lnet/kyori/adventure/key/Key;
+	public final fun getHurt ()Lnet/kyori/adventure/key/Key;
+	public final fun getPurr ()Lnet/kyori/adventure/key/Key;
+	public final fun getPurreow ()Lnet/kyori/adventure/key/Key;
+	public final fun getStrayAmbient ()Lnet/kyori/adventure/key/Key;
+}
+
+public final class studio/sculk/registry/CatVariantSpec : studio/sculk/registry/MobVariantSpec {
+	public fun <init> (Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;)V
+	public synthetic fun <init> (Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getBabyTexture ()Lnet/kyori/adventure/key/Key;
+	public final fun getTexture ()Lnet/kyori/adventure/key/Key;
+}
+
+public final class studio/sculk/registry/ChickenSoundVariantSpec : studio/sculk/registry/MobSoundVariantSpec {
+	public fun <init> (Lstudio/sculk/registry/ChickenSounds;Lstudio/sculk/registry/ChickenSounds;)V
+	public synthetic fun <init> (Lstudio/sculk/registry/ChickenSounds;Lstudio/sculk/registry/ChickenSounds;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAdult ()Lstudio/sculk/registry/ChickenSounds;
+	public final fun getBaby ()Lstudio/sculk/registry/ChickenSounds;
+}
+
+public final class studio/sculk/registry/ChickenSounds {
+	public fun <init> (Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;)V
+	public final fun getAmbient ()Lnet/kyori/adventure/key/Key;
+	public final fun getDeath ()Lnet/kyori/adventure/key/Key;
+	public final fun getHurt ()Lnet/kyori/adventure/key/Key;
+	public final fun getStep ()Lnet/kyori/adventure/key/Key;
+}
+
+public final class studio/sculk/registry/ChickenVariantSpec : studio/sculk/registry/MobVariantSpec {
+	public fun <init> (Lnet/kyori/adventure/key/Key;Lstudio/sculk/registry/VariantModel;Lnet/kyori/adventure/key/Key;)V
+	public synthetic fun <init> (Lnet/kyori/adventure/key/Key;Lstudio/sculk/registry/VariantModel;Lnet/kyori/adventure/key/Key;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getBabyTexture ()Lnet/kyori/adventure/key/Key;
+	public final fun getModel ()Lstudio/sculk/registry/VariantModel;
+	public final fun getTexture ()Lnet/kyori/adventure/key/Key;
+}
+
+public final class studio/sculk/registry/CowSoundVariantSpec : studio/sculk/registry/MobSoundVariantSpec {
+	public fun <init> (Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;)V
+	public final fun getAmbient ()Lnet/kyori/adventure/key/Key;
+	public final fun getDeath ()Lnet/kyori/adventure/key/Key;
+	public final fun getHurt ()Lnet/kyori/adventure/key/Key;
+	public final fun getStep ()Lnet/kyori/adventure/key/Key;
+}
+
+public final class studio/sculk/registry/CowVariantSpec : studio/sculk/registry/MobVariantSpec {
+	public fun <init> (Lnet/kyori/adventure/key/Key;Lstudio/sculk/registry/VariantModel;Lnet/kyori/adventure/key/Key;)V
+	public synthetic fun <init> (Lnet/kyori/adventure/key/Key;Lstudio/sculk/registry/VariantModel;Lnet/kyori/adventure/key/Key;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getBabyTexture ()Lnet/kyori/adventure/key/Key;
+	public final fun getModel ()Lstudio/sculk/registry/VariantModel;
+	public final fun getTexture ()Lnet/kyori/adventure/key/Key;
+}
+
 public final class studio/sculk/registry/DamageTypeSpec {
 	public fun <init> (Ljava/lang/String;FLorg/bukkit/damage/DamageScaling;Lorg/bukkit/damage/DamageEffect;Lorg/bukkit/damage/DeathMessageType;)V
 	public synthetic fun <init> (Ljava/lang/String;FLorg/bukkit/damage/DamageScaling;Lorg/bukkit/damage/DamageEffect;Lorg/bukkit/damage/DeathMessageType;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -81,6 +147,11 @@ public final class studio/sculk/registry/EntryKeys$Tag : studio/sculk/registry/E
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class studio/sculk/registry/FrogVariantSpec : studio/sculk/registry/MobVariantSpec {
+	public fun <init> (Lnet/kyori/adventure/key/Key;)V
+	public final fun getTexture ()Lnet/kyori/adventure/key/Key;
+}
+
 public final class studio/sculk/registry/InstrumentSpec {
 	public fun <init> (Lstudio/sculk/registry/SoundEventRef;Lnet/kyori/adventure/text/Component;FFLjava/lang/Integer;)V
 	public synthetic fun <init> (Lstudio/sculk/registry/SoundEventRef;Lnet/kyori/adventure/text/Component;FFLjava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -100,6 +171,17 @@ public final class studio/sculk/registry/JukeboxSongSpec {
 	public final fun getSound ()Lstudio/sculk/registry/SoundEventRef;
 }
 
+public abstract class studio/sculk/registry/MobSoundVariantSpec {
+}
+
+public abstract class studio/sculk/registry/MobVariantSpec {
+}
+
+public final class studio/sculk/registry/MobVariantsKt {
+	public static final fun registerMobSoundVariant (Lio/papermc/paper/plugin/bootstrap/BootstrapContext;Lnet/kyori/adventure/key/Key;Lstudio/sculk/registry/MobSoundVariantSpec;)Lstudio/sculk/SculkResult;
+	public static final fun registerMobVariant (Lio/papermc/paper/plugin/bootstrap/BootstrapContext;Lnet/kyori/adventure/key/Key;Lstudio/sculk/registry/MobVariantSpec;)Lstudio/sculk/SculkResult;
+}
+
 public final class studio/sculk/registry/PaintingVariantSpec {
 	public fun <init> (Lnet/kyori/adventure/key/Key;IILnet/kyori/adventure/text/Component;Lnet/kyori/adventure/text/Component;)V
 	public synthetic fun <init> (Lnet/kyori/adventure/key/Key;IILnet/kyori/adventure/text/Component;Lnet/kyori/adventure/text/Component;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -108,6 +190,30 @@ public final class studio/sculk/registry/PaintingVariantSpec {
 	public final fun getHeight ()I
 	public final fun getTitle ()Lnet/kyori/adventure/text/Component;
 	public final fun getWidth ()I
+}
+
+public final class studio/sculk/registry/PigSoundVariantSpec : studio/sculk/registry/MobSoundVariantSpec {
+	public fun <init> (Lstudio/sculk/registry/PigSounds;Lstudio/sculk/registry/PigSounds;)V
+	public synthetic fun <init> (Lstudio/sculk/registry/PigSounds;Lstudio/sculk/registry/PigSounds;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAdult ()Lstudio/sculk/registry/PigSounds;
+	public final fun getBaby ()Lstudio/sculk/registry/PigSounds;
+}
+
+public final class studio/sculk/registry/PigSounds {
+	public fun <init> (Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;)V
+	public final fun getAmbient ()Lnet/kyori/adventure/key/Key;
+	public final fun getDeath ()Lnet/kyori/adventure/key/Key;
+	public final fun getEat ()Lnet/kyori/adventure/key/Key;
+	public final fun getHurt ()Lnet/kyori/adventure/key/Key;
+	public final fun getStep ()Lnet/kyori/adventure/key/Key;
+}
+
+public final class studio/sculk/registry/PigVariantSpec : studio/sculk/registry/MobVariantSpec {
+	public fun <init> (Lnet/kyori/adventure/key/Key;Lstudio/sculk/registry/VariantModel;Lnet/kyori/adventure/key/Key;)V
+	public synthetic fun <init> (Lnet/kyori/adventure/key/Key;Lstudio/sculk/registry/VariantModel;Lnet/kyori/adventure/key/Key;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getBabyTexture ()Lnet/kyori/adventure/key/Key;
+	public final fun getModel ()Lstudio/sculk/registry/VariantModel;
+	public final fun getTexture ()Lnet/kyori/adventure/key/Key;
 }
 
 public final class studio/sculk/registry/Registries {
@@ -229,6 +335,27 @@ public final class studio/sculk/registry/TagsKt {
 	public static final fun registerTags (Lio/papermc/paper/plugin/bootstrap/BootstrapContext;Lio/papermc/paper/registry/RegistryKey;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkResult;
 }
 
+public final class studio/sculk/registry/TimeMarker {
+	public fun <init> (IZ)V
+	public synthetic fun <init> (IZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getShowInCommands ()Z
+	public final fun getTicks ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/registry/TimelineSpec {
+	public fun <init> (Lnet/kyori/adventure/key/Key;Ljava/lang/Integer;Ljava/util/Map;)V
+	public synthetic fun <init> (Lnet/kyori/adventure/key/Key;Ljava/lang/Integer;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getClock ()Lnet/kyori/adventure/key/Key;
+	public final fun getMarkers ()Ljava/util/Map;
+	public final fun getPeriodTicks ()Ljava/lang/Integer;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class studio/sculk/registry/TrimMaterialSpec {
 	public fun <init> (Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/text/Component;)V
 	public final fun getDescription ()Lnet/kyori/adventure/text/Component;
@@ -252,5 +379,55 @@ public final class studio/sculk/registry/UnknownEntry : studio/sculk/SculkFailur
 	public final fun getReceived ()Ljava/lang/String;
 	public final fun getRegistry ()Lnet/kyori/adventure/key/Key;
 	public final fun getSuggestions ()Ljava/util/List;
+}
+
+public final class studio/sculk/registry/VariantModel : java/lang/Enum {
+	public static final field COLD Lstudio/sculk/registry/VariantModel;
+	public static final field NORMAL Lstudio/sculk/registry/VariantModel;
+	public static final field WARM Lstudio/sculk/registry/VariantModel;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/registry/VariantModel;
+	public static fun values ()[Lstudio/sculk/registry/VariantModel;
+}
+
+public final class studio/sculk/registry/WolfSoundVariantSpec : studio/sculk/registry/MobSoundVariantSpec {
+	public fun <init> (Lstudio/sculk/registry/WolfSounds;Lstudio/sculk/registry/WolfSounds;)V
+	public synthetic fun <init> (Lstudio/sculk/registry/WolfSounds;Lstudio/sculk/registry/WolfSounds;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAdult ()Lstudio/sculk/registry/WolfSounds;
+	public final fun getBaby ()Lstudio/sculk/registry/WolfSounds;
+}
+
+public final class studio/sculk/registry/WolfSounds {
+	public fun <init> (Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;)V
+	public final fun getAmbient ()Lnet/kyori/adventure/key/Key;
+	public final fun getDeath ()Lnet/kyori/adventure/key/Key;
+	public final fun getGrowl ()Lnet/kyori/adventure/key/Key;
+	public final fun getHurt ()Lnet/kyori/adventure/key/Key;
+	public final fun getPant ()Lnet/kyori/adventure/key/Key;
+	public final fun getStep ()Lnet/kyori/adventure/key/Key;
+	public final fun getWhine ()Lnet/kyori/adventure/key/Key;
+}
+
+public final class studio/sculk/registry/WolfVariantSpec : studio/sculk/registry/MobVariantSpec {
+	public fun <init> (Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;)V
+	public synthetic fun <init> (Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAngry ()Lnet/kyori/adventure/key/Key;
+	public final fun getBabyAngry ()Lnet/kyori/adventure/key/Key;
+	public final fun getBabyTame ()Lnet/kyori/adventure/key/Key;
+	public final fun getBabyWild ()Lnet/kyori/adventure/key/Key;
+	public final fun getTame ()Lnet/kyori/adventure/key/Key;
+	public final fun getWild ()Lnet/kyori/adventure/key/Key;
+}
+
+public final class studio/sculk/registry/WorldClocksKt {
+	public static final fun registerTimeline (Lio/papermc/paper/plugin/bootstrap/BootstrapContext;Lnet/kyori/adventure/key/Key;Lstudio/sculk/registry/TimelineSpec;)Lstudio/sculk/SculkResult;
+	public static final fun registerWorldClock (Lio/papermc/paper/plugin/bootstrap/BootstrapContext;Lnet/kyori/adventure/key/Key;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/registry/ZombieNautilusVariantSpec : studio/sculk/registry/MobVariantSpec {
+	public fun <init> (Lnet/kyori/adventure/key/Key;Lstudio/sculk/registry/VariantModel;)V
+	public synthetic fun <init> (Lnet/kyori/adventure/key/Key;Lstudio/sculk/registry/VariantModel;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getModel ()Lstudio/sculk/registry/VariantModel;
+	public final fun getTexture ()Lnet/kyori/adventure/key/Key;
 }
 

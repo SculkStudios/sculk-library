@@ -19,7 +19,14 @@ internal class LegacyItemAdapter : ItemAdapter {
         stack.setData(DataComponentTypes.UNBREAKABLE, Unbreakable.unbreakable(true))
     }
 
-    override fun hide(stack: ItemStack, tooltip: Boolean, parts: Set<TooltipPart>, components: Set<DataComponentType>) {
+    // splitLines is always null here: ItemCompiler refuses it on servers without the field.
+    override fun hide(
+        stack: ItemStack,
+        tooltip: Boolean,
+        parts: Set<TooltipPart>,
+        components: Set<DataComponentType>,
+        splitLines: Boolean?,
+    ) {
         if (tooltip) stack.setData(DataComponentTypes.HIDE_TOOLTIP)
         components.forEach { type -> hideComponent(stack, type) }
         parts.forEach { part ->

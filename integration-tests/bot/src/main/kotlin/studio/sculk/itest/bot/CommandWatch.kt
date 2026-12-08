@@ -39,6 +39,17 @@ object CommandWatch {
         return paths
     }
 
+    /**
+     * `RESTRICTED name...`: the root `itest-...` commands the server marks restricted, which a client
+     * confirms with its player before running one from a clicked chat message.
+     */
+    fun restricted(packet: ClientboundCommandsPacket): List<String> {
+        val nodes = packet.nodes
+        return nodes[rootIndex(packet)].childIndices.map { nodes[it] }
+            .filter { it.name?.startsWith("itest-") == true && it.isAllowsRestricted }
+            .map { it.name.orEmpty() }
+    }
+
     // MCProtocolLib 26.4 renamed getFirstNodeIndex to getRootIndex; the preview client compiles these sources against it.
     private fun rootIndex(packet: ClientboundCommandsPacket): Int {
         val type = packet.javaClass
