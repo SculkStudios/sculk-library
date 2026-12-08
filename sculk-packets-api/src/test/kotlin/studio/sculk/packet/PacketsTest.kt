@@ -17,8 +17,9 @@ import studio.sculk.testkit.FakeEntity
 import studio.sculk.testkit.FakePackets
 import studio.sculk.testkit.FakeRuntime
 import studio.sculk.testkit.RecordingLog
-import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 class PacketsTest {
     private val runtime = FakeRuntime().apply { start() }
@@ -100,7 +101,7 @@ class PacketsTest {
         val first = runtime.logged.entries.filter { it.level == RecordingLog.Level.WARN }
         assertEquals(1, first.size, "one line for a hundred failures inside a minute")
         assertTrue(first.single().cause != null)
-        clock.advance(Duration.ofMinutes(1))
+        clock.advance(1.minutes)
         packets.serverSends(steve.id, BlockChange(origin, stone))
         val warnings = runtime.logged.entries.filter { it.level == RecordingLog.Level.WARN }
         assertEquals(2, warnings.size)
@@ -259,7 +260,7 @@ class PacketsTest {
         }
         repeat(25) { click() }
         assertEquals(20, clicks)
-        clock.advance(java.time.Duration.ofSeconds(1))
+        clock.advance(1.seconds)
         click()
         assertEquals(21, clicks)
         assertNull(packets.kickReason(steve.id))

@@ -40,7 +40,6 @@ public final class studio/sculk/config/ConfigField$Kind : java/lang/Enum {
 
 public final class studio/sculk/config/ConfigFile : studio/sculk/SculkHandle {
 	public static final field Companion Lstudio/sculk/config/ConfigFile$Companion;
-	public static final field DEFAULT_DEBOUNCE_MILLIS J
 	public fun close ()V
 	public final fun fields ()Ljava/util/List;
 	public final fun getPath ()Ljava/nio/file/Path;
@@ -49,11 +48,12 @@ public final class studio/sculk/config/ConfigFile : studio/sculk/SculkHandle {
 	public final fun reload ()Lstudio/sculk/SculkResult;
 	public final fun save (Ljava/lang/Object;)Lstudio/sculk/SculkResult;
 	public final fun update (Ljava/util/Map;)Lstudio/sculk/SculkResult;
-	public final fun watch (JLjava/util/concurrent/Executor;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkResult;
-	public static synthetic fun watch$default (Lstudio/sculk/config/ConfigFile;JLjava/util/concurrent/Executor;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+	public final fun watch-dWUq8MI (Lstudio/sculk/execution/SculkScope;JLstudio/sculk/execution/ExecutionContext;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkResult;
+	public static synthetic fun watch-dWUq8MI$default (Lstudio/sculk/config/ConfigFile;Lstudio/sculk/execution/SculkScope;JLstudio/sculk/execution/ExecutionContext;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
 }
 
 public final class studio/sculk/config/ConfigFile$Companion {
+	public final fun getDEFAULT_DEBOUNCE-UwyO8pc ()J
 }
 
 public final class studio/sculk/config/ConfigOptions {

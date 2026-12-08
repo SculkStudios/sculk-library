@@ -243,12 +243,12 @@ class CommandDispatcherTest {
             },
         )
         dispatcher.execute(steve, "kit")
-        clock.advance(java.time.Duration.ofMinutes(4))
+        clock.advance(4.minutes)
         dispatcher.execute(steve, "kit")
         dispatcher.execute(console, "kit")
         assertEquals(2, runs)
         assertEquals(listOf("You can use this again in 6m."), steve.plainMessages)
-        clock.advance(java.time.Duration.ofMinutes(6))
+        clock.advance(6.minutes)
         dispatcher.execute(steve, "kit")
         assertEquals(3, runs)
     }
@@ -268,7 +268,7 @@ class CommandDispatcherTest {
         dispatcher.execute(steve, "claim")
         dispatcher.execute(steve, "claim")
         assertEquals(1, attempts)
-        clock.advance(java.time.Duration.ofHours(1))
+        clock.advance(1.hours)
         dispatcher.execute(steve, "claim")
         assertEquals(2, attempts)
     }
@@ -311,7 +311,7 @@ class CommandDispatcherTest {
         assertTrue(dispatcher.execute(steve, "claim") is CommandResult.Error)
         assertEquals(CommandResult.Success, dispatcher.execute(steve, "claim"))
         assertEquals(1, attempts)
-        clock.advance(java.time.Duration.ofHours(1))
+        clock.advance(1.hours)
         launch(start = CoroutineStart.UNDISPATCHED) { dispatcher.execute(steve, "claim") }.cancelAndJoin()
         dispatcher.execute(steve, "claim")
         assertEquals(2, attempts)
@@ -399,7 +399,7 @@ class CommandDispatcherTest {
         }
         assertEquals(20, cooldown.trackedSenders)
         assertEquals(20, confirmation.trackedSenders)
-        clock.advance(java.time.Duration.ofMinutes(2))
+        clock.advance(2.minutes)
         dispatcher.execute(steve, "kit")
         dispatcher.execute(steve, "reset")
         assertEquals(1, cooldown.trackedSenders)
@@ -421,7 +421,7 @@ class CommandDispatcherTest {
         dispatcher.execute(steve, "reset")
         assertEquals(1, resets)
         dispatcher.execute(steve, "reset")
-        clock.advance(java.time.Duration.ofSeconds(11))
+        clock.advance(11.seconds)
         dispatcher.execute(steve, "reset")
         assertEquals(1, resets)
     }

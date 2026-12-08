@@ -9,7 +9,6 @@ import studio.sculk.getOrNull
 import studio.sculk.testkit.FakeClock
 import studio.sculk.testkit.FakeExecutor
 import studio.sculk.text.Text
-import java.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 class AsyncPlaceholderTest {
@@ -58,7 +57,7 @@ class AsyncPlaceholderTest {
         balance.value(steve)
         executor.tick()
         stored = 250
-        clock.advance(Duration.ofSeconds(10))
+        clock.advance(10.seconds)
         assertEquals(100, balance.value(steve).getOrNull(), "the stale value is shown while the reload runs")
         executor.tick()
         assertEquals(250, balance.value(steve).getOrNull())
@@ -118,7 +117,7 @@ class AsyncPlaceholderTest {
         assertEquals(100, balance.value(steve).getOrNull())
         executor.tick()
         assertEquals(2, loads, "no retry inside the back-off")
-        clock.advance(Duration.ofSeconds(5))
+        clock.advance(5.seconds)
         fail = false
         stored = 7
         balance.value(steve)

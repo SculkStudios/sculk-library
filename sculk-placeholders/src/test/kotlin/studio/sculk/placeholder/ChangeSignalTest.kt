@@ -7,7 +7,6 @@ import studio.sculk.execution.SculkScope
 import studio.sculk.getOrNull
 import studio.sculk.testkit.FakeClock
 import studio.sculk.testkit.FakeExecutor
-import java.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 class ChangeSignalTest {
@@ -53,12 +52,12 @@ class ChangeSignalTest {
         balance.value(steve)
         executor.tick()
         assertEquals(listOf(PlaceholderChange.Audience(balance.key, steve.uniqueId)), changes, "the first value replaces the initial one")
-        clock.advance(Duration.ofSeconds(1))
+        clock.advance(1.seconds)
         balance.value(steve)
         executor.tick()
         assertEquals(1, changes.size, "an equal value is no change")
         stored = 2
-        clock.advance(Duration.ofSeconds(1))
+        clock.advance(1.seconds)
         balance.value(steve)
         executor.tick()
         assertEquals(2, changes.size)
@@ -71,7 +70,7 @@ class ChangeSignalTest {
         balance.value(steve)
         assertEquals(emptyList<PlaceholderChange>(), changes, "the first value was shown by the render that computed it")
         stored = 2
-        clock.advance(Duration.ofSeconds(1))
+        clock.advance(1.seconds)
         balance.value(steve)
         assertEquals(listOf(PlaceholderChange.Audience(balance.key, steve.uniqueId)), changes)
     }

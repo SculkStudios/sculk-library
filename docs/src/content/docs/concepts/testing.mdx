@@ -137,7 +137,7 @@ class DebouncerTest {
 
 ## FakeClock
 
-`FakeClock(start)` is a `SculkClock` that moves only when the test moves it, with `advance(duration)`
+`FakeClock(start)` is a `SculkClock` that moves only when the test moves it, with `advance(5.seconds)`
 and `advanceTicks(ticks)` at 50 ms per tick. Pass it wherever Sculk takes a clock: `Throttler`,
 `cron`, `FakeRuntime`.
 

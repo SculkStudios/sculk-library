@@ -15,8 +15,8 @@ import studio.sculk.chat.testing.FakeChatPlayer
 import studio.sculk.isSuccess
 import studio.sculk.permission.Permission
 import studio.sculk.testkit.FakeClock
-import java.time.Duration
 import java.util.UUID
+import kotlin.time.Duration.Companion.seconds
 
 class ChatTest {
     private val plain = PlainTextComponentSerializer.plainText()
@@ -191,7 +191,7 @@ class ChatTest {
         assertEquals("Alex: this is very loud", plain.serialize(chat.chat(alex.id, "THIS IS VERY LOUD").seen.getValue(sam.id)))
         assertEquals("Alex: noooo", plain.serialize(chat.chat(alex.id, "noooooooooooo").seen.getValue(sam.id)))
         assertNotNull(chat.chat(alex.id, "four").blocked)
-        clock.advance(Duration.ofSeconds(6))
+        clock.advance(6.seconds)
         assertNull(chat.chat(alex.id, "five").blocked)
     }
 

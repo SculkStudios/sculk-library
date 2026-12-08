@@ -11,8 +11,8 @@ import studio.sculk.getOrNull
 import studio.sculk.testkit.FakeClock
 import studio.sculk.testkit.FakeExecutor
 import studio.sculk.text.Text
-import java.time.Duration
 import java.util.Locale
+import kotlin.time.Duration.Companion.minutes
 
 class PlaceholderRenderingTest {
     private val clock = FakeClock()
@@ -119,7 +119,7 @@ class PlaceholderRenderingTest {
         placeholders.global<Int>("server:tps") { error("no tps") }
         repeat(20) { text.render("<server_tps>", placeholders.resolver()) }
         assertEquals(1, failures.size, "renders within a minute of the first report are held back")
-        clock.advance(Duration.ofMinutes(1))
+        clock.advance(1.minutes)
         text.render("<server_tps>", placeholders.resolver())
         assertEquals(2, failures.size)
         val second = failures.last().message.orEmpty()

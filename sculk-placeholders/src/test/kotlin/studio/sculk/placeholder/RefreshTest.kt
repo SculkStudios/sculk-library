@@ -8,7 +8,8 @@ import studio.sculk.execution.SculkScope
 import studio.sculk.getOrNull
 import studio.sculk.testkit.FakeClock
 import studio.sculk.testkit.FakeExecutor
-import java.time.Duration
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 class RefreshTest {
@@ -30,9 +31,9 @@ class RefreshTest {
         var computed = 0
         val balance = placeholders.audience("shop:balance", Refresh.Every(5.seconds)) { ++computed }
         assertEquals(1, balance.value(steve).getOrNull())
-        clock.advance(Duration.ofMillis(4_999))
+        clock.advance(4_999.milliseconds)
         assertEquals(1, balance.value(steve).getOrNull())
-        clock.advance(Duration.ofMillis(1))
+        clock.advance(1.milliseconds)
         assertEquals(2, balance.value(steve).getOrNull())
     }
 
@@ -41,7 +42,7 @@ class RefreshTest {
         var computed = 0
         val balance = placeholders.audience("shop:balance", Refresh.UntilInvalidated) { ++computed }
         balance.value(steve)
-        clock.advance(Duration.ofDays(365))
+        clock.advance(365.days)
         assertEquals(1, balance.value(steve).getOrNull())
         balance.invalidate()
         assertEquals(2, balance.value(steve).getOrNull())
