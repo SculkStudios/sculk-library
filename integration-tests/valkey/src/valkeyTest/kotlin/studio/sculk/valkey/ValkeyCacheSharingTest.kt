@@ -1,5 +1,6 @@
 package studio.sculk.valkey
 
+import io.lettuce.core.ClientOptions
 import io.lettuce.core.RedisClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -47,6 +48,15 @@ class ValkeyCacheSharingTest {
         scopes.forEach { it.cancel() }
         client.shutdown()
         assertEquals(emptyList<Throwable>(), failures.toList())
+    }
+
+    @Test
+    fun `connecting bounds a client left at Lettuce's defaults so an outage cannot queue without limit`() {
+        server()
+
+        assertEquals(10_000, client.options.requestQueueSize)
+        assertEquals(ClientOptions.DisconnectedBehavior.REJECT_COMMANDS, client.options.disconnectedBehavior)
+        assertTrue(client.options.timeoutOptions.isTimeoutCommands)
     }
 
     @Test

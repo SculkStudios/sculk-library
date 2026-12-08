@@ -1,5 +1,6 @@
 package studio.sculk.valkey
 
+import io.lettuce.core.ClientOptions
 import io.lettuce.core.RedisClient
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.serialization.Serializable
@@ -107,6 +108,29 @@ class ValkeyTransportTest {
         assertInstanceOf(SculkFailure.InvalidInput::class.java, second)
         assertEquals(listOf("once"), heard.toList())
         assertInstanceOf(SculkResult.Success::class.java, replacement)
+    }
+
+    @Test
+    fun `opening bounds a client left at Lettuce's defaults and keeps limits the plugin set`() {
+        node("lobby")
+        val own = Valkey.client().apply {
+            options = ClientOptions.builder().requestQueueSize(50).build()
+        }
+
+        val runtime = FakeRuntime("survival", FakeRuntime.paper()).also { it.start() }
+        runtimes += runtime
+        await(runtime) {
+            Network.open(runtime, ValkeyTransport(own, "$prefix-own"), NetworkSettings("survival", Secret("a-shared-secret-of-some-length")))
+                .getOrThrow()
+        }
+
+        assertEquals(10_000, client.options.requestQueueSize)
+        assertEquals(ClientOptions.DisconnectedBehavior.REJECT_COMMANDS, client.options.disconnectedBehavior)
+        assertTrue(client.options.timeoutOptions.isTimeoutCommands)
+        assertEquals(50, own.options.requestQueueSize)
+        assertTrue(own.options.timeoutOptions.isTimeoutCommands)
+        runtime.close()
+        own.shutdown()
     }
 
     @Test

@@ -45,7 +45,10 @@ import kotlin.time.Duration.Companion.seconds
  * publish and one to subscribe, and closes them with the network. Lettuce reconnects and
  * resubscribes by itself after a lost connection. Lettuce is not bundled: a Paper plugin lists
  * `io.lettuce:lettuce-core` under `libraries` in its plugin.yml so the server downloads it with
- * Netty and Reactor, which must never be shaded (LICENSING.md).
+ * Netty and Reactor, which must never be shaded (LICENSING.md). Unless the plugin set its own, opening
+ * gives [client] limits so an outage cannot pile up commands: at most 10 000 queued per connection,
+ * commands refused while disconnected, and a ten-second command timeout. They apply to every
+ * connection the client opens afterwards. A send that Valkey does not answer in ten seconds fails.
  *
  * [prefix] namespaces the channels, so several networks can share one Valkey server.
  *
@@ -83,7 +86,7 @@ public class ValkeyTransport(
     override suspend fun send(node: String, frame: ByteArray): SculkResult<Unit> {
         val connection = publisher ?: return NetworkFailure.NoCarrier(node, "the Valkey transport is not open")
         val receivers = try {
-            connection.async().publish(channel(node), frame).await()
+            connection.async().publish(channel(node), frame).awaitBounded()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -103,6 +106,7 @@ public class ValkeyTransport(
 
     override suspend fun open(local: String, inbound: TransportInbound): SculkResult<SculkHandle> {
         check(publisher == null) { "This transport is already open." }
+        ClientLimits.apply(client)
         var subscriber: StatefulRedisPubSubConnection<String, ByteArray>? = null
         var opened: StatefulRedisConnection<String, ByteArray>? = null
         return try {
@@ -119,7 +123,7 @@ public class ValkeyTransport(
                     override fun message(channel: String, message: ByteArray) = inbound.receive(message)
                 },
             )
-            subscribing.async().subscribe(channel(local), channel(Network.BROADCAST)).await()
+            subscribing.async().subscribe(channel(local), channel(Network.BROADCAST)).awaitBounded()
             publisher = publishing
             val handle = SculkHandle.once {
                 publisher = null
@@ -142,7 +146,7 @@ public class ValkeyTransport(
 
     /** Why [local] cannot open, or null once its lease is taken. */
     private suspend fun nameTaken(publishing: StatefulRedisConnection<String, ByteArray>, local: String, lease: Lease): SculkFailure? {
-        val subscribed = publishing.async().pubsubNumsub(channel(local)).await()[channel(local)] ?: 0L
+        val subscribed = publishing.async().pubsubNumsub(channel(local)).awaitBounded()[channel(local)] ?: 0L
         if (subscribed > 0 || !lease.acquire()) {
             return SculkFailure.InvalidInput(
                 "Node name",
@@ -160,7 +164,7 @@ public class ValkeyTransport(
         private val renewing = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         suspend fun acquire(): Boolean =
-            connection.async().set(key, token, SetArgs.Builder.nx().px(leaseTime.inWholeMilliseconds)).await() == "OK"
+            connection.async().set(key, token, SetArgs.Builder.nx().px(leaseTime.inWholeMilliseconds)).awaitBounded() == "OK"
 
         /** Renews the lease until [stop]; when it was lost to another node, runs [lost] and stops. */
         fun renewUntilLost(lost: () -> Unit) {
@@ -182,7 +186,7 @@ public class ValkeyTransport(
         }
 
         private suspend fun renew(): Boolean =
-            connection.async().eval<Long>(RENEW, ScriptOutputType.INTEGER, arrayOf(key), token, pxBytes()).await() == 1L
+            connection.async().eval<Long>(RENEW, ScriptOutputType.INTEGER, arrayOf(key), token, pxBytes()).awaitBounded() == 1L
 
         private fun pxBytes(): ByteArray = leaseTime.inWholeMilliseconds.toString().toByteArray()
 
