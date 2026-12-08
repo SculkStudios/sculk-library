@@ -24,6 +24,7 @@ import studio.sculk.inventory.Menus
 import studio.sculk.inventory.menu
 import studio.sculk.item.ItemSpec
 import studio.sculk.item.item
+import studio.sculk.map
 import studio.sculk.text.Text
 import java.math.BigDecimal
 
@@ -44,6 +45,8 @@ public class ConfigAdmin(
     private val menus: Menus,
     private val text: Text = Text(),
 ) {
+    private val clicks = Any()
+
     /**
      * Opens the editor for [file] to [player], from any thread. [title] is a trusted MiniMessage
      * template, as every dialog and menu title is; by default the file's name, shown as written.
@@ -130,18 +133,23 @@ public class ConfigAdmin(
     /** The field's bounds when a slider can edit it exactly, otherwise null and it is edited as text. */
     private fun sliderRange(field: ConfigField): ClosedFloatingPointRange<Double>? = field.range?.takeIf { slides(field.kind, it) }
 
-    // Writing the file is blocking I/O, which never runs on a player's or the main thread.
-    private fun save(player: Player, file: ConfigFile<*>, changes: Map<String, String>, then: () -> Unit = {}) {
+    private fun save(player: Player, file: ConfigFile<*>, changes: Map<String, String>) {
         if (changes.isEmpty()) {
             player.sendMessage(text.render("<muted>Nothing changed."))
             return
         }
+        write(player) { file.update(changes).map { changes.size } }
+    }
+
+    // Writing the file is blocking I/O, which never runs on a player's or the main thread.
+    private fun write(player: Player, then: () -> Unit = {}, work: () -> SculkResult<Int>?) {
         try {
             Bukkit.getAsyncScheduler().runNow(plugin) {
                 // The plugin's lifetime bounds every save: a task that starts once it is disabling writes nothing.
                 if (!plugin.isEnabled) return@runNow
-                when (val result = file.update(changes)) {
-                    is SculkResult.Success -> player.sendMessage(text.render("<success>Saved <count> setting(s).", "count" to changes.size))
+                when (val result = work()) {
+                    null -> player.sendMessage(text.render("<muted>Nothing changed."))
+                    is SculkResult.Success -> player.sendMessage(text.render("<success>Saved <count> setting(s).", "count" to result.value))
                     is SculkFailure -> player.sendMessage(text.render("<danger>Not saved: <reason>", "reason" to result.message))
                 }
                 then()
@@ -163,13 +171,14 @@ public class ConfigAdmin(
     }
 
     private fun edit(click: MenuClick<Int>, file: ConfigFile<*>, field: ConfigField) {
-        val next = if (field.fromEnvironment) null else step(field, click.click.isRightClick, click.click.isShiftClick)
-        if (next == null) {
+        val down = click.click.isRightClick
+        val large = click.click.isShiftClick
+        if (field.fromEnvironment || step(field, down, large) == null) {
             val name = file.path.fileName.toString()
             click.player.sendMessage(text.render("<muted>Edit <path> in <file>.", "path" to field.path, "file" to name))
         } else {
             // The menu draws from the file, so redrawing the same page after the save shows the new value.
-            save(click.player, file, mapOf(field.path to next)) { click.refresh() }
+            write(click.player, { click.refresh() }) { applyClick(file, field.path, down, large, clicks) }
         }
     }
 
@@ -206,23 +215,6 @@ public class ConfigAdmin(
         ConfigField.Kind.TEXT -> "Edit in the file."
     }
 
-    /** The value one click makes, or null where a click cannot edit the field. */
-    private fun step(field: ConfigField, down: Boolean, large: Boolean): String? = when (field.kind) {
-        ConfigField.Kind.TOGGLE -> (field.current != "true").toString()
-
-        ConfigField.Kind.CHOICE -> field.choices.getOrNull((field.choices.indexOf(field.current) + 1) % field.choices.size)
-
-        ConfigField.Kind.WHOLE -> field.range?.let { range ->
-            val change = (if (large) 10 else 1) * (if (down) -1 else 1)
-            val next = ((field.current.toDoubleOrNull() ?: range.start) + change).coerceIn(range.start, range.endInclusive)
-            Math.round(next).toString()
-        }
-
-        ConfigField.Kind.DECIMAL -> field.range?.let { range -> decimalStep(field.current, range, down, large) }
-
-        ConfigField.Kind.TEXT -> null
-    }
-
     private fun key(index: Int): String = "f$index"
 
     private companion object {
@@ -256,6 +248,36 @@ internal fun decimalStep(current: String, range: ClosedFloatingPointRange<Double
     val start = BigDecimal.valueOf(range.start)
     val next = (current.toBigDecimalOrNull() ?: start).add(change).max(start).min(BigDecimal.valueOf(range.endInclusive))
     return next.stripTrailingZeros().toPlainString()
+}
+
+/** The value one click makes, or null where a click cannot edit the field. */
+internal fun step(field: ConfigField, down: Boolean, large: Boolean): String? = when (field.kind) {
+    ConfigField.Kind.TOGGLE -> (field.current != "true").toString()
+
+    ConfigField.Kind.CHOICE -> field.choices.getOrNull((field.choices.indexOf(field.current) + 1) % field.choices.size)
+
+    ConfigField.Kind.WHOLE -> field.range?.let { range ->
+        val change = (if (large) 10 else 1) * (if (down) -1 else 1)
+        val next = ((field.current.toDoubleOrNull() ?: range.start) + change).coerceIn(range.start, range.endInclusive)
+        Math.round(next).toString()
+    }
+
+    ConfigField.Kind.DECIMAL -> field.range?.let { range -> decimalStep(field.current, range, down, large) }
+
+    ConfigField.Kind.TEXT -> null
+}
+
+/**
+ * Saves one menu click on the setting at [path], stepped from the file's value when the save runs,
+ * not the one the menu drew; null when a click cannot edit it. Clicks holding the same [lock] apply
+ * one after another, so two quick clicks make two steps.
+ */
+internal fun applyClick(file: ConfigFile<*>, path: String, down: Boolean, large: Boolean, lock: Any): SculkResult<Int>? {
+    synchronized(lock) {
+        val field = file.fields().firstOrNull { it.path == path }?.takeUnless { it.fromEnvironment } ?: return null
+        val next = step(field, down, large) ?: return null
+        return file.update(mapOf(path to next)).map { 1 }
+    }
 }
 
 /**
