@@ -31,7 +31,10 @@ import studio.sculk.command.CommandResult
 import studio.sculk.command.CommandSpec
 import studio.sculk.command.SuggestionProvider
 import studio.sculk.text.Text
+import java.lang.reflect.Method
+import java.util.Optional
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Compiles a spec into Paper's Brigadier tree, one node per spec node, each with that node's requirement; [execute] runs an
@@ -122,12 +125,14 @@ internal class PaperTreeCompiler(
 
         override fun convert(nativeType: String): T = throw invalid("${type.expected}, read with a sender", "'$nativeType'")
 
-        override fun <S : Any> convert(nativeType: String, source: S): T =
-            when (val parsed = type.parse(nativeType, PaperCommandSource(source as CommandSourceStack))) {
+        override fun <S : Any> convert(nativeType: String, source: S): T {
+            val stack = commandSourceOf(source) ?: throw invalid("${type.expected}, read with a sender", "'$nativeType'")
+            return when (val parsed = type.parse(nativeType, PaperCommandSource(stack))) {
                 is SculkResult.Success -> parsed.value
                 is SculkFailure.InvalidInput -> throw invalid(parsed.expected, parsed.received)
                 is SculkFailure -> throw invalid(type.expected, "'$nativeType'")
             }
+        }
 
         override fun <S : Any> listSuggestions(context: CommandContext<S>, builder: SuggestionsBuilder): CompletableFuture<Suggestions> {
             val stack = context.source as? CommandSourceStack ?: return builder.buildFuture()
@@ -140,6 +145,20 @@ internal class PaperTreeCompiler(
             SimpleCommandExceptionType(toMessage(CommandResult.InvalidArgument(name, expected, found).message(text, messages))).create()
     }
 }
+
+/**
+ * The sender behind a parse [source]. Up to 26.3 Paper parses with the `CommandSourceStack`; from 26.4 it parses with
+ * Minecraft's `ParseContext`, whose `legacyCommandSourceStack()` is that stack. Null when neither is available.
+ */
+internal fun commandSourceOf(source: Any): CommandSourceStack? {
+    if (source is CommandSourceStack) return source
+    val accessor = LEGACY_STACK.computeIfAbsent(source.javaClass) { type ->
+        Optional.ofNullable(runCatching { type.getMethod("legacyCommandSourceStack") }.getOrNull())
+    }
+    return accessor.map { it.invoke(source) as? CommandSourceStack }.orElse(null)
+}
+
+private val LEGACY_STACK = ConcurrentHashMap<Class<*>, Optional<Method>>()
 
 private fun stringType(shape: ArgumentShape): StringArgumentType = when (shape) {
     ArgumentShape.WORD -> StringArgumentType.word()
