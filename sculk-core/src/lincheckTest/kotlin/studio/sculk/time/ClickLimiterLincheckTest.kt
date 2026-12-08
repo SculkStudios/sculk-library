@@ -23,18 +23,18 @@ class ClickLimiterLincheckTest {
 
         override fun monotonicNanos(): Long = at.get()
     }
-    private val limiter = ClickLimiter<Unit>(clock, ClickLimiter.Flood(drops = 2, window = 1.seconds))
+    private val limiter = ClickLimiter<String>(clock, ClickLimiter.Flood(drops = 2, window = 1.seconds))
 
     init {
         // Two clicks left, so a scenario reaches the dropped and flooded paths, not only a full bucket.
-        repeat(BURST - 2) { limiter.take(PLAYER, Unit, STEP, BURST) }
+        repeat(BURST - 2) { limiter.take(PLAYER, KEY, STEP, BURST) }
     }
 
     /** A click at [millis], and what became of it. */
     @Operation
     fun take(@Param(gen = IntGen::class, conf = "0:60") millis: Int): String {
         at.set(millis * 1_000_000L)
-        return limiter.take(PLAYER, Unit, STEP, BURST).name
+        return limiter.take(PLAYER, KEY, STEP, BURST).name
     }
 
     @Test
@@ -45,16 +45,20 @@ class ClickLimiterLincheckTest {
 
     @Test
     fun `racing clicks at one instant never take more than the bucket holds`() = checkInterleavings {
-        val limiter = ClickLimiter<Unit>(clock)
-        repeat(BURST - 1) { limiter.take(PLAYER, Unit, STEP, BURST) }
+        val limiter = ClickLimiter<String>(clock)
+        repeat(BURST - 1) { limiter.take(PLAYER, KEY, STEP, BURST) }
         val taken = AtomicInteger()
-        val clickers = List(3) { thread { if (limiter.admits(PLAYER, Unit, STEP, BURST)) taken.incrementAndGet() } }
+        val clickers = List(3) { thread { if (limiter.admits(PLAYER, KEY, STEP, BURST)) taken.incrementAndGet() } }
         clickers.forEach(Thread::join)
         assertEquals(1, taken.get())
     }
 
     private companion object {
         val PLAYER = UUID(0, 1)
+
+        // A key with a value hash: Lincheck replaces identity hashes while it analyses, so a key hashed by identity
+        // (Unit) before the analysis is filed under another bucket during it and the pre-filled bucket looks empty.
+        const val KEY = "slot"
         val STEP = 50.milliseconds
         const val BURST = 20
     }
