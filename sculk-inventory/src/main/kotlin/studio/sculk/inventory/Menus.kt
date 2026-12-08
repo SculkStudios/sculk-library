@@ -242,6 +242,10 @@ public class Menus internal constructor(
         return session
     }
 
+    /** Opens the stateless [menu] for [player], as [open] with a state does. */
+    @SculkExperimental
+    public fun open(player: Player, menu: MenuSpec<Unit>): MenuSession<Unit> = open(player, menu, Unit)
+
     /** Registers [session]; false once the scope has closed, when the menu must not stay open. */
     internal fun opened(session: MenuSession<*>): Boolean {
         sessions += session

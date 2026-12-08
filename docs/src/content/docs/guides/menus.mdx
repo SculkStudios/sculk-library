@@ -155,6 +155,41 @@ val market = menu<Int>(MenuLayout.chest(6)) {
   values instead.
 - Vanilla clients send no mouse-wheel input to an open inventory, so scrolling is always by buttons.
 
+## Patterns
+
+`pattern` (`@SculkExperimental`) lays a menu out as rows of symbols, one symbol per slot; spaces
+between symbols are ignored. `ingredient` fills every slot a symbol marks in each render, before
+`render` draws, and `slots.marked(symbol)` reads those slots inside a render:
+
+```kotlin
+val shop = menu<Int>(MenuLayout.chest(4)) {
+    pattern(
+        "# # # # # # # # #",
+        "# x x x x x x x #",
+        "# x x x x x x x #",
+        "# # # < # > # # #",
+    )
+    ingredient('#', item(Material.GRAY_STAINED_GLASS_PANE) { name = " " })
+    render { page ->
+        val shown = paginate(slots.marked('x'), offers, page, { it.icon }) { offer -> buy(player, offer) }
+        pager(shown, slots.marked('<').single(), slots.marked('>').single(), previousArrow, nextArrow) { number ->
+            update { number }
+        }
+    }
+}
+```
+
+`slots` also names every layout's regions without a pattern: `slots.row(0)`, `slots.column(8)`,
+`slots.border`, `slots.inner` and `slots.all`, in reading order. `slot(slots.border, pane)` draws an
+item into a list of slots. A pattern that does not fit the layout, or an ingredient whose symbol it
+lacks, throws when the menu is declared.
+
+## Menus without state
+
+`menu(layout) { }` without a state type (`@SculkExperimental`) declares a menu whose buttons only act,
+such as a hub of links; open it with `menus.open(player, hub)`. A menu with state names its type:
+`menu<Shop>(layout) { }`.
+
 ## Locked by default
 
 Nothing enters or leaves a menu except through its handlers. Every route an item can take into it

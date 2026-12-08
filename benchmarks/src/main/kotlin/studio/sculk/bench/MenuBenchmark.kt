@@ -50,7 +50,7 @@ class MenuBenchmark {
             }
         }
         val count = changes
-        spec = menu(MenuLayout.chest(6)) {
+        spec = menu<Int>(MenuLayout.chest(6)) {
             render { state ->
                 val frame = frames[state and 1]
                 for (slot in 0 until 54) {

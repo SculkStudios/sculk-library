@@ -11,6 +11,7 @@ import studio.sculk.event.SculkEvents
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkExecutor
 import studio.sculk.lifecycle.LifecyclePhase
+import studio.sculk.messaging.PluginMessaging
 import studio.sculk.runtime.AbstractSculkRuntime
 import studio.sculk.runtime.PlatformInfo
 import studio.sculk.runtime.SculkLog
@@ -35,15 +36,24 @@ public class PaperRuntime internal constructor(
     /** Region sections are `2^regionShift` chunks wide; Folia's and Canvas's `grid-exponent`. */
     public val regionShift: Int get() = executor.regionShift
 
-    /** Paper events through Sculk's listen and observe handlers, owned by the plugin scope. */
+    /**
+     * Paper events through Sculk's listen and observe handlers, owned by the plugin scope. Register concrete
+     * event types, such as `PlayerJoinEvent`: Bukkit dispatches by the class that owns a handler list. On Folia
+     * and Canvas events fire in parallel across regions, so state shared between handlers must be thread-safe.
+     */
     public val events: SculkEvents by lazy { PaperEvents(this) }
 
     /** Permission descriptors registered with Bukkit, removed when the plugin scope closes. */
     public val permissions: PaperPermissions by lazy { PaperPermissions(this) }
 
-    /** Plugin messaging with the proxy in front of this server; the channels this plugin opens close with its scope. */
+    /**
+     * Plugin messaging with the proxy in front of this server; the channels this plugin opens close with its
+     * scope. The proxy is reached through any online player, and what arrives on an open channel is delivered
+     * whoever sent it, on the thread that handles that player's packets: Paper cannot tell the proxy from a
+     * client on the same connection.
+     */
     @SculkExperimental
-    public val messaging: PaperMessaging by lazy { PaperMessaging(this) }
+    public val messaging: PluginMessaging by lazy { PaperMessaging(this) }
 
     /** Tracked hops to an entity's, a region's or the global thread for Sculk's own modules. Not API. */
     @SculkInternal
