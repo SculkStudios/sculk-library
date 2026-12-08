@@ -74,6 +74,11 @@ Seed table from the jar scans (native since; states on older anchors). Only vers
 | Keyed custom clicks (`ClickEvent.custom`, `PlayerCustomClickEvent`) | 1.21.7 | Emulated on 1.21.4: `PaperClickCallbacks` falls back to Adventure's `ClickCallback` (a `/paper:callback` command Paper keeps until the callback's lifetime passes, at most 60 minutes) with the same per-press checks; Paper makes such a callback live at its next tick |
 | Chat renderer per viewer, signed message deletion | every anchor | — ; deletion needs a signature, so offline-mode servers and unsigned clients get UnsupportedCapability from `Chat.delete` |
 | Dialogs | 1.21.7 | Unavailable; fallback is a developer decision per dialog |
+| Dialog lists, server links, item bodies, base fields and static actions | 1.21.7, with dialogs | Unavailable with dialogs: a list or links dialog shows its fallback, like any dialog |
+| Player-list name, order and per-viewer listing | 1.21.4, so every anchor | — ; per-viewer names need a packet backend (PacketEvents), refused over ProtocolLib |
+| Opening a book (`openBook`) | 1.21.4, so every anchor | — |
+| Client-only sign editor (`openVirtualSign`, `UncheckedSignChangeEvent`) | after 1.21.4 (present on 1.21.11; the exact Paper release was not checked) | Unavailable on 1.21.4: `Menus.sign` returns UnsupportedCapability, the anvil prompt remains |
+| Toasts | no Paper API on any anchor | Emulated through a packet backend (ADR-0056); Unavailable without one or over ProtocolLib |
 | Registry modification | per registry: enchantments and game events 1.21; damage types, banners, paintings 1.21.4; dialogs, jukebox songs, instruments, animal variants 1.21.11; trim materials and patterns 26.2; decorated pot patterns 26.3 | Unavailable per registry; `RegistryFreezeEvent` gone by 1.21.11, use `compose()` |
 | Datapack discovery | 1.21.4 (still experimental in 26.3) | — |
 | Brigadier command API | 1.21, so every anchor (experimental until 26.2 b100) | — ; individual `ArgumentTypes` factories are newer, see Experimental API |

@@ -90,6 +90,8 @@ val required = listOf(
     "a-placeholder-change-redraws-the-packet-boards",
     "a-relational-change-redraws-the-nametag-only-for-the-viewers-it-changed-for",
     "closing-the-hud-removes-the-packet-boards-from-every-client",
+    "a-toast-reaches-its-player-and-leaves-no-advancement",
+    "a-per-viewer-tab-name-reaches-only-that-viewer",
 )
 val resultsPath = "plugins/SculkPackets/results.properties"
 

@@ -160,6 +160,16 @@ class BotDriver(private val name: String, port: Int, packs: String? = null) : Au
     fun answerDialog(label: String, vararg values: Pair<String, Any>) =
         send("DIALOGCLICK", label, *values.map { (key, value) -> "$key=$value" }.toTypedArray())
 
+    /** Presses [label] in the dialog shown before the current one, as a client forging an out-of-order press would. */
+    fun replayDialog(label: String, vararg values: Pair<String, Any>) =
+        send("DIALOGREPLAY", label, *values.map { (key, value) -> "$key=$value" }.toTypedArray())
+
+    /** Opens entry [index] of the open dialog list, which a client does without telling the server. */
+    fun openDialogEntry(index: Int) = send("DIALOGENTRY", index.toString())
+
+    /** Closes the open sign editor with [lines], as a client's Done would. */
+    fun sign(vararg lines: String) = send("SIGN", *lines)
+
     fun command(text: String) = send("COMMAND", text)
 
     /** Types [text] into chat, unsigned as an offline-mode client sends it. */

@@ -1,3 +1,12 @@
+public abstract interface class studio/sculk/presentation/Books {
+	public abstract fun open (Lorg/bukkit/entity/Player;Ljava/lang/String;Ljava/util/List;Ljava/util/Map;)Lstudio/sculk/SculkResult;
+	public static synthetic fun open$default (Lstudio/sculk/presentation/Books;Lorg/bukkit/entity/Player;Ljava/lang/String;Ljava/util/List;Ljava/util/Map;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/presentation/Books$DefaultImpls {
+	public static synthetic fun open$default (Lstudio/sculk/presentation/Books;Lorg/bukkit/entity/Player;Ljava/lang/String;Ljava/util/List;Ljava/util/Map;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
 public abstract interface class studio/sculk/presentation/HudBoard {
 	public abstract fun belowName (Lnet/kyori/adventure/text/Component;Lstudio/sculk/presentation/PerViewer;)Z
 	public static synthetic fun belowName$default (Lstudio/sculk/presentation/HudBoard;Lnet/kyori/adventure/text/Component;Lstudio/sculk/presentation/PerViewer;ILjava/lang/Object;)Z
@@ -70,6 +79,20 @@ public final class studio/sculk/presentation/NametagText {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class studio/sculk/presentation/PaperBooks : studio/sculk/presentation/Books {
+	public fun <init> (Lorg/bukkit/plugin/Plugin;Lstudio/sculk/text/Text;)V
+	public synthetic fun <init> (Lorg/bukkit/plugin/Plugin;Lstudio/sculk/text/Text;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun open (Lorg/bukkit/entity/Player;Ljava/lang/String;Ljava/util/List;Ljava/util/Map;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/presentation/PaperTabListEntries : studio/sculk/presentation/TabListEntries {
+	public fun <init> (Lorg/bukkit/plugin/Plugin;)V
+	public fun listed (Lorg/bukkit/entity/Player;Lorg/bukkit/entity/Player;Z)V
+	public fun name (Lorg/bukkit/entity/Player;Lnet/kyori/adventure/text/Component;)V
+	public fun name (Lorg/bukkit/entity/Player;Lorg/bukkit/entity/Player;Lnet/kyori/adventure/text/Component;)Lstudio/sculk/SculkResult;
+	public fun order (Lorg/bukkit/entity/Player;I)V
+}
+
 public abstract interface class studio/sculk/presentation/PerViewer {
 	public abstract fun forViewer (Ljava/util/UUID;)Ljava/lang/Object;
 }
@@ -134,6 +157,31 @@ public final class studio/sculk/presentation/Surface$TabList : studio/sculk/pres
 	public final fun getHeader ()Ljava/lang/String;
 }
 
+public abstract interface class studio/sculk/presentation/TabListEntries {
+	public abstract fun listed (Lorg/bukkit/entity/Player;Lorg/bukkit/entity/Player;Z)V
+	public abstract fun name (Lorg/bukkit/entity/Player;Lnet/kyori/adventure/text/Component;)V
+	public abstract fun name (Lorg/bukkit/entity/Player;Lorg/bukkit/entity/Player;Lnet/kyori/adventure/text/Component;)Lstudio/sculk/SculkResult;
+	public abstract fun order (Lorg/bukkit/entity/Player;I)V
+}
+
+public final class studio/sculk/presentation/ToastKind : java/lang/Enum {
+	public static final field CHALLENGE Lstudio/sculk/presentation/ToastKind;
+	public static final field GOAL Lstudio/sculk/presentation/ToastKind;
+	public static final field TASK Lstudio/sculk/presentation/ToastKind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/presentation/ToastKind;
+	public static fun values ()[Lstudio/sculk/presentation/ToastKind;
+}
+
+public abstract interface class studio/sculk/presentation/Toasts {
+	public abstract fun show (Lorg/bukkit/entity/Player;Ljava/lang/String;Lstudio/sculk/item/ItemSpec;Lstudio/sculk/presentation/ToastKind;Ljava/util/Map;)Lstudio/sculk/SculkResult;
+	public static synthetic fun show$default (Lstudio/sculk/presentation/Toasts;Lorg/bukkit/entity/Player;Ljava/lang/String;Lstudio/sculk/item/ItemSpec;Lstudio/sculk/presentation/ToastKind;Ljava/util/Map;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/presentation/Toasts$DefaultImpls {
+	public static synthetic fun show$default (Lstudio/sculk/presentation/Toasts;Lorg/bukkit/entity/Player;Ljava/lang/String;Lstudio/sculk/item/ItemSpec;Lstudio/sculk/presentation/ToastKind;Ljava/util/Map;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
 public abstract class studio/sculk/presentation/Update {
 }
 
@@ -157,5 +205,48 @@ public final class studio/sculk/presentation/Update$OnChange : studio/sculk/pres
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/presentation/testing/FakeBooks : studio/sculk/presentation/Books {
+	public fun <init> ()V
+	public fun <init> (Lstudio/sculk/text/Text;)V
+	public synthetic fun <init> (Lstudio/sculk/text/Text;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getOpened ()Ljava/util/List;
+	public fun open (Lorg/bukkit/entity/Player;Ljava/lang/String;Ljava/util/List;Ljava/util/Map;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/presentation/testing/FakeBooks$Opened {
+	public fun <init> (Ljava/util/UUID;Lstudio/sculk/item/WrittenBook;)V
+	public final fun getBook ()Lstudio/sculk/item/WrittenBook;
+	public final fun getPlayer ()Ljava/util/UUID;
+}
+
+public final class studio/sculk/presentation/testing/FakeTabListEntries : studio/sculk/presentation/TabListEntries {
+	public fun <init> ()V
+	public fun <init> (Z)V
+	public synthetic fun <init> (ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun isListed (Ljava/util/UUID;Ljava/util/UUID;)Z
+	public fun listed (Lorg/bukkit/entity/Player;Lorg/bukkit/entity/Player;Z)V
+	public fun name (Lorg/bukkit/entity/Player;Lnet/kyori/adventure/text/Component;)V
+	public fun name (Lorg/bukkit/entity/Player;Lorg/bukkit/entity/Player;Lnet/kyori/adventure/text/Component;)Lstudio/sculk/SculkResult;
+	public final fun nameSeen (Ljava/util/UUID;Ljava/util/UUID;)Lnet/kyori/adventure/text/Component;
+	public fun order (Lorg/bukkit/entity/Player;I)V
+	public final fun orderOf (Ljava/util/UUID;)I
+}
+
+public final class studio/sculk/presentation/testing/FakeToasts : studio/sculk/presentation/Toasts {
+	public fun <init> ()V
+	public fun <init> (ZLstudio/sculk/text/Text;)V
+	public synthetic fun <init> (ZLstudio/sculk/text/Text;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getShown ()Ljava/util/List;
+	public fun show (Lorg/bukkit/entity/Player;Ljava/lang/String;Lstudio/sculk/item/ItemSpec;Lstudio/sculk/presentation/ToastKind;Ljava/util/Map;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/presentation/testing/FakeToasts$Shown {
+	public fun <init> (Ljava/util/UUID;Lnet/kyori/adventure/text/Component;Lstudio/sculk/item/ItemSpec;Lstudio/sculk/presentation/ToastKind;)V
+	public final fun getIcon ()Lstudio/sculk/item/ItemSpec;
+	public final fun getKind ()Lstudio/sculk/presentation/ToastKind;
+	public final fun getPlayer ()Ljava/util/UUID;
+	public final fun getTitle ()Lnet/kyori/adventure/text/Component;
 }
 

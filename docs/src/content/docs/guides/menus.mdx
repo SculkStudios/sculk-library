@@ -95,6 +95,29 @@ menus.prompt(player, textPrompt("<primary>Name your shop") {
 What the player types is plain text and never parsed as markup. The anvil's item never leaves it,
 and no levels are spent.
 
+## Asking on a sign
+
+`signPrompt` (`@SculkExperimental`) asks for up to four lines on a sign only the player sees, just
+under their feet, and opens its editor:
+
+```kotlin
+menus.sign(player, signPrompt {
+    lines = listOf("", "^^^^^^", "Enter an amount")
+    maxLength = 12
+    onAnswer { player, lines -> bank.deposit(player, lines[0]) }
+    onCancel { player -> player.sendMessage(Component.text("Nothing deposited.")) }
+})
+```
+
+Closing the editor, by Done or Escape, answers with the four lines on the player's thread. They are
+plain text, never parsed as markup, with control characters removed and each line cut to
+`maxLength` characters. Exactly one of `onAnswer` and `onCancel` runs: leaving, a newer sign
+prompt or the menus' scope closing cancels. Either way the player is shown the real block again,
+read on the thread that owns its region, so it works on Folia.
+
+Paper 1.21.4 has no client-only sign editor, so there `sign` returns an `UnsupportedCapability`
+failure; ask with `textPrompt` instead.
+
 ## Trading
 
 `tradeMenu` opens a villager's trading screen with your own offers. Vanilla moves the items; each
@@ -126,5 +149,6 @@ player's thread. The menus of a `Menus` close with the scope it was created with
   player's thread and that no item gets in. It also answers and cancels an anvil prompt, makes
   one trade go through and another be refused, and plays an exploit client: double-clicks, swaps,
   drops, drags, stale and foreign raw clicks, click floods, and buying a refused offer by paying
-  for it while an allowed one is selected.
+  for it while an allowed one is selected. A sign prompt is answered with capped lines, and
+  cancelled by a second client leaving mid-prompt, on Paper 26.3 and Folia 26.3, and refused on 1.21.4.
 </Aside>

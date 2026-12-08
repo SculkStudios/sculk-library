@@ -48,6 +48,7 @@ import studio.sculk.packet.PacketItem
 import studio.sculk.packet.PacketType
 import studio.sculk.packet.PlayerInfoAdd
 import studio.sculk.packet.PlayerInfoRemove
+import studio.sculk.packet.PlayerListName
 import studio.sculk.packet.ResetScore
 import studio.sculk.packet.RotateEntity
 import studio.sculk.packet.RotateHead
@@ -58,6 +59,7 @@ import studio.sculk.packet.ScoreboardSlot
 import studio.sculk.packet.ScoreboardTeam
 import studio.sculk.packet.SpawnEntity
 import studio.sculk.packet.TeleportEntity
+import studio.sculk.packet.Toast
 import studio.sculk.packet.TrackedWaypoint
 import studio.sculk.packet.spi.EntityLayout
 import studio.sculk.packet.spi.LazyBlocks
@@ -103,8 +105,14 @@ internal class ProtocolLibBackend(private val runtime: PaperRuntime) : PacketBac
     override val teleports: Boolean get() = false
 
     // ProtocolLib knows the waypoint packet only in its 26.x development builds, and Minecraft from 1.21.6.
-    override fun sends(type: PacketType<*>): Boolean =
-        type != PacketType.TRACKED_WAYPOINT || (WAYPOINT_TYPE != null && version.let { it == null || it >= WAYPOINTS })
+    override fun sends(type: PacketType<*>): Boolean = when (type) {
+        PacketType.TRACKED_WAYPOINT -> WAYPOINT_TYPE != null && version.let { it == null || it >= WAYPOINTS }
+
+        // Neither has a ProtocolLib wrapper on every anchor, and fields written by position would be guesses.
+        PacketType.TOAST, PacketType.PLAYER_LIST_NAME -> false
+
+        else -> true
+    }
 
     override fun start(sink: PacketSink): SculkHandle {
         val adapter = object : PacketAdapter(runtime.plugin, ListenerPriority.NORMAL, TYPES.keys) {
@@ -411,6 +419,8 @@ internal class ProtocolLibBackend(private val runtime: PaperRuntime) : PacketBac
         )
 
         is TrackedWaypoint -> listOf(waypoint(packet))
+
+        is Toast, is PlayerListName -> error("ProtocolLib cannot send ${packet.type}; Packets.canSend refuses it.")
     }
 
     // No ProtocolLib build wraps TrackedWaypoint, an abstract class chosen by kind; the packet is read

@@ -82,6 +82,79 @@ declaration: text longer than `maxLength`, a number or amount outside the range,
 was not offered or a value of the wrong kind reads as `null`. Asking for an input the dialog does not have
 is a programming error and throws.
 
+## Lists, links and steps
+
+Everything in this section is `@SculkExperimental`.
+
+A dialog can carry items as well as paragraphs, and controls how it behaves while open:
+
+```kotlin
+val preview = dialog("<primary>Reward") {
+    pause = false                                   // the world keeps running behind it
+    afterAction = DialogAfterAction.WAIT_FOR_RESPONSE
+    externalTitle = "Reward"                        // the label on a button that opens it
+    body("You earned:")
+    item(item(Material.DIAMOND_SWORD), description = "A sharp sword")
+    button("Claim") { answer -> rewards.claim(answer.player) }
+}
+```
+
+A pausing dialog cannot use `DialogAfterAction.NONE`, as in vanilla. Whatever `afterAction` says,
+a showing is answered once: the first press runs, later ones do not.
+
+**Lists.** A dialog with `entry(...)`s is a `dialog_list`: a button per entry, each opening that
+dialog. An entry is a spec or the key of a [registered dialog](#registered-dialogs). The list and the
+dialogs it opens are one showing, so one press across all of them is answered. The list's single
+`button` is its exit. Lists nest one level only, and a registered list takes spec entries only.
+
+```kotlin
+val kits = dialog("<primary>Kits") {
+    entry(starterKit)
+    entry(Forms.rules)
+    button("Done")
+}
+```
+
+**Server links.** `serverLinks()` makes a dialog that lists the links the server sent the player,
+with at most one `button` as its exit.
+
+**Buttons the client handles.** These never reach the server as an answer, so they never answer the showing:
+
+- `linkButton(label, url)` opens a web page after the client asks the player. Only `http` and
+  `https` URLs with a host and no user info are accepted: `DialogUrl.parse` checks text from
+  configuration and returns `InvalidInput`.
+- `copyButton(label, text)` copies at most `DialogBuilder.MAX_COPY` characters.
+- `commandButton(label, command)` runs a command as the player, and `suggestButton` puts it in
+  their chat box. The command is a `DialogCommand`: fixed tokens from your code, plus at most one
+  argument from elsewhere through `withArgument`, which quotes it and refuses control characters, `§`
+  and lines over 256 characters. No raw text from a player ever becomes a command.
+
+<Aside type="caution">
+  A command button runs with the player's permissions, as if they typed it. A plugin that briefly
+  makes a player an operator to run one, a common force-op trick, gives them every command, and a
+  client can send any command with the same packet. Check permissions in the command itself.
+</Aside>
+
+**Steps.** `showButton(label, next)` opens another dialog, a spec or a registered key, and
+`backButton(label)` returns to the one before it, as a wizard does:
+
+```kotlin
+val confirm = dialog("Confirm") {
+    backButton("Back")
+    button("Buy") { answer -> shop.buy(answer.player) }
+}
+val choose = dialog("Choose") {
+    showButton("Next", confirm)
+    button("Cancel")
+}
+dialogs.show(player, choose)
+```
+
+Each step is a new showing, so only the step on screen can be answered: a press of an earlier step,
+which a modified client could still send, runs nothing. The trail is per player, at most 16 steps
+deep, and ends when the dialog closes, the player leaves or a dialog not opened from it is shown.
+A back button with no step behind it closes the dialog.
+
 ## Registered dialogs
 
 A dialog can also be part of the server's data, registered while the server starts, so the client
@@ -129,5 +202,8 @@ prompt, a [menu](/guides/menus/) or nothing, is a decision only your plugin can 
 <Aside>
   Sculk's `integration-tests/dialogs` suite shows a form to a real client on every supported Paper
   version, Folia and Canvas, answers it with valid and invalid values, does the same for a dialog
-  registered at bootstrap and offered on the pause screen, and checks the fallback on 1.21.4.
+  registered at bootstrap and offered on the pause screen, and checks the fallback on 1.21.4. On
+  Paper 26.3 it also opens a list entry, a server links dialog, an item body with the base fields,
+  link, copy and command buttons, and a wizard that goes back and refuses a forged press of a step
+  no longer on screen.
 </Aside>
