@@ -154,11 +154,13 @@ public final class studio/sculk/item/CustomItems {
 	public final fun create (Lstudio/sculk/item/ItemRef;ILstudio/sculk/text/Text;)Lstudio/sculk/SculkResult;
 	public static synthetic fun create$default (Lstudio/sculk/item/CustomItems;Lnet/kyori/adventure/key/Key;ILstudio/sculk/text/Text;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
 	public static synthetic fun create$default (Lstudio/sculk/item/CustomItems;Lstudio/sculk/item/ItemRef;ILstudio/sculk/text/Text;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
-	public final fun define (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/item/ItemSpec;)Lstudio/sculk/SculkHandle;
+	public final fun define (Lstudio/sculk/item/ItemSpec;Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/SculkHandle;
+	public static synthetic fun define$default (Lstudio/sculk/item/CustomItems;Lstudio/sculk/item/ItemSpec;Lstudio/sculk/execution/SculkScope;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
 	public final fun identify (Lorg/bukkit/inventory/ItemStack;)Lnet/kyori/adventure/key/Key;
 	public final fun matches (Lorg/bukkit/inventory/ItemStack;Lstudio/sculk/item/ItemRef;)Z
 	public final fun ref (Lorg/bukkit/inventory/ItemStack;)Lstudio/sculk/item/ItemRef;
-	public final fun register (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/item/CustomItemProvider;)Lstudio/sculk/SculkHandle;
+	public final fun register (Lstudio/sculk/item/CustomItemProvider;Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/SculkHandle;
+	public static synthetic fun register$default (Lstudio/sculk/item/CustomItems;Lstudio/sculk/item/CustomItemProvider;Lstudio/sculk/execution/SculkScope;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
 	public final fun spec (Lnet/kyori/adventure/key/Key;)Lstudio/sculk/item/ItemSpec;
 }
 
@@ -277,7 +279,7 @@ public final class studio/sculk/item/ItemAttribute {
 
 public final class studio/sculk/item/ItemComponents {
 	public static final field Companion Lstudio/sculk/item/ItemComponents$Companion;
-	public final fun get (Lio/papermc/paper/datacomponent/DataComponentType$Valued;)Ljava/lang/Object;
+	public final fun find (Lio/papermc/paper/datacomponent/DataComponentType$Valued;)Ljava/lang/Object;
 	public final fun getAmount ()I
 	public final fun getAttributes ()Ljava/util/List;
 	public final fun getBundle ()Ljava/util/List;
@@ -372,6 +374,7 @@ public final class studio/sculk/item/ItemSpec {
 	public static final field MAX_PROJECTILES I
 	public static final field MAX_STACK I
 	public static final field MAX_TEXT I
+	public static final fun builder (Lorg/bukkit/Material;)Lstudio/sculk/item/ItemSpecBuilder;
 	public final fun check ()Lstudio/sculk/SculkResult;
 	public final fun create (Lstudio/sculk/text/Text;Lnet/kyori/adventure/text/minimessage/tag/resolver/TagResolver;)Lorg/bukkit/inventory/ItemStack;
 	public static synthetic fun create$default (Lstudio/sculk/item/ItemSpec;Lstudio/sculk/text/Text;Lnet/kyori/adventure/text/minimessage/tag/resolver/TagResolver;ILjava/lang/Object;)Lorg/bukkit/inventory/ItemStack;
@@ -435,12 +438,14 @@ public final class studio/sculk/item/ItemSpec {
 }
 
 public final class studio/sculk/item/ItemSpec$Companion {
+	public final fun builder (Lorg/bukkit/Material;)Lstudio/sculk/item/ItemSpecBuilder;
 	public final fun from (Lorg/bukkit/inventory/ItemStack;)Lstudio/sculk/SculkResult;
 }
 
 public final class studio/sculk/item/ItemSpecBuilder {
 	public final fun attribute (Lnet/kyori/adventure/key/Key;DLorg/bukkit/attribute/AttributeModifier$Operation;Lorg/bukkit/inventory/EquipmentSlotGroup;Lnet/kyori/adventure/key/Key;)V
 	public static synthetic fun attribute$default (Lstudio/sculk/item/ItemSpecBuilder;Lnet/kyori/adventure/key/Key;DLorg/bukkit/attribute/AttributeModifier$Operation;Lorg/bukkit/inventory/EquipmentSlotGroup;Lnet/kyori/adventure/key/Key;ILjava/lang/Object;)V
+	public final fun build ()Lstudio/sculk/item/ItemSpec;
 	public final fun bundle ([Lstudio/sculk/item/ItemSpec;)V
 	public final fun chargedProjectiles ([Lstudio/sculk/item/ItemSpec;)V
 	public final fun component (Lio/papermc/paper/datacomponent/DataComponentType$NonValued;)V
@@ -544,7 +549,7 @@ public final class studio/sculk/item/ItemSpecBuilder {
 	public final fun value (Ljava/lang/String;Ljava/lang/Object;)V
 }
 
-public final class studio/sculk/item/ItemSpecKt {
+public final class studio/sculk/item/Items {
 	public static final fun item (Lorg/bukkit/Material;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/item/ItemSpec;
 	public static synthetic fun item$default (Lorg/bukkit/Material;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/item/ItemSpec;
 }
@@ -626,16 +631,16 @@ public abstract interface class studio/sculk/item/MapScreen : studio/sculk/Sculk
 }
 
 public abstract interface class studio/sculk/item/MapScreens {
-	public abstract fun create (Lorg/bukkit/World;Lstudio/sculk/item/MapPicture;Lstudio/sculk/ResourceScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun create$default (Lstudio/sculk/item/MapScreens;Lorg/bukkit/World;Lstudio/sculk/item/MapPicture;Lstudio/sculk/ResourceScope;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun draw (Lorg/bukkit/World;Lstudio/sculk/item/MapPicture;Lstudio/sculk/ResourceScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun draw$default (Lstudio/sculk/item/MapScreens;Lorg/bukkit/World;Lstudio/sculk/item/MapPicture;Lstudio/sculk/ResourceScope;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun getScope ()Lstudio/sculk/ResourceScope;
 }
 
 public final class studio/sculk/item/MapScreens$DefaultImpls {
-	public static synthetic fun create$default (Lstudio/sculk/item/MapScreens;Lorg/bukkit/World;Lstudio/sculk/item/MapPicture;Lstudio/sculk/ResourceScope;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun draw$default (Lstudio/sculk/item/MapScreens;Lorg/bukkit/World;Lstudio/sculk/item/MapPicture;Lstudio/sculk/ResourceScope;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
-public final class studio/sculk/item/MapsKt {
+public final class studio/sculk/item/MapScreensKt {
 	public static final fun MapScreens (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/item/MapScreens;
 }
 
@@ -927,7 +932,7 @@ public final class studio/sculk/item/testing/FakeMapScreens : studio/sculk/item/
 	public fun <init> ()V
 	public fun <init> (Lstudio/sculk/ResourceScope;)V
 	public synthetic fun <init> (Lstudio/sculk/ResourceScope;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun create (Lorg/bukkit/World;Lstudio/sculk/item/MapPicture;Lstudio/sculk/ResourceScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun draw (Lorg/bukkit/World;Lstudio/sculk/item/MapPicture;Lstudio/sculk/ResourceScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getScope ()Lstudio/sculk/ResourceScope;
 	public final fun getScreens ()Ljava/util/List;
 	public final fun leave (Ljava/util/UUID;)V
@@ -1001,7 +1006,7 @@ public final class studio/sculk/pdc/StoredLocation {
 	public final fun getYaw ()F
 	public final fun getZ ()D
 	public fun hashCode ()I
-	public final fun resolve ()Lorg/bukkit/Location;
+	public final fun toLocationOrNull ()Lorg/bukkit/Location;
 	public fun toString ()Ljava/lang/String;
 }
 

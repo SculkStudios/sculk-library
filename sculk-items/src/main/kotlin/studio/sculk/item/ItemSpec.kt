@@ -1,4 +1,5 @@
 @file:OptIn(SculkExperimental::class)
+@file:JvmName("Items")
 
 package studio.sculk.item
 
@@ -443,7 +444,7 @@ public class ItemSpec private constructor(builder: ItemSpecBuilder) {
     private var hash: Int = 0
 
     override fun equals(other: Any?): Boolean =
-        this === other || other is ItemSpec && (hash == 0 || other.hash == 0 || hash == other.hash) && state == other.state
+        this === other || (other is ItemSpec && (hash == 0 || other.hash == 0 || hash == other.hash) && state == other.state)
 
     override fun hashCode(): Int = hash.takeIf { it != 0 } ?: state.hashCode().also { hash = it }
 
@@ -498,6 +499,10 @@ public class ItemSpec private constructor(builder: ItemSpecBuilder) {
         }
 
         internal fun of(builder: ItemSpecBuilder): ItemSpec = ItemSpec(builder)
+
+        /** A builder for a spec of [type], for Java, which cannot pass [item] a receiver lambda; finish it with [ItemSpecBuilder.build]. */
+        @JvmStatic
+        public fun builder(type: Material): ItemSpecBuilder = ItemSpecBuilder(type)
 
         private val TAG_NAME = Regex("[a-z0-9_-]+")
     }
@@ -807,7 +812,8 @@ public class ItemSpecBuilder internal constructor(
         values[key] = value.toString()
     }
 
-    internal fun build(): ItemSpec = ItemSpec.of(this)
+    /** The spec these values describe. Throws [IllegalArgumentException] for values a spec refuses, as [item] does. */
+    public fun build(): ItemSpec = ItemSpec.of(this)
 
     internal companion object {
         @OptIn(SculkExperimental::class)

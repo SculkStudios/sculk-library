@@ -118,6 +118,8 @@ public object Sculk {
      * `onDisable`: Paper fires its disable event before `onDisable`, so the runtime cannot close
      * itself without pulling resources out from under the plugin's own shutdown code.
      */
+    @JvmStatic
+    @JvmOverloads
     public fun attach(
         plugin: Plugin,
         developmentMode: Boolean = developmentModeByDefault(),
@@ -137,6 +139,7 @@ public object Sculk {
     }
 
     /** True when [DEVELOPMENT_PROPERTY] is `true`; the default for [attach] and [SculkPaperPlugin]. */
+    @JvmStatic
     public fun developmentModeByDefault(): Boolean = SculkRuntime.developmentModeByDefault()
 }
 
