@@ -1,4 +1,5 @@
-// The Sculk Gradle plugin applied as the docs show it, its marker resolved through pluginManagement alone.
+// The Sculk Gradle plugin applied as the docs show it, its marker resolved through pluginManagement alone, beside
+// the catalog the settings import: a catalog named `sculk` would clash with this `sculk { }` extension.
 plugins {
     id("studio.sculk") version "@SCULK_VERSION@"
 }

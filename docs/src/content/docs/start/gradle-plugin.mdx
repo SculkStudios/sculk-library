@@ -30,7 +30,7 @@ Without it Gradle reports `Plugin [id: 'studio.sculk', version: '6.0.0'] was not
 The `studio.sculk` plugin replaces the hand-written parts of a plugin build: the metadata file, the
 Shadow block, the relocations and the run-task setup. It needs Gradle 9.7 or newer and works with the
 configuration cache and Isolated Projects. If you import `sculk-catalog` in `settings.gradle.kts` (see
-[installation](/start/installation/)), `alias(sculk.plugins.sculk)` applies it at the catalog's version
+[installation](/start/installation/)), `alias(sculkLibs.plugins.sculk)` applies it at the catalog's version
 instead of repeating the version number.
 
 ## A Paper plugin in one block

@@ -39,7 +39,8 @@ needs the same files, without a model.
 - **Neither module is a library.** Both apply `sculk.publish-base` (the tooling core through the new
   `sculk.publish-kotlin`, which `sculk.publish` now wraps), so `PublishedModules` keeps them out of the BOM,
   the catalog's libraries and `sculk-paper-all`. The catalog gains `[plugins] sculk`, so
-  `alias(sculk.plugins.sculk)` works.
+  `alias(sculkLibs.plugins.sculk)` works with the catalog imported as `sculkLibs`; a catalog named `sculk` would
+  clash with the plugin's `sculk` extension.
 - **Module facts come from the build.** `PublishedModules.moduleTable` writes each library's name, the groups
   it compiles against and its Sculk dependencies into the tooling core. The tooling core derives from them,
   in one place, a module's platform (Paper, Canvas, Velocity, any) and whether it must be shaded: it, or a

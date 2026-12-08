@@ -30,7 +30,7 @@ dependencyResolutionManagement {
         }
     }
     versionCatalogs {
-        create("sculk") { from("studio.sculk:sculk-catalog:$sculkVersion") }
+        create("sculkLibs") { from("studio.sculk:sculk-catalog:$sculkVersion") }
     }
 }
 
