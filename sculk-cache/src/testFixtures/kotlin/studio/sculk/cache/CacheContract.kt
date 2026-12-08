@@ -36,7 +36,6 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.toJavaDuration
 
 /**
  * The contract of [Cache], run against every backend. A backend's test extends this and creates
@@ -76,7 +75,7 @@ public abstract class CacheContract {
         result
     }
 
-    private fun pass(duration: Duration) = clock.advance(duration.toJavaDuration())
+    private fun pass(duration: Duration) = clock.advance(duration)
 
     private fun value(value: Int?): SculkResult<Int?> = SculkResult.success(value)
 

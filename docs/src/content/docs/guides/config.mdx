@@ -71,9 +71,10 @@ A bad value produces a message a server owner can act on without reading code, s
 - **kebab-case keys.** `maxPlayers` is written `max-players`. Sealed hierarchies are selected with a
   `type:` key; enums accept any case.
 - **Reloads transactionally.** `ConfigFile.value` is always a complete, valid configuration. A
-  reload that fails to parse, migrate or validate leaves it untouched and returns why. `watch`
-  reloads when the file changes, ignoring Sculk's own writes, and `onChange` runs a listener after
-  every successful reload or save.
+  reload that fails to parse, migrate or validate leaves it untouched and returns why.
+  `watch(scope)` reloads when the file changes, ignoring Sculk's own writes, until the scope closes,
+  and `onChange` runs a listener after every successful reload or save; a watched change reaches the
+  listeners in the scope's home context unless you pass another.
 - **Saves without overwriting the operator.** `save(value)` and `update(changes)` run every check a
   load runs, keep comments, order and unknown keys, and write atomically. If the file changed on
   disk since it was last read, they fail with `ConfigConflict` and write nothing. `reload`, `save`

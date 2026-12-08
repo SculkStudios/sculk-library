@@ -151,7 +151,7 @@ fun `a value loaded from a database never makes a render wait`() {
     assertEquals("Top 7", text.render("Top <shop_top>", resolver).plain())
 
     stored = 3
-    clock.advance(Duration.ofSeconds(30))
+    clock.advance(30.seconds)
     assertEquals("Top 7", text.render("Top <shop_top>", resolver).plain()) // stale while it reloads
     executor.tick()
     assertEquals("Top 3", text.render("Top <shop_top>", resolver).plain())

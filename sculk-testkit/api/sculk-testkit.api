@@ -54,7 +54,7 @@ public final class studio/sculk/testkit/FakeClock : studio/sculk/time/SculkClock
 	public fun <init> ()V
 	public fun <init> (Ljava/time/Instant;)V
 	public synthetic fun <init> (Ljava/time/Instant;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun advance (Ljava/time/Duration;)V
+	public final fun advance-LRDsOJo (J)V
 	public final fun advanceTicks (J)V
 	public fun monotonicNanos ()J
 	public fun now ()Ljava/time/Instant;

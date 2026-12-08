@@ -15,7 +15,6 @@ import studio.sculk.text.Text
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import kotlin.time.Duration.Companion.minutes
-import java.time.Duration as JavaDuration
 
 private val quiet = CommandMessages(cooldown = "", confirm = "")
 private val senders = List(2) { FakeCommandSource("Player$it") }
@@ -31,7 +30,7 @@ class CooldownLincheckTest {
     init {
         // Sender 0's first window has passed, so the next start sweeps it while others race to start.
         blocking { store.start("sender-0", WINDOW, clock) }
-        clock.advance(JavaDuration.ofMinutes(2))
+        clock.advance(2.minutes)
     }
 
     @Operation

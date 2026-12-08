@@ -295,7 +295,7 @@ class WebServerTest {
         assertEquals(429, limited.status)
         assertEquals("30", limited.header("Retry-After"))
         assertEquals(200, engine.call("GET", "/vote", remoteAddress = "10.0.0.9").status)
-        clock.advance(java.time.Duration.ofSeconds(30))
+        clock.advance(30.seconds)
         assertEquals(200, engine.get("/vote").status)
     }
 

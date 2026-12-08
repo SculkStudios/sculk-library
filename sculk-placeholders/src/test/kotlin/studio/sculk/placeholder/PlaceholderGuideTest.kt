@@ -8,7 +8,6 @@ import studio.sculk.getOrNull
 import studio.sculk.testkit.FakeClock
 import studio.sculk.testkit.FakeExecutor
 import studio.sculk.text.Text
-import java.time.Duration
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -74,7 +73,7 @@ class PlaceholderGuideTest {
         assertEquals("Top 7", text.render("Top <shop_top>", resolver).plain())
 
         stored = 3
-        clock.advance(Duration.ofSeconds(30))
+        clock.advance(30.seconds)
         assertEquals("Top 7", text.render("Top <shop_top>", resolver).plain()) // stale while it reloads
         executor.tick()
         assertEquals("Top 3", text.render("Top <shop_top>", resolver).plain())

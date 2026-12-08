@@ -9,7 +9,9 @@ description = "Sculk Studio configuration: typed YAML that keeps comments and un
 
 dependencies {
     api(project(":sculk-core"))
+    api(project(":sculk-coroutines"))
     implementation(libs.snakeyaml.engine)
+    testImplementation(project(":sculk-testkit"))
 }
 
 kotlin {
