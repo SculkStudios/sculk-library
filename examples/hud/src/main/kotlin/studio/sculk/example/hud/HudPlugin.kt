@@ -10,6 +10,7 @@ import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.persistence.PersistentDataType
 import studio.sculk.command.command
 import studio.sculk.command.paper.commands
+import studio.sculk.command.paper.player
 import studio.sculk.config.ConfigFile
 import studio.sculk.config.SculkConfig
 import studio.sculk.event.listen
@@ -79,7 +80,6 @@ class HudPlugin : SculkPaperPlugin() {
                 description = "Turn your HUD on or off"
                 permission(HudPermissions.toggle)
                 player {
-                    val player = source.uniqueId?.let(Bukkit::getPlayer) ?: fail("<danger>Only players have a HUD.")
                     val data = player.persistentDataContainer
                     if (huds.hud(player) == null) {
                         data.remove(hidden)
