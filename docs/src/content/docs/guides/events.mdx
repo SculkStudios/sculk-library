@@ -86,6 +86,30 @@ A duration expiry also unregisters the handler when no event arrives, so nothing
 Filters and conditions must be quick and thread-safe: on Folia and Canvas events fire on many regions
 at once. `observe` takes the same two options.
 
+## Handlers for one player or one scope
+
+`events.node(scope)` is a view of the events whose handlers belong to `scope`: closing it, a
+minigame round or a menu session, unregisters every handler made through it, and nothing stays
+behind in the plugin scope. An optional `accepts` filter applies to every handler of the node.
+
+On Paper, `PlayerScopes` gives each online player a session scope that closes when they quit, and a
+node that sees only events about that player: their player events, their entity events, their
+inventory views and the blocks they break and place.
+
+```kotlin
+@OptIn(SculkExperimental::class)
+fun startTrail(player: Player) {
+    val sessions = PlayerScopes(sculk)
+    val trail = mutableListOf<Location>()
+    sessions.events(player).listen<PlayerMoveEvent>(filter = { it.hasChangedBlock() }) { event -> trail += event.to }
+    sessions.of(player).resources.onClose { trail.clear() }
+}
+```
+
+This replaces the commonest Bukkit leak, state and listeners kept in a map by UUID and forgotten on
+quit. The scope closes after every quit handler except this plugin's own `MONITOR` ones; asking for
+the scope of a player who is offline or quitting throws, because nothing would close it.
+
 ## Waiting for the next event
 
 `next` suspends until the next event that passes a filter and returns it, or `null` after the
