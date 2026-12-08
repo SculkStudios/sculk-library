@@ -1,0 +1,27 @@
+public final class studio/sculk/connection/paper/PaperConnections {
+	public final fun cookieKey (Ljava/lang/String;Lstudio/sculk/connection/CookieCodec;)Lstudio/sculk/connection/CookieKey;
+	public final fun getClients ()Lstudio/sculk/connection/ClientInfos;
+	public final fun getCookies ()Lstudio/sculk/connection/Cookies;
+	public final fun getLinks ()Lstudio/sculk/connection/LinkService;
+	public final fun getLogin ()Lstudio/sculk/connection/LoginGates;
+	public final fun getReadsCookiesAtLogin ()Z
+	public final fun getSpawnsWhileConfiguring ()Z
+	public final fun getSteps ()Lstudio/sculk/connection/ConfigurationSteps;
+	public final fun getTransfers ()Lstudio/sculk/connection/Transfers;
+	public final fun ping (Lstudio/sculk/connection/PingHandler;)Lstudio/sculk/SculkHandle;
+	public final fun spawnLocation (Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkHandle;
+}
+
+public final class studio/sculk/connection/paper/PaperConnectionsKt {
+	public static final fun PaperConnections (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/connection/paper/PaperConnections;
+	public static synthetic fun PaperConnections$default (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/execution/SculkScope;ILjava/lang/Object;)Lstudio/sculk/connection/paper/PaperConnections;
+}
+
+public final class studio/sculk/connection/paper/SpawnRequest {
+	public fun <init> (Ljava/util/UUID;Ljava/lang/String;ZLorg/bukkit/Location;)V
+	public final fun getName ()Ljava/lang/String;
+	public final fun getPlayerId ()Ljava/util/UUID;
+	public final fun getProposed ()Lorg/bukkit/Location;
+	public final fun isNewPlayer ()Z
+}
+
