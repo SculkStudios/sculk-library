@@ -58,6 +58,7 @@ Run on 26.4 build 50 on 2026-12-08, one server at a time:
 | client, chat, config-admin, doctor | 3/3, 8/8, 2/2, 6/6 |
 | effects, entity, scenes, npcs, recipes, examples | 16/16, 23/23, 14/14, 5/5, 11/11, 14/14 |
 | packets over PacketEvents 2.15.0 | 27/27 |
+| packet NPCs over PacketEvents 2.15.0 | 10/10 |
 | integrations | not run on 26.4; see below |
 
 Known issues on 26.4, none of them in Sculk:
