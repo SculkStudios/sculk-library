@@ -193,6 +193,19 @@ Differences the capability engine must paper over, with the version they appear 
 | 26.2 | Adventure 5; beds lose block entities and PDC | Tests run on both Adventure lines; documented data loss event |
 | 26.3 | `PlayerAnimationEvent` → `PlayerArmSwingEvent`; `PotionBrewer` deprecated | Event adapter; data-driven brewing recipes |
 
+## Disabling a plugin
+
+`integration-tests/leaks` disables a plugin built on most of Sculk under a real client and requires
+its class loader to be collected. Sculk releases everything it registered when its runtime closes;
+what follows is outside its reach, and the suite does for it what `/reload` or a busy server does.
+
+| Where | What stays | Why Sculk cannot release it |
+| --- | --- | --- |
+| Paper and Folia | A disabled plugin stays in the plugin manager (`plugins`, `lookupNames`) and so does its loader | Paper unloads plugins only through `/reload`; the suite removes the plugin as `/reload` does |
+| Paper (CraftScheduler) | The task `cancelTasks` queues names the plugin and stays the scheduler queue's head until any plugin schedules the next task | Internal to CraftBukkit; the suite schedules one task after the disable, which any active server does within a tick |
+| Paper and Folia | kotlinx keeps an event loop in a thread local of every thread on which a coroutine resumed without a dispatch, and its class belongs to the copy of kotlinx the plugin brings | Sculk removes it from the thread that closes the runtime (the main thread on Paper); another thread's thread locals cannot be reached. Loading kotlinx from a copy the server or another plugin shares avoids it |
+| Folia | A disabled plugin can no longer schedule onto the regions that own its players, so inventories and bars it showed are not taken down until those players' next change | Folia refuses tasks from a disabled plugin. Folia has no `/reload` and cannot unload a plugin, so the suite does not run on Folia |
+
 ## Integration test matrix
 
 Every server a suite runs on is pinned in `gradle/servers.json`, by Fill build number for Paper,
