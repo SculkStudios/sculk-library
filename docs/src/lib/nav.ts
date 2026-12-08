@@ -99,6 +99,10 @@ export const CATEGORIES: readonly { id: string; label: string; icon: string; pag
 		label: 'Reference',
 		icon: 'file',
 		pages: [
+			{ id: 'reference/cheat-sheet' },
+			{ id: 'reference/common-mistakes' },
+			{ id: 'reference/bukkit-to-sculk' },
+			{ id: 'reference/glossary' },
 			{ link: '/api/', label: 'API reference' },
 			{ id: 'reference/compatibility' },
 			{ id: 'reference/performance' },
