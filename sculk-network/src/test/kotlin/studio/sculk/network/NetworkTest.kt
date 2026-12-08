@@ -23,6 +23,7 @@ import studio.sculk.testkit.FakePluginNetwork
 import studio.sculk.testkit.FakeRuntime
 import studio.sculk.testkit.RecordingLog
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -42,7 +43,13 @@ class NetworkTest {
     private val wires = FakePluginNetwork()
     private val runtimes = CopyOnWriteArrayList<FakeRuntime>()
 
-    private fun node(name: String, messaging: PluginMessaging, secret: String = SECRET, clock: FakeClock? = null): Network {
+    private fun node(
+        name: String,
+        messaging: PluginMessaging,
+        secret: String = SECRET,
+        clock: FakeClock? = null,
+        handlerTimeout: Duration = 30.seconds,
+    ): Network {
         val platform = if (messaging.isProxy) FakeRuntime.velocity() else FakeRuntime.paper()
         val runtime = if (clock == null) FakeRuntime(name, platform) else FakeRuntime(name, platform, clock = clock)
         runtime.start()
@@ -50,7 +57,7 @@ class NetworkTest {
         return await(runtime) {
             Network.open(
                 runtime.scope,
-                NetworkSettings(name, Secret(secret)),
+                NetworkSettings(name, Secret(secret), handlerTimeout = handlerTimeout),
                 PluginMessagingTransport(messaging),
                 runtime.clock,
             ).getOrThrow()
@@ -325,6 +332,39 @@ class NetworkTest {
         val warning = log.entries.single { it.level == RecordingLog.Level.WARN }
         assertTrue("test:announce" in warning.message, warning.message)
         assertEquals("the listener broke", warning.cause?.message)
+    }
+
+    @Test
+    fun `a listener past the handler timeout is cancelled and reported, and the sender's next message runs`() {
+        val proxy = node(Network.PROXY, wires.proxy)
+        val lobby = node("lobby", wires.server("lobby"), handlerTimeout = 200.milliseconds)
+        wires.connect("Steve", "lobby")
+        val handled = CopyOnWriteArrayList<String>()
+        lobby.listen(ANNOUNCE, ExecutionContext.Async) { _, message ->
+            if (message.text == "stuck") awaitCancellation()
+            handled += message.text
+        }
+
+        await(runtimeOf(proxy)) { proxy.send("lobby", ANNOUNCE, Announcement("stuck")).getOrThrow() }
+        await(runtimeOf(proxy)) { proxy.send("lobby", ANNOUNCE, Announcement("next")).getOrThrow() }
+        tickUntil { handled.isNotEmpty() }
+
+        assertEquals(listOf("next"), handled.toList())
+        val warning = runtimeOf(lobby).logged.entries.single { it.level == RecordingLog.Level.WARN }
+        assertTrue("test:announce" in warning.message && "200ms" in warning.message, warning.message)
+    }
+
+    @Test
+    fun `a responder past the handler timeout answers the requester with a Timeout`() {
+        val proxy = node(Network.PROXY, wires.proxy)
+        val lobby = node("lobby", wires.server("lobby"), handlerTimeout = 200.milliseconds)
+        wires.connect("Steve", "lobby")
+        lobby.respond(BALANCE, ExecutionContext.Async) { _, _ -> awaitCancellation() }
+
+        val answer = await(runtimeOf(proxy)) { proxy.request("lobby", BALANCE, BalanceQuery("Steve"), timeout = 3.seconds) }
+
+        val failure = assertInstanceOf(NetworkFailure.Remote::class.java, answer)
+        assertTrue("200ms" in failure.describe(), failure.describe())
     }
 
     @Test

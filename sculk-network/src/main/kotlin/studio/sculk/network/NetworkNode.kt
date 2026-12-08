@@ -337,7 +337,8 @@ internal class NetworkNode private constructor(
 
         private suspend fun run(from: String, message: T) {
             try {
-                handler(from, message)
+                withTimeoutOrNull(settings.handlerTimeout) { handler(from, message) }
+                    ?: onFailure.report(handlerTimeout("handle a ${type.id} message from $from"))
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -383,7 +384,8 @@ internal class NetworkNode private constructor(
 
         private suspend fun run(from: String, request: Q): Reply {
             val result = try {
-                handler(from, request)
+                withTimeoutOrNull(settings.handlerTimeout) { handler(from, request) }
+                    ?: handlerTimeout("answer a ${type.id} request from $from").also(onFailure::report)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -396,6 +398,12 @@ internal class NetworkNode private constructor(
             }
         }
     }
+
+    private fun handlerTimeout(what: String): SculkFailure = SculkFailure.Timeout(
+        "A handler on $node to $what",
+        settings.handlerTimeout,
+        hint = "It was cancelled; make it faster, move slow work out of it, or raise NetworkSettings.handlerTimeout.",
+    )
 
     internal class Reply(val kind: FrameKind, val payload: ByteArray)
 
