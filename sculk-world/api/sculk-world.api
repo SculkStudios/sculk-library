@@ -264,6 +264,12 @@ public final class studio/sculk/world/ClockState {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class studio/sculk/world/Explosions {
+	public static final field INSTANCE Lstudio/sculk/world/Explosions;
+	public final fun explode (Lorg/bukkit/Location;FZZLorg/bukkit/entity/Entity;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun explode$default (Lstudio/sculk/world/Explosions;Lorg/bukkit/Location;FZZLorg/bukkit/entity/Entity;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
 public abstract interface class studio/sculk/world/GameEventHeard {
 	public abstract fun getCancelled ()Z
 	public abstract fun getEvent ()Lnet/kyori/adventure/key/Key;
@@ -398,6 +404,19 @@ public final class studio/sculk/world/PlayerFiles {
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class studio/sculk/world/PlayerView : studio/sculk/SculkHandle {
+	public abstract fun getPlayer ()Ljava/util/UUID;
+	public abstract fun isShown ()Z
+}
+
+public final class studio/sculk/world/PlayerViews {
+	public static final field INSTANCE Lstudio/sculk/world/PlayerViews;
+	public static final field MAX_DISTANCE I
+	public static final field MIN_DISTANCE I
+	public final fun distances (Lorg/bukkit/entity/Player;Ljava/lang/Integer;Ljava/lang/Integer;Lstudio/sculk/ResourceScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun weather (Lorg/bukkit/entity/Player;Lorg/bukkit/WeatherType;Lstudio/sculk/ResourceScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class studio/sculk/world/RayOptions {
 	public fun <init> ()V
 	public fun <init> (Lstudio/sculk/world/RayTargets;Lorg/bukkit/FluidCollisionMode;ZDLkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V
@@ -521,6 +540,15 @@ public abstract interface class studio/sculk/world/VibrationReceived {
 	public abstract fun setCancelled (Z)V
 }
 
+public final class studio/sculk/world/Weathers {
+	public static final field INSTANCE Lstudio/sculk/world/Weathers;
+	public final fun get (Lorg/bukkit/World;)Lstudio/sculk/world/WorldWeather;
+	public final fun set-5_5nbZA (Lorg/bukkit/World;Lstudio/sculk/world/WorldWeather;Lkotlin/time/Duration;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun set-5_5nbZA$default (Lstudio/sculk/world/Weathers;Lorg/bukkit/World;Lstudio/sculk/world/WorldWeather;Lkotlin/time/Duration;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun setNow-moChb0s (Lorg/bukkit/World;Lstudio/sculk/world/WorldWeather;Lkotlin/time/Duration;)Lstudio/sculk/SculkResult;
+	public static synthetic fun setNow-moChb0s$default (Lstudio/sculk/world/Weathers;Lorg/bukkit/World;Lstudio/sculk/world/WorldWeather;Lkotlin/time/Duration;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
 public final class studio/sculk/world/WorldBorders {
 	public static final field INSTANCE Lstudio/sculk/world/WorldBorders;
 	public final fun get (Lorg/bukkit/World;)Lstudio/sculk/world/BorderSpec;
@@ -637,6 +665,15 @@ public final class studio/sculk/world/WorldUnloadRefused$Reason : java/lang/Enum
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/world/WorldUnloadRefused$Reason;
 	public static fun values ()[Lstudio/sculk/world/WorldUnloadRefused$Reason;
+}
+
+public final class studio/sculk/world/WorldWeather : java/lang/Enum {
+	public static final field CLEAR Lstudio/sculk/world/WorldWeather;
+	public static final field RAIN Lstudio/sculk/world/WorldWeather;
+	public static final field THUNDER Lstudio/sculk/world/WorldWeather;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/world/WorldWeather;
+	public static fun values ()[Lstudio/sculk/world/WorldWeather;
 }
 
 public abstract interface class studio/sculk/world/Worlds {

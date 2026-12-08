@@ -26,7 +26,12 @@ only compares names, and changing Paper's loot list in place shares stacks betwe
   `ModernContentAdapter` (ADR-0028), loaded by name after a probe of `RegistryEvents`. Only a
   `paper-plugin.yml` plugin has a bootstrap; this is documented, and runtime lookups of a missing
   custom key say so in their hint. Paper exposes no enchantment effects, so effects stay plugin code.
-  Mob variants get no spec (`composeRegistry` covers them where they exist).
+  Mob variants (cat, wolf, frog, pig, cow, chicken, zombie nautilus) and sound variants have specs
+  too, registered through `registerMobVariant` and `registerMobSoundVariant` and returning the plain
+  key `sculk-entity`'s `setVariant` and `setSoundVariant` take, because most of their registry types
+  are missing from the 1.21.4 floor. Sound variants are writable from Paper 26.4 only, through
+  `RegistryEvents.compose(RegistryKey)`, and are reached reflectively until 26.4 is the compile anchor
+  (amended 2026-12-08, R7).
 - **Tags through `LifecycleEvents.TAGS` pre-flatten.** `registerTags` adds optional entries and
   included tags, creating a tag no datapack defines, so a missing key is skipped instead of breaking
   a vanilla tag. Content specs reference tags through the compose event's `getOrCreateTag`, which the

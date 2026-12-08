@@ -101,6 +101,7 @@ class ItemSpecTest {
             { tooltipStyle = Key.key("shop:gold") },
             { hide(Key.key("minecraft:potion_contents")) },
             { mapColor = Color.BLUE },
+            { splitLines = false },
             { component(FakeComponentType.valued("shop:raw"), "value") },
             { remove(FakeComponentType.valued<String>("shop:raw")) },
             { id = Key.key("shop:other") },

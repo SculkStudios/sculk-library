@@ -44,6 +44,15 @@ class SoundCueParseTest {
     }
 
     @Test
+    fun `a range is read after a tilde and written back`() {
+        val cue = parse("shop:horn 0.4 1 ~64", "block.note_block.chime").getOrThrow()
+        assertEquals(listOf(64f, null), cue.steps.map { it.range })
+        assertEquals(cue, parse(*cue.toLines().toTypedArray()).getOrThrow())
+        assertTrue(parse("shop:horn ~0") is SculkFailure.InvalidInput)
+        assertTrue(parse("shop:horn ~far") is SculkFailure.InvalidInput)
+    }
+
+    @Test
     fun `resource-pack sounds pass through, misspelt vanilla ones suggest the real name`() {
         assertEquals(Key.key("shop:jingle"), parse("shop:jingle").getOrThrow().steps.single().sound.name())
         val typo = parse("entity.player.levelupp") as SculkFailure

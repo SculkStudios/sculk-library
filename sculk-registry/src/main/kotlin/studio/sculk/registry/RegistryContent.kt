@@ -148,6 +148,18 @@ public interface ContentAdapter {
     public fun trimMaterial(context: BootstrapContext, key: TypedKey<TrimMaterial>, spec: TrimMaterialSpec)
 
     public fun trimPattern(context: BootstrapContext, key: TypedKey<TrimPattern>, spec: TrimPatternSpec)
+
+    public fun mobVariant(context: BootstrapContext, key: Key, spec: MobVariantSpec)
+
+    /** Whether this server can add [spec]'s sound variants: Paper 26.4 made them writable. */
+    public fun hasSoundVariants(spec: MobSoundVariantSpec): Boolean
+
+    /** [sets] are the spec's sounds in the order Paper's `SoundSet.of` takes them, adult first. */
+    public fun mobSoundVariant(context: BootstrapContext, key: Key, spec: MobSoundVariantSpec, sets: List<List<Key>>)
+
+    public fun worldClock(context: BootstrapContext, key: Key)
+
+    public fun timeline(context: BootstrapContext, key: Key, spec: TimelineSpec)
 }
 
 internal object RegistryContent {
@@ -187,22 +199,29 @@ internal object RegistryContent {
         registry: RegistryKey<T>,
         key: Key,
         add: (TypedKey<T>) -> Unit,
-    ): SculkResult<TypedKey<T>> {
+    ): SculkResult<TypedKey<T>> = claim(context, registry.key(), key) {
+        TypedKey.create(registry, key).also(add)
+    }
+
+    /**
+     * Claims [key] in the registry named [registry] and runs [add]: the checks every registration shares, for
+     * registries whose `RegistryKey` the floor API lacks.
+     */
+    fun <R> claim(context: BootstrapContext, registry: Key, key: Key, add: () -> R): SculkResult<R> {
         if (key.namespace() == Key.MINECRAFT_NAMESPACE) {
             return SculkFailure.InvalidInput(
-                "${registry.key().asString()} entry",
+                "${registry.asString()} entry",
                 "a key in the plugin's own namespace",
                 key.asString(),
                 hint = "Change vanilla entries with modifyEntries.",
             )
         }
-        require(claimed.add("${registry.key().asString()} ${key.asString()}")) {
-            "${key.asString()} is already registered in ${registry.key()}"
+        require(claimed.add("${registry.asString()} ${key.asString()}")) {
+            "${key.asString()} is already registered in ${registry.asString()}"
         }
-        val typed = TypedKey.create(registry, key)
-        add(typed)
-        context.logger.debug("Registering {} in {}", key.asString(), registry.key().asString())
-        return SculkResult.success(typed)
+        val added = add()
+        context.logger.debug("Registering {} in {}", key.asString(), registry.asString())
+        return SculkResult.success(added)
     }
 
     fun <T : Keyed> keySet(registry: RegistryKey<T>, keys: EntryKeys, tags: ComposeTags): RegistryKeySet<T> = when (keys) {

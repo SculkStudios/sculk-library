@@ -19,7 +19,9 @@ generations:
   old name. `spawnChunkRadius` is gone; seven rules are new.
 - **26.3**: world clocks and timelines (`WorldClock`, `Timeline`, their registries, and `World`
   methods for a clock's ticks, pause and rate). 26.1.2 and 26.2 have `ClockTimeSkipEvent` but no clock
-  type. Timeline time markers are visible only to a registry builder at bootstrap.
+  type. Timeline time markers are visible only to a registry builder at bootstrap, which is where
+  `sculk-registry` adds a plugin's own clocks and timelines (`registerWorldClock`, `registerTimeline`,
+  ADR-0057); `sculk-world` reads and sets them like vanilla ones.
 
 Every version shares the typed `World.getGameRuleValue`, `setGameRule`, `getGameRuleDefault` and
 `isGameRule`, and `WorldGameRuleChangeEvent`, which Paper fires for `/gamerule` and for `setGameRule`

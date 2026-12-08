@@ -16,7 +16,13 @@ internal class ModernItemAdapter : ItemAdapter {
         stack.setData(DataComponentTypes.UNBREAKABLE)
     }
 
-    override fun hide(stack: ItemStack, tooltip: Boolean, parts: Set<TooltipPart>, components: Set<DataComponentType>) {
+    override fun hide(
+        stack: ItemStack,
+        tooltip: Boolean,
+        parts: Set<TooltipPart>,
+        components: Set<DataComponentType>,
+        splitLines: Boolean?,
+    ) {
         val hidden: MutableSet<DataComponentType> = parts.mapTo(LinkedHashSet()) { part ->
             when (part) {
                 TooltipPart.ENCHANTMENTS -> DataComponentTypes.ENCHANTMENTS
@@ -29,9 +35,13 @@ internal class ModernItemAdapter : ItemAdapter {
         // A stack a spec was read from may already hide some; the spec adds to them.
         val current = stack.getData(DataComponentTypes.TOOLTIP_DISPLAY)
         current?.let { hidden += it.hiddenComponents() }
-        stack.setData(
-            DataComponentTypes.TOOLTIP_DISPLAY,
-            TooltipDisplay.tooltipDisplay().hideTooltip(tooltip || current?.hideTooltip() == true).hiddenComponents(hidden).build(),
-        )
+        val builder = TooltipDisplay.tooltipDisplay().hideTooltip(tooltip || current?.hideTooltip() == true).hiddenComponents(hidden)
+        // split_lines is 26.4 API, above this source set's 26.3; the caller has probed it.
+        if (splitLines !=
+            null
+        ) {
+            TooltipDisplay.Builder::class.java.getMethod("splitLines", Boolean::class.javaPrimitiveType).invoke(builder, splitLines)
+        }
+        stack.setData(DataComponentTypes.TOOLTIP_DISPLAY, builder.build())
     }
 }
