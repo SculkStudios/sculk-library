@@ -1,0 +1,308 @@
+---
+title: Commands, from ACF, Cloud, Lamp and CommandAPI
+description: "Move a plugin's commands from ACF, Cloud, Lamp or CommandAPI to one declared spec that runs on Paper, Folia, Canvas and Velocity."
+module: sculk-commands, sculk-commands-paper, sculk-commands-velocity
+since: '6.0'
+runs: sender
+support:
+  paper: { level: full, note: "through sculk-commands-paper" }
+  folia: { level: full, note: "through sculk-commands-paper" }
+  canvas: { level: full, note: "through sculk-commands-paper" }
+  velocity: { level: full, note: "through sculk-commands-velocity" }
+---
+
+import { Aside } from '~/components/mdx';
+
+{/* Checked against: ACF 0.5.1-SNAPSHOT (aikar/commands wiki), Cloud 2.0.1 (cloud-paper, cloud-docs), Lamp 4.0.1 (README, v4 branch), CommandAPI 12.1.0 (docs, Kotlin DSL). Sculk side checked against dev at d2ea4e13: sculk-commands/api, sculk-commands-paper/api, examples/economy. */}
+
+This page moves commands from ACF, Cloud, Lamp or CommandAPI to [`sculk-commands`](/guides/commands/).
+Read that guide for the full API; here you only translate what you have.
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    implementation("studio.sculk:sculk-commands-paper:6.0.0-SNAPSHOT")    // or sculk-commands-velocity
+}
+```
+
+The examples use one command, `/pay <player> <amount>`, with the permission `economy.pay`.
+
+## What changes in shape
+
+The four libraries declare commands in one of two ways. ACF and Lamp read annotations on a method.
+Cloud and CommandAPI build a tree with a builder. Sculk builds a tree with a builder too, in a
+`command { }` block, and the result is a `CommandSpec`: plain data that you register later. Arguments
+are declared in order, and each declaration returns a handle you read inside the executor.
+
+## 1. A command with arguments and a permission
+
+
+**Before: ACF**
+
+```java
+@CommandAlias("pay")
+public class PayCommand extends BaseCommand {
+    @Default
+    @CommandPermission("economy.pay")
+    @Syntax("<player> <amount>")
+    public void onPay(Player sender, OnlinePlayer target, double amount) {
+        sender.sendMessage("Sent " + amount + " coins to " + target.getPlayer().getName());
+    }
+}
+
+manager.registerCommand(new PayCommand());
+```
+
+**Before: Lamp**
+
+```java
+public class PayCommands {
+    @Command("pay")
+    @CommandPermission("economy.pay")
+    @Description("Send coins to another player")
+    public void pay(BukkitCommandActor actor, Player target, double amount) {
+        actor.reply("Sent " + amount + " coins to " + target.getName());
+    }
+}
+
+Lamp<BukkitCommandActor> lamp = BukkitLamp.builder(this).build();
+lamp.register(new PayCommands());
+```
+
+
+
+**Before: Cloud (annotations)**
+
+```java
+public class PayCommands {
+    @Command("pay <target> <amount>")
+    @Permission("economy.pay")
+    public void pay(CommandSourceStack source, @Argument("target") String target, @Argument("amount") double amount) {
+        // ...
+    }
+}
+```
+
+**Before: CommandAPI (Kotlin DSL)**
+
+```kotlin
+commandAPICommand("pay") {
+    withPermission("economy.pay")
+    playerArgument("target")
+    doubleArgument("amount")
+    playerExecutor { player, args ->
+        val target = args["target"] as Player
+        // ...
+    }
+}
+```
+
+
+**After: Sculk**
+
+```kotlin
+import studio.sculk.command.command
+import studio.sculk.command.paper.commands
+import studio.sculk.command.paper.onlinePlayer
+
+private val pay = command("pay") {
+    description = "Send coins to another player"
+    permission = "economy.pay"
+    val target = onlinePlayer("player")
+    val amount = double("amount", min = 0.01)
+    player {
+        reply("<success>Sent <amount> coins to <target>.", "amount" to this[amount], "target" to this[target].name)
+    }
+}
+
+// in start(), while the plugin enables:
+sculk.commands().register(pay)
+```
+
+- `onlinePlayer` is Paper's own player argument, so the client checks it and `@p` works. `this[target]`
+  is a `Player`. The same call on Velocity is `proxyPlayer`.
+- `player { }` runs only for players. A console sender gets the standard players-only message.
+  `executes { }` runs for any sender; read `source.kind` to tell them apart.
+- `permission = "economy.pay"` checks a raw node. To give the node a default, register a
+  permission group and pass the descriptor instead: `permission(EconomyPermissions.pay)`. See
+  [Permissions](/guides/permissions/).
+- `double("amount", min = 0.01)` rejects a value below the bound before your code runs, with an
+  invalid-argument message that names the argument.
+
+## 2. Tab completion
+
+
+**Before: ACF**
+
+```java
+@CommandCompletion("@players @nothing")
+public void onPay(Player sender, OnlinePlayer target, double amount) { /* ... */ }
+```
+
+**Before: Lamp**
+
+```java
+@Command("difficulty")
+public void difficulty(CommandActor actor, @Suggest({"easy", "normal", "hard"}) String level) { }
+```
+
+
+**After: Sculk**
+
+```kotlin
+private val difficulty = command("difficulty") {
+    val level = choice("level", mapOf("easy" to Difficulty.EASY, "normal" to Difficulty.NORMAL, "hard" to Difficulty.HARD))
+    executes { reply("<muted>Set to <level>.", "level" to this[level].name) }
+}
+
+private val warp = command("warp") {
+    val name = word("name").suggests { partial, source -> warps.names().filter { it.startsWith(partial, ignoreCase = true) } }
+    executes { warps.teleport(this[name]) }
+}
+```
+
+A fixed set is a `choice`, which maps each word to a value and suggests the words. A computed set is
+`suggests { partial, source -> List<String> }`, which replaces the argument's completions. For Paper
+types such as players, worlds and item stacks, use the native argument and the client suggests them.
+
+## 3. Subcommands
+
+
+**Before: ACF**
+
+```java
+@CommandAlias("economy|eco")
+@CommandPermission("economy.admin")
+public class EconomyCommand extends BaseCommand {
+    @Subcommand("give|add")
+    public void onGive(CommandSender sender, OnlinePlayer target, double amount) { /* ... */ }
+
+    @Subcommand("reset")
+    public void onReset(CommandSender sender) { /* ... */ }
+}
+```
+
+**Before: Lamp**
+
+```java
+@Command("economy give")
+public void give(BukkitCommandActor actor, Player target, double amount) { /* ... */ }
+```
+
+
+**After: Sculk**
+
+```kotlin
+private val economy = command("economy", "eco") {
+    permission = "economy.admin"
+    help()
+    literal("give", "add") {
+        val target = onlinePlayer("player")
+        val amount = double("amount", min = 0.01)
+        executes { balances.merge(this[target].uniqueId, this[amount], Double::plus) }
+    }
+    literal("reset") {
+        confirm(10.seconds)
+        executes { balances.clear() }
+    }
+}
+```
+
+`literal(word, aliases...) { }` opens a branch. The permission on the root covers every branch, and a
+branch can set its own. `help()` adds a `help` word that lists the forms the sender may use, built
+from the tree, so you do not write help text.
+
+## 4. Optional arguments, flags and cooldowns
+
+
+**Before: ACF and Lamp**
+
+```java
+// ACF
+@Default
+public void onBalance(Player sender, @Optional OnlinePlayer target) { /* ... */ }
+
+// Lamp
+@Command("balance")
+public void balance(BukkitCommandActor actor, @Optional Player target) { /* ... */ }
+```
+
+
+**After: Sculk**
+
+```kotlin
+private val balance = command("balance", "bal") {
+    val target = word("player").optional()
+    executes {
+        val name = this[target] ?: source.name
+        reply("<primary><name></primary> has <value><coins></value> coins.", "name" to name, "coins" to (balances[name] ?: 0.0))
+    }
+}
+
+private val grant = command("grant") {
+    val target = onlinePlayer("player")
+    val silent = flag("silent", short = 's')
+    val amount = flag("amount", Arguments.double(min = 0.01), short = 'n')
+    cooldown(30.seconds)
+    executes {
+        balances.merge(this[target].uniqueId, this[amount] ?: 100.0, Double::plus)
+        if (!this[silent]) reply("<success>Granted coins.")
+    }
+}
+```
+
+`optional()` reads as `null` when the argument is left out, and `optional(default)` reads as the
+default. Only the last arguments of a chain can be optional. Flags come after the arguments, as
+`--silent` or `-s`, and `cooldown` and `confirm` are middleware that wrap the executor.
+
+## Concept mapping
+
+| Their concept | In Sculk |
+| --- | --- |
+| ACF `BaseCommand`, `@CommandAlias`; Lamp `@Command`; Cloud `@Command`; CommandAPI `commandAPICommand` | `command(name, aliases...) { }`, which returns a `CommandSpec` |
+| `@Subcommand` / Lamp path with spaces | `literal(word, aliases...) { }` |
+| `@CommandPermission`, `@Permission`, `withPermission` | `permission = "node"` or `permission(descriptor)`; `requires { source -> ... }` for a condition |
+| `@Description` | `description = "..."` |
+| `@Default`, `@Optional`, Lamp `@Default("x")` | `optional()` and `optional(default)` |
+| `@Syntax` | Generated from the tree; `help()` lists it |
+| `@CommandCompletion`, Lamp `@Suggest`, `@SuggestWith`, Cloud `@Suggestions`, CommandAPI `replaceSuggestions` | `choice(...)` or `argument.suggests { partial, source -> ... }` |
+| ACF context resolvers, Lamp parameter types, Cloud parsers, CommandAPI custom arguments | Implement `ArgumentType<T>`: a shape, an expected-text, a `parse` that returns a `SculkResult`, and optional `suggest` |
+| `Player` as a method parameter or `playerExecutor` | `player { }` and `source`; `this[handle]` for arguments |
+| Cloud/Lamp flags | `flag(name, short)` and `flag(name, type, short)` |
+| Lamp `@Cooldown` | `cooldown(duration)` |
+| Lamp/Cloud/ACF `registerCommand`, `register`, `manager.command(...)` | `sculk.commands().register(specs...)` |
+| ACF `PaperCommandManager`, Cloud `PaperCommandManager`, Lamp `BukkitLamp` | `sculk.commands()` (`PaperCommands`); on Velocity `VelocityCommands` |
+| Unit-testing a command by mocking a server | `CommandDispatcher` with `FakeCommandSource`; no server |
+
+## What is different
+
+- **Templates are trusted, values are placeholders.** `reply` and `fail` take a MiniMessage template and
+  `"name" to value` pairs. A value is inserted as plain text, so a player named `<red>` is printed,
+  never obeyed. Do not build a template by joining a value into it.
+- **Failure is a value.** `fail("<danger>...")` ends the command and shows its message as the
+  outcome. It is not logged as an error. An argument that does not parse is a `SculkResult` failure
+  inside the argument type, and the sender sees the invalid-argument message. An exception from an
+  executor gives the sender a short generic message, and the cause goes to the log.
+- **Folia-safe by default.** An executor starts in the sender's execution context: the player's
+  entity on Folia and Canvas, the global region for the console. You do not schedule onto the right
+  thread before touching the player. See [execution contexts](/concepts/execution/).
+- **The client validates.** `sculk-commands-paper` compiles the spec into Paper's Brigadier tree, so
+  arguments are checked and suggested on the client as for vanilla commands, and a branch the
+  sender may not use is not shown.
+- **Register while the plugin enables.** On Paper, register in `start()`. Registering later is
+  refused, because the server has built its command tree. On Velocity, registering works at any time.
+- **No reflection and no annotation scan.** Commands are values, so a spec can be a constant, and the
+  builder checks the tree as it is built: a word declared twice at one position, or a required
+  argument after an optional one, throws at once.
+
+## Not covered
+
+- **Annotation-based declaration.** There is no `@Command` on a method. Declare with the builder.
+- **Per-command conditions and locale files** as ACF has them. `CommandMessages` holds one set of
+  messages for a dispatcher, not one per command, and `requires` is the condition hook.
+- **Cloud's other platforms.** `sculk-commands` targets Paper, Folia, Canvas and Velocity. Slash
+  commands for Discord are in [`sculk-discord`](/guides/discord/).
+- **Optional arguments in the middle of a chain.** Only the last arguments can be optional; use
+  `literal` branches or flags.
+- **Velocity custom argument types.** Velocity has none, so the proxy parses them from a string.
+
+For the argument types that exist, see the table in the [commands guide](/guides/commands/#argument-types).
