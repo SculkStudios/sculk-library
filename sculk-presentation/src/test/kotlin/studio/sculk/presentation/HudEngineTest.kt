@@ -122,6 +122,55 @@ class HudEngineTest {
     }
 
     @Test
+    fun `a change renders again only the lines that used the changed tag, and the surface still shows every line`() {
+        val rendered = mutableListOf<String>()
+        val hud = HudEngine(
+            hud { sidebar("Title", "Coins <coins>", "Online <online>", "Static", "Also static") },
+            player,
+            { template ->
+                rendered += template
+                render(template)
+            },
+            sink,
+        )
+        hud.wake(0)
+        assertEquals(5, rendered.size)
+        rendered.clear()
+        sink.sent.clear()
+        values["coins"] = "11"
+        hud.mark("coins")
+        hud.wake(1)
+        assertEquals(listOf("Coins <coins>"), rendered)
+        assertEquals(listOf("side:Coins 11|Online 3|Static|Also static"), sink.sent)
+        rendered.clear()
+        hud.markAll()
+        hud.wake(2)
+        assertEquals(5, rendered.size, "a full redraw, as refresh() asks, renders every line again")
+    }
+
+    @Test
+    fun `a wake that draws nothing allocates nothing`() {
+        val hud = engine {
+            actionBar("Coins <coins>")
+            bar("event", "Event <online>")
+            tabList("Online <online>", "footer")
+            sidebar("Title", "Coins <coins>", "Static")
+        }
+        // Ticks of a server that has run a while, past the small longs the JDK keeps boxed.
+        val start = 1_000_000L
+        hud.wake(start)
+        val threads = java.lang.management.ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+        val thread = Thread.currentThread().threadId()
+        // Warm enough for the JIT to compile wake, so what remains is what the code itself allocates.
+        repeat(200_000) { hud.wake(start + it % 30L) }
+        val before = threads.getThreadAllocatedBytes(thread)
+        repeat(100_000) { hud.wake(start + it % 30L) }
+        val perWake = (threads.getThreadAllocatedBytes(thread) - before) / 100_000.0
+        // At most the boxed tick it returns: the driver wakes every open HUD whenever one of its surfaces is due.
+        assertTrue(perWake <= 24, "an idle wake allocated $perWake bytes")
+    }
+
+    @Test
     fun `a placeholder change redraws only the surfaces that used it, and only when the output changed`() {
         val hud = engine {
             tabList("Online <online>", "footer")
