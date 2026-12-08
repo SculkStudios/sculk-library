@@ -254,6 +254,7 @@ private fun <S : Any> MenuRender<TabState<S>>.drawTabs(
     val content = MenuRender<S>(layout, viewer).apply {
         reserved = buttons.toSet()
         history = this@drawTabs.history
+        ticks = this@drawTabs.ticks
     }
     shown.render(content, state.state(shown.id))
     content.icons.forEach { (slot, item) ->

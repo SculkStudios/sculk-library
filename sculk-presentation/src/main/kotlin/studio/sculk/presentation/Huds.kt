@@ -1,13 +1,10 @@
-@file:OptIn(SculkExperimental::class)
+@file:OptIn(SculkExperimental::class, SculkInternal::class)
 
 package studio.sculk.presentation
 
 import io.papermc.paper.scoreboard.numbers.NumberFormat
 import net.kyori.adventure.bossbar.BossBar
 import net.kyori.adventure.text.Component
-import net.kyori.adventure.text.minimessage.Context
-import net.kyori.adventure.text.minimessage.tag.Tag
-import net.kyori.adventure.text.minimessage.tag.resolver.ArgumentQueue
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
 import net.kyori.adventure.title.Title
 import org.bukkit.Bukkit
@@ -27,6 +24,7 @@ import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.annotation.SculkInternal
 import studio.sculk.annotation.SculkStable
 import studio.sculk.paper.OwnerTasks
 import studio.sculk.paper.PaperProbes
@@ -35,6 +33,7 @@ import studio.sculk.paper.requireSameOption
 import studio.sculk.paper.service
 import studio.sculk.placeholder.PlaceholderChange
 import studio.sculk.placeholder.PlaceholderRegistry
+import studio.sculk.text.RecordingResolver
 import studio.sculk.text.Text
 import java.util.Collections
 import java.util.IdentityHashMap
@@ -305,7 +304,7 @@ public class PlayerHud internal constructor(
 
     private fun render(template: String): Rendered {
         val used = HashSet<String>()
-        val resolver = placeholders?.resolver(player)?.let { Recording(it, used, ::watch) } ?: TagResolver.empty()
+        val resolver = placeholders?.resolver(player)?.let { RecordingResolver(it, used, ::watch) } ?: TagResolver.empty()
         return Rendered(text.render(template, resolver), used)
     }
 
@@ -314,7 +313,7 @@ public class PlayerHud internal constructor(
         val registry = placeholders ?: return null
         val other = plugin.server.getPlayer(viewer) ?: return null
         val used = HashSet<String>()
-        return Rendered(text.render(template, Recording(registry.resolver(other, player), used, ::watch)), used)
+        return Rendered(text.render(template, RecordingResolver(registry.resolver(other, player), used, ::watch)), used)
     }
 
     private fun watch(tag: String) {
@@ -341,17 +340,6 @@ public class PlayerHud internal constructor(
 
     private fun onPlayer(action: () -> Unit) {
         huds.tasks.onEntity(player, action = action)
-    }
-
-    /** Records which tags a render resolved, so a change to one marks this surface. */
-    private class Recording(private val delegate: TagResolver, private val used: MutableSet<String>, private val watch: (String) -> Unit) :
-        TagResolver {
-        override fun resolve(name: String, arguments: ArgumentQueue, context: Context): Tag? {
-            if (delegate.has(name)) watch(name)
-            return delegate.resolve(name, arguments, context).also { if (it != null) used += name }
-        }
-
-        override fun has(name: String): Boolean = delegate.has(name)
     }
 
     private companion object {

@@ -275,6 +275,35 @@ the options with arrows on the last row; `pickAmount` moves within the range by 
 block to change its items and theme. For a question that should use a dialog where the server has
 one, use `Prompts` instead (see [prompts](/guides/prompts/)).
 
+## Animation and live values
+
+A menu redraws when its state changes. Two things change without the state: time, and the values of
+[placeholders](/guides/placeholders/) it shows. Both are opt-in (`@SculkExperimental`):
+
+```kotlin
+val crate = menu<Crate>(MenuLayout.chest(3)) {
+    tickEvery(5)
+    placeholders(registry)
+    render { crate ->
+        animate(13, listOf(redGlass, orangeGlass, yellowGlass), everyTicks = 10) { open(rewards, crate) }
+        slot(22, item(Material.GOLD_INGOT) { name = "<primary><shop_balance> coins" })
+        if (ticks >= crate.opensAt) slot(4, item(Material.CHEST) { name = "<success>Open!" })
+    }
+}
+```
+
+- `tickEvery(n)` draws the menu again every `n` ticks on the player's thread while it is open, with the
+  render's `ticks` advanced. Only slots whose item changed are written, so a ticking menu that changes
+  one slot sends one slot.
+- `animate(slot, frames, everyTicks)` shows the frames in turn as `ticks` advance; a click runs whichever
+  frame is shown.
+- `placeholders(registry)` fills a `PlaceholderRegistry`'s placeholders into titles and items, and
+  rebuilds the items when a value the menu showed changes: `balance.invalidate(player)` rebuilds that
+  player's menu, a change for everyone rebuilds every menu that showed it, and nothing is rebuilt for a
+  placeholder the menu does not show. The menu records which tags each render resolved, the same way the
+  HUD and scenes do.
+- `FakeMenu.tick(n)` lets ticks pass in a test and redraws as a server would.
+
 ## Menus without state
 
 `menu(layout) { }` without a state type (`@SculkExperimental`) declares a menu whose buttons only act,

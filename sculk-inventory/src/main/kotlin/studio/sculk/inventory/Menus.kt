@@ -1,4 +1,4 @@
-@file:OptIn(SculkExperimental::class)
+@file:OptIn(SculkExperimental::class, SculkInternal::class)
 
 package studio.sculk.inventory
 
@@ -24,8 +24,10 @@ import org.bukkit.inventory.InventoryHolder
 import org.bukkit.inventory.ItemStack
 import org.bukkit.plugin.Plugin
 import studio.sculk.SculkFailure
+import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.annotation.SculkInternal
 import studio.sculk.annotation.SculkStable
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkScope
@@ -35,8 +37,11 @@ import studio.sculk.paper.OwnerTasks
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.paper.ref
 import studio.sculk.paper.service
+import studio.sculk.placeholder.PlaceholderChange
+import studio.sculk.placeholder.PlaceholderRegistry
 import studio.sculk.task.Answer
 import studio.sculk.task.AnswerOnce
+import studio.sculk.text.RecordingResolver
 import studio.sculk.text.Text
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -251,7 +256,25 @@ public class Menus internal constructor(
     public fun open(player: Player, menu: MenuSpec<Unit>): MenuSession<Unit> = open(player, menu, Unit)
 
     /** Registers [session]; false once the scope has closed, when the menu must not stay open. */
+    // One listener per registry a menu watches, routing a change to the sessions that showed it.
+    private val watched = ConcurrentHashMap<PlaceholderRegistry, SculkHandle>()
+
+    private fun watch(registry: PlaceholderRegistry) {
+        watched.computeIfAbsent(registry) {
+            registry.onChange { change ->
+                val tag = change.key.tag
+                val affected = when (change) {
+                    is PlaceholderChange.Everyone -> sessions
+                    is PlaceholderChange.Audience -> sessions.filter { it.player.uniqueId == change.uniqueId }
+                    is PlaceholderChange.Relation -> sessions.filter { it.player.uniqueId == change.target }
+                }
+                affected.forEach { if (tag in it.showing) it.refresh() }
+            }
+        }
+    }
+
     internal fun opened(session: MenuSession<*>): Boolean {
+        session.watching?.let(::watch)
         sessions += session
         return !shutDown
     }
@@ -511,7 +534,10 @@ public class MenuSession<S : Any> internal constructor(
         val holder = MenuHolder(this)
         // The window being replaced keeps no copy of what the inputs hold.
         this.holder?.contents?.let { old -> menu.inputSlots.keys.forEach { old.setItem(it, null) } }
-        val component = menu.text.render(newTitle.template, TagResolver.resolver(menu.text.placeholders(newTitle.values), resolver))
+        val component = menu.text.render(
+            newTitle.template,
+            TagResolver.resolver(menu.text.placeholders(newTitle.values), RecordingResolver(resolver, showing)),
+        )
         holder.contents = when (menu.layout.kind) {
             MenuLayout.Kind.CHEST -> Bukkit.createInventory(holder, menu.layout.size, component)
             MenuLayout.Kind.HOPPER -> Bukkit.createInventory(holder, InventoryType.HOPPER, component)
@@ -522,13 +548,14 @@ public class MenuSession<S : Any> internal constructor(
         rendered = emptyMap()
         // A new window: a click the client sent to the old one never reaches this one, so nothing here is fresh.
         keys = emptyMap()
-        draw(menu.draw(current, player, history), resolver)
+        draw(menu.draw(current, player, history, ticks), resolver)
         held.forEach { (slot, item) -> holder.contents.setItem(slot, item.clone()) }
         fresh.clear()
         // Registered before the window opens: the client can see it before this returns, and a scope
         // closing from another thread in that moment must find the session.
         val first = !isOpen
         isOpen = true
+        if (first && menu.tickEvery > 0) tickLater()
         val live = !first || menus.opened(this)
         // The replaced view's close event names the old inventory, which closed() ignores from here on.
         val view = player.openInventory(holder.contents)
@@ -554,10 +581,28 @@ public class MenuSession<S : Any> internal constructor(
         }
     }
 
+    internal val watching: PlaceholderRegistry? get() = menu.watching
+
+    /** Placeholder tags a title or item of this menu resolved; a change to one rebuilds the items. */
+    internal val showing: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    // Player thread only: ticks since the menu opened, advanced by the tick loop.
+    private var ticks = 0L
+
+    // One loop per session, stopping itself once the menu has closed.
+    private fun tickLater() {
+        menus.tasks.onEntity(player, delayTicks = menu.tickEvery) {
+            if (!isOpen) return@onEntity
+            ticks += menu.tickEvery
+            repaint()
+            tickLater()
+        }
+    }
+
     // Draws at once, so a second click in this tick finds the new render's handlers; Paper cannot
     // retitle an open inventory, so a new title reopens the view after this tick's click.
     private fun repaint(rebuild: Boolean = false) {
-        draw(menu.draw(current, player, history), resolver(), rebuild)
+        draw(menu.draw(current, player, history, ticks), resolver(), rebuild)
         if (menu.title(current) == title || retitling) return
         retitling = true
         onPlayer(later = true) {
@@ -572,7 +617,8 @@ public class MenuSession<S : Any> internal constructor(
         val inventory = holder?.contents ?: return
         menus.requireOwner(player, "Drawing a menu")
         val writes = if (rebuild) diff(rendered, render.icons) + render.icons else diff(rendered, render.icons)
-        writes.forEach { (slot, item) -> inventory.setItem(slot, item?.let { menus.icons.icon(it, menu.text, resolver) }) }
+        val recording = RecordingResolver(resolver, showing)
+        writes.forEach { (slot, item) -> inventory.setItem(slot, item?.let { menus.icons.icon(it, menu.text, recording) }) }
         // Kept without a copy: a drawn render refuses further slots, so these maps never change again.
         render.drawn = true
         rendered = render.icons
