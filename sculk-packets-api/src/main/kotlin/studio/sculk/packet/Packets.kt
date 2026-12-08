@@ -40,8 +40,8 @@ public interface Packets {
 
     /**
      * Whether this server and backend can send [type], a clientbound type: false for [PacketType.TELEPORT_ENTITY] over
-     * ProtocolLib, and for [PacketType.TRACKED_WAYPOINT] before Minecraft 1.21.6 or where the backend
-     * has no way to build it.
+     * ProtocolLib, for [PacketType.TRACKED_WAYPOINT] before Minecraft 1.21.6 or where the backend
+     * has no way to build it, and for [PacketType.TOAST] and [PacketType.PLAYER_LIST_NAME] over ProtocolLib.
      */
     public fun canSend(type: PacketType<*>): Boolean
 

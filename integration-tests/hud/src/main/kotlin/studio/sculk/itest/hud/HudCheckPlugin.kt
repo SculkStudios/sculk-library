@@ -1,7 +1,10 @@
+@file:OptIn(studio.sculk.annotation.SculkExperimental::class)
+
 package studio.sculk.itest.hud
 
 import net.kyori.adventure.text.Component
 import org.bukkit.Bukkit
+import org.bukkit.Material
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
@@ -12,11 +15,14 @@ import org.bukkit.scoreboard.Scoreboard
 import studio.sculk.ResourceScope
 import studio.sculk.SculkFailure
 import studio.sculk.getOrThrow
+import studio.sculk.item.WrittenBook
 import studio.sculk.itest.bot.BotDriver
 import studio.sculk.paper.SculkPaperPlugin
 import studio.sculk.placeholder.PlaceholderRegistry
 import studio.sculk.placeholder.Refresh
 import studio.sculk.presentation.Huds
+import studio.sculk.presentation.PaperBooks
+import studio.sculk.presentation.PaperTabListEntries
 import studio.sculk.presentation.hud
 import java.io.File
 import java.util.concurrent.CompletableFuture
@@ -167,6 +173,7 @@ class HudCheckPlugin : SculkPaperPlugin(), Listener {
                     bot.await("TITLECLEARED")
                     true to "shown and cleared"
                 }
+                screens(player, bot)
                 verdict("closing-removes-everything") {
                     shown.close()
                     bot.await("BOSSBAR") { it.fields[1] == "REMOVE" }
@@ -221,6 +228,43 @@ class HudCheckPlugin : SculkPaperPlugin(), Listener {
     }
 
     // Without a HUD left for the stop, the results are complete now; otherwise stop() completes and writes them.
+    // Paper's own player-list and book APIs, which every anchor from 1.21.4 has.
+    private fun screens(player: Player, bot: BotDriver) {
+        val entries = PaperTabListEntries(this)
+        verdict("tab-list-names-and-order-reach-the-client") {
+            entries.name(player, Component.text("VIP SculkBot"))
+            entries.order(player, 7)
+            val name = bot.await("TABNAME") { it.fields[0] == "${player.uniqueId}" && it.fields[1].isNotEmpty() }
+            val order = bot.await("TABORDER") { it.fields[0] == "${player.uniqueId}" && it.fields[1] != "0" }
+            entries.name(player, null)
+            bot.await("TABNAME") { it.fields[0] == "${player.uniqueId}" && it.fields[1].isEmpty() }
+            (name.fields[1] == "VIP SculkBot" && order.fields[1] == "7") to "saw $name and $order"
+        }
+        verdict("a-player-unlisted-for-one-viewer-leaves-only-that-tab-list") {
+            BotDriver("Hidden", server.port).use { hidden ->
+                hidden.await("JOINED", 60)
+                val target = checkNotNull(server.getPlayerExact("Hidden")) { "Hidden never joined" }
+                entries.listed(player, target, false)
+                val gone = bot.await("TABLISTED") { it.fields[0] == "${target.uniqueId}" && it.fields[1] == "false" }
+                val selfUnlisted = hidden.sees("TABLISTED", 1_000) { it.fields[1] == "false" }
+                entries.listed(player, target, true)
+                bot.await("TABLISTED") { it.fields[0] == "${target.uniqueId}" && it.fields[1] == "true" }
+                !selfUnlisted to "SculkBot saw $gone; Hidden saw someone unlisted: $selfUnlisted"
+            }
+        }
+        verdict("a-book-opens-without-being-given") {
+            val books = PaperBooks(this)
+            books.open(player, "Rules", listOf("Hello <name>", "Page two"), mapOf("name" to "<b>SculkBot")).getOrThrow()
+            val opened = bot.await("OPENBOOK")
+            val tooBig = books.open(player, "Big", listOf("<v>"), mapOf("v" to "x".repeat(WrittenBook.MAX_PAGE_JSON)))
+            val kept = CompletableFuture<Boolean>()
+            onPlayer(player) { kept.complete(player.inventory.contents.any { it?.type == Material.WRITTEN_BOOK }) }
+            val given = kept.get(10, TimeUnit.SECONDS)
+            (opened.fields.drop(1) == listOf("Rules", "2") && tooBig is SculkFailure.InvalidInput && !given) to
+                "saw $opened; an oversized book gave $tooBig; the player holds a book: $given"
+        }
+    }
+
     private fun finish(bot: BotDriver?) {
         if (teardown == null) {
             results["shutdown-removes-the-hud"] = "FAIL: the check never left a HUD showing"

@@ -1,3 +1,5 @@
+@file:OptIn(studio.sculk.annotation.SculkExperimental::class)
+
 package studio.sculk.dialog
 
 import io.papermc.paper.plugin.bootstrap.BootstrapContext
@@ -79,28 +81,40 @@ internal object RegisteredDialogs {
         canPress: ((Player) -> Boolean)?,
     ): SculkResult<Unit> {
         val adapter = DialogAdapters.adapter ?: return SculkFailure.UnsupportedCapability("Registered dialogs", "added in Paper 1.21.7")
+        // Registered entries would be opened by key before every dialog of the registry exists; inline ones travel with the list.
+        require(spec.registeredEntries.isEmpty()) { "a registered list's entries must be dialog specs, not keys" }
         val entry = Registered(spec, placements.toSet(), canPress)
         require(entries.putIfAbsent(key, entry) == null) { "the dialog $key is already registered" }
         adapter.register(context, key, spec, text, placements)
         return SculkResult.ok()
     }
 
+    /** Whether a press is let through, and the showing it answered when Sculk showed the dialog. */
+    class Admission(val showing: DialogShowings.Showing?)
+
     /**
      * Whether a press of [key]'s button by [player] may run: a dialog with no placements only for
-     * the latest showing Sculk made to that player, once; one with placements for anyone.
+     * the latest showing Sculk made to that player, of it or of a list that opens it, once; one with
+     * placements for anyone.
      */
-    fun admits(player: UUID, key: Key, entry: Registered): Boolean {
+    fun admits(player: UUID, key: Key, entry: Registered): Admission? {
         val shown = DialogShowings.answerRegistered(player, key)
-        return shown || entry.placements.isNotEmpty()
+        return if (shown != null || entry.placements.isNotEmpty()) Admission(shown) else null
+    }
+
+    /** Runs a press on the player's thread: the button's handler, then where it leads. */
+    fun interface Act {
+        fun run(player: Player, showing: DialogShowings.Showing?, spec: DialogSpec, button: DialogButton, answers: Map<String, Any?>)
     }
 
     // One listener per plugin, however many Dialogs it makes, so a button runs once per press.
-    fun listen(plugin: Plugin, adapter: DialogAdapter, onPlayer: (Player, () -> Unit) -> Unit) {
+    fun listen(plugin: Plugin, adapter: DialogAdapter, onPlayer: (Player, () -> Unit) -> Unit, act: Act) {
         if (!listening.add(plugin)) return
         val quits = object : Listener {
             @EventHandler
             fun onQuit(event: PlayerQuitEvent) {
                 DialogShowings.forget(event.player.uniqueId)
+                DialogTrails.forget(event.player.uniqueId)
             }
 
             // Paper keeps unexpired callbacks past the plugin's life; dropping the handlers lets the old code be collected.
@@ -108,22 +122,25 @@ internal object RegisteredDialogs {
             fun onDisable(event: PluginDisableEvent) {
                 if (event.plugin !== plugin) return
                 DialogShowings.clear()
+                DialogTrails.clear()
                 listening.remove(plugin)
             }
         }
         plugin.server.pluginManager.registerEvents(quits, plugin)
-        adapter.listen(plugin, { entries[it]?.spec }) { player, key, button, values ->
+        adapter.listen(plugin, { entries[it]?.spec }) { player, key, press ->
             val entry = entries[key] ?: return@listen
-            if (!admits(player.uniqueId, key, entry)) return@listen
-            val onPress = entry.spec.buttons.getOrNull(button)?.onPress ?: return@listen
-            if (!player.isOnline) return@listen
+            val admission = admits(player.uniqueId, key, entry) ?: return@listen
+            val spec = entry.spec.pressed(press.entry) ?: return@listen
+            val button = spec.buttons.getOrNull(press.button) ?: return@listen
+            if (!player.isOnline || !plugin.isEnabled) return@listen
             onPlayer(player) {
-                try {
-                    if (entry.canPress?.invoke(player) != false) onPress(DialogResponse(player, entry.spec, values))
+                val allowed = try {
+                    entry.canPress?.invoke(player) != false
                 } catch (failure: Exception) {
-                    val label = entry.spec.buttons[button].label
-                    plugin.logger.log(Level.SEVERE, "A dialog button '$label' failed for ${player.name}", failure)
+                    plugin.logger.log(Level.SEVERE, "A dialog press check for '${button.label}' failed for ${player.name}", failure)
+                    false
                 }
+                if (allowed) act.run(player, admission.showing, spec, button, press.values)
             }
         }
     }
