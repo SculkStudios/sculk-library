@@ -17,7 +17,9 @@ import studio.sculk.messaging.PluginMessaging
  * A backend has one peer, the proxy, so it sends everything there; the proxy delivers frames
  * addressed to it and relays the rest, broadcasts included, to the backends they name. The proxy
  * never forwards a frame a client sent on [channel]; a backend cannot tell such a frame from the
- * proxy's, which is why [Network] authenticates every frame.
+ * proxy's, which is why [Network] authenticates every frame. The proxy also drops any frame whose
+ * sender is not the backend it came from, so a backend that holds the secret, but is compromised,
+ * still cannot speak as the proxy or as another backend.
  */
 @SculkExperimental
 public class PluginMessagingTransport(private val messaging: PluginMessaging, private val channel: String = DEFAULT_CHANNEL) :
@@ -85,6 +87,8 @@ public class PluginMessagingTransport(private val messaging: PluginMessaging, pr
     private fun arrived(local: String, from: String, payload: ByteArray, inbound: TransportInbound) {
         if (!messaging.isProxy) return inbound.receive(payload)
         val current = open ?: return
+        // The source is the one name a backend cannot lie about; a frame claiming another is forged.
+        if (FrameCodec.peekSender(payload) != from) return
         // A relay forwards without judging: each recipient authenticates the frame itself.
         when (val to = FrameCodec.peekRecipient(payload)) {
             null, local -> inbound.receive(payload)

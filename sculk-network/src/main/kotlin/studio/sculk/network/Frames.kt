@@ -120,12 +120,19 @@ internal class FrameCodec(secret: Secret) {
          * The recipient a frame names, read without checking its signature, for a relay that forwards
          * frames it cannot judge; the recipient checks them. Null when [bytes] is not a frame.
          */
-        fun peekRecipient(bytes: ByteArray): String? {
+        fun peekRecipient(bytes: ByteArray): String? = peekName(bytes, skip = 1)
+
+        /** The sender a frame claims to be, read as [peekRecipient] reads the recipient. */
+        fun peekSender(bytes: ByteArray): String? = peekName(bytes, skip = 0)
+
+        private fun peekName(bytes: ByteArray, skip: Int): String? {
             if (bytes.size < MIN_SIZE || bytes[0] != MAGIC_0 || bytes[1] != MAGIC_1 || bytes[2] != VERSION) return null
             return try {
                 val buffer = ByteBuffer.wrap(bytes, FIXED_HEADER, bytes.size - FIXED_HEADER)
-                val fromLength = buffer.get().toInt() and 0xFF
-                buffer.position(buffer.position() + fromLength)
+                repeat(skip) {
+                    val length = buffer.get().toInt() and 0xFF
+                    buffer.position(buffer.position() + length)
+                }
                 val length = buffer.get().toInt() and 0xFF
                 String(ByteArray(length).also(buffer::get), Charsets.US_ASCII)
             } catch (_: BufferUnderflowException) {

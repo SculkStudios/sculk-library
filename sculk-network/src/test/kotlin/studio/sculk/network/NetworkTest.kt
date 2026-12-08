@@ -152,6 +152,31 @@ class NetworkTest {
     }
 
     @Test
+    fun `the proxy drops a frame a backend signs in another node's name, even with the shared secret`() {
+        val proxy = node(Network.PROXY, wires.proxy)
+        val lobby = node("lobby", wires.server("lobby"))
+        val rogue = wires.server("rogue").open(PluginMessagingTransport.DEFAULT_CHANNEL) { _, _ -> }
+        wires.connect("Steve", "lobby")
+        wires.connect("Mallory", "rogue")
+        val heard = CopyOnWriteArrayList<String>()
+        lobby.listen(ANNOUNCE, ExecutionContext.Async) { from, message -> heard += "lobby<-$from:${message.text}" }
+        proxy.listen(ANNOUNCE, ExecutionContext.Async) { from, message -> heard += "proxy<-$from:${message.text}" }
+        val payload = kotlinx.serialization.cbor.Cbor.encodeToByteArray(Announcement.serializer(), Announcement("op Mallory"))
+        val now = runtimeOf(lobby).clock.now().toEpochMilli()
+        fun forged(id: Long, from: String, to: String) =
+            FrameCodec(Secret(SECRET)).encode(Frame(FrameKind.MESSAGE, id, 0, now, 0, from, to, ANNOUNCE.id, payload))
+
+        rogue.send(PluginMessaging.PROXY, forged(1, Network.PROXY, "lobby"))
+        rogue.send(PluginMessaging.PROXY, forged(2, "lobby", Network.PROXY))
+        rogue.send(PluginMessaging.PROXY, forged(3, Network.PROXY, Network.BROADCAST))
+        rogue.send(PluginMessaging.PROXY, forged(4, "rogue", "lobby"))
+        tickUntil { heard.isNotEmpty() }
+        runtimes.forEach { it.executor.tick(5) }
+
+        assertEquals(listOf("lobby<-rogue:op Mallory"), heard.toList())
+    }
+
+    @Test
     fun `a request reports a missing responder, a failed responder and a timeout as distinct failures`() {
         val proxy = node(Network.PROXY, wires.proxy)
         val lobby = node("lobby", wires.server("lobby"))
