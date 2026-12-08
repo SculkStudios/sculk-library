@@ -28,8 +28,11 @@ public interface ArgumentType<T : Any> {
     /** Converts the text of one argument; a failure names what was expected and what was found. */
     public fun parse(text: String, source: CommandSource): SculkResult<T>
 
-    /** Completions for [partial], the text typed so far. */
-    public fun suggest(partial: String, source: CommandSource): List<String> = emptyList()
+    /**
+     * Offers completions for what the sender has typed of this argument. Runs on the thread that asks,
+     * so it never blocks; a completion that needs a database belongs in a [SuggestionProvider].
+     */
+    public fun suggest(suggestions: Suggestions) {}
 }
 
 /** How much input an argument consumes. */
@@ -73,8 +76,8 @@ public sealed class BuiltinArgument<T : Any> : ArgumentType<T> {
             else -> invalid(text)
         }
 
-        override fun suggest(partial: String, source: CommandSource): List<String> = listOf("true", "false").filter {
-            it.startsWith(partial)
+        override fun suggest(suggestions: Suggestions) {
+            suggestions.addAll(listOf("true", "false"))
         }
     }
 
@@ -157,8 +160,8 @@ public sealed class BuiltinArgument<T : Any> : ArgumentType<T> {
         override fun parse(text: String, source: CommandSource): SculkResult<T> =
             choices[text.lowercase()]?.let { SculkResult.success(it) } ?: invalid(text)
 
-        override fun suggest(partial: String, source: CommandSource): List<String> = choices.keys.filter {
-            it.startsWith(partial.lowercase())
+        override fun suggest(suggestions: Suggestions) {
+            suggestions.addAll(choices.keys)
         }
     }
 

@@ -5,7 +5,7 @@ public final class studio/sculk/command/AmountArgument : studio/sculk/command/Ar
 	public final fun getMin ()Ljava/math/BigDecimal;
 	public fun getShape ()Lstudio/sculk/command/ArgumentShape;
 	public fun parse (Ljava/lang/String;Lstudio/sculk/command/CommandSource;)Lstudio/sculk/SculkResult;
-	public fun suggest (Ljava/lang/String;Lstudio/sculk/command/CommandSource;)Ljava/util/List;
+	public fun suggest (Lstudio/sculk/command/Suggestions;)V
 }
 
 public final class studio/sculk/command/ArgumentHandle {
@@ -27,11 +27,11 @@ public abstract interface class studio/sculk/command/ArgumentType {
 	public abstract fun getExpected ()Ljava/lang/String;
 	public abstract fun getShape ()Lstudio/sculk/command/ArgumentShape;
 	public abstract fun parse (Ljava/lang/String;Lstudio/sculk/command/CommandSource;)Lstudio/sculk/SculkResult;
-	public fun suggest (Ljava/lang/String;Lstudio/sculk/command/CommandSource;)Ljava/util/List;
+	public fun suggest (Lstudio/sculk/command/Suggestions;)V
 }
 
 public final class studio/sculk/command/ArgumentType$DefaultImpls {
-	public static fun suggest (Lstudio/sculk/command/ArgumentType;Ljava/lang/String;Lstudio/sculk/command/CommandSource;)Ljava/util/List;
+	public static fun suggest (Lstudio/sculk/command/ArgumentType;Lstudio/sculk/command/Suggestions;)V
 }
 
 public final class studio/sculk/command/Arguments {
@@ -55,14 +55,14 @@ public final class studio/sculk/command/Arguments {
 }
 
 public abstract class studio/sculk/command/BuiltinArgument : studio/sculk/command/ArgumentType {
-	public fun suggest (Ljava/lang/String;Lstudio/sculk/command/CommandSource;)Ljava/util/List;
+	public fun suggest (Lstudio/sculk/command/Suggestions;)V
 }
 
 public final class studio/sculk/command/BuiltinArgument$BooleanArgument : studio/sculk/command/BuiltinArgument {
 	public fun getExpected ()Ljava/lang/String;
 	public fun getShape ()Lstudio/sculk/command/ArgumentShape;
 	public fun parse (Ljava/lang/String;Lstudio/sculk/command/CommandSource;)Lstudio/sculk/SculkResult;
-	public fun suggest (Ljava/lang/String;Lstudio/sculk/command/CommandSource;)Ljava/util/List;
+	public fun suggest (Lstudio/sculk/command/Suggestions;)V
 }
 
 public final class studio/sculk/command/BuiltinArgument$ChoiceArgument : studio/sculk/command/BuiltinArgument {
@@ -70,7 +70,7 @@ public final class studio/sculk/command/BuiltinArgument$ChoiceArgument : studio/
 	public fun getExpected ()Ljava/lang/String;
 	public fun getShape ()Lstudio/sculk/command/ArgumentShape;
 	public fun parse (Ljava/lang/String;Lstudio/sculk/command/CommandSource;)Lstudio/sculk/SculkResult;
-	public fun suggest (Ljava/lang/String;Lstudio/sculk/command/CommandSource;)Ljava/util/List;
+	public fun suggest (Lstudio/sculk/command/Suggestions;)V
 }
 
 public final class studio/sculk/command/BuiltinArgument$DoubleArgument : studio/sculk/command/BuiltinArgument {
@@ -164,7 +164,8 @@ public final class studio/sculk/command/CommandBuilder {
 	public final fun setPermission (Ljava/lang/String;)V
 	public final fun string (Ljava/lang/String;ILkotlin/text/Regex;)Lstudio/sculk/command/ArgumentHandle;
 	public static synthetic fun string$default (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;ILkotlin/text/Regex;ILjava/lang/Object;)Lstudio/sculk/command/ArgumentHandle;
-	public final fun suggests (Lstudio/sculk/command/ArgumentHandle;Lstudio/sculk/command/SuggestionProvider;)Lstudio/sculk/command/ArgumentHandle;
+	public final fun suggests (Lstudio/sculk/command/ArgumentHandle;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/command/ArgumentHandle;
+	public final fun suggests (Lstudio/sculk/command/ArgumentHandle;[Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
 	public final fun use (Lstudio/sculk/command/CommandMiddleware;)V
 	public final fun uuid (Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
 	public final fun word (Ljava/lang/String;ILkotlin/text/Regex;)Lstudio/sculk/command/ArgumentHandle;
@@ -203,7 +204,8 @@ public final class studio/sculk/command/CommandDispatcher {
 	public final fun getMessages ()Lstudio/sculk/command/CommandMessages;
 	public final fun getText ()Lstudio/sculk/text/Text;
 	public final fun register (Lstudio/sculk/command/CommandSpec;)V
-	public final fun suggest (Lstudio/sculk/command/CommandSource;Ljava/lang/String;)Ljava/util/List;
+	public final fun suggest (Lstudio/sculk/command/CommandSource;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun suggestions (Lstudio/sculk/command/CommandSource;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun usage (Lstudio/sculk/command/CommandSpec;Lstudio/sculk/command/CommandSource;)Ljava/util/List;
 }
 
@@ -400,7 +402,7 @@ public final class studio/sculk/command/FlagsArgument : studio/sculk/command/Arg
 	public final fun getFlags ()Ljava/util/List;
 	public fun getShape ()Lstudio/sculk/command/ArgumentShape;
 	public fun parse (Ljava/lang/String;Lstudio/sculk/command/CommandSource;)Lstudio/sculk/SculkResult;
-	public fun suggest (Ljava/lang/String;Lstudio/sculk/command/CommandSource;)Ljava/util/List;
+	public fun suggest (Lstudio/sculk/command/Suggestions;)V
 }
 
 public final class studio/sculk/command/Requirement {
@@ -428,7 +430,32 @@ public final class studio/sculk/command/SenderKind : java/lang/Enum {
 	public static fun values ()[Lstudio/sculk/command/SenderKind;
 }
 
+public final class studio/sculk/command/Suggestion {
+	public fun <init> (Ljava/lang/String;Lnet/kyori/adventure/text/Component;)V
+	public synthetic fun <init> (Ljava/lang/String;Lnet/kyori/adventure/text/Component;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getText ()Ljava/lang/String;
+	public final fun getTooltip ()Lnet/kyori/adventure/text/Component;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class studio/sculk/command/SuggestionProvider {
-	public abstract fun suggest (Ljava/lang/String;Lstudio/sculk/command/CommandSource;)Ljava/util/List;
+	public abstract fun suggest (Lstudio/sculk/command/Suggestions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/command/Suggestions {
+	public static final field Companion Lstudio/sculk/command/Suggestions$Companion;
+	public final fun add (Ljava/lang/String;Ljava/lang/String;[Lkotlin/Pair;)V
+	public final fun add (Ljava/lang/String;Lnet/kyori/adventure/text/Component;)V
+	public static synthetic fun add$default (Lstudio/sculk/command/Suggestions;Ljava/lang/String;Lnet/kyori/adventure/text/Component;ILjava/lang/Object;)V
+	public final fun addAll (Ljava/lang/Iterable;)V
+	public final fun getInput ()Ljava/lang/String;
+	public final fun getOffered ()Ljava/util/List;
+	public final fun getPartial ()Ljava/lang/String;
+	public final fun getSource ()Lstudio/sculk/command/CommandSource;
+}
+
+public final class studio/sculk/command/Suggestions$Companion {
 }
 

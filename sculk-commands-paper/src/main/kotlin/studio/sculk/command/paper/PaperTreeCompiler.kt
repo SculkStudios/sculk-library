@@ -29,19 +29,26 @@ import studio.sculk.command.CommandMessages
 import studio.sculk.command.CommandNode
 import studio.sculk.command.CommandResult
 import studio.sculk.command.CommandSpec
+import studio.sculk.command.Suggestion
 import studio.sculk.command.SuggestionProvider
 import studio.sculk.text.Text
 import java.util.concurrent.CompletableFuture
+import studio.sculk.command.Suggestions as SculkSuggestions
 
 /**
  * Compiles a spec into Paper's Brigadier tree, one node per spec node, each with that node's requirement; [execute] runs an
- * executor. An argument Paper cannot read natively fails with [messages]' invalid-argument template, rendered with [text]
- * and turned into a Brigadier message by [toMessage].
+ * executor and [provide] runs a suggestion provider (by default none runs, for a tree compiled without a plugin scope).
+ * An argument Paper cannot read natively fails with [messages]'
+ * invalid-argument template, rendered with [text] and turned into a Brigadier message by [toMessage], which also carries
+ * suggestion tooltips.
  */
 internal class PaperTreeCompiler(
     private val text: Text = Text.DEFAULT,
     private val messages: CommandMessages = CommandMessages.DEFAULT,
     private val toMessage: (Component) -> Message = { MessageComponentSerializer.message().serialize(it) },
+    private val provide: (SuggestionProvider, SculkSuggestions) -> CompletableFuture<List<Suggestion>> = { _, _ ->
+        CompletableFuture.completedFuture(emptyList())
+    },
     private val execute: (CommandExecutor, List<CommandNode.Argument<*>>, CommandContext<CommandSourceStack>) -> Int,
 ) {
     fun compile(spec: CommandSpec): LiteralCommandNode<CommandSourceStack> {
@@ -108,8 +115,16 @@ internal class PaperTreeCompiler(
         context: CommandContext<CommandSourceStack>,
         builder: SuggestionsBuilder,
     ): CompletableFuture<Suggestions> {
-        provider.suggest(builder.remaining, PaperCommandSource(context.source)).forEach(builder::suggest)
-        return builder.buildFuture()
+        val suggestions = SculkSuggestions.of(PaperCommandSource(context.source), builder.remaining, builder.input, text)
+        return provide(provider, suggestions).thenApply { offered -> builder.offer(offered) }
+    }
+
+    private fun SuggestionsBuilder.offer(offered: List<Suggestion>): Suggestions {
+        offered.forEach { suggestion ->
+            val tooltip = suggestion.tooltip
+            if (tooltip == null) suggest(suggestion.text) else suggest(suggestion.text, toMessage(tooltip))
+        }
+        return build()
     }
 
     /**
@@ -131,8 +146,9 @@ internal class PaperTreeCompiler(
 
         override fun <S : Any> listSuggestions(context: CommandContext<S>, builder: SuggestionsBuilder): CompletableFuture<Suggestions> {
             val stack = context.source as? CommandSourceStack ?: return builder.buildFuture()
-            type.suggest(builder.remaining, PaperCommandSource(stack)).forEach(builder::suggest)
-            return builder.buildFuture()
+            val suggestions = SculkSuggestions.of(PaperCommandSource(stack), builder.remaining, builder.input, text)
+            type.suggest(suggestions)
+            return CompletableFuture.completedFuture(builder.offer(suggestions.offered))
         }
 
         // The same message CommandDispatcher gives, so a localised template reaches Paper's syntax errors too.

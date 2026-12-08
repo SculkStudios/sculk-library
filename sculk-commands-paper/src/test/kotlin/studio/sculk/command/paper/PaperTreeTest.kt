@@ -3,6 +3,10 @@ package studio.sculk.command.paper
 import com.mojang.brigadier.CommandDispatcher
 import com.mojang.brigadier.LiteralMessage
 import io.papermc.paper.command.brigadier.CommandSourceStack
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.yield
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.command.CommandSender
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -10,6 +14,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import studio.sculk.command.CommandMessages
+import studio.sculk.command.SuggestionRunner
 import studio.sculk.command.command
 import studio.sculk.text.Text
 import java.lang.reflect.Proxy
@@ -61,6 +66,31 @@ class PaperTreeTest {
             listOf("Ungültig: <name> erwartet a word or quoted text of at most 3 characters, nicht '<red>long'."),
             parsed.exceptions.values.map { it.rawMessage.string },
         )
+    }
+
+    @Test
+    fun `a suspending provider's completions reach Paper with their tooltips`() {
+        val plain = PlainTextComponentSerializer.plainText()
+        val runner = SuggestionRunner(CoroutineScope(SupervisorJob()), Dispatchers.Unconfined)
+        val compiler =
+            PaperTreeCompiler(Text.DEFAULT, CommandMessages.DEFAULT, { LiteralMessage(plain.serialize(it)) }, runner::run) { _, _, _ ->
+                1
+            }
+        val homes = CommandDispatcher<CommandSourceStack>().apply {
+            root.addChild(
+                compiler.compile(
+                    command("home") {
+                        word("name").suggests {
+                            yield()
+                            add("base", "<muted>in world")
+                            add("mine")
+                        }.also { executes {} }
+                    },
+                ),
+            )
+        }
+        val offered = homes.getCompletionSuggestions(homes.parse("home ", stack())).join().list
+        assertEquals(listOf("base" to "in world", "mine" to null), offered.map { it.text to it.tooltip?.string })
     }
 
     private fun runs(input: String, source: CommandSourceStack): Boolean {

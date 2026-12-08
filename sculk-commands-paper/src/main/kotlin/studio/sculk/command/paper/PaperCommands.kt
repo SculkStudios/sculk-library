@@ -20,6 +20,7 @@ import studio.sculk.command.CommandMessages
 import studio.sculk.command.CommandNode
 import studio.sculk.command.CommandResult
 import studio.sculk.command.CommandSpec
+import studio.sculk.command.SuggestionRunner
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.service.find
@@ -101,7 +102,13 @@ public class PaperCommands internal constructor(
         specs.forEach(::register)
     }
 
-    private val compiler = PaperTreeCompiler(text, messages, execute = ::execute)
+    private val suggestionRunner = SuggestionRunner(
+        runtime.scope,
+        runtime.scope.execution.dispatcher(ExecutionContext.Async),
+        onFailure = { error -> runtime.log.warn("A command suggestion provider failed.", error) },
+    )
+
+    private val compiler = PaperTreeCompiler(text, messages, provide = suggestionRunner::run, execute = ::execute)
 
     internal fun compile(spec: CommandSpec): LiteralCommandNode<CommandSourceStack> = compiler.compile(spec)
 

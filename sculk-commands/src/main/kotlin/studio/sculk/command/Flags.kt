@@ -71,14 +71,21 @@ public class FlagsArgument internal constructor() : ArgumentType<FlagValues> {
     }
 
     /** Completes the last word: an unused flag, or a value for the flag before it. */
-    override fun suggest(partial: String, source: CommandSource): List<String> {
+    override fun suggest(suggestions: Suggestions) {
+        val partial = suggestions.partial
         val prefix = partial.substring(0, partial.lastIndexOf(' ') + 1)
         val words = prefix.split(' ').filter(String::isNotEmpty)
-        val last = partial.substring(prefix.length)
         val previous = words.lastOrNull()?.let { word -> definitions.firstOrNull { "--${it.name}" == word || "-${it.short}" == word } }
-        val candidates = previous?.type?.suggest(last, source)
-            ?: definitions.filter { flag -> "--${flag.name}" !in words && "-${flag.short}" !in words }.map { "--${it.name}" }
-        return candidates.filter { it.startsWith(last) }.map { prefix + it }
+        val valueType = previous?.type
+        if (valueType != null) {
+            val values = suggestions.nested(partial.substring(prefix.length))
+            valueType.suggest(values)
+            values.offered.forEach { suggestions.add(prefix + it.text, it.tooltip) }
+            return
+        }
+        definitions.filter { flag -> "--${flag.name}" !in words && "-${flag.short}" !in words }.forEach { flag ->
+            suggestions.add(prefix + "--" + flag.name)
+        }
     }
 
     private fun invalid(token: String) = SculkFailure.InvalidInput("argument", expected, "'$token'")

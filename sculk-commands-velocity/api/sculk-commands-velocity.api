@@ -2,7 +2,7 @@ public final class studio/sculk/command/velocity/ProxyArgument : studio/sculk/co
 	public fun getExpected ()Ljava/lang/String;
 	public fun getShape ()Lstudio/sculk/command/ArgumentShape;
 	public fun parse (Ljava/lang/String;Lstudio/sculk/command/CommandSource;)Lstudio/sculk/SculkResult;
-	public fun suggest (Ljava/lang/String;Lstudio/sculk/command/CommandSource;)Ljava/util/List;
+	public fun suggest (Lstudio/sculk/command/Suggestions;)V
 }
 
 public final class studio/sculk/command/velocity/VelocityCommandSource : studio/sculk/command/CommandSource {

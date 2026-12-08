@@ -9,7 +9,10 @@ import com.mojang.brigadier.builder.ArgumentBuilder
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.builder.RequiredArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
+import com.mojang.brigadier.suggestion.Suggestions
+import com.mojang.brigadier.suggestion.SuggestionsBuilder
 import com.velocitypowered.api.command.BrigadierCommand
+import com.velocitypowered.api.command.VelocityBrigadierMessage
 import studio.sculk.command.ArgumentShape
 import studio.sculk.command.ArgumentType
 import studio.sculk.command.BuiltinArgument
@@ -17,12 +20,24 @@ import studio.sculk.command.CommandExecutor
 import studio.sculk.command.CommandNode
 import studio.sculk.command.CommandSource
 import studio.sculk.command.CommandSpec
+import studio.sculk.command.Suggestion
+import studio.sculk.command.SuggestionProvider
+import studio.sculk.text.Text
+import java.util.concurrent.CompletableFuture
 import com.mojang.brigadier.arguments.ArgumentType as BrigadierType
 import com.velocitypowered.api.command.CommandSource as VelocitySource
+import studio.sculk.command.Suggestions as SculkSuggestions
 
-/** Compiles a spec into a Velocity Brigadier tree, one node per spec node, each with that node's requirement; [execute] runs an executor. */
+/**
+ * Compiles a spec into a Velocity Brigadier tree, one node per spec node, each with that node's requirement; [execute] runs
+ * an executor and [provide] a suggestion provider (by default none runs, for a tree compiled without a plugin scope).
+ */
 internal class VelocityTreeCompiler(
     private val sourceOf: (VelocitySource) -> CommandSource,
+    private val text: Text = Text.DEFAULT,
+    private val provide: (SuggestionProvider, SculkSuggestions) -> CompletableFuture<List<Suggestion>> = { _, _ ->
+        CompletableFuture.completedFuture(emptyList())
+    },
     private val execute: (CommandExecutor, List<CommandNode.Argument<*>>, CommandContext<VelocitySource>) -> Int,
 ) {
     fun compile(spec: CommandSpec): LiteralArgumentBuilder<VelocitySource> {
@@ -57,12 +72,25 @@ internal class VelocityTreeCompiler(
 
     private fun argumentBuilder(node: CommandNode.Argument<*>): RequiredArgumentBuilder<VelocitySource, *> {
         val builder = BrigadierCommand.requiredArgumentBuilder(node.name, nativeType(node.type))
-        return builder.suggests { context, suggestions ->
-            val source = sourceOf(context.source)
-            val offered = node.suggestions?.suggest(suggestions.remaining, source) ?: node.type.suggest(suggestions.remaining, source)
-            offered.forEach(suggestions::suggest)
-            suggestions.buildFuture()
+        return builder.suggests { context, builder ->
+            val suggestions = SculkSuggestions.of(sourceOf(context.source), builder.remaining, builder.input, text)
+            val provider = node.suggestions
+            val offered = if (provider != null) {
+                provide(provider, suggestions)
+            } else {
+                node.type.suggest(suggestions)
+                CompletableFuture.completedFuture(suggestions.offered)
+            }
+            offered.thenApply { builder.offer(it) }
         }
+    }
+
+    private fun SuggestionsBuilder.offer(offered: List<Suggestion>): Suggestions {
+        offered.forEach { suggestion ->
+            val tooltip = suggestion.tooltip
+            if (tooltip == null) suggest(suggestion.text) else suggest(suggestion.text, VelocityBrigadierMessage.tooltip(tooltip))
+        }
+        return build()
     }
 
     private fun nativeType(type: ArgumentType<*>): BrigadierType<*> = when (type) {

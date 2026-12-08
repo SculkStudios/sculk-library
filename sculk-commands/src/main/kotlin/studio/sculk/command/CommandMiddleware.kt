@@ -124,7 +124,7 @@ public class Confirmation(public val window: Duration) : CommandMiddleware {
     }
 }
 
-private fun senderKey(source: CommandSource): String = source.uniqueId?.toString() ?: "${source.kind}:${source.name}"
+internal fun senderKey(source: CommandSource): String = source.uniqueId?.toString() ?: "${source.kind}:${source.name}"
 
 /**
  * Drops expired entries at most once per period, counted from the first reading it sees, so senders
