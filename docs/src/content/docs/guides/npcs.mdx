@@ -202,7 +202,7 @@ guide:
 
 ```kotlin
 val guide = npcFrom(settings.guide) {
-    action("open-guide") { click -> guideMenu.open(click.player) }
+    action("open-guide") { click -> menus.show(click.player, guideMenu) }
     npc { nameFor { player -> NpcText("<primary>Guide for <name>", mapOf("name" to player.name)) } }
 }.getOrElse { failure ->
     logger.warning(failure.message)

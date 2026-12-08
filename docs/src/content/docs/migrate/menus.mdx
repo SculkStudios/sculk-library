@@ -130,7 +130,7 @@ menus.show(player, shop, ShopPage())
   number to show; `update { }` stores it, and only the changed slots are redrawn.
 - `icon` builds an `ItemSpec`, an immutable value. See [Items](/guides/items/).
 - A click handler receives the `player`, `state`, `slot` and `click` type, and can call `update`,
-  `refresh`, `close` or `open(otherMenu, state)`. Closing and opening happen after the click, as
+  `refresh`, `close` or `show(otherMenu, state)`. Closing and opening happen after the click, as
   Paper requires, and once a handler has asked for either, further clicks in that tick run nothing,
   so a double click cannot buy twice.
 
@@ -237,7 +237,7 @@ sculk.scope.launch {
   player-controlled text out of it. Item `name` and `lore` are trusted templates; pass values with
   `value("price", offer.price)` inside the `item { }` block.
 - **Folia-safe.** A session draws, takes clicks and runs handlers on the player's region thread. On
-  Paper that is the main thread. `open` and `update` from another thread hop there for you.
+  Paper that is the main thread. `show` and `update` from another thread hop there for you.
 - **Lifetime.** Every menu of a `Menus` closes with the scope it was created with, so a plugin
   disable does not leave a menu open.
 
@@ -247,10 +247,10 @@ sculk.scope.launch {
   own inventory while a menu is open, but nothing from it reaches the menu. A storage or crafting-style
   menu, where players deposit items, is not something `sculk-inventory` builds.
 - **Scrolling and tabbed menus.** The sources for `sculk-inventory` on `dev` have `paginate` and
-  `pager` only. Use a page in your state and `open(otherMenu, state)` to switch between views.
+  `pager` only. Use a page in your state and `show(otherMenu, state)` to switch between views.
 - **IF's XML GUIs and its other GUI types** (furnace, brewing, and so on). The native views are
   `textPrompt`, `signPrompt` and `tradeMenu`.
 - **InvUI's asynchronous and cycling items** (`async`, `setCyclingItemProvider`, `updatePeriodically`).
-  `render` is synchronous. To animate a menu, keep the `MenuSession` that `open` returns and call
+  `render` is synchronous. To animate a menu, keep the `MenuSession` that `show` returns and call
   `session.refresh()` from a [repeating task](/migrate/scheduling/).
 - **Inventory types other than a chest, hopper or dispenser** as the layout of a normal menu.
