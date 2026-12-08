@@ -23,10 +23,13 @@ public object MinecraftVersions {
         return head.takeIf { isApiVersion(it) }
     }
 
-    /** Compares dotted versions numerically: `1.21.11` is newer than `1.21.4`, and `26.1` than both. */
+    /**
+     * Compares dotted versions numerically: `1.21.11` is newer than `1.21.4`, and `26.1` than both. A
+     * pre-release suffix is ignored, so the `26.4-rc-2` anchor counts as `26.4`.
+     */
     public fun compare(left: String, right: String): Int {
-        val a = left.split('.').map { it.toIntOrNull() ?: 0 }
-        val b = right.split('.').map { it.toIntOrNull() ?: 0 }
+        val a = left.substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
+        val b = right.substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
         for (index in 0 until maxOf(a.size, b.size)) {
             val difference = a.getOrElse(index) { 0 } - b.getOrElse(index) { 0 }
             if (difference != 0) return difference

@@ -203,7 +203,9 @@ class ResourcePacksCheckPlugin : SculkPaperPlugin(), Listener {
 
         private fun serverSide() {
             results.verdict("pack-format-comes-from-the-server-jar") {
-                val expected = mapOf("1.21.4" to PackFormat(46), "26.3" to PackFormat(97, 1))[server.minecraftVersion]
+                // A release candidate reports "26.4 Release Candidate 2"; it carries its release's format.
+                val release = server.minecraftVersion.substringBefore(' ')
+                val expected = mapOf("1.21.4" to PackFormat(46), "26.3" to PackFormat(97, 1), "26.4" to PackFormat(104))[release]
                 (expected == null || expected == format) to "Minecraft ${server.minecraftVersion}: format $format"
             }
             results.verdict("the-delivery-path-follows-the-api") {
