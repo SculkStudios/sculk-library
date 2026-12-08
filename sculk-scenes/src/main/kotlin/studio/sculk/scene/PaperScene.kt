@@ -121,7 +121,7 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
 
         class Dirty(val change: PlaceholderChange) : Command
 
-        class Removed(val entity: UUID, val unloaded: Boolean) : Command
+        class Removed(val entity: UUID) : Command
 
         class Joined(val viewer: UUID) : Command
 
@@ -215,8 +215,8 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
         if (isOpen && tag in watched) send(Command.Dirty(change))
     }
 
-    fun removed(entity: UUID, unloaded: Boolean) {
-        send(Command.Removed(entity, unloaded))
+    fun removed(entity: UUID) {
+        send(Command.Removed(entity))
     }
 
     fun chunkLoaded() {
@@ -317,8 +317,9 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
         val slot = slots.values.firstOrNull { it.entity?.uniqueId == command.entity } ?: return
         forget(slot)
         isSpawned = false
-        // An unloading chunk refuses new entities; the scene comes back when the chunk does.
-        if (command.unloaded) chunkOf(position)?.let(::awaitChunk) else spawnMissing()
+        // After an unload the region sees the chunk unloaded and the scene waits for it; a chunk that
+        // loaded again before this command ran has already fired its load event, so it is checked, not awaited.
+        spawnMissing()
     }
 
     private suspend fun relocate() {
@@ -361,10 +362,13 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
         awaitChunk(chunk)
         val loaded = withRegion(at) {
             if (!world.isChunkLoaded(chunk.x, chunk.z)) return@withRegion false
-            missing.forEach { spawn(it, world, at) }
-            // Set with the spawn on the region's thread: clients see the entities before this coroutine
-            // resumes elsewhere, and isSpawned must never lag what they can see.
-            isSpawned = slots.values.all { it.entity != null }
+            try {
+                // Set before the last entity joins the world, which sends it to clients at once:
+                // isSpawned must never lag what they can see.
+                missing.forEachIndexed { index, slot -> spawn(slot, world, at) { if (index == missing.lastIndex) isSpawned = true } }
+            } finally {
+                isSpawned = slots.values.all { it.entity != null }
+            }
             true
         }
         if (!loaded) return
@@ -376,8 +380,8 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
         position?.let { now -> if (now != at) go(at, now) }
     }
 
-    /** Spawns [slot]'s entity, fully drawn before it joins the world. Region thread only. */
-    private fun spawn(slot: Slot, world: World, at: Location) {
+    /** Spawns [slot]'s entity, fully drawn before it joins the world, calling [joining] just before it does. Region thread only. */
+    private fun spawn(slot: Slot, world: World, at: Location, joining: () -> Unit) {
         slot.sent = null
         val node = drawn(slot.node)
         val content = if (slot.drawnPerViewer) Content.Text(SHARED_TEXT) else content(slot, node, Part.entries.toSet())
@@ -388,14 +392,22 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
                 DisplayWriter.configure(display, node, content, ticks, visible)
                 // Attached before the entity is tracked, so no client ever gets the shared placeholder.
                 if (slot.drawnPerViewer) attachPerViewer(slot, world, display)
+                joining()
             }
 
-            is ItemNode -> world.spawn(at, ItemDisplay::class.java) { DisplayWriter.configure(it, node, content, ticks, visible) }
+            is ItemNode -> world.spawn(at, ItemDisplay::class.java) {
+                DisplayWriter.configure(it, node, content, ticks, visible)
+                joining()
+            }
 
-            is BlockNode -> world.spawn(at, BlockDisplay::class.java) { DisplayWriter.configure(it, node, content, ticks, visible) }
+            is BlockNode -> world.spawn(at, BlockDisplay::class.java) {
+                DisplayWriter.configure(it, node, content, ticks, visible)
+                joining()
+            }
 
             is InteractionNode -> world.spawn(placeAt(at, node.offset), Interaction::class.java) {
                 DisplayWriter.configure(it, node, visible)
+                joining()
             }
         }
         slot.entity = entity
