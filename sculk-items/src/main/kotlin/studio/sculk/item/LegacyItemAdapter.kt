@@ -1,9 +1,11 @@
 package studio.sculk.item
 
+import io.papermc.paper.datacomponent.DataComponentType
 import io.papermc.paper.datacomponent.DataComponentTypes
 import io.papermc.paper.datacomponent.item.DyedItemColor
 import io.papermc.paper.datacomponent.item.ItemAttributeModifiers
 import io.papermc.paper.datacomponent.item.ItemEnchantments
+import io.papermc.paper.datacomponent.item.ShownInTooltip
 import io.papermc.paper.datacomponent.item.Unbreakable
 import org.bukkit.inventory.ItemStack
 
@@ -17,8 +19,9 @@ internal class LegacyItemAdapter : ItemAdapter {
         stack.setData(DataComponentTypes.UNBREAKABLE, Unbreakable.unbreakable(true))
     }
 
-    override fun hide(stack: ItemStack, tooltip: Boolean, parts: Set<TooltipPart>) {
+    override fun hide(stack: ItemStack, tooltip: Boolean, parts: Set<TooltipPart>, components: Set<DataComponentType>) {
         if (tooltip) stack.setData(DataComponentTypes.HIDE_TOOLTIP)
+        components.forEach { type -> hideComponent(stack, type) }
         parts.forEach { part ->
             when (part) {
                 TooltipPart.ENCHANTMENTS -> stack.getData(DataComponentTypes.ENCHANTMENTS)?.let { current ->
@@ -47,5 +50,20 @@ internal class LegacyItemAdapter : ItemAdapter {
                 }
             }
         }
+    }
+
+    // A component with its own flag hides through it; any other has only the catch-all for the
+    // lines an item adds below its name, which hides more than the one component.
+    private fun hideComponent(stack: ItemStack, type: DataComponentType) {
+        if (type is DataComponentType.Valued<*>) {
+            @Suppress("UNCHECKED_CAST")
+            val valued = type as DataComponentType.Valued<Any>
+            val current = stack.getData(valued)
+            if (current is ShownInTooltip<*>) {
+                stack.setData(valued, requireNotNull(current.showInTooltip(false)))
+                return
+            }
+        }
+        stack.setData(DataComponentTypes.HIDE_ADDITIONAL_TOOLTIP)
     }
 }
