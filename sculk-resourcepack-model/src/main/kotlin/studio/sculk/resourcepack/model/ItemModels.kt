@@ -132,13 +132,13 @@ public sealed class ItemModel {
 
     /** Nothing at all. */
     @SculkExperimental
-    public object Empty : ItemModel() {
+    public data object Empty : ItemModel() {
         override fun toJsonValue(): JsonObject = JsonObject.of("type" to "minecraft:empty".json())
     }
 
     /** The item a bundle has selected, or nothing. */
     @SculkExperimental
-    public object BundleSelectedItem : ItemModel() {
+    public data object BundleSelectedItem : ItemModel() {
         override fun toJsonValue(): JsonObject = JsonObject.of("type" to "minecraft:bundle/selected_item".json())
     }
 }

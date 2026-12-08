@@ -339,9 +339,7 @@ public class ModalSubmitInteraction(
     public fun checked(inputId: String): Boolean = (values[inputId] as? ModalValue.Checked)?.value == true
 
     /** Replaces the message whose component opened the modal; fails when a command opened it. */
-    public suspend fun update(message: DiscordMessage): SculkResult<Unit> = if (messageId ==
-        null
-    ) {
+    public suspend fun update(message: DiscordMessage): SculkResult<Unit> = if (messageId == null) {
         DiscordFailure.InteractionExpired("a modal opened by a command has no message to update")
     } else {
         respondUpdate(message)

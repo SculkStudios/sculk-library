@@ -161,9 +161,7 @@ public class LoginPipeline(
     public fun sweep() {
         val now = clock.monotonicNanos()
         held.entries.toList().forEach { (id, entry) ->
-            if (!entry.joined && now - entry.admittedAt > claimWindow.inWholeNanoseconds &&
-                held.remove(id, entry)
-            ) {
+            if (!entry.joined && now - entry.admittedAt > claimWindow.inWholeNanoseconds && held.remove(id, entry)) {
                 release(id.toString(), entry)
             }
         }

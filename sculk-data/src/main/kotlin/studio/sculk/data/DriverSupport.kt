@@ -108,7 +108,7 @@ public object DriverSupport {
 
     // GET_LOCK names are server-wide and at most 64 characters.
     private fun serverLockName(connection: Connection, name: String): String =
-        "sculk-" + sha256("${connection.catalog}/$name").joinToString("") { "%02x".format(it) }.take(LOCK_HASH)
+        "sculk-" + sha256("${connection.catalog}/$name").toHexString().take(LOCK_HASH)
 
     private fun sha256(text: String): ByteArray = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
 

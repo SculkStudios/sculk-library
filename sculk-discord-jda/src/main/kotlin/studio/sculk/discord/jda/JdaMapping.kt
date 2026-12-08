@@ -295,9 +295,7 @@ public object JdaMapping {
         is Separator -> withId(
             JdaSeparator.create(
                 component.divider,
-                if (component.spacing ==
-                    Spacing.LARGE
-                ) {
+                if (component.spacing == Spacing.LARGE) {
                     JdaSeparator.Spacing.LARGE
                 } else {
                     JdaSeparator.Spacing.SMALL

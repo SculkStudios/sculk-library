@@ -236,9 +236,7 @@ public object DiscordJson {
                 }
             }
         }
-        if (select is EntitySelect &&
-            select.channelTypes.isNotEmpty()
-        ) {
+        if (select is EntitySelect && select.channelTypes.isNotEmpty()) {
             putJsonArray("channel_types") { select.channelTypes.sorted().forEach { add(it) } }
         }
         select.placeholder?.let { put("placeholder", it) }

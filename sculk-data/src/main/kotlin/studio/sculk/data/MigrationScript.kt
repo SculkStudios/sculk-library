@@ -27,7 +27,7 @@ public class MigrationScript(public val version: Int, public val description: St
      */
     public val checksum: String = MessageDigest.getInstance("SHA-256")
         .digest(statements.joinToString("\n;\n") { it.replace("\r\n", "\n").trim() }.toByteArray(Charsets.UTF_8))
-        .joinToString("") { "%02x".format(it) }
+        .toHexString()
 
     override fun toString(): String = "MigrationScript($version, $description)"
 

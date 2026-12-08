@@ -141,9 +141,7 @@ public class ValkeyCaches private constructor(
             val keyBytes = keys.encode(key)
             val stored = seal(keyBytes, ByteBuffer.allocate(8).putLong(writtenAt).array() + values.encode(value))
             val ttl = ttlMillis()
-            val set = if (ttl ==
-                null
-            ) {
+            val set = if (ttl == null) {
                 commands.async().set(keyPrefix + keyBytes, stored)
             } else {
                 commands.async().set(keyPrefix + keyBytes, stored, SetArgs.Builder.px(ttl))

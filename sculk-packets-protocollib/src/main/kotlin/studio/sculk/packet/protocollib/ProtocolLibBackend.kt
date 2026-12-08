@@ -259,9 +259,7 @@ internal class ProtocolLibBackend(private val runtime: PaperRuntime) : PacketBac
 
     // From 26.1 the packet carries no action: it is always a use at a point, and attacks have their own packet.
     private fun interactAt(container: PacketContainer): InteractEntity {
-        val hand = if (container.hands.readSafely(0) ==
-            EnumWrappers.Hand.OFF_HAND
-        ) {
+        val hand = if (container.hands.readSafely(0) == EnumWrappers.Hand.OFF_HAND) {
             InteractEntity.Hand.OFF_HAND
         } else {
             InteractEntity.Hand.MAIN_HAND

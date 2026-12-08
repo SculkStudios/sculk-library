@@ -17,7 +17,7 @@ public value class Sha1 private constructor(public val hex: String) {
 
         /** The SHA-1 of [bytes]. */
         public fun of(bytes: ByteArray): Sha1 =
-            Sha1(MessageDigest.getInstance("SHA-1").digest(bytes).joinToString("") { "%02x".format(it) })
+            Sha1(MessageDigest.getInstance("SHA-1").digest(bytes).toHexString())
 
         /** [hex] as a digest, upper case accepted; anything but forty hex digits throws [IllegalArgumentException]. */
         public fun parse(hex: String): Sha1 {

@@ -5,6 +5,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.serializer
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
+import studio.sculk.time.SculkClock
 import java.sql.Connection
 import java.sql.SQLException
 import kotlin.time.Duration.Companion.minutes
@@ -87,7 +88,12 @@ internal object MigrationPlan {
  * lock, creates the history table, checks the history against the scripts, then applies each pending
  * script and its history row in one transaction.
  */
-internal class MigrationRunner(private val dialect: Dialect, private val database: String, private val table: String) {
+internal class MigrationRunner(
+    private val dialect: Dialect,
+    private val database: String,
+    private val table: String,
+    private val clock: SculkClock = SculkClock.SYSTEM,
+) {
     private val schema = MigrationPlan.schema(table)
     private val statements = Statements(dialect, schema)
     private val lockName = "sculk-migrations/$table"
@@ -132,7 +138,7 @@ internal class MigrationRunner(private val dialect: Dialect, private val databas
 
     /** True when [script] ran, false when another process recorded it first. */
     private fun apply(connection: Connection, script: MigrationScript): SculkResult<Boolean> {
-        val started = System.nanoTime()
+        val started = clock.monotonicNanos()
         connection.autoCommit = false
         try {
             // Another process may have applied it since the history was read, where the lock is not server-wide.
@@ -165,8 +171,8 @@ internal class MigrationRunner(private val dialect: Dialect, private val databas
             description = script.description,
             checksum = script.checksum,
             installedBy = runCatching { connection.metaData.userName }.getOrNull(),
-            installedOn = System.currentTimeMillis(),
-            executionMillis = (System.nanoTime() - started) / NANOS_PER_MILLI,
+            installedOn = clock.now().toEpochMilli(),
+            executionMillis = (clock.monotonicNanos() - started) / NANOS_PER_MILLI,
             success = success,
         )
         connection.prepareStatement(statements.insert).use { statement ->

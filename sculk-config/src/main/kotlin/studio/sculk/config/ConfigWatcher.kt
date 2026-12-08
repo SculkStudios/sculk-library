@@ -5,63 +5,58 @@ import java.io.IOException
 import java.nio.file.ClosedWatchServiceException
 import java.nio.file.Path
 import java.nio.file.StandardWatchEventKinds
+import java.nio.file.WatchKey
 import java.nio.file.WatchService
-import java.util.concurrent.Executors
-import java.util.concurrent.RejectedExecutionException
-import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
-import kotlin.concurrent.thread
 import kotlin.io.path.name
 
 /**
- * Watches one file's directory and runs [onChange] on its own daemon thread [debounceMillis] after
+ * Watches one file's directory and runs [onChange] on its own virtual thread [debounceMillis] after
  * the last event of a burst. An overflowed event queue counts as a change.
  */
 internal class ConfigWatcher private constructor(
     private val path: Path,
     private val service: WatchService,
-    private val debounceMillis: Long,
+    debounceMillis: Long,
     private val onChange: () -> Unit,
 ) : SculkHandle {
-    private val debouncer = Executors.newSingleThreadScheduledExecutor { task ->
-        Thread(task, "sculk-config-${path.name}").apply { isDaemon = true }
-    }
+    private val debounceNanos = TimeUnit.MILLISECONDS.toNanos(debounceMillis)
 
-    // Read and written only by the polling thread.
-    private var pending: ScheduledFuture<*>? = null
-
+    // One thread waits for events and for the end of a burst, so a reload never overlaps the next wait.
     private fun poll() {
+        var due = NOT_DUE
         while (true) {
             val key = try {
-                service.take()
+                if (due == NOT_DUE) service.take() else service.poll(maxOf(0, due - System.nanoTime()), TimeUnit.NANOSECONDS)
             } catch (_: ClosedWatchServiceException) {
                 return
             } catch (_: InterruptedException) {
                 return
             }
-            val changed = key.pollEvents().any {
-                it.kind() == StandardWatchEventKinds.OVERFLOW || (it.context() as? Path)?.name == path.name
+            if (key == null) {
+                due = NOT_DUE
+                onChange()
+            } else if (concernsFile(key)) {
+                due = System.nanoTime() + debounceNanos
             }
-            key.reset()
-            if (changed) debounce()
         }
     }
 
-    private fun debounce() {
-        pending?.cancel(false)
-        pending = try {
-            debouncer.schedule(Runnable { onChange() }, debounceMillis, TimeUnit.MILLISECONDS)
-        } catch (_: RejectedExecutionException) {
-            null
+    private fun concernsFile(key: WatchKey): Boolean {
+        val changed = key.pollEvents().any {
+            it.kind() == StandardWatchEventKinds.OVERFLOW || (it.context() as? Path)?.name == path.name
         }
+        key.reset()
+        return changed
     }
 
     override fun close() {
-        debouncer.shutdownNow()
         service.close()
     }
 
     companion object {
+        private const val NOT_DUE = Long.MIN_VALUE
+
         fun start(path: Path, debounceMillis: Long, onChange: () -> Unit): ConfigWatcher {
             val directory = path.toAbsolutePath().parent
             val service = directory.fileSystem.newWatchService()
@@ -72,7 +67,7 @@ internal class ConfigWatcher private constructor(
                 throw failure
             }
             val watcher = ConfigWatcher(path, service, debounceMillis, onChange)
-            thread(isDaemon = true, name = "sculk-config-watch-${path.name}") { watcher.poll() }
+            Thread.ofVirtual().name("sculk-config-watch-${path.name}").start(watcher::poll)
             return watcher
         }
     }

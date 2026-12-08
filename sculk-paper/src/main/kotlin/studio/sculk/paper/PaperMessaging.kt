@@ -37,9 +37,7 @@ internal class PaperMessaging(private val runtime: PaperRuntime) : PluginMessagi
         @Volatile
         private var closed = false
 
-        override fun reachable(): Set<String> = if (!closed &&
-            Bukkit.getOnlinePlayers().isNotEmpty()
-        ) {
+        override fun reachable(): Set<String> = if (!closed && Bukkit.getOnlinePlayers().isNotEmpty()) {
             setOf(PluginMessaging.PROXY)
         } else {
             emptySet()

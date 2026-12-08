@@ -81,7 +81,7 @@ class NpcConfigTest {
             NpcConfig(skin = NpcSkinConfig(player = "steve")) to "skin.player",
             NpcConfig(skin = NpcSkinConfig(player = UUID.randomUUID().toString(), textures = "e30=")) to "skin",
             NpcConfig(lookRange = 64.0) to "look-range",
-            NpcConfig(clickCooldownMillis = -1) to "click-cooldown-millis",
+            NpcConfig(clickCooldown = (-1).milliseconds) to "click-cooldown",
         )
         cases.forEach { (config, field) ->
             val refused = bind(config)

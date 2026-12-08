@@ -78,13 +78,9 @@ internal class BatchRun private constructor(
 
     private fun start(scope: SculkScope, owner: ResourceScope) {
         val started = scope.launch {
-            val result: SculkResult<BatchProgress> = try {
+            val result: SculkResult<BatchProgress> = SculkResult.catching("edit blocks in ${access.world}") {
                 runParts(scope)
-                SculkResult.success(state.value)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: Exception) {
-                SculkFailure.OperationFailed("edit blocks in ${access.world}", failure)
+                state.value
             }
             outcome.complete(result)
         }

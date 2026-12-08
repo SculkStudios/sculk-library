@@ -231,9 +231,7 @@ internal class ChatEngine(
      * filters, then works out who reads it and who is mentioned. [signature] is kept for deletion.
      */
     fun decide(sender: ChatPlayer, raw: String, channelName: String?, signature: Any?): Decision {
-        val channel = if (channelName ==
-            null
-        ) {
+        val channel = if (channelName == null) {
             focused(sender.id)
         } else {
             channel(channelName) ?: return Decision.Blocked("There is no channel $channelName.")
@@ -255,9 +253,7 @@ internal class ChatEngine(
                 FilterResult.Block("Your message could not be checked.")
             }
             val took = clock.monotonicNanos() - started
-            if (took >
-                settings.slowFilter.inWholeNanoseconds
-            ) {
+            if (took > settings.slowFilter.inWholeNanoseconds) {
                 platform.warn("Chat filter ${entry.filter.javaClass.name} took ${took / NANOS_PER_MICRO} µs", null)
             }
             when (result) {
