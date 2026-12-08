@@ -50,6 +50,14 @@ class SoundCueTest {
     }
 
     @Test
+    fun `a fixed range decides how far a sound carries, whatever its volume`() {
+        assertEquals(64.0, SoundStep(0, Sound.sound(chime, Sound.Source.MASTER, 0.3f, 1f), range = 64f).audibleRange)
+        assertEquals(8.0, soundCue { at(0, chime, volume = 3f, range = 8f) }.steps.single().audibleRange)
+        assertThrows<IllegalArgumentException> { SoundStep(0, Sound.sound(chime, Sound.Source.MASTER, 1f, 1f), range = 0f) }
+        assertThrows<IllegalArgumentException> { SoundStep(0, Sound.sound(chime, Sound.Source.MASTER, 1f, 1f), range = Float.NaN) }
+    }
+
+    @Test
     fun `negative ticks, volumes and pitches and empty cues are refused`() {
         assertThrows<IllegalArgumentException> { SoundStep(-1, Sound.sound(chime, Sound.Source.MASTER, 1f, 1f)) }
         assertThrows<IllegalArgumentException> { soundCue { at(0, chime, volume = -1f) } }

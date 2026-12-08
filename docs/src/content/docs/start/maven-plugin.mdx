@@ -190,8 +190,8 @@ matters to `kotlin-reflect`, which Sculk does not use.
 
 ## The Doctor
 
-The `doctor` goal runs the same six checks as the Gradle plugin's `sculkDoctor`, with fixes written for
-Maven: SD001 `java-level`, SD002 `kotlin-stdlib-twice`, SD003 `missing-runtime-entry`, SD004
+The `doctor` goal runs the first six of the Gradle plugin's eight `sculkDoctor` checks, with fixes written
+for Maven: SD001 `java-level`, SD002 `kotlin-stdlib-twice`, SD003 `missing-runtime-entry`, SD004
 `relocation-collision`, SD005 `shaded-provided-api` and SD006 `api-version`; the
 [Gradle plugin page](/start/gradle-plugin/#the-doctor) describes each. It reads which components went into
 the jar from the jar itself and the relocations from your `maven-shade-plugin` configuration, so it checks

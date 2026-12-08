@@ -31,7 +31,7 @@ still depend on one small module.
 | Compatible | Paper 1.21.4 (floor), 1.21.11, 26.1.2, 26.2 | Same high-level API where semantics hold; capabilities report otherwise. |
 | Preview | Paper 26.4 (RC) | Pinned and run by the real-server suites that have the plugins they need; becomes Current when Paper 26.4 is stable. |
 | Platform-specialised | Folia, Canvas | Region-aware implementations and platform-exclusive features, tested on obtainable builds only. |
-| Proxy | Velocity 4.3 | First-class runtime, not a utility. |
+| Proxy | Velocity 4.3 | A full runtime, not a utility. |
 | Canary | Upcoming Paper / Folia / Canvas / Velocity builds | CI signal. Never advertised as stable. |
 
 Pinned builds and the reasoning behind the floor are in `COMPATIBILITY.md`.
@@ -48,7 +48,7 @@ platform API must not prevent them later.
 | 5.x compatibility facade | Not shipped. `MIGRATION_5_TO_6.md` plus a `sculkMigrate` analysis task instead. | 5.x never reached public distribution; a facade would constrain the new architecture to serve one consumer. |
 | Persistence | JDBC + HikariCP + bounded IO dispatcher in 6.0. | Mature and predictable. R2DBC and Exposed are 6.x candidates behind the same repository contract. |
 | Code generation | KSP2, Gradle first. Annotations compile into the same models the DSL produces. | One command model, no runtime scanning. Maven KSP only once CI proves it. |
-| Maven | First-class consumption and `sculk-maven-plugin` (metadata and verification goals) in 6.0; the Maven plugin is built in M6 after the Gradle plugin. | Correct metadata and a BOM come first. Maven KSP stays documented as unavailable until CI proves it (ADR-0010). |
+| Maven | Supported consumption and `sculk-maven-plugin` (metadata and verification goals) in 6.0; the Maven plugin is built in M6 after the Gradle plugin. | Correct metadata and a BOM come first. Maven KSP stays documented as unavailable until CI proves it (ADR-0010). |
 | Scope of 6.0 | Every module in `MODULES.md`. Nothing is deferred to 6.1; where a plan is thin it is strengthened, not cut. | The rebuild replaces the whole 5.x surface and the integrations authors rely on. |
 | Commands | Each platform's own Brigadier: Paper's `io.papermc.paper.command.brigadier` API and Velocity's `BrigadierCommand`. The neutral `sculk-commands` module has no Brigadier dependency (ADR-0022). | Native client-side validation without binding a neutral module to one Brigadier build. |
 | Packets | PacketEvents primary, ProtocolLib where tests pass. Both `compileOnly`, never bundled. Scoreboard surfaces on Folia need an opt-in packet module (ADR-0023). | Upstream tracks protocol changes; Sculk should not. Licence stance in `LICENSING.md`. |
@@ -62,29 +62,213 @@ No milestone writes bulk code before the previous gate is green.
 
 ### Status at a glance
 
-| Milestone | State |
-| --- | --- |
-| M0 research and architecture | done |
-| M1 build engineering | done; its supply-chain checks moved to M3, where they are in force, and M7 |
-| M2 core, platforms, concurrency | done: `sculk-core`, `sculk-coroutines`, `sculk-platform-api`, `sculk-testkit`, `sculk-paper`, `sculk-canvas`, `sculk-velocity`, threading proven on real Paper, Folia, Canvas and Velocity |
-| M3 author experience | done: text, config, commands, events, placeholders and permissions |
-| M4 content and UI | done: items, registry, recipes, menus, dialogs, presentation and the in-game config editor |
-| M5 world, effects, data and network | done: scenes (holograms are scene nodes), NPCs, world, effects, entities, resource packs, databases, caches, the network, packets, plugin integrations, the web server and Discord, each tested on real servers |
-| M6 tooling and docs | mostly done: BOM, version catalog, `sculk-paper-all`, the Gradle and Maven plugins, the project generator for Gradle with agent instructions (`AGENTS.md`, `sculkAgentFiles`), Modrinth and Hangar publishing, update checks, the Doctor at build time and at runtime, Markdown and `llms.txt` exports of the docs, the API index, and compiled snippets for the getting-started and reference pages; open: a Maven project template and compiled snippets on the remaining pages (below) |
-| M7 hardening and release candidate | in progress: leak, concurrency and fuzz tests, the SBOM, reproducible artifacts and the first security audit's hardening done; the release key, provenance attestations, macro benchmarks and the migration guide open |
-
-The milestone table below holds the scope and evidence of each.
-
-| Milestone | Scope | Gate |
+| Milestone | State | Left |
 | --- | --- | --- |
-| M0 Research and architecture | Research reports, this charter, `ARCHITECTURE.md`, `MODULES.md`, `COMPATIBILITY.md`, `THREADING.md`, `PERFORMANCE.md`, `SECURITY.md`, `API_POLICY.md`, `MIGRATION_5_TO_6.md` skeleton, `DOCS_ARCHITECTURE.md`, `LICENSING.md`, ADRs. | Documents reviewed and approved. No production code. |
-| M1 Build engineering (done, except supply chain) | Convention plugins, JDK 25 → JVM 21, architecture checks, compatibility generator skeleton, publishing, hand-written CI matrix, integration harness. Dependency verification, lockfiles, licence allow-list, SBOM and provenance were planned here and are not built; they move to M3 and M7 below. | One module compiled on JDK 25 boots on Java 21 + Paper 1.21.x and Java 25 + Paper 26.3. |
-| M2 Core and platforms (done) | `sculk-core`, `sculk-coroutines`, `sculk-platform-api`, `sculk-paper`, `sculk-canvas`, `sculk-velocity`, region batching, `sculk-testkit` v1, real-server tests. | Folia and Canvas threading scenarios pass on real servers. No `runBlocking` in runtime code. |
-| M3 Author experience (done: text with translations on Adventure and CLDR 49 plurals, config, commands, events, placeholders and permissions; economy and network examples on every server; supply-chain checks in force; every server pinned in `gradle/servers.json` and checked against the catalog and COMPATIBILITY.md; the compatibility scan records each anchor's Adventure, Brigadier and JSpecify) | text (then translations on Adventure stores, ADR-0024), placeholders, config, commands with `sculk-commands-paper` and `sculk-commands-velocity` (ADR-0022), events, permissions. Carried over from M1: dependency verification metadata, lockfiles, licence report with allow-list in `check`. New: CI server matrix generated from the anchors and Fill; method-level probes in the compatibility generator. | Two example plugins run on the full matrix; JMH baselines for rendering and commands; supply-chain checks fail the build on a violation. |
-| M4 Content and UI (done: items with PDC and item values, registry with aliases checked against every supported version, recipes, menus with anvil prompts and trade menus, dialogs dynamic and registered, the presentation render graph with every native surface and scoreboard leases, the config editor; a real test client in the server suites (ADR-0029); HUD, shop and staff examples run together with that client on Paper 1.21.4 and 26.3, Folia and Canvas. `sculk-presentation-packets` moved to M5, after the packets API it builds on) | items, PDC, registry, recipes, inventory, dialogs, presentation, config admin UI. | Menu, staff and HUD examples rebuilt; Folia inventory-ownership tests pass. |
-| M5 Scenes, assets, world, data, network (done 2026-12-08; gate met: databases and Valkey in CI, the Paper and Velocity network on a real proxy, packets on every anchor, Folia and Canvas) | NPCs on mannequins (`sculk-npcs`, ADR-0033; done) and drawn with packets where mannequins are missing, with per-viewer names on every version (`sculk-npcs-packets`, ADR-0047, tested with two real clients on Paper 1.21.4 and 26.3, Folia and Canvas), scenes (done: display-entity scenes, ADR-0032; interaction click boxes, animation by effects tracks and per-viewer text for everyone through `sculk-scenes-packets`, ADR-0046), effects (done: animation, particles, sounds, post effects and entity waypoints, ADR-0035; waypoints at a place through `sculk-effects-packets`, ADR-0046), resource packs (done: stacks with awaited statuses, configuration-phase delivery, the embedded host and glyph metrics, tested with a real client on Paper 1.21.4 and 26.3, proxy packs on a real Velocity 4.3.1 with two backends, ADR-0043), world (done: game rules, clocks and timelines, ADR-0034; region-partitioned block batches, chunk tickets, world keys and storage layouts, borders, ray tracing, world creation and unloading, tested on Paper 1.21.4, 26.1.2 and 26.3, Folia 26.3 and Canvas 26.3, ADR-0045), entity, data (order below; steps 1 to 6 done on all four engines, ADR-0036), cache (`sculk-cache-valkey` done, ADR-0041), network with `sculk-network-valkey` (done: signed typed messages and requests over plugin messaging and Valkey, ADR-0041), packets (done: `sculk-packets-api` with PacketEvents and ProtocolLib backends, ADR-0039), `sculk-presentation-packets` (from M4; done: packet-drawn sidebar, nametags and below-name lines behind `Huds`, with per-viewer text from relational placeholders), integrations (done: LuckPerms, VaultUnlocked with Vault fallback, PlaceholderAPI, MiniPlaceholders, Floodgate, ViaVersion, spark, custom items from Nexo, Oraxen, ItemsAdder and CraftEngine, and WorldEdit or FastAsyncWorldEdit, ADR-0040; the paid Nexo, Oraxen and ItemsAdder are compiled and unit-tested only), Discord (done: `sculk-discord` with webhooks, Components V2 and typed interactions, and the JDA backend in `sculk-discord-jda`, ADR-0044), web (done: `sculk-web` with the Ktor CIO engine in `sculk-web-ktor`, ADR-0042). | Real-database CI (with Valkey); Paper↔Velocity network test; packet tests on every anchor. |
-| M6 Tooling and docs | Gradle plugin (done: `studio.sculk` with metadata for all three flavours, library loading through `libraries` or a generated Paper loader, shading with relocation, run tasks and a six-check Doctor over `sculk-tooling-core`, proved by TestKit builds on Gradle 9.7.0 and 9.9.1 with the configuration cache, ADR-0049; then resource packs with validation, reproducible zips, jar embedding and typed assets, the compatibility report over an embedded per-member Paper API index with Doctor checks SD007 and SD008, and `sculkMigrate` for mechanical 5-to-6 rewrites, ADR-0051), BOM, catalog and `sculk-paper-all` (done: generated from the projects that apply `sculk.publish`, proved by a Gradle and a Maven consumer in `verifyConsumers`, ADR-0048), Maven plugin and verification (done: `sculk-maven-plugin` with `sculk:metadata`, `sculk:doctor` and `sculk:relocations` over `sculk-tooling-core`, its descriptor written by Sculk's own annotation processor and checked against `maven-plugin-plugin` 3.16.0, proved by real Maven builds on 3.9.16, 3.10.2 and 4.0.0-rc-7, ADR-0050), docs portal (its custom Astro rebuild comes forward to right after M4, decided 2026-11-17; Starlight is dropped), generator (done for Gradle: `studio.sculk.init` and `sculkInit` render the paper, folia, velocity and Paper-and-Velocity network templates from `sculk-tooling-core`, each proved by `verifyGeneratedProjects` generating it through the published settings plugin and building it with its own wrapper, tests and Doctor included, ADR-0060; a Maven template is still open), Modrinth and Hangar publishing and `sculk-updates` (done, ADR-0060), Doctor (done: build-time catalogue SD001–SD006, ADR-0049; runtime checks SD101–SD109, `/sculk doctor`, `doctor.json` and a startup summary in `sculk-doctor`, proved on Paper 1.21.4 and 26.3, Folia, Canvas and Velocity, ADR-0052), internals only if benchmarked. | Generated projects build under Gradle and Maven; docs and snippets build in CI. |
-| M7 Hardening and RC | Macro benchmarks, leak tests (done: `integration-tests/leaks` disables a plugin using most of Sculk under a real client on Paper 1.21.4 and 26.3 and requires its class loader collected and no thread, listener, command, task, channel, service, permission, ticket or translation of it left; it found and fixed kotlinx worker threads and thread event loops of a plugin's own coroutines copy, Brigadier nodes and help topics kept after a disable, and dialog callbacks held by Paper; Folia is not run, see COMPATIBILITY.md), concurrency tests, security audit, pilot migrations, migration guide, reproducible release with signing, CycloneDX SBOM, build-provenance attestations and a second-runner checksum rebuild. Supply chain (done 2026-12-08, `docs/research/n-m7-hardening-and-release.md`): a CycloneDX SBOM attached to every published module but the Gradle plugin and an aggregate from `cyclonedxBom`, scanned by osv-scanner in CI; one Central Portal bundle through nmcp, checked by `verifyCentralBundle` before any upload; jars, sources, Dokka javadoc, POMs, module files and SBOMs rebuilt byte for byte in a second directory (`checkReleaseReproducible`, the on-demand `Release rehearsal` workflow), signed with a throwaway key, the SBOM included; gitleaks over the whole history in CI, clean after two reviewed false positives. Left: the release key and `release` environment, attestations (`actions/attest`) and CodeQL, which all need the repository public first; the first `USER_MANAGED` upload and its bundle-size check; a rebuild on a second runner image and against what Central serves; `publishPlugins` after Central; the licence report as a release asset. Concurrency and fuzzing (done 2026-12-08): Lincheck 4.0 model checking and stress, in a `lincheckTest` source set per module run by `lincheckTest` and `lincheckTestJdk25`, over resource scopes, cooldowns, confirmations, dialog showings, the click budget, callback uses, the network replay window and idempotent answers, and the cache's shared loads; it found two confirmations racing for one sender both missing the pending one (fixed: one atomic step per sender). Jazzer 0.30.0 `@FuzzTest` targets, in `fuzzTest`, for player MiniMessage values and chat, amounts, command lines, network frames and payloads, Valkey cache events and stored values, configuration YAML, signed cookies and pack JSON, each held to a time and allocation budget; their seeds and past failures replay as tests, and `fuzz` fuzzes one target for a while; each ran 60 s clean after the fixes. Fuzzing found five crashes, each fixed with a regression test and its input: a five-byte CBOR header declaring 2^31 elements made payload and stored-value decoding throw `OutOfMemoryError` (`CborBounds` now checks every declared length first); a key argument with a bad namespace character past the value's length threw `StringIndexOutOfBoundsException` from Adventure (also in `sculk-effects`); pack JSON numbers in other scripts' digits threw `NumberFormatException`; a configuration file of only comments threw `UnsupportedOperationException`, and a comment in an unclosed anchored list threw `ClassCastException` from snakeyaml-engine; a key over 128 characters followed by blank lines was rewritten into a file that no longer parsed (such a file is now left untouched). CI runs both suites on pull requests and on demand; the `Fuzz` workflow fuzzes every target on demand. Scoreboard leases are confined to their owner thread and are not modelled. Benchmarks (done 2026-12-08, `PERFORMANCE.md`): JMH microbenchmarks with `-prof gc` for text with placeholders, menu diff, the HUD render graph, the packet pre-filter, per-viewer scene text, chat with filters, commands, item specs, config and caches, run by `:benchmarks:benchmarks` and the on-demand `Benchmarks` workflow, and compared with a committed baseline by `compareBenchmarks` (fails on a 20% regression). A packet no handler claims costs under 10 ns and allocates nothing. `integration-tests/macro` measures MSPT with and without Sculk under 50 real protocol clients (HUDs every tick, menus, per-viewer scene text, filtered chat): +3.44 ms mean on Paper 26.3 and +3.85 ms on Folia 26.3. It found a sidebar re-rendering every line when one placeholder changed. Fixed: a change now re-renders only the lines that use it, 22.4 µs to 4.6 µs and 78 KB to 19 KB per change, and the Paper load went from +6.16 ms to +3.44 ms. Left: 100 and 500 viewers, Canvas, a CI baseline recorded from the workflow, and the per-packet closure the PacketEvents and ProtocolLib backends allocate before the claim check. | Every release blocker below is checked. Hardening from the first security audit is done: shared pack bodies with download caps, a whole-fetch deadline and CGNAT refusal for external packs, FileRoot short names, path parameters, IPv6 rate-limit buckets, environment placeholders, permissions and stale values in the config editor, dialog answers bound to their showing and the plugin's lifetime, limited and reach-checked virtual entity clicks, and bounded Valkey cache events. | Every release blocker below is checked. |
+| M0 Research and architecture | done | |
+| M1 Build engineering | done | Its supply-chain checks moved to M3 (in force) and M7. |
+| M2 Core and platforms | done | |
+| M3 Author experience | done | |
+| M4 Content and UI | done | |
+| M5 Scenes, assets, world, data, network | done | |
+| M6 Tooling and docs | mostly done | A Maven project template; compiled snippets on the remaining pages. |
+| M7 Hardening and release candidate | in progress | The release key, provenance attestations, a second-runner rebuild, the migration guide's symbol tables, pilot migrations, wider macro benchmarks. |
+
+### Open release blockers
+
+Each is a line of the [release blockers](#release-blockers) checklist that does not hold yet.
+
+- **Planned modules.** `sculk-velocity-runtime` and the `sculk-codegen-annotations` and `sculk-codegen-ksp`
+  frontends have no code (`MODULES.md`).
+- **Documentation snippets.** Only the README and the pages marked `compiled: true` compile in the build.
+  See [compiled snippets everywhere](#open-in-m6-compiled-snippets-everywhere).
+- **Migration guide.** `MIGRATION_5_TO_6.md` maps the modules, the core and platform symbols and the
+  behaviour changes; the symbol tables for text, config, registry, items, commands, inventory,
+  presentation, scenes, data, packets, Discord and web are not written.
+- **Provenance attestations.** `actions/attest` needs the repository public, as do the release key, the
+  `release` environment and CodeQL.
+
+### Milestone detail
+
+Each milestone lists its scope and gate, what was built and what is left. ADRs record the decisions;
+`COMPATIBILITY.md` records which servers each suite runs on.
+
+#### M0 Research and architecture
+
+- **Scope:** research reports, this charter, `ARCHITECTURE.md`, `MODULES.md`, `COMPATIBILITY.md`,
+  `THREADING.md`, `PERFORMANCE.md`, `SECURITY.md`, `API_POLICY.md`, the `MIGRATION_5_TO_6.md` skeleton,
+  `DOCS_ARCHITECTURE.md`, `LICENSING.md`, ADRs.
+- **Gate:** documents reviewed and approved; no production code.
+
+#### M1 Build engineering
+
+- **Scope:** convention plugins, JDK 25 to JVM 21, architecture checks, the compatibility generator
+  skeleton, publishing, a hand-written CI matrix, the integration harness.
+- **Gate:** one module compiled on JDK 25 boots on Java 21 with Paper 1.21.x and on Java 25 with Paper 26.3.
+- Dependency verification, lockfiles, the licence allow-list, the SBOM and provenance were planned here.
+  Verification and the allow-list are in force since M3; lockfiles are not used (`LICENSING.md`); the
+  SBOM and provenance are M7.
+
+#### M2 Core and platforms
+
+- **Scope:** `sculk-core`, `sculk-coroutines`, `sculk-platform-api`, `sculk-paper`, `sculk-canvas`,
+  `sculk-velocity`, region batching, `sculk-testkit`, real-server tests.
+- **Gate:** Folia and Canvas threading scenarios pass on real servers; no `runBlocking` in runtime code.
+- Threading is proven on real Paper, Folia, Canvas and Velocity.
+
+#### M3 Author experience
+
+- **Scope:** text, then translations on Adventure stores (ADR-0024); placeholders; config; commands with
+  `sculk-commands-paper` and `sculk-commands-velocity` (ADR-0022); events; permissions. Carried over from
+  M1: dependency verification metadata and the licence report with its allow-list in `check`. Added: a
+  CI server matrix generated from the anchors and Fill, and method-level probes in the compatibility
+  generator.
+- **Gate:** two example plugins run on the full matrix; JMH baselines for rendering and commands;
+  supply-chain checks fail the build on a violation.
+- Text with translations on Adventure and CLDR 49 plurals; config with previews of what a load would
+  change; events with filters, expiry and `events.next`; placeholders; permissions.
+- Commands: typed bodies per kind of sender, optional arguments anywhere, enum and choice arguments,
+  suspending suggestions with tooltips, keyed cooldowns, rate limits and bypass permissions, paged
+  clickable help, errors that point at the mistake, answers in each sender's language, commands added
+  and removed at run time, a command tester and tree snapshots, and a command manifest the Doctor audits.
+- Economy and network examples run on every server.
+- Every server is pinned in `gradle/servers.json` and checked against the catalog and `COMPATIBILITY.md`;
+  the compatibility scan records each anchor's Adventure, Brigadier and JSpecify.
+
+#### M4 Content and UI
+
+- **Scope:** items, PDC, registry, recipes, inventory, dialogs, presentation, the config admin UI.
+- **Gate:** menu, staff and HUD examples rebuilt; Folia inventory-ownership tests pass.
+- Items with PDC and item values, specs read from configuration, heads, and maps drawn per viewer;
+  the registry with aliases checked against every supported version and lenient names with
+  suggestions; recipes; menus with anvil, sign and trade prompts, input slots, navigation, ticking and
+  animated slots, menus from configuration and vanilla workstations; dialogs, dynamic and registered;
+  the presentation render graph with every native surface, scoreboard leases, HUD rules and shared
+  sidebars; the in-game config editor.
+- `sculk-prompts` asks a question on the best surface the player has, a Bedrock form through
+  `sculk-prompts-floodgate` first.
+- A real test client joins the server suites (ADR-0029); the HUD, shop and staff examples run together
+  with it on Paper 1.21.4 and 26.3, Folia and Canvas.
+- `sculk-presentation-packets` moved to M5, after the packets API it builds on.
+
+#### M5 Scenes, assets, world, data, network
+
+- **Scope:** NPCs, scenes, effects, resource packs, world, entity, data, cache, network, packets,
+  `sculk-presentation-packets`, integrations, Discord, web.
+- **Gate:** real-database CI with Valkey; a Paper to Velocity network test; packet tests on every
+  anchor. Met, with Folia and Canvas as well.
+
+| Area | Modules | ADR |
+| --- | --- | --- |
+| NPCs | `sculk-npcs` on mannequins, `sculk-npcs-packets` where mannequins are missing and for per-viewer names | 0033, 0047 |
+| Scenes | `sculk-scenes` on display entities, `sculk-scenes-packets` for per-viewer text for everyone | 0032, 0046 |
+| Effects | `sculk-effects`, `sculk-effects-packets` for waypoints at a place | 0035, 0046 |
+| Resource packs | `sculk-resourcepack`, `-model`, `-ktor`, `-velocity` | 0043 |
+| World and entities | `sculk-world`, `sculk-entity` | 0034, 0045, 0038 |
+| Data and cache | `sculk-data` and its four drivers, `sculk-cache`, `-caffeine`, `-valkey` | 0036, 0037, 0041 |
+| Network | `sculk-network`, `sculk-network-valkey` | 0041 |
+| Packets | `sculk-packets-api` with PacketEvents and ProtocolLib backends, `sculk-presentation-packets` | 0039 |
+| Integrations | LuckPerms, VaultUnlocked with Vault fallback, PlaceholderAPI, MiniPlaceholders, Floodgate, ViaVersion, spark, Nexo, Oraxen, ItemsAdder, CraftEngine, WorldEdit and FastAsyncWorldEdit | 0040 |
+| Discord and web | `sculk-discord`, `sculk-discord-jda`, `sculk-web`, `sculk-web-ktor` | 0044, 0042 |
+
+- Packet NPCs are tested with two real clients on Paper 1.21.4 and 26.3, Folia and Canvas.
+- Resource packs are tested with a real client on Paper 1.21.4 and 26.3, and proxy packs on a real
+  Velocity 4.3.1 with two backends.
+- The world module is tested on Paper 1.21.4, 26.1.2 and 26.3, Folia 26.3 and Canvas 26.3.
+- Data steps 1 to 6 (below) run on all four engines.
+- The paid Nexo, Oraxen and ItemsAdder are compiled and unit-tested only.
+- What each module covers is in `MODULES.md`.
+
+#### M6 Tooling and docs
+
+- **Scope:** the Gradle plugin, the BOM, the catalog and `sculk-paper-all`, the Maven plugin, the docs
+  portal, the project generator, Modrinth and Hangar publishing, `sculk-updates`, the Doctor, internals
+  only if benchmarked.
+- **Gate:** generated projects build under Gradle and Maven; docs and snippets build in CI.
+- Gradle plugin `studio.sculk` (ADR-0049, ADR-0051): metadata for all three flavours, library loading
+  through `libraries` or a generated Paper loader, shading with relocation, run tasks with opt-in hot
+  swap, bStats in one line, translation-bundle lint, resource packs with validation and typed assets,
+  the compatibility report over an embedded Paper API index, and `sculkMigrate`. Proved by TestKit builds
+  on Gradle 9.7.0 and 9.9.1 with the configuration cache.
+- BOM, catalog and `sculk-paper-all`, generated from the projects that apply `sculk.publish` and proved by
+  a Gradle and a Maven consumer in `verifyConsumers` (ADR-0048).
+- `sculk-maven-plugin` with `sculk:metadata`, `sculk:doctor` and `sculk:relocations`, its descriptor
+  written by Sculk's own annotation processor and checked against `maven-plugin-plugin` 3.16.0, proved by
+  real builds on Maven 3.9.16, 3.10.2 and 4.0.0-rc-7 (ADR-0050).
+- The Doctor: build-time checks SD001 to SD008 and runtime checks SD101 to SD110 with `/sculk doctor`,
+  `doctor.json` and a startup summary (ADR-0049, ADR-0052).
+- The generator for Gradle: `studio.sculk.init` and `sculkInit` render the Paper, Folia, Velocity and
+  network templates with agent instructions (`AGENTS.md`), each built with its own wrapper, tests and
+  Doctor by `verifyGeneratedProjects` (ADR-0060).
+- Modrinth and Hangar publishing and `sculk-updates` (ADR-0060).
+- The docs site on a custom Astro stack (ADR-0031), with Markdown and `llms.txt` exports, an API index,
+  and compiled snippets on the getting-started and reference pages.
+- **Left:** a Maven project template; compiled snippets on the remaining pages (below).
+
+#### M7 Hardening and release candidate
+
+- **Scope:** macro benchmarks, leak tests, concurrency tests, a security audit, pilot migrations, the
+  migration guide, a reproducible signed release, a CycloneDX SBOM, build-provenance attestations and a
+  second-runner checksum rebuild. Evidence: `docs/research/n-m7-hardening-and-release.md`.
+- **Gate:** every [release blocker](#release-blockers) is checked.
+
+Done:
+
+- **Leaks.** `integration-tests/leaks` disables a plugin using most of Sculk under a real client on
+  Paper 1.21.4 and 26.3, and requires its class loader collected with no thread, listener, command,
+  task, channel, service, permission, ticket or translation left. Folia is not run (`COMPATIBILITY.md`).
+- **Concurrency.** Lincheck 4.0 model checking and stress tests in a `lincheckTest` source set per
+  module (`lincheckTest`, `lincheckTestJdk25`) cover resource scopes, cooldowns, confirmations, dialog
+  showings, the click budget, callback uses, the network replay window, idempotent answers and the
+  cache's shared loads. Scoreboard leases are confined to their owner thread and are not modelled.
+- **Fuzzing.** Jazzer 0.30.0 targets in `fuzzTest` cover player MiniMessage values and chat, amounts,
+  command lines, network frames and payloads, Valkey cache events and stored values, configuration
+  YAML, signed cookies and pack JSON, each under a time and allocation budget. Seeds and past failures
+  replay as tests; `fuzz` fuzzes one target. Each target ran 60 s clean after the fixes below. CI runs the Lincheck and fuzz suites on pull requests; the
+  `Fuzz` workflow fuzzes every target on demand.
+- **Supply chain.** A CycloneDX SBOM on every published module but the Gradle plugin, and an aggregate
+  from `cyclonedxBom`, scanned by osv-scanner in CI. One Central Portal bundle through nmcp, checked by
+  `verifyCentralBundle` before any upload. Jars, sources, javadoc, POMs, module files and SBOMs rebuild
+  byte for byte in a second directory (`checkReleaseReproducible`, the `Release rehearsal` workflow),
+  signed with a throwaway key, SBOMs included. gitleaks scans the whole history in CI; it is clean after
+  two reviewed false positives.
+- **Security audit.** Its hardening is in: shared pack bodies with download caps, a whole-fetch deadline
+  and CGNAT refusal for external packs, `FileRoot` short names, path parameters, IPv6 rate-limit buckets,
+  environment placeholders, permissions and stale values in the config editor, dialog answers bound to
+  their showing and the plugin's lifetime, limited and reach-checked virtual entity clicks, and bounded
+  Valkey cache events.
+- **Benchmarks** (`PERFORMANCE.md`). JMH microbenchmarks with `-prof gc` cover text with placeholders,
+  menu diffs, the HUD render graph, the packet pre-filter, per-viewer scene text, filtered chat,
+  commands, item specs, config and caches; `compareBenchmarks` fails on a 20% regression against a
+  committed baseline. A packet no handler claims costs under 10 ns and allocates nothing, in the backends
+  as well. `integration-tests/macro` measures tick time with and without Sculk under 50 real protocol
+  clients: +3.44 ms mean on Paper 26.3 and +3.85 ms on Folia 26.3.
+
+Defects these suites found, each fixed with a regression test:
+
+- Leaks: kotlinx worker threads and thread event loops of a plugin's own coroutines copy, Brigadier
+  nodes and help topics kept after a disable, and dialog callbacks held by Paper.
+- Concurrency: two confirmations racing for one sender both missed the pending one; a confirmation is
+  now one atomic step per sender.
+- Fuzzing: a five-byte CBOR header declaring 2^31 elements made decoding throw `OutOfMemoryError`
+  (`CborBounds` now checks every declared length first); a key argument with a bad namespace character
+  threw `StringIndexOutOfBoundsException` from Adventure (in `sculk-effects` as well); pack JSON numbers in other scripts' digits
+  threw `NumberFormatException`; a configuration file of only comments threw `UnsupportedOperationException`, and a
+  comment in an unclosed anchored list `ClassCastException` from snakeyaml-engine; a key over 128 characters followed by blank lines was
+  rewritten into a file that no longer parsed (such a file is now left untouched).
+- Macro benchmark: a sidebar re-rendered every line when one placeholder changed. A change now
+  re-renders only the lines that use it (22.4 µs to 4.6 µs, 78 KB to 19 KB per change), and the Paper
+  cost fell from +6.16 ms to +3.44 ms.
+
+Left:
+
+- The release key and `release` environment, attestations (`actions/attest`) and CodeQL, which need the
+  repository public.
+- The first `USER_MANAGED` upload and its bundle-size check; `publishPlugins` after Central; the licence
+  report as a release asset.
+- A rebuild on a second runner image and a comparison with what Central serves.
+- The migration guide's remaining symbol tables and pilot migrations of the in-house plugins (ADR-0017).
+- Macro benchmarks at 100 and 500 viewers and on Canvas, and a CI baseline recorded from the
+  `Benchmarks` workflow.
 
 ### Order inside M5: data
 
@@ -103,12 +287,15 @@ path is solid first:
 
 ### Open in M6: compiled snippets everywhere
 
-`:tooling:docs-snippets` compiles every Kotlin and Java block of the pages marked `compiled: true` and of
-the README (`DOCS_ARCHITECTURE.md`, "Compiled examples"). Today that is Why Sculk, Your first plugin, Folia,
-Using Sculk from Java, the cheat sheet, common mistakes and Bukkit to Sculk. Before 6.0, per the release
-blocker below: the guides, concepts and migration pages, whose examples lean on names they never declare and
-need a stated context, as the cheat sheet does; build-script blocks titled `*.kts`, compiled against the
-Gradle plugin; and Velocity examples, which need a proxy-side classpath.
+`:tooling:docs-snippets` compiles every Kotlin and Java block of the README and of the pages marked
+`compiled: true` (`DOCS_ARCHITECTURE.md`, "Compiled examples"): Why Sculk, Your first plugin, Folia,
+Using Sculk from Java, the cheat sheet, common mistakes, Bukkit to Sculk and Coming from XSeries. Still
+to compile before 6.0:
+
+- The guides, concepts and other migration pages, whose examples lean on names they never declare and
+  need a stated context, as the cheat sheet has.
+- Build-script blocks titled `*.kts`, compiled against the Gradle plugin.
+- Velocity examples, which need a proxy-side classpath.
 
 ### After 6.0: tooling for coding assistants
 
@@ -130,13 +317,25 @@ behaviour · resource cleanup · stability marker · performance sanity check ·
 
 ## Release blockers
 
-6.0 does not ship while any of these is true: a Paper anchor fails; declared Folia or Canvas
-support fails; Velocity fails; a platform-neutral module reaches Bukkit; blocking IO exists on a
-known tick path; a coroutine outlives its scope; compatibility docs disagree with CI; an example
-or documentation snippet fails to compile; an API dump change is unreviewed; the migration guide
-is incomplete; Maven or Gradle consumers cannot build; release artifacts are not reproducible; a
-dependency boundary is broken; dependency verification, the licence allow-list, the SBOM or
-provenance attestations are missing from the build; a planned module is missing.
+6.0 does not ship while any line below fails.
+
+| Blocker | State |
+| --- | --- |
+| A Paper anchor fails | Held: the real-server suites run on every anchor in CI. |
+| Declared Folia or Canvas support fails | Held: the same suites run on Folia and Canvas. |
+| Velocity fails | Held: the Velocity suites run on a real proxy. |
+| A platform-neutral module reaches Bukkit | Held: the architecture check fails the build. |
+| Blocking IO on a known tick path | Held by API shape: database, cache and HTTP calls are suspend-only. |
+| A coroutine outlives its scope | Held: the leak suite and `assertClean()` audits. |
+| Compatibility docs disagree with CI | Held: `checkServerMatrix` compares `COMPATIBILITY.md` with `gradle/servers.json`. |
+| An example or documentation snippet fails to compile | **Open**: guides, concepts and most migration pages are not compiled yet. |
+| An API dump change is unreviewed | Held: committed ABI dumps are checked by the build. |
+| The migration guide is incomplete | **Open**: symbol tables for twelve module areas are missing. |
+| Maven or Gradle consumers cannot build | Held: `verifyConsumers` builds a Gradle and a Maven consumer. |
+| Release artifacts are not reproducible | Held on one runner; **open** on a second runner image and against Central. |
+| A dependency boundary is broken | Held: the architecture check. |
+| Dependency verification, the licence allow-list, the SBOM or provenance attestations are missing | Verification, allow-list and SBOM held; **open**: attestations, which need the repository public. |
+| A planned module is missing | **Open**: `sculk-velocity-runtime`, `sculk-codegen-annotations`, `sculk-codegen-ksp`. |
 
 ## Code
 

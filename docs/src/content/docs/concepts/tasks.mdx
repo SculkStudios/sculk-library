@@ -160,7 +160,7 @@ private val kits = Cooldowns<UUID>(30.minutes)
 
 fun claim(player: Player) {
     if (!kits.tryUse(player.uniqueId)) {
-        player.send("<error>You can claim again in <time>.", "time" to kits.remaining(player.uniqueId))
+        player.send("<danger>You can claim again in <time>.", "time" to kits.remaining(player.uniqueId))
         return
     }
     giveKit(player)

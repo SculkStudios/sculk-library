@@ -196,7 +196,7 @@ Riding entities:
   does this itself; Folia would refuse the teleport, so Sculk dismounts it first.
 - A teleport to another world keeps the handle: the entity keeps its UUID and the handle follows it.
 
-To teleport and simply carry on where you are, `sculk-paper`'s `entity.teleportTo(location)` does
+To teleport and carry on where you are, `sculk-paper`'s `entity.teleportTo(location)` does
 that.
 
 ## Riding and seats
@@ -229,6 +229,27 @@ removed or its chunk unloads (`REMOVED`), and when its scope closes or `seat.clo
 when they sat, so a seat in a wall never leaves them inside it. A player already riding or seated is
 refused.
 
+### Steering
+
+A player's client reports the movement keys it holds, riding or not. `controls` hands them to you,
+so a seat, a display or a mob can be driven like a vehicle:
+
+```kotlin
+val seat = entities.sit(player, cart.location, event.scope).getOrThrow()
+entities.controls(player, event.scope) { keys ->
+    // On the player's thread, once with the keys held now and again on every change.
+    cart.speed = keys.ahead * 0.4
+    cart.turn = keys.sideways * 5f
+}.getOrThrow()
+```
+
+`Steering` holds `forward`, `backward`, `left`, `right`, `jump`, `sneak` and `sprint`; `ahead` and
+`sideways` fold opposite keys into 1, 0 or -1. `controls.steering` reads the keys held now from any
+thread. The handle ends when it or its scope closes, or the player quits. Sneaking still dismounts a
+rider, as in vanilla; cancel `EntityDismountEvent` to keep them seated. Input reaches the server from
+Minecraft 1.21.2, so every supported version has it. `FakeEntities` records controls and lets a test
+`press(Steering(...))` as the client would.
+
 ## Damage
 
 ```kotlin
@@ -259,8 +280,11 @@ zombie.fixPose(Pose.SLEEPING)
 ```
 
 `setVariant` takes a key from the variant registry: cats, wolves and frogs on every version; pigs,
-cows and chickens from Minecraft 1.21.5, with `UnsupportedCapability` before. A key the registry does
-not have gives `InvalidInput`. `fixPose` holds a pose until `releasePose()`; a player's pose is the
+cows and chickens from Minecraft 1.21.5 and zombie nautiluses from 1.21.11, with `UnsupportedCapability`
+before. A key the registry does not have gives `InvalidInput`. `setSoundVariant` and `soundVariant()`
+do the same for the sounds a mob makes: wolves from 1.21.5, cats, pigs, cows and chickens from 26.1.
+Custom variants and sound variants are registered at bootstrap with
+[`registerMobVariant` and `registerMobSoundVariant`](/guides/registry/#add-typed-content). `fixPose` holds a pose until `releasePose()`; a player's pose is the
 client's, so it is refused. `mob.leashTo(holder)` suspends, leashes a mob to an entity in its region,
 and `leashTo(null)` lets it go.
 
@@ -309,6 +333,17 @@ and `removeGoals` in a spec are therefore applied again by the handle every time
 On any mob, on its thread, `mob.addGoal(priority, goal)`, `mob.removeGoal(goal)`, `mob.hasGoal(goal)`
 and `mob.removeGoals(type)` do the same by hand; those last only until the next reload.
 
+A goal on a mob your plugin did not spawn, such as a wild zombie that starts guarding a player, should
+end with your plugin. `entities.goal(mob, priority, goal, scope)` adds it from any coroutine and
+returns a `GoalHandle`: closing it or its scope removes the goal on the mob's thread, so no mob keeps
+running code of a disabled plugin. The handle ends by itself when the mob leaves the world or a goal
+under the same key replaces it. `FakeEntities` records these as `goals`.
+
+```kotlin
+val guarding = entities.goal(zombie, 1, guardPlayer, scope = arena.scope).getOrThrow()
+guarding.close()   // or let the arena's scope close it
+```
+
 Not covered: brain-driven mobs such as villagers, piglins and axolotls, whose behaviour Paper's Goal
 API does not reach, and reading or replacing Minecraft's own goal instances.
 
@@ -342,11 +377,7 @@ records every spawn and models the handle's lifecycle: closing scopes, `unload()
 registry.
 
 <Aside>
-  Sculk's `integration-tests/entity` suite runs on every supported Paper version, Folia and Canvas.
-  It checks the spec as a spawn listener sees it, every attribute key, refused spawns, removal
-  reasons, scope closing, a persistent entity across a chunk reload with its goals back, teleports
-  across regions, to the nether and with passengers, walks that arrive, give up, time out or lose
-  their mob, and goals running on the mob's thread. A real client sits on a seat and sneaks off it,
-  rides a pig across regions and to the nether, is killed through a damage source and gets the death
-  message, sees a variant, a pose and a leash arrive, and rejoins without a scoped modifier.
+  Spawns, handles across chunk reloads, teleports across regions and dimensions, walks, goals, seats
+  and rideables are checked in CI on every supported Paper version, Folia and Canvas, the seats and
+  rides with a real client.
 </Aside>

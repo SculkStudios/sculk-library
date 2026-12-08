@@ -47,14 +47,18 @@ formatting. The same jar runs on Paper, on Folia's region threads and on Canvas.
 - **Folia without the rewrite.** Code says what it touches (a player, a block, the world, nothing) and
   Sculk runs it on the thread that owns it: the main thread on Paper, the right region on Folia and Canvas.
 - **One plugin, many server versions.** Paper 1.21.4 to 26.3, and 26.4 as a release candidate, from one
-  jar. Each feature reports whether the running server supports it, so your code never compares version numbers.
-- **The parts every plugin rebuilds.** Commands, menus, configs, scoreboards and HUDs, placeholders,
-  storage, items, dialogs, a cross-server network, Discord and a web server, as separate modules: depend on
-  one or all.
+  jar. Each feature reports whether the running server supports it, so your code never compares version
+  numbers. Item, sound, particle and effect names from any version resolve through tables generated from
+  every supported server, so XSeries is not needed.
+- **Commands the client checks.** Brigadier trees with typed arguments, suggestions with tooltips, errors
+  that point at the mistake, help, cooldowns and replies in each player's language.
+- **The parts every plugin rebuilds.** Menus, configs, scoreboards and HUDs, placeholders, storage, items,
+  dialogs, prompts that ask on the best surface the client has (a Bedrock form included), a cross-server
+  network, Discord and a web server, as separate modules: depend on one or all.
 - **Safe by default.** Player text never parses as MiniMessage, menus are locked against item theft, and
   the listeners, tasks, menus and connections a plugin creates through Sculk close when it disables.
-- **Testable without a server.** Commands, menus, configs and placeholders are values, and every interface
-  ships a fake in `sculk-testkit`.
+- **Testable without a server.** Commands, menus, items and HUD layouts are values, and every interface
+  ships a fake for tests.
 - **Made for coding assistants too.** Every docs page is also plain Markdown, with an
   [`llms.txt`](https://docs.sculk.studio/llms.txt) index and an [API index](https://docs.sculk.studio/api-index.txt)
   of every signature. Generated projects carry an `AGENTS.md` with the rules an assistant gets wrong most.
@@ -119,14 +123,15 @@ and loads or shades Sculk for you. To add Sculk to a build you already have, see
 - [Cheat sheet](https://docs.sculk.studio/reference/cheat-sheet/) and
   [common mistakes](https://docs.sculk.studio/reference/common-mistakes/).
 - [Bukkit to Sculk](https://docs.sculk.studio/reference/bukkit-to-sculk/) and the
-  [migration guides](https://docs.sculk.studio/migrate/overview/) from ACF, InvUI, FastBoard, Configurate and FoliaLib.
+  [migration guides](https://docs.sculk.studio/migrate/overview/) from ACF, InvUI, FastBoard, Configurate, FoliaLib
+  and XSeries.
 - [Examples](examples/): economy, HUD, shop, staff tools and a Paper and Velocity network.
 
 The plan and the status of each milestone are in [`REBUILD.md`](REBUILD.md), the modules in
 [`MODULES.md`](MODULES.md), and the decisions in [`docs/adr`](docs/adr). To build Sculk itself or contribute,
 read [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
-## License
+## Licence
 
 MIT. Optional adapters for GPL libraries compile against them without bundling them; see
 [`LICENSING.md`](LICENSING.md).

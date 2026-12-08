@@ -97,8 +97,8 @@ not deployed and the site is not built on pull requests.
 ## Not built yet
 
 - **Compiled snippets on every page.** Only pages marked `compiled: true` are checked (Why Sculk, Your
-  first plugin, Folia, Using Sculk from Java, the cheat sheet, common mistakes and Bukkit to Sculk) and the
-  README; the guides, concepts and migration pages are not yet, and Velocity examples need a proxy-side
+  first plugin, Folia, Using Sculk from Java, the cheat sheet, common mistakes, Bukkit to Sculk and Coming
+  from XSeries) and the README; the guides, concepts and other migration pages are not yet, and Velocity examples need a proxy-side
   classpath. A documentation snippet that fails to compile is a 6.0 release blocker (`REBUILD.md`).
 - **Versioned docs.** Only the current major is built; archived majors from git tags and a version
   switcher are not.

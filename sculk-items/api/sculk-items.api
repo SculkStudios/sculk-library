@@ -297,6 +297,7 @@ public final class studio/sculk/item/ItemComponents {
 	public final fun getPotion ()Lstudio/sculk/item/Potion;
 	public final fun getProfile ()Lstudio/sculk/item/Profile;
 	public final fun getRepairable ()Lstudio/sculk/item/KeySet;
+	public final fun getSplitLines ()Ljava/lang/Boolean;
 	public final fun getTool ()Lstudio/sculk/item/Tool;
 	public final fun getTooltipStyle ()Lnet/kyori/adventure/key/Key;
 	public final fun getType ()Lorg/bukkit/Material;
@@ -414,6 +415,7 @@ public final class studio/sculk/item/ItemSpec {
 	public final fun getProfile ()Lstudio/sculk/item/Profile;
 	public final fun getRarity ()Lorg/bukkit/inventory/ItemRarity;
 	public final fun getRepairable ()Lstudio/sculk/item/KeySet;
+	public final fun getSplitLines ()Ljava/lang/Boolean;
 	public final fun getStoredEnchantments ()Ljava/util/Map;
 	public final fun getSwingAnimation ()Lstudio/sculk/item/SwingAnimation;
 	public final fun getTool ()Lstudio/sculk/item/Tool;
@@ -478,6 +480,7 @@ public final class studio/sculk/item/ItemSpecBuilder {
 	public final fun getProfile ()Lstudio/sculk/item/Profile;
 	public final fun getRarity ()Lorg/bukkit/inventory/ItemRarity;
 	public final fun getRepairable ()Lstudio/sculk/item/KeySet;
+	public final fun getSplitLines ()Ljava/lang/Boolean;
 	public final fun getSwingAnimation ()Lstudio/sculk/item/SwingAnimation;
 	public final fun getTool ()Lstudio/sculk/item/Tool;
 	public final fun getTooltipStyle ()Lnet/kyori/adventure/key/Key;
@@ -524,6 +527,7 @@ public final class studio/sculk/item/ItemSpecBuilder {
 	public final fun setProfile (Lstudio/sculk/item/Profile;)V
 	public final fun setRarity (Lorg/bukkit/inventory/ItemRarity;)V
 	public final fun setRepairable (Lstudio/sculk/item/KeySet;)V
+	public final fun setSplitLines (Ljava/lang/Boolean;)V
 	public final fun setSwingAnimation (Lstudio/sculk/item/SwingAnimation;)V
 	public final fun setTool (Lstudio/sculk/item/Tool;)V
 	public final fun setTooltipStyle (Lnet/kyori/adventure/key/Key;)V
@@ -594,6 +598,45 @@ public final class studio/sculk/item/KineticWeapon$Condition {
 	public final fun getMinSpeed ()F
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/item/MapPicture {
+	public static final field Companion Lstudio/sculk/item/MapPicture$Companion;
+	public static final field SIZE I
+	public final fun argb (II)I
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/item/MapPicture$Companion {
+	public final fun filled (I)Lstudio/sculk/item/MapPicture;
+	public final fun of (Ljava/awt/Image;)Lstudio/sculk/item/MapPicture;
+	public final fun tiles (Ljava/awt/Image;II)Ljava/util/List;
+}
+
+public abstract interface class studio/sculk/item/MapScreen : studio/sculk/SculkHandle {
+	public abstract fun clear (Ljava/util/UUID;)V
+	public abstract fun getMapId ()I
+	public abstract fun isOpen ()Z
+	public abstract fun item ()Lorg/bukkit/inventory/ItemStack;
+	public abstract fun pictureFor (Ljava/util/UUID;)Lstudio/sculk/item/MapPicture;
+	public abstract fun show (Ljava/util/UUID;Lstudio/sculk/item/MapPicture;)V
+	public abstract fun show (Lstudio/sculk/item/MapPicture;)V
+}
+
+public abstract interface class studio/sculk/item/MapScreens {
+	public abstract fun create (Lorg/bukkit/World;Lstudio/sculk/item/MapPicture;Lstudio/sculk/ResourceScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun create$default (Lstudio/sculk/item/MapScreens;Lorg/bukkit/World;Lstudio/sculk/item/MapPicture;Lstudio/sculk/ResourceScope;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun getScope ()Lstudio/sculk/ResourceScope;
+}
+
+public final class studio/sculk/item/MapScreens$DefaultImpls {
+	public static synthetic fun create$default (Lstudio/sculk/item/MapScreens;Lorg/bukkit/World;Lstudio/sculk/item/MapPicture;Lstudio/sculk/ResourceScope;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/item/MapsKt {
+	public static final fun MapScreens (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/item/MapScreens;
 }
 
 public final class studio/sculk/item/PiercingWeapon {
@@ -866,6 +909,28 @@ public final class studio/sculk/item/testing/FakeHeadResolver : studio/sculk/ite
 	public synthetic fun <init> (Ljava/util/Collection;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getAsked ()Ljava/util/List;
 	public fun resolve (Lstudio/sculk/item/Profile;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/item/testing/FakeMapScreen : studio/sculk/item/MapScreen {
+	public fun clear (Ljava/util/UUID;)V
+	public fun close ()V
+	public fun getMapId ()I
+	public fun isOpen ()Z
+	public fun item ()Lorg/bukkit/inventory/ItemStack;
+	public fun pictureFor (Ljava/util/UUID;)Lstudio/sculk/item/MapPicture;
+	public fun show (Ljava/util/UUID;Lstudio/sculk/item/MapPicture;)V
+	public fun show (Lstudio/sculk/item/MapPicture;)V
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/item/testing/FakeMapScreens : studio/sculk/item/MapScreens {
+	public fun <init> ()V
+	public fun <init> (Lstudio/sculk/ResourceScope;)V
+	public synthetic fun <init> (Lstudio/sculk/ResourceScope;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun create (Lorg/bukkit/World;Lstudio/sculk/item/MapPicture;Lstudio/sculk/ResourceScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getScope ()Lstudio/sculk/ResourceScope;
+	public final fun getScreens ()Ljava/util/List;
+	public final fun leave (Ljava/util/UUID;)V
 }
 
 public final class studio/sculk/pdc/PdcCodec {

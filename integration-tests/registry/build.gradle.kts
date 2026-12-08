@@ -9,6 +9,8 @@ dependencies {
     implementation(project(":sculk-registry"))
     implementation(project(":sculk-loot"))
     implementation(project(":sculk-advancements"))
+    implementation(project(":sculk-entity"))
+    implementation(project(":sculk-world"))
     implementation(project(":integration-tests:bot-driver"))
 }
 
@@ -39,6 +41,9 @@ registerServerSuite(
         "an-instrument-is-on-a-horn-or-unsupported",
         "a-trim-is-applied-or-unsupported",
         "a-jukebox-plays-a-custom-song-or-unsupported",
+        "a-custom-mob-variant-is-worn-or-unsupported",
+        "custom-sound-variants-are-used-or-unsupported",
+        "a-custom-clock-and-timeline-run-or-unsupported",
         "loot-is-injected-once-into-a-generated-chest",
         "an-advancement-is-granted-and-seen-by-the-client",
         "a-revoked-advancement-leaves-nothing-behind",

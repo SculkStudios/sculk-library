@@ -60,6 +60,7 @@ registerServerSuite(
         "hidden-components",
         "trident-and-spear-animations",
         "map-colour",
+        "tooltip-lines-split-or-unsupported",
         "unbreakable-reads-the-same-everywhere",
         "raw-components",
         "registry-entries-are-checked",
