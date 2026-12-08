@@ -7,7 +7,6 @@ import org.geysermc.mcprotocollib.protocol.data.game.PlayerListEntryAction
 import org.geysermc.mcprotocollib.protocol.data.game.item.ItemStack
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundPlayerInfoUpdatePacket
-import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundUpdateAdvancementsPacket
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.inventory.ClientboundContainerSetContentPacket
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.inventory.ClientboundContainerSetSlotPacket
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.inventory.ClientboundSetPlayerInventoryPacket
@@ -16,11 +15,10 @@ import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.level.Clien
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.level.ServerboundSignUpdatePacket
 
 /**
- * Signs, books, toasts and tab list entries as a client sees them. It reports:
+ * Signs, books and tab list entries as a client sees them; toasts arrive as advancements (see AdvancementWatch). It reports:
  *
  * - `SIGNEDITOR x y z` when the server opens a sign editor; [sign] then answers it as Done would;
  * - `OPENBOOK hand title pages` when a book opens, from the last written book the server put in a slot;
- * - `ADVANCEMENT id toast title` for each advancement added, `ADVANCEMENTGONE id` for each removed;
  * - `TABNAME uuid text`, `TABORDER uuid order`, `TABLISTED uuid listed` for each entry update of that kind.
  *
  * It only watches, so other watchers still see every packet.
@@ -43,13 +41,6 @@ internal class UiWatch(private val send: (Packet) -> Unit, private val emit: (Li
             is ClientboundSetPlayerInventoryPacket -> remember(packet.contents)
             is ClientboundContainerSetContentPacket -> packet.items.forEach(::remember)
             is ClientboundOpenBookPacket -> emit(listOf("OPENBOOK", "${packet.hand}") + book)
-            is ClientboundUpdateAdvancementsPacket -> {
-                packet.advancements.forEach { advancement ->
-                    val display = advancement.displayData
-                    emit(listOf("ADVANCEMENT", advancement.id, "${display?.isShowToast ?: false}", display?.title?.let(plain::serialize).orEmpty()))
-                }
-                packet.removedAdvancements.forEach { emit(listOf("ADVANCEMENTGONE", it)) }
-            }
             is ClientboundPlayerInfoUpdatePacket -> packet.entries.forEach { entry ->
                 val id = "${entry.profileId}"
                 if (PlayerListEntryAction.UPDATE_DISPLAY_NAME in packet.actions) {
