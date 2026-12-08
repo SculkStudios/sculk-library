@@ -9,6 +9,7 @@ support:
   folia: { level: full, note: 'the configuration path, as on Paper 26.3; not yet run in the suite' }
   canvas: { level: full, note: 'as on Folia' }
   velocity: { level: partial, note: 'proxy packs through sculk-resourcepack-velocity, run on Velocity 4.3.1; no join-pack policies' }
+compiled: true
 ---
 
 import { Aside } from '~/components/mdx';
@@ -135,11 +136,15 @@ client that already holds a pack does not download it again. Proxy packs from
 ## Proxy packs on Velocity
 
 ```kotlin
-val packs = VelocityPacks(sculk)
-val network = PackDescriptor(PackIds.proxy("network", "ui"), hostedUrl, sha1, prompt = "<gold>The network pack, <player>", required = true)
+class NetworkPack(sculk: VelocityRuntime, hostedUrl: URI, sha1: Sha1) {
+    private val packs = VelocityPacks(sculk)
+    private val network = PackDescriptor(PackIds.proxy("network", "ui"), hostedUrl, sha1, prompt = "<gold>The network pack, <player>", required = true)
 
-sculk.events.listen<ServerPostConnectEvent> { event ->
-    if (event.previousServer == null) packs.stack(event.player).offer(network)
+    init {
+        sculk.events.listen<ServerPostConnectEvent> { event ->
+            if (event.previousServer == null) packs.stack(event.player).offer(network)
+        }
+    }
 }
 ```
 

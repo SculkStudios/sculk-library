@@ -9,6 +9,7 @@ support:
   folia: { level: full, note: 'handlers run on the global region or off the game threads; not yet run on a real Folia network' }
   canvas: { level: full, note: 'as on Folia' }
   velocity: { level: full }
+compiled: true
 ---
 
 import { Aside } from '~/components/mdx';
@@ -43,10 +44,10 @@ data class Punished(val player: String, val reason: String)
 data class WhereIs(val player: String)
 
 @Serializable
-data class Location(val server: String?)
+data class Whereabouts(val server: String?)
 
 val PUNISHED = MessageType("myplugin:punished", Punished.serializer())
-val WHERE_IS = RequestType("myplugin:where-is", WhereIs.serializer(), Location.serializer())
+val WHERE_IS = RequestType("myplugin:where-is", WhereIs.serializer(), Whereabouts.serializer())
 ```
 
 Ids are lower-case namespaced keys of at most 64 characters. Payloads are encoded as CBOR; a field you
@@ -57,16 +58,22 @@ add later with a default is ignored by servers that do not know it yet.
 Each server is a node with its own name. The proxy is always `Network.PROXY` (`"proxy"`); name each
 backend as it is named in `velocity.toml`, so the proxy can route to it.
 
-```kotlin title="On Velocity"
-val secret = Secret(Files.readString(dataDirectory.resolve("network.secret")).trim())
-val network = Network.open(sculk.scope, NetworkSettings(Network.PROXY, secret), PluginMessagingTransport(sculk.messaging))
-    .getOrElse { return logger.error(it.describe()) }
+```kotlin title="On Velocity" host=ProxyPlugin
+override suspend fun start() {
+    val secret = Secret(Files.readString(dataDirectory.resolve("network.secret")).trim())
+    val network = Network.open(sculk.scope, NetworkSettings(Network.PROXY, secret), PluginMessagingTransport(sculk.messaging))
+        .getOrThrow()
+}
 ```
 
 ```kotlin title="On Paper"
-val network = Network.open(sculk.scope, NetworkSettings("lobby", secret), PluginMessagingTransport(sculk.messaging))
-    .getOrElse { return logger.error(it.describe()) }
+override suspend fun start() {
+    val network = Network.open(sculk.scope, NetworkSettings("lobby", secret), PluginMessagingTransport(sculk.messaging))
+        .getOrThrow()
+}
 ```
+
+`getOrThrow()` in `start()` turns a failure to open into a failed start, which Sculk logs once.
 
 The secret must be the same on every node and at least 32 bytes, the rule every Sculk signing secret
 follows (`SecretPolicy`). Generate a dedicated random one, for example with `openssl rand -hex 32`, and never reuse Velocity's `forwarding.secret`: the
@@ -90,7 +97,7 @@ network.listen(PUNISHED, ExecutionContext.Global) { from, message ->
 }
 
 network.send(Network.PROXY, PUNISHED, Punished("Steve", "Cheating"))
-    .onFailure { logger.warn(it.describe()) }
+    .onFailure { logger.warning(it.describe()) }
 network.broadcast(PUNISHED, Punished("Steve", "Cheating"))
 ```
 
@@ -100,9 +107,9 @@ has one listener per network; a second `listen` on the same type throws.
 
 ## Ask a question
 
-```kotlin title="On Velocity"
+```kotlin title="On Velocity" host=ProxyPlugin
 network.respond(WHERE_IS, ExecutionContext.Proxy) { _, request ->
-    SculkResult.success(Location(proxy.getPlayer(request.player).flatMap { it.currentServer }.map { it.serverInfo.name }.orElse(null)))
+    SculkResult.success(Whereabouts(proxy.getPlayer(request.player).flatMap { it.currentServer }.map { it.serverInfo.name }.orElse(null)))
 }
 ```
 
@@ -173,9 +180,10 @@ online can talk, and the transport carries frames up to 1 MiB. A payload is stil
 `NetworkSettings.maxPayload`, 32 000 bytes unless you raise it (up to 16 MiB).
 
 ```kotlin
-val valkey = ValkeyConnection.open(sculk.scope, ValkeySettings("127.0.0.1", password = config.valkeyPassword))
-    .getOrElse { return logger.error(it.describe()) }
-val network = Network.open(sculk.scope, NetworkSettings("lobby", secret), ValkeyTransport(valkey))
+override suspend fun start() {
+    val valkey = ValkeyConnection.open(sculk.scope, ValkeySettings("127.0.0.1", password = valkeyPassword)).getOrThrow()
+    val network = Network.open(sculk.scope, NetworkSettings("lobby", secret), ValkeyTransport(valkey)).getOrThrow()
+}
 ```
 
 `ValkeyConnection` from `sculk-valkey` is the one Valkey client your plugin configures: the password
@@ -220,10 +228,10 @@ in `runTest`, give it `backgroundScope` and deliver with `runCurrent()` or `adva
 @Test
 fun `the proxy answers where a player is`() = runTest {
     val network = FakeNetwork(backgroundScope)
-    network.node(Network.PROXY).respond(WHERE_IS, ExecutionContext.Proxy) { _, _ -> SculkResult.success(Location("lobby")) }
+    network.node(Network.PROXY).respond(WHERE_IS, ExecutionContext.Proxy) { _, _ -> SculkResult.success(Whereabouts("lobby")) }
     val lobby = network.node("lobby")
 
-    assertEquals(SculkResult.success(Location("lobby")), lobby.request(Network.PROXY, WHERE_IS, WhereIs("Steve")))
+    assertEquals(Whereabouts("lobby"), lobby.request(Network.PROXY, WHERE_IS, WhereIs("Steve")).getOrThrow())
     network.disconnect(Network.PROXY) // no carrier now: the next request fails with NoCarrier
 }
 ```
