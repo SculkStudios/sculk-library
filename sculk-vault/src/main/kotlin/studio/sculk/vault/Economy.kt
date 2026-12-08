@@ -11,6 +11,8 @@ import studio.sculk.paper.PaperIntegrationHost
 import studio.sculk.paper.PaperRuntime
 import java.math.BigDecimal
 import java.util.UUID
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * The server's economy, whichever plugin provides it, reached through VaultUnlocked or, when only a
@@ -36,6 +38,12 @@ import java.util.UUID
  * the provider did; a provider's asynchronous answer is never cancelled. So take the money first,
  * from `ExecutionContext.Async`, then enter the player's context to deliver what was bought, and
  * refund with [deposit] when that context reports the player `Gone`.
+ *
+ * Every provider call is bounded by the timeout given to [economy], even a money call that ignores
+ * cancellation: a provider that never answers fails with `SculkFailure.Timeout` rather than holding
+ * the caller and its scope forever. A timed-out money call has an unknown outcome, as the provider may
+ * still apply it, so check the balance before trying again; a legacy transfer whose deposit times out
+ * is not refunded, because the deposit may yet land.
  */
 @SculkExperimental
 public interface Economy {
@@ -71,6 +79,12 @@ public interface Economy {
 
     /** [amount] as the provider writes it, such as `$1,234.50`. */
     public suspend fun format(amount: BigDecimal, currency: String? = null): SculkResult<String>
+
+    @SculkExperimental
+    public companion object {
+        /** How long a provider call may take before it fails with `SculkFailure.Timeout`. */
+        public val DEFAULT_PROVIDER_TIMEOUT: Duration = 30.seconds
+    }
 }
 
 /** Which Vault API an [Economy] reaches its provider through. */
@@ -94,19 +108,21 @@ public class EconomyFailure(public val operation: String, public val reason: Str
  * back to a legacy Vault one at each call; given an API, it uses only that one.
  *
  * Fails with `SculkFailure.MissingIntegration` when the Vault plugin (VaultUnlocked or the original)
- * is not installed, or when [api] asks for VaultUnlocked and only the original Vault is. A plugin
+ * is not installed, or when [api] asks for VaultUnlocked and only the original Vault is. Every
+ * provider call is bounded by [providerTimeout]; see [Economy] for what a timeout means. A plugin
  * using this lists Vault under `softdepend` and shades this module, as the guide explains.
  */
 @SculkExperimental
-public fun economy(runtime: PaperRuntime, api: EconomyApi? = null): SculkResult<Economy> {
-    val unlockedResult = if (api == null ||
-        api == EconomyApi.VAULT_UNLOCKED
-    ) {
-        Backends.unlocked(runtime.plugin.name, PaperIntegrationHost)
-    } else {
-        null
-    }
-    val legacyResult = if (api == null || api == EconomyApi.VAULT) Backends.legacy(PaperIntegrationHost) else null
+public fun economy(
+    runtime: PaperRuntime,
+    api: EconomyApi? = null,
+    providerTimeout: Duration = Economy.DEFAULT_PROVIDER_TIMEOUT,
+): SculkResult<Economy> {
+    require(providerTimeout.isPositive() && providerTimeout.isFinite()) { "providerTimeout is positive and finite, not $providerTimeout." }
+    val wantsUnlocked = api == null || api == EconomyApi.VAULT_UNLOCKED
+    val wantsLegacy = api == null || api == EconomyApi.VAULT
+    val unlockedResult = if (wantsUnlocked) Backends.unlocked(runtime.plugin.name, PaperIntegrationHost) else null
+    val legacyResult = if (wantsLegacy) Backends.legacy(PaperIntegrationHost) else null
     val failures = listOfNotNull(unlockedResult?.failureOrNull(), legacyResult?.failureOrNull())
     // A changed upstream is reported as such rather than hidden behind the other API.
     failures.firstOrNull { it !is SculkFailure.MissingIntegration }?.let { return it }
@@ -117,5 +133,6 @@ public fun economy(runtime: PaperRuntime, api: EconomyApi? = null): SculkResult<
         return notReady?.let { SculkFailure.MissingIntegration(api?.label ?: "Vault", it.hint) }
             ?: SculkFailure.MissingIntegration(api?.label ?: "Vault")
     }
-    return SculkResult.success(VaultEconomy(runtime.scope.execution.dispatcher(ExecutionContext.Global), listOfNotNull(unlocked, legacy)))
+    val blocking = runtime.scope.execution.dispatcher(ExecutionContext.Global)
+    return SculkResult.success(VaultEconomy(blocking, listOfNotNull(unlocked, legacy), providerTimeout))
 }

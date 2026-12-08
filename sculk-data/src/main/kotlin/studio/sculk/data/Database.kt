@@ -15,8 +15,9 @@ import studio.sculk.annotation.SculkExperimental
  * [DatabaseConfig.maximumPoolSize] statements run at once, and a caller waits without blocking a
  * thread for a free connection, up to [DatabaseConfig.connectionTimeout].
  *
- * Closing it, directly or with the scope it was opened in, closes the pool and waits for it to shut
- * down. Calls made afterwards return [DatabaseFailure.Closed]; a statement still running is cut off.
+ * Closing it, directly or with the scope it was opened in, closes the pool and waits up to five
+ * seconds for it to shut down, so a scope closing on a tick thread never waits longer; a pool still
+ * closing then finishes in the background and the database's warning callback says so. Calls made afterwards return [DatabaseFailure.Closed]; a statement still running is cut off.
  */
 @SculkExperimental
 public interface Database : SculkHandle {

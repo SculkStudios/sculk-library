@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import studio.sculk.SculkFailure
 import studio.sculk.execution.SculkScope
 import studio.sculk.getOrThrow
 import studio.sculk.resourcepack.ExternalPackHost
@@ -112,6 +113,18 @@ class EmbeddedPackHostTest {
         val host = EmbeddedPackHost.start(scope, PackHostSettings(port = 0, rateLimit = RateLimit(2, 1.minutes)), engine).getOrThrow()
         val path = "/packs/${host.publish("ui", pack).getOrThrow().sha1}.zip"
         assertEquals(listOf(200, 200, 429), List(3) { engine.call("GET", path).status })
+    }
+
+    @Test
+    fun `publishing past the memory cap fails and keeps the packs already published, and replacing a pack frees its bytes`() = runTest {
+        val host = EmbeddedPackHost.start(scope, PackHostSettings(port = 0, maxTotalBytes = 2L * pack.size), FakeWebEngine()).getOrThrow()
+        host.publish("ui", pack).getOrThrow()
+        host.publish("ui-copy", pack).getOrThrow()
+        val other = pack + byteArrayOf(1)
+        assertInstanceOf(SculkFailure.InvalidInput::class.java, host.publish("sounds", other))
+        assertEquals(listOf("ui", "ui-copy"), host.published.map { it.name }.sorted())
+        assertTrue(host.unpublish("ui-copy"))
+        assertEquals(other.size.toLong(), host.publish("ui", other).getOrThrow().size)
     }
 
     @Test

@@ -69,7 +69,8 @@ override suspend fun start() {
 `/packs/<sha1>.zip`, so a new build always gets a new URL and no cache can hand out an old one. The
 response carries the SHA-1 as its `ETag` and a one-day `Cache-Control`, a client that already has it
 gets `304`, every other path is `404`, and each address may make 30 requests a minute
-(`rateLimit`). Packs are held in memory, at most 16 names by default (`maxPacks`);
+(`rateLimit`). Packs are held in memory, at most 16 names (`maxPacks`) and 512 MiB in all
+(`maxTotalBytes`) by default; a publish past either fails with `InvalidInput`.
 `host.unpublish(name)` stops serving one and `host.published` lists them. The host stops when the
 scope it started in closes, or with `host.close()`. `start` returns a failure instead of a host when
 the port is taken or cannot be bound, and must be called off the game threads.

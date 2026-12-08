@@ -114,6 +114,10 @@ refusal comes back as an `EconomyFailure` carrying its reason. On the legacy API
 withdraws, deposits and refunds the withdrawal if the deposit fails. `economy.api` says which API is
 in use; pass `EconomyApi.VAULT` or `VAULT_UNLOCKED` to require one.
 
+A provider that has not answered within `providerTimeout` (30 s) fails the call with
+`SculkFailure.Timeout`. The outcome is then unknown, since the provider may still apply it, so a
+legacy `transfer` whose deposit timed out is not refunded; check the balances before retrying.
+
 Money calls complete and report. Once `deposit`, `withdraw` or `transfer` starts, it runs to the end
 even if the coroutine that called it is cancelled, for example because the player quit, and it
 returns what the provider did. A cancellation never hides a payment that went through, and a legacy

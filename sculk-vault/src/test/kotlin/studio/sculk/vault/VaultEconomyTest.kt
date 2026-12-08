@@ -16,6 +16,7 @@ import java.math.BigDecimal
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.time.Duration.Companion.seconds
 
 class VaultEconomyTest {
     private val alex = UUID.randomUUID()
@@ -123,6 +124,26 @@ class VaultEconomyTest {
         assertFalse(unlocked.lastDeposit?.isCancelled ?: true)
         assertEquals(BigDecimal("4"), outcome.await().getOrThrow())
         assertEquals(BigDecimal("4"), unlocked.balances[alex])
+    }
+
+    @Test
+    fun `a provider that never answers a money call times out even though the call ignores cancellation`() = runTest {
+        val never = CompletableFuture<Unit>()
+        val unlocked = Ledger(EconomyApi.VAULT_UNLOCKED, depositGate = never)
+        val economy = VaultEconomy(EmptyCoroutineContext, listOf(unlocked), providerTimeout = 5.seconds)
+        val failure = assertInstanceOf(SculkFailure.Timeout::class.java, economy.deposit(alex, BigDecimal.ONE))
+        assertEquals(5.seconds, failure.limit)
+        assertTrue("unknown" in failure.describe(), failure.describe())
+    }
+
+    @Test
+    fun `a legacy transfer whose deposit times out is not refunded, since the deposit may still land`() = runTest {
+        val never = CompletableFuture<Unit>()
+        val legacy = Ledger(EconomyApi.VAULT, depositGate = never).apply { balances[alex] = BigDecimal("5") }
+        val economy = VaultEconomy(EmptyCoroutineContext, listOf(legacy), providerTimeout = 5.seconds)
+        val failure = assertInstanceOf(EconomyFailure::class.java, economy.transfer(alex, sam, BigDecimal("2")))
+        assertTrue("nothing was refunded" in failure.reason, failure.reason)
+        assertEquals(BigDecimal("3"), legacy.balances[alex])
     }
 
     @Test

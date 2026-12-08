@@ -134,6 +134,7 @@ WebSettings(
 | Body read and handler (`requestTimeout`) | 30 s | 503, handler cancelled |
 | Idle connection (`idleTimeout`) | 45 s | connection closed |
 | Request target (`maxTargetLength`) | 4096 characters | 414 |
+| Requests reading or handling at once (`maxConcurrentRequests`) | 64 | 503 with `Retry-After`, before the body is read |
 | Requests per client (`rateLimit`, server-wide or per route) | none | 429 with `Retry-After` |
 
 ## Serve files
