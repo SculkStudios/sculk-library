@@ -54,8 +54,8 @@ example plugins (`examples/`) and integration tests, so they always build.
   (`examples/economy`, `hud`, `shop`, `staff`, `network`).
 - Versions: 6.x (this rewrite, branch `dev`) and 5.x (branch `main`) must both be readable.
 - Domain: docs.sculk.studio.
-- Not released yet: artifacts are built with `publishToMavenLocal`; the site must not claim Maven
-  Central availability.
+- Distribution: 6.0.0 and later are on Maven Central, mirrored at repo.sculk.studio (ADR-0062); the Gradle
+  plugins are on Central, not on the Gradle Plugin Portal.
 - Minecraft assets: Mojang's textures, logo and font must not be used in branding; an "NOT AN
   OFFICIAL MINECRAFT PRODUCT" disclaimer is required.
 

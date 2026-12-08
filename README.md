@@ -39,8 +39,8 @@ That is a whole plugin: a Brigadier command with a typed argument, a message to 
 the thread that owns them, and names inserted as plain text, so a player called `<red>Steve` cannot inject
 formatting. The same jar runs on Paper, on Folia's region threads and on Canvas.
 
-**Sculk 6 is not released yet.** It is a ground-up rewrite on the `dev` branch; Sculk 5 stays on
-[`main`](https://github.com/SculkStudios/sculk-library/tree/main) until 6.0 ships.
+Sculk 6 is a ground-up rewrite of Sculk 5, and 6.0.0 is its first release. [`MIGRATION_5_TO_6.md`](MIGRATION_5_TO_6.md)
+covers the move from 5.x.
 
 ## Why Sculk
 
@@ -81,25 +81,21 @@ Java 21 bytecode, so one plugin jar runs on both Java generations. Details in
 
 ## Install
 
-Sculk 6 is not on Maven Central or the Gradle Plugin Portal yet. Until it is, publish it to your local
-Maven repository from a checkout of this branch (needs JDK 25 and JDK 21; Gradle downloads them if missing):
+Sculk 6 is on Maven Central as `studio.sculk:<module>:6.0.0`, mirrored at `https://repo.sculk.studio`. The
+Gradle plugins are on Central too, not on the Gradle Plugin Portal, so `pluginManagement` lists `mavenCentral()`.
 
-```
-./gradlew publishToMavenLocal
-```
-
-Then generate a project. In an empty directory, write a `settings.gradle.kts`:
+To start a new project, write a `settings.gradle.kts` in an empty directory:
 
 ```kotlin title="settings.gradle.kts"
 pluginManagement {
     repositories {
-        mavenLocal() // only while Sculk is a snapshot
+        mavenCentral() // studio.sculk and studio.sculk.init
         gradlePluginPortal()
     }
 }
 
 plugins {
-    id("studio.sculk.init") version "6.0.0-SNAPSHOT"
+    id("studio.sculk.init") version "6.0.0"
 }
 ```
 
@@ -109,6 +105,30 @@ and run the generator with Gradle 9.7 or newer:
 gradle sculkInit --name=MyPlugin --group=com.example
 ./gradlew build      # compiles, runs the generated test and the Doctor
 ./gradlew runServer  # starts a Paper test server with the plugin
+```
+
+In an existing Gradle build, add the plugin the same way, or depend on modules through the BOM:
+
+```kotlin title="build.gradle.kts"
+plugins {
+    id("studio.sculk") version "6.0.0" // with mavenCentral() in pluginManagement, as above
+}
+
+// Or, without the plugin, with mavenCentral() in repositories:
+dependencies {
+    implementation(platform("studio.sculk:sculk-bom:6.0.0"))
+    implementation("studio.sculk:sculk-paper")
+}
+```
+
+Maven reads Central with no configuration:
+
+```xml title="pom.xml"
+<dependency>
+  <groupId>studio.sculk</groupId>
+  <artifactId>sculk-paper</artifactId>
+  <version>6.0.0</version>
+</dependency>
 ```
 
 The project uses the `studio.sculk` Gradle plugin, which writes `paper-plugin.yml` from a `sculk { }` block
