@@ -67,6 +67,8 @@ Seed table from the jar scans (native since; states on older anchors). Only vers
 | Capability | Native since | Below that, within the supported range |
 | --- | --- | --- |
 | Data components on `ItemStack` | 1.21.3, so every anchor (experimental until 26.2 b100) | — ; per-component-type probes because types churn (`ShownInTooltip` → `TooltipDisplay` at 1.21.5, `MapItemColor` removed 26.3) |
+| Item use, wear, tool and content components (`consumable`, `food`, `use_cooldown`, `use_remainder`, `equippable`, `glider`, `tool`, `attribute_modifiers`, `death_protection`, `damage_resistant`, `repairable`, `enchantable`, `profile`, `potion_contents`, book contents, `container`, `bundle_contents`, `charged_projectiles`, `tooltip_style`, `custom_name`) | every anchor | — ; per-member probes: `Equippable` `equipOnInteract`/`canBeSheared`/`shearSound` and `Tool.canDestroyBlocksInCreative` 1.21.11 (Unavailable on 1.21.4: `ItemSpec.check` returns UnsupportedCapability when set); `ItemUseAnimation.SPEAR` is the trident on 1.21.4 and the spear from 1.21.11 (Emulated: Sculk maps `TRIDENT`); `DamageResistant` takes a `TagKey` to 1.21.11 and a `RegistryKeySet` from 26.1 (Emulated); arbitrary hidden components Degraded on 1.21.4 (own flag or `hide_additional_tooltip`) |
+| `map_color` item component | 1.21.3 to 26.2 | Unavailable on 26.3, which removed it: `ItemSpec.check` returns UnsupportedCapability |
 | `editPersistentDataContainer` on `ItemStack` | 1.21.4 | — |
 | `MenuType` typed view builders | 1.21.1 (builders verified in 1.21.4 jar) | — |
 | Dialogs | 1.21.7 | Unavailable; fallback is a developer decision per dialog |
@@ -189,9 +191,12 @@ Differences the capability engine must paper over, with the version they appear 
 | 1.21.7 | `PlayerLoginEvent` deprecated for connection events | Connection lifecycle adapter |
 | 1.21.10 | Teleport keeps vanilla passenger semantics; `TeleportFlag.EntityState` is a no-op | Explicit `retainPassengers` option implemented per anchor |
 | 1.21.11 | Gamerules keyed by registry | Key-based gamerule access |
+| 1.21.11 | `ItemUseAnimation.SPEAR` renamed `TRIDENT`, a new `SPEAR` added; `Equippable` and `Tool` gain fields | `ItemSpec` writes `TRIDENT` by whichever name the server has and refuses the spear and the new fields where they are absent (ADR-0053); `integration-tests/items` checks each anchor |
 | 26.1 | World identity by key; `WorldInfo.getName` obsolete; storage layout moved | Keys in persistence; name migration helper |
+| 26.1 | `DamageResistant` takes a registered tag instead of a `TagKey` | `ItemSpec.damageResistant` stays a tag key; Sculk picks the factory the server has |
 | 26.2 | Adventure 5; beds lose block entities and PDC | Tests run on both Adventure lines; documented data loss event |
 | 26.3 | `PlayerAnimationEvent` → `PlayerArmSwingEvent`; `PotionBrewer` deprecated | Event adapter; data-driven brewing recipes |
+| 26.3 | `SWING_ANIMATION` → `ATTACK_ANIMATION`; `MAP_COLOR` removed | `ItemSpec.swingAnimation` writes whichever exists; `ItemSpec.mapColor` is refused on 26.3 |
 
 ## Disabling a plugin
 

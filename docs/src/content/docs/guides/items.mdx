@@ -14,7 +14,9 @@ import { Aside } from '~/components/mdx';
 `sculk-items` (packages `studio.sculk.item` and `studio.sculk.pdc`) describes items as data and
 builds them from Paper's data components. The same spec produces the same item on Paper 1.21.4
 through 26.3, Folia and Canvas, although the components themselves changed shape in between; the
-[combat components](#weapons-and-combat) need 1.21.11 or later.
+[combat components](#weapons-and-combat) need 1.21.11 or later. Food, equipment, tools, heads,
+potions, books and containers are [covered too](#food-equipment-tools-and-contents), and any
+other component goes through a typed escape hatch.
 
 ```kotlin title="build.gradle.kts"
 dependencies {
@@ -146,6 +148,177 @@ buckler.check()
     .onSuccess { player.inventory.addItem(it.create()) }
     .onFailure { logger.warning(it.describe()) }
 ```
+
+## Food, equipment, tools and contents
+
+A spec models every other component plugins commonly set. Each takes a small immutable value, so a
+spec stays plain data; all are `@SculkExperimental` while their shape settles.
+
+```kotlin
+import net.kyori.adventure.key.Key
+import org.bukkit.Material
+import org.bukkit.inventory.EquipmentSlot
+import org.bukkit.inventory.EquipmentSlotGroup
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.item.ConsumeEffect
+import studio.sculk.item.Consumable
+import studio.sculk.item.Equippable
+import studio.sculk.item.Food
+import studio.sculk.item.KeySet
+import studio.sculk.item.StatusEffect
+import studio.sculk.item.Tool
+import studio.sculk.item.UseAnimation
+import studio.sculk.item.UseCooldown
+import studio.sculk.item.item
+import kotlin.time.Duration.Companion.seconds
+
+@OptIn(SculkExperimental::class)
+val tonic = item(Material.PAPER) {
+    name = "<primary>Sculk Tonic"
+    consumable = Consumable(
+        duration = 1.seconds,
+        animation = UseAnimation.DRINK,
+        effects = listOf(ConsumeEffect.ApplyEffects(listOf(StatusEffect(Key.key("minecraft:speed"), 30.seconds, amplifier = 1)))),
+    )
+    food = Food(nutrition = 4, saturation = 2f, canAlwaysEat = true)
+    useCooldown = UseCooldown(10.seconds, group = Key.key("shop:tonics"))
+    useRemainder = item(Material.GLASS_BOTTLE)
+}
+
+// A diamond helmet's look on any item, with no resource pack.
+@OptIn(SculkExperimental::class)
+val crown = item(Material.GOLD_NUGGET) {
+    name = "<primary>Crown"
+    equippable = Equippable(EquipmentSlot.HEAD, assetId = Equippable.DIAMOND)
+    attribute(Key.key("minecraft:armor"), 3.0, slot = EquipmentSlotGroup.HEAD)
+}
+
+@OptIn(SculkExperimental::class)
+val hammer = item(Material.IRON_PICKAXE) {
+    tool = Tool(
+        rules = listOf(Tool.Rule(KeySet.tag(Key.key("minecraft:mineable/pickaxe")), speed = 4f, correctForDrops = true)),
+        damagePerBlock = 2,
+    )
+    repairable = KeySet.of(Key.key("minecraft:iron_block"))
+}
+```
+
+| Property | Component | What it sets |
+| --- | --- | --- |
+| `consumable` | `consumable` | Use time, animation, sound, particles, and effects on finishing (apply, remove or clear status effects, random teleport, sound) |
+| `food` | `food` | Nutrition, saturation, whether it can be eaten when full; pair with `consumable` |
+| `useCooldown` | `use_cooldown` | A cooldown after each use, shared by a group |
+| `useRemainder` | `use_remainder` | The item left once it is used up, as a spec |
+| `equippable` | `equippable` | Slot, equip sound, equipment model (`assetId`), camera overlay, allowed entities, dispensable, swappable, damage on hurt, equip on interact, shearing |
+| `glider` | `glider` | Glides like an elytra while worn in the chest slot |
+| `tool` | `tool` | Default mining speed, durability per block, rules by block tag or list with speed and drops, creative breaking |
+| `attribute(...)` | `attribute_modifiers` | A modifier: attribute, amount, operation, slot group and id |
+| `deathProtection` | `death_protection` | Saves the holder as a totem does, then applies effects |
+| `damageResistant` | `damage_resistant` | A damage type tag the dropped item ignores, such as `minecraft:is_fire` |
+| `repairable` | `repairable` | The items or item tag that repair it in an anvil |
+| `enchantable` | `enchantable` | How well it enchants at a table |
+| `profile` | `profile` | The player a head shows, by name, UUID or texture |
+| `potion` | `potion_contents` | Base potion, colour, extra effects, translated name |
+| `writtenBook`, `writableBook` | `written_book_content`, `writable_book_content` | A signed book's pages as components; a book and quill's as text |
+| `container(...)`, `bundle(...)`, `chargedProjectiles(...)` | `container`, `bundle_contents`, `charged_projectiles` | Items inside, as specs |
+| `customName` | `custom_name` | A name as if renamed in an anvil, shown instead of `name`, not italic |
+| `tooltipStyle` | `tooltip_style` | The tooltip's background and frame sprites |
+| `hide(key, ...)` | `tooltip_display` | Hides any component's tooltip lines, by key |
+| `mapColor` | `map_color` | A filled map's ink colour, until 26.3 |
+
+Writing any attribute modifier replaces the material's own, as in Minecraft: a sword given luck loses
+its attack damage unless the spec adds that too. Modifier ids default to one derived from the
+attribute and the slot, so the same spec makes the same modifier on every restart; two modifiers
+of one attribute in one slot need their own ids.
+
+`name` is the item's own name (`item_name`): never italic, and an anvil rename replaces it on screen.
+`customName` is what an anvil rename writes (`custom_name`); Sculk makes it non-italic unless the
+template says otherwise. Use `name` for items you hand out and `customName` only to reproduce a
+renamed item.
+
+### Heads
+
+```kotlin
+item(Material.PLAYER_HEAD) { profile = Profile(texture = "eyJ0ZXh0dXJlcyI6...") }
+item(Material.PLAYER_HEAD) { profile = Profile(name = player.name, uuid = player.uniqueId) }
+```
+
+Sculk never looks a profile up: building a head never blocks or touches the network, on any thread.
+A texture value (with its signature, if you have one) shows that skin with no lookup at all, so use
+it for menus. A name or UUID alone goes to the client as it is and the client fetches the skin
+itself, so it can appear a moment late, or not at all for a name nobody owns.
+
+### Limits
+
+Every value is checked where it is built against what Minecraft accepts, so a plugin cannot hand a
+player an item that disconnects them or the server cannot save:
+
+| Limit | Value |
+| --- | --- |
+| Stack size, `amount`, `maxStackSize` | 1 to 99 |
+| Lore | 256 lines |
+| A name, lore line or value | 32767 characters |
+| Enchantment level | 1 to 255 |
+| Status effect | at least one tick, amplifier 0 to 255 |
+| Book pages | 100; a signed page 32767 characters as JSON, a whole signed book 262144; a book and quill page 1024 characters; title 32 |
+| Container, bundle, crossbow | 256, 64 and 3 stacks; 1024 items inside one item at every depth |
+| Player name | 1 to 16 printable characters |
+
+Numbers must be finite: NaN or infinity throws. Signed book pages are never resolved for the reader,
+so a selector, score or NBT component built from player input cannot read server data.
+
+Registry entries (status effects, potions, attributes, entity types, blocks, items and their tags,
+hidden component types) are keys, and `spec.check()` confirms the server has registered each one,
+for the spec and every item inside it.
+
+### Anything else
+
+For a component Sculk does not model, set it through Paper's own type. Sculk writes it exactly as
+given, after every modelled component, and checks nothing about it:
+
+```kotlin
+item(Material.IRON_SWORD) {
+    component(DataComponentTypes.REPAIR_COST, 7)
+    component(DataComponentTypes.INTANGIBLE_PROJECTILE)
+    remove(DataComponentTypes.ATTRIBUTE_MODIFIERS) // drop the sword's own damage
+}
+```
+
+### Reading a stack
+
+`ItemSpec.from(stack)` returns a spec that recreates the stack exactly: every component it carries,
+including those Sculk does not model, those Paper does not expose (another plugin's custom data) and
+its persistent data. Its properties start unset, so `with { }` changes the item on top and keeps the
+rest; a Nexo or ItemsAdder item stays that item.
+
+```kotlin
+val tagged = ItemSpec.from(stack).getOrThrow().with {
+    lore("<muted>Sold by <seller>")
+    value("seller", seller.name)
+}.create()
+```
+
+`ItemComponents.of(stack)` reads a stack back through the same types a spec writes (`food`,
+`equippable`, `tool`, `attributes`, `profile`, `potion` and so on), plus `get(type)` for any of
+Paper's components and `isOverridden(type)` to tell a stack's own value from its material's default.
+
+### Versions of these components
+
+Every component above exists on every supported version. A few fields do not, and Sculk handles the
+renames so a spec is written once:
+
+| What | Paper 1.21.4 | 1.21.11 to 26.2 | 26.3 |
+| --- | --- | --- | --- |
+| `Equippable.equipOnInteract`, `canBeSheared`, `shearSound` | `UnsupportedCapability` if set | written | written |
+| `Tool.canDestroyBlocksInCreative = false` | `UnsupportedCapability` | written | written |
+| `UseAnimation.TRIDENT` | written as 1.21.4's `SPEAR` | `TRIDENT` | `TRIDENT` |
+| `UseAnimation.SPEAR` (the spear) | `UnsupportedCapability` | written | written |
+| `hide(key)` | through the component's own flag, or `hide_additional_tooltip`, which hides every extra line | `tooltip_display` | `tooltip_display` |
+| `damageResistant` | tag key | tag key (1.21.11), registered tag (26.1+) | registered tag |
+| `mapColor` | written | written | `UnsupportedCapability`: 26.3 removed it |
+| `unbreakable` | valued component | flag component | flag component |
+
+`integration-tests/items` writes every component on each anchor and reads it back from the real stack.
 
 ## Persistent data
 
