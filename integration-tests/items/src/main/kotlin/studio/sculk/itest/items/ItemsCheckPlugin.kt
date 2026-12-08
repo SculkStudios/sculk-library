@@ -40,7 +40,9 @@ import studio.sculk.paper.PaperRuntime
 import studio.sculk.paper.Sculk
 import studio.sculk.pdc.PdcCodec
 import studio.sculk.pdc.PdcKey
+import studio.sculk.pdc.StoredLocation
 import studio.sculk.pdc.read
+import studio.sculk.pdc.write
 import java.io.File
 import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
@@ -154,6 +156,19 @@ class ItemsCheckPlugin : JavaPlugin() {
             (copy.read(owner).getOrNull() == id && copy.read(tags).getOrNull() == listOf("rare", "shop")) to
                 "owner ${copy.read(owner)}, tags ${copy.read(tags)}"
         }
+        results.verdict("item-stack-and-location-codecs") {
+            val held = PdcKey(NamespacedKey("sculk-itest", "held"), PdcCodec.ITEM_STACK)
+            val home = PdcKey(NamespacedKey("sculk-itest", "home"), PdcCodec.LOCATION)
+            val spawn = server.worlds.first().spawnLocation
+            val carrier = ItemStack.of(Material.PAPER)
+            carrier.write(held, stack)
+            carrier.write(home, StoredLocation.of(spawn))
+            val copy = ItemStack.deserializeBytes(carrier.serializeAsBytes())
+            val stackBack = copy.read(held).getOrNull()
+            val homeBack = copy.read(home).getOrNull()?.resolve()
+            val missing = StoredLocation(Key.key("sculk-itest:nowhere"), 0.0, 0.0, 0.0).resolve()
+            (stackBack == stack && homeBack == spawn && missing == null) to "stack $stackBack, home $homeBack, missing world $missing"
+        }
         results.verdict("custom-items") {
             val scope = sculk.scope.child("items-check")
             val items = CustomItems(sculk)
@@ -228,7 +243,7 @@ class ItemsCheckPlugin : JavaPlugin() {
                 is Tag<*> -> bypassed.tagKey().key()
                 else -> bypassed
             }
-            val sound = blocking?.property("BlocksAttacks", "blockSound")
+            val sound = soundKey(blocking?.property("BlocksAttacks", "blockSound"))
             val ok = delay == 0.25f && scale == 0.5f && angle == 60f && types == listOf(generic) && threshold == 3f &&
                 bypass == Key.key("minecraft:bypasses_shield") && sound == bell
             ok to "delay $delay, scale $scale, angle $angle, types $types, threshold $threshold, bypassedBy $bypass, sound $sound"
@@ -276,7 +291,7 @@ class ItemsCheckPlugin : JavaPlugin() {
             val piercing = it.component("PIERCING_WEAPON")
             val knockback = piercing?.property("PiercingWeapon", "dealsKnockback")
             val dismounts = piercing?.property("PiercingWeapon", "dismounts")
-            val hit = piercing?.property("PiercingWeapon", "hitSound")
+            val hit = soundKey(piercing?.property("PiercingWeapon", "hitSound"))
             (knockback == false && dismounts == true && hit == bell) to "dealsKnockback $knockback, dismounts $dismounts, hitSound $hit"
         }
 

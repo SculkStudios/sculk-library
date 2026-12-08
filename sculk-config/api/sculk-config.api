@@ -7,6 +7,41 @@ public final synthetic class studio/sculk/config/Comment$Impl : studio/sculk/con
 	public final synthetic fun lines ()[Ljava/lang/String;
 }
 
+public abstract interface class studio/sculk/config/ConfigChange {
+	public abstract fun describe ()Ljava/lang/String;
+	public abstract fun getPath ()Ljava/lang/String;
+}
+
+public final class studio/sculk/config/ConfigChange$Added : studio/sculk/config/ConfigChange {
+	public fun describe ()Ljava/lang/String;
+	public fun getPath ()Ljava/lang/String;
+	public final fun getValue ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/config/ConfigChange$Removed : studio/sculk/config/ConfigChange {
+	public fun describe ()Ljava/lang/String;
+	public final fun getMigration ()I
+	public fun getPath ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/config/ConfigChange$Renamed : studio/sculk/config/ConfigChange {
+	public fun describe ()Ljava/lang/String;
+	public final fun getFrom ()Ljava/lang/String;
+	public final fun getMigration ()I
+	public fun getPath ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/config/ConfigChange$Set : studio/sculk/config/ConfigChange {
+	public fun describe ()Ljava/lang/String;
+	public final fun getMigration ()I
+	public fun getPath ()Ljava/lang/String;
+	public final fun getValue ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class studio/sculk/config/ConfigConflict : studio/sculk/SculkFailure {
 	public fun <init> (Ljava/lang/String;)V
 	public final fun getFile ()Ljava/lang/String;
@@ -45,6 +80,7 @@ public final class studio/sculk/config/ConfigFile : studio/sculk/SculkHandle {
 	public final fun getPath ()Ljava/nio/file/Path;
 	public final fun getValue ()Ljava/lang/Object;
 	public final fun onChange (Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkHandle;
+	public final fun plan ()Lstudio/sculk/SculkResult;
 	public final fun reload ()Lstudio/sculk/SculkResult;
 	public final fun save (Ljava/lang/Object;)Lstudio/sculk/SculkResult;
 	public final fun update (Ljava/util/Map;)Lstudio/sculk/SculkResult;
@@ -71,6 +107,19 @@ public final class studio/sculk/config/ConfigOptions {
 	public final fun setVersion (I)V
 	public final fun setWarn (Lkotlin/jvm/functions/Function1;)V
 	public final fun validate (Lkotlin/jvm/functions/Function2;)V
+}
+
+public final class studio/sculk/config/ConfigPlan {
+	public final fun describe ()Ljava/lang/String;
+	public final fun getBacksUp ()Z
+	public final fun getChanges ()Ljava/util/List;
+	public final fun getFile ()Ljava/lang/String;
+	public final fun getFromVersion ()Ljava/lang/Integer;
+	public final fun getRewrites ()Z
+	public final fun getToVersion ()I
+	public final fun getUnknownKeys ()Ljava/util/List;
+	public final fun isEmpty ()Z
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class studio/sculk/config/ConfigSerializers {
@@ -130,6 +179,8 @@ public final class studio/sculk/config/SculkConfig {
 	public static final field VERSION_KEY Ljava/lang/String;
 	public final fun load (Ljava/nio/file/Path;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkResult;
 	public static synthetic fun load$default (Lstudio/sculk/config/SculkConfig;Ljava/nio/file/Path;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+	public final fun plan (Ljava/nio/file/Path;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkResult;
+	public static synthetic fun plan$default (Lstudio/sculk/config/SculkConfig;Ljava/nio/file/Path;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
 }
 
 public final class studio/sculk/config/SecretSerializer : kotlinx/serialization/KSerializer {

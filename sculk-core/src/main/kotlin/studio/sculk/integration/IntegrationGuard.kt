@@ -42,7 +42,16 @@ internal class IntegrationGuard(
         return checkNotNull(broken.get())
     }
 
-    private inner class Handler(private val target: Any) : InvocationHandler {
+    // A value the adapter returned goes back to it as itself, so the adapter recognises its own objects.
+    private fun unwrap(value: Any?): Any? = if (value != null &&
+        Proxy.isProxyClass(value.javaClass)
+    ) {
+        (Proxy.getInvocationHandler(value) as? Handler)?.target ?: value
+    } else {
+        value
+    }
+
+    private inner class Handler(val target: Any) : InvocationHandler {
         override fun invoke(proxy: Any, method: Method, arguments: Array<out Any?>?): Any? {
             val args = arguments ?: NO_ARGUMENTS
             when (method.name) {
@@ -53,7 +62,7 @@ internal class IntegrationGuard(
             val shape = shapeOf(method)
             broken.get()?.let { return shape.fail(it) }
             val completion = if (shape.suspending) args.last() else null
-            val passed: Array<Any?> = Array(args.size) { args[it] }
+            val passed: Array<Any?> = Array(args.size) { unwrap(args[it]) }
             if (completion != null) passed[passed.lastIndex] = Resumed(shape, completion.asContinuation())
             val returned = try {
                 method.invoke(target, *passed)
@@ -103,7 +112,8 @@ internal class IntegrationGuard(
         val logical = if (continuation != null) argument(continuation) else method.genericReturnType
         val returnsResult = logical != null && raw(logical) == SculkResult::class.java
         val value = if (logical != null && returnsResult) argument(logical) else logical
-        val guarded = value?.let(::raw)?.takeIf { it.isInterface && it.packageName == packageName }
+        // A sealed interface cannot be proxied; its permitted classes are the adapter's own values.
+        val guarded = value?.let(::raw)?.takeIf { it.isInterface && !it.isSealed && it.packageName == packageName }
         return Shape(continuation != null, returnsResult, guarded)
     }
 

@@ -167,7 +167,7 @@ class AuthorToolsFunctionalTest {
         assertTrue(properties.contains("sha1=$sha1\n"), properties)
         ZipFile(projectDir.resolve("build/sculk/resourcepack/fixture.zip")).use { packZip ->
             val meta = packZip.getInputStream(packZip.getEntry("pack.mcmeta")).readBytes().toString(Charsets.UTF_8)
-            assertTrue(meta.contains("\"pack_format\": 46") && meta.contains("\"max_format\": [97, 1]"), meta)
+            assertTrue(meta.contains("\"pack_format\": 46") && meta.contains("\"max_format\": [104, 0]"), meta)
         }
 
         val second = runner(gradleVersion, "build").build()

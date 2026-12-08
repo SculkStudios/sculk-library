@@ -38,15 +38,34 @@ class CommandBuilderTest {
     }
 
     @Test
-    fun `a required argument after an optional one is refused`() {
-        val failure = assertThrows<IllegalStateException> {
+    fun `an optional argument in the middle needs a fixed count of required arguments after it`() {
+        val ambiguous = assertThrows<IllegalStateException> {
             command("give") {
                 word("player").optional()
-                integer("amount")
+                word("item")
+                integer("amount").optional()
                 executes {}
             }
         }
-        assertEquals("<amount> is required but follows the optional <player>; only the last arguments can be optional.", failure.message)
+        assertEquals(
+            "<amount> follows the optional <player>, which may be left out, so every argument after <player> must be required " +
+                "and read a fixed number of words: no optional, greedy or flag arguments.",
+            ambiguous.message,
+        )
+        assertThrows<IllegalStateException> {
+            command("msg") {
+                word("player").optional()
+                greedy("message")
+                executes {}
+            }
+        }
+        assertThrows<IllegalStateException> {
+            command("give") {
+                word("player").optional().also { executes {} }
+                word("item")
+                executes {}
+            }
+        }
     }
 
     @Test

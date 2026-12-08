@@ -1,7 +1,9 @@
 package studio.sculk.execution
 
 import studio.sculk.SculkHandle
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkInternal
+import studio.sculk.diagnostics.TaskSnapshot
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -15,7 +17,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * or entity tasks, which is why every task is tracked until it finishes.
  */
 @SculkInternal
-public class TaskTracker(private val description: String) {
+public class TaskTracker(private val description: String, private val recordSites: Boolean = false) {
     private val live = ConcurrentHashMap.newKeySet<Task>()
 
     @Volatile
@@ -26,11 +28,19 @@ public class TaskTracker(private val description: String) {
 
     /** One unit of tracked work. Platforms call [run] from their task and [retire] from their retired callback. */
     @SculkInternal
-    public inner class Task internal constructor(private val work: SculkExecutor.Work, private val repeating: Boolean) {
+    public inner class Task internal constructor(
+        private val work: SculkExecutor.Work,
+        private val repeating: Boolean,
+        private val context: ExecutionContext?,
+        private val site: StackTraceElement?,
+    ) {
         private val claimed = AtomicBoolean()
 
         @Volatile
         internal var cancel: (() -> Unit)? = null
+
+        @OptIn(SculkExperimental::class)
+        internal fun snapshot(): TaskSnapshot = TaskSnapshot(context?.toString() ?: "unknown", repeating, site)
 
         internal fun claim(): Boolean = claimed.compareAndSet(false, true).also { if (it) live.remove(this) }
 
@@ -56,14 +66,24 @@ public class TaskTracker(private val description: String) {
         }
     }
 
+    /** The tasks still pending, with where they were scheduled when sites are recorded. */
+    @OptIn(SculkExperimental::class)
+    public fun snapshot(): List<TaskSnapshot> = live.map(Task::snapshot)
+
     /**
      * Tracks [work] and starts it with [start], which returns how to cancel the platform's task, or
      * null when the platform refused it because its entity is already gone; the work is then retired
-     * at once. Throws [IllegalStateException] once [shutdown] has run.
+     * at once. Throws [IllegalStateException] once [shutdown] has run. With site recording on, the task
+     * remembers the first plugin frame that scheduled it.
      */
-    public fun submit(work: SculkExecutor.Work, repeating: Boolean, start: (Task) -> (() -> Unit)?): SculkHandle {
+    public fun submit(
+        work: SculkExecutor.Work,
+        repeating: Boolean,
+        context: ExecutionContext? = null,
+        start: (Task) -> (() -> Unit)?,
+    ): SculkHandle {
         check(!closed) { "$description has shut down." }
-        val task = Task(work, repeating)
+        val task = Task(work, repeating, context, if (recordSites) CallSites.caller() else null)
         live += task
         val cancel = try {
             start(task)

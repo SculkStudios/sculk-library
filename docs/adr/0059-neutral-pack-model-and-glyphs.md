@@ -29,8 +29,8 @@ ADR-0049's language-level limit rules it out for the second. A second model in `
   that refuses to guess. `pack.mcmeta` is the server's to write.
 - **Rules from data.** `PackFormatTable` is generated from `src/data/pack-formats.tsv` at build time (no class-loader
   resource lookup inside Gradle). Anchored rows come from the pinned server jars and a test fails when
-  `gradle/servers.json` pins one the table lacks; other rows come from minecraft.wiki. 26.4 is format 104.0 and not
-  anchored until Paper 26.4 is stable. `PackRules` (PR001 to PR014) keys each rule on a row, judges a file inside an
+  `gradle/servers.json` pins one the table lacks; other rows come from minecraft.wiki. 26.4 is format 104.0, anchored
+  by its release candidate, 26.4-rc-2. `PackRules` (PR001 to PR014) keys each rule on a row, judges a file inside an
   overlay by the overlay's formats, and returns findings with the Doctor's `Severity`; `sculk-tooling-core`'s
   validator appends them, so a pack fails the Gradle build for an error rule. `PackFormatNumber` in the tooling core
   becomes a type alias of the model's.
@@ -63,5 +63,5 @@ ADR-0049's language-level limit rules it out for the second. A second model in `
 Plugins describe packs in code, merge several plugins' packs into one, and check them against the clients they
 claim; the build does the same for the source directory and generates glyph tags. Not proved: that a rendering
 client accepts every generated file (the test client checks download and SHA-1 only), rules for versions between
-anchors (they come from the wiki), shader rules beyond "keep shaders in an overlay", and the 26.4 rows until Paper
-26.4 is stable. Each Minecraft drop needs a row in `pack-formats.tsv` and a review of `PackRules`.
+anchors (they come from the wiki), and shader rules beyond "keep shaders in an overlay". Each Minecraft drop
+needs a row in `pack-formats.tsv` and a review of `PackRules`.

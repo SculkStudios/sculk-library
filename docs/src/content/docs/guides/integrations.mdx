@@ -250,6 +250,28 @@ edits on the thread owning the cuboid: on Folia an edit spanning more than one r
 `UnsupportedCapability` instead of being half applied, so split large edits or use
 FastAsyncWorldEdit on Paper.
 
+## Publishing your own plugin's API
+
+A plugin other plugins build on, an economy, punishments or votes, publishes its API through
+Bukkit's `ServicesManager`, as Vault and LuckPerms do. `publishService` registers it and
+unregisters it when the plugin scope closes, or a narrower scope you pass:
+
+```kotlin
+@OptIn(SculkExperimental::class)
+override suspend fun start() {
+    sculk.publishService<VotesApi>(VotesService(database), ServicePriority.Normal)
+}
+```
+
+Another plugin, with yours as a dependency, reads it with `sculk.findService<VotesApi>()`, which is
+`null` when nothing is published. Read it where you use it: the publishing plugin can be disabled.
+
+The API type must live in a jar both plugins load without relocation, usually your plugin's own API
+package; Sculk itself is relocated into each plugin, so a Sculk type would be a different class to
+each. `runtime.services` stays private to your plugin on purpose; publishing is the explicit way to
+share. Velocity has no services manager: proxy plugins expose an API through their main class, which
+others reach with `PluginManager.getPlugin(id)`.
+
 ## Testing
 
 Each module ships its fake beside the code, in its `testing` package: `FakeLuckPerms`,

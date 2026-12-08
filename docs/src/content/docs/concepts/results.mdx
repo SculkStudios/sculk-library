@@ -115,6 +115,38 @@ val database = Database.open(sculk.scope, config, onFailure = { failure -> metri
 A reporter runs on whatever thread found the failure, often a network or pool thread, so it must
 be quick and must not block.
 
+### Sending failures somewhere
+
+When the database goes down, a thousand identical warnings help nobody. `Failures` is a reporter
+that holds back duplicates, rate-limits what is left, redacts secrets and hands each report to one or
+more sinks off the calling thread:
+
+```kotlin
+@OptIn(SculkExperimental::class)
+val failures = Failures.open(
+    sculk.scope,
+    FailureSettings(
+        dedupWindow = 10.minutes,
+        perMinute = 10,
+        secrets = listOf(config.database.password),
+        facts = mapOf("Plugin" to pluginMeta.version, "Server" to server.version),
+    ),
+    listOf(FailureSink.log(sculk.log), FailureSink.file(dataFolder.toPath().resolve("failures.log"))),
+)
+val database = Database.open(sculk.scope, config, onFailure = failures).getOrElse { return }
+```
+
+| Filter | What it does |
+| --- | --- |
+| Duplicates | The same failure, by kind and redacted message, is reported once per `dedupWindow`; the next report after the window says how many were held back. |
+| Rate limit | At most `perMinute` reports reach the sinks in any minute; the next one that does says how many were dropped. |
+| Redaction | Every `Secret` you list and anything credential-shaped (`password=`, `token=`, bearer tokens, a user and password in a URL, Discord webhook URLs) becomes `<redacted>` in the message and the whole cause chain. |
+| Facts | Versions and other context you pass travel with every report. |
+
+A sink is one suspending function, `FailureSink { report -> }`, called on `Async` one report at a
+time, so it may post to a webhook or write a file. A sink that throws loses only its own copy; the
+count is `failures.failedWrites`. In tests, `RecordingFailureSink` from the test kit keeps every report.
+
 ## Secret
 
 `Secret` wraps a value that must never appear in logs, failures, diagnostics or generated files.

@@ -5,7 +5,10 @@ package studio.sculk.registry
 import io.papermc.paper.plugin.bootstrap.BootstrapContext
 import io.papermc.paper.registry.RegistryKey
 import io.papermc.paper.registry.TypedKey
+import io.papermc.paper.registry.data.BannerPatternRegistryEntry
+import io.papermc.paper.registry.data.DamageTypeRegistryEntry
 import io.papermc.paper.registry.data.EnchantmentRegistryEntry
+import io.papermc.paper.registry.data.PaintingVariantRegistryEntry
 import io.papermc.paper.registry.event.RegistryEvents
 import io.papermc.paper.registry.set.RegistryKeySet
 import io.papermc.paper.registry.set.RegistrySet
@@ -40,7 +43,7 @@ import java.util.concurrent.ConcurrentHashMap
 @SculkExperimental
 public fun BootstrapContext.registerEnchantment(key: Key, spec: EnchantmentSpec): SculkResult<TypedKey<Enchantment>> =
     RegistryContent.register(this, RegistryKey.ENCHANTMENT, key) { typed ->
-        RegistryAdapters.compose.compose(this, RegistryEvents.ENCHANTMENT) { registry, tags ->
+        RegistryAdapters.compose.compose<Enchantment, EnchantmentRegistryEntry.Builder>(this, RegistryKey.ENCHANTMENT) { registry, tags ->
             registry.register(typed) { builder ->
                 builder.description(spec.description)
                     .supportedItems(RegistryContent.keySet(RegistryKey.ITEM, spec.supportedItems, tags))
@@ -60,7 +63,7 @@ public fun BootstrapContext.registerEnchantment(key: Key, spec: EnchantmentSpec)
 @SculkExperimental
 public fun BootstrapContext.registerDamageType(key: Key, spec: DamageTypeSpec): SculkResult<TypedKey<DamageType>> =
     RegistryContent.register(this, RegistryKey.DAMAGE_TYPE, key) { typed ->
-        RegistryAdapters.compose.compose(this, RegistryEvents.DAMAGE_TYPE) { registry, _ ->
+        RegistryAdapters.compose.compose<DamageType, DamageTypeRegistryEntry.Builder>(this, RegistryKey.DAMAGE_TYPE) { registry, _ ->
             registry.register(typed) { builder ->
                 builder.messageId(spec.messageId).exhaustion(spec.exhaustion).damageScaling(spec.scaling)
                 spec.effect?.let(builder::damageEffect)
@@ -117,7 +120,7 @@ public fun BootstrapContext.registerTrimPattern(key: Key, spec: TrimPatternSpec)
 @SculkExperimental
 public fun BootstrapContext.registerBannerPattern(key: Key, spec: BannerPatternSpec): SculkResult<TypedKey<PatternType>> =
     RegistryContent.register(this, RegistryKey.BANNER_PATTERN, key) { typed ->
-        RegistryAdapters.compose.compose(this, RegistryEvents.BANNER_PATTERN) { registry, _ ->
+        RegistryAdapters.compose.compose<PatternType, BannerPatternRegistryEntry.Builder>(this, RegistryKey.BANNER_PATTERN) { registry, _ ->
             registry.register(typed) { builder -> builder.assetId(spec.assetId).translationKey(spec.translationKey) }
         }
     }
@@ -126,7 +129,7 @@ public fun BootstrapContext.registerBannerPattern(key: Key, spec: BannerPatternS
 @SculkExperimental
 public fun BootstrapContext.registerPaintingVariant(key: Key, spec: PaintingVariantSpec): SculkResult<TypedKey<Art>> =
     RegistryContent.register(this, RegistryKey.PAINTING_VARIANT, key) { typed ->
-        RegistryAdapters.compose.compose(this, RegistryEvents.PAINTING_VARIANT) { registry, _ ->
+        RegistryAdapters.compose.compose<Art, PaintingVariantRegistryEntry.Builder>(this, RegistryKey.PAINTING_VARIANT) { registry, _ ->
             registry.register(typed) { builder ->
                 builder.assetId(spec.assetId).width(spec.width).height(spec.height)
                 spec.title?.let(builder::title)

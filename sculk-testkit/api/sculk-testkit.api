@@ -1,3 +1,31 @@
+public final class studio/sculk/testkit/CommandRun {
+	public final fun endsAs (Lkotlin/reflect/KClass;)Lstudio/sculk/testkit/CommandRun;
+	public final fun fails (Ljava/lang/String;)Lstudio/sculk/testkit/CommandRun;
+	public static synthetic fun fails$default (Lstudio/sculk/testkit/CommandRun;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/testkit/CommandRun;
+	public final fun getInput ()Ljava/lang/String;
+	public final fun getMessages ()Ljava/util/List;
+	public final fun getReplies ()Ljava/util/List;
+	public final fun getResult ()Lstudio/sculk/command/CommandResult;
+	public final fun replies ([Ljava/lang/String;)Lstudio/sculk/testkit/CommandRun;
+	public final fun repliesWith (Ljava/lang/String;)Lstudio/sculk/testkit/CommandRun;
+	public final fun saysNothing ()Lstudio/sculk/testkit/CommandRun;
+	public final fun succeeds ()Lstudio/sculk/testkit/CommandRun;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/testkit/CommandTester {
+	public fun <init> ([Lstudio/sculk/command/CommandSpec;Lstudio/sculk/text/Text;Lstudio/sculk/command/CommandMessages;Lstudio/sculk/testkit/FakeClock;)V
+	public synthetic fun <init> ([Lstudio/sculk/command/CommandSpec;Lstudio/sculk/text/Text;Lstudio/sculk/command/CommandMessages;Lstudio/sculk/testkit/FakeClock;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getClock ()Lstudio/sculk/testkit/FakeClock;
+	public final fun getDispatcher ()Lstudio/sculk/command/CommandDispatcher;
+	public final fun run (Lstudio/sculk/testkit/FakeCommandSource;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun suggest (Lstudio/sculk/testkit/FakeCommandSource;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/testkit/CommandTesterKt {
+	public static final fun assertTreeSnapshot (Lstudio/sculk/command/CommandSpec;Ljava/nio/file/Path;)V
+}
+
 public abstract class studio/sculk/testkit/FakeAnswer {
 }
 
@@ -63,12 +91,13 @@ public final class studio/sculk/testkit/FakeClock : studio/sculk/time/SculkClock
 public final class studio/sculk/testkit/FakeCommandSource : studio/sculk/command/CommandSource {
 	public static final field Companion Lstudio/sculk/testkit/FakeCommandSource$Companion;
 	public fun <init> ()V
-	public fun <init> (Ljava/lang/String;Lstudio/sculk/command/SenderKind;Ljava/util/Set;Lstudio/sculk/execution/ExecutionContext;Ljava/util/UUID;Lstudio/sculk/permission/PermissionContext;)V
-	public synthetic fun <init> (Ljava/lang/String;Lstudio/sculk/command/SenderKind;Ljava/util/Set;Lstudio/sculk/execution/ExecutionContext;Ljava/util/UUID;Lstudio/sculk/permission/PermissionContext;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Lstudio/sculk/command/SenderKind;Ljava/util/Set;Lstudio/sculk/execution/ExecutionContext;Ljava/util/UUID;Lstudio/sculk/permission/PermissionContext;Ljava/util/Locale;)V
+	public synthetic fun <init> (Ljava/lang/String;Lstudio/sculk/command/SenderKind;Ljava/util/Set;Lstudio/sculk/execution/ExecutionContext;Ljava/util/UUID;Lstudio/sculk/permission/PermissionContext;Ljava/util/Locale;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun clearMessages ()V
 	public fun getAudience ()Lnet/kyori/adventure/audience/Audience;
 	public fun getExecutionContext ()Lstudio/sculk/execution/ExecutionContext;
 	public fun getKind ()Lstudio/sculk/command/SenderKind;
+	public fun getLocale ()Ljava/util/Locale;
 	public final fun getMessages ()Ljava/util/List;
 	public fun getName ()Ljava/lang/String;
 	public fun getPermissionContext ()Lstudio/sculk/permission/PermissionContext;
@@ -195,6 +224,7 @@ public final class studio/sculk/testkit/FakeExecutor : studio/sculk/execution/Sc
 	public final fun getPendingCount ()I
 	public fun getPlatform ()Ljava/lang/String;
 	public fun getRegionShift ()I
+	public fun liveTasks ()Ljava/util/List;
 	public fun owns (Lstudio/sculk/execution/ExecutionContext;)Z
 	public final fun remove (Lstudio/sculk/execution/EntityRef;)V
 	public final fun run (IJLkotlin/jvm/functions/Function2;)Ljava/lang/Object;
@@ -406,6 +436,24 @@ public final class studio/sculk/testkit/FakeWebResponse {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class studio/sculk/testkit/LeakAudit {
+	public final fun assertClean (I)V
+	public static synthetic fun assertClean$default (Lstudio/sculk/testkit/LeakAudit;IILjava/lang/Object;)V
+	public final fun getBaseline ()Lstudio/sculk/diagnostics/RuntimeSnapshot;
+}
+
+public final class studio/sculk/testkit/LeakAuditKt {
+	public static final fun assertClean (Lstudio/sculk/testkit/FakeRuntime;I)V
+	public static synthetic fun assertClean$default (Lstudio/sculk/testkit/FakeRuntime;IILjava/lang/Object;)V
+	public static final fun leakAudit (Lstudio/sculk/runtime/SculkRuntime;)Lstudio/sculk/testkit/LeakAudit;
+}
+
+public final class studio/sculk/testkit/RecordingFailureSink : studio/sculk/failure/FailureSink {
+	public fun <init> ()V
+	public final fun getReports ()Ljava/util/List;
+	public fun write (Lstudio/sculk/failure/FailureReport;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class studio/sculk/testkit/RecordingLog : studio/sculk/runtime/SculkLog {
 	public fun <init> ()V
 	public fun error (Ljava/lang/String;Ljava/lang/Throwable;)V
@@ -437,5 +485,15 @@ public final class studio/sculk/testkit/RecordingLog$Level : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/testkit/RecordingLog$Level;
 	public static fun values ()[Lstudio/sculk/testkit/RecordingLog$Level;
+}
+
+public final class studio/sculk/testkit/SuggestionCheck {
+	public final fun contains ([Ljava/lang/String;)Lstudio/sculk/testkit/SuggestionCheck;
+	public final fun exactly ([Ljava/lang/String;)Lstudio/sculk/testkit/SuggestionCheck;
+	public final fun excludes ([Ljava/lang/String;)Lstudio/sculk/testkit/SuggestionCheck;
+	public final fun getInput ()Ljava/lang/String;
+	public final fun getSuggestions ()Ljava/util/List;
+	public final fun getTexts ()Ljava/util/List;
+	public final fun withTooltip (Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/testkit/SuggestionCheck;
 }
 

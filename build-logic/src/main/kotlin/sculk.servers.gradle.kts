@@ -21,7 +21,7 @@ tasks.check { dependsOn(checkServerMatrix) }
 
 tasks.register<UpdateServerMatrix>("updateServerMatrix") {
     group = "sculk compatibility"
-    description = "Moves gradle/servers.json and the version catalog to the newest stable server builds (--report-only changes nothing)."
+    description = "Moves gradle/servers.json and the version catalog to the newest server builds (--report-only changes nothing)."
     servers = layout.projectDirectory.file(ServerMatrix.FILE)
     catalog = layout.projectDirectory.file("gradle/libs.versions.toml")
     scratch = layout.buildDirectory.file("tmp/updateServerMatrix/canvas.jar")

@@ -2,9 +2,11 @@ package studio.sculk.gradle
 
 import org.gradle.api.GradleException
 import org.gradle.api.Project
+import org.gradle.api.tasks.JavaExec
 import org.gradle.jvm.tasks.Jar
 import org.gradle.testfixtures.ProjectBuilder
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -12,6 +14,7 @@ import org.junit.jupiter.api.assertThrows
 import studio.sculk.tooling.LoadOrder
 import studio.sculk.tooling.Packaging
 import studio.sculk.tooling.PluginFlavour
+import studio.sculk.tooling.metrics.BStats
 
 class SculkPluginTest {
     private fun project(): Project = ProjectBuilder.builder().withName("hud").build().also {
@@ -24,7 +27,8 @@ class SculkPluginTest {
     @Test
     fun `applying the plugin registers metadata, loader, Doctor and run tasks`() {
         val project = project()
-        listOf("generateSculkMetadata", "generateSculkLoader", "sculkDoctor", "sculkAgentFiles", "shadowJar")
+        listOf("generateSculkMetadata", "generateSculkLoader", "sculkDoctor", "sculkTranslations", "sculkAgentFiles", "shadowJar")
+            .plus(listOf("generateSculkMetrics"))
             .plus(listOf("runServer", "runFolia", "runVelocity"))
             .forEach { assertNotNull(project.tasks.findByName(it), it) }
         assertNotNull(project.configurations.findByName("sculkLibrary"))
@@ -46,6 +50,52 @@ class SculkPluginTest {
         assertEquals("com.example.hud.libs", sculk.relocationPrefix.get())
         assertEquals("com.example.hud.SculkLibraryLoader", sculk.loaderClass.get())
         assertEquals(Defaults.sculkVersion, sculk.sculkVersion.get())
+    }
+
+    @Test
+    fun `bStats reaches implementation only with a service id, as bstats-velocity on a proxy`() {
+        val none = project()
+        assertTrue(none.configurations.getByName("implementation").dependencies.none { it.group == "org.bstats" })
+
+        val paper = project()
+        paper.sculk.mainClass.set("com.example.hud.HudPlugin")
+        paper.sculk.metrics { it.bstats(12345) }
+        assertEquals("com.example.hud.SculkMetrics", paper.sculk.metrics.metricsClass.get())
+        val bukkit = paper.configurations.getByName("implementation").dependencies.single { it.group == "org.bstats" }
+        assertEquals("bstats-bukkit" to BStats.VERSION, bukkit.name to bukkit.version)
+
+        val proxy = project()
+        proxy.sculk.flavour.set(PluginFlavour.VELOCITY)
+        proxy.sculk.metrics { it.bstats(7) }
+        val velocity = proxy.configurations.getByName("implementation").dependencies.single { it.group == "org.bstats" }
+        assertEquals("bstats-velocity", velocity.name)
+    }
+
+    private fun Project.runArguments(task: String): List<String> =
+        (tasks.getByName(task) as JavaExec).jvmArgumentProviders.flatMap { it.asArguments() }
+
+    @Test
+    fun `every run task turns development checks on unless the build turns them off`() {
+        listOf("runServer", "runFolia", "runVelocity").forEach { task ->
+            assertTrue("-Dsculk.development=true" in project().runArguments(task), task)
+        }
+        val off = project().also { project -> project.sculk.dev { it.developmentChecks.set(false) } }
+        assertFalse("-Dsculk.development=true" in off.runArguments("runServer"))
+    }
+
+    @Test
+    fun `hot swap adds enhanced class redefinition to Paper and Folia runs only under the library loader`() {
+        val redefinition = "-XX:+AllowEnhancedClassRedefinition"
+        assertFalse(redefinition in project().runArguments("runServer"), "off by default")
+        val hot = project().also { project -> project.sculk.dev { it.hotswap.set(true) } }
+        assertTrue(redefinition in hot.runArguments("runServer"))
+        assertTrue(redefinition in hot.runArguments("runFolia"))
+        assertFalse(redefinition in hot.runArguments("runVelocity"))
+        val shaded = project().also { project ->
+            project.sculk.dev { it.hotswap.set(true) }
+            project.sculk.packaging.set(Packaging.SHADE)
+        }
+        assertFalse(redefinition in shaded.runArguments("runServer"), "relocated libraries cannot be hot swapped")
     }
 
     @Test

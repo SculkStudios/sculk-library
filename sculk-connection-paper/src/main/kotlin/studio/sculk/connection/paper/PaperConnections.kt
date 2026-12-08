@@ -21,6 +21,7 @@ import org.bukkit.event.player.AsyncPlayerPreLoginEvent
 import org.bukkit.event.player.PlayerEvent
 import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerLinksSendEvent
+import org.bukkit.event.server.ServerListPingEvent
 import org.bukkit.plugin.EventExecutor
 import org.bukkit.util.CachedServerIcon
 import org.spigotmc.event.player.PlayerSpawnLocationEvent
@@ -63,6 +64,7 @@ import studio.sculk.paper.PaperRuntime
 import studio.sculk.paper.ref
 import studio.sculk.paper.service
 import java.io.ByteArrayInputStream
+import java.lang.reflect.Method
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
@@ -453,6 +455,7 @@ public class PaperConnections internal constructor(
             }
             if (response.hidePlayers) event.setHidePlayers(true)
             response.favicon?.let { favicon -> icon(favicon)?.let(event::setServerIcon) }
+            response.contact?.let { contact -> SET_CONTACT?.invoke(event, contact) }
         }
     }
 
@@ -494,6 +497,11 @@ public class PaperConnections internal constructor(
         const val WORK_PARALLELISM = 64
         val SAMPLE_ID = UUID(0, 0)
         val DEFAULT_REASON = OnFailure.DEFAULT_REASON
+
+        // The server-list contact line exists from Paper 26.4; this module compiles against the 1.21.4 floor.
+        val SET_CONTACT: Method? by lazy {
+            runCatching { ServerListPingEvent::class.java.getMethod("setContact", String::class.java) }.getOrNull()
+        }
 
         fun namespaced(key: String): NamespacedKey = checkNotNull(NamespacedKey.fromString(key)) { "$key is not a namespaced key" }
 

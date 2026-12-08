@@ -6,7 +6,7 @@ since: '6.0'
 runs: sender
 support:
   paper: { level: full, note: "through sculk-commands-paper" }
-  folia: { level: full, note: "through sculk-commands-paper" }
+  folia: { level: full, note: "through sculk-commands-paper; add() is refused, Folia does not reload data packs" }
   canvas: { level: full, note: "through sculk-commands-paper" }
   velocity: { level: full, note: "through sculk-commands-velocity" }
 ---
@@ -25,11 +25,16 @@ dependencies {
 }
 ```
 
+The command declarations and test snippets on this page are kept compiling and passing in the
+module's `CommandGuideTest`; the registration and custom-message snippets are not. What a real
+client sees, completions, tooltips, help and error markers included, is checked on Paper 1.21.4,
+Paper 26.3, Folia 26.3 and Velocity by the integration suites.
+
 ## Declaring a command
 
-Arguments declared in a block form a chain, each following the last. `executes` runs when input
-ends at the end of the chain; `player` does the same for players only. Executors read arguments
-through the handles their declarations returned, `this[amount]`, with the declared type.
+Arguments declared in a block form a chain, each following the last. A body runs when input ends at
+the end of the chain. Bodies read arguments through the handles their declarations returned,
+`this[amount]`, with the declared type.
 
 ```kotlin
 private val pay = command("pay") {
@@ -51,38 +56,77 @@ private val pay = command("pay") {
 `reply` renders through [`sculk-text`](/guides/text/), with your theme. Values are inserted as
 plain text, never as markup, so a player name containing `<red>` is printed, not obeyed. `fail`
 ends the command and shows its message as the outcome; it is not logged as an error. An exception
-from an executor gives the sender a short generic message and the full cause goes to the log.
+from a body gives the sender a short generic message and the full cause goes to the log, unless an
+[error handler](#errors) answers it.
 
 `permission = "economy.pay"` checks a raw node, as the platform checks any string. Pass a
 descriptor instead, `permission(EconomyPermissions.pay)`, so its default applies where nothing sets
 the node, or a contextual check that hides the command outside some worlds or game modes; see
 [Permissions](/guides/permissions/). A sender who fails a branch's permission never sees it.
 
+## One body per kind of sender
+
+`executes` runs for anyone. `player`, `console` and `entity` run only for that kind of sender and
+hand the body a typed context, so there is no cast: `PlayerContext` has the player's `uniqueId`, and
+on Paper `player` is the Bukkit `Player`; on Velocity it is the proxy `Player`. A block may declare
+several bodies; the sender's kind picks one, and a sender no body accepts is told who may run it.
+
+```kotlin
+private val home = command("home") {
+    val name = word("name").optional("home")
+    player { reply("<success>Going to <home>, <id>.", "home" to this[name], "id" to uniqueId) }
+    console { fail("<danger>The console has no home.") }
+}
+```
+
+`console` covers the server console and remote consoles such as RCON. `entity` covers command
+blocks' `/execute as` targets and any other entity sender on Paper.
+
 ## Words, aliases and help
 
 `literal` branches from the word of the block it is written in, and its aliases lead to the same
 branch; help shows only the main word. Every word and alias is declared in lower case, and a word or
-alias given twice throws at once. Every word matches exactly, as Brigadier's literals do, so on Paper,
-Folia and Canvas both `/ECO give` and `/eco GIVE` are unknown commands. Velocity lowercases the
-command's own name before it dispatches, so on a proxy `/ECO give` runs and `/eco GIVE` does not.
-`CommandDispatcher` matches exactly, as Paper does. `help()` adds a `help` word that
-lists every form the sender may use, generated from the tree.
+alias given twice throws at once. Every word after the command's name matches exactly, as
+Brigadier's literals do, so `/eco GIVE` is unknown everywhere. How the name itself matches depends on
+the platform: Paper and Folia 26 match it exactly, so `/ECO give` is unknown there, while Paper 1.21,
+whose `dispatchCommand` looks the name up in the Bukkit command map first, and Velocity, which
+lowercases it, run `/ECO give`. `PaperCommands.labelCase` and `VelocityCommands.labelCase` say which
+rule the running server follows; `CommandDispatcher` matches exactly unless you pass it one, such as
+`CommandDispatcher(labelCase = LabelCase.IGNORE_CASE)`.
 
 ```kotlin
 private val economy = command("economy", "eco") {
     permission = "economy.admin"
     help()
     literal("give", "add") {
+        description = "Add coins to a balance"
         val target = word("player")
         val amount = double("amount", min = 0.01)
         executes { balances.merge(this[target], this[amount], Double::plus) }
     }
     literal("reset") {
+        description = "Clear every balance"
         confirm(10.seconds)
         executes { balances.clear() }
     }
 }
 ```
+
+`help(pageSize = 8)` adds `help [page]`, generated from the tree: a page lists only the forms the
+sender may use, each with its `description`. Hovering a form shows its arguments, each with its
+`describe(...)` text or what it expects, and clicking it puts the form in the chat box. Pages have
+previous and next links. `/eco help` above prints:
+
+```text
+/economy · page 1 of 1
+/economy help [page] · Shows how to use this command
+/economy give <player> <amount> · Add coins to a balance
+/economy reset · Clear every balance
+```
+
+On Paper, `/help economy` shows the same forms, since Sculk replaces the server's help topic for each
+command it registers. `spec.help(source)` returns the forms as `HelpEntry` data, for a menu or a
+dialog of your own.
 
 To continue a command after an argument, as in `/eco <player> give <amount>`, use
 `after(argument) { … }`. The builder checks the tree as it is built: a word declared twice at one
@@ -91,8 +135,8 @@ arguments with one name on a path each throw at once.
 
 ## Optional arguments
 
-The last arguments of a chain can be optional. `optional()` reads as null when the sender leaves the
-argument out; `optional(default)` reads as the default.
+`optional()` reads as null when the sender leaves the argument out; `optional(default)` reads as
+the default; `optional { … }` computes the default for each run, from the context.
 
 ```kotlin
 private val balance = command("balance", "bal") {
@@ -104,11 +148,75 @@ private val balance = command("balance", "bal") {
 }
 ```
 
+An optional argument may also stand in the middle of a chain, before required ones. `/send diamond`
+and `/send Alex diamond` both run here:
+
+```kotlin
+private val send = command("send") {
+    val target = word("player").optional { source.name }
+    val item = word("item")
+    executes { reply("Sent <item> to <target>.", "item" to this[item], "target" to this[target]) }
+}
+```
+
+The shorter form is tried first, so when both could read the input, the arguments after the
+optional one win. After a middle optional only required, non-greedy arguments may follow, with no
+branches, flags or further optionals, and the optional itself may not have a body; anything else
+would be ambiguous, and the builder throws.
+
+## Choices and enums
+
+`choice` reads one of a fixed set of words as its value. `enum<E>()` reads an enum's constants by
+their lower-case names, with an optional tooltip for each. `choice(name) { source -> … }` computes
+the set for each sender, so each sees and may use only their own words.
+
+```kotlin
+enum class Difficulty { PEACEFUL, EASY, NORMAL, HARD }
+
+private val ranks = mapOf("vip" to 1, "mvp" to 2, "staff" to 3)
+
+private val setup = command("setup") {
+    literal("difficulty") {
+        val level = enum<Difficulty>("level", describe = { if (it == Difficulty.HARD) "<danger>Mobs hit hardest" else null })
+        executes { reply("Difficulty: <level>", "level" to this[level]) }
+    }
+    literal("rank") {
+        val rank = choice("rank") { source -> ranks.filterKeys { source.hasPermission("ranks.$it") } }
+        executes { reply("Rank level <level>", "level" to this[rank]) }
+    }
+}
+```
+
+A case-sensitive choice, `ignoreCase = false`, reaches the client as literal words, so the client
+itself rejects anything else in red as it is typed. Case-insensitive and per-sender choices reach it
+as a word that the server checks.
+
+## Suggestions and tooltips
+
+`suggests { … }` replaces an argument's completions. The block may suspend, for a database or a
+network call; platforms run it off the server thread and drop it if the sender has typed on. `add`
+filters by what has been typed, so offer everything you have. A tooltip is a template rendered with
+your theme, its values as plain text.
+
+```kotlin
+private val warp = command("warp") {
+    val name = word("name").describe("A warp you may use").suggests {
+        warps.forEach { (warp, about) -> add(warp, "<muted><about>", "about" to about) }
+    }
+    player { reply("<success>Warping to <warp>.", "warp" to this[name]) }
+}
+```
+
+While the sender types a value that the server would refuse, such as `5x` for a duration, the value
+is offered back with the invalid-argument message as its tooltip, so the client explains the mistake
+before the command is sent.
+
 ## Flags
 
 Flags come after a command's arguments, in any order: `--silent` or `-s` for a presence flag,
 `--amount 5` or `-n 5` for a value flag. Short presence flags combine as `-sa`. A presence flag reads
-as true or false; a value flag reads as its value, or null when left out.
+as true or false; a value flag reads as its value, or null when left out. `description` becomes the
+flag's tooltip and its line in help.
 
 ```kotlin
 private val grant = command("grant") {
@@ -122,9 +230,11 @@ private val grant = command("grant") {
 }
 ```
 
-Brigadier has no flag nodes, so all of a command's flags travel in one trailing argument that the
-client sees as text; Sculk parses it with the same rules on every platform and suggests the flags not
-yet written. Declare flags after the arguments and before the executor.
+All of a command's flags travel in one trailing argument that the client sees as text; Sculk parses
+it with the same rules on every platform and suggests the flags not yet written. Brigadier has no
+flag nodes, and building them from literals and redirects does not work: a redirect drops the
+arguments parsed before it, every order of _n_ flags needs its own path, and the combined `-sa` and
+`--amount=5` forms have no tree at all. Declare flags after the arguments and before the body.
 
 ## Argument types
 
@@ -132,25 +242,38 @@ yet written. Declare flags after the arguments and before the executor.
 | --- | --- | --- | --- |
 | `boolean`, `integer`, `long`, `double` | the value, with optional bounds | yes | yes |
 | `word`, `string`, `greedy` | a word, a word or quoted text, the rest of the line; with optional length and pattern | yes (without length or pattern) | yes |
-| `choice` | one of a fixed set of words, as a value | parsed by Sculk | parsed by Sculk |
+| `choice`, `enum` | one of a set of words, as a value | literals when case-sensitive, else parsed by Sculk | parsed by Sculk |
 | `uuid`, `key` | a UUID, a namespaced key | yes | parsed by Sculk |
 | `duration` | `90s`, `5m`, `1h30m`, `2d` | parsed by Sculk | parsed by Sculk |
 | `amount` | `250`, `1.5k`, `2m`, `3b`, read exactly as a `BigDecimal`, with optional bounds | parsed by Sculk | parsed by Sculk |
 
-`sculk-commands-paper` adds Paper's own argument types: `onlinePlayer`, `onlinePlayers`,
-`playerProfiles`, `entity`, `entities`, `blockPosition`, `position`, `world`, `gameMode`,
-`itemStack`, `blockState`, `namedColor`, `textComponent`, `ticks` and `registryEntry`. Selectors such
-as `@p` resolve against the sender, on the thread the command runs on; a name `playerProfiles`
-reads may need a lookup with Mojang, so names resolve on Async before the executor starts.
-`textComponent` removes click events, hover events and insertions, since anyone who may run the
-command could otherwise hand others a link that runs a command as them; `interactiveTextComponent`
-keeps them, for staff-only commands. `sculk-commands-velocity` adds `proxyPlayer` and `server`;
-`proxyPlayer(name) { sender, player -> ... }` hides players, such as vanished staff, from
-suggestions and input.
+`sculk-commands-paper` adds Paper's own argument types, which the client parses and suggests as it
+does vanilla's:
+
+| Group | Functions |
+| --- | --- |
+| Players and entities | `onlinePlayer`, `onlinePlayers`, `playerProfiles`, `entity`, `entities`, `entityAnchor` |
+| Positions | `blockPosition`, `position`, `rotation`, `heightMap` |
+| World and items | `world`, `gameMode`, `itemStack`, `itemPredicate`, `blockState`, `registryEntry`, `namespacedKey` |
+| Text | `textComponent`, `interactiveTextComponent`, `style`, `namedColor` |
+| Numbers and time | `intRange`, `doubleRange`, `ticks` |
+| Scoreboards and structures | `displaySlot`, `objectiveCriteria`, `templateMirror`, `templateRotation` |
+| Newer than Paper 1.21.4 (experimental) | `blockColumn`, `column`, `angle`, `axes`, `hexColor`, `blockPredicate` |
+
+Selectors such as `@p` resolve against the sender, on the thread the command runs on; a name
+`playerProfiles` reads may need a lookup with Mojang, so names resolve on Async before the body
+starts. `textComponent` and `style` remove click events, hover events and insertions, since anyone
+who may run the command could otherwise hand others a link that runs a command as them;
+`interactiveTextComponent` keeps them, for staff-only commands. The newest types throw where the
+server's Paper lacks them; check `PaperArgumentFeature.ANGLE.isAvailable` and the like first.
+Signed chat messages are not offered: Paper resolves them asynchronously from its own context.
+
+`sculk-commands-velocity` adds `proxyPlayer` and `server`; `proxyPlayer(name) { sender, player -> ... }`
+hides players, such as vanished staff, from suggestions and input.
 
 <Aside>
 Velocity supports no custom argument types, so on a proxy everything but booleans, numbers and
-plain strings reaches the client as a string and is parsed by the proxy before the executor runs. A
+plain strings reaches the client as a string and is parsed by the proxy before the body runs. A
 value that does not parse reaches the sender as the usual invalid-argument message.
 </Aside>
 
@@ -158,36 +281,69 @@ Any other type implements `ArgumentType<T>`: a shape (word, quotable or greedy),
 looks like, a parser that returns a `SculkResult`, and optional suggestions. Platforms carry it as a
 string of that shape and parse it with the same rules everywhere.
 
-## Middleware, cooldowns and confirmation
+## When input is wrong
 
-Middleware wraps every executor in its block and the blocks inside it, outermost first. A
-middleware that does not call `proceed` stops the command, and one that calls it twice fails the
-command after one run. `cooldown` and `confirm` are built in; the console and command blocks share
-one cooldown.
+An invalid argument names the argument, what it expects and what was found, and the line under it
+shows where in the input it went wrong, as vanilla does:
+
+```text
+Invalid <code>: expected a word of at most 4 characters matching [A-Z0-9]+, found 'toolong'.
+...test-code toolong<--[HERE]
+```
+
+A misspelt command name or word gets a correction, `Did you mean /economy give?`, which a click puts
+in the chat box. On Paper the correction covers a misspelt command name; the words after it are
+checked by the client, which marks them as it marks vanilla's.
+
+## Cooldowns and rate limits
+
+`cooldown` lets a sender run a branch once per window; `rateLimit` lets them run it a number of times
+per window. Both are keyed by sender and branch, and by any arguments you pass, and a `bypass`
+permission skips them.
 
 ```kotlin
-private val heal = command("heal") {
-    cooldown(30.seconds)
-    player { reply("<success>Healed.") }
+private val report = command("report") {
+    val target = word("player")
+    cooldown(5.minutes, target, bypass = "report.bypass")
+    rateLimit(3, 1.hours)
+    greedy("reason").also { executes { reply("<success>Reported <target>.", "target" to this[target]) } }
 }
 ```
 
-A cooldown starts when a run starts, failed runs included, and is anti-spam rather than an
-entitlement: its windows live in the server's memory, so a restart or another server forgets them.
-For a daily reward, record the claim in your own data, or give `Cooldown` a `CooldownStore` that
-persists.
+Here a player may report each other player once every five minutes and three times an hour in all.
+A window starts when a run starts, failed runs included, and is anti-spam rather than an
+entitlement: windows live in the server's memory, so a restart or another server forgets them. For
+a daily reward, record the claim in your own data, or pass `store =` a `CooldownStore` that persists.
+`confirm(window)` asks the sender to run the command again within the window.
 
-Your own middleware is a `CommandMiddleware` installed with `use(middleware)`; its `intercept`
-receives the context and `proceed`. The context carries the registry's `text`, `messages` and
-`clock`, so middleware that answers or measures time follows the plugin's wording and a test's
-`FakeClock`, as the built-in ones do. `requires { source -> … }` adds a condition beside the
-permission, and a sender who fails it never sees the branch. `argument.suggests(provider)` replaces
-an argument's completions with a `SuggestionProvider`.
+## Middleware and conditions
+
+Middleware wraps every body in its block and the blocks inside it, outermost first. A middleware
+that does not call `proceed` stops the command, and one that calls it twice fails the command after
+one run. Your own middleware is a `CommandMiddleware` installed with `use(middleware)`; its
+`intercept` receives the context and `proceed`. The context carries the registry's `text`,
+`messages` and `clock`, so middleware that answers or measures time follows the plugin's wording and
+a test's `FakeClock`, as the built-in ones do. `requires { source -> … }` adds a condition beside the
+permission, and a sender who fails it never sees the branch.
+
+## Errors
+
+`onError<E>` answers an exception thrown by a body in its block or the blocks inside it, in place of
+the generic message; the innermost handler for the exception's type wins. The cause is not logged.
+
+```kotlin
+private val ledger = command("ledger") {
+    onError<IllegalStateException> { error -> reply("<danger>The ledger is offline: <why>", "why" to error.message) }
+    executes { error("the database is not reachable") }
+}
+```
+
+`sculk.commands().errors.on<E> { … }` installs a handler for every command in the registry, used
+when no command's own handler matches.
 
 ## Registering
 
 On Paper, register while the plugin enables, before the server builds its command tree.
-Registering later is refused, because the tree is already built.
 
 ```kotlin
 override suspend fun start() {
@@ -195,17 +351,31 @@ override suspend fun start() {
 }
 ```
 
-On Velocity, `sculk.commands().register(...)` works at any time, and commands are unregistered when
-the plugin's runtime closes.
+Commands read from a config can be added later with `add`, which is experimental. Paper takes
+commands only while it builds its tree, so `add` rebuilds it by reloading the server's data packs, as
+`/minecraft:reload` does: recipes, tags and advancements reload and every player is sent the new tree,
+a pause a large server notices. Batch changes into one call. Closing the returned handle removes the
+commands with another reload. Folia does not reload data packs, so there `add` fails with
+`UnsupportedCapability`.
+
+```kotlin
+when (val added = sculk.commands().add(*fromConfig.toTypedArray())) {
+    is SculkResult.Success -> handles += added.value
+    is SculkFailure -> logger.warn("Could not add commands: ${added.describe()}")
+}
+```
+
+On Velocity, `register(spec)` works at any time and returns a handle that unregisters the command;
+every command is unregistered when the plugin's runtime closes.
 
 ## Messages
 
 `CommandMessages` holds the templates for every outcome Sculk produces itself: an unknown or
-incomplete command, an invalid argument, a players-only command, a cooldown still running, a request
-to confirm, and an executor that threw. Pass your own set when you first ask for the registry, and
-every command, the built-in `cooldown` and `confirm` included, answers in it. Values reach each
-template as unparsed placeholders: `<usage>`, `<argument>`, `<expected>`, `<found>`, `<remaining>`
-and `<window>`.
+incomplete command, an invalid argument and the line marking it, a correction, a sender of the wrong
+kind, a cooldown or rate limit, a request to confirm, help, and a body that threw. Pass your own set
+when you first ask for the registry, and every command answers in it. Values reach each template as
+unparsed placeholders, such as `<usage>`, `<argument>`, `<expected>`, `<found>`, `<remaining>` and
+`<window>`.
 
 ```kotlin
 val messages = CommandMessages(
@@ -216,18 +386,54 @@ val messages = CommandMessages(
 sculk.commands(messages = messages).register(pay, economy)
 ```
 
-Templates you leave out keep their English default, `CommandMessages.DEFAULT`. One set serves the
-whole registry; there is no per-command or per-locale set.
+To answer each sender in their client's language, build the messages from
+[translations](/guides/text/): each template is read from the key `sculk.command.` and its name in
+kebab case, such as `sculk.command.unknown-command`, in the sender's locale, then the default
+locale, then Sculk's English.
 
-Executors start in the sender's own execution context: the player's entity on Folia and Canvas, the
+```kotlin
+val translations = Translations.of(
+    Locale.ENGLISH,
+    mapOf(Locale.GERMAN to mapOf("sculk.command.unknown-command" to "<danger>Unbekannter Befehl.")),
+)
+val messages = CommandMessages.translated(translations)
+```
+
+Bodies start in the sender's own execution context: the player's entity on Folia and Canvas, the
 global region for the console, and the plugin executor on a proxy. See
 [execution contexts](/concepts/execution/).
 
+## Manifest and audit
+
+`CommandManifest(sculk.commands().commands)` describes every form of every command as data: usage,
+description, the senders it runs for, the permissions on its path and its arguments. `json()` and
+`markdown()` render it for a docs site or a review of what a plugin exposes. The
+[Doctor](/guides/doctor/#sd110) audits the same trees and warns about destructive branches anyone may
+run.
+
 ## Testing
 
-`CommandDispatcher` runs specs without a server, the same way the platform trees parse them. A
-conformance suite runs every input through Paper's tree and through the dispatcher on real Paper,
-Folia and Velocity servers and fails if they disagree.
+`CommandTester` from [`sculk-testkit`](/concepts/testing/) runs commands without a server, the same
+way the platform trees parse them, and checks what each run said and what each input completes to.
+
+```kotlin
+val tester = CommandTester(pay, warp)
+val steve = FakeCommandSource("Steve", permissions = setOf("economy.pay"))
+
+tester.run(steve, "pay Alex 25").succeeds().replies("Sent 25.0 coins to Alex.")
+tester.run(steve, "pay Alex 1000").fails("You only have 75.0 coins.")
+tester.run(steve, "pay Alex lots").endsAs(CommandResult.InvalidArgument::class)
+tester.suggest(steve, "warp s").exactly("shop", "spawn").withTooltip("spawn", "The world spawn")
+```
+
+A failed check throws an `AssertionError` that says what was seen, so it works with any test
+framework. `FakeCommandSource` holds permissions (`*` grants all), a kind and a locale, and records
+every message it is sent. The tester's `clock` is a `FakeClock` that drives cooldowns and
+confirmations. `assertTreeSnapshot(spec, path)` compares a command's tree, as `spec.tree()` prints
+it, with a file in your tests. The first run writes the file; after a deliberate change, run the
+tests with `-Dsculk.updateSnapshots=true` to rewrite it.
+
+`CommandDispatcher` is the interpreter underneath, for tests that need it directly:
 
 ```kotlin
 val dispatcher = CommandDispatcher()
@@ -241,6 +447,5 @@ dispatcher.execute(steve, "balance Alex")
 assertEquals(listOf("Sent 25.0 coins to Alex.", "Alex has 45.0 coins."), steve.plainMessages)
 ```
 
-`FakeCommandSource` comes from [`sculk-testkit`](/concepts/testing/). It holds permissions (`*` grants
-all) and records every message it is sent. `CommandDispatcher(messages = …, clock = FakeClock())`
-tests your own messages and drives cooldowns and confirmations by moving the clock.
+A conformance suite runs every input through Paper's and Velocity's trees and through the dispatcher
+on real Paper, Folia and Velocity servers and fails if they disagree.

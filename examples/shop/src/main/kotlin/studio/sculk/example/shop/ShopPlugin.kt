@@ -2,13 +2,13 @@
 
 package studio.sculk.example.shop
 
-import org.bukkit.Bukkit
 import org.bukkit.Material
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.command.command
 import studio.sculk.command.paper.commands
+import studio.sculk.command.paper.player
 import studio.sculk.config.ConfigFile
 import studio.sculk.config.SculkConfig
 import studio.sculk.dialog.Dialogs
@@ -54,18 +54,15 @@ class ShopPlugin : SculkPaperPlugin() {
             command("shop") {
                 description = "Buy items for emeralds"
                 permission(ShopPermissions.buy)
-                player { menus.open(onlinePlayer(), shop, Page()) }
+                player { menus.open(player, shop, Page()) }
             },
             command("trader") {
                 description = "Trade with the travelling trader"
                 permission(ShopPermissions.buy)
-                player { menus.trade(onlinePlayer(), trader()) }
+                player { menus.trade(player, trader()) }
             },
         )
     }
-
-    private fun studio.sculk.command.CommandContext.onlinePlayer(): Player =
-        source.uniqueId?.let(Bukkit::getPlayer) ?: fail("<danger>Only players can shop.")
 
     private fun icon(offer: Offer): ItemSpec = item(offer.material() ?: Material.BARRIER) {
         amount = offer.amount

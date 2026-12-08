@@ -6,7 +6,9 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import studio.sculk.SculkFailure
+import studio.sculk.command.Suggestions
 import studio.sculk.getOrNull
+import studio.sculk.text.Text
 import java.lang.reflect.Proxy
 import java.util.Optional
 
@@ -25,7 +27,9 @@ class ProxyPlayerArgumentTest {
     @Test
     fun `a player the filter hides is neither suggested nor accepted`() {
         val argument = proxyPlayerArgument { _, player -> player !== vanished }
-        assertEquals(listOf("Alex"), argument.suggest("A", sender))
+        val suggestions = Suggestions.of(sender, "A", "msg A", Text.DEFAULT)
+        argument.suggest(suggestions)
+        assertEquals(listOf("Alex"), suggestions.offered.map { it.text })
         assertTrue(argument.parse("Admin", sender) is SculkFailure)
         assertEquals(alex, argument.parse("Alex", sender).getOrNull())
     }

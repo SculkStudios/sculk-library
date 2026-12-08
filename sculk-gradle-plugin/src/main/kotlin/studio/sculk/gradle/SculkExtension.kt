@@ -84,11 +84,20 @@ public abstract class SculkExtension @Inject constructor(objects: ObjectFactory)
     /** The server versions the run tasks start. */
     public val servers: ServersSpec = objects.newInstance(ServersSpec::class.java)
 
+    /** How the run tasks start a server for development. */
+    public val dev: DevSpec = objects.newInstance(DevSpec::class.java)
+
     /** The resource pack built from `src/main/resourcepack`, if the plugin has one. */
     public val resourcePack: ResourcePackSpec = objects.newInstance(ResourcePackSpec::class.java)
 
     /** What `sculkCompatibility` and the Doctor's SD007 and SD008 leave out. */
     public val compatibility: CompatibilitySpec = objects.newInstance(CompatibilitySpec::class.java)
+
+    /** The translation bundles `sculkTranslations` checks. */
+    public val translations: TranslationsSpec = objects.newInstance(TranslationsSpec::class.java)
+
+    /** Metrics the build adds to the plugin: bStats, shaded and relocated into the plugin's package. */
+    public val metrics: MetricsSpec = objects.newInstance(MetricsSpec::class.java)
 
     /** Uses the Sculk module [name], written with or without the `sculk-` prefix: `"commands-paper"`. */
     public fun module(name: String) {
@@ -120,6 +129,11 @@ public abstract class SculkExtension @Inject constructor(objects: ObjectFactory)
         action.execute(servers)
     }
 
+    /** Configures how the run tasks start a server for development. */
+    public fun dev(action: Action<DevSpec>) {
+        action.execute(dev)
+    }
+
     /** Configures the resource pack build. */
     public fun resourcePack(action: Action<ResourcePackSpec>) {
         action.execute(resourcePack)
@@ -128,6 +142,16 @@ public abstract class SculkExtension @Inject constructor(objects: ObjectFactory)
     /** Configures the compatibility report. */
     public fun compatibility(action: Action<CompatibilitySpec>) {
         action.execute(compatibility)
+    }
+
+    /** Configures the translation check. */
+    public fun translations(action: Action<TranslationsSpec>) {
+        action.execute(translations)
+    }
+
+    /** Configures metrics. */
+    public fun metrics(action: Action<MetricsSpec>) {
+        action.execute(metrics)
     }
 }
 
@@ -210,6 +234,49 @@ public abstract class CompatibilitySpec {
     }
 }
 
+/**
+ * The plugin's translation bundles, `messages_<language>[_<COUNTRY>].properties` in [directory], as `sculk-text`'s
+ * `TranslationFiles.load` reads them from the jar; `sculkTranslations` checks every locale against [defaultLocale].
+ */
+@SculkStable
+public abstract class TranslationsSpec {
+    /** The directory holding the bundles. Defaults to `src/main/resources/lang`. */
+    public abstract val directory: DirectoryProperty
+
+    /** The locale the plugin passes to `TranslationFiles.load`, as `en` or `en_US`. Defaults to `en`. */
+    public abstract val defaultLocale: Property<String>
+
+    /** The plugin's own theme styles, which translations may use freely; `Theme.DEFAULT`'s styles always are. */
+    public abstract val styles: SetProperty<String>
+
+    /** Lets translations use the theme style [name] where the default text does not. */
+    public fun style(name: String) {
+        styles.add(name)
+    }
+}
+
+/**
+ * bStats for the plugin (ADR-0061): with a [serviceId], the build adds `bstats-bukkit` (Paper and Bukkit-style) or
+ * `bstats-velocity` to `implementation`, relocates `org.bstats` to `bstats` under the relocation prefix, and generates
+ * [metricsClass], whose `start` the plugin calls once it is enabled.
+ */
+@SculkStable
+public abstract class MetricsSpec {
+    /** The plugin's service id on bStats; nothing is added without one. */
+    public abstract val serviceId: Property<Int>
+
+    /** The bStats client version. Defaults to the one this Sculk was released with. */
+    public abstract val bstatsVersion: Property<String>
+
+    /** The fully qualified name of the generated class. Defaults to `SculkMetrics` in the main class's package. */
+    public abstract val metricsClass: Property<String>
+
+    /** Sends the plugin's metrics to bStats as service [serviceId], the number on the plugin's bStats page. */
+    public fun bstats(serviceId: Int) {
+        this.serviceId.set(serviceId)
+    }
+}
+
 /** A dependency on another plugin. On Velocity, its name is the other plugin's id. */
 @SculkStable
 public abstract class PluginDependencySpec @Inject constructor(private val dependencyName: String) : Named {
@@ -233,6 +300,25 @@ public abstract class PluginDependencySpec @Inject constructor(private val depen
     }
 
     override fun getName(): String = dependencyName
+}
+
+/**
+ * How `runServer`, `runFolia` and `runVelocity` start a server for development. Paper refuses `/reload` and a plugin's
+ * class loader cannot be replaced safely, so a changed plugin is picked up by hot swap into the running JVM, or by a
+ * restart.
+ */
+@SculkStable
+public abstract class DevSpec {
+    /** Whether the run tasks pass `-Dsculk.development=true`, which turns Sculk's development checks on. Defaults to true. */
+    public abstract val developmentChecks: Property<Boolean>
+
+    /**
+     * Whether `runServer` and `runFolia` start on the JetBrains Runtime with `-XX:+AllowEnhancedClassRedefinition`, so
+     * a debugger attached through `--debug-jvm` can reload changed classes, new methods and fields included, without
+     * a restart. The toolchain is resolved like any Gradle toolchain, so the build needs a resolver such as foojay's.
+     * Ignored, with a warning, when the plugin shades and relocates its libraries. Defaults to false.
+     */
+    public abstract val hotswap: Property<Boolean>
 }
 
 /** Which server builds `runServer`, `runFolia` and `runVelocity` start; defaults are the builds Sculk is tested on. */

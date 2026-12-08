@@ -244,8 +244,8 @@ class ThreadingPlugin : SculkPaperPlugin() {
         }
         withGlobal { delayTicks(40) }
         withEntity(stand) { stand.remove() }
-        return passIf(ran.get() == 0 && retired.get() == 4 && executor.liveTasks == 0) {
-            "ran ${ran.get()}, retired ${retired.get()}, still tracked ${executor.liveTasks}"
+        return passIf(ran.get() == 0 && retired.get() == 4 && executor.liveTaskCount == 0) {
+            "ran ${ran.get()}, retired ${retired.get()}, still tracked ${executor.liveTaskCount}"
         }
     }
 
