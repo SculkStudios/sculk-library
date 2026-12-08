@@ -207,6 +207,19 @@ class BotDriver(
 
     fun command(text: String) = send("COMMAND", text)
 
+    private var transaction = 0
+
+    /**
+     * Asks the server to complete [text], as typing in the chat box does, and returns what it offered:
+     * each completion with its plain-text tooltip, empty when it has none.
+     */
+    fun suggest(text: String, seconds: Long = 30): Map<String, String> {
+        val id = (++transaction).toString()
+        send("SUGGEST", id, text)
+        val answer = await("SUGGESTIONS", seconds) { it.fields.first() == id }
+        return answer.fields.drop(3).associate { it.substringBefore('=') to it.substringAfter('=') }
+    }
+
     /** Types [text] into chat, unsigned as an offline-mode client sends it. */
     fun chat(text: String) = send("CHAT", text)
 

@@ -83,7 +83,20 @@ class CommandsPlugin : SculkPaperPlugin() {
         command("itest-context") {
             executes { record("global ${sculk.scope.execution.executor.owns(ExecutionContext.Global)}") }
         },
+        command("itest-send") {
+            val player = word("player").optional("self")
+            val item = word("item")
+            executes { record("send ${this[player]} ${this[item]}") }
+        },
+        command("itest-weather") {
+            val weather = enum<Weather>("weather")
+            executes { record("weather ${this[weather]}") }
+        },
     )
+
+    internal enum class Weather { CLEAR, RAIN }
+
+    private val clientScenarios = ClientScenarios(this)
 
     private val permissionScenarios = PermissionScenarios(this)
 
@@ -110,7 +123,6 @@ class CommandsPlugin : SculkPaperPlugin() {
         "itest-heal 21",
         "itest-eco give 30",
         "itest-economy add 5",
-        "ITEST-Eco give 30",
         "itest-eco GIVE 30",
         "itest-eco reset",
         "itest-eco take 5",
@@ -131,6 +143,13 @@ class CommandsPlugin : SculkPaperPlugin() {
         "itest-give Steve -s -n 7",
         "itest-give Steve --amount 99",
         "itest-give Steve --loud",
+        "itest-send diamond",
+        "itest-send Alex diamond",
+        "itest-send",
+        "itest-send Alex diamond extra",
+        "itest-weather RAIN",
+        "itest-weather clear",
+        "itest-weather snow",
     )
 
     override suspend fun start() {
@@ -138,6 +157,7 @@ class CommandsPlugin : SculkPaperPlugin() {
         commands.register(*specs.toTypedArray())
         commands.register(nativeOnly, profiles)
         commands.register(*permissionScenarios.specs.toTypedArray())
+        commands.register(*clientScenarios.specs.toTypedArray())
         permissionScenarios.register()
         sculk.scope.launch {
             delayTicks(20)
@@ -164,7 +184,22 @@ class CommandsPlugin : SculkPaperPlugin() {
                 val outcome = runOnPaper("itest-context")
                 passIf(outcome == "global true") { "recorded '$outcome'" }
             }
+            // Paper 1.21.4's dispatchCommand lowercases the label; Paper and Folia 26 match it exactly, as the interpreter does.
+            results.scenario("a-label-in-another-case-follows-the-servers-rule") {
+                val outcome = runOnPaper("ITEST-Eco give 30")
+                val lowercases = server.minecraftVersion.startsWith("1.21")
+                passIf(outcome == (if (lowercases) "give 30" else null)) { "recorded '$outcome' on ${server.minecraftVersion}" }
+            }
+            results.scenario("help-for-a-command-lists-its-forms-with-descriptions") {
+                val topic = server.helpMap.getHelpTopic("/itest-kit")
+                // The help map holds legacy text; its colour codes are not under test.
+                val text = topic?.getFullText(server.consoleSender).orEmpty().replace(Regex("§."), "")
+                passIf(topic != null && "/itest-kit list · List the kits" in text && "/itest-kit claim <kit> · Claim a kit" in text) {
+                    "the help topic is ${topic?.javaClass?.simpleName} with '$text'"
+                }
+            }
             permissionScenarios.run()
+            clientScenarios.run(commands)
             write()
             withGlobal { server.shutdown() }
         }
