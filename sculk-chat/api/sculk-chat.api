@@ -206,10 +206,6 @@ public final class studio/sculk/chat/PaperChatKt {
 	public static final fun getPlayer (Lstudio/sculk/chat/ChatPlayer;)Lorg/bukkit/entity/Player;
 }
 
-public final class studio/sculk/chat/PaperClickCallbacksKt {
-	public static final fun ClickCallbacks (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/text/ClickCallbacks;
-}
-
 public final class studio/sculk/chat/PlayerTag : java/lang/Enum {
 	public static final field COLOR Lstudio/sculk/chat/PlayerTag;
 	public static final field DECORATION Lstudio/sculk/chat/PlayerTag;

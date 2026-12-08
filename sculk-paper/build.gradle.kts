@@ -1,5 +1,5 @@
 plugins {
-    id("sculk.library")
+    id("sculk.paper-adapters")
     id("sculk.publish")
 }
 
@@ -9,6 +9,8 @@ dependencies {
     api(project(":sculk-platform-api"))
     api(project(":sculk-events"))
     api(project(":sculk-permissions"))
+    // Click callbacks implement the neutral ClickCallbacks of sculk-text.
+    api(project(":sculk-text"))
     compileOnly(libs.paper.api.floor)
     testImplementation(libs.paper.api.floor)
     testImplementation(project(":sculk-testkit"))
