@@ -1,7 +1,9 @@
+// The suite reads the connection's Lettuce client to check the limits it applied.
+@file:OptIn(SculkInternal::class)
+
 package studio.sculk.valkey
 
 import io.lettuce.core.ClientOptions
-import io.lettuce.core.RedisClient
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -10,6 +12,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import studio.sculk.annotation.SculkInternal
 import studio.sculk.SculkResult
 import studio.sculk.cache.Cache
 import studio.sculk.cache.CacheLookup
@@ -24,7 +27,8 @@ import kotlin.time.Duration.Companion.seconds
 
 /** Two servers, each with its own connections, sharing caches through one Valkey. */
 class ValkeyCacheSharingTest {
-    private val client: RedisClient = Valkey.client()
+    private val connection = Valkey.connection()
+    private val valkey = connection.second
     private val prefix = "sharing-${System.nanoTime()}"
     private val scopes = CopyOnWriteArrayList<SculkScope>()
     private val failures = CopyOnWriteArrayList<Throwable>()
@@ -32,7 +36,7 @@ class ValkeyCacheSharingTest {
 
     private fun server(): ValkeyCaches = runBlocking {
         val scope = SculkScope.root("server", FakeExecutor()) { failures += it }.also(scopes::add)
-        ValkeyCaches.open(scope, client, Valkey.signing, prefix) { failures += it }.getOrThrow()
+        ValkeyCaches.open(scope, valkey, Valkey.signing, prefix) { failures += it }.getOrThrow()
     }
 
     private fun ValkeyCaches.profiles(): Cache<String, String> = cache("profiles", settings, String.serializer(), String.serializer())
@@ -45,17 +49,17 @@ class ValkeyCacheSharingTest {
     @AfterEach
     fun close() {
         scopes.forEach { it.close() }
-        client.shutdown()
+        connection.first.close()
         assertEquals(emptyList<Throwable>(), failures.toList())
     }
 
     @Test
-    fun `connecting bounds a client left at Lettuce's defaults so an outage cannot queue without limit`() {
+    fun `the shared connection bounds queued commands so an outage cannot queue without limit`() {
         server()
 
-        assertEquals(10_000, client.options.requestQueueSize)
-        assertEquals(ClientOptions.DisconnectedBehavior.REJECT_COMMANDS, client.options.disconnectedBehavior)
-        assertTrue(client.options.timeoutOptions.isTimeoutCommands)
+        assertEquals(10_000, valkey.client.options.requestQueueSize)
+        assertEquals(ClientOptions.DisconnectedBehavior.REJECT_COMMANDS, valkey.client.options.disconnectedBehavior)
+        assertTrue(valkey.client.options.timeoutOptions.isTimeoutCommands)
     }
 
     @Test
@@ -93,7 +97,7 @@ class ValkeyCacheSharingTest {
         lobby.put("alex", "level 2")
         // The writes are queued on the lobby's connection; a later reader on another connection waits for them.
         eventually("both values reached Valkey") {
-            client.connect().use { it.sync().keys("$prefix:profiles:*").size == 2 }
+            valkey.client.connect().use { it.sync().keys("$prefix:profiles:*").size == 2 }
         }
         val late = server().profiles()
         eventually("the late server holds both values") {

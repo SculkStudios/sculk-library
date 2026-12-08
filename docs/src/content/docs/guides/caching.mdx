@@ -154,15 +154,17 @@ dependencies {
 ```
 
 ```kotlin
-import io.lettuce.core.RedisClient
+import studio.sculk.valkey.ValkeyConnection
+import studio.sculk.valkey.ValkeySettings
 import kotlinx.serialization.builtins.serializer
 import studio.sculk.cache.valkey.CacheSigning
 import studio.sculk.cache.valkey.ValkeyCaches
 
 // open suspends: call it from a coroutine in your scope.
-val client = RedisClient.create("redis://127.0.0.1:6379")
+val valkey = ValkeyConnection.open(sculk.scope, ValkeySettings("127.0.0.1", password = config.valkeyPassword))
+    .getOrElse { return logger.error(it.describe()) }
 val signing = CacheSigning.of(config.cacheSecret).getOrElse { return logger.error(it.describe()) } // a Secret of 32 bytes or more
-val caches = ValkeyCaches.open(sculk.scope, client, signing).getOrElse { return logger.error(it.describe()) }
+val caches = ValkeyCaches.open(sculk.scope, valkey, signing).getOrElse { return logger.error(it.describe()) }
 val profiles = caches.cache("profiles", CacheSettings(maximumSize = 10_000, expireAfterWrite = 10.minutes), String.serializer(), Profile.serializer())
 ```
 
@@ -190,7 +192,8 @@ and messages that failed; a failed write never fails a read.
 
 Lettuce is not bundled, for the reason given in the [networking guide](/guides/networking/#valkey-reaches-every-server):
 list `io.lettuce:lettuce-core:7.9.0.RELEASE` under `libraries` in your plugin.yml. The caches close
-with the scope you opened them in; close the `RedisClient` yourself when your plugin disables.
+with the scope you opened them in, and the `ValkeyConnection` with its own scope. The networking
+guide describes `ValkeySettings`.
 
 ## Test with a fake clock
 

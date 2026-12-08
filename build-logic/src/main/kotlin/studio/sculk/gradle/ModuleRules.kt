@@ -31,7 +31,8 @@ internal object ModuleRules {
         "sculk-core", "sculk-coroutines", "sculk-platform-api", "sculk-testkit",
         "sculk-text", "sculk-placeholders", "sculk-config", "sculk-commands", "sculk-events", "sculk-permissions",
         "sculk-data", "sculk-data-sqlite", "sculk-data-mysql", "sculk-data-mariadb", "sculk-data-postgres",
-        "sculk-cache", "sculk-cache-caffeine", "sculk-cache-valkey", "sculk-network", "sculk-network-valkey", "sculk-packets-api",
+        "sculk-cache", "sculk-cache-caffeine", "sculk-cache-valkey", "sculk-network", "sculk-network-valkey", "sculk-valkey",
+        "sculk-packets-api",
         "sculk-discord", "sculk-discord-jda", "sculk-resourcepack-model", "sculk-web", "sculk-web-ktor", "sculk-doctor", "sculk-connection",
         "sculk-updates",
         "sculk-luckperms", "sculk-miniplaceholders", "sculk-floodgate", "sculk-viaversion", "sculk-spark",
@@ -56,7 +57,7 @@ internal object ModuleRules {
         listOf("org.geysermc.floodgate..", "org.geysermc.cumulus..") to setOf("sculk-floodgate"),
         listOf("com.viaversion..") to setOf("sculk-viaversion"),
         listOf("me.lucko.spark..") to setOf("sculk-spark"),
-        listOf("io.lettuce..") to setOf("sculk-network-valkey", "sculk-cache-valkey"),
+        listOf("io.lettuce..") to setOf("sculk-valkey", "sculk-network-valkey", "sculk-cache-valkey"),
     )
 
     fun forbiddenPackages(module: String): List<String> = buildList {

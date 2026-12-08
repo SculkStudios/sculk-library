@@ -1,6 +1,5 @@
 package studio.sculk.valkey
 
-import io.lettuce.core.RedisClient
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
@@ -27,21 +26,21 @@ class ValkeyCacheContractTest : CacheContract() {
     companion object {
         private val names = AtomicInteger()
         private val owner = SculkScope.root("valkey-contract", FakeExecutor()) { throw it }
-        private lateinit var client: RedisClient
+        private lateinit var valkey: ValkeyConnection
         private lateinit var caches: ValkeyCaches
 
         @JvmStatic
         @BeforeAll
         fun connect() {
-            client = Valkey.client()
-            caches = runBlocking { ValkeyCaches.open(owner, client, Valkey.signing, prefix = "contract-${System.nanoTime()}").getOrThrow() }
+            valkey = Valkey.connection().second
+            caches = runBlocking { ValkeyCaches.open(owner, valkey, Valkey.signing, prefix = "contract-${System.nanoTime()}").getOrThrow() }
         }
 
         @JvmStatic
         @AfterAll
         fun disconnect() {
             owner.close()
-            client.shutdown()
+            valkey.close()
         }
     }
 }
