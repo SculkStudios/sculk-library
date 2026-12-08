@@ -25,6 +25,7 @@ import studio.sculk.placeholder.Refresh
 import studio.sculk.presentation.Huds
 import studio.sculk.presentation.Books
 import studio.sculk.presentation.TabListEntries
+import studio.sculk.presentation.SidebarSection
 import studio.sculk.presentation.hud
 import studio.sculk.presentation.hudRules
 import java.io.File
@@ -139,6 +140,20 @@ class HudCheckPlugin : SculkPaperPlugin(), Listener {
                         bot.awaitState("BELOWNAME", "SculkBot") { it.fields == listOf("SculkBot", "Coins 11") }
                     }
                     true to "redrawn"
+                }
+                if (sidebar) {
+                    results.verdict("sidebar-sections-stack-by-priority-around-the-layouts-lines") {
+                        val top = huds.section(SidebarSection("itest-top", listOf("Top <itest_coins>"), priority = 1))
+                        val bottom = huds.section(SidebarSection("itest-bottom", listOf("Bottom"), priority = -1))
+                        bot.await("SIDEBAR") { it.fields[1] == "Top 11|Coins 11|Static line|Bottom" }
+                        top.close()
+                        bot.await("SIDEBAR") { it.fields[1] == "Coins 11|Static line|Bottom" }
+                        bottom.close()
+                        bot.await("SIDEBAR") { it.fields[1] == "Coins 11|Static line" }
+                        true to "stacked, then removed one by one"
+                    }
+                } else {
+                    results["sidebar-sections-stack-by-priority-around-the-layouts-lines"] = "SKIP: Folia has no scoreboards"
                 }
                 if (sidebar) {
                     results.verdict("nametag-yields-to-another-team") {

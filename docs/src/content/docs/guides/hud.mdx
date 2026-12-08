@@ -107,6 +107,33 @@ unit test without a server.
 turns it back on. The choice is kept in the player's data, so it survives rejoins and restarts; neither
 rules nor a default show a hidden player anything, though `huds.show` still does when asked.
 
+## Sharing the sidebar
+
+Several modules of a plugin can add lines to one sidebar without knowing each other's layouts
+(`@SculkExperimental`). Each adds a section to the `Huds`, and every HUD whose layout has a sidebar
+shows it:
+
+```kotlin
+val event = huds.section(
+    SidebarSection("event", listOf("<warning>Event: <event_name>", "Ends in <event_left>"), priority = 10) { player ->
+        events.isRunning()
+    },
+)
+val quests = huds.section(SidebarSection("quests", listOf("Quest: <quest_name>"), priority = -5))
+// later
+event.close()
+```
+
+Sections stack like rules: highest priority on top, the first added among equals. The layout's own
+lines are a section of priority 0 added before any other, so a positive priority shows above them and
+zero or less below. A sidebar shows fifteen lines at most; past that the lowest-ranked lines are left
+out. A section's condition is checked on the player's thread at least once a second, and adding or
+removing a section redraws only the sidebar. `FakeHud.section` does the same in a unit test.
+
+Sections are shared within one plugin's `Huds`. Each plugin shades its own copy of Sculk, so two
+plugins never see each other's sections; a player sees one sidebar, and another plugin's board takes
+the slot as described below.
+
 ## What redraws, and when
 
 - **`Update.OnChange`** (the default): a surface redraws when a placeholder it used signals a

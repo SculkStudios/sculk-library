@@ -42,6 +42,7 @@ import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import java.util.logging.Level
@@ -105,6 +106,9 @@ public class Huds internal constructor(
     // Players who turned their HUD off: read from their data on join, written there on the player's thread.
     private val hidden = ConcurrentHashMap.newKeySet<UUID>()
     private val hiddenKey = NamespacedKey(plugin, "hud_hidden")
+
+    // Read on every player's thread at each wake; written rarely, as modules add and remove their lines.
+    private val sections = CopyOnWriteArrayList<SidebarSection>()
 
     @Volatile private var closed = false
 
@@ -244,6 +248,30 @@ public class Huds internal constructor(
         if (ruling.get() != null) apply(player) else joining.get()?.let { show(player, it) }
     }
 
+    /**
+     * Adds [section]'s lines to the sidebar of every HUD of this `Huds`, now and later, from any thread, until the
+     * returned handle closes; see [SidebarSection] for how sections stack. Lets several modules of a plugin share
+     * one sidebar without knowing each other's layouts. Throws [IllegalArgumentException] for an id already added.
+     */
+    @SculkExperimental
+    public fun section(section: SidebarSection): SculkHandle {
+        synchronized(sections) {
+            require(sections.none { it.id == section.id }) { "the sidebar section '${section.id}' is already added" }
+            sections += section
+        }
+        huds.values.forEach(PlayerHud::restack)
+        return SculkHandle.once {
+            if (sections.remove(section)) huds.values.forEach(PlayerHud::restack)
+        }
+    }
+
+    /** The sections added with [section] and not yet removed, in the order they were added. */
+    @SculkExperimental
+    public val sidebarSections: List<SidebarSection> get() = sections.toList()
+
+    // Iterating a copy-on-write list reads a snapshot, so each wake reads without copying.
+    internal val liveSections: List<SidebarSection> get() = sections
+
     private fun unsupported(layout: HudLayout): SculkFailure? {
         val needsBoard = layout.surfaces.firstOrNull { it is Surface.Sidebar || it is Surface.Nametag || it is Surface.BelowName }
         if (sidebarAvailable || needsBoard == null) return null
@@ -353,7 +381,7 @@ public class PlayerHud internal constructor(
     private val sink: HudSink = PaperSink(huds.tasks, player, huds.names).let { native ->
         huds.boards?.let { BoardSink(native, it.open(player, ::refresh)) } ?: native
     }
-    private val engine = HudEngine(layout, player, ::render, sink, ::renderFor)
+    private val engine = HudEngine(layout, player, ::render, sink, ::renderFor) { huds.liveSections }
     private val start = System.nanoTime()
     private var pending: Long? = null
 
@@ -388,6 +416,11 @@ public class PlayerHud internal constructor(
         } finally {
             sink.release()
         }
+    }
+
+    // The engine notices on its next wake that the sections changed and redraws only the sidebar.
+    internal fun restack() {
+        onPlayer { if (isOpen) wakeAt(now()) }
     }
 
     internal fun start() {

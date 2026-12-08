@@ -67,6 +67,7 @@ internal class HudEngine(
     private val render: (String) -> Rendered,
     private val sink: HudSink,
     private val renderFor: ViewerRender = { _, _ -> null },
+    private val sections: () -> List<SidebarSection> = { emptyList() },
 ) {
     private inner class State(val surface: Surface) {
         var sent: Shown? = null
@@ -76,6 +77,9 @@ internal class HudEngine(
         var lastSend = Long.MIN_VALUE / 2
         var shownBefore: Boolean? = null
         var nextFrame = Long.MAX_VALUE
+
+        // The sidebar sections this surface last drew, those whose conditions held.
+        var sections: List<SidebarSection> = emptyList()
 
         // Each template's last render, and the tags marked since the last draw; null redraws every template.
         // A sidebar line whose tags did not change keeps its render: MiniMessage costs microseconds a line.
@@ -115,6 +119,7 @@ internal class HudEngine(
         for (state in states) {
             val surface = state.surface
             val visible = surface.showWhen?.invoke(player) ?: true
+            if (surface is Surface.Sidebar && visible && restack(state)) due(now + CONDITION_CHECK)
             val flipped = state.shownBefore != visible
             val interval = (surface.update as? Update.Every)?.ticks
             val framed = now >= state.nextFrame
@@ -176,7 +181,7 @@ internal class HudEngine(
 
             is Surface.TabList -> Shown.TabList(text(surface.header), text(surface.footer))
 
-            is Surface.Sidebar -> Shown.Sidebar(text(surface.title), surface.lines.map(::text))
+            is Surface.Sidebar -> Shown.Sidebar(text(surface.title), SidebarSection.stack(surface.lines, state.sections).map(::text))
 
             is Surface.Nametag -> Shown.Nametag(text(surface.prefix), text(surface.suffix))
 
@@ -244,6 +249,20 @@ internal class HudEngine(
             if (relational == null) relational = !shared.containsAll(tags)
             return if (relational == true) build(rendered.map { it.component }) else null
         }
+    }
+
+    /**
+     * Marks the sidebar dirty when the sections that show changed since it last drew; true when any section
+     * has a condition, which then needs checking again within a second.
+     */
+    private fun restack(state: State): Boolean {
+        val all = sections()
+        val showing = all.filter { it.showWhen?.invoke(player) ?: true }
+        if (showing != state.sections) {
+            state.sections = showing
+            state.dirty = true
+        }
+        return all.any { it.showWhen != null }
     }
 
     private fun index(state: State, tags: Set<String>) {

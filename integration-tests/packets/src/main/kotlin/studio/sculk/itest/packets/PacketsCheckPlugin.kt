@@ -44,6 +44,7 @@ import studio.sculk.placeholder.PlaceholderRegistry
 import studio.sculk.placeholder.Refresh
 import studio.sculk.presentation.Huds
 import studio.sculk.presentation.PlayerHud
+import studio.sculk.presentation.SidebarSection
 import studio.sculk.presentation.ToastKind
 import studio.sculk.presentation.hud
 import studio.sculk.presentation.packets.PacketBoards
@@ -299,6 +300,14 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
                 other.awaitState("NAMETAG", "SculkBot") { it.fields == listOf("SculkBot", "[11]", "ally") }
                 val mine = bot.sees("NAMETAG", 1_500) { it.fields[0] == "SculkBot" }
                 (!mine) to "SculkBot's own nametag was sent again though it did not change"
+            }
+
+            results.verdict("sidebar-sections-stack-on-the-packet-sidebar") {
+                val top = huds.section(SidebarSection("itest-top", listOf("Top <itest_coins>"), priority = 1))
+                bot.await("SIDEBAR") { it.fields == listOf("Sculk", "Top 11|Coins 11|Static line") }
+                top.close()
+                bot.await("SIDEBAR") { it.fields == listOf("Sculk", "Coins 11|Static line") }
+                true to "stacked, then removed"
             }
 
             results.verdict("closing-the-hud-removes-the-packet-boards-from-every-client") {

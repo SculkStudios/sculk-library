@@ -89,6 +89,7 @@ val required = listOf(
     "packet-boards-show-the-sidebar-to-its-player-and-each-viewer-their-own-nametag",
     "a-placeholder-change-redraws-the-packet-boards",
     "a-relational-change-redraws-the-nametag-only-for-the-viewers-it-changed-for",
+    "sidebar-sections-stack-on-the-packet-sidebar",
     "closing-the-hud-removes-the-packet-boards-from-every-client",
     "a-toast-reaches-its-player-and-leaves-no-advancement",
     "a-per-viewer-tab-name-reaches-only-that-viewer",
