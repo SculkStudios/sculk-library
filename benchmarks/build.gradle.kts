@@ -34,14 +34,7 @@ kotlin {
 }
 
 tasks.named<KotlinCompile>("compileKotlin") {
-    // A project dependency reaches the compile classpath as its class directories; the jar covers a
-    // build that asks for packaged classes instead.
-    friendPaths.from(
-        friends.flatMap { module ->
-            listOf(
-                rootProject.layout.projectDirectory.dir("$module/build/classes/kotlin/main"),
-                rootProject.layout.projectDirectory.dir("$module/build/libs/$module-$version.jar"),
-            )
-        },
-    )
+    // A project dependency reaches the compile classpath as its class directories. Only those: a jar no task
+    // dependency builds first would exist or not depending on task order, and the cache key with it.
+    friendPaths.from(friends.map { module -> rootProject.layout.projectDirectory.dir("$module/build/classes/kotlin/main") })
 }

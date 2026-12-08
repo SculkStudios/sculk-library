@@ -6,6 +6,21 @@ pluginManagement {
     }
 }
 
+// The third-party Gradle plugins build-logic builds on, at the catalog's versions, on the settings class path, which
+// is the parent of every project's. Their task classes then load outside build-logic's class loader, so a change to
+// build-logic keeps the build cache keys of every Kotlin compile, ktlint check, Dokka run and shadow jar.
+buildscript {
+    repositories {
+        mavenCentral()
+        gradlePluginPortal()
+    }
+    val catalog = settingsDir.resolve("gradle/libs.versions.toml").readLines()
+    val versions = catalog.mapNotNull { Regex("""^([\w-]+) = "([^"]+)"""").find(it) }.associate { it.groupValues[1] to it.groupValues[2] }
+    catalog.mapNotNull { Regex("""^gradle-[\w-]+ = \{ module = "([^"]+)", version\.ref = "([^"]+)" }""").find(it) }.forEach {
+        dependencies.classpath("${it.groupValues[1]}:${versions.getValue(it.groupValues[2])}")
+    }
+}
+
 plugins {
     id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
