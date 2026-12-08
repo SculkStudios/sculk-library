@@ -20,7 +20,7 @@ import { Aside, Steps } from '~/components/mdx';
 | Server | Paper 1.21.4, 1.21.11, 26.1.2, 26.2 or 26.3, or the 26.4 release candidate; Folia and Canvas builds up to 26.3; or Velocity 4.3 (4.3.2 for 26.4 clients). See [compatibility](/reference/compatibility/). |
 | Java at runtime | 21 for Paper 1.21.x, 25 for Paper 26.x, Canvas and Velocity 4 |
 | Java to build Sculk | JDK 25 and JDK 21; the Gradle toolchain resolver downloads them when missing |
-| Kotlin | The version Sculk is built with: 2.4.21 today (`gradle/libs.versions.toml`) |
+| Kotlin | 2.4 or newer for your plugin. Sculk is built with 2.5.0 (`gradle/libs.versions.toml`), and Kotlin reads metadata one version ahead, so 2.4 is the floor; 2.5.0 is recommended |
 
 Every Sculk artifact is JVM 21 bytecode, so one plugin jar runs on both Java generations.
 
@@ -88,7 +88,7 @@ dependencyResolutionManagement {
 
 ```kotlin title="build.gradle.kts"
 plugins {
-    kotlin("jvm") version "2.4.21"
+    kotlin("jvm") version "2.5.0"
     id("com.gradleup.shadow") version "9.6.1"
 }
 

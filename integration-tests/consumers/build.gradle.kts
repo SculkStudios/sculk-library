@@ -5,7 +5,8 @@ import studio.sculk.gradle.whenAllProjectsEvaluated
 import javax.inject.Inject
 
 // Proves published Sculk works for the two ways authors consume it (ADR-0048): a Gradle build through the
-// BOM, the catalog and sculk-paper-all, and a Maven build importing the BOM and depending on sculk-paper-all.
+// BOM, the catalog and sculk-paper-all, with a Kotlin module on the oldest Kotlin Sculk supports, and a Maven
+// build importing the BOM and depending on sculk-paper-all.
 // Both run against a repository holding only what this checkout published. Never part of `build`.
 plugins {
     `java-base`

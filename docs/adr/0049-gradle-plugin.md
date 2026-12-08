@@ -25,7 +25,7 @@ needs the same files, without a model.
 - **`sculk-gradle-plugin`**, plugin id `studio.sculk`, class `studio.sculk.gradle.SculkPlugin`, published with
   `com.gradle.plugin-publish` 2.2.1 and mirrored to Central by vanniktech's `GradlePublishPlugin` platform.
   Its variants declare `org.gradle.plugin.api-version` 9.7.0, so it loads on Gradle 9.7 and later whatever
-  Gradle builds it; it is compiled at Kotlin language and API level 2.2 with class-compiled lambdas, because
+  Gradle builds it; it is compiled at Kotlin language and API level 2.3 (2.2 until Kotlin 2.5 deprecated it; Gradle reads 2.3 metadata at its level 2.2) with class-compiled lambdas, because
   Gradle supplies the Kotlin standard library and the configuration cache serialises providers. It declares
   configuration-cache compatibility, proved by TestKit builds that reuse the cache on 9.7.0 and 9.9.1, and
   Isolated Projects compatibility, proved by a TestKit build with Isolated Projects on for both versions: the
