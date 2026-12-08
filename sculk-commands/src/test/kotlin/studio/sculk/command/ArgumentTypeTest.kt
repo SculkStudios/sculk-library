@@ -59,4 +59,14 @@ class ArgumentTypeTest {
         assertThrows<IllegalArgumentException> { Arguments.choice(mapOf("#ff0000" to 1)) }
         assertTrue(Arguments.choice(mapOf("dark_red" to 1)).accepts("DARK_RED"))
     }
+
+    // Regression, found by fuzzing: Adventure reported a bad namespace character past the value's length by throwing
+    // StringIndexOutOfBoundsException, which failed the command instead of answering the player.
+    @Test
+    fun `a key is refused as invalid input wherever its bad character is`() {
+        val key = Arguments.key()
+        assertTrue(key.accepts("minecraft:stone"))
+        assertTrue(key.accepts("stone"))
+        listOf("namespaceX:v", "Stone", "a:b:c", "ns:Bad", "nul\u0000:x").forEach { assertFalse(key.accepts(it), it) }
+    }
 }

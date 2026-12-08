@@ -1,6 +1,5 @@
 package studio.sculk.command
 
-import net.kyori.adventure.key.InvalidKeyException
 import net.kyori.adventure.key.Key
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
@@ -185,11 +184,10 @@ public sealed class BuiltinArgument<T : Any> : ArgumentType<T> {
         override val shape: ArgumentShape get() = ArgumentShape.WORD
         override val expected: String get() = "a key such as minecraft:stone"
 
-        override fun parse(text: String, source: CommandSource): SculkResult<Key> = try {
-            SculkResult.success(Key.key(text))
-        } catch (_: InvalidKeyException) {
-            invalid(text)
-        }
+        // Checked before Key.key, which reports some invalid keys with StringIndexOutOfBoundsException instead of
+        // InvalidKeyException while building its message.
+        override fun parse(text: String, source: CommandSource): SculkResult<Key> =
+            if (Key.parseable(text)) SculkResult.success(Key.key(text)) else invalid(text)
     }
 
     /** A finite duration written as units such as `90s`, `5m`, `1h30m` or `2d`, between [min] and [max]. */
