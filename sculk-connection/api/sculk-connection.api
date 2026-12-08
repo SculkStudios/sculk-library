@@ -1,0 +1,480 @@
+public final class studio/sculk/connection/ChatVisibility : java/lang/Enum {
+	public static final field FULL Lstudio/sculk/connection/ChatVisibility;
+	public static final field HIDDEN Lstudio/sculk/connection/ChatVisibility;
+	public static final field SYSTEM_ONLY Lstudio/sculk/connection/ChatVisibility;
+	public static final field UNKNOWN Lstudio/sculk/connection/ChatVisibility;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/connection/ChatVisibility;
+	public static fun values ()[Lstudio/sculk/connection/ChatVisibility;
+}
+
+public final class studio/sculk/connection/ClientInfo {
+	public fun <init> (Ljava/util/Locale;ILstudio/sculk/connection/ChatVisibility;ZLstudio/sculk/connection/MainHand;Lstudio/sculk/connection/ParticleLevel;ZZLjava/lang/String;)V
+	public final fun component1 ()Ljava/util/Locale;
+	public final fun component2 ()I
+	public final fun component3 ()Lstudio/sculk/connection/ChatVisibility;
+	public final fun component4 ()Z
+	public final fun component5 ()Lstudio/sculk/connection/MainHand;
+	public final fun component6 ()Lstudio/sculk/connection/ParticleLevel;
+	public final fun component7 ()Z
+	public final fun component8 ()Z
+	public final fun component9 ()Ljava/lang/String;
+	public final fun copy (Ljava/util/Locale;ILstudio/sculk/connection/ChatVisibility;ZLstudio/sculk/connection/MainHand;Lstudio/sculk/connection/ParticleLevel;ZZLjava/lang/String;)Lstudio/sculk/connection/ClientInfo;
+	public static synthetic fun copy$default (Lstudio/sculk/connection/ClientInfo;Ljava/util/Locale;ILstudio/sculk/connection/ChatVisibility;ZLstudio/sculk/connection/MainHand;Lstudio/sculk/connection/ParticleLevel;ZZLjava/lang/String;ILjava/lang/Object;)Lstudio/sculk/connection/ClientInfo;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAllowsServerListing ()Z
+	public final fun getBrand ()Ljava/lang/String;
+	public final fun getChatColours ()Z
+	public final fun getChatVisibility ()Lstudio/sculk/connection/ChatVisibility;
+	public final fun getLocale ()Ljava/util/Locale;
+	public final fun getMainHand ()Lstudio/sculk/connection/MainHand;
+	public final fun getParticles ()Lstudio/sculk/connection/ParticleLevel;
+	public final fun getTextFiltering ()Z
+	public final fun getViewDistance ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/connection/ClientInfos {
+	public abstract fun info (Ljava/util/UUID;)Lstudio/sculk/connection/ClientInfo;
+	public abstract fun onChange (Lkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
+}
+
+public abstract interface class studio/sculk/connection/ConfigurationSteps {
+	public static final field Companion Lstudio/sculk/connection/ConfigurationSteps$Companion;
+	public abstract fun getPhase ()Lstudio/sculk/connection/StepPhase;
+	public abstract fun step-1Y68eR8 (Ljava/lang/String;IJLstudio/sculk/connection/OnFailure;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
+	public static synthetic fun step-1Y68eR8$default (Lstudio/sculk/connection/ConfigurationSteps;Ljava/lang/String;IJLstudio/sculk/connection/OnFailure;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
+}
+
+public final class studio/sculk/connection/ConfigurationSteps$Companion {
+	public final fun getDEFAULT_TIMEOUT-UwyO8pc ()J
+}
+
+public final class studio/sculk/connection/ConfigurationSteps$DefaultImpls {
+	public static synthetic fun step-1Y68eR8$default (Lstudio/sculk/connection/ConfigurationSteps;Ljava/lang/String;IJLstudio/sculk/connection/OnFailure;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
+}
+
+public abstract interface class studio/sculk/connection/ConfiguringPlayer {
+	public abstract fun getAudience ()Lnet/kyori/adventure/audience/Audience;
+	public abstract fun getClientBrand ()Ljava/lang/String;
+	public abstract fun getName ()Ljava/lang/String;
+	public abstract fun getPlayerId ()Ljava/util/UUID;
+	public abstract fun isConnected ()Z
+	public abstract fun preloaded (Lstudio/sculk/connection/PreloadKey;)Ljava/lang/Object;
+	public abstract fun readCookie (Lstudio/sculk/connection/CookieKey;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun storeCookie (Lstudio/sculk/connection/CookieKey;Ljava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/connection/ConnectFailure : studio/sculk/SculkFailure {
+	public fun <init> (Ljava/lang/String;Ljava/util/Map;)V
+	public final fun getAttempts ()Ljava/util/Map;
+	public fun getHint ()Ljava/lang/String;
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getPlayer ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/connection/CookieCodec {
+	public static final field Companion Lstudio/sculk/connection/CookieCodec$Companion;
+	public abstract fun decode (Ljava/lang/String;[B)Lstudio/sculk/SculkResult;
+	public abstract fun encode (Ljava/lang/String;Ljava/lang/Object;)[B
+}
+
+public final class studio/sculk/connection/CookieCodec$Companion {
+	public final fun getBytes ()Lstudio/sculk/connection/CookieCodec;
+	public final fun getUtf8 ()Lstudio/sculk/connection/CookieCodec;
+}
+
+public final class studio/sculk/connection/CookieKey {
+	public static final field Companion Lstudio/sculk/connection/CookieKey$Companion;
+	public final fun getAsString ()Ljava/lang/String;
+	public final fun getCodec ()Lstudio/sculk/connection/CookieCodec;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getNamespace ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/connection/CookieKey$Companion {
+	public final fun namespaceOf (Ljava/lang/String;)Ljava/lang/String;
+	public final fun of (Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/connection/CookieCodec;)Lstudio/sculk/connection/CookieKey;
+}
+
+public final class studio/sculk/connection/CookieSigner {
+	public static final field Companion Lstudio/sculk/connection/CookieSigner$Companion;
+	public static final field MIN_SECRET_BYTES I
+	public final fun signed-HG0u8IE (Lstudio/sculk/connection/CookieCodec;J)Lstudio/sculk/connection/CookieCodec;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/connection/CookieSigner$Companion {
+	public final fun of-3HnOzOM (Ljava/lang/String;Lstudio/sculk/time/SculkClock;)Lstudio/sculk/SculkResult;
+	public static synthetic fun of-3HnOzOM$default (Lstudio/sculk/connection/CookieSigner$Companion;Ljava/lang/String;Lstudio/sculk/time/SculkClock;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
+public abstract interface class studio/sculk/connection/Cookies {
+	public static final field Companion Lstudio/sculk/connection/Cookies$Companion;
+	public static final field MAX_PAYLOAD I
+	public abstract fun key (Ljava/lang/String;Lstudio/sculk/connection/CookieCodec;)Lstudio/sculk/connection/CookieKey;
+	public abstract fun read-exY8QGI (Ljava/util/UUID;Lstudio/sculk/connection/CookieKey;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun read-exY8QGI$default (Lstudio/sculk/connection/Cookies;Ljava/util/UUID;Lstudio/sculk/connection/CookieKey;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun store (Ljava/util/UUID;Lstudio/sculk/connection/CookieKey;Ljava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/connection/Cookies$Companion {
+	public static final field MAX_PAYLOAD I
+	public final fun getDEFAULT_TIMEOUT-UwyO8pc ()J
+}
+
+public final class studio/sculk/connection/Cookies$DefaultImpls {
+	public static synthetic fun read-exY8QGI$default (Lstudio/sculk/connection/Cookies;Ljava/util/UUID;Lstudio/sculk/connection/CookieKey;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/connection/CookiesKt {
+	public static final fun decodeReceived (Lstudio/sculk/connection/CookieKey;[B)Lstudio/sculk/SculkResult;
+	public static final fun encodeChecked (Lstudio/sculk/connection/CookieKey;Ljava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/connection/Favicon {
+	public static final field Companion Lstudio/sculk/connection/Favicon$Companion;
+	public static final field SIZE I
+	public final fun getBytes ()[B
+	public final fun getDataUri ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/connection/Favicon$Companion {
+	public final fun png ([B)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/connection/KickContext {
+	public fun <init> (Lstudio/sculk/connection/RoutingPlayer;Ljava/lang/String;Lnet/kyori/adventure/text/Component;Z)V
+	public final fun component1 ()Lstudio/sculk/connection/RoutingPlayer;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Lnet/kyori/adventure/text/Component;
+	public final fun component4 ()Z
+	public final fun copy (Lstudio/sculk/connection/RoutingPlayer;Ljava/lang/String;Lnet/kyori/adventure/text/Component;Z)Lstudio/sculk/connection/KickContext;
+	public static synthetic fun copy$default (Lstudio/sculk/connection/KickContext;Lstudio/sculk/connection/RoutingPlayer;Ljava/lang/String;Lnet/kyori/adventure/text/Component;ZILjava/lang/Object;)Lstudio/sculk/connection/KickContext;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDuringConnect ()Z
+	public final fun getPlayer ()Lstudio/sculk/connection/RoutingPlayer;
+	public final fun getReason ()Lnet/kyori/adventure/text/Component;
+	public final fun getServer ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/connection/LinkService {
+	public abstract fun global (Lstudio/sculk/connection/ServerLinks;)V
+	public abstract fun perPlayer (Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkHandle;
+	public abstract fun send (Ljava/util/UUID;Lstudio/sculk/connection/ServerLinks;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/connection/LinkType : java/lang/Enum {
+	public static final field ANNOUNCEMENTS Lstudio/sculk/connection/LinkType;
+	public static final field COMMUNITY Lstudio/sculk/connection/LinkType;
+	public static final field COMMUNITY_GUIDELINES Lstudio/sculk/connection/LinkType;
+	public static final field FEEDBACK Lstudio/sculk/connection/LinkType;
+	public static final field FORUMS Lstudio/sculk/connection/LinkType;
+	public static final field NEWS Lstudio/sculk/connection/LinkType;
+	public static final field REPORT_BUG Lstudio/sculk/connection/LinkType;
+	public static final field STATUS Lstudio/sculk/connection/LinkType;
+	public static final field SUPPORT Lstudio/sculk/connection/LinkType;
+	public static final field WEBSITE Lstudio/sculk/connection/LinkType;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/connection/LinkType;
+	public static fun values ()[Lstudio/sculk/connection/LinkType;
+}
+
+public abstract interface class studio/sculk/connection/LoginAttempt {
+	public abstract fun getAddress ()Ljava/net/InetAddress;
+	public abstract fun getName ()Ljava/lang/String;
+	public abstract fun getPlayerId ()Ljava/util/UUID;
+	public abstract fun getTransferred ()Z
+	public abstract fun getVirtualHost ()Ljava/lang/String;
+	public abstract fun preloaded (Lstudio/sculk/connection/PreloadKey;)Ljava/lang/Object;
+	public abstract fun readCookie (Lstudio/sculk/connection/CookieKey;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class studio/sculk/connection/LoginDecision {
+}
+
+public final class studio/sculk/connection/LoginDecision$Allow : studio/sculk/connection/LoginDecision {
+	public static final field INSTANCE Lstudio/sculk/connection/LoginDecision$Allow;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/connection/LoginDecision$Deny : studio/sculk/connection/LoginDecision {
+	public fun <init> (Lnet/kyori/adventure/text/Component;)V
+	public final fun getReason ()Lnet/kyori/adventure/text/Component;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/connection/LoginGates {
+	public static final field Companion Lstudio/sculk/connection/LoginGates$Companion;
+	public abstract fun gate-dWUq8MI (Ljava/lang/String;JLstudio/sculk/connection/OnFailure;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
+	public static synthetic fun gate-dWUq8MI$default (Lstudio/sculk/connection/LoginGates;Ljava/lang/String;JLstudio/sculk/connection/OnFailure;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
+	public abstract fun preload-dWUq8MI (Lstudio/sculk/connection/PreloadKey;JLstudio/sculk/connection/OnFailure;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
+	public static synthetic fun preload-dWUq8MI$default (Lstudio/sculk/connection/LoginGates;Lstudio/sculk/connection/PreloadKey;JLstudio/sculk/connection/OnFailure;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
+	public abstract fun preloaded (Ljava/util/UUID;Lstudio/sculk/connection/PreloadKey;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/connection/LoginGates$Companion {
+	public final fun getDEFAULT_TIMEOUT-UwyO8pc ()J
+}
+
+public final class studio/sculk/connection/LoginGates$DefaultImpls {
+	public static synthetic fun gate-dWUq8MI$default (Lstudio/sculk/connection/LoginGates;Ljava/lang/String;JLstudio/sculk/connection/OnFailure;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
+	public static synthetic fun preload-dWUq8MI$default (Lstudio/sculk/connection/LoginGates;Lstudio/sculk/connection/PreloadKey;JLstudio/sculk/connection/OnFailure;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
+}
+
+public final class studio/sculk/connection/MainHand : java/lang/Enum {
+	public static final field LEFT Lstudio/sculk/connection/MainHand;
+	public static final field RIGHT Lstudio/sculk/connection/MainHand;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/connection/MainHand;
+	public static fun values ()[Lstudio/sculk/connection/MainHand;
+}
+
+public final class studio/sculk/connection/Motd {
+	public static final field Companion Lstudio/sculk/connection/Motd$Companion;
+	public static final field LINE_WIDTH I
+	public static final field MAX_LINES I
+	public fun <init> ()V
+	public fun <init> (Lstudio/sculk/text/Text;Lstudio/sculk/text/GlyphWidths;I)V
+	public synthetic fun <init> (Lstudio/sculk/text/Text;Lstudio/sculk/text/GlyphWidths;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun render (Ljava/util/List;Ljava/util/Map;Z)Lnet/kyori/adventure/text/Component;
+	public static synthetic fun render$default (Lstudio/sculk/connection/Motd;Ljava/util/List;Ljava/util/Map;ZILjava/lang/Object;)Lnet/kyori/adventure/text/Component;
+}
+
+public final class studio/sculk/connection/Motd$Companion {
+}
+
+public abstract interface class studio/sculk/connection/OnFailure {
+	public static final field Companion Lstudio/sculk/connection/OnFailure$Companion;
+}
+
+public final class studio/sculk/connection/OnFailure$Allow : studio/sculk/connection/OnFailure {
+	public static final field INSTANCE Lstudio/sculk/connection/OnFailure$Allow;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/connection/OnFailure$Companion {
+	public final fun getDEFAULT_REASON ()Lnet/kyori/adventure/text/Component;
+	public final fun getDeny ()Lstudio/sculk/connection/OnFailure;
+}
+
+public final class studio/sculk/connection/OnFailure$Deny : studio/sculk/connection/OnFailure {
+	public fun <init> (Lnet/kyori/adventure/text/Component;)V
+	public final fun getReason ()Lnet/kyori/adventure/text/Component;
+}
+
+public final class studio/sculk/connection/ParticleLevel : java/lang/Enum {
+	public static final field ALL Lstudio/sculk/connection/ParticleLevel;
+	public static final field DECREASED Lstudio/sculk/connection/ParticleLevel;
+	public static final field MINIMAL Lstudio/sculk/connection/ParticleLevel;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/connection/ParticleLevel;
+	public static fun values ()[Lstudio/sculk/connection/ParticleLevel;
+}
+
+public abstract interface class studio/sculk/connection/PingHandler {
+	public abstract fun respond (Lstudio/sculk/connection/PingRequest;)Lstudio/sculk/connection/PingResponse;
+}
+
+public final class studio/sculk/connection/PingRequest {
+	public fun <init> (Ljava/net/InetAddress;Ljava/lang/String;I)V
+	public final fun component1 ()Ljava/net/InetAddress;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()I
+	public final fun copy (Ljava/net/InetAddress;Ljava/lang/String;I)Lstudio/sculk/connection/PingRequest;
+	public static synthetic fun copy$default (Lstudio/sculk/connection/PingRequest;Ljava/net/InetAddress;Ljava/lang/String;IILjava/lang/Object;)Lstudio/sculk/connection/PingRequest;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAddress ()Ljava/net/InetAddress;
+	public final fun getProtocolVersion ()I
+	public final fun getVirtualHost ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/connection/PingResponse {
+	public static final field Companion Lstudio/sculk/connection/PingResponse$Companion;
+	public static final field MAX_SAMPLE I
+	public fun <init> ()V
+	public fun <init> (Lnet/kyori/adventure/text/Component;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/util/List;ZLstudio/sculk/connection/Favicon;)V
+	public synthetic fun <init> (Lnet/kyori/adventure/text/Component;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/util/List;ZLstudio/sculk/connection/Favicon;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lnet/kyori/adventure/text/Component;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/Integer;
+	public final fun component4 ()Ljava/lang/Integer;
+	public final fun component5 ()Ljava/util/List;
+	public final fun component6 ()Z
+	public final fun component7 ()Lstudio/sculk/connection/Favicon;
+	public final fun copy (Lnet/kyori/adventure/text/Component;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/util/List;ZLstudio/sculk/connection/Favicon;)Lstudio/sculk/connection/PingResponse;
+	public static synthetic fun copy$default (Lstudio/sculk/connection/PingResponse;Lnet/kyori/adventure/text/Component;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/util/List;ZLstudio/sculk/connection/Favicon;ILjava/lang/Object;)Lstudio/sculk/connection/PingResponse;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDescription ()Lnet/kyori/adventure/text/Component;
+	public final fun getFavicon ()Lstudio/sculk/connection/Favicon;
+	public final fun getHidePlayers ()Z
+	public final fun getMaxPlayers ()Ljava/lang/Integer;
+	public final fun getOnlinePlayers ()Ljava/lang/Integer;
+	public final fun getSample ()Ljava/util/List;
+	public final fun getVersionName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/connection/PingResponse$Companion {
+	public final fun getUNCHANGED ()Lstudio/sculk/connection/PingResponse;
+}
+
+public final class studio/sculk/connection/PreloadKey {
+	public fun <init> (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
+	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getName ()Ljava/lang/String;
+	public final fun getRelease ()Lkotlin/jvm/functions/Function1;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/connection/ProxyRouting {
+	public static final field Companion Lstudio/sculk/connection/ProxyRouting$Companion;
+	public abstract fun connect-exY8QGI (Ljava/util/UUID;Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun connect-exY8QGI$default (Lstudio/sculk/connection/ProxyRouting;Ljava/util/UUID;Ljava/util/List;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun initial-VtjQ1oo (JLkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
+	public static synthetic fun initial-VtjQ1oo$default (Lstudio/sculk/connection/ProxyRouting;JLkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
+	public abstract fun onKick-VtjQ1oo (JLkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
+	public static synthetic fun onKick-VtjQ1oo$default (Lstudio/sculk/connection/ProxyRouting;JLkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
+	public abstract fun servers ()Ljava/util/List;
+}
+
+public final class studio/sculk/connection/ProxyRouting$Companion {
+	public final fun getCONNECT_TIMEOUT-UwyO8pc ()J
+	public final fun getDEFAULT_TIMEOUT-UwyO8pc ()J
+}
+
+public final class studio/sculk/connection/ProxyRouting$DefaultImpls {
+	public static synthetic fun connect-exY8QGI$default (Lstudio/sculk/connection/ProxyRouting;Ljava/util/UUID;Ljava/util/List;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun initial-VtjQ1oo$default (Lstudio/sculk/connection/ProxyRouting;JLkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
+	public static synthetic fun onKick-VtjQ1oo$default (Lstudio/sculk/connection/ProxyRouting;JLkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
+}
+
+public abstract interface class studio/sculk/connection/Route {
+}
+
+public final class studio/sculk/connection/Route$Default : studio/sculk/connection/Route {
+	public static final field INSTANCE Lstudio/sculk/connection/Route$Default;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/connection/Route$Disconnect : studio/sculk/connection/Route {
+	public fun <init> (Lnet/kyori/adventure/text/Component;)V
+	public final fun getReason ()Lnet/kyori/adventure/text/Component;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/connection/Route$To : studio/sculk/connection/Route {
+	public fun <init> (Ljava/util/List;)V
+	public final fun getServers ()Ljava/util/List;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/connection/RoutingPlayer {
+	public fun <init> (Ljava/util/UUID;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/util/UUID;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/util/UUID;Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/connection/RoutingPlayer;
+	public static synthetic fun copy$default (Lstudio/sculk/connection/RoutingPlayer;Ljava/util/UUID;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/connection/RoutingPlayer;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getName ()Ljava/lang/String;
+	public final fun getPlayerId ()Ljava/util/UUID;
+	public final fun getVirtualHost ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/connection/ServerLink {
+	public static final field Companion Lstudio/sculk/connection/ServerLink$Companion;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLabel ()Lnet/kyori/adventure/text/Component;
+	public final fun getType ()Lstudio/sculk/connection/LinkType;
+	public final fun getUrl ()Ljava/net/URI;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/connection/ServerLink$Companion {
+	public final fun of (Lnet/kyori/adventure/text/Component;Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public final fun of (Lstudio/sculk/connection/LinkType;Ljava/lang/String;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/connection/ServerLinks {
+	public static final field Companion Lstudio/sculk/connection/ServerLinks$Companion;
+	public static final field MAX_LINKS I
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLinks ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/connection/ServerLinks$Builder {
+	public fun <init> ()V
+	public final fun build ()Lstudio/sculk/SculkResult;
+	public final fun link (Lnet/kyori/adventure/text/Component;Ljava/lang/String;)Lstudio/sculk/connection/ServerLinks$Builder;
+	public final fun link (Lstudio/sculk/connection/LinkType;Ljava/lang/String;)Lstudio/sculk/connection/ServerLinks$Builder;
+}
+
+public final class studio/sculk/connection/ServerLinks$Companion {
+	public final fun builder ()Lstudio/sculk/connection/ServerLinks$Builder;
+	public final fun checkUrl (Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public final fun getNONE ()Lstudio/sculk/connection/ServerLinks;
+}
+
+public final class studio/sculk/connection/StepPhase : java/lang/Enum {
+	public static final field CONFIGURATION Lstudio/sculk/connection/StepPhase;
+	public static final field JOIN Lstudio/sculk/connection/StepPhase;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/connection/StepPhase;
+	public static fun values ()[Lstudio/sculk/connection/StepPhase;
+}
+
+public abstract interface class studio/sculk/connection/StepResult {
+}
+
+public final class studio/sculk/connection/StepResult$Continue : studio/sculk/connection/StepResult {
+	public static final field INSTANCE Lstudio/sculk/connection/StepResult$Continue;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/connection/StepResult$Disconnect : studio/sculk/connection/StepResult {
+	public fun <init> (Lnet/kyori/adventure/text/Component;)V
+	public final fun getReason ()Lnet/kyori/adventure/text/Component;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/connection/TransferTarget {
+	public static final field Companion Lstudio/sculk/connection/TransferTarget$Companion;
+	public static final field DEFAULT_PORT I
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHost ()Ljava/lang/String;
+	public final fun getPort ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/connection/TransferTarget$Companion {
+	public final fun of (Ljava/lang/String;I)Lstudio/sculk/SculkResult;
+	public static synthetic fun of$default (Lstudio/sculk/connection/TransferTarget$Companion;Ljava/lang/String;IILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
+public abstract interface class studio/sculk/connection/Transfers {
+	public abstract fun transfer (Ljava/util/UUID;Lstudio/sculk/connection/TransferTarget;)Lstudio/sculk/SculkResult;
+}
+
