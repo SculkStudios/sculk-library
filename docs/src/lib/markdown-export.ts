@@ -73,7 +73,7 @@ export function mdxToMarkdown(body: string, options: ExportOptions, where = 'pag
 		if (opensFence) {
 			fence = opensFence[1];
 			// The snippet check's markers mean nothing to a reader.
-			top.lines.push(line.replace(/\s+(?:nocompile|foreign|group=[\w-]+)/g, ''));
+			top.lines.push(line.replace(/\s+(?:nocompile|foreign|group=[\w-]+|host=\w+)/g, ''));
 			continue;
 		}
 		if (comment) {

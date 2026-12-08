@@ -21,3 +21,9 @@ internal val entity: Entity get() = unreachable()
 internal val location: Location get() = unreachable()
 
 internal fun unreachable(): Nothing = error("Docs snippets are compiled, not run.")
+
+/** A value of any type, for constructor arguments, where a Nothing argument would make the rest unreachable. */
+internal fun <T> stub(): T = unreachable()
+
+/** A Velocity plugin, for fences marked `host=ProxyPlugin` or a Velocity page's `SnippetHost`. */
+internal abstract class ProxyPlugin : studio.sculk.velocity.SculkVelocityPlugin(stub(), stub(), stub(), stub())
