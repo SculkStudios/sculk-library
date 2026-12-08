@@ -85,6 +85,10 @@ public class ItemSpec private constructor(builder: ItemSpecBuilder) {
     public val name: String? = builder.name
     public val lore: List<String> = builder.lore.toList()
     public val enchantments: Map<Key, Int> = builder.enchantments.toMap()
+
+    /** Enchantments an enchanted book holds for an anvil to apply (`stored_enchantments`), by key and level. */
+    @SculkExperimental
+    public val storedEnchantments: Map<Key, Int> = builder.storedEnchantments.toMap()
     public val glint: Boolean? = builder.glint
     public val unbreakable: Boolean = builder.unbreakable
     public val hideTooltip: Boolean = builder.hideTooltip
@@ -233,6 +237,9 @@ public class ItemSpec private constructor(builder: ItemSpecBuilder) {
         enchantments.forEach { (key, level) ->
             require(level in 1..MAX_ENCHANTMENT_LEVEL) { "enchantment $key level must be 1 to 255, was $level" }
         }
+        storedEnchantments.forEach { (key, level) ->
+            require(level in 1..MAX_ENCHANTMENT_LEVEL) { "stored enchantment $key level must be 1 to 255, was $level" }
+        }
         maxStackSize?.let { require(it in 1..MAX_STACK) { "maxStackSize must be 1 to $MAX_STACK, was $it" } }
         require(amount <= (maxStackSize ?: MAX_STACK)) { "amount $amount exceeds maxStackSize $maxStackSize" }
         maxDamage?.let { require(it >= 1) { "maxDamage must be positive, was $it" } }
@@ -255,7 +262,7 @@ public class ItemSpec private constructor(builder: ItemSpecBuilder) {
     public fun check(): SculkResult<ItemSpec> {
         ItemCompiler.unsupported(this)?.let { return it }
         if (!type.isItem) return SculkFailure.InvalidInput("item type", "a material that is an item", type.name)
-        val unknown = enchantments.keys.filter { ItemCompiler.enchantment(it) == null }
+        val unknown = (enchantments.keys + storedEnchantments.keys).filter { ItemCompiler.enchantment(it) == null }
         if (unknown.isNotEmpty()) return SculkFailure.InvalidInput("enchantments", "registered enchantments", unknown.joinToString())
         val damageTypes = ItemCompiler.unknownDamageTypes(this)
         if (damageTypes.isNotEmpty()) {
@@ -353,6 +360,7 @@ public class ItemSpec private constructor(builder: ItemSpecBuilder) {
             base == other.base &&
             lore == other.lore &&
             enchantments == other.enchantments &&
+            storedEnchantments == other.storedEnchantments &&
             hidden == other.hidden &&
             data == other.data &&
             values == other.values
@@ -367,6 +375,7 @@ public class ItemSpec private constructor(builder: ItemSpecBuilder) {
             result = 31 * result + name.hashCode()
             result = 31 * result + lore.hashCode()
             result = 31 * result + enchantments.hashCode()
+            result = 31 * result + storedEnchantments.hashCode()
             result = 31 * result + glint.hashCode()
             result = 31 * result + unbreakable.hashCode()
             result = 31 * result + hideTooltip.hashCode()
@@ -496,6 +505,7 @@ public class ItemSpecBuilder internal constructor(
     public var name: String? = null
     internal val lore = mutableListOf<String>()
     internal val enchantments = linkedMapOf<Key, Int>()
+    internal val storedEnchantments = linkedMapOf<Key, Int>()
 
     /** Forces the enchantment glint on or off; null leaves it to the enchantments. */
     public var glint: Boolean? = null
@@ -668,6 +678,12 @@ public class ItemSpecBuilder internal constructor(
         enchant(enchantment.key, level)
     }
 
+    /** Stores [enchantment] at [level] in an enchanted book, replacing an earlier level for it; an anvil applies it to another item. */
+    @SculkExperimental
+    public fun storeEnchantment(enchantment: Key, level: Int = 1) {
+        storedEnchantments[enchantment] = level
+    }
+
     /** Hides [parts] of the tooltip. */
     public fun hide(vararg parts: TooltipPart) {
         hidden += parts
@@ -775,6 +791,7 @@ public class ItemSpecBuilder internal constructor(
             name = spec.name
             lore += spec.lore
             enchantments += spec.enchantments
+            storedEnchantments += spec.storedEnchantments
             glint = spec.glint
             unbreakable = spec.unbreakable
             hideTooltip = spec.hideTooltip

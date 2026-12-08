@@ -68,5 +68,8 @@ registerServerSuite(
         "from-refuses-empty-stacks",
         "read-side-matches-the-spec",
         "spec-from-configuration-with-a-newer-field",
+        "item-config-reads-xitemstack-names",
+        "item-config-round-trip",
+        "item-config-suggests-names",
     ),
 )

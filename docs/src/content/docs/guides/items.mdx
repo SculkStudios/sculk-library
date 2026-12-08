@@ -320,6 +320,47 @@ renames so a spec is written once:
 
 `integration-tests/items` writes every component on each anchor and reads it back from the real stack.
 
+## Items in configuration
+
+`ItemConfig` reads and writes specs in a shape operators can edit. Register it once and an
+`ItemSpec` property loads from YAML like any other value:
+
+```kotlin
+@Serializable
+data class ShopConfig(@Contextual val reward: ItemSpec = item(Material.DIAMOND) { name = "<aqua>Prize" })
+
+val shop = SculkConfig.load<ShopConfig>(path) { serializers = ItemConfig.serializers }
+```
+
+```yaml
+reward:
+  material: diamond_sword
+  name: "<gradient:#7f5af0:#2cb67d>Sculk Blade"
+  lore: ["<muted>Hums when the Warden is near."]
+  enchants: { sharpness: 5 }
+  stored-enchants: { mending: 1 }   # for enchanted books
+  glint: true
+  unbreakable: true
+  flags: [enchantments, minecraft:trim]
+  item-model: shop:blade
+  custom-model-data: { floats: [7.0], strings: [warden] }
+  max-stack-size: 16
+  rarity: epic
+  color: "#ff8800"                  # dyed leather
+  attributes:
+    - { attribute: attack_damage, amount: 8, operation: add_value, slot: mainhand }
+  id: shop:sculk_blade
+```
+
+Names go through `Registries.parse`, so `DIAMOND_SWORD`, `Diamond Sword` and `DAMAGE_ALL` all load.
+Keys match without regard to case, `-` or `_`, and a misspelt key is an error that names the key you
+meant. The keys are a superset of XSeries' XItemStack: `glow`, `HIDE_ENCHANTS`-style
+`flags`, `custom-model-data` as a number and `lore` as one string with line breaks all read, and a
+name with `&` codes and no `<` is converted by `LegacyText`. `ItemConfig.write(spec)` gives the
+section back, and `ItemConfig.read(map)` reads one you already hold. A spec with properties this
+shape has no form for, such as combat or food components, is refused when written; keep those in
+code. Reading enchantment and attribute names needs a running server.
+
 ## Persistent data
 
 Declare each entry once with a codec, then read and write it on any holder: an item stack, an

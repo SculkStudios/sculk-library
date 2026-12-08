@@ -144,6 +144,26 @@ public class RegistryNames private constructor(public val registry: Key, keys: C
          */
         public fun constant(name: String): String = name.uppercase(Locale.ROOT).replace(NOT_CONSTANT, "_").trim('_')
 
+        /**
+         * Up to [limit] of [candidates] closest to [text], for a "did you mean" over names that are not
+         * registry entries, such as the keys of a configuration section: the same rules as [closest]
+         * on the names' constant forms. Empty when nothing is close.
+         */
+        public fun closest(text: String, candidates: Collection<String>, limit: Int = DEFAULT_CLOSEST): List<String> {
+            val wanted = constant(text)
+            if (wanted.isEmpty()) return emptyList()
+            val tolerance = maxOf(2, wanted.length / 3)
+            return candidates.mapNotNull { candidate ->
+                val name = constant(candidate)
+                val rank = when {
+                    wanted.length >= MIN_PREFIX && name.startsWith(wanted) -> 0
+                    wanted.length >= MIN_PREFIX && wanted in name -> 1
+                    else -> distance(wanted, name).takeIf { it <= tolerance }?.let { it + 1 } ?: return@mapNotNull null
+                }
+                Triple(rank, name.length, candidate)
+            }.sortedWith(compareBy({ it.first }, { it.second }, { it.third })).take(limit).map { it.third }
+        }
+
         // Optimal string alignment distance: a swapped pair of letters is one mistake, as people make it.
         internal fun distance(a: String, b: String): Int {
             if (a == b) return 0

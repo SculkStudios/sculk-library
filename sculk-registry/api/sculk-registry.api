@@ -172,6 +172,8 @@ public final class studio/sculk/registry/RegistryNames {
 }
 
 public final class studio/sculk/registry/RegistryNames$Companion {
+	public final fun closest (Ljava/lang/String;Ljava/util/Collection;I)Ljava/util/List;
+	public static synthetic fun closest$default (Lstudio/sculk/registry/RegistryNames$Companion;Ljava/lang/String;Ljava/util/Collection;IILjava/lang/Object;)Ljava/util/List;
 	public final fun constant (Ljava/lang/String;)Ljava/lang/String;
 	public final fun of (Lnet/kyori/adventure/key/Key;Ljava/util/Collection;)Lstudio/sculk/registry/RegistryNames;
 }

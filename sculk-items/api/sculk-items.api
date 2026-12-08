@@ -285,6 +285,14 @@ public final class studio/sculk/item/ItemComponents$Companion {
 	public final fun of (Lorg/bukkit/inventory/ItemStack;)Lstudio/sculk/item/ItemComponents;
 }
 
+public final class studio/sculk/item/ItemConfig {
+	public static final field INSTANCE Lstudio/sculk/item/ItemConfig;
+	public final fun getSerializer ()Lkotlinx/serialization/KSerializer;
+	public final fun getSerializers ()Lkotlinx/serialization/modules/SerializersModule;
+	public final fun read (Ljava/util/Map;)Lstudio/sculk/SculkResult;
+	public final fun write (Lstudio/sculk/item/ItemSpec;)Lstudio/sculk/SculkResult;
+}
+
 public abstract interface annotation class studio/sculk/item/ItemDsl : java/lang/annotation/Annotation {
 }
 
@@ -355,6 +363,7 @@ public final class studio/sculk/item/ItemSpec {
 	public final fun getProfile ()Lstudio/sculk/item/Profile;
 	public final fun getRarity ()Lorg/bukkit/inventory/ItemRarity;
 	public final fun getRepairable ()Lstudio/sculk/item/KeySet;
+	public final fun getStoredEnchantments ()Ljava/util/Map;
 	public final fun getSwingAnimation ()Lstudio/sculk/item/SwingAnimation;
 	public final fun getTool ()Lstudio/sculk/item/Tool;
 	public final fun getTooltipStyle ()Lnet/kyori/adventure/key/Key;
@@ -475,6 +484,8 @@ public final class studio/sculk/item/ItemSpecBuilder {
 	public final fun setWeapon (Lstudio/sculk/item/Weapon;)V
 	public final fun setWritableBook (Lstudio/sculk/item/WritableBook;)V
 	public final fun setWrittenBook (Lstudio/sculk/item/WrittenBook;)V
+	public final fun storeEnchantment (Lnet/kyori/adventure/key/Key;I)V
+	public static synthetic fun storeEnchantment$default (Lstudio/sculk/item/ItemSpecBuilder;Lnet/kyori/adventure/key/Key;IILjava/lang/Object;)V
 	public final fun value (Ljava/lang/String;Ljava/lang/Object;)V
 }
 
