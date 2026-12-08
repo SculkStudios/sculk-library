@@ -84,6 +84,7 @@ val required = listOf(
     "hiding-and-closing-destroy-on-the-client",
     "per-viewer-scene-text-for-everyone-is-one-entity-with-each-clients-own-text",
     "a-placeholder-change-rewrites-each-clients-scene-text",
+    "a-slow-scene-text-placeholder-never-runs-on-a-network-thread",
     "a-positional-waypoint-reaches-its-viewer-in-range-and-leaves-on-close",
     "packet-boards-show-the-sidebar-to-its-player-and-each-viewer-their-own-nametag",
     "a-placeholder-change-redraws-the-packet-boards",

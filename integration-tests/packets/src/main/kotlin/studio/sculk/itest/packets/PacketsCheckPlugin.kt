@@ -155,7 +155,11 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
         private fun sceneTexts() {
             val suffix = AtomicReference("")
             val placeholders = PlaceholderRegistry(scope)
+            val renderedOn: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+            // As slow as a PlaceholderAPI expansion that queries a database: it must never hold a network thread.
             val nameTag = placeholders.audience("itest:greeted", Refresh.UntilInvalidated) {
+                renderedOn += Thread.currentThread().name
+                Thread.sleep(SLOW_PLACEHOLDER_MILLIS)
                 (audience as? Player)?.name?.plus(suffix.get())
             }
             val plugin = this@PacketsCheckPlugin
@@ -180,6 +184,11 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
                 requireNotNull(shown) { "no scene was shown" }.close()
                 bot.await("ENTITYGONE") { it.fields[0] == id }
                 true to "rewritten"
+            }
+
+            verdict("a-slow-scene-text-placeholder-never-runs-on-a-network-thread") {
+                val network = renderedOn.filter { it.contains("netty", ignoreCase = true) || it.contains("epoll", ignoreCase = true) }
+                (renderedOn.isNotEmpty() && network.isEmpty()) to "rendered on $renderedOn"
             }
         }
 
@@ -533,3 +542,6 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
     /** A check that cannot be made on this server, which is not a failure of the code under test. */
     private class Skip(message: String) : Exception(message)
 }
+
+// Long enough that a render on a network thread would visibly stall it.
+private const val SLOW_PLACEHOLDER_MILLIS = 150L

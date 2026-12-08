@@ -32,5 +32,8 @@ registerResultsVerification(
         "nametag-yields-to-another-team",
         "titles-render-placeholders",
         "closing-removes-everything",
+        "a-new-huds-sweeps-stale-name-teams",
+        "shutdown-removes-the-hud",
+        "shutdown-leaves-no-name-teams-on-the-main-board",
     ),
 )
