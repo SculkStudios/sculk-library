@@ -9,7 +9,7 @@ import java.util.concurrent.ConcurrentHashMap
  * plugin disabling starts it again, so a back button never returns to a step the player left by
  * another route. Shared by every [Dialogs] of the plugin, as [DialogShowings] is.
  */
-internal object DialogTrails {
+internal class DialogTrails {
     /** How to show one dialog of a trail again, with the values it was shown with. */
     fun interface Step {
         fun show(from: DialogShowings.Showing?)
@@ -67,5 +67,7 @@ internal object DialogTrails {
     }
 
     /** How many dialogs a trail keeps behind the current one; older steps are dropped. */
-    const val MAX_DEPTH: Int = 16
+    companion object {
+        const val MAX_DEPTH: Int = 16
+    }
 }
