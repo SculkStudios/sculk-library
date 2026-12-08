@@ -8,7 +8,6 @@ public final class studio/sculk/scene/packets/PacketSceneTexts : studio/sculk/sc
 }
 
 public final class studio/sculk/scene/packets/PacketSceneTexts$Companion {
-	public final fun find (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/SculkResult;
-	public static synthetic fun find$default (Lstudio/sculk/scene/packets/PacketSceneTexts$Companion;Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/execution/SculkScope;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+	public final fun find (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/SculkResult;
 }
 

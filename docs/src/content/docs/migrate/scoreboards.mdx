@@ -154,7 +154,7 @@ dependencies {
 ```
 
 ```kotlin
-val huds = PacketBoards.find(this, sculk).fold(
+val huds = PacketBoards.find(sculk).fold(
     { boards -> Huds(sculk, placeholders, null, boards) },
     { failure ->
         logger.warning(failure.message)

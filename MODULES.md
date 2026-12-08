@@ -115,6 +115,7 @@ planned module is in `REBUILD.md`.
 | Module | Capability | Depends on | External | Status |
 | --- | --- | --- | --- | --- |
 | `sculk-packets-api` | Send, observe and guard a typed model of block, entity, command and interaction packets, and send scoreboard objective, score and team packets, player-list entries, equipment, head rotations and tracked waypoints; `canSend` says which types the server and backend can send; client blocks and virtual entities per viewer, owned by scopes; the backend found by name, `UnsupportedCapability` without one; `FakePackets` in testkit (ADR-0039). Neutral: no platform types | platform-api | — | done |
+| `sculk-packets-paper` | The Paper side both backends share: players, worlds, entity ids, real blocks, chunk sends. Not API | packets-api, paper | — | done |
 | `sculk-packets-packetevents` | Primary backend; decodes every modelled packet | packets-api, paper | PacketEvents 2.14.0 (compileOnly, GPL-3.0) | done |
 | `sculk-packets-protocollib` | Best-effort backend; decodes all but teleports, so virtual entities move by spawning again | packets-api, paper | ProtocolLib 5.4.0 (compileOnly, GPL-2.0-or-later, read from source headers) | done |
 

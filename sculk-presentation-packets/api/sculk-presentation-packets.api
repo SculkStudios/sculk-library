@@ -10,8 +10,7 @@ public final class studio/sculk/presentation/packets/PacketBoards : studio/sculk
 }
 
 public final class studio/sculk/presentation/packets/PacketBoards$Companion {
-	public final fun find (Lorg/bukkit/plugin/Plugin;Lstudio/sculk/runtime/SculkRuntime;Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/SculkResult;
-	public static synthetic fun find$default (Lstudio/sculk/presentation/packets/PacketBoards$Companion;Lorg/bukkit/plugin/Plugin;Lstudio/sculk/runtime/SculkRuntime;Lstudio/sculk/execution/SculkScope;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+	public final fun find (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/SculkResult;
 }
 
 public final class studio/sculk/presentation/packets/PacketTabListEntries : studio/sculk/presentation/TabListEntries {

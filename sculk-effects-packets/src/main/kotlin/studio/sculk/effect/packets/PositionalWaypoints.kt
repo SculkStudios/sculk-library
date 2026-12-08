@@ -47,23 +47,22 @@ public interface PositionalWaypoints {
         public const val CHECK_TICKS: Long = 10
 
         /**
-         * Waypoints over the packet backend [Packets] finds for [runtime], ending with [scope]. Without a
+         * Waypoints over the runtime's one [Packets] engine, ending with [runtime]. Without a
          * backend, or on a server or backend that cannot send waypoints, an
          * [UnsupportedCapability][SculkFailure.UnsupportedCapability] saying so.
          */
-        public fun find(runtime: PaperRuntime, scope: SculkScope = runtime.scope): SculkResult<PositionalWaypoints> =
-            when (val found = Packets(runtime, scope)) {
-                is SculkResult.Success -> {
-                    val waypoints = PacketWaypointEngine(found.value, scope)
-                    if (waypoints.isAvailable) SculkResult.success(waypoints) else PacketWaypointEngine.unavailable(found.value.backend)
-                }
-
-                is SculkFailure -> SculkFailure.UnsupportedCapability(
-                    "Waypoints at a place",
-                    "no packet backend: ${(found as? SculkFailure.UnsupportedCapability)?.reason ?: found.message}",
-                    hint = "Show an entity with Effects.waypoints instead, or install PacketEvents and add sculk-packets-packetevents.",
-                )
+        public fun find(runtime: PaperRuntime): SculkResult<PositionalWaypoints> = when (val found = Packets(runtime)) {
+            is SculkResult.Success -> {
+                val waypoints = PacketWaypointEngine(found.value, runtime.scope)
+                if (waypoints.isAvailable) SculkResult.success(waypoints) else PacketWaypointEngine.unavailable(found.value.backend)
             }
+
+            is SculkFailure -> SculkFailure.UnsupportedCapability(
+                "Waypoints at a place",
+                "no packet backend: ${(found as? SculkFailure.UnsupportedCapability)?.reason ?: found.message}",
+                hint = "Show an entity with Effects.waypoints instead, or install PacketEvents and add sculk-packets-packetevents.",
+            )
+        }
     }
 }
 
