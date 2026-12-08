@@ -25,7 +25,7 @@ val anchorLibraries = anchors.mapValues { (minecraft, artifactVersion) ->
     }
 }
 
-tasks.register<CompatibilityScan>("scanPaperApi") {
+val scanPaperApi = tasks.register<CompatibilityScan>("scanPaperApi") {
     group = "sculk compatibility"
     description = "Writes the classes whose presence, kind or experimental status differs across the Paper anchors, and the libraries each ships."
     anchorNames = anchors.keys.toList()
@@ -51,4 +51,13 @@ tasks.register<CompatibilityScan>("scanPaperApi") {
         "io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents",
     )
     output = layout.buildDirectory.file("compatibility/paper-api.json")
+    index = layout.buildDirectory.file("compatibility/paper-api-index.tsv")
+}
+
+// sculk-tooling-core embeds the index, so the author tooling checks plugins without the network (ADR-0051).
+configurations.create("paperApiIndex") {
+    isCanBeConsumed = true
+    isCanBeResolved = false
+    description = "The Paper API index: what differs across the pinned anchors, for the compatibility report."
+    outgoing.artifact(scanPaperApi.flatMap { it.index })
 }
