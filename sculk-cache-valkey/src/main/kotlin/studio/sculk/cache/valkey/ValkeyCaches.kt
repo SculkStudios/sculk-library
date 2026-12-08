@@ -53,7 +53,7 @@ import kotlin.coroutines.cancellation.CancellationException
  * Lettuce is not bundled: a Paper plugin lists `io.lettuce:lettuce-core` under `libraries` in its
  * plugin.yml (LICENSING.md). The plugin owns the client; these caches open two connections on it
  * and close them when [close] is called or the scope they were connected in ends. Unless the plugin
- * set its own, connecting gives [client] limits so an outage cannot pile up commands: at most
+ * set its own, connecting gives the client limits so an outage cannot pile up commands: at most
  * 10 000 queued per connection, commands refused while disconnected, a ten-second command timeout.
  * While the connection is down, writes and invalidations stay local and are not sent.
  */

@@ -15,6 +15,7 @@ import studio.sculk.network.MessageType
 import studio.sculk.network.Network
 import studio.sculk.network.NetworkFailure
 import studio.sculk.network.NetworkSettings
+import studio.sculk.network.NodeIdentity
 import studio.sculk.network.PluginMessagingTransport
 import studio.sculk.network.RequestType
 import java.io.File
@@ -55,8 +56,9 @@ val PROBE = MessageType("sculktest:probe", Probe.serializer())
 val PROBE_RESULT = MessageType("sculktest:probe-result", ProbeResult.serializer())
 
 /**
- * The proxy and a real Paper backend talking over plugin messaging. The suite starts Paper behind
- * this proxy, proves nothing travels without a player, joins the test client so its connection
+ * The proxy and a real Paper backend talking over plugin messaging, configured as the networking
+ * guide recommends: a network secret of its own, never the forwarding secret, and an Ed25519
+ * identity per node. The suite starts Paper behind this proxy, proves nothing travels without a player, joins the test client so its connection
  * carries the frames, then sends typed messages and requests both ways and has the client forge a
  * frame on the network's channel, which must reach neither the proxy's handlers nor the backend.
  * The proxy pack scenarios follow while the network is open, since the backend offers its pack on request.
@@ -70,11 +72,19 @@ internal class NetworkScenarios(private val plugin: VelocityThreadingPlugin) {
             plugin.scenario("network-paper-backend") { "SKIP: the proxy was started without a Paper backend" }
             return
         }
-        val backend = withAsync { PaperBackend(File(paperDir)) }
+        val proxyKeys = NodeIdentity.generate()
+        val lobbyKeys = NodeIdentity.generate()
+        // The lobby's private key reaches its process in a file, never on a command line.
+        val lobbyKeyFile = File("lobby.key").apply { writeText(lobbyKeys.privateKey.reveal()) }
+        val lobbyIdentity = listOf(
+            "-Dsculk.itest.network.keyFile=${lobbyKeyFile.absolutePath}",
+            "-Dsculk.itest.network.proxyKey=${proxyKeys.publicKey}",
+        )
+        val backend = withAsync { PaperBackend(File(paperDir), extraArguments = lobbyIdentity) }
         // The second backend, only a destination for server switches, starts beside the first.
         val hub = System.getProperty("sculk.itest.hub.dir")?.let { withAsync { PaperBackend(File(it), heap = "768M") } }
         try {
-            scenarios()
+            scenarios(NodeIdentity(proxyKeys.privateKey, mapOf("lobby" to lobbyKeys.publicKey)))
         } finally {
             withAsync {
                 backend.stop()
@@ -83,9 +93,10 @@ internal class NetworkScenarios(private val plugin: VelocityThreadingPlugin) {
         }
     }
 
-    private suspend fun scenarios() {
-        val secret = Secret(Files.readString(Path.of("forwarding.secret")).trim())
-        val network = Network.open(plugin.sculk, PluginMessagingTransport(plugin.sculk.messaging), NetworkSettings(Network.PROXY, secret)).getOrThrow()
+    private suspend fun scenarios(identity: NodeIdentity) {
+        val secret = Secret(Files.readString(Path.of("network.secret")).trim())
+        val settings = NetworkSettings(Network.PROXY, secret, identity = identity)
+        val network = Network.open(plugin.sculk, PluginMessagingTransport(plugin.sculk.messaging), settings).getOrThrow()
         network.respond(SUM, ExecutionContext.Async) { _, request -> SculkResult.success(SumReply(request.a + request.b)) }
 
         plugin.scenario("network-backend-starts-behind-the-proxy", timeout = 300.seconds) {
@@ -150,16 +161,22 @@ internal class NetworkScenarios(private val plugin: VelocityThreadingPlugin) {
     /** A frame with a valid header and a made-up signature: what a client without the secret can send. */
     private fun forgedFrame(): ByteArray = byteArrayOf('S'.code.toByte(), 'K'.code.toByte(), 1) + ByteArray(120) { (it * 7).toByte() }
 
-    /** Paper, started as its own process in [directory], which the build prepared with this proxy's forwarding secret. */
-    private class PaperBackend(private val directory: File, heap: String = "1G") {
+    /**
+     * Paper, started as its own process in [directory], which the build prepared with this proxy's
+     * forwarding secret; the network secret and [extraArguments] reach the network backend plugin.
+     */
+    private class PaperBackend(private val directory: File, heap: String = "1G", extraArguments: List<String> = emptyList()) {
         private val process: Process = ProcessBuilder(
-            ProcessHandle.current().info().command().orElse("java"),
-            "-Xmx$heap",
-            "-Dcom.mojang.eula.agree=true",
-            "-Dsculk.itest.network.secretFile=${File("forwarding.secret").absolutePath}",
-            "-jar",
-            requireNotNull(System.getProperty("sculk.itest.paper.jar")) { "sculk.itest.paper.jar is not set" },
-            "--nogui",
+            listOf(
+                ProcessHandle.current().info().command().orElse("java"),
+                "-Xmx$heap",
+                "-Dcom.mojang.eula.agree=true",
+                "-Dsculk.itest.network.secretFile=${File("network.secret").absolutePath}",
+            ) + extraArguments + listOf(
+                "-jar",
+                requireNotNull(System.getProperty("sculk.itest.paper.jar")) { "sculk.itest.paper.jar is not set" },
+                "--nogui",
+            ),
         ).directory(directory).redirectErrorStream(true).redirectOutput(File(directory, "console.log")).start()
 
         fun stop() {
