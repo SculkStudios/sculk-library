@@ -202,7 +202,7 @@ fun Project.serverRunLimit(): Provider<ServerRunLimit> =
  * network can join it, on a flat world without structures. [peaceful] keeps hostile mobs away from idle
  * test clients; a suite that spawns monsters itself turns it off. Keys an anchor no longer has are ignored.
  */
-fun testServerProperties(port: Int, peaceful: Boolean = true): String =
+fun testServerProperties(port: Int, peaceful: Boolean = true, extra: Map<String, String> = emptyMap()): String =
     "online-mode=false\nserver-ip=127.0.0.1\nserver-port=$port\nlevel-type=minecraft\\:flat\ngenerate-structures=false\n" +
         "spawn-protection=0\ndifficulty=${if (peaceful) "peaceful" else "easy"}\nspawn-monsters=false\nspawn-animals=false\n" +
         "spawn-npcs=false\n" +
@@ -215,18 +215,26 @@ fun testServerProperties(port: Int, peaceful: Boolean = true): String =
  */
 const val NO_NATURAL_SPAWNING: String =
     "spawn-limits:\n  monsters: 0\n  animals: 0\n  water-animals: 0\n  water-ambient: 0\n  water-underground-creature: 0\n" +
-        "  axolotls: 0\n  ambient: 0\n"
+        "  axolotls: 0\n  ambient: 0\n" +
+        // Test clients join from one address, often back to back; Bukkit's join throttle would turn them away.
+        "settings:\n  connection-throttle: -1\n"
 
 /**
  * Prepares a reused server directory for a deterministic run: the worlds are deleted, so every run
  * starts from a fresh flat world with no player, entity or block a previous run left, and the server
  * files are rewritten. The server's caches and libraries are kept, as they are slow to rebuild.
  */
-fun prepareTestServerDirectory(dir: File, port: Int, peaceful: Boolean = true, mobSpawning: Boolean = false) {
+fun prepareTestServerDirectory(
+    dir: File,
+    port: Int,
+    peaceful: Boolean = true,
+    mobSpawning: Boolean = false,
+    serverProperties: Map<String, String> = emptyMap(),
+) {
     dir.mkdirs()
     listOf("world", "world_nether", "world_the_end").forEach { dir.resolve(it).deleteRecursively() }
     dir.resolve("eula.txt").writeText("eula=true\n")
-    dir.resolve("server.properties").writeText(testServerProperties(port, peaceful))
+    dir.resolve("server.properties").writeText(testServerProperties(port, peaceful, serverProperties))
     val bukkit = dir.resolve("bukkit.yml")
     if (mobSpawning) bukkit.delete() else bukkit.writeText(NO_NATURAL_SPAWNING)
 }
@@ -253,6 +261,8 @@ fun Project.registerServerRun(
     peaceful: Boolean = true,
     /** On for a suite that needs the server to spawn mobs naturally. */
     mobSpawning: Boolean = false,
+    /** More `server.properties` entries, such as `max-players` for a load test; written after the defaults, so they win. */
+    serverProperties: Map<String, String> = emptyMap(),
 ): TaskProvider<RunServer> {
     val runDirectory = layout.buildDirectory.dir("servers/${taskName.removePrefix("run")}")
     val download = server.jarUrl?.let { url -> registerVerifiedDownload("${server.id}b${server.build}", url, server.sha256) }
@@ -310,7 +320,7 @@ fun Project.registerServerRun(
                 plugin.resolve("registry-keys.txt").delete()
             }
             dir.listFiles { file -> file.name.startsWith("bot-") && file.name.endsWith(".log") }.orEmpty().forEach { it.delete() }
-            prepareTestServerDirectory(dir, port, peaceful, mobSpawning)
+            prepareTestServerDirectory(dir, port, peaceful, mobSpawning, serverProperties)
             // A minimal file: the server fills in every other key and keeps this one.
             gridExponent?.let { exponent ->
                 dir.resolve("config").mkdirs()
