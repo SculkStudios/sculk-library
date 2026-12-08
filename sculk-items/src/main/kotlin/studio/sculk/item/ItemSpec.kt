@@ -215,7 +215,7 @@ public class ItemSpec private constructor(builder: ItemSpecBuilder) {
         require(amount in 1..MAX_STACK) { "amount must be 1 to $MAX_STACK, was $amount" }
         name?.let { require(it.isNotBlank()) { "name must not be blank" } }
         customName?.let { require(it.isNotBlank()) { "customName must not be blank" } }
-        require(lore.size <= MAX_LORE) { "an item shows at most $MAX_LORE lore lines, the spec has ${lore.size}" }
+        require(lore.size <= MAX_LORE) { "The $type item spec has ${lore.size} lore lines; a client shows at most $MAX_LORE." }
         (listOfNotNull(name, customName) + lore + values.values).forEach { text ->
             require(text.length <= MAX_TEXT) { "a name, lore line or value has at most $MAX_TEXT characters, one has ${text.length}" }
         }

@@ -2,7 +2,7 @@
 // Renders the module tables of MODULES.md at build time, so the roadmap cannot drift from the
 // document that defines each module's status. An unknown status fails the build.
 import { Badge } from '~/components/mdx';
-import { inlineHtml, moduleStatus, readRepoDoc, tablesOf, type ModuleStatus } from '../lib/repo-tables';
+import { inlineHtml, roadmapSections, type ModuleStatus } from '../lib/repo-tables';
 
 const variants: Record<ModuleStatus, 'success' | 'caution' | 'note'> = {
 	done: 'success',
@@ -10,25 +10,7 @@ const variants: Record<ModuleStatus, 'success' | 'caution' | 'note'> = {
 	planned: 'note',
 };
 
-const sections = tablesOf(readRepoDoc('MODULES.md'))
-	.filter((table) => table.columns[0] === 'Module' && table.columns.at(-1) === 'Status')
-	.map((table) => {
-		const describedBy = table.columns.findIndex((column) => column === 'Capability' || column === 'Upstream');
-		return {
-			heading: table.heading,
-			modules: table.rows.map((row) => {
-				const status = row.at(-1) ?? '';
-				return {
-					name: row[0],
-					description: describedBy >= 0 ? row[describedBy] : '',
-					status: moduleStatus(status),
-					note: status,
-				};
-			}),
-		};
-	});
-
-if (sections.length === 0) throw new Error('MODULES.md has no module tables; the roadmap would be empty.');
+const sections = roadmapSections();
 
 const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const all = sections.flatMap((section) => section.modules);
