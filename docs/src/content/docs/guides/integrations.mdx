@@ -205,10 +205,10 @@ every reload, so never read them in `onEnable`: register the source, then wait f
 Asking for an item before then gives `ItemsNotLoaded`, not an unknown id.
 
 ```kotlin
-val items = CustomItems()
+val items = CustomItems(sculk)
 craftEngineItems(sculk).onSuccess { source ->
-    items.register(sculk.scope.resources, source)
-    source.onLoad(sculk.scope.resources) { rewards.reload(items) }
+    items.register(sculk.scope, source)
+    source.onLoad(sculk.scope) { rewards.reload(items) }
 }
 ```
 

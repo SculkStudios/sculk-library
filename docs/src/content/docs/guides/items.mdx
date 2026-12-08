@@ -358,8 +358,8 @@ happens to its name or lore:
 import net.kyori.adventure.key.Key
 import studio.sculk.item.CustomItems
 
-val items = CustomItems()
-items.define(sculk.scope.resources, blade.with { id = Key.key("shop:sculk_blade") })
+val items = CustomItems(sculk)
+items.define(sculk.scope, blade.with { id = Key.key("shop:sculk_blade") })
 
 val stack = items.create(Key.key("shop:sculk_blade")).getOrThrow()
 items.identify(stack) // shop:sculk_blade
@@ -382,7 +382,7 @@ after they enable and again on every reload, so read items from `onLoad`, never 
 
 ```kotlin
 items.register(sculk.scope.resources, nexoSource)
-nexoSource.onLoad(sculk.scope.resources) { logger.info("Nexo items: ${nexoSource.ids().size}") }
+nexoSource.onLoad(sculk.scope) { logger.info("Nexo items: ${nexoSource.ids().size}") }
 ```
 
 Before the first load `isLoaded` is false, `ids()` is empty, and `items.create` returns an

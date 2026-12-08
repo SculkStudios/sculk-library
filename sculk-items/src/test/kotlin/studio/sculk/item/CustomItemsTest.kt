@@ -6,14 +6,15 @@ import org.bukkit.inventory.ItemStack
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Test
-import studio.sculk.ResourceScope
 import studio.sculk.SculkFailure
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.execution.SculkScope
 import studio.sculk.failureOrNull
+import studio.sculk.testkit.FakeExecutor
 
 /** What CustomItems refuses before it touches a server: amounts and ids that may come from configuration. */
 class CustomItemsTest {
-    private val scope = ResourceScope.root("test")
+    private val scope = SculkScope.root("test", FakeExecutor()) { throw it }
     private val items = CustomItems()
     private val gem = Key.key("shop:gem")
 
