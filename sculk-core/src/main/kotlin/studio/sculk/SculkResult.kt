@@ -12,8 +12,15 @@ import kotlin.coroutines.cancellation.CancellationException
  */
 @SculkStable
 public sealed interface SculkResult<out T> {
+    /** A success holding [value]. Two are equal when their values are. */
     @SculkStable
-    public data class Success<out T>(public val value: T) : SculkResult<T>
+    public class Success<out T>(public val value: T) : SculkResult<T> {
+        override fun equals(other: Any?): Boolean = other is Success<*> && other.value == value
+
+        override fun hashCode(): Int = value?.hashCode() ?: 0
+
+        override fun toString(): String = "Success($value)"
+    }
 
     @SculkStable
     public companion object {
