@@ -10,12 +10,11 @@ public final class studio/sculk/presentation/packets/PacketBoards : studio/sculk
 }
 
 public final class studio/sculk/presentation/packets/PacketBoards$Companion {
-	public final fun find (Lorg/bukkit/plugin/Plugin;Lstudio/sculk/runtime/SculkRuntime;Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/SculkResult;
-	public static synthetic fun find$default (Lstudio/sculk/presentation/packets/PacketBoards$Companion;Lorg/bukkit/plugin/Plugin;Lstudio/sculk/runtime/SculkRuntime;Lstudio/sculk/execution/SculkScope;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+	public final fun find (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/SculkResult;
 }
 
 public final class studio/sculk/presentation/packets/PacketTabListEntries : studio/sculk/presentation/TabListEntries {
-	public fun <init> (Lorg/bukkit/plugin/Plugin;Lstudio/sculk/packet/Packets;)V
+	public fun <init> (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/packet/Packets;)V
 	public fun listed (Lorg/bukkit/entity/Player;Lorg/bukkit/entity/Player;Z)V
 	public fun name (Lorg/bukkit/entity/Player;Lnet/kyori/adventure/text/Component;)V
 	public fun name (Lorg/bukkit/entity/Player;Lorg/bukkit/entity/Player;Lnet/kyori/adventure/text/Component;)Lstudio/sculk/SculkResult;

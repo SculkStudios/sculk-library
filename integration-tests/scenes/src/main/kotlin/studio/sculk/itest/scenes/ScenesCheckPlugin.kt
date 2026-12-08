@@ -2,6 +2,7 @@
 
 package studio.sculk.itest.scenes
 
+import studio.sculk.paper.Sculk
 import org.bukkit.Bukkit
 import org.bukkit.Color
 import org.bukkit.Location
@@ -57,8 +58,9 @@ class ScenesCheckPlugin : SculkPaperPlugin(), Listener {
         val placeholders = PlaceholderRegistry(sculk.scope)
         val coinsTag = placeholders.global("itest:coins", Refresh.UntilInvalidated) { coins }
         placeholders.audience("itest:name", Refresh.Live) { (audience as? Player)?.name }
-        val scope = sculk.scope.child("scenes-check")
-        val scenes = Scenes(this, scope, placeholders)
+        val owner = Sculk.attach(this).also { sculk.scope.resources.onClose(it::close) }
+        val scope = owner.scope
+        val scenes = Scenes(owner, placeholders)
         server.pluginManager.registerEvents(this, this)
         // The build starts this server peaceful on a fresh world: a dead test client can neither be teleported nor click.
         server.globalRegionScheduler.runDelayed(this, { thread(name = "scenes-check") { check(scenes, scope, coinsTag::invalidate) } }, 20)

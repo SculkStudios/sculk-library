@@ -1,12 +1,14 @@
 package studio.sculk.scene
 
 import org.bukkit.entity.Player
-import org.bukkit.plugin.Plugin
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.effect.Track
 import studio.sculk.execution.SculkScope
+import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.requireSameOption
+import studio.sculk.paper.service
 import studio.sculk.placeholder.PlaceholderRegistry
 import studio.sculk.text.Text
 
@@ -115,7 +117,10 @@ public interface Scene {
 }
 
 /**
- * Scenes over Paper's display entities, on Paper, Folia and Canvas. Templates render with [text]'s
+ * The [Scenes] of [runtime]'s plugin over Paper's display entities, on Paper, Folia and Canvas: made
+ * on the first call, the same instance on every later one, and closed with the runtime, which removes
+ * every scene. A later call naming a different option throws [IllegalStateException]. Templates render
+ * with [text]'s
  * theme and [placeholders]: shared text with global placeholders, or the followed entity's own
  * when it is a player; per-viewer text for each viewer, and for the pair when following a player.
  * A text redraws when a placeholder it used signals a change, and only when its output differs.
@@ -123,9 +128,16 @@ public interface Scene {
  */
 @SculkExperimental
 public fun Scenes(
-    plugin: Plugin,
-    scope: SculkScope,
+    runtime: PaperRuntime,
     placeholders: PlaceholderRegistry? = null,
-    text: Text = Text(),
+    text: Text? = null,
     texts: ViewerTexts? = null,
-): Scenes = PaperScenes(plugin, scope, placeholders, text, texts)
+): Scenes {
+    val scenes = runtime.service(PaperScenes::class) {
+        PaperScenes(runtime.plugin, runtime.ownerTasks, runtime.scope, placeholders, text ?: Text(), texts)
+    }
+    requireSameOption("Scenes", "placeholders", placeholders, scenes.placeholders)
+    requireSameOption("Scenes", "text", text, scenes.text)
+    requireSameOption("Scenes", "texts", texts, scenes.texts)
+    return scenes
+}

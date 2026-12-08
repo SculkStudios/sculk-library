@@ -11,14 +11,16 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import studio.sculk.ResourceScope
+import studio.sculk.execution.WrongContextException
 import studio.sculk.item.item
 
 /** Menus driven through the real listeners by a [FakeServer]: what a click can and cannot make happen. */
 class MenuSessionTest {
     private val server = FakeServer.start()
     private val scope = ResourceScope.root("menus-test")
-    private val menus = Menus(server.plugin, scope).apply { icon = { _, _, _ -> null } }
+    private val menus = Menus(server.plugin, server.tasks, scope).apply { icon = { _, _, _ -> null } }
     private val steve = server.player("Steve")
     private val gem = item(Material.EMERALD)
     private val pane = item(Material.GRAY_STAINED_GLASS_PANE)
@@ -28,6 +30,24 @@ class MenuSessionTest {
         if (!scope.isClosed) scope.close()
         server.tick()
         server.close()
+    }
+
+    @Test
+    fun `in development mode a menu drawn off its player's thread is refused before the view is touched`() {
+        val checked = Menus(server.plugin, server.tasks, scope, development = true).apply { icon = { _, _, _ -> null } }
+        val session = checked.open(steve.player, claimMenu(mutableListOf()), 0)
+        server.owned = false
+        val refused = assertThrows<WrongContextException> { session.show() }
+        assertTrue(refused.message.orEmpty().contains("Steve's own thread"), refused.message)
+        server.owned = true
+    }
+
+    @Test
+    fun `outside development mode Sculk trusts its own hops and does not check`() {
+        val session = menus.open(steve.player, claimMenu(mutableListOf()), 0)
+        server.owned = false
+        session.show()
+        server.owned = true
     }
 
     private fun claimMenu(claims: MutableList<Int>) = menu<Int>(MenuLayout.chest(1)) {
@@ -81,8 +101,18 @@ class MenuSessionTest {
         server.refusing = true
         scope.close()
         inventories.forEach { inventory -> assertTrue((0 until inventory.size).all { inventory.getItem(it) == null }) }
-        assertTrue(server.logged.count { it.startsWith("WARNING") } >= 2, "${server.logged}")
+        assertEquals(1, server.logged.count { it.startsWith("WARNING") && it.contains("could not reach") }, "${server.logged}")
         assertTrue(InventoryClickEvent.getHandlerList().registeredListeners.none { it.plugin === server.plugin })
+    }
+
+    @Test
+    fun `prompts asked for while the plugin disables are dropped without throwing`() {
+        server.refusing = true
+        menus.prompt(steve.player, textPrompt("Name") { onAnswer { _, _ -> } })
+        menus.prompt(steve.player, textPrompt("Again") { onAnswer { _, _ -> } })
+        server.tick()
+        assertEquals(null, steve.menu)
+        assertEquals(1, server.logged.count { it.contains("could not reach") }, "${server.logged}")
     }
 
     @Test

@@ -66,6 +66,10 @@ helpers (`repeating`, `delayed`, `cron`, `batches`) each take the context to run
    platform API to cancel region or entity tasks. Every task Sculk schedules is tracked until it
    runs, and closing the runtime retires every task still pending, so a coroutine waiting on one is
    cancelled rather than left suspended forever. The integration suite proves it for every context.
+   Sculk's own modules hop to a player's, a region's or the global thread through one tracked helper
+   (`PaperRuntime.ownerTasks`): inline when the thread already owns the context or the server is
+   stopping, otherwise on the owner's next tick; a hop refused while the plugin disables runs its
+   cleanup on the calling thread and is logged once per runtime.
 8. **Shutdown does not schedule.** On Folia and Canvas, `onDisable` runs on the region shutdown
    thread after the tick pool has halted; scheduled work will never run, and every ownership check
    passes there. Shutdown saves therefore run synchronously in the shutdown hook, in reverse

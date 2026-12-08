@@ -4,7 +4,6 @@ import io.papermc.paper.event.packet.UncheckedSignChangeEvent
 import io.papermc.paper.math.Position
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
-import org.bukkit.Bukkit
 import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.block.Sign
@@ -13,7 +12,6 @@ import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
-import org.bukkit.plugin.Plugin
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.inventory.SignAdapter
 
@@ -33,11 +31,8 @@ public class PaperSignAdapter : SignAdapter {
         return at
     }
 
-    override fun restore(plugin: Plugin, player: Player, at: Location) {
-        // The real block is read on the thread that owns its region, which on Folia is not the player's.
-        Bukkit.getRegionScheduler().execute(plugin, at) {
-            if (player.isOnline) player.sendBlockChange(at, at.block.blockData)
-        }
+    override fun restore(player: Player, at: Location) {
+        player.sendBlockChange(at, at.block.blockData)
     }
 
     override fun listener(edited: (player: Player, x: Int, y: Int, z: Int, lines: List<String>) -> Boolean): Listener = object : Listener {

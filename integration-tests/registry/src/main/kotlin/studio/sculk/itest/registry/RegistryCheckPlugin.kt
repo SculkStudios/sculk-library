@@ -33,7 +33,7 @@ import studio.sculk.ResourceScope
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.advancement.AdvancementSpec
-import studio.sculk.advancement.PaperAdvancements
+import studio.sculk.advancement.Advancements
 import studio.sculk.advancement.registerAdvancements
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.getOrNull
@@ -46,7 +46,9 @@ import studio.sculk.itest.harness.Scenarios
 import studio.sculk.itest.harness.awaitValue
 import studio.sculk.loot.LootEntry
 import studio.sculk.loot.LootRule
-import studio.sculk.loot.PaperLoot
+import studio.sculk.loot.Loot
+import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.Sculk
 import studio.sculk.registry.BannerPatternSpec
 import studio.sculk.registry.DamageTypeSpec
 import studio.sculk.registry.EnchantmentSpec
@@ -154,12 +156,19 @@ class RegistryCheckPlugin :
     private val joined = CompletableFuture<Player>()
     private val death = CompletableFuture<Component?>()
 
+    private lateinit var sculk: PaperRuntime
+
     override fun onEnable() {
+        sculk = Sculk.attach(this)
         server.pluginManager.registerEvents(this, this)
         server.globalRegionScheduler.run(this) {
             check()
             thread(name = "registry-check") { withClient() }
         }
+    }
+
+    override fun onDisable() {
+        sculk.close()
     }
 
     @EventHandler
@@ -308,7 +317,7 @@ class RegistryCheckPlugin :
     private fun loot(bot: BotDriver, player: Player, at: Location) = results.verdict("loot-is-injected-once-into-a-generated-chest") {
         val scope = ResourceScope.root("loot-check")
         val gem = item(Material.EMERALD) { name = "Sculk Gem" }
-        PaperLoot(this).modify(scope, LootRule(setOf(LootTables.SIMPLE_DUNGEON.key), listOf(LootEntry(gem))))
+        Loot(sculk).modify(scope, LootRule(setOf(LootTables.SIMPLE_DUNGEON.key), listOf(LootEntry(gem))))
         onRegion(at) {
             at.block.type = Material.CHEST
             val chest = at.block.state as Chest
@@ -328,7 +337,7 @@ class RegistryCheckPlugin :
     }
 
     private fun advancement(bot: BotDriver, player: Player) {
-        val advancements = PaperAdvancements(server)
+        val advancements = Advancements(sculk)
         val root = ROOT.asString()
         results.verdict("an-advancement-is-granted-and-seen-by-the-client") {
             val granted = onPlayer(player) { advancements.grant(player.uniqueId, ROOT).getOrThrow() }

@@ -13,6 +13,7 @@ import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.item.ItemSpec
+import studio.sculk.paper.PaperProbes
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -49,7 +50,7 @@ internal object AdvancementPack {
     // Datapack advancement backgrounds became asset ids in 1.21.5, when the tooltip_display component
     // also appeared; its presence tells which form this server reads.
     val texturePaths: Boolean by lazy {
-        runCatching { Class.forName("io.papermc.paper.datacomponent.item.TooltipDisplay") }.isFailure
+        !PaperProbes.classExists("io.papermc.paper.datacomponent.item.TooltipDisplay")
     }
 
     private val gson = GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create()

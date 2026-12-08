@@ -23,7 +23,6 @@ import org.bukkit.entity.ItemDisplay
 import org.bukkit.entity.Player
 import org.bukkit.entity.TextDisplay
 import org.bukkit.inventory.EquipmentSlot
-import org.bukkit.plugin.IllegalPluginAccessException
 import studio.sculk.SculkResult
 import studio.sculk.effect.Track
 import studio.sculk.execution.EntityGoneException
@@ -706,18 +705,9 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
         }
     }
 
-    // At shutdown every ownership check passes and nothing scheduled would run (THREADING.md rule 8),
-    // so the owner removes at once; anyone else hands the removal to the entity's own scheduler.
+    // Refused once the plugin is disabled: the entity is never saved, so it goes with its chunk.
     private fun remove(entity: Entity) {
-        if (Bukkit.isOwnedByCurrentRegion(entity)) {
-            entity.remove()
-            return
-        }
-        try {
-            entity.scheduler.run(scenes.plugin, { entity.remove() }, null)
-        } catch (_: IllegalPluginAccessException) {
-            // The plugin is already disabled. The entity is never saved, so it goes with its chunk.
-        }
+        scenes.tasks.onEntity(entity) { entity.remove() }
     }
 
     private inner class Animation(override val node: String, override val track: Track<Transform>) : SceneAnimation {

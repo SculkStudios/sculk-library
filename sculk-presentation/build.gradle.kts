@@ -9,6 +9,7 @@ description =
 dependencies {
     api(project(":sculk-placeholders"))
     api(project(":sculk-items"))
+    api(project(":sculk-paper"))
     compileOnly(libs.paper.api.floor)
     testImplementation(libs.paper.api.floor)
     testImplementation(project(":sculk-testkit"))

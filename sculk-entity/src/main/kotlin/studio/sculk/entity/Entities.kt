@@ -10,6 +10,8 @@ import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.requireSameOption
+import studio.sculk.paper.service
 import studio.sculk.text.Text
 import java.util.UUID
 
@@ -190,8 +192,14 @@ public class EntitySpawnRefused(public val type: String) : SculkFailure() {
 }
 
 /**
- * Entities for the plugin [runtime] belongs to; names render with [text]. Everything it spawned
- * that is not persistent is removed when the runtime's scope closes.
+ * The [Entities] of [runtime]'s plugin: made on the first call, the same instance on every later one,
+ * and closed with the runtime, which removes everything it spawned that is not persistent. Names
+ * render with [text], `Text()` unless the first call gave one; a later call naming a different one
+ * throws [IllegalStateException].
  */
 @SculkExperimental
-public fun Entities(runtime: PaperRuntime, text: Text = Text()): Entities = PaperEntities(runtime, runtime.plugin, text)
+public fun Entities(runtime: PaperRuntime, text: Text? = null): Entities {
+    val entities = runtime.service(PaperEntities::class) { PaperEntities(runtime, runtime.plugin, text ?: Text()) }
+    requireSameOption("Entities", "text", text, entities.text)
+    return entities
+}

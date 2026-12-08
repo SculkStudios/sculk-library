@@ -201,16 +201,13 @@ public abstract interface class studio/sculk/chat/MuteCheck {
 }
 
 public final class studio/sculk/chat/PaperChatKt {
-	public static final fun Chat (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/chat/ChatChannel;Ljava/util/List;Lstudio/sculk/chat/ChatSettings;Lstudio/sculk/text/Text;Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/chat/Chat;
-	public static synthetic fun Chat$default (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/chat/ChatChannel;Ljava/util/List;Lstudio/sculk/chat/ChatSettings;Lstudio/sculk/text/Text;Lstudio/sculk/execution/SculkScope;ILjava/lang/Object;)Lstudio/sculk/chat/Chat;
+	public static final fun Chat (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/chat/ChatChannel;Ljava/util/List;Lstudio/sculk/chat/ChatSettings;Lstudio/sculk/text/Text;)Lstudio/sculk/chat/Chat;
+	public static synthetic fun Chat$default (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/chat/ChatChannel;Ljava/util/List;Lstudio/sculk/chat/ChatSettings;Lstudio/sculk/text/Text;ILjava/lang/Object;)Lstudio/sculk/chat/Chat;
 	public static final fun getPlayer (Lstudio/sculk/chat/ChatPlayer;)Lorg/bukkit/entity/Player;
 }
 
-public final class studio/sculk/chat/PaperClickCallbacks : studio/sculk/text/ClickCallbacks {
-	public fun <init> (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/execution/SculkScope;)V
-	public synthetic fun <init> (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/execution/SculkScope;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun create (Lstudio/sculk/ResourceScope;Lstudio/sculk/text/CallbackOptions;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/text/CallbackClick;
-	public final fun getKeyed ()Z
+public final class studio/sculk/chat/PaperClickCallbacksKt {
+	public static final fun ClickCallbacks (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/text/ClickCallbacks;
 }
 
 public final class studio/sculk/chat/PlayerTag : java/lang/Enum {

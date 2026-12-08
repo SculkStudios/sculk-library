@@ -118,7 +118,7 @@ private val shop = menu<ShopPage>(MenuLayout.chest(4)) {
 }
 
 // once, in start():
-val menus = Menus(this, sculk.scope.resources)
+val menus = Menus(sculk)
 
 // where a player asks for it:
 menus.open(player, shop, ShopPage())

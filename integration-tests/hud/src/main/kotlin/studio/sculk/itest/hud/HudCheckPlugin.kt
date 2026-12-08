@@ -2,6 +2,7 @@
 
 package studio.sculk.itest.hud
 
+import studio.sculk.paper.Sculk
 import net.kyori.adventure.text.Component
 import org.bukkit.Bukkit
 import org.bukkit.Material
@@ -22,8 +23,8 @@ import studio.sculk.paper.SculkPaperPlugin
 import studio.sculk.placeholder.PlaceholderRegistry
 import studio.sculk.placeholder.Refresh
 import studio.sculk.presentation.Huds
-import studio.sculk.presentation.PaperBooks
-import studio.sculk.presentation.PaperTabListEntries
+import studio.sculk.presentation.Books
+import studio.sculk.presentation.TabListEntries
 import studio.sculk.presentation.hud
 import java.io.File
 import java.util.concurrent.CompletableFuture
@@ -49,7 +50,7 @@ class HudCheckPlugin : SculkPaperPlugin(), Listener {
     override suspend fun start() {
         val placeholders = PlaceholderRegistry(sculk.scope)
         val coinsTag = placeholders.global("itest:coins", Refresh.UntilInvalidated) { coins }
-        val huds = Huds(this, sculk.scope.resources, placeholders)
+        val huds = Huds(sculk, placeholders)
         server.pluginManager.registerEvents(this, this)
         server.globalRegionScheduler.runDelayed(this, { thread(name = "hud-check") { check(huds, coinsTag::invalidate) } }, 20)
     }
@@ -193,7 +194,7 @@ class HudCheckPlugin : SculkPaperPlugin(), Listener {
                             main.registerNewTeam("sculk_name_GhostOfARestart").addEntry("GhostOfARestart")
                             main.registerNewTeam("sculk_other").addEntry("Someone")
                         }
-                        Huds(this, sculk.scope.resources.child("sweep"), null)
+                        Huds(Sculk.attach(this@HudCheckPlugin).also { sculk.scope.resources.onClose(it::close) })
                         val left = onGlobal {
                             val main = Bukkit.getScoreboardManager().mainScoreboard
                             listOf("sculk_name_GhostOfARestart", "sculk_other").filter { main.getTeam(it) != null }
@@ -205,8 +206,9 @@ class HudCheckPlugin : SculkPaperPlugin(), Listener {
                     results["a-new-huds-sweeps-stale-name-teams"] = "SKIP: Folia has no scoreboards"
                 }
                 // A HUD left showing for the server stop to take down, in stop().
-                val scope = sculk.scope.resources.child("shutdown")
-                val last = Huds(this, scope, null)
+                val owner = Sculk.attach(this@HudCheckPlugin).also { sculk.scope.resources.onClose(it::close) }
+                val scope = owner.scope.resources
+                val last = Huds(owner)
                 last.show(
                     player,
                     hud {
@@ -231,7 +233,7 @@ class HudCheckPlugin : SculkPaperPlugin(), Listener {
     // Without a HUD left for the stop, the results are complete now; otherwise stop() completes and writes them.
     // Paper's own player-list and book APIs, which every anchor from 1.21.4 has.
     private fun screens(player: Player, bot: BotDriver) {
-        val entries = PaperTabListEntries(this)
+        val entries = TabListEntries(sculk)
         results.verdict("tab-list-names-and-order-reach-the-client") {
             entries.name(player, Component.text("VIP SculkBot"))
             entries.order(player, 7)
@@ -254,7 +256,7 @@ class HudCheckPlugin : SculkPaperPlugin(), Listener {
             }
         }
         results.verdict("a-book-opens-without-being-given") {
-            val books = PaperBooks(this)
+            val books = Books(sculk)
             books.open(player, "Rules", listOf("Hello <name>", "Page two"), mapOf("name" to "<b>SculkBot")).getOrThrow()
             val opened = bot.await("OPENBOOK")
             val tooBig = books.open(player, "Big", listOf("<v>"), mapOf("v" to "x".repeat(WrittenBook.MAX_PAGE_JSON)))

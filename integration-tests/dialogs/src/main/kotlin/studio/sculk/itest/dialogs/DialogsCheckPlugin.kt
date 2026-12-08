@@ -13,6 +13,8 @@ import studio.sculk.SculkResult
 import studio.sculk.dialog.Dialogs
 import studio.sculk.dialog.dialog
 import studio.sculk.getOrThrow
+import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.Sculk
 import studio.sculk.itest.bot.BotDriver
 import java.io.File
 import java.util.concurrent.CompletableFuture
@@ -50,12 +52,19 @@ class DialogsCheckPlugin : JavaPlugin(), Listener {
         fallback { player -> player.sendMessage(Component.text("Fallback for ${player.name}")) }
     }
 
+    private lateinit var sculk: PaperRuntime
+
     override fun onEnable() {
-        dialogs = Dialogs(this)
+        sculk = Sculk.attach(this)
+        dialogs = Dialogs(sculk)
         newTypes = NewDialogChecks(dialogs, results::verdict)
         server.pluginManager.registerEvents(newTypes, this)
         server.pluginManager.registerEvents(this, this)
         server.globalRegionScheduler.runDelayed(this, { thread(name = "dialogs-check") { check() } }, 20)
+    }
+
+    override fun onDisable() {
+        sculk.close()
     }
 
     @EventHandler

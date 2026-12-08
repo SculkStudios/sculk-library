@@ -61,7 +61,7 @@ import studio.sculk.presentation.hud
 
 // in start():
 val placeholders = PlaceholderRegistry(sculk.scope)
-val huds = Huds(this, sculk.scope.resources, placeholders)
+val huds = Huds(sculk, placeholders)
 
 val layout = hud {
     sidebar("<primary>Sculk Network", "", "Online: <server_online>", "Rank: <player_rank>")
@@ -154,11 +154,11 @@ dependencies {
 ```
 
 ```kotlin
-val huds = PacketBoards.find(this, sculk).fold(
-    { boards -> Huds(this, sculk.scope.resources, placeholders, Text(), boards) },
+val huds = PacketBoards.find(sculk).fold(
+    { boards -> Huds(sculk, placeholders, null, boards) },
     { failure ->
         logger.warning(failure.message)
-        Huds(this, sculk.scope.resources, placeholders)
+        Huds(sculk, placeholders)
     },
 )
 ```

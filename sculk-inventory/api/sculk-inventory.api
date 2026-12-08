@@ -77,12 +77,15 @@ public final class studio/sculk/inventory/MenuSpecKt {
 }
 
 public final class studio/sculk/inventory/Menus {
-	public fun <init> (Lorg/bukkit/plugin/Plugin;Lstudio/sculk/ResourceScope;)V
 	public final fun getOpen ()Ljava/util/Collection;
 	public final fun open (Lorg/bukkit/entity/Player;Lstudio/sculk/inventory/MenuSpec;Ljava/lang/Object;)Lstudio/sculk/inventory/MenuSession;
 	public final fun prompt (Lorg/bukkit/entity/Player;Lstudio/sculk/inventory/TextPrompt;)V
 	public final fun sign (Lorg/bukkit/entity/Player;Lstudio/sculk/inventory/SignPrompt;)Lstudio/sculk/SculkResult;
 	public final fun trade (Lorg/bukkit/entity/Player;Lstudio/sculk/inventory/TradeMenu;)V
+}
+
+public final class studio/sculk/inventory/MenusKt {
+	public static final fun Menus (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/inventory/Menus;
 }
 
 public final class studio/sculk/inventory/NativeViewsKt {

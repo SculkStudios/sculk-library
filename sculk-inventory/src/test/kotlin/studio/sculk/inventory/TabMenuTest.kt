@@ -26,7 +26,7 @@ class TabMenuTest {
     private val server = FakeServer.start()
     private val scope = ResourceScope.root("tabs-test")
     private val resolvers = mutableListOf<TagResolver>()
-    private val menus = Menus(server.plugin, scope).apply {
+    private val menus = Menus(server.plugin, server.tasks, scope).apply {
         icon = { _, _, resolver ->
             resolvers += resolver
             null

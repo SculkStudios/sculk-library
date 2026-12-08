@@ -3,9 +3,9 @@
 package studio.sculk.inventory
 
 import org.bukkit.Location
+import org.bukkit.World
 import org.bukkit.entity.Player
 import org.bukkit.event.Listener
-import org.bukkit.plugin.Plugin
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -19,7 +19,7 @@ import studio.sculk.getOrThrow
 
 /** Sign prompts driven through [Menus] by a [FakeServer] and an adapter that records what a client would see. */
 class SignPromptsTest {
-    private class FakeSigns : SignAdapter {
+    private class FakeSigns(private val world: World) : SignAdapter {
         val opened = mutableListOf<List<String>>()
         val restored = mutableListOf<Location>()
         lateinit var edited: (Player, Int, Int, Int, List<String>) -> Boolean
@@ -27,10 +27,10 @@ class SignPromptsTest {
 
         override fun open(player: Player, lines: List<String>): Location {
             opened += lines
-            return Location(null, next++.toDouble(), 60.0, 0.0)
+            return Location(world, next++.toDouble(), 60.0, 0.0)
         }
 
-        override fun restore(plugin: Plugin, player: Player, at: Location) {
+        override fun restore(player: Player, at: Location) {
             restored += at
         }
 
@@ -42,8 +42,8 @@ class SignPromptsTest {
 
     private val server = FakeServer.start()
     private val scope = ResourceScope.root("signs-test")
-    private val signs = FakeSigns().also { SignAdapters.forced = it }
-    private val menus = Menus(server.plugin, scope)
+    private val signs = FakeSigns(server.world).also { SignAdapters.forced = it }
+    private val menus = Menus(server.plugin, server.tasks, scope)
     private val steve = server.player("Steve")
     private val seen = mutableListOf<String>()
 
@@ -128,7 +128,7 @@ class SignPromptsTest {
     @Test
     fun `without a client-only sign editor a prompt is refused as unsupported`() {
         SignAdapters.forced = null
-        val old = Menus(server.plugin, ResourceScope.root("old-server"))
+        val old = Menus(server.plugin, server.tasks, ResourceScope.root("old-server"))
         val result = old.sign(steve.player, prompt("first"))
         assertTrue(result is SculkFailure.UnsupportedCapability, result.toString())
     }

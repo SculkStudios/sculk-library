@@ -3,11 +3,8 @@
 package studio.sculk.config.admin
 
 import net.kyori.adventure.text.minimessage.MiniMessage
-import org.bukkit.Bukkit
 import org.bukkit.Material
 import org.bukkit.entity.Player
-import org.bukkit.plugin.IllegalPluginAccessException
-import org.bukkit.plugin.Plugin
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
@@ -25,6 +22,7 @@ import studio.sculk.inventory.menu
 import studio.sculk.item.ItemSpec
 import studio.sculk.item.item
 import studio.sculk.map
+import studio.sculk.paper.PaperRuntime
 import studio.sculk.paper.hasPermission
 import studio.sculk.permission.PermissionCheck
 import studio.sculk.text.Text
@@ -36,7 +34,7 @@ import java.math.BigDecimal
  * sends the operator to the file for text. Every change goes through [ConfigFile.update], so it is
  * checked as a load would check it and keeps the file's comments.
  *
- * Saving writes the file off the player's thread, and never once [plugin] is disabling; the operator
+ * Saving writes the file off the player's thread, and never once the plugin is disabling; the operator
  * is told the outcome in chat.
  *
  * Editing a plugin's configuration is as powerful as being a server operator: a setting may name a
@@ -47,16 +45,16 @@ import java.math.BigDecimal
  */
 @SculkStable
 public class ConfigAdmin private constructor(
-    private val plugin: Plugin,
+    private val runtime: PaperRuntime,
     private val dialogs: Dialogs,
     private val menus: Menus,
     private val text: Text,
     private val permission: PermissionCheck?,
     private val editable: (ConfigField) -> Boolean,
 ) {
-    /** An editor that checks no permission: call [open] only for players allowed to edit [plugin]'s configuration. */
-    public constructor(plugin: Plugin, dialogs: Dialogs, menus: Menus, text: Text = Text()) :
-        this(plugin, dialogs, menus, text, null, { true })
+    /** An editor that checks no permission: call [open] only for players allowed to edit [runtime]'s plugin's configuration. */
+    public constructor(runtime: PaperRuntime, dialogs: Dialogs, menus: Menus, text: Text = Text()) :
+        this(runtime, dialogs, menus, text, null, { true })
 
     /**
      * An editor for players who pass [permission], checked when it opens and again on every save; it
@@ -64,13 +62,13 @@ public class ConfigAdmin private constructor(
      */
     @SculkExperimental
     public constructor(
-        plugin: Plugin,
+        runtime: PaperRuntime,
         dialogs: Dialogs,
         menus: Menus,
         permission: PermissionCheck,
         text: Text = Text(),
         editable: (ConfigField) -> Boolean = { true },
-    ) : this(plugin, dialogs, menus, text, permission, editable)
+    ) : this(runtime, dialogs, menus, text, permission, editable)
 
     private val clicks = Any()
 
@@ -177,19 +175,18 @@ public class ConfigAdmin private constructor(
             player.sendMessage(text.render("<danger>Not saved: <reason>", "reason" to "you may no longer edit this configuration."))
             return
         }
-        try {
-            Bukkit.getAsyncScheduler().runNow(plugin) {
-                // The plugin's lifetime bounds every save: a task that starts once it is disabling writes nothing.
-                if (!plugin.isEnabled) return@runNow
-                when (val result = work()) {
-                    null -> player.sendMessage(text.render("<muted>Nothing changed."))
-                    is SculkResult.Success -> player.sendMessage(text.render("<success>Saved <count> setting(s).", "count" to result.value))
-                    is SculkFailure -> player.sendMessage(text.render("<danger>Not saved: <reason>", "reason" to result.message))
-                }
-                then()
+        val refused = {
+            player.sendMessage(text.render("<danger>Not saved: <reason>", "reason" to "${runtime.plugin.name} is shutting down."))
+        }
+        runtime.ownerTasks.onAsync(refused) {
+            // The plugin's lifetime bounds every save: a task that starts once it is disabling writes nothing.
+            if (!runtime.plugin.isEnabled) return@onAsync
+            when (val result = work()) {
+                null -> player.sendMessage(text.render("<muted>Nothing changed."))
+                is SculkResult.Success -> player.sendMessage(text.render("<success>Saved <count> setting(s).", "count" to result.value))
+                is SculkFailure -> player.sendMessage(text.render("<danger>Not saved: <reason>", "reason" to result.message))
             }
-        } catch (_: IllegalPluginAccessException) {
-            player.sendMessage(text.render("<danger>Not saved: <reason>", "reason" to "${plugin.name} is shutting down."))
+            then()
         }
     }
 

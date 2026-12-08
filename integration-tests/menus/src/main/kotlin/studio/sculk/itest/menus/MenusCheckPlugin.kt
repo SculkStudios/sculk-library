@@ -20,6 +20,8 @@ import studio.sculk.ResourceScope
 import studio.sculk.SculkFailure
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.getOrThrow
+import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.Sculk
 import studio.sculk.inventory.MenuLayout
 import studio.sculk.inventory.MenuSession
 import studio.sculk.inventory.Menus
@@ -51,7 +53,7 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
 
     private val results = Scenarios()
     private val plain = PlainTextComponentSerializer.plainText()
-    private val scope = ResourceScope.root("menus-check")
+    private lateinit var owner: PaperRuntime
     private lateinit var menus: Menus
     private val joined = CompletableFuture<Player>()
     private val clickedOnOwnThread = CompletableFuture<Boolean>()
@@ -78,10 +80,20 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
         onClose { state, player -> closed.complete("count ${state.count} owned ${Bukkit.isOwnedByCurrentRegion(player)}") }
     }
 
+    private lateinit var sculk: PaperRuntime
+
     override fun onEnable() {
-        menus = Menus(this, scope)
+        sculk = Sculk.attach(this)
+        // A runtime of its own, so the suite can close it and see every menu close.
+        owner = Sculk.attach(this)
+        menus = Menus(owner)
         server.pluginManager.registerEvents(this, this)
         server.globalRegionScheduler.runDelayed(this, { thread(name = "menus-check") { check() } }, 20)
+    }
+
+    override fun onDisable() {
+        owner.close()
+        sculk.close()
     }
 
     @EventHandler
@@ -296,10 +308,10 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
                 }
                 tabAndScrollChecks(player, bot)
                 signChecks(player, bot)
-                results.verdict("scope-close-closes-menus") {
+                results.verdict("runtime-close-closes-menus") {
                     menus.open(player, counter, Counter())
                     bot.await("WINDOW")
-                    scope.close()
+                    owner.close()
                     bot.await("CLOSED")
                     true to "closed"
                 }

@@ -237,16 +237,15 @@ public class PacketNpcs(
         private const val PERIOD = 1L
 
         /**
-         * Packet NPCs over the backend [Packets] finds for [runtime], ending with [scope]. Without
+         * Packet NPCs over the runtime's one [Packets] engine, ending with [runtime]. Without
          * one, an [UnsupportedCapability][SculkFailure.UnsupportedCapability] that says what to install.
          */
         public fun find(
             runtime: PaperRuntime,
-            scope: SculkScope = runtime.scope,
             replacesMannequins: Boolean = false,
             range: Double = DEFAULT_RANGE,
-        ): SculkResult<PacketNpcs> = when (val found = Packets(runtime, scope)) {
-            is SculkResult.Success -> SculkResult.success(PacketNpcs(runtime, found.value, scope, replacesMannequins, range))
+        ): SculkResult<PacketNpcs> = when (val found = Packets(runtime)) {
+            is SculkResult.Success -> SculkResult.success(PacketNpcs(runtime, found.value, runtime.scope, replacesMannequins, range))
 
             is SculkFailure -> SculkFailure.UnsupportedCapability(
                 "Packet NPCs and per-viewer NPC names",

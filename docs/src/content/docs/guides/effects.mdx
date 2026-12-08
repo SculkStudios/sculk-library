@@ -269,8 +269,9 @@ runs on the entity's own thread, across Folia and Canvas regions and across worl
 the entity leaves the world. A cue for one player runs on that player's thread. Post effects and
 waypoints change on the entity's thread within a tick. On Paper all of these are the main thread.
 
-Everything an `Effects` started ends when its scope closes: `Effects(sculk)` uses the plugin's
-scope, `Effects(sculk, scope)` a shorter one. Starting anything after that throws.
+`Effects(sculk)` returns the plugin's one `Effects`, and everything it started ends when the
+runtime closes; give a shorter-lived emitter its own scope at `emit`. Starting anything after the
+runtime closed throws.
 
 ## Testing
 

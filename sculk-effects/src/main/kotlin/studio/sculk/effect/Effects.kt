@@ -3,8 +3,9 @@ package studio.sculk.effect
 import org.bukkit.entity.Player
 import studio.sculk.SculkHandle
 import studio.sculk.annotation.SculkExperimental
-import studio.sculk.execution.SculkScope
 import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.requireSameOption
+import studio.sculk.paper.service
 
 /**
  * Particles, sounds, screen effects and the locator bar for one plugin (ADR-0035). Everything it
@@ -73,9 +74,15 @@ public interface Playback : EffectHandle {
 }
 
 /**
- * Effects for [runtime]'s plugin, ending when [scope] closes: the plugin's own scope unless given a
- * shorter one. Emitters share [budget] per player.
+ * The [Effects] of [runtime]'s plugin: made on the first call, the same instance on every later one,
+ * and closed with the runtime. Emitters share [budget] per player, [VisualBudget.DEFAULT] unless the
+ * first call gave one; a later call naming a different one throws [IllegalStateException].
  */
 @SculkExperimental
-public fun Effects(runtime: PaperRuntime, scope: SculkScope = runtime.scope, budget: VisualBudget = VisualBudget.DEFAULT): Effects =
-    PaperEffects(runtime, scope, budget, EffectAdapters::postEffects, EffectAdapters::waypoints)
+public fun Effects(runtime: PaperRuntime, budget: VisualBudget? = null): Effects {
+    val effects = runtime.service(PaperEffects::class) {
+        PaperEffects(runtime, runtime.scope, budget ?: VisualBudget.DEFAULT, EffectAdapters::postEffects, EffectAdapters::waypoints)
+    }
+    requireSameOption("Effects", "budget", budget, effects.budget)
+    return effects
+}

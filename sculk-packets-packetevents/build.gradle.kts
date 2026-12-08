@@ -14,6 +14,7 @@ kotlin {
 dependencies {
     api(project(":sculk-packets-api"))
     api(project(":sculk-paper"))
+    implementation(project(":sculk-packets-paper"))
     compileOnly(libs.paper.api.floor)
     // GPL-3.0 (LICENSING.md): compiled against, provided by the operator's PacketEvents plugin, never shaded.
     // Its own dependencies (Adventure, Netty, gson) are the server's at run time.
