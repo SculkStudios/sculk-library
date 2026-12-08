@@ -128,12 +128,13 @@ public class DialogResponse internal constructor(
 
     /**
      * The amount typed in [key], read exactly: `1.5k` is 1500. Null when missing, not an amount or
-     * outside the input's range. Throws when the dialog has no amount input [key].
+     * outside the input's range, or longer than the field takes. Throws when the dialog has no amount input [key].
      */
     @SculkExperimental
     public fun amount(key: String): BigDecimal? {
         val input = spec.input<DialogInput.Amount>(key)
-        val typed = values[key] as? String ?: return null
+        // The client sends any length; a huge number is never handed to the parser.
+        val typed = (values[key] as? String)?.takeIf { it.length <= input.maxLength } ?: return null
         return (input.amounts.parse(typed) as? SculkResult.Success)?.value?.takeIf { it in input }
     }
 

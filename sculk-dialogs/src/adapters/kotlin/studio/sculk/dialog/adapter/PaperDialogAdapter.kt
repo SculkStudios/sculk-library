@@ -94,7 +94,7 @@ internal class PaperDialogAdapter : DialogAdapter {
     override fun listen(
         plugin: Plugin,
         lookup: (Key) -> DialogSpec?,
-        answer: (player: Player, spec: DialogSpec, button: Int, values: Map<String, Any?>) -> Unit,
+        answer: (player: Player, key: Key, button: Int, values: Map<String, Any?>) -> Unit,
     ) {
         val listener = object : Listener {
             @EventHandler
@@ -109,8 +109,9 @@ internal class PaperDialogAdapter : DialogAdapter {
                     answerShown(player, id.value().substring(0, at), button, event.dialogResponseView)
                     return
                 }
-                val spec = lookup(Key.key(id.namespace(), id.value().substring(0, at))) ?: return
-                answer(player, spec, button, event.dialogResponseView?.let { read(spec, it) } ?: emptyMap())
+                val key = Key.key(id.namespace(), id.value().substring(0, at))
+                val spec = lookup(key) ?: return
+                answer(player, key, button, event.dialogResponseView?.let { read(spec, it) } ?: emptyMap())
             }
         }
         plugin.server.pluginManager.registerEvents(listener, plugin)
@@ -186,6 +187,6 @@ internal class PaperDialogAdapter : DialogAdapter {
         // Shown dialogs' buttons send `sculk-dialog:<showing>/button/<n>`; registered dialogs keep their own key.
         const val SHOWN = "sculk-dialog"
 
-        val LIFETIME_NANOS: Long = Duration.ofMinutes(10).toNanos()
+        val LIFETIME_NANOS: Long = Duration.ofMinutes(5).toNanos()
     }
 }

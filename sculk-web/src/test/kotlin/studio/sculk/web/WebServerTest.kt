@@ -6,7 +6,9 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
@@ -22,6 +24,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -33,6 +36,8 @@ class WebServerTest {
 
     private suspend fun start(settings: WebSettings = WebSettings(port = 0), block: Routes.Builder.() -> Unit): WebServer =
         WebServer.start(scope, engine, settings, Routes.build(block)).getOrThrow()
+
+    private fun safe(path: String): SafePath = checkNotNull(SafePath.parse(path)) { "$path is not a safe path" }
 
     @Test
     fun `typed parameters reach the handler and a segment they cannot parse is not found`() = runTest {
@@ -65,6 +70,16 @@ class WebServerTest {
         val name = PathParam.string("name")
         start { get("/echo/{name}", name) { request -> WebResponse.text("${request.param(name)}|${request.query("q")}") } }
         assertEquals("a b%41|x y", engine.get("/echo/a%20b%2541?q=x+y").text())
+    }
+
+    @Test
+    fun `a string parameter never matches a dot segment or a decoded slash or backslash`() = runTest {
+        val name = PathParam.string("name")
+        start { get("/echo/{name}", name) { request -> WebResponse.text(request.param(name)) } }
+        for (attempt in listOf("/echo/..", "/echo/.", "/echo/%2e%2e", "/echo/a%2Fb", "/echo/..%2Fsecret", "/echo/a%5Cb")) {
+            assertEquals(404, engine.get(attempt).status, attempt)
+        }
+        assertEquals("a.b", engine.get("/echo/a.b").text())
     }
 
     @Test
@@ -254,6 +269,27 @@ class WebServerTest {
     }
 
     @Test
+    fun `IPv6 clients share a bucket per prefix, so rotating addresses in one network gains nothing`() = runTest {
+        start(WebSettings(port = 0, clock = FakeClock())) { get("/vote", rateLimit = RateLimit(2, 1.minutes)) { WebResponse.text("ok") } }
+        val statuses = listOf("2001:db8:1:2::1", "2001:db8:1:2::2", "2001:db8:1:2:ffff:ffff:ffff:ffff").map { address ->
+            engine.call("GET", "/vote", remoteAddress = address).status
+        }
+        assertEquals(listOf(200, 200, 429), statuses)
+        assertEquals(200, engine.call("GET", "/vote", remoteAddress = "2001:db8:1:3::1").status, "another /64 is another client")
+        assertEquals(200, engine.call("GET", "/vote", remoteAddress = "203.0.113.7").status)
+    }
+
+    @Test
+    fun `a rate limit buckets by the configured IPv6 prefix and leaves other text as it is`() {
+        assertEquals("2001:db8:1:2:0:0:0:0/64", RateLimit(1, 1.minutes).bucketOf("2001:db8:1:2:abcd::9"))
+        assertEquals("2001:db8:0:0:0:0:0:0/48", RateLimit(1, 1.minutes, ipv6Prefix = 48).bucketOf("2001:db8::1%eth0"))
+        assertEquals("1.2.3.4", RateLimit(1, 1.minutes).bucketOf("::ffff:1.2.3.4"))
+        assertEquals("not:an:address:zz", RateLimit(1, 1.minutes).bucketOf("not:an:address:zz"))
+        assertEquals("abc:de:::1", RateLimit(1, 1.minutes).bucketOf("abc:de:::1"))
+        assertThrows<IllegalArgumentException> { RateLimit(1, 1.minutes, ipv6Prefix = 0) }
+    }
+
+    @Test
     fun `forwarded headers are ignored unless the peer is a trusted proxy`() = runTest {
         val clock = FakeClock()
         val seen = CopyOnWriteArrayList<String>()
@@ -316,6 +352,57 @@ class WebServerTest {
     }
 
     @Test
+    fun `a file root refuses a real path whose names differ from the request but for case`(@TempDir dir: Path) {
+        val root = dir.toRealPath()
+        assertTrue(FileRoot.contains(root, safe("pack.zip"), root.resolve("pack.zip")))
+        assertTrue(FileRoot.contains(root, safe("PACK.ZIP"), root.resolve("pack.zip")), "Windows matches names without case")
+        assertFalse(FileRoot.contains(root, safe("ENV~1"), root.resolve(".env")), "a short name for a dotfile")
+        assertFalse(FileRoot.contains(root, safe("GIT~1/config"), root.resolve(".git/config")), "a short name for a dot directory")
+        assertFalse(FileRoot.contains(root, safe("link.txt"), root.resolve("target.txt")), "a link to another name")
+        assertFalse(FileRoot.contains(root, safe("a/b"), root.resolve("b")), "fewer segments than asked for")
+        assertFalse(FileRoot.contains(root, safe("x"), dir.parent.resolve("x")), "outside the root")
+    }
+
+    @Test
+    fun `a file root never follows a link to a dotfile inside it`(@TempDir dir: Path) {
+        val root = Files.createDirectories(dir.resolve("public")).toRealPath()
+        Files.writeString(root.resolve(".env"), "TOKEN=1")
+        val link = try {
+            Files.createSymbolicLink(root.resolve("env.txt"), root.resolve(".env"))
+        } catch (_: Exception) {
+            null
+        }
+        assumeTrue(link != null, "this platform or user cannot create symbolic links")
+        assertNull(FileRoot.of(root).getOrThrow().resolve(safe("env.txt")))
+    }
+
+    @Test
+    fun `a file root refuses a Windows short name for a dotfile`(@TempDir dir: Path) {
+        assumeTrue(System.getProperty("os.name").startsWith("Windows"), "short names exist only on Windows")
+        val root = Files.createDirectories(dir.resolve("public")).toRealPath()
+        val dotfile = Files.writeString(root.resolve(".env"), "TOKEN=1")
+        val short = shortName(dotfile)
+        assumeTrue(short != null && short != ".env", "8.3 short names are disabled on this volume")
+        val files = FileRoot.of(root).getOrThrow()
+        assertTrue(Files.isRegularFile(root.resolve(short)), "the short name $short reaches the dotfile")
+        assertNull(files.resolve(safe(checkNotNull(short))))
+    }
+
+    // `dir /x` lists each entry's 8.3 short name before its long name, or nothing where short names are disabled.
+    private fun shortName(file: Path): String? = try {
+        val process = ProcessBuilder("cmd.exe", "/c", "dir", "/x", "/a", file.parent.toString()).redirectErrorStream(true).start()
+        val lines = process.inputStream.bufferedReader().readLines()
+        process.waitFor()
+        val long = file.fileName.toString()
+        lines.map { it.trim().split(Regex("\\s+")) }
+            .firstOrNull { it.size >= 2 && it.last() == long }
+            ?.let { it[it.size - 2] }
+            ?.takeIf { '~' in it }
+    } catch (_: Exception) {
+        null
+    }
+
+    @Test
     fun `a port in use fails with a hint and the server stops with its scope`() = runTest {
         val busy = FakeWebEngine(occupiedPorts = setOf(8080))
         val failure = WebServer.start(scope, busy, WebSettings(port = 8080), Routes.NONE)
@@ -365,5 +452,31 @@ class WebServerTest {
         assertTrue(WebAuth.constantTimeEquals("same-value", "same-value"))
         assertFalse(WebAuth.constantTimeEquals("same-value", "same-valuf"))
         assertFalse(WebAuth.constantTimeEquals("short", "a much longer value"))
+    }
+
+    @Test
+    fun `a shared body is reused by every response built from it and exposed only read-only`() {
+        val body = WebBody.Bytes.of(byteArrayOf(1, 2, 3))
+        val first = WebResponse.bytes(body, etag = "\"x\"")
+        val second = WebResponse.bytes(body).withHeader("Cache-Control", "no-store")
+        assertSame(body, first.body)
+        assertSame(body, second.body)
+        assertTrue(body.buffer().isReadOnly)
+        assertEquals(3, body.buffer().remaining())
+    }
+
+    @Test
+    fun `a response's whenSent action runs once when the engine has sent it, a 304 included`() = runTest {
+        val sent = AtomicInteger()
+        start {
+            get("/pack") { WebResponse.bytes(byteArrayOf(1), etag = "\"v1\"").whenSent { sent.incrementAndGet() } }
+        }
+        assertEquals(200, engine.get("/pack").status)
+        assertEquals(304, engine.get("/pack", listOf("If-None-Match" to "\"v1\"")).status)
+        assertEquals(2, sent.get())
+        val response = WebResponse.status(204).whenSent { sent.incrementAndGet() }
+        response.withHeader("X-A", "b").sent()
+        response.sent()
+        assertEquals(3, sent.get())
     }
 }

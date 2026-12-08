@@ -80,8 +80,14 @@ public interface VirtualEntity : SculkHandle {
      * where their player may be touched. The client's packet never reaches the server. Replaces an
      * earlier handler. A vanilla right click that arrives as [InteractEntity.Action.INTERACT_AT] and
      * then [InteractEntity.Action.INTERACT] within a tick calls it once, with the first action.
+     *
+     * Clicks are limited per viewer before anything is scheduled: about twenty a second, one waiting
+     * at a time for each entity, the rest dropped, and a viewer who floods far past that is kicked.
+     * With [checkReach], a click from farther than the viewer's entity interaction range (plus the
+     * tolerance the server gives real entities, measured to a player-sized box) is dropped; turn it
+     * off for an entity whose hitbox is larger than a player's, or one meant to be clicked from afar.
      */
-    public fun onClick(handler: (VirtualClick) -> Unit)
+    public fun onClick(checkReach: Boolean = true, handler: (VirtualClick) -> Unit)
 }
 
 /** A viewer clicked a [VirtualEntity]. */
