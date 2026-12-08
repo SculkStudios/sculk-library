@@ -101,11 +101,16 @@ export function roadmapMarkdown(): string {
 		.map((section) => {
 			const rows = section.modules.map((module) => {
 				const status = module.note.toLowerCase() === module.status ? module.status : `${module.status}: ${module.note}`;
-				return `| ${module.name} | ${status.replace(/\|/g, '\\|')} | ${module.description.replace(/\|/g, '\\|')} |`;
+				return `| ${tableCell(module.name)} | ${tableCell(status)} | ${tableCell(module.description)} |`;
 			});
 			return [`## ${section.heading}`, '', '| Module | Status | What it does |', '| --- | --- | --- |', ...rows].join('\n');
 		})
 		.join('\n\n');
+}
+
+/** `text` as one Markdown table cell: backslashes first, so an escaped pipe in the source stays inside its cell. */
+function tableCell(text: string): string {
+	return text.replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
 }
 
 /** Inline Markdown as HTML: escapes everything, then renders code spans and bold. */
