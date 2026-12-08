@@ -169,10 +169,26 @@ Bytes allocated per operation, which JMH measures exactly whatever the load:
 | --- | --- | --- |
 | `MenuBenchmark.redraw`, 1 / 9 / 54 changed slots | 6.5 / 6.9 / 9.6 KB | 5.5 / 5.9 / 8.6 KB |
 
-Timings and the text and HUD rows are pending: the machine has been loaded by other builds since
-these fixes. They need interleaved before and after runs on a quiet machine. A first pass, taken
-before the final change to the compiled render, put `TextBenchmark.render` at 3.6 KB instead of
-16 KB and `HudBenchmark.oneTagChanged` at 4.0 KB instead of 19 KB.
+Pending: needs a quiet machine. The JMH timings, and the text and HUD rows on the final code. Run
+`./gradlew :benchmarks:benchmarks "-Pbenchmarks.include=TextBenchmark|HudBenchmark|SceneTextBenchmark|MenuBenchmark.redraw$"`
+three times, alternating with the same run on the commit before these fixes (the `templates` parameter
+gives the full parse, `parsed`, in the same run). Record the median and spread. A first pass, taken
+before the final change to the compiled render, put `TextBenchmark.render` at 3.6 KB instead of 16 KB
+and `HudBenchmark.oneTagChanged` at 4.0 KB instead of 19 KB.
+
+Macro, the full load below, before and after these fixes. Runs were interleaved, each started only
+when CPU was under 30% with at least 6 GB free and no other build running, at BelowNormal priority:
+
+| Server | Before: Sculk cost per run | After: Sculk cost per run | Median before → after |
+| --- | --- | --- | --- |
+| Paper 26.3 | +2.98, +2.63, +2.93 ms mean; +4.26, +4.13, +4.10 ms p95; 164, 161, 162 MB/s | +1.88, +1.95 ms mean; +2.81, +2.83 ms p95; 130, 129 MB/s | +2.93 → +1.92 ms mean, +4.13 → +2.82 ms p95, 162 → 130 MB/s |
+| Folia 26.3 | +2.14, +2.04 ms mean; +2.91, +2.90 ms p95; 130, 131 MB/s | +1.37 ms mean; +2.06 ms p95; 113 MB/s | +2.09 → +1.37 ms mean, 131 → 113 MB/s |
+
+A third Paper "after" run is left out: load rose during it, and its baseline window ran at p95 1.82 ms
+and max 63.6 ms against about 0.95 ms and under 5 ms in every other run. Its Sculk cost read +3.48 ms.
+Folia has one "after" run and Paper two, so the after medians are thin. Pending: needs a quiet machine.
+The remaining runs, with `./gradlew :integration-tests:macro:macroPaper263` and `macroFolia263`,
+alternating with the commit before these fixes.
 
 ## Macro benchmarks
 
@@ -220,10 +236,8 @@ running server suites on the same machine, so expect a few tenths of a milliseco
 
 The rows above ran the first four loads only, in development mode, and are kept for history. On the
 dev branch of 2026-12-08 the test servers ignored `max-players`, so a run let only 20 of its 50 clients
-join until the build fix; check `viewers-joined` in every result. With the full load, in production mode and with all 50 players, the
-timings are pending a quiet machine, as above. The allocation rate barely depends on CPU contention,
-and it fell from about 163 MB/s to about 130 MB/s on Paper (3 runs each) and from 132 MB/s to about
-113 MB/s on Folia (1 and 2 runs).
+join until the build fix; check `viewers-joined` in every result. The full load, in production mode and with all 50 players, is measured
+under "Hot spot fixed: a MiniMessage parse per render" above.
 
 Every run stayed far under the 50 ms tick. About 40% of the Paper cost is the menu load: 225 slots
 change every tick, and each builds an `ItemStack` from its spec, rendering its name and lore through
@@ -252,7 +266,11 @@ first use of each module, and counts the classes each step loads. It writes one 
 ./gradlew :integration-tests:startup:runStartup   # Paper 26.3
 ```
 
-Numbers are pending a quiet machine. Run it at least three times and record the median and spread.
+Class counts do not depend on load. Enabling every Paper module loads 1,084 classes: 263 to attach the
+runtime, 213 for the first `ItemSpec.create`, 102 for the first `Text` render, and under 100 for each
+other module. Pending: needs a quiet machine. The timings: run the command above at least three times
+and record the median and spread. One run, taken while other builds loaded the machine, read 377 ms in
+total and 173 ms to attach; that is noise, not a baseline.
 
 ## Internals
 
