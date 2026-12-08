@@ -10,6 +10,13 @@ import org.geysermc.mcprotocollib.network.factory.ClientNetworkSessionFactory
 import org.geysermc.mcprotocollib.network.packet.Packet
 import org.geysermc.mcprotocollib.protocol.MinecraftProtocol
 import org.geysermc.mcprotocollib.protocol.data.game.inventory.ClickItemAction
+import org.cloudburstmc.math.vector.Vector3d
+import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.player.ServerboundInteractPacket
+import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand
+import org.geysermc.mcprotocollib.protocol.data.game.inventory.SpreadItemAction
+import org.geysermc.mcprotocollib.protocol.data.game.inventory.FillStackAction
+import org.geysermc.mcprotocollib.protocol.data.game.inventory.CreativeGrabAction
+import org.geysermc.mcprotocollib.protocol.data.game.inventory.ContainerAction
 import org.geysermc.mcprotocollib.protocol.data.game.inventory.ContainerActionType
 import org.geysermc.mcprotocollib.protocol.data.game.inventory.DropItemAction
 import org.geysermc.mcprotocollib.protocol.data.game.inventory.MoveToHotbarAction
@@ -72,6 +79,9 @@ import kotlin.system.exitProcess
 /** Longer than a tick, so Paper has made a shown dialog's callbacks live before the client answers. */
 private const val HUMAN_DELAY_MILLIS = 200L
 
+/** The slot number of a click outside the window. */
+private const val OUTSIDE = -999
+
 /** One client tick. */
 private const val TICK_MILLIS = 50L
 
@@ -89,9 +99,12 @@ private const val TICK_MILLIS = 50L
  *   `BLOCK x y z state`, `ENTITY id type x y z`, `ENTITYDATA id index=kind:value...`, `ENTITYMOVE id x y z`, `ENTITYGONE id` (see PacketWatch),
  *   `TITLE title subtitle`, `TITLECLEARED`, `NAMETAG player prefix suffix`, `BELOWNAME player text`, `TAB header footer`, `SIDEBAR title lines` (lines top to bottom, `|`-separated, empty when none shows),
  *   `PACK`, `PACKFETCH`, `PACKSTATUS`, `PACKPOP` (see PackWatch, which answers offers as the optional argument `packs=LOAD|DECLINE|SILENT` says),
- *   `DISCONNECTED reason`;
- * - commands: `CLICK slot LEFT|RIGHT|SHIFT|DROP|HOTBAR n`, `CLOSE`, `COMMAND text`,
- *   `ATTACK entityId` and `INTERACT entityId` (a left and a main-hand right click on an entity),
+ *   `BURST n` (a burst was sent in full), `DISCONNECTED reason`;
+ * - commands: `CLICK slot LEFT|RIGHT|SHIFT|DROP|DROPALL|DOUBLE|SWAP|MIDDLE|HOTBAR n` (slot -999 is outside the window),
+ *   `DRAG LEFT|RIGHT|MIDDLE slot...` (a whole drag: begin, each slot, end), `RAWCLICK window state slot TYPE ACTION`
+ *   (any click as a modified client sends it, with mcprotocollib's ContainerActionType and action names), `CLOSE`, `COMMAND text`,
+ *   `ATTACK entityId` and `INTERACT entityId [MAIN_HAND|OFF_HAND]` (a left and a right click on an entity),
+ *   `BURST n command...` (the command n times back to back) and `BURST n perSecond command...` (n times at that rate),
  *   `RENAME text` (an anvil's rename field), `TRADE index` (select a merchant offer), `DIALOGCLICK label key=value...` (each value typed as the dialog declares its input),
  *   `PAYLOAD channel hex` (a plugin message, as a modified client can send), `PACKMODE LOAD|LATE|DECLINE|SILENT` (for later offers), `QUIT`.
  *
@@ -337,14 +350,17 @@ private class Bot(private val out: PrintStream, packMode: String, private val tr
     fun command(line: String): Boolean {
         val parts = line.split('\t')
         when (parts[0]) {
+            "BURST" -> return burst(parts)
             "CLICK" -> click(parts[1].toInt(), parts[2], parts.getOrNull(3)?.toInt())
+            "DRAG" -> drag(parts[1], parts.drop(2).map(String::toInt))
+            "RAWCLICK" -> rawClick(parts[1].toInt(), parts[2].toInt(), parts[3].toInt(), ContainerActionType.valueOf(parts[4]), parts[5])
             "CLOSE" -> session.send(ServerboundContainerClosePacket(window))
             "COMMAND" -> session.send(ServerboundChatCommandPacket(parts[1].removePrefix("/")))
             "RENAME" -> session.send(ServerboundRenameItemPacket(parts.getOrElse(1) { "" }))
             "TRADE" -> session.send(ServerboundSelectTradePacket(parts[1].toInt()))
             "DIALOGCLICK" -> answer(parts[1], parts.drop(2).associate { it.substringBefore('=') to it.substringAfter('=') })
             "ATTACK" -> session.send(MannequinWatch.attack(parts[1].toInt()))
-            "INTERACT" -> session.send(MannequinWatch.interact(parts[1].toInt()))
+            "INTERACT" -> session.send(interact(parts[1].toInt(), Hand.valueOf(parts.getOrElse(2) { "MAIN_HAND" })))
             "PAYLOAD" -> session.send(ServerboundCustomPayloadPacket(Key.key(parts[1]), HexFormat.of().parseHex(parts[2])))
             "PACKMODE" -> packs.mode = parts[1]
             "QUIT" -> return false
@@ -361,11 +377,58 @@ private class Bot(private val out: PrintStream, packMode: String, private val tr
             "RIGHT" -> ContainerActionType.CLICK_ITEM to ClickItemAction.RIGHT_CLICK
             "SHIFT" -> ContainerActionType.SHIFT_CLICK_ITEM to ShiftClickItemAction.LEFT_CLICK
             "DROP" -> ContainerActionType.DROP_ITEM to DropItemAction.DROP_FROM_SELECTED
+            "DROPALL" -> ContainerActionType.DROP_ITEM to DropItemAction.DROP_SELECTED_STACK
+            "DOUBLE" -> ContainerActionType.FILL_STACK to FillStackAction.FILL
+            "SWAP" -> ContainerActionType.MOVE_TO_HOTBAR_SLOT to MoveToHotbarAction.OFF_HAND
+            "MIDDLE" -> ContainerActionType.CREATIVE_GRAB_MAX_STACK to CreativeGrabAction.GRAB
             "HOTBAR" -> ContainerActionType.MOVE_TO_HOTBAR_SLOT to MoveToHotbarAction.from(requireNotNull(hotbar) { "HOTBAR needs a slot" })
             else -> error("unknown click '$kind'")
         }
-        session.send(ServerboundContainerClickPacket(window, stateId, slot, type, action, null as HashedStack?, emptyMap<Int, HashedStack>()))
+        send(window, stateId, slot, type, action)
     }
+
+    private fun send(window: Int, state: Int, slot: Int, type: ContainerActionType, action: ContainerAction) {
+        session.send(ServerboundContainerClickPacket(window, state, slot, type, action, null as HashedStack?, emptyMap<Int, HashedStack>()))
+    }
+
+    private fun drag(button: String, slots: List<Int>) {
+        fun step(phase: String) = SpreadItemAction.valueOf("${button}_MOUSE_$phase")
+        send(window, stateId, OUTSIDE, ContainerActionType.SPREAD_ITEM, step("BEGIN_DRAG"))
+        slots.forEach { send(window, stateId, it, ContainerActionType.SPREAD_ITEM, step("ADD_SLOT")) }
+        send(window, stateId, OUTSIDE, ContainerActionType.SPREAD_ITEM, step("END_DRAG"))
+    }
+
+    private fun rawClick(window: Int, state: Int, slot: Int, type: ContainerActionType, action: String) {
+        val kind: Class<out ContainerAction> = when (type) {
+            ContainerActionType.CLICK_ITEM -> ClickItemAction::class.java
+            ContainerActionType.SHIFT_CLICK_ITEM -> ShiftClickItemAction::class.java
+            ContainerActionType.MOVE_TO_HOTBAR_SLOT -> MoveToHotbarAction::class.java
+            ContainerActionType.CREATIVE_GRAB_MAX_STACK -> CreativeGrabAction::class.java
+            ContainerActionType.DROP_ITEM -> DropItemAction::class.java
+            ContainerActionType.SPREAD_ITEM -> SpreadItemAction::class.java
+            ContainerActionType.FILL_STACK -> FillStackAction::class.java
+        }
+        send(window, state, slot, type, kind.enumConstants.first { (it as Enum<*>).name == action })
+    }
+
+    // As fast as one client can write, or paced to a rate: the load a macro or a flooding client puts on a handler.
+    private fun burst(parts: List<String>): Boolean {
+        val times = parts[1].toInt()
+        val paced = parts.size > 3 && parts[2].toIntOrNull() != null
+        val line = parts.drop(if (paced) 3 else 2).joinToString("\t")
+        val gapNanos = if (paced) TimeUnit.SECONDS.toNanos(1) / parts[2].toInt() else 0L
+        val start = System.nanoTime()
+        repeat(times) { index ->
+            val due = start + index * gapNanos
+            val wait = due - System.nanoTime()
+            if (wait > 0) TimeUnit.NANOSECONDS.sleep(wait)
+            if (!command(line)) return false
+        }
+        emit("BURST", times.toString())
+        return true
+    }
+
+    private fun interact(id: Int, hand: Hand): Packet = ServerboundInteractPacket(id, hand, Vector3d.from(0.0, 1.0, 0.0), false)
 
     // Reports the sidebar the client would draw, highest score first, only when it differs.
     private fun text(component: Component?): String = component?.let(plain::serialize).orEmpty()
