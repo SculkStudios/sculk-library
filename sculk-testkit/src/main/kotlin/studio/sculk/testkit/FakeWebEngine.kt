@@ -25,7 +25,7 @@ import java.nio.file.Files
  *
  * ```kotlin
  * val engine = FakeWebEngine()
- * val server = WebServer.start(scope, engine, WebSettings(port = 0), routes).getOrThrow()
+ * val server = WebServer.open(scope, WebSettings(port = 0), routes, engine).getOrThrow()
  * val response = engine.call("GET", "/health")
  * ```
  */

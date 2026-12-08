@@ -17,7 +17,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
-import studio.sculk.ResourceScope
+import studio.sculk.execution.SculkScope
+import studio.sculk.testkit.FakeExecutor
 import studio.sculk.SculkFailure
 import studio.sculk.data.Database
 import studio.sculk.data.DatabaseConfig
@@ -41,7 +42,7 @@ import kotlin.time.Duration.Companion.minutes
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 abstract class EngineContract {
-    private val scope = ResourceScope.root(javaClass.simpleName)
+    private val scope = SculkScope.root(javaClass.simpleName, FakeExecutor()) { throw it }
     private val tables = AtomicInteger()
     private val warnings = CopyOnWriteArrayList<String>()
     private lateinit var config: DatabaseConfig
@@ -56,7 +57,7 @@ abstract class EngineContract {
     @BeforeAll
     fun open() = real {
         config = start()
-        database = Database.open(config, scope) { warnings += it }.getOrThrow()
+        database = Database.open(scope, config) { warnings += it }.getOrThrow()
     }
 
     @AfterAll
@@ -475,7 +476,7 @@ abstract class EngineContract {
     fun `two servers migrating one database at once apply each script exactly once`() = real {
         val history = table("history")
         val players = table("rplayers")
-        val other = Database.open(config, scope) {}.getOrThrow()
+        val other = Database.open(scope, config) {}.getOrThrow()
         try {
             val reports = listOf(async { database.migrate(scripts(players), history) }, async { other.migrate(scripts(players), history) })
                 .map { it.await().getOrThrow() }

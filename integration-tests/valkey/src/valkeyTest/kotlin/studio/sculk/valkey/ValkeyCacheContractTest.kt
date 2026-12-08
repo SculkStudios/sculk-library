@@ -1,9 +1,5 @@
 package studio.sculk.valkey
 
-import io.lettuce.core.RedisClient
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
@@ -11,7 +7,9 @@ import studio.sculk.cache.Cache
 import studio.sculk.cache.CacheContract
 import studio.sculk.cache.CacheSettings
 import studio.sculk.cache.valkey.ValkeyCaches
+import studio.sculk.execution.SculkScope
 import studio.sculk.getOrThrow
+import studio.sculk.testkit.FakeExecutor
 import studio.sculk.time.SculkClock
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.CoroutineContext
@@ -19,7 +17,7 @@ import kotlin.coroutines.CoroutineContext
 /** The shared cache passes the contract every backend passes, against a real Valkey. */
 class ValkeyCacheContractTest : CacheContract() {
     override fun <K : Any, V : Any> create(
-        scope: CoroutineScope,
+        scope: SculkScope,
         settings: CacheSettings,
         clock: SculkClock,
         loadContext: CoroutineContext?,
@@ -27,22 +25,22 @@ class ValkeyCacheContractTest : CacheContract() {
 
     companion object {
         private val names = AtomicInteger()
-        private val owner = CoroutineScope(SupervisorJob())
-        private lateinit var client: RedisClient
+        private val owner = SculkScope.root("valkey-contract", FakeExecutor()) { throw it }
+        private lateinit var valkey: ValkeyConnection
         private lateinit var caches: ValkeyCaches
 
         @JvmStatic
         @BeforeAll
         fun connect() {
-            client = Valkey.client()
-            caches = runBlocking { ValkeyCaches.connect(owner, client, prefix = "contract-${System.nanoTime()}").getOrThrow() }
+            valkey = Valkey.connection().second
+            caches = runBlocking { ValkeyCaches.open(owner, valkey, Valkey.signing, prefix = "contract-${System.nanoTime()}").getOrThrow() }
         }
 
         @JvmStatic
         @AfterAll
         fun disconnect() {
-            owner.cancel()
-            client.shutdown()
+            owner.close()
+            valkey.close()
         }
     }
 }

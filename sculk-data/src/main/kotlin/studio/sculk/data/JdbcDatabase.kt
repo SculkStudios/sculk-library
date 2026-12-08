@@ -29,6 +29,7 @@ import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration.Companion.seconds
 
 /** Keys a transaction to the database that opened it, so transactions on two databases nest independently. */
 internal class TransactionKey : CoroutineContext.Key<ActiveTransaction>
@@ -238,12 +239,22 @@ internal class JdbcDatabase private constructor(
     }
 
     override fun close() {
-        if (closed.compareAndSet(false, true)) pool.close()
+        if (!closed.compareAndSet(false, true)) return
+        // Hikari aborts running statements and waits for them, about ten seconds at worst. A scope may
+        // close on a tick thread, so it waits at most CLOSE_WAIT and the pool finishes closing behind it.
+        val closer = Thread({ pool.close() }, "sculk-db-close-$name").apply {
+            isDaemon = true
+            start()
+        }
+        closer.join(CLOSE_WAIT.inWholeMilliseconds)
+        if (closer.isAlive) onWarning("Database $name is still closing after $CLOSE_WAIT; it finishes in the background.")
     }
 
     override fun toString(): String = "Database($name, ${dialect.name}${if (isClosed) ", closed" else ""})"
 
     companion object {
+        private val CLOSE_WAIT = 5.seconds
+
         suspend fun open(config: DatabaseConfig, scope: ResourceScope, onWarning: (String) -> Unit): SculkResult<Database> {
             val prepared = config.driver.prepare(config)
             val loader = prepared.driver.javaClass.classLoader

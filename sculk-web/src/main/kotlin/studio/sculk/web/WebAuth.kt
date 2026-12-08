@@ -1,6 +1,7 @@
 package studio.sculk.web
 
 import studio.sculk.Secret
+import studio.sculk.SecretPolicy
 import studio.sculk.annotation.SculkExperimental
 import java.security.MessageDigest
 import javax.crypto.Mac
@@ -10,7 +11,7 @@ import javax.crypto.spec.SecretKeySpec
  * How a route checks its caller. A request that fails gets 401 with no detail, before its handler
  * runs; checks that need no body run before the body is read, so an unauthenticated caller cannot
  * make the server buffer an upload. Every comparison takes the same time whatever the input, and a
- * secret shorter than [MIN_SECRET_LENGTH] characters throws [IllegalArgumentException].
+ * secret that fails [SecretPolicy] (under 32 bytes) throws [IllegalArgumentException].
  */
 @SculkExperimental
 public sealed class WebAuth {
@@ -62,7 +63,6 @@ public sealed class WebAuth {
 
     @SculkExperimental
     public companion object {
-        public const val MIN_SECRET_LENGTH: Int = 12
         private const val HMAC_SHA256 = "HmacSHA256"
         private const val HEX_RADIX = 16
 
@@ -103,10 +103,7 @@ public sealed class WebAuth {
             return MessageDigest.isEqual(left, right)
         }
 
-        private fun checked(secret: Secret): Secret {
-            require(secret.reveal().length >= MIN_SECRET_LENGTH) { "A web secret has at least $MIN_SECRET_LENGTH characters." }
-            return secret
-        }
+        private fun checked(secret: Secret): Secret = SecretPolicy.require(secret, "web secret")
 
         private fun decodeHex(hex: String): ByteArray? {
             if (hex.isEmpty() || hex.length % 2 != 0) return null

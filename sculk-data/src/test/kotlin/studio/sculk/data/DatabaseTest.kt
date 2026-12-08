@@ -19,11 +19,12 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
-import studio.sculk.ResourceScope
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.data.sqlite.Sqlite
+import studio.sculk.execution.SculkScope
 import studio.sculk.getOrThrow
+import studio.sculk.testkit.FakeExecutor
 import java.nio.file.Path
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -34,7 +35,7 @@ class DatabaseTest {
     @TempDir
     lateinit var directory: Path
 
-    private val scope = ResourceScope.root("test")
+    private val scope = SculkScope.root("test", FakeExecutor()) { throw it }
     private val warnings = mutableListOf<String>()
     private val tick = Executors.newSingleThreadExecutor { Thread(it, "tick") }.asCoroutineDispatcher()
 
@@ -48,7 +49,7 @@ class DatabaseTest {
     private fun real(block: suspend CoroutineScope.() -> Unit) = runTest { withContext(Dispatchers.Default) { block() } }
 
     private suspend fun open(config: DatabaseConfig = Sqlite.file(directory.resolve("data.db"))): Database =
-        Database.open(config, scope) { warnings += it }.getOrThrow()
+        Database.open(scope, config) { warnings += it }.getOrThrow()
 
     @Test
     fun `statements run on the database's threads and never on the caller's`() = real {
@@ -87,7 +88,7 @@ class DatabaseTest {
 
     @Test
     fun `a caller that gets no connection in time is told so`() = real {
-        val database = open(Sqlite.file(directory.resolve("data.db")).copy(connectionTimeout = 300.milliseconds))
+        val database = open(Sqlite.file(directory.resolve("data.db")).with { connectionTimeout = 300.milliseconds })
         val ledger = database.repository<Entry, Long>("ledger").getOrThrow()
         val holding = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
@@ -204,14 +205,14 @@ class DatabaseTest {
             override val library: String get() = "Example JDBC"
         }
 
-        val outcome = Database.open(Sqlite.file(directory.resolve("x.db")).copy(driver = absent), scope) {}
+        val outcome = Database.open(scope, Sqlite.file(directory.resolve("x.db")).with { driver = absent }) {}
 
         assertEquals("Example JDBC", assertInstanceOf(SculkFailure.MissingIntegration::class.java, outcome).integration)
     }
 
     @Test
     fun `a database that cannot be reached fails to open`() = real {
-        val outcome = Database.open(Sqlite.file(directory.resolve("missing/dir/data.db")), scope) {}
+        val outcome = Database.open(scope, Sqlite.file(directory.resolve("missing/dir/data.db"))) {}
 
         assertInstanceOf(DatabaseFailure.ConnectionFailed::class.java, outcome)
     }
@@ -244,7 +245,7 @@ class DatabaseTest {
     @Test
     fun `two servers migrating one SQLite file at once apply each script exactly once`() = real {
         val first = open()
-        val second = Database.open(Sqlite.file(directory.resolve("data.db")), scope) {}.getOrThrow()
+        val second = Database.open(scope, Sqlite.file(directory.resolve("data.db"))) {}.getOrThrow()
 
         val reports = listOf(async { first.migrate(scripts) }, async { second.migrate(scripts) }).map { it.await().getOrThrow() }
 
@@ -322,7 +323,7 @@ class DatabaseTest {
 
     @Test
     fun `every repository statement carries the configured query timeout`() = real {
-        val database = open(RecordingSqlite.file(directory.resolve("bounded.db")).copy(queryTimeout = 7.seconds))
+        val database = open(RecordingSqlite.file(directory.resolve("bounded.db")).with { queryTimeout = 7.seconds })
         val ledger = database.repository<Entry, Long>("ledger").getOrThrow()
         RecordingSqlite.queryTimeouts.clear()
 

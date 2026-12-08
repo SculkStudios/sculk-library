@@ -37,6 +37,8 @@ import studio.sculk.web.WebSettings
 import java.io.ByteArrayOutputStream
 import java.net.BindException
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * The [WebEngine] on Ktor's CIO server: pure Kotlin, no Netty, so it cannot clash with the server's
@@ -44,13 +46,13 @@ import kotlin.coroutines.cancellation.CancellationException
  * in its plugin.yml, and never shades it (ADR-0042).
  *
  * Only the engine is used: no Ktor plugins are installed, and every request goes to the
- * [WebDispatcher]. Stopping waits at most [stopTimeoutMillis] for open requests.
+ * [WebDispatcher]. Stopping waits at most [stopTimeout] for open requests.
  */
 @SculkExperimental
-public class KtorWebEngine(public val stopTimeoutMillis: Long = DEFAULT_STOP_TIMEOUT) : WebEngine {
+public class KtorWebEngine(public val stopTimeout: Duration = DEFAULT_STOP_TIMEOUT) : WebEngine {
     init {
-        require(stopTimeoutMillis in 0..MAX_STOP_TIMEOUT) {
-            "stopTimeoutMillis is between 0 and $MAX_STOP_TIMEOUT, not $stopTimeoutMillis."
+        require(stopTimeout >= Duration.ZERO && stopTimeout <= MAX_STOP_TIMEOUT) {
+            "stopTimeout is between 0 and $MAX_STOP_TIMEOUT, not $stopTimeout."
         }
     }
 
@@ -71,7 +73,7 @@ public class KtorWebEngine(public val stopTimeoutMillis: Long = DEFAULT_STOP_TIM
             }
             connectionIdleTimeoutSeconds = settings.limits.idleTimeout.inWholeSeconds.toInt()
             shutdownGracePeriod = 0
-            shutdownTimeout = stopTimeoutMillis
+            shutdownTimeout = stopTimeout.inWholeMilliseconds
         }) {
             intercept(ApplicationCallPipeline.Call) {
                 respond(call, dispatcher)
@@ -167,7 +169,7 @@ public class KtorWebEngine(public val stopTimeoutMillis: Long = DEFAULT_STOP_TIM
 
     private fun stopQuietly(server: EmbeddedServer<*, *>) {
         try {
-            server.stop(0, stopTimeoutMillis)
+            server.stop(0, stopTimeout.inWholeMilliseconds)
         } catch (_: Exception) {
             // Nothing is listening after a failed start; a failure to stop changes nothing for the caller.
         }
@@ -181,14 +183,14 @@ public class KtorWebEngine(public val stopTimeoutMillis: Long = DEFAULT_STOP_TIM
         override fun close() {
             if (closed) return
             closed = true
-            server.stop(0, stopTimeoutMillis)
+            server.stop(0, stopTimeout.inWholeMilliseconds)
         }
     }
 
     @SculkExperimental
     public companion object {
-        public const val DEFAULT_STOP_TIMEOUT: Long = 1_000
-        private const val MAX_STOP_TIMEOUT = 30_000L
+        public val DEFAULT_STOP_TIMEOUT: Duration = 1.seconds
+        private val MAX_STOP_TIMEOUT = 30.seconds
         private const val INITIAL_BUFFER = 8 * 1024
     }
 }

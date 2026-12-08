@@ -3,6 +3,7 @@ package studio.sculk.discord.jda
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.future.await
 import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withTimeoutOrNull
 import net.dv8tion.jda.api.JDA
 import net.dv8tion.jda.api.JDABuilder
 import net.dv8tion.jda.api.Permission
@@ -60,14 +61,19 @@ import java.time.Duration
 import java.util.EnumSet
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletionException
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Duration as KotlinDuration
 
 /**
- * Discord through JDA 6.7. The bot logs in on [studio.sculk.discord.DiscordBot.start] and out when
+ * Discord through JDA 6.7. The bot logs in on [studio.sculk.discord.DiscordBot.open] and out when
  * its scope closes. JDA is not bundled; load `net.dv8tion:JDA` through Paper's `libraries`.
  *
  * [intents] default to none beyond the `GUILDS` intent JDA always opens, which finds channels by id and needs no approval: slash
  * commands, buttons, selects and modals arrive without any intent. Add privileged intents only for
  * what the plugin reads. [configure] runs last on the builder, for anything else JDA offers.
+ * Logging in waits at most [connectTimeout] for JDA to be ready; past it the client shuts down and
+ * the start fails with [DiscordFailure.Unreachable], so an unreachable Discord cannot hold a plugin's
+ * enable.
  *
  * Channels the bot cannot view are obfuscated by Discord (`CHANNEL_OBFUSCATED`): their names are
  * never shown, and [studio.sculk.discord.ChannelInfo.hidden] reports them.
@@ -76,9 +82,14 @@ import java.util.concurrent.CompletionException
 public class JdaBackend(
     private val token: Secret,
     intents: Set<GatewayIntent> = emptySet(),
+    private val connectTimeout: KotlinDuration = 30.seconds,
     private val configure: (JDABuilder) -> Unit = {},
 ) : DiscordBackend {
     private val intents: Set<GatewayIntent> = intents.toSet()
+
+    init {
+        require(connectTimeout.isPositive() && connectTimeout.isFinite()) { "connectTimeout is positive and finite, not $connectTimeout." }
+    }
 
     override val name: String get() = "JDA"
 
@@ -97,7 +108,12 @@ public class JdaBackend(
             return DiscordFailure.Rejected(400, null, error.message ?: "JDA refused its configuration")
         }
         try {
-            runInterruptible(Dispatchers.IO) { jda.awaitReady() }
+            // awaitReady waits forever but honours interrupts, which runInterruptible delivers at the timeout.
+            val ready = withTimeoutOrNull(connectTimeout) { runInterruptible(Dispatchers.IO) { jda.awaitReady() } }
+            if (ready == null) {
+                jda.shutdownNow()
+                return DiscordFailure.Unreachable("JDA was not ready within $connectTimeout")
+            }
         } catch (error: IllegalStateException) {
             jda.shutdownNow()
             return DiscordFailure.Unreachable(error.message ?: "JDA could not log in")

@@ -57,7 +57,7 @@ val routes = Routes.build {
     }
 }
 
-when (val started = WebServer.start(sculk.scope, KtorWebEngine(), WebSettings(port = config.port), routes)) {
+when (val started = WebServer.open(sculk.scope, WebSettings(port = config.port), routes, KtorWebEngine())) {
     is SculkResult.Success -> logger.info("Listening on ${started.value.url}")
     is SculkFailure -> logger.error(started.describe())
 }
@@ -115,7 +115,8 @@ val routes = Routes.build {
 - `hmacSha256` checks a signature over the exact body, as GitHub and most stores send it
   (`sha256=<hex>`; change `prefix` for others). The signature covers no time, so a captured request
   can be sent again: make the handler idempotent, for example by remembering order ids.
-- Secrets have at least 12 characters. Keep them in your config as [secrets](/guides/config/).
+- Secrets have at least 32 bytes (`SecretPolicy`, the same rule as network and cookie secrets); generate
+  one with `openssl rand -hex 32`. Keep them in your config as [secrets](/guides/config/).
 
 ## Limits
 
@@ -133,6 +134,7 @@ WebSettings(
 | Body read and handler (`requestTimeout`) | 30 s | 503, handler cancelled |
 | Idle connection (`idleTimeout`) | 45 s | connection closed |
 | Request target (`maxTargetLength`) | 4096 characters | 414 |
+| Requests reading or handling at once (`maxConcurrentRequests`) | 64 | 503 with `Retry-After`, before the body is read |
 | Requests per client (`rateLimit`, server-wide or per route) | none | 429 with `Retry-After` |
 
 ## Serve files
@@ -192,7 +194,7 @@ ignored, because any client could send them. If the proxy forwards a path prefix
 
 ```kotlin
 val engine = FakeWebEngine()
-WebServer.start(scope, engine, WebSettings(port = 0), routes).getOrThrow()
+WebServer.open(scope, WebSettings(port = 0), routes, engine).getOrThrow()
 
 val response = engine.post("/hooks/store", body, listOf("X-Hub-Signature-256" to "sha256=$signature"))
 assertEquals(204, response.status)
