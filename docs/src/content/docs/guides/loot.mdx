@@ -1,0 +1,87 @@
+---
+title: Loot
+description: "Add items to the loot chests, barrels and other containers generate, or replace it, with luck and the looter taken into account."
+runs: any
+support:
+  paper: { level: full }
+  folia: { level: full }
+  canvas: { level: full }
+  velocity: { level: n/a, note: "not applicable on a proxy" }
+---
+
+`sculk-loot` (package `studio.sculk.loot`) changes what loot tables generate into containers, for
+as long as a scope lives. It is experimental: opt in with `@OptIn(SculkExperimental::class)`.
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    implementation("studio.sculk:sculk-loot:6.0.0-SNAPSHOT")
+}
+```
+
+## Add to a table
+
+```kotlin
+import org.bukkit.loot.LootTables
+import studio.sculk.item.item
+import studio.sculk.loot.LootEntry
+import studio.sculk.loot.LootRule
+import studio.sculk.loot.PaperLoot
+
+val loot = PaperLoot(plugin)
+val gem = item(Material.EMERALD) { name = "Sculk Gem" }
+
+loot.modify(scope, LootRule(
+    tables = setOf(LootTables.SIMPLE_DUNGEON.key, LootTables.ABANDONED_MINESHAFT.key),
+    entries = listOf(
+        LootEntry(gem, chance = 0.25, luckBonus = 0.05),
+        LootEntry(item(Material.ECHO_SHARD), amount = 1..3),
+    ),
+))
+```
+
+Each entry is rolled on its own: `chance` plus `luckBonus` times the roll's luck, clamped to 0..1,
+and an amount picked from `amount` (the spec's own amount by default). `LootMode.REPLACE` gives
+only the rule's entries, so a rule that replaces with none empties the table. A `condition` sees the
+roll (table, looter, killer, luck) and decides whether the rule applies:
+
+```kotlin
+LootRule(setOf(LootTables.END_CITY_TREASURE.key), listOf(LootEntry(gem)), condition = { it.looter in vips })
+```
+
+Closing the scope or the returned handle removes the rule. Rules run in the order they were added,
+each on what the earlier ones left.
+
+## Safe by default
+
+- **No shared stacks.** Paper's loot list is never changed in place: Sculk copies it, changes the
+  copy and hands it back, and every added item is a new stack from its spec, so two containers never
+  share one.
+- **No duplicates.** A container rolls its table once, when it is first opened, and keeps the
+  result; opening it again adds nothing. Sculk's `integration-tests/registry` suite has a real
+  client open a dungeon chest twice and see the added item exactly once.
+- **Plugin rolls are left alone.** A roll another plugin makes (`LootTable.fillInventory`) is not
+  changed unless the rule sets `includePluginRolls`, so a crate plugin filling from a vanilla table
+  does not hand out your items too.
+- **Errors stay in the rule.** A rule whose condition throws is logged and skipped; the container
+  still gets its loot and the other rules' changes.
+
+The condition runs on the thread that rolls the table, the region owning the container on Folia,
+and must not block.
+
+## What it does not cover
+
+`LootGenerateEvent` fires when a container with a loot table (a chest, barrel, chest minecart and
+the like) fills itself. Mob drops and fishing go through other events (`EntityDeathEvent`,
+`PlayerFishEvent`). Paper has no writable loot table registry on any supported version, so new
+tables, or changes to vanilla ones that should apply to every roll, ship as JSON in a datapack with
+[`discoverDatapack`](/guides/registry/#change-registries-at-bootstrap).
+
+## Testing
+
+`FakeLoot` in `studio.sculk.loot.testing` keeps the same rules and rolls them without a server:
+
+```kotlin
+val loot = FakeLoot(Random(7))
+loot.modify(scope, rule)
+val items = loot.roll(LootTables.SIMPLE_DUNGEON.key, loot = emptyList(), luck = 2f)
+```
