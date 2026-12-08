@@ -11,10 +11,10 @@ public final class studio/sculk/cache/valkey/CacheSigning$Companion {
 
 public final class studio/sculk/cache/valkey/ValkeyCaches : studio/sculk/SculkHandle {
 	public static final field Companion Lstudio/sculk/cache/valkey/ValkeyCaches$Companion;
-	public final fun cache (Ljava/lang/String;Lstudio/sculk/cache/CacheSettings;Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/time/SculkClock;Lkotlin/coroutines/CoroutineContext;)Lstudio/sculk/cache/Cache;
-	public final fun cache (Ljava/lang/String;Lstudio/sculk/cache/CacheSettings;Lstudio/sculk/cache/valkey/ValkeyCodec;Lstudio/sculk/cache/valkey/ValkeyCodec;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/time/SculkClock;Lkotlin/coroutines/CoroutineContext;)Lstudio/sculk/cache/Cache;
-	public static synthetic fun cache$default (Lstudio/sculk/cache/valkey/ValkeyCaches;Ljava/lang/String;Lstudio/sculk/cache/CacheSettings;Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/time/SculkClock;Lkotlin/coroutines/CoroutineContext;ILjava/lang/Object;)Lstudio/sculk/cache/Cache;
-	public static synthetic fun cache$default (Lstudio/sculk/cache/valkey/ValkeyCaches;Ljava/lang/String;Lstudio/sculk/cache/CacheSettings;Lstudio/sculk/cache/valkey/ValkeyCodec;Lstudio/sculk/cache/valkey/ValkeyCodec;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/time/SculkClock;Lkotlin/coroutines/CoroutineContext;ILjava/lang/Object;)Lstudio/sculk/cache/Cache;
+	public final fun cache (Ljava/lang/String;Lstudio/sculk/cache/CacheSettings;Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/time/SculkClock;Lkotlin/coroutines/CoroutineContext;Lstudio/sculk/FailureReporter;)Lstudio/sculk/cache/Cache;
+	public final fun cache (Ljava/lang/String;Lstudio/sculk/cache/CacheSettings;Lstudio/sculk/cache/valkey/ValkeyCodec;Lstudio/sculk/cache/valkey/ValkeyCodec;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/time/SculkClock;Lkotlin/coroutines/CoroutineContext;Lstudio/sculk/FailureReporter;)Lstudio/sculk/cache/Cache;
+	public static synthetic fun cache$default (Lstudio/sculk/cache/valkey/ValkeyCaches;Ljava/lang/String;Lstudio/sculk/cache/CacheSettings;Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/time/SculkClock;Lkotlin/coroutines/CoroutineContext;Lstudio/sculk/FailureReporter;ILjava/lang/Object;)Lstudio/sculk/cache/Cache;
+	public static synthetic fun cache$default (Lstudio/sculk/cache/valkey/ValkeyCaches;Ljava/lang/String;Lstudio/sculk/cache/CacheSettings;Lstudio/sculk/cache/valkey/ValkeyCodec;Lstudio/sculk/cache/valkey/ValkeyCodec;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/time/SculkClock;Lkotlin/coroutines/CoroutineContext;Lstudio/sculk/FailureReporter;ILjava/lang/Object;)Lstudio/sculk/cache/Cache;
 	public fun close ()V
 }
 
