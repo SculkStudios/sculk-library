@@ -64,7 +64,8 @@ class ExampleCheckPlugin : JavaPlugin(), Listener {
         }
         results.verdict("help-lists-the-admin-forms") {
             val replies = run("eco help")
-            (replies.firstOrNull() == "/economy can be used as:" && "/economy give <player> <amount> [--silent]" in replies) to "replies $replies"
+            val listsGive = replies.any { it.startsWith("/economy give <player> <amount> [--silent] · ") }
+            (replies.firstOrNull() == "/economy · page 1 of 1" && listsGive) to "replies $replies"
         }
         results.verdict("console-is-asked-to-name-a-player") {
             val replies = run("balance")
