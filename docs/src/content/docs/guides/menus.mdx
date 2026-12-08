@@ -191,6 +191,45 @@ val shop = menu<Int>(MenuLayout.chest(4)) {
 item into a list of slots. A pattern that does not fit the layout, or an ingredient whose symbol it
 lacks, throws when the menu is declared.
 
+## Menus from configuration
+
+Operators often want to move buttons, change materials and reword names without a new build.
+`MenuConfig` (`@SculkExperimental`) is a serializable description of a menu's look, so it sits in any
+[config file](/guides/config/): a layout, a title, a pattern and the item each symbol shows. What a click
+does stays in code: an item names an `action`, and `menuFrom` binds each name to a handler.
+
+```yaml
+shop:
+  title: "<primary>Shop <dark_gray>- <coins> coins"
+  rows: 3
+  pattern:
+    - "# # # # # # # # #"
+    - "# . . b . s . . #"
+    - "# # # # # # # # #"
+  items:
+    "#": { material: gray_stained_glass_pane, hide-tooltip: true }
+    b: { material: emerald, name: "<success>Buy", lore: ["<muted>One coin each"], action: buy }
+    s: { material: gold_ingot, name: "<warning>Sell", action: sell }
+```
+
+```kotlin
+@Serializable
+data class ShopSettings(val shop: MenuConfig = MenuConfig())
+
+val shop = menuFrom<Wallet>(settings.value.shop) {
+    title { wallet -> mapOf("coins" to wallet.coins) }
+    action("buy") { update { it.buy() } }
+    action("sell") { update { it.sell() } }
+    menu { render { wallet -> if (wallet.coins == 0) slot(slots.marked('b'), soldOut) } }
+}.getOrElse { failure -> logger.warning(failure.message); return }
+```
+
+A mistake in the file is a `SculkFailure.InvalidInput` naming the key to fix, such as
+`menu config items.s.action: expected one of [buy], found sel`, never an exception: an unknown type
+or material, rows outside 1 to 6, a pattern that does not fit, a symbol the pattern lacks, an item a
+client would refuse, or an action the plugin never bound. `menu { }` takes everything else a menu
+does, and its render draws over the configured items, so code still decides what depends on state.
+
 ## Back and forward
 
 `push(menu, state)` (`@SculkExperimental`) opens another menu from a click and remembers this one at

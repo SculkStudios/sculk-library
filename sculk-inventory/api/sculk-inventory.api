@@ -13,6 +13,14 @@ public final class studio/sculk/inventory/AmountMenu {
 	public final fun setText (Lstudio/sculk/text/Text;)V
 }
 
+public final class studio/sculk/inventory/ConfigMenuBuilder {
+	public final fun action (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
+	public final fun getText ()Lstudio/sculk/text/Text;
+	public final fun menu (Lkotlin/jvm/functions/Function1;)V
+	public final fun setText (Lstudio/sculk/text/Text;)V
+	public final fun title (Lkotlin/jvm/functions/Function1;)V
+}
+
 public final class studio/sculk/inventory/ConfirmMenu {
 	public final fun getInfo ()Lstudio/sculk/item/ItemSpec;
 	public final fun getNo ()Lstudio/sculk/item/ItemSpec;
@@ -67,6 +75,47 @@ public final class studio/sculk/inventory/MenuClick {
 	public final fun update (Lkotlin/jvm/functions/Function1;)V
 }
 
+public final class studio/sculk/inventory/MenuConfig {
+	public static final field Companion Lstudio/sculk/inventory/MenuConfig$Companion;
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;ILjava/util/List;Ljava/util/Map;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILjava/util/List;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()I
+	public final fun component4 ()Ljava/util/List;
+	public final fun component5 ()Ljava/util/Map;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;ILjava/util/List;Ljava/util/Map;)Lstudio/sculk/inventory/MenuConfig;
+	public static synthetic fun copy$default (Lstudio/sculk/inventory/MenuConfig;Ljava/lang/String;Ljava/lang/String;ILjava/util/List;Ljava/util/Map;ILjava/lang/Object;)Lstudio/sculk/inventory/MenuConfig;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getItems ()Ljava/util/Map;
+	public final fun getPattern ()Ljava/util/List;
+	public final fun getRows ()I
+	public final fun getTitle ()Ljava/lang/String;
+	public final fun getType ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class studio/sculk/inventory/MenuConfig$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lstudio/sculk/inventory/MenuConfig$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lstudio/sculk/inventory/MenuConfig;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lstudio/sculk/inventory/MenuConfig;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class studio/sculk/inventory/MenuConfig$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class studio/sculk/inventory/MenuConfigsKt {
+	public static final fun menuFrom (Lstudio/sculk/inventory/MenuConfig;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkResult;
+}
+
 public abstract interface annotation class studio/sculk/inventory/MenuDsl : java/lang/annotation/Annotation {
 }
 
@@ -74,6 +123,49 @@ public final class studio/sculk/inventory/MenuInput {
 	public final fun getMax ()I
 	public final fun getSlots ()Ljava/util/List;
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/inventory/MenuItemConfig {
+	public static final field Companion Lstudio/sculk/inventory/MenuItemConfig$Companion;
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ILjava/lang/Boolean;ZLjava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ILjava/lang/Boolean;ZLjava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/util/List;
+	public final fun component4 ()I
+	public final fun component5 ()Ljava/lang/Boolean;
+	public final fun component6 ()Z
+	public final fun component7 ()Ljava/lang/String;
+	public final fun component8 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ILjava/lang/Boolean;ZLjava/lang/String;Ljava/lang/String;)Lstudio/sculk/inventory/MenuItemConfig;
+	public static synthetic fun copy$default (Lstudio/sculk/inventory/MenuItemConfig;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ILjava/lang/Boolean;ZLjava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/inventory/MenuItemConfig;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAction ()Ljava/lang/String;
+	public final fun getAmount ()I
+	public final fun getGlint ()Ljava/lang/Boolean;
+	public final fun getHideTooltip ()Z
+	public final fun getLore ()Ljava/util/List;
+	public final fun getMaterial ()Ljava/lang/String;
+	public final fun getModel ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class studio/sculk/inventory/MenuItemConfig$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lstudio/sculk/inventory/MenuItemConfig$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lstudio/sculk/inventory/MenuItemConfig;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lstudio/sculk/inventory/MenuItemConfig;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class studio/sculk/inventory/MenuItemConfig$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
 }
 
 public final class studio/sculk/inventory/MenuLayout {
