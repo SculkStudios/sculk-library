@@ -83,6 +83,10 @@ A bad value produces a message a server owner can act on without reading code, s
   keeping comments; the original is backed up first.
 - **Validation.** Annotations such as `@Range`, `@DecimalRange` and `@NotBlank`, plus custom rules
   declared with `validate { ensure(...) }`; every violation fails the load, a reload and a save.
+  The receiver of `validate` is `Violations`: `ensure(condition, path, expected) { received }`
+  reports the key at `path` unless `condition` holds, and computes `received` only then, so the
+  failure reads like a decoding one: file, key, line, what was expected and what was found. Every
+  rule runs; the failure names the first violation and counts the rest.
 - **Environment placeholders.** `${NAME}` and `${NAME:-default}` resolve from the environment on
   load and are never written back on save. `$${NAME}` is the literal text, which is how saved text
   that contains `${` reads back unchanged. In `fields()`, the settings an editor may change, a
