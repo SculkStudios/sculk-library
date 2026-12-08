@@ -90,7 +90,7 @@ public class FakePrompts : Prompts {
         }
     }
 
-    private val all = CopyOnWriteArrayList<Asked<*>>()
+    private val all: MutableList<Asked<*>> = CopyOnWriteArrayList()
 
     /** Every question asked, oldest first. */
     public val asked: List<Asked<*>> get() = all.toList()
