@@ -167,12 +167,15 @@ online can talk, and the transport carries frames up to 1 MiB. A payload is stil
 `NetworkSettings.maxPayload`, 32 000 bytes unless you raise it (up to 16 MiB).
 
 ```kotlin
-val client = RedisClient.create("redis://127.0.0.1:6379")
-val network = Network.open(sculk.scope, NetworkSettings("lobby", secret), ValkeyTransport(client), sculk.log)
+val valkey = ValkeyConnection.open(sculk.scope, ValkeySettings("127.0.0.1", password = config.valkeyPassword))
+    .getOrElse { return logger.error(it.describe()) }
+val network = Network.open(sculk.scope, NetworkSettings("lobby", secret), ValkeyTransport(valkey), sculk.log)
 ```
 
-Close the `RedisClient` when your plugin disables. A send to a node that is not subscribed fails with
-`NoCarrier`.
+`ValkeyConnection` from `sculk-valkey` is the one Valkey client your plugin configures: the password
+is a `Secret`, `tls = true` encrypts the connection, and it bounds queued commands (10 000) and
+command time (ten seconds) so an outage cannot pile up work. The caches share it. It closes with the
+scope. A send to a node that is not subscribed fails with `NoCarrier`.
 
 The module does not bundle [Lettuce](https://github.com/redis/lettuce) (MIT), the Valkey client. It
 brings its own Netty, and a shaded Netty that is not relocated is silently replaced by the server's.
@@ -188,7 +191,7 @@ On Velocity, which has no library loader, shade Lettuce and relocate `io.lettuce
 
 <Aside type="note">
   Every server on one Valkey shares its pub/sub channels. Give each network its own prefix
-  (`ValkeyTransport(client, prefix = "mynetwork:net")`) when several share a Valkey.
+  (`ValkeyTransport(valkey, prefix = "mynetwork:net")`) when several share a Valkey.
 </Aside>
 
 ## What the signature protects

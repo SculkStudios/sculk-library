@@ -1,6 +1,7 @@
 package studio.sculk.valkey
 
 import io.lettuce.core.RedisClient
+import kotlinx.coroutines.runBlocking
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.ObjectInputStream
@@ -11,7 +12,9 @@ import org.testcontainers.utility.DockerImageName
 import studio.sculk.Secret
 import studio.sculk.cache.valkey.CacheSigning
 import studio.sculk.cache.valkey.ValkeyCodec
+import studio.sculk.execution.SculkScope
 import studio.sculk.getOrThrow
+import studio.sculk.testkit.FakeExecutor
 
 /** One Valkey server for every suite in the JVM, started on first use; Testcontainers removes it when the JVM exits. */
 object Valkey {
@@ -23,6 +26,15 @@ object Valkey {
     }
 
     fun client(): RedisClient = RedisClient.create("redis://${container.host}:${container.getMappedPort(6379)}")
+
+    fun settings(requestQueueSize: Int = 10_000): ValkeySettings =
+        ValkeySettings(container.host, container.getMappedPort(6379), requestQueueSize = requestQueueSize)
+
+    /** A connection owned by a scope of its own, closed with [SculkScope.close]. */
+    fun connection(settings: ValkeySettings = settings()): Pair<SculkScope, ValkeyConnection> {
+        val scope = SculkScope.root("valkey", FakeExecutor()) { throw it }
+        return scope to runBlocking { ValkeyConnection.open(scope, settings).getOrThrow() }
+    }
 
     val signing: CacheSigning = CacheSigning.of(Secret("a-cache-secret-of-at-least-thirty-two-bytes")).getOrThrow()
 }

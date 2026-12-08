@@ -123,6 +123,7 @@ include(
     ":sculk-data-postgres",
     ":sculk-cache",
     ":sculk-cache-caffeine",
+    ":sculk-valkey",
     ":sculk-cache-valkey",
     ":sculk-network",
     ":sculk-network-valkey",

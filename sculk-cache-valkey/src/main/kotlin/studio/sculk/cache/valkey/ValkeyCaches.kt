@@ -1,6 +1,5 @@
 package studio.sculk.cache.valkey
 
-import io.lettuce.core.RedisClient
 import io.lettuce.core.RedisFuture
 import io.lettuce.core.ScanArgs
 import io.lettuce.core.SetArgs
@@ -23,6 +22,7 @@ import studio.sculk.cache.Cache
 import studio.sculk.cache.CacheSettings
 import studio.sculk.execution.SculkScope
 import studio.sculk.time.SculkClock
+import studio.sculk.valkey.ValkeyConnection
 import java.nio.ByteBuffer
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -55,15 +55,15 @@ import kotlin.time.Duration.Companion.seconds
  * and Valkey's `maxmemory` policy bounds the shared one.
  *
  * Lettuce is not bundled: a Paper plugin lists `io.lettuce:lettuce-core` under `libraries` in its
- * plugin.yml (LICENSING.md). The plugin owns the client; these caches open two connections on it
- * and close them when [close] is called or the scope they were connected in ends. Unless the plugin
- * set its own, connecting gives the client limits so an outage cannot pile up commands: at most
- * 10 000 queued per connection, commands refused while disconnected, a ten-second command timeout.
+ * plugin.yml (LICENSING.md). These caches open two connections on a [ValkeyConnection], whose
+ * settings bound queued commands and command time, and close them when [close] is called or the
+ * scope they were opened in ends; the [ValkeyConnection] stays open for whatever else shares it.
  * While the connection is down, writes and invalidations stay local and are not sent.
  */
 @SculkExperimental
 public class ValkeyCaches private constructor(
     private val scope: SculkScope,
+    private val valkey: ValkeyConnection,
     private val commands: StatefulRedisConnection<ByteArray, ByteArray>,
     private val events: StatefulRedisPubSubConnection<ByteArray, ByteArray>,
     private val prefix: String,
@@ -189,7 +189,7 @@ public class ValkeyCaches private constructor(
             var taken = 0L
             scan { batch ->
                 if (taken >= limit) return@scan
-                val found = commands.async().mget(*batch.toTypedArray()).awaitBounded()
+                val found = commands.async().mget(*batch.toTypedArray()).awaitBounded(valkey.settings.commandTimeout)
                 found.forEach { pair ->
                     if (taken >= limit || !pair.hasValue()) return@forEach
                     val keyBytes = pair.key.copyOfRange(keyPrefix.size, pair.key.size)
@@ -232,11 +232,11 @@ public class ValkeyCaches private constructor(
 
         private suspend fun scan(each: suspend (List<ByteArray>) -> Unit) {
             val match = ScanArgs.Builder.matches(keyPrefix + "*".toByteArray()).limit(SCAN_BATCH)
-            var cursor = commands.async().scan(match).awaitBounded()
+            var cursor = commands.async().scan(match).awaitBounded(valkey.settings.commandTimeout)
             while (true) {
                 if (cursor.keys.isNotEmpty()) each(cursor.keys)
                 if (cursor.isFinished) return
-                cursor = commands.async().scan(cursor, match).awaitBounded()
+                cursor = commands.async().scan(cursor, match).awaitBounded(valkey.settings.commandTimeout)
             }
         }
 
@@ -317,7 +317,7 @@ public class ValkeyCaches private constructor(
         private val PREFIX = Regex("""[A-Za-z0-9:_.-]{1,64}""")
 
         /**
-         * Connects to Valkey through [client] and subscribes to cache events under [prefix]. The
+         * Opens two connections on [valkey] and subscribes to cache events under [prefix]. The
          * connections are owned by [scope]: they close with it at the latest, or earlier with
          * [close]. [scope] is also the default scope of each cache. Throws [IllegalStateException]
          * when [scope] is already closed.
@@ -330,7 +330,7 @@ public class ValkeyCaches private constructor(
          */
         public suspend fun open(
             scope: SculkScope,
-            client: RedisClient,
+            valkey: ValkeyConnection,
             signing: CacheSigning,
             prefix: String = "sculk:cache",
             clock: SculkClock = SculkClock.SYSTEM,
@@ -338,16 +338,15 @@ public class ValkeyCaches private constructor(
         ): SculkResult<ValkeyCaches> {
             require(PREFIX.matches(prefix)) { "A key prefix is letters, digits and ':', '_', '.' or '-', not '$prefix'." }
             check(!scope.isClosed) { "Scope '${scope.name}' is closed; caches opened in it would never close." }
-            ClientLimits.apply(client)
             var commands: StatefulRedisConnection<ByteArray, ByteArray>? = null
             var events: StatefulRedisPubSubConnection<ByteArray, ByteArray>? = null
             return try {
                 // Lettuce connects synchronously; Dispatchers.IO keeps that off the caller's thread.
-                commands = withContext(Dispatchers.IO) { client.connect(ByteArrayCodec.INSTANCE) }
-                events = withContext(Dispatchers.IO) { client.connectPubSub(ByteArrayCodec.INSTANCE) }
-                val caches = ValkeyCaches(scope, commands, events, prefix, signing, clock, onFailure)
+                commands = withContext(Dispatchers.IO) { valkey.client.connect(ByteArrayCodec.INSTANCE) }
+                events = withContext(Dispatchers.IO) { valkey.client.connectPubSub(ByteArrayCodec.INSTANCE) }
+                val caches = ValkeyCaches(scope, valkey, commands, events, prefix, signing, clock, onFailure)
                 caches.subscribe()
-                events.async().subscribe(caches.channel).awaitBounded()
+                events.async().subscribe(caches.channel).awaitBounded(valkey.settings.commandTimeout)
                 scope.resources.own(caches)
                 SculkResult.success(caches)
             } catch (cancelled: CancellationException) {
