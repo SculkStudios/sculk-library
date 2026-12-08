@@ -101,9 +101,10 @@ val runProxy = tasks.register<RunVelocity>("threadingVelocity") {
         resultsFile.get().asFile.delete()
         // The example saves maintenance state; each run starts from its defaults.
         proxyDir.get().dir("plugins/sculk-network").asFile.deleteRecursively()
-        // A fresh secret per run: modern forwarding and the network's frames are both signed with it.
+        // Fresh secrets per run, one for modern forwarding and one for the network: the network never reuses the forwarding secret.
         val secret = HexFormat.of().formatHex(ByteArray(24).also(SecureRandom()::nextBytes))
         proxyRoot.resolve("forwarding.secret").writeText(secret)
+        proxyRoot.resolve("network.secret").writeText(HexFormat.of().formatHex(ByteArray(32).also(SecureRandom()::nextBytes)))
         proxyRoot.resolve("velocity.toml").writeText(velocityConfig())
         // The lobby runs the backend plugin; the hub is a plain Paper the client switches to.
         prepareBackend(backendDir.get().asFile, backendPort, secret)
