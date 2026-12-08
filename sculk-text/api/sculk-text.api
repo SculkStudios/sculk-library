@@ -132,6 +132,8 @@ public final class studio/sculk/text/Glyphs$Companion {
 public final class studio/sculk/text/MessagesKt {
 	public static final fun mm (Ljava/lang/String;[Lkotlin/Pair;)Lnet/kyori/adventure/text/Component;
 	public static final fun send (Lnet/kyori/adventure/audience/Audience;Ljava/lang/String;[Lkotlin/Pair;)V
+	public static final fun sendKey (Lnet/kyori/adventure/audience/Audience;Lstudio/sculk/text/Translations;Ljava/lang/String;[Lkotlin/Pair;)V
+	public static final fun sendPlural (Lnet/kyori/adventure/audience/Audience;Lstudio/sculk/text/Translations;Ljava/lang/String;J[Lkotlin/Pair;)V
 }
 
 public final class studio/sculk/text/PluralCategory : java/lang/Enum {

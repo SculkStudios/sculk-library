@@ -197,3 +197,22 @@ its own name, so a gap is visible.
 Arguments are values: they fill tags as components or unparsed text and are never parsed as
 MiniMessage. Translated templates are trusted like any other template: translators may style them
 and use theme styles, players may not.
+
+### Sending by key
+
+To send a message by key with named values, without building a translatable component, use the
+experimental `sendKey` and `sendPlural`:
+
+```kotlin
+import studio.sculk.text.sendKey
+import studio.sculk.text.sendPlural
+
+player.sendKey(messages.translations, "shop.bought", "item" to item.name)
+server.sendPlural(messages.translations, "shop.coins", coins.toLong())
+```
+
+Each recipient reads the key in their own client locale, with the same fallback as above. A
+forwarding audience such as the server or a team is rendered per member, once per distinct locale;
+a member without a locale, such as the console, gets the default locale. Values are unparsed
+placeholders, as everywhere else. These do not need `register`; they read whatever
+`messages.translations` holds at the moment you send, so a reload takes effect on the next message.
