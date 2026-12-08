@@ -47,9 +47,9 @@ platform API must not prevent them later.
 | Repository | Same repo, two branches: `main` carries 5.x until 6.0 ships, `dev` carries the rewrite (ADR-0020). | History stays reachable; no code is copied from 5.x. |
 | 5.x compatibility facade | Not shipped. `MIGRATION_5_TO_6.md` plus a `sculkMigrate` analysis task instead. | 5.x never reached public distribution; a facade would constrain the new architecture to serve one consumer. |
 | Persistence | JDBC + HikariCP + bounded IO dispatcher in 6.0. | Mature and predictable. R2DBC and Exposed are 6.x candidates behind the same repository contract. |
-| Code generation | KSP2, Gradle first. Annotations compile into the same models the DSL produces. | One command model, no runtime scanning. Maven KSP only once CI proves it. |
+| Code generation | KSP2, Gradle first. Annotations compile into the same models the DSL produces. Planned after 6.0: 6.0 ships the DSL, which is complete without them. | One command model, no runtime scanning. Maven KSP only once CI proves it. |
 | Maven | Supported consumption and `sculk-maven-plugin` (metadata and verification goals) in 6.0; the Maven plugin is built in M6 after the Gradle plugin. | Correct metadata and a BOM come first. Maven KSP stays documented as unavailable until CI proves it (ADR-0010). |
-| Scope of 6.0 | Every module in `MODULES.md`. Nothing is deferred to 6.1; where a plan is thin it is strengthened, not cut. | The rebuild replaces the whole 5.x surface and the integrations authors rely on. |
+| Scope of 6.0 | Every module in `MODULES.md` except those marked planned after 6.0: `sculk-velocity-runtime`, `sculk-codegen-annotations` and `sculk-codegen-ksp` (scoped out 2026-12-08). Where a plan is thin it is strengthened, not cut. | The rebuild replaces the whole 5.x surface and the integrations authors rely on. The three scoped out have no code; Velocity plugins shade and relocate, and the DSL covers what the annotation frontends would. |
 | Commands | Each platform's own Brigadier: Paper's `io.papermc.paper.command.brigadier` API and Velocity's `BrigadierCommand`. The neutral `sculk-commands` module has no Brigadier dependency (ADR-0022). | Native client-side validation without binding a neutral module to one Brigadier build. |
 | Packets | PacketEvents primary, ProtocolLib where tests pass. Both `compileOnly`, never bundled. Scoreboard surfaces on Folia need an opt-in packet module (ADR-0023). | Upstream tracks protocol changes; Sculk should not. Licence stance in `LICENSING.md`. |
 | Documentation | A custom Astro site without Starlight (ADR-0031, superseding ADR-0016), described in `DOCS_ARCHITECTURE.md`. | The sidebar is written by hand in reading order and checked by the build: a published page missing from it, or an entry with no page, fails the build. The roadmap is rendered from `MODULES.md`, and per-page platform support comes from frontmatter. |
@@ -77,8 +77,6 @@ No milestone writes bulk code before the previous gate is green.
 
 Each is a line of the [release blockers](#release-blockers) checklist that does not hold yet.
 
-- **Planned modules.** `sculk-velocity-runtime` and the `sculk-codegen-annotations` and `sculk-codegen-ksp`
-  frontends have no code (`MODULES.md`).
 - **Documentation snippets.** Only the README and the pages marked `compiled: true` compile in the build.
   See [compiled snippets everywhere](#open-in-m6-compiled-snippets-everywhere).
 - **Migration guide.** `MIGRATION_5_TO_6.md` maps the modules, the core and platform symbols and the
@@ -350,7 +348,7 @@ behaviour · resource cleanup · stability marker · performance sanity check ·
 | Release artifacts are not reproducible | Held on one runner; **open** on a second runner image and against Central. |
 | A dependency boundary is broken | Held: the architecture check. |
 | Dependency verification, the licence allow-list, the SBOM or provenance attestations are missing | Verification, allow-list and SBOM held; **open**: attestations, possible now that the repository is public but not yet in `release.yml`. |
-| A planned module is missing | **Open**: `sculk-velocity-runtime`, `sculk-codegen-annotations`, `sculk-codegen-ksp`. |
+| A module marked for 6.0 is missing | Held: every 6.0 module in `MODULES.md` is done; `sculk-velocity-runtime`, `sculk-codegen-annotations` and `sculk-codegen-ksp` are planned after 6.0, and the BOM and catalog, generated from the published projects, do not name them. |
 
 ## Code
 
@@ -378,14 +376,14 @@ Corrections made to the plan after review. Details are in the commits of that da
 
 | Area | Correction |
 | --- | --- |
-| Scope | Every planned module ships in 6.0; `sculk-viaversion`, internals and `sculk-maven-plugin` moved out of 6.1. |
+| Scope | Every planned module ships in 6.0; `sculk-viaversion`, internals and `sculk-maven-plugin` moved out of 6.1. Narrowed 2026-12-08: the Velocity runtime and codegen frontends are planned after 6.0. |
 | Modules | `MODULES.md` shows done / in progress / planned; `sculk-core` lists no coroutines dependency; `sculk-paper-all` is a POM-only aggregate. |
 | Commands | ADR-0022 supersedes ADR-0009: platform Brigadier only, neutral module without Brigadier, new `sculk-commands-paper` and `sculk-commands-velocity`. |
 | Architecture rule | `com.mojang.brigadier` is platform API (forbidden in neutral modules); the rest of `com.mojang` stays internals-only. Enforced by `ModuleRules` in `build-logic`. |
 | Velocity | Removed the false claim that Velocity accepts custom argument types. |
 | Folia HUD | ADR-0023 supersedes ADR-0012: on Folia, sidebar, below-name and nametag teams are `Unavailable` without the opt-in `sculk-presentation-packets`. |
 | Licences | Paper is GPL-3.0 with no classpath exception; MiniPlaceholders is Apache-2.0; rows added for WorldEdit, FAWE, ViaVersion, spark, PlaceholderAPI, Vault, VaultUnlocked, LuckPerms, Floodgate, Oraxen, Nexo, ItemsAdder; shade refusal list extended. |
-| Velocity runtime | `sculk-velocity-runtime` stays in 6.0 as an optional provider plugin; `LICENSING.md` no longer says otherwise. |
+| Velocity runtime | `sculk-velocity-runtime` stays in 6.0 as an optional provider plugin; `LICENSING.md` no longer says otherwise. Reversed 2026-12-08: planned after 6.0. |
 | Supply chain | Verification and the licence allow-list are in force since M3; lockfiles are not used (see `LICENSING.md`); SBOM and provenance remain M7 release blockers. |
 | Economy | `sculk-vault` targets VaultUnlocked, with legacy Vault as fallback. |
 | Compatibility | Removed fallbacks below the 1.21.4 floor (`ItemMeta`, `editMeta`, `createInventory`) and the `ItemMeta` benchmark. |

@@ -6,13 +6,16 @@ description: "Every Sculk 6 module and where it stands, read from MODULES.md whe
 import { Aside } from '~/components/mdx';
 import ModuleRoadmap from '../../../components/ModuleRoadmap.astro';
 
-Every module below ships in 6.0; nothing is deferred to a later minor release. The status says
-where the implementation stands on the `dev` branch:
+Every module marked done ships in 6.0. The status says where the implementation stands on the
+`dev` branch:
 
 - **done**: exists, is tested, has a committed ABI dump and is published from 6.0.0.
 - **in progress**: exists but is incomplete.
 - **planned**: designed, with no code. There is no artifact to depend on, and the API described in
   the design documents may change before it is built.
+- **planned after 6.0**: planned, and not part of 6.0. `sculk-velocity-runtime` and the
+  `sculk-codegen-annotations` and `sculk-codegen-ksp` annotation frontends are in this state; the BOM and
+  the catalog do not name them.
 
 <Aside type="caution">
   Modules marked done are on Maven Central and repo.sculk.studio from 6.0.0; modules still planned have no
@@ -34,7 +37,7 @@ release artifacts, macro benchmarks and the first security audit's hardening in 
 the release key and provenance attestations, which need the repository public, and the migration
 guide's symbol tables.
 
-Sculk 6.0 does not ship while any planned module is missing, a supported platform fails in CI, or
+Sculk 6.0 does not ship while a module marked for 6.0 is missing, a supported platform fails in CI, or
 a documentation example fails to compile. The full status per milestone and the release-blocker
 checklist are in
 [`REBUILD.md`](https://github.com/SculkStudios/sculk-library/blob/dev/REBUILD.md#milestones-and-gates).

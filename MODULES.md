@@ -11,11 +11,12 @@ Names follow one rule. A module is named for what it holds, in the plural where 
 `studio.sculk.config.admin`), and a module with two areas has one package each (`sculk-items` also
 holds `studio.sculk.pdc`).
 
-Every module below ships in 6.0; nothing is deferred to a later minor. The Status column says
-where the implementation stands on `dev`: **done** (exists, tested, ABI dumped), **in progress**
-(exists, incomplete), **planned** (designed, no code yet). `done: experimental` means the module's
-API is `@SculkExperimental`. The notes under each table hold the detail and the test evidence; the
-milestone that builds each planned module is in `REBUILD.md`.
+Every module marked done ships in 6.0. The Status column says where the implementation stands on
+`dev`: **done** (exists, tested, ABI dumped), **in progress** (exists, incomplete), **planned**
+(designed, no code yet). `done: experimental` means the module's API is `@SculkExperimental`.
+**planned after 6.0** marks a designed module with no code that is not part of 6.0: it has no artifact,
+the BOM and catalog do not name it, and it may ship in a later 6.x minor. The notes under each table
+hold the detail and the test evidence.
 
 ## Foundation
 
@@ -48,14 +49,15 @@ milestone that builds each planned module is in `REBUILD.md`.
 | `sculk-paper` | `Sculk.attach`, `SculkPaperPlugin`, the Paper and Folia runtime, capability adapters per anchor, the event bridge and permission backend | platform-api, events, permissions, text | paper-api (compileOnly) | done |
 | `sculk-canvas` | Canvas capability provider: regionized data, bounding-box and movement ownership checks, async world unload, tick manager | paper | canvas-api (compileOnly) | done |
 | `sculk-velocity` | Velocity runtime: lifecycle over Guice construction, proxy dispatcher, events, permission backend | platform-api, events, permissions | velocity-api (compileOnly) | done |
-| `sculk-velocity-runtime` | Optional provider plugin carrying Kotlin, kotlinx and Sculk once for every Velocity plugin on a proxy | velocity | — | planned |
+| `sculk-velocity-runtime` | Optional provider plugin carrying Kotlin, kotlinx and Sculk once for every Velocity plugin on a proxy | velocity | — | planned after 6.0 |
 
 - `sculk-paper`: also the bootstrap hook, `ClickCallbacks` for the neutral contract in `sculk-text`,
   per-player scopes and event nodes, self-clearing `EntityMeta`, and `publishService` through the
   `ServicesManager`. Folia needs no module of its own: Paper exposes the same region schedulers and
   ownership checks.
 - `sculk-velocity-runtime`: Velocity's class loaders share classes across plugins, so one copy serves
-  them all (`LICENSING.md`, Consumers).
+  them all (`LICENSING.md`, Consumers). Not in 6.0: until it ships, Velocity plugins shade and relocate
+  Sculk and Kotlin, which the Gradle plugin does by default.
 
 ## Author experience
 
@@ -406,7 +408,7 @@ Experimental in their entirety. Each exists only with an ADR and a benchmark tha
 | `sculk-paper-all` | POM-only aggregate depending on every Paper-side module, for authors who want everything; contains no code (ADR-0048) | done |
 | `sculk-tooling-core` | What every build tool shares, with no Gradle or Maven API (ADR-0060) | done |
 | `sculk-gradle-plugin` | `studio.sculk`: `sculk { }` DSL, metadata, library loading or shading, run tasks, Doctor, resource packs, the compatibility report, Migrate, publishing (ADR-0049, ADR-0051) | done |
-| `sculk-codegen-annotations`, `sculk-codegen-ksp` | Optional annotation frontends for commands and listeners | planned |
+| `sculk-codegen-annotations`, `sculk-codegen-ksp` | Optional annotation frontends for commands and listeners | planned after 6.0 |
 | `sculk-maven-plugin` | Java Mojos over `sculk-tooling-core`: `sculk:metadata`, `sculk:doctor`, `sculk:relocations` (ADR-0050) | done |
 
 - `sculk-bom`: an `api` constraint for every project that applies `sculk.publish` and for
@@ -433,6 +435,9 @@ Experimental in their entirety. Each exists only with an ADR and a benchmark tha
   `SculkMetrics` (ADR-0061); `sculkMigrate`; `publishModrinth`, `publishHangar` and `sculkPublish`; the
   `studio.sculk.init` settings plugin with `sculkInit` (ADR-0060). TestKit-proved on Gradle 9.7.0 and
   9.9.1 with the configuration cache and Isolated Projects. Not in the BOM.
+- `sculk-codegen-annotations`, `sculk-codegen-ksp`: not in 6.0. The Kotlin DSL is the complete command
+  and listener API and needs no code generation (ADR-0010); the annotation frontends compile into the same
+  specs when they ship.
 - `sculk-maven-plugin`: metadata for all three flavours, the generated Paper loader, scope-based
   library loading, the Doctor; `sculk:relocations` prints the `maven-shade-plugin` configuration to
   paste. Its descriptor comes from `tooling/maven-descriptor`. Proved by real builds on Maven 3.9.16,

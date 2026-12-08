@@ -44,7 +44,7 @@ tasks.shadowJar {
 Relocation matters more on Velocity than on Paper: Velocity's plugin class loaders fall through to
 every other plugin's loader, so two plugins that shade Kotlin without relocating it collide. The
 `sculk-velocity-runtime` provider plugin, which will carry Kotlin, kotlinx and Sculk once per proxy,
-is planned and has no code.
+is planned after 6.0 and has no code; until then, shade and relocate.
 
 The [Gradle plugin](/start/gradle-plugin/) with `flavour = PluginFlavour.VELOCITY` writes the
 descriptor, shades and relocates Sculk for you and adds a `runVelocity` task. Otherwise the plugin
