@@ -130,6 +130,22 @@ public class CommandMessages(
     public val cooldown: String = "<warning>You can use this again in <remaining>.",
     public val confirm: String = "<warning>Run the command again within <window> to confirm.",
     public val internalError: String = "<danger>Something went wrong running this command; the server log has the details.",
+    /** Above a help page; `<command>` is the command's name, `<page>` and `<pages>` say where the sender is. */
+    public val helpHeader: String = "<primary>/<command> <muted>· page <page> of <pages>",
+    /** One form in help: `<usage>`, then `<description>`, which is [helpDescription] or nothing for a form without one. */
+    public val helpEntry: String = "<secondary><usage></secondary><description>",
+    /** What a described form shows after its usage; `<description>` is the form's own template. */
+    public val helpDescription: String = "<muted> · <description>",
+    /** One argument in a form's hover text: `<argument>`, `<description>` (or what it expects when undescribed). */
+    public val helpArgument: String = "<secondary><argument></secondary><muted>: <description>",
+    /** The hover text of a form's click, which puts the form in the sender's chat box. */
+    public val helpClick: String = "<muted>Click to fill in <usage>",
+    public val helpPrevious: String = "<secondary>« previous",
+    public val helpNext: String = "<secondary>next »",
+    /** For a page number past the last; `<pages>` is how many there are. */
+    public val helpNoPage: String = "<danger>There is no such page; help has <pages>.",
+    /** For a sender who may use none of the forms. */
+    public val helpEmpty: String = "<muted>There is nothing here you can use.",
 ) {
     @SculkStable
     public companion object {

@@ -10,6 +10,7 @@ import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents
 import kotlinx.coroutines.withContext
 import org.bukkit.Bukkit
 import org.bukkit.command.PluginIdentifiableCommand
+import org.bukkit.event.server.ServerLoadEvent
 import org.bukkit.help.IndexHelpTopic
 import studio.sculk.SculkHandle
 import studio.sculk.annotation.SculkExperimental
@@ -21,6 +22,8 @@ import studio.sculk.command.CommandNode
 import studio.sculk.command.CommandResult
 import studio.sculk.command.CommandSpec
 import studio.sculk.command.SuggestionRunner
+import studio.sculk.event.EventPriority
+import studio.sculk.event.listen
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.service.find
@@ -59,6 +62,15 @@ public class PaperCommands internal constructor(
             specs.forEach { spec -> labels += registrar.register(compile(spec), spec.description, spec.aliases) }
         }
         runtime.scope.resources.own(SculkHandle.once(::unregister))
+        // Paper builds the help map after plugins enable, from each registration's description alone.
+        runtime.events.listen<ServerLoadEvent>(EventPriority.MONITOR) { replaceHelpTopics() }
+    }
+
+    private fun replaceHelpTopics() {
+        val help = Bukkit.getServer().helpMap
+        val own = specs.associateBy { "/${it.name}" }
+        help.helpTopics.removeIf { it.name in own && it !is CommandHelpTopic }
+        own.values.forEach { help.addTopic(CommandHelpTopic(it, text, messages)) }
     }
 
     /**
@@ -125,12 +137,7 @@ public class PaperCommands internal constructor(
                 if (later.isEmpty()) {
                     emptyMap()
                 } else {
-                    withContext(scope.execution.dispatcher(ExecutionContext.Async)) {
-                        later.associate {
-                            it.handle to
-                                value(it, context)
-                        }
-                    }
+                    withContext(scope.execution.dispatcher(ExecutionContext.Async)) { later.associate { it.handle to value(it, context) } }
                 }
             } catch (invalid: CommandSyntaxException) {
                 source.audience.sendMessage(MessageComponentSerializer.message().deserialize(invalid.rawMessage))

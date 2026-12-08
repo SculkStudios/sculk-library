@@ -33,11 +33,13 @@ class CommandGuideTest {
         permission = "economy.admin"
         help()
         literal("give", "add") {
+            description = "Add coins to a balance"
             val target = word("player")
             val amount = double("amount", min = 0.01)
             executes { balances.merge(this[target], this[amount], Double::plus) }
         }
         literal("reset") {
+            description = "Clear every balance"
             confirm(10.seconds)
             executes { balances.clear() }
         }
@@ -104,7 +106,12 @@ class CommandGuideTest {
         val console = FakeCommandSource.console()
         dispatcher.execute(console, "eco help")
         assertEquals(
-            listOf("/economy can be used as:", "/economy help", "/economy give <player> <amount>", "/economy reset"),
+            listOf(
+                "/economy · page 1 of 1",
+                "/economy help [page] · Shows how to use this command",
+                "/economy give <player> <amount> · Add coins to a balance",
+                "/economy reset · Clear every balance",
+            ),
             console.plainMessages,
         )
     }
