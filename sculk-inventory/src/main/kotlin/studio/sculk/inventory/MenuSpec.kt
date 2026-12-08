@@ -224,8 +224,9 @@ public class MenuRender<S : Any> internal constructor(
     @SculkExperimental
     public val slots: Slots = Slots(layout, pattern)
 
-    internal val icons = linkedMapOf<Int, ItemSpec>()
-    internal val handlers = hashMapOf<Int, MenuClick<S>.() -> Unit>()
+    // Sized for every slot: a render runs every tick in a ticking menu, and growing these maps was most of its allocation.
+    internal val icons: LinkedHashMap<Int, ItemSpec> = LinkedHashMap.newLinkedHashMap(layout.size)
+    internal val handlers: HashMap<Int, MenuClick<S>.() -> Unit> = HashMap.newHashMap(layout.size)
 
     // What a slot stands for, such as a scrolled entry or a tab's content: a click on a slot whose key a
     // redraw changed in this tick runs nothing, as the client sent it before it could see the change.
