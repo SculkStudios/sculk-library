@@ -130,6 +130,9 @@ sculk.scope.launch(Dispatchers.IO) {
 - Rate limits are handled: a 429 waits the time Discord asks for and retries, and a bucket Discord
   reports as empty is waited out before the next send. Sends on one webhook go one at a time. A wait
   longer than `WebhookSettings.maxRetryWait` fails with `DiscordFailure.RateLimited` instead.
+- A 5xx to an `edit` or `delete` is retried with a jittered backoff. A 5xx to a `send` is not:
+  Discord may have posted the message before failing, so `DiscordFailure.Unreachable` says the
+  outcome is unknown rather than risking a duplicate post. An answer over 1 MiB fails the same way.
 - At most `WebhookSettings.maxQueued` sends (50 by default) wait behind the one in flight. Past that,
   a send fails with `DiscordFailure.Busy`: the newest by default, or the oldest waiting one with
   `overflow = WebhookOverflow.DROP_OLDEST`, for a status feed where only the latest update matters.
@@ -162,7 +165,11 @@ bot.onCommand("balance") { interaction ->
 }
 ```
 
-- The bot belongs to the scope and logs out when it closes. A bad token fails `start` with a hint.
+- The bot belongs to the scope and logs out when it closes. A bad token fails `start` with a hint,
+  and a login that is not ready within `JdaBackend(connectTimeout = ...)` (30 s) fails with
+  `DiscordFailure.Unreachable`.
+- At most `maxConcurrentHandlers` interactions (64) run at once; one more is answered with an
+  ephemeral busy message (`busy` on `start`) and runs no handler, so a flood cannot pile up threads.
 - No intents beyond `GUILDS`, which JDA always opens and which needs no approval: commands, buttons,
   selects and modals arrive without any. Pass
   `JdaBackend(token, intents = setOf(...))` only for what you read, and remember privileged intents

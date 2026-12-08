@@ -447,10 +447,12 @@ public final class studio/sculk/discord/DiscordFailure$WebhookGone : studio/scul
 
 public abstract interface class studio/sculk/discord/DiscordHttp {
 	public static final field Companion Lstudio/sculk/discord/DiscordHttp$Companion;
+	public static final field MAX_RESPONSE_BYTES J
 	public abstract fun send (Lstudio/sculk/discord/DiscordHttpRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class studio/sculk/discord/DiscordHttp$Companion {
+	public static final field MAX_RESPONSE_BYTES J
 	public final fun jdk (Ljava/net/http/HttpClient;)Lstudio/sculk/discord/DiscordHttp;
 	public static synthetic fun jdk$default (Lstudio/sculk/discord/DiscordHttp$Companion;Ljava/net/http/HttpClient;ILjava/lang/Object;)Lstudio/sculk/discord/DiscordHttp;
 }
