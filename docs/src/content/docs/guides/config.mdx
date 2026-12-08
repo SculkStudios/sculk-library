@@ -85,8 +85,13 @@ A bad value produces a message a server owner can act on without reading code, s
   declared with `validate { ensure(...) }`; every violation fails the load, a reload and a save.
 - **Environment placeholders.** `${NAME}` and `${NAME:-default}` resolve from the environment on
   load and are never written back on save. `$${NAME}` is the literal text, which is how saved text
-  that contains `${` reads back unchanged.
-- **Unknown keys.** `onUnknownKey` reports a key the file has and the type does not, such as a typo.
+  that contains `${` reads back unchanged. In `fields()`, the settings an editor may change, a
+  setting the file reads from the environment has `fromEnvironment` set and shows its placeholder,
+  never the variable's value; `update` writes text literally, so an editor's input cannot read a
+  variable either.
+- **Unknown keys.** A key the file has and the type does not, such as a typo, is kept and warned
+  about once, with the file and line, through `warn` (the platform log unless you set it to your
+  logger). Set `onUnknownKey` to handle it yourself, or to `{ _, _ -> }` to stay silent.
 - **Secrets.** A value typed `ConfigSecret` (a `Secret`) is never echoed in an error message.
 
 The options are set in the trailing block of `load`:
@@ -96,7 +101,7 @@ SculkConfig.load<Settings>(path) {
     version = 2
     migration(from = 1) { rename("welcome", "welcome-message") }
     validate { settings -> ensure(settings.maxPlayers % 10 == 0, "max-players", "a multiple of 10") { settings.maxPlayers } }
-    onUnknownKey = { key, line -> logger.warning("Unknown key $key at line $line.") }
+    warn = logger::warning
 }
 ```
 
