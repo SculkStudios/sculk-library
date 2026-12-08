@@ -346,6 +346,10 @@ internal class PacketEngine(private val runtime: SculkRuntime, private val scope
         private val active = AtomicBoolean(true)
         private val failures = AtomicInteger()
 
+        // Failure logs, apart from the count in a row: a guard failing for every packet must not log every packet.
+        private val lastLogged = AtomicLong(NEVER)
+        private val unlogged = AtomicInteger()
+
         override val isActive: Boolean get() = active.get()
 
         fun succeeded() {
@@ -358,9 +362,22 @@ internal class PacketEngine(private val runtime: SculkRuntime, private val scope
             if (count >= maxFailures && active.get()) {
                 runtime.log.error("$what failed $count times in a row and was detached; the packets pass without it.", failure)
                 close()
-            } else {
-                val outcome = if (guard && onFailure == GuardFailure.DROP) "dropped" else "passed unchanged by it"
+                return
+            }
+            val now = runtime.clock.monotonicNanos()
+            val last = lastLogged.get()
+            if ((last != NEVER && now - last < LOG_EVERY_NANOS) || !lastLogged.compareAndSet(last, now)) {
+                unlogged.incrementAndGet()
+                return
+            }
+            val outcome = if (guard && onFailure == GuardFailure.DROP) "dropped" else "passed unchanged by it"
+            if (last == NEVER) {
                 runtime.log.warn("$what failed for $viewer; the packet was $outcome.", failure)
+            } else {
+                val since = unlogged.getAndSet(0)
+                runtime.log.warn(
+                    "$what failed for $viewer and $since more times since it was last reported; each packet was $outcome. Last: $failure",
+                )
             }
         }
 
@@ -403,6 +420,9 @@ internal class PacketEngine(private val runtime: SculkRuntime, private val scope
 
     private companion object {
         val ORDER: Comparator<Registration> = compareBy<Registration> { it.rank }.thenBy { it.order }
+
+        const val NEVER = Long.MIN_VALUE
+        const val LOG_EVERY_NANOS = 60_000_000_000L
 
         val ENTITY_KEYED: Set<PacketType<*>> =
             setOf(PacketType.ENTITY_METADATA, PacketType.SPAWN_ENTITY, PacketType.TELEPORT_ENTITY, PacketType.INTERACT_ENTITY)

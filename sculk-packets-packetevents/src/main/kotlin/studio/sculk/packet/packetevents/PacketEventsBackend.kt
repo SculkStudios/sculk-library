@@ -101,6 +101,8 @@ import studio.sculk.version.MinecraftVersion
 import java.util.EnumSet
 import java.util.Optional
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.logging.Level
 import com.github.retrooper.packetevents.protocol.color.Color as NativeColor
 import com.github.retrooper.packetevents.protocol.entity.pose.EntityPose as NativePose
 import com.github.retrooper.packetevents.protocol.score.ScoreFormat as NativeScoreFormat
@@ -111,6 +113,7 @@ internal class PacketEventsBackend(private val runtime: PaperRuntime) : PacketBa
     private val api = PacketEvents.getAPI()
     private val paper = PaperViewers(runtime)
     private val version = runtime.platform.minecraft
+    private val unreadable: MutableSet<PacketType<*>> = ConcurrentHashMap.newKeySet()
 
     override val name: String = "PacketEvents ${api.version}"
 
@@ -159,11 +162,32 @@ internal class PacketEventsBackend(private val runtime: PaperRuntime) : PacketBa
 
     override fun protocolVersion(viewer: UUID): Int? = paper.player(viewer)?.let { api.playerManager.getClientVersion(it).protocolVersion }
 
+    // A packet PacketEvents cannot read or write on this server passes untouched, reported once per type: an
+    // exception here would otherwise reach PacketEvents on the network thread for every such packet.
     private fun handle(sink: PacketSink, event: ProtocolPacketEvent) {
         if (event.connectionState != ConnectionState.PLAY) return
+        val sculk = TYPES[event.packetType] ?: return
+        try {
+            handle(sink, event, sculk)
+        } catch (failure: RuntimeException) {
+            unreadable(sculk, failure)
+        } catch (failure: LinkageError) {
+            unreadable(sculk, failure)
+        }
+    }
+
+    private fun unreadable(type: PacketType<*>, failure: Throwable) {
+        if (unreadable.add(type)) {
+            runtime.plugin.logger.log(
+                Level.WARNING,
+                "PacketEvents cannot read or rewrite $type packets on this server; they pass unseen.",
+                failure,
+            )
+        }
+    }
+
+    private fun handle(sink: PacketSink, event: ProtocolPacketEvent, sculk: PacketType<*>) {
         val viewer = event.user.uuid ?: return
-        val type = event.packetType
-        val sculk = TYPES[type] ?: return
         if (!sink.wants(sculk)) return
         val admits = { key: Long -> sink.interested(sculk, viewer, key) }
         if (event.packetType == Play.Server.ENTITY_METADATA) {

@@ -16,6 +16,8 @@ import studio.sculk.testkit.FakeClock
 import studio.sculk.testkit.FakeEntity
 import studio.sculk.testkit.FakePackets
 import studio.sculk.testkit.FakeRuntime
+import studio.sculk.testkit.RecordingLog
+import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 
 class PacketsTest {
@@ -85,6 +87,25 @@ class PacketsTest {
         repeat(3) { assertEquals(BlockChange(origin, stone), packets.serverSends(steve.id, BlockChange(origin, stone))) }
         assertFalse(handle.isActive)
         assertEquals(1, runtime.logged.errors.size)
+    }
+
+    @Test
+    fun `a guard failing on every other packet logs its first failure with the trace, then once a minute with a count`() {
+        val clock = FakeClock()
+        val runtime = FakeRuntime(clock = clock).apply { start() }
+        val packets = FakePackets(runtime).apply { join(steve, world) }
+        var calls = 0
+        packets.guard(PacketType.BLOCK_CHANGE) { if (calls++ % 2 == 0) error("broken") }
+        repeat(200) { packets.serverSends(steve.id, BlockChange(origin, stone)) }
+        val first = runtime.logged.entries.filter { it.level == RecordingLog.Level.WARN }
+        assertEquals(1, first.size, "one line for a hundred failures inside a minute")
+        assertTrue(first.single().cause != null)
+        clock.advance(Duration.ofMinutes(1))
+        packets.serverSends(steve.id, BlockChange(origin, stone))
+        val warnings = runtime.logged.entries.filter { it.level == RecordingLog.Level.WARN }
+        assertEquals(2, warnings.size)
+        assertTrue("99 more times" in warnings.last().message, warnings.last().message)
+        runtime.close()
     }
 
     @Test
