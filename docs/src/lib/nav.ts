@@ -90,6 +90,7 @@ export const CATEGORIES: readonly { id: string; label: string; icon: string; pag
 			{ id: 'migrate/commands', label: 'From ACF, Cloud, Lamp' },
 			{ id: 'migrate/menus', label: 'From InvUI, IF, triumph-gui' },
 			{ id: 'migrate/scoreboards', label: 'From FastBoard' },
+			{ id: 'migrate/xseries', label: 'From XSeries' },
 			{ id: 'migrate/config', label: 'From Configurate' },
 			{ id: 'migrate/scheduling', label: 'From BukkitScheduler' },
 		],
