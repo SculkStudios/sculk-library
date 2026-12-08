@@ -81,6 +81,7 @@ contain secrets.
 | --- | --- | --- |
 | `UnsupportedCapability(capability, reason)` | The running server lacks a feature | "*capability* is not available on this server: *reason*." |
 | `MissingIntegration(integration)` | An optional plugin is not installed or enabled | "*integration* is not installed or not enabled." with a hint to install it |
+| `IncompatibleIntegration(integration, found, cause)` | An optional plugin is installed but its API does not link against Sculk's integration | "*integration* *found* is not compatible with this build of Sculk: *cause*." with a hint to run `/sculk doctor` |
 | `InvalidInput(location, expected, received)` | Input of the wrong shape | "*location*: expected *expected*, found *received*." |
 | `Timeout(operation, limit)` | An operation that did not finish in time | "*operation* did not complete within *limit*." |
 | `OperationFailed(operation, cause)` | An operation that threw; made by `catching` | "Could not *operation*: *cause message*." |

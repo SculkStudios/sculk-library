@@ -3,7 +3,9 @@ package studio.sculk.nexo
 import net.kyori.adventure.key.Key
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.integration.IntegrationLoader
 import studio.sculk.item.CustomItemSource
+import studio.sculk.paper.PaperIntegrationHost
 import studio.sculk.paper.PaperRuntime
 
 /**
@@ -15,8 +17,15 @@ import studio.sculk.paper.PaperRuntime
  * module, never Nexo itself: its API is proprietary.
  */
 @SculkExperimental
-public fun nexoItems(runtime: PaperRuntime): SculkResult<CustomItemSource> =
-    Upstream.load(runtime, integration = "Nexo", probe = "com.nexomc.nexo.api.NexoItems", adapter = "NexoAdapter")
+public fun nexoItems(runtime: PaperRuntime): SculkResult<CustomItemSource> = IntegrationLoader.load(
+    integration = "Nexo",
+    probe = "com.nexomc.nexo.api.NexoItems",
+    anchor = NexoIds::class.java,
+    adapter = "NexoAdapter",
+    type = CustomItemSource::class.java,
+    host = PaperIntegrationHost,
+    arguments = listOf(PaperRuntime::class.java to runtime),
+)
 
 /** Nexo's plain item ids as `nexo:` keys and back. An id that is not a valid key value has no key. */
 internal object NexoIds {

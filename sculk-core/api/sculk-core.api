@@ -24,6 +24,16 @@ public abstract class studio/sculk/SculkFailure : studio/sculk/SculkResult {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class studio/sculk/SculkFailure$IncompatibleIntegration : studio/sculk/SculkFailure {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getCause ()Ljava/lang/Throwable;
+	public final fun getFound ()Ljava/lang/String;
+	public fun getHint ()Ljava/lang/String;
+	public final fun getIntegration ()Ljava/lang/String;
+	public fun getMessage ()Ljava/lang/String;
+}
+
 public final class studio/sculk/SculkFailure$InvalidInput : studio/sculk/SculkFailure {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -139,6 +149,15 @@ public final class studio/sculk/Secret {
 }
 
 public final class studio/sculk/Secret$Companion {
+}
+
+public final class studio/sculk/SecretPolicy {
+	public static final field GENERATE_HINT Ljava/lang/String;
+	public static final field INSTANCE Lstudio/sculk/SecretPolicy;
+	public static final field MIN_BYTES I
+	public final fun check-3HnOzOM (Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public final fun derive-3HnOzOM (Ljava/lang/String;Ljava/lang/String;)[B
+	public final fun require-Zh71u4M (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 }
 
 public abstract interface annotation class studio/sculk/annotation/SculkExperimental : java/lang/annotation/Annotation {

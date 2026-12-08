@@ -25,7 +25,7 @@ public object Postgres : DatabaseDriver {
 
     override val library: String get() = "PostgreSQL JDBC (org.postgresql:postgresql)"
 
-    override fun prepare(config: DatabaseConfig): DatabaseConfig = config.copy(properties = DEFAULTS + config.properties)
+    override fun prepare(config: DatabaseConfig): DatabaseConfig = config.with { properties = DEFAULTS + properties }
 
     /**
      * A database on the PostgreSQL server at [host]. Fails with [studio.sculk.SculkFailure.InvalidInput]

@@ -39,6 +39,24 @@ public abstract class SculkFailure : SculkResult<Nothing> {
         override val message: String get() = "$integration is not installed or not enabled."
     }
 
+    /**
+     * An optional plugin Sculk integrates with is installed, but its API no longer links against the
+     * integration: a renamed class, a removed method or a static initialiser that failed. [found] is
+     * the installed version, or null when the platform does not say.
+     */
+    @SculkStable
+    public class IncompatibleIntegration(
+        public val integration: String,
+        public val found: String?,
+        override val cause: Throwable,
+        override val hint: String? = "Run /sculk doctor to compare $integration with the version Sculk was tested with, " +
+            "then install a tested version or update the plugin that uses it.",
+    ) : SculkFailure() {
+        override val message: String get() =
+            "$integration ${found ?: "(version unknown)"} is not compatible with this build of Sculk: " +
+                "${cause::class.simpleName}${cause.message?.let { ": $it" } ?: ""}."
+    }
+
     /** Input from a player, a file or the network that does not have the expected shape. */
     @SculkStable
     public class InvalidInput(

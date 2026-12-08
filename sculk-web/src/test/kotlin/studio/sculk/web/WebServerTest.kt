@@ -1,7 +1,12 @@
 package studio.sculk.web
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
@@ -35,7 +40,7 @@ class WebServerTest {
     private val engine = FakeWebEngine()
 
     private suspend fun start(settings: WebSettings = WebSettings(port = 0), block: Routes.Builder.() -> Unit): WebServer =
-        WebServer.start(scope, engine, settings, Routes.build(block)).getOrThrow()
+        WebServer.open(scope, settings, Routes.build(block), engine).getOrThrow()
 
     private fun safe(path: String): SafePath = checkNotNull(SafePath.parse(path)) { "$path is not a safe path" }
 
@@ -117,7 +122,7 @@ class WebServerTest {
     fun `a bearer route refuses a missing or wrong token before the handler runs`() = runTest {
         var ran = 0
         start {
-            get("/admin", auth = WebAuth.bearer(Secret("correct-horse-battery"))) {
+            get("/admin", auth = WebAuth.bearer(Secret("correct-horse-battery-staple-1234"))) {
                 ran++
                 WebResponse.text("ok")
             }
@@ -125,23 +130,25 @@ class WebServerTest {
         val missing = engine.get("/admin")
         assertEquals(401, missing.status)
         assertEquals("Bearer", missing.header("WWW-Authenticate"))
-        assertEquals(401, engine.get("/admin", listOf("Authorization" to "Bearer correct-horse-batterY")).status)
-        assertEquals(401, engine.get("/admin", listOf("Authorization" to "Basic correct-horse-battery")).status)
+        assertEquals(401, engine.get("/admin", listOf("Authorization" to "Bearer correct-horse-battery-staple-123Y")).status)
+        assertEquals(401, engine.get("/admin", listOf("Authorization" to "Basic correct-horse-battery-staple-1234")).status)
         assertEquals(0, ran)
-        assertEquals(200, engine.get("/admin", listOf("Authorization" to "bearer correct-horse-battery")).status)
+        assertEquals(200, engine.get("/admin", listOf("Authorization" to "bearer correct-horse-battery-staple-1234")).status)
         assertEquals(1, ran)
     }
 
     @Test
     fun `a shared-secret route compares the header exactly`() = runTest {
-        start { get("/hook", auth = WebAuth.sharedSecret("X-Token", Secret("a-shared-secret"))) { WebResponse.text("ok") } }
+        start {
+            get("/hook", auth = WebAuth.sharedSecret("X-Token", Secret("a-shared-secret-of-32-bytes-or-so"))) { WebResponse.text("ok") }
+        }
         assertEquals(401, engine.get("/hook", listOf("X-Token" to "a-shared-secre")).status)
-        assertEquals(200, engine.get("/hook", listOf("x-token" to "a-shared-secret")).status)
+        assertEquals(200, engine.get("/hook", listOf("x-token" to "a-shared-secret-of-32-bytes-or-so")).status)
     }
 
     @Test
     fun `a signed webhook runs only when the signature covers the exact body`() = runTest {
-        val secret = Secret("webhook-signing-secret")
+        val secret = Secret("webhook-signing-secret-of-32-bytes")
         val received = CopyOnWriteArrayList<String>()
         start {
             post("/hooks/store", auth = WebAuth.hmacSha256("X-Hub-Signature-256", secret)) { request ->
@@ -182,6 +189,30 @@ class WebServerTest {
         assertEquals(413, engine.post("/small", "123456789").status)
         assertEquals(204, engine.post("/small", "12345678").status)
         assertEquals(204, engine.post("/large", "123456789").status)
+        assertEquals(2, ran)
+    }
+
+    @Test
+    fun `a request over the concurrency cap is answered 503 with Retry-After and runs nothing`() = runTest {
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        var ran = 0
+        start(WebSettings(port = 0, limits = WebLimits(maxConcurrentRequests = 1))) {
+            get("/held") {
+                ran++
+                started.complete(Unit)
+                release.await()
+                WebResponse.text("done")
+            }
+        }
+        val first = async { engine.get("/held") }
+        withContext(Dispatchers.IO) { withTimeout(5.seconds) { started.await() } }
+        val refused = engine.get("/held")
+        assertEquals(503, refused.status)
+        assertEquals("1", refused.header("Retry-After"))
+        release.complete(Unit)
+        assertEquals(200, first.await().status)
+        assertEquals(200, engine.get("/held").status)
         assertEquals(2, ran)
     }
 
@@ -233,7 +264,7 @@ class WebServerTest {
 
     @Test
     fun `health can require auth and can be turned off`() = runTest {
-        val token = Secret("metrics-reader-token")
+        val token = Secret("metrics-reader-token-of-32-bytes-x")
         start(WebSettings(port = 0, health = WebHealth("/status", WebAuth.bearer(token)))) {}
         assertEquals(404, engine.get("/health").status)
         assertEquals(401, engine.get("/status").status)
@@ -304,11 +335,11 @@ class WebServerTest {
         assertEquals("127.0.0.1", seen.last())
 
         val proxied = FakeWebEngine()
-        WebServer.start(
+        WebServer.open(
             scope,
-            proxied,
             WebSettings(port = 0, trustedProxies = setOf("127.0.0.1", "10.0.0.2")),
             Routes.build(routes),
+            proxied,
         ).getOrThrow()
         proxied.get("/ip", listOf("X-Forwarded-For" to "6.6.6.6, 203.0.113.5, 10.0.0.2"))
         assertEquals("203.0.113.5", seen.last())
@@ -405,12 +436,12 @@ class WebServerTest {
     @Test
     fun `a port in use fails with a hint and the server stops with its scope`() = runTest {
         val busy = FakeWebEngine(occupiedPorts = setOf(8080))
-        val failure = WebServer.start(scope, busy, WebSettings(port = 8080), Routes.NONE)
+        val failure = WebServer.open(scope, WebSettings(port = 8080), Routes.NONE, busy)
         assertInstanceOf(WebFailure.PortInUse::class.java, failure)
         assertTrue((failure as SculkFailure).hint.orEmpty().contains("port"))
 
         val child = scope.child("feature")
-        val server = WebServer.start(child, engine, WebSettings(port = 0), Routes.NONE).getOrThrow()
+        val server = WebServer.open(child, WebSettings(port = 0), Routes.NONE, engine).getOrThrow()
         assertEquals("http://127.0.0.1:${server.port}", server.url)
         assertTrue(engine.isRunning)
         child.close()

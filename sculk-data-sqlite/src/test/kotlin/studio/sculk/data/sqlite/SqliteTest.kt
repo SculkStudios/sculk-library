@@ -18,7 +18,7 @@ class SqliteTest {
 
     @Test
     fun `a database always gets one connection because SQLite has one writer`() {
-        val config = Sqlite.prepare(Sqlite.file(directory.resolve("a.db")).copy(maximumPoolSize = 8))
+        val config = Sqlite.prepare(Sqlite.file(directory.resolve("a.db")).with { maximumPoolSize = 8 })
 
         assertEquals(1, config.maximumPoolSize)
     }
@@ -44,7 +44,7 @@ class SqliteTest {
 
     @Test
     fun `settings the config makes win over the defaults`() {
-        val config = Sqlite.prepare(Sqlite.file(directory.resolve("a.db")).copy(properties = mapOf("journal_mode" to "DELETE")))
+        val config = Sqlite.prepare(Sqlite.file(directory.resolve("a.db")).with { properties = mapOf("journal_mode" to "DELETE") })
 
         assertEquals("DELETE", config.properties["journal_mode"])
         assertEquals("true", config.properties["foreign_keys"])

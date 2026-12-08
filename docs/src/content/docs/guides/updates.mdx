@@ -31,15 +31,15 @@ import studio.sculk.update.Updates
 override suspend fun start() {
     val checker = UpdateChecker.http(UpdateSource.Modrinth("my-plugin", loaders = listOf("paper")), pluginMeta.version)
     // settings: your loaded config class, holding UpdateSettings (below)
-    val updates = Updates.start(sculk, checker, settings.updates, permission = "myplugin.updates")
+    val updates = Updates.open(sculk.scope, settings.updates, checker, sculk.log, permission = "myplugin.updates")
     sculk.events.listen<PlayerJoinEvent> { event ->
         updates.greet(event.player, PaperPermissionSubject(event.player))
     }
 }
 ```
 
-- The first check runs five seconds after `start`, so it never competes with the server starting; later ones run
-  every `checkEveryHours`. Requests run on the async context, suspend instead of blocking, and give up after ten
+- The first check runs five seconds after `open`, so it never competes with the server starting; later ones run
+  every `checkEvery` (six hours, at least one). Requests run on the async context, suspend instead of blocking, and give up after ten
   seconds.
 - An answer is cached for six hours; `greet` reads only the cache, so a join never waits for the network.
 - The console hears once per new version, and once per outage rather than once per failed attempt.
@@ -70,7 +70,7 @@ data class Settings(
 updates:
   enabled: true
   notifyOnJoin: true
-  checkEveryHours: 6
+  checkEvery: 6h
 ```
 
 The JVM flag `-Dsculk.updates=false` switches the checks of every Sculk plugin on the server off at once.
@@ -81,7 +81,8 @@ The JVM flag `-Dsculk.updates=false` switches the checks of every Sculk plugin o
 
 ```kotlin
 val checker = FakeUpdateChecker("1.0.0").apply { publish("1.1.0") }
-val updates = Updates.start(FakeRuntime().apply { start() }, checker, firstCheckAfter = Duration.ZERO)
+val runtime = FakeRuntime().apply { start() }
+val updates = Updates.open(runtime.scope, UpdateSettings(), checker, runtime.log, firstCheckAfter = Duration.ZERO)
 ```
 
 ## Metrics

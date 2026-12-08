@@ -3,7 +3,9 @@ package studio.sculk.oraxen
 import net.kyori.adventure.key.Key
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.integration.IntegrationLoader
 import studio.sculk.item.CustomItemSource
+import studio.sculk.paper.PaperIntegrationHost
 import studio.sculk.paper.PaperRuntime
 
 /**
@@ -15,8 +17,15 @@ import studio.sculk.paper.PaperRuntime
  * this module, never Oraxen itself: the Oraxen License forbids redistributing it.
  */
 @SculkExperimental
-public fun oraxenItems(runtime: PaperRuntime): SculkResult<CustomItemSource> =
-    Upstream.load(runtime, integration = "Oraxen", probe = "io.th0rgal.oraxen.api.OraxenItems", adapter = "OraxenAdapter")
+public fun oraxenItems(runtime: PaperRuntime): SculkResult<CustomItemSource> = IntegrationLoader.load(
+    integration = "Oraxen",
+    probe = "io.th0rgal.oraxen.api.OraxenItems",
+    anchor = OraxenIds::class.java,
+    adapter = "OraxenAdapter",
+    type = CustomItemSource::class.java,
+    host = PaperIntegrationHost,
+    arguments = listOf(PaperRuntime::class.java to runtime),
+)
 
 /** Oraxen's plain item ids as `oraxen:` keys and back. An id that is not a valid key value has no key. */
 internal object OraxenIds {

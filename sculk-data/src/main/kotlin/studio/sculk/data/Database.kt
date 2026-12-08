@@ -2,10 +2,10 @@ package studio.sculk.data
 
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.serializer
-import studio.sculk.ResourceScope
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.execution.SculkScope
 
 /**
  * A pool of connections to one database, and the repositories over its tables.
@@ -15,8 +15,9 @@ import studio.sculk.annotation.SculkExperimental
  * [DatabaseConfig.maximumPoolSize] statements run at once, and a caller waits without blocking a
  * thread for a free connection, up to [DatabaseConfig.connectionTimeout].
  *
- * Closing it, directly or with the scope it was opened in, closes the pool and waits for it to shut
- * down. Calls made afterwards return [DatabaseFailure.Closed]; a statement still running is cut off.
+ * Closing it, directly or with the scope it was opened in, closes the pool and waits up to five
+ * seconds for it to shut down, so a scope closing on a tick thread never waits longer; a pool still
+ * closing then finishes in the background and the database's warning callback says so. Calls made afterwards return [DatabaseFailure.Closed]; a statement still running is cut off.
  */
 @SculkExperimental
 public interface Database : SculkHandle {
@@ -88,7 +89,8 @@ public interface Database : SculkHandle {
     @SculkExperimental
     public companion object {
         /**
-         * Opens a pool for [config] owned by [scope], and checks it can connect. [onWarning] receives
+         * Opens a pool for [config] owned by [scope], and checks it can connect: the database closes
+         * with the scope at the latest, and may be closed earlier. [onWarning] receives
          * every schema change a repository could not make, such as a rename or a type change, as a
          * sentence for the server log.
          *
@@ -96,8 +98,8 @@ public interface Database : SculkHandle {
          * classpath, and with [DatabaseFailure.ConnectionFailed] when the database cannot be reached.
          * Throws [IllegalStateException] when [scope] is already closed.
          */
-        public suspend fun open(config: DatabaseConfig, scope: ResourceScope, onWarning: (String) -> Unit): SculkResult<Database> =
-            JdbcDatabase.open(config, scope, onWarning)
+        public suspend fun open(scope: SculkScope, config: DatabaseConfig, onWarning: (String) -> Unit): SculkResult<Database> =
+            JdbcDatabase.open(config, scope.resources, onWarning)
     }
 }
 

@@ -319,6 +319,7 @@ public abstract interface class studio/sculk/discord/DiscordBackend {
 
 public abstract interface class studio/sculk/discord/DiscordBot : studio/sculk/SculkHandle {
 	public static final field Companion Lstudio/sculk/discord/DiscordBot$Companion;
+	public static final field DEFAULT_MAX_CONCURRENT_HANDLERS I
 	public abstract fun awaitButton-dWUq8MI (Ljava/lang/String;JLkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun awaitModal-dWUq8MI (Ljava/lang/String;JLkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun channel-m4dlrQg (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -336,7 +337,9 @@ public abstract interface class studio/sculk/discord/DiscordBot : studio/sculk/S
 }
 
 public final class studio/sculk/discord/DiscordBot$Companion {
-	public final fun start (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/discord/DiscordBackend;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final field DEFAULT_MAX_CONCURRENT_HANDLERS I
+	public final fun open (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/discord/DiscordBackend;ILstudio/sculk/discord/DiscordMessage;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun open$default (Lstudio/sculk/discord/DiscordBot$Companion;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/discord/DiscordBackend;ILstudio/sculk/discord/DiscordMessage;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class studio/sculk/discord/DiscordBot$DefaultImpls {
@@ -444,10 +447,12 @@ public final class studio/sculk/discord/DiscordFailure$WebhookGone : studio/scul
 
 public abstract interface class studio/sculk/discord/DiscordHttp {
 	public static final field Companion Lstudio/sculk/discord/DiscordHttp$Companion;
+	public static final field MAX_RESPONSE_BYTES J
 	public abstract fun send (Lstudio/sculk/discord/DiscordHttpRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class studio/sculk/discord/DiscordHttp$Companion {
+	public static final field MAX_RESPONSE_BYTES J
 	public final fun jdk (Ljava/net/http/HttpClient;)Lstudio/sculk/discord/DiscordHttp;
 	public static synthetic fun jdk$default (Lstudio/sculk/discord/DiscordHttp$Companion;Ljava/net/http/HttpClient;ILjava/lang/Object;)Lstudio/sculk/discord/DiscordHttp;
 }
@@ -1139,6 +1144,6 @@ public final class studio/sculk/discord/WebhookSettings {
 	public final fun getMaxRetries ()I
 	public final fun getMaxRetryWait-UwyO8pc ()J
 	public final fun getOverflow ()Lstudio/sculk/discord/WebhookOverflow;
-	public final fun getTimeout-UwyO8pc ()J
+	public final fun getRequestTimeout-UwyO8pc ()J
 }
 

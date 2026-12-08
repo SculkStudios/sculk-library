@@ -25,8 +25,10 @@ public object Sqlite : DatabaseDriver {
 
     override val library: String get() = "SQLite JDBC (org.xerial:sqlite-jdbc)"
 
-    override fun prepare(config: DatabaseConfig): DatabaseConfig =
-        config.copy(maximumPoolSize = 1, properties = DEFAULTS + config.properties)
+    override fun prepare(config: DatabaseConfig): DatabaseConfig = config.with {
+        maximumPoolSize = 1
+        properties = DEFAULTS + properties
+    }
 
     /** A database in the file at [path], created when missing; [busyTimeout] is how long a statement waits for a lock. */
     public fun file(path: Path, name: String = "sqlite", busyTimeout: Duration = 5.seconds): DatabaseConfig = DatabaseConfig(

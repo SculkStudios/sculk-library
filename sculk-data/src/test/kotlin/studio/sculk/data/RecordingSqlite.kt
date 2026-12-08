@@ -32,7 +32,10 @@ object RecordingSqlite : DatabaseDriver {
 
     override fun prepare(config: DatabaseConfig): DatabaseConfig = Sqlite.prepare(config)
 
-    fun file(path: Path): DatabaseConfig = Sqlite.file(path).copy(driver = this, url = "jdbc:recording:${path.toAbsolutePath()}")
+    fun file(path: Path): DatabaseConfig = Sqlite.file(path).with {
+        driver = RecordingSqlite
+        url = "jdbc:recording:${path.toAbsolutePath()}"
+    }
 }
 
 class RecordingDriver : Driver {

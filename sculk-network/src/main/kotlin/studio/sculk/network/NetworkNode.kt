@@ -13,7 +13,8 @@ import studio.sculk.SculkResult
 import studio.sculk.capability.Capability
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkScope
-import studio.sculk.runtime.SculkRuntime
+import studio.sculk.runtime.SculkLog
+import studio.sculk.time.SculkClock
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -27,14 +28,16 @@ import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
 internal class NetworkNode private constructor(
-    private val runtime: SculkRuntime,
+    private val parent: SculkScope,
+    private val log: SculkLog,
+    private val clock: SculkClock,
     private val transport: NetworkTransport,
     private val settings: NetworkSettings,
 ) : Network {
     override val node: String = settings.node
 
     private val codec = FrameCodec(settings.secret, settings.identity, settings.node)
-    private val scope: SculkScope = runtime.scope.child("network")
+    private val scope: SculkScope = parent.child("network")
     private val inboundLimit = minOf(transport.maxFrameSize, settings.maxPayload + FrameCodec.OVERHEAD)
     private val listeners = ConcurrentHashMap<String, Listener<*>>()
     private val responders = ConcurrentHashMap<String, Responder<*, *>>()
@@ -184,7 +187,7 @@ internal class NetworkNode private constructor(
             return NetworkFailure.TooLarge(type, payload.size, settings.maxPayload)
         }
         val frame =
-            Frame(kind, ids.incrementAndGet(), correlation, runtime.clock.now().toEpochMilli(), timeoutMillis, node, to, type, payload)
+            Frame(kind, ids.incrementAndGet(), correlation, clock.now().toEpochMilli(), timeoutMillis, node, to, type, payload)
         val bytes = codec.encode(frame)
         if (bytes.size > transport.maxFrameSize) {
             oversized.incrementAndGet()
@@ -223,7 +226,7 @@ internal class NetworkNode private constructor(
             unhandled.incrementAndGet()
             return
         }
-        val now = runtime.clock.now().toEpochMilli()
+        val now = clock.now().toEpochMilli()
         if (abs(now - frame.sentAtMillis) > settings.maxFrameAge.inWholeMilliseconds) {
             rejectedReplay.incrementAndGet()
             return
@@ -237,7 +240,7 @@ internal class NetworkNode private constructor(
                 rejectedReplay.incrementAndGet()
                 val last = lastFullWarning.get()
                 if (now - last >= FULL_WARNING_INTERVAL && lastFullWarning.compareAndSet(last, now)) {
-                    runtime.log.warn(
+                    log.warn(
                         "$node is refusing frames: ${settings.replayCapacity} arrived within ${settings.maxFrameAge * 2}. " +
                             "Raise NetworkSettings.replayCapacity if this traffic is genuine.",
                     )
@@ -293,7 +296,7 @@ internal class NetworkNode private constructor(
 
                     queue.size >= MAX_WAITING -> {
                         unhandled.incrementAndGet()
-                        runtime.log.warn("Dropped a ${type.id} message from ${frame.from}: $MAX_WAITING are already waiting on $node.")
+                        log.warn("Dropped a ${type.id} message from ${frame.from}: $MAX_WAITING are already waiting on $node.")
                         false
                     }
 
@@ -327,7 +330,7 @@ internal class NetworkNode private constructor(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                runtime.log.error("The ${type.id} handler on $node failed for a message from $from.", error)
+                log.error("The ${type.id} handler on $node failed for a message from $from.", error)
             }
         }
     }
@@ -373,7 +376,7 @@ internal class NetworkNode private constructor(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                runtime.log.error("The ${type.id} responder on $node failed for a request from $from.", error)
+                log.error("The ${type.id} responder on $node failed for a request from $from.", error)
                 SculkFailure.OperationFailed("answer ${type.id}", error)
             }
             return when (result) {
@@ -488,8 +491,15 @@ internal class NetworkNode private constructor(
             }
         }
 
-        suspend fun open(runtime: SculkRuntime, transport: NetworkTransport, settings: NetworkSettings): SculkResult<Network> {
-            val network = NetworkNode(runtime, transport, settings)
+        suspend fun open(
+            scope: SculkScope,
+            settings: NetworkSettings,
+            transport: NetworkTransport,
+            log: SculkLog,
+            clock: SculkClock,
+        ): SculkResult<Network> {
+            check(!scope.isClosed) { "Scope '${scope.name}' is closed; a network opened in it would never close." }
+            val network = NetworkNode(scope, log, clock, transport, settings)
             val opened = try {
                 transport.open(settings.node, network::receive)
             } catch (cancelled: CancellationException) {
@@ -501,7 +511,7 @@ internal class NetworkNode private constructor(
             return when (opened) {
                 is SculkResult.Success -> {
                     network.inbound = opened.value
-                    runtime.scope.resources.own(network)
+                    scope.resources.own(network)
                     SculkResult.success(network)
                 }
 

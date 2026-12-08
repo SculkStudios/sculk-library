@@ -25,17 +25,17 @@ class UpdatesTest {
     @Test
     fun `an available update is logged once to the console, off the server thread`() {
         checker.publish("1.1.0", "https://example.invalid/download")
-        val notices = Updates.start(runtime, checker, firstCheckAfter = Duration.ZERO)
+        val notices = Updates.open(runtime.scope, UpdateSettings(), checker, runtime.log, firstCheckAfter = Duration.ZERO)
         runtime.executor.tickUntil { checker.checks > 0 && infos().isNotEmpty() }
         assertTrue(notices.enabled)
         assertEquals(listOf("Example 1.1.0 is available; this server runs 1.0.0: https://example.invalid/download"), infos())
-        notices.stop()
+        notices.close()
     }
 
     @Test
     fun `a permitted player hears about an update on join and others do not`() {
         checker.publish("1.1.0", "https://example.invalid/download")
-        val notices = Updates.start(runtime, checker, firstCheckAfter = Duration.ZERO)
+        val notices = Updates.open(runtime.scope, UpdateSettings(), checker, runtime.log, firstCheckAfter = Duration.ZERO)
         runtime.executor.tickUntil { notices.status != null }
         val admin = FakeCommandSource("Admin", permissions = setOf("example.updates"))
         val player = FakeCommandSource("Player")
@@ -43,24 +43,24 @@ class UpdatesTest {
         notices.greet(player.audience, player)
         assertEquals(listOf("Example 1.1.0 is available; this server runs 1.0.0. https://example.invalid/download"), admin.plainMessages)
         assertEquals(emptyList<String>(), player.plainMessages)
-        notices.stop()
+        notices.close()
     }
 
     @Test
     fun `nobody hears anything while the server is up to date`() {
-        val notices = Updates.start(runtime, checker, firstCheckAfter = Duration.ZERO)
+        val notices = Updates.open(runtime.scope, UpdateSettings(), checker, runtime.log, firstCheckAfter = Duration.ZERO)
         runtime.executor.tickUntil { notices.status != null }
         val admin = FakeCommandSource("Admin", permissions = setOf("example.updates"))
         notices.greet(admin.audience, admin)
         assertEquals(emptyList<String>(), admin.plainMessages)
         assertEquals(emptyList<String>(), infos())
-        notices.stop()
+        notices.close()
     }
 
     @Test
     fun `an owner who switches checks off gets no request and no notice`() {
         checker.publish("1.1.0")
-        val notices = Updates.start(runtime, checker, UpdateSettings(enabled = false), firstCheckAfter = Duration.ZERO)
+        val notices = Updates.open(runtime.scope, UpdateSettings(enabled = false), checker, runtime.log, firstCheckAfter = Duration.ZERO)
         runtime.executor.tick(5)
         assertFalse(notices.enabled)
         assertEquals(0, checker.checks)
@@ -73,7 +73,7 @@ class UpdatesTest {
     fun `the JVM flag switches every plugin's checks off`() {
         System.setProperty(Updates.DISABLE_PROPERTY, "false")
         try {
-            assertFalse(Updates.start(runtime, checker, firstCheckAfter = Duration.ZERO).enabled)
+            assertFalse(Updates.open(runtime.scope, UpdateSettings(), checker, runtime.log, firstCheckAfter = Duration.ZERO).enabled)
         } finally {
             System.clearProperty(Updates.DISABLE_PROPERTY)
         }

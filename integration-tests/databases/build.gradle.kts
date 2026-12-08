@@ -15,6 +15,7 @@ configurations[databaseTest.runtimeOnlyConfigurationName].extendsFrom(configurat
 
 dependencies {
     "databaseTestImplementation"(project(":sculk-data-sqlite"))
+    "databaseTestImplementation"(project(":sculk-testkit"))
     "databaseTestImplementation"(project(":sculk-data-mysql"))
     "databaseTestImplementation"(project(":sculk-data-mariadb"))
     "databaseTestImplementation"(project(":sculk-data-postgres"))

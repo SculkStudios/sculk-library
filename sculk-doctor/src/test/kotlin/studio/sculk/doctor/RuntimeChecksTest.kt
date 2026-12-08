@@ -166,6 +166,19 @@ class RuntimeChecksTest {
         )
         val found = only(healthy.copy(modules = modules, plugins = plugins), "SD107").single()
         assertTrue("LuckPerms 5.4.100 is older than 5.5.93" in found.message, found.message)
+        assertTrue("tested with 5.5.93 up to 6" in found.message, found.message)
+    }
+
+    @Test
+    fun `an integration plugin of a newer major than the tested range warns, and a newer minor does not`() {
+        val modules = healthy.modules + ModuleCopy("sculk-luckperms", "6.0.0")
+        val newMajor = healthy.copy(modules = modules, plugins = healthy.plugins + InstalledPlugin("LuckPerms", "6.0.1", enabled = true))
+        val found = only(newMajor, "SD107").single()
+        assertEquals(Severity.WARNING, found.severity)
+        assertTrue("newer major version" in found.message && "5.5.93 up to 6" in found.message, found.message)
+        assertTrue("IncompatibleIntegration" in found.fix, found.fix)
+        val newMinor = healthy.copy(modules = modules, plugins = healthy.plugins + InstalledPlugin("LuckPerms", "5.6.0", enabled = true))
+        assertEquals(emptyList<Finding>(), findings(newMinor))
     }
 
     @Test

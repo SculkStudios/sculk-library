@@ -134,7 +134,6 @@ public final class studio/sculk/web/SafePath$Companion {
 
 public abstract class studio/sculk/web/WebAuth {
 	public static final field Companion Lstudio/sculk/web/WebAuth$Companion;
-	public static final field MIN_SECRET_LENGTH I
 }
 
 public final class studio/sculk/web/WebAuth$Companion {
@@ -238,10 +237,11 @@ public final class studio/sculk/web/WebHealth {
 
 public final class studio/sculk/web/WebLimits {
 	public fun <init> ()V
+	public synthetic fun <init> (JJJIIILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (JJJIILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (JJJILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getIdleTimeout-UwyO8pc ()J
 	public final fun getMaxBodyBytes ()J
+	public final fun getMaxConcurrentRequests ()I
 	public final fun getMaxTargetLength ()I
 	public final fun getRequestTimeout-UwyO8pc ()J
 	public fun toString ()Ljava/lang/String;
@@ -304,7 +304,7 @@ public abstract interface class studio/sculk/web/WebServer : studio/sculk/SculkH
 }
 
 public final class studio/sculk/web/WebServer$Companion {
-	public final fun start (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/web/WebEngine;Lstudio/sculk/web/WebSettings;Lstudio/sculk/web/Routes;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun open (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/web/WebSettings;Lstudio/sculk/web/Routes;Lstudio/sculk/web/WebEngine;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class studio/sculk/web/WebSettings {

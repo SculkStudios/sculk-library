@@ -48,13 +48,16 @@ import studio.sculk.data.Database
 import studio.sculk.data.sqlite.Sqlite
 
 val database: Database = Database.open(
+    sculk.scope,
     Sqlite.file(dataFolder.toPath().resolve("data.db")),
-    sculk.scope.resources,
 ) { warning -> logger.warning(warning) }
     .getOrElse { failure -> logger.severe(failure.describe()); return }
 ```
 
-- The database closes with the scope you pass. A call after that fails with `DatabaseFailure.Closed`.
+- The database closes with the scope you pass, or earlier with `database.close()`. A call after that
+  fails with `DatabaseFailure.Closed`.
+  Closing waits at most five seconds for the pool, so a scope closing on a game thread is never held
+  longer; a pool still closing finishes in the background and the warning callback says so.
 - `open` checks it can connect. A missing driver fails with `MissingIntegration`; a server that is
   down or refuses the password fails with `DatabaseFailure.ConnectionFailed`.
 - The callback receives every schema problem a repository finds and cannot fix. Log it.
@@ -77,7 +80,13 @@ val config = Postgres.server(
 
 `DatabaseConfig` holds the rest: pool size, `connectionTimeout` (30 s), `idleTimeout` (10 min),
 `maxLifetime` (30 min) and driver `properties`. Keep `maxLifetime` shorter than the server's idle
-limit, such as MySQL's `wait_timeout`. Printing a config never shows the password.
+limit, such as MySQL's `wait_timeout`. Printing a config never shows the password. Change a value
+the factory did not take with `with`:
+
+```kotlin
+val config = MySql.server("db.example.com", "minecraft", "sculk", password).getOrThrow()
+    .with { queryTimeout = 10.seconds }
+```
 
 SQLite always gets one connection, because it has one writer. Every SQLite connection uses a
 write-ahead log, `synchronous=NORMAL`, foreign keys and a five-second busy timeout unless your

@@ -1,7 +1,7 @@
 package studio.sculk.cache
 
-import kotlinx.coroutines.CoroutineScope
 import studio.sculk.annotation.SculkInternal
+import studio.sculk.execution.SculkScope
 import kotlin.coroutines.CoroutineContext
 
 /**
@@ -29,7 +29,7 @@ public interface CacheStore<K : Any, V : Any> {
 /** A [Cache] over [store] with the contract of [Cache.get]. */
 @SculkInternal
 public fun <K : Any, V : Any> storeBackedCache(
-    scope: CoroutineScope,
+    scope: SculkScope,
     settings: CacheSettings,
     store: CacheStore<K, V>,
     loadContext: CoroutineContext?,

@@ -1,6 +1,7 @@
 package studio.sculk.network
 
 import studio.sculk.Secret
+import studio.sculk.SecretPolicy
 import studio.sculk.annotation.SculkExperimental
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -10,7 +11,8 @@ import kotlin.time.Duration.Companion.seconds
  *
  * [node] is this node's name: on a backend, the name the proxy gives it in its server list; on a
  * proxy, [Network.PROXY]. Names are 1 to 64 letters, digits, `_`, `.` or `-`, and unique.
- * [secret] signs and checks every frame; every node shares it, and it is at least 12 characters.
+ * [secret] signs and checks every frame; every node shares it, and it meets [SecretPolicy]: at least
+ * 32 bytes.
  * Every node holding it can sign a frame in any node's name, so a frame's sender is only as
  * trustworthy as the least trusted node; give each node an [identity] when one could be compromised.
  * Use a dedicated random secret, never Velocity's `forwarding.secret`: plugin config leaks more
@@ -38,14 +40,14 @@ public class NetworkSettings(
 ) {
     init {
         requireNodeName(node)
-        require(secret.reveal().length >= MIN_SECRET_LENGTH) { "The network secret has fewer than $MIN_SECRET_LENGTH characters." }
+        SecretPolicy.require(secret, "network secret")
         require(maxPayload in 1..MAX_PAYLOAD_LIMIT) { "maxPayload is between 1 and $MAX_PAYLOAD_LIMIT bytes, not $maxPayload." }
         require(requestTimeout.isPositive() && requestTimeout.isFinite()) { "requestTimeout is positive and finite, not $requestTimeout." }
         require(maxFrameAge.isPositive() && maxFrameAge.isFinite()) { "maxFrameAge is positive and finite, not $maxFrameAge." }
         require(replayCapacity >= 1) { "replayCapacity is at least 1, not $replayCapacity." }
     }
 
-    override fun toString(): String = "NetworkSettings(node=$node, secret=$secret, maxPayload=$maxPayload)"
+    override fun toString(): String = "NetworkSettings(node=$node, secret=${Secret.REDACTED}, maxPayload=$maxPayload)"
 
     @SculkExperimental
     public companion object {
@@ -54,8 +56,6 @@ public class NetworkSettings(
 
         /** No transport carries a message above 16 MiB. */
         public const val MAX_PAYLOAD_LIMIT: Int = 16 * 1024 * 1024
-
-        public const val MIN_SECRET_LENGTH: Int = 12
 
         public const val DEFAULT_REPLAY_CAPACITY: Int = 100_000
 

@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import studio.sculk.SculkFailure
 import studio.sculk.execution.SculkScope
 import studio.sculk.getOrThrow
 import studio.sculk.resourcepack.ExternalPackHost
@@ -46,7 +47,7 @@ class EmbeddedPackHostTest {
 
     @Test
     fun `a published pack is served with its SHA-1 as the entity tag and 304 when the client has it`() = runTest {
-        val host = EmbeddedPackHost.start(scope, PackHostSettings(port = 0)).getOrThrow()
+        val host = EmbeddedPackHost.open(scope, PackHostSettings(port = 0)).getOrThrow()
         val hosted = host.publish("ui", pack).getOrThrow()
         assertEquals(Sha1.of(pack), hosted.sha1)
         assertTrue(hosted.url.toString().endsWith("/packs/${hosted.sha1}.zip"), hosted.url.toString())
@@ -62,7 +63,7 @@ class EmbeddedPackHostTest {
 
     @Test
     fun `anything but a published pack path is not found, health included`() = runTest {
-        val host = EmbeddedPackHost.start(scope, PackHostSettings(port = 0)).getOrThrow()
+        val host = EmbeddedPackHost.open(scope, PackHostSettings(port = 0)).getOrThrow()
         val hosted = host.publish("ui", pack).getOrThrow()
         val base = host.publicUrl.toString()
         listOf(
@@ -80,7 +81,7 @@ class EmbeddedPackHostTest {
 
     @Test
     fun `republishing a name serves the new build and drops the old one`() = runTest {
-        val host = EmbeddedPackHost.start(scope, PackHostSettings(port = 0)).getOrThrow()
+        val host = EmbeddedPackHost.open(scope, PackHostSettings(port = 0)).getOrThrow()
         val old = host.publish("ui", pack).getOrThrow()
         val new = host.publish("ui", pack + byteArrayOf(1)).getOrThrow()
         assertEquals(404, get(old.url).statusCode())
@@ -99,7 +100,7 @@ class EmbeddedPackHostTest {
                 basePath = "/mc",
                 trustedProxies = setOf("10.0.0.2"),
             )
-        val host = EmbeddedPackHost.start(scope, settings, engine).getOrThrow()
+        val host = EmbeddedPackHost.open(scope, settings, engine).getOrThrow()
         val hosted = host.publish("ui", pack).getOrThrow()
         assertEquals(URI.create("https://packs.example.com/mc/packs/${hosted.sha1}.zip"), hosted.url)
         assertEquals(200, engine.call("GET", "/mc/packs/${hosted.sha1}.zip").status)
@@ -109,14 +110,26 @@ class EmbeddedPackHostTest {
     @Test
     fun `a client over the rate limit is told to retry later`() = runTest {
         val engine = FakeWebEngine()
-        val host = EmbeddedPackHost.start(scope, PackHostSettings(port = 0, rateLimit = RateLimit(2, 1.minutes)), engine).getOrThrow()
+        val host = EmbeddedPackHost.open(scope, PackHostSettings(port = 0, rateLimit = RateLimit(2, 1.minutes)), engine).getOrThrow()
         val path = "/packs/${host.publish("ui", pack).getOrThrow().sha1}.zip"
         assertEquals(listOf(200, 200, 429), List(3) { engine.call("GET", path).status })
     }
 
     @Test
+    fun `publishing past the memory cap fails and keeps the packs already published, and replacing a pack frees its bytes`() = runTest {
+        val host = EmbeddedPackHost.open(scope, PackHostSettings(port = 0, maxTotalBytes = 2L * pack.size), FakeWebEngine()).getOrThrow()
+        host.publish("ui", pack).getOrThrow()
+        host.publish("ui-copy", pack).getOrThrow()
+        val other = pack + byteArrayOf(1)
+        assertInstanceOf(SculkFailure.InvalidInput::class.java, host.publish("sounds", other))
+        assertEquals(listOf("ui", "ui-copy"), host.published.map { it.name }.sorted())
+        assertTrue(host.unpublish("ui-copy"))
+        assertEquals(other.size.toLong(), host.publish("ui", other).getOrThrow().size)
+    }
+
+    @Test
     fun `concurrent downloads of a pack share its one stored copy instead of copying it per request`() = runTest {
-        val host = EmbeddedPackHost.start(scope, PackHostSettings(port = 0), FakeWebEngine()).getOrThrow()
+        val host = EmbeddedPackHost.open(scope, PackHostSettings(port = 0), FakeWebEngine()).getOrThrow()
         val hex = host.publish("ui", pack).getOrThrow().sha1.hex
         val responses = List(4) { host.download(hex, "10.0.0.$it", head = false, ifNoneMatch = null) }
         responses.forEach { assertSame(responses[0].body, it.body) }
@@ -127,7 +140,7 @@ class EmbeddedPackHostTest {
     @Test
     fun `downloads over the per-client or global cap are refused with Retry-After until one is sent`() = runTest {
         val settings = PackHostSettings(port = 0, maxDownloads = 3, maxDownloadsPerClient = 2)
-        val host = EmbeddedPackHost.start(scope, settings, FakeWebEngine()).getOrThrow()
+        val host = EmbeddedPackHost.open(scope, settings, FakeWebEngine()).getOrThrow()
         val hex = host.publish("ui", pack).getOrThrow().sha1.hex
         val a1 = host.download(hex, "a", head = false, ifNoneMatch = null)
         host.download(hex, "a", head = false, ifNoneMatch = null)
@@ -147,7 +160,7 @@ class EmbeddedPackHostTest {
     @Test
     fun `HEAD and a request the client's copy satisfies take no download slot even at the cap`() = runTest {
         val settings = PackHostSettings(port = 0, maxDownloads = 1, maxDownloadsPerClient = 1)
-        val host = EmbeddedPackHost.start(scope, settings, FakeWebEngine()).getOrThrow()
+        val host = EmbeddedPackHost.open(scope, settings, FakeWebEngine()).getOrThrow()
         val hex = host.publish("ui", pack).getOrThrow().sha1.hex
         host.download(hex, "a", head = false, ifNoneMatch = null)
         assertEquals(200, host.download(hex, "b", head = true, ifNoneMatch = null).status)
@@ -158,7 +171,7 @@ class EmbeddedPackHostTest {
     @Test
     fun `the real engine streams a large pack and frees each download slot once it is sent`() = runTest {
         val settings = PackHostSettings(port = 0, maxDownloads = 1, maxDownloadsPerClient = 1)
-        val host = EmbeddedPackHost.start(scope, settings).getOrThrow()
+        val host = EmbeddedPackHost.open(scope, settings).getOrThrow()
         val large = ByteArray(3 * 1024 * 1024 + 7) { (it * 7).toByte() }
         val hosted = host.publish("ui", large).getOrThrow()
         repeat(3) {
@@ -178,7 +191,7 @@ class EmbeddedPackHostTest {
 
     @Test
     fun `an external host verifies that its URL serves the same build`() = runTest {
-        val embedded = EmbeddedPackHost.start(scope, PackHostSettings(port = 0)).getOrThrow()
+        val embedded = EmbeddedPackHost.open(scope, PackHostSettings(port = 0)).getOrThrow()
         val hosted = embedded.publish("ui", pack).getOrThrow()
         val fetched = ExternalPackHost.fetch(hosted.url, allowPrivateNetwork = true).getOrThrow()
         assertEquals(hosted.sha1, fetched.sha1)
@@ -189,7 +202,7 @@ class EmbeddedPackHostTest {
 
     @Test
     fun `fetching refuses plain http and private addresses unless allowed`() = runTest {
-        val embedded = EmbeddedPackHost.start(scope, PackHostSettings(port = 0)).getOrThrow()
+        val embedded = EmbeddedPackHost.open(scope, PackHostSettings(port = 0)).getOrThrow()
         val hosted = embedded.publish("ui", pack).getOrThrow()
         assertInstanceOf(PackFailure.Refused::class.java, ExternalPackHost.fetch(hosted.url))
         assertInstanceOf(
