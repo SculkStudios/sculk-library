@@ -86,9 +86,10 @@ is exact, before the time column.
 | `CacheBenchmark.localPresent` / `localGet` | Local cache hit, and a `get` that loads | 30 / 90 ns | 16 / 208 B |
 | `CacheBenchmark.caffeinePresent` / `caffeineGet` | The same on Caffeine | 36 / 90 ns | 16 / 208 B |
 
-Sculk text costs what MiniMessage costs: every rendered line is 4 to 7 µs and about 16 KB, and that
-cost sets every other number here. A HUD costs nothing while idle (the 222 B is the action bar's
-40-tick resend averaged over every tick), and a change re-renders only the lines that use it.
+The text, HUD and menu rows above predate the fixes below, which change them; their new timings are
+pending (see "Hot spot fixed: a MiniMessage parse per render"). A HUD costs nothing while idle (the
+idle number is the action bar's 40-tick resend averaged over every tick), and a change re-renders
+only the lines that use it.
 
 Not measured yet: compiling specs to Paper and Velocity trees (needs a server classpath), glyph
 measurement and wrapping, a 500-line config with migrations, and `ItemSpec` to `ItemStack` (needs the
@@ -135,6 +136,60 @@ in for the stack with the name and lore render, since a stack needs a server; qu
 | --- | --- | --- |
 | `MenuBenchmark.redrawAndRender` | 5.4 / 42.9 / 259.5 µs; 25.8 / 187.2 / 1,086.9 KB | 0.57 / 0.69 / 1.10 µs; 6.4 / 6.8 / 9.6 KB |
 
+### Hot spot fixed: a MiniMessage parse per render
+
+With the macro load below on Paper 26.3 (production mode, one JFR run at a 1 ms sampling period),
+Sculk was 27% of the server's CPU samples and 41% of its sampled allocation. Of Sculk's share, the
+MiniMessage parse inside `Text.render` was 47% of CPU and 71% of allocation, nearly all of it from
+HUD lines whose only change was a placeholder value. Writing every sidebar line again was 21% of CPU
+and 13% of allocation, because each scoreboard write converts the component through the server's
+codecs. On Folia, the parse was 48% of Sculk CPU, and scheduling one HUD task per changed tag was 11%
+of its allocation.
+
+- `Text` compiles a template the first time it renders it. A placeholder the resolver claims stays a
+  marker, and a later render with the same resolver shape resolves only those tags and puts their
+  components in place. A template is always parsed in full when a value sits inside `gradient`,
+  `rainbow`, `transition` or `pride`, in hover text, or when a resolver returns styling or parsed
+  text. So is a render whose resolver claims different names. A differential test compares the result
+  with a full parse on Adventure 4.20 and 5. Only the stock `MiniMessage` instance compiles; a `Text`
+  given a custom one parses every time.
+- The Paper sidebar compares each fill with the last and leaves an unchanged title, number format or
+  line alone.
+- A player's HUD gathers a tick's placeholder changes into one task on its entity.
+- A menu render sizes its slot maps for its layout.
+
+After the fixes, Sculk's share fell to 14% of CPU samples and 28% of allocation. What is left is
+mostly Paper converting each changed sidebar line (24% of Sculk CPU, 66% of its allocation), which
+every line the client must see pays once. Next come menu redraws (12% of CPU), scene text writes
+(6%) and `events.next` (2%).
+
+Bytes allocated per operation, which JMH measures exactly whatever the load:
+
+| Benchmark | Before | After |
+| --- | --- | --- |
+| `MenuBenchmark.redraw`, 1 / 9 / 54 changed slots | 6.5 / 6.9 / 9.6 KB | 5.5 / 5.9 / 8.6 KB |
+
+Pending: needs a quiet machine. The JMH timings, and the text and HUD rows on the final code. Run
+`./gradlew :benchmarks:benchmarks "-Pbenchmarks.include=TextBenchmark|HudBenchmark|SceneTextBenchmark|MenuBenchmark.redraw$"`
+three times, alternating with the same run on the commit before these fixes (the `templates` parameter
+gives the full parse, `parsed`, in the same run). Record the median and spread. A first pass, taken
+before the final change to the compiled render, put `TextBenchmark.render` at 3.6 KB instead of 16 KB
+and `HudBenchmark.oneTagChanged` at 4.0 KB instead of 19 KB.
+
+Macro, the full load below, before and after these fixes. Runs were interleaved, each started only
+when CPU was under 30% with at least 6 GB free and no other build running, at BelowNormal priority:
+
+| Server | Before: Sculk cost per run | After: Sculk cost per run | Median before → after |
+| --- | --- | --- | --- |
+| Paper 26.3 | +2.98, +2.63, +2.93 ms mean; +4.26, +4.13, +4.10 ms p95; 164, 161, 162 MB/s | +1.88, +1.95 ms mean; +2.81, +2.83 ms p95; 130, 129 MB/s | +2.93 → +1.92 ms mean, +4.13 → +2.82 ms p95, 162 → 130 MB/s |
+| Folia 26.3 | +2.14, +2.04 ms mean; +2.91, +2.90 ms p95; 130, 131 MB/s | +1.37 ms mean; +2.06 ms p95; 113 MB/s | +2.09 → +1.37 ms mean, 131 → 113 MB/s |
+
+A third Paper "after" run is left out: load rose during it, and its baseline window ran at p95 1.82 ms
+and max 63.6 ms against about 0.95 ms and under 5 ms in every other run. Its Sculk cost read +3.48 ms.
+Folia has one "after" run and Paper two, so the after medians are thin. Pending: needs a quiet machine.
+The remaining runs, with `./gradlew :integration-tests:macro:macroPaper263` and `macroFolia263`,
+alternating with the commit before these fixes.
+
 ## Macro benchmarks
 
 `integration-tests/macro` is a plugin started on a real server with a swarm of real protocol clients
@@ -147,7 +202,9 @@ by reflection), allocation rate, CPU and GC. One server runs at a time.
 ./gradlew :integration-tests:macro:runMacro            # Paper 26.3, then Folia 26.3
 ./gradlew :integration-tests:macro:macroPaper263       # one server
   -Psculk.macro.viewers=50 -Psculk.macro.seconds=60 -Psculk.macro.warmup=15
-  -Psculk.macro.features=hud,menus,scenes,chat         # any subset, to attribute the cost
+  -Psculk.macro.features=hud,hudrules,menus,tickmenus,scenes,chat,npcs,events  # the default; any subset attributes the cost
+  -Psculk.macro.development=true                       # development checks on; off by default, as in production
+  -Psculk.macro.jfr=<dir>                              # record each window with JFR into <dir>
 ```
 
 Results land in `build/servers/<run>/plugins/SculkMacro/results.properties`.
@@ -158,6 +215,11 @@ The load with 50 viewers:
 - a 54-slot menu for half the players, with 9 slots changing every tick
 - 5 scenes with a shared title and a per-viewer text for every viewer (250 text displays)
 - 5 chat messages a second through anti-spam, link and word filters, formatted for each reader
+- HUD rules (a permission rule and a condition rule, rechecked every second) and two sidebar sections
+- a ticking 54-slot menu for the other half, animating 9 slots every tick
+- 5 NPCs turning to the nearest player, each clicked by every player once a second through an action chain
+- a custom event per player every tick, through a filtered listener with a cooldown and metadata, an
+  expiring listener, and an `events.next` waiter per player
 
 This is far heavier than a real server would run. It is a stress test of the hot paths, not a
 typical cost.
@@ -171,6 +233,11 @@ running server suites on the same machine, so expect a few tenths of a milliseco
 | Paper 26.3 | mean 0.74, p95 1.16, p99 1.53 | mean 4.18, p95 6.45, p99 7.74, max 15.25; 266 MB/s, 0.43 cores | +3.44 ms mean, +5.28 ms p95, +262 MB/s |
 | Paper 26.3, menus only | mean 0.41, p95 0.66 | mean 1.85, p95 2.67; 173 MB/s | +1.44 ms mean, +169 MB/s |
 | Folia 26.3 (no sidebar: Folia has no scoreboards) | mean 0.50, p95 1.08 | mean 4.36, p95 6.24, p99 7.55, max 17.23; 232 MB/s, 0.43 cores | +3.85 ms mean |
+
+The rows above ran the first four loads only, in development mode, and are kept for history. On the
+dev branch of 2026-12-08 the test servers ignored `max-players`, so a run let only 20 of its 50 clients
+join until the build fix; check `viewers-joined` in every result. The full load, in production mode and with all 50 players, is measured
+under "Hot spot fixed: a MiniMessage parse per render" above.
 
 Every run stayed far under the 50 ms tick. About 40% of the Paper cost is the menu load: 225 slots
 change every tick, and each builds an `ItemStack` from its spec, rendering its name and lore through
@@ -187,6 +254,23 @@ another server.
 | 1,000 commands per second | — |
 | Repository saturation | — |
 | Paper↔Velocity message round trips | — |
+
+## Startup
+
+`integration-tests/startup` is a plugin that shades every module of `sculk-paper-all` and is the first
+Sculk code its server runs, so each number is cold. On enable it times attaching the runtime and then the
+first use of each module, and counts the classes each step loads. It writes one line per step to
+`plugins/SculkStartup/results.properties`.
+
+```
+./gradlew :integration-tests:startup:runStartup   # Paper 26.3
+```
+
+Class counts do not depend on load. Enabling every Paper module loads 1,084 classes: 263 to attach the
+runtime, 213 for the first `ItemSpec.create`, 102 for the first `Text` render, and under 100 for each
+other module. Pending: needs a quiet machine. The timings: run the command above at least three times
+and record the median and spread. One run, taken while other builds loaded the machine, read 377 ms in
+total and 173 ms to attach; that is noise, not a baseline.
 
 ## Internals
 

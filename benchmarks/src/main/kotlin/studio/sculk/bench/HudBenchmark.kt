@@ -1,6 +1,7 @@
 package studio.sculk.bench
 
 import kotlinx.benchmark.Benchmark
+import kotlinx.benchmark.Param
 import kotlinx.benchmark.Scope
 import kotlinx.benchmark.Setup
 import kotlinx.benchmark.State
@@ -14,6 +15,7 @@ import studio.sculk.presentation.Rendered
 import studio.sculk.presentation.Shown
 import studio.sculk.presentation.hud
 import studio.sculk.text.Text
+import studio.sculk.text.Theme
 
 /**
  * One player's HUD render graph, as its driver wakes it on the player's thread: an action bar, a boss
@@ -24,6 +26,10 @@ import studio.sculk.text.Text
  */
 @State(Scope.Benchmark)
 class HudBenchmark {
+    /** `compiled` renders through Sculk's compiled templates; `parsed` parses every template in full, as before them. */
+    @Param("compiled", "parsed")
+    lateinit var templates: String
+
     private lateinit var placeholders: BenchPlaceholders
     private lateinit var engine: HudEngine
     private val sink = CountingSink()
@@ -32,7 +38,7 @@ class HudBenchmark {
     @Setup
     fun setUp() {
         placeholders = BenchPlaceholders()
-        val text = Text.DEFAULT
+        val text = Text(Theme.DEFAULT, miniMessage(templates))
         val player = benchPlayer(1)
         val layout = hud {
             actionBar("<primary>Coins <bench_coins>")
