@@ -20,6 +20,55 @@ public final class studio/sculk/text/AmountsKt {
 	public static final fun compact (Ljava/lang/Number;)Ljava/lang/String;
 }
 
+public abstract interface class studio/sculk/text/CallbackClick : studio/sculk/SculkHandle {
+	public abstract fun getAction ()Lstudio/sculk/text/TextAction;
+	public abstract fun getRemainingUses ()I
+	public abstract fun isActive ()Z
+}
+
+public final class studio/sculk/text/CallbackOptions {
+	public static final field Companion Lstudio/sculk/text/CallbackOptions$Companion;
+	public fun <init> ()V
+	public synthetic fun <init> (IJLjava/util/UUID;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (IJLjava/util/UUID;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getLifetime-UwyO8pc ()J
+	public final fun getPermission ()Ljava/lang/String;
+	public final fun getPlayer ()Ljava/util/UUID;
+	public final fun getUses ()I
+}
+
+public final class studio/sculk/text/CallbackOptions$Companion {
+	public final fun getMAX_LIFETIME-UwyO8pc ()J
+}
+
+public abstract interface class studio/sculk/text/ClickCallbacks {
+	public abstract fun create (Lstudio/sculk/ResourceScope;Lstudio/sculk/text/CallbackOptions;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/text/CallbackClick;
+	public static synthetic fun create$default (Lstudio/sculk/text/ClickCallbacks;Lstudio/sculk/ResourceScope;Lstudio/sculk/text/CallbackOptions;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/text/CallbackClick;
+}
+
+public final class studio/sculk/text/ClickCallbacks$DefaultImpls {
+	public static synthetic fun create$default (Lstudio/sculk/text/ClickCallbacks;Lstudio/sculk/ResourceScope;Lstudio/sculk/text/CallbackOptions;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/text/CallbackClick;
+}
+
+public final class studio/sculk/text/ClickContext {
+	public fun <init> (Ljava/util/UUID;Lnet/kyori/adventure/audience/Audience;I)V
+	public final fun getAudience ()Lnet/kyori/adventure/audience/Audience;
+	public final fun getPlayer ()Ljava/util/UUID;
+	public final fun getUse ()I
+}
+
+public final class studio/sculk/text/ClickOutcome : java/lang/Enum {
+	public static final field EXPIRED Lstudio/sculk/text/ClickOutcome;
+	public static final field NO_PERMISSION Lstudio/sculk/text/ClickOutcome;
+	public static final field RAN Lstudio/sculk/text/ClickOutcome;
+	public static final field UNKNOWN Lstudio/sculk/text/ClickOutcome;
+	public static final field USED_UP Lstudio/sculk/text/ClickOutcome;
+	public static final field WRONG_PLAYER Lstudio/sculk/text/ClickOutcome;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/text/ClickOutcome;
+	public static fun values ()[Lstudio/sculk/text/ClickOutcome;
+}
+
 public final class studio/sculk/text/GlyphWidths {
 	public static final field CHAT_WIDTH I
 	public static final field Companion Lstudio/sculk/text/GlyphWidths$Companion;
@@ -84,6 +133,56 @@ public final class studio/sculk/text/Text {
 public final class studio/sculk/text/Text$Companion {
 	public final fun getDEFAULT ()Lstudio/sculk/text/Text;
 	public final fun getSupportsObjects ()Z
+}
+
+public final class studio/sculk/text/TextAction {
+	public static final field Companion Lstudio/sculk/text/TextAction$Companion;
+	public final fun getKind ()Lstudio/sculk/text/TextAction$Kind;
+	public final fun getValue ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/text/TextAction$Companion {
+}
+
+public final class studio/sculk/text/TextAction$Kind : java/lang/Enum {
+	public static final field CALLBACK Lstudio/sculk/text/TextAction$Kind;
+	public static final field COPY_TO_CLIPBOARD Lstudio/sculk/text/TextAction$Kind;
+	public static final field OPEN_URL Lstudio/sculk/text/TextAction$Kind;
+	public static final field RUN_COMMAND Lstudio/sculk/text/TextAction$Kind;
+	public static final field SUGGEST_COMMAND Lstudio/sculk/text/TextAction$Kind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/text/TextAction$Kind;
+	public static fun values ()[Lstudio/sculk/text/TextAction$Kind;
+}
+
+public final class studio/sculk/text/TextActions {
+	public static final field INSTANCE Lstudio/sculk/text/TextActions;
+	public static final field MAX_COMMAND_LENGTH I
+	public static final field MAX_COPY_LENGTH I
+	public static final field MAX_URL_LENGTH I
+	public final fun copy (Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public final fun openUrl (Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public final fun run (Ljava/lang/String;[Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public final fun suggest (Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public final fun tags (Ljava/util/Map;)Lnet/kyori/adventure/text/minimessage/tag/resolver/TagResolver;
+}
+
+public final class studio/sculk/text/TextActionsKt {
+	public static final fun onClick (Lnet/kyori/adventure/text/Component;Lstudio/sculk/text/TextAction;)Lnet/kyori/adventure/text/Component;
+	public static final fun onHover (Lnet/kyori/adventure/text/Component;Lstudio/sculk/text/TextHover;)Lnet/kyori/adventure/text/Component;
+}
+
+public final class studio/sculk/text/TextHover {
+	public static final field Companion Lstudio/sculk/text/TextHover$Companion;
+}
+
+public final class studio/sculk/text/TextHover$Companion {
+	public final fun entity (Lnet/kyori/adventure/key/Key;Ljava/util/UUID;Lnet/kyori/adventure/text/Component;)Lstudio/sculk/text/TextHover;
+	public static synthetic fun entity$default (Lstudio/sculk/text/TextHover$Companion;Lnet/kyori/adventure/key/Key;Ljava/util/UUID;Lnet/kyori/adventure/text/Component;ILjava/lang/Object;)Lstudio/sculk/text/TextHover;
+	public final fun item (Lnet/kyori/adventure/key/Key;I)Lstudio/sculk/text/TextHover;
+	public static synthetic fun item$default (Lstudio/sculk/text/TextHover$Companion;Lnet/kyori/adventure/key/Key;IILjava/lang/Object;)Lstudio/sculk/text/TextHover;
+	public final fun text (Lnet/kyori/adventure/text/Component;)Lstudio/sculk/text/TextHover;
 }
 
 public final class studio/sculk/text/Theme {

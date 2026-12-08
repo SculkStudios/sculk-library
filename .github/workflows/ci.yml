@@ -141,6 +141,9 @@ jobs:
           - suite: dialogs
             about: Dialogs answered by a real client on every Paper anchor, Folia and Canvas
             task: ":integration-tests:dialogs:verifyDialogs"
+          - suite: chat
+            about: Chat and callback clicks between two real clients on the oldest and newest Paper anchors and Folia
+            task: ":integration-tests:chat:verifyChat"
           - suite: hud
             about: HUD seen by a real client on every Paper anchor, Folia and Canvas
             task: ":integration-tests:hud:verifyHud"

@@ -40,6 +40,16 @@ public final class studio/sculk/testkit/FakeAnswer$Updated : studio/sculk/testki
 	public final fun getMessage ()Lstudio/sculk/discord/DiscordMessage;
 }
 
+public final class studio/sculk/testkit/FakeClickCallbacks : studio/sculk/text/ClickCallbacks {
+	public fun <init> ()V
+	public fun <init> (Lstudio/sculk/testkit/FakeClock;)V
+	public synthetic fun <init> (Lstudio/sculk/testkit/FakeClock;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun create (Lstudio/sculk/ResourceScope;Lstudio/sculk/text/CallbackOptions;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/text/CallbackClick;
+	public final fun getLive ()I
+	public final fun press (Lstudio/sculk/text/TextAction;Ljava/util/UUID;Lnet/kyori/adventure/audience/Audience;Ljava/util/Set;)Lstudio/sculk/text/ClickOutcome;
+	public static synthetic fun press$default (Lstudio/sculk/testkit/FakeClickCallbacks;Lstudio/sculk/text/TextAction;Ljava/util/UUID;Lnet/kyori/adventure/audience/Audience;Ljava/util/Set;ILjava/lang/Object;)Lstudio/sculk/text/ClickOutcome;
+}
+
 public final class studio/sculk/testkit/FakeClock : studio/sculk/time/SculkClock {
 	public fun <init> ()V
 	public fun <init> (Ljava/time/Instant;)V

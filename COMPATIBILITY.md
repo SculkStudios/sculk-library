@@ -71,6 +71,8 @@ Seed table from the jar scans (native since; states on older anchors). Only vers
 | `map_color` item component | 1.21.3 to 26.2 | Unavailable on 26.3, which removed it: `ItemSpec.check` returns UnsupportedCapability |
 | `editPersistentDataContainer` on `ItemStack` | 1.21.4 | — |
 | `MenuType` typed view builders | 1.21.1 (builders verified in 1.21.4 jar) | — |
+| Keyed custom clicks (`ClickEvent.custom`, `PlayerCustomClickEvent`) | 1.21.7 | Emulated on 1.21.4: `PaperClickCallbacks` falls back to Adventure's `ClickCallback` (a `/paper:callback` command Paper keeps until the callback's lifetime passes, at most 60 minutes) with the same per-press checks; Paper makes such a callback live at its next tick |
+| Chat renderer per viewer, signed message deletion | every anchor | — ; deletion needs a signature, so offline-mode servers and unsigned clients get UnsupportedCapability from `Chat.delete` |
 | Dialogs | 1.21.7 | Unavailable; fallback is a developer decision per dialog |
 | Registry modification | per registry: enchantments and game events 1.21; damage types, banners, paintings 1.21.4; dialogs, jukebox songs, instruments, animal variants 1.21.11; trim materials and patterns 26.2; decorated pot patterns 26.3 | Unavailable per registry; `RegistryFreezeEvent` gone by 1.21.11, use `compose()` |
 | Datapack discovery | 1.21.4 (still experimental in 26.3) | — |
