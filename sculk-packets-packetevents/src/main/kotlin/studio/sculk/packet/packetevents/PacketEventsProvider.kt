@@ -48,7 +48,7 @@ public class PacketEventsProvider : PacketBackendProvider {
     internal companion object {
         const val PLUGIN = "packetevents"
         const val BACKEND = "studio.sculk.packet.packetevents.PacketEventsBackend"
-        const val MINIMUM = "2.14.0"
+        const val MINIMUM = "2.15.0"
         private val NUMBERS = Regex("""^(\d+)\.(\d+)(?:\.(\d+))?""")
 
         // Classes the backend names only inside methods, which the JVM would resolve at first use.

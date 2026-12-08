@@ -26,6 +26,12 @@ data class Arena(val bounds: Bounds = Bounds())
 data class Notes(val motd: String = "hi", val footer: String? = "bye")
 
 @Serializable
+data class ClickSettings(val clickCooldown: Long = 200, val rightClick: String? = null)
+
+@Serializable
+data class Clicks(val npc: ClickSettings = ClickSettings())
+
+@Serializable
 data class Rates(val rate: Double = 0.5, val chance: Float = 0.1f)
 
 class ConfigDecodeTest {
@@ -125,9 +131,74 @@ class ConfigDecodeTest {
         val config = SculkConfig.load<Settings>(file) { warn = { warnings += it } }.getOrThrow()
         config.reload().getOrThrow()
         assertEquals(
-            listOf("config.yml: unknown key 'max-playres' (line 1) is kept but not read; check its spelling or remove it."),
+            listOf("config.yml: unknown key 'max-playres' (line 1) is kept but not read; did you mean 'max-players'?"),
             warnings,
         )
+    }
+
+    @Test
+    fun `the warning names the key a renamed one most likely became, at its own level`() {
+        file.writeText("npc:\n  click-cooldown-millis: 500\n")
+        val warnings = mutableListOf<String>()
+        SculkConfig.load<Clicks>(file) { warn = { warnings += it } }.getOrThrow()
+        assertEquals(
+            listOf("config.yml: unknown key 'npc.click-cooldown-millis' (line 2) is kept but not read; did you mean 'npc.click-cooldown'?"),
+            warnings,
+        )
+    }
+
+    @Test
+    fun `an unknown key nothing resembles is warned about without a guess`() {
+        file.writeText("colour: blue\n")
+        val warnings = mutableListOf<String>()
+        SculkConfig.load<Settings>(file) { warn = { warnings += it } }.getOrThrow()
+        assertEquals(listOf("config.yml: unknown key 'colour' (line 1) is kept but not read; check its spelling or remove it."), warnings)
+    }
+
+    @Test
+    fun `in strict mode the first unknown key fails the load with the file, key, line and nearest key, and nothing is written`() {
+        val text = "max-players: 20\nmax-playres: 20\nwelcome-mesage: hi\n"
+        file.writeText(text)
+        val warnings = mutableListOf<String>()
+        val failure = SculkConfig.load<Settings>(file) {
+            strict = true
+            warn = { warnings += it }
+        }
+        assertTrue(failure is InvalidConfig, failure.toString())
+        failure as InvalidConfig
+        assertEquals("config.yml", failure.file)
+        assertEquals("max-playres", failure.path)
+        assertEquals(2, failure.line)
+        assertEquals("Did you mean 'max-players'? Rename or remove the key.", failure.hint)
+        assertEquals(text, file.readText())
+        assertEquals(emptyList<String>(), warnings)
+    }
+
+    @Test
+    fun `strict mode accepts a file whose every key is read`() {
+        file.writeText("max-players: 20\n")
+        val config = SculkConfig.load<Settings>(file) { strict = true }.getOrThrow()
+        assertEquals(20, config.value.maxPlayers)
+    }
+
+    @Test
+    fun `in strict mode a reload that gains an unknown key fails and keeps the last good value`() {
+        file.writeText("max-players: 20\n")
+        val config = SculkConfig.load<Settings>(file) { strict = true }.getOrThrow()
+        file.writeText("max-players: 30\nmax-playres: 40\n")
+        assertTrue(config.reload() is InvalidConfig)
+        assertEquals(20, config.value.maxPlayers)
+    }
+
+    @Test
+    fun `the nearest key is a typo of a few letters or the same words with one added or dropped`() {
+        val known = listOf("max-players", "click-cooldown", "welcome-message", "storage")
+        assertEquals("max-players", nearestKey("max-playres", known))
+        assertEquals("click-cooldown", nearestKey("click-cooldown-millis", known))
+        assertEquals("welcome-message", nearestKey("message", known))
+        assertEquals("storage", nearestKey("storag", known))
+        assertNull(nearestKey("colour", known))
+        assertNull(nearestKey("players-max", known))
     }
 
     @Test

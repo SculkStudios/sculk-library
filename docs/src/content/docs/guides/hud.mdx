@@ -379,7 +379,7 @@ and call `show` again when a value changes. In a unit test, build it over `FakeP
 sends `ScoreboardObjective`, `ScoreboardScore` or `ScoreboardTeam` itself reads what each viewer
 `received()`. To test your own drawing without a server, build `PacketBoards(packets, scope)` over
 `FakePackets` (connect each viewer with `packets.join`), report players with `joined` and `left`, and
-draw with `open(viewer, name)`; nothing yields, since there is no main board to read. A whole `Huds`
+draw with `attach(viewer, name)`; nothing yields, since there is no main board to read. A whole `Huds`
 still needs a server for its scheduler.
 
 ```kotlin
@@ -387,7 +387,7 @@ val packets = FakePackets(runtime)
 val boards = PacketBoards(packets, runtime.scope.resources)
 packets.join(alex, world)
 boards.joined(alex.id)
-boards.open(steve.id, "Steve").nametag(NametagText(text("[VIP] "), empty()))
+boards.attach(steve.id, "Steve").nametag(NametagText(text("[VIP] "), empty()))
 assertEquals(listOf("Steve"), packets.received(alex.id).filterIsInstance<ScoreboardTeam>().single().entries)
 ```
 

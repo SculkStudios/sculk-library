@@ -22,18 +22,12 @@ dependencies {
 // The packet plugins the operator would install, pinned by SHA-256 like every jar a test server runs.
 // ProtocolLib's 26.x support is only a rolling development build: this hash is its 2026-11-26 upload,
 // and a newer upload fails the download until the pin moves (ADR-0039).
-val packetEvents = "PacketEvents2140"
-val packetEventsPreview = "PacketEvents2150"
+val packetEvents = "PacketEvents2150"
 val protocolLibRelease = "ProtocolLib540"
 val protocolLibDev = "ProtocolLibDev20261126"
+// The release Sculk compiles against, and the first that supports 26.4.
 registerVerifiedDownload(
     packetEvents,
-    "https://github.com/retrooper/packetevents/releases/download/v2.14.0/packetevents-spigot-2.14.0.jar",
-    "060087c58ec268eae7dd0eb1f17ac3bea1eaadda1693414141ff64e506091bd7",
-)
-// The first release that supports 26.4, run on the pre-release anchor only; Sculk still compiles against 2.14.0.
-registerVerifiedDownload(
-    packetEventsPreview,
     "https://github.com/retrooper/packetevents/releases/download/v2.15.0/packetevents-spigot-2.15.0.jar",
     "dbb8c7220f8ba5ef693e1d3c2296d42845d6a6d707a39ad5ab8599cceee92295",
 )
@@ -68,7 +62,7 @@ fun run(name: String, server: studio.sculk.gradle.ServerMatrix.Server, port: Int
 val packetEventsRuns = (matrix.paper.filterNot { it.isPreRelease } + matrix.folia + matrix.canvas).mapIndexed { index, server ->
     run("packetsPacketEvents${server.id}", server, 25851 + index, "PacketEvents", packetEvents)
 } + listOfNotNull(matrix.paperPreview).map { server ->
-    run("packetsPacketEvents${server.id}", server, 25859, "PacketEvents", packetEventsPreview)
+    run("packetsPacketEvents${server.id}", server, 25859, "PacketEvents", packetEvents)
 }
 val protocolLibRuns = listOf(
     run("packetsProtocolLib${matrix.paperFloor.id}", matrix.paperFloor, 25861, "ProtocolLib", protocolLibRelease),

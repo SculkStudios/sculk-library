@@ -24,7 +24,7 @@ class RuntimeChecksTest {
             "LuckPerms" to "5.5.93",
             "MiniPlaceholders" to "3.2.0",
             "MiniPlaceholders-Java21" to "3.1.0",
-            "packetevents" to "2.14.0",
+            "packetevents" to "2.15.0",
         ),
         modules = listOf("sculk-core", "sculk-paper"),
     )
@@ -133,7 +133,7 @@ class RuntimeChecksTest {
         val missing = healthy.copy(modules = modules)
         assertTrue("no backend plugin is enabled" in only(missing, "SD106").single().message)
         assertEquals(Severity.ERROR, only(missing.copy(options = DoctorOptions(packetsRequired = true)), "SD106").single().severity)
-        val installed = missing.copy(plugins = missing.plugins + InstalledPlugin("packetevents", "2.14.0", enabled = true))
+        val installed = missing.copy(plugins = missing.plugins + InstalledPlugin("packetevents", "2.15.0", enabled = true))
         assertEquals(emptyList<Finding>(), findings(installed))
     }
 

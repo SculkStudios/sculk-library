@@ -178,7 +178,7 @@ public class Debouncer(
 @SculkStable
 public class Throttler(
     private val scope: SculkScope,
-    private val intervalTicks: Long,
+    private val intervalTicks: Int,
     private val clock: SculkClock = SculkClock.SYSTEM,
     private val context: ExecutionContext = ExecutionContext.Global,
     private val action: suspend () -> Unit,
