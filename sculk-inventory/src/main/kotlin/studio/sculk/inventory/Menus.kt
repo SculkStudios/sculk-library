@@ -17,6 +17,8 @@ import org.bukkit.inventory.InventoryHolder
 import org.bukkit.inventory.ItemStack
 import org.bukkit.plugin.Plugin
 import studio.sculk.ResourceScope
+import studio.sculk.SculkFailure
+import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.item.ItemSpec
@@ -46,6 +48,8 @@ public class Menus(internal val plugin: Plugin, scope: ResourceScope) {
 
     private val views = NativeViews(plugin, this)
 
+    private val signs = SignAdapters.adapter?.let { SignPrompts(plugin, it) }
+
     // Builds a slot's item; tests without a server swap it, as items need the server's registries.
     internal var icon: (ItemSpec, Text, TagResolver) -> ItemStack? = { item, text, resolver -> item.create(text, resolver) }
 
@@ -54,6 +58,10 @@ public class Menus(internal val plugin: Plugin, scope: ResourceScope) {
     init {
         plugin.server.pluginManager.registerEvents(listener, plugin)
         plugin.server.pluginManager.registerEvents(views, plugin)
+        signs?.let {
+            plugin.server.pluginManager.registerEvents(it, plugin)
+            plugin.server.pluginManager.registerEvents(it.edits, plugin)
+        }
         scope.onClose(::closeAll)
     }
 
@@ -66,6 +74,10 @@ public class Menus(internal val plugin: Plugin, scope: ResourceScope) {
             if (pending.decrementAndGet() == 0) {
                 HandlerList.unregisterAll(listener)
                 HandlerList.unregisterAll(views)
+                signs?.let {
+                    HandlerList.unregisterAll(it)
+                    HandlerList.unregisterAll(it.edits)
+                }
             }
         }
         sessions.toList().forEach { session ->
@@ -73,6 +85,7 @@ public class Menus(internal val plugin: Plugin, scope: ResourceScope) {
             session.closeAtShutdown(settled)
         }
         views.closeAll(reserve = { pending.incrementAndGet() }, settled = settled)
+        signs?.closeAll(reserve = { pending.incrementAndGet() }, settled = settled)
         settled()
     }
 
@@ -85,6 +98,18 @@ public class Menus(internal val plugin: Plugin, scope: ResourceScope) {
      */
     public fun prompt(player: Player, prompt: TextPrompt) {
         nextTick(player) { views.prompt(player, prompt) }
+    }
+
+    /**
+     * Opens [prompt] on a sign only [player] sees, on their next tick, in place of a sign prompt they had,
+     * which is cancelled. The real block under the sign is shown again once the prompt ends. Fails with
+     * [SculkFailure.UnsupportedCapability] on Paper 1.21.4, which has no client-only sign editor.
+     */
+    @SculkExperimental
+    public fun sign(player: Player, prompt: SignPrompt): SculkResult<Unit> {
+        val prompts = signs ?: return SculkFailure.UnsupportedCapability("Sign prompts", "Paper 1.21.4 has no client-only sign editor")
+        nextTick(player) { prompts.show(player, prompt) }
+        return SculkResult.ok()
     }
 
     /** Opens [menu]'s trading screen for [player] on their next tick, in place of what they have open. */

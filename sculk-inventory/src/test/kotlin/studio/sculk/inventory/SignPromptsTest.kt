@@ -1,0 +1,152 @@
+@file:OptIn(SculkExperimental::class)
+
+package studio.sculk.inventory
+
+import org.bukkit.Location
+import org.bukkit.entity.Player
+import org.bukkit.event.Listener
+import org.bukkit.plugin.Plugin
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
+import studio.sculk.ResourceScope
+import studio.sculk.SculkFailure
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.getOrThrow
+
+/** Sign prompts driven through [Menus] by a [FakeServer] and an adapter that records what a client would see. */
+class SignPromptsTest {
+    private class FakeSigns : SignAdapter {
+        val opened = mutableListOf<List<String>>()
+        val restored = mutableListOf<Location>()
+        lateinit var edited: (Player, Int, Int, Int, List<String>) -> Boolean
+        private var next = 0
+
+        override fun open(player: Player, lines: List<String>): Location {
+            opened += lines
+            return Location(null, next++.toDouble(), 60.0, 0.0)
+        }
+
+        override fun restore(plugin: Plugin, player: Player, at: Location) {
+            restored += at
+        }
+
+        override fun listener(edited: (player: Player, x: Int, y: Int, z: Int, lines: List<String>) -> Boolean): Listener {
+            this.edited = edited
+            return object : Listener {}
+        }
+    }
+
+    private val server = FakeServer.start()
+    private val scope = ResourceScope.root("signs-test")
+    private val signs = FakeSigns().also { SignAdapters.forced = it }
+    private val menus = Menus(server.plugin, scope)
+    private val steve = server.player("Steve")
+    private val seen = mutableListOf<String>()
+
+    @AfterEach
+    fun stop() {
+        SignAdapters.forced = null
+        if (!scope.isClosed) scope.close()
+        server.tick()
+        server.close()
+    }
+
+    private fun prompt(name: String, maxLength: Int = 8) = signPrompt {
+        lines = listOf("", "^^^")
+        this.maxLength = maxLength
+        onAnswer { _, lines -> seen += "$name answered $lines" }
+        onCancel { seen += "$name cancelled" }
+    }
+
+    private fun open(prompt: SignPrompt) {
+        menus.sign(steve.player, prompt).getOrThrow()
+        server.tick()
+    }
+
+    @Test
+    fun `an edit of the prompt's sign answers once with plain, bounded lines and shows the real block again`() {
+        open(prompt("first"))
+        assertEquals(listOf(listOf("", "^^^")), signs.opened)
+        assertTrue(signs.edited(steve.player, 0, 60, 0, listOf("<red>12\u0007", "a very long line", "😀".repeat(9))))
+        server.tick()
+        assertFalse(signs.edited(steve.player, 0, 60, 0, listOf("again")))
+        server.tick()
+        assertEquals(listOf("first answered [<red>12, a very l, ${"😀".repeat(8)}, ]"), seen)
+        assertEquals(1, signs.restored.size)
+    }
+
+    @Test
+    fun `an edit of another sign is left to the server and answers nothing`() {
+        open(prompt("first"))
+        assertFalse(signs.edited(steve.player, 5, 60, 0, listOf("x")))
+        server.tick()
+        assertEquals(emptyList<String>(), seen)
+    }
+
+    @Test
+    fun `a player leaving mid-prompt cancels it, and their late edit answers nothing`() {
+        open(prompt("first"))
+        steve.quit()
+        assertFalse(signs.edited(steve.player, 0, 60, 0, listOf("late")))
+        server.tick()
+        assertEquals(listOf("first cancelled"), seen)
+    }
+
+    @Test
+    fun `a newer prompt cancels the one before it and only the newer sign answers`() {
+        open(prompt("first"))
+        open(prompt("second"))
+        assertFalse(signs.edited(steve.player, 0, 60, 0, listOf("old")))
+        assertTrue(signs.edited(steve.player, 1, 60, 0, listOf("new")))
+        server.tick()
+        assertEquals(listOf("first cancelled", "second answered [new, , , ]"), seen)
+    }
+
+    @Test
+    fun `closing the menus cancels an open prompt and a later edit answers nothing`() {
+        open(prompt("first"))
+        scope.close()
+        server.tick()
+        assertFalse(signs.edited(steve.player, 0, 60, 0, listOf("late")))
+        server.tick()
+        assertEquals(listOf("first cancelled"), seen)
+    }
+
+    @Test
+    fun `a failing answer handler is logged and does not escape the edit`() {
+        menus.sign(steve.player, signPrompt { onAnswer { _, _ -> error("boom") } }).getOrThrow()
+        server.tick()
+        assertTrue(signs.edited(steve.player, 0, 60, 0, listOf("x")))
+        server.tick()
+        assertTrue(server.logged.any { it.startsWith("SEVERE: A sign prompt answer failed") }, server.logged.toString())
+    }
+
+    @Test
+    fun `without a client-only sign editor a prompt is refused as unsupported`() {
+        SignAdapters.forced = null
+        val old = Menus(server.plugin, ResourceScope.root("old-server"))
+        val result = old.sign(steve.player, prompt("first"))
+        assertTrue(result is SculkFailure.UnsupportedCapability, result.toString())
+    }
+
+    @Test
+    fun `a prompt refuses initial lines it could not show`() {
+        assertThrows<IllegalArgumentException> {
+            signPrompt {
+                lines = List(5) { "" }
+                onAnswer { _, _ -> }
+            }
+        }
+        assertThrows<IllegalArgumentException> {
+            signPrompt {
+                lines = listOf("too long")
+                maxLength = 3
+                onAnswer { _, _ -> }
+            }
+        }
+    }
+}

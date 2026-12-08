@@ -1,5 +1,5 @@
 plugins {
-    id("sculk.library")
+    id("sculk.paper-adapters")
     id("sculk.publish")
 }
 
