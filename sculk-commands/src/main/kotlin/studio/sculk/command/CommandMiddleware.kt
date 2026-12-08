@@ -11,7 +11,7 @@ import kotlin.time.DurationUnit
 
 /**
  * Behaviour around an executor: checks that may stop it, state that spans runs. Middleware runs
- * outermost first, in the executor's context, and calls [proceed] at most once to continue; a second
+ * outermost first, in the executor's context, and calls `proceed` at most once to continue; a second
  * call throws [IllegalStateException], so a buggy middleware cannot run the executor twice.
  */
 @SculkStable

@@ -141,14 +141,14 @@ internal class JdbcDatabase private constructor(
         return transaction.failure ?: SculkResult.success(value)
     }
 
+    internal suspend fun inTransaction(): Boolean = currentCoroutineContext()[transactionKey] != null
+
     /**
      * Runs [block] with a connection: the open transaction's when there is one, which a failure then
      * marks for rollback, or a pooled one in auto-commit otherwise. A [write] in auto-commit, once it
      * has a connection, runs to the end even if the caller is cancelled and returns its outcome: a
      * cancellation there would hide a change that committed.
      */
-    internal suspend fun inTransaction(): Boolean = currentCoroutineContext()[transactionKey] != null
-
     internal suspend fun <R> withConnection(operation: String, write: Boolean = false, block: (Connection) -> R): SculkResult<R> {
         currentCoroutineContext()[transactionKey]?.let { transaction ->
             if (isClosed) return DatabaseFailure.Closed(name)

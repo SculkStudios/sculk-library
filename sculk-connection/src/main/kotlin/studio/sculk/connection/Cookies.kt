@@ -124,7 +124,7 @@ public interface Cookies {
     }
 }
 
-/** [value] encoded for [key], or [SculkFailure.InvalidInput] when it is above the vanilla limit. */
+/** [value] encoded for this key, or [SculkFailure.InvalidInput] when it is above the vanilla limit. */
 @SculkExperimental
 public fun <T : Any> CookieKey<T>.encodeChecked(value: T): SculkResult<ByteArray> {
     val bytes = codec.encode(asString, value)
