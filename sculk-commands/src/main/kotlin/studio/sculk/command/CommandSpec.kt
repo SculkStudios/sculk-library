@@ -3,6 +3,7 @@ package studio.sculk.command
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.permission.PermissionCheck
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -152,7 +153,14 @@ public class CommandExecutor internal constructor(
             body(context)
             return
         }
-        middleware[index].intercept(context) { proceed(context, index + 1) }
+        val proceeded = AtomicBoolean()
+        val middleware = middleware[index]
+        middleware.intercept(context) {
+            check(proceeded.compareAndSet(false, true)) {
+                "$middleware called proceed twice; a middleware continues a command at most once."
+            }
+            proceed(context, index + 1)
+        }
     }
 }
 

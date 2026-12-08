@@ -366,10 +366,16 @@ public final class studio/sculk/command/Confirmation : studio/sculk/command/Comm
 }
 
 public final class studio/sculk/command/Cooldown : studio/sculk/command/CommandMiddleware {
+	public synthetic fun <init> (JLstudio/sculk/command/CooldownStore;Lstudio/sculk/command/CommandMessages;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLstudio/sculk/command/CooldownStore;Lstudio/sculk/command/CommandMessages;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (JLstudio/sculk/time/SculkClock;Lstudio/sculk/command/CommandMessages;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (JLstudio/sculk/time/SculkClock;Lstudio/sculk/command/CommandMessages;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getDuration-UwyO8pc ()J
 	public fun intercept (Lstudio/sculk/command/CommandContext;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class studio/sculk/command/CooldownStore {
+	public abstract fun start-8WdPyJ0 (Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class studio/sculk/command/FlagDefinition {
