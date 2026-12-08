@@ -12,6 +12,7 @@ import org.junit.jupiter.api.assertThrows
 import studio.sculk.tooling.LoadOrder
 import studio.sculk.tooling.Packaging
 import studio.sculk.tooling.PluginFlavour
+import studio.sculk.tooling.metrics.BStats
 
 class SculkPluginTest {
     private fun project(): Project = ProjectBuilder.builder().withName("hud").build().also {
@@ -25,6 +26,7 @@ class SculkPluginTest {
     fun `applying the plugin registers metadata, loader, Doctor and run tasks`() {
         val project = project()
         listOf("generateSculkMetadata", "generateSculkLoader", "sculkDoctor", "sculkTranslations", "sculkAgentFiles", "shadowJar")
+            .plus(listOf("generateSculkMetrics"))
             .plus(listOf("runServer", "runFolia", "runVelocity"))
             .forEach { assertNotNull(project.tasks.findByName(it), it) }
         assertNotNull(project.configurations.findByName("sculkLibrary"))
@@ -46,6 +48,25 @@ class SculkPluginTest {
         assertEquals("com.example.hud.libs", sculk.relocationPrefix.get())
         assertEquals("com.example.hud.SculkLibraryLoader", sculk.loaderClass.get())
         assertEquals(Defaults.sculkVersion, sculk.sculkVersion.get())
+    }
+
+    @Test
+    fun `bStats reaches implementation only with a service id, as bstats-velocity on a proxy`() {
+        val none = project()
+        assertTrue(none.configurations.getByName("implementation").dependencies.none { it.group == "org.bstats" })
+
+        val paper = project()
+        paper.sculk.mainClass.set("com.example.hud.HudPlugin")
+        paper.sculk.metrics { it.bstats(12345) }
+        assertEquals("com.example.hud.SculkMetrics", paper.sculk.metrics.metricsClass.get())
+        val bukkit = paper.configurations.getByName("implementation").dependencies.single { it.group == "org.bstats" }
+        assertEquals("bstats-bukkit" to BStats.VERSION, bukkit.name to bukkit.version)
+
+        val proxy = project()
+        proxy.sculk.flavour.set(PluginFlavour.VELOCITY)
+        proxy.sculk.metrics { it.bstats(7) }
+        val velocity = proxy.configurations.getByName("implementation").dependencies.single { it.group == "org.bstats" }
+        assertEquals("bstats-velocity", velocity.name)
     }
 
     @Test

@@ -93,6 +93,9 @@ public abstract class SculkExtension @Inject constructor(objects: ObjectFactory)
     /** The translation bundles `sculkTranslations` checks. */
     public val translations: TranslationsSpec = objects.newInstance(TranslationsSpec::class.java)
 
+    /** Metrics the build adds to the plugin: bStats, shaded and relocated into the plugin's package. */
+    public val metrics: MetricsSpec = objects.newInstance(MetricsSpec::class.java)
+
     /** Uses the Sculk module [name], written with or without the `sculk-` prefix: `"commands-paper"`. */
     public fun module(name: String) {
         modules.add(if (name.startsWith("sculk-")) name else "sculk-$name")
@@ -136,6 +139,11 @@ public abstract class SculkExtension @Inject constructor(objects: ObjectFactory)
     /** Configures the translation check. */
     public fun translations(action: Action<TranslationsSpec>) {
         action.execute(translations)
+    }
+
+    /** Configures metrics. */
+    public fun metrics(action: Action<MetricsSpec>) {
+        action.execute(metrics)
     }
 }
 
@@ -236,6 +244,28 @@ public abstract class TranslationsSpec {
     /** Lets translations use the theme style [name] where the default text does not. */
     public fun style(name: String) {
         styles.add(name)
+    }
+}
+
+/**
+ * bStats for the plugin (ADR-0061): with a [serviceId], the build adds `bstats-bukkit` (Paper and Bukkit-style) or
+ * `bstats-velocity` to `implementation`, relocates `org.bstats` to `bstats` under the relocation prefix, and generates
+ * [metricsClass], whose `start` the plugin calls once it is enabled.
+ */
+@SculkStable
+public abstract class MetricsSpec {
+    /** The plugin's service id on bStats; nothing is added without one. */
+    public abstract val serviceId: Property<Int>
+
+    /** The bStats client version. Defaults to the one this Sculk was released with. */
+    public abstract val bstatsVersion: Property<String>
+
+    /** The fully qualified name of the generated class. Defaults to `SculkMetrics` in the main class's package. */
+    public abstract val metricsClass: Property<String>
+
+    /** Sends the plugin's metrics to bStats as service [serviceId], the number on the plugin's bStats page. */
+    public fun bstats(serviceId: Int) {
+        this.serviceId.set(serviceId)
     }
 }
 

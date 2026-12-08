@@ -1,6 +1,6 @@
 ---
 title: Gradle plugin
-description: "Let the studio.sculk Gradle plugin write plugin.yml, paper-plugin.yml or velocity-plugin.json, load or shade Sculk, build your resource pack, check Paper API use against every version you claim, migrate from Sculk 5, start test servers and check the jar before it ships."
+description: "Let the studio.sculk Gradle plugin write plugin.yml, paper-plugin.yml or velocity-plugin.json, load or shade Sculk, build your resource pack, check Paper API use against every version you claim, add bStats, check translations, migrate from Sculk 5, start test servers and check the jar before it ships."
 ---
 
 import { Aside } from '~/components/mdx';
@@ -146,6 +146,26 @@ on errors. The report is in `build/reports/sculk/doctor.txt` and, for CI, `docto
 
 Use the `sculkLibrary` configuration or `modules(...)` instead of `compileOnly` for Sculk modules; SD003
 exists because that mistake compiles and then fails on the server.
+
+## Metrics
+
+`metrics { bstats(12345) }` adds [bStats](https://bstats.org) with your plugin's service id:
+
+```kotlin title="build.gradle.kts"
+sculk {
+    metrics {
+        bstats(12345)
+        bstatsVersion = "3.2.1"                     // default: the version this Sculk was released with
+        metricsClass = "com.example.hud.HudMetrics" // default: <main package>.SculkMetrics
+    }
+}
+```
+
+`bstats-bukkit` (or `bstats-velocity` on Velocity) goes into `implementation` and is shaded under every packaging,
+because bStats refuses to run unrelocated; `org.bstats` is relocated to `bstats` under `relocationPrefix`.
+`generateSculkMetrics` writes `metricsClass`, a Java class with `SERVICE_ID` and `start(plugin)` (on Velocity,
+`start(factory, plugin)` with the injected `Metrics.Factory`). Call it from your plugin; see
+[Metrics](/guides/updates/#metrics).
 
 ## Translations
 

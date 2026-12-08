@@ -78,4 +78,5 @@ consequences matter more than exhaustive option surveys.
 | 0057 | [Registry content as checked specs at bootstrap, loot on copies, advancements as a generated datapack](0057-registry-content.md) | Accepted |
 | 0058 | Not used: the number was skipped and no record was ever written under it. | — |
 | 0059 | [A neutral pack model shared by the server and the build, and glyph tags in text](0059-neutral-pack-model-and-glyphs.md) | Accepted |
-| 0060 | [The project generator, Modrinth and Hangar publishing, and opt-in update checks](0060-project-generator-publishing-and-update-checks.md) | Accepted |
+| 0060 | [The project generator, Modrinth and Hangar publishing, and opt-in update checks](0060-project-generator-publishing-and-update-checks.md) | Accepted; its metrics bullet superseded by ADR-0061 |
+| 0061 | [bStats as a build feature of the Gradle plugin](0061-bstats-as-a-build-feature.md) | Proposed |
