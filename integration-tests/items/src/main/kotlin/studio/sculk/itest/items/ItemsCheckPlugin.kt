@@ -39,7 +39,9 @@ import studio.sculk.item.item
 import studio.sculk.itest.harness.Scenarios
 import studio.sculk.pdc.PdcCodec
 import studio.sculk.pdc.PdcKey
+import studio.sculk.pdc.StoredLocation
 import studio.sculk.pdc.read
+import studio.sculk.pdc.write
 import java.io.File
 import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
@@ -145,6 +147,19 @@ class ItemsCheckPlugin : JavaPlugin() {
             val copy = ItemStack.deserializeBytes(tagged.serializeAsBytes())
             (copy.read(owner).getOrNull() == id && copy.read(tags).getOrNull() == listOf("rare", "shop")) to
                 "owner ${copy.read(owner)}, tags ${copy.read(tags)}"
+        }
+        results.verdict("item-stack-and-location-codecs") {
+            val held = PdcKey(NamespacedKey("sculk-itest", "held"), PdcCodec.ITEM_STACK)
+            val home = PdcKey(NamespacedKey("sculk-itest", "home"), PdcCodec.LOCATION)
+            val spawn = server.worlds.first().spawnLocation
+            val carrier = ItemStack.of(Material.PAPER)
+            carrier.write(held, stack)
+            carrier.write(home, StoredLocation.of(spawn))
+            val copy = ItemStack.deserializeBytes(carrier.serializeAsBytes())
+            val stackBack = copy.read(held).getOrNull()
+            val homeBack = copy.read(home).getOrNull()?.resolve()
+            val missing = StoredLocation(Key.key("sculk-itest:nowhere"), 0.0, 0.0, 0.0).resolve()
+            (stackBack == stack && homeBack == spawn && missing == null) to "stack $stackBack, home $homeBack, missing world $missing"
         }
         results.verdict("custom-items") {
             val scope = ResourceScope.root("items-check")
