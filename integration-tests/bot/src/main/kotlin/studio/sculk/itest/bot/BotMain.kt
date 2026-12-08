@@ -64,12 +64,16 @@ import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.inventory.S
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.level.ServerboundAcceptTeleportationPacket
 import java.io.PrintStream
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.system.exitProcess
 
 
 /** Longer than a tick, so Paper has made a shown dialog's callbacks live before the client answers. */
 private const val HUMAN_DELAY_MILLIS = 200L
+
+/** One client tick. */
+private const val TICK_MILLIS = 50L
 
 /**
  * A headless client for the server suites (ADR-0029). It joins `host port` as `name`, prints what
@@ -84,7 +88,7 @@ private const val HUMAN_DELAY_MILLIS = 200L
  *   `PARTICLE type x y z count data`, `SOUND name category volume pitch where`, `POSTEFFECTS keys`, `WAYPOINT op uuid style color at` (see EffectWatch),
  *   `BLOCK x y z state`, `ENTITY id type x y z`, `ENTITYDATA id index=kind:value...`, `ENTITYMOVE id x y z`, `ENTITYGONE id` (see PacketWatch),
  *   `TITLE title subtitle`, `TITLECLEARED`, `NAMETAG player prefix suffix`, `BELOWNAME player text`, `TAB header footer`, `SIDEBAR title lines` (lines top to bottom, `|`-separated, empty when none shows),
- *   `PACK`, `PACKFETCH`, `PACKSTATUS`, `PACKPOP` (see PackWatch, which answers offers as the optional fourth argument `packs=LOAD|DECLINE|SILENT` says),
+ *   `PACK`, `PACKFETCH`, `PACKSTATUS`, `PACKPOP` (see PackWatch, which answers offers as the optional argument `packs=LOAD|DECLINE|SILENT` says),
  *   `DISCONNECTED reason`;
  * - commands: `CLICK slot LEFT|RIGHT|SHIFT|DROP|HOTBAR n`, `CLOSE`, `COMMAND text`,
  *   `ATTACK entityId` and `INTERACT entityId` (a left and a main-hand right click on an entity),
@@ -93,11 +97,17 @@ private const val HUMAN_DELAY_MILLIS = 200L
  *
  * A slot's name is its item name or custom name in plain text, `#id` for an unnamed item, and the
  * slot is left out when it is empty. Only the open window's state is tracked.
+ *
+ * The optional argument `translated` says ViaVersion bridges this client to an older server, which
+ * makes the client answer each teleport one tick later (see [Bot.received]).
  */
 fun main(args: Array<String>) {
-    require(args.size in 3..4) { "usage: host port name [packs=LOAD|DECLINE|SILENT]" }
+    val usage = "usage: host port name [packs=LOAD|DECLINE|SILENT] [translated]"
+    require(args.size >= 3) { usage }
+    val options = args.drop(3)
+    require(options.all { it.startsWith("packs=") || it == "translated" }) { usage }
     val out = PrintStream(System.out, true, Charsets.UTF_8)
-    val bot = Bot(out, args.getOrNull(3)?.removePrefix("packs=") ?: "SILENT")
+    val bot = Bot(out, options.firstOrNull { it.startsWith("packs=") }?.removePrefix("packs=") ?: "SILENT", "translated" in options)
     bot.connect(args[0], args[1].toInt(), args[2])
     System.`in`.bufferedReader(Charsets.UTF_8).lineSequence().forEach { line ->
         if (!bot.command(line)) {
@@ -109,7 +119,7 @@ fun main(args: Array<String>) {
     exitProcess(0)
 }
 
-private class Bot(private val out: PrintStream, packMode: String) {
+private class Bot(private val out: PrintStream, packMode: String, private val translated: Boolean) {
     private val plain = PlainTextComponentSerializer.plainText()
     private val entities = EntityWatch { fields -> emit(*fields.toTypedArray()) }
     private val mannequins = MannequinWatch { fields -> emit(*fields.toTypedArray()) }
@@ -119,6 +129,9 @@ private class Bot(private val out: PrintStream, packMode: String) {
     private val packs = PackWatch(packMode, { session.send(it) }) { fields -> emit(*fields.toTypedArray()) }
     private lateinit var session: ClientNetworkSession
     private val gone = CountDownLatch(1)
+
+    // A single thread keeps deferred teleport answers in the order the server sent the teleports.
+    private val clientTick = Executors.newSingleThreadScheduledExecutor { Thread(it, "client-tick").apply { isDaemon = true } }
 
     @Volatile private var window = 0
 
@@ -191,8 +204,14 @@ private class Bot(private val out: PrintStream, packMode: String) {
             is ClientboundSetBorderLerpSizePacket -> emit("BORDER", "LERP", packet.oldSize.toString(), packet.newSize.toString(), packet.lerpTime.toString())
             is ClientboundPlayerPositionPacket -> {
                 val at = packet.position
-                session.send(ServerboundAcceptTeleportationPacket(packet.id, at.x, at.y, at.z, packet.yRot, packet.xRot))
-                session.send(ServerboundPlayerLoadedPacket.INSTANCE)
+                val answer = {
+                    session.send(ServerboundAcceptTeleportationPacket(packet.id, at.x, at.y, at.z, packet.yRot, packet.xRot))
+                    session.send(ServerboundPlayerLoadedPacket.INSTANCE)
+                }
+                // ViaVersion turns this into an acceptance and a move, which Paper 1.21.4 checks against the
+                // position at its last tick: answered within that tick, the move fails and is teleported back,
+                // a loop that floods the server on loopback until it kicks us. Answer a tick later instead.
+                if (translated) clientTick.schedule(answer, TICK_MILLIS, TimeUnit.MILLISECONDS) else answer()
             }
             is ClientboundOpenScreenPacket -> {
                 window = packet.containerId

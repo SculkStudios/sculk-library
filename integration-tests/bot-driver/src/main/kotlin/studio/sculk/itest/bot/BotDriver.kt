@@ -14,9 +14,10 @@ class BotEvent(val kind: String, val fields: List<String>) {
 /**
  * A real Minecraft client joining this server as [name], driven line by line (ADR-0029). The jar
  * and the Java that runs it come from the system properties the build sets on servers that ask for
- * a client. [packs] is how it answers resource pack offers, `LOAD`, `DECLINE` or `SILENT` (the
- * default), from the first offer on, the configuration phase included. Blocking: call it from a
- * thread that may wait, never from a server thread.
+ * a client, as does whether ViaVersion bridges the client to this server. [packs] is how it answers
+ * resource pack offers, `LOAD`, `DECLINE` or `SILENT` (the default), from the first offer on, the
+ * configuration phase included. Blocking: call it from a thread that may wait, never from a server
+ * thread.
  */
 class BotDriver(private val name: String, port: Int, packs: String? = null) : AutoCloseable {
     private val events = LinkedBlockingQueue<BotEvent>()
@@ -31,7 +32,9 @@ class BotDriver(private val name: String, port: Int, packs: String? = null) : Au
     init {
         val jar = requireNotNull(System.getProperty("sculk.itest.bot.jar")) { "this server was not started with a test client" }
         val java = requireNotNull(System.getProperty("sculk.itest.bot.java")) { "this server was not started with a test client" }
-        val command = listOf(java, "-Xmx256m", "-jar", jar, "127.0.0.1", port.toString(), name) + listOfNotNull(packs?.let { "packs=$it" })
+        val translated = System.getProperty("sculk.itest.bot.translated").toBoolean()
+        val command = listOf(java, "-Xmx256m", "-jar", jar, "127.0.0.1", port.toString(), name) +
+            listOfNotNull(packs?.let { "packs=$it" }, "translated".takeIf { translated })
         process = ProcessBuilder(command)
             .redirectError(ProcessBuilder.Redirect.appendTo(log))
             .start()
