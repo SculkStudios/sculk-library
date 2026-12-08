@@ -13,7 +13,9 @@ import kotlin.time.Duration.Companion.seconds
  * [secret] signs and checks every frame; every node shares it, and it is at least 12 characters.
  * Every node holding it can sign a frame in any node's name, so a frame's sender is only as
  * trustworthy as the least trusted node; give each node an [identity] when one could be compromised.
- * Velocity's `forwarding.secret` qualifies and is already on the proxy and its backends.
+ * Use a dedicated random secret, never Velocity's `forwarding.secret`: plugin config leaks more
+ * easily than the proxy's own files, and whoever learns the forwarding secret can log in to a
+ * backend as any UUID.
  * [maxPayload] bounds an encoded message; the transport's own limit applies as well. A request
  * without a timeout of its own waits [requestTimeout]. A frame older than [maxFrameAge], or from
  * further than that in the future, is refused, and so is a frame seen before within that window.

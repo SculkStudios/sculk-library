@@ -60,7 +60,7 @@ internal class FrameCodec(secret: Secret, private val identity: NodeIdentity? = 
         ThreadLocal.withInitial { Signature.getInstance(NodeIdentity.ALGORITHM).apply { initSign(owned.signingKey) } }
     }
 
-    // A key of its own, so the shared secret (often Velocity's forwarding secret) signs nothing else in this format.
+    // A key of its own, so the shared secret signs nothing else in this format even if an operator reused it elsewhere.
     private val key: SecretKeySpec = SecretKeySpec(hmac(SecretKeySpec(secret.reveal().toByteArray(), ALGORITHM), DOMAIN), ALGORITHM)
 
     // Mac instances are not thread-safe; frames are signed and checked on many threads at once.
