@@ -1,8 +1,7 @@
 import org.gradle.internal.os.OperatingSystem
 import studio.sculk.gradle.PublishedModules
+import studio.sculk.gradle.mavenDistribution
 import studio.sculk.gradle.whenAllProjectsEvaluated
-import java.net.URI
-import java.security.MessageDigest
 
 // Proves published Sculk works for the two ways authors consume it (ADR-0048): a Gradle build through the
 // BOM, the catalog and sculk-paper-all, and a Maven build importing the BOM and depending on sculk-paper-all.
@@ -73,29 +72,7 @@ val verifyGradleConsumer = tasks.register<Exec>("verifyGradleConsumer") {
 }
 
 // Maven, pinned by version and checked against the SHA-512 Apache publishes for it, like every server jar.
-val mavenVersion = "3.10.2"
-val mavenSha512 = "a24007fbf26eb885de8ba07c54fa05bb12e97082d16bfcd37283708b9db60232768435a0165ef0ed7c1309af843c11bf797f9959b9ca0a7343b055a165d8761c"
-val mavenZip = layout.buildDirectory.file("maven/apache-maven-$mavenVersion-bin.zip")
-val downloadMaven = tasks.register("downloadMaven") {
-    val url = "https://repo1.maven.org/maven2/org/apache/maven/apache-maven/$mavenVersion/apache-maven-$mavenVersion-bin.zip"
-    inputs.property("url", url)
-    inputs.property("sha512", mavenSha512)
-    outputs.file(mavenZip)
-    doLast {
-        val file = mavenZip.get().asFile.apply { parentFile.mkdirs() }
-        URI(url).toURL().openStream().use { input -> file.outputStream().use(input::copyTo) }
-        val actual = MessageDigest.getInstance("SHA-512").digest(file.readBytes()).joinToString("") { "%02x".format(it) }
-        if (actual != mavenSha512) {
-            file.delete()
-            throw GradleException("Maven $mavenVersion has SHA-512 $actual, expected $mavenSha512.")
-        }
-    }
-}
-val unpackMaven = tasks.register<Sync>("unpackMaven") {
-    dependsOn(downloadMaven)
-    from(zipTree(mavenZip))
-    into(layout.buildDirectory.dir("maven/dist"))
-}
+val maven = mavenDistribution("3.10.2")
 
 val prepareMavenConsumer = tasks.register<Sync>("prepareMavenConsumer") {
     from(layout.projectDirectory.dir("maven"))
@@ -105,10 +82,10 @@ val prepareMavenConsumer = tasks.register<Sync>("prepareMavenConsumer") {
 val verifyMavenConsumer = tasks.register<Exec>("verifyMavenConsumer") {
     group = "sculk integration"
     description = "Compiles a Maven consumer that imports the BOM and depends on sculk-paper-all."
-    dependsOn(publishForConsumers, prepareMavenConsumer, unpackMaven)
+    dependsOn(publishForConsumers, prepareMavenConsumer, maven.unpack)
     val dir = work.map { it.dir("maven").asFile }
     val localRepo = work.map { it.dir("m2").asFile }
-    val mvn = layout.buildDirectory.file("maven/dist/apache-maven-$mavenVersion/bin/" + if (isWindows) "mvn.cmd" else "mvn")
+    val mvn = maven.launcher
     inputs.property("paperAll", paperAllMembers)
     doFirst {
         // Maven caches snapshots by day; the local copies of Sculk go so this run reads what was just published.
@@ -116,7 +93,7 @@ val verifyMavenConsumer = tasks.register<Exec>("verifyMavenConsumer") {
         environment("JAVA_HOME", java21.get())
         workingDir(dir.get())
         commandLine(
-            mvn.get().asFile.absolutePath, "--batch-mode", "--strict-checksums", "--update-snapshots", "compile",
+            mvn.get(), "--batch-mode", "--strict-checksums", "--update-snapshots", "compile",
             "-Dmaven.repo.local=${localRepo.get().absolutePath}",
             "-Dsculk.version=$sculkVersion",
             "-Dsculk.repository=${consumerRepo.get().asFile.toURI()}",
