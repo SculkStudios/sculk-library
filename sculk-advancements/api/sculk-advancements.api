@@ -1,0 +1,53 @@
+public final class studio/sculk/advancement/AdvancementFrame : java/lang/Enum {
+	public static final field CHALLENGE Lstudio/sculk/advancement/AdvancementFrame;
+	public static final field GOAL Lstudio/sculk/advancement/AdvancementFrame;
+	public static final field TASK Lstudio/sculk/advancement/AdvancementFrame;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/advancement/AdvancementFrame;
+	public static fun values ()[Lstudio/sculk/advancement/AdvancementFrame;
+}
+
+public final class studio/sculk/advancement/AdvancementPackKt {
+	public static final fun registerAdvancements (Lio/papermc/paper/plugin/bootstrap/BootstrapContext;Ljava/util/List;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/advancement/AdvancementSpec {
+	public fun <init> (Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/text/Component;Lnet/kyori/adventure/text/Component;Lstudio/sculk/item/ItemSpec;Lstudio/sculk/advancement/AdvancementFrame;Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;ZZZ)V
+	public synthetic fun <init> (Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/text/Component;Lnet/kyori/adventure/text/Component;Lstudio/sculk/item/ItemSpec;Lstudio/sculk/advancement/AdvancementFrame;Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;ZZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAnnounce ()Z
+	public final fun getBackground ()Lnet/kyori/adventure/key/Key;
+	public final fun getDescription ()Lnet/kyori/adventure/text/Component;
+	public final fun getFrame ()Lstudio/sculk/advancement/AdvancementFrame;
+	public final fun getHidden ()Z
+	public final fun getIcon ()Lstudio/sculk/item/ItemSpec;
+	public final fun getKey ()Lnet/kyori/adventure/key/Key;
+	public final fun getParent ()Lnet/kyori/adventure/key/Key;
+	public final fun getTitle ()Lnet/kyori/adventure/text/Component;
+	public final fun getToast ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/advancement/Advancements {
+	public abstract fun grant (Ljava/util/UUID;Lnet/kyori/adventure/key/Key;)Lstudio/sculk/SculkResult;
+	public abstract fun isDone (Ljava/util/UUID;Lnet/kyori/adventure/key/Key;)Lstudio/sculk/SculkResult;
+	public abstract fun revoke (Ljava/util/UUID;Lnet/kyori/adventure/key/Key;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/advancement/PaperAdvancements : studio/sculk/advancement/Advancements {
+	public fun <init> ()V
+	public fun <init> (Lorg/bukkit/Server;)V
+	public synthetic fun <init> (Lorg/bukkit/Server;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun grant (Ljava/util/UUID;Lnet/kyori/adventure/key/Key;)Lstudio/sculk/SculkResult;
+	public fun isDone (Ljava/util/UUID;Lnet/kyori/adventure/key/Key;)Lstudio/sculk/SculkResult;
+	public fun revoke (Ljava/util/UUID;Lnet/kyori/adventure/key/Key;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/advancement/testing/FakeAdvancements : studio/sculk/advancement/Advancements {
+	public fun <init> (Ljava/util/List;Ljava/util/Set;)V
+	public final fun getGranted ()Ljava/util/Set;
+	public fun grant (Ljava/util/UUID;Lnet/kyori/adventure/key/Key;)Lstudio/sculk/SculkResult;
+	public fun isDone (Ljava/util/UUID;Lnet/kyori/adventure/key/Key;)Lstudio/sculk/SculkResult;
+	public fun revoke (Ljava/util/UUID;Lnet/kyori/adventure/key/Key;)Lstudio/sculk/SculkResult;
+	public final fun setOnline (Ljava/util/UUID;Z)V
+}
+
