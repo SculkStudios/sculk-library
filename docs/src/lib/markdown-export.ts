@@ -15,6 +15,7 @@ export interface PageSource {
 	since?: string;
 	runs?: Runs;
 	support?: Record<Platform, { level: SupportLevel; note?: string }>;
+	compiled?: boolean;
 	body: string;
 }
 
@@ -38,6 +39,7 @@ export function pageMarkdown(page: PageSource, options: ExportOptions): string {
 		const support = page.support;
 		header.push(`Support: ${PLATFORMS.map((platform) => `${PLATFORM_LABELS[platform]}: ${support[platform].note ?? LEVEL_WORDS[support[platform].level]}`).join('; ')}`);
 	}
+	if (page.compiled) header.push('Examples: every Kotlin block is compiled against Sculk on each build');
 	return `${header.join('\n')}\n\n${mdxToMarkdown(page.body, options, page.id)}\n`;
 }
 
@@ -70,7 +72,8 @@ export function mdxToMarkdown(body: string, options: ExportOptions, where = 'pag
 		const opensFence = FENCE.exec(line);
 		if (opensFence) {
 			fence = opensFence[1];
-			top.lines.push(line);
+			// The snippet check's markers mean nothing to a reader.
+			top.lines.push(line.replace(/\s+(?:nocompile|group=[\w-]+)/g, ''));
 			continue;
 		}
 		if (comment) {
