@@ -2,6 +2,7 @@ import org.gradle.internal.os.OperatingSystem
 import studio.sculk.gradle.PublishedModules
 import studio.sculk.gradle.mavenDistribution
 import studio.sculk.gradle.whenAllProjectsEvaluated
+import javax.inject.Inject
 
 // Proves published Sculk works for the two ways authors consume it (ADR-0048): a Gradle build through the
 // BOM, the catalog and sculk-paper-all, and a Maven build importing the BOM and depending on sculk-paper-all.
@@ -113,4 +114,135 @@ tasks.register("verifyConsumers") {
     group = "sculk integration"
     description = "Builds a Gradle and a Maven consumer against freshly published Sculk artifacts."
     dependsOn(verifyGradleConsumer, verifyMavenConsumer)
+}
+
+// The project generator (ADR-0060): sculkInit renders each template into an empty directory whose settings apply
+// only studio.sculk.init, then the generated project's own wrapper builds it, tests and Doctor included. Sculk
+// comes from a local Maven repository laid out as publishToMavenLocal writes one, the generated settings' only
+// source for studio.sculk while Sculk is a snapshot. Never part of `build`.
+abstract class GenerateAndBuild @Inject constructor(private val exec: ExecOperations) : DefaultTask() {
+    @get:Input abstract val arguments: ListProperty<String>
+
+    @get:Input abstract val sculkVersion: Property<String>
+
+    @get:Input abstract val expectedJars: ListProperty<String>
+
+    @get:Internal abstract val directory: DirectoryProperty
+
+    @get:Internal abstract val mavenLocal: DirectoryProperty
+
+    @get:Internal abstract val wrapper: RegularFileProperty
+
+    @get:Input abstract val javaHome: Property<String>
+
+    @get:Input abstract val javaInstallations: Property<String>
+
+    @get:Input abstract val windows: Property<Boolean>
+
+    @TaskAction
+    fun run() {
+        val dir = directory.get().asFile
+        dir.deleteRecursively()
+        dir.mkdirs()
+        dir.resolve("settings.gradle.kts").writeText(
+            """
+            pluginManagement {
+                repositories {
+                    exclusiveContent {
+                        forRepository { mavenLocal() }
+                        filter { includeGroupAndSubgroups("studio.sculk") }
+                    }
+                    gradlePluginPortal()
+                }
+            }
+            plugins {
+                id("studio.sculk.init") version "${sculkVersion.get()}"
+            }
+            """.trimIndent() + "\n",
+        )
+        val common = listOf(
+            "--no-daemon",
+            "--console=plain",
+            "--max-workers=2",
+            "-Dmaven.repo.local=${mavenLocal.get().asFile.absolutePath}",
+            "-Dorg.gradle.java.installations.paths=${javaInstallations.get()}",
+        )
+        gradle(dir, wrapper.get().asFile.absolutePath, common + "sculkInit" + arguments.get())
+        val generated = dir.resolve(if (windows.get()) "gradlew.bat" else "gradlew")
+        if (!generated.isFile) throw GradleException("sculkInit did not write the Gradle wrapper into $dir.")
+        generated.setExecutable(true)
+        // A freshly generated project must build without a single deprecation warning.
+        gradle(dir, generated.absolutePath, common + listOf("build", "--warning-mode=fail"))
+        val missing = expectedJars.get().filterNot { dir.resolve(it).isFile }
+        if (missing.isNotEmpty()) throw GradleException("The generated build did not produce $missing.")
+        logger.lifecycle("Generated and built ${dir.name}: ${expectedJars.get().joinToString()}")
+    }
+
+    private fun gradle(dir: File, launcher: String, args: List<String>) {
+        exec.exec {
+            environment("JAVA_HOME", javaHome.get())
+            workingDir(dir)
+            commandLine(listOf(launcher) + args)
+        }
+    }
+}
+
+val generatorRepo = work.map { it.dir("generator-m2") }
+val java25 = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+    .map { it.metadata.installationPath.asFile.absolutePath }
+
+// The test repository holds unique snapshots; publishToMavenLocal writes plain -SNAPSHOT files, the shape
+// Gradle's mavenLocal() reads (it ignores maven-metadata.xml), so the copy is renamed into that shape.
+val prepareGeneratorRepo = tasks.register<Sync>("prepareGeneratorRepo") {
+    dependsOn(publishForConsumers)
+    val unique = Regex.escape(sculkVersion.removeSuffix("-SNAPSHOT")) + "-\\d{8}\\.\\d{6}-\\d+"
+    val plain = sculkVersion
+    from(consumerRepo) {
+        include("studio/sculk/**")
+        exclude("**/maven-metadata*", "**/*.md5", "**/*.sha1", "**/*.sha256", "**/*.sha512", "**/*.asc")
+        filesMatching("**/*.module") { filter { line -> line.replace(Regex(unique), plain) } }
+        rename { name -> name.replace(Regex(unique), plain) }
+    }
+    into(generatorRepo)
+}
+
+// Template, the sculkInit options, and the jars its build must produce.
+val generatedTemplates = mapOf(
+    "paper" to (listOf("--name=Hello", "--group=com.example", "--platform=paper") to listOf("build/libs/hello-1.0.0.jar")),
+    "folia" to (
+        listOf("--name=Regions", "--group=com.example", "--platform=folia", "--metadata=plugin-yml", "--modules=config") to
+            listOf("build/libs/regions-1.0.0.jar")
+        ),
+    "velocity" to (
+        listOf("--name=Hub", "--group=net.example", "--platform=velocity", "--modules=config") to listOf("build/libs/hub-1.0.0.jar")
+        ),
+    "network" to (
+        listOf("--name=Net", "--group=com.example", "--platform=network", "--modules=config,inventory") to
+            listOf("paper/build/libs/paper-1.0.0.jar", "velocity/build/libs/velocity-1.0.0.jar")
+        ),
+)
+
+val generatedChecks = generatedTemplates.map { (template, spec) ->
+    tasks.register<GenerateAndBuild>("verifyGenerated${template.replaceFirstChar(Char::uppercase)}") {
+        group = "sculk integration"
+        description = "Generates the $template template with sculkInit and builds it with its own wrapper."
+        dependsOn(prepareGeneratorRepo)
+        arguments = spec.first
+        expectedJars = spec.second
+        sculkVersion = project.version.toString()
+        directory = work.map { it.dir("generated/$template") }
+        mavenLocal = generatorRepo
+        wrapper = rootProject.layout.projectDirectory.file(if (isWindows) "gradlew.bat" else "gradlew")
+        javaHome = java21
+        javaInstallations = java21.zip(java25) { a, b -> "$a,$b" }
+        windows = isWindows
+    }
+}
+// One generated build at a time: each is a whole Gradle build with its own Kotlin daemon.
+generatedChecks.zipWithNext { earlier, later -> later.configure { mustRunAfter(earlier) } }
+
+tasks.register("verifyGeneratedProjects") {
+    group = "sculk integration"
+    description = "Generates every sculkInit template and builds each against freshly published Sculk artifacts."
+    dependsOn(generatedChecks)
 }
