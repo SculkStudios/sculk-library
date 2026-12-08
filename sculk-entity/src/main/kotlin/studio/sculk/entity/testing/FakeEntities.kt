@@ -1,20 +1,31 @@
 package studio.sculk.entity.testing
 
+import kotlinx.coroutines.CompletableDeferred
 import org.bukkit.Location
 import org.bukkit.entity.Entity
+import org.bukkit.entity.LivingEntity
+import org.bukkit.entity.Player
 import studio.sculk.ResourceScope
+import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.entity.AttributeKey
 import studio.sculk.entity.CLOSED_BY_HANDLE
 import studio.sculk.entity.Entities
 import studio.sculk.entity.EntityHandle
 import studio.sculk.entity.EntityRemoval
 import studio.sculk.entity.EntitySpec
 import studio.sculk.entity.EntityState
+import studio.sculk.entity.ModifierHandle
+import studio.sculk.entity.ScopedModifier
+import studio.sculk.entity.Seat
+import studio.sculk.entity.SeatEnd
 import studio.sculk.entity.Tracking
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * An [Entities] for tests of code that spawns entities and reacts to them ending, without a server.
@@ -47,6 +58,102 @@ public class FakeEntities(override val scope: ResourceScope = ResourceScope.root
         scope.own(handle)
         return SculkResult.success(handle)
     }
+
+    private val seatList = CopyOnWriteArrayList<FakeSeat>()
+    private val modifierList = CopyOnWriteArrayList<FakeModifier>()
+
+    /** Every seat made here, ended or not, in order. */
+    public val seats: List<FakeSeat> get() = seatList.toList()
+
+    /** Every modifier applied here, removed or not, in order. */
+    public val modifiers: List<FakeModifier> get() = modifierList.toList()
+
+    /**
+     * Records a seat for [rider] at [at] owned by [scope]; the test ends it with [FakeSeat.endBy]. It
+     * reads only the rider's UUID, and refuses, as the real one does, a rider who already sits here.
+     * Throws [IllegalStateException] for a closed scope.
+     */
+    override suspend fun sit(rider: Player, at: Location, scope: ResourceScope): SculkResult<Seat> {
+        check(!scope.isClosed) { "Cannot seat a player in closed scope '${scope.name}'." }
+        if (seatList.any { it.rider == rider.uniqueId && it.end == null }) {
+            return SculkFailure.InvalidInput("rider ${rider.uniqueId}", "a player who rides nothing", "one already riding")
+        }
+        val seat = FakeSeat(rider.uniqueId, at.clone(), scope)
+        seatList += seat
+        scope.own(seat)
+        return SculkResult.success(seat)
+    }
+
+    /**
+     * Records [modifier] on [entity]'s [attribute], owned by [scope]. It reads only the entity's UUID,
+     * so it neither checks the attribute against a registry nor changes any value; the test ends it
+     * with [FakeModifier.entityLeft] as a quit or removal would. Throws [IllegalStateException] for a closed scope.
+     */
+    override suspend fun modify(
+        entity: LivingEntity,
+        attribute: AttributeKey,
+        modifier: ScopedModifier,
+        scope: ResourceScope,
+    ): SculkResult<ModifierHandle> {
+        check(!scope.isClosed) { "Cannot modify an attribute for closed scope '${scope.name}'." }
+        // The same key replaces the earlier modifier on that attribute, as on a server.
+        modifierList.filter { it.entity == entity.uniqueId && it.attribute == attribute && it.modifier.key == modifier.key }
+            .forEach(FakeModifier::entityLeft)
+        val handle = FakeModifier(entity.uniqueId, attribute, modifier, scope)
+        modifierList += handle
+        scope.own(handle)
+        return SculkResult.success(handle)
+    }
+}
+
+/** A seat of [FakeEntities]. */
+@SculkExperimental
+public class FakeSeat internal constructor(
+    override val rider: UUID,
+    /** Where the seat was placed. */
+    public val location: Location,
+    private val scope: ResourceScope,
+) : Seat {
+    override val seat: UUID = UUID.randomUUID()
+    private val ending = AtomicReference<SeatEnd?>()
+    private val ended = CompletableDeferred<SeatEnd>()
+
+    override val end: SeatEnd? get() = ending.get()
+
+    override suspend fun awaitEnd(): SeatEnd = ended.await()
+
+    override fun close(): Unit = endBy(SeatEnd.CLOSED)
+
+    /** Ends the seat as the server would for [why], such as the rider sneaking ([SeatEnd.DISMOUNTED]); once only. */
+    public fun endBy(why: SeatEnd) {
+        if (!ending.compareAndSet(null, why)) return
+        scope.release(this)
+        ended.complete(why)
+    }
+
+    override fun toString(): String = "FakeSeat($rider, ${end ?: "seated"})"
+}
+
+/** A modifier of [FakeEntities]. */
+@SculkExperimental
+public class FakeModifier internal constructor(
+    override val entity: UUID,
+    override val attribute: AttributeKey,
+    override val modifier: ScopedModifier,
+    private val scope: ResourceScope,
+) : ModifierHandle {
+    private val active = AtomicBoolean(true)
+
+    override val isActive: Boolean get() = active.get()
+
+    override fun close(): Unit = entityLeft()
+
+    /** Removes the modifier as a quit, a removal or a replacing modifier would; once only. */
+    public fun entityLeft() {
+        if (active.compareAndSet(true, false)) scope.release(this)
+    }
+
+    override fun toString(): String = "FakeModifier(${modifier.key} on $attribute of $entity, active=$isActive)"
 }
 
 /** A handle of [FakeEntities]: what the test did to its entity, and what the code under test saw. */

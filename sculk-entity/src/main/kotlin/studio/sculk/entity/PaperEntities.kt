@@ -6,13 +6,18 @@ import org.bukkit.Bukkit
 import org.bukkit.Location
 import org.bukkit.attribute.Attribute
 import org.bukkit.entity.Entity
+import org.bukkit.entity.ItemDisplay
 import org.bukkit.entity.LivingEntity
 import org.bukkit.entity.Mob
+import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
+import org.bukkit.event.entity.EntityDismountEvent
 import org.bukkit.event.entity.EntityRemoveEvent
+import org.bukkit.event.entity.PlayerDeathEvent
+import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.plugin.Plugin
 import studio.sculk.ResourceScope
 import studio.sculk.SculkFailure
@@ -35,6 +40,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 /** [Entities] on Paper, Folia and Canvas. */
 internal class PaperEntities(private val runtime: SculkRuntime, private val plugin: Plugin, private val text: Text) : Entities {
     private val handles = ConcurrentHashMap<UUID, PaperEntityHandle<*>>()
+    private val seatsByEntity = ConcurrentHashMap<UUID, PaperSeat>()
+    private val seatsByRider = ConcurrentHashMap<UUID, PaperSeat>()
+    private val modifiers: MutableSet<PaperModifier> = ConcurrentHashMap.newKeySet()
     private val listener = TrackingListener()
     private val listening = AtomicBoolean()
 
@@ -91,8 +99,78 @@ internal class PaperEntities(private val runtime: SculkRuntime, private val plug
         }
     }
 
+    override suspend fun sit(rider: Player, at: Location, scope: ResourceScope): SculkResult<Seat> {
+        val world = requireNotNull(at.world) { "A seat needs a location with a world: $at" }
+        check(!closed && !scope.isClosed) { "Cannot seat a player in closed scope '${scope.name}'." }
+        listen()
+        val place = at.clone()
+        return withRegion(place) {
+            if (!rider.isOnline) return@withRegion SculkFailure.InvalidInput("rider ${rider.name}", "an online player", "one who left")
+            if (!Bukkit.isOwnedByCurrentRegion(rider)) {
+                return@withRegion SculkFailure.InvalidInput(
+                    "seat for ${rider.name}",
+                    "a seat in the region the player stands in",
+                    "one in another region",
+                    hint = "Seat players near where they stand; teleport them first otherwise.",
+                )
+            }
+            if (rider.isInsideVehicle || seatsByRider.containsKey(rider.uniqueId)) {
+                return@withRegion SculkFailure.InvalidInput("rider ${rider.name}", "a player who rides nothing", "one already riding")
+            }
+            val exit = rider.location
+            val entity = world.spawn(place, ItemDisplay::class.java) { display ->
+                // Never saved: a crash or a missed close cannot leave a seat in the world file.
+                display.isPersistent = false
+                display.setGravity(false)
+                display.isInvulnerable = true
+                display.isSilent = true
+            }
+            if (!entity.isValid) return@withRegion EntitySpawnRefused(entity.type.key.asString())
+            val seat = PaperSeat(this@PaperEntities, rider, entity, place, exit, scope)
+            seatsByEntity[seat.seat] = seat
+            seatsByRider[seat.rider] = seat
+            if (!entity.addPassenger(rider)) {
+                forget(seat)
+                entity.remove()
+                return@withRegion MountRefused(rider.type.key.asString(), entity.type.key.asString())
+            }
+            scope.own(seat)
+            SculkResult.success(seat)
+        }
+    }
+
+    override suspend fun modify(
+        entity: LivingEntity,
+        attribute: AttributeKey,
+        modifier: ScopedModifier,
+        scope: ResourceScope,
+    ): SculkResult<ModifierHandle> {
+        check(!closed && !scope.isClosed) { "Cannot modify an attribute for closed scope '${scope.name}'." }
+        val resolved = attribute.resolve() ?: return unknownAttribute(attribute)
+        listen()
+        val outcome = withEntity(entity) {
+            if (!entity.isValid) return@withEntity null
+            val handle = PaperModifier(this@PaperEntities, entity, resolved, attribute, modifier, scope)
+            handle.apply()
+            modifiers += handle
+            scope.own(handle)
+            handle
+        }
+        return outcome.getOrNull()?.let { SculkResult.success(it) }
+            ?: SculkFailure.InvalidInput("entity ${entity.uniqueId}", "an entity in the world", "one that was removed")
+    }
+
     internal fun forget(handle: PaperEntityHandle<*>) {
         handles.remove(handle.id, handle)
+    }
+
+    internal fun forget(seat: PaperSeat) {
+        seatsByEntity.remove(seat.seat, seat)
+        seatsByRider.remove(seat.rider, seat)
+    }
+
+    internal fun forget(modifier: PaperModifier) {
+        modifiers.remove(modifier)
     }
 
     /** Schedules [work] for the next tick; a refusal means the server or plugin is shutting down, and the work is dropped. */
@@ -141,17 +219,45 @@ internal class PaperEntities(private val runtime: SculkRuntime, private val plug
     private fun shutDown() {
         closed = true
         handles.values.toList().forEach(PaperEntityHandle<*>::close)
+        seatsByEntity.values.toList().forEach(PaperSeat::close)
+        modifiers.toList().forEach(PaperModifier::close)
         if (listening.get()) HandlerList.unregisterAll(listener)
     }
 
     private inner class TrackingListener : Listener {
-        // Both events fire on the thread that owns the entity, which is the only thread that changes its tracking state.
+        // Every event here fires on the thread that owns its entity, which is the only thread that changes its tracking state.
         @EventHandler(priority = EventPriority.MONITOR)
         fun onRemove(event: EntityRemoveEvent) {
-            val handle = handles[event.entity.uniqueId] ?: return
             // A dimension change carries no cause: the entity lives on, under the same UUID, in the other world.
             val cause: EntityRemoveEvent.Cause? = event.cause
-            if (cause != null) handle.leftWorld(event.entity, cause.name)
+            if (cause == null) return
+            val id = event.entity.uniqueId
+            handles[id]?.leftWorld(event.entity, cause.name)
+            seatsByEntity[id]?.finish(SeatEnd.REMOVED)
+            if (event.entity !is Player) modifiers.filter { it.entity == id }.forEach { it.finish(removeFromEntity = false) }
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        fun onDismount(event: EntityDismountEvent) {
+            val seat = seatsByEntity[event.dismounted.uniqueId] ?: return
+            if (seat.rider == event.entity.uniqueId) seat.finish(SeatEnd.DISMOUNTED)
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR)
+        fun onDeath(event: PlayerDeathEvent) {
+            seatsByRider[event.player.uniqueId]?.finish(SeatEnd.DIED)
+        }
+
+        // A transient modifier is not saved, but removing it here keeps a player who rejoins before
+        // the scope closes from finding it again on an object Paper reuses.
+        @EventHandler(priority = EventPriority.MONITOR)
+        fun onQuit(event: PlayerQuitEvent) {
+            val id = event.player.uniqueId
+            seatsByRider[id]?.finish(SeatEnd.QUIT)
+            modifiers.filter { it.entity == id }.forEach { modifier ->
+                modifier.removeNow()
+                modifier.finish(removeFromEntity = false)
+            }
         }
 
         @EventHandler(priority = EventPriority.MONITOR)
