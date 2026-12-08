@@ -51,6 +51,7 @@ public fun interface Interpolator<T> {
 
         /** Keeps the earlier value until the later one is reached, for values that cannot blend. One shared instance. */
         public fun <T> hold(): Interpolator<T> {
+            // HOLD only returns one of its two arguments, so it serves any T.
             @Suppress("UNCHECKED_CAST")
             return HOLD as Interpolator<T>
         }

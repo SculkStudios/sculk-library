@@ -137,6 +137,7 @@ internal class FakeServer : AutoCloseable {
         when (method.name) {
             "runDelayed" -> {
                 if (refusing) throw IllegalPluginAccessException("Plugin attempted to register task while disabled")
+                // The argument order of Paper's RegionScheduler.runDelayed.
                 @Suppress("UNCHECKED_CAST")
                 val task = args[4] as java.util.function.Consumer<Any?>
                 synchronized(pendingTasks) { pendingTasks += Task(null, { task.accept(null) }, null) }
@@ -266,6 +267,7 @@ internal class FakeServer : AutoCloseable {
                 "run", "runDelayed" -> {
                     if (refusing) throw IllegalPluginAccessException("Plugin attempted to register task while disabled")
                     if (!online) return@fake null
+                    // The argument order of Paper's EntityScheduler.run and runDelayed.
                     @Suppress("UNCHECKED_CAST")
                     val task = args[1] as java.util.function.Consumer<Any?>
                     synchronized(pendingTasks) { pendingTasks += Task(this, { task.accept(null) }, args[2] as Runnable?) }

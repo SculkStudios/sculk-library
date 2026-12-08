@@ -49,6 +49,7 @@ internal class VelocityTreeCompiler(
     private val execute: (CommandExecutor, List<Bound>, CommandContext<VelocitySource>) -> Int,
 ) {
     fun compile(spec: CommandSpec): LiteralArgumentBuilder<VelocitySource> {
+        // The root of a command spec is always a literal node.
         @Suppress("UNCHECKED_CAST")
         return compileNode(spec.root, emptyList()).single() as LiteralArgumentBuilder<VelocitySource>
     }

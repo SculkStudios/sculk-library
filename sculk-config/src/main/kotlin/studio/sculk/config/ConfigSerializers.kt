@@ -68,12 +68,14 @@ public object ConfigSerializers {
 internal object Durations {
     private const val NAME = "kotlin.time.Duration"
 
+    // The serial name proves T is Duration.
     @Suppress("UNCHECKED_CAST")
     fun <T> reader(deserializer: DeserializationStrategy<T>, module: SerializersModule): DeserializationStrategy<T> {
         if (deserializer.descriptor.serialName != NAME) return deserializer
         return module.getContextual(Duration::class) as DeserializationStrategy<T>? ?: deserializer
     }
 
+    // The serial name proves T is Duration.
     @Suppress("UNCHECKED_CAST")
     fun <T> writer(serializer: SerializationStrategy<T>, module: SerializersModule): SerializationStrategy<T> {
         if (serializer.descriptor.serialName != NAME) return serializer

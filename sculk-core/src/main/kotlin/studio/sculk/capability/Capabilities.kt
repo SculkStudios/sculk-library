@@ -9,6 +9,7 @@ import studio.sculk.annotation.SculkStable
 public class Capabilities private constructor(private val resolved: Map<CapabilityKey<*>, Capability<*>>) {
     /** The resolved state of [key]; a key nobody provides is [Capability.Unavailable]. */
     public operator fun <S : Any> get(key: CapabilityKey<S>): Capability<S> {
+        // Providers are stored under their own key, so the key's type argument holds.
         @Suppress("UNCHECKED_CAST")
         return resolved[key] as Capability<S>? ?: Capability.Unavailable("no provider on this platform")
     }

@@ -74,6 +74,7 @@ internal class PaperEvents(private val runtime: PaperRuntime) : SculkEvents {
         val executor = EventExecutor { _, event ->
             if (!type.isInstance(event)) return@EventExecutor
             if (!includeCancelled && (event as? Cancellable)?.isCancelled == true) return@EventExecutor
+            // type.isInstance(event) was checked above.
             @Suppress("UNCHECKED_CAST")
             report(type) { run(event as E) }
         }

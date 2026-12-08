@@ -53,6 +53,7 @@ public open class CommandContext internal constructor(
             declaration.optional -> declaration.defaultFor(this)
             else -> throw IllegalStateException("$argument is not part of the command path that ran.")
         }
+        // Each argument stores only values its own type produced.
         @Suppress("UNCHECKED_CAST")
         return value as T
     }

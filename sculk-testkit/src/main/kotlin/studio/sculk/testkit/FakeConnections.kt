@@ -287,6 +287,7 @@ public class FakeConfiguringPlayer(
     override val isConnected: Boolean get() = connections.info(playerId) != null
 
     override fun <T : Any> preloaded(key: PreloadKey<T>): T? {
+        // Preloads are given under their own key.
         @Suppress("UNCHECKED_CAST")
         return preloads[key] as T?
     }

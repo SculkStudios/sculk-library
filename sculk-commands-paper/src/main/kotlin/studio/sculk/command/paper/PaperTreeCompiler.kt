@@ -60,6 +60,7 @@ internal class PaperTreeCompiler(
     private val execute: (CommandExecutor, List<Bound>, CommandContext<CommandSourceStack>) -> Int,
 ) {
     fun compile(spec: CommandSpec): LiteralCommandNode<CommandSourceStack> {
+        // The root of a command spec is always a literal node.
         @Suppress("UNCHECKED_CAST")
         return compileNode(spec.root, emptyList()).single().build() as LiteralCommandNode<CommandSourceStack>
     }

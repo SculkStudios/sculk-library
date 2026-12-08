@@ -127,6 +127,7 @@ public interface NewerArgumentAdapter {
 }
 
 private fun <T : Any> NewerArgumentType<T>.toPaper(expected: String): PaperArgument<T, Any> {
+    // The resolver reads the native type's own result, so widening its type argument is safe.
     @Suppress("UNCHECKED_CAST")
     return paper(native as BrigadierType<Any>, expected, resolve = resolve)
 }

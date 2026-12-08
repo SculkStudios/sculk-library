@@ -39,6 +39,7 @@ internal class ComposeEventAdapter : ComposeAdapter {
         val provider = RegistryEventLookup.provider<T, B>(registry)
         val byKey = RegistryEventLookup.composeByKey ?: return provider.compose()
 
+        // Paper's compose event for a registry key is typed by that registry.
         @Suppress("UNCHECKED_CAST")
         return byKey.invoke(null, registry) as LifecycleEventType.Prioritizable<BootstrapContext, RegistryComposeEvent<T, B>>
     }

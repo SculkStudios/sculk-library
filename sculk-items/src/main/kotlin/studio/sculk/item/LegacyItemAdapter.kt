@@ -63,6 +63,7 @@ internal class LegacyItemAdapter : ItemAdapter {
     // lines an item adds below its name, which hides more than the one component.
     private fun hideComponent(stack: ItemStack, type: DataComponentType) {
         if (type is DataComponentType.Valued<*>) {
+            // Read and written back through the same component type.
             @Suppress("UNCHECKED_CAST")
             val valued = type as DataComponentType.Valued<Any>
             val current = stack.getData(valued)

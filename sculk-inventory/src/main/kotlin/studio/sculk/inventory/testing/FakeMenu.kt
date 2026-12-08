@@ -159,6 +159,7 @@ public class FakeMenu<S : Any>(public val spec: MenuSpec<S>, state: S, public va
     public fun <T : Any> next(menu: MenuSpec<T>): FakeMenu<T> {
         val next = checkNotNull(opened) { "no menu was opened" }
         check(next.spec === menu) { "another menu was opened" }
+        // The opened spec is this menu, checked above, so its state has this menu's type.
         @Suppress("UNCHECKED_CAST")
         return FakeMenu(menu, next.state as T, player).also { it.history = next.history }
     }

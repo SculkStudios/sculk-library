@@ -130,6 +130,7 @@ internal class IntegrationGuard(
             return (bound as? ParameterizedType)?.actualTypeArguments?.firstOrNull()
         }
 
+        // Only called on the continuation argument of a suspending interface method.
         @Suppress("UNCHECKED_CAST")
         fun Any?.asContinuation(): Continuation<Any?> = this as Continuation<Any?>
     }

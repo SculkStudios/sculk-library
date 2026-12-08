@@ -274,6 +274,7 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
     /** Makes this argument optional; it reads as null when left out. See the other overload for one in the middle. */
     public fun <T : Any> ArgumentRef<T>.optional(): ArgumentRef<T?> {
         declaration.optional = true
+        // The same reference, now read as nullable: T is a subtype of T?.
         @Suppress("UNCHECKED_CAST")
         return this as ArgumentRef<T?>
     }

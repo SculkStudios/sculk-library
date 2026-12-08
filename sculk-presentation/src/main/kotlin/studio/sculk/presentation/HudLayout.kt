@@ -93,14 +93,13 @@ public sealed class Surface(public val update: Update, internal val showWhen: ((
         public val align: SidebarAlign,
         update: Update,
         showWhen: ((Player) -> Boolean)?,
-        @Suppress("UNUSED_PARAMETER") primary: Unit,
     ) : Surface(update, showWhen) {
         public constructor(
             title: String,
             lines: List<String>,
             update: Update = Update.OnChange,
             showWhen: ((Player) -> Boolean)? = null,
-        ) : this(title, lines, emptyList(), null, SidebarAlign.LEFT, update, showWhen, Unit)
+        ) : this(title, lines, emptyList(), null, SidebarAlign.LEFT, update, showWhen)
 
         /**
          * A sidebar of [lines], each with the text at its right, if any, in place of its score number; a line
@@ -115,7 +114,7 @@ public sealed class Surface(public val update: Update, internal val showWhen: ((
             align: SidebarAlign,
             update: Update = Update.OnChange,
             showWhen: ((Player) -> Boolean)? = null,
-        ) : this(title, lines.map { it.text }, lines.map { it.number }, numberStyle, align, update, showWhen, Unit)
+        ) : this(title, lines.map { it.text }, lines.map { it.number }, numberStyle, align, update, showWhen)
 
         public val lines: List<String> = lines.toList()
 

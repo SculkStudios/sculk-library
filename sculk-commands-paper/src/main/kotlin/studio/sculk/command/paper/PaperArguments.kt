@@ -60,6 +60,7 @@ public class PaperArgument<T : Any, N : Any> internal constructor(
 ) : ArgumentType<T>,
     NativeArgument {
     internal fun resolveRaw(raw: Any, stack: CommandSourceStack): T {
+        // Brigadier hands back the value this argument's native type parsed.
         @Suppress("UNCHECKED_CAST")
         return resolve(raw as N, stack)
     }

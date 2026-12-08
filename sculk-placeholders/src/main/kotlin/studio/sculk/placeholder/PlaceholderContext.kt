@@ -23,6 +23,7 @@ public open class PlaceholderContext internal constructor(
     public operator fun <T : Any> get(argument: PlaceholderArgument<T>): T {
         val index = declared.indexOfFirst { it === argument }
         check(index >= 0) { "$argument is not an argument of <${key.tag}>." }
+        // Each value was parsed by the argument declared at its index.
         @Suppress("UNCHECKED_CAST")
         return values[index] as T
     }

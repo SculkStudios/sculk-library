@@ -343,6 +343,7 @@ class ItemsCheckPlugin : JavaPlugin() {
         val types = DataComponentTypes::class.java
         val field = fields.firstNotNullOfOrNull { name -> runCatching { types.getField(name) }.getOrNull() }
             ?: error("this server has none of ${fields.joinToString()}")
+        // Read back through the same component type, so the value type is the field's own.
         @Suppress("UNCHECKED_CAST")
         val type = field.get(null) as DataComponentType.Valued<Any>
         return getData(type)

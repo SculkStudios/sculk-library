@@ -64,6 +64,7 @@ public object RegistryEventLookup {
     /** The event provider of [registry]; throws [IllegalArgumentException] when this server's registry accepts no entries. */
     public fun <T : Any, B : RegistryBuilder<T>> provider(registry: RegistryKey<T>): RegistryEventProvider<T, B> {
         val provider = requireNotNull(providers[registry]) { "the ${registry.key().asString()} registry accepts no entries on this server" }
+        // Paper creates each provider for its own registry, typed by the entry and its builder.
         @Suppress("UNCHECKED_CAST")
         return provider as RegistryEventProvider<T, B>
     }
@@ -71,6 +72,7 @@ public object RegistryEventLookup {
     internal fun <T : Any, B : RegistryBuilder<T>> entryAdd(registry: RegistryKey<T>): RegistryEntryAddEventType<T, B> {
         val byKey = entryAddByKey ?: return provider<T, B>(registry).entryAdd()
         require(isWritable(registry)) { "the ${registry.key().asString()} registry accepts no entries on this server" }
+        // Paper's entry-add event for a registry key is typed by that registry.
         @Suppress("UNCHECKED_CAST")
         return byKey.invoke(null, registry) as RegistryEntryAddEventType<T, B>
     }

@@ -47,17 +47,20 @@ public class LocalEventBus(
     private val sequence = AtomicLong()
 
     override fun <E : Any> listen(type: KClass<E>, priority: EventPriority, includeCancelled: Boolean, handler: (E) -> Unit): SculkHandle {
+        // fire passes a handler only events its type accepts.
         @Suppress("UNCHECKED_CAST")
         return add(Handler.Immediate(type, priority, includeCancelled, sequence.getAndIncrement(), handler as (Any) -> Unit))
     }
 
     override fun <E : Any> observe(type: KClass<E>, includeCancelled: Boolean, handler: suspend (E) -> Unit): SculkHandle {
+        // fire passes a handler only events its type accepts.
         @Suppress("UNCHECKED_CAST")
         return add(Handler.Observer(type, includeCancelled, sequence.getAndIncrement(), handler as suspend (Any) -> Unit))
     }
 
     override fun <E : Any> await(type: KClass<E>, priority: EventPriority, timeout: Duration, handler: suspend (E) -> Unit): SculkHandle {
         require(timeout.isPositive()) { "An await handler needs a positive timeout, but was $timeout." }
+        // fire passes a handler only events its type accepts.
         @Suppress("UNCHECKED_CAST")
         return add(Handler.Awaited(type, priority, sequence.getAndIncrement(), timeout, handler as suspend (Any) -> Unit))
     }

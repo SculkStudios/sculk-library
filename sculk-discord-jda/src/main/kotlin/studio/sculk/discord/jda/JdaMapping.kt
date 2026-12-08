@@ -421,6 +421,7 @@ public object JdaMapping {
         embed.thumbnail?.let(::setThumbnail)
     }.build()
 
+    // JDA's withUniqueId returns a copy of the component's own type.
     @Suppress("UNCHECKED_CAST")
     private fun <T : net.dv8tion.jda.api.components.Component> withId(component: T, id: Int?): T =
         if (id == null) component else component.withUniqueId(id) as T

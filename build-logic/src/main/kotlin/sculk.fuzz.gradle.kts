@@ -1,12 +1,9 @@
 import studio.sculk.gradle.verificationSourceSet
 import studio.sculk.gradle.verificationTests
 
-// Jazzer fuzz targets for the module's parsers of untrusted input, in src/fuzzTest. `fuzzTest` and `fuzzTestJdk25`
-// replay each target's seeds and every input that ever failed (src/fuzzTest/resources/<package>/<Class>Inputs/<method>)
-// as ordinary JUnit tests; CI runs them on pull requests and on demand. `fuzz` fuzzes one target for a while:
-//   ./gradlew :sculk-text:fuzz -Psculk.fuzz.target=studio.sculk.text.AmountsFuzzTest -Psculk.fuzz.duration=60s
-// It writes its corpus and any failing input under build/fuzz; copy a failing input into the inputs directory
-// with the fix, so the regression stays.
+// Jazzer fuzz targets for parsers of untrusted input, in src/fuzzTest. `fuzzTest` and `fuzzTestJdk25` replay each target's
+// seeds and saved failures (src/fuzzTest/resources/<package>/<Class>Inputs/<method>) as JUnit tests. `fuzz` fuzzes one
+// target (-Psculk.fuzz.target, -Psculk.fuzz.duration); copy a failing input it writes under build/fuzz in with the fix.
 
 plugins {
     id("sculk.jvm")

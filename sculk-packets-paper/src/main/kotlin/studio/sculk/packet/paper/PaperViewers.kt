@@ -125,6 +125,7 @@ public class PaperViewers(private val runtime: PaperRuntime) {
             }
         }
 
+        // UnsafeValues is deprecated as a whole, but nextEntityId has no supported replacement.
         @Suppress("DEPRECATION")
         fun find(name: String, type: MethodType): MethodHandle? = try {
             MethodHandles.publicLookup().findVirtual(org.bukkit.UnsafeValues::class.java, name, type)

@@ -13,7 +13,7 @@ dependencies {
 }
 
 // The subject is disabled under a real client and must leave nothing behind, its class loader
-// included (M7). PacketEvents is installed so the subject's packet listeners live in another
+// included. PacketEvents is installed so the subject's packet listeners live in another
 // plugin's registry, the classic place for a disabled plugin to stay reachable.
 val packetEvents = "PacketEvents2140"
 registerVerifiedDownload(
