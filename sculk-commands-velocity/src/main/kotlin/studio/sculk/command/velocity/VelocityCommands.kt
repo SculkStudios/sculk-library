@@ -23,6 +23,7 @@ import studio.sculk.command.CommandErrors
 import studio.sculk.command.CommandExecutor
 import studio.sculk.command.CommandMessages
 import studio.sculk.command.CommandNode
+import studio.sculk.command.CommandRegistry
 import studio.sculk.command.CommandResult
 import studio.sculk.command.CommandSource
 import studio.sculk.command.CommandSpec
@@ -54,7 +55,11 @@ public class VelocityCommands internal constructor(
     private val runtime: VelocityRuntime,
     public val text: Text,
     public val messages: CommandMessages,
-) {
+) : CommandRegistry {
+    private val registered = java.util.concurrent.CopyOnWriteArrayList<CommandSpec>()
+
+    override val commands: List<CommandSpec> get() = registered.toList()
+
     /** Handlers for exceptions no command handles itself. */
     public val errors: CommandErrors = CommandErrors()
 
@@ -72,10 +77,12 @@ public class VelocityCommands internal constructor(
         val plugin = runtime.container.instance.orElseThrow { IllegalStateException("${runtime.name} has no plugin instance yet.") }
         val meta = manager.metaBuilder(command).aliases(*spec.aliases.toTypedArray()).plugin(plugin).build()
         manager.register(meta, command)
+        registered += spec
         // Unregistering by name would remove only that label and leave the aliases registered.
         val onClose = runtime.scope.resources.onClose { manager.unregister(meta) }
         return SculkHandle.once {
             onClose.close()
+            registered -= spec
             manager.unregister(meta)
         }
     }
@@ -247,4 +254,7 @@ public val SculkContext.playerOrNull: Player? get() = velocitySource as? Player
 /** This runtime's command registry, created on first use. */
 @SculkStable
 public fun VelocityRuntime.commands(text: Text = Text.DEFAULT, messages: CommandMessages = CommandMessages.DEFAULT): VelocityCommands =
-    synchronized(services) { services.find<VelocityCommands>() ?: services.register(VelocityCommands(this, text, messages)) }
+    synchronized(services) {
+        services.find<VelocityCommands>()
+            ?: services.register(VelocityCommands(this, text, messages)).also { services.register<CommandRegistry>(it) }
+    }

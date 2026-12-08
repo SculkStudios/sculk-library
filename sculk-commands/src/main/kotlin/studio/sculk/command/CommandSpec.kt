@@ -28,15 +28,18 @@ public class CommandSpec internal constructor(
      * it does, and what each argument on it is. A form's description is that of the deepest word on
      * it that has one, so forms share their branch's description and fall back to the command's.
      */
-    public fun help(source: CommandSource): List<HelpEntry> = buildList {
+    public fun help(source: CommandSource): List<HelpEntry> = walk { it.requirement.test(source) }.map { it.second }
+
+    /** Every runnable path through nodes that pass [visible], with its help entry, in declaration order. */
+    internal fun walk(visible: (CommandNode) -> Boolean): List<Pair<List<CommandNode>, HelpEntry>> = buildList {
         fun visit(node: CommandNode, path: List<CommandNode>) {
-            if (!node.requirement.test(source)) return
+            if (!visible(node)) return
             val here = path + node
             val executor = node.executor
             val delegatesToOptional = node.children.any { child ->
                 child is CommandNode.Argument<*> && child.handle.isOptional && child.executor?.origin === executor?.origin
             }
-            if (executor != null && !delegatesToOptional) add(HelpEntry.of(this@CommandSpec, here, executor))
+            if (executor != null && !delegatesToOptional) add(here to HelpEntry.of(this@CommandSpec, here, executor))
             node.children.forEach { visit(it, here) }
         }
         visit(root, emptyList())

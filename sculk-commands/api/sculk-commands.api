@@ -216,13 +216,13 @@ public class studio/sculk/command/CommandContext {
 public final class studio/sculk/command/CommandContext$Companion {
 }
 
-public final class studio/sculk/command/CommandDispatcher {
+public final class studio/sculk/command/CommandDispatcher : studio/sculk/command/CommandRegistry {
 	public fun <init> ()V
 	public fun <init> (Lstudio/sculk/text/Text;Lstudio/sculk/command/CommandMessages;Lstudio/sculk/time/SculkClock;)V
 	public synthetic fun <init> (Lstudio/sculk/text/Text;Lstudio/sculk/command/CommandMessages;Lstudio/sculk/time/SculkClock;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun execute (Lstudio/sculk/command/CommandSource;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getClock ()Lstudio/sculk/time/SculkClock;
-	public final fun getCommands ()Ljava/util/Collection;
+	public fun getCommands ()Ljava/util/List;
 	public final fun getErrors ()Lstudio/sculk/command/CommandErrors;
 	public final fun getMessages ()Lstudio/sculk/command/CommandMessages;
 	public final fun getText ()Lstudio/sculk/text/Text;
@@ -259,6 +259,14 @@ public final class studio/sculk/command/CommandHelp {
 	public static final field INSTANCE Lstudio/sculk/command/CommandHelp;
 	public final fun entry (Lstudio/sculk/command/HelpEntry;Lstudio/sculk/text/Text;Lstudio/sculk/command/CommandMessages;)Lnet/kyori/adventure/text/Component;
 	public final fun page (Ljava/util/List;IILjava/lang/String;Ljava/lang/String;Lstudio/sculk/text/Text;Lstudio/sculk/command/CommandMessages;)Ljava/util/List;
+}
+
+public final class studio/sculk/command/CommandManifest {
+	public fun <init> (Ljava/util/List;)V
+	public final fun forms (Lstudio/sculk/command/CommandSpec;)Ljava/util/List;
+	public final fun getCommands ()Ljava/util/List;
+	public final fun json ()Ljava/lang/String;
+	public final fun markdown ()Ljava/lang/String;
 }
 
 public final class studio/sculk/command/CommandMessages {
@@ -347,6 +355,10 @@ public final class studio/sculk/command/CommandReader {
 	public final fun readWord ()Ljava/lang/String;
 	public final fun reset (I)V
 	public final fun skipSeparator ()Z
+}
+
+public abstract interface class studio/sculk/command/CommandRegistry {
+	public abstract fun getCommands ()Ljava/util/List;
 }
 
 public abstract class studio/sculk/command/CommandResult {
@@ -516,6 +528,12 @@ public final class studio/sculk/command/HelpEntry {
 	public final fun getDescription ()Ljava/lang/String;
 	public final fun getSuggestion ()Ljava/lang/String;
 	public final fun getUsage ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/command/ManifestForm {
+	public final fun getEntry ()Lstudio/sculk/command/HelpEntry;
+	public final fun getPermissions ()Ljava/util/List;
 	public fun toString ()Ljava/lang/String;
 }
 
