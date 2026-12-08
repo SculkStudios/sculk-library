@@ -6,7 +6,7 @@ import kotlin.reflect.KClass
 /**
  * The one [type] service of this runtime, made by [create] on first use and the same instance on every
  * later call; it lives as long as the runtime and closes with it. How every platform-bound entry point,
- * such as `Menus(runtime)` or `Worlds(runtime)`, caches itself. Not API.
+ * such as `Menus(runtime)` or `Worlds(runtime)`, caches itself.
  */
 @SculkInternal
 public fun <T : Any> PaperRuntime.service(type: KClass<T>, create: () -> T): T =

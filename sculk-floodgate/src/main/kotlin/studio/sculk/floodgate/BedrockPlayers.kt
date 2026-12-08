@@ -7,7 +7,7 @@ import java.util.UUID
 
 /**
  * Which connected players joined from Minecraft: Bedrock Edition through Geyser and Floodgate, and
- * what they play on (ADR-0040): enough to give a touch-screen player bigger buttons or skip a chest
+ * what they play on: enough to give a touch-screen player bigger buttons or skip a chest
  * menu Bedrock renders poorly. Get one with [bedrockPlayers].
  *
  * Thread-safe and non-blocking: Floodgate keeps its players in memory. A player is known from the

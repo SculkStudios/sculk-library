@@ -44,6 +44,10 @@ public class TaskTracker(private val description: String, private val recordSite
 
         internal fun claim(): Boolean = claimed.compareAndSet(false, true).also { if (it) live.remove(this) }
 
+        /**
+         * Runs the work, once for a one-shot task however often it is called, and on every call for a
+         * repeating one until it is retired.
+         */
         public fun run() {
             if (repeating) {
                 if (!claimed.get()) work.run()
@@ -52,6 +56,10 @@ public class TaskTracker(private val description: String, private val recordSite
             }
         }
 
+        /**
+         * Tells the work it will not run again, so a coroutine waiting to resume through it is cancelled;
+         * nothing happens once a one-shot task ran or the task was retired.
+         */
         public fun retire() {
             if (claim()) work.retired()
         }

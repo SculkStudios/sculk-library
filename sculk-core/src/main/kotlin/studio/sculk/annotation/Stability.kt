@@ -13,7 +13,10 @@ public annotation class SculkStable
 @Retention(AnnotationRetention.BINARY)
 public annotation class SculkExperimental
 
-/** Not API. Public only so Sculk modules can share it; excluded from ABI dumps and documentation. */
+/**
+ * Marks a declaration Sculk's modules share with each other. Plugins must not use it: it is excluded
+ * from ABI dumps and documentation and changes without notice.
+ */
 @SculkStable
 @MustBeDocumented
 @RequiresOptIn(message = "Sculk internal API: it is not supported and may change at any time.", level = RequiresOptIn.Level.ERROR)

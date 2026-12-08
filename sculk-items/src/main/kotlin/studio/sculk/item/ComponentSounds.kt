@@ -12,7 +12,7 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * The sound members of item components, which take and return a `Key` up to Paper 26.3 and an
  * `org.bukkit.Sound` from 26.4. Main code and the adapters compile against APIs with `Key`, so each
- * member is found by name on its API interface, once. Not API.
+ * member is found by name on its API interface, once.
  */
 @SculkInternal
 public object ComponentSounds {

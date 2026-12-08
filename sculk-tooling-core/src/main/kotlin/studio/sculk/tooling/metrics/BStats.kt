@@ -6,7 +6,7 @@ import studio.sculk.tooling.PluginLayout
 import studio.sculk.tooling.doctor.Relocation
 
 /**
- * bStats as a build feature (ADR-0061): the client artifact for a flavour, its relocation into the plugin's own
+ * bStats as a build feature: the client artifact for a flavour, its relocation into the plugin's own
  * package, and the Java source of a small class that starts it with the plugin's service id. bStats refuses to run
  * from its own package, so every plugin carries its own relocated copy.
  */

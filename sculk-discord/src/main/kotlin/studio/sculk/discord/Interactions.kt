@@ -25,19 +25,25 @@ public class DiscordUser(
  */
 @SculkExperimental
 public interface InteractionResponder {
+    /** The first answer: [message], seen only by the user when [ephemeral]. Due within 3 seconds of the interaction. */
     public suspend fun reply(message: DiscordMessage, ephemeral: Boolean): SculkResult<Unit>
 
+    /** The first answer when the real one takes longer than 3 seconds: a loading state, only for the user when [ephemeral]. */
     public suspend fun defer(ephemeral: Boolean): SculkResult<Unit>
 
     /** Replaces the message the component sits on. */
     public suspend fun update(message: DiscordMessage): SculkResult<Unit>
 
+    /** Acknowledges a component press without changing its message now. */
     public suspend fun deferUpdate(): SculkResult<Unit>
 
+    /** Answers by showing [modal]. */
     public suspend fun openModal(modal: Modal): SculkResult<Unit>
 
+    /** Sends another message, only after the first answer and for 15 minutes; seen only by the user when [ephemeral]. */
     public suspend fun followUp(message: DiscordMessage, ephemeral: Boolean): SculkResult<SentMessage>
 
+    /** Replaces the first answer, or the message a deferred update acknowledged; only after the first answer and for 15 minutes. */
     public suspend fun editReply(message: DiscordMessage): SculkResult<Unit>
 }
 
@@ -170,19 +176,25 @@ public class CommandInteraction(
     public val subcommands: List<String> = subcommands.toList()
     public val options: Map<String, OptionValue> = options.toMap()
 
+    /** The text given to option [name], or null when it was not given or is not text. */
     public fun text(name: String): String? = (options[name] as? OptionValue.Text)?.value
 
+    /** The whole number given to option [name], or null when it was not given or is not one. */
     public fun integer(name: String): Long? = (options[name] as? OptionValue.Integer)?.value
 
+    /** The decimal number given to option [name], or null when it was not given or is not one. */
     public fun number(name: String): Double? = (options[name] as? OptionValue.Number)?.value
 
+    /** The choice given to option [name], or null when it was not given or is not a boolean. */
     public fun bool(name: String): Boolean? = (options[name] as? OptionValue.Bool)?.value
 
-    /** The id of a user, role, channel or mentionable option. */
+    /** The id given to a user, role, channel or mentionable option [name], or null when it was not given or is another kind. */
     public fun entity(name: String): Snowflake? = (options[name] as? OptionValue.Entity)?.id
 
+    /** The file uploaded for option [name], or null when it was not given or is not a file. */
     public fun attachment(name: String): OptionValue.Attachment? = options[name] as? OptionValue.Attachment
 
+    /** Answers by showing [modal]; its submission arrives at the handler for its custom id. */
     public suspend fun openModal(modal: Modal): SculkResult<Unit> = respondModal(modal)
 
     override fun toString(): String = "CommandInteraction(/${(listOf(command) + subcommands).joinToString(" ")} by ${user.id})"
@@ -202,21 +214,26 @@ public class ContextMenuInteraction(
     public val target: Snowflake,
     member: DiscordMember? = null,
 ) : Interaction(id, user, guildId, channelId, locale, responder, member) {
+    /** Answers by showing [modal]; its submission arrives at the handler for its custom id. */
     public suspend fun openModal(modal: Modal): SculkResult<Unit> = respondModal(modal)
 }
 
 /** A value given to a command option. */
 @SculkExperimental
 public sealed class OptionValue {
+    /** A string option's value. */
     @SculkExperimental
     public class Text(public val value: String) : OptionValue()
 
+    /** An integer option's value. */
     @SculkExperimental
     public class Integer(public val value: Long) : OptionValue()
 
+    /** A number option's value. */
     @SculkExperimental
     public class Number(public val value: Double) : OptionValue()
 
+    /** A boolean option's value. */
     @SculkExperimental
     public class Bool(public val value: Boolean) : OptionValue()
 
@@ -249,9 +266,11 @@ public sealed class ComponentInteraction(
     /** Acknowledges without a visible answer; [editReply] then edits the component's message. */
     public suspend fun deferUpdate(): SculkResult<Unit> = respondDeferUpdate()
 
+    /** Answers by showing [modal]; its submission arrives at the handler for its custom id. */
     public suspend fun openModal(modal: Modal): SculkResult<Unit> = respondModal(modal)
 }
 
+/** A press on a button of [messageId]. */
 @SculkExperimental
 public class ButtonInteraction(
     id: Snowflake,
@@ -303,7 +322,7 @@ public class ModalSubmitInteraction(
 ) : Interaction(id, user, guildId, channelId, locale, responder, member) {
     public val values: Map<String, ModalValue> = values.toMap()
 
-    /** What was typed into text input [inputId]. */
+    /** What was typed into text input [inputId], or null when the modal has no text input by that id. */
     public fun text(inputId: String): String? = (values[inputId] as? ModalValue.Text)?.value
 
     /** The option picked in radio group [inputId], or null when none was. */
@@ -328,6 +347,7 @@ public class ModalSubmitInteraction(
         respondUpdate(message)
     }
 
+    /** Acknowledges without a visible answer; [editReply] then edits the message whose component opened the modal. */
     public suspend fun deferUpdate(): SculkResult<Unit> = respondDeferUpdate()
 
     override fun toString(): String = "ModalSubmitInteraction($customId by ${user.id})"
@@ -336,22 +356,27 @@ public class ModalSubmitInteraction(
 /** What one modal input submitted. */
 @SculkExperimental
 public sealed class ModalValue {
+    /** What a text input held. */
     @SculkExperimental
     public class Text(public val value: String) : ModalValue()
 
+    /** The values chosen in a select menu, in the order Discord sent them. */
     @SculkExperimental
     public class Selected(values: List<String>) : ModalValue() {
         public val values: List<String> = values.toList()
     }
 
+    /** The value of the chosen radio button, or null when none was. */
     @SculkExperimental
     public class Radio(public val value: String?) : ModalValue()
 
+    /** The values of the ticked boxes of a checkbox group. */
     @SculkExperimental
     public class Checkboxes(values: List<String>) : ModalValue() {
         public val values: List<String> = values.toList()
     }
 
+    /** Whether a single checkbox was ticked. */
     @SculkExperimental
     public class Checked(public val value: Boolean) : ModalValue()
 }

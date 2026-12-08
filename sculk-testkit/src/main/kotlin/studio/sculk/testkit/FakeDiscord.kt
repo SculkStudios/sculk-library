@@ -338,24 +338,31 @@ public class FakeInteraction internal constructor() {
 /** One answer to an interaction. */
 @SculkExperimental
 public sealed class FakeAnswer {
+    /** `reply`, with its message. */
     @SculkExperimental
     public class Reply(public val message: DiscordMessage, public val ephemeral: Boolean) : FakeAnswer()
 
+    /** `defer`. */
     @SculkExperimental
     public class Deferred(public val ephemeral: Boolean) : FakeAnswer()
 
+    /** `update`, with the replacement message. */
     @SculkExperimental
     public class Updated(public val message: DiscordMessage) : FakeAnswer()
 
+    /** `deferUpdate`. */
     @SculkExperimental
     public data object DeferredUpdate : FakeAnswer()
 
+    /** `openModal`, with the modal shown. */
     @SculkExperimental
     public class ModalOpened(public val modal: Modal) : FakeAnswer()
 
+    /** `followUp`, with its message. */
     @SculkExperimental
     public class FollowUp(public val message: DiscordMessage, public val ephemeral: Boolean) : FakeAnswer()
 
+    /** `editReply`, with the replacement message. */
     @SculkExperimental
     public class EditedReply(public val message: DiscordMessage) : FakeAnswer()
 }

@@ -1,13 +1,13 @@
 package studio.sculk.doctor
 
 /**
- * Each integration module and the plugins that satisfy it, by the names the plugins register under
- * (ADR-0040). Names match without case, because Velocity ids are lower case.
+ * Each integration module and the plugins that satisfy it, by the names the plugins register under.
+ * Names match without case, because Velocity ids are lower case.
  */
 internal object Integrations {
     class Integration(val module: String, val plugins: List<String>, val packetBackend: Boolean = false)
 
-    /** Packet backends in the order Sculk prefers them (ADR-0039). */
+    /** Packet backends in the order Sculk prefers them. */
     val PACKET_BACKENDS: List<Integration> = listOf(
         Integration("sculk-packets-packetevents", listOf("packetevents"), packetBackend = true),
         Integration("sculk-packets-protocollib", listOf("ProtocolLib"), packetBackend = true),

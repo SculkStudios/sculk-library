@@ -75,6 +75,7 @@ public abstract class GenerateSculkMetadata : DefaultTask() {
 
     @get:OutputDirectory public abstract val outputDirectory: DirectoryProperty
 
+    /** Replaces the output directory with the plugin descriptor; fails the build when the main class is not set. */
     @TaskAction
     public fun generate() {
         val flavour = flavour.get()

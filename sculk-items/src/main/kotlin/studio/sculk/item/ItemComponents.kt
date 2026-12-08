@@ -34,6 +34,7 @@ public class ItemComponents private constructor(private val stack: ItemStack) {
     /** Every component the stack has, its material's defaults included. */
     public val types: Set<DataComponentType> get() = stack.dataTypes
 
+    /** Whether the stack has [type], set on it or as its material's default. */
     public fun has(type: DataComponentType): Boolean = stack.hasData(type)
 
     /** Paper's value of [type], or null when the stack does not have it. */

@@ -52,10 +52,10 @@ public class EntityMeta internal constructor(runtime: PaperRuntime, events: Scul
         values.set(entity.uniqueId, key, value, ttl)
     }
 
-    /** Atomically replaces [entity]'s [key] with what [transform] returns; see [Metadata.update]. */
+    /** Atomically replaces [entity]'s [key] with what [transform] returns and returns it, null meaning removed; see [Metadata.update]. */
     public fun <T : Any> update(entity: Entity, key: MetaKey<T>, transform: (T?) -> T?): T? = values.update(entity.uniqueId, key, transform)
 
-    /** Removes [entity]'s [key] and returns what it held. */
+    /** Removes [entity]'s [key] and returns what it held, or null when it held nothing live. */
     public fun <T : Any> remove(entity: Entity, key: MetaKey<T>): T? = values.remove(entity.uniqueId, key)
 
     /** Forgets everything stored for [entity]. */

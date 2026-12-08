@@ -42,7 +42,7 @@ public class FakeMapScreens(override val scope: ResourceScope = ResourceScope.ro
     }
 }
 
-/** A screen of [FakeMapScreens]. */
+/** A screen [FakeMapScreens.draw] made: it keeps the pictures shown, to everyone and per viewer, and refuses [item]. */
 @SculkExperimental
 public class FakeMapScreen internal constructor(override val mapId: Int, everyone: MapPicture, private val scope: ResourceScope) :
     MapScreen {

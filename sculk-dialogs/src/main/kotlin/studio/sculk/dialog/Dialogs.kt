@@ -24,7 +24,7 @@ import studio.sculk.task.AnswerOnce
 import studio.sculk.text.Text
 import java.util.logging.Level
 
-/** Shows a dialog on a server that has them (ADR-0028). Not API. */
+/** Shows a dialog on a server that has them. */
 @SculkInternal
 public interface DialogAdapter {
     /**
@@ -34,6 +34,7 @@ public interface DialogAdapter {
      */
     public fun show(player: Player, spec: DialogSpec, text: Text, values: TagResolver, answer: (DialogPress) -> Unit)
 
+    /** Closes whatever dialog [player] sees; call on the player's thread. Nothing happens when they see none. */
     public fun close(player: Player)
 
     /** Registers [spec] as [key] at bootstrap; a button that answers sends the custom click `<key>/button/<n>`. */

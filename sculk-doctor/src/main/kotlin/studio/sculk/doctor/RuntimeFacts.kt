@@ -115,5 +115,6 @@ public data class DoctorOptions(
  */
 @SculkExperimental
 public fun interface FactSource {
+    /** The facts of this server or proxy as [options] asks for them. */
     public fun collect(options: DoctorOptions): RuntimeFacts
 }

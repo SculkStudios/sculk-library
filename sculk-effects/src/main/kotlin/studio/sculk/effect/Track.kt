@@ -9,6 +9,7 @@ import kotlin.math.floor
  */
 @SculkExperimental
 public fun interface Interpolator<T> {
+    /** The value [fraction] of the way from [from] to [to]. */
     public fun interpolate(from: T, to: T, fraction: Double): T
 
     @SculkExperimental

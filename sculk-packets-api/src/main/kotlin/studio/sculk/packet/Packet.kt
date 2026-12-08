@@ -5,7 +5,7 @@ import studio.sculk.annotation.SculkExperimental
 import java.util.UUID
 
 /**
- * A packet in the shape Sculk models, the same whichever backend carries it (ADR-0039). Only the
+ * A packet in the shape Sculk models, the same whichever backend carries it. Only the
  * packets below are modelled; everything else passes through the backend untouched and unseen.
  */
 @SculkExperimental
@@ -252,6 +252,7 @@ public data class InteractEntity(
         INTERACT_AT,
     }
 
+    /** The hand that clicked. */
     @SculkExperimental
     public enum class Hand { MAIN_HAND, OFF_HAND }
 }

@@ -13,7 +13,7 @@ import studio.sculk.packet.TeleportEntity
 
 /**
  * The key [PacketSink.interested] takes, read from a packet before the rest of it is decoded: the
- * entity id of a packet about one entity, and the chunk of a block packet. Not API.
+ * entity id of a packet about one entity, and the chunk of a block packet.
  */
 @SculkInternal
 public object PacketKeys {
@@ -46,7 +46,7 @@ public object PacketKeys {
 
 /**
  * Block maps for multi-block changes whose blocks a backend converts only when read: converting a block
- * state to its string is the costly part of decoding one, and most handlers look at positions only. Not API.
+ * state to its string is the costly part of decoding one, and most handlers look at positions only.
  */
 @SculkInternal
 public object LazyBlocks {

@@ -85,6 +85,7 @@ public class BlockEdits private constructor(internal val operations: List<Operat
             return this
         }
 
+        /** The edits added so far, applied in order. */
         public fun build(): BlockEdits = BlockEdits(operations.toList())
     }
 

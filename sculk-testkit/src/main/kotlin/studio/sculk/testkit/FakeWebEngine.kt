@@ -129,8 +129,10 @@ public class FakeWebResponse(public val status: Int, public val headers: List<Pa
     /** The first value of header [name], compared without case, or null. */
     public fun header(name: String): String? = headers.firstOrNull { it.first.equals(name, ignoreCase = true) }?.second
 
+    /** A copy of the body. */
     public fun body(): ByteArray = body.copyOf()
 
+    /** The body as UTF-8. */
     public fun text(): String = String(body, Charsets.UTF_8)
 
     override fun toString(): String = "FakeWebResponse($status, ${body.size} bytes)"

@@ -9,6 +9,7 @@ import studio.sculk.annotation.SculkStable
 @SculkStable
 @JvmInline
 public value class Secret(private val value: String) {
+    /** The secret in clear text, for the one call that sends it; never log or store the result. */
     public fun reveal(): String = value
 
     public val isEmpty: Boolean get() = value.isEmpty()

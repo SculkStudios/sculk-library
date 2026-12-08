@@ -47,6 +47,10 @@ public fun command(name: String, vararg aliases: String, block: CommandBuilder.(
     return CommandSpec(builder.build() as CommandNode.Literal, aliases.toList(), builder.description).also { builder.built = it }
 }
 
+/**
+ * Describes one command node: its arguments, subcommands, requirement, middleware, error handlers and
+ * executor. Built once, on one thread, inside `command { }`; the finished [CommandSpec] is immutable.
+ */
 @SculkStable
 @CommandDsl
 public class CommandBuilder internal constructor(private val scope: Draft, private val parent: CommandBuilder?) {

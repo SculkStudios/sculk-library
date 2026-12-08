@@ -20,16 +20,16 @@ import java.time.format.DateTimeFormatter
  */
 @SculkExperimental
 public object DiscordJson {
-    /** `IS_COMPONENTS_V2`, `1 << 15`. */
+    /** `IS_COMPONENTS_V2`, `1 << 15`: the message is laid out with components only, so it carries no content or embeds. */
     public const val FLAG_COMPONENTS_V2: Int = 1 shl 15
 
-    /** `SUPPRESS_NOTIFICATIONS`, `1 << 12`. */
+    /** `SUPPRESS_NOTIFICATIONS`, `1 << 12`: the message sends no push or desktop notification. */
     public const val FLAG_SUPPRESS_NOTIFICATIONS: Int = 1 shl 12
 
-    /** `SUPPRESS_EMBEDS`, `1 << 2`. */
+    /** `SUPPRESS_EMBEDS`, `1 << 2`: the message shows no link previews. */
     public const val FLAG_SUPPRESS_EMBEDS: Int = 1 shl 2
 
-    /** `EPHEMERAL`, `1 << 6`. */
+    /** `EPHEMERAL`, `1 << 6`: an interaction answer only its user sees. */
     public const val FLAG_EPHEMERAL: Int = 1 shl 6
 
     /** [message] as a JSON object. It is not validated; call [DiscordMessage.validate] first. */

@@ -7,7 +7,7 @@ import kotlin.time.Duration.Companion.minutes
 
 /**
  * Resource packs for one plugin: the [joinPacks] every player is sent while connecting, and a
- * [PackStack] per player for packs offered later (ADR-0043).
+ * [PackStack] per player for packs offered later.
  *
  * Thread-safe: every member may be called from any thread and returns at once. Packets are sent from
  * the player's own thread; statuses arrive on network threads.

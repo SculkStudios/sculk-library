@@ -7,7 +7,7 @@ import org.bukkit.inventory.MainHand
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.paper.PaperProbes
 
-/** Spawns and dresses Paper's `Mannequin`, which exists from Minecraft 1.21.9 (ADR-0028, ADR-0033). Not API. */
+/** Spawns and dresses Paper's `Mannequin`, which exists from Minecraft 1.21.9. */
 @SculkInternal
 public interface MannequinAdapter {
     /**

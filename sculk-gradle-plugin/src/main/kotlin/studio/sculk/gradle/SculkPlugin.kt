@@ -44,7 +44,7 @@ import xyz.jpenilla.runvelocity.task.RunVelocity
 /**
  * `studio.sculk`: generates plugin metadata from the `sculk { }` block, resolves Sculk through its BOM, loads
  * libraries through the server's library loader or shades and relocates them, registers run tasks and the
- * Doctor (ADR-0049). Applies `java`, Shadow, run-paper and run-velocity.
+ * Doctor. Applies `java`, Shadow, run-paper and run-velocity.
  */
 @SculkStable
 public abstract class SculkPlugin : Plugin<Project> {

@@ -218,7 +218,8 @@ public sealed class ParticleData {
  * and Minecraft's own spawn parameters. [count] particles appear around the point, each moved at
  * random up to [spread] blocks on each axis and given a random speed up to [speed]. With [count] 0
  * Minecraft spawns exactly one particle and treats [spread] as its direction of travel, scaled by
- * [speed]. Immutable and safe to share.
+ * [speed]. Immutable and safe to share; making one touches no world, so any thread may, even for the
+ * factories that take a [Location].
  *
  * ```kotlin
  * val red = ParticleSpec.dust(Color.RED, size = 1.5f)

@@ -18,9 +18,10 @@ import studio.sculk.annotation.SculkStable
 import java.lang.reflect.Method
 import java.net.URI
 
-/** The registry event that differs across Paper versions (ADR-0028). Not API. */
+/** The registry event that differs across Paper versions. */
 @SculkInternal
 public interface ComposeAdapter {
+    /** Runs [action] when [registry] is composed during bootstrap, with the registry and its tags. */
     public fun <T : Any, B : RegistryBuilder<T>> compose(
         context: BootstrapContext,
         registry: RegistryKey<T>,
@@ -28,7 +29,7 @@ public interface ComposeAdapter {
     )
 }
 
-/** The tags of any registry, as the compose event hands them out for entries that refer to a tag. Not API. */
+/** The tags of any registry, as the compose event hands them out for entries that refer to a tag. */
 @SculkInternal
 public interface ComposeTags {
     /** The tag [key], created empty when no datapack defines it. */
@@ -38,7 +39,7 @@ public interface ComposeTags {
 /**
  * Finds a registry's events by its key. Paper 26.4 deprecated the per-registry `RegistryEvents`
  * fields for `RegistryEvents.compose(key)` and `entryAdd(key)`; up to 26.3 only the fields exist,
- * and a field exists only where its registry accepts entries. Not API.
+ * and a field exists only where its registry accepts entries.
  */
 @SculkInternal
 public object RegistryEventLookup {

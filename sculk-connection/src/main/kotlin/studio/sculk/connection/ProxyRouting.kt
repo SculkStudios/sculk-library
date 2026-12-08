@@ -105,7 +105,7 @@ public interface ProxyRouting {
 /**
  * The rule runner and per-player fallback chains a proxy platform shares: [initialRoute] picks the
  * first hop and remembers the rest of the chain; [kickRoute] continues that chain when a connect
- * fails, and asks the kick rules otherwise. Not API.
+ * fails, and asks the kick rules otherwise.
  */
 @SculkInternal
 public class RoutingPipeline(private val scope: CoroutineScope, private val work: CoroutineContext, private val log: SculkLog) {
@@ -117,8 +117,10 @@ public class RoutingPipeline(private val scope: CoroutineScope, private val work
     // What is left of the chain a route chose for each player, consumed as servers fail them.
     private val chains = ConcurrentHashMap<UUID, List<String>>()
 
+    /** Adds an initial-route rule, abandoned after [timeout]; closing the handle removes it. */
     public fun addInitial(timeout: Duration, rule: suspend (RoutingPlayer) -> Route): SculkHandle = add(initialRules, Rule(timeout, rule))
 
+    /** Adds a kick-route rule, abandoned after [timeout]; closing the handle removes it. */
     public fun addKick(timeout: Duration, rule: suspend (KickContext) -> Route): SculkHandle = add(kickRules, Rule(timeout, rule))
 
     private fun <C> add(rules: MutableList<Rule<C>>, rule: Rule<C>): SculkHandle {
@@ -150,6 +152,7 @@ public class RoutingPipeline(private val scope: CoroutineScope, private val work
         chains.remove(playerId)
     }
 
+    /** The player left the proxy: forget their chain. */
     public fun left(playerId: UUID) {
         chains.remove(playerId)
     }

@@ -48,6 +48,7 @@ public abstract class SculkTranslations : DefaultTask() {
 
     @get:OutputFile public abstract val report: RegularFileProperty
 
+    /** Writes the report; fails the build when a translation file has an error. */
     @TaskAction
     public fun lint() {
         val findings = TranslationLint.lint(TranslationLint.read(directory.get().asFile.toPath()), defaultLocale.get(), styles.get())

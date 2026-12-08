@@ -13,13 +13,14 @@ import studio.sculk.paper.PaperProbes
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 
-/** Reads cookies during `AsyncPlayerPreLoginEvent` through its login connection (Paper 1.21.7+). Not API. */
+/** Reads cookies during `AsyncPlayerPreLoginEvent` through its login connection (Paper 1.21.7+). */
 @SculkInternal
 public interface LoginCookieAdapter {
+    /** Asks the client for the cookie under [key]; completes with null when it has none. */
     public fun retrieve(event: AsyncPlayerPreLoginEvent, key: NamespacedKey): CompletableFuture<ByteArray?>
 }
 
-/** A connection in the configuration phase. Not API. Every member may be called from any thread. */
+/** A connection in the configuration phase. Every member may be called from any thread. */
 @SculkInternal
 public interface ConfigurationConnection {
     public val playerId: UUID?
@@ -30,14 +31,17 @@ public interface ConfigurationConnection {
     /** The client's brand where the connection reports one (Paper 26.2+), else null. */
     public val clientBrand: String?
 
+    /** Ends the connection, showing [reason]. */
     public fun disconnect(reason: Component)
 
+    /** Asks the client for the cookie under [key]; completes with null when it has none. */
     public fun retrieveCookie(key: NamespacedKey): CompletableFuture<ByteArray?>
 
+    /** Stores [value] under [key] on the client. */
     public fun storeCookie(key: NamespacedKey, value: ByteArray)
 }
 
-/** Paper's configuration hook (1.21.7+). Not API. */
+/** Paper's configuration hook (1.21.7+). */
 @SculkInternal
 public interface ConfigurationHookAdapter {
     /**
@@ -47,16 +51,17 @@ public interface ConfigurationHookAdapter {
     public fun install(plugin: Plugin, handler: (ConfigurationConnection) -> Unit): SculkHandle
 }
 
-/** `AsyncPlayerSpawnLocationEvent` (Paper 1.21.9+). Not API. */
+/** `AsyncPlayerSpawnLocationEvent` (Paper 1.21.9+). */
 @SculkInternal
 public interface SpawnAdapter {
     /** [handler] gets the player's id and name, the proposed location and whether they are new; it returns the location to use. */
     public fun install(plugin: Plugin, handler: (UUID?, String?, Location, Boolean) -> Location?): SculkHandle
 }
 
-/** `PlayerLinksSendEvent` after it moved from a player to a connection (Paper 1.21.7+). Not API. */
+/** `PlayerLinksSendEvent` after it moved from a player to a connection (Paper 1.21.7+). */
 @SculkInternal
 public interface LinksAdapter {
+    /** The player [event] sends links to, or null when it is not a links event or has no player. */
     public fun playerId(event: Event): UUID?
 }
 

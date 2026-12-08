@@ -13,6 +13,7 @@ public sealed class WebBody {
     /** The length in bytes. */
     public abstract val size: Long
 
+    /** No body. */
     @SculkExperimental
     public data object Empty : WebBody() {
         override val size: Long get() = 0
@@ -26,6 +27,7 @@ public sealed class WebBody {
     public class Bytes internal constructor(internal val content: ByteArray) : WebBody() {
         override val size: Long get() = content.size.toLong()
 
+        /** A copy of the bytes. */
         public fun bytes(): ByteArray = content.copyOf()
 
         /** A read-only view of the content, not a copy: engines stream a response from it. */

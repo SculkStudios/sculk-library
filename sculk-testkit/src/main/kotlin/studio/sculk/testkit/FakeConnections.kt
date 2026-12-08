@@ -112,7 +112,7 @@ public class FakeConnections(pluginName: String = "test") :
         client(playerId).jar[key] = bytes.copyOf()
     }
 
-    /** The links [playerId]'s client was last sent. */
+    /** The links [playerId]'s client was last sent, or null when it was sent none. */
     public fun linksOf(playerId: UUID): ServerLinks? = clients[playerId]?.links
 
     /** The client of [playerId] changes its settings to [info]; change handlers run on this thread. */
@@ -316,9 +316,11 @@ public class FakeProxyRouting(
     /** Where a routed player ended. */
     @SculkExperimental
     public sealed interface Outcome {
+        /** The player is on [server]. */
         @SculkExperimental
         public data class Connected(public val server: String) : Outcome
 
+        /** The player was disconnected, with [reason] when one was given. */
         @SculkExperimental
         public data class Disconnected(public val reason: Component?) : Outcome
     }

@@ -153,23 +153,23 @@ public class DialogResponse internal constructor(
         return (values[key] as? String)?.takeIf { id -> input.options.any { it.first == id } }
     }
 
-    /** What was typed in [input], as [text] reads it; the input must belong to this dialog. */
+    /** What was typed in [input], or null when missing or too long, as [text] reads it; the input must belong to this dialog. */
     @SculkExperimental
     public operator fun get(input: DialogInput.Text): String? = text(own(input).key)
 
-    /** Whether [input] is ticked, as [toggle] reads it; the input must belong to this dialog. */
+    /** Whether [input] is ticked, or null when missing, as [toggle] reads it; the input must belong to this dialog. */
     @SculkExperimental
     public operator fun get(input: DialogInput.Toggle): Boolean? = toggle(own(input).key)
 
-    /** [input]'s value, as [number] reads it; the input must belong to this dialog. */
+    /** [input]'s value, or null when missing or out of range, as [number] reads it; the input must belong to this dialog. */
     @SculkExperimental
     public operator fun get(input: DialogInput.Number): Float? = number(own(input).key)
 
-    /** The amount typed in [input], as [amount] reads it; the input must belong to this dialog. */
+    /** The amount typed in [input], or null when it is not a valid one, as [amount] reads it; the input must belong to this dialog. */
     @SculkExperimental
     public operator fun get(input: DialogInput.Amount): BigDecimal? = amount(own(input).key)
 
-    /** The option chosen in [input], as [choice] reads it; the input must belong to this dialog. */
+    /** The option chosen in [input], or null when missing, as [choice] reads it; the input must belong to this dialog. */
     @SculkExperimental
     public operator fun get(input: DialogInput.Choice): String? = choice(own(input).key)
 

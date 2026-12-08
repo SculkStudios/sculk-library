@@ -85,6 +85,7 @@ public class MobGoalBuilder<T : Mob> internal constructor(
         stayActive = condition
     }
 
+    /** Runs each time the goal starts, on the mob's thread. */
     public fun onStart(action: (T) -> Unit) {
         start = action
     }

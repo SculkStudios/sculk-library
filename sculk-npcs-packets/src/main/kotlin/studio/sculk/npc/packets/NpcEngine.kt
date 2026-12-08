@@ -66,7 +66,7 @@ internal data class NpcBody(
 )
 
 /**
- * Player NPCs drawn per viewer, and per-viewer names on mannequins (ADR-0047). Every piece of
+ * Player NPCs drawn per viewer, and per-viewer names on mannequins. Every piece of
  * per-viewer state lives here, in concurrent maps and under each NPC's own lock, outside any region:
  * a viewer's tick runs on that viewer's thread and only sends packets to them.
  */

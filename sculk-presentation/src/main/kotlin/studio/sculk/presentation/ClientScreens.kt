@@ -122,7 +122,7 @@ public enum class ToastKind {
 
 /**
  * Toasts in the corner of a player's screen. Paper has no toast API, so the implementation is
- * `PacketToasts` from `sculk-presentation-packets` (ADR-0056).
+ * `PacketToasts` from `sculk-presentation-packets`.
  */
 @SculkExperimental
 public interface Toasts {

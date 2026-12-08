@@ -42,8 +42,8 @@ public class ValkeyConnection private constructor(
     public val isClosed: Boolean get() = closed.get()
 
     /**
-     * The Lettuce client, for Sculk's own Valkey modules. Not API: a plugin that wants commands of its
-     * own may use it, but its type and limits change with Lettuce.
+     * The Lettuce client, for Sculk's own Valkey modules. A plugin that wants commands of its own may use
+     * it, but its type and limits change with Lettuce.
      */
     @SculkInternal
     public val client: RedisClient get() = lettuce

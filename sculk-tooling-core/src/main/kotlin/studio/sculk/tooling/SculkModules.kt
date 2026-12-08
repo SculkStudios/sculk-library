@@ -15,7 +15,7 @@ public enum class ModulePlatform { ANY, PAPER, CANVAS, VELOCITY }
 
 /**
  * Every Sculk module published at this tooling's version, read from the table the Sculk build embeds
- * (`PublishedModules.moduleTable`). The classification rules live here and nowhere else (ADR-0049).
+ * (`PublishedModules.moduleTable`). The classification rules live here and nowhere else.
  */
 @SculkInternal
 public class SculkModules(modules: Collection<SculkModule>) {
@@ -24,12 +24,12 @@ public class SculkModules(modules: Collection<SculkModule>) {
     /** Every module, by name. */
     public val names: Set<String> get() = byName.keys
 
-    /** The module with this name, with or without the `sculk-` prefix. */
+    /** The module with this name, with or without the `sculk-` prefix; null when Sculk has none by that name. */
     public fun find(name: String): SculkModule? = byName[artifactName(name)]
 
     /**
      * Whether the module must be inside the plugin jar: it, or a Sculk module it needs, links against an API
-     * another plugin provides, which Paper's library class loader cannot see (ADR-0040).
+     * another plugin provides, which Paper's library class loader cannot see.
      */
     public fun mustShade(name: String): Boolean {
         val module = find(name) ?: return false

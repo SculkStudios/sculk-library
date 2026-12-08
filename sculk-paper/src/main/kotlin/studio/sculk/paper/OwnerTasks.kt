@@ -12,8 +12,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * Runs short, non-suspending work on the thread that owns an entity, a region or the global tick, for
  * Sculk's own modules. Every hop goes through the runtime's [SculkExecutor], so it is tracked and
- * retired when the runtime closes (THREADING.md rule 7). Not API: plugins use `withEntity` and the
- * other suspending helpers.
+ * retired when the runtime closes (THREADING.md rule 7). Plugins use `withEntity` and the other
+ * suspending helpers.
  *
  * One behaviour for every module:
  * - with `delayTicks = 0` the work runs here when this thread already owns the context, otherwise on
@@ -42,6 +42,7 @@ public class OwnerTasks(
     /** Schedules cleanup work the runtime does not track; throws [IllegalStateException] when the platform refuses it. */
     @SculkInternal
     public fun interface Cleanup {
+        /** Runs [work] in [context] after [delayTicks]; throws [IllegalStateException] when the platform refuses it. */
         public fun schedule(context: ExecutionContext, delayTicks: Long, work: SculkExecutor.Work)
     }
 

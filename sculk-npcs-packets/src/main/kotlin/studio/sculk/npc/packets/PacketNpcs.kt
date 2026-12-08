@@ -42,7 +42,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * NPCs drawn with packets, for `Npcs` (ADR-0047). Hand it to `Npcs(runtime, text, drawings)`:
+ * NPCs drawn with packets, for `Npcs`. Hand it to `Npcs(runtime, text, drawings)`:
  *
  * - where Paper has no mannequins (Minecraft 1.21.4 to 1.21.8), or everywhere with
  *   [replacesMannequins], each NPC is a player entity that exists only on clients: a player-list

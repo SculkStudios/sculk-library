@@ -14,7 +14,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * A custom-item plugin such as Nexo, Oraxen, ItemsAdder or CraftEngine, as an integration module
- * gives it (ADR-0040). Register it with [CustomItems.register] and its items join every lookup by
+ * gives it. Register it with [CustomItems.register] and its items join every lookup by
  * id.
  *
  * These plugins load their items asynchronously after they enable, and again on each reload. Until

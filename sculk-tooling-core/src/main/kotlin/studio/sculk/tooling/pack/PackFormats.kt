@@ -5,7 +5,7 @@ import studio.sculk.resourcepack.model.PackFormatTable
 import studio.sculk.tooling.JsonText
 import studio.sculk.tooling.MinecraftVersions
 
-/** A resource pack format, `46` or `97.1`: the pack model's, shared with `sculk-resourcepack` (ADR-0059). */
+/** A resource pack format, `46` or `97.1`: the pack model's, shared with `sculk-resourcepack`. */
 public typealias PackFormatNumber = studio.sculk.resourcepack.model.PackFormatNumber
 
 /**

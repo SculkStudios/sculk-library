@@ -77,7 +77,7 @@ public class CustomItems internal constructor(private val pluginScope: SculkScop
         return scope.resources.handle { providers.remove(provider) }
     }
 
-    /** The spec defined as [id], if any. */
+    /** The spec defined as [id], or null when none is. */
     public fun spec(id: Key): ItemSpec? = specs[id]
 
     /**
@@ -129,7 +129,7 @@ public class CustomItems internal constructor(private val pluginScope: SculkScop
         return SculkResult.success(ItemStack(material, amount))
     }
 
-    /** The item [stack] is, as a reference: its custom id when it has one, otherwise its vanilla type. */
+    /** The item [stack] is, as a reference: its custom id when it has one, otherwise its vanilla type; null for an empty stack. */
     @SculkExperimental
     public fun ref(stack: ItemStack): ItemRef? {
         if (stack.isEmpty) return null
@@ -148,7 +148,10 @@ public class CustomItems internal constructor(private val pluginScope: SculkScop
     private fun invalidAmount(id: Key, amount: Int, most: Int): SculkFailure =
         SculkFailure.InvalidInput("amount of ${id.asString()}", "1 to $most", amount.toString())
 
-    /** The custom item id of [stack]: Sculk's own mark first, then each provider in registration order. */
+    /**
+     * The custom item id of [stack]: Sculk's own mark first, then each provider in registration order.
+     * Null for an empty stack or a vanilla item no provider claims.
+     */
     public fun identify(stack: ItemStack): Key? {
         if (stack.isEmpty) return null
         stack.read(ItemCompiler.ID).getOrNull()?.let { return it }

@@ -78,7 +78,7 @@ private fun huds(runtime: PaperRuntime, placeholders: PlaceholderRegistry?, text
 
 /**
  * Shows [HudLayout]s, one per player, and redraws each surface only when a placeholder it used
- * changed, its interval came round or its condition flipped (ADR-0030). Every HUD ends when its
+ * changed, its interval came round or its condition flipped. Every HUD ends when its
  * player leaves or the runtime closes.
  *
  * Thread-safe. A HUD runs on its player's thread: the main thread on Paper, the player's region on
@@ -132,7 +132,7 @@ public class Huds internal constructor(
 
     /**
      * Whether this `Huds` can draw a sidebar, nametags and below-name lines: on Paper and Canvas, and
-     * on Folia only with boards that do not need the server's scoreboards (ADR-0023).
+     * on Folia only with boards that do not need the server's scoreboards.
      */
     public val sidebarAvailable: Boolean get() = SCOREBOARDS || boards != null
 

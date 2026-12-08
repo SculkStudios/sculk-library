@@ -57,9 +57,11 @@ public sealed class Anchor {
  */
 @SculkExperimental
 public sealed class Visibility {
+    /** Every player in range, except those the scene hides from. */
     @SculkExperimental
     public data object Everyone : Visibility()
 
+    /** The players [viewers] names, when in range. */
     @SculkExperimental
     public class Only internal constructor(viewers: Collection<UUID>) : Visibility() {
         public val viewers: Set<UUID> = viewers.toSet()

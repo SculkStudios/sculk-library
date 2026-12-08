@@ -181,6 +181,7 @@ public class PaperCommands internal constructor(
         node.children.forEach(::followContext)
     }
 
+    /** Adds every spec in [specs] as [register] adds one: only while the plugin enables, and a later call throws. */
     public fun register(vararg specs: CommandSpec) {
         specs.forEach(::register)
     }

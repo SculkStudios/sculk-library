@@ -95,6 +95,7 @@ public class ContextMenuCommand(
     override val contexts: Set<InteractionContext> = contexts.toSet()
     override val installTypes: Set<InstallType> = installTypes.toSet()
 
+    /** What the command is shown on when right-clicked. */
     @SculkExperimental
     public enum class Target {
         USER,
@@ -133,6 +134,7 @@ public sealed class CommandOption(public val name: String, public val descriptio
         public val choices: List<Choice<Long>> = choices.toList()
     }
 
+    /** A decimal number between [min] and [max], when set. */
     @SculkExperimental
     public class Number(
         name: String,
@@ -146,12 +148,15 @@ public sealed class CommandOption(public val name: String, public val descriptio
         public val choices: List<Choice<Double>> = choices.toList()
     }
 
+    /** `true` or `false`. */
     @SculkExperimental
     public class Bool(name: String, description: String, required: Boolean = false) : CommandOption(name, description, required)
 
+    /** A user of the guild, or any user in a direct message. */
     @SculkExperimental
     public class User(name: String, description: String, required: Boolean = false) : CommandOption(name, description, required)
 
+    /** A role of the guild. */
     @SculkExperimental
     public class Role(name: String, description: String, required: Boolean = false) : CommandOption(name, description, required)
 
@@ -166,6 +171,7 @@ public sealed class CommandOption(public val name: String, public val descriptio
         public val channelTypes: Set<Int> = channelTypes.toSet()
     }
 
+    /** An uploaded file. */
     @SculkExperimental
     public class Attachment(name: String, description: String, required: Boolean = false) : CommandOption(name, description, required)
 
