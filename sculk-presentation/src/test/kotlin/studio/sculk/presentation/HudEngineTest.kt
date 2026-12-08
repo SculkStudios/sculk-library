@@ -109,6 +109,53 @@ class HudEngineTest {
     }
 
     @Test
+    fun `sidebar sections stack by priority around the layout's own lines and redraw only the sidebar as they change`() {
+        val sections = mutableListOf<SidebarSection>()
+        val engine = HudEngine(
+            hud {
+                sidebar("Title", "Own")
+                actionBar("Bar")
+            },
+            player,
+            ::render,
+            sink,
+        ) { sections }
+        engine.wake(0)
+        sink.sent.clear()
+        sections += SidebarSection("quests", listOf("Quest"), priority = -1)
+        sections += SidebarSection("event", listOf("Event", "Ends soon"), priority = 5)
+        sections += SidebarSection("coins", listOf("Coins <coins>"))
+        engine.wake(1)
+        assertEquals(listOf("side:Event|Ends soon|Own|Coins 10|Quest"), sink.sent, "the layout's lines lead their priority")
+        sink.sent.clear()
+        sections.removeAt(1)
+        engine.wake(2)
+        assertEquals(listOf("side:Own|Coins 10|Quest"), sink.sent)
+        sink.sent.clear()
+        values["coins"] = "11"
+        engine.mark("coins")
+        engine.wake(3)
+        assertEquals(listOf("side:Own|Coins 11|Quest"), sink.sent, "a section's placeholders redraw it like the layout's own")
+    }
+
+    @Test
+    fun `a sidebar section shows while its condition holds and the lowest-ranked lines give way past fifteen`() {
+        var shown = false
+        val sections = listOf(
+            SidebarSection("vip", listOf("VIP"), priority = 1, showWhen = { shown }),
+            SidebarSection("filler", List(15) { "Line $it" }, priority = -1),
+        )
+        val engine = HudEngine(hud { sidebar("Title", "Own") }, player, ::render, sink) { sections }
+        assertEquals(20L, engine.wake(0), "a section's condition is checked again within a second")
+        assertEquals("side:Own|" + List(14) { "Line $it" }.joinToString("|"), sink.sent.single())
+        sink.sent.clear()
+        shown = true
+        engine.wake(20)
+        assertEquals("side:VIP|Own|" + List(13) { "Line $it" }.joinToString("|"), sink.sent.single())
+        assertThrows<IllegalArgumentException> { SidebarSection("empty", emptyList()) }
+    }
+
+    @Test
     fun `the first wake draws everything and a quiet HUD sends nothing more`() {
         val hud = engine {
             tabList("Online <online>", "footer")

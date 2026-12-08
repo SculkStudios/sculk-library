@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.presentation.SidebarSection
 import studio.sculk.presentation.Update
 import studio.sculk.presentation.hud
 import java.lang.reflect.Proxy
@@ -33,6 +34,17 @@ class FakeHudTest {
               Rank: Ada
         """.trimIndent()
         assertEquals(expected, FakeHud(layout, player).snapshot())
+    }
+
+    @Test
+    fun `a sidebar section shows in the snapshot until its handle closes`() {
+        val fake = FakeHud(hud { sidebar("Sculk", "Online: 3") }, player)
+        val handle = fake.section(SidebarSection("event", listOf("Event: Koth"), priority = 1))
+        fake.advance(1)
+        assertEquals("sidebar: Sculk\n  Event: Koth\n  Online: 3", fake.snapshot())
+        handle.close()
+        fake.advance(1)
+        assertEquals("sidebar: Sculk\n  Online: 3", fake.snapshot())
     }
 
     @Test

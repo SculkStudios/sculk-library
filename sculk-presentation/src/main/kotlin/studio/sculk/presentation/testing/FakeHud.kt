@@ -6,6 +6,7 @@ import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.entity.Player
+import studio.sculk.SculkHandle
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.placeholder.PlaceholderRegistry
@@ -17,6 +18,7 @@ import studio.sculk.presentation.NametagText
 import studio.sculk.presentation.PerViewer
 import studio.sculk.presentation.Rendered
 import studio.sculk.presentation.Shown
+import studio.sculk.presentation.SidebarSection
 import studio.sculk.text.RecordingResolver
 import studio.sculk.text.Text
 
@@ -44,7 +46,8 @@ public class FakeHud(
     private val text: Text = Text.DEFAULT,
 ) {
     private val shown = Recorder()
-    private val engine = HudEngine(layout, player, ::render, shown)
+    private val sections = ArrayList<SidebarSection>()
+    private val engine = HudEngine(layout, player, ::render, shown) { sections }
     private var now = 0L
 
     init {
@@ -77,6 +80,16 @@ public class FakeHud(
             now++
             engine.wake(now)
         }
+    }
+
+    /**
+     * Adds [section] to this HUD's sidebar as `Huds.section` does for every HUD, drawn on the next [advance] or
+     * [refresh]; closing the handle removes it. Throws [IllegalArgumentException] for an id already added.
+     */
+    public fun section(section: SidebarSection): SculkHandle {
+        require(sections.none { it.id == section.id }) { "the sidebar section '${section.id}' is already added" }
+        sections += section
+        return SculkHandle.once { sections.remove(section) }
     }
 
     /** Removes everything the HUD shows, as closing it does. */
