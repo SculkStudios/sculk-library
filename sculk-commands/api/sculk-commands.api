@@ -249,6 +249,7 @@ public final class studio/sculk/command/CommandHelp {
 
 public final class studio/sculk/command/CommandMessages {
 	public static final field Companion Lstudio/sculk/command/CommandMessages$Companion;
+	public static final field KEY_PREFIX Ljava/lang/String;
 	public fun <init> ()V
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -272,10 +273,14 @@ public final class studio/sculk/command/CommandMessages {
 	public final fun getPlayersOnly ()Ljava/lang/String;
 	public final fun getUnknownCommand ()Ljava/lang/String;
 	public final fun getWrongSender ()Ljava/lang/String;
+	public final fun of (Ljava/util/Locale;)Lstudio/sculk/command/CommandMessages;
+	public final fun of (Lstudio/sculk/command/CommandSource;)Lstudio/sculk/command/CommandMessages;
 }
 
 public final class studio/sculk/command/CommandMessages$Companion {
 	public final fun getDEFAULT ()Lstudio/sculk/command/CommandMessages;
+	public final fun translated (Lstudio/sculk/text/Translations;Lstudio/sculk/command/CommandMessages;)Lstudio/sculk/command/CommandMessages;
+	public static synthetic fun translated$default (Lstudio/sculk/command/CommandMessages$Companion;Lstudio/sculk/text/Translations;Lstudio/sculk/command/CommandMessages;ILjava/lang/Object;)Lstudio/sculk/command/CommandMessages;
 }
 
 public abstract interface class studio/sculk/command/CommandMiddleware {
@@ -391,12 +396,14 @@ public abstract interface class studio/sculk/command/CommandSource : studio/scul
 	public abstract fun getAudience ()Lnet/kyori/adventure/audience/Audience;
 	public abstract fun getExecutionContext ()Lstudio/sculk/execution/ExecutionContext;
 	public abstract fun getKind ()Lstudio/sculk/command/SenderKind;
+	public fun getLocale ()Ljava/util/Locale;
 	public abstract fun getName ()Ljava/lang/String;
 	public abstract fun getPlatformSender ()Ljava/lang/Object;
 	public abstract fun getUniqueId ()Ljava/util/UUID;
 }
 
 public final class studio/sculk/command/CommandSource$DefaultImpls {
+	public static fun getLocale (Lstudio/sculk/command/CommandSource;)Ljava/util/Locale;
 	public static fun getPermissionContext (Lstudio/sculk/command/CommandSource;)Lstudio/sculk/permission/PermissionContext;
 	public static fun hasPermission (Lstudio/sculk/command/CommandSource;Lstudio/sculk/permission/Permission;)Z
 }

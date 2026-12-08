@@ -33,7 +33,8 @@ internal class CommandHelpTopic(private val spec: CommandSpec, private val text:
     override fun canSee(sender: CommandSender): Boolean = readable(sender)
 
     override fun getFullText(forWho: CommandSender): String {
-        val lines = spec.help(HelpReader(forWho)).map { legacy.serialize(CommandHelp.entry(it, text, messages)) }
+        val reader = HelpReader(forWho)
+        val lines = spec.help(reader).map { legacy.serialize(CommandHelp.entry(it, text, messages.of(reader))) }
         return (listOfNotNull(spec.description?.let { legacy.serialize(text.render(it)) }) + lines).joinToString("\n")
     }
 

@@ -9,6 +9,7 @@ import studio.sculk.command.SenderKind
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.permission.Permission
 import studio.sculk.permission.PermissionContext
+import java.util.Locale
 import java.util.UUID
 
 /**
@@ -25,6 +26,8 @@ public class FakeCommandSource(
     override val executionContext: ExecutionContext = ExecutionContext.Global,
     override val uniqueId: UUID? = if (kind.isPlayer) UUID.nameUUIDFromBytes("FakePlayer:$name".toByteArray()) else null,
     context: PermissionContext = PermissionContext.EMPTY,
+    /** The language the sender's client reports; null as for the console. */
+    override val locale: Locale? = null,
 ) : CommandSource {
     private val lock = Any()
     private val granted = permissions.toMutableSet()

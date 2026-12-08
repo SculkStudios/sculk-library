@@ -38,7 +38,7 @@ public class CommandDispatcher(
     /** Parses and runs [input] for [source], answering the sender as a server would, and returns the outcome. */
     public suspend fun execute(source: CommandSource, input: String): CommandResult {
         val result = run(source, input.removePrefix("/"))
-        result.message(text, messages)?.let(source.audience::sendMessage)
+        result.message(text, messages.of(source))?.let(source.audience::sendMessage)
         return result
     }
 
@@ -49,7 +49,7 @@ public class CommandDispatcher(
         val spec = byLabel[label]?.takeIf { it.root.requirement.test(source) }
             ?: return CommandResult.UnknownCommand(input, 0, closestWord(label, labels(source))?.let { replaceWord(input, 0, it) })
         return when (val match = match(spec.root, reader, source, emptyMap())) {
-            is Match.Complete -> match.executor.run(CommandContext(source, input, label, match.values, text, messages, clock))
+            is Match.Complete -> match.executor.run(CommandContext(source, input, label, match.values, text, messages.of(source), clock))
 
             is Match.Incomplete -> CommandResult.Incomplete(usage(spec, source).firstOrNull() ?: "/$label")
 
@@ -120,7 +120,7 @@ public class CommandDispatcher(
             when {
                 provider != null -> provider.suggest(suggestions)
                 node.type.checkedByClient() -> node.type.suggest(suggestions)
-                else -> suggestOrExplain(node.name, node.type, suggestions, messages)
+                else -> suggestOrExplain(node.name, node.type, suggestions, messages.of(source))
             }
             suggestions.offered
         }

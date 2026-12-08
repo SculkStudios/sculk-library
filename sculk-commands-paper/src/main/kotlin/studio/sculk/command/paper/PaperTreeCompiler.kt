@@ -143,7 +143,7 @@ internal class PaperTreeCompiler(
         CustomArgumentType.Converted<T, String> {
         override fun getNativeType(): com.mojang.brigadier.arguments.ArgumentType<String> = stringType(type.shape)
 
-        override fun convert(nativeType: String): T = throw invalid("${type.expected}, read with a sender", "'$nativeType'", null)
+        override fun convert(nativeType: String): T = throw invalid("${type.expected}, read with a sender", "'$nativeType'", null, messages)
 
         override fun <S : Any> convert(nativeType: String, source: S): T = read(nativeType, source, null)
 
@@ -154,22 +154,24 @@ internal class PaperTreeCompiler(
             return read(written, source, StringReader(reader).apply { cursor = start })
         }
 
-        private fun <S : Any> read(written: String, source: S, at: StringReader?): T =
-            when (val parsed = type.parse(written, PaperCommandSource(source as CommandSourceStack))) {
+        private fun <S : Any> read(written: String, source: S, at: StringReader?): T {
+            val sender = PaperCommandSource(source as CommandSourceStack)
+            return when (val parsed = type.parse(written, sender)) {
                 is SculkResult.Success -> parsed.value
-                is SculkFailure.InvalidInput -> throw invalid(parsed.expected, parsed.received, at)
-                is SculkFailure -> throw invalid(type.expected, "'$written'", at)
+                is SculkFailure.InvalidInput -> throw invalid(parsed.expected, parsed.received, at, messages.of(sender))
+                is SculkFailure -> throw invalid(type.expected, "'$written'", at, messages.of(sender))
             }
+        }
 
         override fun <S : Any> listSuggestions(context: CommandContext<S>, builder: SuggestionsBuilder): CompletableFuture<Suggestions> {
             val stack = context.source as? CommandSourceStack ?: return builder.buildFuture()
             val suggestions = SculkSuggestions.of(PaperCommandSource(stack), builder.remaining, builder.input, text)
-            suggestOrExplain(name, type, suggestions, messages)
+            suggestOrExplain(name, type, suggestions, messages.of(suggestions.source))
             return CompletableFuture.completedFuture(builder.offer(suggestions.offered))
         }
 
         // The same message CommandDispatcher gives, so a localised template reaches Paper's syntax errors too.
-        private fun invalid(expected: String, found: String, at: StringReader?): CommandSyntaxException {
+        private fun invalid(expected: String, found: String, at: StringReader?, messages: CommandMessages): CommandSyntaxException {
             val refused =
                 SimpleCommandExceptionType(toMessage(CommandResult.InvalidArgument(name, expected, found).message(text, messages)))
             return if (at == null) refused.create() else refused.createWithContext(at)

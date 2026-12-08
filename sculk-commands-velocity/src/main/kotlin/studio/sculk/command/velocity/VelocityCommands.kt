@@ -103,10 +103,11 @@ public class VelocityCommands internal constructor(
                     return reject(source, CommandResult.InvalidArgument(node.name, node.type.expected, "'$raw'", context.input, at))
             }
         }
-        val sculkContext = SculkContext.of(source, context.input, context.input.substringBefore(' '), values, text, messages, runtime.clock)
+        val sculkContext =
+            SculkContext.of(source, context.input, context.input.substringBefore(' '), values, text, messages.of(source), runtime.clock)
         runtime.scope.launch {
             val result = executor.run(sculkContext)
-            result.message(text, messages)?.let(source.audience::sendMessage)
+            result.message(text, sculkContext.messages)?.let(source.audience::sendMessage)
             if (result is CommandResult.Error) runtime.log.error("/${context.input} failed for ${source.name}.", result.cause)
         }
         return Command.SINGLE_SUCCESS
@@ -123,7 +124,7 @@ public class VelocityCommands internal constructor(
             this is BuiltinArgument.DoubleArgument
 
     private fun reject(source: CommandSource, result: CommandResult): Int {
-        result.message(text, messages)?.let(source.audience::sendMessage)
+        result.message(text, messages.of(source))?.let(source.audience::sendMessage)
         return 0
     }
 }

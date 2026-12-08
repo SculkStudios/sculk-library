@@ -79,7 +79,7 @@ public class PaperCommands internal constructor(
         val label = input.substringBefore(' ').lowercase()
         val visible = specs.filter { it.root.requirement.test(reader) }.flatMap { listOf(it.name) + it.aliases }
         val closest = closestWord(label, visible) ?: return
-        event.message(message.append(Component.newline()).append(didYouMean(input.replaceFirst(label, closest), text, messages)))
+        event.message(message.append(Component.newline()).append(didYouMean(input.replaceFirst(label, closest), text, messages.of(reader))))
     }
 
     private fun replaceHelpTopics() {
@@ -160,8 +160,8 @@ public class PaperCommands internal constructor(
                 return@launch
             }
             val all = values + resolved
-            val result = executor.run(SculkContext.of(source, context.input, label, all, text, messages, runtime.clock))
-            result.message(text, messages)?.let(source.audience::sendMessage)
+            val result = executor.run(SculkContext.of(source, context.input, label, all, text, messages.of(source), runtime.clock))
+            result.message(text, messages.of(source))?.let(source.audience::sendMessage)
             if (result is CommandResult.Error) runtime.log.error("/${context.input} failed for ${source.name}.", result.cause)
         }
         return Command.SINGLE_SUCCESS
