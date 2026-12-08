@@ -46,14 +46,26 @@ public class CommandDispatcher(
         val reader = CommandReader(input)
         // Matched exactly, as Paper's dispatchCommand does; Velocity lowercases the label before its tree sees it.
         val label = reader.readWord()
-        val spec = byLabel[label]?.takeIf { it.root.requirement.test(source) } ?: return CommandResult.UnknownCommand(input)
+        val spec = byLabel[label]?.takeIf { it.root.requirement.test(source) }
+            ?: return CommandResult.UnknownCommand(input, 0, closestWord(label, labels(source))?.let { replaceWord(input, 0, it) })
         return when (val match = match(spec.root, reader, source, emptyMap())) {
             is Match.Complete -> match.executor.run(CommandContext(source, input, label, match.values, text, messages, clock))
+
             is Match.Incomplete -> CommandResult.Incomplete(usage(spec, source).firstOrNull() ?: "/$label")
-            is Match.Invalid -> CommandResult.InvalidArgument(match.argument, match.failure.expected, match.failure.received)
-            is Match.Unknown -> CommandResult.UnknownCommand(input)
+
+            is Match.Invalid ->
+                CommandResult.InvalidArgument(match.argument, match.failure.expected, match.failure.received, input, match.position)
+
+            is Match.Unknown -> {
+                val typed = CommandReader(input, match.position).readWord()
+                val closest = closestWord(typed, match.words)
+                CommandResult.UnknownCommand(input, match.position, closest?.let { replaceWord(input, match.position, it) })
+            }
         }
     }
+
+    /** The labels [source] may use. */
+    private fun labels(source: CommandSource): Set<String> = byLabel.filterValues { it.root.requirement.test(source) }.keys
 
     /** The completions for the last word of [input], as the client would list them. */
     public suspend fun suggest(source: CommandSource, input: String): List<String> = suggestions(source, input).map { it.text }
@@ -122,9 +134,13 @@ public class CommandDispatcher(
             val executor = node.executor ?: return Match.Incomplete(reader.cursor)
             return Match.Complete(executor, values)
         }
-        if (!reader.skipSeparator()) return Match.Unknown(reader.cursor)
+        if (!reader.skipSeparator()) return Match.Unknown(reader.cursor, emptyList())
         val start = reader.cursor
-        var best: Match = Match.Unknown(start)
+        val words = node.children.filterIsInstance<CommandNode.Literal>().filter { it.requirement.test(source) }.flatMap {
+            listOf(it.name) +
+                it.aliases
+        }
+        var best: Match = Match.Unknown(start, words)
         for (child in node.children.sortedBy { it is CommandNode.Argument<*> }) {
             if (!child.requirement.test(source)) continue
             reader.reset(start)
@@ -191,7 +207,8 @@ public class CommandDispatcher(
 
         class Invalid(position: Int, val argument: String, val failure: SculkFailure.InvalidInput) : Match(position)
 
-        class Unknown(position: Int) : Match(position)
+        /** Nothing reads the input at [position]; [words] are the literals the sender could have meant there. */
+        class Unknown(position: Int, val words: List<String>) : Match(position)
     }
 }
 
@@ -212,9 +229,18 @@ public sealed class CommandResult {
         override fun message(text: Text, messages: CommandMessages): Component = reason
     }
 
+    /**
+     * Nothing reads [input] from [position]: a label nobody registered, at 0, or a word no branch
+     * takes. [didYouMean] is the input with that word replaced by the nearest one the sender may use.
+     */
     @SculkStable
-    public class UnknownCommand(public val input: String) : CommandResult() {
-        override fun message(text: Text, messages: CommandMessages): Component = text.render(messages.unknownCommand)
+    public class UnknownCommand(public val input: String, public val position: Int = 0, public val didYouMean: String? = null) :
+        CommandResult() {
+        override fun message(text: Text, messages: CommandMessages): Component = lines(
+            text.render(messages.unknownCommand),
+            if (position > 0) errorContext(input, position, text, messages) else null,
+            didYouMean?.let { didYouMean(it, text, messages) },
+        )
     }
 
     /** Input ended where nothing runs; [usage] is the first runnable form. */
@@ -223,13 +249,18 @@ public sealed class CommandResult {
         override fun message(text: Text, messages: CommandMessages): Component = text.render(messages.incompleteCommand, "usage" to usage)
     }
 
+    /** [argument] refused what the sender wrote; with [input], [position] is where the refused text starts, -1 when unknown. */
     @SculkStable
-    public class InvalidArgument(public val argument: String, public val expected: String, public val found: String) : CommandResult() {
-        override fun message(text: Text, messages: CommandMessages): Component = text.render(
-            messages.invalidArgument,
-            "argument" to "<$argument>",
-            "expected" to expected,
-            "found" to found,
+    public class InvalidArgument(
+        public val argument: String,
+        public val expected: String,
+        public val found: String,
+        public val input: String = "",
+        public val position: Int = -1,
+    ) : CommandResult() {
+        override fun message(text: Text, messages: CommandMessages): Component = lines(
+            text.render(messages.invalidArgument, "argument" to "<$argument>", "expected" to expected, "found" to found),
+            if (position >= 0) errorContext(input, position, text, messages) else null,
         )
     }
 
@@ -249,6 +280,11 @@ public sealed class CommandResult {
         override fun hashCode(): Int = accepts.hashCode()
 
         override fun toString(): String = "WrongSender($accepts)"
+    }
+
+    private companion object {
+        fun lines(first: Component, vararg more: Component?): Component =
+            more.filterNotNull().fold(first) { message, line -> message.append(Component.newline()).append(line) }
     }
 
     /** The executor threw; the sender saw a generic message, and [cause] belongs in the log. */

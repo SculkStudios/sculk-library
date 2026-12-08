@@ -121,7 +121,10 @@ class CommandDispatcherTest {
         }
         steve.clearMessages()
         dispatcher.execute(steve, "warp #home")
-        assertEquals(listOf("Invalid <name>: expected a word, using only letters, digits and _ - . +, found '#home'."), steve.plainMessages)
+        assertEquals(
+            listOf("Invalid <name>: expected a word, using only letters, digits and _ - . +, found '#home'.\nwarp #home<--[HERE]"),
+            steve.plainMessages,
+        )
     }
 
     @Test
@@ -146,7 +149,7 @@ class CommandDispatcherTest {
         register(command("heal") { integer("amount", min = 1, max = 20).also { executes {} } })
         val result = dispatcher.execute(steve, "heal 50") as CommandResult.InvalidArgument
         assertEquals("amount", result.argument)
-        assertEquals(listOf("Invalid <amount>: expected a whole number from 1 to 20, found '50'."), steve.plainMessages)
+        assertEquals(listOf("Invalid <amount>: expected a whole number from 1 to 20, found '50'.\nheal 50<--[HERE]"), steve.plainMessages)
     }
 
     @Test

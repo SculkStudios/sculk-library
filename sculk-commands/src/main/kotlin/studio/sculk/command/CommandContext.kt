@@ -123,6 +123,10 @@ public class CommandMessages(
     public val unknownCommand: String = "<danger>Unknown command. <muted>Type /help for a list.",
     public val incompleteCommand: String = "<danger>Incomplete command. <muted>Usage: <usage>",
     public val invalidArgument: String = "<danger>Invalid <argument>: expected <expected>, found <found>.",
+    /** Under an error, where input went wrong: `<before>` is up to ten characters before it, `<after>` the rest. */
+    public val errorContext: String = "<muted><before><danger><underlined><after></underlined><italic>\\<--[HERE]",
+    /** Under an unknown word or command; `<suggestion>` is the corrected command, which a click puts in the chat box. */
+    public val didYouMean: String = "<muted>Did you mean <secondary><suggestion></secondary>?",
     public val playersOnly: String = "<danger>Only players can run this command.",
     public val consoleOnly: String = "<danger>Only the console can run this command.",
     /** For a command no other template fits; `<senders>` lists who may run it. */

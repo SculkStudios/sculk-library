@@ -8,8 +8,10 @@ import io.papermc.paper.command.brigadier.CommandSourceStack
 import io.papermc.paper.command.brigadier.MessageComponentSerializer
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents
 import kotlinx.coroutines.withContext
+import net.kyori.adventure.text.Component
 import org.bukkit.Bukkit
 import org.bukkit.command.PluginIdentifiableCommand
+import org.bukkit.event.command.UnknownCommandEvent
 import org.bukkit.event.server.ServerLoadEvent
 import org.bukkit.help.IndexHelpTopic
 import studio.sculk.SculkHandle
@@ -22,6 +24,8 @@ import studio.sculk.command.CommandNode
 import studio.sculk.command.CommandResult
 import studio.sculk.command.CommandSpec
 import studio.sculk.command.SuggestionRunner
+import studio.sculk.command.closestWord
+import studio.sculk.command.didYouMean
 import studio.sculk.event.EventPriority
 import studio.sculk.event.listen
 import studio.sculk.execution.ExecutionContext
@@ -64,6 +68,18 @@ public class PaperCommands internal constructor(
         runtime.scope.resources.own(SculkHandle.once(::unregister))
         // Paper builds the help map after plugins enable, from each registration's description alone.
         runtime.events.listen<ServerLoadEvent>(EventPriority.MONITOR) { replaceHelpTopics() }
+        runtime.events.listen<UnknownCommandEvent>(EventPriority.HIGH, handler = ::suggestLabel)
+    }
+
+    /** Adds "did you mean" under the unknown-command message when the label is one typo away from one of these commands. */
+    private fun suggestLabel(event: UnknownCommandEvent) {
+        val message = event.message() ?: return
+        val reader = HelpReader(event.sender)
+        val input = event.commandLine.removePrefix("/")
+        val label = input.substringBefore(' ').lowercase()
+        val visible = specs.filter { it.root.requirement.test(reader) }.flatMap { listOf(it.name) + it.aliases }
+        val closest = closestWord(label, visible) ?: return
+        event.message(message.append(Component.newline()).append(didYouMean(input.replaceFirst(label, closest), text, messages)))
     }
 
     private fun replaceHelpTopics() {
