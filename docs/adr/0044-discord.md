@@ -1,6 +1,6 @@
 # ADR-0044: Discord as a validated Components V2 tree, webhooks over HTTP and a JDA backend
 
-**Status**: Proposed · **Date**: 2026-12-07 · **Supersedes**: —
+**Status**: Accepted · **Date**: 2026-12-07 · **Supersedes**: —
 
 ## Context
 

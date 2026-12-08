@@ -1,6 +1,6 @@
 # ADR-0053: Item component coverage, the raw hatch and specs read from stacks
 
-**Status**: Proposed · **Date**: 2026-12-08 · **Supersedes**: —
+**Status**: Accepted · **Date**: 2026-12-08 · **Supersedes**: —
 
 ## Context
 

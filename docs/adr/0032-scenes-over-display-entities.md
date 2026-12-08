@@ -1,6 +1,6 @@
 # ADR-0032: Scenes over display entities
 
-**Status**: Proposed · **Date**: 2026-11-17 · **Supersedes**: — · **Amended by**: ADR-0046
+**Status**: Accepted · **Date**: 2026-11-17 · **Supersedes**: — · **Amended by**: ADR-0046
 
 ## Context
 

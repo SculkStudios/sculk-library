@@ -1,6 +1,6 @@
 # ADR-0038: Entity specs and handles in sculk-entity
 
-**Status**: Proposed · **Date**: 2026-11-17 · **Supersedes**: —
+**Status**: Accepted · **Date**: 2026-11-17 · **Supersedes**: —
 
 ## Context
 

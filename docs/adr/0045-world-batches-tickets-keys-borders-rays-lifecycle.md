@@ -1,6 +1,6 @@
 # ADR-0045: Region batches, chunk tickets, world keys, borders, rays and world lifecycle in sculk-world
 
-**Status**: Proposed · **Date**: 2026-12-07 · **Supersedes**: —
+**Status**: Accepted · **Date**: 2026-12-07 · **Supersedes**: —
 
 ## Context
 

@@ -50,32 +50,32 @@ consequences matter more than exhaustive option surveys.
 | 0029 | [A real client in the server suites](0029-a-real-client-in-the-server-suites.md) | Accepted |
 | 0030 | [Presentation as a per-player render graph with scoreboard leases](0030-presentation-render-graph-and-scoreboard-leases.md) | Accepted |
 | 0031 | [A custom documentation site on Astro, without Starlight](0031-a-custom-docs-site-on-astro.md) | Accepted |
-| 0032 | [Scenes over display entities](0032-scenes-over-display-entities.md) | Proposed |
-| 0033 | [NPCs on Paper's mannequins](0033-npcs-on-mannequins.md) | Proposed |
-| 0034 | [Game rules, world clocks and timelines in sculk-world](0034-world-rules-clocks-and-timelines.md) | Proposed |
-| 0035 | [Effects: animation, particles, sounds, post effects and waypoints](0035-effects.md) | Proposed |
-| 0036 | [Repositories, transactions and the data fake](0036-repositories-transactions-and-the-data-fake.md) | Proposed |
-| 0037 | [One cache contract, with shared loads coordinated above the backends](0037-cache-contract-and-shared-loads.md) | Proposed |
-| 0038 | [Entity specs and handles in sculk-entity](0038-entity-specs-and-handles.md) | Proposed |
-| 0039 | [Packets over PacketEvents and ProtocolLib](0039-packets.md) | Proposed |
-| 0040 | [Plugin integrations: activation, licensing boundary and snapshot APIs](0040-plugin-integrations.md) | Proposed |
-| 0041 | [Network messages in signed frames over pluggable transports](0041-network-frames-security-and-transports.md) | Proposed |
-| 0042 | [A small embedded web server on Ktor CIO](0042-embedded-web-server.md) | Proposed |
-| 0043 | [Resource packs: stacks, configuration-phase delivery and glyph metrics](0043-resource-packs.md) | Proposed |
-| 0044 | [Discord as a validated Components V2 tree, webhooks over HTTP and a JDA backend](0044-discord.md) | Proposed |
-| 0045 | [Region batches, chunk tickets, world keys, borders, rays and world lifecycle in sculk-world](0045-world-batches-tickets-keys-borders-rays-lifecycle.md) | Proposed |
-| 0046 | [Scene interactions and animation, per-viewer text for everyone, and positional waypoints](0046-scene-interaction-animation-per-viewer-text-and-positional-waypoints.md) | Proposed |
-| 0047 | [Packet NPCs and per-viewer NPC names](0047-packet-npcs-and-per-viewer-names.md) | Proposed |
-| 0048 | [The BOM, the version catalog and sculk-paper-all, generated from one module list](0048-bom-catalog-and-paper-all.md) | Proposed |
-| 0049 | [The Sculk Gradle plugin, its shared tooling core and the Doctor](0049-gradle-plugin.md) | Proposed |
-| 0050 | [The Sculk Maven plugin and its descriptor processor](0050-maven-plugin.md) | Proposed |
-| 0051 | [Resource packs, the compatibility report and Migrate in the Gradle plugin](0051-gradle-plugin-packs-compatibility-migrate.md) | Proposed |
-| 0052 | [The runtime Doctor and the shared finding model](0052-runtime-doctor.md) | Proposed |
-| 0053 | [Item component coverage, the raw hatch and specs read from stacks](0053-item-component-coverage.md) | Proposed |
-| 0054 | [Chat over the renderer, checked click actions and scope-owned callbacks](0054-chat-and-click-actions.md) | Proposed |
-| 0055 | [Connection-level APIs: login gates, steps, cookies, transfers, links and pings](0055-connections.md) | Proposed |
-| 0056 | [Toasts as transient client-side advancements](0056-toasts-as-transient-client-advancements.md) | Proposed |
-| 0057 | [Registry content as checked specs at bootstrap, loot on copies, advancements as a generated datapack](0057-registry-content.md) | Proposed |
+| 0032 | [Scenes over display entities](0032-scenes-over-display-entities.md) | Accepted |
+| 0033 | [NPCs on Paper's mannequins](0033-npcs-on-mannequins.md) | Accepted |
+| 0034 | [Game rules, world clocks and timelines in sculk-world](0034-world-rules-clocks-and-timelines.md) | Accepted |
+| 0035 | [Effects: animation, particles, sounds, post effects and waypoints](0035-effects.md) | Accepted |
+| 0036 | [Repositories, transactions and the data fake](0036-repositories-transactions-and-the-data-fake.md) | Accepted |
+| 0037 | [One cache contract, with shared loads coordinated above the backends](0037-cache-contract-and-shared-loads.md) | Accepted |
+| 0038 | [Entity specs and handles in sculk-entity](0038-entity-specs-and-handles.md) | Accepted |
+| 0039 | [Packets over PacketEvents and ProtocolLib](0039-packets.md) | Accepted |
+| 0040 | [Plugin integrations: activation, licensing boundary and snapshot APIs](0040-plugin-integrations.md) | Accepted |
+| 0041 | [Network messages in signed frames over pluggable transports](0041-network-frames-security-and-transports.md) | Accepted |
+| 0042 | [A small embedded web server on Ktor CIO](0042-embedded-web-server.md) | Accepted |
+| 0043 | [Resource packs: stacks, configuration-phase delivery and glyph metrics](0043-resource-packs.md) | Accepted |
+| 0044 | [Discord as a validated Components V2 tree, webhooks over HTTP and a JDA backend](0044-discord.md) | Accepted |
+| 0045 | [Region batches, chunk tickets, world keys, borders, rays and world lifecycle in sculk-world](0045-world-batches-tickets-keys-borders-rays-lifecycle.md) | Accepted |
+| 0046 | [Scene interactions and animation, per-viewer text for everyone, and positional waypoints](0046-scene-interaction-animation-per-viewer-text-and-positional-waypoints.md) | Accepted |
+| 0047 | [Packet NPCs and per-viewer NPC names](0047-packet-npcs-and-per-viewer-names.md) | Accepted |
+| 0048 | [The BOM, the version catalog and sculk-paper-all, generated from one module list](0048-bom-catalog-and-paper-all.md) | Accepted |
+| 0049 | [The Sculk Gradle plugin, its shared tooling core and the Doctor](0049-gradle-plugin.md) | Accepted |
+| 0050 | [The Sculk Maven plugin and its descriptor processor](0050-maven-plugin.md) | Accepted |
+| 0051 | [Resource packs, the compatibility report and Migrate in the Gradle plugin](0051-gradle-plugin-packs-compatibility-migrate.md) | Accepted |
+| 0052 | [The runtime Doctor and the shared finding model](0052-runtime-doctor.md) | Accepted |
+| 0053 | [Item component coverage, the raw hatch and specs read from stacks](0053-item-component-coverage.md) | Accepted |
+| 0054 | [Chat over the renderer, checked click actions and scope-owned callbacks](0054-chat-and-click-actions.md) | Accepted |
+| 0055 | [Connection-level APIs: login gates, steps, cookies, transfers, links and pings](0055-connections.md) | Accepted |
+| 0056 | [Toasts as transient client-side advancements](0056-toasts-as-transient-client-advancements.md) | Accepted |
+| 0057 | [Registry content as checked specs at bootstrap, loot on copies, advancements as a generated datapack](0057-registry-content.md) | Accepted |
 | 0058 | Not used: the number was skipped and no record was ever written under it. | — |
-| 0059 | [A neutral pack model shared by the server and the build, and glyph tags in text](0059-neutral-pack-model-and-glyphs.md) | Proposed |
-| 0060 | [The project generator, Modrinth and Hangar publishing, and opt-in update checks](0060-project-generator-publishing-and-update-checks.md) | Proposed |
+| 0059 | [A neutral pack model shared by the server and the build, and glyph tags in text](0059-neutral-pack-model-and-glyphs.md) | Accepted |
+| 0060 | [The project generator, Modrinth and Hangar publishing, and opt-in update checks](0060-project-generator-publishing-and-update-checks.md) | Accepted |

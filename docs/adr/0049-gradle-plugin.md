@@ -1,6 +1,6 @@
 # ADR-0049: The Sculk Gradle plugin, its shared tooling core and the Doctor
 
-**Status**: Proposed · **Date**: 2026-12-07 · **Supersedes**: —
+**Status**: Accepted · **Date**: 2026-12-07 · **Supersedes**: —
 
 ## Context
 

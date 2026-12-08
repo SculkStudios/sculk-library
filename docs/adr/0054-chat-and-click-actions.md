@@ -1,6 +1,6 @@
 # ADR-0054: Chat over the renderer, checked click actions and scope-owned callbacks
 
-**Status**: Proposed · **Date**: 2026-12-08 · **Supersedes**: —
+**Status**: Accepted · **Date**: 2026-12-08 · **Supersedes**: —
 
 ## Context
 

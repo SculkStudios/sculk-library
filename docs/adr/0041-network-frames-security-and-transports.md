@@ -1,6 +1,6 @@
 # ADR-0041: Network messages in signed frames over pluggable transports
 
-**Status**: Proposed · **Date**: 2026-12-07 · **Supersedes**: —
+**Status**: Accepted · **Date**: 2026-12-07 · **Supersedes**: —
 
 ## Context
 

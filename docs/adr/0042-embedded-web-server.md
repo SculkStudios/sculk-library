@@ -1,6 +1,6 @@
 # ADR-0042: A small embedded web server on Ktor CIO
 
-**Status**: Proposed · **Date**: 2026-12-07 · **Supersedes**: —
+**Status**: Accepted · **Date**: 2026-12-07 · **Supersedes**: —
 
 ## Context
 

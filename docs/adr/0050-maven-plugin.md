@@ -1,6 +1,6 @@
 # ADR-0050: The Sculk Maven plugin and its descriptor processor
 
-**Status**: Proposed · **Date**: 2026-12-08 · **Supersedes**: —
+**Status**: Accepted · **Date**: 2026-12-08 · **Supersedes**: —
 
 ## Context
 

@@ -1,6 +1,6 @@
 # ADR-0057: Registry content as checked specs at bootstrap, loot on copies, advancements as a generated datapack
 
-**Status**: Proposed · **Date**: 2026-12-08 · **Supersedes**: —
+**Status**: Accepted · **Date**: 2026-12-08 · **Supersedes**: —
 
 ## Context
 

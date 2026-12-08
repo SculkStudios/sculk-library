@@ -1,6 +1,6 @@
 # ADR-0039: Packets over PacketEvents and ProtocolLib
 
-**Status**: Proposed · **Date**: 2026-12-07 · **Supersedes**: —
+**Status**: Accepted · **Date**: 2026-12-07 · **Supersedes**: —
 
 ## Context
 

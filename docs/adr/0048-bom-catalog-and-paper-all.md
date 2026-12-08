@@ -1,6 +1,6 @@
 # ADR-0048: The BOM, the version catalog and sculk-paper-all, generated from one module list
 
-**Status**: Proposed · **Date**: 2026-12-07 · **Supersedes**: —
+**Status**: Accepted · **Date**: 2026-12-07 · **Supersedes**: —
 
 ## Context
 

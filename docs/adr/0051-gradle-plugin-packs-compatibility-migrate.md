@@ -1,6 +1,6 @@
 # ADR-0051: Resource packs, the compatibility report and Migrate in the Gradle plugin
 
-**Status**: Proposed · **Date**: 2026-12-08 · **Supersedes**: —
+**Status**: Accepted · **Date**: 2026-12-08 · **Supersedes**: —
 
 ## Context
 

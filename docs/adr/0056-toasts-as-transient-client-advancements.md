@@ -1,6 +1,6 @@
 # ADR-0056: Toasts as transient client-side advancements
 
-**Status**: Proposed · **Date**: 2026-12-08 · **Supersedes**: —
+**Status**: Accepted · **Date**: 2026-12-08 · **Supersedes**: —
 
 ## Context
 
