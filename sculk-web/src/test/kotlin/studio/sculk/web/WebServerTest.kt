@@ -269,6 +269,27 @@ class WebServerTest {
     }
 
     @Test
+    fun `IPv6 clients share a bucket per prefix, so rotating addresses in one network gains nothing`() = runTest {
+        start(WebSettings(port = 0, clock = FakeClock())) { get("/vote", rateLimit = RateLimit(2, 1.minutes)) { WebResponse.text("ok") } }
+        val statuses = listOf("2001:db8:1:2::1", "2001:db8:1:2::2", "2001:db8:1:2:ffff:ffff:ffff:ffff").map { address ->
+            engine.call("GET", "/vote", remoteAddress = address).status
+        }
+        assertEquals(listOf(200, 200, 429), statuses)
+        assertEquals(200, engine.call("GET", "/vote", remoteAddress = "2001:db8:1:3::1").status, "another /64 is another client")
+        assertEquals(200, engine.call("GET", "/vote", remoteAddress = "203.0.113.7").status)
+    }
+
+    @Test
+    fun `a rate limit buckets by the configured IPv6 prefix and leaves other text as it is`() {
+        assertEquals("2001:db8:1:2:0:0:0:0/64", RateLimit(1, 1.minutes).bucketOf("2001:db8:1:2:abcd::9"))
+        assertEquals("2001:db8:0:0:0:0:0:0/48", RateLimit(1, 1.minutes, ipv6Prefix = 48).bucketOf("2001:db8::1%eth0"))
+        assertEquals("1.2.3.4", RateLimit(1, 1.minutes).bucketOf("::ffff:1.2.3.4"))
+        assertEquals("not:an:address:zz", RateLimit(1, 1.minutes).bucketOf("not:an:address:zz"))
+        assertEquals("abc:de:::1", RateLimit(1, 1.minutes).bucketOf("abc:de:::1"))
+        assertThrows<IllegalArgumentException> { RateLimit(1, 1.minutes, ipv6Prefix = 0) }
+    }
+
+    @Test
     fun `forwarded headers are ignored unless the peer is a trusted proxy`() = runTest {
         val clock = FakeClock()
         val seen = CopyOnWriteArrayList<String>()
