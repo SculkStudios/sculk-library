@@ -5,6 +5,8 @@ import org.gradle.api.GradleException
 import org.gradle.api.Project
 import org.gradle.api.file.RegularFile
 import org.gradle.api.provider.Provider
+import org.gradle.api.provider.ValueSource
+import org.gradle.api.provider.ValueSourceParameters
 import org.gradle.api.services.BuildService
 import org.gradle.api.services.BuildServiceParameters
 import org.gradle.api.tasks.TaskProvider
@@ -177,19 +179,35 @@ class ServerMatrix(
         fun of(project: Project): ServerMatrix {
             val extra = project.rootProject.extensions.extraProperties
             if (extra.has(CACHE_KEY)) return extra.get(CACHE_KEY) as ServerMatrix
-            val pinned = read(project.rootProject.file(FILE))
+            val pinned = pinned(project)
             val matrix = when (val mode = project.providers.gradleProperty(MODE_PROPERTY).orNull) {
                 null, "pinned" -> pinned
-                "latest" -> UpstreamBuilds().latest(pinned).matrix.also { project.logger.lifecycle("Running the newest server builds:\n${it.toJson()}") }
+                "latest" -> {
+                    // Fill is asked outside Gradle's view, so the configuration cache must never replay an earlier answer.
+                    project.providers.of(ChangesEveryBuild::class.java) {}.get()
+                    UpstreamBuilds().latest(pinned).matrix.also { project.logger.lifecycle("Running the newest server builds:\n${it.toJson()}") }
+                }
                 else -> throw GradleException("-P$MODE_PROPERTY=$mode: expected 'pinned' or 'latest'.")
             }
             extra.set(CACHE_KEY, matrix)
             return matrix
         }
 
+        /** The pinned matrix, never the canary's. Read through Gradle, so the configuration cache sees an edit to the pins. */
+        fun pinned(project: Project): ServerMatrix = parse(
+            project.providers.fileContents(project.rootProject.layout.projectDirectory.file(FILE)).asText.orNull
+                ?: throw GradleException("$FILE is missing; it pins every server the suites run on."),
+            FILE,
+        )
+
         fun read(file: File): ServerMatrix {
             if (!file.isFile) throw GradleException("$file is missing; it pins every server the suites run on.")
-            val root = JsonSlurper().parse(file) as Map<*, *>
+            return parse(file.readText(), file.toString())
+        }
+
+        /** Parses servers.json's [text]; [file] names it in errors. */
+        fun parse(text: String, file: String): ServerMatrix {
+            val root = JsonSlurper().parseText(text) as Map<*, *>
 
             fun server(platform: Platform, node: Any?): Server {
                 val map = node as? Map<*, *> ?: throw GradleException("$file: '${platform.label.lowercase()}' must be an object.")
@@ -232,6 +250,11 @@ class ServerMatrix(
             )
         }
     }
+}
+
+/** A configuration input that differs on every build, so a configuration cache entry that reads it is never reused. */
+abstract class ChangesEveryBuild : ValueSource<Long, ValueSourceParameters.None> {
+    override fun obtain(): Long = System.nanoTime()
 }
 
 /** The matrix for this build; see [ServerMatrix.of]. */
@@ -391,7 +414,8 @@ fun Project.registerServerRun(
         jvmArgs("-Xmx2g", "-Dcom.mojang.eula.agree=true", "-Dsculk.development=true", "-Dsculk.itest.platform=${server.platform}")
         systemProperties.forEach { (key, value) -> jvmArgs("-D$key=$value") }
         gridExponent?.let { jvmArgs("-Dsculk.itest.gridExponent=$it") }
-        standardInput = InputStream.nullInputStream()
+        // Set as the task runs: the configuration cache stores only System.in, and run-task would hand the console to the server.
+        doFirst { (this as RunServer).standardInput = InputStream.nullInputStream() }
         timeout.set(Duration.ofMinutes(10))
         usesService(limit)
         doFirst {
