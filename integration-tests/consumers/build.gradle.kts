@@ -5,15 +5,24 @@ import studio.sculk.gradle.whenAllProjectsEvaluated
 import javax.inject.Inject
 
 // Proves published Sculk works for the two ways authors consume it (ADR-0048): a Gradle build through the
-// BOM, the catalog and sculk-paper-all, with a Kotlin module on the oldest Kotlin Sculk supports, and a Maven
-// build importing the BOM and depending on sculk-paper-all.
-// Both run against a repository holding only what this checkout published. Never part of `build`.
+// BOM, the catalog and sculk-paper-all, with a Kotlin module on the oldest Kotlin Sculk supports and a plugin that
+// applies studio.sculk through pluginManagement, and a Maven build importing the BOM, depending on sculk-paper-all
+// and running sculk-maven-plugin from <pluginRepositories>.
+// Both run against a repository holding only what this checkout published or, with
+// -Psculk.consumers.repository=<directory>, against a release repository as the release workflow lays one out
+// (ADR-0062), standing in for Maven Central, whose layout is the same. Never part of `build`.
 plugins {
     `java-base`
 }
 
 val sculkVersion = project.version.toString()
-val consumerRepo = rootProject.layout.buildDirectory.dir("consumer-repo")
+
+// A staged release repository replaces this build's own publications.
+val externalRepo: File? = providers.gradleProperty("sculk.consumers.repository").orNull?.let { rootProject.file(it) }
+val consumerRepo: Provider<Directory> =
+    externalRepo?.let { repo -> layout.dir(provider { repo }) } ?: rootProject.layout.buildDirectory.dir("consumer-repo")
+val consumerRepoUri: Provider<String> = consumerRepo.map { it.asFile.toURI().toString() }
+val paperApi = libs.versions.paper.floor.get()
 val work = layout.buildDirectory.dir("consumers")
 val isWindows = OperatingSystem.current().isWindows
 val java21 = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
@@ -21,12 +30,15 @@ val java21 = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.
 
 // The repository is rebuilt each run, so a module that stopped publishing cannot linger in it.
 val cleanConsumerRepo = tasks.register<Delete>("cleanConsumerRepo") {
-    delete(consumerRepo)
+    delete(rootProject.layout.buildDirectory.dir("consumer-repo"))
 }
 val publishForConsumers = tasks.register("publishForConsumers") {
     description = "Publishes every Sculk artifact into the build's consumer test repository."
     dependsOn(cleanConsumerRepo)
 }
+
+// What the consumers wait for: this build's publications, or nothing when they read a staged release as it is.
+val consumerArtifacts: List<Any> = if (externalRepo == null) listOf(publishForConsumers) else emptyList()
 val paperAllMembers = objects.listProperty<String>()
 whenAllProjectsEvaluated {
     rootProject.subprojects.filter { it.pluginManager.hasPlugin("sculk.publish-base") }.forEach { module ->
@@ -40,13 +52,23 @@ whenAllProjectsEvaluated {
 // The consumer build gets this repository's verification metadata, so every third-party artifact it
 // resolves is checked as strictly as here; only the freshly published studio.sculk artifacts are trusted.
 val prepareGradleConsumer = tasks.register<Sync>("prepareGradleConsumer") {
-    from(layout.projectDirectory.dir("gradle"))
+    // pluginManagement and the plugin consumer name the version and the repository literally, as an author writes them.
+    val tokens = consumerRepoUri.map { uri ->
+        mapOf("@SCULK_VERSION@" to sculkVersion, "@SCULK_REPOSITORY@" to uri, "@PAPER_API@" to paperApi)
+    }
+    inputs.property("tokens", tokens)
+    from(layout.projectDirectory.dir("gradle")) {
+        filesMatching(listOf("settings.gradle.kts", "plugin/build.gradle.kts")) {
+            filter { line -> tokens.get().entries.fold(line) { text, (token, value) -> text.replace(token, value) } }
+        }
+    }
     from(rootProject.layout.projectDirectory.file("gradle/verification-keyring.keys")) { into("gradle") }
     from(rootProject.layout.projectDirectory.file("gradle/verification-metadata.xml")) {
         into("gradle")
         filter { line ->
             if (line.trim() == "<trusted-artifacts>") {
-                "$line\n         <trust group=\"studio.sculk\" reason=\"Published by this checkout moments ago.\"/>"
+                "$line\n         <trust group=\"studio.sculk\" reason=\"Published by this checkout moments ago.\"/>" +
+                    "\n         <trust group=\"studio.sculk.init\" reason=\"Published by this checkout moments ago.\"/>"
             } else {
                 line
             }
@@ -57,11 +79,11 @@ val prepareGradleConsumer = tasks.register<Sync>("prepareGradleConsumer") {
 
 val verifyGradleConsumer = tasks.register<Exec>("verifyGradleConsumer") {
     group = "sculk integration"
-    description = "Builds a Gradle consumer that resolves Sculk through the BOM, the catalog and sculk-paper-all."
-    dependsOn(publishForConsumers, prepareGradleConsumer)
+    description = "Builds a Gradle consumer that resolves Sculk through the BOM, the catalog, sculk-paper-all and the Gradle plugin."
+    dependsOn(consumerArtifacts, prepareGradleConsumer)
     // Locals, here and below, so the actions capture values and not the build script (configuration cache).
     val sculkVersion = sculkVersion
-    val consumerRepo = consumerRepo
+    val consumerRepoUri = consumerRepoUri
     val java21 = java21
     val paperAllMembers = paperAllMembers
     val dir = work.map { it.dir("gradle").asFile }
@@ -72,7 +94,7 @@ val verifyGradleConsumer = tasks.register<Exec>("verifyGradleConsumer") {
         commandLine(
             wrapper.absolutePath, "-p", dir.get().absolutePath, "--no-daemon", "--console=plain", "build",
             "-Psculk.version=$sculkVersion",
-            "-Psculk.repository=${consumerRepo.get().asFile.toURI()}",
+            "-Psculk.repository=${consumerRepoUri.get()}",
             "-Psculk.paperAll=${paperAllMembers.get().joinToString(",")}",
         )
     }
@@ -88,10 +110,10 @@ val prepareMavenConsumer = tasks.register<Sync>("prepareMavenConsumer") {
 
 val verifyMavenConsumer = tasks.register<Exec>("verifyMavenConsumer") {
     group = "sculk integration"
-    description = "Compiles a Maven consumer that imports the BOM and depends on sculk-paper-all."
-    dependsOn(publishForConsumers, prepareMavenConsumer, maven.unpack)
+    description = "Compiles a Maven consumer that imports the BOM, depends on sculk-paper-all and runs sculk-maven-plugin."
+    dependsOn(consumerArtifacts, prepareMavenConsumer, maven.unpack)
     val sculkVersion = sculkVersion
-    val consumerRepo = consumerRepo
+    val consumerRepoUri = consumerRepoUri
     val java21 = java21
     val paperAllMembers = paperAllMembers
     val dir = work.map { it.dir("maven").asFile }
@@ -107,7 +129,7 @@ val verifyMavenConsumer = tasks.register<Exec>("verifyMavenConsumer") {
             mvn.get(), "--batch-mode", "--strict-checksums", "--update-snapshots", "compile",
             "-Dmaven.repo.local=${localRepo.get().absolutePath}",
             "-Dsculk.version=$sculkVersion",
-            "-Dsculk.repository=${consumerRepo.get().asFile.toURI()}",
+            "-Dsculk.repository=${consumerRepoUri.get()}",
         )
     }
     doLast {
@@ -117,23 +139,33 @@ val verifyMavenConsumer = tasks.register<Exec>("verifyMavenConsumer") {
         }
         if (missing.isNotEmpty()) throw GradleException("Maven did not resolve these sculk-paper-all members: $missing")
         logger.lifecycle("Maven resolved all ${paperAllMembers.get().size} sculk-paper-all members.")
+        // sculk-maven-plugin came from <pluginRepositories> and listed the Sculk modules for Paper to download from Central.
+        val yml = dir.get().resolve("target/generated-resources/sculk/plugin.yml")
+        if (!yml.isFile || "  - \"studio.sculk:sculk-paper:$sculkVersion\"" !in yml.readText()) {
+            throw GradleException("sculk-maven-plugin did not write $yml listing studio.sculk:sculk-paper:$sculkVersion.")
+        }
+        logger.lifecycle("sculk-maven-plugin resolved from <pluginRepositories> and wrote plugin.yml.")
     }
 }
 
 tasks.register("verifyConsumers") {
     group = "sculk integration"
-    description = "Builds a Gradle and a Maven consumer against freshly published Sculk artifacts."
+    description = "Builds a Gradle and a Maven consumer against freshly published Sculk artifacts or a staged release repository."
     dependsOn(verifyGradleConsumer, verifyMavenConsumer)
 }
 
 // The project generator (ADR-0060): sculkInit renders each template into an empty directory whose settings apply
 // only studio.sculk.init, then the generated project's own wrapper builds it, tests and Doctor included. Sculk
-// comes from a local Maven repository laid out as publishToMavenLocal writes one, the generated settings' only
-// source for studio.sculk while Sculk is a snapshot. Never part of `build`.
+// comes from a local Maven repository laid out as publishToMavenLocal writes one while Sculk is a snapshot, and
+// for a release from the consumer repository, which sculkInit writes into the generated settings ahead of Central.
+// Never part of `build`.
 abstract class GenerateAndBuild @Inject constructor(private val exec: ExecOperations) : DefaultTask() {
     @get:Input abstract val arguments: ListProperty<String>
 
     @get:Input abstract val sculkVersion: Property<String>
+
+    /** The repository a release is read from; a snapshot is read from [mavenLocal]. */
+    @get:Input abstract val repository: Property<String>
 
     @get:Input abstract val expectedJars: ListProperty<String>
 
@@ -154,12 +186,14 @@ abstract class GenerateAndBuild @Inject constructor(private val exec: ExecOperat
         val dir = directory.get().asFile
         dir.deleteRecursively()
         dir.mkdirs()
+        val snapshot = sculkVersion.get().endsWith("-SNAPSHOT")
+        val source = if (snapshot) "mavenLocal()" else "maven(\"${repository.get()}\")"
         dir.resolve("settings.gradle.kts").writeText(
             """
             pluginManagement {
                 repositories {
                     exclusiveContent {
-                        forRepository { mavenLocal() }
+                        forRepository { $source }
                         filter { includeGroupAndSubgroups("studio.sculk") }
                     }
                     gradlePluginPortal()
@@ -177,7 +211,9 @@ abstract class GenerateAndBuild @Inject constructor(private val exec: ExecOperat
             "-Dmaven.repo.local=${mavenLocal.get().asFile.absolutePath}",
             "-Dorg.gradle.java.installations.paths=${javaInstallations.get()}",
         )
-        gradle(dir, wrapper.get().asFile.absolutePath, common + "sculkInit" + arguments.get())
+        // A release's generated settings name the repository sculkInit is given, so the generated build reads it too.
+        val init = if (snapshot) emptyList() else listOf("-Psculk.repository=${repository.get()}")
+        gradle(dir, wrapper.get().asFile.absolutePath, common + "sculkInit" + init + arguments.get())
         val generated = dir.resolve(if (windows.get()) "gradlew.bat" else "gradlew")
         if (!generated.isFile) throw GradleException("sculkInit did not write the Gradle wrapper into $dir.")
         generated.setExecutable(true)
@@ -213,7 +249,7 @@ val prepareGeneratorRepo = tasks.register<Sync>("prepareGeneratorRepo") {
     dependsOn(publishForConsumers)
     val unique = Regex.escape(sculkVersion.removeSuffix("-SNAPSHOT")) + "-\\d{8}\\.\\d{6}-\\d+"
     val plain = sculkVersion
-    from(consumerRepo) {
+    from(rootProject.layout.buildDirectory.dir("consumer-repo")) {
         include("studio/sculk/**")
         exclude("**/maven-metadata*", "**/*.md5", "**/*.sha1", "**/*.sha256", "**/*.sha512", "**/*.asc")
         filesMatching("**/*.module") { filter { line -> line.replace(Regex(unique), plain) } }
@@ -238,14 +274,18 @@ val generatedTemplates = mapOf(
         ),
 )
 
+// A snapshot is read through the renamed local copy; a release straight from the consumer repository.
+val generatorInput: List<Any> = if (sculkVersion.endsWith("-SNAPSHOT")) listOf(prepareGeneratorRepo) else consumerArtifacts
+
 val generatedChecks = generatedTemplates.map { (template, spec) ->
     tasks.register<GenerateAndBuild>("verifyGenerated${template.replaceFirstChar(Char::uppercase)}") {
         group = "sculk integration"
         description = "Generates the $template template with sculkInit and builds it with its own wrapper."
-        dependsOn(prepareGeneratorRepo)
+        dependsOn(generatorInput)
         arguments = spec.first
         expectedJars = spec.second
         sculkVersion = project.version.toString()
+        repository = consumerRepoUri
         directory = work.map { it.dir("generated/$template") }
         mavenLocal = generatorRepo
         wrapper = rootProject.layout.projectDirectory.file(if (isWindows) "gradlew.bat" else "gradlew")

@@ -2,7 +2,9 @@
 <!--
   A plugin author's Maven build, run by :integration-tests:consumers:verifyConsumers. Maven never reads
   Gradle module metadata, so this proves the POMs alone are right: the BOM imports, sculk-paper-all brings
-  its members, and a BOM-managed module resolves without a version.
+  its members, a BOM-managed module resolves without a version, and sculk-maven-plugin resolves from
+  <pluginRepositories> and writes plugin.yml. ${sculk.repository} is a staged release laid out as Maven Central
+  is, which an author reaches without any <repositories> entry.
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -21,12 +23,21 @@
 
     <repositories>
         <repository>
-            <id>sculk-consumer-test</id>
+            <id>sculk</id>
             <url>${sculk.repository}</url>
             <releases><enabled>true</enabled></releases>
             <snapshots><enabled>true</enabled></snapshots>
         </repository>
     </repositories>
+
+    <pluginRepositories>
+        <pluginRepository>
+            <id>sculk</id>
+            <url>${sculk.repository}</url>
+            <releases><enabled>true</enabled></releases>
+            <snapshots><enabled>true</enabled></snapshots>
+        </pluginRepository>
+    </pluginRepositories>
 
     <dependencyManagement>
         <dependencies>
@@ -63,6 +74,21 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
                 <version>3.16.0</version>
+            </plugin>
+            <plugin>
+                <groupId>studio.sculk</groupId>
+                <artifactId>sculk-maven-plugin</artifactId>
+                <version>${sculk.version}</version>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>metadata</goal>
+                        </goals>
+                    </execution>
+                </executions>
+                <configuration>
+                    <mainClass>consumer.ThroughMaven</mainClass>
+                </configuration>
             </plugin>
         </plugins>
     </build>
