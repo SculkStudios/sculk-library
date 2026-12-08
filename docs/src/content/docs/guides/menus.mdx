@@ -305,3 +305,22 @@ player's thread. The menus of a `Menus` close with the scope it was created with
   26.3, Paper 1.21.4 and Folia 26.3. A sign prompt is answered with capped lines, and
   cancelled by a second client leaving mid-prompt, on Paper 26.3 and Folia 26.3, and refused on 1.21.4.
 </Aside>
+
+## Testing
+
+`FakeMenu` (package `studio.sculk.inventory.testing`, `@SculkExperimental`) opens one menu at a state
+without a server. `click(slot)` runs the slot's handler as the player clicking would, `state`, `items`
+and `buttons` show the result, and `next(menu)` follows a handler that opened another menu.
+`snapshot()` draws the menu as text for a golden test: the title, a letter per item and row, and
+what each letter shows.
+
+```kotlin
+val fake = FakeMenu(shop, 0, player)
+fake.click(53)
+assertEquals(1, fake.state)
+assertEquals(golden("shop-page-2.txt"), fake.snapshot())
+```
+
+It renders item specs, not item stacks, so the player is only handed to handlers. A handler's
+failure is thrown from `click`, and `launch` throws `UnsupportedOperationException`: test suspending
+work on its own, or on a server.

@@ -261,3 +261,17 @@ boards.joined(alex.id)
 boards.open(steve.id, "Steve").nametag(NametagText(text("[VIP] "), empty()))
 assertEquals(listOf("Steve"), packets.received(alex.id).filterIsInstance<ScoreboardTeam>().single().entries)
 ```
+
+## Testing
+
+`FakeHud` (package `studio.sculk.presentation.testing`, `@SculkExperimental`) shows one layout to a
+player without a server, through the same render engine as `Huds`. `snapshot()` writes every surface
+as plain text for a golden test; `advance(ticks)` moves its clock for intervals and `showWhen`
+conditions, and `refresh()` renders again after a placeholder changed.
+
+```kotlin
+val fake = FakeHud(layout, player, placeholders)
+assertEquals("action bar: Balance: 10", fake.snapshot().lines().first())
+```
+
+No other player sees it, so nametags and below-name lines render once for everyone.

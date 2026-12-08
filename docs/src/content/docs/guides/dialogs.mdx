@@ -231,3 +231,19 @@ prompt, a [menu](/guides/menus/) or nothing, is a decision only your plugin can 
   link, copy and command buttons, and a wizard that goes back and refuses a forged press of a step
   no longer on screen.
 </Aside>
+
+## Testing
+
+`FakeDialog` (package `studio.sculk.dialog.testing`, `@SculkExperimental`) shows one dialog without a
+server. `press(label, values)` answers it as a client would and runs the button's handler, reading
+the values exactly as on a server, so a value out of range reads as null. `next`, `nextKey` and
+`wentBack` say where the press led, and `snapshot()` writes the dialog's title, body, inputs and
+buttons for a golden test.
+
+```kotlin
+val fake = FakeDialog(rename, player)
+fake.press("Save", mapOf("name" to "Ada"))
+assertEquals("Ada", pets.name(player))
+```
+
+Pressing a link, copy or command button throws, as the server never hears those.

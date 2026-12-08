@@ -1,0 +1,58 @@
+@file:OptIn(SculkExperimental::class)
+
+package studio.sculk.presentation.testing
+
+import org.bukkit.entity.Player
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Test
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.presentation.Update
+import studio.sculk.presentation.hud
+import java.lang.reflect.Proxy
+
+class FakeHudTest {
+    private val player = Proxy.newProxyInstance(Player::class.java.classLoader, arrayOf(Player::class.java)) { _, method, _ ->
+        if (method.name == "getName") "Steve" else null
+    } as Player
+
+    @Test
+    fun `a snapshot writes every surface shown as plain text`() {
+        val layout = hud {
+            actionBar("<muted>Coins: 10")
+            bar("event", "<warning>Event", progress = { 0.5f })
+            tabList("Header", "Footer")
+            sidebar("<primary>Sculk", "Online: 3", "Rank: Ada")
+        }
+        val expected = """
+            action bar: Coins: 10
+            bar event: Event (0.5, PURPLE, PROGRESS)
+            tab list: Header / Footer
+            sidebar: Sculk
+              Online: 3
+              Rank: Ada
+        """.trimIndent()
+        assertEquals(expected, FakeHud(layout, player).snapshot())
+    }
+
+    @Test
+    fun `the clock redraws a surface on its interval and checks conditions`() {
+        var left = 10
+        var shown = true
+        val fake = FakeHud(
+            hud {
+                bar("timer", "Left", progress = { left / 10f }, update = Update.Every(20))
+                actionBar("Hello", showWhen = { shown })
+            },
+            player,
+        )
+        assertEquals("Hello", fake.snapshot().lines().first().removePrefix("action bar: "))
+        left = 5
+        shown = false
+        fake.advance(20)
+        assertEquals("bar timer: Left (0.5, PURPLE, PROGRESS)", fake.snapshot())
+        assertNull(fake.actionBar)
+        fake.close()
+        assertEquals("", fake.snapshot())
+    }
+}
