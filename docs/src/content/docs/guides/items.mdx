@@ -225,6 +225,7 @@ val hammer = item(Material.IRON_PICKAXE) {
 | `tooltipStyle` | `tooltip_style` | The tooltip's background and frame sprites |
 | `hide(key, ...)` | `tooltip_display` | Hides any component's tooltip lines, by key |
 | `mapColor` | `map_color` | A filled map's ink colour, until 26.3 |
+| `splitLines` | `tooltip_display` | Whether the client wraps tooltip lines too long for the screen, from 26.4 |
 
 Writing any attribute modifier replaces the material's own, as in Minecraft: a sword given luck loses
 its attack damage unless the spec adds that too. Modifier ids default to one derived from the
@@ -330,6 +331,7 @@ renames so a spec is written once:
 | `hide(key)` | through the component's own flag, or `hide_additional_tooltip`, which hides every extra line | `tooltip_display` | `tooltip_display` |
 | `damageResistant` | tag key | tag key (1.21.11), registered tag (26.1+) | registered tag |
 | `mapColor` | written | written | `UnsupportedCapability`: 26.3 removed it |
+| `splitLines` | `UnsupportedCapability` | `UnsupportedCapability` | `UnsupportedCapability`; written on 26.4 |
 | `unbreakable` | valued component | flag component | flag component |
 
 `integration-tests/items` writes every component on each anchor and reads it back from the real stack.

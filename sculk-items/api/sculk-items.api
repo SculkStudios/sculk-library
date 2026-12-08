@@ -297,6 +297,7 @@ public final class studio/sculk/item/ItemComponents {
 	public final fun getPotion ()Lstudio/sculk/item/Potion;
 	public final fun getProfile ()Lstudio/sculk/item/Profile;
 	public final fun getRepairable ()Lstudio/sculk/item/KeySet;
+	public final fun getSplitLines ()Ljava/lang/Boolean;
 	public final fun getTool ()Lstudio/sculk/item/Tool;
 	public final fun getTooltipStyle ()Lnet/kyori/adventure/key/Key;
 	public final fun getType ()Lorg/bukkit/Material;
@@ -414,6 +415,7 @@ public final class studio/sculk/item/ItemSpec {
 	public final fun getProfile ()Lstudio/sculk/item/Profile;
 	public final fun getRarity ()Lorg/bukkit/inventory/ItemRarity;
 	public final fun getRepairable ()Lstudio/sculk/item/KeySet;
+	public final fun getSplitLines ()Ljava/lang/Boolean;
 	public final fun getStoredEnchantments ()Ljava/util/Map;
 	public final fun getSwingAnimation ()Lstudio/sculk/item/SwingAnimation;
 	public final fun getTool ()Lstudio/sculk/item/Tool;
@@ -478,6 +480,7 @@ public final class studio/sculk/item/ItemSpecBuilder {
 	public final fun getProfile ()Lstudio/sculk/item/Profile;
 	public final fun getRarity ()Lorg/bukkit/inventory/ItemRarity;
 	public final fun getRepairable ()Lstudio/sculk/item/KeySet;
+	public final fun getSplitLines ()Ljava/lang/Boolean;
 	public final fun getSwingAnimation ()Lstudio/sculk/item/SwingAnimation;
 	public final fun getTool ()Lstudio/sculk/item/Tool;
 	public final fun getTooltipStyle ()Lnet/kyori/adventure/key/Key;
@@ -524,6 +527,7 @@ public final class studio/sculk/item/ItemSpecBuilder {
 	public final fun setProfile (Lstudio/sculk/item/Profile;)V
 	public final fun setRarity (Lorg/bukkit/inventory/ItemRarity;)V
 	public final fun setRepairable (Lstudio/sculk/item/KeySet;)V
+	public final fun setSplitLines (Ljava/lang/Boolean;)V
 	public final fun setSwingAnimation (Lstudio/sculk/item/SwingAnimation;)V
 	public final fun setTool (Lstudio/sculk/item/Tool;)V
 	public final fun setTooltipStyle (Lnet/kyori/adventure/key/Key;)V

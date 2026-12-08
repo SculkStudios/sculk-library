@@ -28,8 +28,12 @@ import studio.sculk.text.Text
 public interface ItemAdapter {
     public fun unbreakable(stack: ItemStack)
 
-    /** Hides [parts] and [components], or the whole tooltip when [tooltip] is set, after every other component is written. */
-    public fun hide(stack: ItemStack, tooltip: Boolean, parts: Set<TooltipPart>, components: Set<DataComponentType>)
+    /**
+     * Hides [parts] and [components], or the whole tooltip when [tooltip] is set, after every other
+     * component is written, and sets [splitLines] when it is not null; the caller has confirmed the
+     * server has that field.
+     */
+    public fun hide(stack: ItemStack, tooltip: Boolean, parts: Set<TooltipPart>, components: Set<DataComponentType>, splitLines: Boolean?)
 }
 
 /** Writes the components of [NewerComponent], all newer than the 1.21.4 floor (ADR-0028). Not API. */
@@ -136,6 +140,13 @@ internal object ItemCompiler {
                 "Leave ${newer.joinToString()} at the default, or run $NEWER_SINCE or later.",
             )
         }
+        if (spec.splitLines != null && !NewerApi.hasSplitLines) {
+            return SculkFailure.UnsupportedCapability(
+                "Item data tooltip_display split_lines",
+                "it needs Minecraft 26.4 or later",
+                "Leave splitLines unset on this server.",
+            )
+        }
         if (spec.mapColor != null && !NewerApi.hasMapColor) {
             return SculkFailure.UnsupportedCapability(
                 "Item data minecraft:map_color",
@@ -204,8 +215,8 @@ internal object ItemCompiler {
         ComponentWriter.write(stack, spec, text, resolver)
         if (spec.unbreakable) adapter.unbreakable(stack)
         ComponentWriter.writeRaw(stack, spec)
-        if (spec.hideTooltip || spec.hidden.isNotEmpty() || spec.hiddenComponents.isNotEmpty()) {
-            adapter.hide(stack, spec.hideTooltip, spec.hidden, ComponentWriter.componentTypes(spec.hiddenComponents))
+        if (spec.hideTooltip || spec.hidden.isNotEmpty() || spec.hiddenComponents.isNotEmpty() || spec.splitLines != null) {
+            adapter.hide(stack, spec.hideTooltip, spec.hidden, ComponentWriter.componentTypes(spec.hiddenComponents), spec.splitLines)
         }
         if (spec.id != null || spec.data.isNotEmpty()) {
             stack.editPersistentDataContainer { container ->

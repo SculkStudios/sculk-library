@@ -51,6 +51,9 @@ public class ItemComponents private constructor(private val stack: ItemStack) {
     public val enchantable: Int? get() = stack.getData(DataComponentTypes.ENCHANTABLE)?.value()
     public val damageResistant: Key? get() = stack.getData(DataComponentTypes.DAMAGE_RESISTANT)?.let(NewerApi::damageResistantTag)
 
+    /** Whether the client wraps long tooltip lines, when the stack's `tooltip_display` says; null before 26.4 or without one. */
+    public val splitLines: Boolean? get() = NewerApi.splitLines(stack)
+
     /** Null on Minecraft 26.3, which has no map colour. */
     public val mapColor: Color? get() = NewerApi.mapColor(stack)
     public val useRemainder: ItemStack? get() = stack.getData(DataComponentTypes.USE_REMAINDER)?.transformInto()

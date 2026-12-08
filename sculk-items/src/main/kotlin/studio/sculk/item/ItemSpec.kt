@@ -200,6 +200,10 @@ public class ItemSpec private constructor(builder: ItemSpecBuilder) {
     @SculkExperimental
     public val mapColor: Color? = builder.mapColor
 
+    /** Whether the client wraps long tooltip lines; see [ItemSpecBuilder.splitLines]. */
+    @SculkExperimental
+    public val splitLines: Boolean? = builder.splitLines
+
     /** Components written as given, after every modelled one; see [ItemSpecBuilder.component]. */
     @SculkExperimental
     public val components: List<RawComponent> = builder.components.values.toList()
@@ -366,6 +370,7 @@ public class ItemSpec private constructor(builder: ItemSpecBuilder) {
             tooltipStyle == other.tooltipStyle &&
             hiddenComponents == other.hiddenComponents &&
             mapColor == other.mapColor &&
+            splitLines == other.splitLines &&
             useRemainder == other.useRemainder &&
             container == other.container &&
             bundle == other.bundle &&
@@ -432,6 +437,7 @@ public class ItemSpec private constructor(builder: ItemSpecBuilder) {
             result = 31 * result + tooltipStyle.hashCode()
             result = 31 * result + hiddenComponents.hashCode()
             result = 31 * result + mapColor.hashCode()
+            result = 31 * result + splitLines.hashCode()
             result = 31 * result + components.hashCode()
             result = 31 * result + base.hashCode()
             result = 31 * result + id.hashCode()
@@ -663,6 +669,14 @@ public class ItemSpecBuilder internal constructor(
     /** A filled map's ink colour. Minecraft 26.3 removed it: there [ItemSpec.check] reports it unsupported. */
     @SculkExperimental
     public var mapColor: Color? = null
+
+    /**
+     * Whether the client wraps tooltip lines too long for the screen (`tooltip_display.split_lines`,
+     * Minecraft 26.4); false keeps each line whole. Null leaves Minecraft's default. Older servers
+     * have no such field: there [ItemSpec.check] reports it unsupported.
+     */
+    @SculkExperimental
+    public var splitLines: Boolean? = null
     internal val components = linkedMapOf<DataComponentType, RawComponent>()
     internal var base: ItemStack? = null
 
@@ -848,6 +862,7 @@ public class ItemSpecBuilder internal constructor(
             tooltipStyle = spec.tooltipStyle
             hiddenComponents += spec.hiddenComponents
             mapColor = spec.mapColor
+            splitLines = spec.splitLines
             spec.components.forEach { components[it.type] = it }
             base = spec.base
             id = spec.id
