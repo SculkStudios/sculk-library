@@ -77,6 +77,58 @@ public final class studio/sculk/testkit/FakeCommandSource$Companion {
 	public final fun console ()Lstudio/sculk/testkit/FakeCommandSource;
 }
 
+public final class studio/sculk/testkit/FakeConfigurationSteps : studio/sculk/connection/ConfigurationSteps {
+	public fun <init> (Lkotlinx/coroutines/CoroutineScope;Lstudio/sculk/connection/StepPhase;Lstudio/sculk/testkit/RecordingLog;)V
+	public synthetic fun <init> (Lkotlinx/coroutines/CoroutineScope;Lstudio/sculk/connection/StepPhase;Lstudio/sculk/testkit/RecordingLog;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun configure (Lstudio/sculk/connection/ConfiguringPlayer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getLog ()Lstudio/sculk/testkit/RecordingLog;
+	public fun getPhase ()Lstudio/sculk/connection/StepPhase;
+	public fun step-1Y68eR8 (Ljava/lang/String;IJLstudio/sculk/connection/OnFailure;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
+}
+
+public final class studio/sculk/testkit/FakeConfiguringPlayer : studio/sculk/connection/ConfiguringPlayer {
+	public fun <init> (Ljava/util/UUID;Ljava/lang/String;Lstudio/sculk/testkit/FakeConnections;Ljava/lang/String;Lnet/kyori/adventure/audience/Audience;Ljava/util/Map;)V
+	public synthetic fun <init> (Ljava/util/UUID;Ljava/lang/String;Lstudio/sculk/testkit/FakeConnections;Ljava/lang/String;Lnet/kyori/adventure/audience/Audience;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getAudience ()Lnet/kyori/adventure/audience/Audience;
+	public fun getClientBrand ()Ljava/lang/String;
+	public fun getName ()Ljava/lang/String;
+	public fun getPlayerId ()Ljava/util/UUID;
+	public fun isConnected ()Z
+	public fun preloaded (Lstudio/sculk/connection/PreloadKey;)Ljava/lang/Object;
+	public fun readCookie (Lstudio/sculk/connection/CookieKey;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun storeCookie (Lstudio/sculk/connection/CookieKey;Ljava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/testkit/FakeConnections : studio/sculk/connection/ClientInfos, studio/sculk/connection/Cookies, studio/sculk/connection/LinkService, studio/sculk/connection/Transfers {
+	public static final field Companion Lstudio/sculk/testkit/FakeConnections$Companion;
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun changeSettings (Ljava/util/UUID;Lstudio/sculk/connection/ClientInfo;)V
+	public final fun clientCookie (Ljava/util/UUID;Ljava/lang/String;)[B
+	public final fun connect (Ljava/util/UUID;Lstudio/sculk/connection/ClientInfo;)V
+	public static synthetic fun connect$default (Lstudio/sculk/testkit/FakeConnections;Ljava/util/UUID;Lstudio/sculk/connection/ClientInfo;ILjava/lang/Object;)V
+	public final fun disconnect (Ljava/util/UUID;)V
+	public final fun forgeCookie (Ljava/util/UUID;Ljava/lang/String;[B)V
+	public final fun getGlobalLinks ()Lstudio/sculk/connection/ServerLinks;
+	public final fun getSilent ()Ljava/util/Set;
+	public final fun getTransfers ()Ljava/util/List;
+	public fun global (Lstudio/sculk/connection/ServerLinks;)V
+	public fun info (Ljava/util/UUID;)Lstudio/sculk/connection/ClientInfo;
+	public fun key (Ljava/lang/String;Lstudio/sculk/connection/CookieCodec;)Lstudio/sculk/connection/CookieKey;
+	public final fun linksOf (Ljava/util/UUID;)Lstudio/sculk/connection/ServerLinks;
+	public fun onChange (Lkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
+	public fun perPlayer (Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkHandle;
+	public fun read-exY8QGI (Ljava/util/UUID;Lstudio/sculk/connection/CookieKey;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun send (Ljava/util/UUID;Lstudio/sculk/connection/ServerLinks;)Lstudio/sculk/SculkResult;
+	public fun store (Ljava/util/UUID;Lstudio/sculk/connection/CookieKey;Ljava/lang/Object;)Lstudio/sculk/SculkResult;
+	public fun transfer (Ljava/util/UUID;Lstudio/sculk/connection/TransferTarget;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/testkit/FakeConnections$Companion {
+	public final fun getDEFAULT_INFO ()Lstudio/sculk/connection/ClientInfo;
+}
+
 public final class studio/sculk/testkit/FakeCooldownStore : studio/sculk/command/CooldownStore {
 	public fun <init> ()V
 	public final fun expire (Ljava/lang/String;)V
@@ -161,6 +213,20 @@ public final class studio/sculk/testkit/FakeInteraction {
 	public final fun getAnswers ()Ljava/util/List;
 }
 
+public final class studio/sculk/testkit/FakeLoginGates : studio/sculk/connection/LoginGates {
+	public fun <init> (Lkotlinx/coroutines/CoroutineScope;Lstudio/sculk/testkit/RecordingLog;Lstudio/sculk/testkit/FakeConnections;)V
+	public synthetic fun <init> (Lkotlinx/coroutines/CoroutineScope;Lstudio/sculk/testkit/RecordingLog;Lstudio/sculk/testkit/FakeConnections;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun attempt (Ljava/lang/String;Ljava/util/UUID;Ljava/net/InetAddress;Ljava/lang/String;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun attempt$default (Lstudio/sculk/testkit/FakeLoginGates;Ljava/lang/String;Ljava/util/UUID;Ljava/net/InetAddress;Ljava/lang/String;ZLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public fun gate-dWUq8MI (Ljava/lang/String;JLstudio/sculk/connection/OnFailure;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
+	public final fun getHeldCount ()I
+	public final fun getLog ()Lstudio/sculk/testkit/RecordingLog;
+	public final fun join (Ljava/util/UUID;)V
+	public final fun leave (Ljava/util/UUID;)V
+	public fun preload-dWUq8MI (Lstudio/sculk/connection/PreloadKey;JLstudio/sculk/connection/OnFailure;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
+	public fun preloaded (Ljava/util/UUID;Lstudio/sculk/connection/PreloadKey;)Ljava/lang/Object;
+}
+
 public final class studio/sculk/testkit/FakePackets : studio/sculk/packet/Packets {
 	public fun <init> (Lstudio/sculk/runtime/SculkRuntime;Lstudio/sculk/execution/SculkScope;)V
 	public synthetic fun <init> (Lstudio/sculk/runtime/SculkRuntime;Lstudio/sculk/execution/SculkScope;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -219,6 +285,46 @@ public final class studio/sculk/testkit/FakePluginNetwork {
 	public final fun disconnect (Ljava/lang/String;)V
 	public final fun getProxy ()Lstudio/sculk/messaging/PluginMessaging;
 	public final fun server (Ljava/lang/String;)Lstudio/sculk/messaging/PluginMessaging;
+}
+
+public final class studio/sculk/testkit/FakeProxyRouting : studio/sculk/connection/ProxyRouting {
+	public fun <init> (Lkotlinx/coroutines/CoroutineScope;Ljava/util/Map;Ljava/util/List;Lstudio/sculk/testkit/RecordingLog;)V
+	public synthetic fun <init> (Lkotlinx/coroutines/CoroutineScope;Ljava/util/Map;Ljava/util/List;Lstudio/sculk/testkit/RecordingLog;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun connect-exY8QGI (Ljava/util/UUID;Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getLog ()Lstudio/sculk/testkit/RecordingLog;
+	public fun initial-VtjQ1oo (JLkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
+	public final fun join (Lstudio/sculk/connection/RoutingPlayer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun kick (Lstudio/sculk/connection/RoutingPlayer;Lnet/kyori/adventure/text/Component;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun kick$default (Lstudio/sculk/testkit/FakeProxyRouting;Lstudio/sculk/connection/RoutingPlayer;Lnet/kyori/adventure/text/Component;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public fun onKick-VtjQ1oo (JLkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
+	public final fun serverOf (Ljava/util/UUID;)Ljava/lang/String;
+	public fun servers ()Ljava/util/List;
+	public final fun setUp (Ljava/lang/String;Z)V
+}
+
+public abstract interface class studio/sculk/testkit/FakeProxyRouting$Outcome {
+}
+
+public final class studio/sculk/testkit/FakeProxyRouting$Outcome$Connected : studio/sculk/testkit/FakeProxyRouting$Outcome {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lstudio/sculk/testkit/FakeProxyRouting$Outcome$Connected;
+	public static synthetic fun copy$default (Lstudio/sculk/testkit/FakeProxyRouting$Outcome$Connected;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/testkit/FakeProxyRouting$Outcome$Connected;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getServer ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/testkit/FakeProxyRouting$Outcome$Disconnected : studio/sculk/testkit/FakeProxyRouting$Outcome {
+	public fun <init> (Lnet/kyori/adventure/text/Component;)V
+	public final fun component1 ()Lnet/kyori/adventure/text/Component;
+	public final fun copy (Lnet/kyori/adventure/text/Component;)Lstudio/sculk/testkit/FakeProxyRouting$Outcome$Disconnected;
+	public static synthetic fun copy$default (Lstudio/sculk/testkit/FakeProxyRouting$Outcome$Disconnected;Lnet/kyori/adventure/text/Component;ILjava/lang/Object;)Lstudio/sculk/testkit/FakeProxyRouting$Outcome$Disconnected;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getReason ()Lnet/kyori/adventure/text/Component;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class studio/sculk/testkit/FakeRuntime : studio/sculk/runtime/AbstractSculkRuntime {
