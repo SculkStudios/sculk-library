@@ -25,6 +25,12 @@ public abstract class studio/sculk/gradle/CompatibilitySpec {
 	public final fun ignore (Ljava/lang/String;)V
 }
 
+public abstract class studio/sculk/gradle/DevSpec {
+	public fun <init> ()V
+	public abstract fun getDevelopmentChecks ()Lorg/gradle/api/provider/Property;
+	public abstract fun getHotswap ()Lorg/gradle/api/provider/Property;
+}
+
 public abstract class studio/sculk/gradle/GenerateSculkAssets : org/gradle/api/DefaultTask {
 	public fun <init> ()V
 	public final fun generate ()V
@@ -179,10 +185,12 @@ public abstract class studio/sculk/gradle/SculkDoctor : org/gradle/api/DefaultTa
 public abstract class studio/sculk/gradle/SculkExtension {
 	public fun <init> (Lorg/gradle/api/model/ObjectFactory;)V
 	public final fun compatibility (Lorg/gradle/api/Action;)V
+	public final fun dev (Lorg/gradle/api/Action;)V
 	public abstract fun getApiVersion ()Lorg/gradle/api/provider/Property;
 	public abstract fun getAuthors ()Lorg/gradle/api/provider/ListProperty;
 	public abstract fun getBootstrapper ()Lorg/gradle/api/provider/Property;
 	public final fun getCompatibility ()Lstudio/sculk/gradle/CompatibilitySpec;
+	public final fun getDev ()Lstudio/sculk/gradle/DevSpec;
 	public abstract fun getFlavour ()Lorg/gradle/api/provider/Property;
 	public abstract fun getFoliaSupported ()Lorg/gradle/api/provider/Property;
 	public abstract fun getLibraryRepositories ()Lorg/gradle/api/provider/MapProperty;

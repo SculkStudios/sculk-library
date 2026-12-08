@@ -128,6 +128,45 @@ sculk {
 }
 ```
 
+Every run task passes `-Dsculk.development=true`, which turns on Sculk's
+[development checks](/reference/glossary/); `dev { developmentChecks = false }` leaves it out.
+
+### Change code without restarting
+
+Paper disables `/reload` once a plugin registers lifecycle handlers, as Sculk does, and for good reason: a plugin's
+classes cannot be unloaded while Paper's registries, Brigadier, other plugins or a static cache still hold them, and
+no Paper API replaces one plugin's class loader. Plugin managers that try leak the old classes or break other plugins, so Sculk has no reload command.
+`./gradlew runServer --continuous` does not help either: Gradle watches for changes only after the build finishes,
+and `runServer` runs until the server stops.
+
+What does work is hot swap into the running server:
+
+```kotlin title="build.gradle.kts"
+sculk {
+    dev { hotswap = true }
+}
+```
+
+`runServer` and `runFolia` then start on the [JetBrains Runtime](https://github.com/JetBrains/JetBrainsRuntime) for
+the server's Java (21 for Paper 1.21.x, 25 for 26.x) with `-XX:+AllowEnhancedClassRedefinition`. Gradle resolves it
+as a toolchain, so apply a resolver in `settings.gradle.kts` if the JetBrains Runtime is not installed:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
+}
+```
+
+1. Start the server with `./gradlew runServer --debug-jvm`; it waits for a debugger on port 5005.
+2. Attach your IDE's remote JVM debugger (IntelliJ IDEA: a *Remote JVM Debug* configuration on `localhost:5005`).
+3. Edit, then reload changed classes (IntelliJ IDEA: *Run → Debugging Actions → Reload Changed Classes*).
+
+Method bodies, new methods, new fields and new classes apply at once. Code that already ran does not run again: a
+changed listener or command body applies, a new listener, command or config default needs a restart. Translations
+and configs reload in place without hot swap: `TranslationFiles.reload()` and [`ConfigFile.watch`](/guides/config/).
+Hot swap needs `LIBRARY_LOADER`: under `SHADE` the jar holds relocated Sculk and Kotlin that recompiled classes do
+not refer to, so the setting is ignored with a warning, and `runVelocity` never hot swaps.
+
 ## The Doctor
 
 `./gradlew sculkDoctor` (also part of `check`) reads the finished jar and the resolved dependencies and fails

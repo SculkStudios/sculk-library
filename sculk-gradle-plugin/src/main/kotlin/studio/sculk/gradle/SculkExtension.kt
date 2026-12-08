@@ -84,6 +84,9 @@ public abstract class SculkExtension @Inject constructor(objects: ObjectFactory)
     /** The server versions the run tasks start. */
     public val servers: ServersSpec = objects.newInstance(ServersSpec::class.java)
 
+    /** How the run tasks start a server for development. */
+    public val dev: DevSpec = objects.newInstance(DevSpec::class.java)
+
     /** The resource pack built from `src/main/resourcepack`, if the plugin has one. */
     public val resourcePack: ResourcePackSpec = objects.newInstance(ResourcePackSpec::class.java)
 
@@ -124,6 +127,11 @@ public abstract class SculkExtension @Inject constructor(objects: ObjectFactory)
     /** Configures the server versions the run tasks start. */
     public fun servers(action: Action<ServersSpec>) {
         action.execute(servers)
+    }
+
+    /** Configures how the run tasks start a server for development. */
+    public fun dev(action: Action<DevSpec>) {
+        action.execute(dev)
     }
 
     /** Configures the resource pack build. */
@@ -292,6 +300,25 @@ public abstract class PluginDependencySpec @Inject constructor(private val depen
     }
 
     override fun getName(): String = dependencyName
+}
+
+/**
+ * How `runServer`, `runFolia` and `runVelocity` start a server for development. Paper refuses `/reload` and a plugin's
+ * class loader cannot be replaced safely, so a changed plugin is picked up by hot swap into the running JVM, or by a
+ * restart.
+ */
+@SculkStable
+public abstract class DevSpec {
+    /** Whether the run tasks pass `-Dsculk.development=true`, which turns Sculk's development checks on. Defaults to true. */
+    public abstract val developmentChecks: Property<Boolean>
+
+    /**
+     * Whether `runServer` and `runFolia` start on the JetBrains Runtime with `-XX:+AllowEnhancedClassRedefinition`, so
+     * a debugger attached through `--debug-jvm` can reload changed classes, new methods and fields included, without
+     * a restart. The toolchain is resolved like any Gradle toolchain, so the build needs a resolver such as foojay's.
+     * Ignored, with a warning, when the plugin shades and relocates its libraries. Defaults to false.
+     */
+    public abstract val hotswap: Property<Boolean>
 }
 
 /** Which server builds `runServer`, `runFolia` and `runVelocity` start; defaults are the builds Sculk is tested on. */
