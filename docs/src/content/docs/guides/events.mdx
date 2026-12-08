@@ -63,6 +63,29 @@ the handler's answer and the timeout is reported. A denied result counts as canc
 handlers run on the thread that fired the event, which for some events is a network event loop, so
 they must not block.
 
+## Filters and expiry
+
+A handler can take a filter and an expiry. The filter runs first, on the firing thread, and events it
+rejects never reach the handler or count towards its calls. The expiry ends the handler on its own,
+after a number of calls, once a duration has passed, or at the first event that finds a condition
+false, whichever comes first; the handler is then unregistered exactly as if its handle had closed.
+
+```kotlin
+@OptIn(SculkExperimental::class)
+fun watchTheStart(round: Round) {
+    sculk.events.listen<PlayerMoveEvent>(
+        filter = { it.hasChangedBlock() && it.player in round.players },
+        expiry = Expiry(after = 2.minutes, holds = { round.isRunning }),
+    ) { event -> round.checkpoint(event.player, event.to) }
+
+    sculk.events.listen<PlayerJoinEvent>(expiry = Expiry(calls = 1)) { event -> round.announceFirst(event.player) }
+}
+```
+
+A duration expiry also unregisters the handler when no event arrives, so nothing outlives the round.
+Filters and conditions must be quick and thread-safe: on Folia and Canvas events fire on many regions
+at once. `observe` takes the same two options.
+
 ## Waiting for the next event
 
 `next` suspends until the next event that passes a filter and returns it, or `null` after the
