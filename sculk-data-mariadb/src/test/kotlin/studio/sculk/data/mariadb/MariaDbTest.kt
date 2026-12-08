@@ -22,6 +22,14 @@ class MariaDbTest {
     }
 
     @Test
+    fun `connections time out connecting and on a silent socket unless the config says otherwise`() {
+        val config = MariaDb.prepare(MariaDb.server("db", "game", "sculk", Secret("p")).getOrThrow())
+
+        assertEquals("10000", config.properties["connectTimeout"])
+        assertEquals("300000", config.properties["socketTimeout"])
+    }
+
+    @Test
     fun `text compares exactly with MariaDB's no-pad binary collation`() {
         assertEquals("VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin", MariaDbDialect.columnType(ColumnType.TEXT, key = true))
         assertEquals("TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin", MariaDbDialect.columnType(ColumnType.TEXT, key = false))

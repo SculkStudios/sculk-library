@@ -13,7 +13,9 @@ import studio.sculk.map
  * PostgreSQL 9.5 or later through the PostgreSQL JDBC driver (`org.postgresql:postgresql`). Sculk
  * never bundles it: list it in `paper-plugin.yml` libraries or install it on the server.
  *
- * Unless the config sets it, batches are sent as multi-row inserts (`reWriteBatchedInserts`).
+ * Unless the config sets them, batches are sent as multi-row inserts (`reWriteBatchedInserts`), and
+ * connections time out after ten seconds connecting and five minutes waiting on the socket
+ * (`connectTimeout`, `socketTimeout`, in seconds).
  */
 @SculkExperimental
 public object Postgres : DatabaseDriver {
@@ -41,5 +43,5 @@ public object Postgres : DatabaseDriver {
         DatabaseConfig(this, url, username, password, name, maximumPoolSize)
     }
 
-    private val DEFAULTS = mapOf("reWriteBatchedInserts" to "true")
+    private val DEFAULTS = mapOf("reWriteBatchedInserts" to "true", "connectTimeout" to "10", "socketTimeout" to "300")
 }

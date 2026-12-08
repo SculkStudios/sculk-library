@@ -62,6 +62,8 @@ internal class JdbcDatabase private constructor(
 
     override val name: String get() = config.name
 
+    internal val queryTimeoutSeconds: Int = config.queryTimeout.inWholeSeconds.coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
+
     override val isClosed: Boolean get() = closed.get()
 
     override suspend fun <T : Any, K : Any> repository(

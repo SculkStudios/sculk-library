@@ -5,6 +5,7 @@ import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import java.sql.Connection
 import java.sql.PreparedStatement
+import java.sql.SQLException
 
 internal class JdbcRepository<T : Any, K : Any>(
     private val database: JdbcDatabase,
@@ -29,7 +30,7 @@ internal class JdbcRepository<T : Any, K : Any>(
         val key = encodeValue(idSerializer, id)
         checkKey(key)?.let { return it }
         return database.withConnection("read from $table") { connection ->
-            connection.prepareStatement(statements.findById).use { statement ->
+            connection.bounded(statements.findById).use { statement ->
                 statement.bind(1, schema.key.type, key)
                 select(statement).firstOrNull()
             }
@@ -37,7 +38,7 @@ internal class JdbcRepository<T : Any, K : Any>(
     }
 
     override suspend fun findAll(): SculkResult<List<T>> =
-        database.withConnection("read from $table") { connection -> connection.prepareStatement(statements.findAll).use(::select) }
+        database.withConnection("read from $table") { connection -> connection.bounded(statements.findAll).use(::select) }
 
     override suspend fun <V> findBy(property: String, value: V, serializer: KSerializer<V>): SculkResult<List<T>> {
         val column = requireNotNull(schema.column(property)) {
@@ -49,7 +50,7 @@ internal class JdbcRepository<T : Any, K : Any>(
         val encoded = encodeValue(serializer, value)
         val sql = statements.findBy(column, isNull = encoded == null)
         return database.withConnection("read from $table") { connection ->
-            connection.prepareStatement(sql).use { statement ->
+            connection.bounded(sql).use { statement ->
                 if (encoded != null) statement.bind(1, column.type, encoded)
                 select(statement)
             }
@@ -57,7 +58,7 @@ internal class JdbcRepository<T : Any, K : Any>(
     }
 
     override suspend fun count(): SculkResult<Long> = database.withConnection("count $table") { connection ->
-        connection.prepareStatement(statements.count).use { statement ->
+        connection.bounded(statements.count).use { statement ->
             statement.executeQuery().use { result ->
                 result.next()
                 result.getLong(1)
@@ -69,7 +70,7 @@ internal class JdbcRepository<T : Any, K : Any>(
         val key = encodeValue(idSerializer, id)
         checkKey(key)?.let { return it }
         return database.withConnection("delete from $table", write = true) { connection ->
-            connection.prepareStatement(statements.deleteById).use { statement ->
+            connection.bounded(statements.deleteById).use { statement ->
                 statement.bind(1, schema.key.type, key)
                 statement.executeUpdate() > 0
             }
@@ -83,9 +84,9 @@ internal class JdbcRepository<T : Any, K : Any>(
         val returning = dialect.returning(schema.key.name) != null
         return database.withConnection("insert into $table", write = true) { connection ->
             val statement = if (returning) {
-                connection.prepareStatement(statements.insertGenerated)
+                connection.bounded(statements.insertGenerated)
             } else {
-                connection.prepareStatement(statements.insertGenerated, arrayOf(schema.key.name))
+                connection.bounded(statements.insertGenerated, arrayOf(schema.key.name))
             }
             statement.use {
                 others.forEachIndexed { position, column -> statement.bind(position + 1, column.type, row[column.index]) }
@@ -103,7 +104,7 @@ internal class JdbcRepository<T : Any, K : Any>(
         check(!query.locking || database.inTransaction()) { LOCK_OUTSIDE_TRANSACTION }
         val sql = compiler.select(query)
         return database.withConnection("read from $table") { connection ->
-            connection.prepareStatement(sql.text).use { statement ->
+            connection.bounded(sql.text).use { statement ->
                 sql.bind(statement)
                 select(statement)
             }
@@ -113,7 +114,7 @@ internal class JdbcRepository<T : Any, K : Any>(
     override suspend fun count(where: Condition): SculkResult<Long> {
         val sql = compiler.count(where)
         return database.withConnection("count $table") { connection ->
-            connection.prepareStatement(sql.text).use { statement ->
+            connection.bounded(sql.text).use { statement ->
                 sql.bind(statement)
                 statement.executeQuery().use { result ->
                     result.next()
@@ -126,7 +127,7 @@ internal class JdbcRepository<T : Any, K : Any>(
     override suspend fun exists(where: Condition): SculkResult<Boolean> {
         val sql = compiler.exists(where)
         return database.withConnection("read from $table") { connection ->
-            connection.prepareStatement(sql.text).use { statement ->
+            connection.bounded(sql.text).use { statement ->
                 sql.bind(statement)
                 statement.executeQuery().use { it.next() }
             }
@@ -140,7 +141,7 @@ internal class JdbcRepository<T : Any, K : Any>(
 
     private suspend fun change(operation: String, sql: Sql): SculkResult<Int> =
         database.withConnection(operation, write = true) { connection ->
-            connection.prepareStatement(sql.text).use { statement ->
+            connection.bounded(sql.text).use { statement ->
                 sql.bind(statement)
                 statement.executeUpdate()
             }
@@ -157,7 +158,7 @@ internal class JdbcRepository<T : Any, K : Any>(
     }
 
     private fun execute(connection: Connection, sql: String, rows: List<Row>) {
-        connection.prepareStatement(sql).use { statement ->
+        connection.bounded(sql).use { statement ->
             if (rows.size == 1) {
                 bindRow(statement, rows.single())
                 statement.executeUpdate()
@@ -171,6 +172,18 @@ internal class JdbcRepository<T : Any, K : Any>(
                 statement.executeBatch()
             }
         }
+    }
+
+    // A statement the network or a lock never answers would hold its connection and thread for good.
+    private fun Connection.bounded(sql: String, keys: Array<String>? = null): PreparedStatement {
+        val statement = if (keys == null) prepareStatement(sql) else prepareStatement(sql, keys)
+        try {
+            statement.queryTimeout = database.queryTimeoutSeconds
+        } catch (error: SQLException) {
+            statement.close()
+            throw error
+        }
+        return statement
     }
 
     private fun bindRow(statement: PreparedStatement, row: Row) {
