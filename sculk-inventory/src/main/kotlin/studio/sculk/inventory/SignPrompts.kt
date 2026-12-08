@@ -11,6 +11,7 @@ import org.bukkit.plugin.Plugin
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.paper.OwnerTasks
+import studio.sculk.paper.PaperProbes
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -120,15 +121,16 @@ internal object SignAdapters {
     // Probed once: the client-only sign editor and its unchecked edit event exist on newer Paper only.
     private val probed: SignAdapter? by lazy {
         val loader = SignAdapters::class.java.classLoader
-        val present = runCatching {
-            Class.forName("io.papermc.paper.event.packet.UncheckedSignChangeEvent", false, loader)
-            Player::class.java.getMethod(
-                "openVirtualSign",
-                Class.forName("io.papermc.paper.math.Position", false, loader),
-                Class.forName("org.bukkit.block.sign.Side", false, loader),
-            )
-        }.isSuccess
-        if (present) Class.forName(ADAPTER, true, loader).getDeclaredConstructor().newInstance() as SignAdapter else null
+        val present = PaperProbes.classExists("io.papermc.paper.event.packet.UncheckedSignChangeEvent") &&
+            runCatching {
+                PaperProbes.methodExists(
+                    Player::class.java,
+                    "openVirtualSign",
+                    Class.forName("io.papermc.paper.math.Position", false, loader),
+                    Class.forName("org.bukkit.block.sign.Side", false, loader),
+                )
+            }.getOrDefault(false)
+        PaperProbes.loadIf(present, SignAdapter::class, ADAPTER)
     }
 }
 

@@ -7,6 +7,8 @@ import org.bukkit.attribute.Attribute
 import org.bukkit.entity.LivingEntity
 import org.bukkit.entity.Player
 import studio.sculk.annotation.SculkInternal
+import studio.sculk.paper.PaperCapabilities
+import studio.sculk.paper.PaperProbes
 
 /** Paper's `PlayerPostEffects`, from Minecraft 26.3 (ADR-0028, ADR-0035). Not API. Every call runs on the player's thread. */
 @SculkInternal
@@ -48,40 +50,17 @@ internal object EffectAdapters {
     private const val POST_EFFECTS = "studio.sculk.effect.adapter.PaperPostEffectAdapter"
     private const val WAYPOINTS = "studio.sculk.effect.adapter.PaperWaypointAdapter"
 
-    // Folia and Canvas builds fork Paper at their own commit, so the API is probed, never the version.
-    fun postEffects(): PostEffectAdapter? {
-        val present = classExists("io.papermc.paper.entity.PlayerPostEffects") && methodExists(Player::class.java, "postEffects")
-        return if (present) load(POST_EFFECTS) else null
-    }
+    fun postEffects(): PostEffectAdapter? = PaperProbes.loadIf(
+        PaperProbes.has(PaperCapabilities.POST_EFFECTS) && PaperProbes.methodExists(Player::class.java, "postEffects"),
+        PostEffectAdapter::class,
+        POST_EFFECTS,
+    )
 
-    fun waypoints(): WaypointAdapter? {
-        val present = methodExists(LivingEntity::class.java, "setWaypointColor", Color::class.java) &&
-            methodExists(LivingEntity::class.java, "setWaypointStyle", Key::class.java) &&
-            fieldExists(Attribute::class.java, "WAYPOINT_TRANSMIT_RANGE")
-        return if (present) load(WAYPOINTS) else null
-    }
-
-    private inline fun <reified T> load(name: String): T =
-        Class.forName(name, true, EffectAdapters::class.java.classLoader).getDeclaredConstructor().newInstance() as T
-
-    private fun classExists(name: String): Boolean = try {
-        Class.forName(name, false, EffectAdapters::class.java.classLoader)
-        true
-    } catch (missing: ClassNotFoundException) {
-        false
-    }
-
-    private fun methodExists(type: Class<*>, name: String, vararg parameters: Class<*>): Boolean = try {
-        type.getMethod(name, *parameters)
-        true
-    } catch (missing: NoSuchMethodException) {
-        false
-    }
-
-    private fun fieldExists(type: Class<*>, name: String): Boolean = try {
-        type.getField(name)
-        true
-    } catch (missing: NoSuchFieldException) {
-        false
-    }
+    fun waypoints(): WaypointAdapter? = PaperProbes.loadIf(
+        PaperProbes.methodExists(LivingEntity::class.java, "setWaypointColor", Color::class.java) &&
+            PaperProbes.methodExists(LivingEntity::class.java, "setWaypointStyle", Key::class.java) &&
+            PaperProbes.fieldExists(Attribute::class.java, "WAYPOINT_TRANSMIT_RANGE"),
+        WaypointAdapter::class,
+        WAYPOINTS,
+    )
 }

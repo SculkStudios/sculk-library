@@ -9,6 +9,7 @@ import org.bukkit.event.player.AsyncPlayerPreLoginEvent
 import org.bukkit.plugin.Plugin
 import studio.sculk.SculkHandle
 import studio.sculk.annotation.SculkInternal
+import studio.sculk.paper.PaperProbes
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 
@@ -71,7 +72,7 @@ internal object ConnectionAdapters {
         val event = type("org.bukkit.event.player.AsyncPlayerPreLoginEvent") ?: return null
         val connection = type("io.papermc.paper.connection.PlayerLoginConnection") ?: return null
         if (!has(event, "getConnection") || !has(connection, "retrieveCookie", NamespacedKey::class.java)) return null
-        return load("PaperLoginCookieAdapter")
+        return PaperProbes.load(LoginCookieAdapter::class, "$PACKAGE.PaperLoginCookieAdapter")
     }
 
     fun configuration(): ConfigurationHookAdapter? {
@@ -93,30 +94,17 @@ internal object ConnectionAdapters {
         val connection = type("io.papermc.paper.connection.PlayerConfigurationConnection") ?: return null
         val present = has(event, "getConnection") && has(event, "getSpawnLocation") && has(event, "isNewPlayer") &&
             has(event, "setSpawnLocation", Location::class.java) && has(connection, "getProfile")
-        return if (present) load("PaperSpawnAdapter") else null
+        return PaperProbes.loadIf(present, SpawnAdapter::class, "$PACKAGE.PaperSpawnAdapter")
     }
 
     fun links(): LinksAdapter? {
         val event = type("org.bukkit.event.player.PlayerLinksSendEvent") ?: return null
         type("io.papermc.paper.connection.PlayerGameConnection") ?: return null
-        return if (has(event, "getConnection")) load("PaperLinksAdapter") else null
+        return PaperProbes.loadIf(has(event, "getConnection"), LinksAdapter::class, "$PACKAGE.PaperLinksAdapter")
     }
 
-    private fun <T> load(name: String): T {
-        @Suppress("UNCHECKED_CAST")
-        return Class.forName("$PACKAGE.$name", true, javaClass.classLoader).getDeclaredConstructor().newInstance() as T
-    }
+    private fun type(name: String): Class<*>? =
+        if (PaperProbes.classExists(name, javaClass.classLoader)) Class.forName(name, false, javaClass.classLoader) else null
 
-    private fun type(name: String): Class<*>? = try {
-        Class.forName(name, false, javaClass.classLoader)
-    } catch (missing: ClassNotFoundException) {
-        null
-    }
-
-    private fun has(type: Class<*>, name: String, vararg parameters: Class<*>): Boolean = try {
-        type.getMethod(name, *parameters)
-        true
-    } catch (missing: NoSuchMethodException) {
-        false
-    }
+    private fun has(type: Class<*>, name: String, vararg parameters: Class<*>): Boolean = PaperProbes.methodExists(type, name, *parameters)
 }

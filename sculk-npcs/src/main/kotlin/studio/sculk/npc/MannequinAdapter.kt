@@ -5,6 +5,7 @@ import org.bukkit.Location
 import org.bukkit.entity.LivingEntity
 import org.bukkit.inventory.MainHand
 import studio.sculk.annotation.SculkInternal
+import studio.sculk.paper.PaperProbes
 
 /** Spawns and dresses Paper's `Mannequin`, which exists from Minecraft 1.21.9 (ADR-0028, ADR-0033). Not API. */
 @SculkInternal
@@ -30,6 +31,5 @@ internal object MannequinAdapters {
 
     // Called only once PaperCapabilities.MANNEQUINS reported the class, so the adapter, compiled
     // against the newest anchor, is never linked on a server without mannequins.
-    fun load(): MannequinAdapter =
-        Class.forName(ADAPTER, true, MannequinAdapters::class.java.classLoader).getDeclaredConstructor().newInstance() as MannequinAdapter
+    fun load(): MannequinAdapter = PaperProbes.load(MannequinAdapter::class, ADAPTER)
 }

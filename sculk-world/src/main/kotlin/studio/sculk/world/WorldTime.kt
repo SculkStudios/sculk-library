@@ -8,6 +8,7 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.execution.withGlobal
 import studio.sculk.flatMap
+import studio.sculk.paper.PaperProbes
 
 /** World clocks and timelines on a server that has them (ADR-0028, ADR-0034). Not API. */
 @SculkInternal
@@ -47,11 +48,7 @@ public object WorldTime {
     // Probed once: world clocks exist from Paper 26.3, and the adapter is compiled against the
     // newest anchor, so it is never linked where the API is missing.
     private val adapter: ClockAdapter? by lazy {
-        if (!classExists("io.papermc.paper.world.WorldClock")) {
-            null
-        } else {
-            Class.forName(ADAPTER, true, GameRuleNames::class.java.classLoader).getDeclaredConstructor().newInstance() as ClockAdapter
-        }
+        PaperProbes.loadIf(classExists("io.papermc.paper.world.WorldClock"), ClockAdapter::class, ADAPTER)
     }
 
     /** Whether this server has world clocks and timelines. */

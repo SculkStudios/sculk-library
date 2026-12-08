@@ -19,6 +19,7 @@ import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.execution.EntityResult
+import studio.sculk.paper.PaperProbes
 import studio.sculk.paper.withEntity
 
 /**
@@ -137,29 +138,11 @@ internal object EntityAdapters {
 
     val variants: VariantAdapter? by lazy {
         val present = listOf("org.bukkit.entity.Pig\$Variant", "org.bukkit.entity.Cow\$Variant", "org.bukkit.entity.Chicken\$Variant")
-            .all(::classExists) && fieldExists("io.papermc.paper.registry.RegistryKey", "CHICKEN_VARIANT")
-        if (present) {
-            Class.forName(
-                VARIANTS,
-                true,
-                EntityAdapters::class.java.classLoader,
-            ).getDeclaredConstructor().newInstance() as VariantAdapter
-        } else {
-            null
-        }
+            .all { PaperProbes.classExists(it) } &&
+            PaperProbes.classExists(REGISTRY_KEY) &&
+            PaperProbes.fieldExists(Class.forName(REGISTRY_KEY, false, EntityAdapters::class.java.classLoader), "CHICKEN_VARIANT")
+        PaperProbes.loadIf(present, VariantAdapter::class, VARIANTS)
     }
 
-    private fun classExists(name: String): Boolean = try {
-        Class.forName(name, false, EntityAdapters::class.java.classLoader)
-        true
-    } catch (missing: ClassNotFoundException) {
-        false
-    }
-
-    private fun fieldExists(owner: String, name: String): Boolean = try {
-        Class.forName(owner, false, EntityAdapters::class.java.classLoader).getField(name)
-        true
-    } catch (missing: ReflectiveOperationException) {
-        false
-    }
+    private const val REGISTRY_KEY = "io.papermc.paper.registry.RegistryKey"
 }

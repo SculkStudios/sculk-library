@@ -27,6 +27,7 @@ import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.paper.OwnerTasks
+import studio.sculk.paper.PaperProbes
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.paper.requireSameOption
 import studio.sculk.paper.service
@@ -196,10 +197,8 @@ public class Huds internal constructor(
 // Decided by class, because probing with a write would itself be refused off the main thread on Paper.
 // Folia and Canvas are regionized; Folia throws on every scoreboard write, and Canvas restores them but
 // checks that each runs on the global tick.
-private val REGIONIZED: Boolean by lazy { exists("io.papermc.paper.threadedregions.RegionizedServer") }
-private val SCOREBOARDS: Boolean by lazy { !REGIONIZED || exists("io.canvasmc.canvas.region.RegionTickData") }
-
-private fun exists(name: String): Boolean = runCatching { Class.forName(name, false, Huds::class.java.classLoader) }.isSuccess
+private val REGIONIZED: Boolean by lazy { PaperProbes.classExists("io.papermc.paper.threadedregions.RegionizedServer") }
+private val SCOREBOARDS: Boolean by lazy { !REGIONIZED || PaperProbes.classExists("io.canvasmc.canvas.region.RegionTickData") }
 
 /** One player's HUD. [refresh] redraws everything; [close] removes it. */
 @SculkStable
