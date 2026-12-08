@@ -35,11 +35,10 @@ kotlin {
     }
 }
 
-// One test class per engine. A class that ran nothing, or skipped anything, fails the suite: an engine
-// that silently did not run would make the dialect matrix claim coverage it does not have.
-val engines = listOf("SqliteTest", "MySqlTest", "MariaDbTest", "PostgresTest")
-
 tasks.register<Test>("verifyDatabases") {
+    // One test class per engine. A class that ran nothing, or skipped anything, fails the suite: an engine
+    // that silently did not run would make the dialect matrix claim coverage it does not have.
+    val engines = listOf("SqliteTest", "MySqlTest", "MariaDbTest", "PostgresTest")
     description = "Runs the repository suite on real SQLite, MySQL, MariaDB and PostgreSQL; fails if any engine was skipped."
     group = LifecycleBasePlugin.VERIFICATION_GROUP
     testClassesDirs = databaseTest.output.classesDirs

@@ -23,6 +23,12 @@ tasks.named("check") {
     dependsOn("checkLicense")
 }
 
+// gradle-license-report 3.1.6 (the latest) keeps the Project in these tasks and resolves POMs through it
+// while they run; a build that schedules them runs without the configuration cache until upstream fixes it.
+tasks.named { it in setOf("checkLicensePreparation", "generateLicenseReport", "checkLicense") }.configureEach {
+    notCompatibleWithConfigurationCache("gradle-license-report 3.1.6 reads the Project at execution time")
+}
+
 // Dokka reads a module's summary from a Markdown file whose first heading names the module, so the
 // Gradle description is written into one rather than kept twice.
 val dokkaModulePage = tasks.register("writeDokkaModulePage") {

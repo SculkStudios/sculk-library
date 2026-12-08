@@ -59,6 +59,11 @@ val verifyGradleConsumer = tasks.register<Exec>("verifyGradleConsumer") {
     group = "sculk integration"
     description = "Builds a Gradle consumer that resolves Sculk through the BOM, the catalog and sculk-paper-all."
     dependsOn(publishForConsumers, prepareGradleConsumer)
+    // Locals, here and below, so the actions capture values and not the build script (configuration cache).
+    val sculkVersion = sculkVersion
+    val consumerRepo = consumerRepo
+    val java21 = java21
+    val paperAllMembers = paperAllMembers
     val dir = work.map { it.dir("gradle").asFile }
     val wrapper = rootProject.layout.projectDirectory.file(if (isWindows) "gradlew.bat" else "gradlew").asFile
     inputs.property("paperAll", paperAllMembers)
@@ -85,6 +90,10 @@ val verifyMavenConsumer = tasks.register<Exec>("verifyMavenConsumer") {
     group = "sculk integration"
     description = "Compiles a Maven consumer that imports the BOM and depends on sculk-paper-all."
     dependsOn(publishForConsumers, prepareMavenConsumer, maven.unpack)
+    val sculkVersion = sculkVersion
+    val consumerRepo = consumerRepo
+    val java21 = java21
+    val paperAllMembers = paperAllMembers
     val dir = work.map { it.dir("maven").asFile }
     val localRepo = work.map { it.dir("m2").asFile }
     val mvn = maven.launcher
