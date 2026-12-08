@@ -1,8 +1,8 @@
 package studio.sculk.entity
 
-import io.papermc.paper.entity.TeleportFlag
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.future.await
+import org.bukkit.Bukkit
 import org.bukkit.Location
 import org.bukkit.entity.Entity
 import org.bukkit.event.player.PlayerTeleportEvent
@@ -45,12 +45,16 @@ public sealed interface TeleportResult<out R> {
  * Call from a coroutine in a Sculk scope, on any thread: the teleport itself starts on the thread
  * that owns the entity, as Paper requires. The destination chunk is loaded without blocking a tick.
  *
- * Riding entities, as Paper and Minecraft handle them:
+ * Riding entities:
  * - An entity that is riding another is dismounted and teleported alone. Paper does this itself;
  *   Folia refuses the teleport instead, so Sculk dismounts it first on every platform.
- * - [Passengers.CARRY] keeps its passengers on board. Up to 1.21.8 Paper refuses to move an entity
- *   with passengers unless asked to keep them, which this does; from 1.21.10 passengers come along
- *   by default. [Passengers.DISMOUNT] ejects them first, so they stay behind.
+ * - [Passengers.CARRY] keeps its passengers on board on every version and platform: Sculk ejects
+ *   them, teleports this entity, teleports each passenger (with its own passengers) on the thread
+ *   that owns it, and mounts it again on this entity's thread at the destination. Paper's passenger
+ *   flag is not used: it is a no-op from 1.21.10, and Folia refuses a teleport across regions with
+ *   passengers. A passenger that is removed, or whose teleport is refused, stays behind dismounted;
+ *   when this entity's own teleport is refused, its passengers are mounted again where they were.
+ * - [Passengers.DISMOUNT] ejects them first, so they stay behind.
  *
  * Throws [IllegalArgumentException] for a destination without a world.
  */
@@ -67,12 +71,29 @@ public suspend fun <T : Entity, R> T.teleportThen(
     // Inside withEntity, the await resumes on the entity's dispatcher, which follows it to the destination region.
     val outcome = withEntity(entity) {
         if (entity.isInsideVehicle) entity.leaveVehicle()
-        if (passengers == Passengers.DISMOUNT) entity.eject()
-        val flags = if (passengers == Passengers.CARRY) arrayOf<TeleportFlag>(TeleportFlag.EntityState.RETAIN_PASSENGERS) else emptyArray()
-        if (entity.teleportAsync(target, cause, *flags).await()) TeleportResult.Arrived(then(entity)) else TeleportResult.Refused
+        val riders = entity.passengers.toList()
+        if (riders.isNotEmpty()) entity.eject()
+        if (!entity.teleportAsync(target, cause).await()) {
+            // Still on the entity's thread, beside the riders it just ejected.
+            if (passengers == Passengers.CARRY) riders.filter(Entity::isValid).forEach(entity::addPassenger)
+            return@withEntity TeleportResult.Refused
+        }
+        if (passengers == Passengers.CARRY) carry(entity, riders, target, cause)
+        TeleportResult.Arrived(then(entity))
     }
     return when (outcome) {
         is EntityResult.Ran -> outcome.value
         is EntityResult.Gone -> TeleportResult.Gone
+    }
+}
+
+/**
+ * Teleports each of [riders] to [target] on its own thread, then mounts it on [vehicle], whose
+ * thread the caller is on. Both then stand at [target], so on Folia one region owns them.
+ */
+private suspend fun carry(vehicle: Entity, riders: List<Entity>, target: Location, cause: PlayerTeleportEvent.TeleportCause) {
+    for (rider in riders) {
+        val arrived = rider.teleportThen(target, Passengers.CARRY, cause) { true }
+        if (arrived is TeleportResult.Arrived && rider.isValid && Bukkit.isOwnedByCurrentRegion(rider)) vehicle.addPassenger(rider)
     }
 }
