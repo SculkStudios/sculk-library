@@ -240,20 +240,20 @@ public class Menus internal constructor(
     }
 
     /**
-     * Opens [menu] at [state] for [player], from any thread; it shows on the player's next tick at the latest.
+     * Shows [menu] at [state] to [player], from any thread; it opens on the player's next tick at the latest.
      * Called from a menu click handler, it waits for that tick, as an inventory never opens inside a click.
      */
-    public fun <S : Any> open(player: Player, menu: MenuSpec<S>, state: S): MenuSession<S> = open(player, menu, state, MenuHistory.NONE)
+    public fun <S : Any> show(player: Player, menu: MenuSpec<S>, state: S): MenuSession<S> = show(player, menu, state, MenuHistory.NONE)
 
-    internal fun <S : Any> open(player: Player, menu: MenuSpec<S>, state: S, history: MenuHistory): MenuSession<S> {
+    internal fun <S : Any> show(player: Player, menu: MenuSpec<S>, state: S, history: MenuHistory): MenuSession<S> {
         val session = MenuSession(this, player, menu, state, history)
         session.onPlayer(later = ClickDispatch.active) { session.show() }
         return session
     }
 
-    /** Opens the stateless [menu] for [player], as [open] with a state does. */
+    /** Shows the stateless [menu] to [player], as [show] with a state does. */
     @SculkExperimental
-    public fun open(player: Player, menu: MenuSpec<Unit>): MenuSession<Unit> = open(player, menu, Unit)
+    public fun show(player: Player, menu: MenuSpec<Unit>): MenuSession<Unit> = show(player, menu, Unit)
 
     /** Registers [session]; false once the scope has closed, when the menu must not stay open. */
     // One listener per registry a menu watches, routing a change to the sessions that showed it.
@@ -418,7 +418,7 @@ public class MenuSession<S : Any> internal constructor(
 
         override fun close() = this@MenuSession.close()
 
-        override fun <T : Any> open(menu: MenuSpec<T>, state: T) = openNext(menu, state)
+        override fun <T : Any> show(menu: MenuSpec<T>, state: T) = openNext(menu, state)
 
         override fun launch(block: suspend CoroutineScope.() -> Unit): Job = menus.launch(player, block)
 
@@ -520,7 +520,7 @@ public class MenuSession<S : Any> internal constructor(
     internal fun <T : Any> openNext(next: MenuSpec<T>, state: T, history: MenuHistory = MenuHistory.NONE) {
         leaving = true
         onPlayer(later = true) {
-            val opened = menus.open(player, next, state, history)
+            val opened = menus.show(player, next, state, history)
             // Refused by another plugin: this menu is still on screen and must keep working.
             if (!opened.isOpen && isOpen) leaving = false
         }

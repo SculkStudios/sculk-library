@@ -89,7 +89,7 @@ class TabMenuTest {
     @Test
     fun `switching tabs keeps the view open and writes only the slots that differ`() {
         val shop = shop()
-        menus.open(steve.player, shop.menu, shop.start())
+        menus.show(steve.player, shop.menu, shop.start())
         val inventory = server.inventories.single()
         val before = inventory.writes
         steve.click(1)
@@ -105,7 +105,7 @@ class TabMenuTest {
     @Test
     fun `each tab keeps its own state while another tab shows`() {
         val shop = shop()
-        menus.open(steve.player, shop.menu, shop.start())
+        menus.show(steve.player, shop.menu, shop.start())
         steve.click(10)
         steve.click(1)
         server.tick()
@@ -125,7 +125,7 @@ class TabMenuTest {
     @Test
     fun `a tab the player may not see takes no button and opens for no click`() {
         val shop = shop()
-        menus.open(steve.player, shop.menu, shop.start("staff"))
+        menus.show(steve.player, shop.menu, shop.start("staff"))
         val session = session()
         assertEquals(item(Material.DIAMOND_SWORD), session.shown[0], "a hidden selected tab falls back to the first usable one")
         assertEquals(pane, session.shown[2])
@@ -138,7 +138,7 @@ class TabMenuTest {
     fun `a permission taken away while the menu is open refuses that tab's button and content at the click`() {
         steve.permissions += "shop.staff"
         val shop = shop()
-        menus.open(steve.player, shop.menu, shop.start())
+        menus.show(steve.player, shop.menu, shop.start())
         assertEquals(item(Material.COMMAND_BLOCK), session().shown[2])
         steve.click(2)
         server.tick()
@@ -162,7 +162,7 @@ class TabMenuTest {
                 render { slot(5, pane) { bought += "closed" } }
             }
         }
-        menus.open(steve.player, shop.menu, shop.start("closed"))
+        menus.show(steve.player, shop.menu, shop.start("closed"))
         assertEquals(locked, session().shown[1])
         steve.click(1)
         steve.click(5)
@@ -173,7 +173,7 @@ class TabMenuTest {
     @Test
     fun `a click in the tick a tab switch changed its slot runs nothing, and the next tick runs the new tab`() {
         val shop = shop()
-        menus.open(steve.player, shop.menu, shop.start())
+        menus.show(steve.player, shop.menu, shop.start())
         steve.click(1)
         assertTrue(steve.click(10).isCancelled)
         assertEquals(emptyList<String>(), bought, "the client sent this click while it still showed the sword")
@@ -193,7 +193,7 @@ class TabMenuTest {
             },
         )
         val shop = shop()
-        menus.open(steve.player, shop.menu, shop.start())
+        menus.show(steve.player, shop.menu, shop.start())
         val size = 27
         val refused = listOf(
             steve.click(size + 3, ClickType.SHIFT_LEFT, InventoryAction.MOVE_TO_OTHER_INVENTORY),
@@ -217,14 +217,14 @@ class TabMenuTest {
             placeholders { marker }
             tab("only", Count()) { icon = pane }
         }
-        menus.open(steve.player, shop.menu, shop.start())
+        menus.show(steve.player, shop.menu, shop.start())
         assertTrue(resolvers.isNotEmpty() && resolvers.all { it.has("marker") })
     }
 
     @Test
     fun `a title that names the tab reopens the view at a switch, and the new view still switches back`() {
         val shop = shop(titleNamesTab = true)
-        menus.open(steve.player, shop.menu, shop.start())
+        menus.show(steve.player, shop.menu, shop.start())
         steve.click(1)
         server.tick()
         assertEquals(2, server.inventories.size)

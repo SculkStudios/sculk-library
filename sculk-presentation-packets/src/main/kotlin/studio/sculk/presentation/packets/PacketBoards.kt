@@ -65,10 +65,10 @@ public class PacketBoards private constructor(packets: Packets, scope: ResourceS
      */
     public constructor(packets: Packets, scope: ResourceScope) : this(packets, scope, BoardServer.None)
 
-    override fun open(player: Player, redraw: () -> Unit): HudBoard = engine.open(player.uniqueId, player.name, redraw)
+    override fun attach(player: Player, redraw: () -> Unit): HudBoard = engine.open(player.uniqueId, player.name, redraw)
 
     /** The drawing for the player [viewer] named [entry], as [open] makes it for a HUD. */
-    public fun open(viewer: UUID, entry: String, redraw: () -> Unit = {}): HudBoard = engine.open(viewer, entry, redraw)
+    public fun attach(viewer: UUID, entry: String, redraw: () -> Unit = {}): HudBoard = engine.open(viewer, entry, redraw)
 
     /** [viewer] is online and receives every nametag and below-name line from now; a second call does nothing. */
     public fun joined(viewer: UUID) {

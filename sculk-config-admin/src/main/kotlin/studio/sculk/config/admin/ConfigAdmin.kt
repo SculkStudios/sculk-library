@@ -97,7 +97,7 @@ public class ConfigAdmin private constructor(
         fields.forEachIndexed { index, field -> if (inDialog(field)) input(input(field, key(index))) }
         button("Save") { answer -> save(answer.player, file, changes(fields, answer)) }
         button("Cancel")
-        fallback { player -> menus.open(player, fallbackMenu(file, title), 0) }
+        fallback { player -> menus.show(player, fallbackMenu(file, title), 0) }
     }
 
     private fun input(field: ConfigField, key: String): DialogInput {

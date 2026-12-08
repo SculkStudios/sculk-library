@@ -166,7 +166,7 @@ class LeakSubjectPlugin : SculkPaperPlugin() {
                 literal("menu") {
                     player {
                         val player = source.uniqueId?.let(Bukkit::getPlayer) ?: fail("<danger>Players only.")
-                        menus.open(player, panel, Unit)
+                        menus.show(player, panel, Unit)
                     }
                 }
                 literal("dialog") {

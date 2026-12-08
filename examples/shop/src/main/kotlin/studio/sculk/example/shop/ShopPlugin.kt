@@ -54,7 +54,7 @@ class ShopPlugin : SculkPaperPlugin() {
             command("shop") {
                 description = "Buy items for emeralds"
                 permission(ShopPermissions.buy)
-                player { menus.open(player, shop, Page()) }
+                player { menus.show(player, shop, Page()) }
             },
             command("trader") {
                 description = "Trade with the travelling trader"
@@ -91,7 +91,7 @@ class ShopPlugin : SculkPaperPlugin() {
         number("quantity", "Quantity", 1f..settings.value.maxQuantity.toFloat(), step = 1f, initial = 1f)
         button("<success>Buy") { answer -> buy(answer.player, offer, answer.number("quantity")?.toInt() ?: return@button) }
         button("Cancel")
-        fallback { player -> menus.open(player, confirm(offer)) }
+        fallback { player -> menus.show(player, confirm(offer)) }
     }
 
     private fun confirm(offer: Offer): MenuSpec<Unit> = menu(MenuLayout.HOPPER) {

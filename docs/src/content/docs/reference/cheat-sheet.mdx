@@ -206,7 +206,7 @@ val counter: MenuSpec<Counter> = menu<Counter>(MenuLayout.chest(3)) {
 
 suspend fun open() {
     player.inventory.addItem(sword.create())               // an ItemStack, name and lore rendered
-    Menus(sculk).open(player, counter, Counter())          // create Menus once, in start()
+    Menus(sculk).show(player, counter, Counter())          // create Menus once, in start()
 }
 ```
 

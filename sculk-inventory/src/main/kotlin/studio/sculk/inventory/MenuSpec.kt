@@ -67,14 +67,14 @@ public class MenuClick<S : Any> internal constructor(
     }
 
     /** Replaces this menu with [menu] at [state] after this click. */
-    public fun <T : Any> open(menu: MenuSpec<T>, state: T) {
-        control.open(menu, state)
+    public fun <T : Any> show(menu: MenuSpec<T>, state: T) {
+        control.show(menu, state)
     }
 
     /** Replaces this menu with the stateless [menu] after this click. */
     @SculkExperimental
-    public fun open(menu: MenuSpec<Unit>) {
-        control.open(menu, Unit)
+    public fun show(menu: MenuSpec<Unit>) {
+        control.show(menu, Unit)
     }
 
     /**
@@ -89,9 +89,9 @@ public class MenuClick<S : Any> internal constructor(
     public fun launch(block: suspend CoroutineScope.() -> Unit): Job = control.launch(block)
 
     /**
-     * Replaces this menu with [menu] at [state] after this click, as [open] does, and remembers this menu at its
+     * Replaces this menu with [menu] at [state] after this click, as [show] does, and remembers this menu at its
      * current state so [back] returns to it. The history belongs to the menus a push chain opens: closing the
-     * menu, or opening one with [open], forgets it. Past 32 steps the oldest is forgotten.
+     * menu, or showing one with [show], forgets it. Past 32 steps the oldest is forgotten.
      */
     @SculkExperimental
     public fun <T : Any> push(menu: MenuSpec<T>, state: T) {
@@ -147,7 +147,7 @@ internal interface MenuControl<S : Any> {
 
     fun close()
 
-    fun <T : Any> open(menu: MenuSpec<T>, state: T)
+    fun <T : Any> show(menu: MenuSpec<T>, state: T)
 
     fun launch(block: suspend CoroutineScope.() -> Unit): Job
 
@@ -505,7 +505,7 @@ internal class ScrollArea(private val rows: IntRange, private val columns: IntRa
  *         pager(page, previousSlot = 45, nextSlot = 53, previousArrow, nextArrow) { number -> update { it.copy(page = number) } }
  *     }
  * }
- * menus.open(player, shop, ShopState())
+ * menus.show(player, shop, ShopState())
  * ```
  */
 @SculkStable
@@ -743,7 +743,7 @@ public fun <S : Any> menu(layout: MenuLayout, build: MenuBuilder<S>.() -> Unit):
 
 /**
  * Declares a menu without state, for one whose buttons only act, such as a hub of links: its renders take
- * [Unit], and `Menus.open(player, menu)` opens it.
+ * [Unit], and `Menus.show(player, menu)` shows it.
  */
 @SculkExperimental
 @JvmName("statelessMenu")

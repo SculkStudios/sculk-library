@@ -67,7 +67,7 @@ class MenuInputFuzzTest {
                 steve.own.slots[random.nextInt(41)] = stack(kinds.random(random), random.nextInt(1, 65), tag = tag)
             }
             steve.cursor = if (random.nextBoolean()) stack(kinds.random(random), random.nextInt(1, 65)) else null
-            var session = menus.open(steve.player, busy, Busy())
+            var session = menus.show(steve.player, busy, Busy())
             server.tickOnce()
             val before = totals(steve, session, server)
             repeat(STEPS) { step ->
@@ -84,7 +84,7 @@ class MenuInputFuzzTest {
                     8 -> if (random.nextInt(4) == 0) steve.player.closeInventory() else session.refresh()
 
                     else -> if (!session.isOpen) {
-                        session = menus.open(steve.player, busy, Busy())
+                        session = menus.show(steve.player, busy, Busy())
                         server.tickOnce()
                     }
                 }

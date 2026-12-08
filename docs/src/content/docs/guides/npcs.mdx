@@ -116,7 +116,7 @@ An item the server cannot build, such as a material that is not an item, makes `
 ```kotlin
 val banker = npc {
     name("<primary>Banker")
-    onRightClick { click -> menus.open(click.player, bank, BankState()) }
+    onRightClick { click -> menus.show(click.player, bank, BankState()) }
     onLeftClick { click -> click.player.sendRichMessage("<muted>Right-click to bank.") }
 }
 ```

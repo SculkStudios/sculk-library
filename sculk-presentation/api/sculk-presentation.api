@@ -1,16 +1,15 @@
 public abstract interface class studio/sculk/presentation/Books {
-	public abstract fun open (Lorg/bukkit/entity/Player;Ljava/lang/String;Ljava/util/List;Ljava/util/Map;)Lstudio/sculk/SculkResult;
-	public static synthetic fun open$default (Lstudio/sculk/presentation/Books;Lorg/bukkit/entity/Player;Ljava/lang/String;Ljava/util/List;Ljava/util/Map;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+	public abstract fun show (Lorg/bukkit/entity/Player;Ljava/lang/String;Ljava/util/List;Ljava/util/Map;)Lstudio/sculk/SculkResult;
+	public static synthetic fun show$default (Lstudio/sculk/presentation/Books;Lorg/bukkit/entity/Player;Ljava/lang/String;Ljava/util/List;Ljava/util/Map;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
 }
 
 public final class studio/sculk/presentation/Books$DefaultImpls {
-	public static synthetic fun open$default (Lstudio/sculk/presentation/Books;Lorg/bukkit/entity/Player;Ljava/lang/String;Ljava/util/List;Ljava/util/Map;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+	public static synthetic fun show$default (Lstudio/sculk/presentation/Books;Lorg/bukkit/entity/Player;Ljava/lang/String;Ljava/util/List;Ljava/util/Map;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
 }
 
-public final class studio/sculk/presentation/ClientScreensKt {
+public final class studio/sculk/presentation/BooksKt {
 	public static final fun Books (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/text/Text;)Lstudio/sculk/presentation/Books;
 	public static synthetic fun Books$default (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/text/Text;ILjava/lang/Object;)Lstudio/sculk/presentation/Books;
-	public static final fun TabListEntries (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/presentation/TabListEntries;
 }
 
 public final class studio/sculk/presentation/HudAnimation {
@@ -40,7 +39,7 @@ public final class studio/sculk/presentation/HudBoard$DefaultImpls {
 }
 
 public abstract interface class studio/sculk/presentation/HudBoards {
-	public abstract fun open (Lorg/bukkit/entity/Player;Lkotlin/jvm/functions/Function0;)Lstudio/sculk/presentation/HudBoard;
+	public abstract fun attach (Lorg/bukkit/entity/Player;Lkotlin/jvm/functions/Function0;)Lstudio/sculk/presentation/HudBoard;
 }
 
 public final class studio/sculk/presentation/HudBuilder {
@@ -259,6 +258,10 @@ public abstract interface class studio/sculk/presentation/TabListEntries {
 	public abstract fun order (Lorg/bukkit/entity/Player;I)V
 }
 
+public final class studio/sculk/presentation/TabListEntriesKt {
+	public static final fun TabListEntries (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/presentation/TabListEntries;
+}
+
 public final class studio/sculk/presentation/ToastKind : java/lang/Enum {
 	public static final field CHALLENGE Lstudio/sculk/presentation/ToastKind;
 	public static final field GOAL Lstudio/sculk/presentation/ToastKind;
@@ -306,11 +309,11 @@ public final class studio/sculk/presentation/testing/FakeBooks : studio/sculk/pr
 	public fun <init> ()V
 	public fun <init> (Lstudio/sculk/text/Text;)V
 	public synthetic fun <init> (Lstudio/sculk/text/Text;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getOpened ()Ljava/util/List;
-	public fun open (Lorg/bukkit/entity/Player;Ljava/lang/String;Ljava/util/List;Ljava/util/Map;)Lstudio/sculk/SculkResult;
+	public final fun getShown ()Ljava/util/List;
+	public fun show (Lorg/bukkit/entity/Player;Ljava/lang/String;Ljava/util/List;Ljava/util/Map;)Lstudio/sculk/SculkResult;
 }
 
-public final class studio/sculk/presentation/testing/FakeBooks$Opened {
+public final class studio/sculk/presentation/testing/FakeBooks$Shown {
 	public fun <init> (Ljava/util/UUID;Lstudio/sculk/item/WrittenBook;)V
 	public final fun getBook ()Lstudio/sculk/item/WrittenBook;
 	public final fun getPlayer ()Ljava/util/UUID;
