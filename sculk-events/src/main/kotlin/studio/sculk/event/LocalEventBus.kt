@@ -42,7 +42,7 @@ public class LocalEventBus(
             Handler(type, EventPriority.MONITOR, includeCancelled, order)
     }
 
-    private val handlers = CopyOnWriteArrayList<Handler>()
+    private val handlers: MutableList<Handler> = CopyOnWriteArrayList()
     private val sequence = AtomicLong()
 
     override fun <E : Any> listen(type: KClass<E>, priority: EventPriority, includeCancelled: Boolean, handler: (E) -> Unit): SculkHandle {
