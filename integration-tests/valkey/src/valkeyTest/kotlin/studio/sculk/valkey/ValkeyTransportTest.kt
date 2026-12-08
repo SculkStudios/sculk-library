@@ -55,7 +55,6 @@ class ValkeyTransportTest {
                 runtime.scope,
                 NetworkSettings(name, Secret("a-shared-secret-of-at-least-thirty-two-bytes")),
                 ValkeyTransport(valkey, prefix),
-                runtime.log,
             )
         }
     }
@@ -131,7 +130,6 @@ class ValkeyTransportTest {
                 runtime.scope,
                 NetworkSettings("survival", Secret("a-shared-secret-of-at-least-thirty-two-bytes")),
                 ValkeyTransport(own, "$prefix-own"),
-                runtime.log,
             )
                 .getOrThrow()
         }

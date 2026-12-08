@@ -5,9 +5,12 @@ import studio.sculk.Secret
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.data.DatabaseConfig
 import studio.sculk.data.DatabaseDriver
+import studio.sculk.data.DatabaseEngine
+import studio.sculk.data.DatabaseSettings
 import studio.sculk.data.Dialect
 import studio.sculk.data.DriverSupport
 import studio.sculk.map
+import java.nio.file.Path
 
 /**
  * MySQL 8.0.19 or later through Connector/J (`com.mysql:mysql-connector-j`), which Paper provides;
@@ -27,6 +30,11 @@ public object MySql : DatabaseDriver {
     override val library: String get() = "MySQL Connector/J (com.mysql:mysql-connector-j)"
 
     override fun prepare(config: DatabaseConfig): DatabaseConfig = config.with { properties = DEFAULTS + properties }
+
+    override val engine: DatabaseEngine get() = DatabaseEngine.MYSQL
+
+    override fun configure(settings: DatabaseSettings, dataFolder: Path): SculkResult<DatabaseConfig> =
+        server(settings.host, settings.database, settings.username, settings.password, settings.port ?: engine.defaultPort ?: 0)
 
     /**
      * A database on the MySQL server at [host]. Fails with [studio.sculk.SculkFailure.InvalidInput]

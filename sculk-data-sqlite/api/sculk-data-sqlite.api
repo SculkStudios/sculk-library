@@ -1,9 +1,11 @@
 public final class studio/sculk/data/sqlite/Sqlite : studio/sculk/data/DatabaseDriver {
 	public static final field INSTANCE Lstudio/sculk/data/sqlite/Sqlite;
+	public fun configure (Lstudio/sculk/data/DatabaseSettings;Ljava/nio/file/Path;)Lstudio/sculk/SculkResult;
 	public final fun file-SxA4cEA (Ljava/nio/file/Path;Ljava/lang/String;J)Lstudio/sculk/data/DatabaseConfig;
 	public static synthetic fun file-SxA4cEA$default (Lstudio/sculk/data/sqlite/Sqlite;Ljava/nio/file/Path;Ljava/lang/String;JILjava/lang/Object;)Lstudio/sculk/data/DatabaseConfig;
 	public fun getDialect ()Lstudio/sculk/data/Dialect;
 	public fun getDriverClassName ()Ljava/lang/String;
+	public fun getEngine ()Lstudio/sculk/data/DatabaseEngine;
 	public fun getLibrary ()Ljava/lang/String;
 	public fun prepare (Lstudio/sculk/data/DatabaseConfig;)Lstudio/sculk/data/DatabaseConfig;
 }

@@ -8,6 +8,7 @@ import studio.sculk.data.ColumnType
 import studio.sculk.data.Condition
 import studio.sculk.data.EntitySchema
 import studio.sculk.data.LOCK_OUTSIDE_TRANSACTION
+import studio.sculk.data.Paging
 import studio.sculk.data.Query
 import studio.sculk.data.QueryRules
 import studio.sculk.data.Repository
@@ -71,13 +72,13 @@ internal class FakeRepository<T : Any, K : Any>(
     override suspend fun deleteById(id: K): SculkResult<Boolean> {
         val key = keyOf(encodeValue(idSerializer, id))
         textKeyFailure(schema, key)?.let { return it }
-        return database.access("delete from $table") { rows.write { it.remove(key) != null } }
+        return database.access("delete from $table", write = true) { rows.write { it.remove(key) != null } }
     }
 
     override suspend fun insertAndGetKey(entity: T): SculkResult<K> {
         check(schema.generatedKey) { "$table.${schema.key.name} is not marked @GeneratedKey, so the engine does not assign it." }
         val encoded = schema.encode(entity)
-        return database.access("insert into $table") {
+        return database.access("insert into $table", write = true) {
             rows.write { stored ->
                 val next = rows.nextKey(stored.keys)
                 val key: Any = if (schema.key.type == ColumnType.INTEGER) Math.toIntExact(next) else next
@@ -86,6 +87,9 @@ internal class FakeRepository<T : Any, K : Any>(
             }
         }
     }
+
+    override suspend fun forEachPage(where: Condition?, pageSize: Int, action: suspend (List<T>) -> Unit): SculkResult<Long> =
+        Paging.pages(schema, where, pageSize, { select(it) }, action)
 
     override suspend fun select(query: Query): SculkResult<List<T>> {
         check(!query.locking || database.inTransaction()) { LOCK_OUTSIDE_TRANSACTION }
@@ -106,7 +110,7 @@ internal class FakeRepository<T : Any, K : Any>(
     override suspend fun update(where: Condition, vararg assignments: Assignment): SculkResult<Int> {
         QueryRules.check(schema, where)
         val columns = QueryRules.check(schema, assignments.toList())
-        return database.access("update $table") {
+        return database.access("update $table", write = true) {
             rows.write { stored ->
                 val matched = stored.filterValues { evaluator.matches(it, where) }
                 matched.forEach { (key, row) ->
@@ -123,7 +127,7 @@ internal class FakeRepository<T : Any, K : Any>(
 
     override suspend fun delete(where: Condition): SculkResult<Int> {
         QueryRules.check(schema, where)
-        return database.access("delete from $table") {
+        return database.access("delete from $table", write = true) {
             rows.write { stored ->
                 val matched = stored.filterValues { evaluator.matches(it, where) }.keys
                 matched.forEach(stored::remove)
@@ -156,7 +160,7 @@ internal class FakeRepository<T : Any, K : Any>(
     ): SculkResult<Unit> {
         val encoded = entities.map(schema::encode)
         encoded.firstNotNullOfOrNull { textKeyFailure(schema, it[schema.key.index]) }?.let { return it }
-        return database.access(operation) {
+        return database.access(operation, write = true) {
             rows.write { stored -> encoded.forEach { row -> put(stored, keyOf(row[schema.key.index]), row) } }
         }
     }

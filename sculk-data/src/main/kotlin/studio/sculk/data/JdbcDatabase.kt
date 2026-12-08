@@ -14,6 +14,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.KSerializer
+import studio.sculk.FailureReporter
 import studio.sculk.ResourceScope
 import studio.sculk.SculkFailure
 import studio.sculk.SculkFailureException
@@ -24,12 +25,15 @@ import studio.sculk.onFailure
 import java.sql.Connection
 import java.sql.SQLException
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
 
 /** Keys a transaction to the database that opened it, so transactions on two databases nest independently. */
 internal class TransactionKey : CoroutineContext.Key<ActiveTransaction>
@@ -50,7 +54,7 @@ internal class ActiveTransaction(key: TransactionKey, val connection: Connection
 internal class JdbcDatabase private constructor(
     private val config: DatabaseConfig,
     private val pool: HikariDataSource,
-    private val onWarning: (String) -> Unit,
+    private val onFailure: FailureReporter,
 ) : Database {
     private val dialect = config.driver.dialect
     private val closed = AtomicBoolean()
@@ -60,6 +64,9 @@ internal class JdbcDatabase private constructor(
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(config.maximumPoolSize)
     private val permits = Semaphore(config.maximumPoolSize)
     private val transactionKey = TransactionKey()
+    private val retried = AtomicLong()
+    private val waiting = AtomicInteger()
+    private val exhaustedWaits = AtomicLong()
 
     override val name: String get() = config.name
 
@@ -76,7 +83,7 @@ internal class JdbcDatabase private constructor(
         val statements = Statements(dialect, schema)
         return withConnection("migrate table $table") { connection -> SchemaMigrator.migrate(connection, schema, statements) }
             .map { migration ->
-                migration.warnings.forEach { onWarning(it) }
+                migration.warnings.forEach { onFailure.report(DatabaseFailure.SchemaDrift(name, it)) }
                 JdbcRepository(this, schema, id, statements, dialect)
             }
     }
@@ -91,29 +98,47 @@ internal class JdbcDatabase private constructor(
             .flatMap { it }
     }
 
-    override suspend fun <R> transaction(block: suspend () -> R): SculkResult<R> {
+    override suspend fun <R> transaction(options: TransactionOptions, block: suspend () -> R): SculkResult<R> {
         currentCoroutineContext()[transactionKey]?.let { return join(it, block) }
-        if (isClosed) return DatabaseFailure.Closed(name)
+        return TransactionRuns.retrying(name, options, { retried.incrementAndGet() }) { deadline -> once(options, deadline, block) }
+    }
+
+    private suspend fun <R> once(options: TransactionOptions, deadline: TimeMark?, block: suspend () -> R): SculkResult<R> {
+        if (isClosed) return SculkFailure.Closed("Database $name")
         if (!acquire()) return exhausted()
         try {
             // Non-cancellable so a connection taken from the pool always reaches the finally that returns it.
-            val connection = when (val opened = onDispatcher("begin a transaction", NonCancellable) { begin() }) {
+            val connection = when (val opened = onDispatcher("begin a transaction", NonCancellable) { begin(options) }) {
                 is SculkResult.Success -> opened.value
                 is SculkFailure -> return opened
             }
             try {
-                return run(ActiveTransaction(transactionKey, connection), block)
+                return run(ActiveTransaction(transactionKey, connection), options, deadline, block)
             } finally {
-                withContext(NonCancellable + dispatcher) { closeQuietly(connection) }
+                withContext(NonCancellable + dispatcher) {
+                    // A connection still refusing writes must not serve the next caller.
+                    if (options.readOnly) runCatching { dialect.endReadOnly(connection) }.onFailure { pool.evictConnection(connection) }
+                    closeQuietly(connection)
+                }
             }
         } finally {
             permits.release()
         }
     }
 
-    private suspend fun <R> run(transaction: ActiveTransaction, block: suspend () -> R): SculkResult<R> {
+    private suspend fun <R> run(
+        transaction: ActiveTransaction,
+        options: TransactionOptions,
+        deadline: TimeMark?,
+        block: suspend () -> R,
+    ): SculkResult<R> {
         val value = try {
-            withContext(transaction) { block() }
+            val ran = TransactionRuns.bounded(deadline) { withContext(transaction) { block() } }
+            if (ran == null) {
+                rollback(transaction.connection)
+                return TransactionRuns.timeout(name, options)
+            }
+            ran.value
         } catch (cancelled: CancellationException) {
             rollback(transaction.connection)
             throw cancelled
@@ -142,6 +167,16 @@ internal class JdbcDatabase private constructor(
         return transaction.failure ?: SculkResult.success(value)
     }
 
+    override suspend fun <R> connection(block: (Connection) -> R): SculkResult<R> =
+        withConnection("run a connection block on database $name", write = true) { pooled ->
+            val lent = LentConnection(pooled, queryTimeoutSeconds)
+            try {
+                block(lent.connection)
+            } finally {
+                lent.end()
+            }
+        }
+
     internal suspend fun inTransaction(): Boolean = currentCoroutineContext()[transactionKey] != null
 
     /**
@@ -152,11 +187,11 @@ internal class JdbcDatabase private constructor(
      */
     internal suspend fun <R> withConnection(operation: String, write: Boolean = false, block: (Connection) -> R): SculkResult<R> {
         currentCoroutineContext()[transactionKey]?.let { transaction ->
-            if (isClosed) return DatabaseFailure.Closed(name)
+            if (isClosed) return SculkFailure.Closed("Database $name")
             return transaction.lock.withLock { onDispatcher(operation) { block(transaction.connection) } }
                 .onFailure(transaction::fail)
         }
-        if (isClosed) return DatabaseFailure.Closed(name)
+        if (isClosed) return SculkFailure.Closed("Database $name")
         if (!acquire()) return exhausted()
         try {
             return onDispatcher(operation, if (write) NonCancellable else EmptyCoroutineContext) { pool.connection.use(block) }
@@ -184,18 +219,44 @@ internal class JdbcDatabase private constructor(
         }
     }
 
-    private suspend fun acquire(): Boolean = withTimeoutOrNull(config.connectionTimeout) { permits.acquire() } != null
+    private suspend fun acquire(): Boolean {
+        if (permits.tryAcquire()) return true
+        waiting.incrementAndGet()
+        try {
+            return withTimeoutOrNull(config.connectionTimeout) { permits.acquire() } != null
+        } finally {
+            waiting.decrementAndGet()
+        }
+    }
 
-    private fun exhausted(): SculkFailure = SculkFailure.Timeout(
-        "Waiting for a connection to database $name",
-        config.connectionTimeout,
-        hint = "All ${config.maximumPoolSize} connections stayed busy; shorten transactions or raise maximumPoolSize.",
-    )
+    override fun stats(): DatabaseStats {
+        // The MX bean is null until the pool has started, and reads zero connections once it closed.
+        val bean = pool.hikariPoolMXBean
+        return DatabaseStats(
+            connections = config.maximumPoolSize,
+            active = bean?.activeConnections ?: 0,
+            idle = bean?.idleConnections ?: 0,
+            waiting = waiting.get(),
+            exhausted = exhaustedWaits.get(),
+            retries = retried.get(),
+        )
+    }
 
-    private fun begin(): Connection {
+    private fun exhausted(): SculkFailure {
+        exhaustedWaits.incrementAndGet()
+        return SculkFailure.Timeout(
+            "Waiting for a connection to database $name",
+            config.connectionTimeout,
+            hint = "All ${config.maximumPoolSize} connections stayed busy; shorten transactions or raise maximumPoolSize.",
+        )
+    }
+
+    private fun begin(options: TransactionOptions): Connection {
         val connection = pool.connection
         try {
+            options.isolation?.let { connection.transactionIsolation = dialect.isolationLevel(it) }
             connection.autoCommit = false
+            if (options.readOnly) dialect.beginReadOnly(connection)
         } catch (error: SQLException) {
             closeQuietly(connection)
             throw error
@@ -234,7 +295,8 @@ internal class JdbcDatabase private constructor(
     private fun failureOf(operation: String, error: Exception): SculkFailure = when {
         error is RowException -> SculkFailure.InvalidInput(error.column, error.expected, error.received, error.hint)
         error is SQLException && dialect.isConstraintViolation(error) -> DatabaseFailure.ConstraintViolated(name, operation, error)
-        isClosed -> DatabaseFailure.Closed(name)
+        error is SQLException && dialect.isConflict(error) -> DatabaseFailure.Conflict(name, operation, error)
+        isClosed -> SculkFailure.Closed("Database $name")
         else -> DatabaseFailure.QueryFailed(name, operation, error)
     }
 
@@ -247,7 +309,11 @@ internal class JdbcDatabase private constructor(
             start()
         }
         closer.join(CLOSE_WAIT.inWholeMilliseconds)
-        if (closer.isAlive) onWarning("Database $name is still closing after $CLOSE_WAIT; it finishes in the background.")
+        if (closer.isAlive) {
+            onFailure.report(
+                SculkFailure.Timeout("Closing database $name", CLOSE_WAIT, hint = "The pool finishes closing in the background."),
+            )
+        }
     }
 
     override fun toString(): String = "Database($name, ${dialect.name}${if (isClosed) ", closed" else ""})"
@@ -255,7 +321,7 @@ internal class JdbcDatabase private constructor(
     companion object {
         private val CLOSE_WAIT = 5.seconds
 
-        suspend fun open(config: DatabaseConfig, scope: ResourceScope, onWarning: (String) -> Unit): SculkResult<Database> {
+        suspend fun open(config: DatabaseConfig, scope: ResourceScope, onFailure: FailureReporter): SculkResult<Database> {
             val prepared = config.driver.prepare(config)
             val loader = prepared.driver.javaClass.classLoader
             val driverFound = runCatching { Class.forName(prepared.driver.driverClassName, false, loader) }.isSuccess
@@ -275,7 +341,7 @@ internal class JdbcDatabase private constructor(
                 withContext(NonCancellable + Dispatchers.IO) { pool.close() }
                 currentCoroutineContext().ensureActive()
             }
-            return SculkResult.success(scope.own(JdbcDatabase(prepared, pool, onWarning)))
+            return SculkResult.success(scope.own(JdbcDatabase(prepared, pool, onFailure)))
         }
 
         private fun hikariConfig(config: DatabaseConfig): HikariConfig = HikariConfig().apply {

@@ -12,6 +12,7 @@ internal class LocalStore<K : Any, V : Any>(private val settings: CacheSettings,
     }
 
     private val lock = Any()
+    private var evicted = 0L
 
     // Access order: every get moves the entry to the end, so the first entry is the least recently used.
     private val entries = LinkedHashMap<K, Entry<V>>(16, 0.75f, true)
@@ -21,6 +22,7 @@ internal class LocalStore<K : Any, V : Any>(private val settings: CacheSettings,
         val now = clock.monotonicNanos()
         if (settings.remainingNanos(entry.value != null, entry.writtenAt, entry.accessedAt, now) <= 0) {
             entries.remove(key)
+            evicted++
             return CacheLookup.Missing
         }
         entry.accessedAt = now
@@ -34,6 +36,7 @@ internal class LocalStore<K : Any, V : Any>(private val settings: CacheSettings,
             while (entries.size > settings.maximumSize) {
                 oldest.next()
                 oldest.remove()
+                evicted++
             }
         }
     }
@@ -51,4 +54,11 @@ internal class LocalStore<K : Any, V : Any>(private val settings: CacheSettings,
     }
 
     override fun estimatedSize(): Long = synchronized(lock) { entries.size.toLong() }
+
+    // The map lookup moves the entry up the LRU order, as the read just before it did; its expiry clock is untouched.
+    override fun ageNanos(key: K): Long? = synchronized(lock) {
+        entries[key]?.takeIf { it.value != null }?.let { clock.monotonicNanos() - it.writtenAt }
+    }
+
+    override fun evictions(): Long = synchronized(lock) { evicted }
 }

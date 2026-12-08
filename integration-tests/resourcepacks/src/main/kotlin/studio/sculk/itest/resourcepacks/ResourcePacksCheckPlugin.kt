@@ -2,6 +2,7 @@
 
 package studio.sculk.itest.resourcepacks
 
+import studio.sculk.web.WebSettings
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
@@ -96,7 +97,7 @@ class ResourcePacksCheckPlugin : SculkPaperPlugin(), Listener {
         val scope = sculk.scope.child("resourcepacks-check")
         val hostPort = System.getProperty("sculk.itest.packHostPort").toInt()
         format = PackFormat.ofServer(server.javaClass.classLoader).getOrThrow()
-        host = EmbeddedPackHost.open(scope, PackHostSettings(port = hostPort)).getOrThrow()
+        host = EmbeddedPackHost.open(scope, PackHostSettings(WebSettings(port = hostPort))).getOrThrow()
         packBytes = pack("Sculk join pack").toZip()
         joinPack = host.publish("join", packBytes).getOrThrow()
         extraPack = host.publish("extra", pack("Sculk extra pack").toZip()).getOrThrow()
