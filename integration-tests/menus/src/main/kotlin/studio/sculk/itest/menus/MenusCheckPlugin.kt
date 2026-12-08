@@ -49,6 +49,7 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import kotlin.time.Duration.Companion.seconds
@@ -108,6 +109,24 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
     }
     private val leftWith = LinkedBlockingQueue<String>()
 
+    // A deposit menu that draws every tick, counts each change and retitles on a phase another thread flips:
+    // clicks race ticks, redraws and reopens of the window.
+    data class Busy(val changes: Int = 0, val phase: Int = 0)
+
+    private lateinit var busyInput: MenuInput
+    private val busy = menu<Busy>(MenuLayout.chest(3)) {
+        title("Busy <phase>") { mapOf("phase" to it.phase) }
+        tickEvery(1)
+        busyInput = input(listOf(11, 12, 13), accepts = { it.type == Material.EMERALD }, max = 16) {
+            update { it.copy(changes = it.changes + 1) }
+        }
+        render { state ->
+            animate(15, (1..4).map { frame -> item(Material.PAPER) { name = "Frame $frame" } })
+            slot(16, item(Material.BOOK) { name = "Changes ${state.changes}" })
+            fill(item(Material.GRAY_STAINED_GLASS_PANE) { name = "Pane" })
+        }
+    }
+
     private lateinit var sculk: PaperRuntime
 
     override fun onEnable() {
@@ -135,7 +154,7 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
     // Paper closes the view before the quit event and saves the player after it: what they hold here is kept.
     @EventHandler(priority = EventPriority.MONITOR)
     fun onQuit(event: PlayerQuitEvent) {
-        if (event.player.name == "SculkDepositor") leftWith.put("${count(event.player, Material.EMERALD)}")
+        if (event.player.name in DEPOSITORS) leftWith.put("${event.player.name} ${count(event.player, Material.EMERALD)}")
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -648,7 +667,66 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
             }
             other.close()
             val left = leftWith.poll(15, TimeUnit.SECONDS)
-            (left == "30") to "the depositor left holding $left emeralds"
+            (left == "SculkDepositor 30") to "the depositor left holding $left emeralds"
+        }
+        results.verdict("input-clicks-racing-ticks-redraws-and-reopens-conserve-every-item") {
+            stockEmeralds(player)
+            val racing = menus.open(player, busy, Busy())
+            bot.await("WINDOW") { it.fields[2].startsWith("Busy") }
+            bot.await("CONTENT")
+            val flipping = AtomicBoolean(true)
+            val flipper = thread(name = "menus-flipper") {
+                while (flipping.get()) {
+                    racing.update { it.copy(phase = 1 - it.phase) }
+                    Thread.sleep(40)
+                }
+            }
+            bot.burst(30, "CLICK", "54", "LEFT") // the cursor picks up and puts down the hotbar's emeralds
+            bot.burst(30, "CLICK", "11", "LEFT") // and puts them in and takes them out
+            bot.burst(30, "CLICK", "56", "SHIFT")
+            bot.burst(30, "CLICK", "12", "SHIFT")
+            bot.burst(15, "CLICK", "13", "HOTBAR", "0")
+            bot.burst(15, "CLICK", "12", "SWAP")
+            bot.burst(15, "CLICK", "11", "DOUBLE")
+            bot.burst(15, "CLICK", "15", "LEFT") // the animated slot
+            repeat(8) { bot.await("BURST") }
+            bot.click(54)
+            bot.drag("LEFT", 11, 12, 13)
+            bot.drag("RIGHT", 13, 15, 16)
+            flipping.set(false)
+            flipper.join(5_000)
+            Thread.sleep(1_000)
+            val during = total(player, racing, busyInput)
+            racing.close()
+            awaitTrue(10.seconds, describe = { "the busy menu never closed" }) { onPlayerThread(player) { !racing.isOpen } }
+            val after = awaitHeld(player, 60)
+            val icons = onPlayerThread(player) { heldNames(player).filter { it.startsWith("Frame") || it.startsWith("Changes") || it == "Pane" } }
+            (during == 60 && after == 60 && icons.isEmpty() && dropped(player).isEmpty()) to
+                "emeralds $during while open, $after after closing, icons held $icons, dropped ${dropped(player)}"
+        }
+        results.verdict("disconnecting-mid-clicks-gives-every-input-item-back") {
+            val other = BotDriver("SculkRusher", server.port)
+            other.await("JOINED", 60)
+            val rusher = checkNotNull(server.getPlayerExact("SculkRusher")) { "SculkRusher never joined" }
+            onPlayerThread(rusher) {
+                rusher.inventory.clear()
+                rusher.inventory.setItem(0, ItemStack(Material.EMERALD, 30))
+            }
+            val theirs = menus.open(rusher, bank, 0)
+            other.await("WINDOW") { it.fields[2] == "Deposit" }
+            other.await("CONTENT")
+            other.click(54)
+            other.click(11)
+            awaitTrue(10.seconds, describe = { "the rusher's items never went in" }) {
+                onPlayerThread(rusher) { theirs.items(deposit).isNotEmpty() }
+            }
+            // The connection drops while these are still arriving, with items on the cursor and in the inputs.
+            other.burst(40, "CLICK", "12", "RIGHT")
+            other.burst(40, "CLICK", "54", "LEFT")
+            other.close()
+            val left = leftWith.poll(15, TimeUnit.SECONDS)
+            val near = dropped(player)
+            (left == "SculkRusher 30" && near.isEmpty()) to "the rusher left holding $left, dropped near the test player $near"
         }
     }
 
@@ -757,8 +835,8 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
         (player.inventory.contents.toList() + player.itemOnCursor).filterNotNull().filter { it.type == material }.sumOf { it.amount }
 
     // Every emerald the player owns: their inventory, their cursor and what the inputs hold for them.
-    private fun total(player: Player, session: MenuSession<Int>): Int =
-        onPlayerThread(player) { count(player, Material.EMERALD) + session.items(deposit).sumOf { it.amount } }
+    private fun total(player: Player, session: MenuSession<*>, input: MenuInput = deposit): Int =
+        onPlayerThread(player) { count(player, Material.EMERALD) + session.items(input).sumOf { it.amount } }
 
     private fun dropped(player: Player): List<String> = onPlayerThread(player) {
         player.getNearbyEntities(8.0, 8.0, 8.0).filterIsInstance<Item>().map { "${it.itemStack.type} x${it.itemStack.amount}" }
@@ -838,6 +916,10 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
             val late = seen.poll(2, TimeUnit.SECONDS)
             (ended == "cancelled" && late == null) to "leaving gave '$ended', then '$late'"
         }
+    }
+
+    private companion object {
+        val DEPOSITORS = setOf("SculkDepositor", "SculkRusher")
     }
 
     private fun <T> onPlayerThread(player: Player, read: () -> T): T {

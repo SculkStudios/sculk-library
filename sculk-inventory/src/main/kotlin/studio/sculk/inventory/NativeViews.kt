@@ -243,7 +243,12 @@ internal class NativeViews(private val plugin: Plugin, private val tasks: OwnerT
                 shown.player,
                 refused = { if (shown is Open.Prompt) shown.view.topInventory.clear() },
                 settled = settled,
-                action = { if (shown.player.openInventory === shown.view) shown.player.closeInventory() },
+                action = {
+                    // Bukkit skips a disabled plugin's listeners, so onClose may never clear it: the anvil would hand its icon back.
+                    if (shown is Open.Prompt) shown.view.topInventory.clear()
+                    open.remove(shown.player.uniqueId, shown)
+                    if (shown.player.openInventory === shown.view) shown.player.closeInventory()
+                },
             )
         }
     }
