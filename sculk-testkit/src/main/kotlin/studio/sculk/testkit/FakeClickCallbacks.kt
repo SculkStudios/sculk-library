@@ -25,7 +25,7 @@ import studio.sculk.text.TextAction
  */
 @SculkExperimental
 public class FakeClickCallbacks(private val clock: FakeClock = FakeClock()) : ClickCallbacks {
-    private val registry = CallbackRegistry({ clock.monotonicNanos() }) { id -> ClickEvent.runCommand("/fake-callback $id") }
+    private val registry = CallbackRegistry({ clock.monotonicNanos() }) { id, _ -> ClickEvent.runCommand("/fake-callback $id") }
 
     override fun create(scope: ResourceScope, options: CallbackOptions, action: (ClickContext) -> Unit): CallbackClick =
         registry.create(scope, options, action)

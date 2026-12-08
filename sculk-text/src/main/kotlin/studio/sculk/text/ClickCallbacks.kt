@@ -103,7 +103,7 @@ public interface ClickCallbacks {
 public class CallbackRegistry(
     private val nanoTime: () -> Long,
     /** The platform's click for callback id `id`, as `Any` because Adventure 5 made the type generic. */
-    private val clickFor: (id: String) -> Any,
+    private val clickFor: (id: String, options: CallbackOptions) -> Any,
 ) {
     private val live = ConcurrentHashMap<String, Entry>()
     private val lastPurge = AtomicLong(nanoTime())
@@ -114,7 +114,8 @@ public class CallbackRegistry(
     public fun create(scope: ResourceScope, options: CallbackOptions, action: (ClickContext) -> Unit): CallbackClick {
         purge()
         val id = UUID.randomUUID().toString().replace("-", "")
-        val entry = Entry(id, options, action, nanoTime() + options.lifetime.inWholeNanoseconds, TextAction.callback(id, clickFor(id)))
+        val entry =
+            Entry(id, options, action, nanoTime() + options.lifetime.inWholeNanoseconds, TextAction.callback(id, clickFor(id, options)))
         live[id] = entry
         // The scope's close removes the entry; closing the entry first releases it from the scope.
         val registration = scope.onClose { entry.close() }
