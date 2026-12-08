@@ -375,6 +375,13 @@ public final class studio/sculk/discord/DiscordEmoji$Companion {
 public abstract class studio/sculk/discord/DiscordFailure : studio/sculk/SculkFailure {
 }
 
+public final class studio/sculk/discord/DiscordFailure$Busy : studio/sculk/discord/DiscordFailure {
+	public fun <init> (I)V
+	public fun getHint ()Ljava/lang/String;
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getQueued ()I
+}
+
 public final class studio/sculk/discord/DiscordFailure$InteractionExpired : studio/sculk/discord/DiscordFailure {
 	public fun <init> (Ljava/lang/String;)V
 	public fun getHint ()Ljava/lang/String;
@@ -1114,14 +1121,24 @@ public final class studio/sculk/discord/WebhookOptions {
 	public final fun getUsername ()Ljava/lang/String;
 }
 
+public final class studio/sculk/discord/WebhookOverflow : java/lang/Enum {
+	public static final field DROP_OLDEST Lstudio/sculk/discord/WebhookOverflow;
+	public static final field REJECT_NEWEST Lstudio/sculk/discord/WebhookOverflow;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/discord/WebhookOverflow;
+	public static fun values ()[Lstudio/sculk/discord/WebhookOverflow;
+}
+
 public final class studio/sculk/discord/WebhookSettings {
 	public fun <init> ()V
-	public synthetic fun <init> (ZIJJLjava/net/URI;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (ZIJJLjava/net/URI;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (ZIJJLjava/net/URI;ILstudio/sculk/discord/WebhookOverflow;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (ZIJJLjava/net/URI;ILstudio/sculk/discord/WebhookOverflow;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getApiBase ()Ljava/net/URI;
 	public final fun getApplicationOwned ()Z
+	public final fun getMaxQueued ()I
 	public final fun getMaxRetries ()I
 	public final fun getMaxRetryWait-UwyO8pc ()J
+	public final fun getOverflow ()Lstudio/sculk/discord/WebhookOverflow;
 	public final fun getTimeout-UwyO8pc ()J
 }
 

@@ -1,8 +1,7 @@
 package studio.sculk.discord
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -20,6 +19,7 @@ import java.io.IOException
 import java.net.URI
 import java.net.URLEncoder
 import java.util.UUID
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.ceil
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -42,11 +42,26 @@ public class WebhookSettings(
     public val timeout: Duration = 15.seconds,
     /** Discord's API root. Only a test or a trusted proxy changes it; the token is sent there. */
     public val apiBase: URI = URI.create("https://discord.com/api/v10"),
+    /** Sends that may wait behind the one in flight; past it, [overflow] decides. */
+    public val maxQueued: Int = 50,
+    /** What happens to a send when [maxQueued] sends already wait. */
+    public val overflow: WebhookOverflow = WebhookOverflow.REJECT_NEWEST,
 ) {
     init {
         require(maxRetries >= 0) { "maxRetries must not be negative." }
+        require(maxQueued >= 0) { "maxQueued must not be negative." }
         require(maxRetryWait >= Duration.ZERO && timeout > Duration.ZERO) { "Waits and timeouts must be positive." }
     }
+}
+
+/** What a [DiscordWebhook] does with a send when its queue is full; either way the loser gets [DiscordFailure.Busy]. */
+@SculkExperimental
+public enum class WebhookOverflow {
+    /** The new send is refused, and the queued ones keep their places. */
+    REJECT_NEWEST,
+
+    /** The longest-waiting send is dropped to make room, for feeds where only the latest state matters. */
+    DROP_OLDEST,
 }
 
 /** Per-message overrides for a webhook send. */
@@ -72,7 +87,9 @@ public class SentMessage(public val id: Snowflake, public val channelId: Snowfla
  * first, waits for Discord to store it (`wait=true`, so a rejected message is a failure, never a
  * silent loss), adds `with_components=true` whenever the message has components, and honours rate
  * limits: it sleeps out an exhausted bucket before sending and retries a 429 after `retry_after`.
- * Sends through one webhook are serialised, so messages arrive in call order.
+ * Sends through one webhook are serialised, so messages arrive in call order. While Discord is slow
+ * or rate limiting, at most [WebhookSettings.maxQueued] sends wait their turn; the rest fail with
+ * [DiscordFailure.Busy] as [WebhookSettings.overflow] decides, so a flood never piles up in memory.
  *
  * The token never leaves this object except to [WebhookSettings.apiBase]: [toString], failures
  * and logs show the id only.
@@ -86,7 +103,9 @@ public class DiscordWebhook private constructor(
     private val settings: WebhookSettings,
     private val http: DiscordHttp,
 ) {
-    private val lock = Mutex()
+    private val gate = Any()
+    private val waiting = ArrayDeque<CompletableDeferred<Boolean>>()
+    private var holder: CompletableDeferred<Boolean>? = null
     private var blockedUntil: TimeSource.Monotonic.ValueTimeMark? = null
 
     /** Sends [message]. Fails with [DiscordFailure.Invalid] before any request when Discord would reject it. */
@@ -159,7 +178,45 @@ public class DiscordWebhook private constructor(
         extra: Map<String, String>,
     ): SculkResult<DiscordHttpResponse> {
         val request = request(method, suffix, query, message, extra)
-        return lock.withLock { attempts(request) }
+        val turn = CompletableDeferred<Boolean>()
+        synchronized(gate) {
+            when {
+                holder == null -> {
+                    holder = turn
+                    turn.complete(true)
+                }
+
+                waiting.size < settings.maxQueued -> waiting.addLast(turn)
+
+                settings.overflow == WebhookOverflow.DROP_OLDEST && waiting.isNotEmpty() -> {
+                    waiting.removeFirst().complete(false)
+                    waiting.addLast(turn)
+                }
+
+                else -> return DiscordFailure.Busy(waiting.size)
+            }
+        }
+        val granted = try {
+            turn.await()
+        } catch (cancelled: CancellationException) {
+            // A turn granted as the caller was cancelled must pass on, or every later send waits forever.
+            synchronized(gate) { if (!waiting.remove(turn) && holder === turn) release() }
+            throw cancelled
+        }
+        if (!granted) return DiscordFailure.Busy(settings.maxQueued)
+        return try {
+            attempts(request)
+        } finally {
+            release()
+        }
+    }
+
+    private fun release() {
+        synchronized(gate) {
+            val next = waiting.removeFirstOrNull()
+            holder = next
+            next?.complete(true)
+        }
     }
 
     private suspend fun attempts(request: DiscordHttpRequest): SculkResult<DiscordHttpResponse> {
