@@ -61,8 +61,8 @@ class CommandInputFuzzTest {
         withinBudget {
             val result = run { dispatcher.execute(source, line) }
             check(result !is CommandResult.Error) { "An executor saw values outside their bounds, or threw: $result for '$line'" }
-            dispatcher.suggest(source, line)
-            dispatcher.suggest(source, "shop $line")
+            run { dispatcher.suggest(source, line) }
+            run { dispatcher.suggest(source, "shop $line") }
         }
         // The reply quotes what the player typed; it must stay text.
         for (part in source.messages.flatMap { it.flatten() }) {
