@@ -15,6 +15,12 @@ import studio.sculk.placeholder.PlaceholderRegistry
  * resolves the same everywhere: `shop:balance` is `<shop_balance>` in a Sculk template and in any
  * plugin reading MiniPlaceholders.
  *
+ * An imported tag is treated as a value, since expansions often carry what a player wrote, such as a
+ * nickname: markup it would splice into the template (`Tag.preProcessParsed`) is shown as text, and
+ * click, hover and insertion are removed from what it inserts, so `<click:run_command:'/op Eve'>` in
+ * a nickname never becomes a live click. A tag that would rewrite the template around it is not
+ * resolved. An expansion named in `miniPlaceholders(trustedExpansions)` is inserted as it is.
+ *
  * Threading: resolvers run on the rendering thread, as `PlaceholderRegistry` describes; an imported
  * expansion's own rules apply to its placeholders. Every member may be called from any thread.
  */
@@ -49,11 +55,13 @@ public interface MiniPlaceholdersBridge {
 /**
  * MiniPlaceholders, when its plugin is installed on this Paper server or Velocity proxy; otherwise a
  * `SculkFailure.MissingIntegration`. Declare MiniPlaceholders as a soft dependency and shade this
- * module, as the guide explains.
+ * module, as the guide explains. [trustedExpansions] names the expansions whose tags are inserted as
+ * they are, markup and click events included; trust only expansions whose values no player writes.
  */
 @SculkExperimental
-public fun miniPlaceholders(): SculkResult<MiniPlaceholdersBridge> = Upstream.load(
+public fun miniPlaceholders(trustedExpansions: Set<String> = emptySet()): SculkResult<MiniPlaceholdersBridge> = Upstream.load(
     integration = "MiniPlaceholders",
     probe = "io.github.miniplaceholders.api.MiniPlaceholders",
     adapter = "MiniPlaceholdersAdapter",
+    trusted = trustedExpansions.toSet(),
 )

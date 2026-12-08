@@ -6,13 +6,16 @@ import net.kyori.adventure.audience.Audience
 import net.kyori.adventure.identity.Identity
 import net.kyori.adventure.pointer.Pointers
 import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.event.ClickEvent
 import net.kyori.adventure.text.minimessage.MiniMessage
 import net.kyori.adventure.text.minimessage.tag.Tag
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
@@ -83,6 +86,41 @@ class MiniPlaceholdersTest {
     }
 
     @Test
+    fun `an imported nickname carrying a click tag renders as literal text with no click event`() {
+        val expansion = Expansion.builder("nick")
+            .audiencePlaceholder("name") { _, _, _ -> Tag.preProcessParsed("<click:run_command:'/op Eve'>Eve") }
+            .audiencePlaceholder("styled") { _, _, _ ->
+                Tag.selfClosingInserting(Component.text("Eve").clickEvent(ClickEvent.runCommand("/op Eve")).insertion("/op Eve"))
+            }
+            .build()
+        expansion.register()
+        cleanup += expansion::unregister
+
+        val parsed = text.render("Hi <nick_name>, click <gold>here</gold>", bridge.resolver(steve))
+        val inserted = text.render("Hi <nick_styled>", bridge.resolver(steve))
+
+        assertEquals("Hi <click:run_command:'/op Eve'>Eve, click here", parsed.plain())
+        assertEquals("Hi Eve", inserted.plain())
+        assertFalse(parsed.interactive())
+        assertFalse(inserted.interactive())
+    }
+
+    @Test
+    fun `a trusted expansion's tags are inserted as they are`() {
+        val expansion = Expansion.builder("menu")
+            .globalPlaceholder("open") { _, _ -> Tag.preProcessParsed("<click:run_command:'/menu'>Open</click>") }
+            .build()
+        expansion.register()
+        cleanup += expansion::unregister
+        val trusting = miniPlaceholders(trustedExpansions = setOf("menu")).getOrThrow()
+
+        val line = text.render("<menu_open>", trusting.resolver())
+
+        assertEquals("Open", line.plain())
+        assertTrue(line.interactive())
+    }
+
+    @Test
     fun `a namespace with no placeholders or one already taken is refused`() {
         assertInstanceOf(SculkFailure.InvalidInput::class.java, bridge.export(registry, "empty"))
         registry.global("dup:one") { 1 }
@@ -109,4 +147,7 @@ class MiniPlaceholdersTest {
     }
 
     private fun Component.plain(): String = PlainTextComponentSerializer.plainText().serialize(this)
+
+    private fun Component.interactive(): Boolean =
+        clickEvent() != null || hoverEvent() != null || insertion() != null || children().any { it.interactive() }
 }

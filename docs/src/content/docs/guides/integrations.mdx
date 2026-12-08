@@ -134,6 +134,7 @@ A value is inserted as text and its `§` colour codes kept; it is never parsed a
 player's name cannot inject tags. `<papi_rel:'name'>` reads a relational placeholder through
 `resolver(viewer, target)`.
 
+
 ## MiniPlaceholders
 
 `miniPlaceholders()` exports a namespace of Sculk placeholders as a MiniPlaceholders expansion:
@@ -141,6 +142,11 @@ player's name cannot inject tags. `<papi_rel:'name'>` reads a relational placeho
 `resolver(audience)` and `resolver(viewer, target)` read every other expansion's placeholders in
 Sculk templates. MiniPlaceholders fixes an expansion's names when it is built, so export after
 registering the namespace's placeholders.
+
+Another expansion's values often carry what a player wrote, so they are inserted as values: markup a
+tag would splice into the template is shown as text, and click, hover and shift-click insertion are
+removed. Name an expansion in `miniPlaceholders(trustedExpansions = setOf("menu"))` only when no
+player writes its values; its tags are then inserted as they are.
 
 ## Floodgate
 
