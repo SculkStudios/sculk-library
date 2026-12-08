@@ -56,6 +56,7 @@ class VelocityThreadingPlugin @Inject constructor(
     internal val proxyServer: ProxyServer get() = proxy
     internal val dataDirectoryPath: Path get() = dataDirectory
     private val permissionScenarios = ProxyPermissionScenarios(this)
+    private val commandScenarios = ProxyCommandScenarios(this)
     private val networkExample = NetworkExampleScenarios(this)
     private val network = NetworkScenarios(this)
 
@@ -131,6 +132,7 @@ class VelocityThreadingPlugin @Inject constructor(
             },
         )
         commands.register(*permissionScenarios.specs.toTypedArray())
+        commands.register(*commandScenarios.specs.toTypedArray())
         permissionScenarios.register()
         sculk.scope.launch {
             scenario("platform-detected") {
@@ -196,6 +198,7 @@ class VelocityThreadingPlugin @Inject constructor(
                 passIf(sculk.lifecycle.phase == LifecyclePhase.READY) { "phase ${sculk.lifecycle.phase} after ${waited * 50} ms" }
             }
             permissionScenarios.run()
+            commandScenarios.run(results, commands)
             networkExample.run()
             network.run()
             DoctorScenarios(this@VelocityThreadingPlugin, doctor).run()

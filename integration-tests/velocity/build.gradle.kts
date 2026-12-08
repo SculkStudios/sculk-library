@@ -225,6 +225,11 @@ val networkScenarios = listOf(
     "connection-links-reach-the-client-through-the-proxy",
     "connection-a-signed-cookie-round-trips-through-the-proxy",
     "connection-a-transfer-sends-the-host-and-port",
+    "commands-suspending-suggestions-carry-tooltips-through-the-proxy",
+    "commands-a-refused-value-is-explained-while-it-is-typed",
+    "commands-help-pages-answer-the-sender",
+    "commands-a-player-body-refuses-another-sender",
+    "commands-a-registration-handle-removes-its-command",
 )
 
 tasks.register("verifyVelocity") {
