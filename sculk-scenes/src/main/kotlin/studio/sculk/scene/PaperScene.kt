@@ -115,6 +115,8 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
 
         data object Refresh : Command
 
+        class RefreshNode(val id: String) : Command
+
         data object ChunkLoaded : Command
 
         data object Relocate : Command
@@ -169,6 +171,11 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
 
     override fun refresh() {
         send(Command.Refresh)
+    }
+
+    override fun refresh(node: String) {
+        require(spec.node(node) is TextNode) { "this scene has no text node '$node'" }
+        send(Command.RefreshNode(node))
     }
 
     override fun onClick(node: String, handler: (SceneClick) -> Unit) {
@@ -254,6 +261,7 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
             when (command) {
                 Command.Reconcile, Command.ChunkLoaded -> reconcile()
                 Command.Refresh -> rerender { _, viewers -> viewers }
+                is Command.RefreshNode -> rerender { slot, viewers -> if (slot.node.id == command.id) viewers else emptySet() }
                 Command.Relocate -> relocate()
                 is Command.Dirty -> dirty(command.change)
                 is Command.Removed -> removed(command)
