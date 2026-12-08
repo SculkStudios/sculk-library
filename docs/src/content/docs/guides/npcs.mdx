@@ -9,6 +9,7 @@ support:
   folia: { level: full }
   canvas: { level: full }
   velocity: { level: n/a, note: 'not applicable on a proxy' }
+compiled: true
 ---
 
 import { Aside } from '~/components/mdx';
@@ -47,9 +48,10 @@ val guide = npc {
     onRightClick { click -> click.player.sendRichMessage("<green>Welcome to the server!") }
 }
 
-// in start():
-val npcs = Npcs(sculk)
-val spawned = npcs.spawn(spawnPoint, guide).getOrThrow()
+override suspend fun start() {
+    val npcs = Npcs(sculk)
+    val spawned = npcs.spawn(spawnPoint, guide).getOrThrow()
+}
 ```
 
 An `NpcSpec` is immutable: spawn the same one as often as you like, and make variants with
@@ -201,7 +203,7 @@ guide:
 ```
 
 ```kotlin
-val guide = npcFrom(settings.guide) {
+val guide = npcFrom(settings.value.guide) {
     action("open-guide") { click -> menus.show(click.player, guideMenu) }
     npc { nameFor { player -> NpcText("<primary>Guide for <name>", mapOf("name" to player.name)) } }
 }.getOrElse { failure ->
@@ -263,10 +265,11 @@ dependencies {
 `PacketNpcs` is `@SculkExperimental` like the rest of the module.
 
 ```kotlin
-// in start():
-val npcs = when (val drawings = packetNpcs(sculk)) {
-    is SculkResult.Success -> Npcs(sculk, drawings = drawings.value)
-    is SculkFailure -> Npcs(sculk).also { logger.warning(drawings.describe()) }
+override suspend fun start() {
+    val npcs = when (val drawings = packetNpcs(sculk)) {
+        is SculkResult.Success -> Npcs(sculk, drawings = drawings.value)
+        is SculkFailure -> Npcs(sculk).also { logger.warning(drawings.describe()) }
+    }
 }
 ```
 

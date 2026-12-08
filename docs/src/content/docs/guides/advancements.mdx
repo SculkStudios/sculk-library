@@ -7,6 +7,7 @@ support:
   folia: { level: full }
   canvas: { level: full }
   velocity: { level: n/a, note: "not applicable on a proxy" }
+compiled: true
 ---
 
 `sculk-advancements` (package `studio.sculk.advancement`) adds advancements a plugin completes
@@ -64,7 +65,7 @@ taking the world with it.
 
 ```kotlin
 val advancements = Advancements(sculk)
-player.scheduler.run(plugin, { advancements.grant(player.uniqueId, Key.key("shop:first_buy")) }, null)
+player.scheduler.run(this, { advancements.grant(player.uniqueId, Key.key("shop:first_buy")) }, null)
 ```
 
 `grant` awards every criterion the advancement still lacks and returns whether it was not done

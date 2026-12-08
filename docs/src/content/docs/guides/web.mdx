@@ -9,6 +9,7 @@ support:
   folia: { level: full, note: 'handlers run off the game threads; reach the world with withGlobal, withRegion or withEntity' }
   canvas: { level: full, note: 'as on Folia' }
   velocity: { level: full, note: 'load Ktor yourself; Velocity has no library loader' }
+compiled: true
 ---
 
 import { Aside } from '~/components/mdx';
@@ -57,9 +58,9 @@ val routes = Routes.build {
     }
 }
 
-when (val started = WebServer.open(sculk.scope, WebSettings(port = config.port), routes, KtorWebEngine())) {
+when (val started = WebServer.open(sculk.scope, WebSettings(port = 8089), routes, KtorWebEngine())) {
     is SculkResult.Success -> logger.info("Listening on ${started.value.url}")
-    is SculkFailure -> logger.error(started.describe())
+    is SculkFailure -> logger.severe(started.describe())
 }
 ```
 
@@ -79,10 +80,12 @@ Handlers run on an I/O thread, never a game thread, so blocking I/O is fine ther
 the world, switch context, as anywhere else:
 
 ```kotlin
-post("/hooks/vote", auth = voteAuth) { request ->
-    val name = request.bodyText().trim()
-    withGlobal { server.getPlayerExact(name)?.let(rewards::give) }
-    WebResponse.status(204)
+val routes = Routes.build {
+    post("/hooks/vote", auth = voteAuth) { request ->
+        val name = request.bodyText().trim()
+        withGlobal { Bukkit.getPlayerExact(name)?.let(rewards::give) }
+        WebResponse.status(204)
+    }
 }
 ```
 
@@ -93,12 +96,12 @@ and answered 503.
 ## Check who is calling
 
 ```kotlin
-import studio.sculk.Secret
 import studio.sculk.web.WebAuth
 
-val admin = WebAuth.bearer(Secret(config.adminToken))                       // Authorization: Bearer <token>
-val monitor = WebAuth.sharedSecret("X-Monitor-Key", Secret(config.monitorKey))
-val store = WebAuth.hmacSha256("X-Hub-Signature-256", Secret(config.webhookSecret))
+// settings: your config, whose fields are Secrets
+val admin = WebAuth.bearer(settings.adminToken)                       // Authorization: Bearer <token>
+val monitor = WebAuth.sharedSecret("X-Monitor-Key", settings.monitorKey)
+val store = WebAuth.hmacSha256("X-Hub-Signature-256", settings.webhookSecret)
 
 val routes = Routes.build {
     get("/admin/stats", auth = admin) { WebResponse.json(stats.json()) }
@@ -140,7 +143,7 @@ WebSettings(
 ## Serve files
 
 ```kotlin
-val packs = FileRoot.of(dataFolder.resolve("packs")).getOrThrow()
+val packs = FileRoot.of(dataPath.resolve("packs")).getOrThrow()
 val routes = Routes.build { files("/packs", packs) }
 ```
 
@@ -155,16 +158,18 @@ entity tag. A client that already has them gets 304 and downloads nothing:
 ```kotlin
 val pack = buildPack()
 val sha1 = ETag.sha1(pack)
-get("/pack.zip") { WebResponse.bytes(pack, "application/zip", etag = sha1) }
+val routes = Routes.build {
+    get("/pack.zip") { WebResponse.bytes(pack, "application/zip", etag = sha1) }
+}
 ```
 
 ## Health
 
 Every server answers `GET /health` with `{"status":"up","checks":{...}}`. Add checks for what your
-plugin depends on:
+plugin depends on, on the `WebServer` that `open` returned:
 
 ```kotlin
-server.addHealthCheck("database") { database.ping() }
+webServer.addHealthCheck("database") { database.ping() }
 ```
 
 Any check that fails, throws or takes longer than 5 seconds makes the answer 503 with that check

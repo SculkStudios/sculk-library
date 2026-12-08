@@ -1,6 +1,7 @@
 ---
 title: Testing
 description: "Test scheduling and thread ownership in fast unit tests, with fakes that behave like Paper, Folia or Velocity."
+compiled: true
 ---
 
 import { Aside } from '~/components/mdx';
@@ -245,10 +246,14 @@ anything was added since: a scope still open, more coroutines, tasks or event ha
 thread violation.
 
 ```kotlin
-val audit = runtime.leakAudit()
-val round = Round.start(runtime)
-round.finish()
-audit.assertClean()
+@Test
+fun `a round leaves nothing behind`() {
+    val runtime = FakeRuntime().also { it.start() }
+    val audit = runtime.leakAudit()
+    val round = Round.start(runtime)
+    round.finish()
+    audit.assertClean()
+}
 ```
 
 Both read `runtime.inspect()`, which a plugin can also show on a server: see

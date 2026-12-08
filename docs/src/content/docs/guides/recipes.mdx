@@ -7,6 +7,7 @@ support:
   folia: { level: full }
   canvas: { level: full }
   velocity: { level: n/a, note: "not applicable on a proxy" }
+compiled: true
 ---
 
 `sculk-recipes` (package `studio.sculk.recipe`) describes recipes as data, checks them where they
@@ -67,6 +68,7 @@ val glass = shapeless(NamespacedKey(this, "tinted_glass"), item(Material.TINTED_
 val ingot = cooking(NamespacedKey(this, "sculk_ingot"), RecipeSpec.Cooker.BLASTING, Ingredient.of(Material.ECHO_SHARD), blade) {
     experience = 1f
 }
+Recipes(sculk).register(glass, ingot)
 ```
 
 A brewing recipe is a data-driven `BrewingRecipe` on 26.3, which deprecated Paper's potion brewer,

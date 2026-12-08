@@ -1,6 +1,7 @@
 ---
 title: Add Sculk to an existing project
 description: "Add Sculk from Maven Central through the BOM, the version catalog or sculk-paper-all in Gradle or Maven, and package it into your plugin."
+compiled: true
 ---
 
 import { Aside } from '~/components/mdx';
@@ -52,7 +53,7 @@ it the same version.
 
 ## Gradle with the version catalog
 
-Import the catalog once in `settings.gradle.kts`, under a name of your choice. This page uses `sculk`;
+Import the catalog once in `settings.gradle.kts`, under a name of your choice. This page uses `sculkLibs`;
 do not call it `libs` if you already have `gradle/libs.versions.toml`.
 
 ```kotlin title="settings.gradle.kts"
@@ -193,7 +194,7 @@ Paper does not provide Kotlin, kotlinx or Sculk, so the plugin jar has to carry 
 and relocate them under your own package, so two plugins on one server never share or replace each
 other's copies:
 
-```kotlin
+```kotlin title="build.gradle.kts"
 tasks.shadowJar {
     archiveClassifier = ""
     val libs = "com.example.myplugin.libs"

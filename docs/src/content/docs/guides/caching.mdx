@@ -9,6 +9,7 @@ support:
   folia: { level: full, note: 'set a load context for loads that do I/O; see below' }
   canvas: { level: full, note: 'set a load context for loads that do I/O; see below' }
   velocity: { level: full }
+compiled: true
 ---
 
 import { Aside } from '~/components/mdx';
@@ -62,10 +63,10 @@ val profiles = Cache.open<UUID, Profile>(
 ## Read through the cache
 
 ```kotlin
-val profile: Profile? = profiles.get(player.uniqueId) { id -> repository.find(id) }
-    .getOrElse { failure ->
-        logger.warning(failure.describe())
-        return
+suspend fun profileOf(player: Player): Profile? =
+    profiles.get(player.uniqueId) { id -> repository.findById(id) }.getOrElse { failure ->
+        sculk.log.warn(failure.describe())
+        null
     }
 ```
 
@@ -104,9 +105,13 @@ val profiles = Cache.open<UUID, Profile>(sculk.scope, settings).withLoader(
             repository.select(uuid isIn keys).map { found -> found.associateBy { it.uuid } }
     },
 )
+```
 
-val profile = profiles.get(player.uniqueId)
-val online = profiles.getAll(server.onlinePlayers.map { it.uniqueId })
+Callers then pass only the keys:
+
+```kotlin
+profiles.get(player.uniqueId)                              // SculkResult<Profile?>
+profiles.getAll(server.onlinePlayers.map { it.uniqueId }) // SculkResult<Map<UUID, Profile>>
 ```
 
 A loader with only `load` can be a lambda: `.withLoader { id -> repository.findById(id) }`.
@@ -121,7 +126,7 @@ value, remembered for `absentFor`. The first failure is returned; values that di
 ### Refresh before it expires
 
 ```kotlin
-CacheSettings(maximumSize = 5_000, expireAfterWrite = 30.minutes, refreshAfterWrite = 1.minutes)
+val settings = CacheSettings(maximumSize = 5_000, expireAfterWrite = 30.minutes, refreshAfterWrite = 1.minutes)
 ```
 
 A value older than `refreshAfterWrite` is still returned at once, and that lookup starts a reload in
@@ -209,12 +214,13 @@ import kotlinx.serialization.builtins.serializer
 import studio.sculk.cache.valkey.CacheSigning
 import studio.sculk.cache.valkey.ValkeyCaches
 
-// open suspends: call it from a coroutine in your scope.
-val valkey = ValkeyConnection.open(sculk.scope, ValkeySettings("127.0.0.1", password = config.valkeyPassword))
-    .getOrElse { return logger.error(it.describe()) }
-val signing = CacheSigning.of(config.cacheSecret).getOrElse { return logger.error(it.describe()) } // a Secret of 32 bytes or more
-val caches = ValkeyCaches.open(sculk.scope, valkey, signing).getOrElse { return logger.error(it.describe()) }
-val profiles = caches.cache("profiles", CacheSettings(maximumSize = 10_000, expireAfterWrite = 10.minutes), String.serializer(), Profile.serializer())
+override suspend fun start() {
+    val valkey = ValkeyConnection.open(sculk.scope, ValkeySettings("127.0.0.1", password = valkeyPassword))
+        .getOrElse { return sculk.log.error(it.describe()) }
+    val signing = CacheSigning.of(cacheSecret).getOrElse { return sculk.log.error(it.describe()) } // a Secret of 32 bytes or more
+    val caches = ValkeyCaches.open(sculk.scope, valkey, signing).getOrElse { return sculk.log.error(it.describe()) }
+    val profiles = caches.cache("profiles", CacheSettings(maximumSize = 10_000, expireAfterWrite = 10.minutes), String.serializer(), Profile.serializer())
+}
 ```
 
 Every event and every stored value is signed with HMAC-SHA256 under a key derived from the cache

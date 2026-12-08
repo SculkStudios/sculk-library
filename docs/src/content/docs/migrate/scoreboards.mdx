@@ -9,6 +9,7 @@ support:
   folia: { level: partial, note: 'sidebar, nametags and below-name lines only with sculk-presentation-packets and a packet backend' }
   canvas: { level: full, note: 'every surface' }
   velocity: { level: n/a, note: 'not applicable on a proxy' }
+compiled: true
 ---
 
 import { Aside } from '~/components/mdx';
@@ -34,7 +35,7 @@ used while rendering, so it redraws a line only when one of them signals a chang
 
 **Before: FastBoard**
 
-```java
+```java foreign
 private final Map<UUID, FastBoard> boards = new HashMap<>();
 
 @EventHandler
@@ -77,7 +78,7 @@ same `Huds`. A sidebar takes at most fifteen lines, and a layout with more throw
 
 **Before: FastBoard**
 
-```java
+```java foreign
 getServer().getScheduler().runTaskTimer(this, () -> {
     for (FastBoard board : boards.values()) {
         board.updateLines(
@@ -121,7 +122,9 @@ For a value that changes without a signal, such as a countdown, make the placeho
 `Refresh.Every(1.seconds)`, or give the sidebar its own interval:
 
 ```kotlin
-sidebar("<primary>Event", "Ends in <event_left>", update = Update.Every(20))
+val eventHud = hud {
+    sidebar("<primary>Event", "Ends in <event_left>", update = Update.Every(20))
+}
 ```
 
 ## 3. Showing and hiding
@@ -153,13 +156,15 @@ dependencies {
 ```
 
 ```kotlin
-val huds = packetBoards(sculk).fold(
-    { boards -> Huds(sculk, placeholders, null, boards) },
-    { failure ->
-        logger.warning(failure.message)
-        Huds(sculk, placeholders)
-    },
-)
+override suspend fun start() {
+    val huds = packetBoards(sculk).fold(
+        { boards -> Huds(sculk, placeholders, null, boards) },
+        { failure ->
+            logger.warning(failure.message)
+            Huds(sculk, placeholders)
+        },
+    )
+}
 ```
 
 `huds.sidebarAvailable` tells you whether the sidebar can be drawn. Showing a layout with a sidebar
