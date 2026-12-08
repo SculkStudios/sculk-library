@@ -20,6 +20,7 @@ import org.bukkit.inventory.MerchantInventory
 import org.bukkit.inventory.MerchantRecipe
 import org.bukkit.inventory.view.AnvilView
 import org.bukkit.plugin.Plugin
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.item.ItemSpec
 import studio.sculk.text.Text
@@ -63,7 +64,11 @@ public class TextPromptBuilder internal constructor(private val title: String) {
         check = rule
     }
 
-    /** Runs with the accepted text, on the player's thread, after the anvil has closed. */
+    /**
+     * Runs with the accepted text on the player's thread as they take the result, exactly once, and
+     * never together with [onCancel]. The anvil closes on their next tick, so open what comes next
+     * through [Menus], which waits for that tick.
+     */
     public fun onAnswer(action: (player: Player, text: String) -> Unit) {
         answer = action
     }
@@ -88,7 +93,11 @@ public class TextPromptBuilder internal constructor(private val title: String) {
 @SculkStable
 public fun textPrompt(title: String, build: TextPromptBuilder.() -> Unit): TextPrompt = TextPromptBuilder(title).apply(build).build()
 
-/** One offer of a [TradeMenu]: [ingredients], one or two, for [result], at most [maxUses] times per opening. */
+/**
+ * One offer of a [TradeMenu]: [ingredients], one or two, for [result]. [maxUses] counts within one
+ * opening of the menu and starts again at every opening, so it never limits a player across openings:
+ * keep that count in the plugin's own data and refuse in the trade's check.
+ */
 @SculkStable
 public class Trade internal constructor(
     public val result: ItemSpec,
@@ -106,7 +115,12 @@ public class Trade internal constructor(
 
 /** A villager-style trading screen with the plugin's own offers; vanilla moves the items. */
 @SculkStable
-public class TradeMenu internal constructor(public val title: String, internal val text: Text, trades: List<Trade>) {
+public class TradeMenu internal constructor(
+    public val title: String,
+    internal val text: Text,
+    trades: List<Trade>,
+    internal val onTraded: ((Player, Trade) -> Unit)? = null,
+) {
     public val trades: List<Trade> = trades.toList()
 
     init {
@@ -120,16 +134,25 @@ public class TradeMenuBuilder internal constructor(private val title: String) {
     /** Renders the title and every trade's item names and lore; set it to use a theme. */
     public var text: Text = Text()
     private val trades = mutableListOf<Trade>()
+    private var onTraded: ((Player, Trade) -> Unit)? = null
 
     /**
      * Offers [result] for [ingredients]. [onTrade] runs on the player's thread before the items
-     * change hands, each time; returning false refuses that trade.
+     * change hands, each time; returning false refuses that trade. It is a check without side
+     * effects: another plugin can still refuse the trade after it returns true, so pay, count or
+     * record the trade in [onTraded].
      */
     public fun trade(result: ItemSpec, vararg ingredients: ItemSpec, maxUses: Int = Int.MAX_VALUE, onTrade: ((Player) -> Boolean)? = null) {
         trades += Trade(result, ingredients.toList(), maxUses, onTrade)
     }
 
-    internal fun build(): TradeMenu = TradeMenu(title, text, trades)
+    /** Runs on the player's thread after a trade went through, once per trade, with the offer bought. */
+    @SculkExperimental
+    public fun onTraded(action: (player: Player, trade: Trade) -> Unit) {
+        onTraded = action
+    }
+
+    internal fun build(): TradeMenu = TradeMenu(title, text, trades, onTraded)
 }
 
 /**
@@ -147,13 +170,17 @@ public fun tradeMenu(title: String, build: TradeMenuBuilder.() -> Unit): TradeMe
  * The anvil prompts and trade menus [Menus] has open, one per player, found by the view the player
  * has open. Every event arrives on the player's thread.
  */
-internal class NativeViews(private val plugin: Plugin) : Listener {
-    private sealed class Open(val player: Player, val view: InventoryView) {
+internal class NativeViews(private val plugin: Plugin, private val menus: Menus) : Listener {
+    sealed class Open(val player: Player, val view: InventoryView) {
         class Prompt(player: Player, view: AnvilView, val prompt: TextPrompt) : Open(player, view) {
             var answered = false
         }
 
-        class Trading(player: Player, view: InventoryView, val menu: TradeMenu) : Open(player, view)
+        // The offers as the server holds them, in the menu's order: a purchase names one of these.
+        class Trading(player: Player, view: InventoryView, val menu: TradeMenu, val offers: List<MerchantRecipe>) : Open(player, view) {
+            fun tradeOf(offer: MerchantRecipe): Trade? =
+                offers.indexOfFirst { it === offer }.takeIf { it >= 0 }?.let(menu.trades::getOrNull)
+        }
     }
 
     private val open = ConcurrentHashMap<UUID, Open>()
@@ -162,8 +189,7 @@ internal class NativeViews(private val plugin: Plugin) : Listener {
         val view = MenuType.ANVIL.builder().title(prompt.text.render(prompt.title)).build(player)
         // The rename field starts with the left item's name; the item never leaves the anvil.
         view.topInventory.setItem(LEFT, named(prompt.initial))
-        replace(player, Open.Prompt(player, view, prompt))
-        view.open()
+        show(player, Open.Prompt(player, view, prompt))
     }
 
     fun trade(player: Player, menu: TradeMenu) {
@@ -174,8 +200,12 @@ internal class NativeViews(private val plugin: Plugin) : Listener {
             }
         }
         val view = MenuType.MERCHANT.builder().merchant(merchant).title(menu.text.render(menu.title)).build(player)
-        replace(player, Open.Trading(player, view, menu))
-        view.open()
+        show(player, Open.Trading(player, view, menu, merchant.recipes.toList()))
+    }
+
+    internal fun show(player: Player, next: Open) {
+        replace(player, next)
+        next.view.open()
     }
 
     /**
@@ -186,12 +216,21 @@ internal class NativeViews(private val plugin: Plugin) : Listener {
     private fun replace(player: Player, next: Open) {
         val previous = open.put(player.uniqueId, next) as? Open.Prompt ?: return
         previous.view.topInventory.clear()
-        if (!previous.answered) previous.prompt.cancel?.let { cancel -> guarded(player, "prompt cancel") { cancel(player) } }
+        cancelUnanswered(player, previous)
     }
 
-    fun closeAll() {
+    /** Closes every view on its player's thread; [reserve] counts each, and [settled] runs once per view when it is done. */
+    fun closeAll(reserve: () -> Unit, settled: () -> Unit) {
         open.values.toList().forEach { shown ->
-            onPlayer(shown.player) { if (shown.player.openInventory === shown.view) shown.player.closeInventory() }
+            reserve()
+            onOwner(
+                plugin,
+                shown.player,
+                later = false,
+                action = { if (shown.player.openInventory === shown.view) shown.player.closeInventory() },
+                refused = { if (shown is Open.Prompt) shown.view.topInventory.clear() },
+                settled = settled,
+            )
         }
     }
 
@@ -215,16 +254,27 @@ internal class NativeViews(private val plugin: Plugin) : Listener {
         val player = event.whoClicked as? Player ?: return
         val shown = of(player, event.view) as? Open.Prompt ?: return
         event.isCancelled = true
-        if (event.rawSlot != RESULT || shown.answered) return
+        if (event.rawSlot != RESULT || shown.answered || menus.shutDown) return
         val text = (shown.view as AnvilView).renameText ?: shown.prompt.initial
         if (shown.prompt.check(text) != null) return
         shown.answered = true
         shown.view.topInventory.clear()
-        // Closing from inside a click event is unsafe; the answer follows the close.
-        onPlayer(player, later = true) {
-            if (player.openInventory === shown.view) player.closeInventory()
-            guarded(player, "prompt answer") { shown.prompt.answer(player, text) }
-        }
+        // Answered here, so a quit before the next tick cannot lose the answer; only the close waits,
+        // as closing inside a click is unsafe.
+        ClickDispatch.during { guarded(player, "prompt answer") { shown.prompt.answer(player, text) } }
+        onOwner(plugin, player, later = true, action = { if (player.openInventory === shown.view) player.closeInventory() })
+    }
+
+    // A later plugin may set a prompt's click allowed again; it stays refused.
+    @EventHandler(priority = EventPriority.HIGHEST)
+    fun onClickLate(event: InventoryClickEvent) {
+        val player = event.whoClicked as? Player ?: return
+        if (of(player, event.view) is Open.Prompt) menus.reassert(event, event.isCancelled) { event.isCancelled = true }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    fun onClickLast(event: InventoryClickEvent) {
+        onClickLate(event)
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
@@ -233,11 +283,28 @@ internal class NativeViews(private val plugin: Plugin) : Listener {
         if (of(player, event.view) is Open.Prompt) event.isCancelled = true
     }
 
+    @EventHandler(priority = EventPriority.HIGHEST)
+    fun onDragLate(event: InventoryDragEvent) {
+        val player = event.whoClicked as? Player ?: return
+        if (of(player, event.view) is Open.Prompt) menus.reassert(event, event.isCancelled) { event.isCancelled = true }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    fun onDragLast(event: InventoryDragEvent) {
+        onDragLate(event)
+    }
+
+    // Vanilla picks the offer from the items in the input slots, not from the selected entry, so the
+    // check is found by the offer being bought; a purchase matching no offer of the menu is refused.
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     fun onPurchase(event: PlayerPurchaseEvent) {
         val shown = of(event.player, event.player.openInventory) as? Open.Trading ?: return
-        val index = (shown.view.topInventory as? MerchantInventory)?.selectedRecipeIndex ?: return
-        val onTrade = shown.menu.trades.getOrNull(index)?.onTrade ?: return
+        val trade = shown.tradeOf(event.trade)
+        if (trade == null || menus.shutDown) {
+            event.isCancelled = true
+            return
+        }
+        val onTrade = trade.onTrade ?: return
         val allowed = try {
             onTrade(event.player)
         } catch (failure: Exception) {
@@ -245,6 +312,14 @@ internal class NativeViews(private val plugin: Plugin) : Listener {
             false
         }
         if (!allowed) event.isCancelled = true
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    fun onPurchased(event: PlayerPurchaseEvent) {
+        val shown = of(event.player, event.player.openInventory) as? Open.Trading ?: return
+        val traded = shown.menu.onTraded ?: return
+        val trade = shown.tradeOf(event.trade) ?: return
+        guarded(event.player, "trade completion handler") { traded(event.player, trade) }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -255,12 +330,21 @@ internal class NativeViews(private val plugin: Plugin) : Listener {
         if (shown !is Open.Prompt) return
         // Runs before the anvil hands its items back, so the prompt's item is never given away.
         shown.view.topInventory.clear()
-        if (!shown.answered) shown.prompt.cancel?.let { cancel -> guarded(player, "prompt cancel") { cancel(player) } }
+        cancelUnanswered(player, shown)
     }
 
     @EventHandler
     fun onQuit(event: PlayerQuitEvent) {
-        open.remove(event.player.uniqueId)
+        val shown = open.remove(event.player.uniqueId) as? Open.Prompt ?: return
+        shown.view.topInventory.clear()
+        cancelUnanswered(event.player, shown)
+    }
+
+    // Exactly one of answer and cancel runs for a prompt: the answer marks it answered before it runs.
+    private fun cancelUnanswered(player: Player, shown: Open.Prompt) {
+        if (shown.answered) return
+        shown.answered = true
+        shown.prompt.cancel?.let { cancel -> guarded(player, "prompt cancel") { cancel(player) } }
     }
 
     private fun named(name: String, problem: Component? = null): ItemStack = ItemStack(Material.PAPER).apply {
@@ -278,11 +362,7 @@ internal class NativeViews(private val plugin: Plugin) : Listener {
         }
     }
 
-    private fun onPlayer(player: Player, later: Boolean = false, action: () -> Unit) {
-        if (!later && Bukkit.isOwnedByCurrentRegion(player)) action() else player.scheduler.run(plugin, { action() }, null)
-    }
-
-    private companion object {
+    internal companion object {
         const val LEFT = 0
         const val RESULT = 2
     }

@@ -1,0 +1,324 @@
+package studio.sculk.inventory
+
+import io.papermc.paper.threadedregions.scheduler.EntityScheduler
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask
+import net.kyori.adventure.text.Component
+import org.bukkit.Bukkit
+import org.bukkit.Server
+import org.bukkit.entity.Player
+import org.bukkit.event.Event
+import org.bukkit.event.EventHandler
+import org.bukkit.event.HandlerList
+import org.bukkit.event.Listener
+import org.bukkit.event.inventory.ClickType
+import org.bukkit.event.inventory.InventoryAction
+import org.bukkit.event.inventory.InventoryClickEvent
+import org.bukkit.event.inventory.InventoryCloseEvent
+import org.bukkit.event.inventory.InventoryType.SlotType
+import org.bukkit.event.player.PlayerQuitEvent
+import org.bukkit.inventory.Inventory
+import org.bukkit.inventory.InventoryHolder
+import org.bukkit.inventory.InventoryView
+import org.bukkit.inventory.ItemStack
+import org.bukkit.plugin.EventExecutor
+import org.bukkit.plugin.IllegalPluginAccessException
+import org.bukkit.plugin.Plugin
+import org.bukkit.plugin.PluginManager
+import org.bukkit.plugin.RegisteredListener
+import java.lang.reflect.InvocationHandler
+import java.lang.reflect.InvocationTargetException
+import java.lang.reflect.Method
+import java.lang.reflect.Proxy
+import java.util.UUID
+import java.util.logging.Handler
+import java.util.logging.LogRecord
+import java.util.logging.Logger
+
+/**
+ * A server small enough to open menus without one: players with views and a scheduler whose tasks run
+ * when the test calls [tick], inventories that hold slots, and an event bus that runs the real
+ * [RegisteredListener]s in priority order. One per test; [close] unregisters its listeners.
+ */
+internal class FakeServer : AutoCloseable {
+    /** Whether the calling thread owns every player, as the main thread does on Paper. */
+    @Volatile var owned = true
+
+    /** Whether the plugin is disabling, when Folia refuses its tasks. */
+    @Volatile var refusing = false
+
+    val logged = mutableListOf<String>()
+    private val tasks = ArrayList<Task>()
+
+    val plugin: Plugin = fake(Plugin::class.java) { method, _ ->
+        when (method.name) {
+            "getServer" -> server
+            "getName" -> "MenusTest"
+            "getLogger" -> logger
+            "isEnabled" -> !refusing
+            else -> null
+        }
+    }
+
+    private val logger = Logger.getAnonymousLogger().apply {
+        useParentHandlers = false
+        addHandler(
+            object : Handler() {
+                override fun publish(record: LogRecord) {
+                    synchronized(logged) { logged += "${record.level}: ${record.message}" }
+                }
+
+                override fun flush() {}
+
+                override fun close() {}
+            },
+        )
+    }
+
+    private val pluginManager: PluginManager = fake(PluginManager::class.java) { method, args ->
+        when (method.name) {
+            "registerEvents" -> register(args[0] as Listener)
+            else -> null
+        }
+    }
+
+    init {
+        current = this
+    }
+
+    /** Runs every task scheduled so far, and those they schedule, as the next ticks would. */
+    fun tick() {
+        repeat(MAX_TICKS) {
+            val due = synchronized(tasks) { tasks.toList().also { tasks.clear() } }
+            if (due.isEmpty()) return
+            due.forEach { it.run() }
+        }
+        error("tasks kept scheduling tasks")
+    }
+
+    val pending: Int get() = synchronized(tasks) { tasks.size }
+
+    fun fire(event: Event): Event {
+        event.handlers.registeredListeners.forEach { it.callEvent(event) }
+        return event
+    }
+
+    fun player(name: String = "Steve"): FakePlayer = FakePlayer(name)
+
+    override fun close() {
+        HandlerList.unregisterAll(plugin)
+    }
+
+    /** Registers [listener] as another plugin's would be, until [close]. */
+    fun listen(listener: Listener) = register(listener)
+
+    val listeners = mutableListOf<Listener>()
+
+    inline fun <reified T : Listener> listenersOf(): T = listeners.filterIsInstance<T>().single()
+
+    private fun register(listener: Listener) {
+        listeners += listener
+        listener.javaClass.declaredMethods.filter { it.isAnnotationPresent(EventHandler::class.java) }.forEach { method ->
+            val handler = method.getAnnotation(EventHandler::class.java)
+            method.isAccessible = true
+            val type = method.parameterTypes.single()
+            val executor = EventExecutor { target, event ->
+                if (!type.isInstance(event)) return@EventExecutor
+                try {
+                    method.invoke(target, event)
+                } catch (failure: InvocationTargetException) {
+                    throw failure.targetException
+                }
+            }
+            val handlers = type.getMethod("getHandlerList").invoke(null) as HandlerList
+            handlers.register(RegisteredListener(listener, executor, handler.priority, plugin, handler.ignoreCancelled))
+        }
+    }
+
+    /** A player and what they have open. Their own inventory is a plain one of 36 slots. */
+    inner class FakePlayer(val name: String) {
+        val id: UUID = UUID.nameUUIDFromBytes(name.toByteArray())
+        val own = FakeInventory(null, 36)
+        private val crafting = FakeInventory(null, 5)
+        var openRefused = false
+        var online = true
+            private set
+
+        val player: Player = fake(Player::class.java) { method, args ->
+            when (method.name) {
+                "getUniqueId" -> id
+                "getName" -> name
+                "getScheduler" -> scheduler
+                "getOpenInventory" -> view
+                "getInventory" -> own.inventory
+                "openInventory" -> open(args[0] as Inventory)
+                "closeInventory" -> closeView()
+                else -> null
+            }
+        }
+
+        var view: InventoryView = view(crafting.inventory)
+            private set
+
+        private val scheduler: EntityScheduler = fake(EntityScheduler::class.java) { method, args ->
+            when (method.name) {
+                "run" -> {
+                    if (refusing) throw IllegalPluginAccessException("Plugin attempted to register task while disabled")
+                    if (!online) return@fake null
+                    @Suppress("UNCHECKED_CAST")
+                    val task = args[1] as java.util.function.Consumer<Any?>
+                    synchronized(tasks) { tasks += Task(this, { task.accept(null) }, args[2] as Runnable?) }
+                    fake(ScheduledTask::class.java) { _, _ -> null }
+                }
+
+                else -> null
+            }
+        }
+
+        fun view(top: Inventory): InventoryView = view(InventoryView::class.java, top)
+
+        /** A view of [type] showing [top]; opening it makes it this player's view. [answers] adds what the type reads. */
+        fun <V : InventoryView> view(type: Class<V>, top: Inventory, answers: Map<String, Any?> = emptyMap()): V {
+            lateinit var self: V
+            self = fake(type) { method, args ->
+                when (method.name) {
+                    in answers -> answers[method.name]
+                    "getTopInventory" -> top
+                    "getBottomInventory" -> own.inventory
+                    "getPlayer" -> player
+                    "convertSlot" -> args[0]
+                    "open" -> show(self)
+                    else -> null
+                }
+            }
+            return self
+        }
+
+        private fun open(inventory: Inventory): InventoryView? {
+            if (openRefused) return null
+            return show(view(inventory))
+        }
+
+        private fun show(next: InventoryView): InventoryView {
+            closeView()
+            view = next
+            return next
+        }
+
+        private fun closeView() {
+            val closing = view
+            if (closing.topInventory === crafting.inventory) return
+            view = view(crafting.inventory)
+            fire(InventoryCloseEvent(closing))
+        }
+
+        /** The top inventory's holder, when a menu is open. */
+        val menu: MenuHolder? get() = view.topInventory.getHolder(false) as? MenuHolder
+
+        /** Leaves as Paper has a player leave: the open view closes, then the quit event, then their tasks retire. */
+        fun quit() {
+            closeView()
+            fire(PlayerQuitEvent(player, null as Component?, PlayerQuitEvent.QuitReason.DISCONNECTED))
+            online = false
+            val retired = synchronized(tasks) { tasks.filter { it.owner === this }.also { tasks.removeAll(it) } }
+            retired.forEach { it.retired?.run() }
+        }
+
+        fun click(
+            slot: Int,
+            click: ClickType = ClickType.LEFT,
+            action: InventoryAction = InventoryAction.PICKUP_ALL,
+            by: FakePlayer = this,
+        ) = fire(InventoryClickEvent(by.view(view.topInventory).takeIf { by !== this } ?: view, SlotType.CONTAINER, slot, click, action))
+            as InventoryClickEvent
+    }
+
+    private class Task(val owner: FakePlayer, val run: () -> Unit, val retired: Runnable?)
+
+    /** An inventory that holds its slots; [holder] is what a menu reads back. Paper's InventoryType cannot load here, so it has none. */
+    class FakeInventory(var holder: InventoryHolder?, val size: Int, kind: Class<out Inventory> = Inventory::class.java) {
+        val slots = HashMap<Int, ItemStack?>()
+        var writes = 0
+
+        val inventory: Inventory = fake(kind) { method, args ->
+            when (method.name) {
+                "getHolder" -> holder
+
+                "getSize" -> size
+
+                "setItem" -> {
+                    writes++
+                    slots[args[0] as Int] = args[1] as ItemStack?
+                    Unit
+                }
+
+                "getItem" -> slots[args[0] as Int]
+
+                "clear" -> {
+                    slots.clear()
+                    Unit
+                }
+
+                else -> null
+            }
+        }
+    }
+
+    companion object {
+        private const val MAX_TICKS = 100
+
+        @Volatile private var current: FakeServer? = null
+
+        private fun now(): FakeServer = checkNotNull(current) { "no FakeServer is running" }
+
+        private val server: Server by lazy {
+            fake(Server::class.java) { method, args ->
+                when (method.name) {
+                    "getLogger" -> Logger.getLogger("FakeServer")
+
+                    "getName", "getVersion", "getBukkitVersion" -> "test"
+
+                    "getPluginManager" -> now().pluginManager
+
+                    "isOwnedByCurrentRegion" -> now().owned
+
+                    "createInventory" -> {
+                        val holder = args[0] as InventoryHolder?
+                        // Paper's InventoryType needs the server's registries, so only chest menus are modelled.
+                        FakeInventory(holder, args[1] as Int).inventory
+                    }
+
+                    else -> null
+                }
+            }.also { fake ->
+                // Bukkit.setServer asks for build information only a real server provides.
+                Bukkit::class.java.getDeclaredField("server").apply { isAccessible = true }.set(null, fake)
+            }
+        }
+
+        fun start(): FakeServer {
+            server
+            return FakeServer()
+        }
+
+        /** Object's methods answer by identity; [answer] answers the rest, and a null answer for a method that returns a value fails. */
+        fun <T> fake(type: Class<T>, answer: (Method, Array<Any?>) -> Any?): T {
+            val handler = InvocationHandler { self, method, args ->
+                when (method.name) {
+                    "equals" -> self === args?.get(0)
+
+                    "hashCode" -> System.identityHashCode(self)
+
+                    "toString" -> "fake ${type.simpleName}"
+
+                    else -> answer(method, args ?: emptyArray()) ?: when {
+                        method.returnType == Void.TYPE -> null
+                        method.returnType == java.lang.Boolean.TYPE -> false
+                        !method.returnType.isPrimitive -> null
+                        else -> error("the fake ${type.simpleName} cannot answer ${method.name}")
+                    }
+                }
+            }
+            return type.cast(Proxy.newProxyInstance(type.classLoader, arrayOf(type), handler))
+        }
+    }
+}
