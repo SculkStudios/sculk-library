@@ -684,6 +684,17 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
             val (_, held, dropped) = snapshot(player)
             (given == Answer.Given(true) && held == listOf("Loot") && dropped.isEmpty()) to "answered $given, the player holds $held"
         }
+        results.verdict("a-ticking-menu-animates-its-frames") {
+            menus.open(player, spinner, 0)
+            bot.await("WINDOW") { it.fields[2] == "Spinner" }
+            bot.awaitSlot(0, "Frame 2")
+            bot.awaitSlot(0, "Frame 3")
+            bot.awaitSlot(0, "Frame 1")
+            menus.open.forEach { it.close() }
+            bot.await("CLOSED")
+            val stopped = !bot.sees("SLOT", 1_000)
+            stopped to "slots kept changing after the menu closed: ${!stopped}"
+        }
         results.verdict("a-pick-amount-preset-answers-the-amount-shown") {
             val answer = sculk.scope.async { menus.pickAmount(player, "Amount", 1..20, initial = 5) }
             val window = bot.await("WINDOW") { it.fields[2] == "Amount" }.fields[0]
@@ -696,6 +707,14 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
             val given = answer.asCompletableFuture().get(15, TimeUnit.SECONDS)
             bot.await("CLOSED")
             (given == Answer.Given(14)) to "answered $given"
+        }
+    }
+
+    private val spinner = menu<Int>(MenuLayout.chest(1)) {
+        title("Spinner")
+        tickEvery(2)
+        render {
+            animate(0, (1..3).map { frame -> item(Material.PAPER) { name = "Frame $frame" } }, everyTicks = 4)
         }
     }
 

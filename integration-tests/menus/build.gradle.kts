@@ -48,6 +48,7 @@ registerServerSuite(
         "back-and-forward-reopen-the-pushed-menus",
         "a-confirm-preset-answers-once",
         "a-pick-amount-preset-answers-the-amount-shown",
+        "a-ticking-menu-animates-its-frames",
         "runtime-close-closes-menus-and-gives-input-items-back",
     ),
 )

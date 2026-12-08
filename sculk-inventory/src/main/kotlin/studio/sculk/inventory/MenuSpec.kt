@@ -11,6 +11,7 @@ import org.bukkit.inventory.ItemStack
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.item.ItemSpec
+import studio.sculk.placeholder.PlaceholderRegistry
 import studio.sculk.text.Text
 
 /** The shape of a menu's inventory. */
@@ -242,6 +243,11 @@ public class MenuRender<S : Any> internal constructor(
     // The session's navigation, which decides whether back and forward buttons show.
     internal var history: MenuHistory = MenuHistory.NONE
 
+    /** Ticks since the menu opened, advanced by a menu that [MenuBuilder.tickEvery] ticks; zero for one that does not. */
+    @SculkExperimental
+    public var ticks: Long = 0
+        internal set
+
     /** The slot at [row] and [column], both from zero. */
     public fun at(row: Int, column: Int): Int {
         require(column in 0 until layout.columns && row in 0 until layout.size / layout.columns) { "($row, $column) is outside $layout" }
@@ -280,6 +286,17 @@ public class MenuRender<S : Any> internal constructor(
     @SculkExperimental
     public fun forwardButton(slot: Int, item: ItemSpec) {
         if (history.forward.isNotEmpty()) slot(slot, item) { forward() }
+    }
+
+    /**
+     * Shows [frames] in [slot] in turn, each for [everyTicks] ticks, as the menu's [ticks] advance; declare
+     * [MenuBuilder.tickEvery] so they do. [onClick] runs whichever frame is shown.
+     */
+    @SculkExperimental
+    public fun animate(slot: Int, frames: List<ItemSpec>, everyTicks: Long = 1, onClick: (MenuClick<S>.() -> Unit)? = null) {
+        require(frames.isNotEmpty()) { "an animation needs at least one frame" }
+        require(everyTicks >= 1) { "a frame lasts at least one tick, not $everyTicks" }
+        slot(slot, frames[((ticks / everyTicks) % frames.size).toInt()], onClick)
     }
 
     /** Shows [item] in every slot nothing else fills, whenever it is called. */
@@ -504,20 +521,24 @@ public class MenuSpec<S : Any> internal constructor(
     private val ingredients: Map<Char, Ingredient<S>> = emptyMap(),
     internal val inputs: List<MenuInput> = emptyList(),
     internal val inputChanges: Map<MenuInput, MenuClick<S>.() -> Unit> = emptyMap(),
+    internal val tickEvery: Long = 0,
+    internal val watching: PlaceholderRegistry? = null,
 ) {
     /** Each input slot's input. */
     internal val inputSlots: Map<Int, MenuInput> = inputs.flatMap { input -> input.slots.map { it to input } }.toMap()
 
-    internal fun draw(state: S, viewer: Player? = null, history: MenuHistory = MenuHistory.NONE): MenuRender<S> = MenuRender<S>(
-        layout,
-        viewer,
-        pattern,
-    ).apply {
-        inputs = inputSlots.keys
-        this.history = history
-        ingredients.forEach { (symbol, ingredient) -> slot(slots.marked(symbol), ingredient.item, ingredient.onClick) }
-        render(state)
-    }
+    internal fun draw(state: S, viewer: Player? = null, history: MenuHistory = MenuHistory.NONE, ticks: Long = 0): MenuRender<S> =
+        MenuRender<S>(
+            layout,
+            viewer,
+            pattern,
+        ).apply {
+            inputs = inputSlots.keys
+            this.history = history
+            this.ticks = ticks
+            ingredients.forEach { (symbol, ingredient) -> slot(slots.marked(symbol), ingredient.item, ingredient.onClick) }
+            render(state)
+        }
 }
 
 /** Builds a [MenuSpec]; see [menu]. */
@@ -532,6 +553,8 @@ public class MenuBuilder<S : Any> internal constructor(private val layout: MenuL
     private val ingredients = linkedMapOf<Char, Ingredient<S>>()
     private val inputs = mutableListOf<MenuInput>()
     private val inputChanges = linkedMapOf<MenuInput, MenuClick<S>.() -> Unit>()
+    private var tickEvery = 0L
+    private var watching: PlaceholderRegistry? = null
 
     /** Renders titles and item names; set it to use a theme. */
     public var text: Text = Text.DEFAULT
@@ -571,6 +594,28 @@ public class MenuBuilder<S : Any> internal constructor(private val layout: MenuL
     /** Placeholders for this player's titles and items, from `sculk-placeholders` or any resolver. */
     public fun placeholders(resolver: (Player) -> TagResolver) {
         placeholders = resolver
+    }
+
+    /**
+     * Placeholders from [registry] in this player's titles and items, redrawn when a value the menu shows changes:
+     * an item or title that showed `<balance>` is rebuilt when `balance` is invalidated for this player or for
+     * everyone, and nothing is rebuilt for a placeholder the menu does not show.
+     */
+    @SculkExperimental
+    public fun placeholders(registry: PlaceholderRegistry) {
+        placeholders = { player -> registry.resolver(player) }
+        watching = registry
+    }
+
+    /**
+     * Draws the menu again every [ticks] ticks while it is open, on the player's thread, with [MenuRender.ticks]
+     * advanced: for [MenuRender.animate] frames, a countdown, or a value read outside the state. Only slots whose
+     * item changed are written.
+     */
+    @SculkExperimental
+    public fun tickEvery(ticks: Long) {
+        require(ticks in 1..MAX_TICK_INTERVAL) { "a menu ticks every 1 to $MAX_TICK_INTERVAL ticks, not $ticks" }
+        tickEvery = ticks
     }
 
     /** Runs when the player closes the menu or leaves, on the player's thread. */
@@ -681,7 +726,13 @@ public class MenuBuilder<S : Any> internal constructor(private val layout: MenuL
             ingredients.toMap(),
             inputs.toList(),
             inputChanges.toMap(),
+            tickEvery,
+            watching,
         )
+    }
+
+    private companion object {
+        const val MAX_TICK_INTERVAL = 20L * 60 * 60
     }
 }
 

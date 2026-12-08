@@ -57,6 +57,29 @@ public class FakeMenu<S : Any>(public val spec: MenuSpec<S>, state: S, public va
     public var opened: Opened? = null
         private set
 
+    /** Ticks [tick] let pass since the menu opened. */
+    public var ticks: Long = 0
+        private set
+
+    /**
+     * Lets [ticks] pass: a menu that ticks draws again with its render's ticks advanced, as on a server, at every
+     * interval it crosses. Throws [IllegalArgumentException] for fewer than one tick.
+     */
+    public fun tick(ticks: Long = 1) {
+        require(ticks >= 1) { "tick at least once, not $ticks" }
+        val every = spec.tickEvery
+        if (every == 0L) {
+            this.ticks += ticks
+            return
+        }
+        val until = this.ticks + ticks
+        while (isOpen && this.ticks + every - this.ticks % every <= until) {
+            this.ticks += every - this.ticks % every
+            render = spec.draw(state, player, history, this.ticks)
+        }
+        this.ticks = until
+    }
+
     // Navigation a push chain carried here, handed on by next.
     private var history: MenuHistory = MenuHistory.NONE
         set(value) {
@@ -188,17 +211,17 @@ public class FakeMenu<S : Any>(public val spec: MenuSpec<S>, state: S, public va
         override fun update(transform: (S) -> S) {
             if (!isOpen) return
             state = transform(state)
-            render = spec.draw(state, player, history)
+            render = spec.draw(state, player, history, ticks)
         }
 
         override fun refresh() {
             if (!isOpen) return
             refreshes++
-            render = spec.draw(state, player, history)
+            render = spec.draw(state, player, history, ticks)
         }
 
         override fun redraw() {
-            if (isOpen) render = spec.draw(state, player, history)
+            if (isOpen) render = spec.draw(state, player, history, ticks)
         }
 
         override fun close() {

@@ -46,9 +46,11 @@ public final class studio/sculk/inventory/MenuBuilder {
 	public final fun onClose (Lkotlin/jvm/functions/Function2;)V
 	public final fun pattern ([Ljava/lang/String;)V
 	public final fun placeholders (Lkotlin/jvm/functions/Function1;)V
+	public final fun placeholders (Lstudio/sculk/placeholder/PlaceholderRegistry;)V
 	public final fun render (Lkotlin/jvm/functions/Function2;)V
 	public final fun setAllowPlayerInventory (Z)V
 	public final fun setText (Lstudio/sculk/text/Text;)V
+	public final fun tickEvery (J)V
 	public final fun title (Ljava/lang/String;)V
 	public final fun title (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
 	public final fun title (Lkotlin/jvm/functions/Function1;)V
@@ -193,6 +195,8 @@ public final class studio/sculk/inventory/MenuPresetsKt {
 }
 
 public final class studio/sculk/inventory/MenuRender {
+	public final fun animate (ILjava/util/List;JLkotlin/jvm/functions/Function1;)V
+	public static synthetic fun animate$default (Lstudio/sculk/inventory/MenuRender;ILjava/util/List;JLkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 	public final fun at (II)I
 	public final fun backButton (ILstudio/sculk/item/ItemSpec;)V
 	public final fun border (Lstudio/sculk/item/ItemSpec;)V
@@ -200,6 +204,7 @@ public final class studio/sculk/inventory/MenuRender {
 	public final fun forwardButton (ILstudio/sculk/item/ItemSpec;)V
 	public final fun getLayout ()Lstudio/sculk/inventory/MenuLayout;
 	public final fun getSlots ()Lstudio/sculk/inventory/Slots;
+	public final fun getTicks ()J
 	public final fun pager (Lstudio/sculk/inventory/Page;IILstudio/sculk/item/ItemSpec;Lstudio/sculk/item/ItemSpec;Lkotlin/jvm/functions/Function2;)V
 	public final fun paginate (Ljava/util/List;Ljava/util/List;ILkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/inventory/Page;
 	public static synthetic fun paginate$default (Lstudio/sculk/inventory/MenuRender;Ljava/util/List;Ljava/util/List;ILkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lstudio/sculk/inventory/Page;
@@ -427,6 +432,7 @@ public final class studio/sculk/inventory/testing/FakeMenu {
 	public final fun getReturned ()Ljava/util/List;
 	public final fun getSpec ()Lstudio/sculk/inventory/MenuSpec;
 	public final fun getState ()Ljava/lang/Object;
+	public final fun getTicks ()J
 	public final fun getTitle ()Ljava/lang/String;
 	public final fun getTitleValues ()Ljava/util/Map;
 	public final fun isOpen ()Z
@@ -435,6 +441,8 @@ public final class studio/sculk/inventory/testing/FakeMenu {
 	public final fun put (ILorg/bukkit/inventory/ItemStack;Lorg/bukkit/event/inventory/ClickType;)Lorg/bukkit/inventory/ItemStack;
 	public static synthetic fun put$default (Lstudio/sculk/inventory/testing/FakeMenu;ILorg/bukkit/inventory/ItemStack;Lorg/bukkit/event/inventory/ClickType;ILjava/lang/Object;)Lorg/bukkit/inventory/ItemStack;
 	public final fun snapshot ()Ljava/lang/String;
+	public final fun tick (J)V
+	public static synthetic fun tick$default (Lstudio/sculk/inventory/testing/FakeMenu;JILjava/lang/Object;)V
 	public fun toString ()Ljava/lang/String;
 }
 
