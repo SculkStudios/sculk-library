@@ -55,6 +55,9 @@ public interface Packets {
      * Calls [handler] for every [type] packet, in [priority] order with other guards, before
      * observers. It may cancel the packet and, for a [PacketType.rewritable] type, replace it. A
      * handler that throws is contained by [onFailure] and detached after [maxFailures] failures in a row.
+     *
+     * A serverbound packet a guard cancels never reaches Paper's packet limiter: a guard that acts on
+     * what it cancels, such as scheduling work per packet, must limit the client itself.
      */
     public fun <P : Packet> guard(
         type: PacketType<P>,
