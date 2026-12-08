@@ -111,6 +111,13 @@ refusal comes back as an `EconomyFailure` carrying its reason. On the legacy API
 withdraws, deposits and refunds the withdrawal if the deposit fails. `economy.api` says which API is
 in use; pass `EconomyApi.VAULT` or `VAULT_UNLOCKED` to require one.
 
+Money calls complete and report. Once `deposit`, `withdraw` or `transfer` starts, it runs to the end
+even if the coroutine that called it is cancelled, for example because the player quit, and it
+returns what the provider did. A cancellation never hides a payment that went through, and a legacy
+transfer never stops between its two halves. So take the money first, from `ExecutionContext.Async`,
+then enter the player's context to hand over what they bought. If that context reports the player
+`Gone`, refund them with `deposit`.
+
 ## PlaceholderAPI
 
 `placeholderApi(sculk)` works both ways. `export(registry, namespace)` serves a namespace of Sculk

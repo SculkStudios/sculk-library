@@ -16,7 +16,9 @@ import java.util.UUID
  *
  * Accounts exist only once opened with [createAccount] or [open]; any operation on another fails
  * with [EconomyFailure], since the fake cannot know whether a provider would open one on demand.
- * Formats as the plain amount and the currency name. Thread-safe: every change takes one lock.
+ * Formats as the plain amount and the currency name. Thread-safe: every change takes one lock, and
+ * every change completes without suspending, so, as on the real one, a cancelled caller never
+ * leaves a transaction half done.
  */
 @SculkExperimental
 public class FakeEconomy(

@@ -1,5 +1,6 @@
 package studio.sculk.vault
 
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.future.await
 import kotlinx.coroutines.withContext
 import studio.sculk.SculkFailure
@@ -91,13 +92,22 @@ internal class VaultEconomy(private val blocking: CoroutineContext, private val 
         return perform("check the balance of $account", currency) { it.has(account, amount, currency) }
     }
 
+    // Money calls run to the end and report what happened, even for a cancelled caller: a cancellation
+    // thrown in their place would hide a balance that changed, or strand a transfer between its halves.
     override suspend fun deposit(account: UUID, amount: BigDecimal, currency: String?): SculkResult<BigDecimal?> =
-        transaction("deposit $amount to $account", amount, currency) { it.deposit(account, amount, currency) }
+        withContext(NonCancellable) {
+            transaction("deposit $amount to $account", amount, currency) { it.deposit(account, amount, currency) }
+        }
 
     override suspend fun withdraw(account: UUID, amount: BigDecimal, currency: String?): SculkResult<BigDecimal?> =
-        transaction("withdraw $amount from $account", amount, currency) { it.withdraw(account, amount, currency) }
+        withContext(NonCancellable) {
+            transaction("withdraw $amount from $account", amount, currency) { it.withdraw(account, amount, currency) }
+        }
 
-    override suspend fun transfer(from: UUID, to: UUID, amount: BigDecimal, currency: String?): SculkResult<Unit> {
+    override suspend fun transfer(from: UUID, to: UUID, amount: BigDecimal, currency: String?): SculkResult<Unit> =
+        withContext(NonCancellable) { move(from, to, amount, currency) }
+
+    private suspend fun move(from: UUID, to: UUID, amount: BigDecimal, currency: String?): SculkResult<Unit> {
         val operation = "transfer $amount from $from to $to"
         positive(amount)?.let { return it }
         if (from == to) return SculkFailure.InvalidInput("Transfer", "two different accounts", "$from twice")

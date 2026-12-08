@@ -1,12 +1,16 @@
 package studio.sculk.vault
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import studio.sculk.SculkFailure
+import studio.sculk.SculkResult
 import studio.sculk.getOrThrow
 import java.math.BigDecimal
 import java.util.UUID
@@ -85,6 +89,43 @@ class VaultEconomyTest {
     }
 
     @Test
+    fun `a legacy transfer whose caller is cancelled between withdrawal and deposit still lands the money`() = runTest {
+        val gate = CompletableFuture<Unit>()
+        val legacy = Ledger(EconomyApi.VAULT, depositGate = gate).apply { balances[alex] = BigDecimal("5") }
+        val economy = VaultEconomy(EmptyCoroutineContext, listOf(legacy))
+        val outcome = CompletableDeferred<SculkResult<Unit>>()
+        val caller = launch { outcome.complete(economy.transfer(alex, sam, BigDecimal("2"))) }
+        testScheduler.runCurrent()
+        assertEquals(BigDecimal("3"), legacy.balances[alex])
+
+        caller.cancel()
+        gate.complete(Unit)
+        caller.join()
+
+        outcome.await().getOrThrow()
+        assertEquals(BigDecimal("2"), legacy.balances[sam])
+        assertEquals(BigDecimal("5"), legacy.balances.values.fold(BigDecimal.ZERO, BigDecimal::add))
+    }
+
+    @Test
+    fun `a cancelled caller neither cancels the provider's answer nor loses the outcome of a deposit`() = runTest {
+        val gate = CompletableFuture<Unit>()
+        val unlocked = Ledger(EconomyApi.VAULT_UNLOCKED, depositGate = gate)
+        val economy = VaultEconomy(EmptyCoroutineContext, listOf(unlocked))
+        val outcome = CompletableDeferred<SculkResult<BigDecimal?>>()
+        val caller = launch { outcome.complete(economy.deposit(alex, BigDecimal("4"))) }
+        testScheduler.runCurrent()
+
+        caller.cancel()
+        gate.complete(Unit)
+        caller.join()
+
+        assertFalse(unlocked.lastDeposit?.isCancelled ?: true)
+        assertEquals(BigDecimal("4"), outcome.await().getOrThrow())
+        assertEquals(BigDecimal("4"), unlocked.balances[alex])
+    }
+
+    @Test
     fun `a provider's asynchronous answer is awaited`() = runTest {
         val unlocked = Ledger(EconomyApi.VAULT_UNLOCKED, async = true).apply { balances[alex] = BigDecimal("7") }
         val economy = VaultEconomy(EmptyCoroutineContext, listOf(unlocked))
@@ -110,7 +151,10 @@ class VaultEconomyTest {
         var registered: Boolean = true,
         private val async: Boolean = false,
         private val broken: Boolean = false,
+        private val depositGate: CompletableFuture<Unit>? = null,
     ) : EconomyBackend {
+        var lastDeposit: CompletableFuture<Outcome>? = null
+
         val balances = HashMap<UUID, BigDecimal>()
         val refuseDepositsTo = HashSet<UUID>()
         var calls = 0
@@ -128,12 +172,16 @@ class VaultEconomyTest {
                 amount
         }
 
-        override fun deposit(account: UUID, amount: BigDecimal, currency: String?): Call<Outcome> = call {
-            if (account in refuseDepositsTo) {
-                Outcome(false, null, "account frozen")
-            } else {
-                Outcome(true, (balances[account] ?: BigDecimal.ZERO).add(amount).also { balances[account] = it }, null)
+        override fun deposit(account: UUID, amount: BigDecimal, currency: String?): Call<Outcome> {
+            val work = {
+                if (account in refuseDepositsTo) {
+                    Outcome(false, null, "account frozen")
+                } else {
+                    Outcome(true, (balances[account] ?: BigDecimal.ZERO).add(amount).also { balances[account] = it }, null)
+                }
             }
+            val gate = depositGate ?: return call(work)
+            return Call.Ready(gate.thenApply { work() }.also { lastDeposit = it })
         }
 
         override fun withdraw(account: UUID, amount: BigDecimal, currency: String?): Call<Outcome> = call {
