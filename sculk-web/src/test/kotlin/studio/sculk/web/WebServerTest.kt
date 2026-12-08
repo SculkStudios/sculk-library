@@ -117,7 +117,7 @@ class WebServerTest {
     fun `a bearer route refuses a missing or wrong token before the handler runs`() = runTest {
         var ran = 0
         start {
-            get("/admin", auth = WebAuth.bearer(Secret("correct-horse-battery"))) {
+            get("/admin", auth = WebAuth.bearer(Secret("correct-horse-battery-staple-1234"))) {
                 ran++
                 WebResponse.text("ok")
             }
@@ -125,23 +125,25 @@ class WebServerTest {
         val missing = engine.get("/admin")
         assertEquals(401, missing.status)
         assertEquals("Bearer", missing.header("WWW-Authenticate"))
-        assertEquals(401, engine.get("/admin", listOf("Authorization" to "Bearer correct-horse-batterY")).status)
-        assertEquals(401, engine.get("/admin", listOf("Authorization" to "Basic correct-horse-battery")).status)
+        assertEquals(401, engine.get("/admin", listOf("Authorization" to "Bearer correct-horse-battery-staple-123Y")).status)
+        assertEquals(401, engine.get("/admin", listOf("Authorization" to "Basic correct-horse-battery-staple-1234")).status)
         assertEquals(0, ran)
-        assertEquals(200, engine.get("/admin", listOf("Authorization" to "bearer correct-horse-battery")).status)
+        assertEquals(200, engine.get("/admin", listOf("Authorization" to "bearer correct-horse-battery-staple-1234")).status)
         assertEquals(1, ran)
     }
 
     @Test
     fun `a shared-secret route compares the header exactly`() = runTest {
-        start { get("/hook", auth = WebAuth.sharedSecret("X-Token", Secret("a-shared-secret"))) { WebResponse.text("ok") } }
+        start {
+            get("/hook", auth = WebAuth.sharedSecret("X-Token", Secret("a-shared-secret-of-32-bytes-or-so"))) { WebResponse.text("ok") }
+        }
         assertEquals(401, engine.get("/hook", listOf("X-Token" to "a-shared-secre")).status)
-        assertEquals(200, engine.get("/hook", listOf("x-token" to "a-shared-secret")).status)
+        assertEquals(200, engine.get("/hook", listOf("x-token" to "a-shared-secret-of-32-bytes-or-so")).status)
     }
 
     @Test
     fun `a signed webhook runs only when the signature covers the exact body`() = runTest {
-        val secret = Secret("webhook-signing-secret")
+        val secret = Secret("webhook-signing-secret-of-32-bytes")
         val received = CopyOnWriteArrayList<String>()
         start {
             post("/hooks/store", auth = WebAuth.hmacSha256("X-Hub-Signature-256", secret)) { request ->
@@ -233,7 +235,7 @@ class WebServerTest {
 
     @Test
     fun `health can require auth and can be turned off`() = runTest {
-        val token = Secret("metrics-reader-token")
+        val token = Secret("metrics-reader-token-of-32-bytes-x")
         start(WebSettings(port = 0, health = WebHealth("/status", WebAuth.bearer(token)))) {}
         assertEquals(404, engine.get("/health").status)
         assertEquals(401, engine.get("/status").status)

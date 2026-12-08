@@ -161,7 +161,7 @@ class NetworkTest {
         listOf(
             "not a frame".toByteArray(),
             tampered,
-            frame("another-secret-entirely", 2),
+            frame("another-secret-entirely-of-thirty-two-bytes", 2),
             genuine,
             genuine,
             frame(SECRET, 3, sentAt = clock.now().toEpochMilli() - 61_000),
@@ -436,6 +436,6 @@ class NetworkTest {
     }
 
     private companion object {
-        const val SECRET = "a-shared-secret-of-some-length"
+        const val SECRET = "a-shared-secret-of-at-least-thirty-two-bytes"
     }
 }

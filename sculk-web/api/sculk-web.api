@@ -134,7 +134,6 @@ public final class studio/sculk/web/SafePath$Companion {
 
 public abstract class studio/sculk/web/WebAuth {
 	public static final field Companion Lstudio/sculk/web/WebAuth$Companion;
-	public static final field MIN_SECRET_LENGTH I
 }
 
 public final class studio/sculk/web/WebAuth$Companion {

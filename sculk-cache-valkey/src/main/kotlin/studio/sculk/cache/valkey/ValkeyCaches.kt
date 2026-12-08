@@ -27,6 +27,9 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.abs
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Caches shared by every server connected to one Valkey (or Redis) server (ADR-0041).
@@ -63,6 +66,8 @@ public class ValkeyCaches private constructor(
     private val commands: StatefulRedisConnection<ByteArray, ByteArray>,
     private val events: StatefulRedisPubSubConnection<ByteArray, ByteArray>,
     private val prefix: String,
+    private val signing: CacheSigning,
+    private val clock: SculkClock,
     private val onFailure: (Throwable) -> Unit,
 ) : SculkHandle {
     private val origin: ByteArray = uuidBytes(UUID.randomUUID())
@@ -131,7 +136,7 @@ public class ValkeyCaches private constructor(
         fun written(key: K, value: V, writtenAt: Long) {
             if (!commands.isOpen) return
             val keyBytes = keys.encode(key)
-            val stored = ByteBuffer.allocate(8).putLong(writtenAt).array() + values.encode(value)
+            val stored = seal(keyBytes, ByteBuffer.allocate(8).putLong(writtenAt).array() + values.encode(value))
             val ttl = ttlMillis()
             val set = if (ttl ==
                 null
@@ -186,19 +191,42 @@ public class ValkeyCaches private constructor(
                 val found = commands.async().mget(*batch.toTypedArray()).awaitBounded()
                 found.forEach { pair ->
                     if (taken >= limit || !pair.hasValue()) return@forEach
-                    val key = decodeOrNull { keys.decode(pair.key.copyOfRange(keyPrefix.size, pair.key.size)) } ?: return@forEach
-                    val entry = decodeEntry(pair.value) ?: return@forEach
+                    val keyBytes = pair.key.copyOfRange(keyPrefix.size, pair.key.size)
+                    val key = decodeOrNull { keys.decode(keyBytes) } ?: return@forEach
+                    val entry = decodeEntry(keyBytes, pair.value) ?: return@forEach
                     accept(key, entry.first, entry.second)
                     taken++
                 }
             }
         }
 
-        fun decodeEntry(stored: ByteArray): Pair<V, Long>? {
-            if (stored.size < 8) return null
-            val writtenAt = ByteBuffer.wrap(stored, 0, 8).long
-            val value = decodeOrNull { values.decode(stored.copyOfRange(8, stored.size)) } ?: return null
+        /** [entry] followed by its signature over this cache's name and [key], when the caches are signed. */
+        private fun seal(key: ByteArray, entry: ByteArray): ByteArray =
+            signing.signer?.let { entry + it.sign(nameBytes, key, entry) } ?: entry
+
+        /**
+         * The value and write time of [stored], held under [key], or null when it is malformed or not
+         * signed for this cache and key: a value moved from another key or cache fails too.
+         */
+        fun decodeEntry(key: ByteArray, stored: ByteArray): Pair<V, Long>? {
+            val signer = signing.signer
+            val entry = if (signer == null) {
+                stored
+            } else {
+                if (stored.size < CacheSigner.SIZE) return unsigned()
+                val body = stored.copyOfRange(0, stored.size - CacheSigner.SIZE)
+                if (!signer.verifies(stored.copyOfRange(body.size, stored.size), nameBytes, key, body)) return unsigned()
+                body
+            }
+            if (entry.size < 8) return null
+            val writtenAt = ByteBuffer.wrap(entry, 0, 8).long
+            val value = decodeOrNull { values.decode(entry.copyOfRange(8, entry.size)) } ?: return null
             return value to writtenAt
+        }
+
+        private fun unsigned(): Nothing? {
+            onFailure(SecurityException("A value in Valkey for cache $name is not signed with the cache secret and was ignored."))
+            return null
         }
 
         private suspend fun scan(each: suspend (List<ByteArray>) -> Unit) {
@@ -213,10 +241,7 @@ public class ValkeyCaches private constructor(
 
         private fun publish(kind: Byte, key: ByteArray, payload: ByteArray) {
             if (!commands.isOpen) return
-            val message = ByteBuffer.allocate(origin.size + 1 + 1 + nameBytes.size + 4 + key.size + payload.size)
-                .put(origin).put(kind).put(nameBytes.size.toByte()).put(nameBytes)
-                .putInt(key.size).put(key).put(payload)
-                .array()
+            val message = CacheEvent(origin, kind, clock.now().toEpochMilli(), name, key, payload).encode(signing.signer)
             report(commands.async().publish(channel, message))
         }
     }
@@ -241,12 +266,22 @@ public class ValkeyCaches private constructor(
     /** A message on the events channel: who sent it, what happened, to which cache and key. */
     private fun received(message: ByteArray) {
         try {
-            val event = CacheEvent.decode(message)
+            val event = CacheEvent.decode(message, signing.signer)
             if (event == null) {
-                onFailure(IllegalArgumentException("A malformed cache event was dropped."))
+                val why = if (signing.isSigned) "malformed or not signed with the cache secret" else "malformed"
+                onFailure(SecurityException("A cache event that was $why was dropped."))
                 return
             }
             if (event.sender.contentEquals(origin)) return
+            // A captured event replayed later would bring back a value or an invalidation long gone.
+            if (abs(clock.now().toEpochMilli() - event.sentAt) > MAX_EVENT_AGE.inWholeMilliseconds) {
+                onFailure(
+                    SecurityException(
+                        "A cache event older than $MAX_EVENT_AGE, or from the future, was dropped; keep server clocks in step.",
+                    ),
+                )
+                return
+            }
             caches[event.cache]?.applyRemote(event.kind, event.key, event.payload)
         } catch (error: RuntimeException) {
             onFailure(error)
@@ -274,12 +309,18 @@ public class ValkeyCaches private constructor(
         internal const val INVALIDATE: Byte = 2
         internal const val INVALIDATE_ALL: Byte = 3
         private const val SCAN_BATCH = 200L
+
+        /** How far an event's send time may be from this server's clock: transit plus clock skew between servers. */
+        public val MAX_EVENT_AGE: Duration = 60.seconds
         private val NAME = Regex("""[A-Za-z0-9_.-]{1,64}""")
         private val PREFIX = Regex("""[A-Za-z0-9:_.-]{1,64}""")
 
         /**
          * Connects to Valkey through [client] and subscribes to cache events under [prefix]. The
          * connections close when [scope] ends, which is also the default scope of each cache.
+         * [signing] authenticates every event and stored value ([CacheSigning.of] with a secret every
+         * server shares); there is no default, so going unsigned is a visible choice. [clock] stamps
+         * events, and one more than [MAX_EVENT_AGE] away from it on arrival is dropped.
          * [onFailure] hears about Valkey commands that failed in the background, such as a write
          * that did not reach Valkey; the caches keep working locally meanwhile. It runs on a Lettuce
          * thread and must not block.
@@ -287,7 +328,9 @@ public class ValkeyCaches private constructor(
         public suspend fun connect(
             scope: CoroutineScope,
             client: RedisClient,
+            signing: CacheSigning,
             prefix: String = "sculk:cache",
+            clock: SculkClock = SculkClock.SYSTEM,
             onFailure: (Throwable) -> Unit = {},
         ): SculkResult<ValkeyCaches> {
             require(PREFIX.matches(prefix)) { "A key prefix is letters, digits and ':', '_', '.' or '-', not '$prefix'." }
@@ -299,7 +342,7 @@ public class ValkeyCaches private constructor(
                 // Lettuce connects synchronously; Dispatchers.IO keeps that off the caller's thread.
                 commands = withContext(Dispatchers.IO) { client.connect(ByteArrayCodec.INSTANCE) }
                 events = withContext(Dispatchers.IO) { client.connectPubSub(ByteArrayCodec.INSTANCE) }
-                val caches = ValkeyCaches(scope, commands, events, prefix, onFailure)
+                val caches = ValkeyCaches(scope, commands, events, prefix, signing, clock, onFailure)
                 caches.subscribe()
                 events.async().subscribe(caches.channel).awaitBounded()
                 owner.invokeOnCompletion { caches.close() }

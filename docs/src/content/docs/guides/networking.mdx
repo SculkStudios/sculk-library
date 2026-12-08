@@ -68,8 +68,8 @@ val network = Network.open(sculk, PluginMessagingTransport(sculk.messaging), Net
     .getOrElse { return logger.error(it.describe()) }
 ```
 
-The secret must be the same on every node and at least 12 characters. Generate a dedicated random
-one, for example with `openssl rand -base64 32`, and never reuse Velocity's `forwarding.secret`: the
+The secret must be the same on every node and at least 32 bytes, the rule every Sculk signing secret
+follows (`SecretPolicy`). Generate a dedicated random one, for example with `openssl rand -hex 32`, and never reuse Velocity's `forwarding.secret`: the
 network secret sits in plugin config files, which get pasted into support channels and backed up in
 places the proxy's secret never goes, and anyone who learns the forwarding secret can connect to a
 backend directly and log in as any UUID, an operator's included. Keep it out of your plugin jar and

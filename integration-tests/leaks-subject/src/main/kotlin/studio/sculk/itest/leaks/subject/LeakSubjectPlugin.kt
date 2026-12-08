@@ -293,7 +293,7 @@ class LeakSubjectPlugin : SculkPaperPlugin() {
             "published ${pack.url}"
         }
         exercise("network-plugin-messaging") {
-            val network = Network.open(sculk, PluginMessagingTransport(sculk.messaging), NetworkSettings("leaks", Secret("leak-suite-secret"))).getOrThrow()
+            val network = Network.open(sculk, PluginMessagingTransport(sculk.messaging), NetworkSettings("leaks", Secret("leak-suite-secret-".repeat(2)))).getOrThrow()
             network.listen(PING, ExecutionContext.Async) { _, _ -> }
             "opened ${network.stats()}"
         }

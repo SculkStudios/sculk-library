@@ -35,7 +35,7 @@ class ValkeyCacheContractTest : CacheContract() {
         @BeforeAll
         fun connect() {
             client = Valkey.client()
-            caches = runBlocking { ValkeyCaches.connect(owner, client, prefix = "contract-${System.nanoTime()}").getOrThrow() }
+            caches = runBlocking { ValkeyCaches.connect(owner, client, Valkey.signing, prefix = "contract-${System.nanoTime()}").getOrThrow() }
         }
 
         @JvmStatic

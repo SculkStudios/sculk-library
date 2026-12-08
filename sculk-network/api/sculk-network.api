@@ -84,7 +84,6 @@ public final class studio/sculk/network/NetworkSettings {
 	public static final field DEFAULT_MAX_PAYLOAD I
 	public static final field DEFAULT_REPLAY_CAPACITY I
 	public static final field MAX_PAYLOAD_LIMIT I
-	public static final field MIN_SECRET_LENGTH I
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;IJJLstudio/sculk/network/NodeIdentity;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;IJJLstudio/sculk/network/NodeIdentity;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getIdentity ()Lstudio/sculk/network/NodeIdentity;
