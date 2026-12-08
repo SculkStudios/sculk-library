@@ -298,8 +298,8 @@ public abstract class studio/sculk/scene/SceneNode {
 public final class studio/sculk/scene/SceneNodeConfig {
 	public static final field Companion Lstudio/sculk/scene/SceneNodeConfig$Companion;
 	public fun <init> ()V
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;FZLjava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;FFLjava/lang/String;Ljava/lang/String;ZZLjava/lang/String;IFFZJLjava/lang/String;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;FZLjava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;FFLjava/lang/String;Ljava/lang/String;ZZLjava/lang/String;IFFZJLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;FZLjava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;FFLjava/lang/String;Ljava/lang/String;ZZLjava/lang/String;IFFZJLjava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component10 ()Ljava/util/List;
 	public final fun component11 ()F
@@ -314,7 +314,7 @@ public final class studio/sculk/scene/SceneNodeConfig {
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component20 ()F
 	public final fun component21 ()Z
-	public final fun component22 ()J
+	public final fun component22-UwyO8pc ()J
 	public final fun component23 ()Ljava/lang/String;
 	public final fun component3 ()Ljava/lang/String;
 	public final fun component4 ()Ljava/util/List;
@@ -323,14 +323,14 @@ public final class studio/sculk/scene/SceneNodeConfig {
 	public final fun component7 ()Ljava/lang/String;
 	public final fun component8 ()Ljava/lang/String;
 	public final fun component9 ()Ljava/util/List;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;FZLjava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;FFLjava/lang/String;Ljava/lang/String;ZZLjava/lang/String;IFFZJLjava/lang/String;)Lstudio/sculk/scene/SceneNodeConfig;
-	public static synthetic fun copy$default (Lstudio/sculk/scene/SceneNodeConfig;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;FZLjava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;FFLjava/lang/String;Ljava/lang/String;ZZLjava/lang/String;IFFZJLjava/lang/String;ILjava/lang/Object;)Lstudio/sculk/scene/SceneNodeConfig;
+	public final fun copy-pptbD5g (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;FZLjava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;FFLjava/lang/String;Ljava/lang/String;ZZLjava/lang/String;IFFZJLjava/lang/String;)Lstudio/sculk/scene/SceneNodeConfig;
+	public static synthetic fun copy-pptbD5g$default (Lstudio/sculk/scene/SceneNodeConfig;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;FZLjava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;FFLjava/lang/String;Ljava/lang/String;ZZLjava/lang/String;IFFZJLjava/lang/String;ILjava/lang/Object;)Lstudio/sculk/scene/SceneNodeConfig;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAction ()Ljava/lang/String;
 	public final fun getAlignment ()Ljava/lang/String;
 	public final fun getBackground ()Ljava/lang/String;
 	public final fun getBillboard ()Ljava/lang/String;
-	public final fun getClickCooldownMillis ()J
+	public final fun getClickCooldown-UwyO8pc ()J
 	public final fun getHeight ()F
 	public final fun getId ()Ljava/lang/String;
 	public final fun getLineWidth ()I

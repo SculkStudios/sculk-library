@@ -66,7 +66,7 @@ public abstract interface class studio/sculk/packet/ClientBlocks : studio/sculk/
 	public abstract fun clear-bxMww6M (Ljava/util/UUID;Ljava/lang/String;Lstudio/sculk/packet/BlockPosition;)Z
 	public abstract fun clear-oUSOWuo (Ljava/util/UUID;Ljava/lang/String;)V
 	public abstract fun close ()V
-	public abstract fun get-SmY1wjw (Ljava/util/UUID;Ljava/lang/String;Lstudio/sculk/packet/BlockPosition;)Ljava/lang/String;
+	public abstract fun find-SmY1wjw (Ljava/util/UUID;Ljava/lang/String;Lstudio/sculk/packet/BlockPosition;)Ljava/lang/String;
 	public abstract fun set-bxMww6M (Ljava/util/UUID;Ljava/lang/String;Ljava/util/Map;)V
 	public abstract fun set-ydepBZI (Ljava/util/UUID;Ljava/lang/String;Lstudio/sculk/packet/BlockPosition;Ljava/lang/String;)V
 }
@@ -405,8 +405,8 @@ public final class studio/sculk/packet/Packets$DefaultImpls {
 }
 
 public final class studio/sculk/packet/PacketsKt {
-	public static final fun Packets (Lstudio/sculk/runtime/SculkRuntime;Ljava/util/List;)Lstudio/sculk/SculkResult;
-	public static synthetic fun Packets$default (Lstudio/sculk/runtime/SculkRuntime;Ljava/util/List;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+	public static final fun packets (Lstudio/sculk/runtime/SculkRuntime;Ljava/util/List;)Lstudio/sculk/SculkResult;
+	public static synthetic fun packets$default (Lstudio/sculk/runtime/SculkRuntime;Ljava/util/List;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
 }
 
 public final class studio/sculk/packet/PlayerInfoAdd : studio/sculk/packet/ClientboundPacket {

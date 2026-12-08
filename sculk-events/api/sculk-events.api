@@ -1,16 +1,15 @@
 public abstract interface class studio/sculk/event/AwaitableEvents {
 	public static final field Companion Lstudio/sculk/event/AwaitableEvents$Companion;
-	public static final field DEFAULT_TIMEOUT_MILLIS J
-	public abstract fun await (Lkotlin/reflect/KClass;Lstudio/sculk/event/EventPriority;JLkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
-	public static synthetic fun await$default (Lstudio/sculk/event/AwaitableEvents;Lkotlin/reflect/KClass;Lstudio/sculk/event/EventPriority;JLkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
+	public abstract fun await-exY8QGI (Lkotlin/reflect/KClass;Lstudio/sculk/event/EventPriority;JLkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
+	public static synthetic fun await-exY8QGI$default (Lstudio/sculk/event/AwaitableEvents;Lkotlin/reflect/KClass;Lstudio/sculk/event/EventPriority;JLkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
 }
 
 public final class studio/sculk/event/AwaitableEvents$Companion {
-	public static final field DEFAULT_TIMEOUT_MILLIS J
+	public final fun getDEFAULT_TIMEOUT-UwyO8pc ()J
 }
 
 public final class studio/sculk/event/AwaitableEvents$DefaultImpls {
-	public static synthetic fun await$default (Lstudio/sculk/event/AwaitableEvents;Lkotlin/reflect/KClass;Lstudio/sculk/event/EventPriority;JLkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
+	public static synthetic fun await-exY8QGI$default (Lstudio/sculk/event/AwaitableEvents;Lkotlin/reflect/KClass;Lstudio/sculk/event/EventPriority;JLkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
 }
 
 public abstract interface class studio/sculk/event/Cancellable {
@@ -59,7 +58,7 @@ public final class studio/sculk/event/HandlerOptionsKt {
 
 public final class studio/sculk/event/LocalEventBus : studio/sculk/event/AwaitableEvents, studio/sculk/event/SculkEvents {
 	public fun <init> (Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function2;)V
-	public fun await (Lkotlin/reflect/KClass;Lstudio/sculk/event/EventPriority;JLkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
+	public fun await-exY8QGI (Lkotlin/reflect/KClass;Lstudio/sculk/event/EventPriority;JLkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
 	public final fun fire (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getScope ()Lstudio/sculk/execution/SculkScope;
 	public fun handlers ()Ljava/util/List;

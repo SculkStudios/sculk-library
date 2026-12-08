@@ -242,13 +242,7 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
         return declareFlag(name, short, type, default = null, description)
     }
 
-    private fun <T> declareFlag(
-        name: String,
-        short: Char?,
-        type: ArgumentType<*>?,
-        default: Any?,
-        description: String?,
-    ): ArgumentRef<T> {
+    private fun <T> declareFlag(name: String, short: Char?, type: ArgumentType<*>?, default: Any?, description: String?): ArgumentRef<T> {
         require(ARGUMENT_NAME.matches(name)) { "Flag name '$name' must be lower-case letters, digits, '-' or '_'." }
         require(short == null || short.isLetter()) { "A short flag is one letter, but was '$short'." }
         val group = tail.argument?.takeIf { it.type is FlagsArgument } ?: run {

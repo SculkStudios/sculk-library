@@ -8,6 +8,9 @@ public final class studio/sculk/scene/packets/PacketSceneTexts : studio/sculk/sc
 }
 
 public final class studio/sculk/scene/packets/PacketSceneTexts$Companion {
-	public final fun find (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/scene/packets/PacketSceneTextsKt {
+	public static final fun packetSceneTexts (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/SculkResult;
 }
 

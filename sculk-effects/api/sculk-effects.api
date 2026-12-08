@@ -689,24 +689,24 @@ public final class studio/sculk/effect/testing/FakeEffects : studio/sculk/effect
 	public fun remainingBudget (Lorg/bukkit/entity/Player;)J
 }
 
-public final class studio/sculk/effect/testing/FakeEmitter : studio/sculk/effect/testing/FakeHandle, studio/sculk/effect/Emitter {
+public final class studio/sculk/effect/testing/FakeEmitter : studio/sculk/effect/EffectHandle, studio/sculk/effect/Emitter {
+	public fun close ()V
 	public fun getOrigin ()Lstudio/sculk/effect/Origin;
 	public fun getSpec ()Lstudio/sculk/effect/EmitterSpec;
 	public fun getViewers ()Lstudio/sculk/effect/Viewers;
+	public final fun isClosed ()Z
+	public fun isRunning ()Z
 	public fun toString ()Ljava/lang/String;
 }
 
-public abstract class studio/sculk/effect/testing/FakeHandle : studio/sculk/effect/EffectHandle {
+public final class studio/sculk/effect/testing/FakePlayback : studio/sculk/effect/EffectHandle, studio/sculk/effect/Playback {
 	public fun close ()V
-	public final fun isClosed ()Z
-	public fun isRunning ()Z
-}
-
-public final class studio/sculk/effect/testing/FakePlayback : studio/sculk/effect/testing/FakeHandle, studio/sculk/effect/Playback {
 	public fun getCue ()Lstudio/sculk/effect/SoundCue;
 	public final fun getOrigin ()Lstudio/sculk/effect/Origin;
 	public final fun getPlayer ()Ljava/util/UUID;
 	public final fun getViewers ()Lstudio/sculk/effect/Viewers;
+	public final fun isClosed ()Z
+	public fun isRunning ()Z
 	public fun toString ()Ljava/lang/String;
 }
 

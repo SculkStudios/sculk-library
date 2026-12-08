@@ -20,7 +20,6 @@ public abstract interface class studio/sculk/effect/packets/PositionalWaypoints 
 
 public final class studio/sculk/effect/packets/PositionalWaypoints$Companion {
 	public static final field CHECK_TICKS J
-	public final fun find (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/SculkResult;
 }
 
 public final class studio/sculk/effect/packets/PositionalWaypoints$DefaultImpls {
@@ -29,5 +28,6 @@ public final class studio/sculk/effect/packets/PositionalWaypoints$DefaultImpls 
 
 public final class studio/sculk/effect/packets/PositionalWaypointsKt {
 	public static final fun PositionalWaypoints (Lstudio/sculk/packet/Packets;Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/effect/packets/PositionalWaypoints;
+	public static final fun positionalWaypoints (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/SculkResult;
 }
 

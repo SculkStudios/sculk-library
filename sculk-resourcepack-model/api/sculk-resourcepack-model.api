@@ -189,7 +189,10 @@ public abstract class studio/sculk/resourcepack/model/ItemModel {
 
 public final class studio/sculk/resourcepack/model/ItemModel$BundleSelectedItem : studio/sculk/resourcepack/model/ItemModel {
 	public static final field INSTANCE Lstudio/sculk/resourcepack/model/ItemModel$BundleSelectedItem;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
 	public fun toJsonValue ()Lstudio/sculk/resourcepack/model/JsonObject;
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class studio/sculk/resourcepack/model/ItemModel$Composite : studio/sculk/resourcepack/model/ItemModel {
@@ -208,7 +211,10 @@ public final class studio/sculk/resourcepack/model/ItemModel$Condition : studio/
 
 public final class studio/sculk/resourcepack/model/ItemModel$Empty : studio/sculk/resourcepack/model/ItemModel {
 	public static final field INSTANCE Lstudio/sculk/resourcepack/model/ItemModel$Empty;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
 	public fun toJsonValue ()Lstudio/sculk/resourcepack/model/JsonObject;
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class studio/sculk/resourcepack/model/ItemModel$Model : studio/sculk/resourcepack/model/ItemModel {

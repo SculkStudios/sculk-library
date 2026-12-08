@@ -7,8 +7,8 @@ import org.junit.jupiter.api.Test
 import studio.sculk.SculkFailure
 import studio.sculk.Secret
 import studio.sculk.data.ColumnType
-import studio.sculk.data.DatabaseEngine
 import studio.sculk.data.DatabaseConfig
+import studio.sculk.data.DatabaseEngine
 import studio.sculk.getOrThrow
 import java.nio.file.Path
 import java.sql.SQLException

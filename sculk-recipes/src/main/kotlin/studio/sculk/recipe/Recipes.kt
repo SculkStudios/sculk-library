@@ -216,4 +216,5 @@ public class Recipes internal constructor(private val server: Server, private va
 
 /** The [Recipes] of [runtime]'s plugin: made on the first call, the same instance on every later one. */
 @SculkStable
-public fun Recipes(runtime: PaperRuntime): Recipes = runtime.service(Recipes::class) { Recipes(runtime.plugin.server, runtime.scope.resources) }
+public fun Recipes(runtime: PaperRuntime): Recipes =
+    runtime.service(Recipes::class) { Recipes(runtime.plugin.server, runtime.scope.resources) }

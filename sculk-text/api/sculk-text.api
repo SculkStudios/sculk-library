@@ -63,12 +63,13 @@ public final class studio/sculk/text/ChatPages {
 }
 
 public abstract interface class studio/sculk/text/ClickCallbacks {
-	public abstract fun create (Lstudio/sculk/ResourceScope;Lstudio/sculk/text/CallbackOptions;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/text/CallbackClick;
-	public static synthetic fun create$default (Lstudio/sculk/text/ClickCallbacks;Lstudio/sculk/ResourceScope;Lstudio/sculk/text/CallbackOptions;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/text/CallbackClick;
+	public abstract fun getScope ()Lstudio/sculk/ResourceScope;
+	public abstract fun register (Lstudio/sculk/text/CallbackOptions;Lstudio/sculk/ResourceScope;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/text/CallbackClick;
+	public static synthetic fun register$default (Lstudio/sculk/text/ClickCallbacks;Lstudio/sculk/text/CallbackOptions;Lstudio/sculk/ResourceScope;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/text/CallbackClick;
 }
 
 public final class studio/sculk/text/ClickCallbacks$DefaultImpls {
-	public static synthetic fun create$default (Lstudio/sculk/text/ClickCallbacks;Lstudio/sculk/ResourceScope;Lstudio/sculk/text/CallbackOptions;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/text/CallbackClick;
+	public static synthetic fun register$default (Lstudio/sculk/text/ClickCallbacks;Lstudio/sculk/text/CallbackOptions;Lstudio/sculk/ResourceScope;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/text/CallbackClick;
 }
 
 public final class studio/sculk/text/ClickContext {
@@ -293,7 +294,7 @@ public final class studio/sculk/text/ThemeStyle$Solid : studio/sculk/text/ThemeS
 public final class studio/sculk/text/TranslationFiles {
 	public static final field Companion Lstudio/sculk/text/TranslationFiles$Companion;
 	public final fun getTranslations ()Lstudio/sculk/text/Translations;
-	public final fun register (Lstudio/sculk/ResourceScope;Lnet/kyori/adventure/key/Key;)Lstudio/sculk/SculkHandle;
+	public final fun register (Lnet/kyori/adventure/key/Key;Lstudio/sculk/ResourceScope;)Lstudio/sculk/SculkHandle;
 	public final fun reload ()Lstudio/sculk/SculkResult;
 }
 

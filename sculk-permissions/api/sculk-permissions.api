@@ -84,7 +84,7 @@ public final class studio/sculk/permission/PermissionResolver {
 	public fun <init> (Ljava/util/Collection;)V
 	public final fun find (Ljava/lang/String;)Lstudio/sculk/permission/Permission;
 	public final fun getPermissions ()Ljava/util/List;
-	public final fun resolve (Lstudio/sculk/permission/Permission;ZLkotlin/jvm/functions/Function1;)Z
+	public final fun holds (Lstudio/sculk/permission/Permission;ZLkotlin/jvm/functions/Function1;)Z
 	public fun toString ()Ljava/lang/String;
 }
 

@@ -301,7 +301,9 @@ class WebServerTest {
 
     @Test
     fun `IPv6 clients share a bucket per prefix, so rotating addresses in one network gains nothing`() = runTest {
-        start(WebSettings(port = 0, clock = FakeClock())) { get("/vote", rateLimit = RequestLimit(2, 1.minutes)) { WebResponse.text("ok") } }
+        start(WebSettings(port = 0, clock = FakeClock())) {
+            get("/vote", rateLimit = RequestLimit(2, 1.minutes)) { WebResponse.text("ok") }
+        }
         val statuses = listOf("2001:db8:1:2::1", "2001:db8:1:2::2", "2001:db8:1:2:ffff:ffff:ffff:ffff").map { address ->
             engine.call("GET", "/vote", remoteAddress = address).status
         }
