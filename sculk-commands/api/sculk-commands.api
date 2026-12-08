@@ -419,6 +419,7 @@ public final class studio/sculk/command/SenderKind : java/lang/Enum {
 	public static final field BLOCK Lstudio/sculk/command/SenderKind;
 	public static final field CONSOLE Lstudio/sculk/command/SenderKind;
 	public static final field ENTITY Lstudio/sculk/command/SenderKind;
+	public static final field OTHER Lstudio/sculk/command/SenderKind;
 	public static final field PLAYER Lstudio/sculk/command/SenderKind;
 	public static final field REMOTE Lstudio/sculk/command/SenderKind;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;

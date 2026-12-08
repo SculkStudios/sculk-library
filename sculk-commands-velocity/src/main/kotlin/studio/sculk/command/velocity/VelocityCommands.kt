@@ -4,12 +4,14 @@ import com.mojang.brigadier.Command
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
 import com.velocitypowered.api.command.BrigadierCommand
+import com.velocitypowered.api.proxy.ConsoleCommandSource
 import com.velocitypowered.api.proxy.Player
 import com.velocitypowered.api.proxy.ProxyServer
 import com.velocitypowered.api.proxy.server.RegisteredServer
 import net.kyori.adventure.audience.Audience
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.command.ArgumentHandle
 import studio.sculk.command.ArgumentShape
@@ -126,9 +128,15 @@ public class VelocityCommandSource(
 ) : CommandSource {
     private val subject = VelocityPermissionSubject(source, permissions)
 
-    override val name: String get() = (source as? Player)?.username ?: "Console"
+    override val name: String get() = (source as? Player)?.username ?: if (source is ConsoleCommandSource) "Console" else source.toString()
 
-    override val kind: SenderKind get() = if (source is Player) SenderKind.PLAYER else SenderKind.CONSOLE
+    @OptIn(SculkExperimental::class)
+    override val kind: SenderKind
+        get() = when (source) {
+            is Player -> SenderKind.PLAYER
+            is ConsoleCommandSource -> SenderKind.CONSOLE
+            else -> SenderKind.OTHER
+        }
 
     override val uniqueId: UUID? get() = (source as? Player)?.uniqueId
 
