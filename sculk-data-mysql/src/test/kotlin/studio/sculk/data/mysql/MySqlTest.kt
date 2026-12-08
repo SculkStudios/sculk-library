@@ -1,0 +1,85 @@
+package studio.sculk.data.mysql
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertInstanceOf
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import studio.sculk.SculkFailure
+import studio.sculk.Secret
+import studio.sculk.data.ColumnType
+import studio.sculk.getOrThrow
+import java.sql.SQLException
+
+class MySqlTest {
+    @Test
+    fun `the driver class is the one Connector J ships`() {
+        assertTrue(java.sql.Driver::class.java.isAssignableFrom(Class.forName(MySql.driverClassName)))
+    }
+
+    @Test
+    fun `a server config points at the database and keeps the password secret`() {
+        val config = MySql.server("db.example", "game", "sculk", Secret("hunter2"), port = 3307).getOrThrow()
+
+        assertEquals("jdbc:mysql://db.example:3307/game", config.url)
+        assertEquals("hunter2", config.password?.reveal())
+        assertInstanceOf(SculkFailure.InvalidInput::class.java, MySql.server("db", "game?x=1", "sculk", Secret("p")))
+    }
+
+    @Test
+    fun `prepared statements are cached unless the config says otherwise`() {
+        val config = MySql.prepare(MySql.server("db", "game", "sculk", Secret("p")).getOrThrow())
+
+        assertEquals("true", config.properties["cachePrepStmts"])
+    }
+
+    @Test
+    fun `connections time out connecting and on a silent socket unless the config says otherwise`() {
+        val defaults = MySql.prepare(MySql.server("db", "game", "sculk", Secret("p")).getOrThrow())
+        val chosen = MySql.prepare(
+            MySql.server("db", "game", "sculk", Secret("p")).getOrThrow().with { properties = mapOf("socketTimeout" to "1") },
+        )
+
+        assertEquals("10000", defaults.properties["connectTimeout"])
+        assertEquals("300000", defaults.properties["socketTimeout"])
+        assertEquals("1", chosen.properties["socketTimeout"])
+    }
+
+    @Test
+    fun `text compares exactly and a text key has a bounded type InnoDB can index`() {
+        assertEquals("VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin", MySqlDialect.columnType(ColumnType.TEXT, key = true))
+        assertEquals("TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin", MySqlDialect.columnType(ColumnType.TEXT, key = false))
+        assertEquals("BOOLEAN", MySqlDialect.columnType(ColumnType.BOOLEAN, key = false))
+        assertEquals("FLOAT", MySqlDialect.columnType(ColumnType.REAL, key = false))
+    }
+
+    @Test
+    fun `the upsert uses the row alias rather than the deprecated VALUES function`() {
+        assertEquals(
+            "INSERT INTO `t` (`id`, `a`) VALUES (?, ?) AS incoming ON DUPLICATE KEY UPDATE `a` = incoming.`a`",
+            MySqlDialect.upsert("t", listOf("id", "a"), "id"),
+        )
+        assertEquals(
+            "INSERT INTO `t` (`id`) VALUES (?) AS incoming ON DUPLICATE KEY UPDATE `id` = incoming.`id`",
+            MySqlDialect.upsert("t", listOf("id"), "id"),
+        )
+    }
+
+    @Test
+    fun `generated keys are AUTO_INCREMENT and read through getGeneratedKeys`() {
+        assertEquals("BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY", MySqlDialect.generatedKey(ColumnType.BIGINT))
+        assertEquals(null, MySqlDialect.returning("id"))
+        assertEquals(false, MySqlDialect.transactionalDdl)
+    }
+
+    @Test
+    fun `an offset without a limit uses MySQL's no-limit form`() {
+        assertEquals("LIMIT 18446744073709551615 OFFSET ?", MySqlDialect.limit(limit = false, offset = true))
+        assertEquals("`name` LIKE ?", MySqlDialect.like("`name`"))
+    }
+
+    @Test
+    fun `identifiers are quoted with backticks`() {
+        assertEquals("`order`", MySqlDialect.quote("order"))
+        assertTrue(MySqlDialect.isConstraintViolation(SQLException("dup", "23000", 1062)))
+    }
+}

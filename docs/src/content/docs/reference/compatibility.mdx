@@ -1,0 +1,105 @@
+---
+title: Compatibility
+description: "Which Paper, Folia, Canvas and Velocity versions Sculk supports, on which Java, and what CI checks on every pull request."
+---
+
+Summarised from [`COMPATIBILITY.md`](https://github.com/SculkStudios/sculk-library/blob/dev/COMPATIBILITY.md),
+which is authoritative and carries the evidence.
+
+Minecraft moved to year-based version numbers after 1.21.11: 26.1 is the first release of 2026, so
+every 26.x version is newer than every 1.21.x one.
+
+## Support tiers
+
+| Tier | Targets | Promise |
+| --- | --- | --- |
+| Current | Paper 26.3 | Every applicable capability. |
+| Compatible | Paper 1.21.4 (floor), 1.21.11, 26.1.2, 26.2 | The same high-level API where the semantics hold; capabilities report where they do not. |
+| Preview | Paper 26.4 (alpha channel) | Pinned and run by the real-server suites that have the plugins they need; becomes Current when Paper 26.4 is stable. |
+| Platform-specialised | Folia, Canvas | Region-aware implementations and platform-exclusive features, tested on obtainable builds only. |
+| Proxy | Velocity 4.3 | The same core, scopes, tasks and commands as on a server, with the proxy's own execution contexts. |
+| Canary | The newest stable builds of the pinned Paper, Folia, Canvas and Velocity versions | Checked by the canary workflow so breaking builds are known early; failures open an issue and never block a release. Until 6.0 ships GitHub cannot schedule it (the default branch carries 5.x), so it runs when `dev` changes a pin and when started by hand. |
+
+## Pinned targets
+
+Sculk pins exact builds rather than version numbers: Paper backports features in the middle of a
+release line, so a version threshold would be wrong on one side of a backport.
+
+| Tier | Target | Pinned artifact | Java | Adventure |
+| --- | --- | --- | --- | --- |
+| Preview | Paper 26.4 (alpha channel) | `26.4.build.50-alpha` | 25 | 5.2.0 |
+| Current | Paper 26.3 | `26.3.build.273-stable` | 25 | 5.2.0 |
+| Compatible | Paper 26.2 | `26.2.build.135-stable` | 25 | 5.2.0 |
+| Compatible | Paper 26.1.2 | `26.1.2.build.74-stable` | 25 | 4.26.1 |
+| Compatible | Paper 1.21.11 | `1.21.11-R0.1-20260511.115010-91` | 21 | 4.26.1 |
+| Floor | Paper 1.21.4 | `1.21.4-R0.1-20250925.065901-231` | 21 | 4.20.0 |
+| Platform | Folia | Obtainable builds only: 26.3 (stable since build 8, 2026-11-15), 26.2 (beta builds only), 26.1.2, 1.21.11, 1.21.8, 1.21.6, 1.21.5, 1.21.4. No 26.4 build yet. | as Paper | as Paper |
+| Platform | Canvas | 26.3 stable (build 1058 pinned; no 26.4 build yet), 26.2, 26.1.2, 1.21.11, 1.21.8 | 25 | as Paper |
+| Proxy | Velocity | `com.velocitypowered:velocity-api:4.3.1`, tested on Velocity 4.3.2-SNAPSHOT build 54, the first that proxies 26.4 clients | 25 | 5.2.0 |
+| Packets | PacketEvents 2.15.0, ProtocolLib 5.4.0 | `compileOnly`; PacketEvents 2.15.0, the first with 26.4 support, is compiled against and tested on every Paper anchor, Folia and Canvas. ProtocolLib is best effort: 5.4.0 on 1.21.4 and its 26.x development build on 26.3. | as server | n/a |
+
+## Not supported
+
+| Version | Reason |
+| --- | --- |
+| 1.21, 1.21.1, 1.21.3 | Each lacks APIs the floor relies on (data components, `editPersistentDataContainer`, `Attribute` as an interface); end of life since March 2025. No fallback code exists for them. |
+| 1.21.2, 26.1 | Paper never shipped them. |
+| 1.21.5, 1.21.9, 26.1.1 | Never had a stable Paper build. |
+
+The floor is 1.21.4: the hard-fork line Paper told plugins to compile against, the first version
+with data components, `editPersistentDataContainer`, datapack discovery and
+`RegistryBuilderFactory`, and the oldest 1.21 Folia build.
+
+## Paper 26.4 on the alpha channel
+
+Paper's first 26.4 release build, build 50, is still on the alpha channel: PaperMC keeps 26.4 there
+until it is sure the build runs without issues. Build 50 is pinned, and every real-server suite runs
+on it with a real client except the integrations suite, as CraftEngine and Floodgate failed to start
+on the 26.4 release candidate and ViaVersion has no release for 26.4 yet. Packets run over
+PacketEvents 2.15.0, the first release with 26.4 support. Folia and Canvas have no 26.4 build. Sculk
+handles the 26.4 API changes itself: registry events by key, sound-typed item components, the ping
+contact and a release candidate's version name. The full list and the per-suite results are in
+`COMPATIBILITY.md`.
+
+## Kotlin
+
+Sculk is compiled with Kotlin 2.5.0. Kotlin reads metadata one version ahead, so your plugin needs
+**Kotlin 2.4 or newer** to compile against Sculk; 2.5.0 is recommended. The build proves the floor with a
+consumer on Kotlin 2.4.21 that compiles against freshly published Sculk.
+
+## Java
+
+Every published artifact is JVM 21 bytecode. Paper 1.21.x runs on Java 21; Paper 26.x, Canvas and
+Velocity 4 run on Java 25. Sculk is built with a JDK 25 toolchain targeting 21, a gate fails the
+build on any class file above version 65, and the unit tests run on both Java 21 and Java 25.
+
+## Versions in code
+
+`MinecraftVersion` (in `sculk-core`) is the only place Sculk parses a version string. It reads both
+`1.21.11` and `26.1.2`, orders them correctly across the change of format, and orders
+pre-releases before their release (`26.3-pre-2 < 26.3-rc-1 < 26.3`). `MinecraftVersion.parse`
+returns a `SculkResult`; snapshots such as `26w41a` are refused. On a server the runtime reports
+the version as `runtime.platform.minecraft`; on a proxy it is `null`.
+
+Application code should not compare versions: ask for a [capability](/concepts/capabilities/)
+instead.
+
+## Adventure
+
+Paper 1.21.x bundles Adventure 4.20 to 4.26; Paper 26.2+ and Velocity 4 bundle Adventure 5.2.
+Shared modules such as `sculk-text` compile once against the floor's Adventure, then run their
+tests a second time against the Adventure 5.2.0 jars on Java 25, so the same bytecode is proven on
+both lines.
+
+## What CI proves
+
+Every pull request and every push to `main` boots every pinned Paper version (1.21.4, 1.21.11, 26.1.2, 26.2, 26.3 and 26.4
+from the alpha channel), each on the Java its line requires, runs the threading scenarios from
+`THREADING.md` on Paper 1.21.4, 26.3 and 26.4, Folia 26.3 and Canvas 26.3, runs the economy, HUD,
+shop and staff examples on every server in the matrix, and runs Velocity 4.3.2-SNAPSHOT with the
+network example and a Paper 26.3 backend exchanging signed messages and requests over plugin messaging.
+
+Every one of those servers is pinned to an exact build in `gradle/servers.json`, and the build fails
+if the version catalog or `COMPATIBILITY.md` disagrees with it. A canary run boots the newest stable build of
+each pinned version and lists newer Minecraft versions, so a breaking upstream build is known before
+the pins move. Intermediate versions such as 1.21.8 and Folia beta builds are not tested yet.

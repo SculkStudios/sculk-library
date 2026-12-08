@@ -1,0 +1,806 @@
+@file:OptIn(SculkExperimental::class, SculkInternal::class)
+
+package studio.sculk.inventory
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
+import org.bukkit.Bukkit
+import org.bukkit.entity.Player
+import org.bukkit.event.Event
+import org.bukkit.event.EventHandler
+import org.bukkit.event.EventPriority
+import org.bukkit.event.HandlerList
+import org.bukkit.event.Listener
+import org.bukkit.event.inventory.ClickType
+import org.bukkit.event.inventory.DragType
+import org.bukkit.event.inventory.InventoryClickEvent
+import org.bukkit.event.inventory.InventoryCloseEvent
+import org.bukkit.event.inventory.InventoryDragEvent
+import org.bukkit.event.inventory.InventoryType
+import org.bukkit.event.player.PlayerQuitEvent
+import org.bukkit.inventory.Inventory
+import org.bukkit.inventory.InventoryHolder
+import org.bukkit.inventory.ItemStack
+import org.bukkit.plugin.Plugin
+import studio.sculk.SculkFailure
+import studio.sculk.SculkHandle
+import studio.sculk.SculkResult
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.annotation.SculkInternal
+import studio.sculk.annotation.SculkStable
+import studio.sculk.execution.ExecutionContext
+import studio.sculk.execution.SculkScope
+import studio.sculk.execution.WrongContextException
+import studio.sculk.item.ItemSpec
+import studio.sculk.paper.OwnerTasks
+import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.ref
+import studio.sculk.paper.service
+import studio.sculk.placeholder.PlaceholderChange
+import studio.sculk.placeholder.PlaceholderRegistry
+import studio.sculk.task.Answer
+import studio.sculk.task.AnswerOnce
+import studio.sculk.text.RecordingResolver
+import studio.sculk.text.Text
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.logging.Level
+
+// Built icons a Menus keeps: a few kilobytes each, enough for every distinct icon of a busy plugin's menus.
+private const val ICONS = 512
+
+/**
+ * The [Menus] of [runtime]'s plugin: made on the first call, the same instance on every later one,
+ * and closed with the runtime, which closes every menu it opened.
+ */
+@SculkStable
+public fun Menus(runtime: PaperRuntime): Menus =
+    runtime.service(Menus::class) { Menus(runtime.plugin, runtime.ownerTasks, runtime.scope, runtime.developmentMode) }
+
+/**
+ * Opens [MenuSpec]s for players and enforces their interaction policy. One per plugin, from
+ * `Menus(runtime)`; everything it opened closes with the runtime.
+ *
+ * Thread-safe. A session belongs to its player: on Folia and Canvas it draws, takes clicks and runs
+ * handlers on the player's region thread, and calls from any other thread hop there.
+ */
+@SculkStable
+public class Menus internal constructor(
+    internal val plugin: Plugin,
+    internal val tasks: OwnerTasks,
+    private val scope: SculkScope,
+    private val development: Boolean = false,
+) {
+    /**
+     * THREADING rule 11: Paper does not check that a view is opened, closed or changed on its player's
+     * thread, so development mode does, before Sculk touches one.
+     */
+    internal fun requireOwner(player: Player, operation: String) {
+        if (development && !Bukkit.isOwnedByCurrentRegion(player)) throw WrongContextException(operation, "${player.name}'s own thread")
+    }
+
+    private val sessions = ConcurrentHashMap.newKeySet<MenuSession<*>>()
+    private val listener = MenuListener()
+
+    // Volatile with the concurrent set: a session registering while the scope closes either is seen by
+    // the close or sees shutDown itself, so no menu outlives its scope.
+    @Volatile
+    internal var shutDown = false
+        private set
+
+    private val views = NativeViews(plugin, tasks, this)
+
+    private val signs = SignAdapters.adapter?.let { SignPrompts(plugin, tasks, it) }
+
+    // Builds a slot's item; tests without a server swap it, as items need the server's registries.
+    internal var icon: (ItemSpec, Text, TagResolver) -> ItemStack? = { item, text, resolver -> item.create(text, resolver) }
+
+    // One stack may fill many players' slots: Inventory.setItem copies it, and nothing here ever changes it.
+    internal val icons = IconCache(ICONS) { item, text, resolver -> icon(item, text, resolver) }
+
+    private val warnedUncancel = AtomicBoolean()
+
+    init {
+        plugin.server.pluginManager.registerEvents(listener, plugin)
+        plugin.server.pluginManager.registerEvents(views, plugin)
+        signs?.let {
+            plugin.server.pluginManager.registerEvents(it, plugin)
+            plugin.server.pluginManager.registerEvents(it.edits, plugin)
+        }
+        scope.resources.onClose(::closeAll)
+    }
+
+    // Coroutines click handlers launch, per player: they outlive a menu that closes, so one can ask
+    // through a prompt and reopen the menu, and end when the player leaves or the runtime closes.
+    private val players = ConcurrentHashMap<UUID, SculkScope>()
+
+    /**
+     * Starts [block] on [player]'s thread in their coroutine scope of this `Menus`; see [MenuClick.launch].
+     * Throws [IllegalStateException] once the runtime has closed.
+     */
+    internal fun launch(player: Player, block: suspend CoroutineScope.() -> Unit): Job {
+        val owner = players.computeIfAbsent(player.uniqueId) { scope.child("menus-${player.name}") }
+        return owner.launch(owner.execution.dispatcher(ExecutionContext.Entity(player.ref)), block = block)
+    }
+
+    private fun left(player: Player) {
+        players.remove(player.uniqueId)?.close()
+    }
+
+    // The listeners cancel every click on a view this instance opened, so they stay registered until each
+    // scheduled close has run: unregistered earlier, a menu still on screen for a tick would let items out.
+    private fun closeAll() {
+        shutDown = true
+        val pending = AtomicInteger(1)
+        val settled = {
+            if (pending.decrementAndGet() == 0) {
+                HandlerList.unregisterAll(listener)
+                HandlerList.unregisterAll(views)
+                signs?.let {
+                    HandlerList.unregisterAll(it)
+                    HandlerList.unregisterAll(it.edits)
+                }
+            }
+        }
+        sessions.toList().forEach { session ->
+            pending.incrementAndGet()
+            session.closeAtShutdown(settled)
+        }
+        views.closeAll(reserve = { pending.incrementAndGet() }, settled = settled)
+        signs?.closeAll(reserve = { pending.incrementAndGet() }, settled = settled)
+        settled()
+    }
+
+    /** The open sessions, for diagnostics. */
+    public val open: Collection<MenuSession<*>> get() = sessions.toList()
+
+    /**
+     * Opens [prompt] in an anvil for [player] on their next tick, in place of what they have open. Safe to
+     * call from a menu click handler: the open never happens inside the click event. Throws
+     * [IllegalArgumentException] when [prompt] has no `onAnswer`; [ask] returns the answer instead.
+     */
+    public fun prompt(player: Player, prompt: TextPrompt) {
+        requireNotNull(prompt.answer) { "a prompt opened with prompt() needs onAnswer; ask() returns the answer instead" }
+        nextTick(player) { views.prompt(player, prompt, AnswerOnce()) }
+    }
+
+    /**
+     * Opens [prompt] on a sign only [player] sees, on their next tick, in place of a sign prompt they had,
+     * which is cancelled. The real block under the sign is shown again once the prompt ends. Fails with
+     * [SculkFailure.UnsupportedCapability] on Paper 1.21.4, which has no client-only sign editor. Throws
+     * [IllegalArgumentException] when [prompt] has no `onAnswer`; [ask] returns the lines instead.
+     */
+    @SculkExperimental
+    public fun sign(player: Player, prompt: SignPrompt): SculkResult<Unit> {
+        requireNotNull(prompt.answer) { "a sign prompt opened with sign() needs onAnswer; ask() returns the answer instead" }
+        val prompts = signs ?: return SculkFailure.UnsupportedCapability("Sign prompts", "Paper 1.21.4 has no client-only sign editor")
+        nextTick(player) { prompts.show(player, prompt, AnswerOnce()) }
+        return SculkResult.ok()
+    }
+
+    /**
+     * Asks [player] for one line of text in an anvil, as [prompt] does, from a coroutine on any thread, and
+     * returns what they answered. The anvil opens on their next tick. The ask ends with
+     * [Answer.Cancelled] when they close it ([Answer.Reason.CLOSED]), another prompt or view replaces it
+     * ([Answer.Reason.REPLACED]), they leave ([Answer.Reason.LEFT]) or the runtime closes
+     * ([Answer.Reason.SHUT_DOWN]). Cancelling the caller closes the anvil. [TextPromptBuilder.onAnswer]
+     * and [TextPromptBuilder.onCancel], when given, still run as for [prompt].
+     */
+    @SculkExperimental
+    public suspend fun ask(player: Player, prompt: TextPrompt): Answer<String> {
+        val asked = AnswerOnce<String>()
+        whenOpened(player, asked) { views.prompt(player, prompt, asked) }
+        return asked.await { tasks.onEntity(player) { views.dismiss(player, asked) } }
+    }
+
+    /**
+     * Asks [player] for the lines of a sign, as [sign] does, from a coroutine on any thread, and returns
+     * the four cleaned lines. Ends with [Answer.Cancelled] as the anvil [ask] does, and at once with
+     * [Answer.Reason.UNSUPPORTED] on Paper 1.21.4, which has no client-only sign editor.
+     */
+    @SculkExperimental
+    public suspend fun ask(player: Player, prompt: SignPrompt): Answer<List<String>> {
+        val prompts = signs ?: return Answer.Cancelled(Answer.Reason.UNSUPPORTED)
+        val asked = AnswerOnce<List<String>>()
+        whenOpened(player, asked) { prompts.show(player, prompt, asked) }
+        return asked.await { tasks.onEntity(player) { prompts.dismiss(player, asked) } }
+    }
+
+    // Opens on the player's next tick, as every view does; the ask ends at once when it never opens.
+    private fun whenOpened(player: Player, asked: AnswerOnce<*>, open: () -> Unit) {
+        // Written and read on the player's thread: settled runs after the work, or instead of it once the player left.
+        var opened = false
+        tasks.onEntity(
+            player,
+            delayTicks = 1,
+            refused = { asked.cancel(Answer.Reason.SHUT_DOWN) },
+            settled = { if (!opened) asked.cancel(Answer.Reason.LEFT) },
+        ) {
+            if (shutDown) {
+                asked.cancel(Answer.Reason.SHUT_DOWN)
+            } else {
+                open()
+                opened = true
+            }
+        }
+    }
+
+    /** Opens [menu]'s trading screen for [player] on their next tick, in place of what they have open. */
+    public fun trade(player: Player, menu: TradeMenu) {
+        nextTick(player) { views.trade(player, menu) }
+    }
+
+    // Paper forbids changing a player's open inventory inside an inventory event, so these always wait a
+    // tick; once the scope has closed nothing opens, as the listeners that lock the view are gone.
+    internal fun nextTick(player: Player, action: () -> Unit) {
+        tasks.onEntity(player, delayTicks = 1) { if (!shutDown) action() }
+    }
+
+    /**
+     * Shows [menu] at [state] to [player], from any thread; it opens on the player's next tick at the latest.
+     * Called from a menu click handler, it waits for that tick, as an inventory never opens inside a click.
+     */
+    public fun <S : Any> show(player: Player, menu: MenuSpec<S>, state: S): MenuSession<S> = show(player, menu, state, MenuHistory.NONE)
+
+    internal fun <S : Any> show(player: Player, menu: MenuSpec<S>, state: S, history: MenuHistory): MenuSession<S> {
+        val session = MenuSession(this, player, menu, state, history)
+        session.onPlayer(later = ClickDispatch.active) { session.show() }
+        return session
+    }
+
+    /** Shows the stateless [menu] to [player], as [show] with a state does. */
+    @SculkExperimental
+    public fun show(player: Player, menu: MenuSpec<Unit>): MenuSession<Unit> = show(player, menu, Unit)
+
+    /** Registers [session]; false once the scope has closed, when the menu must not stay open. */
+    // One listener per registry a menu watches, routing a change to the sessions that showed it.
+    private val watched = ConcurrentHashMap<PlaceholderRegistry, SculkHandle>()
+
+    private fun watch(registry: PlaceholderRegistry) {
+        watched.computeIfAbsent(registry) {
+            registry.onChange { change ->
+                val tag = change.key.tag
+                val affected = when (change) {
+                    is PlaceholderChange.Everyone -> sessions
+                    is PlaceholderChange.Audience -> sessions.filter { it.player.uniqueId == change.uniqueId }
+                    is PlaceholderChange.Relation -> sessions.filter { it.player.uniqueId == change.target }
+                }
+                affected.forEach { if (tag in it.showing) it.refresh() }
+            }
+        }
+    }
+
+    internal fun opened(session: MenuSession<*>): Boolean {
+        session.watching?.let(::watch)
+        sessions += session
+        return !shutDown
+    }
+
+    internal fun ended(session: MenuSession<*>) {
+        sessions -= session
+    }
+
+    /** Re-cancels [event] when another plugin allowed what the menu's policy refused, and says so once. */
+    internal fun reassert(event: Event, cancelled: Boolean, cancel: () -> Unit) {
+        if (cancelled) return
+        cancel()
+        if (warnedUncancel.compareAndSet(false, true)) {
+            plugin.logger.warning("Another plugin un-cancelled a ${event.eventName} on a ${plugin.name} menu; Sculk cancelled it again.")
+        }
+    }
+
+    private fun Inventory.session(): MenuSession<*>? = (getHolder(false) as? MenuHolder)?.session?.takeIf { it.menus === this@Menus }
+
+    private inner class MenuListener : Listener {
+        @EventHandler(priority = EventPriority.LOWEST)
+        fun onClick(event: InventoryClickEvent) {
+            val session = event.view.topInventory.session() ?: return
+            ClickDispatch.during { session.click(event) }
+        }
+
+        // A later plugin may set the click allowed again; what the policy refused stays refused.
+        @EventHandler(priority = EventPriority.HIGHEST)
+        fun onClickLate(event: InventoryClickEvent) {
+            val session = event.view.topInventory.session() ?: return
+            if (session.verdict(event) != Verdict.ALLOW) reassert(event, event.isCancelled) { event.isCancelled = true }
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR)
+        fun onClickLast(event: InventoryClickEvent) {
+            onClickLate(event)
+        }
+
+        @EventHandler(priority = EventPriority.LOWEST)
+        fun onDrag(event: InventoryDragEvent) {
+            val session = event.view.topInventory.session() ?: return
+            if (!session.allows(event)) event.isCancelled = true
+        }
+
+        @EventHandler(priority = EventPriority.HIGHEST)
+        fun onDragLate(event: InventoryDragEvent) {
+            val session = event.view.topInventory.session() ?: return
+            if (!session.allows(event)) reassert(event, event.isCancelled) { event.isCancelled = true }
+        }
+
+        // Vanilla writes a drag's items after this, exactly as checked: an input drag still going ahead is kept.
+        @EventHandler(priority = EventPriority.MONITOR)
+        fun onDragLast(event: InventoryDragEvent) {
+            onDragLate(event)
+            val session = event.view.topInventory.session() ?: return
+            if (!event.isCancelled && session.verdict(event) == Verdict.INPUT) session.dragged(event)
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR)
+        fun onClose(event: InventoryCloseEvent) {
+            event.inventory.session()?.closed(event.inventory, event.reason)
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR)
+        fun onQuit(event: PlayerQuitEvent) {
+            left(event.player)
+        }
+    }
+}
+
+/** Whether this thread is inside a click Sculk dispatches, where no inventory may open or close. */
+internal object ClickDispatch {
+    private val depth = ThreadLocal.withInitial { 0 }
+
+    val active: Boolean get() = depth.get() > 0
+
+    fun during(action: () -> Unit) {
+        depth.set(depth.get() + 1)
+        try {
+            action()
+        } finally {
+            depth.set(depth.get() - 1)
+        }
+    }
+}
+
+internal class MenuHolder(val session: MenuSession<*>) : InventoryHolder {
+    lateinit var contents: Inventory
+
+    override fun getInventory(): Inventory = contents
+}
+
+/**
+ * One player's view of a menu. [state] is current as of the last redraw; read and change it on the
+ * player's thread, or through [update] from anywhere.
+ */
+@SculkStable
+public class MenuSession<S : Any> internal constructor(
+    internal val menus: Menus,
+    public val player: Player,
+    private val menu: MenuSpec<S>,
+    initial: S,
+    private val history: MenuHistory = MenuHistory.NONE,
+) {
+    // Runs once when the session ends, with why: the presets settle their answer from it.
+    internal var onEnd: ((Answer.Reason) -> Unit)? = null
+
+    private val navigation = object : MenuNavigation {
+        override fun <T : Any> openNext(next: MenuSpec<T>, state: T, history: MenuHistory) = this@MenuSession.openNext(next, state, history)
+    }
+
+    @Volatile private var current: S = initial
+
+    @Volatile public var isOpen: Boolean = false
+        private set
+
+    private var holder: MenuHolder? = null
+    private var rendered: Map<Int, ItemSpec> = emptyMap()
+
+    // What each slot shows as of the last draw, for tests.
+    internal val shown: Map<Int, ItemSpec> get() = rendered
+    private var handlers: Map<Int, MenuClick<S>.() -> Unit> = emptyMap()
+    private var keys: Map<Int, Any> = emptyMap()
+    private var title: MenuTitle? = null
+
+    // Player thread only: one reopen is pending however many updates in a tick change the title.
+    private var retitling = false
+
+    // Player thread only: keyed slots a redraw changed this tick. The client sent any click on them that
+    // arrives before the next tick while it still showed the old entry, so such a click runs nothing.
+    private val fresh = HashSet<Int>()
+    private var settling = false
+
+    internal val control: MenuControl<S> = object : MenuControl<S> {
+        override fun update(transform: (S) -> S) = this@MenuSession.update(transform)
+
+        override fun refresh() = this@MenuSession.refresh()
+
+        @OptIn(SculkExperimental::class)
+        override fun redraw() = this@MenuSession.redraw()
+
+        override fun close() = this@MenuSession.close()
+
+        override fun <T : Any> show(menu: MenuSpec<T>, state: T) = openNext(menu, state)
+
+        override fun launch(block: suspend CoroutineScope.() -> Unit): Job = menus.launch(player, block)
+
+        override fun items(input: MenuInput): List<ItemStack> = this@MenuSession.items(input)
+
+        override fun take(input: MenuInput): List<ItemStack> = this@MenuSession.take(input)
+
+        override fun <T : Any> push(menu: MenuSpec<T>, state: T) = openNext(menu, state, history.pushed(here()))
+
+        override fun back(): Boolean {
+            val previous = history.back.lastOrNull() ?: return false
+            previous.reopen(navigation, history.wentBack(here()))
+            return true
+        }
+
+        override fun forward(): Boolean {
+            val next = history.forward.lastOrNull() ?: return false
+            next.reopen(navigation, history.wentForward(here()))
+            return true
+        }
+
+        override val canGoBack: Boolean get() = history.back.isNotEmpty()
+
+        override val canGoForward: Boolean get() = history.forward.isNotEmpty()
+    }
+
+    private fun here(): Visit<S> = Visit(menu, current)
+
+    // Player thread only: what each input slot holds. The inventory only displays it; every move is Sculk's.
+    private val held = HashMap<Int, ItemStack>()
+
+    private val stacks = object : PlayerStacks {
+        override fun get(index: Int): ItemStack? = player.inventory.getItem(index)
+
+        override fun set(index: Int, item: ItemStack?) = player.inventory.setItem(index, item)
+    }
+
+    // Set the moment a close or a next menu is asked for: the view stays up until the next tick, and a
+    // second click in that tick must not run a handler again (a purchase twice, a reward twice).
+    @Volatile private var leaving = false
+
+    public val state: S get() = current
+
+    internal val size: Int get() = menu.layout.size
+    internal val allowsPlayerInventory: Boolean get() = menu.allowPlayerInventory
+
+    /** Replaces the state with [transform] of it and redraws what changed, on the player's thread. */
+    public fun update(transform: (S) -> S) {
+        onPlayer(later = false) {
+            if (!isOpen) return@onPlayer
+            current = transform(current)
+            repaint()
+        }
+    }
+
+    /** Rebuilds every item, for placeholders whose values changed while the state did not. */
+    public fun refresh() {
+        onPlayer(later = false) {
+            if (!isOpen) return@onPlayer
+            repaint(rebuild = true)
+        }
+    }
+
+    /**
+     * Draws the current state again on the player's thread, writing only slots whose item changed: for a
+     * render that reads a list outside the state, such as a [MenuRender.scroll] source, after the list changed.
+     */
+    @SculkExperimental
+    public fun redraw() {
+        onPlayer(later = false) {
+            if (isOpen) repaint()
+        }
+    }
+
+    /**
+     * Copies of what [input]'s slots hold, in slot order, on the player's thread; empty once the menu has
+     * closed, as the items went back to the player.
+     */
+    @SculkExperimental
+    public fun items(input: MenuInput): List<ItemStack> = input.slots.mapNotNull { held[it]?.clone() }
+
+    /**
+     * Empties [input]'s slots on the player's thread and returns what they held, now the plugin's; see
+     * [MenuClick.take]. Returns nothing once the menu has closed.
+     */
+    @SculkExperimental
+    public fun take(input: MenuInput): List<ItemStack> {
+        menus.requireOwner(player, "Taking a menu's input")
+        val taken = input.slots.mapNotNull { slot -> held.remove(slot)?.also { holder?.contents?.setItem(slot, null) } }
+        return taken
+    }
+
+    /** Closes the menu on the player's next tick. */
+    public fun close() {
+        leaving = true
+        onPlayer(later = true) { if (isOpen) player.closeInventory() }
+    }
+
+    internal fun <T : Any> openNext(next: MenuSpec<T>, state: T, history: MenuHistory = MenuHistory.NONE) {
+        leaving = true
+        onPlayer(later = true) {
+            val opened = menus.show(player, next, state, history)
+            // Refused by another plugin: this menu is still on screen and must keep working.
+            if (!opened.isOpen && isOpen) leaving = false
+        }
+    }
+
+    @OptIn(SculkExperimental::class)
+    internal fun show() {
+        menus.requireOwner(player, "Opening a menu")
+        val resolver = resolver()
+        val newTitle = menu.title(current)
+        val holder = MenuHolder(this)
+        // The window being replaced keeps no copy of what the inputs hold.
+        this.holder?.contents?.let { old -> menu.inputSlots.keys.forEach { old.setItem(it, null) } }
+        val component = menu.text.render(
+            newTitle.template,
+            TagResolver.resolver(menu.text.placeholders(newTitle.values), RecordingResolver(resolver, showing)),
+        )
+        holder.contents = when (menu.layout.kind) {
+            MenuLayout.Kind.CHEST -> Bukkit.createInventory(holder, menu.layout.size, component)
+            MenuLayout.Kind.HOPPER -> Bukkit.createInventory(holder, InventoryType.HOPPER, component)
+            MenuLayout.Kind.DISPENSER -> Bukkit.createInventory(holder, InventoryType.DISPENSER, component)
+        }
+        this.holder = holder
+        title = newTitle
+        rendered = emptyMap()
+        // A new window: a click the client sent to the old one never reaches this one, so nothing here is fresh.
+        keys = emptyMap()
+        draw(menu.draw(current, player, history, ticks), resolver)
+        held.forEach { (slot, item) -> holder.contents.setItem(slot, item.clone()) }
+        fresh.clear()
+        // Registered before the window opens: the client can see it before this returns, and a scope
+        // closing from another thread in that moment must find the session.
+        val first = !isOpen
+        isOpen = true
+        if (first && menu.tickEvery > 0) tickLater()
+        val live = !first || menus.opened(this)
+        // The replaced view's close event names the old inventory, which closed() ignores from here on.
+        val view = player.openInventory(holder.contents)
+        when {
+            view == null && first -> {
+                isOpen = false
+                menus.ended(this)
+                onEnd?.invoke(Answer.Reason.CLOSED)
+            }
+
+            // Another plugin refused the reopen: the session ends, and the old window, which no longer
+            // has a live session behind it, is closed rather than left on screen.
+            view == null -> {
+                closed(holder.contents)
+                if ((player.openInventory.topInventory.getHolder(false) as? MenuHolder)?.session === this) player.closeInventory()
+            }
+
+            // The scope's listener may already be gone, so the close is ended here as well; closed() runs once.
+            !live -> {
+                player.closeInventory()
+                closed(holder.contents)
+            }
+        }
+    }
+
+    internal val watching: PlaceholderRegistry? get() = menu.watching
+
+    /** Placeholder tags a title or item of this menu resolved; a change to one rebuilds the items. */
+    internal val showing: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    // Player thread only: ticks since the menu opened, advanced by the tick loop.
+    private var ticks = 0L
+
+    // One loop per session, stopping itself once the menu has closed.
+    private fun tickLater() {
+        menus.tasks.onEntity(player, delayTicks = menu.tickEvery) {
+            if (!isOpen) return@onEntity
+            ticks += menu.tickEvery
+            repaint()
+            tickLater()
+        }
+    }
+
+    // Draws at once, so a second click in this tick finds the new render's handlers; Paper cannot
+    // retitle an open inventory, so a new title reopens the view after this tick's click.
+    private fun repaint(rebuild: Boolean = false) {
+        draw(menu.draw(current, player, history, ticks), resolver(), rebuild)
+        if (menu.title(current) == title || retitling) return
+        retitling = true
+        onPlayer(later = true) {
+            retitling = false
+            // A later update in the same tick may have restored the title.
+            if (isOpen && menu.title(current) != title) show()
+        }
+    }
+
+    // A rebuild writes every drawn slot again, and still empties the slots the new render no longer draws.
+    private fun draw(render: MenuRender<S>, resolver: TagResolver, rebuild: Boolean = false) {
+        val inventory = holder?.contents ?: return
+        menus.requireOwner(player, "Drawing a menu")
+        val writes = if (rebuild) diff(rendered, render.icons) + render.icons else diff(rendered, render.icons)
+        val recording = RecordingResolver(resolver, showing)
+        writes.forEach { (slot, item) -> inventory.setItem(slot, item?.let { menus.icons.icon(it, menu.text, recording) }) }
+        // Kept without a copy: a drawn render refuses further slots, so these maps never change again.
+        render.drawn = true
+        rendered = render.icons
+        handlers = render.handlers
+        // Most menus key no slot; then a redraw every tick allocates nothing here.
+        val changed = if (keys.isEmpty() && render.keys.isEmpty()) {
+            emptyList()
+        } else {
+            (keys.keys + render.keys.keys).filter { keys[it] != render.keys[it] }
+        }
+        keys = render.keys
+        if (changed.isEmpty()) return
+        fresh += changed
+        if (settling) return
+        settling = true
+        onPlayer(later = true) {
+            settling = false
+            fresh.clear()
+        }
+    }
+
+    internal fun verdict(event: InventoryClickEvent): Verdict = when {
+        // A second viewer, such as staff spectating the player, never acts through the player's menu.
+        event.whoClicked !== player || menus.shutDown || !isOpen -> Verdict.CANCEL
+
+        else -> InteractionPolicy.click(event.rawSlot, size, event.action, event.click, menu.allowPlayerInventory, menu.inputSlots.keys)
+    }
+
+    internal fun verdict(event: InventoryDragEvent): Verdict = when {
+        event.whoClicked !== player || menus.shutDown || !isOpen -> Verdict.CANCEL
+        else -> InteractionPolicy.drag(event.rawSlots, size, allowsPlayerInventory, menu.inputSlots.keys)
+    }
+
+    /** Whether [event] may go ahead: a drag in the player's own inventory, or one over input slots that take what it leaves. */
+    internal fun allows(event: InventoryDragEvent): Boolean = when (verdict(event)) {
+        Verdict.ALLOW -> true
+        Verdict.INPUT -> !leaving && moves(event.oldCursor).allows(event.newItems.filterKeys { it < size })
+        else -> false
+    }
+
+    /** Keeps what a checked drag leaves in the input slots, which vanilla writes once every listener has run. */
+    internal fun dragged(event: InventoryDragEvent) {
+        val reached = event.newItems.filterKeys { it < size }
+        reached.forEach { (slot, item) -> held[slot] = item.clone() }
+        // Vanilla writes the same items next; the display is set from the session again a tick later all the same.
+        onPlayer(later = true) { if (isOpen) display(reached.keys) }
+        changed(reached.keys, if (event.type == DragType.SINGLE) ClickType.RIGHT else ClickType.LEFT)
+    }
+
+    private fun moves(cursor: ItemStack? = player.itemOnCursor): InputMoves = InputMoves(menu.inputSlots, held, stacks, cursor, ::accepts)
+
+    // An author's predicate sees a copy, and one that throws refuses the item.
+    private fun accepts(input: MenuInput, item: ItemStack): Boolean = try {
+        input.accepts(item.clone())
+    } catch (failure: Exception) {
+        menus.plugin.logger.log(Level.SEVERE, "A menu input's accepts check failed for ${player.name}", failure)
+        false
+    }
+
+    // The click stays cancelled: the client's own idea of the move never happens, and Sculk makes it here.
+    private fun input(event: InventoryClickEvent) {
+        if (leaving) return
+        val moves = moves()
+        if (event.rawSlot < size) {
+            moves.click(event.rawSlot, event.click, event.hotbarButton)
+        } else {
+            val index = playerIndex(event.rawSlot)
+            if (index >= 0) moves.fromPlayer(index)
+        }
+        if (moves.changed.isEmpty() && moves.touched.isEmpty()) return
+        player.setItemOnCursor(moves.cursor)
+        display(moves.changed)
+        changed(moves.changed, event.click)
+    }
+
+    // Raw slots below the menu are the player's 27 storage slots, then the hotbar.
+    private fun playerIndex(rawSlot: Int): Int = when (val offset = rawSlot - size) {
+        in 0 until 27 -> offset + 9
+        in 27 until 36 -> offset - 27
+        else -> -1
+    }
+
+    private fun display(slots: Collection<Int>) {
+        val inventory = holder?.contents ?: return
+        slots.forEach { inventory.setItem(it, held[it]?.clone()) }
+    }
+
+    // Runs each changed input's onChange once, as a click on its first changed slot.
+    private fun changed(slots: Collection<Int>, click: ClickType) {
+        slots.mapNotNull { slot -> menu.inputSlots[slot]?.let { it to slot } }.distinctBy { it.first }.forEach { (input, slot) ->
+            val handler = menu.inputChanges[input] ?: return@forEach
+            try {
+                MenuClick(player, current, slot, click, control).handler()
+            } catch (failure: Exception) {
+                menus.plugin.logger.log(Level.SEVERE, "A menu input handler for slot $slot failed for ${player.name}", failure)
+            }
+        }
+    }
+
+    // What the inputs hold goes back to the player, and what does not fit drops at their feet. The display
+    // is emptied first, so no copy stays in a window a listener no longer guards.
+    private fun giveBack(display: Inventory?) {
+        if (held.isEmpty()) return
+        val items = held.toSortedMap().values.toList()
+        held.keys.forEach { display?.setItem(it, null) }
+        held.clear()
+        val moves = InputMoves(emptyMap(), HashMap(), stacks, null)
+        items.forEach { item ->
+            val left = moves.give(item)
+            if (left > 0) drop(item.copy(left))
+        }
+    }
+
+    private fun drop(item: ItemStack) {
+        try {
+            player.world.dropItem(player.location, item)
+        } catch (failure: Exception) {
+            menus.plugin.logger.log(Level.SEVERE, "Could not drop $item for ${player.name} from a menu's input", failure)
+        }
+    }
+
+    internal fun click(event: InventoryClickEvent) {
+        val verdict = verdict(event)
+        if (verdict != Verdict.ALLOW) event.isCancelled = true
+        if (verdict == Verdict.INPUT) return input(event)
+        if (verdict != Verdict.BUTTON || leaving || event.rawSlot in fresh) return
+        val handler = handlers[event.rawSlot] ?: return
+        try {
+            MenuClick(player, current, event.rawSlot, event.click, control).handler()
+        } catch (failure: Exception) {
+            menus.plugin.logger.log(Level.SEVERE, "A menu handler for slot ${event.rawSlot} failed for ${player.name}", failure)
+        }
+    }
+
+    internal fun closed(inventory: Inventory, reason: InventoryCloseEvent.Reason = InventoryCloseEvent.Reason.PLUGIN) {
+        if (inventory !== holder?.contents || !isOpen) return
+        isOpen = false
+        menus.ended(this)
+        giveBack(inventory)
+        onEnd?.invoke(
+            when {
+                menus.shutDown -> Answer.Reason.SHUT_DOWN
+                reason == InventoryCloseEvent.Reason.DISCONNECT -> Answer.Reason.LEFT
+                reason == InventoryCloseEvent.Reason.OPEN_NEW -> Answer.Reason.REPLACED
+                else -> Answer.Reason.CLOSED
+            },
+        )
+        try {
+            menu.onClose?.invoke(current, player)
+        } catch (failure: Exception) {
+            menus.plugin.logger.log(Level.SEVERE, "A menu close handler failed for ${player.name}", failure)
+        }
+    }
+
+    // At server shutdown every ownership check passes and nothing scheduled runs (THREADING.md rule 8), so
+    // this closes inline; a scope closed while the server runs may be on another thread and hops instead.
+    // When the platform refuses the hop the view stays up without a listener, so its icons are emptied.
+    internal fun closeAtShutdown(settled: () -> Unit) {
+        leaving = true
+        menus.tasks.onEntity(
+            player,
+            refused = {
+                holder?.contents?.clear()
+                giveBack(null)
+                onEnd?.invoke(Answer.Reason.SHUT_DOWN)
+            },
+            settled = settled,
+            action = {
+                val contents = holder?.contents
+                if (isOpen) player.closeInventory()
+                // Bukkit skips a disabled plugin's listeners, so a close during onDisable is never heard: end the session here.
+                if (contents != null) closed(contents)
+            },
+        )
+    }
+
+    private fun resolver(): TagResolver = menu.placeholders?.invoke(player) ?: TagResolver.empty()
+
+    /** Runs [action] on the player's thread: now when already there and not [later], else on its next tick. */
+    internal fun onPlayer(later: Boolean, action: () -> Unit) {
+        menus.tasks.onEntity(player, delayTicks = if (later) 1 else 0, action = action)
+    }
+
+    override fun toString(): String = "MenuSession(${player.name}, $current)"
+}

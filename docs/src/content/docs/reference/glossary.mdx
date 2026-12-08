@@ -1,0 +1,110 @@
+---
+title: Glossary
+description: "The words Sculk's docs and API use with a precise meaning: runtime, scope, execution context, region, spec, template, fake and the rest."
+---
+
+Words the docs and the API use with one precise meaning, grouped by where you meet them.
+
+## Platforms
+
+**Paper.** The Minecraft server Sculk targets first. Sculk supports Paper 1.21.4 and later; see
+[Compatibility](/reference/compatibility/).
+
+**Folia.** A Paper fork that runs the world on several threads at once, one per *region*. Code that works on
+Paper can throw on Folia when it touches an entity or block from a thread that does not own it.
+See [Folia](/start/folia/).
+
+**Canvas.** A Folia fork with extra APIs. Sculk runs on it as on Folia; `CanvasSupport` adds what is specific to
+it. See [Canvas](/start/canvas/).
+
+**Velocity.** A proxy that connects players to several servers. Sculk's proxy modules end in `-velocity`.
+
+**Flavour.** Which metadata file a plugin ships. `BUKKIT` writes `plugin.yml`; `PAPER` writes `paper-plugin.yml`
+and gets an isolated class loader and an optional bootstrapper; `VELOCITY` is for the proxy. Set with
+`flavour` in the `sculk { }` block.
+
+## Running a plugin
+
+**Runtime.** The object a plugin reaches Sculk through: `sculk` in a `SculkPaperPlugin`, or the value
+`Sculk.attach` returns. It holds the plugin's scope, events, permissions, log and services, and closing
+it closes everything the plugin created through Sculk. `PaperRuntime` on servers, `VelocityRuntime`
+on the proxy.
+
+**Scope.** A `SculkScope`: a coroutine scope that owns what is created in it. Tasks, listeners, menus, HUDs,
+databases and placeholders belong to a scope and end with it. `sculk.scope` ends when the plugin
+disables; `scope.child("name")` makes a shorter-lived one, for a minigame round for instance.
+
+**Handle.** A `SculkHandle`, returned by calls that register something. `close()` undoes the registration early;
+otherwise the owning scope does it.
+
+**Capability.** A feature that depends on the server version or platform, such as dialogs or a packet API. Sculk
+checks capabilities once at startup; a call whose capability is missing fails with
+`SculkFailure.UnsupportedCapability` instead of throwing deep inside the server.
+
+**Development mode.** A runtime flag for extra checks while developing, set by the `sculk.development` system property
+or the `developmentMode` argument. It turns on the thread checker and records call sites for diagnostics.
+
+## Threads
+
+**Execution context.** What a piece of work must own to run. `Global` (time, weather, game rules, console commands, the world border), `Region`
+(a chunk and its blocks), `Entity` (one entity, wherever it moves), `Async` (no game state) and, on
+Velocity, `Proxy`. `withGlobal`, `withRegion`, `withEntity` and `withAsync` run a block in one. See
+[Threading](/concepts/execution/).
+
+**Region.** On Folia, a group of nearby chunks ticked by one thread. On Paper every region is the main thread,
+so code written for regions runs unchanged.
+
+**Region shift.** How wide a region section is, as a power of two in chunks. It decides which chunks are guaranteed
+to share a thread. `sculk.regionShift` reports the server's value.
+
+**Entity reference.** An `EntityRef`: a reference to an entity that is safe to keep, unlike the entity itself. `entity.ref`
+makes one.
+
+**Gone.** `EntityResult.Gone`, what `withEntity` returns instead of running when the entity was removed or the
+player left before their thread was reached.
+
+**Tick.** One server update, a twentieth of a second when the server keeps up. Delays and periods in Sculk
+are in ticks: `delayTicks(20)` is one second.
+
+## Values
+
+**Result.** A `SculkResult<T>`: either `Success` with a value or a `SculkFailure`. Calls that read files, talk to
+the network or parse what a player typed return one instead of throwing. See
+[Results](/concepts/results/).
+
+**Failure.** A `SculkFailure`, the failed side of a result. It has a `message` for the server owner and often a
+`hint` saying what to do; `describe()` joins them.
+
+**Spec.** An immutable description of something, built without a server: `CommandSpec`, `MenuSpec`,
+`ItemSpec`, `HudLayout`, `DialogSpec`. Item specs compare by value; the others by identity. A spec becomes real when it is registered, opened,
+shown or `create()`d.
+
+**Template.** A MiniMessage string you wrote, such as `"<success>Saved <name>."`. Templates are trusted; values
+enter them only through placeholders, never by joining strings.
+
+**Placeholder.** A named value inside a template. The pairs passed to `reply`, `send` or `render` (`"name" to value`)
+are inserted as plain text. A `PlaceholderRegistry` holds placeholders other code can use, such as
+`<economy_balance>`, keyed `namespace:name` and written as the tag `namespace_name`.
+
+**Theme.** The colours behind the tags `<primary>`, `<secondary>`, `<success>`, `<warning>`, `<danger>`,
+`<muted>` and `<value>`. Change it once and every message follows.
+
+## Building and testing
+
+**BOM.** `studio.sculk:sculk-bom`, a Gradle platform that pins every Sculk module to one version, so
+dependencies can leave the version out.
+
+**Shading.** Copying Sculk's classes into your plugin jar. The Sculk Gradle plugin does it and relocates them, so
+two plugins on different Sculk versions do not clash.
+
+**Fake.** A test stand-in for a Sculk interface that behaves like the real one, such as `FakeCommandSource`,
+`FakeRuntime` and `FakeExecutor` in `sculk-testkit`. A fake refuses, with an error, what it cannot model
+rather than pretending.
+
+**Stability marker.** One of `@SculkStable`, `@SculkExperimental` or `@SculkInternal`, on every public declaration. Stable
+API changes only in a major release; experimental API may change in a minor release and needs
+`@OptIn(SculkExperimental::class)`; internal API is not for plugins. See
+[API stability](/reference/api-stability/).
+
+**Managed block.** The part of a generated `AGENTS.md` between `BEGIN:sculk-agent-rules` and `END:sculk-agent-rules`.
+`./gradlew sculkAgentFiles` rewrites it for the current Sculk version; anything outside it is yours.

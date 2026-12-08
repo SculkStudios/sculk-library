@@ -1,0 +1,410 @@
+---
+title: Scoreboards and HUD
+description: "Action bars, boss bars, tab lists, sidebars and nametags per player, redrawn only where something changed."
+module: sculk-presentation
+since: '6.0'
+runs: entity
+support:
+  paper: { level: full, note: '1.21.4 to 26.3 and 26.4 (alpha channel), every surface' }
+  folia: { level: partial, note: 'sidebar, nametags and below-name lines only with sculk-presentation-packets and a packet backend' }
+  canvas: { level: full, note: 'every surface' }
+  velocity: { level: n/a, note: 'not applicable on a proxy' }
+compiled: true
+---
+
+import { Aside } from '~/components/mdx';
+
+`sculk-presentation` (package `studio.sculk.presentation`) builds every part of a HUD from
+templates and [placeholders](/guides/placeholders/), and each player sees their own values.
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    implementation("studio.sculk:sculk-presentation:6.0.0")
+}
+```
+
+## A HUD
+
+```kotlin
+import org.bukkit.Bukkit
+import org.bukkit.entity.Player
+import studio.sculk.placeholder.PlaceholderRegistry
+import studio.sculk.presentation.Huds
+import studio.sculk.presentation.Update
+import studio.sculk.presentation.hud
+import java.time.Duration
+import java.time.Instant
+
+// in start():
+val eventEnds = Instant.now().plus(Duration.ofMinutes(60))
+fun minutesLeft(): Long = Duration.between(Instant.now(), eventEnds).toMinutes().coerceAtLeast(0)
+
+val placeholders = PlaceholderRegistry(sculk.scope)
+placeholders.global("server:online") { Bukkit.getOnlinePlayers().size }
+placeholders.global("event:left") { "${minutesLeft()} min" }
+placeholders.audience("player:world") { (audience as? Player)?.world?.name }
+val huds = Huds(sculk, placeholders) // the same Huds on every call; it ends with the runtime
+
+val layout = hud {
+    actionBar("<muted>World: <value><player_world>")
+    bar("event", "<warning>Event ends in <event_left>", progress = { minutesLeft() / 60f }, update = Update.Every(20))
+    tabList(header = "<primary>Sculk Network", footer = "<muted>play.sculk.studio")
+    sidebar("<primary>Sculk", "Online: <server_online>", "World: <player_world>")
+}
+
+huds.default(layout) // everyone online now, and every player who joins
+```
+
+`huds.default(layout)` (`@SculkExperimental`) shows the layout to every player online and to each who
+joins, until the handle it returns closes; closing it also removes the HUDs it showed. A later default
+replaces it for players who join after. `huds.show(player, layout)` gives one player another layout,
+which they keep until they rejoin. From Java the method is `showByDefault`, as `default` is a Java
+keyword.
+
+Each `<namespace_name>` tag is a placeholder registered above; see [Placeholders](/guides/placeholders/).
+
+A layout has at most one action bar, tab list, sidebar, nametag and below-name line, any number of
+boss bars with different ids, and up to fifteen sidebar lines; a layout that breaks these throws
+when it is built.
+
+## Animated text
+
+`animation(name, everyTicks, frames...)` (`@SculkExperimental`) declares text that changes by itself:
+wherever a template of the HUD has `<name>`, it shows the frames in turn, each for `everyTicks`
+ticks. Frames are trusted templates and may hold placeholders. A surface that uses an animation
+redraws at each frame without an `Update.Every`, and one that does not is never touched by it.
+
+```kotlin
+val layout = hud {
+    animation("spinner", 4, "<primary>◐", "<primary>◓", "<primary>◑", "<primary>◒")
+    animation("title", 40, "<gradient:#7c3aed:#22d3ee>SCULK</gradient>", "<white>SCULK")
+    sidebar("<title>", "<spinner> Loading <shop_balance>")
+}
+```
+
+`FakeHud.advance(ticks)` moves through the frames in a test.
+
+## Rules and turning the HUD off
+
+Rules choose each player's layout by world, permission or any condition (`@SculkExperimental`):
+
+```kotlin
+val rules = hudRules {
+    rule(lobbyHud) { world("lobby", "hub") }
+    rule(staffHud, priority = 10) { permission("myplugin.hud.staff") }
+    rule(arenaHud) { condition { player -> arenas.isPlaying(player) } }
+}
+huds.rules(rules, recheckTicks = 100)
+```
+
+The matching rule of highest priority wins, the first declared among equals; a player no rule matches
+sees no HUD. Rules are applied on join and on a world change, and checked again every `recheckTicks`
+on each player's thread, because no event says a permission or a condition changed. A player who
+already sees the chosen layout keeps it untouched. Rules replace a `default` while they apply, and
+closing the handle `rules` returns removes the HUDs they showed. `rules.layoutFor(player)` answers in a
+unit test without a server.
+
+`huds.hide(player)` turns a player's HUD off for a `/hud toggle` command, and `huds.unhide(player)`
+turns it back on. The choice is kept in the player's data, so it survives rejoins and restarts; neither
+rules nor a default show a hidden player anything, though `huds.show` still does when asked.
+
+## Sidebar numbers and alignment
+
+A sidebar line can show text at its right in place of its score number, and the other lines their
+score numbers in a style or nothing (`@SculkExperimental`):
+
+```kotlin
+val stats = hud {
+    sidebar(
+        "<primary>Stats",
+        listOf(
+            SidebarLine("Kills", "<value><player_kills>"),
+            SidebarLine("Deaths", "<value><player_deaths>"),
+            SidebarLine("<muted>play.sculk.studio"),
+        ),
+        numberStyle = null, // no numbers where a line has no text of its own; a Style shows them styled
+        align = SidebarAlign.CENTER,
+    )
+}
+```
+
+The right-hand text is a template like the line and redraws with it. The client right-aligns it, so a
+column of values lines up by itself. Number formats need a 1.20.3 or later client; an older one, through
+ViaVersion, shows each line's plain score number, which counts down to 1 at the bottom line.
+
+`SidebarAlign.CENTER` and `RIGHT` pad each line on the left with spaces measured in the default font,
+bold spaces included, so the lines centre or right-align to the widest. The client has no alignment of
+its own, so a line in a resource-pack font, or with characters outside Latin-1, lines up only roughly.
+
+## Sharing the sidebar
+
+Several modules of a plugin can add lines to one sidebar without knowing each other's layouts
+(`@SculkExperimental`). Each adds a section to the `Huds`, and every HUD whose layout has a sidebar
+shows it:
+
+```kotlin
+val event = huds.section(
+    SidebarSection("event", listOf("<warning>Event: <event_name>", "Ends in <event_left>"), priority = 10) { player ->
+        events.isRunning()
+    },
+)
+val quests = huds.section(SidebarSection("quests", listOf("Quest: <quest_name>"), priority = -5))
+// later
+event.close()
+```
+
+Sections stack like rules: highest priority on top, the first added among equals. The layout's own
+lines are a section of priority 0 added before any other, so a positive priority shows above them and
+zero or less below. A sidebar shows fifteen lines at most; past that the lowest-ranked lines are left
+out. A section's condition is checked on the player's thread at least once a second, and adding or
+removing a section redraws only the sidebar. `FakeHud.section` does the same in a unit test.
+
+Sections are shared within one plugin's `Huds`. Each plugin shades its own copy of Sculk, so two
+plugins never see each other's sections; a player sees one sidebar, and another plugin's board takes
+the slot as described below.
+
+## What redraws, and when
+
+- **`Update.OnChange`** (the default): a surface redraws when a placeholder it used signals a
+  change, for everyone or for this player. Sculk records which placeholders each surface used as it
+  renders, so nothing has to be declared, and a change to one placeholder redraws only what showed
+  it.
+- **`Update.Every(ticks)`**: also on an interval, for values that drift without a signal, such as a
+  countdown or a boss bar's progress.
+- **`Update.Manual`**: only when you call `hud.refresh()`.
+- Whatever triggers a redraw, nothing is sent when the result equals what the player already sees.
+  An idle HUD schedules no work at all; the action bar alone is resent every two seconds while
+  shown, because the client fades it.
+- `showWhen = { player -> ... }` on any surface hides it while false; it is checked at least once a
+  second.
+
+A HUD runs on its player's thread, ends when they leave, and every HUD of a `Huds` ends with its
+scope. `huds.show` replaces a player's previous HUD from the same `Huds`.
+
+## Titles
+
+A title is shown once and fades by itself, so it is not part of a layout:
+
+```kotlin
+huds.title(player, "<primary>Round <game_round>", "<muted>Good luck", Title.Times.times(fadeIn, stay, fadeOut))
+huds.clearTitle(player)
+```
+
+Both templates are rendered with the `Huds`'s placeholders for that player, and both calls work
+from any thread. A player needs no HUD to be shown a title. An overload that takes
+`values: Map<String, Any?>` fills extra placeholders that are never parsed as markup; it is
+`@SculkExperimental`.
+
+## Nametags and below-name lines
+
+A layout can also set how other players see this player's name: a prefix and suffix around it,
+above their head and in the tab list, and a line under it.
+
+```kotlin
+val layout = hud {
+    nametag(prefix = "<rank_prefix> ", suffix = " <muted>[<player_level>]")
+    belowName("<danger><player_health> ❤")
+}
+```
+
+They are rendered for the player whose name it is and redraw like any other surface when a
+placeholder they used changes. With the server's scoreboards every viewer sees the same text: a team
+is the same for everyone. With [packet-backed surfaces](#packet-backed-surfaces), a template that
+uses a relational placeholder renders once per viewer, so each viewer can see their own text:
+
+```kotlin
+placeholders.relational("myplugin:stance", Refresh.UntilInvalidated) {
+    if (isAlly(viewerId, targetId)) "<green>" else "<red>"
+}
+hud { nametag(prefix = "<myplugin_stance>") }
+```
+
+A relational change, or a player joining, redraws only the nametags it touched, and each client is
+sent only text that changed for it. A template without a relational placeholder is rendered once.
+
+Sculk writes one team and one below-name score per player to the server's main board, and copies
+them onto the board of any player who has a Sculk sidebar, so they see them too. If another plugin
+has already put the player in a team, Sculk leaves that team alone and shows its nametag once the
+player has left it; the below-name line likewise waits while another plugin's objective holds that
+slot.
+
+<Aside type="caution">
+  A player with a Sculk sidebar sees Sculk's board, not the main board, so teams that other plugins
+  or `/team` keep on the main board (their prefixes, colours and collision rules) do not show for
+  that player. Sculk's own nametags and below-name lines do.
+</Aside>
+
+## The sidebar and other plugins' boards
+
+A player sees one scoreboard. The sidebar takes the player's board only from the server's main
+board; if another plugin has given the player its own board, Sculk's sidebar waits and shows once
+that board is gone, and when the HUD closes the player gets back the board they had.
+
+The sidebar needs Bukkit scoreboards, which Paper and Canvas have and Folia does not:
+`huds.sidebarAvailable` says which, and showing a layout with a sidebar, nametag or below-name
+line on Folia returns an `UnsupportedCapability` failure, unless the `Huds` draws them with packets
+(below). The action bar, boss bars, tab list and titles work everywhere.
+
+<Aside>
+  A real client checks these surfaces in CI on every supported Paper version, Folia and Canvas,
+  including a hand-over to another plugin's board and team.
+</Aside>
+
+## Tab list entries, books and toasts
+
+These are `@SculkExperimental`, and separate from the HUD: the tab list's header and footer stay
+the `tabList` surface, while `TabListEntries` changes the entries under them. Every call may come
+from any thread and runs on the thread that owns the player it changes.
+
+```kotlin
+val entries = TabListEntries(sculk)
+entries.name(player, Text.DEFAULT.render("<gold>VIP</gold> <name>", "name" to player.name)) // everyone sees it
+entries.order(player, 10)                     // higher sorts first
+entries.listed(viewer, player, false)         // gone from viewer's list only
+```
+
+Name and order are the player's own list name and order, the same on every anchor from 1.21.4.
+Unlisting lasts while both players are online. A name for one viewer only needs packets:
+`PacketTabListEntries(this, packets)` from `sculk-presentation-packets` adds
+`name(viewer, target, name)`; `TabListEntries(sculk)` returns `UnsupportedCapability` for it. The
+server sends everyone a player's list name again when it changes, which replaces a per-viewer one.
+
+`Books(sculk).show` shows a written book without giving it. Pages are templates; values enter as
+unparsed placeholders, and a book over the written book limits (100 pages, 32 767 characters a page
+as JSON, a 32-character title) is refused as `InvalidInput` before anything is sent:
+
+```kotlin
+Books(sculk).show(player, "Rules", listOf("<primary>Welcome, <name>", "Be kind."), mapOf("name" to player.name))
+```
+
+Paper has no toast API. `PacketToasts(packets)` from `sculk-presentation-packets` shows one as an
+advancement only that client knows, completed and removed in one flush, so nothing reaches the
+server's advancements or the player's saved progress (ADR-0056). Over ProtocolLib it returns
+`UnsupportedCapability`; `isAvailable` says which.
+
+```kotlin
+PacketToasts(packets).show(player, "Quest <quest> done", item(Material.DIAMOND), ToastKind.GOAL, mapOf("quest" to quest.name))
+```
+
+`FakeTabListEntries`, `FakeBooks` and `FakeToasts` in `studio.sculk.presentation.testing` keep
+what each would have shown and refuse what the real ones refuse.
+
+<Aside>
+  A packet toast reaches only its player and leaves no advancement on the server, and a per-viewer
+  tab list name reaches only its viewer. Both need PacketEvents; over ProtocolLib they are refused.
+</Aside>
+
+## Packet-backed surfaces
+
+`sculk-presentation-packets` draws the sidebar, nametags and below-name lines with scoreboard
+packets instead of the server's scoreboards, through whichever [packet backend](/guides/packets/)
+the server runs. Use it on Folia, which has no scoreboards, or when the server's main board must
+stay untouched. On Paper and Canvas the native surfaces need no packet plugin, so keep them there
+unless you have a reason.
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    implementation("studio.sculk:sculk-presentation-packets:6.0.0")
+    implementation("studio.sculk:sculk-packets-packetevents:6.0.0")
+}
+```
+
+```kotlin
+import studio.sculk.fold
+import studio.sculk.presentation.packets.PacketBoards
+
+// with the packet plugin as a dependency, so it has enabled before start():
+override suspend fun start() {
+    val huds = packetBoards(sculk).fold(
+        { boards -> Huds(sculk, placeholders, null, boards) },
+        { failure ->
+            logger.warning(failure.message)
+            Huds(sculk, placeholders)
+        },
+    )
+}
+```
+
+`PacketBoards` is `@SculkExperimental`. The first `Huds(sculk, …)` call decides the boards; a later call naming other boards throws.
+`packetBoards` answers `UnsupportedCapability` when no packet backend is installed; the
+fallback above keeps the native surfaces, which on Folia means a HUD without them. With a `Packets`
+you already have, `PacketBoards(this, packets, sculk.scope.resources)` does the same.
+
+The layout, templates, placeholders and redraw rules do not change. Each player's sidebar is their
+own objective; each nametag is a team and each below-name line a score, sent to every player, and
+to players who join later. Their names carry an id unique to each `PacketBoards`, so they never meet
+another plugin's teams or objectives, and the server's boards are never written.
+
+Like the native surfaces they yield: a nametag while the main board has the player in a team, a
+below-name line while a main-board objective holds that slot, and the sidebar while another plugin
+has given the player its own board. When the HUD closes or the player leaves, everything is removed
+from every client, and everything goes when the `PacketBoards`'s scope closes.
+
+<Aside type="caution">
+  Another plugin that draws teams with packets, such as TAB, is invisible to the server. A client
+  keeps a player in one team, so the last plugin to reach it decides that player's nametag. Let one
+  plugin own nametags.
+</Aside>
+
+<Aside>
+  Packet-drawn HUDs are checked with two real clients over PacketEvents on Paper 1.21.4, 26.3 and
+  Folia 26.3, and over ProtocolLib on Paper 1.21.4 and 26.3.
+</Aside>
+
+### A fixed tab layout
+
+`PacketTabLayout` (`@SculkExperimental`) replaces a viewer's tab list with 80 fixed slots, four columns of
+twenty, drawn with fake entries sent to that viewer alone. Each slot has its text, a skin for its head and a
+latency for its signal bars:
+
+```kotlin
+val tab = PacketTabLayout(packets)
+tab.show(
+    player.uniqueId,
+    mapOf(
+        PacketTabLayout.slot(0, 0) to TabSlot(text("<b>Sculk Network")),
+        PacketTabLayout.slot(1, 0) to TabSlot(text("Online: 42"), latency = 30),
+        PacketTabLayout.slot(3, 19) to TabSlot(text("play.sculk.studio"), skin = ProfileTextures(value, signature)),
+    ),
+)
+// on quit: tab.left(player.uniqueId); to give the real list back: tab.hide(player.uniqueId)
+```
+
+Slots left out are blank. The client shows 80 entries at most, so while the layout shows, real players drop
+out of view. Each `show` sends only the slots that changed; a new skin replaces its entry, since the client
+keeps an entry's skin until the entry goes. Entries sort by list order on 1.21.2 and later clients and by
+profile name on older ones, which see the same layout unless a real player is in a scoreboard team the
+client sorts first. The layout renders no templates itself: render them with your `Text` and placeholders,
+and call `show` again when a value changes. In a unit test, build it over `FakePackets` and read the
+`PlayerInfoAdd` packets each viewer `received()`.
+
+`FakePackets` from `sculk-testkit` records the scoreboard packets like any other: a plugin that
+sends `ScoreboardObjective`, `ScoreboardScore` or `ScoreboardTeam` itself reads what each viewer
+`received()`. To test your own drawing without a server, build `PacketBoards(packets, scope)` over
+`FakePackets` (connect each viewer with `packets.join`), report players with `joined` and `left`, and
+draw with `attach(viewer, name)`; nothing yields, since there is no main board to read. A whole `Huds`
+still needs a server for its scheduler.
+
+```kotlin
+val runtime = FakeRuntime().apply { start() }
+val packets = FakePackets(runtime)
+val boards = PacketBoards(packets, runtime.scope.resources)
+packets.join(alex, world)
+boards.joined(alex.id)
+boards.attach(steve.id, "Steve").nametag(NametagText(text("[VIP] "), empty()))
+assertEquals(listOf("Steve"), packets.received(alex.id).filterIsInstance<ScoreboardTeam>().single().entries)
+```
+
+## Testing
+
+`FakeHud` (package `studio.sculk.presentation.testing`, `@SculkExperimental`) shows one layout to a
+player without a server, through the same render engine as `Huds`. `snapshot()` writes every surface
+as plain text for a golden test; `advance(ticks)` moves its clock for intervals and `showWhen`
+conditions, and `refresh()` renders again after a placeholder changed.
+
+```kotlin
+val fake = FakeHud(layout, player, placeholders)
+assertEquals("action bar: Balance: 10", fake.snapshot().lines().first())
+```
+
+No other player sees it, so nametags and below-name lines render once for everyone.

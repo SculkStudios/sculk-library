@@ -1,21 +1,23 @@
 plugins {
-    id("sculk.module")
+    id("sculk.library")
+    id("sculk.publish")
 }
 
-description = "Sculk Studio — the Ktor backend for sculk-web"
+description = "Sculk Studio web on Ktor's CIO engine: the sculk-web routes served over a real socket."
 
 dependencies {
     api(project(":sculk-web"))
-
-    // compileOnly, like every other backend adapter here. A consumer declares Ktor itself: a Paper
-    // plugin through `libraries:` in its plugin.yml, a standalone tool as a normal runtime
-    // dependency. Bundling it would put a full HTTP server inside whatever this is shipped in,
-    // whether or not that consumer serves anything.
+    // Apache-2.0, but it brings its own coroutines, kotlinx-io and network stack, which a plugin must not
+    // shade next to the server's (LICENSING.md); consumers load it through Paper's library loader.
     compileOnly(libs.ktor.server.core)
     compileOnly(libs.ktor.server.cio)
-
     testImplementation(libs.ktor.server.core)
     testImplementation(libs.ktor.server.cio)
-    testImplementation(testFixtures(project(":sculk-web")))
-    testImplementation(libs.coroutines.test)
+    testImplementation(project(":sculk-testkit"))
+}
+
+kotlin {
+    compilerOptions {
+        optIn.add("studio.sculk.annotation.SculkExperimental")
+    }
 }

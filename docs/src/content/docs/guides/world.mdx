@@ -1,0 +1,398 @@
+---
+title: Worlds, rules and time
+description: "Game rules by one name on every Paper version, world clocks, block batches split by region, chunk tickets, worlds by key, borders, ray tracing, and creating and unloading worlds."
+module: sculk-world
+since: '6.0'
+runs: global
+support:
+  paper: { level: partial, note: 'everything on every version; world clocks and timelines on 26.3 only' }
+  folia: { level: partial, note: 'batches split by region; no world creation or unloading, no clocks in Folia 26.3 yet' }
+  canvas: { level: partial, note: 'batches split by region, unloading through Canvas async unload; no clocks in Canvas 26.3 yet' }
+  velocity: { level: n/a, note: 'not applicable on a proxy' }
+compiled: true
+---
+
+import { Aside } from '~/components/mdx';
+
+`sculk-world` (package `studio.sculk.world`) reads and sets game rules the same way on every
+supported Paper version, although Minecraft renamed every rule at 1.21.11. Beside rules it covers:
+
+- world clocks and timelines, where the server has them;
+- block edits in batches that respect Folia's regions, and block states read from configuration;
+- chunks kept loaded by a scope, and worlds found by key;
+- borders, weather and view distance for a world or for one player, and explosions;
+- ray tracing, and creating and unloading worlds where the server allows it.
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    implementation("studio.sculk:sculk-world:6.0.0")
+}
+```
+
+<Aside type="caution" title="Experimental">
+  The whole module is `@SculkExperimental` and may change in a minor release. Opt in with
+  `@OptIn(SculkExperimental::class)` on the code that uses it.
+</Aside>
+
+## Read and set a rule
+
+Rules are `GameRuleKey` constants, named after their registry keys:
+
+```kotlin
+import studio.sculk.world.GameRuleKey
+import studio.sculk.world.WorldRules
+
+val keep: Boolean = WorldRules.get(world, GameRuleKey.KEEP_INVENTORY).getOrThrow()
+val ticks: Int = WorldRules.get(world, GameRuleKey.RANDOM_TICK_SPEED).getOrThrow()
+
+// From any coroutine of your plugin's scope: hops to the global region and back.
+WorldRules.set(world, GameRuleKey.KEEP_INVENTORY, true)
+```
+
+- Reads run on any thread.
+- Writes run on the global region: the main thread on Paper, the global region thread on Folia and
+  Canvas. `set` gets there for you and runs at once when you are already there. Code that is already
+  on the global region and cannot suspend, such as a console command, calls `setNow`, which throws if
+  it is called from anywhere else.
+- `set` returns the value the world holds afterwards, because another plugin can change it while
+  the change happens. If another plugin cancels it, the result is a `ChangeCancelled` failure.
+- `WorldRules.default(world, rule)` gives the value a new world starts with.
+
+## The same name on every version
+
+Until 1.21.4 rules had camel-case names like `doDaylightCycle`. From 1.21.11 they are registry keys
+like `minecraft:advance_time`, and a few changed meaning too. You always use the new key and Sculk
+translates:
+
+| You use | On 1.21.4 Sculk uses |
+| --- | --- |
+| `ADVANCE_TIME`, `KEEP_INVENTORY` and most others | the old name for the same rule |
+| `RAIDS`, `PLAYER_MOVEMENT_CHECK`, `ELYTRA_MOVEMENT_CHECK` | `disableRaids` and the other `disable…` rules, inverted |
+| `FIRE_SPREAD_RADIUS_AROUND_PLAYER` | `doFireTick`: `0` turns fire spread off and `-1` lets it spread everywhere. Any other radius fails, because 1.21.4 cannot limit fire to a distance. |
+| `PVP`, `TNT_EXPLODES`, `LOCATOR_BAR`, `SPAWN_MONSTERS`, `ALLOW_ENTERING_NETHER_USING_PORTALS`, `COMMAND_BLOCKS_WORK`, `SPAWNER_BLOCKS_WORK` | nothing: 1.21.4 has no such rule, so you get an `UnsupportedCapability` failure |
+
+`spawnChunkRadius` exists only on 1.21.4 and has no new key, so Sculk cannot reach it.
+
+`max_minecart_speed` only works when the world has the minecart experiment turned on. Otherwise
+reading or setting it fails with `UnsupportedCapability`, on every version.
+
+## Rules from configuration
+
+Server owners write rule names in configs. `GameRuleKey.parse` accepts the new key with or without
+`minecraft:`, and the old 1.21.4 name, on any server:
+
+```yaml
+rules:
+  keepInventory: true        # the 1.21.4 name works on 26.3
+  random_tick_speed: 5       # so does the new key on 1.21.4
+```
+
+```kotlin
+for ((name, value) in settings.rules) {
+    val rule = WorldRules.resolve(name).getOrElse { failure -> logger.warning(failure.describe()); continue }
+    WorldRules.setText(world, rule, value).onFailure { logger.warning(it.describe()) }
+}
+```
+
+`resolve` is `parse` plus any rule the server has that is newer than Sculk's list. `setText` reads
+the value with the rule's type (`true`/`false` or a whole number) before setting it. From 1.21.11
+rules have ranges, and a value outside one, such as a negative tick speed, fails with `InvalidInput`
+and the server's reason; 1.21.4 accepts any whole number.
+
+`WorldRules.available()` lists every rule the server has, by key, for tab completion or a menu.
+
+## Watch rules change
+
+```kotlin
+WorldRules.onChange(sculk.events, GameRuleKey.KEEP_INVENTORY) { change ->
+    logger.info("keep_inventory is now ${change.value} in ${change.world.key}, set by ${change.sender?.name ?: "a plugin"}")
+}
+```
+
+The handler runs for changes from `/gamerule` and from plugins, after other plugins have had their
+say and only if the change goes ahead. It runs just before the world stores the value, so use
+`change.value` rather than reading the world. It stops when the scope that owns `sculk.events` closes.
+`onChange(events) { change -> }` without a rule hears every rule.
+
+## World clocks and timelines (26.3)
+
+Minecraft 26.3 replaced the single day counter with **clocks**: tick counters with their own rate
+that can be paused. The overworld and the End each follow one; the Nether follows none. **Timelines**
+follow a clock and repeat over a period: the day is 24000 ticks of the overworld clock, the moon's
+eight phases 192000.
+
+```kotlin
+import studio.sculk.world.ClockKey
+import studio.sculk.world.TimelineKey
+import studio.sculk.world.WorldTime
+
+if (WorldTime.isAvailable) {
+    val clock = WorldTime.clock(world, ClockKey.OVERWORLD).getOrThrow()   // ticks, paused, rate
+    val day = WorldTime.position(world, TimelineKey.DAY).getOrThrow()
+    logger.info("Day ${day.cycle}, ${day.tick} ticks in")
+
+    // Twice as fast, from any coroutine; runs on the global region.
+    WorldTime.update(world, ClockKey.OVERWORLD, rate = 2f)
+    // Pause and jump to noon of the current day.
+    WorldTime.update(world, ClockKey.OVERWORLD, paused = true, ticks = day.cycle * 24_000 + 6_000)
+}
+```
+
+- Every world keeps its own state for every clock, unless Paper's `time.affects-all-worlds` setting
+  makes them share it.
+- `update` changes only what you pass and returns the clock as it reads afterwards. Setting `ticks`
+  fires Paper's `ClockTimeSkipEvent`, so another plugin may cancel or change the jump. `updateNow`
+  is the version for code already on the global region.
+- Negative ticks and a rate that is not a positive number fail with `InvalidInput` before anything
+  changes; so does a clock the server does not have.
+- `WorldTime.timelines()` lists every timeline with its clock and period, datapack ones included.
+- A plugin adds its own clock with `registerWorldClock` and a timeline with `registerTimeline` at
+  bootstrap ([registry content](/guides/registry/)). A custom clock is a pausable tick counter every
+  world keeps and saves, read and set here like the vanilla ones.
+
+Clocks exist on Paper 26.3. Folia 26.3 and Canvas 26.3 forked Paper before clocks were added, and
+older versions never had them: there every `WorldTime` call returns an `UnsupportedCapability`
+failure and `isAvailable` is false. Sculk checks the server's API, not its version number, so clocks
+appear on Folia and Canvas as soon as their builds include them. Bukkit's `World.getTime` and `World.setTime` keep working on every
+version.
+
+## Edit blocks in batches
+
+`Worlds(sculk)` is the service for the parts that hold server state: batches, chunk tickets, and
+creating and unloading worlds.
+
+```kotlin
+import studio.sculk.world.BatchOptions
+import studio.sculk.world.BlockBox
+import studio.sculk.world.BlockEdits
+import studio.sculk.world.Worlds
+import studio.sculk.world.WorldKeys
+
+val worlds = Worlds(sculk)
+val edits = BlockEdits.of {
+    fill(BlockBox.between(-300, 64, -300, 300, 64, 300), Material.STONE.createBlockData())
+    set(0, 65, 0, Material.BEACON.createBlockData())
+}
+val batch = worlds.edit(WorldKeys.OVERWORLD, edits, BatchOptions(blocksPerTick = 4096)).getOrThrow()
+
+batch.progress.collect { logger.info("${(it.fraction * 100).toInt()}%") }   // a StateFlow
+val result = batch.await()   // Success(progress), BatchCancelled or OperationFailed
+```
+
+- Call `edit` from any thread. It splits the chunks by the region that owns them on Folia and
+  Canvas, and keeps them as one part on Paper. Parts run at the same time.
+- Each chunk is loaded asynchronously before it is written, held loaded while it is written, and
+  written on the thread that owns it. No part writes more than `blocksPerTick` blocks in one tick.
+- `physics = false` (the default) places blocks without updating their neighbours, which is what
+  large edits want. Turn it on for a few blocks that must behave as if placed by hand.
+- `batch.close()`, or closing the scope that owns it (`edit(..., scope = myScope)`), stops it within
+  a tick, and `await` returns `BatchCancelled` with how far it got.
+
+<Aside type="caution" title="Not atomic">
+  A batch that is cancelled or fails leaves what it wrote. Run it again or undo it yourself. For
+  schematics, undo and edits of millions of blocks, use WorldEdit or FastAsyncWorldEdit through
+  `sculk-worldedit`.
+</Aside>
+
+### Signs, chests, heads and spawners
+
+A block in a batch can carry its block entity, written right after the block on the same thread:
+
+```kotlin
+val shop = BlockEdits.of {
+    set(0, 65, 0, Material.OAK_SIGN.createBlockData(), BlockEntityEdit.SignText(listOf(Component.text("Shop")), glowing = true))
+    set(1, 65, 0, Material.CHEST.createBlockData(), BlockEntityEdit.Contents(mapOf(13 to ItemStack(Material.DIAMOND))))
+    set(2, 65, 0, Material.PLAYER_HEAD.createBlockData(), BlockEntityEdit.SkullProfile(texturesValue))
+    set(3, 65, 0, Material.SPAWNER.createBlockData(), BlockEntityEdit.Spawner(Key.key("minecraft", "zombie")))
+}
+```
+
+`SignText` sets up to four lines on the front and the back, glowing text, a colour, and waxes the
+sign by default so players cannot edit it. `Contents` fills a container's slots and can name it.
+`SkullProfile` draws a head from a textures value. `Spawner` sets the mob, delays, count and range.
+`edit` checks every one before the batch starts: one that does not fit its block, or a mob the server
+does not have, gives `InvalidInput` and nothing is written.
+
+## Blocks from configuration
+
+`Blocks.parse` reads a block state as `/setblock` writes it, with names read leniently:
+
+```kotlin
+val wheat = Blocks.parse("WHEAT[age=3]").getOrThrow()          // or wheat, Wheat, minecraft:wheat
+val stairs = Blocks.parse("oak_stairs").getOrThrow()
+    .withFacing(BlockFace.EAST)
+    .withWaterlogged(true)
+
+wheat.ageOrNull            // 3
+wheat.isRipe               // false
+wheat.ripened()            // wheat[age=7]
+Blocks.write(stairs)       // "minecraft:oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=true]"
+```
+
+A misspelt name fails with the closest blocks, and a property the block does not have is an
+`InvalidInput`. Parsing builds block data, so it needs a running server, on any thread. The helpers
+return new block data and never touch a world; `withAge`, `withFacing` and `withWaterlogged` throw
+for a block without that property, since that is a mistake in code, not in a file.
+
+## Game events and vibrations
+
+```kotlin
+worlds.emitGameEvent(Key.key("minecraft", "block_place"), WorldKeys.OVERWORLD, x, y, z, source = player)
+
+worlds.onGameEvent(setOf(Key.key("minecraft", "step")), scope) { heard ->
+    if (heard.source is Player) heard.radius = 4
+}
+worlds.onVibration(scope = scope) { vibration ->
+    if (vibration.event.value() == "eat") vibration.cancelled = true
+}
+```
+
+`emitGameEvent` runs on the region that owns the spot, so sculk sensors, shriekers and wardens hear
+it as they would a real one. A source entity must stand in that region; an event the server's
+registry lacks gives `UnsupportedCapability`. `onGameEvent` hears every game event the server fires,
+or only those in the set, and can change how far it carries or cancel it; `onVibration` hears a
+vibration as a sensor receives it. Both handlers run on the thread that owns the spot and stop when
+their scope closes.
+
+## Keep chunks loaded
+
+```kotlin
+val ticket = worlds.ticket(WorldKeys.OVERWORLD, ChunkArea.around(ChunkPosition(10, -4), radius = 2)).getOrThrow()
+// ... the 25 chunks stay loaded and ticking ...
+ticket.close()
+```
+
+`ticket` loads the chunks asynchronously, then adds a plugin ticket to each. The ticket belongs to
+your plugin's scope unless you pass another, so it is released when that scope closes, and Paper
+releases it when your plugin is disabled. Two tickets over the same chunk keep it loaded until both
+are closed. An area is at most 1024 chunks.
+
+## Worlds by key
+
+Address worlds by key (`minecraft:overworld`, `myplugin:arena`), which stays the same when files
+move. For configuration, `WorldKeys.resolve` also accepts the world's name and the old folder names:
+
+```kotlin
+val world = WorldKeys.resolve(settings.world).getOrElse { failure -> logger.warning(failure.describe()); return }
+logger.info("Arenas are built in ${world.name}")
+```
+
+It tries the key, then the Bukkit name, then a bare key such as `the_nether`, then `world_nether` and
+`world_the_end`. A config written before 26.1 keeps working after the server moves to the new layout.
+
+From 26.1 a server keeps its whole level in one folder: `world/dimensions/minecraft/the_nether` in
+place of `world_nether/DIM-1`, and player files in `world/players/data` in place of
+`world/playerdata`. Paper moves old worlds over at startup. `WorldStorage` gives the paths for
+whichever layout the server uses:
+
+```kotlin
+WorldStorage.layout                      // WORLD_FOLDERS before 26.1, LEVEL_DIMENSIONS after
+WorldStorage.regionDirectory(world)      // where the world's .mca files are
+WorldStorage.playerFiles(player.uniqueId).data
+```
+
+## Borders
+
+```kotlin
+import studio.sculk.world.BorderSpec
+import studio.sculk.world.WorldBorders
+
+WorldBorders.set(world, BorderSpec(centerX = 0.0, centerZ = 0.0, size = 2000.0))
+WorldBorders.set(world, BorderSpec(0.0, 0.0, 500.0), transition = 10.minutes)   // shrinks over time
+val now = WorldBorders.get(world)                                               // any thread
+```
+
+A world's border belongs to the global region: `set` and `reset` go there for you, `setNow` is for
+code already there. A spec outside the server's limits (size 1 to 59,999,968, centre within
+29,999,984) fails with `InvalidInput` before anything changes. The warning time is in seconds.
+
+A player can see a border of their own, which nobody else sees:
+
+```kotlin
+val shown = WorldBorders.show(player, BorderSpec(arena.x, arena.z, 64.0), scope).getOrThrow()
+shown.update(BorderSpec(arena.x, arena.z, 16.0), transition = 30.seconds)
+shown.close()   // the player sees the world's border again
+```
+
+The border is set on the player's own thread. It goes away when the handle or the scope closes, and
+`WorldBorders.of(player)` reads it.
+
+## Weather, explosions and a player's own view
+
+`Weathers` reads a world's weather on any thread and sets it on the global region, as borders are;
+`Explosions.explode` runs on the region that owns the location, so it works from any coroutine on
+Folia too. A plugin that cancels `WeatherChangeEvent` or the explosion wins, and the result says so.
+
+```kotlin
+Weathers.set(world, WorldWeather.THUNDER, duration = 10.minutes)   // then Minecraft's cycle goes on
+val exploded = Explosions.explode(at, power = 4f, fire = false, breakBlocks = false, source = boss)
+```
+
+`PlayerViews` changes what one player sees, until the returned handle or its scope closes: clear or
+rainy skies whatever the world's weather (`weather`), and how far they see and are simulated
+(`distances`, 2 to 32 chunks). Closing undoes the change on their thread: their world's weather
+returns unless something else set theirs since, and their world's distances return. Paper reports
+a new distance from the next tick and forgets all of these when the player leaves.
+
+```kotlin
+val lobbySky = PlayerViews.weather(player, WeatherType.CLEAR, lobby.scope).getOrThrow()
+val builder = PlayerViews.distances(player, view = 24, simulation = null, scope).getOrThrow()
+builder.close()   // their world's distances return
+```
+
+Minecraft has no thunder for a single player. Fishing hooks and statistics have no wrapper: Paper's
+own `FishHook` and `Player#getStatistic` work the same on every version and need only the entity's
+thread.
+
+## Ray tracing
+
+```kotlin
+import studio.sculk.world.RayOptions
+import studio.sculk.world.RayResult
+import studio.sculk.world.RayTargets
+import studio.sculk.world.RayTraces
+
+when (val hit = RayTraces.fromEyes(player, 50.0).getOrThrow()) {
+    is RayResult.BlockHit -> logger.info("Looking at ${hit.block.x}, ${hit.block.y}, ${hit.block.z}")
+    is RayResult.EntityHit -> logger.info("Looking at ${hit.entity.uniqueId}")
+    RayResult.Miss -> logger.info("Nothing within 50 blocks")
+}
+
+RayTraces.trace(origin, direction, 30.0, RayOptions(targets = RayTargets.BLOCKS, fluids = FluidCollisionMode.ALWAYS))
+```
+
+`trace` loads the chunks along the ray and traces on the thread that owns its start. `fromEyes`
+skips the entity it starts from. The block or entity a hit carries is live: read it on its own
+thread. `traceNow` is for code already on that thread and throws anywhere else. Rays are at most 512
+blocks.
+
+On Folia and Canvas a ray that would cross into another region fails with
+`UnsupportedCapability`, because one thread cannot read another region's chunks. Trace a shorter ray.
+
+## Create and unload worlds
+
+```kotlin
+val arena = worlds.create(WorldSpec(WorldKey("myplugin:arena"), type = WorldType.FLAT)).getOrThrow()
+worlds.edit(arena, edits)
+worlds.unload(arena, save = false)
+```
+
+Both run on the global region. `create` returns the world if it is already loaded. A refused unload
+is a `WorldUnloadRefused` with its reason: the primary world, players still in it, another plugin
+cancelled it.
+
+| | Paper | Folia | Canvas |
+| --- | --- | --- | --- |
+| `create` | yes, once the server has started | `UnsupportedCapability` | yes |
+| `unload` | yes | `UnsupportedCapability` | yes, through Canvas's async unload |
+
+## Test with fakes
+
+`studio.sculk.world.testing.FakeWorlds` implements `Worlds` without a server. It runs the real batch
+engine on a `FakeExecutor`, checks every write happens on the owning region of a held chunk, and
+lets you refuse creation or cancel unloads to test the failure paths. It records block entities
+(`blockEntityAt`) and emitted game events (`emitted`), and `receive(...)` plays a vibration to your
+`onVibration` handlers.
+
+All of this is checked in CI on every supported Paper version, Folia and Canvas, and each 1.21.4
+game rule translation against Paper's own constants.

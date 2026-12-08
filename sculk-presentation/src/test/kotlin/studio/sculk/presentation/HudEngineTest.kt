@@ -1,0 +1,398 @@
+@file:OptIn(SculkExperimental::class)
+
+package studio.sculk.presentation
+
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
+import org.bukkit.entity.Player
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
+import studio.sculk.annotation.SculkExperimental
+import java.lang.reflect.Proxy
+import java.util.UUID
+
+/** The render graph without a server: what is sent, when, and what is not. */
+class HudEngineTest {
+    private val player = Proxy.newProxyInstance(Player::class.java.classLoader, arrayOf(Player::class.java)) { _, _, _ ->
+        error("the engine must not call the player")
+    } as Player
+
+    private val values = mutableMapOf("coins" to "10", "online" to "3")
+
+    // `<coins>` and `<online>` stand for placeholders: rendering records them as used.
+    private fun render(template: String): Rendered {
+        val used = values.keys.filter { "<$it>" in template }.toSet()
+        val text = used.fold(template) { acc, key -> acc.replace("<$key>", values.getValue(key)) }
+        return Rendered(Component.text(text), used)
+    }
+
+    private class Recorder : HudSink {
+        val sent = mutableListOf<String>()
+        var yieldSidebar = false
+        private val plain = PlainTextComponentSerializer.plainText()
+
+        override fun actionBar(text: Component) {
+            sent += "bar:${plain.serialize(text)}"
+        }
+
+        override fun bar(id: String, shown: Shown.Bar?) {
+            sent += "boss:$id:${shown?.let { plain.serialize(it.title) + "@" + it.progress } ?: "hidden"}"
+        }
+
+        override fun tabList(shown: Shown.TabList?) {
+            sent += "tab:${shown?.let { plain.serialize(it.header) } ?: "hidden"}"
+        }
+
+        var yieldNames = false
+
+        override fun nametag(shown: Shown.Nametag?, perViewer: PerViewer<NametagText>?): Boolean {
+            if (yieldNames && shown != null) return false
+            sent += "tag:${shown?.let { plain.serialize(it.prefix) + "|" + plain.serialize(it.suffix) } ?: "hidden"}"
+            return true
+        }
+
+        override fun belowName(shown: Shown.BelowName?, perViewer: PerViewer<Component>?): Boolean {
+            if (yieldNames && shown != null) return false
+            sent += "below:${shown?.let { plain.serialize(it.text) } ?: "hidden"}"
+            return true
+        }
+
+        override fun sidebar(shown: Shown.Sidebar?): Boolean {
+            if (yieldSidebar && shown != null) return false
+            sent += "side:${shown?.lines?.joinToString("|") { plain.serialize(it) } ?: "hidden"}"
+            return true
+        }
+    }
+
+    private val sink = Recorder()
+
+    private fun engine(build: HudBuilder.() -> Unit) = HudEngine(hud(build), player, ::render, sink)
+
+    @Test
+    fun `a per-viewer nametag renders the relational tag for each viewer and a change to it redraws the nametag`() {
+        val ally = UUID.randomUUID()
+        val enemy = UUID.randomUUID()
+        val relation = mutableMapOf(ally to "ally", enemy to "enemy")
+        val seen = mutableListOf<String>()
+        val perViewer = object : HudSink by sink {
+            override val perViewer: Boolean get() = true
+
+            override fun nametag(shown: Shown.Nametag?, perViewer: PerViewer<NametagText>?): Boolean {
+                val plain = PlainTextComponentSerializer.plainText()
+                listOf(ally, enemy).forEach { viewer ->
+                    seen += perViewer?.forViewer(viewer)?.let { plain.serialize(it.prefix) } ?: "shared"
+                }
+                return true
+            }
+        }
+        // `<rel>` stands for a relational placeholder: the shared render leaves it unclaimed.
+        val renderFor: ViewerRender = { viewer, template ->
+            val used = if ("<rel>" in template) setOf("rel") else emptySet()
+            Rendered(Component.text(template.replace("<rel>", relation.getValue(viewer))), used)
+        }
+        val hud = HudEngine(hud { nametag(prefix = "<rel> ") }, player, ::render, perViewer, renderFor)
+        hud.wake(0)
+        assertEquals(listOf("ally ", "enemy "), seen)
+        seen.clear()
+        relation[enemy] = "ally"
+        assertTrue(hud.mark("rel"), "the relational tag marks the nametag")
+        hud.wake(1)
+        assertEquals(listOf("ally ", "ally "), seen)
+
+        seen.clear()
+        val plainHud = HudEngine(hud { nametag(prefix = "Coins <coins>") }, player, ::render, perViewer, renderFor)
+        plainHud.wake(0)
+        assertEquals(listOf("shared", "shared"), seen, "without a relational tag every viewer gets the shared text")
+    }
+
+    @Test
+    fun `sidebar sections stack by priority around the layout's own lines and redraw only the sidebar as they change`() {
+        val sections = mutableListOf<SidebarSection>()
+        val engine = HudEngine(
+            hud {
+                sidebar("Title", "Own")
+                actionBar("Bar")
+            },
+            player,
+            ::render,
+            sink,
+        ) { sections }
+        engine.wake(0)
+        sink.sent.clear()
+        sections += SidebarSection("quests", listOf("Quest"), priority = -1)
+        sections += SidebarSection("event", listOf("Event", "Ends soon"), priority = 5)
+        sections += SidebarSection("coins", listOf("Coins <coins>"))
+        engine.wake(1)
+        assertEquals(listOf("side:Event|Ends soon|Own|Coins 10|Quest"), sink.sent, "the layout's lines lead their priority")
+        sink.sent.clear()
+        sections.removeAt(1)
+        engine.wake(2)
+        assertEquals(listOf("side:Own|Coins 10|Quest"), sink.sent)
+        sink.sent.clear()
+        values["coins"] = "11"
+        engine.mark("coins")
+        engine.wake(3)
+        assertEquals(listOf("side:Own|Coins 11|Quest"), sink.sent, "a section's placeholders redraw it like the layout's own")
+    }
+
+    @Test
+    fun `a sidebar section shows while its condition holds and the lowest-ranked lines give way past fifteen`() {
+        var shown = false
+        val sections = listOf(
+            SidebarSection("vip", listOf("VIP"), priority = 1, showWhen = { shown }),
+            SidebarSection("filler", List(15) { "Line $it" }, priority = -1),
+        )
+        val engine = HudEngine(hud { sidebar("Title", "Own") }, player, ::render, sink) { sections }
+        assertEquals(20L, engine.wake(0), "a section's condition is checked again within a second")
+        assertEquals("side:Own|" + List(14) { "Line $it" }.joinToString("|"), sink.sent.single())
+        sink.sent.clear()
+        shown = true
+        engine.wake(20)
+        assertEquals("side:VIP|Own|" + List(13) { "Line $it" }.joinToString("|"), sink.sent.single())
+        assertThrows<IllegalArgumentException> { SidebarSection("empty", emptyList()) }
+    }
+
+    @Test
+    fun `the first wake draws everything and a quiet HUD sends nothing more`() {
+        val hud = engine {
+            tabList("Online <online>", "footer")
+            sidebar("Title", "Coins <coins>", "Static")
+        }
+        assertNull(hud.wake(0))
+        assertEquals(listOf("tab:Online 3", "side:Coins 10|Static"), sink.sent)
+        sink.sent.clear()
+        assertNull(hud.wake(500))
+        assertEquals(emptyList<String>(), sink.sent)
+    }
+
+    @Test
+    fun `a change renders again only the lines that used the changed tag, and the surface still shows every line`() {
+        val rendered = mutableListOf<String>()
+        val hud = HudEngine(
+            hud { sidebar("Title", "Coins <coins>", "Online <online>", "Static", "Also static") },
+            player,
+            { template ->
+                rendered += template
+                render(template)
+            },
+            sink,
+        )
+        hud.wake(0)
+        assertEquals(5, rendered.size)
+        rendered.clear()
+        sink.sent.clear()
+        values["coins"] = "11"
+        hud.mark("coins")
+        hud.wake(1)
+        assertEquals(listOf("Coins <coins>"), rendered)
+        assertEquals(listOf("side:Coins 11|Online 3|Static|Also static"), sink.sent)
+        rendered.clear()
+        hud.markAll()
+        hud.wake(2)
+        assertEquals(5, rendered.size, "a full redraw, as refresh() asks, renders every line again")
+    }
+
+    @Test
+    fun `a wake with nothing changed renders nothing and sends nothing`() {
+        var renders = 0
+        val hud = HudEngine(
+            hud {
+                actionBar("Coins <coins>")
+                bar("event", "Event <online>")
+                tabList("Online <online>", "footer")
+                sidebar("Title", "Coins <coins>", "Static")
+            },
+            player,
+            { template ->
+                renders++
+                render(template)
+            },
+            sink,
+        )
+        val start = 1_000_000L
+        hud.wake(start)
+        renders = 0
+        sink.sent.clear()
+        // Inside the action bar's resend interval, so every wake is idle. Bytes per idle wake are measured
+        // by the HUD JMH benchmark: a unit test's allocation count depends on how far the JIT has compiled.
+        repeat(1_000) { hud.wake(start + 1 + it % 29L) }
+        assertEquals(0, renders, "an idle wake rendered a template")
+        assertEquals(emptyList<String>(), sink.sent, "an idle wake sent something")
+    }
+
+    @Test
+    fun `a placeholder change redraws only the surfaces that used it, and only when the output changed`() {
+        val hud = engine {
+            tabList("Online <online>", "footer")
+            sidebar("Title", "Coins <coins>")
+        }
+        hud.wake(0)
+        sink.sent.clear()
+        assertEquals(false, hud.mark("unused"))
+        assertEquals(true, hud.mark("coins"))
+        hud.wake(1)
+        assertEquals(emptyList<String>(), sink.sent, "the value did not change, so nothing is sent")
+        values["coins"] = "11"
+        hud.mark("coins")
+        hud.wake(2)
+        assertEquals(listOf("side:Coins 11"), sink.sent)
+    }
+
+    @Test
+    fun `a manual surface ignores placeholder changes and redraws only when the whole HUD is refreshed`() {
+        val hud = engine {
+            tabList("Online <online>", "footer", update = Update.Manual)
+            sidebar("Title", "Online <online>")
+        }
+        hud.wake(0)
+        sink.sent.clear()
+        values["online"] = "4"
+        assertEquals(true, hud.mark("online"), "the sidebar still listens")
+        hud.wake(1)
+        assertEquals(listOf("side:Online 4"), sink.sent)
+        hud.markAll()
+        hud.wake(2)
+        assertEquals(listOf("side:Online 4", "tab:Online 4"), sink.sent)
+    }
+
+    @Test
+    fun `a change to a tag only a manual surface used wakes nothing`() {
+        val hud = engine { tabList("Online <online>", "footer", update = Update.Manual) }
+        hud.wake(0)
+        assertEquals(false, hud.mark("online"))
+    }
+
+    @Test
+    fun `a manual action bar is resent as it was rendered, not rendered again`() {
+        val hud = engine { actionBar("Coins <coins>", update = Update.Manual) }
+        hud.wake(0)
+        values["coins"] = "99"
+        hud.wake(40)
+        assertEquals(listOf("bar:Coins 10", "bar:Coins 10"), sink.sent)
+    }
+
+    @Test
+    fun `a tag a surface stops using no longer marks it`() {
+        val hud = engine { tabList("Online <online>", "footer") }
+        hud.wake(0)
+        assertEquals(true, hud.mark("online"))
+        values.remove("online")
+        hud.wake(1)
+        assertEquals(false, hud.mark("online"))
+    }
+
+    @Test
+    fun `an interval redraws on time and says when to wake next`() {
+        val hud = engine { bar("event", "Coins <coins>", update = Update.Every(20)) }
+        assertEquals(20L, hud.wake(0))
+        values["coins"] = "12"
+        assertEquals(20L, hud.wake(5))
+        assertEquals(listOf("boss:event:Coins 10@1.0"), sink.sent)
+        assertEquals(40L, hud.wake(20))
+        assertEquals(listOf("boss:event:Coins 10@1.0", "boss:event:Coins 12@1.0"), sink.sent)
+    }
+
+    @Test
+    fun `a condition hides and shows its surface and is checked every second`() {
+        var shown = true
+        val hud = engine { tabList("Online <online>", "footer", showWhen = { shown }) }
+        assertEquals(20L, hud.wake(0))
+        shown = false
+        hud.wake(20)
+        shown = true
+        hud.wake(40)
+        assertEquals(listOf("tab:Online 3", "tab:hidden", "tab:Online 3"), sink.sent)
+    }
+
+    @Test
+    fun `an action bar is resent before the client fades it`() {
+        val hud = engine { actionBar("Coins <coins>") }
+        assertEquals(40L, hud.wake(0))
+        hud.wake(10)
+        assertEquals(80L, hud.wake(40))
+        assertEquals(listOf("bar:Coins 10", "bar:Coins 10"), sink.sent)
+    }
+
+    @Test
+    fun `a sidebar yields to another plugin's board and tries again`() {
+        sink.yieldSidebar = true
+        val hud = engine { sidebar("Title", "Coins <coins>") }
+        assertEquals(20L, hud.wake(0))
+        assertEquals(emptyList<String>(), sink.sent)
+        sink.yieldSidebar = false
+        assertNull(hud.wake(20))
+        assertEquals(listOf("side:Coins 10"), sink.sent)
+    }
+
+    @Test
+    fun `a nametag and below-name line redraw on change and yield to another plugin's team or slot`() {
+        sink.yieldNames = true
+        val hud = engine {
+            nametag(prefix = "[<coins>] ")
+            belowName("Coins <coins>")
+        }
+        assertEquals(20L, hud.wake(0))
+        assertEquals(emptyList<String>(), sink.sent)
+        sink.yieldNames = false
+        assertNull(hud.wake(20))
+        assertEquals(listOf("tag:[10] |", "below:Coins 10"), sink.sent)
+        values["coins"] = "11"
+        assertEquals(true, hud.mark("coins"))
+        hud.wake(21)
+        assertEquals(listOf("tag:[10] |", "below:Coins 10", "tag:[11] |", "below:Coins 11"), sink.sent)
+        hud.close()
+        assertEquals(listOf("tag:hidden", "below:hidden"), sink.sent.takeLast(2))
+    }
+
+    @Test
+    fun `closing removes everything that is shown`() {
+        val hud = engine {
+            bar("a", "A")
+            tabList("H", "F")
+            sidebar("Title", "Line")
+        }
+        hud.wake(0)
+        sink.sent.clear()
+        hud.close()
+        assertEquals(listOf("boss:a:hidden", "tab:hidden", "side:hidden"), sink.sent)
+    }
+
+    @Test
+    fun `closing hides the nametag and below-name line before the sidebar gives its board back`() {
+        val hud = engine {
+            sidebar("Title", "Line")
+            nametag("[x]")
+            belowName("y")
+        }
+        hud.wake(0)
+        sink.sent.clear()
+        hud.close()
+        assertEquals(listOf("tag:hidden", "below:hidden", "side:hidden"), sink.sent)
+    }
+
+    @Test
+    fun `a layout shows one of each surface at most`() {
+        assertThrows<IllegalArgumentException> {
+            hud {
+                tabList("a", "b")
+                tabList("c", "d")
+            }
+        }
+        assertThrows<IllegalArgumentException> {
+            hud {
+                bar("x", "one")
+                bar("x", "two")
+            }
+        }
+        assertThrows<IllegalArgumentException> { hud { sidebar("t", *Array(16) { "line" }) } }
+        assertThrows<IllegalArgumentException> {
+            hud {
+                nametag("a")
+                nametag("b")
+            }
+        }
+    }
+}

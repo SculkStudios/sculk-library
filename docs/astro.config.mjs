@@ -1,175 +1,58 @@
 // @ts-check
+import mdx from '@astrojs/mdx';
+import { satteri } from '@astrojs/markdown-satteri';
+import sitemap from '@astrojs/sitemap';
+import expressiveCode from 'astro-expressive-code';
 import { defineConfig } from 'astro/config';
-import starlight from '@astrojs/starlight';
+import { llmsCheck } from './src/lib/llms-check.mjs';
+import { pagefind } from './src/lib/pagefind-integration.mjs';
 
-// https://astro.build/config
 export default defineConfig({
 	site: 'https://docs.sculk.studio',
+	trailingSlash: 'always',
+	build: { format: 'directory' },
+	// Pages that moved to the section their sidebar category names.
+	redirects: { '/guides/canvas/': '/start/canvas/', '/guides/testing/': '/concepts/testing/' },
+	// Expressive Code hooks into Sätteri only when the processor is set explicitly.
+	markdown: { processor: satteri() },
 	integrations: [
-		starlight({
-			title: 'Sculk Studio',
-			description: 'The Kotlin-first Minecraft plugin framework.',
-			logo: {
-				light: './src/assets/logo-light.svg',
-				dark: './src/assets/logo-dark.svg',
-				alt: 'Sculk Studio',
-				replacesTitle: true,
+		expressiveCode({
+			// Catppuccin Mocha, the owner's editor theme (MIT), on its own crust and mantle shades.
+			themes: ['catppuccin-mocha'],
+			// Lifts Catppuccin's dimmer tokens, comments above all, to read clearly on the dark block.
+			minSyntaxHighlightingColorContrast: 7.5,
+			// Long lines wrap, keeping their indentation, instead of running off the column.
+			// Shell commands use the plain code frame: a terminal frame adds an empty title bar to every one.
+			defaultProps: { wrap: true, preserveIndent: true, overridesByLang: { 'bash,sh,shell,powershell': { frame: 'code' } } },
+			styleOverrides: {
+				borderRadius: '10px',
+				borderColor: 'var(--rule-strong)',
+				codeFontFamily: 'var(--mono)',
+				// Thin glyphs read faint on a dark ground under Windows rendering; a touch more weight and
+				// white plain text keep code as legible as the prose around it.
+				codeFontSize: '14.5px',
+				codeFontWeight: '450',
+				codeForeground: '#ededed',
+				codeLineHeight: '1.7',
+				uiFontFamily: 'var(--read)',
+				frames: {
+					editorBackground: 'var(--code-bg)',
+					terminalBackground: 'var(--code-bg)',
+					editorTabBarBackground: 'var(--code-bar)',
+					terminalTitlebarBackground: 'var(--code-bar)',
+					editorActiveTabBackground: 'var(--code-bar)',
+					editorActiveTabIndicatorTopColor: 'transparent',
+					editorActiveTabIndicatorBottomColor: 'var(--text)',
+					editorActiveTabForeground: 'var(--text)',
+					editorTabBarBorderBottomColor: 'var(--rule)',
+					terminalTitlebarBorderBottomColor: 'var(--rule)',
+					frameBoxShadowCssValue: 'none',
+				},
 			},
-			social: [
-				{ icon: 'github', label: 'GitHub', href: 'https://github.com/SculkStudios/sculk-library' },
-			],
-			editLink: {
-				baseUrl: 'https://github.com/SculkStudios/sculk-library/edit/main/docs/',
-			},
-			customCss: ['./src/styles/sculk.css'],
-			sidebar: [
-				{
-					label: 'Introduction',
-					items: [
-						{ label: 'What is Sculk Studio?', slug: 'introduction/overview' },
-						{ label: 'Modules', slug: 'introduction/modules' },
-						{ label: 'Architecture', slug: 'introduction/architecture' },
-					],
-				},
-				{
-					label: 'Getting Started',
-					items: [
-						{ label: 'Installation', slug: 'getting-started/installation' },
-						{ label: 'Your First Plugin', slug: 'getting-started/first-plugin' },
-					],
-				},
-				{
-					label: 'Core',
-					items: [
-						{ label: 'Scheduler', slug: 'core/scheduler' },
-						{ label: 'Events', slug: 'core/events' },
-						{ label: 'Tasks', slug: 'tasks/overview' },
-						{ label: 'Testing', slug: 'core/testing' },
-					],
-				},
-				{
-					label: 'Text',
-					items: [
-						{ label: 'Messages', slug: 'text/overview' },
-						{ label: 'Themes', slug: 'text/theme' },
-						{ label: 'Placeholders', slug: 'text/placeholders' },
-						{ label: 'Measuring Text', slug: 'text/font' },
-						{ label: 'Localisation', slug: 'text/localisation' },
-					],
-				},
-				{
-					label: 'Commands',
-					items: [
-						{ label: 'Commands', slug: 'commands/overview' },
-						{ label: 'Subcommands', slug: 'commands/subcommands' },
-					],
-				},
-				{
-					label: 'Menus',
-					items: [
-						{ label: 'Menus', slug: 'gui/overview' },
-						{ label: 'Pagination', slug: 'gui/pagination' },
-						{ label: 'Animations', slug: 'gui/animations' },
-					],
-				},
-				{
-					label: 'HUD',
-					items: [
-						{ label: 'Overview', slug: 'hud/overview' },
-						{ label: 'Sidebar', slug: 'hud/sidebar' },
-						{ label: 'Action Bar', slug: 'hud/action-bar' },
-						{ label: 'Placeholders', slug: 'hud/placeholders' },
-					],
-				},
-				{
-					label: 'Config',
-					items: [
-						{ label: 'Overview', slug: 'config/overview' },
-						{ label: 'Hot Reload', slug: 'config/hot-reload' },
-					],
-				},
-				{
-					label: 'Data',
-					items: [
-						{ label: 'Overview', slug: 'data/overview' },
-						{ label: 'Queries', slug: 'data/query' },
-						{ label: 'Caching', slug: 'data/caching' },
-						{ label: 'Backends', slug: 'data/backends' },
-					],
-				},
-				{
-					label: 'Items',
-					items: [
-						{ label: 'Overview', slug: 'items/overview' },
-						{ label: 'Data Components', slug: 'items/components' },
-						{ label: 'Persistent Data', slug: 'items/persistent-data' },
-						{ label: 'Config Items', slug: 'items/config-items' },
-					],
-				},
-				{
-					label: 'Visual',
-					items: [
-						{ label: 'Particles & Sounds', slug: 'visual/particles-sounds' },
-						{ label: 'Timelines', slug: 'visual/timelines' },
-						{ label: 'Holograms', slug: 'visual/holograms' },
-						{ label: 'Nametags', slug: 'visual/nametags' },
-					],
-				},
-				{
-					label: 'Discord',
-					items: [
-						{ label: 'Overview', slug: 'discord/overview' },
-						{ label: 'Messages', slug: 'discord/messages' },
-						{ label: 'Commands', slug: 'discord/commands' },
-						{ label: 'Interactions', slug: 'discord/interactions' },
-						{ label: 'Guilds and members', slug: 'discord/guilds' },
-					],
-				},
-				{
-					label: 'Series',
-					items: [
-						{ label: 'Overview', slug: 'series/overview' },
-						{ label: 'Registries', slug: 'series/registries' },
-					],
-				},
-				{
-					label: 'Packets',
-					items: [
-						{ label: 'Overview', slug: 'packets/overview' },
-						{ label: 'Client Blocks', slug: 'packets/client-blocks' },
-						{ label: 'Virtual Entities', slug: 'packets/virtual-entities' },
-						{ label: 'PacketEvents', slug: 'packets/packetevents' },
-						{ label: 'ProtocolLib', slug: 'packets/protocollib' },
-						{ label: 'Performance', slug: 'packets/performance' },
-					],
-				},
-				{
-					label: 'Platform',
-					items: [
-						{ label: 'Services', slug: 'platform/services' },
-						{ label: 'Integrations', slug: 'integrations/overview' },
-					],
-				},
-				{
-					label: 'Recipes',
-					items: [
-						{ label: 'Economy Plugin', slug: 'recipes/economy-plugin' },
-						{ label: 'Server Menu', slug: 'recipes/server-menu' },
-						{ label: 'Staff Tools', slug: 'recipes/staff-tools' },
-					],
-				},
-				{
-					label: 'Advanced',
-					items: [
-						{ label: "What's New in 5.0", slug: 'advanced/whats-new-in-5' },
-						{ label: 'Coroutines', slug: 'advanced/coroutines' },
-						{ label: 'Folia & Canvas', slug: 'advanced/folia' },
-						{ label: 'Performance', slug: 'advanced/performance' },
-						{ label: 'API Stability', slug: 'advanced/api-stability' },
-						{ label: 'Troubleshooting', slug: 'advanced/troubleshooting' },
-					],
-				},
-			],
 		}),
+		mdx(),
+		sitemap({ filter: (page) => !page.includes('/404') }),
+		pagefind(),
+		llmsCheck(),
 	],
 });

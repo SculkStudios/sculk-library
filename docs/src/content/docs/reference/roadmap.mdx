@@ -1,0 +1,43 @@
+---
+title: Roadmap
+description: "Every Sculk 6 module and where it stands, read from MODULES.md when the site is built."
+---
+
+import { Aside } from '~/components/mdx';
+import ModuleRoadmap from '../../../components/ModuleRoadmap.astro';
+
+Every module marked done ships in 6.0. The status says where the implementation stands on the
+`dev` branch:
+
+- **done**: exists, is tested, has a committed ABI dump and is published from 6.0.0.
+- **in progress**: exists but is incomplete.
+- **planned**: designed, with no code. There is no artifact to depend on, and the API described in
+  the design documents may change before it is built.
+- **planned after 6.0**: planned, and not part of 6.0. `sculk-velocity-runtime` and the
+  `sculk-codegen-annotations` and `sculk-codegen-ksp` annotation frontends are in this state; the BOM and
+  the catalog do not name them.
+
+<Aside type="caution">
+  Modules marked done are on Maven Central and repo.sculk.studio from 6.0.0; modules still planned have no
+  artifact. See [installation](/start/installation/).
+</Aside>
+
+<ModuleRoadmap />
+
+## Milestones
+
+Milestones M0 to M5 are done: research, build engineering, the core and platforms, the
+author-experience modules, content and UI, and the world, data, network and integration modules.
+
+M6, tooling and docs, is done except a Maven project template and compiled snippets on the guides,
+concepts and most migration pages.
+
+M7, hardening and the release candidate, has leak, concurrency and fuzz tests, an SBOM, reproducible
+release artifacts, the release key, build-provenance attestations, CodeQL, macro benchmarks and the
+first security audit's hardening and the migration guide's symbol tables in place. Still open is the
+first run of the release workflow.
+
+Sculk 6.0 does not ship while a module marked for 6.0 is missing, a supported platform fails in CI, or
+a documentation example fails to compile. The full status per milestone and the release-blocker
+checklist are in
+[`REBUILD.md`](https://github.com/SculkStudios/sculk-library/blob/dev/REBUILD.md#milestones-and-gates).

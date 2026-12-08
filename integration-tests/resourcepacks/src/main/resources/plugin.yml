@@ -1,0 +1,5 @@
+name: SculkResourcePacks
+version: "${version}"
+main: studio.sculk.itest.resourcepacks.ResourcePacksCheckPlugin
+api-version: "1.21"
+folia-supported: true

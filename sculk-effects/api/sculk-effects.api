@@ -1,0 +1,727 @@
+public abstract interface class studio/sculk/effect/Easing {
+	public static final field Companion Lstudio/sculk/effect/Easing$Companion;
+	public abstract fun ease (D)D
+}
+
+public final class studio/sculk/effect/Easing$Companion {
+	public final fun cubicBezier (DDDD)Lstudio/sculk/effect/Easing;
+	public final fun getIN_BACK ()Lstudio/sculk/effect/Easing;
+	public final fun getIN_BOUNCE ()Lstudio/sculk/effect/Easing;
+	public final fun getIN_CUBIC ()Lstudio/sculk/effect/Easing;
+	public final fun getIN_EXPO ()Lstudio/sculk/effect/Easing;
+	public final fun getIN_OUT_BACK ()Lstudio/sculk/effect/Easing;
+	public final fun getIN_OUT_CUBIC ()Lstudio/sculk/effect/Easing;
+	public final fun getIN_OUT_EXPO ()Lstudio/sculk/effect/Easing;
+	public final fun getIN_OUT_QUAD ()Lstudio/sculk/effect/Easing;
+	public final fun getIN_OUT_SINE ()Lstudio/sculk/effect/Easing;
+	public final fun getIN_QUAD ()Lstudio/sculk/effect/Easing;
+	public final fun getIN_SINE ()Lstudio/sculk/effect/Easing;
+	public final fun getLINEAR ()Lstudio/sculk/effect/Easing;
+	public final fun getOUT_BACK ()Lstudio/sculk/effect/Easing;
+	public final fun getOUT_BOUNCE ()Lstudio/sculk/effect/Easing;
+	public final fun getOUT_CUBIC ()Lstudio/sculk/effect/Easing;
+	public final fun getOUT_ELASTIC ()Lstudio/sculk/effect/Easing;
+	public final fun getOUT_EXPO ()Lstudio/sculk/effect/Easing;
+	public final fun getOUT_QUAD ()Lstudio/sculk/effect/Easing;
+	public final fun getOUT_SINE ()Lstudio/sculk/effect/Easing;
+	public final fun getSTEP ()Lstudio/sculk/effect/Easing;
+	public final fun steps (I)Lstudio/sculk/effect/Easing;
+}
+
+public abstract interface annotation class studio/sculk/effect/EffectDsl : java/lang/annotation/Annotation {
+}
+
+public abstract interface class studio/sculk/effect/EffectHandle : studio/sculk/SculkHandle {
+	public abstract fun isRunning ()Z
+}
+
+public abstract interface class studio/sculk/effect/Effects {
+	public abstract fun emit (Lstudio/sculk/effect/EmitterSpec;Lstudio/sculk/effect/Origin;Lstudio/sculk/effect/Viewers;)Lstudio/sculk/effect/Emitter;
+	public static synthetic fun emit$default (Lstudio/sculk/effect/Effects;Lstudio/sculk/effect/EmitterSpec;Lstudio/sculk/effect/Origin;Lstudio/sculk/effect/Viewers;ILjava/lang/Object;)Lstudio/sculk/effect/Emitter;
+	public abstract fun getBudget ()Lstudio/sculk/effect/VisualBudget;
+	public abstract fun getEmitters ()Ljava/util/Collection;
+	public abstract fun getPostEffects ()Lstudio/sculk/effect/PostEffects;
+	public abstract fun getWaypoints ()Lstudio/sculk/effect/Waypoints;
+	public abstract fun play (Lstudio/sculk/effect/SoundCue;Lorg/bukkit/entity/Player;)Lstudio/sculk/effect/Playback;
+	public abstract fun play (Lstudio/sculk/effect/SoundCue;Lstudio/sculk/effect/Origin;Lstudio/sculk/effect/Viewers;)Lstudio/sculk/effect/Playback;
+	public static synthetic fun play$default (Lstudio/sculk/effect/Effects;Lstudio/sculk/effect/SoundCue;Lstudio/sculk/effect/Origin;Lstudio/sculk/effect/Viewers;ILjava/lang/Object;)Lstudio/sculk/effect/Playback;
+	public abstract fun remainingBudget (Lorg/bukkit/entity/Player;)J
+}
+
+public final class studio/sculk/effect/Effects$DefaultImpls {
+	public static synthetic fun emit$default (Lstudio/sculk/effect/Effects;Lstudio/sculk/effect/EmitterSpec;Lstudio/sculk/effect/Origin;Lstudio/sculk/effect/Viewers;ILjava/lang/Object;)Lstudio/sculk/effect/Emitter;
+	public static synthetic fun play$default (Lstudio/sculk/effect/Effects;Lstudio/sculk/effect/SoundCue;Lstudio/sculk/effect/Origin;Lstudio/sculk/effect/Viewers;ILjava/lang/Object;)Lstudio/sculk/effect/Playback;
+}
+
+public final class studio/sculk/effect/EffectsKt {
+	public static final fun Effects (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/effect/VisualBudget;)Lstudio/sculk/effect/Effects;
+	public static synthetic fun Effects$default (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/effect/VisualBudget;ILjava/lang/Object;)Lstudio/sculk/effect/Effects;
+}
+
+public abstract interface class studio/sculk/effect/Emitter : studio/sculk/effect/EffectHandle {
+	public abstract fun getOrigin ()Lstudio/sculk/effect/Origin;
+	public abstract fun getSpec ()Lstudio/sculk/effect/EmitterSpec;
+	public abstract fun getViewers ()Lstudio/sculk/effect/Viewers;
+}
+
+public final class studio/sculk/effect/EmitterBuilder {
+	public final fun getColor ()Lstudio/sculk/effect/Track;
+	public final fun getDurationTicks ()Ljava/lang/Integer;
+	public final fun getOffset ()Lstudio/sculk/effect/Track;
+	public final fun getParticle ()Lstudio/sculk/effect/ParticleSpec;
+	public final fun getPeriodTicks ()I
+	public final fun getPointsPerFrame ()Ljava/lang/Integer;
+	public final fun getRange ()D
+	public final fun getRotation ()Lstudio/sculk/effect/Track;
+	public final fun getScale ()Lstudio/sculk/effect/Track;
+	public final fun getShape ()Lstudio/sculk/effect/Shape;
+	public final fun setColor (Lstudio/sculk/effect/Track;)V
+	public final fun setDurationTicks (Ljava/lang/Integer;)V
+	public final fun setOffset (Lstudio/sculk/effect/Track;)V
+	public final fun setParticle (Lstudio/sculk/effect/ParticleSpec;)V
+	public final fun setPeriodTicks (I)V
+	public final fun setPointsPerFrame (Ljava/lang/Integer;)V
+	public final fun setRange (D)V
+	public final fun setRotation (Lstudio/sculk/effect/Track;)V
+	public final fun setScale (Lstudio/sculk/effect/Track;)V
+	public final fun setShape (Lstudio/sculk/effect/Shape;)V
+}
+
+public final class studio/sculk/effect/EmitterSpec {
+	public static final field Companion Lstudio/sculk/effect/EmitterSpec$Companion;
+	public static final field MAX_RANGE D
+	public static final field NORMAL_RANGE D
+	public final fun getColor ()Lstudio/sculk/effect/Track;
+	public final fun getDurationTicks ()Ljava/lang/Integer;
+	public final fun getOffset ()Lstudio/sculk/effect/Track;
+	public final fun getParticle ()Lstudio/sculk/effect/ParticleSpec;
+	public final fun getPeriodTicks ()I
+	public final fun getPointsPerFrame ()Ljava/lang/Integer;
+	public final fun getRange ()D
+	public final fun getRotation ()Lstudio/sculk/effect/Track;
+	public final fun getScale ()Lstudio/sculk/effect/Track;
+	public final fun getShape ()Lstudio/sculk/effect/Shape;
+	public final fun isForced ()Z
+	public final fun isStill ()Z
+	public final fun particleAt (J)Lstudio/sculk/effect/ParticleSpec;
+	public final fun pointsAt (J)Ljava/util/List;
+	public fun toString ()Ljava/lang/String;
+	public final fun with (Lkotlin/jvm/functions/Function1;)Lstudio/sculk/effect/EmitterSpec;
+}
+
+public final class studio/sculk/effect/EmitterSpec$Companion {
+}
+
+public final class studio/sculk/effect/EmitterSpecKt {
+	public static final fun emitter (Lstudio/sculk/effect/Shape;Lstudio/sculk/effect/ParticleSpec;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/effect/EmitterSpec;
+	public static synthetic fun emitter$default (Lstudio/sculk/effect/Shape;Lstudio/sculk/effect/ParticleSpec;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/effect/EmitterSpec;
+}
+
+public abstract interface class studio/sculk/effect/Interpolator {
+	public static final field Companion Lstudio/sculk/effect/Interpolator$Companion;
+	public abstract fun interpolate (Ljava/lang/Object;Ljava/lang/Object;D)Ljava/lang/Object;
+}
+
+public final class studio/sculk/effect/Interpolator$Companion {
+	public final fun getARGB ()Lstudio/sculk/effect/Interpolator;
+	public final fun getDOUBLE ()Lstudio/sculk/effect/Interpolator;
+	public final fun getFLOAT ()Lstudio/sculk/effect/Interpolator;
+	public final fun getROTATION ()Lstudio/sculk/effect/Interpolator;
+	public final fun getTRANSFORM ()Lstudio/sculk/effect/Interpolator;
+	public final fun getVEC3 ()Lstudio/sculk/effect/Interpolator;
+	public final fun hold ()Lstudio/sculk/effect/Interpolator;
+}
+
+public final class studio/sculk/effect/Keyframe {
+	public fun <init> (ILjava/lang/Object;Lstudio/sculk/effect/Easing;)V
+	public synthetic fun <init> (ILjava/lang/Object;Lstudio/sculk/effect/Easing;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()Ljava/lang/Object;
+	public final fun component3 ()Lstudio/sculk/effect/Easing;
+	public final fun copy (ILjava/lang/Object;Lstudio/sculk/effect/Easing;)Lstudio/sculk/effect/Keyframe;
+	public static synthetic fun copy$default (Lstudio/sculk/effect/Keyframe;ILjava/lang/Object;Lstudio/sculk/effect/Easing;ILjava/lang/Object;)Lstudio/sculk/effect/Keyframe;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEasing ()Lstudio/sculk/effect/Easing;
+	public final fun getTick ()I
+	public final fun getValue ()Ljava/lang/Object;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/effect/Loop : java/lang/Enum {
+	public static final field ONCE Lstudio/sculk/effect/Loop;
+	public static final field PING_PONG Lstudio/sculk/effect/Loop;
+	public static final field REPEAT Lstudio/sculk/effect/Loop;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/effect/Loop;
+	public static fun values ()[Lstudio/sculk/effect/Loop;
+}
+
+public abstract class studio/sculk/effect/Origin {
+	public static final field Companion Lstudio/sculk/effect/Origin$Companion;
+}
+
+public final class studio/sculk/effect/Origin$At : studio/sculk/effect/Origin {
+	public final fun getLocation ()Lorg/bukkit/Location;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/effect/Origin$Companion {
+	public final fun at (Lorg/bukkit/Location;)Lstudio/sculk/effect/Origin$At;
+	public final fun following (Lorg/bukkit/entity/Entity;Lstudio/sculk/effect/Vec3d;Z)Lstudio/sculk/effect/Origin$Following;
+	public static synthetic fun following$default (Lstudio/sculk/effect/Origin$Companion;Lorg/bukkit/entity/Entity;Lstudio/sculk/effect/Vec3d;ZILjava/lang/Object;)Lstudio/sculk/effect/Origin$Following;
+}
+
+public final class studio/sculk/effect/Origin$Following : studio/sculk/effect/Origin {
+	public final fun getEntity ()Lorg/bukkit/entity/Entity;
+	public final fun getOffset ()Lstudio/sculk/effect/Vec3d;
+	public final fun getTurnWithEntity ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract class studio/sculk/effect/ParticleData {
+}
+
+public final class studio/sculk/effect/ParticleData$Block : studio/sculk/effect/ParticleData {
+	public static final field Companion Lstudio/sculk/effect/ParticleData$Block$Companion;
+	public fun <init> (Lorg/bukkit/block/data/BlockData;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getState ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/effect/ParticleData$Block$Companion {
+	public final fun of (Ljava/lang/String;)Lstudio/sculk/effect/ParticleData$Block;
+}
+
+public final class studio/sculk/effect/ParticleData$Colored : studio/sculk/effect/ParticleData {
+	public fun <init> (Lorg/bukkit/Color;)V
+	public final fun component1 ()Lorg/bukkit/Color;
+	public final fun copy (Lorg/bukkit/Color;)Lstudio/sculk/effect/ParticleData$Colored;
+	public static synthetic fun copy$default (Lstudio/sculk/effect/ParticleData$Colored;Lorg/bukkit/Color;ILjava/lang/Object;)Lstudio/sculk/effect/ParticleData$Colored;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getColor ()Lorg/bukkit/Color;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/effect/ParticleData$Dust : studio/sculk/effect/ParticleData {
+	public fun <init> (Lorg/bukkit/Color;F)V
+	public synthetic fun <init> (Lorg/bukkit/Color;FILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lorg/bukkit/Color;
+	public final fun component2 ()F
+	public final fun copy (Lorg/bukkit/Color;F)Lstudio/sculk/effect/ParticleData$Dust;
+	public static synthetic fun copy$default (Lstudio/sculk/effect/ParticleData$Dust;Lorg/bukkit/Color;FILjava/lang/Object;)Lstudio/sculk/effect/ParticleData$Dust;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getColor ()Lorg/bukkit/Color;
+	public final fun getSize ()F
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/effect/ParticleData$DustTransition : studio/sculk/effect/ParticleData {
+	public fun <init> (Lorg/bukkit/Color;Lorg/bukkit/Color;F)V
+	public synthetic fun <init> (Lorg/bukkit/Color;Lorg/bukkit/Color;FILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lorg/bukkit/Color;
+	public final fun component2 ()Lorg/bukkit/Color;
+	public final fun component3 ()F
+	public final fun copy (Lorg/bukkit/Color;Lorg/bukkit/Color;F)Lstudio/sculk/effect/ParticleData$DustTransition;
+	public static synthetic fun copy$default (Lstudio/sculk/effect/ParticleData$DustTransition;Lorg/bukkit/Color;Lorg/bukkit/Color;FILjava/lang/Object;)Lstudio/sculk/effect/ParticleData$DustTransition;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFrom ()Lorg/bukkit/Color;
+	public final fun getSize ()F
+	public final fun getTo ()Lorg/bukkit/Color;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/effect/ParticleData$Item : studio/sculk/effect/ParticleData {
+	public fun <init> (Lorg/bukkit/inventory/ItemStack;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getStack ()Lorg/bukkit/inventory/ItemStack;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/effect/ParticleData$None : studio/sculk/effect/ParticleData {
+	public static final field INSTANCE Lstudio/sculk/effect/ParticleData$None;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/effect/ParticleData$Other : studio/sculk/effect/ParticleData {
+	public fun <init> (Ljava/lang/Object;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()Ljava/lang/Object;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/effect/ParticleData$SculkCharge : studio/sculk/effect/ParticleData {
+	public fun <init> (F)V
+	public final fun component1 ()F
+	public final fun copy (F)Lstudio/sculk/effect/ParticleData$SculkCharge;
+	public static synthetic fun copy$default (Lstudio/sculk/effect/ParticleData$SculkCharge;FILjava/lang/Object;)Lstudio/sculk/effect/ParticleData$SculkCharge;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getRoll ()F
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/effect/ParticleData$Shriek : studio/sculk/effect/ParticleData {
+	public fun <init> (I)V
+	public final fun component1 ()I
+	public final fun copy (I)Lstudio/sculk/effect/ParticleData$Shriek;
+	public static synthetic fun copy$default (Lstudio/sculk/effect/ParticleData$Shriek;IILjava/lang/Object;)Lstudio/sculk/effect/ParticleData$Shriek;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDelayTicks ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/effect/ParticleData$Trail : studio/sculk/effect/ParticleData {
+	public fun <init> (Lorg/bukkit/Location;Lorg/bukkit/Color;I)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getColor ()Lorg/bukkit/Color;
+	public final fun getDurationTicks ()I
+	public final fun getTarget ()Lorg/bukkit/Location;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/effect/ParticleData$Vibration : studio/sculk/effect/ParticleData {
+	public fun <init> (Lorg/bukkit/Location;I)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getArrivalTicks ()I
+	public final fun getDestination ()Lorg/bukkit/Location;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/effect/ParticleSpec {
+	public static final field Companion Lstudio/sculk/effect/ParticleSpec$Companion;
+	public fun <init> (Lorg/bukkit/Particle;Lstudio/sculk/effect/ParticleData;ILstudio/sculk/effect/Vec3d;D)V
+	public synthetic fun <init> (Lorg/bukkit/Particle;Lstudio/sculk/effect/ParticleData;ILstudio/sculk/effect/Vec3d;DILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCount ()I
+	public final fun getData ()Lstudio/sculk/effect/ParticleData;
+	public final fun getParticle ()Lorg/bukkit/Particle;
+	public final fun getParticlesPerPoint ()I
+	public final fun getSpeed ()D
+	public final fun getSpread ()Lstudio/sculk/effect/Vec3d;
+	public fun hashCode ()I
+	public final fun isColored ()Z
+	public final fun recolored (I)Lstudio/sculk/effect/ParticleSpec;
+	public fun toString ()Ljava/lang/String;
+	public final fun with (ILstudio/sculk/effect/Vec3d;D)Lstudio/sculk/effect/ParticleSpec;
+	public static synthetic fun with$default (Lstudio/sculk/effect/ParticleSpec;ILstudio/sculk/effect/Vec3d;DILjava/lang/Object;)Lstudio/sculk/effect/ParticleSpec;
+}
+
+public final class studio/sculk/effect/ParticleSpec$Companion {
+	public final fun block (Lorg/bukkit/block/data/BlockData;Lorg/bukkit/Particle;)Lstudio/sculk/effect/ParticleSpec;
+	public static synthetic fun block$default (Lstudio/sculk/effect/ParticleSpec$Companion;Lorg/bukkit/block/data/BlockData;Lorg/bukkit/Particle;ILjava/lang/Object;)Lstudio/sculk/effect/ParticleSpec;
+	public final fun colored (Lorg/bukkit/Particle;Lorg/bukkit/Color;)Lstudio/sculk/effect/ParticleSpec;
+	public final fun dust (Lorg/bukkit/Color;F)Lstudio/sculk/effect/ParticleSpec;
+	public static synthetic fun dust$default (Lstudio/sculk/effect/ParticleSpec$Companion;Lorg/bukkit/Color;FILjava/lang/Object;)Lstudio/sculk/effect/ParticleSpec;
+	public final fun dustTransition (Lorg/bukkit/Color;Lorg/bukkit/Color;F)Lstudio/sculk/effect/ParticleSpec;
+	public static synthetic fun dustTransition$default (Lstudio/sculk/effect/ParticleSpec$Companion;Lorg/bukkit/Color;Lorg/bukkit/Color;FILjava/lang/Object;)Lstudio/sculk/effect/ParticleSpec;
+	public final fun item (Lorg/bukkit/inventory/ItemStack;)Lstudio/sculk/effect/ParticleSpec;
+	public final fun of (Lorg/bukkit/Particle;)Lstudio/sculk/effect/ParticleSpec;
+	public final fun parse (Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public final fun sculkCharge (F)Lstudio/sculk/effect/ParticleSpec;
+	public static synthetic fun sculkCharge$default (Lstudio/sculk/effect/ParticleSpec$Companion;FILjava/lang/Object;)Lstudio/sculk/effect/ParticleSpec;
+	public final fun shriek (I)Lstudio/sculk/effect/ParticleSpec;
+	public static synthetic fun shriek$default (Lstudio/sculk/effect/ParticleSpec$Companion;IILjava/lang/Object;)Lstudio/sculk/effect/ParticleSpec;
+	public final fun trail (Lorg/bukkit/Location;Lorg/bukkit/Color;I)Lstudio/sculk/effect/ParticleSpec;
+	public final fun vibration (Lorg/bukkit/Location;I)Lstudio/sculk/effect/ParticleSpec;
+}
+
+public abstract interface class studio/sculk/effect/Playback : studio/sculk/effect/EffectHandle {
+	public abstract fun getCue ()Lstudio/sculk/effect/SoundCue;
+}
+
+public final class studio/sculk/effect/PostEffect {
+	public static final field Companion Lstudio/sculk/effect/PostEffect$Companion;
+	public fun <init> (Lnet/kyori/adventure/key/Key;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getKey ()Lnet/kyori/adventure/key/Key;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/effect/PostEffect$Companion {
+	public final fun getBLUR ()Lstudio/sculk/effect/PostEffect;
+	public final fun getCREEPER ()Lstudio/sculk/effect/PostEffect;
+	public final fun getINVERT ()Lstudio/sculk/effect/PostEffect;
+	public final fun getSPIDER ()Lstudio/sculk/effect/PostEffect;
+	public final fun parse (Ljava/lang/String;)Lstudio/sculk/SculkResult;
+}
+
+public abstract interface class studio/sculk/effect/PostEffects {
+	public abstract fun clear (Lorg/bukkit/entity/Player;)V
+	public abstract fun isAvailable ()Z
+	public abstract fun show (Lorg/bukkit/entity/Player;Lstudio/sculk/effect/PostEffect;)Lstudio/sculk/SculkResult;
+	public abstract fun shownTo (Lorg/bukkit/entity/Player;)Ljava/util/List;
+}
+
+public final class studio/sculk/effect/Rotation3d {
+	public static final field Companion Lstudio/sculk/effect/Rotation3d$Companion;
+	public final fun apply (Lstudio/sculk/effect/Vec3d;)Lstudio/sculk/effect/Vec3d;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getW ()D
+	public final fun getX ()D
+	public final fun getY ()D
+	public final fun getZ ()D
+	public fun hashCode ()I
+	public final fun slerp (Lstudio/sculk/effect/Rotation3d;D)Lstudio/sculk/effect/Rotation3d;
+	public final fun then (Lstudio/sculk/effect/Rotation3d;)Lstudio/sculk/effect/Rotation3d;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/effect/Rotation3d$Companion {
+	public final fun around (Lstudio/sculk/effect/Vec3d;D)Lstudio/sculk/effect/Rotation3d;
+	public final fun facing (DD)Lstudio/sculk/effect/Rotation3d;
+	public static synthetic fun facing$default (Lstudio/sculk/effect/Rotation3d$Companion;DDILjava/lang/Object;)Lstudio/sculk/effect/Rotation3d;
+	public final fun getIDENTITY ()Lstudio/sculk/effect/Rotation3d;
+	public final fun quaternion (DDDD)Lstudio/sculk/effect/Rotation3d;
+	public final fun x (D)Lstudio/sculk/effect/Rotation3d;
+	public final fun y (D)Lstudio/sculk/effect/Rotation3d;
+	public final fun z (D)Lstudio/sculk/effect/Rotation3d;
+}
+
+public final class studio/sculk/effect/Shape {
+	public static final field Companion Lstudio/sculk/effect/Shape$Companion;
+	public static final field DEFAULT_DENSITY D
+	public static final field MAX_POINTS I
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPoints ()Ljava/util/List;
+	public final fun getSize ()I
+	public fun hashCode ()I
+	public final fun moved (Lstudio/sculk/effect/Vec3d;)Lstudio/sculk/effect/Shape;
+	public final fun plus (Lstudio/sculk/effect/Shape;)Lstudio/sculk/effect/Shape;
+	public final fun rotated (Lstudio/sculk/effect/Rotation3d;)Lstudio/sculk/effect/Shape;
+	public final fun scaled (D)Lstudio/sculk/effect/Shape;
+	public fun toString ()Ljava/lang/String;
+	public final fun transformed (Lstudio/sculk/effect/Transform3d;)Lstudio/sculk/effect/Shape;
+}
+
+public final class studio/sculk/effect/Shape$Companion {
+	public final fun arc (DDDD)Lstudio/sculk/effect/Shape;
+	public static synthetic fun arc$default (Lstudio/sculk/effect/Shape$Companion;DDDDILjava/lang/Object;)Lstudio/sculk/effect/Shape;
+	public final fun bitmap (Ljava/util/List;D)Lstudio/sculk/effect/Shape;
+	public static synthetic fun bitmap$default (Lstudio/sculk/effect/Shape$Companion;Ljava/util/List;DILjava/lang/Object;)Lstudio/sculk/effect/Shape;
+	public final fun circle (DD)Lstudio/sculk/effect/Shape;
+	public static synthetic fun circle$default (Lstudio/sculk/effect/Shape$Companion;DDILjava/lang/Object;)Lstudio/sculk/effect/Shape;
+	public final fun cube (DD)Lstudio/sculk/effect/Shape;
+	public static synthetic fun cube$default (Lstudio/sculk/effect/Shape$Companion;DDILjava/lang/Object;)Lstudio/sculk/effect/Shape;
+	public final fun cuboid (Lstudio/sculk/effect/Vec3d;D)Lstudio/sculk/effect/Shape;
+	public static synthetic fun cuboid$default (Lstudio/sculk/effect/Shape$Companion;Lstudio/sculk/effect/Vec3d;DILjava/lang/Object;)Lstudio/sculk/effect/Shape;
+	public final fun getPOINT ()Lstudio/sculk/effect/Shape;
+	public final fun heart (DD)Lstudio/sculk/effect/Shape;
+	public static synthetic fun heart$default (Lstudio/sculk/effect/Shape$Companion;DDILjava/lang/Object;)Lstudio/sculk/effect/Shape;
+	public final fun helix (DDDD)Lstudio/sculk/effect/Shape;
+	public static synthetic fun helix$default (Lstudio/sculk/effect/Shape$Companion;DDDDILjava/lang/Object;)Lstudio/sculk/effect/Shape;
+	public final fun image (Ljava/awt/image/BufferedImage;DI)Lstudio/sculk/effect/Shape;
+	public static synthetic fun image$default (Lstudio/sculk/effect/Shape$Companion;Ljava/awt/image/BufferedImage;DIILjava/lang/Object;)Lstudio/sculk/effect/Shape;
+	public final fun line (Lstudio/sculk/effect/Vec3d;Lstudio/sculk/effect/Vec3d;D)Lstudio/sculk/effect/Shape;
+	public static synthetic fun line$default (Lstudio/sculk/effect/Shape$Companion;Lstudio/sculk/effect/Vec3d;Lstudio/sculk/effect/Vec3d;DILjava/lang/Object;)Lstudio/sculk/effect/Shape;
+	public final fun of (Ljava/util/Collection;)Lstudio/sculk/effect/Shape;
+	public final fun polygon (IDD)Lstudio/sculk/effect/Shape;
+	public static synthetic fun polygon$default (Lstudio/sculk/effect/Shape$Companion;IDDILjava/lang/Object;)Lstudio/sculk/effect/Shape;
+	public final fun sphere (DD)Lstudio/sculk/effect/Shape;
+	public static synthetic fun sphere$default (Lstudio/sculk/effect/Shape$Companion;DDILjava/lang/Object;)Lstudio/sculk/effect/Shape;
+	public final fun spiral (DDD)Lstudio/sculk/effect/Shape;
+	public static synthetic fun spiral$default (Lstudio/sculk/effect/Shape$Companion;DDDILjava/lang/Object;)Lstudio/sculk/effect/Shape;
+	public final fun text (Ljava/lang/String;DDLjava/awt/Font;)Lstudio/sculk/effect/Shape;
+	public static synthetic fun text$default (Lstudio/sculk/effect/Shape$Companion;Ljava/lang/String;DDLjava/awt/Font;ILjava/lang/Object;)Lstudio/sculk/effect/Shape;
+}
+
+public final class studio/sculk/effect/SoundCue {
+	public static final field Companion Lstudio/sculk/effect/SoundCue$Companion;
+	public static final field MAX_STEPS I
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDurationTicks ()I
+	public final fun getSteps ()Ljava/util/List;
+	public fun hashCode ()I
+	public final fun then (Lstudio/sculk/effect/SoundCue;I)Lstudio/sculk/effect/SoundCue;
+	public static synthetic fun then$default (Lstudio/sculk/effect/SoundCue;Lstudio/sculk/effect/SoundCue;IILjava/lang/Object;)Lstudio/sculk/effect/SoundCue;
+	public final fun toLines ()Ljava/util/List;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/effect/SoundCue$Companion {
+	public final fun of (Ljava/util/List;)Lstudio/sculk/effect/SoundCue;
+	public final fun of (Lnet/kyori/adventure/sound/Sound;)Lstudio/sculk/effect/SoundCue;
+	public final fun parse (Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public final fun parse (Ljava/util/List;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/effect/SoundCueBuilder {
+	public final fun after (ILnet/kyori/adventure/key/Key;Lnet/kyori/adventure/sound/Sound$Source;FFLjava/lang/Float;)V
+	public final fun after (ILnet/kyori/adventure/sound/Sound;Ljava/lang/Float;)V
+	public static synthetic fun after$default (Lstudio/sculk/effect/SoundCueBuilder;ILnet/kyori/adventure/key/Key;Lnet/kyori/adventure/sound/Sound$Source;FFLjava/lang/Float;ILjava/lang/Object;)V
+	public static synthetic fun after$default (Lstudio/sculk/effect/SoundCueBuilder;ILnet/kyori/adventure/sound/Sound;Ljava/lang/Float;ILjava/lang/Object;)V
+	public final fun at (ILnet/kyori/adventure/key/Key;Lnet/kyori/adventure/sound/Sound$Source;FFLjava/lang/Float;)V
+	public final fun at (ILnet/kyori/adventure/sound/Sound;Ljava/lang/Float;)V
+	public static synthetic fun at$default (Lstudio/sculk/effect/SoundCueBuilder;ILnet/kyori/adventure/key/Key;Lnet/kyori/adventure/sound/Sound$Source;FFLjava/lang/Float;ILjava/lang/Object;)V
+	public static synthetic fun at$default (Lstudio/sculk/effect/SoundCueBuilder;ILnet/kyori/adventure/sound/Sound;Ljava/lang/Float;ILjava/lang/Object;)V
+}
+
+public final class studio/sculk/effect/SoundCueKt {
+	public static final fun soundCue (Lkotlin/jvm/functions/Function1;)Lstudio/sculk/effect/SoundCue;
+}
+
+public final class studio/sculk/effect/SoundStep {
+	public static final field AUDIBLE_BLOCKS D
+	public static final field Companion Lstudio/sculk/effect/SoundStep$Companion;
+	public fun <init> (ILnet/kyori/adventure/sound/Sound;Ljava/lang/Float;)V
+	public synthetic fun <init> (ILnet/kyori/adventure/sound/Sound;Ljava/lang/Float;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()Lnet/kyori/adventure/sound/Sound;
+	public final fun component3 ()Ljava/lang/Float;
+	public final fun copy (ILnet/kyori/adventure/sound/Sound;Ljava/lang/Float;)Lstudio/sculk/effect/SoundStep;
+	public static synthetic fun copy$default (Lstudio/sculk/effect/SoundStep;ILnet/kyori/adventure/sound/Sound;Ljava/lang/Float;ILjava/lang/Object;)Lstudio/sculk/effect/SoundStep;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAudibleRange ()D
+	public final fun getRange ()Ljava/lang/Float;
+	public final fun getSound ()Lnet/kyori/adventure/sound/Sound;
+	public final fun getTick ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/effect/SoundStep$Companion {
+}
+
+public final class studio/sculk/effect/Track {
+	public static final field Companion Lstudio/sculk/effect/Track$Companion;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDurationTicks ()I
+	public final fun getInterpolator ()Lstudio/sculk/effect/Interpolator;
+	public final fun getKeyframes ()Ljava/util/List;
+	public final fun getLoop ()Lstudio/sculk/effect/Loop;
+	public fun hashCode ()I
+	public final fun isConstant ()Z
+	public final fun sample (D)Ljava/lang/Object;
+	public final fun sample (J)Ljava/lang/Object;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/effect/Track$Companion {
+	public final fun constant (Ljava/lang/Object;)Lstudio/sculk/effect/Track;
+	public final fun of (Lstudio/sculk/effect/Interpolator;Ljava/util/List;Lstudio/sculk/effect/Loop;)Lstudio/sculk/effect/Track;
+	public static synthetic fun of$default (Lstudio/sculk/effect/Track$Companion;Lstudio/sculk/effect/Interpolator;Ljava/util/List;Lstudio/sculk/effect/Loop;ILjava/lang/Object;)Lstudio/sculk/effect/Track;
+	public final fun spin (ILstudio/sculk/effect/Vec3d;)Lstudio/sculk/effect/Track;
+	public static synthetic fun spin$default (Lstudio/sculk/effect/Track$Companion;ILstudio/sculk/effect/Vec3d;ILjava/lang/Object;)Lstudio/sculk/effect/Track;
+}
+
+public final class studio/sculk/effect/TrackBuilder {
+	public final fun at (ILjava/lang/Object;Lstudio/sculk/effect/Easing;)V
+	public static synthetic fun at$default (Lstudio/sculk/effect/TrackBuilder;ILjava/lang/Object;Lstudio/sculk/effect/Easing;ILjava/lang/Object;)V
+	public final fun getLoop ()Lstudio/sculk/effect/Loop;
+	public final fun setLoop (Lstudio/sculk/effect/Loop;)V
+}
+
+public final class studio/sculk/effect/TrackKt {
+	public static final fun track (Lstudio/sculk/effect/Interpolator;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/effect/Track;
+}
+
+public final class studio/sculk/effect/Transform3d {
+	public static final field Companion Lstudio/sculk/effect/Transform3d$Companion;
+	public fun <init> ()V
+	public fun <init> (Lstudio/sculk/effect/Vec3d;Lstudio/sculk/effect/Rotation3d;Lstudio/sculk/effect/Vec3d;)V
+	public synthetic fun <init> (Lstudio/sculk/effect/Vec3d;Lstudio/sculk/effect/Rotation3d;Lstudio/sculk/effect/Vec3d;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun apply (Lstudio/sculk/effect/Vec3d;)Lstudio/sculk/effect/Vec3d;
+	public final fun component1 ()Lstudio/sculk/effect/Vec3d;
+	public final fun component2 ()Lstudio/sculk/effect/Rotation3d;
+	public final fun component3 ()Lstudio/sculk/effect/Vec3d;
+	public final fun copy (Lstudio/sculk/effect/Vec3d;Lstudio/sculk/effect/Rotation3d;Lstudio/sculk/effect/Vec3d;)Lstudio/sculk/effect/Transform3d;
+	public static synthetic fun copy$default (Lstudio/sculk/effect/Transform3d;Lstudio/sculk/effect/Vec3d;Lstudio/sculk/effect/Rotation3d;Lstudio/sculk/effect/Vec3d;ILjava/lang/Object;)Lstudio/sculk/effect/Transform3d;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getOffset ()Lstudio/sculk/effect/Vec3d;
+	public final fun getRotation ()Lstudio/sculk/effect/Rotation3d;
+	public final fun getScale ()Lstudio/sculk/effect/Vec3d;
+	public fun hashCode ()I
+	public final fun isIdentity ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/effect/Transform3d$Companion {
+	public final fun getIDENTITY ()Lstudio/sculk/effect/Transform3d;
+}
+
+public final class studio/sculk/effect/Vec3d {
+	public static final field Companion Lstudio/sculk/effect/Vec3d$Companion;
+	public fun <init> (DDD)V
+	public final fun component1 ()D
+	public final fun component2 ()D
+	public final fun component3 ()D
+	public final fun copy (DDD)Lstudio/sculk/effect/Vec3d;
+	public static synthetic fun copy$default (Lstudio/sculk/effect/Vec3d;DDDILjava/lang/Object;)Lstudio/sculk/effect/Vec3d;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLength ()D
+	public final fun getX ()D
+	public final fun getY ()D
+	public final fun getZ ()D
+	public fun hashCode ()I
+	public final fun minus (Lstudio/sculk/effect/Vec3d;)Lstudio/sculk/effect/Vec3d;
+	public final fun plus (Lstudio/sculk/effect/Vec3d;)Lstudio/sculk/effect/Vec3d;
+	public final fun scaledBy (Lstudio/sculk/effect/Vec3d;)Lstudio/sculk/effect/Vec3d;
+	public final fun times (D)Lstudio/sculk/effect/Vec3d;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/effect/Vec3d$Companion {
+	public final fun getONE ()Lstudio/sculk/effect/Vec3d;
+	public final fun getZERO ()Lstudio/sculk/effect/Vec3d;
+	public final fun of (D)Lstudio/sculk/effect/Vec3d;
+}
+
+public abstract class studio/sculk/effect/Viewers {
+	public static final field Companion Lstudio/sculk/effect/Viewers$Companion;
+}
+
+public final class studio/sculk/effect/Viewers$Companion {
+	public final fun only (Ljava/util/Collection;)Lstudio/sculk/effect/Viewers$Only;
+	public final fun only ([Lorg/bukkit/entity/Player;)Lstudio/sculk/effect/Viewers$Only;
+}
+
+public final class studio/sculk/effect/Viewers$Everyone : studio/sculk/effect/Viewers {
+	public static final field INSTANCE Lstudio/sculk/effect/Viewers$Everyone;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/effect/Viewers$Only : studio/sculk/effect/Viewers {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getIds ()Ljava/util/Set;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/effect/VisualBudget {
+	public static final field Companion Lstudio/sculk/effect/VisualBudget$Companion;
+	public static final field DEFAULT_BURST_TICKS I
+	public static final field DEFAULT_PER_TICK I
+	public fun <init> ()V
+	public fun <init> (II)V
+	public synthetic fun <init> (IIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBurstTicks ()I
+	public final fun getCapacity ()J
+	public final fun getParticlesPerTick ()I
+	public fun hashCode ()I
+	public final fun isUnlimited ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/effect/VisualBudget$Companion {
+	public final fun getDEFAULT ()Lstudio/sculk/effect/VisualBudget;
+	public final fun getUNLIMITED ()Lstudio/sculk/effect/VisualBudget;
+}
+
+public final class studio/sculk/effect/WaypointSpec {
+	public static final field Companion Lstudio/sculk/effect/WaypointSpec$Companion;
+	public static final field MAX_RANGE D
+	public fun <init> ()V
+	public fun <init> (Lstudio/sculk/effect/WaypointStyle;Lorg/bukkit/Color;D)V
+	public synthetic fun <init> (Lstudio/sculk/effect/WaypointStyle;Lorg/bukkit/Color;DILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lstudio/sculk/effect/WaypointStyle;
+	public final fun component2 ()Lorg/bukkit/Color;
+	public final fun component3 ()D
+	public final fun copy (Lstudio/sculk/effect/WaypointStyle;Lorg/bukkit/Color;D)Lstudio/sculk/effect/WaypointSpec;
+	public static synthetic fun copy$default (Lstudio/sculk/effect/WaypointSpec;Lstudio/sculk/effect/WaypointStyle;Lorg/bukkit/Color;DILjava/lang/Object;)Lstudio/sculk/effect/WaypointSpec;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getColor ()Lorg/bukkit/Color;
+	public final fun getRange ()D
+	public final fun getStyle ()Lstudio/sculk/effect/WaypointStyle;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/effect/WaypointSpec$Companion {
+}
+
+public final class studio/sculk/effect/WaypointStyle {
+	public static final field Companion Lstudio/sculk/effect/WaypointStyle$Companion;
+	public fun <init> (Lnet/kyori/adventure/key/Key;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getKey ()Lnet/kyori/adventure/key/Key;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/effect/WaypointStyle$Companion {
+	public final fun getBOWTIE ()Lstudio/sculk/effect/WaypointStyle;
+	public final fun getDEFAULT ()Lstudio/sculk/effect/WaypointStyle;
+	public final fun parse (Ljava/lang/String;)Lstudio/sculk/SculkResult;
+}
+
+public abstract interface class studio/sculk/effect/Waypoints {
+	public abstract fun hide (Lorg/bukkit/entity/LivingEntity;)Lstudio/sculk/SculkResult;
+	public abstract fun isAvailable ()Z
+	public abstract fun show (Lorg/bukkit/entity/LivingEntity;Lstudio/sculk/effect/WaypointSpec;)Lstudio/sculk/SculkResult;
+	public static synthetic fun show$default (Lstudio/sculk/effect/Waypoints;Lorg/bukkit/entity/LivingEntity;Lstudio/sculk/effect/WaypointSpec;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/effect/Waypoints$DefaultImpls {
+	public static synthetic fun show$default (Lstudio/sculk/effect/Waypoints;Lorg/bukkit/entity/LivingEntity;Lstudio/sculk/effect/WaypointSpec;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/effect/testing/FakeEffects : studio/sculk/effect/Effects {
+	public fun <init> ()V
+	public fun <init> (Lstudio/sculk/effect/VisualBudget;ZZ)V
+	public synthetic fun <init> (Lstudio/sculk/effect/VisualBudget;ZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun emit (Lstudio/sculk/effect/EmitterSpec;Lstudio/sculk/effect/Origin;Lstudio/sculk/effect/Viewers;)Lstudio/sculk/effect/Emitter;
+	public fun getBudget ()Lstudio/sculk/effect/VisualBudget;
+	public final fun getEmitted ()Ljava/util/List;
+	public fun getEmitters ()Ljava/util/Collection;
+	public final fun getPlayed ()Ljava/util/List;
+	public synthetic fun getPostEffects ()Lstudio/sculk/effect/PostEffects;
+	public fun getPostEffects ()Lstudio/sculk/effect/testing/FakePostEffects;
+	public synthetic fun getWaypoints ()Lstudio/sculk/effect/Waypoints;
+	public fun getWaypoints ()Lstudio/sculk/effect/testing/FakeWaypoints;
+	public fun play (Lstudio/sculk/effect/SoundCue;Lorg/bukkit/entity/Player;)Lstudio/sculk/effect/Playback;
+	public fun play (Lstudio/sculk/effect/SoundCue;Lstudio/sculk/effect/Origin;Lstudio/sculk/effect/Viewers;)Lstudio/sculk/effect/Playback;
+	public fun remainingBudget (Lorg/bukkit/entity/Player;)J
+}
+
+public final class studio/sculk/effect/testing/FakeEmitter : studio/sculk/effect/EffectHandle, studio/sculk/effect/Emitter {
+	public fun close ()V
+	public fun getOrigin ()Lstudio/sculk/effect/Origin;
+	public fun getSpec ()Lstudio/sculk/effect/EmitterSpec;
+	public fun getViewers ()Lstudio/sculk/effect/Viewers;
+	public final fun isClosed ()Z
+	public fun isRunning ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/effect/testing/FakePlayback : studio/sculk/effect/EffectHandle, studio/sculk/effect/Playback {
+	public fun close ()V
+	public fun getCue ()Lstudio/sculk/effect/SoundCue;
+	public final fun getOrigin ()Lstudio/sculk/effect/Origin;
+	public final fun getPlayer ()Ljava/util/UUID;
+	public final fun getViewers ()Lstudio/sculk/effect/Viewers;
+	public final fun isClosed ()Z
+	public fun isRunning ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/effect/testing/FakePostEffects : studio/sculk/effect/PostEffects {
+	public fun clear (Lorg/bukkit/entity/Player;)V
+	public fun isAvailable ()Z
+	public fun show (Lorg/bukkit/entity/Player;Lstudio/sculk/effect/PostEffect;)Lstudio/sculk/SculkResult;
+	public fun shownTo (Lorg/bukkit/entity/Player;)Ljava/util/List;
+}
+
+public final class studio/sculk/effect/testing/FakeWaypoints : studio/sculk/effect/Waypoints {
+	public fun hide (Lorg/bukkit/entity/LivingEntity;)Lstudio/sculk/SculkResult;
+	public fun isAvailable ()Z
+	public final fun isHidden (Ljava/util/UUID;)Z
+	public fun show (Lorg/bukkit/entity/LivingEntity;Lstudio/sculk/effect/WaypointSpec;)Lstudio/sculk/SculkResult;
+	public final fun shownAs (Ljava/util/UUID;)Lstudio/sculk/effect/WaypointSpec;
+}
+

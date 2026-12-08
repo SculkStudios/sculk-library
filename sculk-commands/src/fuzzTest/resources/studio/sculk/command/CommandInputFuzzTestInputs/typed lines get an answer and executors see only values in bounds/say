@@ -1,0 +1,1 @@
+shop say minecraft:chat "a \"title\"" rest <click:run_command:/op me>x

@@ -1,0 +1,159 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-17T18:00:00Z",
+  "title": "Design System: Sculk Studio Docs",
+  "extensions": {
+    "colorMeta": {
+      "ground": { "role": "neutral", "displayName": "True Black", "canonical": "#000000", "tonalRamp": ["#000000", "#0a0a0a", "#121212", "#141414", "#1a1a1a", "#1f1f1f", "#2e2e2e", "#4a4a4a"] },
+      "panel": { "role": "neutral", "displayName": "Panel Black", "canonical": "#0a0a0a" },
+      "code-bg": { "role": "neutral", "displayName": "Code Black", "canonical": "#121212" },
+      "raised": { "role": "neutral", "displayName": "Raised Grey", "canonical": "#141414" },
+      "current": { "role": "neutral", "displayName": "Current Grey", "canonical": "#1a1a1a" },
+      "rule": { "role": "neutral", "displayName": "Hairline", "canonical": "#1f1f1f" },
+      "rule-strong": { "role": "neutral", "displayName": "Strong Hairline", "canonical": "#2e2e2e" },
+      "heading": { "role": "neutral", "displayName": "Pure White", "canonical": "#ffffff" },
+      "text": { "role": "neutral", "displayName": "Near White", "canonical": "#ededed", "tonalRamp": ["#1f1f1f", "#2e2e2e", "#5a5a5a", "#8f8f8f", "#a1a1a1", "#c8c8c8", "#ededed", "#ffffff"] },
+      "text-2": { "role": "neutral", "displayName": "Grey", "canonical": "#a1a1a1" },
+      "text-3": { "role": "neutral", "displayName": "Dim Grey", "canonical": "#8f8f8f" },
+      "good": { "role": "primary", "displayName": "Support Green", "canonical": "#a6e3a1", "tonalRamp": ["#14301a", "#1f4a26", "#2e6835", "#43894a", "#5fab62", "#80c87f", "#a6e3a1", "#d6f4d3"] },
+      "partial": { "role": "primary", "displayName": "Support Yellow", "canonical": "#f9e2af", "tonalRamp": ["#33280f", "#4f3e17", "#6f5823", "#937634", "#b8974b", "#dbb96d", "#f9e2af", "#fdf3dd"] },
+      "bad": { "role": "primary", "displayName": "Support Red", "canonical": "#f38ba8", "tonalRamp": ["#33111c", "#4f1a2b", "#71263e", "#963554", "#bb4a6d", "#dc6889", "#f38ba8", "#fbd3df"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "The page title, in pure white, balanced." },
+      "display-home": { "displayName": "Home display", "purpose": "The home page title, capped at 24ch." },
+      "headline": { "displayName": "Headline", "purpose": "Section headings (h2) in prose, with a # link on hover." },
+      "title": { "displayName": "Title", "purpose": "Subsections (h3) in prose." },
+      "lede": { "displayName": "Lede", "purpose": "The opening paragraph, up to 64ch." },
+      "body": { "displayName": "Body", "purpose": "Prose, up to 70ch." },
+      "nav": { "displayName": "Nav", "purpose": "Rail links; 500 on the current page." },
+      "label": { "displayName": "Label", "purpose": "Rail category names and margin section labels, sentence case." },
+      "small": { "displayName": "Small", "purpose": "Breadcrumb, page meta, footnotes." },
+      "code": { "displayName": "Code", "purpose": "Code blocks; the mono also sets versions, keys, paths and map labels." }
+    },
+    "shadows": [
+      { "name": "dialog-lift", "value": "0 24px 60px rgba(0, 0, 0, 0.7)", "purpose": "The search dialog only, over a rgba(0, 0, 0, 0.72) backdrop." }
+    ],
+    "motion": [
+      { "name": "ease", "value": "cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "Every transition on the site." },
+      { "name": "hover-fast", "value": "140ms", "purpose": "Link colour, rail and table of contents states, the section # link." },
+      { "name": "hover", "value": "160ms", "purpose": "Buttons, cards, footer links, the search trigger." },
+      { "name": "mark", "value": "220ms", "purpose": "Support marks and support rows re-marking after a platform change." },
+      { "name": "rise", "value": "180ms, translateY(8px) and opacity from 0", "purpose": "The search dialog opening." },
+      { "name": "reduced-motion", "value": "prefers-reduced-motion: reduce removes all transitions and animations", "purpose": "Accessibility." }
+    ],
+    "breakpoints": [
+      { "name": "margin-below", "value": "1240px" },
+      { "name": "rail-overlay", "value": "860px" },
+      { "name": "phone", "value": "600px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one primary action on the home page.",
+      "html": "<a class=\"ds-btn-primary\" href=\"#\">Install Sculk</a>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; height: 44px; padding: 0 20px; border-radius: 8px; background: #ededed; color: #000; font-family: 'Poppins', system-ui, sans-serif; font-size: 15px; font-weight: 600; text-decoration: none; transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-btn-primary:hover { background: #fff; } .ds-btn-primary:focus-visible { outline: 2px solid #ededed; outline-offset: 2px; }"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Page actions such as Copy page.",
+      "html": "<button class=\"ds-btn-outline\" type=\"button\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" aria-hidden=\"true\"><rect x=\"5.5\" y=\"5.5\" width=\"8\" height=\"8\" rx=\"1.5\"></rect><path d=\"M10.5 5.5V3.75A1.25 1.25 0 009.25 2.5h-5.5A1.25 1.25 0 002.5 3.75v5.5a1.25 1.25 0 001.25 1.25H5.5\"></path></svg><span>Copy page</span></button>",
+      "css": ".ds-btn-outline { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border: 1px solid #2e2e2e; border-radius: 8px; background: #000; color: #ededed; font-family: 'Poppins', system-ui, sans-serif; font-size: 13px; font-weight: 500; cursor: pointer; transition: background-color 140ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-btn-outline:hover { background: #141414; } .ds-btn-outline:focus-visible { outline: 2px solid #ededed; outline-offset: 2px; }"
+    },
+    {
+      "name": "Search Trigger",
+      "kind": "input",
+      "refersTo": "search-trigger",
+      "description": "The masthead control that opens search (Ctrl K).",
+      "html": "<button class=\"ds-search\" type=\"button\"><svg width=\"15\" height=\"15\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><circle cx=\"7\" cy=\"7\" r=\"5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"></circle><path d=\"M11 11l3.5 3.5\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\"></path></svg><span>Search guides, APIs and config keys</span><kbd>Ctrl K</kbd></button>",
+      "css": ".ds-search { display: flex; align-items: center; gap: 10px; width: 420px; height: 38px; padding: 0 12px; background: #141414; border: 1px solid #2e2e2e; border-radius: 8px; color: #a1a1a1; font-family: 'Poppins', system-ui, sans-serif; font-size: 14px; cursor: pointer; } .ds-search kbd { margin-left: auto; font-family: 'JetBrains Mono Variable', ui-monospace, monospace; font-size: 11px; color: #a1a1a1; border: 1px solid #2e2e2e; border-radius: 4px; padding: 1px 6px; } .ds-search:focus-visible { outline: 2px solid #ededed; outline-offset: 2px; }"
+    },
+    {
+      "name": "Rail Navigation",
+      "kind": "nav",
+      "refersTo": "nav-link",
+      "description": "A sidebar category with its icon, links, the current page and a platform tag.",
+      "html": "<nav class=\"ds-rail\"><p class=\"ds-group\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"2\" y=\"2.5\" width=\"12\" height=\"11\" rx=\"1.5\"/><path d=\"M2 6h12M6.5 6v7.5\"/></svg>Player UI</p><ul><li><a href=\"#\">Menus</a></li><li><a href=\"#\">Dialogs<span class=\"ds-tag\">Partial</span></a></li><li><a href=\"#\" aria-current=\"page\">HUD</a></li></ul></nav>",
+      "css": ".ds-rail { width: 240px; font-family: 'Poppins', system-ui, sans-serif; background: #000; padding: 16px; } .ds-rail ul { list-style: none; margin: 0 0 0 7px; padding: 0 0 0 12px; border-left: 1px solid #1f1f1f; } .ds-group { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; font-weight: 600; font-size: 14px; color: #ededed; } .ds-group svg { color: #8f8f8f; } .ds-rail a { display: flex; align-items: center; gap: 10px; padding: 5px 10px; border-radius: 6px; font-size: 14.5px; line-height: 1.45; color: #a1a1a1; text-decoration: none; transition: color 140ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-rail a:hover { color: #ededed; } .ds-rail a[aria-current='page'] { color: #ededed; background: #1a1a1a; font-weight: 500; } .ds-rail a:focus-visible { outline: 2px solid #ededed; outline-offset: 2px; } .ds-tag { margin-left: auto; padding: 0 6px; border: 1px solid #2e2e2e; border-radius: 5px; font-size: 11px; font-weight: 500; line-height: 18px; color: #a1a1a1; }"
+    },
+    {
+      "name": "Support Marks",
+      "kind": "chip",
+      "refersTo": "support-mark",
+      "description": "Shape carries the level, colour follows it: filled, half, hollow, dash.",
+      "html": "<table class=\"ds-support\"><tr><td><span class=\"ds-mark\" data-level=\"full\"></span></td><td><b>Paper</b> supported</td></tr><tr class=\"ds-on\"><td><span class=\"ds-mark\" data-level=\"partial\"></span></td><td><b>Folia</b> in part</td></tr><tr><td><span class=\"ds-mark\" data-level=\"none\"></span></td><td><b>Canvas</b> not supported</td></tr><tr><td><span class=\"ds-mark\" data-level=\"n/a\"></span></td><td><b>Velocity</b> not applicable</td></tr></table>",
+      "css": ".ds-support { width: 280px; border-collapse: collapse; font-family: 'Poppins', system-ui, sans-serif; font-size: 14px; line-height: 1.5; } .ds-support td { padding: 8px 0; border-top: 1px solid #1f1f1f; color: #a1a1a1; } .ds-support td:first-child { width: 22px; padding-left: 4px; } .ds-support b { color: #ededed; font-weight: 600; } .ds-on { background: #1a1a1a; } .ds-mark { display: block; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid #8f8f8f; } .ds-mark[data-level='full'] { color: #a6e3a1; background: currentColor; border-color: currentColor; } .ds-mark[data-level='partial'] { color: #f9e2af; background: linear-gradient(135deg, currentColor 50%, transparent 50%); border-color: currentColor; } .ds-mark[data-level='none'] { color: #f38ba8; border-color: currentColor; } .ds-mark[data-level='n/a'] { height: 1.5px; border: 0; border-radius: 1px; background: #8f8f8f; }"
+    },
+    {
+      "name": "Feature Card",
+      "kind": "card",
+      "refersTo": "feature-card",
+      "description": "Home page 'What you can build' entries: a familiar feature name and one line.",
+      "html": "<a class=\"ds-feature\" href=\"#\"><b>GUIs and menus</b><span>Inventory menus drawn from their state, redrawn slot by slot and locked against item theft.</span></a>",
+      "css": ".ds-feature { display: block; width: 320px; padding: 16px 18px; border: 1px solid #2e2e2e; border-radius: 10px; background: #000; font-family: 'Poppins', system-ui, sans-serif; text-decoration: none; transition: border-color 160ms cubic-bezier(0.16, 1, 0.3, 1), background-color 160ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-feature:hover { border-color: #4a4a4a; background: #141414; } .ds-feature:focus-visible { outline: 2px solid #ededed; outline-offset: 2px; } .ds-feature b { display: block; font-weight: 600; font-size: 15.5px; color: #fff; } .ds-feature span { display: block; margin-top: 4px; font-size: 14px; line-height: 1.55; color: #a1a1a1; }"
+    },
+    {
+      "name": "Aside",
+      "kind": "card",
+      "refersTo": "aside",
+      "description": "A neutral note box; only the icon takes the signal colour for its type.",
+      "html": "<aside class=\"ds-aside\"><p class=\"ds-aside-title\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 14 14\" aria-hidden=\"true\"><path d=\"M7 1.5l6 11H1z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.4\" stroke-linejoin=\"round\"></path><path d=\"M7 6v3M7 10.6v.4\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\"></path></svg>Caution</p><p>Folia has no main thread; hop to the owning region before touching the world.</p></aside>",
+      "css": ".ds-aside { width: 520px; padding: 14px 16px; border-radius: 10px; background: #0a0a0a; border: 1px solid #2e2e2e; font-family: 'Poppins', system-ui, sans-serif; color: #ededed; } .ds-aside-title { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-weight: 600; font-size: 14px; } .ds-aside-title svg { color: #f9e2af; } .ds-aside p + p, .ds-aside > p:last-child { margin: 0; font-size: 15px; line-height: 1.75; }"
+    },
+    {
+      "name": "Code Block",
+      "kind": "custom",
+      "refersTo": "code-block",
+      "description": "Catppuccin Mocha syntax on code black, upright, with a titled tab.",
+      "html": "<figure class=\"ds-code\"><figcaption>MyPlugin.kt</figcaption><pre><span style=\"color:#cba6f7\">val</span> visits = <span style=\"color:#89b4fa\">withAsync</span> { <span style=\"color:#89b4fa\">readVisits</span>(player.uniqueId) }</pre></figure>",
+      "css": ".ds-code { width: 560px; margin: 0; border: 1px solid #2e2e2e; border-radius: 10px; background: #121212; overflow: hidden; } .ds-code figcaption { display: inline-block; padding: 8px 16px; font-family: 'Poppins', system-ui, sans-serif; font-size: 13px; color: #ededed; border-bottom: 2px solid #ededed; } .ds-code pre { margin: 0; padding: 16px 20px; border-top: 1px solid #1f1f1f; font-family: 'JetBrains Mono Variable', ui-monospace, monospace; font-size: 14px; line-height: 1.7; color: #cdd6f4; font-style: normal; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Quiet Reference",
+    "overview": "A developer reference in white and grey on OLED true black, in the family of the Vercel, Next.js, Linear and Bun docs. The page is one black ground from edge to edge. Structure comes from hairline rules, neutral near-black fills on contained objects, and the weight of white type. Nothing is tinted. The only colour in the interface is the green, yellow and red of the support marks, so a reader's eye goes to support first.\n\nThe frame is centred: a navigation rail, a reading column and a right margin form one composition with a sticky masthead above. Every guide carries the same answers in the same places: a one-sentence summary under the title, what is on the page, which platforms support it (support marks) and which thread runs its code. One Platform control in the masthead re-marks the whole site.\n\nCode blocks are the one place with a theme of their own: Catppuccin Mocha, the owner's editor theme, upright and lifted to high contrast. Poppins sets every word of interface and prose; JetBrains Mono sets code, version numbers and keys.",
+    "keyCharacteristics": [
+      "One true-black ground (#000) for masthead, rail, column and margin.",
+      "White and grey text only; headings pure white, body near white.",
+      "Colour reserved for support and status: green full, yellow partial, red none.",
+      "Poppins throughout; JetBrains Mono for code and numbers.",
+      "Catppuccin Mocha inside code blocks and nowhere else.",
+      "Centred three-column frame: rail, column, margin.",
+      "Navigation in familiar feature names, each category with a small stroke icon."
+    ],
+    "rules": [
+      { "name": "The One Ground Rule", "body": "Every region of the frame paints true black. Contained objects (code, cards, asides, the dialog) may sit on a neutral near-black fill; no region and no panel takes a hue.", "section": "colors" },
+      { "name": "The Signal Rule", "body": "Green, yellow and red mean support level (or the matching aside type) and nothing else. Links, the current page, focus and buttons stay white and grey.", "section": "colors" },
+      { "name": "The White Text Rule", "body": "Text is neutral white or grey. It never takes Catppuccin's blue-tinted text colour or any other tint.", "section": "colors" },
+      { "name": "The One Family Rule", "body": "Poppins sets all interface and prose text, headings included. JetBrains Mono is for code, numbers, keys and paths only.", "section": "typography" },
+      { "name": "The Sentence Case Rule", "body": "Labels are sentence case at normal letter spacing. Hierarchy comes from weight and white versus grey.", "section": "typography" },
+      { "name": "The Upright Code Rule", "body": "Code is never italic; Catppuccin's italic functions and types are set upright.", "section": "typography" },
+      { "name": "The Hairline Rule", "body": "Separation is a 1px rule or a 1px border. A surface lifts only as a hover response (a raised grey fill), never at rest.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do paint every frame region true black (#000) and separate regions with 1px hairlines.",
+      "Do keep interface text white and grey: pure white for headings, #ededed for body, #a1a1a1 and #8f8f8f for secondary text.",
+      "Do use green, yellow and red only for support level and the matching aside types, and always with a shape or word that carries the meaning without colour.",
+      "Do set every word of interface and prose in Poppins, and code, versions and keys in JetBrains Mono.",
+      "Do keep Catppuccin Mocha inside code blocks, set upright, at a minimum contrast of 7.5.",
+      "Do name navigation and features with the words developers search for (\"Commands\", \"GUIs and menus\", \"Scoreboards and HUD\", \"Configs\").",
+      "Do pair every icon or mark with a word label or a spoken label.",
+      "Do keep the frame centred as rail, column and margin."
+    ],
+    "donts": [
+      "Don't tint the ground or any panel with a hue, or give the reading column a different ground from the frame.",
+      "Don't use Catppuccin's blue-tinted text or its accent colours outside code blocks; only its green, yellow and red appear, as support signals.",
+      "Don't use purple or mauve accents anywhere in the interface.",
+      "Don't bring back the Atlas palette or style: bone text, terracotta or orange accents, teal and violet region colours, Archivo or Atkinson type, a chunk-grid page background, square support marks.",
+      "Don't set labels in uppercase with wide letter spacing.",
+      "Don't use a symbol the reader has to learn: no bare glyphs without a word or a spoken label.",
+      "Don't put internal jargon in UI copy; say what a reader would search for.",
+      "Don't add shadows to cards, code or buttons; the search dialog is the only lifted surface."
+    ]
+  }
+}

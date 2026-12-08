@@ -1,0 +1,284 @@
+---
+title: Resource packs
+description: "Send required packs before the world loads, know exactly how each player answered, host packs from your plugin and keep text centred with custom fonts."
+module: sculk-resourcepack
+since: '6.0'
+runs: any
+support:
+  paper: { level: full, note: 'in the configuration phase from 1.21.7; on join with a hold on 1.21.4' }
+  folia: { level: full, note: 'the configuration path, as on Paper 26.3; not yet run in the suite' }
+  canvas: { level: full, note: 'as on Folia' }
+  velocity: { level: partial, note: 'proxy packs through sculk-resourcepack-velocity, run on Velocity 4.3.1; no join-pack policies' }
+compiled: true
+---
+
+import { Aside } from '~/components/mdx';
+
+`sculk-resourcepack` (package `studio.sculk.resourcepack`) sends resource packs and tells you how
+every player answered. A pack your server needs goes out while the player is still on the loading
+screen, so nobody walks around untextured, and a player who declines is told why. It also writes
+`pack.mcmeta` for the server it runs on, serves packs from your plugin with
+`sculk-resourcepack-ktor`, and measures your pack's fonts so centred and wrapped text stays right.
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    implementation("studio.sculk:sculk-resourcepack:6.0.0")
+    // Only to serve packs from the plugin itself:
+    implementation("studio.sculk:sculk-resourcepack-ktor:6.0.0")
+    compileOnly("io.ktor:ktor-server-cio:3.6.2")
+}
+```
+
+The embedded host runs on [`sculk-web`](/guides/web/): list `io.ktor:ktor-server-cio:3.6.2` under
+`libraries` in `plugin.yml` rather than shading Ktor.
+
+<Aside type="caution" title="Experimental">
+  These modules are `@SculkExperimental` and may change in a minor release. Opt in with
+  `@OptIn(SculkExperimental::class)` on the code that uses them.
+</Aside>
+
+## Host a pack and require it
+
+```kotlin
+import studio.sculk.resourcepack.JoinPack
+import studio.sculk.resourcepack.RequiredPackPolicy
+import studio.sculk.resourcepack.ResourcePacks
+import studio.sculk.resourcepack.ktor.EmbeddedPackHost
+import studio.sculk.resourcepack.ktor.PackHostSettings
+import studio.sculk.web.WebSettings
+
+override suspend fun start() {
+    val host = EmbeddedPackHost.open(
+        sculk.scope,
+        PackHostSettings(WebSettings(port = 8163, host = "0.0.0.0"), publicUrl = URI.create("https://packs.example.com")),
+    ).getOrThrow()
+    val hosted = withAsync { host.publish("ui", buildPack().toZip()) }.getOrThrow()
+
+    val packs = ResourcePacks(
+        sculk,
+        listOf(
+            JoinPack(
+                hosted.descriptor(owner = name, prompt = "<gold>Our menus need this pack, <player>.", required = true),
+                RequiredPackPolicy.Kick("<red>The pack is required to play here (<state>)."),
+            ),
+        ),
+    )
+}
+```
+
+`publish` returns the URL and the SHA-1 the client checks.
+
+- A pack name is 1 to 64 of `a-z`, `0-9`, `_`, `-` and `.`. Publishing the same name again replaces
+  the pack.
+- A pack is served at `/packs/<sha1>.zip`, so a new build always gets a new URL and no cache can hand
+  out an old one. The response carries the SHA-1 as its `ETag` and a one-day `Cache-Control`; a client
+  that already has it gets `304`.
+- Every other path is `404`. Each address may make 30 requests a minute unless the `WebSettings` set
+  their own `rateLimit`.
+- Packs are held in memory: by default at most 16 names (`maxPacks`) and 512 MiB in all
+  (`maxTotalBytes`). A publish past either fails with `InvalidInput`.
+- `host.unpublish(name)` stops serving one pack and `host.published` lists them. The host stops when
+  the scope it was opened in closes, or with `host.close()`.
+- `open` returns a failure instead of a host when the port is taken or cannot be bound, and must be
+  called off the game threads.
+
+Where it listens is the `WebSettings` every `sculk-web` server takes, so the same config section
+serves both; the host takes no request bodies and has no health endpoint whatever they say. Behind a
+reverse proxy, set `publicUrl` to the address players reach, the web settings' `trustedProxies` to
+the proxy's IP, and their `basePath` only if the proxy forwards the prefix. Without a proxy, bind `0.0.0.0`
+deliberately; the default `127.0.0.1` reaches only clients on the same machine.
+
+A pack you upload elsewhere goes through `ExternalPackHost(URI.create("https://cdn.example.com/packs"), verify = true)`,
+which downloads the URL and fails with `PackFailure.HashMismatch` if it serves a different build
+(`Unreachable` if it cannot be fetched, `Refused` for a non-https or private-network URL unless you
+pass `allowPrivateNetwork = true`). Both hosts are `PackHost`s, so code that only needs to publish
+can take that interface, and `FakePackHost` stands in for it in tests.
+
+## What the player sees
+
+| Server | When join packs go out | Meanwhile |
+| --- | --- | --- |
+| Paper 1.21.7 and later | In the configuration phase | The loading screen stays up until every waiting pack is in |
+| Paper 1.21.4 | As the player joins | A waiting pack holds them: no moving, interacting, dropping, commands or damage |
+
+Sculk picks the path by looking for Paper's configuration event, not by reading the version.
+
+| Policy | Waits | Then |
+| --- | --- | --- |
+| `Allow` | No | The player plays whatever they answer |
+| `Hold(timeout)` | Until the pack is in or `timeout` passes (2 minutes by default) | The player plays |
+| `Kick(message, timeout)` | The same | Disconnected with `message` unless the pack loaded |
+
+`message` and `prompt` are templates: `<player>` and `<state>` are filled in unparsed, so a player
+name never becomes markup. `<state>` is the final state, such as `DECLINED`, or `TIMED_OUT`.
+
+## Offer a pack later and wait for it
+
+```kotlin
+val stack = packs.stack(player) ?: return
+val attempt = stack.offer(seasonal.descriptor(owner = name, prompt = "<green>Winter textures?"))
+when (val answer = attempt.await(60.seconds)) {
+    is SculkResult.Success -> if (answer.value == PackState.LOADED) player.sendRichMessage("<green>Enjoy!")
+    is SculkFailure -> logger.info("${player.name} has not answered: ${answer.message}")
+}
+```
+
+Every offer is an attempt that moves forward only: `OFFERED`, `ACCEPTED`, `DOWNLOADED`, then one of
+`LOADED`, `DECLINED`, `FAILED_DOWNLOAD`, `INVALID_URL`, `FAILED_RELOAD`, `DISCARDED`, `REMOVED` or
+`DISCONNECTED`. Answers out of order are ignored. `history` lists the states it went through;
+`stack.remove(id)` takes a pack back. Statuses follow the pack's id, and arrive while the player
+is configuring, when Paper's `PlayerResourcePackStatusEvent` does not fire.
+
+Give each pack a stable id with `PackIds.server(owner, name)`, which `descriptor` does for you, so a
+client that already holds a pack does not download it again. Proxy packs from
+`sculk-resourcepack-velocity` take `PackIds.proxy`, so they never replace a backend's pack.
+
+## Proxy packs on Velocity
+
+```kotlin
+class NetworkPack(sculk: VelocityRuntime, hostedUrl: URI, sha1: Sha1) {
+    private val packs = VelocityPacks(sculk)
+    private val network = PackDescriptor(PackIds.proxy("network", "ui"), hostedUrl, sha1, prompt = "<gold>The network pack, <player>", required = true)
+
+    init {
+        sculk.events.listen<ServerPostConnectEvent> { event ->
+            if (event.previousServer == null) packs.stack(event.player).offer(network)
+        }
+    }
+}
+```
+
+`VelocityPacks` offers packs from the proxy itself, beside whatever each backend sends, and follows
+them through the same states by pack id. Host the zip anywhere the client can reach; the embedded
+host above is Paper-side. Offer a proxy pack once, when the player first reaches a backend: it
+stays applied when they switch servers, and offering it again while it is loaded sends nothing and
+returns its `LOADED` attempt.
+
+- A required pack that is declined disconnects the player; that is Velocity's own rule. A pack that
+  is not required may be declined and the player stays. There are no `Hold` or `Kick` policies on
+  the proxy.
+- `offer` throws `IllegalArgumentException` for an id the player holds from a backend, and for a
+  pack whose SHA-1 the player already has applied under another id, which Velocity will not send.
+- Velocity can only remove a pack the client has answered. `remove` on an unanswered offer ends the
+  attempt `REMOVED` at once and takes the pack back when the client answers; a client that never
+  answers keeps the prompt.
+- A backend's pack also stays applied across a switch unless the next backend removes or replaces
+  it; Velocity does not clear it.
+
+## Pack metadata for this server
+
+```kotlin
+val format = PackFormat.ofServer().getOrThrow()  // 46 on 1.21.4, 97.1 on 26.3
+val meta = PackMeta("My plugin UI", PackFormatRange(PackFormat(46), format))
+val pack = PackFiles.of(mapOf("pack.mcmeta" to meta.toJson().toByteArray(), /* assets */))
+```
+
+The format comes from the server jar's own version file, so a new Minecraft version needs no
+update. `toJson` writes `min_format` and `max_format` for 1.21.9 and later clients and
+`pack_format` with `supported_formats` for older ones, so one pack can span 1.21.4 to 26.3;
+`PackOverlay` entries get the same treatment. `toZip` gives the same bytes, and so the same SHA-1,
+for the same files.
+
+## Build a pack in code
+
+`sculk-resourcepack-model` (package `studio.sculk.resourcepack.model`, pulled in by `sculk-resourcepack`)
+describes a pack with types instead of hand-written JSON. The Gradle plugin uses the same classes, so a
+pack built at run time and one built by `./gradlew build` follow the same rules.
+
+```kotlin
+val ruby = ResourceId.of("shop:item/ruby")
+val built = PackBuilder("shop")
+    .texture(ruby, rubyPng)
+    .model(ruby, ModelFile.generated(ruby))
+    .itemModel(
+        ResourceId.of("shop:ruby"),
+        ItemModelDefinition(
+            ItemModel.Select(
+                SelectProperty.customModelData(0),
+                listOf(SelectCase.of(ItemModel.Model(ResourceId.of("shop:item/ruby_glowing")), "glowing")),
+                fallback = ItemModel.Model(ruby),
+            ),
+        ),
+    )
+    .equipment(ResourceId.of("shop:ruby"), EquipmentModel.armour(ResourceId.of("shop:ruby")))
+    .sound("ui.buy", SoundEvent(listOf(Sound(ResourceId.of("shop:ui/buy")))))
+    .soundFile(ResourceId.of("shop:ui/buy"), buyOgg)
+    .language(Language("en_us", mapOf("item.shop.ruby" to "Ruby")))
+    .glyph(GlyphSpec("coin", ResourceId.of("shop:font/coin.png"), ascent = 7))
+    .shiftFont()
+    .build().getOrThrow()
+
+val meta = PackMeta("Shop", PackFormatRange(PackFormat(46), PackFormat.ofServer().getOrThrow()))
+val files = built.toPackFiles(meta)
+files.check(meta.formats).forEach { sculk.log.warn(it.toString()) }
+val hosted = host.publish("shop", files.toZip()).getOrThrow()
+```
+
+Item model definitions cover `model`, `composite`, `condition`, `select`, `range_dispatch`, `special`,
+`empty` and `bundle/selected_item`, with factories for every property, tint and special renderer the
+1.21.4 to 26.3 clients know. Every file is written by a JSON serializer at the path of a `ResourceId`,
+which refuses `..`, upper case and empty segments, so no id or value can escape its file. `build`
+fails, rather than throwing, when a glyph's texture is missing or a file is over `PackLimits`
+(8 MiB a file, 250 MiB in all by default).
+
+### Merge several plugins' packs
+
+A player can hold several packs, but one pack per server is kinder. `PackMerger` merges them the way
+the client merges a pack stack: font providers concatenate, atlas sources, `sounds.json` events and
+language keys unite, and any other file that differs is a conflict.
+
+```kotlin
+val merged = PackMerger.merge(listOf(PackContribution("Shop", shop.files), PackContribution("Hud", hud.files)))
+merged.conflicts.forEach { sculk.log.warn(it.toString()) }  // the earlier contribution's file is kept
+val files = merged.requireNoConflicts().getOrThrow().toPackFiles(meta)
+```
+
+### Version rules
+
+`PackRules` (and `PackFiles.check`) checks a pack against the clients its format range reaches:
+
+| Rule | | What |
+| --- | --- | --- |
+| PR001 | error | special models `bed`, `standing_sign`, `hanging_sign` reaching 26.2 or later |
+| PR002 | error | the `map_color` tint reaching 26.3 or later |
+| PR003 | error | the `component` condition or select property reaching 1.21.4 |
+| PR004 | warning | `oversized_in_gui`, `swap_animation_scale` or `transformation` for clients that ignore them |
+| PR005 | warning | the `on_shelf` display context before 1.21.9 |
+| PR006 | warning | `minecraft:intentionally_empty` reaching 26.4 |
+| PR007 | warning | `menu.custom_options*` or `menu.custom_screen_info*` language keys reaching 26.4 |
+| PR008 | warning | core shaders or post effects outside an overlay |
+| PR009 | warning | `darkened_cutout_mipmap` reaching 1.21.11 or later |
+| PR010 | warning | trim palettes under `textures/trims/color_palettes/` reaching 26.3 or later |
+| PR011 | error | a bitmap font whose rows differ in length or whose image does not divide into its grid |
+| PR012 | warning | a character two providers of one font define |
+| PR013 | warning | a PNG over 8192 pixels a side |
+| PR014 | warning | an overlay whose formats reach outside the pack's |
+
+A file inside an overlay is judged by the overlay's formats, so an old feature can stay for old
+clients in an overlay that ends before it was removed. The Gradle plugin runs the same rules and
+fails the build on an error. `PackFormatTable` gives the format of any version from 1.21.4 off-server,
+including 26.4 (104.0).
+
+## Centre and wrap text with your fonts
+
+```kotlin
+val font = FontScanner.scan(pack, log = sculk.log).getOrThrow().glyphWidths()
+player.sendMessage(font.centre(text.render("<gold> Daily rewards")))
+```
+
+The scanner measures `bitmap` glyphs the way the client does and reads `space` advances, negative
+ones included, and follows `reference` providers. `ttf` and `unihex` fonts cannot be measured
+without a rasteriser; their glyphs keep the vanilla widths and the scan logs a note.
+
+## Test without a server
+
+```kotlin
+val packs = FakeResourcePacks(listOf(join))
+val stack = packs.connect(playerId)
+stack.answer(join.pack.id, PackState.ACCEPTED, PackState.DOWNLOADED, PackState.LOADED)
+assertEquals(SculkResult.success(PackState.LOADED), stack.attempts.single().await(1.seconds))
+```
+
+`FakeResourcePacks`, `FakePackStack` and `FakePackHost` are in `studio.sculk.resourcepack.testing`.
+They run the real state machine. They do not hold, kick or render prompts; test those on a server
+with a real client, as Sculk's `integration-tests/resourcepacks` does.

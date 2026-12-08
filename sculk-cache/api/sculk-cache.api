@@ -1,0 +1,96 @@
+public abstract interface class studio/sculk/cache/Cache : studio/sculk/SculkHandle {
+	public static final field Companion Lstudio/sculk/cache/Cache$Companion;
+	public abstract fun estimatedSize ()J
+	public abstract fun get (Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getAll (Ljava/util/Collection;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getIfPresent (Ljava/lang/Object;)Lstudio/sculk/cache/CacheLookup;
+	public abstract fun invalidate (Ljava/lang/Object;)V
+	public abstract fun invalidateAll ()V
+	public abstract fun invalidateIf (Lkotlin/jvm/functions/Function1;)V
+	public abstract fun put (Ljava/lang/Object;Ljava/lang/Object;)V
+	public abstract fun stats ()Lstudio/sculk/cache/CacheStats;
+}
+
+public final class studio/sculk/cache/Cache$Companion {
+	public final fun open (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/cache/CacheSettings;Lstudio/sculk/time/SculkClock;Lkotlin/coroutines/CoroutineContext;Lstudio/sculk/FailureReporter;)Lstudio/sculk/cache/Cache;
+	public static synthetic fun open$default (Lstudio/sculk/cache/Cache$Companion;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/cache/CacheSettings;Lstudio/sculk/time/SculkClock;Lkotlin/coroutines/CoroutineContext;Lstudio/sculk/FailureReporter;ILjava/lang/Object;)Lstudio/sculk/cache/Cache;
+}
+
+public abstract interface class studio/sculk/cache/CacheLoader {
+	public abstract fun load (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun loadAll (Ljava/util/Set;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/cache/CacheLoader$DefaultImpls {
+	public static fun loadAll (Lstudio/sculk/cache/CacheLoader;Ljava/util/Set;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/cache/CacheLoaderKt {
+	public static final fun withLoader (Lstudio/sculk/cache/Cache;Lstudio/sculk/cache/CacheLoader;)Lstudio/sculk/cache/LoadingCache;
+}
+
+public abstract interface class studio/sculk/cache/CacheLookup {
+}
+
+public final class studio/sculk/cache/CacheLookup$Absent : studio/sculk/cache/CacheLookup {
+	public static final field INSTANCE Lstudio/sculk/cache/CacheLookup$Absent;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/cache/CacheLookup$Missing : studio/sculk/cache/CacheLookup {
+	public static final field INSTANCE Lstudio/sculk/cache/CacheLookup$Missing;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/cache/CacheLookup$Present : studio/sculk/cache/CacheLookup {
+	public fun <init> (Ljava/lang/Object;)V
+	public final fun component1 ()Ljava/lang/Object;
+	public final fun copy (Ljava/lang/Object;)Lstudio/sculk/cache/CacheLookup$Present;
+	public static synthetic fun copy$default (Lstudio/sculk/cache/CacheLookup$Present;Ljava/lang/Object;ILjava/lang/Object;)Lstudio/sculk/cache/CacheLookup$Present;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()Ljava/lang/Object;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/cache/CacheSettings {
+	public synthetic fun <init> (JLkotlin/time/Duration;Lkotlin/time/Duration;Lkotlin/time/Duration;Lkotlin/time/Duration;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLkotlin/time/Duration;Lkotlin/time/Duration;Lkotlin/time/Duration;Lkotlin/time/Duration;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAbsentFor-FghU774 ()Lkotlin/time/Duration;
+	public final fun getExpireAfterAccess-FghU774 ()Lkotlin/time/Duration;
+	public final fun getExpireAfterWrite-FghU774 ()Lkotlin/time/Duration;
+	public final fun getMaximumSize ()J
+	public final fun getRefreshAfterWrite-FghU774 ()Lkotlin/time/Duration;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/cache/CacheStats {
+	public synthetic fun <init> (JJJJJJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEvictions ()J
+	public final fun getHitRate ()D
+	public final fun getHits ()J
+	public final fun getLoadFailures ()J
+	public final fun getLoadSuccesses ()J
+	public final fun getLoadTime-UwyO8pc ()J
+	public final fun getMisses ()J
+	public final fun getRefreshes ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/cache/LoadingCache : studio/sculk/cache/Cache {
+	public fun get (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getAll (Ljava/util/Collection;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getLoader ()Lstudio/sculk/cache/CacheLoader;
+}
+
+public final class studio/sculk/cache/LoadingCache$DefaultImpls {
+	public static fun get (Lstudio/sculk/cache/LoadingCache;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun getAll (Lstudio/sculk/cache/LoadingCache;Ljava/util/Collection;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+

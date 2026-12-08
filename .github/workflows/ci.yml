@@ -2,175 +2,378 @@ name: CI
 
 on:
   push:
-    branches: [main, "release/**"]
+    branches: [main, dev]
   pull_request:
-    branches: [main, "release/**"]
+    branches: [main, dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  build:
-    name: Build & Test
+  # The whole history on every run: it takes seconds, and the repository is to become public, where any
+  # secret ever committed is exposed. gitleaks-action needs a licence key for organisation repositories, so
+  # the MIT binary runs directly. Reviewed false positives are listed in .gitleaksignore.
+  secrets:
+    name: Secret scan
     runs-on: ubuntu-latest
-
+    timeout-minutes: 10
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Set up JDK 21
-        uses: actions/setup-java@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          distribution: temurin
-          java-version: 25
-          cache: gradle
+          fetch-depth: 0
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-
-      # `build` already depends on `test` and `ktlintCheck`; running them as separate steps
-      # re-ran the whole task graph three times per job.
-      - name: Build
-        run: ./gradlew build --no-daemon
-
-      # The committed .api files are the public surface. A change to them has to be deliberate and
-      # visible in the diff, which is the only thing that makes a stability marker mean anything.
-      - name: Check public API
-        run: ./gradlew apiCheck --no-daemon
-
-      - name: Upload test reports
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: test-reports
-          path: "**/build/reports/tests/"
-
-  # Separate from `build` on purpose, and not because of wall-clock time — GitHub runs jobs in
-  # parallel, so this costs a trivial edit nothing. It is separate because the two answer different
-  # questions. `build` is the fast loop: compile, ktlint, every embedded-engine test. This one only
-  # ever fails for one reason — a statement a real server rejects — and keeping it apart means that
-  # reason is legible in the checks list rather than buried in a suite of 900 tests, and that a
-  # database that failed to start cannot be mistaken for a compile error.
-  databases:
-    name: Real Databases
-    runs-on: ubuntu-latest
-
-    services:
-      # Genuine MySQL, never MariaDB. They are one `SqlDialect` here because the MariaDB driver
-      # talks to both, and MariaDB accepts syntax MySQL has never had — so a MariaDB container in
-      # this slot proves the opposite of what it looks like it proves. That substitution is exactly
-      # how `CREATE INDEX IF NOT EXISTS` reached customers.
-      mysql:
-        image: mysql:8
-        env:
-          MYSQL_ROOT_PASSWORD: root
-          MYSQL_DATABASE: sculk
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
-          --health-interval=5s
-          --health-timeout=5s
-          --health-retries=30
-          --health-start-period=20s
-
-      mariadb:
-        image: mariadb:13
-        env:
-          MARIADB_ROOT_PASSWORD: root
-          MARIADB_DATABASE: sculk
-        ports:
-          - 3307:3306
-        options: >-
-          --health-cmd="healthcheck.sh --connect --innodb_initialized"
-          --health-interval=5s
-          --health-timeout=5s
-          --health-retries=30
-
-      postgres:
-        image: postgres:19
-        env:
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: sculk
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd=pg_isready
-          --health-interval=5s
-          --health-timeout=5s
-          --health-retries=30
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Set up JDK 21
-        uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: 25
-          cache: gradle
-
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-
-      # The MySQL URL uses the MariaDB driver deliberately: that is the driver SculkData picks for
-      # SqlDialect.MYSQL, so testing through anything else would test a path no server runs.
-      #
-      # `allowPublicKeyRetrieval` is here because these tests build their own JDBC URL from this env
-      # var rather than going through `SculkData.urlFor`, so it has to carry what a real connection
-      # would. MySQL 8 authenticates with caching_sha2_password by default and that exchange needs
-      # either TLS or the server's public key; without one the connection fails before a statement is
-      # sent. `urlFor` appends the same flag when `use-ssl` is off, and `SculkDataUrlTest` is what
-      # actually pins that — this job proves the SQL, not the connection string.
-      - name: Test against MySQL, MariaDB and PostgreSQL
-        env:
-          SCULK_MYSQL_URL: "jdbc:mariadb://127.0.0.1:3306/sculk?user=root&password=root&allowPublicKeyRetrieval=true"
-          SCULK_MARIADB_URL: "jdbc:mariadb://127.0.0.1:3307/sculk?user=root&password=root"
-          SCULK_POSTGRES_URL: "jdbc:postgresql://127.0.0.1:5432/sculk?user=postgres&password=postgres"
-        run: ./gradlew :sculk-data:test --no-daemon
-
-      # These tests skip themselves when their env var is unset, which is right for a laptop and
-      # silent failure here: a renamed variable or a container that never came up would turn this
-      # job green while running nothing. A skip in this job is a failure.
-      - name: Assert no engine was skipped
-        if: always()
+      - name: Scan every commit with gitleaks
         run: |
-          status=0
-          for suite in MySqlIntegrationTest MariaDbIntegrationTest PostgresIntegrationTest; do
-            report="sculk-data/build/test-results/test/TEST-studio.sculk.data.$suite.xml"
-            if [ ! -f "$report" ]; then
-              echo "::error::$suite did not run at all — its URL variable is unset or misspelt."
-              status=1
-            elif ! grep -q 'skipped="0"' "$report"; then
-              echo "::error::$suite reported skipped tests; the database it needs was not reachable."
-              status=1
-            fi
-          done
-          exit $status
+          curl -sSfLo "$RUNNER_TEMP/gitleaks.tar.gz" \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --log-opts=--all --redact --no-banner .
+
+  # What a change touches. Docs-only changes (docs/ but the Dokka stylesheet, and top-level Markdown but
+  # COMPATIBILITY.md, which checkServerMatrix reads) skip the Gradle jobs. Tooling proofs run on every pull
+  # request and main push, and on a dev push only when build-logic, the root build, the wrapper or the tooling
+  # changed (a module's own build script or the version catalog waits for the pull request); of those, the Gradle
+  # and Maven plugins' functional tests run on a dev push only when the plugins or build-logic changed.
+  changes:
+    name: Changed paths
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+      tooling: ${{ steps.diff.outputs.tooling }}
+      plugins: ${{ steps.diff.outputs.plugins }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Classify the changed paths
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BASE: ${{ github.event.before }}
+        run: |
+          base="${PR_BASE:-$PUSH_BASE}"
+          if [ "$EVENT" = workflow_dispatch ] || [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            echo "tooling=true" >> "$GITHUB_OUTPUT"
+            echo "plugins=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          code=false
+          tooling=false
+          plugins=false
+          while IFS= read -r path; do
+            [ -z "$path" ] && continue
+            case "$path" in
+              docs/dokka/*|COMPATIBILITY.md) code=true ;;
+              docs/*) ;;
+              */*) code=true ;;
+              *.md) ;;
+              *) code=true ;;
+            esac
+            case "$path" in
+              build-logic/*|gradle/wrapper/*|tooling/*|sculk-bom/*|sculk-catalog/*|sculk-paper-all/*|sculk-tooling-core/*|\
+              sculk-gradle-plugin/*|sculk-maven-plugin/*|integration-tests/consumers/*|settings.gradle.kts|build.gradle.kts|\
+              gradle.properties)
+                tooling=true ;;
+            esac
+            case "$path" in
+              build-logic/*|gradle/wrapper/*|sculk-tooling-core/*|sculk-gradle-plugin/*|sculk-maven-plugin/*|\
+              tooling/maven-descriptor/*|gradle.properties)
+                plugins=true ;;
+            esac
+          done < <(git diff --name-only "$base" HEAD)
+          if [ "$EVENT" != push ] || [ "$REF" = refs/heads/main ]; then tooling=$code; plugins=$code; fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "tooling=$tooling" >> "$GITHUB_OUTPUT"
+          echo "plugins=$plugins" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    # Four-core runners: about 5 minutes for the build and under 10 for the tooling proofs. Three times that is a hang.
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The last version listed becomes JAVA_HOME and runs Gradle; the build compiles on 25 and runs
+      # the unit tests on both, so both must be installed.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: |
+            21
+            25
+
+      # Gradle only writes its cache from the default branch unless told otherwise, and 6 lives on dev. The cache
+      # holds the build cache too. Cleanup would drop every entry this job did not read, so a dev push without the
+      # tooling proofs would throw away the Dokka and publication outputs the next proof run reuses; Gradle itself
+      # still deletes build cache entries unused for a week.
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/dev' }}
+          cache-cleanup: never
+
+      - name: Build, test on Java 21 and 25, check ABI, architecture, bytecode level and dependency licences
+        run: ./gradlew build checkLicense
+
+      # The Maven plugin's functional tests resolve Maven's own plugins into a repository in the Gradle home; the
+      # tests delete Sculk's artifacts from it first, so only third-party files are reused.
+      - name: Restore the Maven repository of the Maven plugin's functional tests
+        if: needs.changes.outputs.tooling == 'true' && needs.changes.outputs.plugins == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/sculk-functional-m2
+          key: maven-functional-${{ hashFiles('build-logic/src/main/kotlin/studio/sculk/gradle/MavenDistributions.kt', 'gradle/libs.versions.toml', 'sculk-maven-plugin/src/functionalTest/**') }}
+          restore-keys: maven-functional-
+
+      # The tooling proofs in one invocation, so they share one configuration and run side by side. With
+      # --continue each runs even when another fails, and Gradle's failure summary names every failed task.
+      - name: Publish, stage and check the Central bundle, write the SBOM, consume Sculk, generate projects
+        if: needs.changes.outputs.tooling == 'true'
+        env:
+          PLUGINS: ${{ needs.changes.outputs.plugins }}
+        run: |
+          tasks=(
+            # Every publication of every module, into the build's consumer test repository.
+            :integration-tests:consumers:publishForConsumers
+            # The Central bundle checked, and the aggregate SBOM.
+            verifyCentralBundle cyclonedxBom
+            # The BOM, the catalog and sculk-paper-all consumed from Gradle and Maven.
+            :integration-tests:consumers:verifyConsumers
+            # Every sculkInit template generated and built with its own wrapper.
+            :integration-tests:consumers:verifyGeneratedProjects
+          )
+          if [ "$PLUGINS" = true ]; then
+            # Bukkit, Paper and Velocity plugins built with the Gradle plugin on Gradle 9.7 and the wrapper's,
+            # and with the Maven plugin on Maven 3.9, 3.10 and 4.0-rc.
+            tasks+=(:sculk-gradle-plugin:functionalTest :sculk-maven-plugin:functionalTest)
+          fi
+          ./gradlew --continue "${tasks[@]}"
+
+      # Whenever the SBOM was written, so a failed proof above never hides a vulnerable dependency.
+      - name: Scan the published runtime dependencies for known vulnerabilities
+        if: ${{ !cancelled() && needs.changes.outputs.tooling == 'true' && hashFiles('build/reports/cyclonedx/bom.json') != '' }}
+        run: |
+          curl -sSfLo "$RUNNER_TEMP/osv-scanner" \
+            https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64
+          echo "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8  $RUNNER_TEMP/osv-scanner" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/osv-scanner"
+          "$RUNNER_TEMP/osv-scanner" -L build/reports/cyclonedx/bom.json
+
+      - name: Upload reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build-reports
+          path: "**/build/reports/"
+
+  # The data dialects on real SQLite, MySQL, MariaDB and PostgreSQL (ADR-0014), and the Valkey cache
+  # and transport (ADR-0041). Testcontainers starts the servers in the runner's Docker; each task
+  # fails if a suite ran nothing or skipped a test.
+  databases:
+    name: Real databases
+    runs-on: ubuntu-latest
+    needs: [changes, build]
+    # Real servers and databases cost about 75 runner minutes, and the suites already pass locally
+    # before a push: run them for pull requests into main and on demand, not on every dev push.
+    if: needs.changes.outputs.code == 'true' && (github.event_name != 'push' || github.ref == 'refs/heads/main')
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: |
+            21
+            25
+
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: true
+
+      - name: Repositories, transactions and migration on every engine
+        run: ./gradlew :integration-tests:databases:verifyDatabases
+
+      - name: Shared caches and the network transport on a real Valkey
+        if: success() || failure()
+        run: ./gradlew :integration-tests:valkey:verifyValkey
 
       - name: Upload test reports
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: database-test-reports
+          name: database-reports
+          path: |
+            integration-tests/databases/build/reports/
+            integration-tests/valkey/build/reports/
+
+  # Lincheck model checking of the concurrent structures and a replay of every fuzz target's seeds and past
+  # failures, on Java 21 and 25. A few minutes, but not on every dev push: pull requests and on demand.
+  # Time-boxed fuzzing itself is the on-demand Fuzz workflow.
+  hardening:
+    name: Concurrency checks and fuzz replay
+    runs-on: ubuntu-latest
+    needs: [changes, build]
+    if: needs.changes.outputs.code == 'true' && github.event_name != 'push'
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: |
+            21
+            25
+
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: true
+
+      - name: Lincheck and fuzz regression on Java 21 and 25
+        run: ./gradlew --continue lincheckTest lincheckTestJdk25 fuzzTest fuzzTestJdk25
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hardening-reports
           path: "**/build/reports/tests/"
 
-  docs:
-    name: Docs
+  # One job per suite, so a failing suite never hides the others; every server is pinned in
+  # gradle/servers.json.
+  servers:
+    name: Real servers (${{ matrix.suite }})
     runs-on: ubuntu-latest
-
+    needs: [changes, build]
+    # Real servers and databases cost about 75 runner minutes, and the suites already pass locally
+    # before a push: run them for pull requests into main and on demand, not on every dev push.
+    if: needs.changes.outputs.code == 'true' && (github.event_name != 'push' || github.ref == 'refs/heads/main')
+    strategy:
+      fail-fast: false
+      # Sixteen jobs resolving at once draw HTTP 429 from Maven Central; six at a time stays clear.
+      max-parallel: 6
+      matrix:
+        include:
+          - suite: boot
+            about: Boot on every Paper anchor
+            task: ":integration-tests:boot:verifyBoot"
+          - suite: threading
+            about: Threading on the oldest and newest Paper anchors, Paper 26.4 (alpha channel), Folia at two region sizes, and Canvas
+            task: ":integration-tests:threading:verifyThreading"
+          - suite: commands
+            about: Commands on the oldest and newest Paper anchors, Paper 26.4 (alpha channel) and Folia
+            task: ":integration-tests:commands:verifyCommands"
+          - suite: items
+            about: Items on every Paper anchor, Folia and Canvas
+            task: ":integration-tests:items:verifyItems"
+          - suite: registry
+            about: Registries on every Paper anchor, Folia and Canvas
+            task: ":integration-tests:registry:verifyRegistry"
+          - suite: recipes
+            about: Recipes on every Paper anchor, Folia and Canvas
+            task: ":integration-tests:recipes:verifyRecipes"
+          - suite: client
+            about: A real client joins every Paper anchor, Folia and Canvas
+            task: ":integration-tests:client:verifyClient"
+          - suite: menus
+            about: Menus clicked by a real client on every Paper anchor, Folia and Canvas
+            task: ":integration-tests:menus:verifyMenus"
+          - suite: dialogs
+            about: Dialogs answered by a real client on every Paper anchor, Folia and Canvas
+            task: ":integration-tests:dialogs:verifyDialogs"
+          - suite: chat
+            about: Chat and callback clicks between two real clients on the oldest and newest Paper anchors, Paper 26.4 (alpha channel) and Folia
+            task: ":integration-tests:chat:verifyChat"
+          - suite: hud
+            about: HUD seen by a real client on every Paper anchor, Folia and Canvas
+            task: ":integration-tests:hud:verifyHud"
+          - suite: scenes
+            about: Scenes seen by two real clients on every Paper anchor, Folia and Canvas
+            task: ":integration-tests:scenes:verifyScenes"
+          - suite: npcs
+            about: NPCs seen and clicked by a real client on every Paper anchor, Folia and Canvas
+            task: ":integration-tests:npcs:verifyNpcs"
+          - suite: effects
+            about: Particles, sounds, post effects and waypoints seen by two real clients on every Paper anchor, Folia and Canvas
+            task: ":integration-tests:effects:verifyEffects"
+          - suite: resourcepacks
+            about: Required packs from the embedded host answered by real clients, configuring on 26.3 and 26.4 (alpha channel) and joining on 1.21.4
+            task: ":integration-tests:resourcepacks:verifyResourcePacks"
+          - suite: connection
+            about: Login gates, steps, cookies, links, transfers and the status ping with real clients on the oldest and newest Paper anchors
+            task: ":integration-tests:connection:verifyConnection"
+          - suite: packets
+            about: Packets over PacketEvents 2.15.0 on every Paper anchor, Folia and Canvas, and over ProtocolLib on the oldest and newest anchors
+            task: ":integration-tests:packets:verifyPackets"
+          - suite: world
+            about: Game rules and world clocks on every Paper anchor, Folia and Canvas
+            task: ":integration-tests:world:verifyWorld"
+          - suite: entity
+            about: Entities spawned, tracked, teleported and walked on every Paper anchor, Folia and Canvas
+            task: ":integration-tests:entity:verifyEntity"
+          - suite: config-admin
+            about: Config editor used by a real client on every Paper anchor, Folia and Canvas
+            task: ":integration-tests:config-admin:verifyConfigAdmin"
+          - suite: integrations
+            about: LuckPerms, VaultUnlocked, PlaceholderAPI, MiniPlaceholders, Floodgate, ViaVersion and spark on the oldest and newest Paper anchors and Folia
+            task: ":integration-tests:integrations:verifyIntegrations"
+          - suite: examples
+            about: Example plugins on every server
+            task: ":integration-tests:examples:verifyExamples"
+          - suite: leaks
+            about: A plugin using most of Sculk disabled under a real client on the oldest and newest Paper anchors, its class loader collected
+            task: ":integration-tests:leaks:verifyLeaks"
+          - suite: velocity
+            about: Velocity, the network example and a Paper backend over plugin messaging
+            task: ":integration-tests:velocity:verifyVelocity"
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: |
+            21
+            25
 
-      - name: Install
-        working-directory: docs
-        run: bun install --frozen-lockfile
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          # Only the build job saves the Gradle cache: sixteen jobs saving their own entries filled the
+          # repository's cache, evicted the build job's, and sent every job to Maven Central (HTTP 429).
+          cache-read-only: true
 
-      # The docs are a product surface and every page carries compilable snippets. Without this a
-      # page referencing a deleted API stays wrong until a user finds it, which is the worst way to
-      # learn that a rename was incomplete.
-      - name: Build docs
-        working-directory: docs
-        run: bun run build
+      - name: ${{ matrix.about }}
+        run: ./gradlew ${{ matrix.task }}
+
+      - name: Upload server logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: server-logs-${{ matrix.suite }}
+          # Server logs, the test clients' own logs, crash reports and each plugin's results.
+          path: |
+            integration-tests/*/build/servers/*/logs/
+            integration-tests/*/build/servers/*/bot-*.log
+            integration-tests/*/build/servers/*/crash-reports/
+            integration-tests/*/build/servers/*/plugins/*/results.properties
+            integration-tests/velocity/build/proxy/logs/
+            integration-tests/velocity/build/proxy/bot-*.log
+            integration-tests/velocity/build/proxy/plugins/*/results.properties
+            integration-tests/velocity/build/proxy-backend/console.log
+            integration-tests/velocity/build/proxy-backend/logs/
+            integration-tests/velocity/build/proxy-backend/crash-reports/
+            integration-tests/velocity/build/proxy-hub/logs/
+            integration-tests/velocity/build/proxy-hub/crash-reports/

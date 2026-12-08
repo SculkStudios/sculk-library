@@ -1,0 +1,111 @@
+---
+title: Using Sculk from Java
+description: "What a Java plugin can use from Sculk, what needs Kotlin, and how to mix the two in one project."
+compiled: true
+---
+
+import { Aside } from '~/components/mdx';
+
+Sculk is written for Kotlin, and most of it is only usable from Kotlin. This page says exactly where the
+line is, so you can decide before you start.
+
+## What works from Java
+
+**Attaching the runtime.** `Sculk.attach` is a method on a Kotlin `object`, so Java calls it through
+`INSTANCE` and passes every argument, because Java does not see Kotlin's default values:
+
+```java title="MyPlugin.java"
+import java.util.List;
+import java.util.Map;
+import kotlin.Unit;
+import kotlin.jvm.JvmClassMappingKt;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.plugin.java.JavaPlugin;
+import studio.sculk.event.EventPriority;
+import studio.sculk.paper.PaperRuntime;
+import studio.sculk.paper.Sculk;
+import studio.sculk.text.Text;
+
+public final class MyPlugin extends JavaPlugin {
+    private PaperRuntime sculk;
+
+    @Override
+    public void onEnable() {
+        sculk = Sculk.INSTANCE.attach(this, Sculk.INSTANCE.developmentModeByDefault(), List.of());
+        sculk.getEvents().listen(
+            JvmClassMappingKt.getKotlinClass(PlayerJoinEvent.class),
+            EventPriority.NORMAL,
+            false,
+            event -> {
+                var name = event.getPlayer().getName();
+                event.getPlayer().sendMessage(Text.Companion.getDEFAULT().render("<green>Welcome, <name>!", Map.of("name", name)));
+                return Unit.INSTANCE;
+            });
+    }
+
+    @Override
+    public void onDisable() {
+        if (sculk != null) sculk.close();
+    }
+}
+```
+
+That much is plain method calls, with three Kotlin seams showing:
+
+- Event types are passed as a `KClass`, so a Java `Class` goes through `JvmClassMappingKt.getKotlinClass`.
+- A Kotlin function type is a `kotlin.jvm.functions.Function1`, and a Java lambda for one returns
+  `Unit.INSTANCE`.
+- Companion members are reached through `Companion`, as in `Text.Companion.getDEFAULT()`.
+
+The same holds for other plain, non-suspending calls: `Text.render` with a `Map` of values, permission
+descriptors through `sculk.getPermissions()`, `sculk.getLog()`, and reading a `SculkResult` with
+`instanceof SculkResult.Success` and `instanceof SculkFailure`.
+
+## What needs Kotlin
+
+| Feature | Why Java cannot use it |
+| --- | --- |
+| `SculkPaperPlugin` | Its `start()` is a `suspend` function; Java cannot override one. Use `Sculk.attach` instead. |
+| Commands | Executors (`executes`, `player`) are `suspend` lambdas. |
+| Threading: `withEntity`, `withRegion`, `withGlobal`, `withAsync`, `delayTicks`, `teleportTo` | All `suspend` functions. |
+| Tasks: `repeating`, `delayed` | Their actions are `suspend` lambdas. |
+| Configs (`sculk-config`) | Read and write `@Serializable` classes, which only the Kotlin serialization compiler plugin generates. |
+| Storage (`sculk-data`) | `suspend` functions over `@Serializable` entities. |
+| Menus, HUDs, items, dialogs | Built with Kotlin builder lambdas (`menu(layout) { render { } }`). Callable from Java in principle, but unreadable and not documented that way. |
+| `sculk-testkit` | Tests are coroutine tests (`runTest`) against suspend APIs. |
+
+There is no Java-friendly layer: no `@JvmStatic` or `@JvmOverloads` on the entry points, and no
+`CompletableFuture` versions of the suspend functions.
+
+## Mixing Java and Kotlin in one plugin
+
+A Gradle project with the Kotlin plugin compiles Java and Kotlin sources side by side, and each can call
+the other. The practical route for a Java plugin is to keep its Java code and write the Sculk parts in
+Kotlin files next to it, exposing a plain function Java can call:
+
+```kotlin title="src/main/kotlin/com/example/SculkSetup.kt"
+package com.example
+
+import studio.sculk.command.command
+import studio.sculk.command.paper.commands
+import studio.sculk.paper.PaperRuntime
+
+/** Called from MyPlugin.onEnable as SculkSetupKt.registerCommands(sculk). */
+fun registerCommands(sculk: PaperRuntime) {
+    sculk.commands().register(command("hello") { executes { reply("Hello, <name>!", "name" to source.name) } })
+}
+```
+
+```java nocompile
+SculkSetupKt.registerCommands(sculk);
+```
+
+Generated projects (`sculkInit`) are Kotlin only. To add Sculk to an existing Java build, see
+[Add Sculk to an existing project](/start/installation/) and apply `kotlin("jvm")` next to the `java`
+plugin.
+
+<Aside>
+  A later release may add Java-shaped entry points. This page describes the API as it is now; the
+  [API index](/api-index.txt) lists every signature, and a Kotlin `object` or companion member there is
+  reached from Java through `INSTANCE` or `Companion`.
+</Aside>

@@ -1,0 +1,5 @@
+public final class studio/sculk/cache/caffeine/CaffeineStoreKt {
+	public static final fun openCaffeine (Lstudio/sculk/cache/Cache$Companion;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/cache/CacheSettings;Lstudio/sculk/time/SculkClock;Lkotlin/coroutines/CoroutineContext;Lstudio/sculk/FailureReporter;)Lstudio/sculk/cache/Cache;
+	public static synthetic fun openCaffeine$default (Lstudio/sculk/cache/Cache$Companion;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/cache/CacheSettings;Lstudio/sculk/time/SculkClock;Lkotlin/coroutines/CoroutineContext;Lstudio/sculk/FailureReporter;ILjava/lang/Object;)Lstudio/sculk/cache/Cache;
+}
+

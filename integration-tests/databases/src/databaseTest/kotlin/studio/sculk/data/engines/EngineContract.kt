@@ -1,0 +1,573 @@
+package studio.sculk.data.engines
+
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertInstanceOf
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestInstance
+import studio.sculk.execution.SculkScope
+import studio.sculk.testkit.FakeExecutor
+import studio.sculk.SculkFailure
+import studio.sculk.SculkResult
+import studio.sculk.data.Database
+import studio.sculk.data.DatabaseSettings
+import studio.sculk.data.DatabaseFailure
+import studio.sculk.data.Isolation
+import studio.sculk.data.MigrationScript
+import studio.sculk.data.Query
+import studio.sculk.data.TransactionOptions
+import studio.sculk.data.TransactionRetry
+import studio.sculk.data.field
+import studio.sculk.data.findBy
+import studio.sculk.data.like
+import studio.sculk.data.likeLiteral
+import studio.sculk.data.repository
+import studio.sculk.data.testing.FakeDatabase
+import studio.sculk.getOrThrow
+import studio.sculk.map
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * What every engine must do the same. Each subclass is one engine; the suite fails when any of them
+ * ran nothing or skipped anything.
+ */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+abstract class EngineContract {
+    private val scope = SculkScope.root(javaClass.simpleName, FakeExecutor()) { throw it }
+    private val tables = AtomicInteger()
+    private val warnings = CopyOnWriteArrayList<String>()
+    private lateinit var settings: DatabaseSettings
+    private lateinit var database: Database
+
+    /** Starts the engine and says how to reach it. */
+    protected abstract fun start(): DatabaseSettings
+
+    /** Stops the engine and removes what it created. */
+    protected abstract fun stop()
+
+    @BeforeAll
+    fun open() = real {
+        settings = start()
+        database = Database.open(scope, settings) { warnings += it.describe() }.getOrThrow()
+    }
+
+    @AfterAll
+    fun close() {
+        try {
+            scope.close()
+        } finally {
+            stop()
+        }
+    }
+
+    // Real time: the pool's waits are wall-clock, and engines take a while to answer the first time.
+    private fun real(block: suspend CoroutineScope.() -> Unit) = runTest(timeout = 5.minutes) {
+        withContext(Dispatchers.Default) { block() }
+    }
+
+    private fun table(name: String) = "${name}_${tables.incrementAndGet()}"
+
+    private val extremes = Profile(
+        id = "stëve 🎮",
+        coins = Coins(Long.MAX_VALUE),
+        rank = Rank.MODERATOR,
+        online = true,
+        level = Int.MIN_VALUE,
+        small = Short.MIN_VALUE,
+        tiny = Byte.MAX_VALUE,
+        ratio = 0.1f,
+        score = -1.0e300,
+        initial = 'é',
+        nickname = "Dräger 🐉 ' \" ; --",
+        lastSeen = Long.MIN_VALUE,
+    )
+
+    @Test
+    fun `every column type round-trips at its extremes`() = real {
+        val profiles = database.repository<Profile, String>(table("profiles")).getOrThrow()
+
+        val empty = extremes.copy(id = "empty", nickname = "", lastSeen = null, online = false, ratio = 0f)
+
+        profiles.insertAll(listOf(extremes, empty)).getOrThrow()
+
+        assertEquals(extremes, profiles.findById(extremes.id).getOrThrow())
+        assertEquals(empty, profiles.findById("empty").getOrThrow())
+    }
+
+    @Test
+    fun `a taken key is a constraint violation and upsert replaces the row in place`() = real {
+        val profiles = database.repository<Profile, String>(table("profiles")).getOrThrow()
+        profiles.insert(extremes).getOrThrow()
+
+        assertInstanceOf(DatabaseFailure.ConstraintViolated::class.java, profiles.insert(extremes))
+        profiles.upsert(extremes.copy(level = 42, nickname = null)).getOrThrow()
+
+        assertEquals(extremes.copy(level = 42, nickname = null), profiles.findById(extremes.id).getOrThrow())
+        assertEquals(1L, profiles.count().getOrThrow())
+    }
+
+    @Test
+    fun `keys differing only in case or trailing spaces are different rows`() = real {
+        val entries = database.repository<Profile, String>(table("profiles")).getOrThrow()
+        val ids = listOf("steve", "Steve", "steve ")
+
+        entries.insertAll(ids.map { extremes.copy(id = it, level = it.length) }).getOrThrow()
+
+        assertEquals(3L, entries.count().getOrThrow())
+        ids.forEach { id -> assertEquals(id, entries.findById(id).getOrThrow()?.id) }
+        assertEquals(listOf("steve"), entries.findBy("id", "steve").getOrThrow().map { it.id })
+    }
+
+    @Test
+    fun `text keys of 255 characters are stored and longer ones are refused before reaching the engine`() = real {
+        val profiles = database.repository<Profile, String>(table("profiles")).getOrThrow()
+        val longest = "🎮".repeat(255)
+
+        profiles.insert(extremes.copy(id = longest)).getOrThrow()
+
+        assertEquals(longest, profiles.findById(longest).getOrThrow()?.id)
+        assertInstanceOf(SculkFailure.InvalidInput::class.java, profiles.insert(extremes.copy(id = "x".repeat(256))))
+    }
+
+    @Test
+    fun `find by matches enums by serial name, value classes, text exactly and null`() = real {
+        val profiles = database.repository<Profile, String>(table("profiles")).getOrThrow()
+        profiles.insertAll(
+            listOf(
+                extremes.copy(id = "a", rank = Rank.MEMBER, coins = Coins(5), nickname = "Al"),
+                extremes.copy(id = "b", rank = Rank.MODERATOR, coins = Coins(5), nickname = "al"),
+                extremes.copy(id = "c", rank = Rank.MODERATOR, coins = Coins(9), nickname = null),
+            ),
+        ).getOrThrow()
+
+        assertEquals(setOf("b", "c"), profiles.findBy("rank", Rank.MODERATOR).getOrThrow().map { it.id }.toSet())
+        assertEquals(setOf("a", "b"), profiles.findBy("coins", Coins(5)).getOrThrow().map { it.id }.toSet())
+        assertEquals(listOf("a"), profiles.findBy("nickname", "Al").getOrThrow().map { it.id })
+        assertEquals(listOf("c"), profiles.findBy<Profile, String, String?>("nickname", null).getOrThrow().map { it.id })
+        assertEquals(3, profiles.findAll().getOrThrow().size)
+    }
+
+    @Test
+    fun `a batch with a taken key writes nothing`() = real {
+        val entries = database.repository<Entry, Long>(table("entries")).getOrThrow()
+        entries.insert(Entry(3, "steve", 1)).getOrThrow()
+
+        val outcome = entries.insertAll(listOf(Entry(1, "a", 1), Entry(2, "b", 2), Entry(3, "c", 3)))
+
+        assertInstanceOf(DatabaseFailure.ConstraintViolated::class.java, outcome)
+        assertEquals(1L, entries.count().getOrThrow())
+    }
+
+    @Test
+    fun `large batches insert and upsert across chunks`() = real {
+        val entries = database.repository<Entry, Long>(table("entries")).getOrThrow()
+
+        entries.insertAll((1L..1200L).map { Entry(it, "a$it", it) }).getOrThrow()
+        entries.upsertAll((601L..1800L).map { Entry(it, "b$it", -it) }).getOrThrow()
+
+        assertEquals(1800L, entries.count().getOrThrow())
+        assertEquals(Entry(600, "a600", 600), entries.findById(600).getOrThrow())
+        assertEquals(Entry(1200, "b1200", -1200), entries.findById(1200).getOrThrow())
+    }
+
+    @Test
+    fun `delete says whether a row was removed`() = real {
+        val entries = database.repository<Entry, Long>(table("entries")).getOrThrow()
+        entries.insert(Entry(1, "a", 1)).getOrThrow()
+
+        assertTrue(entries.deleteById(1).getOrThrow())
+        assertEquals(false, entries.deleteById(1).getOrThrow())
+        assertNull(entries.findById(1).getOrThrow())
+    }
+
+    @Test
+    fun `reserved words work as table and column names`() = real {
+        val reserved = database.repository<Reserved, String>("order").getOrThrow()
+
+        reserved.upsert(Reserved("select", 1, key = true, select = "from")).getOrThrow()
+        reserved.upsert(Reserved("select", 2, key = false, select = null)).getOrThrow()
+
+        assertEquals(Reserved("select", 2, key = false, select = null), reserved.findById("select").getOrThrow())
+    }
+
+    @Test
+    fun `parallel writers all land within the pool`() = real {
+        val entries = database.repository<Entry, Long>(table("entries")).getOrThrow()
+
+        (1L..200L).map { id -> async { entries.upsert(Entry(id, "p", id)) } }.awaitAll().forEach { it.getOrThrow() }
+
+        assertEquals(200L, entries.count().getOrThrow())
+    }
+
+    @Test
+    fun `of a hundred concurrent guarded withdrawals of 60 from 100 exactly one succeeds`() = real {
+        val players = database.repository<Player, String>(table("wallets")).getOrThrow()
+        players.insert(Player("steve", 100)).getOrThrow()
+        val id = field<String>("id")
+        val coins = field<Int>("coins")
+
+        val spent = (1..100).map {
+            async { players.update((id eq "steve") and (coins ge 60), coins minus 60).getOrThrow() }
+        }.awaitAll()
+
+        assertEquals(1, spent.sum())
+        assertEquals(40, players.findById("steve").getOrThrow()?.coins)
+    }
+
+    @Test
+    fun `of a hundred concurrent locked read-check-write withdrawals of 60 from 100 exactly one succeeds`() = real {
+        val players = database.repository<Player, String>(table("wallets")).getOrThrow()
+        players.insert(Player("steve", 100)).getOrThrow()
+        val id = field<String>("id")
+        val coins = field<Int>("coins")
+
+        val spent = (1..100).map {
+            async {
+                database.transaction {
+                    val player = players.select(Query.where(id eq "steve").forUpdate()).getOrThrow().single()
+                    if (player.coins < 60) return@transaction false
+                    players.update(id eq "steve", coins setTo player.coins - 60).getOrThrow()
+                    true
+                }.getOrThrow()
+            }
+        }.awaitAll()
+
+        assertEquals(1, spent.count { it })
+        assertEquals(40, players.findById("steve").getOrThrow()?.coins)
+    }
+
+    @Test
+    fun `a read-only transaction reads but every write in it fails, and the connection writes again afterwards`() = real {
+        val players = database.repository<Player, String>(table("wallets")).getOrThrow()
+        players.insert(Player("steve", 100)).getOrThrow()
+
+        val outcome = database.transaction(TransactionOptions(readOnly = true, isolation = Isolation.SERIALIZABLE)) {
+            assertEquals(100, players.findById("steve").getOrThrow()?.coins)
+            players.insert(Player("alex", 5))
+        }
+
+        assertInstanceOf(DatabaseFailure.QueryFailed::class.java, outcome)
+        assertNull(players.findById("alex").getOrThrow())
+        players.insert(Player("alex", 5)).getOrThrow()
+        database.transaction { players.update(field<String>("id") eq "alex", field<Int>("coins") setTo 6).getOrThrow() }.getOrThrow()
+        assertEquals(6, players.findById("alex").getOrThrow()?.coins)
+    }
+
+    @Test
+    fun `a transaction that runs past its timeout is rolled back and fails with Timeout`() = real {
+        val entries = database.repository<Entry, Long>(table("entries")).getOrThrow()
+
+        val outcome = database.transaction(TransactionOptions(timeout = 500.milliseconds)) {
+            entries.insert(Entry(1, "x", 1)).getOrThrow()
+            delay(5.seconds)
+        }
+
+        assertInstanceOf(SculkFailure.Timeout::class.java, outcome)
+        assertEquals(0L, entries.count().getOrThrow())
+    }
+
+    @Test
+    fun `two transactions locking rows in opposite order both commit when retried after the deadlock`() = real {
+        val players = database.repository<Player, String>(table("wallets")).getOrThrow()
+        players.insertAll(listOf(Player("a", 0), Player("b", 0))).getOrThrow()
+        val id = field<String>("id")
+        val coins = field<Int>("coins")
+        val runs = AtomicInteger()
+        val bothLocked = CompletableDeferred<Unit>()
+        val locked = AtomicInteger()
+        val retry = TransactionOptions(retry = TransactionRetry(maxAttempts = 5))
+
+        fun transfer(first: String, second: String) = async {
+            database.transaction(retry) {
+                runs.incrementAndGet()
+                players.update(id eq first, coins plus 1).getOrThrow()
+                if (locked.incrementAndGet() == 2) bothLocked.complete(Unit)
+                // SQLite runs one transaction at a time, so the other never arrives there.
+                withTimeoutOrNull(2.seconds) { bothLocked.await() }
+                players.update(id eq second, coins plus 1).getOrThrow()
+            }
+        }
+
+        val outcomes = listOf(transfer("a", "b"), transfer("b", "a")).awaitAll()
+
+        outcomes.forEach { assertEquals(SculkResult.ok(), it.map { }) }
+        assertEquals(2, players.findById("a").getOrThrow()?.coins)
+        assertEquals(2, players.findById("b").getOrThrow()?.coins)
+        if (settings.driver.dialect.forUpdate != null) assertTrue(runs.get() > 2, "no deadlock was retried: ${runs.get()} runs")
+    }
+
+    @Test
+    fun `paging over text keys hands every row over once, mixed case and non-ASCII included`() = real {
+        val players = database.repository<Player, String>(table("wallets")).getOrThrow()
+        val ids = listOf("a", "B", "b", "Z", "é", "zz", "_", "%", "Steve", "steve", "a ", "🎮")
+        players.insertAll(ids.map { Player(it, 1) }).getOrThrow()
+        val seen = mutableListOf<String>()
+
+        val handed = players.forEachPage(pageSize = 5) { page -> seen += page.map { it.id } }.getOrThrow()
+
+        assertEquals(ids.size.toLong(), handed)
+        assertEquals(ids.sorted(), seen.sorted())
+        assertEquals(ids.size, seen.toSet().size)
+    }
+
+    @Test
+    fun `a transaction spanning two repositories commits both`() = real {
+        val profiles = database.repository<Profile, String>(table("profiles")).getOrThrow()
+        val entries = database.repository<Entry, Long>(table("entries")).getOrThrow()
+
+        database.transaction {
+            profiles.insert(extremes).getOrThrow()
+            entries.insert(Entry(1, extremes.id, 5)).getOrThrow()
+        }.getOrThrow()
+
+        assertEquals(1L, profiles.count().getOrThrow())
+        assertEquals(1L, entries.count().getOrThrow())
+    }
+
+    @Test
+    fun `a failed operation rolls back both repositories even when the block carries on`() = real {
+        val profiles = database.repository<Profile, String>(table("profiles")).getOrThrow()
+        val entries = database.repository<Entry, Long>(table("entries")).getOrThrow()
+        entries.insert(Entry(1, "x", 1)).getOrThrow()
+
+        val outcome = database.transaction {
+            profiles.insert(extremes)
+            entries.insert(Entry(1, "x", 1))
+            entries.insert(Entry(2, "x", 1))
+        }
+
+        assertInstanceOf(DatabaseFailure.ConstraintViolated::class.java, outcome)
+        assertEquals(0L, profiles.count().getOrThrow())
+        assertEquals(1L, entries.count().getOrThrow())
+    }
+
+    @Test
+    fun `a block that throws rolls back`() = real {
+        val entries = database.repository<Entry, Long>(table("entries")).getOrThrow()
+
+        val outcome = database.transaction {
+            entries.insert(Entry(1, "x", 1)).getOrThrow()
+            error("changed my mind")
+        }
+
+        assertInstanceOf(SculkFailure.OperationFailed::class.java, outcome)
+        assertEquals(0L, entries.count().getOrThrow())
+    }
+
+    @Test
+    fun `a cancelled transaction rolls back`() = real {
+        val entries = database.repository<Entry, Long>(table("entries")).getOrThrow()
+        val written = CompletableDeferred<Unit>()
+        val job = launch {
+            database.transaction {
+                entries.insert(Entry(1, "x", 1)).getOrThrow()
+                written.complete(Unit)
+                CompletableDeferred<Unit>().await()
+            }
+        }
+        written.await()
+
+        job.cancelAndJoin()
+
+        assertEquals(0L, entries.count().getOrThrow())
+    }
+
+    @Test
+    fun `new properties become columns, old rows read their defaults, and nothing is dropped`() = real {
+        val name = table("players")
+        val v1 = database.repository<PlayerV1, String>(name).getOrThrow()
+        v1.insert(PlayerV1("steve", 5, "Sir")).getOrThrow()
+        warnings.clear()
+
+        val v2 = database.repository<PlayerV2, String>(name).getOrThrow()
+
+        assertEquals(PlayerV2("steve", 5), v2.findById("steve").getOrThrow())
+        v2.insert(PlayerV2("alex", 3, "Alex", kills = 2, tag = "x")).getOrThrow()
+        assertEquals(PlayerV2("alex", 3, "Alex", kills = 2, tag = "x"), v2.findById("alex").getOrThrow())
+        assertEquals(PlayerV1("steve", 5, "Sir"), v1.findById("steve").getOrThrow())
+        assertEquals(1, warnings.size, warnings.toString())
+        assertTrue("title" in warnings.single() && "displayName" in warnings.single(), warnings.toString())
+    }
+
+    @Test
+    fun `a changed property type is warned about and the column is not retyped`() = real {
+        val name = table("values")
+        val text = database.repository<TextValue, String>(name).getOrThrow()
+        text.insert(TextValue("a", "five")).getOrThrow()
+        warnings.clear()
+
+        database.repository<NumberValue, String>(name).getOrThrow()
+
+        assertEquals(1, warnings.size, warnings.toString())
+        assertTrue("value" in warnings.single() && "text" in warnings.single(), warnings.toString())
+        assertEquals(TextValue("a", "five"), text.findById("a").getOrThrow())
+    }
+
+    @Test
+    fun `migrating a table already in shape changes nothing and warns about nothing`() = real {
+        val name = table("players")
+        database.repository<PlayerV2, String>(name).getOrThrow()
+        warnings.clear()
+
+        database.repository<PlayerV2, String>(name).getOrThrow().insert(PlayerV2("a")).getOrThrow()
+
+        assertEquals(emptyList<String>(), warnings.toList())
+    }
+
+    @Test
+    fun `a required property added to a table with rows is warned about and those rows fail to read`() = real {
+        val name = table("players")
+        database.repository<PlayerV2, String>(name).getOrThrow().insert(PlayerV2("steve", 1)).getOrThrow()
+        warnings.clear()
+
+        val v3 = database.repository<PlayerV3, String>(name).getOrThrow()
+
+        assertTrue(warnings.any { "required" in it && "default" in it }, warnings.toString())
+        assertEquals("$name.required", assertInstanceOf(SculkFailure.InvalidInput::class.java, v3.findById("steve")).location)
+    }
+
+    private val items = listOf(
+        Item("a", "Al", 5, Rank.MEMBER, 0.5f, active = true),
+        Item("B", "al", 50, Rank.MODERATOR, 0.1f, active = false),
+        Item("é", null, 500, Rank.MEMBER, 2.5f, active = true),
+        Item("🎮", "100%", 50, Rank.MODERATOR, 0f, active = true),
+        Item("Ａ", "A_l", -7, Rank.MEMBER, -1f, active = false),
+        Item("z", "Zed", 0, Rank.MEMBER, 0.1f, active = true),
+    )
+
+    @Test
+    fun `queries, counts, updates and deletes return what the fake returns`() = real {
+        val engine = database.repository<Item, String>(table("items")).getOrThrow()
+        val fake = FakeDatabase().repository<Item, String>("items").getOrThrow()
+        engine.insertAll(items).getOrThrow()
+        fake.insertAll(items).getOrThrow()
+        val id = field<String>("id")
+        val owner = field<String?>("owner")
+        val amount = field<Long>("amount")
+        val rank = field<Rank>("rank")
+        val weight = field<Float>("weight")
+        val active = field<Boolean>("active")
+        val byId = id.ascending()
+        val queries = listOf(
+            Query.all().orderBy(byId),
+            Query.where(amount ge 50).orderBy(id.descending()),
+            Query.where((owner like "A%") or (owner like "%l")).orderBy(byId),
+            Query.where(owner ne "Al").orderBy(byId),
+            Query.where(owner lt "a").orderBy(owner.descending(), byId),
+            Query.where(rank isIn listOf(Rank.MODERATOR)).orderBy(byId),
+            Query.where(rank isIn emptyList()),
+            Query.where(weight eq 0.1f).orderBy(byId),
+            Query.where(weight gt 0.1f).orderBy(byId),
+            Query.where(active eq true).orderBy(byId).limit(2).offset(1),
+            Query.all().orderBy(byId).offset(4),
+            Query.all().orderBy(byId).limit(0),
+            Query.where(owner like likeLiteral("100%")),
+            Query.where(owner like "A\\_l"),
+            Query.where(owner like "A_l"),
+            Query.where(owner.isNull()),
+            Query.where(owner eq "al"),
+            Query.all().orderBy(owner.ascending(), byId),
+            Query.all().orderBy(active.descending(), amount.ascending(), byId),
+            Query.where((amount lt 10) and (active eq false)).orderBy(byId),
+        )
+
+        queries.forEach { query -> assertEquals(fake.select(query).getOrThrow(), engine.select(query).getOrThrow(), query.toString()) }
+        assertEquals(fake.count(amount eq 50).getOrThrow(), engine.count(amount eq 50).getOrThrow())
+        assertEquals(false, engine.exists(owner eq "nobody").getOrThrow())
+        assertEquals(true, engine.exists(owner like "Z%").getOrThrow())
+        val moderators = rank eq Rank.MODERATOR
+        assertEquals(2, engine.update(moderators, owner setTo null, amount setTo 1).getOrThrow())
+        fake.update(moderators, owner setTo null, amount setTo 1).getOrThrow()
+        assertEquals(fake.select(queries.first()).getOrThrow(), engine.select(queries.first()).getOrThrow())
+        assertEquals(3, engine.delete((amount eq 1) or (weight lt 0f)).getOrThrow())
+        fake.delete((amount eq 1) or (weight lt 0f)).getOrThrow()
+        assertEquals(fake.select(queries.first()).getOrThrow(), engine.select(queries.first()).getOrThrow())
+    }
+
+    @Test
+    fun `generated keys count up from one and are not reused after a delete`() = real {
+        val tickets = database.repository<Ticket, Long>(table("tickets")).getOrThrow()
+
+        val keys = (1..3).map { tickets.insertAndGetKey(Ticket(subject = "t$it")).getOrThrow() }
+        tickets.deleteById(3).getOrThrow()
+        val next = tickets.insertAndGetKey(Ticket(subject = "again")).getOrThrow()
+
+        assertEquals(listOf(1L, 2L, 3L), keys)
+        assertEquals(4L, next)
+        assertEquals(Ticket(4, "again"), tickets.findById(4).getOrThrow())
+    }
+
+    private fun scripts(players: String) = listOf(
+        MigrationScript.parse(1, "create players", "CREATE TABLE $players (id VARCHAR(64) PRIMARY KEY, coins INTEGER NOT NULL);"),
+        MigrationScript.parse(2, "seed players", "INSERT INTO $players VALUES ('steve', 5); INSERT INTO $players VALUES ('alex', 7);"),
+    )
+
+    @Test
+    fun `versioned scripts apply once, in order, and an edited one is refused with nothing run`() = real {
+        val history = table("history")
+        val players = table("mplayers")
+        val scripts = scripts(players)
+
+        assertEquals(listOf(1, 2), database.migrate(scripts.reversed(), history).getOrThrow().applied)
+        assertEquals(emptyList<Int>(), database.migrate(scripts, history).getOrThrow().applied)
+
+        val edited = MigrationScript.parse(2, "seed players", "INSERT INTO $players VALUES ('steve', 6);")
+        val bonus = MigrationScript.parse(3, "bonus", "UPDATE $players SET coins = coins + 1;")
+        val refused = database.migrate(listOf(scripts[0], edited, bonus), history)
+
+        assertEquals(2, assertInstanceOf(DatabaseFailure.MigrationRefused::class.java, refused).version)
+        assertEquals(listOf(3), database.migrate(scripts + bonus, history).getOrThrow().applied)
+        assertEquals(Player("steve", 6), database.repository<Player, String>(players).getOrThrow().findById("steve").getOrThrow())
+    }
+
+    @Test
+    fun `a failing script rolls back where the engine can and blocks the next run where it cannot`() = real {
+        val history = table("history")
+        val extra = table("extra")
+        val create = "CREATE TABLE $extra (id INTEGER PRIMARY KEY)"
+        val broken = MigrationScript(1, "extra", listOf(create, "UPDATE nowhere_at_all SET x = 1"))
+
+        assertInstanceOf(DatabaseFailure.QueryFailed::class.java, database.migrate(listOf(broken), history))
+
+        val retry = database.migrate(listOf(MigrationScript(1, "extra", listOf(create))), history)
+        if (settings.driver.dialect.transactionalDdl) {
+            assertEquals(listOf(1), retry.getOrThrow().applied)
+        } else {
+            assertEquals(1, assertInstanceOf(DatabaseFailure.MigrationRefused::class.java, retry).version)
+        }
+    }
+
+    @Test
+    fun `two servers migrating one database at once apply each script exactly once`() = real {
+        val history = table("history")
+        val players = table("rplayers")
+        val other = Database.open(scope, settings).getOrThrow()
+        try {
+            val reports = listOf(async { database.migrate(scripts(players), history) }, async { other.migrate(scripts(players), history) })
+                .map { it.await().getOrThrow() }
+
+            assertEquals(listOf(1, 2), reports.flatMap { it.applied }.sorted())
+            assertEquals(2L, database.repository<Player, String>(players).getOrThrow().count().getOrThrow())
+        } finally {
+            other.close()
+        }
+    }
+}

@@ -1,45 +1,18 @@
-import org.gradle.api.artifacts.VersionCatalogsExtension
-
-// Showcase plugins under examples/. They are compile gates, not products: nothing here is
-// published, and explicitApi is off because example code should read the way a consumer would
-// actually write it.
+// An example plugin: built like a server-side test plugin, with kotlinx.serialization for its config.
+// Examples are compile gates and documentation, never published.
 
 plugins {
-    kotlin("jvm")
+    id("sculk.test-plugin")
+    kotlin("plugin.serialization")
     id("org.jlleitschuh.gradle.ktlint")
 }
 
-val libs = extensions.getByType<VersionCatalogsExtension>().named("libs")
+val libs = versionCatalogs.named("libs")
 
-fun lib(alias: String) = libs.findLibrary(alias).orElseThrow { IllegalStateException("missing catalog entry: $alias") }
-
-fun version(alias: String) = libs.findVersion(alias).orElseThrow { IllegalStateException("missing catalog version: $alias") }.requiredVersion
-
-kotlin {
-    jvmToolchain(21)
-}
-
-tasks.withType<Test>().configureEach {
-    useJUnitPlatform()
-    jvmArgs("-XX:+EnableDynamicAgentLoading")
+ktlint {
+    version = libs.findVersion("ktlint").get().requiredVersion
 }
 
 dependencies {
-    "compileOnly"(lib("paper-api"))
-    "testImplementation"(lib("paper-api"))
-    "testImplementation"(lib("junit-jupiter"))
-    "testRuntimeOnly"("org.junit.platform:junit-platform-launcher")
-}
-
-ktlint {
-    version = version("ktlint")
-    android = false
-}
-
-// paper-plugin.yml carries ${version}; without this the server reports the plugin's version
-// literally as "${version}", which is what a live boot showed.
-tasks.processResources {
-    val props = mapOf("version" to project.version)
-    inputs.properties(props)
-    filesMatching("paper-plugin.yml") { expand(props) }
+    "implementation"(libs.findLibrary("serialization-core").get())
 }

@@ -1,0 +1,177 @@
+---
+title: Chat
+description: "Per-viewer chat formats with signatures kept, channels, mentions, filters and moderation hooks, plus checked click actions and click callbacks."
+module: sculk-chat
+since: '6.0'
+runs: async
+support:
+  paper: { level: full }
+  folia: { level: full }
+  canvas: { level: full }
+  velocity: { level: n/a, note: 'not applicable on a proxy' }
+compiled: true
+---
+
+import { Aside } from '~/components/mdx';
+
+`sculk-chat` (package `studio.sculk.chat`) formats player chat through Paper's chat renderer, so a
+signed message keeps its signature and stays reportable. Click actions and click callbacks live in
+`sculk-text` and work in any text, chat or not. The module is `@SculkExperimental`: opt in with
+`@OptIn(SculkExperimental::class)`, and expect changes in a minor release.
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    implementation("studio.sculk:sculk-chat:6.0.0")
+}
+```
+
+## Formats
+
+```kotlin
+import studio.sculk.chat.Chat
+import studio.sculk.chat.ChatChannel
+import studio.sculk.chat.ChatFormat
+
+val chat = Chat(
+    sculk,
+    defaultChannel = ChatChannel("global", ChatFormat.of("<muted>[<rank>]</muted> <sender><muted>:</muted> <message>")),
+)
+chat.prefetch { id -> mapOf("rank" to ranks.load(id)) }
+```
+
+- The template is trusted: it comes from your code or configuration. The message is a value: it
+  enters as `<message>`, already built, and `<red>` or `<click:run_command:/op me>` typed by a player
+  is printed, never obeyed. `&` and `§` codes are not colours either; `§`, control characters and
+  lone surrogates are removed before anything sees the text.
+- Placeholders: `<sender>` (display name), `<sender_name>`, `<message>`, `<channel>`, the sender's
+  values in `chat.values`, and a channel's own `ChatValues`.
+- A format can differ per viewer: `ChatFormat { sender, viewer -> if (viewer?.hasPermission("staff") == true) staffTemplate else template }`.
+  `viewer` is null for the console.
+- To let some players style their messages, give `ChatSettings(formatting = Permission("chat.color"))`.
+  They get colours, decorations and reset (gradient and rainbow on request through `allowedTags`);
+  click, hover, insertion, selector, NBT and score tags stay literal for everyone.
+
+<Aside type="caution">
+Formats, filters, recipients and mute checks run on Paper's chat thread, off the main thread and on
+Folia off every region thread. Never call a database or touch the world there: load into
+`chat.values` with `prefetch` or from your own cache.
+</Aside>
+
+## Channels
+
+`Chat(sculk, …)` makes the plugin's chat on the first call and returns the same one after that, so
+configure it once, in `start()`; a later call that names an option throws.
+
+```kotlin
+val staff = Permission("chat.staff")
+val chat = Chat(
+    sculk,
+    defaultChannel = ChatChannel("global"),
+    channels = listOf(
+        ChatChannel("local", recipients = Recipients.range(100.0)),
+        ChatChannel("staff", ChatFormat.of("<primary>[Staff]</primary> <sender>: <message>"), read = staff, speak = staff, autoJoin = false),
+    ),
+)
+chat.focus(player.uniqueId, "staff")   // their chat goes to staff until they focus another channel
+chat.speak(player.uniqueId, "hi", "global")   // for a /g command; sent unsigned
+```
+
+`read` decides who may join and who receives; `speak` who may send. `Recipients` narrows each
+message: `EVERYONE`, `SAME_WORLD`, `range(blocks)`, `permission(p)`, `all(...)`, or your own.
+Range and world use positions captured on each player's own thread whenever they move a block.
+
+Cross-server channels (`crossServer = true`) hand every message to the `ChatRelay` you set with
+`chat.relay { ... }`; publish it over `sculk-network` and call `chat.receive(message)` where it
+arrives. Relayed messages are shown unsigned.
+
+## Mentions
+
+`@name` mentions a reader of the message, ignoring case. Only the mentioned player sees the
+highlight (`MentionSettings.highlight`) and hears the cue. A player vanished from the sender is
+never matched, so mentions leak nothing. A message notifies at most three players and a sender at
+most six per thirty seconds; past that, mentions show as plain text.
+
+## Filters and moderation
+
+```kotlin
+chat.filter(ChatFilters.antiSpam())
+chat.filter(ChatFilters.links(allowed = setOf("example.org")))
+chat.filter({ input -> if (words.matches(input.text)) FilterResult.Block("Mind your language.") else FilterResult.Allow }, order = 10)
+chat.mute { player -> mutes.reasonFor(player.id) }
+chat.onFlag { flagged -> staffLog.add(flagged) }
+```
+
+- Filters run in `order`, each seeing the text as earlier ones left it. `Block` stops the message
+  and tells the sender the reason (as a value, in `ChatSettings.blocked`); `Rewrite` changes it for
+  everyone; `Flag` lets it through and reports it to `onFlag`. A filter that throws blocks the
+  message and is logged: filters fail closed. A filter slower than `ChatSettings.slowFilter` is
+  logged by name.
+- `antiSpam` blocks bursts and repeats, lower-cases shouting and cuts character floods. `links`
+  masks or blocks URLs, `name.tld` hosts and IPv4 addresses; spelled-out evasions are not caught.
+- Messages are bounded before any filter runs: `maxLength` (256, the client's own limit, up to
+  4096) is blocked, not cut.
+
+<Aside type="caution">
+A rewrite changes what viewers see, not the signed original, which still travels to clients for
+chat reporting; a modified client can read it. If the original must never reach anyone, block the
+message, or set `ChatSettings(unsignedWhenRewritten = true)` to send rewritten messages unsigned.
+</Aside>
+
+`chat.recent()` keeps the last messages; `chat.delete(record)` removes a signed one from every
+client and `chat.deleteRecent(playerId)` all of a player's. Unsigned messages (an offline-mode
+server, `speak`, relayed ones) cannot be removed and return `UnsupportedCapability`.
+
+## Click actions
+
+```kotlin
+import studio.sculk.text.TextActions
+import studio.sculk.text.onClick
+import studio.sculk.text.onHover
+
+val docs = TextActions.openUrl(settings.value.docsUrl).getOrThrow()
+val warp = TextActions.run("/warp", warpName).getOrElse { return }
+player.sendMessage(text.render("<action:docs>[Docs]</action> <action:warp>[Go]</action>", TextActions.tags(mapOf("docs" to docs, "warp" to warp))))
+Component.text("hover me").onHover(TextHover.text(text.render("<muted>Costs <price>", "price" to price)))
+```
+
+Every value is checked, so input from players and configuration can go straight in: URLs must be
+`http` or `https` with a host, no value may contain a line break, a control character, `§` or a
+lone surrogate, and each `run` argument must be one word, so a name cannot add arguments. The same
+code works on Adventure 4 (Paper 1.21.x) and 5 (26.2 and later).
+
+## Click callbacks
+
+```kotlin
+import studio.sculk.paper.ClickCallbacks
+import studio.sculk.text.CallbackOptions
+
+val clicks = ClickCallbacks(sculk)
+val accept = clicks.register(CallbackOptions(uses = 1, player = target.uniqueId, lifetime = 2.minutes), session.scope) { click ->
+    trades.accept(click.player)
+}
+target.sendMessage(Component.text("[Accept]").onClick(accept.action))
+```
+
+- A callback runs on the clicking player's own thread, and only when the press passes its
+  options: the right player, the permission (checked at press time), uses left, lifetime not passed.
+  A refused press runs nothing and spends no use; the id is useless to anyone else.
+- It ends when its scope closes, so a menu or session scope cleans up every click it made.
+- From 1.21.7 a callback is a keyed custom click that Sculk's own listener routes, so Paper keeps
+  nothing of your plugin. On 1.21.4 it is Adventure's callback command, which Paper keeps until
+  the lifetime passes (at most 60 minutes) and makes live at its next tick.
+- Test with `FakeClickCallbacks` from the test kit: `press(action, playerId, permissions = ...)`
+  refuses exactly what the server refuses.
+
+## Testing
+
+```kotlin
+val chat = FakeChat(ChatChannel("global", ChatFormat.of("<sender_name>: <message>")))
+chat.connect(FakeChatPlayer(alex, "Alex"))
+chat.connect(FakeChatPlayer(sam, "Sam"))
+val delivery = chat.chat(alex, "hi @sam")
+delivery.seen.getValue(sam)   // what Sam sees, highlight included
+delivery.mentioned            // setOf(sam)
+```
+
+`FakeChat` runs the same pipeline as the server. It has no signatures, so `delete` fails as on an
+offline-mode server, and no scheduler, so `prefetch` throws: set `chat.values` directly.

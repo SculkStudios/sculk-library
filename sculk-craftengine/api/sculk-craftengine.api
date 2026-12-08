@@ -1,0 +1,4 @@
+public final class studio/sculk/craftengine/CraftEngineKt {
+	public static final fun craftEngineItems (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/SculkResult;
+}
+

@@ -1,0 +1,18 @@
+package {{package}}
+
+import studio.sculk.command.CommandSpec
+import studio.sculk.command.command
+
+/**
+ * The plugin's commands. A spec holds nothing from the server, so the same object is registered by the plugin
+ * and run by the unit tests.
+ */
+object Commands {
+    val hello: CommandSpec = command("hello") {
+        description = "Say hello"
+        executes {
+            // <name> is filled with the sender's name as plain text, so a name can never inject formatting.
+            reply("<green>Hello, <name>!", "name" to source.name)
+        }
+    }
+}

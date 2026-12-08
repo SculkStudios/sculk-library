@@ -1,202 +1,224 @@
 package studio.sculk.data
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
+import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
-import studio.sculk.annotation.SculkInternal
-import studio.sculk.map
 import java.sql.Connection
 import java.sql.PreparedStatement
-import java.sql.ResultSet
-import java.util.logging.Logger
-import javax.sql.DataSource
+import java.sql.SQLException
 
-/** The JDBC-backed [SculkRepository]. */
-@SculkInternal
-public class JdbcRepository<T : Any, ID : Any>(
-    private val dataSource: DataSource,
-    private val serializer: KSerializer<T>,
-    private val dialect: SqlDialect,
-    private val logger: Logger,
-) : SculkRepository<T, ID> {
-    private val schema = TableSchema.of(serializer.descriptor)
+internal class JdbcRepository<T : Any, K : Any>(
+    private val database: JdbcDatabase,
+    private val schema: EntitySchema<T>,
+    private val idSerializer: KSerializer<K>,
+    private val statements: Statements,
+    private val dialect: Dialect,
+) : Repository<T, K> {
+    private val compiler = QueryCompiler(dialect, schema)
 
     override val table: String get() = schema.table
 
-    internal fun migrate() {
-        dataSource.connection.use { SchemaMigrator.apply(it, schema, dialect, logger) }
-    }
+    override suspend fun insert(entity: T): SculkResult<Unit> = write("insert into $table", statements.insert, listOf(entity))
 
-    /**
-     * Runs [block] off the caller's thread and reports failure both ways.
-     *
-     * **Every failure is logged before it is returned.** Callers overwhelmingly ignore the result
-     * of a write — "my data does not save and there is nothing in the log" is the bug that costs
-     * the most to diagnose and the least to prevent.
-     */
-    private suspend fun <R> io(what: String, block: (Connection) -> R): SculkResult<R> = withContext(Dispatchers.IO) {
-        try {
-            SculkResult.success(dataSource.connection.use(block))
-        } catch (error: Exception) {
-            logger.warning("[SculkData] Failed to $what on ${schema.table}: ${error.message}")
-            SculkResult.failure("Failed to $what on ${schema.table}: ${error.message}", error)
+    override suspend fun upsert(entity: T): SculkResult<Unit> = write("upsert into $table", statements.upsert, listOf(entity))
+
+    override suspend fun insertAll(entities: Collection<T>): SculkResult<Unit> = write("insert into $table", statements.insert, entities)
+
+    override suspend fun upsertAll(entities: Collection<T>): SculkResult<Unit> = write("upsert into $table", statements.upsert, entities)
+
+    override suspend fun findById(id: K): SculkResult<T?> {
+        val key = encodeValue(idSerializer, id)
+        checkKey(key)?.let { return it }
+        return database.withConnection("read from $table") { connection ->
+            connection.bounded(statements.findById).use { statement ->
+                statement.bind(1, schema.key.type, key)
+                select(statement).firstOrNull()
+            }
         }
     }
 
-    override suspend fun find(id: ID): SculkResult<T?> = io("find $id") { connection ->
-        val sql = "SELECT * FROM ${dialect.quote(schema.table)} WHERE ${dialect.quote(schema.key.name)} = ? LIMIT 1"
-        connection.prepareStatement(sql).use { statement ->
-            statement.setObject(1, id)
-            statement.executeQuery().use { rows -> if (rows.next()) read(rows) else null }
+    override suspend fun findAll(): SculkResult<List<T>> =
+        database.withConnection("read from $table") { connection -> connection.bounded(statements.findAll).use(::select) }
+
+    override suspend fun <V> findBy(property: String, value: V, serializer: KSerializer<V>): SculkResult<List<T>> {
+        val column = requireNotNull(schema.column(property)) {
+            "${schema.serializer.descriptor.serialName} has no property '$property'; it has ${schema.columns.map { it.name }}."
+        }
+        require(EntitySchema.typeOf(serializer.descriptor) == column.type) {
+            "$table.$property is stored as ${column.type}, but ${serializer.descriptor.serialName} is not."
+        }
+        val encoded = encodeValue(serializer, value)
+        val sql = statements.findBy(column, isNull = encoded == null)
+        return database.withConnection("read from $table") { connection ->
+            connection.bounded(sql).use { statement ->
+                if (encoded != null) statement.bind(1, column.type, encoded)
+                select(statement)
+            }
         }
     }
 
-    override suspend fun findAll(): SculkResult<List<T>> = io("read every row") { connection ->
-        connection.createStatement().use { statement ->
-            statement.executeQuery("SELECT * FROM ${dialect.quote(schema.table)}").use { rows -> readAll(rows) }
+    override suspend fun count(): SculkResult<Long> = database.withConnection("count $table") { connection ->
+        connection.bounded(statements.count).use { statement ->
+            statement.executeQuery().use { result ->
+                result.next()
+                result.getLong(1)
+            }
         }
     }
 
-    override suspend fun query(query: Query.() -> Unit): SculkResult<List<T>> = io("run a query") { connection ->
-        val built = Query().apply(query)
-        connection.prepareStatement(selectSql(built)).use { statement ->
-            bind(statement, parametersOf(built))
-            statement.executeQuery().use { rows -> readAll(rows) }
+    override suspend fun deleteById(id: K): SculkResult<Boolean> {
+        val key = encodeValue(idSerializer, id)
+        checkKey(key)?.let { return it }
+        return database.withConnection("delete from $table", write = true) { connection ->
+            connection.bounded(statements.deleteById).use { statement ->
+                statement.bind(1, schema.key.type, key)
+                statement.executeUpdate() > 0
+            }
         }
     }
 
-    override suspend fun findFirst(query: Query.() -> Unit): SculkResult<T?> = io("find the first match") { connection ->
-        val built = Query().apply(query).also { it.take(1) }
-        connection.prepareStatement(selectSql(built)).use { statement ->
-            bind(statement, parametersOf(built))
-            statement.executeQuery().use { rows -> if (rows.next()) read(rows) else null }
+    override suspend fun insertAndGetKey(entity: T): SculkResult<K> {
+        check(schema.generatedKey) { "$table.${schema.key.name} is not marked @GeneratedKey, so the engine does not assign it." }
+        val row = schema.encode(entity)
+        val others = schema.columns.filter { it !== schema.key }
+        val returning = dialect.returning(schema.key.name) != null
+        return database.withConnection("insert into $table", write = true) { connection ->
+            val statement = if (returning) {
+                connection.bounded(statements.insertGenerated)
+            } else {
+                connection.bounded(statements.insertGenerated, arrayOf(schema.key.name))
+            }
+            statement.use {
+                others.forEachIndexed { position, column -> statement.bind(position + 1, column.type, row[column.index]) }
+                val keys = if (returning) statement.executeQuery() else statement.executeUpdate().let { statement.generatedKeys }
+                keys.use { result ->
+                    check(result.next()) { "The engine returned no generated key for $table." }
+                    val key: Any = if (schema.key.type == ColumnType.INTEGER) result.getInt(1) else result.getLong(1)
+                    decodeValue(idSerializer, key)
+                }
+            }
         }
     }
 
-    override suspend fun count(query: Query.() -> Unit): SculkResult<Long> = io("count rows") { connection ->
-        val built = Query().apply(query)
-        val where = built.condition?.render(dialect, schema)
-        val sql = "SELECT COUNT(*) FROM ${dialect.quote(schema.table)}" + (where?.let { " WHERE ${it.first}" } ?: "")
-        connection.prepareStatement(sql).use { statement ->
-            bind(statement, where?.second.orEmpty())
-            statement.executeQuery().use { rows -> if (rows.next()) rows.getLong(1) else 0L }
+    override suspend fun forEachPage(where: Condition?, pageSize: Int, action: suspend (List<T>) -> Unit): SculkResult<Long> =
+        Paging.pages(schema, where, pageSize, { select(it) }, action)
+
+    override suspend fun select(query: Query): SculkResult<List<T>> {
+        check(!query.locking || database.inTransaction()) { LOCK_OUTSIDE_TRANSACTION }
+        val sql = compiler.select(query)
+        return database.withConnection("read from $table") { connection ->
+            connection.bounded(sql.text).use { statement ->
+                sql.bind(statement)
+                select(statement)
+            }
         }
     }
 
-    override suspend fun exists(id: ID): SculkResult<Boolean> = io("check for $id") { connection ->
-        val sql = "SELECT 1 FROM ${dialect.quote(schema.table)} WHERE ${dialect.quote(schema.key.name)} = ? LIMIT 1"
-        connection.prepareStatement(sql).use { statement ->
-            statement.setObject(1, id)
-            statement.executeQuery().use { it.next() }
+    override suspend fun count(where: Condition): SculkResult<Long> {
+        val sql = compiler.count(where)
+        return database.withConnection("count $table") { connection ->
+            connection.bounded(sql.text).use { statement ->
+                sql.bind(statement)
+                statement.executeQuery().use { result ->
+                    result.next()
+                    result.getLong(1)
+                }
+            }
         }
     }
 
-    override suspend fun save(value: T): SculkResult<Unit> = io("save a row") { connection ->
-        val row = RowCodec.encode(serializer, value, schema)
-        connection.prepareStatement(upsertSql()).use { statement ->
-            bind(statement, schema.columnNames.map { row[it] })
-            statement.executeUpdate()
+    override suspend fun exists(where: Condition): SculkResult<Boolean> {
+        val sql = compiler.exists(where)
+        return database.withConnection("read from $table") { connection ->
+            connection.bounded(sql.text).use { statement ->
+                sql.bind(statement)
+                statement.executeQuery().use { it.next() }
+            }
         }
-    }.map { }
+    }
 
-    override suspend fun saveAll(values: Collection<T>): SculkResult<Unit> = io("save ${values.size} rows") { connection ->
-        if (values.isEmpty()) return@io Unit
-        // One transaction and one batch: a hundred separate commits is a hundred fsyncs.
-        transaction(connection) {
-            connection.prepareStatement(upsertSql()).use { statement ->
-                for (value in values) {
-                    val row = RowCodec.encode(serializer, value, schema)
-                    bind(statement, schema.columnNames.map { row[it] })
+    override suspend fun update(where: Condition, vararg assignments: Assignment): SculkResult<Int> =
+        change("update $table", compiler.update(where, assignments.toList()))
+
+    override suspend fun delete(where: Condition): SculkResult<Int> = change("delete from $table", compiler.delete(where))
+
+    private suspend fun change(operation: String, sql: Sql): SculkResult<Int> =
+        database.withConnection(operation, write = true) { connection ->
+            connection.bounded(sql.text).use { statement ->
+                sql.bind(statement)
+                statement.executeUpdate()
+            }
+        }
+
+    private suspend fun write(operation: String, sql: String, entities: Collection<T>): SculkResult<Unit> {
+        if (entities.isEmpty()) return SculkResult.ok()
+        val rows = entities.map(schema::encode)
+        rows.firstNotNullOfOrNull { checkKey(it[schema.key.index]) }?.let { return it }
+        if (rows.size == 1) {
+            return database.withConnection(operation, write = true) { connection -> execute(connection, sql, rows) }
+        }
+        return database.atomically(operation) { connection -> execute(connection, sql, rows) }
+    }
+
+    private fun execute(connection: Connection, sql: String, rows: List<Row>) {
+        connection.bounded(sql).use { statement ->
+            if (rows.size == 1) {
+                bindRow(statement, rows.single())
+                statement.executeUpdate()
+                return
+            }
+            rows.chunked(BATCH).forEach { chunk ->
+                chunk.forEach { row ->
+                    bindRow(statement, row)
                     statement.addBatch()
                 }
                 statement.executeBatch()
             }
         }
-    }.map { }
-
-    override suspend fun delete(id: ID): SculkResult<Unit> = io("delete $id") { connection ->
-        val sql = "DELETE FROM ${dialect.quote(schema.table)} WHERE ${dialect.quote(schema.key.name)} = ?"
-        connection.prepareStatement(sql).use { statement ->
-            statement.setObject(1, id)
-            statement.executeUpdate()
-        }
-    }.map { }
-
-    override suspend fun deleteWhere(query: Query.() -> Unit): SculkResult<Int> = io("delete matching rows") { connection ->
-        val built = Query().apply(query)
-        val where = built.condition?.render(dialect, schema)
-        val sql = "DELETE FROM ${dialect.quote(schema.table)}" + (where?.let { " WHERE ${it.first}" } ?: "")
-        connection.prepareStatement(sql).use { statement ->
-            bind(statement, where?.second.orEmpty())
-            statement.executeUpdate()
-        }
     }
 
-    override suspend fun topBy(column: String, rows: Int, ascending: Boolean): SculkResult<List<T>> =
-        io("read the top $rows by $column") { connection ->
-            require(schema[column] != null) { "No column named '$column' on ${schema.table}." }
-            val direction = if (ascending) "ASC" else "DESC"
-            val sql = "SELECT * FROM ${dialect.quote(schema.table)} ORDER BY ${dialect.quote(column)} $direction LIMIT ?"
-            connection.prepareStatement(sql).use { statement ->
-                statement.setInt(1, rows)
-                statement.executeQuery().use { readAll(it) }
-            }
-        }
-
-    private fun upsertSql() = dialect.upsert(schema.table, schema.columnNames, schema.key.name)
-
-    private fun selectSql(query: Query): String = buildString {
-        append("SELECT * FROM ").append(dialect.quote(schema.table))
-        query.condition?.let { append(" WHERE ").append(it.render(dialect, schema).first) }
-        if (query.orderBy.isNotEmpty()) {
-            append(" ORDER BY ")
-            append(
-                // Through the schema for the same reason the WHERE clause is: orderBy names a
-                // Kotlin property, which is not the column name once @Column has renamed it.
-                query.orderBy.joinToString(", ") { (property, ascending) ->
-                    val name = schema.forProperty(property)?.name ?: property
-                    "${dialect.quote(name)} ${if (ascending) "ASC" else "DESC"}"
-                },
-            )
-        }
-        query.limit?.let { append(" LIMIT ").append(it) }
-        // Every supported engine requires a LIMIT before OFFSET; -1 means "no cap" on SQLite and
-        // MySQL, and Postgres accepts OFFSET alone, so the guard costs nothing and fixes two.
-        query.offset?.let {
-            if (query.limit == null) append(" LIMIT -1")
-            append(" OFFSET ").append(it)
-        }
-    }
-
-    private fun parametersOf(query: Query): List<Any?> = query.condition?.render(dialect, schema)?.second.orEmpty()
-
-    private fun bind(statement: PreparedStatement, parameters: List<Any?>) {
-        parameters.forEachIndexed { index, value -> statement.setObject(index + 1, value) }
-    }
-
-    private fun read(rows: ResultSet): T {
-        val row = schema.columnNames.associateWith { rows.getObject(it) }
-        return RowCodec.decode(serializer, row, schema)
-    }
-
-    private fun readAll(rows: ResultSet): List<T> {
-        val all = mutableListOf<T>()
-        while (rows.next()) all += read(rows)
-        return all
-    }
-
-    private inline fun transaction(connection: Connection, block: () -> Unit) {
-        val previous = connection.autoCommit
-        connection.autoCommit = false
+    // A statement the network or a lock never answers would hold its connection and thread for good.
+    private fun Connection.bounded(sql: String, keys: Array<String>? = null): PreparedStatement {
+        val statement = if (keys == null) prepareStatement(sql) else prepareStatement(sql, keys)
         try {
-            block()
-            connection.commit()
-        } catch (error: Exception) {
-            connection.rollback()
+            statement.queryTimeout = database.queryTimeoutSeconds
+        } catch (error: SQLException) {
+            statement.close()
             throw error
-        } finally {
-            connection.autoCommit = previous
         }
+        return statement
     }
+
+    private fun bindRow(statement: PreparedStatement, row: Row) {
+        schema.columns.forEach { column -> statement.bind(column.index + 1, column.type, row[column.index]) }
+    }
+
+    private fun select(statement: PreparedStatement): List<T> = statement.executeQuery().use { result ->
+        buildList { while (result.next()) add(schema.decode(result.row(schema))) }
+    }
+
+    private fun checkKey(key: Any?): SculkFailure? = textKeyFailure(schema, key)
+
+    override fun toString(): String = "Repository($table)"
+
+    private companion object {
+        // Bounds the parameters a driver buffers per round trip; one batch still commits as a whole.
+        const val BATCH = 500
+    }
+}
+
+internal const val LOCK_OUTSIDE_TRANSACTION =
+    "forUpdate locks rows until the transaction ends, so it needs Database.transaction; outside one it would protect nothing."
+
+/** A text key no engine can be trusted to store, or null when [key] is fine. */
+internal fun textKeyFailure(schema: EntitySchema<*>, key: Any?): SculkFailure? {
+    if (key !is String) return null
+    val length = key.codePointCount(0, key.length)
+    if (length <= EntitySchema.MAX_TEXT_KEY) return null
+    return SculkFailure.InvalidInput(
+        "${schema.table}.${schema.key.name}",
+        "a key of at most ${EntitySchema.MAX_TEXT_KEY} characters",
+        "$length characters",
+        "MySQL and MariaDB index text keys as VARCHAR(255), so every engine holds keys to that length.",
+    )
 }

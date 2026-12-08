@@ -1,0 +1,89 @@
+---
+title: Publishing to Modrinth and Hangar
+description: "Upload the plugin jar to Modrinth and Hangar from the build, with tokens kept out of every checked-in file and a dry run that sends nothing."
+---
+
+import { Aside } from '~/components/mdx';
+
+The [Gradle plugin](/start/gradle-plugin/) uploads the plugin jar to Modrinth and Hangar. Name the projects in
+`sculk { publish { } }`; everything else defaults from the `sculk { }` block.
+
+```kotlin title="build.gradle.kts"
+import studio.sculk.tooling.publish.ReleaseChannel
+
+sculk {
+    // flavour, mainClass, modules ...
+    publish {
+        channel = ReleaseChannel.RELEASE
+        changelog = layout.projectDirectory.file("CHANGELOG.md")
+        modrinth {
+            projectId = "my-plugin"
+        }
+        hangar {
+            projectId = "MyPlugin"
+        }
+    }
+}
+```
+
+| Task | Does |
+| --- | --- |
+| `publishModrinth` | Uploads to Modrinth (`POST /v2/version`) |
+| `publishHangar` | Exchanges the API key for a session and uploads to Hangar |
+| `sculkPublish` | Runs each of the two whose `projectId` is set |
+
+## What is sent
+
+| Setting | Default |
+| --- | --- |
+| `version` | the plugin version |
+| `versionName` | the plugin name and the version |
+| `channel` | `RELEASE`; Modrinth's version type, and the Hangar channel `Release`, `Beta` or `Alpha` |
+| `gameVersions` | the Minecraft versions Sculk is tested on ([compatibility](/reference/compatibility/)) from the plugin's `apiVersion` up; add the versions between them yourself if you have tested them |
+| `changelog` | empty unless set; Markdown |
+| `file` | the plugin jar `shadowJar` builds |
+| `modrinth.loaders` | `paper`, plus `folia` when `foliaSupported`, or `velocity` |
+| `modrinth.featured` | `false` |
+| `hangar.platform` | `PAPER`, or `VELOCITY` for a Velocity plugin |
+| `hangar.platformVersions` | the game versions, or the tested Velocity's major and minor |
+
+## Tokens
+
+A token is read from an environment variable, then from a Gradle property, and nowhere else:
+
+| Service | Environment variable | Gradle property |
+| --- | --- | --- |
+| Modrinth | `MODRINTH_TOKEN` | `modrinth.token` |
+| Hangar | `HANGAR_TOKEN` (an API key with the upload permission) | `hangar.token` |
+
+Put the property in `~/.gradle/gradle.properties`, never in the project's. A task refuses to run when its token
+appears in `gradle.properties`, `build.gradle(.kts)` or `settings.gradle(.kts)` of the project or the build, or in
+`gradle/libs.versions.toml`, because those files are committed: revoke that token, remove it, and pass the new one
+through the variable. The token never appears in the build's output; an answer from the service that repeats it is
+redacted. `tokenVariable` in `modrinth { }` and `hangar { }` renames the variable.
+
+In GitHub Actions:
+
+```yaml
+- run: ./gradlew sculkPublish
+  env:
+    MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+    HANGAR_TOKEN: ${{ secrets.HANGAR_TOKEN }}
+```
+
+## Dry run
+
+```
+./gradlew sculkPublish -Psculk.publish.dryRun=true
+```
+
+Use the property. The publish tasks also declare a `--dry-run` option, but Gradle has a built-in `--dry-run`
+of the same name, which lists tasks without running them, and only the property is covered by Sculk's tests.
+
+A dry run builds the jar, writes the metadata it would send to `build/reports/sculk/publish-modrinth.json` and
+`publish-hangar.json`, and sends nothing; it needs no token.
+
+<Aside type="note" title="Proved against a stand-in">
+  Sculk's tests upload to a local server that answers as Modrinth and Hangar do. The first real upload of each
+  release is still worth watching on the project page.
+</Aside>

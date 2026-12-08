@@ -1,197 +1,265 @@
 package studio.sculk.data
 
-import studio.sculk.annotation.SculkStable
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.serializer
+import studio.sculk.annotation.SculkExperimental
 import kotlin.reflect.KProperty1
 
-/** A predicate over one entity's columns. */
-@SculkStable
-public sealed interface Condition {
-    @SculkStable
-    public data class Compare(val column: String, val operator: String, val value: Any?) : Condition
+/**
+ * A property of an entity, named as its column, whose values [serializer] stores. Conditions,
+ * orders and assignments built from it carry their values already encoded, and a repository checks
+ * the property exists with that storage type before anything is sent.
+ *
+ * Throws [IllegalArgumentException] when [serializer] does not store as one column, such as a list.
+ */
+@SculkExperimental
+public class Field<V>(public val property: String, private val serializer: KSerializer<V>) {
+    internal val type: ColumnType = requireNotNull(EntitySchema.typeOf(serializer.descriptor)) {
+        "$property is a ${serializer.descriptor.serialName}; a field is a boolean, number, character, string or enum, " +
+            "or a value class over one."
+    }
 
-    @SculkStable
-    public data class In(val column: String, val values: List<Any?>) : Condition
+    private fun encode(value: V): Any? = encodeValue(serializer, value)
 
-    @SculkStable
-    public data class And(val parts: List<Condition>) : Condition
+    /** Rows where the property equals [value]; a null [value] matches rows where it is null. */
+    public infix fun eq(value: V): Condition {
+        val encoded = encode(value)
+        if (encoded == null) return Condition.IsNull(property, type, negated = false)
+        return Condition.Compare(property, type, Comparison.EQ, encoded)
+    }
 
-    @SculkStable
-    public data class Or(val parts: List<Condition>) : Condition
+    /**
+     * Rows where the property differs from [value], including rows where it is null; a null [value]
+     * matches rows where it is not null.
+     */
+    public infix fun ne(value: V): Condition {
+        val encoded = encode(value)
+        if (encoded == null) return Condition.IsNull(property, type, negated = true)
+        return Condition.Compare(property, type, Comparison.NE, encoded)
+    }
+
+    /** Rows where the property is below [value]. Text and enum names compare by code point, `false` before `true`. */
+    public infix fun lt(value: V): Condition = ordered(Comparison.LT, value)
+
+    /** Rows where the property is at most [value]. */
+    public infix fun le(value: V): Condition = ordered(Comparison.LE, value)
+
+    /** Rows where the property is above [value]. */
+    public infix fun gt(value: V): Condition = ordered(Comparison.GT, value)
+
+    /** Rows where the property is at least [value]. */
+    public infix fun ge(value: V): Condition = ordered(Comparison.GE, value)
+
+    /**
+     * Rows where the property equals one of [values]; none match an empty collection. Throws
+     * [IllegalArgumentException] for a null among [values] (use [isNull]) or more than 1000 values,
+     * past which engines limit parameters.
+     */
+    public infix fun isIn(values: Collection<V>): Condition {
+        require(values.size <= MAX_IN) { "isIn takes at most $MAX_IN values, but got ${values.size}; split the query." }
+        val encoded = values.map { value -> requireNotNull(encode(value)) { "isIn cannot match null; combine it with isNull()." } }
+        return Condition.In(property, type, encoded.distinct())
+    }
+
+    /** Rows where the property is null. */
+    public fun isNull(): Condition = Condition.IsNull(property, type, negated = false)
+
+    /** Rows where the property is not null. */
+    public fun isNotNull(): Condition = Condition.IsNull(property, type, negated = true)
+
+    /** Sorts by the property, smallest first and nulls before every value. */
+    public fun ascending(): Order = Order(property, type, descending = false)
+
+    /** Sorts by the property, largest first and nulls after every value. */
+    public fun descending(): Order = Order(property, type, descending = true)
+
+    /** Sets the property to [value] in [Repository.update]. */
+    public infix fun setTo(value: V): Assignment = Assignment(property, type, encode(value), Change.SET)
+
+    /**
+     * Adds [delta] to the property in [Repository.update], in the engine, as `property = property + ?`:
+     * concurrent updates each apply, where a read followed by [setTo] would lose all but one. A null
+     * column stays null. Throws [IllegalArgumentException] unless the property is a number.
+     *
+     * Combined with a guard it is the safe way to spend a balance:
+     * `update((id eq player) and (balance ge price), balance minus price) == 1` succeeds for exactly
+     * one of any number of concurrent spends that the balance covers once. Overflow fails the
+     * statement, except on SQLite, which stores a floating-point result; guard against it too.
+     */
+    public infix fun plus(delta: V): Assignment = Assignment(property, type, arithmetic(delta, "plus"), Change.ADD)
+
+    /** Subtracts [delta] from the property in [Repository.update], as [plus] adds it. */
+    public infix fun minus(delta: V): Assignment = Assignment(property, type, arithmetic(delta, "minus"), Change.SUBTRACT)
+
+    private fun arithmetic(delta: V, operation: String): Any {
+        require(type in NUMERIC) { "$property is stored as $type; $operation applies to numbers only." }
+        return requireNotNull(encode(delta)) { "$property $operation null changes nothing; pass a number." }
+    }
+
+    private fun ordered(comparison: Comparison, value: V): Condition {
+        val encoded = requireNotNull(encode(value)) { "$property ${comparison.name.lowercase()} null matches nothing; use isNull()." }
+        return Condition.Compare(property, type, comparison, encoded)
+    }
+
+    override fun toString(): String = "Field($property)"
+
+    private companion object {
+        const val MAX_IN = 1000
+        val NUMERIC = setOf(ColumnType.INTEGER, ColumnType.BIGINT, ColumnType.REAL, ColumnType.DOUBLE)
+    }
+}
+
+/** A [Field] of [V] named [property]. */
+@SculkExperimental
+public inline fun <reified V> field(property: String): Field<V> = Field(property, serializer())
+
+/**
+ * A [Field] for [property], named as the Kotlin property is, so `field(Account::balance)` has the
+ * property's type and follows a rename. A property renamed with `@SerialName` is stored under that
+ * name instead; name it with `field("stored_name")`, or the repository refuses the unknown column.
+ */
+@SculkExperimental
+public inline fun <T, reified V> field(property: KProperty1<T, V>): Field<V> = Field(property.name, serializer())
+
+/**
+ * Rows whose text property matches [pattern] exactly in case: `%` matches any run of characters, `_`
+ * one character, and `\` makes the next character literal. Pass text from players through
+ * [likeLiteral] first. Throws [IllegalArgumentException] for a pattern that ends in a lone `\`.
+ */
+@SculkExperimental
+public infix fun Field<out String?>.like(pattern: String): Condition {
+    DriverSupport.globPattern(pattern)
+    return Condition.Like(property, pattern)
+}
+
+/** [text] with `%`, `_` and `\` escaped, so [like] matches it literally, such as `likeLiteral(name) + "%"`. */
+@SculkExperimental
+public fun likeLiteral(text: String): String = buildString {
+    for (char in text) {
+        if (char == '%' || char == '_' || char == '\\') append('\\')
+        append(char)
+    }
+}
+
+internal enum class Comparison(val sql: String) {
+    EQ("="),
+    NE("<>"),
+    LT("<"),
+    LE("<="),
+    GT(">"),
+    GE(">="),
 }
 
 /**
- * A read, expressed against columns rather than as SQL.
- *
- * The previous builder was AND-only with a single ORDER BY and no OFFSET, so anything else meant
- * `findAll().filter { }` — pulling the table into memory to discard most of it, which is the exact
- * failure this type exists to prevent.
- *
- * ```kotlin
- * repo.query {
- *     PlayerData::coins greaterThan 1000
- *     any {
- *         PlayerData::rank eq "vip"
- *         PlayerData::rank eq "mvp"
- *     }
- *     orderByDescending(PlayerData::coins)
- *     take(10)
- * }
- * ```
+ * Which rows a query, an update or a delete touches. Combine with [and] and [or]; Kotlin gives every
+ * infix function the same precedence, so parenthesise each side: `(rank eq Rank.MEMBER) and (level gt 5)`.
  */
-@SculkStable
-public class Query internal constructor() {
-    private val conditions = mutableListOf<Condition>()
-    private val ordering = mutableListOf<Pair<String, Boolean>>()
+@SculkExperimental
+public sealed class Condition {
+    /** Rows matching both. */
+    public infix fun and(other: Condition): Condition = Both(this, other)
 
-    internal var limit: Int? = null
-        private set
+    /** Rows matching either. */
+    public infix fun or(other: Condition): Condition = Either(this, other)
 
-    internal var offset: Int? = null
-        private set
-
-    internal val condition: Condition? get() = when {
-        conditions.isEmpty() -> null
-        conditions.size == 1 -> conditions.single()
-        else -> Condition.And(conditions.toList())
+    internal class Compare(val property: String, val type: ColumnType, val comparison: Comparison, val value: Any) : Condition() {
+        override fun toString(): String = "$property ${comparison.sql} ?"
     }
 
-    internal val orderBy: List<Pair<String, Boolean>> get() = ordering.toList()
-
-    // Typed against the property so a renamed field is a compile error rather than a query that
-    // silently matches nothing.
-    @SculkStable
-    public infix fun <T, V> KProperty1<T, V>.eq(value: V?): Unit = add(Condition.Compare(name, "=", value))
-
-    @SculkStable
-    public infix fun <T, V> KProperty1<T, V>.notEq(value: V?): Unit = add(Condition.Compare(name, "<>", value))
-
-    @SculkStable
-    public infix fun <T, V : Comparable<V>> KProperty1<T, V>.greaterThan(value: V): Unit = add(Condition.Compare(name, ">", value))
-
-    @SculkStable
-    public infix fun <T, V : Comparable<V>> KProperty1<T, V>.atLeast(value: V): Unit = add(Condition.Compare(name, ">=", value))
-
-    @SculkStable
-    public infix fun <T, V : Comparable<V>> KProperty1<T, V>.lessThan(value: V): Unit = add(Condition.Compare(name, "<", value))
-
-    @SculkStable
-    public infix fun <T, V : Comparable<V>> KProperty1<T, V>.atMost(value: V): Unit = add(Condition.Compare(name, "<=", value))
-
-    @SculkStable
-    public infix fun <T> KProperty1<T, String?>.like(pattern: String): Unit = add(Condition.Compare(name, "LIKE", pattern))
-
-    @SculkStable
-    public infix fun <T, V> KProperty1<T, V>.isIn(values: Collection<V>): Unit = add(Condition.In(name, values.toList()))
-
-    /** Groups nested conditions with OR. */
-    @SculkStable
-    public fun any(block: Query.() -> Unit) {
-        val nested = Query().apply(block)
-        nested.condition?.let { grouped ->
-            add(if (grouped is Condition.And) Condition.Or(grouped.parts) else grouped)
-        }
+    internal class In(val property: String, val type: ColumnType, val values: List<Any>) : Condition() {
+        override fun toString(): String = "$property IN (${values.size})"
     }
 
-    @SculkStable
-    public fun <T, V> orderBy(property: KProperty1<T, V>) {
-        ordering += property.name to true
+    internal class Like(val property: String, val pattern: String) : Condition() {
+        override fun toString(): String = "$property LIKE ?"
     }
 
-    @SculkStable
-    public fun <T, V> orderByDescending(property: KProperty1<T, V>) {
-        ordering += property.name to false
+    internal class IsNull(val property: String, val type: ColumnType, val negated: Boolean) : Condition() {
+        override fun toString(): String = "$property IS ${if (negated) "NOT " else ""}NULL"
     }
 
-    /** Caps the number of rows returned. */
-    @SculkStable
-    public fun take(rows: Int) {
-        limit = rows
+    internal class Both(val left: Condition, val right: Condition) : Condition() {
+        override fun toString(): String = "($left AND $right)"
     }
 
-    /** Skips [rows] before returning any. */
-    @SculkStable
-    public fun skip(rows: Int) {
-        offset = rows
+    internal class Either(val left: Condition, val right: Condition) : Condition() {
+        override fun toString(): String = "($left OR $right)"
     }
+}
 
-    private fun add(condition: Condition) {
-        conditions += condition
-    }
+/** One key of a sort, from [Field.ascending] or [Field.descending]. */
+@SculkExperimental
+public class Order internal constructor(internal val property: String, internal val type: ColumnType, internal val descending: Boolean) {
+    override fun toString(): String = "$property ${if (descending) "DESC" else "ASC"}"
+}
+
+/** How an [Assignment] changes its column. */
+internal enum class Change(val operator: String?) {
+    SET(null),
+    ADD("+"),
+    SUBTRACT("-"),
+}
+
+/** One column [Repository.update] sets, from [Field.setTo], [Field.plus] or [Field.minus]. */
+@SculkExperimental
+public class Assignment internal constructor(
+    internal val property: String,
+    internal val type: ColumnType,
+    internal val value: Any?,
+    internal val change: Change,
+) {
+    override fun toString(): String = if (change.operator == null) "$property = ?" else "$property = $property ${change.operator} ?"
 }
 
 /**
- * Renders a condition tree into a WHERE fragment and its ordered parameters.
- *
- * [schema] is what makes a query agree with the rows it is querying. Without it the DSL emitted
- * the Kotlin property name as a column name — wrong the moment `@Column` renamed one — and passed
- * values straight to `setObject`, so a property stored through a serializer was compared in the
- * wrong representation entirely. An `Instant` is written as epoch millis but reaches JDBC as an
- * `Instant`, and the comparison then quietly matches nothing: no error, no rows, no clue.
+ * Which rows [Repository.select] returns and in what order. Immutable: each function returns a new
+ * query. Rows that tie on every [orderBy] key, and all rows without one, come in no particular order,
+ * so [limit] and [offset] page reliably only over an order that ends in a unique property.
  */
-internal fun Condition.render(dialect: SqlDialect, schema: TableSchema? = null): Pair<String, List<Any?>> = when (this) {
-    is Condition.Compare -> {
-        val target = schema?.forProperty(column)
-        val name = target?.name ?: column
-        when {
-            // `= NULL` is never true in SQL, which reads as "the query is broken" rather than as
-            // "nothing matched".
-            value == null && operator == "=" -> "${dialect.quote(name)} IS NULL" to emptyList()
+@SculkExperimental
+public class Query private constructor(
+    internal val where: Condition?,
+    internal val orders: List<Order>,
+    internal val limit: Int?,
+    internal val offset: Long,
+    internal val locking: Boolean = false,
+) {
+    /** This query sorted by [orders] after any keys it already had. */
+    public fun orderBy(vararg orders: Order): Query = Query(where, this.orders + orders, limit, offset, locking)
 
-            value == null && operator == "<>" -> "${dialect.quote(name)} IS NOT NULL" to emptyList()
+    /**
+     * This query locking the rows it returns until the transaction ends (`SELECT ... FOR UPDATE` on
+     * MySQL, MariaDB and PostgreSQL), so a concurrent transaction that locks or changes them waits.
+     * Then a read, a check and a write in one [Database.transaction] cannot interleave with another.
+     * On SQLite it adds nothing: a transaction there holds the database's only write lock from its
+     * start, so transactions already run one at a time. The fake serialises transactions likewise.
+     *
+     * Throws [IllegalStateException] from [Repository.select] outside a transaction, where the lock
+     * would end with the statement and protect nothing.
+     */
+    public fun forUpdate(): Query = Query(where, orders, limit, offset, locking = true)
 
-            else -> "${dialect.quote(name)} $operator ?" to listOf(coerce(value, target))
-        }
+    /** This query returning at most [count] rows. Throws [IllegalArgumentException] for a negative [count]. */
+    public fun limit(count: Int): Query {
+        require(count >= 0) { "A limit is at least 0, but was $count." }
+        return Query(where, orders, count, offset, locking)
     }
 
-    is Condition.In -> {
-        val target = schema?.forProperty(column)
-        val name = target?.name ?: column
-        // An empty IN () is a syntax error on every engine; the honest translation of "in nothing"
-        // is a predicate that matches nothing.
-        if (values.isEmpty()) {
-            "1 = 0" to emptyList()
-        } else {
-            "${dialect.quote(name)} IN (${values.joinToString(", ") { "?" }})" to values.map { coerce(it, target) }
-        }
+    /** This query skipping its first [count] rows. Throws [IllegalArgumentException] for a negative [count]. */
+    public fun offset(count: Long): Query {
+        require(count >= 0) { "An offset is at least 0, but was $count." }
+        return Query(where, orders, limit, count, locking)
     }
 
-    is Condition.And -> combine(parts, "AND", dialect, schema)
+    override fun toString(): String =
+        "Query(where=$where, orderBy=$orders, limit=$limit, offset=$offset${if (locking) ", forUpdate" else ""})"
 
-    is Condition.Or -> combine(parts, "OR", dialect, schema)
-}
+    @SculkExperimental
+    public companion object {
+        /** Every row. */
+        public fun all(): Query = Query(null, emptyList(), null, 0)
 
-/**
- * Converts a query parameter into the representation the column actually holds.
- *
- * The codec writes through the property's serializer, so the stored form of a type like `Instant`
- * or `UUID` is not the object itself. A parameter has to make the same trip or it is comparing a
- * different thing to the one in the row.
- *
- * Only the conversions the shipped serializers perform are handled; anything else is passed
- * through, which is what a plain column has always done.
- */
-private fun coerce(value: Any?, column: ColumnSchema?): Any? = when {
-    value == null -> null
-
-    // InstantSerializer stores epoch millis. Without this the driver stringifies the Instant and
-    // compares text against a BIGINT.
-    value is java.time.Instant -> value.toEpochMilli()
-
-    // UuidSerializer stores the canonical string form. Most drivers happen to stringify a UUID the
-    // same way, so this was working by luck rather than by design.
-    value is java.util.UUID -> value.toString()
-
-    // Enums are stored by name, never ordinal.
-    value is Enum<*> -> value.name
-
-    column?.type == SqlType.BOOLEAN && value is Boolean -> value
-
-    else -> value
-}
-
-private fun combine(parts: List<Condition>, keyword: String, dialect: SqlDialect, schema: TableSchema?): Pair<String, List<Any?>> {
-    if (parts.isEmpty()) return "1 = 1" to emptyList()
-    val rendered = parts.map { it.render(dialect, schema) }
-    val sql = rendered.joinToString(" $keyword ") { "(${it.first})" }
-    return sql to rendered.flatMap { it.second }
+        /** The rows matching [condition]. */
+        public fun where(condition: Condition): Query = Query(condition, emptyList(), null, 0)
+    }
 }

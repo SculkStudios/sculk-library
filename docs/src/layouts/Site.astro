@@ -1,0 +1,115 @@
+---
+import '../styles/site.css';
+import Legend from '../components/Legend.astro';
+import Masthead from '../components/Masthead.astro';
+import Search from '../components/Search.astro';
+import type { NavSection } from '../lib/nav';
+
+interface Props {
+	title: string;
+	description: string;
+	sections: NavSection[];
+	current?: string;
+	/** The page's Markdown export, advertised to tools that read Markdown rather than HTML. */
+	markdown?: string;
+}
+
+const { title, description, sections, current, markdown } = Astro.props;
+const pageTitle = title.includes('Sculk Studio') ? title : `${title} · Sculk Studio`;
+const canonical = new URL(Astro.url.pathname, Astro.site);
+---
+<!doctype html>
+<html lang="en" data-platform="paper">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>{pageTitle}</title>
+		<meta name="description" content={description} />
+		<link rel="canonical" href={canonical} />
+		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+		<link rel="sitemap" href="/sitemap-index.xml" />
+		{markdown && <link rel="alternate" type="text/markdown" href={markdown} />}		<meta name="theme-color" content="#000000" />
+		<meta property="og:title" content={pageTitle} />
+		<meta property="og:description" content={description} />
+		<meta property="og:type" content="website" />
+		<meta property="og:url" content={canonical} />
+		<script is:inline>
+			// Before first paint, so the support marks never flash the wrong platform.
+			try {
+				const saved = localStorage.getItem('sculk-platform');
+				if (saved && ['paper', 'folia', 'canvas', 'velocity'].includes(saved)) document.documentElement.dataset.platform = saved;
+			} catch {}
+		</script>
+	</head>
+	<body>
+		<a class="skip" href="#content">Skip to the content</a>
+		<Masthead />
+		<div class="page">
+			<Legend sections={sections} current={current} />
+			<main class="sheet" id="content">
+				<slot />
+			</main>
+			<aside class="margin" aria-label="About this page" data-pagefind-ignore>
+				<slot name="margin" />
+			</aside>
+		</div>
+		<Search />
+		<script>
+			// On phones each table row stacks, and every cell carries its column name to show beside it.
+			for (const table of document.querySelectorAll<HTMLTableElement>('.prose table')) {
+				const names = [...table.querySelectorAll('thead th')].map((th) => th.textContent?.trim() ?? '');
+				if (names.length < 2) continue;
+				for (const row of table.querySelectorAll('tbody tr')) [...row.children].forEach((cell, i) => cell.setAttribute('data-label', names[i] ?? ''));
+				table.classList.add('stacked');
+			}
+			// A table wider than the column scrolls, so keyboard users must be able to focus it to scroll it.
+			// Measured once the web fonts are in, and again on resize, since both change the width.
+			const focusScrollers = () => {
+				for (const table of document.querySelectorAll<HTMLElement>('.prose table')) {
+					const scrolls = table.scrollWidth > table.clientWidth;
+					table.classList.toggle('scrolls', scrolls);
+					if (scrolls) {
+						table.tabIndex = 0;
+						table.setAttribute('aria-label', 'Scrollable table');
+					} else {
+						table.removeAttribute('tabindex');
+						table.removeAttribute('aria-label');
+					}
+				}
+			};
+			document.fonts.ready.then(focusScrollers);
+			addEventListener('resize', focusScrollers, { passive: true });
+			// One control sets the platform for the whole site: navigation tags and support rows follow it.
+			const root = document.documentElement;
+			const select = document.querySelector<HTMLSelectElement>('[data-platform-select]');
+			if (select) {
+				select.value = root.dataset.platform ?? 'paper';
+				select.addEventListener('change', () => {
+					root.dataset.platform = select.value;
+					try { localStorage.setItem('sculk-platform', select.value); } catch {}
+				});
+			}
+			// Keep the page you are on in view in the rail, without moving the page itself.
+			const rail = document.querySelector<HTMLElement>('.legend');
+			const here = rail?.querySelector<HTMLElement>('[aria-current="page"]');
+			if (rail && here && here.offsetTop > rail.clientHeight - 80) rail.scrollTop = here.offsetTop - rail.clientHeight / 2;
+			const toggle = document.querySelector<HTMLButtonElement>('[data-menu-toggle]');
+			const page = document.querySelector<HTMLElement>('.page');
+			// The phone menu: opens on the current page, locks the page behind it, and closes on Escape.
+			const setMenu = (open: boolean) => {
+				if (!page || !toggle) return;
+				page.dataset.menu = open ? 'open' : '';
+				toggle.setAttribute('aria-expanded', String(open));
+				toggle.setAttribute('aria-label', open ? 'Close the contents' : 'Open the contents');
+				document.body.style.overflow = open ? 'hidden' : '';
+				const current = rail?.querySelector<HTMLElement>('[aria-current="page"]');
+				const heading = current?.closest('ul')?.previousElementSibling as HTMLElement | null | undefined;
+				if (open && rail && heading) rail.scrollTop = heading.offsetTop - 12;
+			};
+			toggle?.addEventListener('click', () => setMenu(page?.dataset.menu !== 'open'));
+			document.addEventListener('keydown', (event) => {
+				if (event.key === 'Escape' && page?.dataset.menu === 'open') setMenu(false);
+			});
+		</script>
+	</body>
+</html>

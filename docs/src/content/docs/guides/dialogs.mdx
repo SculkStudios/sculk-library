@@ -1,0 +1,246 @@
+---
+title: Dialogs
+description: "Show Minecraft's dialog forms and get typed, validated answers back, on Paper 1.21.11 and every 26.x release, with a fallback on 1.21.4."
+module: sculk-dialogs
+since: '6.0'
+runs: entity
+support:
+  paper: { level: partial, note: 'every version but 1.21.4, which shows your fallback' }
+  folia: { level: full }
+  canvas: { level: full }
+  velocity: { level: n/a, note: 'not applicable on a proxy' }
+compiled: true
+---
+
+import { Aside } from '~/components/mdx';
+
+`sculk-dialogs` (package `studio.sculk.dialog`) covers the whole dialog screen: a title, text, form
+inputs and buttons. Answers arrive on the player's own thread.
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    implementation("studio.sculk:sculk-dialogs:6.0.0")
+}
+```
+
+## A form
+
+```kotlin
+import studio.sculk.dialog.Dialogs
+import studio.sculk.dialog.dialog
+
+val setup = dialog("<primary>Shop setup") {
+    body("Fill in your shop.")
+    val name = text("name", "Name", maxLength = 24)
+    val open = toggle("open", "Open now")
+    val price = number("price", "Price", 1f..100f, step = 1f, initial = 10f)
+    val colour = choice("colour", "Colour", listOf("red" to "Red", "blue" to "Blue"), initial = "red")
+    button("Save") { answer ->
+        shops.save(answer.player, answer[name], answer[open] == true, answer[price], answer[colour])
+    }
+    button("Cancel")
+    fallback { player -> player.sendMessage(Component.text("Use /shop setup <name> <price> instead.")) }
+}
+
+val dialogs = Dialogs(sculk) // the same Dialogs on every call
+dialogs.show(player, setup)
+```
+
+- Titles, body paragraphs, labels and option labels are templates rendered with the `Text` you
+  give `Dialogs`, so theme styles work in them. Values such as a price or a player's name go in as
+  placeholders, never into the template: `dialogs.show(player, spec, mapOf("price" to price))` fills
+  `<price>` wherever the dialog uses it.
+- One button makes a notice, two a confirmation (Escape presses the second), more a list of
+  actions. A button without a handler only closes the dialog.
+- Each input function returns the input, and `answer[input]` reads its answer with the input's
+  own type: a text is a `String?`, a toggle a `Boolean?`, a number a `Float?`, an amount a
+  `BigDecimal?` and a choice the chosen id as a `String?`. The string form, `answer.text("name")`,
+  reads the same values by key. `answer[input]`, `amount`, and `show` with placeholder values are
+  `@SculkExperimental`.
+- Answers run on the player's thread: the main thread on Paper, the player's region thread on
+  Folia and Canvas. `show` may be called from any thread.
+
+## Amounts
+
+A slider suits a small range. For prices and balances, `amount` gives a text field that takes what
+players type, `250`, `1.5k` or `2m`, and reads it back exactly as a `BigDecimal`:
+
+```kotlin
+val sell = dialog("<primary>Sell") {
+    amount("price", "Price", min = BigDecimal.ONE, max = BigDecimal("1000000"), initial = BigDecimal("10000"))
+    button("Sell") { answer -> answer.amount("price")?.let { listings.add(answer.player, it) } }
+}
+```
+
+The field starts with the initial value written compactly (`10k`); `answer.amount("price")` is null
+for text that is not an amount or falls outside the range. The suffixes are those of
+[compact numbers](/guides/text/#compact-numbers), and an `Amounts` of your own can replace them.
+
+## Answers are checked
+
+A client may send anything back, so every getter checks the value against the input's
+declaration: text longer than `maxLength`, a number or amount outside the range, an option id that
+was not offered or a value of the wrong kind reads as `null`. Asking for an input the dialog does not have
+is a programming error and throws.
+
+## Asking from a coroutine
+
+`dialogs.ask(player, spec, values)` (`@SculkExperimental`) shows a dialog and suspends until a button
+is pressed, returning `Answer.Given(response)`; `response.button` is the button pressed, and its own
+handler still runs on the player's thread. `dialogs.confirm(player, spec)` takes a dialog of two
+buttons and returns `Answer.Given(true)` for the first, `false` for the second or Escape:
+
+```kotlin
+val sure = dialog("<danger>Delete <shop>?") {
+    button("Delete")
+    button("Keep")
+}
+sculk.scope.launch {
+    if (dialogs.confirm(player, sure, mapOf("shop" to shop.name)).getOrNull() == true) shops.delete(shop)
+}
+```
+
+The ask ends with `Answer.Cancelled(reason)` when `dialogs.close` closes the dialog (`CLOSED`),
+another dialog replaces it (`REPLACED`), the player leaves (`LEFT`) or the runtime closes
+(`SHUT_DOWN`), and at once with `UNSUPPORTED` where dialogs do not exist; a spec's fallback is not
+shown. Cancelling the coroutine closes the dialog. Escape on a notice or a list of actions tells the
+server nothing, so such an ask waits until something above ends it: wrap it in `withTimeout` when the
+player may walk away.
+
+## Lists, links and steps
+
+Everything in this section is `@SculkExperimental`.
+
+A dialog can carry items as well as paragraphs, and controls how it behaves while open:
+
+```kotlin
+val preview = dialog("<primary>Reward") {
+    pause = false                                   // the world keeps running behind it
+    afterAction = DialogAfterAction.WAIT_FOR_RESPONSE
+    externalTitle = "Reward"                        // the label on a button that opens it
+    body("You earned:")
+    item(item(Material.DIAMOND_SWORD), description = "A sharp sword")
+    button("Claim") { answer -> rewards.claim(answer.player) }
+}
+```
+
+A pausing dialog cannot use `DialogAfterAction.NONE`, as in vanilla. Whatever `afterAction` says,
+a showing is answered once: the first press runs, later ones do not.
+
+**Lists.** A dialog with `entry(...)`s is a `dialog_list`: a button per entry, each opening that
+dialog. An entry is a spec or the key of a [registered dialog](#registered-dialogs). The list and the
+dialogs it opens are one showing, so one press across all of them is answered. The list's single
+`button` is its exit. Lists nest one level only, and a registered list takes spec entries only.
+
+```kotlin
+val kits = dialog("<primary>Kits") {
+    entry(starterKit)
+    entry(Forms.rules)
+    button("Done")
+}
+```
+
+**Server links.** `serverLinks()` makes a dialog that lists the links the server sent the player,
+with at most one `button` as its exit.
+
+**Buttons the client handles.** These never reach the server as an answer, so they never answer the showing:
+
+- `linkButton(label, url)` opens a web page after the client asks the player. Only `http` and
+  `https` URLs with a host and no user info are accepted: `DialogUrl.parse` checks text from
+  configuration and returns `InvalidInput`.
+- `copyButton(label, text)` copies at most `DialogBuilder.MAX_COPY` characters.
+- `commandButton(label, command)` runs a command as the player, and `suggestButton` puts it in
+  their chat box. The command is a `DialogCommand`: fixed tokens from your code, plus at most one
+  argument from elsewhere through `withArgument`, which quotes it and refuses control characters, `§`
+  and lines over 256 characters. No raw text from a player ever becomes a command.
+
+<Aside type="caution">
+  A command button runs with the player's permissions, as if they typed it. A plugin that briefly
+  makes a player an operator to run one, a common force-op trick, gives them every command, and a
+  client can send any command with the same packet. Check permissions in the command itself.
+</Aside>
+
+**Steps.** `showButton(label, next)` opens another dialog, a spec or a registered key, and
+`backButton(label)` returns to the one before it, as a wizard does:
+
+```kotlin
+val confirm = dialog("Confirm") {
+    backButton("Back")
+    button("Buy") { answer -> shop.buy(answer.player) }
+}
+val choose = dialog("Choose") {
+    showButton("Next", confirm)
+    button("Cancel")
+}
+dialogs.show(player, choose)
+```
+
+Each step is a new showing, so only the step on screen can be answered: a press of an earlier step,
+which a modified client could still send, runs nothing. The trail is per player, at most 16 steps
+deep, and ends when the dialog closes, the player leaves or a dialog not opened from it is shown.
+A back button with no step behind it closes the dialog.
+
+## Registered dialogs
+
+A dialog can also be part of the server's data, registered while the server starts, so the client
+can offer it on the pause screen or behind its quick actions key. Register it from a
+`PluginBootstrap` (a `paper-plugin.yml` with a `bootstrapper`), keeping the spec where the plugin
+can reach it too:
+
+```kotlin
+object Forms {
+    val rules: Key = Key.key("myplugin", "rules")
+    val rulesDialog = dialog("<primary>Server rules") {
+        body("Be kind. No griefing.")
+        button("Agree") { answer -> answer.player.sendMessage(Component.text("Thanks!")) }
+        button("Leave")
+    }
+}
+
+class MyBootstrap : PluginBootstrap {
+    override fun bootstrap(context: BootstrapContext) {
+        context.registerDialog(Forms.rules, Forms.rulesDialog, setOf(DialogPlacement.PAUSE_SCREEN))
+    }
+}
+```
+
+Later, in the plugin, `dialogs.show(player, Forms.rules)` shows it.
+
+A registered dialog is the same for every player, so its templates are rendered once, without
+placeholders. Its buttons run as soon as the plugin has made a `Dialogs`, with answers checked and
+delivered on the player's thread as for any other dialog, whether the player opened it from the
+pause screen or the plugin showed it. A spec's `fallback` has no meaning for a registered dialog.
+On a server without dialogs `registerDialog` and `dialogs.show(player, key)` return an
+`UnsupportedCapability` failure; `show` with a key this plugin did not register returns
+`InvalidInput`, and registering a key twice throws.
+
+## Older servers
+
+Dialogs arrived in Minecraft 1.21.6 and Paper's API for them in 1.21.7, so they work on every
+supported version except the oldest: Paper 1.21.11 and every 26.x release have them, 1.21.4 does
+not. There (`dialogs.isAvailable` is
+false) a dialog shows its `fallback` instead, on the player's thread. A dialog without one makes
+`show` return an `UnsupportedCapability` failure: what a form should become without dialogs, a chat
+prompt, a [menu](/guides/menus/) or nothing, is a decision only your plugin can make.
+
+<Aside>
+  Dialogs are answered by a real client in CI on every supported Paper version, Folia and Canvas,
+  including registered dialogs, the 1.21.4 fallback, and a forged press of a step no longer on
+  screen, which is refused.
+</Aside>
+
+## Testing
+
+`FakeDialog` (package `studio.sculk.dialog.testing`, `@SculkExperimental`) shows one dialog without a
+server. `press(label, values)` answers it as a client would and runs the button's handler, reading
+the values exactly as on a server, so a value out of range reads as null. `next`, `nextKey` and
+`wentBack` say where the press led, and `snapshot()` writes the dialog's title, body, inputs and
+buttons for a golden test.
+
+```kotlin
+val fake = FakeDialog(rename, player)
+fake.press("Save", mapOf("name" to "Ada"))
+assertEquals("Ada", pets.name(player))
+```
+
+Pressing a link, copy or command button throws, as the server never hears those.

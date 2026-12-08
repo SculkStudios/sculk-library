@@ -1,0 +1,387 @@
+---
+title: Entities
+description: "Spawn entities that are fully set up before they exist, follow them across chunk loads, teleport them and keep working where they land, walk mobs and give them goals."
+module: sculk-entity
+since: '6.0'
+runs: entity
+support:
+  paper: { level: full }
+  folia: { level: full }
+  canvas: { level: full }
+  velocity: { level: n/a, note: 'not applicable on a proxy' }
+compiled: true
+---
+
+import { Aside } from '~/components/mdx';
+
+`sculk-entity` (package `studio.sculk.entity`) spawns entities from immutable specs, keeps a handle
+on each one while it exists, and adds the pieces that are easy to get wrong on Folia: teleports that
+continue on the right thread, mob walks that end, goals that come back after a chunk reload.
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    implementation("studio.sculk:sculk-entity:6.0.0")
+}
+```
+
+The module is experimental: its API may change in a minor release. Opt in where you use it, with
+`@OptIn(SculkExperimental::class)` on a declaration or `@file:OptIn(SculkExperimental::class)` at
+the top of a file.
+
+## A spec
+
+```kotlin
+import com.destroystokyo.paper.entity.ai.GoalType
+import org.bukkit.Material
+import org.bukkit.entity.Zombie
+import org.bukkit.inventory.EquipmentSlot
+import studio.sculk.entity.AttributeKey
+import studio.sculk.entity.Entities
+import studio.sculk.entity.attribute
+import studio.sculk.entity.entity
+import studio.sculk.entity.equip
+import studio.sculk.entity.removeGoals
+import studio.sculk.getOrThrow
+import studio.sculk.item.item
+
+val guard = entity<Zombie> {
+    name("<red>Guard <name>", "name" to "Ada")
+    invulnerable = true
+    attribute(AttributeKey.MAX_HEALTH, 40.0)
+    equip(EquipmentSlot.HAND, item(Material.IRON_SWORD), dropChance = 0f)
+    removeGoals(GoalType.MOVE)
+}
+
+override suspend fun start() {
+    val entities = Entities(sculk)
+    val handle = entities.spawn(guard, gatePost).getOrThrow()
+}
+```
+
+An `EntitySpec` holds everything about an entity that does not depend on where it stands. It is
+immutable: spawn it as often as you like, and make variants with `guard.with { glowing = true }`.
+
+Sculk applies the whole spec inside Paper's spawn consumer, before the entity enters the world. No
+player, plugin or tick ever sees it half set up: a `CreatureSpawnEvent` listener already sees the
+name, the health and the sword.
+
+| Setting | Default | For |
+| --- | --- | --- |
+| `name(template, values, visible = true)` | none | any entity. A trusted template; values go in as plain text, never as markup. |
+| `glowing`, `silent`, `invulnerable` | `false` | any entity |
+| `gravity` | `true` | any entity |
+| `persistent` | `false` | any entity. Whether it is saved with its chunk; see [How long it lives](#how-long-it-lives). |
+| `randomized` | `false` | any entity. Whether Minecraft rolls what it rolls for a natural spawn first: a baby zombie, random armour, a jockey, a variant. Off, the entity is exactly the spec. |
+| `data(key, value)` | none | any entity. A typed `PdcKey` from `sculk-items`. |
+| `ai` | `true` | living entities |
+| `attribute(key, base)` | none | living entities. Setting `MAX_HEALTH` also spawns it at that health. |
+| `equip(slot, item)` | none | living entities. An `ItemSpec`, never dropped by a mob and locked on an armour stand. |
+| `equip(slot, item, dropChance)` | none | mobs. 0 never drops, 1 always does; without it, 0. |
+| `removeGoals(types)`, `goal(priority, goal)` | none | mobs; see [Goals](#goals). |
+
+The last five are extensions that exist only when the spec's type is living or a mob, so
+`entity<ArmorStand> { goal(1, patrol) }` does not compile.
+
+A living entity spawned from a spec never despawns for being far from players: its handle decides
+when it goes.
+
+## Spawning
+
+`spawn` suspends, so call it from a coroutine in a Sculk scope, such as `start()` or
+`sculk.scope.launch { }`, on any thread. It loads the chunk without blocking a tick, spawns on the
+thread that owns the location (the main thread on Paper, the region on Folia and Canvas), and
+resumes your coroutine where it was.
+
+It returns a `SculkResult<EntityHandle<T>>`. Nothing is spawned when it fails:
+
+| Failure | When |
+| --- | --- |
+| `UnsupportedCapability` | an attribute the server does not have, such as `WAYPOINT_TRANSMIT_RANGE` on 1.21.4 |
+| `InvalidInput` | an item the server cannot build, a slot the entity cannot use (an armour stand has no `BODY`), or a chunk that unloaded again before the entity could stand in it |
+| `EntitySpawnRefused` | another plugin cancelled the spawn event, or the server refused it |
+
+## Attributes
+
+`AttributeKey` names an attribute by its registry key, so one constant works on every version:
+`AttributeKey.MAX_HEALTH` is `minecraft:max_health` on 1.21.4 and on 26.3. `AttributeKey.EVERY_VERSION`
+lists the constants every supported version has. For keys from a config file,
+`AttributeKey.parse("generic.max_health")` also accepts the names from before Minecraft 1.21.2 and
+returns `InvalidInput` for text that is not a key.
+
+On an entity you already have, on its own thread:
+
+```kotlin
+withEntity(zombie) {
+    zombie.setBaseAttribute(AttributeKey.MOVEMENT_SPEED, 0.35)
+    val armour = zombie.baseAttribute(AttributeKey.ARMOR).getOrNull()
+    zombie.equip(EquipmentSlot.HEAD, EquipmentItem(item(Material.IRON_HELMET), dropChance = 0f))
+}
+```
+
+These check the thread and throw `WrongContextException` from any other. `setBaseAttribute` adds an
+attribute the entity type lacks; Minecraft clamps the value to the attribute's range.
+
+### Modifiers that end with a scope
+
+```kotlin
+val haste = ScopedModifier(Key.key("myplugin", "haste"), 0.5, AttributeModifier.Operation.ADD_SCALAR)
+val boost = entities.modify(player, AttributeKey.MOVEMENT_SPEED, haste, event.scope).getOrThrow()
+boost.close()   // early; otherwise the event's scope removes it
+```
+
+`modify` adds a transient modifier, one the server never saves, and hands back a `ModifierHandle`.
+It is removed when its scope closes, when `boost.close()` is called, when the player quits and when
+the plugin disables, so a crash or a restart never leaves it on a player. A modifier with the same key
+replaces the one before. Call it from a coroutine on any thread; it runs on the entity's.
+
+## How long it lives
+
+An `EntityHandle` follows its entity by UUID:
+
+| `handle.state` | Means |
+| --- | --- |
+| `LOADED` | In the world. `handle.entity` is the live entity. |
+| `UNLOADED` | Saved with a chunk that is not loaded. Only a persistent entity unloads; it comes back with its chunk. |
+| `REMOVED` | Gone for good. `handle.removal` says why. |
+| `RELEASED` | Still in the world, but the handle no longer follows it. |
+
+A chunk reload makes a new object for the same entity, so read `handle.entity` again rather than
+keeping it. Touch the entity only on its own thread, inside `withEntity(entity) { }`.
+
+`handle.awaitEnd()` suspends until the handle ends and returns the `EntityRemoval`: `DIED`,
+`DESPAWNED`, `UNLOADED`, `TRANSFORMED`, `MERGED`, `REMOVED` (by a plugin or a command), `CLOSED`
+(by its handle) or `OTHER`, with the server's own cause in `detail`. It returns null for a handle
+that let go of a persistent entity.
+
+The handle belongs to a scope, the plugin's unless `spawn(spec, at, scope)` names another. When it
+closes:
+
+- an entity that is not persistent is removed. One that is not persistent is also gone when its
+  chunk unloads, because the server does not save it.
+- a persistent entity stays in the world and the handle lets go of it.
+
+`handle.remove()` removes the entity, persistent or not, and suspends until it is gone.
+`handle.close()` does what closing the scope does, from any thread.
+
+<Aside type="caution">
+  A zombie that drowns becomes a drowned with a new UUID. The handle ends with `TRANSFORMED`; it
+  does not follow the new entity. A persistent entity found again after a restart is not handed
+  back to a handle.
+</Aside>
+
+## Teleporting
+
+```kotlin
+val result = zombie.teleportThen(gatePost) { arrived ->
+    arrived.isGlowing = true
+    arrived.location
+}
+if (result is TeleportResult.Arrived) logger.info("The guard is at ${result.value}")
+```
+
+`teleportThen` teleports from the thread that owns the entity, as Paper requires, then runs the
+block on the thread that owns it where it arrived. On Folia and Canvas a far teleport hands the
+entity to another region's thread; the block runs there, never on the thread it left. Your
+coroutine then carries on in its own context.
+
+It returns `TeleportResult.Arrived(value)`, `Refused` when the server or a plugin refused the
+teleport, or `Gone` when the entity was removed first. In the last two the block does not run.
+
+Riding entities:
+
+- `Passengers.CARRY`, the default, keeps passengers on board. Sculk does not rely on Paper's
+  `RETAIN_PASSENGERS` flag, which Folia does not honour: it takes the riders off, teleports the
+  vehicle, teleports each rider (with its own riders) to the same place, and mounts them again on the
+  thread that owns them there. A rider a plugin will not let through stays behind.
+  `Passengers.DISMOUNT` ejects them first, and they stay where they were.
+- On Folia an entity that changes region gets a new entity id; the UUID stays. Code that tracks
+  entities by id reads it again after a teleport.
+- An entity that is riding another is dismounted and teleported alone, on every platform. Paper
+  does this itself; Folia would refuse the teleport, so Sculk dismounts it first.
+- A teleport to another world keeps the handle: the entity keeps its UUID and the handle follows it.
+
+To teleport and carry on where you are, `sculk-paper`'s `entity.teleportTo(location)` does
+that.
+
+## Riding and seats
+
+```kotlin
+player.mount(horse).getOrThrow()          // on the horse's thread
+horse.stack(listOf(player, parrot))       // the player rides the horse, the parrot rides the player
+player.dismount()
+```
+
+`mount`, `stack` and `dismount` suspend and run on the right thread. On Folia and Canvas a rider and
+its vehicle must stand in one region, so move the rider next to the vehicle first; otherwise `mount`
+returns `InvalidInput`. A cancelled `EntityMountEvent` gives `MountRefused`. On an entity's thread,
+`allPassengers()` lists the whole stack it carries.
+
+A seat puts a player on a spot with nothing to ride:
+
+```kotlin
+val seat = entities.sit(player, bench.location.add(0.5, 0.3, 0.5), event.scope).getOrThrow()
+when (seat.awaitEnd()) {
+    SeatEnd.DISMOUNTED -> player.sendMessage(Component.text("You stood up."))
+    else -> Unit
+}
+```
+
+The seat is an invisible display entity with no hitbox that the server never saves. It ends, and is
+removed, when the player sneaks off (`DISMOUNTED`), quits (`QUIT`), dies (`DIED`), when the seat is
+removed or its chunk unloads (`REMOVED`), and when its scope closes or `seat.close()` is called
+(`CLOSED`). When it ends while the player is still beside it, the player is put back where they stood
+when they sat, so a seat in a wall never leaves them inside it. A player already riding or seated is
+refused.
+
+### Steering
+
+A player's client reports the movement keys it holds, riding or not. `controls` hands them to you,
+so a seat, a display or a mob can be driven like a vehicle:
+
+```kotlin
+val seat = entities.sit(player, cart.location, event.scope).getOrThrow()
+entities.controls(player, event.scope) { keys ->
+    // On the player's thread, once with the keys held now and again on every change.
+    cart.speed = keys.ahead * 0.4
+    cart.turn = keys.sideways * 5f
+}.getOrThrow()
+```
+
+`Steering` holds `forward`, `backward`, `left`, `right`, `jump`, `sneak` and `sprint`; `ahead` and
+`sideways` fold opposite keys into 1, 0 or -1. `controls.steering` reads the keys held now from any
+thread. The handle ends when it or its scope closes, or the player quits. Sneaking still dismounts a
+rider, as in vanilla; cancel `EntityDismountEvent` to keep them seated. Input reaches the server from
+Minecraft 1.21.2, so every supported version has it. `FakeEntities` records controls and lets a test
+`press(Steering(...))` as the client would.
+
+## Damage
+
+```kotlin
+withEntity(target) {
+    target.hurt(Damage.by(Key.key("minecraft", "player_attack"), 6.0, causing = attacker))
+}
+```
+
+`hurt` deals damage through a real damage source built from a damage type key, so armour,
+enchantments, kill credit and the death message follow Minecraft's rules: a mob killed this way counts
+as killed by the attacker, and a player's death message names them. `Damage.by` names the entity behind
+it and, for a projectile, the `direct` one; `Damage.from` a location, as an explosion has; `Damage.of`
+nothing at all. A damage type the server lacks gives `UnsupportedCapability`; register custom types
+with `sculk-registry` at bootstrap. It returns `DamageOutcome.Dealt(lost, killed)`, or `Prevented` when
+an event cancelled it, and must run on the target's thread.
+
+On any `EntityDamageEvent`, `event.damageInfo` reads the type key, the causing and direct entity, the
+location and whether the damage was indirect.
+
+## Variants, poses and leashes
+
+On the entity's thread:
+
+```kotlin
+cat.setVariant(Key.key("minecraft", "all_black"))
+wolf.setVariant(Key.key("minecraft", "snowy"))
+zombie.fixPose(Pose.SLEEPING)
+```
+
+`setVariant` takes a key from the variant registry: cats, wolves and frogs on every version; pigs,
+cows and chickens from Minecraft 1.21.5 and zombie nautiluses from 1.21.11, with `UnsupportedCapability`
+before. A key the registry does not have gives `InvalidInput`. `setSoundVariant` and `soundVariant()`
+do the same for the sounds a mob makes: wolves from 1.21.5, cats, pigs, cows and chickens from 26.1.
+Custom variants and sound variants are registered at bootstrap with
+[`registerMobVariant` and `registerMobSoundVariant`](/guides/registry/#add-typed-content). `fixPose` holds a pose until `releasePose()`; a player's pose is the
+client's, so it is refused. `mob.leashTo(holder)` suspends, leashes a mob to an entity in its region,
+and `leashTo(null)` lets it go.
+
+## Walking
+
+```kotlin
+when (zombie.walkTo(gatePost, speed = 1.2, timeout = 20.seconds)) {
+    WalkResult.ARRIVED -> logger.info("The guard is at the gate.")
+    WalkResult.UNREACHABLE, WalkResult.TIMED_OUT -> logger.info("The guard could not get there.")
+    WalkResult.GONE -> Unit
+}
+```
+
+`walkTo` walks a mob with Paper's pathfinder and suspends until it is within `within` blocks
+(1.5 by default), gives up, or runs out of time. It runs on the mob's thread, following it across
+regions, and checks every two ticks. If no path is found, or the mob loses its path because a block
+changed or one of its own goals took over, it searches again up to `reroutes` times (3 by default)
+before returning `UNREACHABLE`. Cancelling your coroutine stops the mob.
+
+Keep targets within the mob's `follow_range` attribute, and remove its `MOVE` goals for a walk
+nothing interrupts. A mob without AI does not walk. Following a moving target is a goal's job, not
+`walkTo`'s.
+
+## Goals
+
+```kotlin
+val returnToPost = mobGoal<Zombie>(NamespacedKey(plugin, "return_to_post"), GoalType.MOVE) {
+    activateWhen { zombie -> zombie.location.distanceSquared(gatePost) > 9.0 }
+    onStart { zombie -> zombie.pathfinder.moveTo(gatePost) }
+    onStop { zombie -> zombie.pathfinder.stopPathfinding() }
+}
+
+val guard = entity<Zombie> {
+    removeGoals(GoalType.MOVE)
+    goal(1, returnToPost)
+}
+```
+
+A `MobGoal` wraps Paper's Goal API. Its callbacks run on the mob's thread during its tick. A
+callback that throws is logged and switches the goal off for that mob, instead of failing the tick.
+Lower priorities run first, as in Minecraft, and `types` says which control the goal takes from
+lower-priority goals.
+
+Goals live on the server's entity object, which a chunk reload or a dimension change replaces. Goals
+and `removeGoals` in a spec are therefore applied again by the handle every time the entity loads.
+On any mob, on its thread, `mob.addGoal(priority, goal)`, `mob.removeGoal(goal)`, `mob.hasGoal(goal)`
+and `mob.removeGoals(type)` do the same by hand; those last only until the next reload.
+
+A goal on a mob your plugin did not spawn, such as a wild zombie that starts guarding a player, should
+end with your plugin. `entities.goal(mob, priority, goal, scope)` adds it from any coroutine and
+returns a `GoalHandle`: closing it or its scope removes the goal on the mob's thread, so no mob keeps
+running code of a disabled plugin. The handle ends by itself when the mob leaves the world or a goal
+under the same key replaces it. `FakeEntities` records these as `goals`.
+
+```kotlin
+val guarding = entities.goal(zombie, 1, guardPlayer, scope = arena.scope).getOrThrow()
+guarding.close()   // or let the arena's scope close it
+```
+
+Not covered: brain-driven mobs such as villagers, piglins and axolotls, whose behaviour Paper's Goal
+API does not reach, and reading or replacing Minecraft's own goal instances.
+
+## Volatile metadata
+
+`EntityMeta(runtime)` attaches typed, in-memory values to players and entities and clears them
+itself: a player's when they quit, any other entity's when it leaves its world by dying, despawning,
+unloading or changing dimension. A `MetaKey` may give its values a time to live.
+
+```kotlin
+@OptIn(SculkExperimental::class)
+private val combo = MetaKey<Int>("combo", ttl = 3.seconds)
+
+fun onHit(attacker: Player) {
+    val hits = EntityMeta(sculk).update(attacker, combo) { (it ?: 0) + 1 }
+    if (hits == 5) attacker.send("<success>Five in a row!")
+}
+```
+
+Keys compare by identity, so declare each once: two keys named `combo` never see each other's
+values. `update` is atomic and renews the time to live. Expired values read as absent and are swept
+every minute. Outside Paper, or for owners of your own, `Metadata<O>` in `sculk-core` is the same
+store without the automatic clearing.
+
+## Testing
+
+`FakeEntities` in `studio.sculk.entity.testing` is an `Entities` for tests without a server. It
+records every spawn and models the handle's lifecycle: closing scopes, `unload()`, `load()` and
+`removeBy(removal)`. It records seats in `seats` and modifiers in `modifiers`; end a seat with
+`endBy(SeatEnd)` and drop a modifier as a quit would with `entityLeft()`. It has no world, so `handle.entity` throws and specs are not checked against a
+registry.
+
+<Aside>
+  Spawns, handles across chunk reloads, teleports across regions and dimensions, walks, goals, seats
+  and rideables are checked in CI on every supported Paper version, Folia and Canvas, the seats and
+  rides with a real client.
+</Aside>

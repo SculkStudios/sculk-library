@@ -1,0 +1,36 @@
+public final class studio/sculk/cache/valkey/CacheSigning {
+	public static final field Companion Lstudio/sculk/cache/valkey/CacheSigning$Companion;
+	public final fun isSigned ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/cache/valkey/CacheSigning$Companion {
+	public final fun of-ZPxUJS4 (Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public final fun unsafeUnsigned ()Lstudio/sculk/cache/valkey/CacheSigning;
+}
+
+public final class studio/sculk/cache/valkey/ValkeyCaches : studio/sculk/SculkHandle {
+	public static final field Companion Lstudio/sculk/cache/valkey/ValkeyCaches$Companion;
+	public final fun cache (Ljava/lang/String;Lstudio/sculk/cache/CacheSettings;Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/time/SculkClock;Lkotlin/coroutines/CoroutineContext;Lstudio/sculk/FailureReporter;)Lstudio/sculk/cache/Cache;
+	public final fun cache (Ljava/lang/String;Lstudio/sculk/cache/CacheSettings;Lstudio/sculk/cache/valkey/ValkeyCodec;Lstudio/sculk/cache/valkey/ValkeyCodec;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/time/SculkClock;Lkotlin/coroutines/CoroutineContext;Lstudio/sculk/FailureReporter;)Lstudio/sculk/cache/Cache;
+	public static synthetic fun cache$default (Lstudio/sculk/cache/valkey/ValkeyCaches;Ljava/lang/String;Lstudio/sculk/cache/CacheSettings;Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/time/SculkClock;Lkotlin/coroutines/CoroutineContext;Lstudio/sculk/FailureReporter;ILjava/lang/Object;)Lstudio/sculk/cache/Cache;
+	public static synthetic fun cache$default (Lstudio/sculk/cache/valkey/ValkeyCaches;Ljava/lang/String;Lstudio/sculk/cache/CacheSettings;Lstudio/sculk/cache/valkey/ValkeyCodec;Lstudio/sculk/cache/valkey/ValkeyCodec;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/time/SculkClock;Lkotlin/coroutines/CoroutineContext;Lstudio/sculk/FailureReporter;ILjava/lang/Object;)Lstudio/sculk/cache/Cache;
+	public fun close ()V
+}
+
+public final class studio/sculk/cache/valkey/ValkeyCaches$Companion {
+	public final fun getMAX_EVENT_AGE-UwyO8pc ()J
+	public final fun open (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/valkey/ValkeyConnection;Lstudio/sculk/cache/valkey/CacheSigning;Ljava/lang/String;Lstudio/sculk/time/SculkClock;Lstudio/sculk/FailureReporter;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun open$default (Lstudio/sculk/cache/valkey/ValkeyCaches$Companion;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/valkey/ValkeyConnection;Lstudio/sculk/cache/valkey/CacheSigning;Ljava/lang/String;Lstudio/sculk/time/SculkClock;Lstudio/sculk/FailureReporter;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public abstract interface class studio/sculk/cache/valkey/ValkeyCodec {
+	public static final field Companion Lstudio/sculk/cache/valkey/ValkeyCodec$Companion;
+	public abstract fun decode ([B)Ljava/lang/Object;
+	public abstract fun encode (Ljava/lang/Object;)[B
+}
+
+public final class studio/sculk/cache/valkey/ValkeyCodec$Companion {
+	public final fun cbor (Lkotlinx/serialization/KSerializer;)Lstudio/sculk/cache/valkey/ValkeyCodec;
+}
+

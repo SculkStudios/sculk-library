@@ -1,0 +1,176 @@
+---
+title: Configs
+description: "Typed YAML configs that keep operators' comments, explain mistakes precisely and reload all at once or not at all."
+module: sculk-config
+since: '6.0'
+runs: any
+support:
+  paper: { level: full }
+  folia: { level: full }
+  canvas: { level: full }
+  velocity: { level: full, note: "as on the servers" }
+compiled: true
+---
+
+`sculk-config` (package `studio.sculk.config`) reads a YAML file into a Kotlin data class with
+kotlinx.serialization. It depends only on `sculk-core` and runs anywhere, including on a proxy.
+
+```kotlin title="build.gradle.kts"
+plugins {
+    kotlin("plugin.serialization") version "2.5.0"
+}
+
+dependencies {
+    implementation("studio.sculk:sculk-config:6.0.0")
+}
+```
+
+## The shape of it
+
+A configuration is a `@Serializable` class whose properties all have defaults, so the file can be
+generated. Loading returns a [`SculkResult`](/concepts/results/): a file that does not parse,
+migrate or validate is a failure that names the file, the key, the line, what was expected and
+what was found.
+
+```kotlin
+import kotlinx.serialization.Serializable
+import studio.sculk.SculkFailure
+import studio.sculk.SculkResult
+import studio.sculk.config.Comment
+import studio.sculk.config.ConfigFile
+import studio.sculk.config.Range
+import studio.sculk.config.SculkConfig
+import java.nio.file.Path
+
+@Serializable
+data class Settings(
+    @Comment("Shown to players when they join.")
+    val welcomeMessage: String = "<primary>Welcome!",
+    @Range(min = 1, max = 500)
+    val maxPlayers: Int = 100,
+)
+
+fun loadSettings(dataFolder: Path): ConfigFile<Settings>? =
+    when (val loaded = SculkConfig.load<Settings>(dataFolder.resolve("config.yml"))) {
+        is SculkResult.Success -> loaded.value
+        is SculkFailure -> {
+            System.err.println(loaded.describe())
+            null
+        }
+    }
+```
+
+A bad value produces a message a server owner can act on without reading code, such as
+`config.yml: max-players (line 1): expected an integer between 1 and 500, found 900.`
+
+## What it does
+
+- **Generates and completes files.** A missing file is written from the defaults, with `@Comment`
+  lines and a `config-version` key. Keys the file lacks, such as settings a new plugin version
+  adds, are added with their defaults and `@Comment` lines after the operator's own keys; the
+  operator's values and comments stay as they were. A map the operator already has is never
+  extended.
+- **Keeps what the operator wrote.** Comments, key order and unknown keys survive loading and
+  saving. Saves are atomic.
+- **kebab-case keys.** `maxPlayers` is written `max-players`. Sealed hierarchies are selected with a
+  `type:` key; enums accept any case.
+- **Reloads transactionally.** `ConfigFile.value` is always a complete, valid configuration. A
+  reload that fails to parse, migrate or validate leaves it untouched and returns why.
+  `watch(scope)` reloads when the file changes, ignoring Sculk's own writes, until the scope closes,
+  and `onChange` runs a listener after every successful reload or save; a watched change reaches the
+  listeners in the scope's home context unless you pass another.
+- **Saves without overwriting the operator.** `save(value)` and `update(changes)` run every check a
+  load runs, keep comments, order and unknown keys, and write atomically. If the file changed on
+  disk since it was last read, they fail with `ConfigConflict` and write nothing. `reload`, `save`
+  and `update` block on file I/O, so never call them on a tick thread.
+- **Migrations.** `version` and `migration(from) { rename; remove; set }` upgrade old files while
+  keeping comments; the original is backed up first. `rename` also moves a key into a section,
+  creating it: `rename("sqlite-file", "storage.file")`.
+- **Dry runs.** The experimental `SculkConfig.plan(path) { ... }` takes the same options as `load`
+  and returns a `ConfigPlan` of what loading would change, without writing anything: the
+  migrations it would run, the keys it would add and the unknown keys it would keep.
+  `ConfigFile.plan()` does the same for a reload. `describe()` turns it into lines for a log or a
+  command reply; it never includes a value the operator wrote.
+- **Validation.** Annotations such as `@Range`, `@DecimalRange` and `@NotBlank`, plus custom rules
+  declared with `validate { ensure(...) }`; every violation fails the load, a reload and a save.
+  The receiver of `validate` is `Violations`: `ensure(condition, path, expected) { received }`
+  reports the key at `path` unless `condition` holds, and computes `received` only then, so the
+  failure reads like a decoding one: file, key, line, what was expected and what was found. Every
+  rule runs; the failure names the first violation and counts the rest.
+- **Environment placeholders.** `${NAME}` and `${NAME:-default}` resolve from the environment on
+  load and are never written back on save. `$${NAME}` is the literal text, which is how saved text
+  that contains `${` reads back unchanged. In `fields()`, the settings an editor may change, a
+  setting the file reads from the environment has `fromEnvironment` set and shows its placeholder,
+  never the variable's value; `update` writes text literally, so an editor's input cannot read a
+  variable either.
+- **Unknown keys.** A key the file has and the type does not, such as a typo or a key a newer
+  version renamed, is kept and warned about once, with the file, the line and the key it most likely
+  meant, through `warn` (the platform log unless you set it to your logger):
+  `config.yml: unknown key 'npc.click-cooldown-millis' (line 12) is kept but not read; did you mean 'npc.click-cooldown'?`.
+  Set `onUnknownKey` to handle it yourself, or to `{ _, _ -> }` to stay silent. With `strict = true`
+  the first unknown key fails the load or reload instead, as an `InvalidConfig` naming the same key,
+  line and guess, and nothing is written.
+- **Secrets.** A value typed `ConfigSecret` (a `Secret`) is never echoed in an error message.
+
+The options are set in the trailing block of `load`:
+
+```kotlin
+SculkConfig.load<Settings>(path) {
+    version = 2
+    migration(from = 1) { rename("welcome", "welcome-message") }
+    validate { settings -> ensure(settings.maxPlayers % 10 == 0, "max-players", "a multiple of 10") { settings.maxPlayers } }
+    warn = logger::warning
+}
+```
+
+A dry run of the same upgrade prints, for a version 1 file:
+
+```text
+config.yml would change:
+  version 1 -> 2, the original backed up to config.yml.v1.bak
+  rename welcome -> welcome-message (migration from version 1)
+  add max-players: 100
+  unknown key max-playres is kept but not read
+```
+
+## Types
+
+Besides numbers, text, booleans, enums, lists, maps, nested classes and sealed hierarchies, every
+file reads and writes the types in `ConfigSerializers.DEFAULT` in the form an operator would type:
+
+| Type | Written as |
+| --- | --- |
+| `kotlin.time.Duration`, `java.time.Duration` | `30s`, `1h 30m`, `500ms`; `1h30m` and ISO-8601 `PT30S` are read too |
+| `UUID` | `123e4567-e89b-12d3-a456-426614174000` |
+| `Locale` | `en-US`; `en_US` is read too |
+| `Path` | `data/backups`, with `/` on every system |
+| Adventure `Key` | `minecraft:stone` |
+
+A `kotlin.time.Duration` property needs nothing more. The others have no kotlinx serializer of their
+own, so mark the property `@Contextual`, or name the types once per file with
+`@file:UseContextualSerialization(UUID::class, Path::class)`. Your own types work the same way with a
+serializer you register; a value it rejects with `require` is reported at its key and line, with the
+`require` message as what was expected.
+
+```kotlin
+@Serializable
+data class Shop(
+    @Contextual val owner: UUID = UUID(0, 0),
+    val restock: Duration = 1.hours,
+    @Contextual val price: Coins = Coins(5),
+)
+
+val shop = SculkConfig.load<Shop>(path) {
+    serializers = SerializersModule { contextual(Coins::class, CoinsSerializer) }
+}
+```
+
+A serializer you register for a type the defaults also cover replaces the default.
+
+A type whose shape is easier to read by hand, such as an item that accepts several spellings of a
+key, reads its section as plain values: `decoder.decodeSerializableValue(ConfigSection)` gives a
+map of text, numbers, booleans, lists and nested maps in file order, with environment placeholders
+resolved, and `encoder.encodeSerializableValue(ConfigSection, map)` writes one. A `require` in that
+serializer is reported at the key like any other. `ItemSpec` reads its section this way.
+
+Operators can edit a loaded file in game with [`sculk-config-admin`](/guides/config-admin/).

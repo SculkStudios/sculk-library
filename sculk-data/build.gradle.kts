@@ -1,41 +1,27 @@
 plugins {
-    id("sculk.module")
-    alias(libs.plugins.kotlin.serialization)
+    id("sculk.library")
+    id("sculk.serialization")
+    id("sculk.publish")
 }
 
-description = "Sculk Studio — suspend repositories, query DSL, schema migration and caching"
-
-kotlin {
-    compilerOptions {
-        freeCompilerArgs.add("-opt-in=kotlinx.serialization.ExperimentalSerializationApi")
-    }
-}
+description =
+    "Sculk Studio data: suspend repositories generated from kotlinx.serialization descriptors, over JDBC and HikariCP (ADR-0014)."
 
 dependencies {
-    api(project(":sculk-common"))
-    api(project(":sculk-config"))
-    api(libs.serialization.core)
-    api(libs.serialization.json)
+    api(project(":sculk-core"))
+    api(project(":sculk-coroutines"))
     implementation(libs.hikari)
-    implementation(libs.caffeine)
-    // SQLite is the default backend, so it ships bundled. The remote drivers are referenced only
-    // by class name, so they stay opt-in and the shaded jar stays small.
-    implementation(libs.sqlite.jdbc)
-    compileOnly(libs.mariadb.jdbc)
-    compileOnly(libs.postgresql)
-    compileOnly(libs.lettuce)
-
-    testImplementation(testFixtures(project(":sculk-common")))
-    // Speaks both the MySQL and the Postgres dialect, so the generated SQL is exercised by a real
-    // engine rather than asserted as a string.
-    testImplementation(libs.h2)
-    // The env-gated integration tests drive real servers through the drivers production names in
-    // SculkData.driverFor. Both are compileOnly for the shipped jar, so without them here the tests
-    // fail on driverClassName the moment CI supplies a URL, which reads as a broken database.
-    testRuntimeOnly(libs.postgresql)
-    testRuntimeOnly(libs.mariadb.jdbc)
-    testImplementation(libs.mockito.kotlin)
+    testImplementation(project(":sculk-data-sqlite"))
+    testImplementation(project(":sculk-config"))
+    testImplementation(project(":sculk-testkit"))
     testImplementation(libs.coroutines.test)
-    // RedisCache is tested against a stub backend, but the Lettuce types must still resolve.
-    testImplementation(libs.lettuce)
+    testRuntimeOnly(libs.sqlite.jdbc)
+}
+
+// The whole module is experimental (API_POLICY.md); its own code uses its own API without per-file opt-ins.
+kotlin {
+    compilerOptions {
+        optIn.add("studio.sculk.annotation.SculkExperimental")
+        optIn.add("kotlinx.serialization.ExperimentalSerializationApi")
+    }
 }

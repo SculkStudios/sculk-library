@@ -1,0 +1,252 @@
+---
+title: Networking
+description: "Send typed messages and requests between Velocity and its Paper servers, signed with a shared secret, over plugin messaging or Valkey."
+module: sculk-network
+since: '6.0'
+runs: any
+support:
+  paper: { level: full }
+  folia: { level: full, note: 'handlers run on the global region or off the game threads; not yet run on a real Folia network' }
+  canvas: { level: full, note: 'as on Folia' }
+  velocity: { level: full }
+compiled: true
+---
+
+import { Aside } from '~/components/mdx';
+
+`sculk-network` (package `studio.sculk.network`) lets a Velocity proxy and its Paper servers send each
+other typed messages and ask each other questions. Every message travels in a frame signed with a
+secret all your servers share, so a player with a modified client cannot fake one.
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    implementation("studio.sculk:sculk-network:6.0.0")
+    // Optional: reach servers with nobody online, through Valkey or Redis.
+    implementation("studio.sculk:sculk-network-valkey:6.0.0")
+}
+```
+
+<Aside type="caution" title="Experimental">
+  Both modules are `@SculkExperimental` and may change in a minor release. Opt in with
+  `@OptIn(SculkExperimental::class)` on the code that uses them.
+</Aside>
+
+## Declare what you send
+
+A message type pairs an id with a serializable class. A request type also names the answer. Declare
+them once in code that every plugin on the network shares, or with the same id and shape in each.
+
+```kotlin
+@Serializable
+data class Punished(val player: String, val reason: String)
+
+@Serializable
+data class WhereIs(val player: String)
+
+@Serializable
+data class Whereabouts(val server: String?)
+
+val PUNISHED = MessageType("myplugin:punished", Punished.serializer())
+val WHERE_IS = RequestType("myplugin:where-is", WhereIs.serializer(), Whereabouts.serializer())
+```
+
+Ids are lower-case namespaced keys of at most 64 characters. Payloads are encoded as CBOR; a field you
+add later with a default is ignored by servers that do not know it yet.
+
+## Open the network
+
+Each server is a node with its own name. The proxy is always `Network.PROXY` (`"proxy"`); name each
+backend as it is named in `velocity.toml`, so the proxy can route to it.
+
+```kotlin title="On Velocity" host=ProxyPlugin
+override suspend fun start() {
+    val secret = Secret(Files.readString(dataDirectory.resolve("network.secret")).trim())
+    val network = Network.open(sculk.scope, NetworkSettings(Network.PROXY, secret), PluginMessagingTransport(sculk.messaging))
+        .getOrThrow()
+}
+```
+
+```kotlin title="On Paper"
+override suspend fun start() {
+    val network = Network.open(sculk.scope, NetworkSettings("lobby", secret), PluginMessagingTransport(sculk.messaging))
+        .getOrThrow()
+}
+```
+
+`getOrThrow()` in `start()` turns a failure to open into a failed start, which Sculk logs once.
+
+The secret must be the same on every node and at least 32 bytes, the rule every Sculk signing secret
+follows (`SecretPolicy`). Generate a dedicated random one, for example with `openssl rand -hex 32`, and never reuse Velocity's `forwarding.secret`: the
+network secret sits in plugin config files, which get pasted into support channels and backed up in
+places the proxy's secret never goes, and anyone who learns the forwarding secret can connect to a
+backend directly and log in as any UUID, an operator's included. Keep it out of your plugin jar and
+out of any file players can read. The network belongs to the scope you pass: it closes with it at the latest, and `network.close()` closes it earlier.
+
+Every node that holds the shared secret can sign a frame in any node's name. Over plugin messaging the
+proxy drops a frame whose sender is not the backend it came from, but over Valkey nothing does, so a
+compromised backend could speak as the proxy. If a backend could be compromised, give each node a
+`NodeIdentity`: its own Ed25519 key, generated once with `NodeIdentity.generate()`, plus the public
+key of every other node. Each frame is then signed with its sender's key and checked against the key
+the receiver holds for that sender. Every node of a network uses an identity or none does.
+
+## Send and listen
+
+```kotlin
+network.listen(PUNISHED, ExecutionContext.Global) { from, message ->
+    Bukkit.getPlayerExact(message.player)?.kick(Component.text(message.reason))
+}
+
+network.send(Network.PROXY, PUNISHED, Punished("Steve", "Cheating"))
+    .onFailure { logger.warning(it.describe()) }
+network.broadcast(PUNISHED, Punished("Steve", "Cheating"))
+```
+
+`send` and `broadcast` suspend until the frame is handed to the carrier and return a `SculkResult`. They
+do not wait for anyone to read it. A broadcast reaches every other node and not the sender. Each type
+has one listener per network; a second `listen` on the same type throws.
+
+## Ask a question
+
+```kotlin title="On Velocity" host=ProxyPlugin
+network.respond(WHERE_IS, ExecutionContext.Proxy) { _, request ->
+    SculkResult.success(Whereabouts(proxy.getPlayer(request.player).flatMap { it.currentServer }.map { it.serverInfo.name }.orElse(null)))
+}
+```
+
+```kotlin title="On Paper"
+when (val answer = network.request(Network.PROXY, WHERE_IS, WhereIs("Steve"), timeout = 3.seconds)) {
+    is SculkResult.Success -> sender.sendMessage("Steve is on ${answer.value.server ?: "no server"}")
+    is SculkFailure -> sender.sendMessage("Could not ask the proxy: ${answer.describe()}")
+}
+```
+
+A request fails, rather than throwing, as one of:
+
+| Failure | Meaning |
+| --- | --- |
+| `NetworkFailure.NoCarrier` | Nothing can carry the frame to that node now (see below). |
+| `NetworkFailure.NoResponder` | The node is there but nothing responds to that type. |
+| `NetworkFailure.Remote` | The responder returned a failure; its message is the reason. |
+| `SculkFailure.Timeout` | No answer within the timeout (`NetworkSettings.requestTimeout`, 5 s by default). |
+| `NetworkFailure.TooLarge` | The request is above `maxPayload` or the transport's limit. |
+| `SculkFailure.Closed` | The network closed while waiting. |
+
+A responder runs under the request's timeout. Return a failure for an expected problem; an exception
+is logged and the asker receives `Remote`.
+
+## Where handlers run
+
+Every `listen` and `respond` names its `ExecutionContext`, and the network checks it against the
+platform when you register:
+
+| Platform | Contexts |
+| --- | --- |
+| Paper | `Global` (the main thread) or `Async` |
+| Folia, Canvas | `Global` (the global region) or `Async`; switch to a player's region with `withEntity` before touching them |
+| Velocity | `Proxy` or `Async` |
+
+Use `Async` for handlers that do I/O or only compute an answer. `send`, `broadcast` and `request` may
+be called from any context.
+
+A handler that runs longer than `NetworkSettings.handlerTimeout` (30 s by default) is cancelled and
+reported to `onFailure` as a `SculkFailure.Timeout`, and a responder answers the requester with that
+failure. One sender's messages run one at a time, so this stops one stuck handler from holding up
+everything that sender sends after it. Since a handler can be cancelled part-way, make a change it
+makes atomic, such as one database transaction.
+
+## Plugin messaging needs a player
+
+`PluginMessagingTransport` costs nothing to run but rides on players' connections:
+
+- a backend reaches the proxy only while at least one player is online on it;
+- the proxy reaches a backend only while a player is connected to that backend;
+- backends reach each other through the proxy, under both rules.
+
+Nothing is queued. When there is no player the send fails at once with `NoCarrier`. Ask first with
+`network.carrier(node)`, which returns an unavailable `Capability` with the reason:
+
+```kotlin
+if (!network.carrier(Network.PROXY).isAvailable) return // nobody online: try again when someone joins
+```
+
+Frames on the channel `sculk:net` are 32 767 bytes at most. The proxy handles that channel before
+other plugins, and it never forwards a message on it between a player and a server. Messages that a
+modified client sends are dropped there.
+
+## Valkey reaches every server
+
+With `sculk-network-valkey`, frames travel over Valkey (or Redis) pub/sub, so servers with nobody
+online can talk, and the transport carries frames up to 1 MiB. A payload is still limited by
+`NetworkSettings.maxPayload`, 32 000 bytes unless you raise it (up to 16 MiB).
+
+```kotlin
+override suspend fun start() {
+    val valkey = ValkeyConnection.open(sculk.scope, ValkeySettings("127.0.0.1", password = valkeyPassword)).getOrThrow()
+    val network = Network.open(sculk.scope, NetworkSettings("lobby", secret), ValkeyTransport(valkey)).getOrThrow()
+}
+```
+
+`ValkeyConnection` from `sculk-valkey` is the one Valkey client your plugin configures: the password
+is a `Secret`, `tls = true` encrypts the connection, and it bounds queued commands (10 000) and
+command time (ten seconds) so an outage cannot pile up work. The caches share it. It closes with the
+scope. A send to a node that is not subscribed fails with `NoCarrier`.
+
+The module does not bundle [Lettuce](https://github.com/redis/lettuce) (MIT), the Valkey client. It
+brings its own Netty, and a shaded Netty that is not relocated is silently replaced by the server's.
+Let Paper download it instead:
+
+```yaml title="plugin.yml"
+libraries:
+  - io.lettuce:lettuce-core:7.9.0.RELEASE
+```
+
+On Velocity, which has no library loader, shade Lettuce and relocate `io.lettuce`, `io.netty` and
+`reactor` together.
+
+<Aside type="note">
+  Every server on one Valkey shares its pub/sub channels. Give each network its own prefix
+  (`ValkeyTransport(valkey, prefix = "mynetwork:net")`) when several share a Valkey.
+</Aside>
+
+## What the signature protects
+
+A receiver checks each frame's size, version and HMAC-SHA256 signature before it decodes anything,
+then drops frames older than 60 seconds and frames it has already seen. A forged, altered or replayed
+frame never reaches your handler; `network.stats()` counts them. Frames are signed, not encrypted:
+anyone who can read your Valkey or your proxy's links can read the payloads. Every node holds the
+same secret, so any node can speak for any other.
+
+## Test without servers
+
+`FakeNetwork` from `sculk-testkit` gives you nodes of a `Network` in memory, with no runtime,
+transport or secret. Messages and requests are encoded as CBOR and decoded at the other end, and
+the guarantees hold as on servers: one sender's messages arrive in order, a responder runs to the
+end past a timeout, and an idempotency key runs a handler once. Handlers run in the scope you pass;
+in `runTest`, give it `backgroundScope` and deliver with `runCurrent()` or `advanceTimeBy`:
+
+```kotlin
+@Test
+fun `the proxy answers where a player is`() = runTest {
+    val network = FakeNetwork(backgroundScope)
+    network.node(Network.PROXY).respond(WHERE_IS, ExecutionContext.Proxy) { _, _ -> SculkResult.success(Whereabouts("lobby")) }
+    val lobby = network.node("lobby")
+
+    assertEquals(Whereabouts("lobby"), lobby.request(Network.PROXY, WHERE_IS, WhereIs("Steve")).getOrThrow())
+    network.disconnect(Network.PROXY) // no carrier now: the next request fails with NoCarrier
+}
+```
+
+It does not model frames. To test signing, replays or a forging client, open the real network over
+`FakePluginNetwork`, which links a fake proxy and fake backends, with players you
+connect and disconnect, so you can test both sides of a conversation in one test:
+
+```kotlin
+val wires = FakePluginNetwork()
+val proxy = Network.open(proxyRuntime.scope, NetworkSettings(Network.PROXY, secret), PluginMessagingTransport(wires.proxy)).getOrThrow()
+val lobby = Network.open(lobbyRuntime.scope, NetworkSettings("lobby", secret), PluginMessagingTransport(wires.server("lobby"))).getOrThrow()
+
+wires.connect("Steve", "lobby") // without this there is no carrier, as on a real network
+```
+
+`wires.clientSends(player, channel, payload)` sends what a modified client could, to check your
+handlers never see it.

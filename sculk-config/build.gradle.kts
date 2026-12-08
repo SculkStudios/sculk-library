@@ -1,20 +1,23 @@
 plugins {
-    id("sculk.module")
-    alias(libs.plugins.kotlin.serialization)
+    id("sculk.library")
+    id("sculk.serialization")
+    id("sculk.publish")
+    id("sculk.fuzz")
 }
 
-description = "Sculk Studio — typed YAML config: generated defaults, merge-on-load, validation, migrations"
+description = "Sculk Studio configuration: typed YAML that keeps comments and unknown keys, explains errors and reloads transactionally."
+
+dependencies {
+    api(project(":sculk-core"))
+    api(project(":sculk-coroutines"))
+    implementation(libs.snakeyaml.engine)
+    // Only for the Key serializer, registered when Adventure is present, as it is on every server.
+    compileOnly(libs.adventure.api)
+    testImplementation(project(":sculk-testkit"))
+}
 
 kotlin {
     compilerOptions {
-        // The descriptor annotations and element metadata this module is built on are still
-        // marked experimental upstream, and every file here touches them.
-        freeCompilerArgs.add("-opt-in=kotlinx.serialization.ExperimentalSerializationApi")
+        optIn.add("kotlinx.serialization.ExperimentalSerializationApi")
     }
-}
-
-dependencies {
-    api(project(":sculk-common"))
-    api(libs.serialization.core)
-    implementation(libs.kaml)
 }

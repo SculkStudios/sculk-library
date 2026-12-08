@@ -1,0 +1,247 @@
+package studio.sculk.failure
+
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.withContext
+import studio.sculk.FailureReporter
+import studio.sculk.SculkFailure
+import studio.sculk.SculkHandle
+import studio.sculk.Secret
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.execution.ExecutionContext
+import studio.sculk.execution.SculkScope
+import studio.sculk.runtime.SculkLog
+import studio.sculk.time.SculkClock
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.nio.file.StandardOpenOption
+import java.time.Instant
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+
+/**
+ * One failure on its way to the sinks, already redacted: [text] is the failure's sentence and its
+ * cause chain with every secret and credential-shaped value replaced. [repeats] is how many identical
+ * failures were held back since the last report of this one, and [dropped] how many reports of any
+ * kind the rate limit discarded since the last report that got through.
+ */
+@SculkExperimental
+public class FailureReport(
+    public val kind: String,
+    public val text: String,
+    public val at: Instant,
+    public val repeats: Int,
+    public val dropped: Int,
+    public val facts: Map<String, String>,
+) {
+    /** The lines a log or a file shows: the time and text, then the hold-backs and the facts. */
+    public fun describe(): String = buildString {
+        append("[").append(at).append("] ").append(text)
+        if (repeats > 0) append("\n  (the same failure happened $repeats more times since it was last reported)")
+        if (dropped > 0) append("\n  ($dropped other failures were not reported: rate limit)")
+        facts.forEach { (name, value) -> append("\n  ").append(name).append(": ").append(value) }
+    }
+
+    override fun toString(): String = "FailureReport($kind, ${text.lineSequence().first()})"
+}
+
+/**
+ * Where reports go: a log, a file, a webhook. Called on [ExecutionContext.Async], one report at a time,
+ * so a sink may block or suspend. A sink that throws loses that report only; the others still get it.
+ */
+@SculkExperimental
+public fun interface FailureSink {
+    /** Delivers [report]; may block or suspend. */
+    public suspend fun write(report: FailureReport)
+
+    @SculkExperimental
+    public companion object {
+        /** Writes each report to [log] as a warning. */
+        public fun log(log: SculkLog): FailureSink = FailureSink { report -> log.warn(report.describe()) }
+
+        /**
+         * Appends each report to [path], creating it and its directories. When the file passes
+         * [maxBytes] it is moved to `<name>.1`, replacing the previous one, so two files at most stay on disk.
+         */
+        public fun file(path: Path, maxBytes: Long = DEFAULT_FILE_BYTES): FailureSink {
+            require(maxBytes > 0) { "maxBytes must be positive, was $maxBytes." }
+            return FailureSink { report ->
+                path.parent?.let(Files::createDirectories)
+                if (Files.exists(path) && Files.size(path) >= maxBytes) {
+                    Files.move(path, path.resolveSibling("${path.fileName}.1"), StandardCopyOption.REPLACE_EXISTING)
+                }
+                Files.writeString(path, report.describe() + System.lineSeparator(), StandardOpenOption.CREATE, StandardOpenOption.APPEND)
+            }
+        }
+
+        /** One megabyte. */
+        public const val DEFAULT_FILE_BYTES: Long = 1_048_576
+    }
+}
+
+/**
+ * How [Failures] filters what reaches its sinks. The same failure, by kind and redacted message, is
+ * reported once per [dedupWindow]; at most [perMinute] reports reach the sinks in any minute; [secrets]
+ * and anything [redact] matches never leave the process; [facts], such as the plugin and server
+ * versions, travel with every report. At most [queue] reports wait for slow sinks; past that the
+ * newest are dropped and counted.
+ */
+@SculkExperimental
+public class FailureSettings(
+    public val dedupWindow: Duration = 10.minutes,
+    public val perMinute: Int = 10,
+    public val secrets: List<Secret> = emptyList(),
+    public val redact: List<Regex> = DEFAULT_REDACTIONS,
+    public val facts: Map<String, String> = emptyMap(),
+    public val queue: Int = 256,
+) {
+    init {
+        require(perMinute > 0) { "perMinute must be at least 1, was $perMinute." }
+        require(queue > 0) { "queue must be at least 1, was $queue." }
+        require(!dedupWindow.isNegative()) { "dedupWindow cannot be negative, was $dedupWindow." }
+    }
+
+    @SculkExperimental
+    public companion object {
+        /**
+         * Values that look like credentials wherever they appear: `password=`, `token=` and similar
+         * pairs, bearer tokens, user and password in a URL, and Discord webhook URLs.
+         */
+        public val DEFAULT_REDACTIONS: List<Regex> = listOf(
+            Regex("""(?i)\b(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key)(\s*[=:]\s*)("[^"]*"|[^\s&;,"]+)"""),
+            Regex("""(?i)\bbearer\s+[\w.~+/=-]+"""),
+            Regex("""(?<=://)[^/\s:@]+:[^/\s@]+(?=@)"""),
+            Regex("""https://(?:ptb\.|canary\.)?discord(?:app)?\.com/api/webhooks/\S+"""),
+        )
+    }
+}
+
+/**
+ * A [FailureReporter] that sends background failures to [FailureSink]s, with duplicates held back,
+ * a rate limit and secrets redacted, so an outage produces one useful report instead of a thousand
+ * log lines and never a leaked password. Open it in the scope whose failures it reports and pass it
+ * as `onFailure` to what that scope opens:
+ *
+ * ```kotlin
+ * val failures = Failures.open(sculk.scope, FailureSettings(secrets = listOf(config.database.password)),
+ *     listOf(FailureSink.log(sculk.log), FailureSink.file(dataFolder.resolve("failures.log"))))
+ * ```
+ *
+ * [report] never blocks and may be called from any thread; sinks run one report at a time on
+ * [ExecutionContext.Async]. Reports still queued when the scope closes are not delivered.
+ */
+@SculkExperimental
+public class Failures private constructor(private val settings: FailureSettings, private val clock: SculkClock) :
+    FailureReporter,
+    SculkHandle {
+    private val queue = Channel<FailureReport>(settings.queue)
+    private val lock = Any()
+    private val lastReported = HashMap<String, Long>()
+    private val heldBack = HashMap<String, Int>()
+    private val sent = ArrayDeque<Long>()
+    private var dropped = 0
+    private val sinkFailures = AtomicInteger()
+    private var handle: SculkHandle = SculkHandle.NONE
+
+    /** Reports a sink threw for, so a broken webhook is visible in diagnostics. */
+    public val failedWrites: Int get() = sinkFailures.get()
+
+    override fun report(failure: SculkFailure) {
+        val text = redact(render(failure))
+        val kind = failure::class.qualifiedName ?: "SculkFailure"
+        val key = "$kind|${text.lineSequence().first()}"
+        val now = clock.monotonicNanos()
+        val report = synchronized(lock) {
+            val last = lastReported[key]
+            if (last != null && now - last < settings.dedupWindow.inWholeNanoseconds) {
+                heldBack.merge(key, 1, Int::plus)
+                return
+            }
+            while (sent.isNotEmpty() && now - sent.first() >= ONE_MINUTE_NANOS) sent.removeFirst()
+            if (sent.size >= settings.perMinute) {
+                dropped++
+                return
+            }
+            sent.addLast(now)
+            lastReported[key] = now
+            FailureReport(kind, text, clock.now(), heldBack.remove(key) ?: 0, dropped, settings.facts).also { dropped = 0 }
+        }
+        if (queue.trySend(report).isFailure) synchronized(lock) { dropped++ }
+    }
+
+    override fun close() {
+        queue.close()
+        handle.close()
+    }
+
+    private fun render(failure: SculkFailure): String = buildString {
+        append(failure.describe())
+        var cause = failure.cause
+        var depth = 0
+        while (cause != null && depth < MAX_CAUSES) {
+            append("\n  caused by ").append(cause::class.qualifiedName).append(cause.message?.let { ": $it" }.orEmpty())
+            cause.stackTrace.take(FRAMES_PER_CAUSE).forEach { append("\n    at ").append(it) }
+            cause = cause.cause
+            depth++
+        }
+    }
+
+    private fun redact(text: String): String {
+        var result = text
+        settings.secrets.map(Secret::reveal).filter { it.length >= MIN_SECRET_LENGTH }.forEach {
+            result =
+                result.replace(it, Secret.REDACTED)
+        }
+        settings.redact.forEach { pattern ->
+            result = pattern.replace(result) { match ->
+                // Keep a key=value pair's key so the report still says which setting was involved.
+                if (match.groups.size > 3 && match.groups[2] != null) {
+                    "${match.groupValues[1]}${match.groupValues[2]}${Secret.REDACTED}"
+                } else {
+                    Secret.REDACTED
+                }
+            }
+        }
+        return result
+    }
+
+    private suspend fun deliver(sinks: List<FailureSink>) {
+        for (report in queue) {
+            for (sink in sinks) {
+                try {
+                    sink.write(report)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    sinkFailures.incrementAndGet()
+                    LOG.log(System.Logger.Level.WARNING, "A failure sink could not write a report: $failure")
+                }
+            }
+        }
+    }
+
+    @SculkExperimental
+    public companion object {
+        private val LOG: System.Logger = System.getLogger("studio.sculk.failure")
+        private const val ONE_MINUTE_NANOS = 60_000_000_000L
+        private const val MAX_CAUSES = 5
+        private const val FRAMES_PER_CAUSE = 8
+        private const val MIN_SECRET_LENGTH = 4
+
+        /** Opens the reporter in [scope], delivering to [sinks] until the scope or the returned handle closes. */
+        public fun open(
+            scope: SculkScope,
+            settings: FailureSettings,
+            sinks: List<FailureSink>,
+            clock: SculkClock = SculkClock.SYSTEM,
+        ): Failures {
+            require(sinks.isNotEmpty()) { "Failures needs at least one sink, such as FailureSink.log(runtime.log)." }
+            val failures = Failures(settings, clock)
+            val job = scope.launch { withContext(scope.execution.dispatcher(ExecutionContext.Async)) { failures.deliver(sinks) } }
+            failures.handle = scope.resources.ownedHandle { job.cancel() }
+            return failures
+        }
+    }
+}

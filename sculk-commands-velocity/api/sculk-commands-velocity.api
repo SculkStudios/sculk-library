@@ -1,0 +1,46 @@
+public final class studio/sculk/command/velocity/ProxyArgument : studio/sculk/command/ArgumentType {
+	public fun getExpected ()Ljava/lang/String;
+	public fun getShape ()Lstudio/sculk/command/ArgumentShape;
+	public fun parse (Ljava/lang/String;Lstudio/sculk/command/CommandSource;)Lstudio/sculk/SculkResult;
+	public fun suggest (Lstudio/sculk/command/Suggestions;)V
+}
+
+public final class studio/sculk/command/velocity/VelocityCommandSource : studio/sculk/command/CommandSource {
+	public fun <init> (Lcom/velocitypowered/api/command/CommandSource;Lcom/velocitypowered/api/proxy/ProxyServer;Lstudio/sculk/velocity/VelocityPermissions;)V
+	public synthetic fun <init> (Lcom/velocitypowered/api/command/CommandSource;Lcom/velocitypowered/api/proxy/ProxyServer;Lstudio/sculk/velocity/VelocityPermissions;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getAudience ()Lnet/kyori/adventure/audience/Audience;
+	public fun getExecutionContext ()Lstudio/sculk/execution/ExecutionContext;
+	public fun getKind ()Lstudio/sculk/command/SenderKind;
+	public fun getLocale ()Ljava/util/Locale;
+	public fun getName ()Ljava/lang/String;
+	public fun getPermissionContext ()Lstudio/sculk/permission/PermissionContext;
+	public fun getPlatformSender ()Ljava/lang/Object;
+	public final fun getProxy ()Lcom/velocitypowered/api/proxy/ProxyServer;
+	public final fun getSource ()Lcom/velocitypowered/api/command/CommandSource;
+	public fun getUniqueId ()Ljava/util/UUID;
+	public fun hasPermission (Ljava/lang/String;)Z
+	public fun hasPermission (Lstudio/sculk/permission/Permission;)Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/command/velocity/VelocityCommands : studio/sculk/command/CommandRegistry {
+	public fun getCommands ()Ljava/util/List;
+	public final fun getErrors ()Lstudio/sculk/command/CommandErrors;
+	public final fun getLabelCase ()Lstudio/sculk/command/LabelCase;
+	public final fun getMessages ()Lstudio/sculk/command/CommandMessages;
+	public final fun getText ()Lstudio/sculk/text/Text;
+	public final fun register (Lstudio/sculk/command/CommandSpec;)Lstudio/sculk/SculkHandle;
+	public final fun register ([Lstudio/sculk/command/CommandSpec;)V
+}
+
+public final class studio/sculk/command/velocity/VelocityCommandsKt {
+	public static final fun commands (Lstudio/sculk/velocity/VelocityRuntime;Lstudio/sculk/text/Text;Lstudio/sculk/command/CommandMessages;)Lstudio/sculk/command/velocity/VelocityCommands;
+	public static synthetic fun commands$default (Lstudio/sculk/velocity/VelocityRuntime;Lstudio/sculk/text/Text;Lstudio/sculk/command/CommandMessages;ILjava/lang/Object;)Lstudio/sculk/command/velocity/VelocityCommands;
+	public static final fun getPlayer (Lstudio/sculk/command/PlayerContext;)Lcom/velocitypowered/api/proxy/Player;
+	public static final fun getPlayerOrNull (Lstudio/sculk/command/CommandContext;)Lcom/velocitypowered/api/proxy/Player;
+	public static final fun getVelocitySource (Lstudio/sculk/command/CommandContext;)Lcom/velocitypowered/api/command/CommandSource;
+	public static final fun proxyPlayer (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
+	public static final fun proxyPlayer (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/command/ArgumentRef;
+	public static final fun server (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
+}
+

@@ -6,6 +6,53 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [6.0.0]
+
+Sculk 6 is a ground-up rewrite of Sculk 5 with new coordinates, packages and APIs; nothing of 5.x is kept as
+a compatibility layer (ADR-0017). [`MIGRATION_5_TO_6.md`](MIGRATION_5_TO_6.md) maps modules, symbols and
+behaviour changes, and the Gradle plugin's `sculkMigrate` rewrites imports and coordinates.
+
+### Install
+
+Every artifact is `studio.sculk:<module>:6.0.0` on Maven Central, mirrored at `https://repo.sculk.studio`, and
+signed by the key `6F128C3A9B1013A0D311202DD1CB3D94A75B9306` (Sculk Studios Releases). The Gradle plugins
+`studio.sculk` and `studio.sculk.init` are on Central, not on the Gradle Plugin Portal:
+
+```kotlin
+// settings.gradle.kts
+pluginManagement {
+    repositories {
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+```
+
+Maven needs no repository entry. The 5.x JitPack coordinates do not apply. See
+[installation](https://docs.sculk.studio/start/installation/).
+
+### Added
+
+- **Platforms.** One jar runs on Paper 1.21.4, 1.21.11, 26.1.2, 26.2 and 26.3, and on Paper 26.4 build 50, its
+  first release build, still on Paper's alpha channel; on Folia and Canvas, and a Velocity 4.3 module covers proxies. Artifacts are JVM 21 bytecode; features report
+  whether the running server supports them instead of version checks.
+- **Execution ownership.** Work states what it touches (an entity, a location, the world, nothing) and runs on
+  the thread that owns it, the main thread on Paper and the owning region on Folia and Canvas (`THREADING.md`).
+- **Modules.** Commands on the platforms' Brigadier, text and translations on Adventure, configuration,
+  menus, HUDs and scoreboards, placeholders, items, recipes, registries, loot and advancements, dialogs and
+  prompts, scenes, NPCs, effects, world tools, entities, chat, packets over PacketEvents 2.15.0 or newer or ProtocolLib,
+  resource packs, SQL data with SQLite, MySQL, MariaDB and PostgreSQL, caches, a cross-server network, an
+  embedded web server, Discord, connection-level APIs, a runtime Doctor and plugin integrations. `MODULES.md`
+  lists every module.
+- **Build tooling.** `sculk-bom`, the version catalog `sculk-catalog` and the aggregate `sculk-paper-all`;
+  the Gradle plugin `studio.sculk` (metadata, library loading or shading, run tasks, resource packs, the
+  compatibility report, bStats, translations, migration and the build Doctor); the project generator
+  `studio.sculk.init`; and `sculk-maven-plugin`.
+- **Testing.** Every interface a plugin calls ships a published fake; `sculk-testkit` and
+  `sculk-testkit-paper` hold the shared ones.
+- **Supply chain.** Signed artifacts, a CycloneDX SBOM per module and for the release, dependency
+  verification and a licence allow-list.
+
 ## [5.2.0] — "Bridged, wired" — 2026-08-13
 
 ### Changed

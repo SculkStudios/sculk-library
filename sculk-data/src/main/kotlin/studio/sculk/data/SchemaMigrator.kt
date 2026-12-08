@@ -1,161 +1,154 @@
 package studio.sculk.data
 
 import java.sql.Connection
+import java.sql.DatabaseMetaData
 import java.sql.SQLException
-import java.util.logging.Logger
+import java.sql.Types
+
+/** What migrating one table did. */
+internal class Migration(val created: Boolean, val added: List<String>, val warnings: List<String>)
 
 /**
- * Brings a table up to the shape its entity declares — additively, and only additively.
- *
- * Columns are created and indexed. Nothing is ever dropped or retyped: a migration that removes a
- * column is indistinguishable from a rollback that has not finished, and guessing wrong destroys
- * data that no plugin can restore. A removed field simply leaves its column behind.
+ * Brings a table up to its entity additively: creates it, adds a nullable column for each new
+ * property, and never drops, renames or retypes anything. What it cannot do safely becomes a warning.
  */
 internal object SchemaMigrator {
-    fun apply(connection: Connection, schema: TableSchema, dialect: SqlDialect, logger: Logger) {
-        createTable(connection, schema, dialect)
-        val existing = existingColumns(connection, schema, dialect)
-        val added = addMissingColumns(connection, schema, dialect, existing, logger)
-        warnOnAbandonedColumns(schema, existing, added, logger)
-        createIndexes(connection, schema, dialect)
+    private class Existing(val name: String, val family: Family?, val notNull: Boolean, val hasDefault: Boolean)
+
+    private enum class Family { INTEGER, DECIMAL, TEXT }
+
+    fun migrate(connection: Connection, schema: EntitySchema<*>, statements: Statements): Migration {
+        val before = columns(connection, schema.table)
+        if (before.isEmpty()) {
+            connection.createStatement().use { it.executeUpdate(statements.createTable) }
+            return Migration(created = true, added = emptyList(), warnings = emptyList())
+        }
+        val missing = schema.columns.filter { column -> before.none { it.name.equals(column.name, ignoreCase = true) } }
+        missing.forEach { column -> addColumn(connection, schema, statements, column) }
+        val warnings = buildList {
+            missing.filter { !it.nullable && !it.optional }.forEach { column ->
+                add(
+                    "${schema.table}.${column.name} was added for a property with no default; rows already in the table " +
+                        "cannot be read until it is filled. Give the property a default.",
+                )
+            }
+            addAll(renames(schema, before, missing))
+            addAll(mismatches(schema, before))
+            addAll(keyWarnings(connection, schema))
+        }
+        return Migration(created = false, added = missing.map { it.name }, warnings = warnings)
     }
 
-    /**
-     * Warns when new columns appear *beside* columns this entity no longer models.
-     *
-     * That pair is the signature of a rename, and a rename is the one shape additive migration
-     * handles badly: the old column keeps every row's data, the new one is empty, and each row then
-     * reads back as its Kotlin defaults. Nothing throws, nothing is dropped, and a plugin whose
-     * balances are all zero looks like it lost the table rather than like it is reading the wrong
-     * column. 5.0 derives column names from the property verbatim where 4.5 converted them to
-     * snake_case, so every 4.5 table hits this on first boot.
-     *
-     * A warning rather than a refusal, because the same shape is also produced by a legitimately
-     * removed field, and refusing to boot over a column somebody deleted on purpose is worse.
-     */
-    private fun warnOnAbandonedColumns(schema: TableSchema, existing: Set<String>, added: List<String>, logger: Logger) {
-        if (added.isEmpty() || existing.isEmpty()) return
-        val unmodelled = existing.filterNot { column -> schema.columns.any { it.name.equals(column, ignoreCase = true) } }
-        if (unmodelled.isEmpty()) return
+    // Two servers starting on one database can both see the column missing; losing that race is fine
+    // when the column is there afterwards.
+    private fun addColumn(connection: Connection, schema: EntitySchema<*>, statements: Statements, column: Column) {
+        try {
+            connection.createStatement().use { it.executeUpdate(statements.addColumn(column)) }
+        } catch (error: SQLException) {
+            if (columns(connection, schema.table).none { it.name.equals(column.name, ignoreCase = true) }) throw error
+        }
+    }
 
-        logger.warning(
-            "[SculkData] ${schema.table}: added ${added.sorted()} to a table that already has " +
-                "${unmodelled.sorted()}, which this entity does not model. If those are the same fields under an " +
-                "older name, their data is still in the old columns and every row will read back as its Kotlin " +
-                "default. Nothing here drops data, but nothing here moves it either — rename the columns in SQL " +
-                "before using the table.",
+    private fun renames(schema: EntitySchema<*>, before: List<Existing>, added: List<Column>): List<String> {
+        val unmodelled = before.filter { existing -> schema.columns.none { it.name.equals(existing.name, ignoreCase = true) } }
+        return buildList {
+            if (added.isNotEmpty() && unmodelled.isNotEmpty()) {
+                add(
+                    "${schema.table}: added ${added.map { it.name }} beside ${unmodelled.map { it.name }}, which the entity no longer " +
+                        "has. If a property was renamed, its data is still in the old column and is not moved; rename the column " +
+                        "in SQL, then restart.",
+                )
+            }
+            unmodelled.filter { it.notNull && !it.hasDefault }.forEach { existing ->
+                add(
+                    "${schema.table}.${existing.name} is NOT NULL with no default and no property writes it, so every insert " +
+                        "will fail. Drop the column or give it a default in SQL.",
+                )
+            }
+        }
+    }
+
+    private fun mismatches(schema: EntitySchema<*>, before: List<Existing>): List<String> = schema.columns.mapNotNull { column ->
+        val existing = before.firstOrNull { it.name.equals(column.name, ignoreCase = true) } ?: return@mapNotNull null
+        val wanted = family(column.type)
+        when {
+            existing.family != null && existing.family != wanted ->
+                "${schema.table}.${column.name} holds ${existing.family.name.lowercase()} values but the property is " +
+                    "${column.type}; it is not retyped. Convert the column in SQL."
+
+            existing.notNull && column.nullable ->
+                "${schema.table}.${column.name} is NOT NULL but the property is nullable; writing null will fail. " +
+                    "Allow NULL on the column in SQL."
+
+            else -> null
+        }
+    }
+
+    private fun keyWarnings(connection: Connection, schema: EntitySchema<*>): List<String> {
+        val keys = primaryKey(connection, schema.table)
+        if (keys.size == 1 && keys.single().equals(schema.key.name, ignoreCase = true)) return emptyList()
+        return listOf(
+            "${schema.table} has primary key ${keys.ifEmpty { listOf("none") }}, but the entity is keyed by ${schema.key.name}; " +
+                "upserts and lookups by id will fail or match the wrong rows.",
         )
     }
 
-    private fun createTable(connection: Connection, schema: TableSchema, dialect: SqlDialect) {
-        val columns = schema.columns.joinToString(", ") { column ->
-            buildString {
-                append(dialect.quote(column.name)).append(' ').append(dialect.columnType(column.type))
-                if (column.primaryKey) append(" PRIMARY KEY")
-                if (!column.nullable && !column.primaryKey) append(" NOT NULL")
-            }
-        }
-        connection.createStatement().use {
-            it.executeUpdate("CREATE TABLE IF NOT EXISTS ${dialect.quote(schema.table)} ($columns)")
-        }
+    private fun family(type: ColumnType): Family = when (type) {
+        ColumnType.BOOLEAN, ColumnType.INTEGER, ColumnType.BIGINT -> Family.INTEGER
+        ColumnType.REAL, ColumnType.DOUBLE -> Family.DECIMAL
+        ColumnType.TEXT -> Family.TEXT
+    }
+
+    private fun family(sqlType: Int): Family? = when (sqlType) {
+        Types.BIT, Types.BOOLEAN, Types.TINYINT, Types.SMALLINT, Types.INTEGER, Types.BIGINT -> Family.INTEGER
+        Types.REAL, Types.FLOAT, Types.DOUBLE, Types.NUMERIC, Types.DECIMAL -> Family.DECIMAL
+        Types.CHAR, Types.VARCHAR, Types.LONGVARCHAR, Types.NCHAR, Types.NVARCHAR, Types.LONGNVARCHAR, Types.CLOB -> Family.TEXT
+        else -> null
     }
 
     /**
-     * The columns the table already has, read through JDBC metadata.
-     *
-     * Deliberately not `information_schema`: the filter that scopes it to the current database
-     * differs per engine, and getting it wrong returns *nothing* rather than an error — which
-     * looks exactly like an empty table and makes the migrator try to add every column again. The
-     * driver already knows how to answer this.
-     *
-     * The name is retried in three cases because engines store identifiers differently: H2 folds
-     * to upper by default, MySQL on Linux keeps the case it was given, and SQLite preserves it.
+     * The table's columns through JDBC metadata, scoped to the connection's own catalog and schema.
+     * The name is tried as given, lower and upper case, because engines fold unquoted names differently
+     * and MySQL can be configured to store table names in lower case.
      */
-    private fun existingColumns(connection: Connection, schema: TableSchema, dialect: SqlDialect): Set<String> {
-        for (candidate in listOf(schema.table, schema.table.uppercase(), schema.table.lowercase()).distinct()) {
-            val found = mutableSetOf<String>()
-            connection.metaData.getColumns(null, null, candidate, null).use { rows ->
-                while (rows.next()) found += rows.getString("COLUMN_NAME")
-            }
-            if (found.isNotEmpty()) return found
-        }
-        return emptySet()
-    }
-
-    /** Returns the columns it added, so [warnOnAbandonedColumns] can tell a rename from a new field. */
-    private fun addMissingColumns(
-        connection: Connection,
-        schema: TableSchema,
-        dialect: SqlDialect,
-        existing: Set<String>,
-        logger: Logger,
-    ): List<String> {
-        val added = mutableListOf<String>()
-        for (column in schema.columns) {
-            if (existing.any { it.equals(column.name, ignoreCase = true) }) continue
-            // Always nullable: rows already in the table have no value for it, and the entity's
-            // Kotlin default fills the gap on read.
-            val sql = "ALTER TABLE ${dialect.quote(schema.table)} ADD COLUMN " +
-                "${dialect.quote(column.name)} ${dialect.columnType(column.type)}"
-            connection.createStatement().use { it.executeUpdate(sql) }
-            logger.info("[SculkData] Added ${schema.table}.${column.name}.")
-            added += column.name
-        }
-        return added
-    }
-
-    /**
-     * Creates the indexes an entity declares, for engines that cannot say `IF NOT EXISTS`.
-     *
-     * **MySQL has no `CREATE INDEX IF NOT EXISTS`.** SQLite, Postgres and MariaDB all accept it, and
-     * [SqlDialect.MYSQL] covers MySQL *and* MariaDB — one dialect, because the MariaDB driver serves
-     * both — so the enum cannot tell which one is on the other end. The statement was emitted
-     * unconditionally, so on genuine MySQL every index creation threw and table setup failed.
-     *
-     * Asking the database what it already has works on all of them and needs no dialect branch.
-     */
-    private fun createIndexes(connection: Connection, schema: TableSchema, dialect: SqlDialect) {
-        val wanted = schema.columns.filter { it.indexed && !it.primaryKey }
-        if (wanted.isEmpty()) return
-        val existing = existingIndexes(connection, schema)
-
-        for (column in wanted) {
-            // Created separately from the table so an @Index added in a later version still
-            // appears on a table that already exists.
-            val name = "idx_${schema.table}_${column.name}"
-            if (existing.any { it.equals(name, ignoreCase = true) }) continue
-
-            val sql = "CREATE INDEX ${dialect.quote(name)} " +
-                "ON ${dialect.quote(schema.table)} (${dialect.quote(column.name)})"
-            try {
-                connection.createStatement().use { it.executeUpdate(sql) }
-            } catch (error: SQLException) {
-                // Two servers starting against one fresh database both pass the check above and
-                // both try to create it. Losing that race is not a failure -- but only when the
-                // index really is there now, so the database is asked again rather than assumed.
-                if (existingIndexes(connection, schema).none { it.equals(name, ignoreCase = true) }) throw error
-            }
-        }
-    }
-
-    /**
-     * The index names already on the table.
-     *
-     * The table name is retried in three cases for the same reason [existingColumns] does it:
-     * engines disagree about the case they store identifiers in.
-     */
-    private fun existingIndexes(connection: Connection, schema: TableSchema): Set<String> {
-        for (candidate in listOf(schema.table, schema.table.uppercase(), schema.table.lowercase()).distinct()) {
-            val found = mutableSetOf<String>()
-            // `approximate = true` reads the stored statistics instead of forcing them to be
-            // recomputed, which on a large table is the difference between instant and a scan.
-            runCatching {
-                connection.metaData.getIndexInfo(null, null, candidate, false, true).use { rows ->
-                    while (rows.next()) rows.getString("INDEX_NAME")?.let { found += it }
+    private fun columns(connection: Connection, table: String): List<Existing> {
+        val metadata = connection.metaData
+        for (candidate in candidates(table)) {
+            val found = metadata.getColumns(connection.catalog, connection.schema, pattern(metadata, candidate), null).use { rows ->
+                buildList {
+                    while (rows.next()) {
+                        add(
+                            Existing(
+                                name = rows.getString("COLUMN_NAME"),
+                                family = family(rows.getInt("DATA_TYPE")),
+                                notNull = rows.getInt("NULLABLE") == DatabaseMetaData.columnNoNulls,
+                                hasDefault = rows.getString("COLUMN_DEF") != null,
+                            ),
+                        )
+                    }
                 }
             }
             if (found.isNotEmpty()) return found
         }
-        return emptySet()
+        return emptyList()
+    }
+
+    private fun primaryKey(connection: Connection, table: String): List<String> {
+        val metadata = connection.metaData
+        for (candidate in candidates(table)) {
+            val found = metadata.getPrimaryKeys(connection.catalog, connection.schema, candidate).use { rows ->
+                buildList { while (rows.next()) add(rows.getString("COLUMN_NAME")) }
+            }
+            if (found.isNotEmpty()) return found
+        }
+        return emptyList()
+    }
+
+    private fun candidates(table: String): List<String> = listOf(table, table.lowercase(), table.uppercase()).distinct()
+
+    // Metadata takes a LIKE pattern, where an unescaped underscore matches any character.
+    private fun pattern(metadata: DatabaseMetaData, name: String): String {
+        val escape = metadata.searchStringEscape ?: return name
+        return name.replace(escape, escape + escape).replace("_", escape + "_").replace("%", escape + "%")
     }
 }

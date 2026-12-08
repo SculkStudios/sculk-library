@@ -1,0 +1,640 @@
+---
+title: Your first plugin
+description: "Build a warps plugin step by step: a command, a config file, a menu, a sidebar and a database, on the project sculkInit generates."
+compiled: true
+---
+
+import { Aside } from '~/components/mdx';
+
+This page builds one plugin from start to finish: `/setwarp` saves where you stand, `/warp` takes you
+back, `/warps` opens a menu of every warp, a sidebar shows how many there are, and the warps survive a
+restart in an SQLite file. Each step lists every file it changes, in full, with its imports, and every
+step compiles: the build checks each one against Sculk.
+
+You need the project from [Create a project](/start/new-project/). The plugin runs unchanged on Paper,
+Folia and Canvas.
+
+## 1. Generate the project
+
+Generate it with the modules this page uses:
+
+```sh
+gradle sculkInit --name=Warps --group=com.example --modules=config,inventory,items,presentation,placeholders,data-sqlite
+```
+
+Add the serialization compiler plugin to the generated `build.gradle.kts`, beside `kotlin("jvm")`. The
+config file and the database read and write your classes through it:
+
+```kotlin title="build.gradle.kts"
+plugins {
+    kotlin("jvm") version "2.5.0"
+    kotlin("plugin.serialization") version "2.5.0" // the same version as kotlin("jvm")
+    id("studio.sculk") version "6.0.0"
+}
+```
+
+The generator wrote a plugin class that registers one command. You will replace both files below:
+
+```kotlin title="src/main/kotlin/com/example/warps/WarpsPlugin.kt" group=first-plugin
+package com.example.warps
+
+import studio.sculk.command.paper.commands
+import studio.sculk.paper.SculkPaperPlugin
+
+class WarpsPlugin : SculkPaperPlugin() {
+    override suspend fun start() {
+        sculk.commands().register(Commands.hello)
+    }
+}
+```
+
+```kotlin title="src/main/kotlin/com/example/warps/Commands.kt" group=first-plugin
+package com.example.warps
+
+import studio.sculk.command.CommandSpec
+import studio.sculk.command.command
+
+object Commands {
+    val hello: CommandSpec = command("hello") {
+        description = "Say hello"
+        executes {
+            reply("<green>Hello, <name>!", "name" to source.name)
+        }
+    }
+}
+```
+
+`SculkPaperPlugin` creates the Sculk runtime before `start()` and closes it when the plugin disables;
+`sculk` is that runtime. `start()` is a `suspend` function, so it may wait for a file or a database
+without blocking the server. If it throws, the plugin logs the failure and disables itself.
+
+## 2. Save and use a warp
+
+A warp is a name and a position. It stores the world's name rather than the world, so it outlives the
+world being unloaded:
+
+```kotlin title="src/main/kotlin/com/example/warps/Warp.kt" group=first-plugin
+package com.example.warps
+
+import kotlinx.serialization.Serializable
+import org.bukkit.Bukkit
+import org.bukkit.Location
+import org.bukkit.entity.Player
+
+@Serializable
+data class Warp(val name: String, val world: String, val x: Double, val y: Double, val z: Double, val yaw: Float, val pitch: Float) {
+    /** Where the warp leads, or null while its world is not loaded. */
+    fun location(): Location? = Bukkit.getWorld(world)?.let { Location(it, x, y, z, yaw, pitch) }
+
+    companion object {
+        fun at(name: String, player: Player): Warp {
+            val here = player.location
+            return Warp(name, player.world.name, here.x, here.y, here.z, here.yaw, here.pitch)
+        }
+    }
+}
+```
+
+`Warps` holds them. It keeps them in memory for now; step 6 adds the database without changing how the
+rest of the plugin calls it. Saving returns a `SculkResult`, Sculk's value for something that can fail,
+so the callers already handle a failed save:
+
+```kotlin title="src/main/kotlin/com/example/warps/Warps.kt" group=first-plugin
+package com.example.warps
+
+import studio.sculk.SculkResult
+import java.util.concurrent.ConcurrentHashMap
+
+class Warps {
+    private val warps = ConcurrentHashMap<String, Warp>()
+
+    fun all(): List<Warp> = warps.values.sortedBy { it.name }
+
+    fun find(name: String): Warp? = warps[name]
+
+    suspend fun save(warp: Warp): SculkResult<Unit> {
+        warps[warp.name] = warp
+        return SculkResult.ok()
+    }
+}
+```
+
+The commands. `word("name")` declares a typed argument and returns a handle; `this[name]` reads it.
+`player { }` runs only for players, on the player's own thread, which on Folia is the region they stand
+in. `reply` fills `<name>` with the value as plain text, so a name can never inject formatting, and
+`fail` ends the command with a message:
+
+```kotlin title="src/main/kotlin/com/example/warps/Commands.kt" group=first-plugin
+package com.example.warps
+
+import studio.sculk.command.CommandSpec
+import studio.sculk.command.command
+import studio.sculk.command.paper.player
+import studio.sculk.getOrElse
+import studio.sculk.paper.teleportTo
+
+class WarpCommands(private val warps: Warps) {
+    private val setWarp: CommandSpec = command("setwarp") {
+        description = "Save where you stand as a warp"
+        permission = "warps.set"
+        val name = word("name", maxLength = 32, pattern = Regex("[a-z0-9_-]+"))
+        player {
+            warps.save(Warp.at(this[name], player)).getOrElse { failure ->
+                fail("<danger>Could not save <name>: <reason>", "name" to this[name], "reason" to failure.message)
+            }
+            reply("<success>Saved warp <name>.", "name" to this[name])
+        }
+    }
+
+    private val warp: CommandSpec = command("warp") {
+        description = "Go to a warp"
+        val name = word("name")
+        player {
+            val target = warps.find(this[name]) ?: fail("<danger>There is no warp called <name>.", "name" to this[name])
+            val location = target.location() ?: fail("<danger>The world of <name> is not loaded.", "name" to target.name)
+            player.teleportTo(location)
+        }
+    }
+
+    val all: List<CommandSpec> = listOf(setWarp, warp)
+}
+```
+
+`teleportTo` moves the player from the thread that owns them, which Folia requires. Register the
+commands in `start()`:
+
+```kotlin title="src/main/kotlin/com/example/warps/WarpsPlugin.kt" group=first-plugin
+package com.example.warps
+
+import studio.sculk.command.paper.commands
+import studio.sculk.paper.SculkPaperPlugin
+
+class WarpsPlugin : SculkPaperPlugin() {
+    override suspend fun start() {
+        val warps = Warps()
+        sculk.commands().register(*WarpCommands(warps).all.toTypedArray())
+    }
+}
+```
+
+Delete the generated `CommandsTest.kt`, which tests the `hello` command you replaced, then start a test
+server with `./gradlew runServer`, stand somewhere and run `/setwarp spawn`, walk away and run
+`/warp spawn`.
+
+## 3. A config file
+
+Server owners should not need to rebuild the plugin to change a limit. A config is a `@Serializable`
+class; `@Comment` lines are written above each key, and `@Range` rejects a value outside it with the
+file, the key and the line:
+
+```kotlin title="src/main/kotlin/com/example/warps/Settings.kt" group=first-plugin
+package com.example.warps
+
+import kotlinx.serialization.Serializable
+import studio.sculk.config.Comment
+import studio.sculk.config.Range
+
+@Serializable
+data class Settings(
+    @Comment("How many warps the server may hold.")
+    @Range(min = 1, max = 1000)
+    val maxWarps: Int = 50,
+    @Comment("The title of the /warps menu, in MiniMessage.")
+    val menuTitle: String = "<primary>Warps",
+)
+```
+
+`SculkConfig.load` writes the file with its defaults when it is missing and returns a `SculkResult`.
+`getOrThrow()` turns a broken file into a failed start, so the plugin disables with a message naming the
+bad key instead of running on wrong values. Pass the settings to the commands as a function, so they
+always read the current file:
+
+```kotlin title="src/main/kotlin/com/example/warps/WarpsPlugin.kt" group=first-plugin
+package com.example.warps
+
+import studio.sculk.command.paper.commands
+import studio.sculk.config.SculkConfig
+import studio.sculk.getOrThrow
+import studio.sculk.paper.SculkPaperPlugin
+
+class WarpsPlugin : SculkPaperPlugin() {
+    override suspend fun start() {
+        val settings = SculkConfig.load<Settings>(dataPath.resolve("config.yml")).getOrThrow()
+        val warps = Warps()
+        sculk.commands().register(*WarpCommands(warps) { settings.value }.all.toTypedArray())
+    }
+}
+```
+
+```kotlin title="src/main/kotlin/com/example/warps/Commands.kt" group=first-plugin
+package com.example.warps
+
+import studio.sculk.command.CommandSpec
+import studio.sculk.command.command
+import studio.sculk.command.paper.player
+import studio.sculk.getOrElse
+import studio.sculk.paper.teleportTo
+
+class WarpCommands(private val warps: Warps, private val settings: () -> Settings) {
+    private val setWarp: CommandSpec = command("setwarp") {
+        description = "Save where you stand as a warp"
+        permission = "warps.set"
+        val name = word("name", maxLength = 32, pattern = Regex("[a-z0-9_-]+"))
+        player {
+            val limit = settings().maxWarps
+            if (warps.find(this[name]) == null && warps.all().size >= limit) {
+                fail("<danger>The server already has <limit> warps.", "limit" to limit)
+            }
+            warps.save(Warp.at(this[name], player)).getOrElse { failure ->
+                fail("<danger>Could not save <name>: <reason>", "name" to this[name], "reason" to failure.message)
+            }
+            reply("<success>Saved warp <name>.", "name" to this[name])
+        }
+    }
+
+    private val warp: CommandSpec = command("warp") {
+        description = "Go to a warp"
+        val name = word("name")
+        player {
+            val target = warps.find(this[name]) ?: fail("<danger>There is no warp called <name>.", "name" to this[name])
+            val location = target.location() ?: fail("<danger>The world of <name> is not loaded.", "name" to target.name)
+            player.teleportTo(location)
+        }
+    }
+
+    val all: List<CommandSpec> = listOf(setWarp, warp)
+}
+```
+
+The first start writes `plugins/Warps/config.yml`:
+
+```yaml title="config.yml"
+# How many warps the server may hold.
+max-warps: 50
+# The title of the /warps menu, in MiniMessage.
+menu-title: <primary>Warps
+```
+
+## 4. A menu
+
+A menu is drawn from its state. Here the state is the page being shown; a click changes the state and
+the menu redraws only the slots that changed. `paginate` lays the warps out over the first five rows
+and `pager` adds arrows while there is another page:
+
+```kotlin title="src/main/kotlin/com/example/warps/WarpMenu.kt" group=first-plugin
+package com.example.warps
+
+import kotlinx.coroutines.launch
+import org.bukkit.Material
+import studio.sculk.execution.SculkScope
+import studio.sculk.inventory.MenuLayout
+import studio.sculk.inventory.MenuSpec
+import studio.sculk.inventory.menu
+import studio.sculk.item.item
+import studio.sculk.paper.teleportTo
+
+data class WarpPage(val page: Int = 0)
+
+fun warpMenu(warps: Warps, scope: SculkScope, settings: () -> Settings): MenuSpec<WarpPage> = menu<WarpPage>(MenuLayout.chest(6)) {
+    title { settings().menuTitle }
+    render { state ->
+        val shown = paginate(
+            slots = (0 until 45).toList(),
+            entries = warps.all(),
+            page = state.page,
+            icon = { warp -> item(Material.ENDER_PEARL) { name = "<white>${warp.name}" } },
+        ) { warp ->
+            close()
+            val location = warp.location() ?: return@paginate
+            scope.launch { player.teleportTo(location) }
+        }
+        pager(
+            shown,
+            previousSlot = 45,
+            nextSlot = 53,
+            previousIcon = item(Material.ARROW) { name = "Previous page" },
+            nextIcon = item(Material.ARROW) { name = "Next page" },
+        ) { page -> update { it.copy(page = page) } }
+    }
+}
+```
+
+An icon's `name` is a MiniMessage template. Putting `warp.name` into it is safe here only because
+`/setwarp` accepts nothing but `a-z`, digits, `_` and `-`; never put free text a player typed into a
+template. A click handler is not a `suspend` function, so the teleport is launched in the plugin's scope.
+
+`/warps` opens the menu. `Menus` is created once and closes every open menu when the plugin disables:
+
+```kotlin title="src/main/kotlin/com/example/warps/Commands.kt" group=first-plugin
+package com.example.warps
+
+import studio.sculk.command.CommandSpec
+import studio.sculk.command.command
+import studio.sculk.command.paper.player
+import studio.sculk.getOrElse
+import studio.sculk.inventory.MenuSpec
+import studio.sculk.inventory.Menus
+import studio.sculk.paper.teleportTo
+
+class WarpCommands(
+    private val warps: Warps,
+    private val menus: Menus,
+    private val menu: MenuSpec<WarpPage>,
+    private val settings: () -> Settings,
+) {
+    private val setWarp: CommandSpec = command("setwarp") {
+        description = "Save where you stand as a warp"
+        permission = "warps.set"
+        val name = word("name", maxLength = 32, pattern = Regex("[a-z0-9_-]+"))
+        player {
+            val limit = settings().maxWarps
+            if (warps.find(this[name]) == null && warps.all().size >= limit) {
+                fail("<danger>The server already has <limit> warps.", "limit" to limit)
+            }
+            warps.save(Warp.at(this[name], player)).getOrElse { failure ->
+                fail("<danger>Could not save <name>: <reason>", "name" to this[name], "reason" to failure.message)
+            }
+            reply("<success>Saved warp <name>.", "name" to this[name])
+        }
+    }
+
+    private val warp: CommandSpec = command("warp") {
+        description = "Go to a warp"
+        val name = word("name")
+        player {
+            val target = warps.find(this[name]) ?: fail("<danger>There is no warp called <name>.", "name" to this[name])
+            val location = target.location() ?: fail("<danger>The world of <name> is not loaded.", "name" to target.name)
+            player.teleportTo(location)
+        }
+    }
+
+    private val list: CommandSpec = command("warps") {
+        description = "Browse every warp"
+        player { menus.show(player, menu, WarpPage()) }
+    }
+
+    val all: List<CommandSpec> = listOf(setWarp, warp, list)
+}
+```
+
+```kotlin title="src/main/kotlin/com/example/warps/WarpsPlugin.kt" group=first-plugin
+package com.example.warps
+
+import studio.sculk.command.paper.commands
+import studio.sculk.config.SculkConfig
+import studio.sculk.getOrThrow
+import studio.sculk.inventory.Menus
+import studio.sculk.paper.SculkPaperPlugin
+
+class WarpsPlugin : SculkPaperPlugin() {
+    override suspend fun start() {
+        val settings = SculkConfig.load<Settings>(dataPath.resolve("config.yml")).getOrThrow()
+        val warps = Warps()
+        val menu = warpMenu(warps, sculk.scope) { settings.value }
+        val commands = WarpCommands(warps, Menus(sculk), menu) { settings.value }
+        sculk.commands().register(*commands.all.toTypedArray())
+    }
+}
+```
+
+## 5. A sidebar
+
+The sidebar shows the number of warps through a placeholder, `<warps_count>`. A HUD redraws a line when
+a placeholder it shows reports a change, and does nothing otherwise, so `Warps` needs to say when it
+changes:
+
+```kotlin title="src/main/kotlin/com/example/warps/Warps.kt" group=first-plugin
+package com.example.warps
+
+import studio.sculk.SculkResult
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+
+class Warps {
+    private val warps = ConcurrentHashMap<String, Warp>()
+    private val listeners = CopyOnWriteArrayList<() -> Unit>()
+
+    fun all(): List<Warp> = warps.values.sortedBy { it.name }
+
+    fun find(name: String): Warp? = warps[name]
+
+    fun onChange(listener: () -> Unit) {
+        listeners += listener
+    }
+
+    suspend fun save(warp: Warp): SculkResult<Unit> {
+        warps[warp.name] = warp
+        listeners.forEach { it() }
+        return SculkResult.ok()
+    }
+}
+```
+
+A placeholder registered with `Refresh.UntilInvalidated` keeps its value until `invalidate()`. The key
+`warps:count` becomes the tag `<warps_count>`. The HUD is shown when a player joins, on that player's
+thread:
+
+```kotlin title="src/main/kotlin/com/example/warps/WarpsPlugin.kt" group=first-plugin
+package com.example.warps
+
+import org.bukkit.event.player.PlayerJoinEvent
+import studio.sculk.command.paper.commands
+import studio.sculk.config.SculkConfig
+import studio.sculk.event.listen
+import studio.sculk.getOrThrow
+import studio.sculk.inventory.Menus
+import studio.sculk.paper.SculkPaperPlugin
+import studio.sculk.placeholder.PlaceholderRegistry
+import studio.sculk.placeholder.Refresh
+import studio.sculk.presentation.Huds
+import studio.sculk.presentation.hud
+
+class WarpsPlugin : SculkPaperPlugin() {
+    override suspend fun start() {
+        val settings = SculkConfig.load<Settings>(dataPath.resolve("config.yml")).getOrThrow()
+        val warps = Warps()
+        val menu = warpMenu(warps, sculk.scope) { settings.value }
+        val commands = WarpCommands(warps, Menus(sculk), menu) { settings.value }
+        sculk.commands().register(*commands.all.toTypedArray())
+
+        val placeholders = PlaceholderRegistry(sculk.scope)
+        val count = placeholders.global("warps:count", Refresh.UntilInvalidated) { warps.all().size }
+        warps.onChange { count.invalidate() }
+        val huds = Huds(sculk, placeholders)
+        val sidebar = hud { sidebar("<primary>Warps", "Saved: <value><warps_count>", "<muted>/warps to browse") }
+        sculk.events.listen<PlayerJoinEvent> { event -> huds.show(event.player, sidebar) }
+    }
+}
+```
+
+## 6. Keep the warps in a database
+
+The last step stores warps in `plugins/Warps/warps.db`. `@Id` marks the key column; the repository
+creates the table on first use:
+
+```kotlin title="src/main/kotlin/com/example/warps/Warp.kt" group=first-plugin
+@file:OptIn(SculkExperimental::class)
+
+package com.example.warps
+
+import kotlinx.serialization.Serializable
+import org.bukkit.Bukkit
+import org.bukkit.Location
+import org.bukkit.entity.Player
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.data.Id
+
+@Serializable
+data class Warp(@Id val name: String, val world: String, val x: Double, val y: Double, val z: Double, val yaw: Float, val pitch: Float) {
+    /** Where the warp leads, or null while its world is not loaded. */
+    fun location(): Location? = Bukkit.getWorld(world)?.let { Location(it, x, y, z, yaw, pitch) }
+
+    companion object {
+        fun at(name: String, player: Player): Warp {
+            val here = player.location
+            return Warp(name, player.world.name, here.x, here.y, here.z, here.yaw, here.pitch)
+        }
+    }
+}
+```
+
+`Warps` loads every warp once when the plugin starts, answers reads from memory, and writes through to
+the database. A failed write leaves memory unchanged and returns the failure, which `/setwarp` already
+shows to the player:
+
+```kotlin title="src/main/kotlin/com/example/warps/Warps.kt" group=first-plugin
+@file:OptIn(SculkExperimental::class)
+
+package com.example.warps
+
+import studio.sculk.SculkResult
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.data.Database
+import studio.sculk.data.Repository
+import studio.sculk.data.repository
+import studio.sculk.flatMap
+import studio.sculk.map
+import studio.sculk.onSuccess
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+
+class Warps private constructor(private val table: Repository<Warp, String>, saved: List<Warp>) {
+    private val warps = ConcurrentHashMap(saved.associateBy { it.name })
+    private val listeners = CopyOnWriteArrayList<() -> Unit>()
+
+    fun all(): List<Warp> = warps.values.sortedBy { it.name }
+
+    fun find(name: String): Warp? = warps[name]
+
+    fun onChange(listener: () -> Unit) {
+        listeners += listener
+    }
+
+    suspend fun save(warp: Warp): SculkResult<Unit> = table.upsert(warp).onSuccess {
+        warps[warp.name] = warp
+        listeners.forEach { it() }
+    }
+
+    companion object {
+        suspend fun open(database: Database): SculkResult<Warps> =
+            database.repository<Warp, String>("warps").flatMap { table -> table.findAll().map { saved -> Warps(table, saved) } }
+    }
+}
+```
+
+```kotlin title="src/main/kotlin/com/example/warps/WarpsPlugin.kt" group=first-plugin
+@file:OptIn(SculkExperimental::class)
+
+package com.example.warps
+
+import org.bukkit.event.player.PlayerJoinEvent
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.command.paper.commands
+import studio.sculk.config.SculkConfig
+import studio.sculk.data.Database
+import studio.sculk.data.sqlite.Sqlite
+import studio.sculk.event.listen
+import studio.sculk.getOrThrow
+import studio.sculk.inventory.Menus
+import studio.sculk.paper.SculkPaperPlugin
+import studio.sculk.placeholder.PlaceholderRegistry
+import studio.sculk.placeholder.Refresh
+import studio.sculk.presentation.Huds
+import studio.sculk.presentation.hud
+
+class WarpsPlugin : SculkPaperPlugin() {
+    override suspend fun start() {
+        val settings = SculkConfig.load<Settings>(dataPath.resolve("config.yml")).getOrThrow()
+        val database = Database.open(sculk.scope, Sqlite.file(dataPath.resolve("warps.db"))).getOrThrow()
+        val warps = Warps.open(database).getOrThrow()
+        val menu = warpMenu(warps, sculk.scope) { settings.value }
+        val commands = WarpCommands(warps, Menus(sculk), menu) { settings.value }
+        sculk.commands().register(*commands.all.toTypedArray())
+
+        val placeholders = PlaceholderRegistry(sculk.scope)
+        val count = placeholders.global("warps:count", Refresh.UntilInvalidated) { warps.all().size }
+        warps.onChange { count.invalidate() }
+        val huds = Huds(sculk, placeholders)
+        val sidebar = hud { sidebar("<primary>Warps", "Saved: <value><warps_count>", "<muted>/warps to browse") }
+        sculk.events.listen<PlayerJoinEvent> { event -> huds.show(event.player, sidebar) }
+    }
+}
+```
+
+<Aside type="caution" title="Experimental">
+  `sculk-data` is `@SculkExperimental`: it may change in a minor release. `@file:OptIn(SculkExperimental::class)`
+  at the top of a file accepts that for the whole file; without it the compiler warns at every call.
+</Aside>
+
+The database belongs to `sculk.scope` and closes with the plugin. Every query runs on the database's own
+threads and `save` suspends until it is done, so `/setwarp` never blocks the server while it writes.
+
+## What you have
+
+| Feature | Where | Read more |
+| --- | --- | --- |
+| Commands with typed arguments | `Commands.kt` | [Commands](/guides/commands/) |
+| A config file with comments and checked values | `Settings.kt` | [Configs](/guides/config/) |
+| A paged menu | `WarpMenu.kt` | [GUIs and menus](/guides/menus/) |
+| A sidebar fed by a placeholder | `WarpsPlugin.kt` | [Scoreboards and HUD](/guides/hud/), [Placeholders](/guides/placeholders/) |
+| Saved data | `Warps.kt` | [Databases](/guides/databases/) |
+
+Every piece runs on the thread that owns what it touches, which is what makes the same jar correct on
+Folia: [Threading](/concepts/execution/) explains how.
+
+## Adding Sculk to a plugin you already have
+
+If your plugin class already extends `JavaPlugin`, keep it and attach Sculk instead. `Sculk.attach` must
+run in `onEnable`, and you close the runtime it returns in `onDisable`; Sculk cannot close it for you,
+because Paper announces the disable before your own `onDisable` runs:
+
+```kotlin
+import org.bukkit.plugin.java.JavaPlugin
+import studio.sculk.command.paper.commands
+import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.Sculk
+
+class MyPlugin : JavaPlugin() {
+    private var sculk: PaperRuntime? = null
+
+    override fun onEnable() {
+        val runtime = Sculk.attach(this)
+        sculk = runtime
+        runtime.commands().register(Commands.hello)
+    }
+
+    override fun onDisable() {
+        sculk?.close()
+        sculk = null
+    }
+}
+
+object Commands {
+    val hello = studio.sculk.command.command("hello") { executes { reply("Hello, <name>!", "name" to source.name) } }
+}
+```
+
+Both styles produce the same `PaperRuntime`. `attach` also takes `developmentMode` (default: the
+`sculk.development` system property) and `extensions`, such as [`CanvasSupport`](/start/canvas/).
+`SculkPaperPlugin` passes them from its `developmentMode` and `platformExtensions` properties, which you
+can override.

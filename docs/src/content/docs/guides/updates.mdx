@@ -1,0 +1,119 @@
+---
+title: Update checks and metrics
+description: "Tell server owners when a new version is out, from Modrinth, Hangar or GitHub, without touching startup or a server thread; and add bStats metrics in one line."
+module: sculk-updates
+since: 6.0.0
+runs: async
+compiled: true
+---
+
+import { Aside } from '~/components/mdx';
+
+`sculk-updates` checks whether a newer version of your plugin is published, logs it once to the console and tells
+players with a permission when they join. Nothing runs unless the plugin starts it, and the server owner can
+switch it off.
+
+```kotlin title="build.gradle.kts"
+sculk {
+    modules("paper", "updates")
+}
+```
+
+## Start checking
+
+```kotlin
+import org.bukkit.event.player.PlayerJoinEvent
+import studio.sculk.event.listen
+import studio.sculk.paper.PaperPermissionSubject
+import studio.sculk.update.UpdateChecker
+import studio.sculk.update.UpdateSource
+import studio.sculk.update.Updates
+
+override suspend fun start() {
+    val checker = UpdateChecker.http(UpdateSource.Modrinth("my-plugin", loaders = listOf("paper")), pluginMeta.version)
+    // settings: your loaded config class, holding UpdateSettings (below)
+    val updates = Updates.open(sculk.scope, settings.updates, checker, sculk.log, permission = "myplugin.updates")
+    sculk.events.listen<PlayerJoinEvent> { event ->
+        updates.greet(event.player, PaperPermissionSubject(event.player))
+    }
+}
+```
+
+- The first check runs five seconds after `open`, so it never competes with the server starting; later ones run
+  every `checkEvery` (six hours, at least one). Requests run on the async context, suspend instead of blocking, and give up after ten
+  seconds.
+- An answer is cached for six hours; `greet` reads only the cache, so a join never waits for the network.
+- The console hears once per new version, and once per outage rather than once per failed attempt.
+- Players with the permission see `Updates.DEFAULT_TEMPLATE`, or your own `template`; `<plugin>`, `<current>`,
+  `<latest>` and `<url>` are inserted as plain text, never parsed.
+
+| Source | Reads | Newest is |
+| --- | --- | --- |
+| `UpdateSource.Modrinth(project, loaders, types)` | `GET /v2/project/{project}/version` | the most recently published version whose type is in `types` (`release` by default) and that names one of `loaders` |
+| `UpdateSource.Hangar("Owner/Slug", channel)` | `GET /api/v1/projects/{slug}/latestrelease`, or `latest?channel=` | Hangar's answer |
+| `UpdateSource.GitHub("owner/repo")` | `GET /repos/{owner}/{repo}/releases/latest` | the latest release that is not a draft or pre-release |
+
+Versions compare as people read them: `1.10.0` is newer than `1.9.2`, `2.0.0-beta.1` is older than `2.0.0`, a
+leading `v` and build metadata after `+` are ignored.
+
+## Let the owner switch it off
+
+Put `UpdateSettings` in your config class, so the switch is in your `config.yml`:
+
+```kotlin
+@Serializable
+data class Settings(
+    val updates: UpdateSettings = UpdateSettings(),
+)
+```
+
+```yaml title="config.yml"
+updates:
+  enabled: true
+  notifyOnJoin: true
+  checkEvery: 6h
+```
+
+The JVM flag `-Dsculk.updates=false` switches the checks of every Sculk plugin on the server off at once.
+
+## Test
+
+`FakeUpdateChecker` in `studio.sculk.update.testing` answers what you tell it and counts the checks:
+
+```kotlin
+val checker = FakeUpdateChecker("1.0.0").apply { publish("1.1.0") }
+val runtime = FakeRuntime().apply { start() }
+val updates = Updates.open(runtime.scope, UpdateSettings(), checker, runtime.log, firstCheckAfter = Duration.ZERO)
+```
+
+## Metrics
+
+Sculk ships no metrics module. [bStats](https://bstats.org) is the service most plugins use; its MIT client refuses
+to run unless it is relocated into each plugin, so the [Gradle plugin](/start/gradle-plugin/#metrics) does that
+for you:
+
+```kotlin title="build.gradle.kts"
+sculk {
+    metrics { bstats(12345) } // your plugin's service id from bStats
+}
+```
+
+The build adds `bstats-bukkit` (Paper and Bukkit-style plugins) or `bstats-velocity` to `implementation`, shades
+it under every packaging, relocates `org.bstats` to `<main package>.libs.bstats`, and generates `SculkMetrics`
+beside your main class. Start it once the plugin is enabled and stop it with the plugin:
+
+```kotlin
+// in start() of a SculkPaperPlugin
+val metrics = SculkMetrics.start(this)
+sculk.scope.resources.onClose(metrics::shutdown)
+```
+
+On Velocity, add `metricsFactory: Metrics.Factory` (`org.bstats.velocity.Metrics`) to your `@Inject` constructor
+and call `SculkMetrics.start(metricsFactory, this)`. Charts go on the returned `Metrics` as usual:
+`metrics.addCustomChart(SimplePie("storage") { settings.storage })`. bStats respects its own
+`plugins/bStats/config.yml`, where an owner turns it off for every plugin.
+
+<Aside type="note" title="Maven">
+  The Maven plugin does not add bStats. Add `org.bstats:bstats-bukkit` in compile scope, relocate `org.bstats`
+  under your own package in `maven-shade-plugin`, and call `new Metrics(plugin, 12345)` yourself.
+</Aside>

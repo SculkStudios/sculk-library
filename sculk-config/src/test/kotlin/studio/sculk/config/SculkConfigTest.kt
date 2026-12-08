@@ -1,257 +1,242 @@
 package studio.sculk.config
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
-import studio.sculk.annotation.SculkInternal
-import java.io.File
-import java.util.logging.Logger
+import studio.sculk.SculkResult
+import studio.sculk.Secret
+import studio.sculk.getOrThrow
+import java.nio.file.Path
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
 
-@OptIn(SculkInternal::class)
+@Serializable
+data class Settings(
+    @Comment("Shown to players when they join.")
+    val welcomeMessage: String = "<primary>Welcome!",
+    @Range(min = 1, max = 500)
+    val maxPlayers: Int = 100,
+    @Comment("Where player data is stored.")
+    val storage: Storage = Storage.Sqlite(),
+    val worlds: List<String> = listOf("world"),
+    val mode: Mode = Mode.SURVIVAL,
+)
+
+enum class Mode { SURVIVAL, HARD_CORE }
+
+@Serializable
+sealed interface Storage {
+    @Serializable
+    @SerialName("sqlite")
+    data class Sqlite(val file: String = "data.db") : Storage
+
+    @Serializable
+    @SerialName("mysql")
+    data class MySql(
+        val host: String = "localhost",
+        @Range(min = 1, max = 65535) val port: Int = 3306,
+        @NotBlank val password: ConfigSecret = Secret("change-me"),
+    ) : Storage
+}
+
+@Serializable
+data class NoDefaults(val required: String)
+
 class SculkConfigTest {
     @TempDir
-    lateinit var folder: File
+    lateinit var directory: Path
 
-    private fun config(env: Map<String, String> = emptyMap()) = SculkConfig(folder, Logger.getLogger("test")) { env[it] }
+    private val file get() = directory.resolve("config.yml")
 
-    private fun file(name: String) = File(folder, name)
+    private fun load(
+        options: ConfigOptions<Settings>.() -> Unit = {
+        },
+    ): SculkResult<ConfigFile<Settings>> = SculkConfig.load<Settings>(file, options)
 
     @Test
-    fun `a missing file is generated from the defaults`() {
-        val loaded = config().load<Settings>().getOrThrow()
-
-        assertEquals(5, loaded.maxHomes)
-        assertTrue(file("settings.yml").exists())
+    fun `a missing file is generated from defaults with comments, kebab-case keys and a version`() {
+        val config = load { header = listOf("Example plugin configuration.") }.getOrThrow()
+        assertEquals(Settings(), config.value)
+        val text = file.readText()
+        assertTrue("# Example plugin configuration." in text, text)
+        assertTrue("config-version: 1" in text, text)
+        assertTrue("# Shown to players when they join.\nwelcome-message:" in text, text)
+        assertTrue("max-players: 100" in text, text)
+        assertTrue("type: sqlite" in text, text)
+        assertTrue("mode: survival" in text, text)
     }
 
     @Test
-    fun `an existing value is kept and a new key is added`() {
-        file("storage.yml").writeText("backend: mysql\n")
-
-        val loaded = config().load<StorageSettings>().getOrThrow()
-
-        assertEquals("mysql", loaded.backend, "the user's value must survive")
-        assertEquals(10, loaded.poolSize, "a key the file did not have takes its default")
-        assertTrue(file("storage.yml").readText().contains("pool-size: 10"), "and is written back into the file")
-        assertTrue(file("storage.yml").readText().contains("backend: mysql"))
-    }
-
-    @Test
-    fun `an up-to-date file is not rewritten`() {
-        config().load<Settings>().getOrThrow()
-        val stamp = file("settings.yml").lastModified()
-        val text = file("settings.yml").readText()
-
-        file("settings.yml").setLastModified(stamp - 10_000)
-        config().load<Settings>().getOrThrow()
-
-        assertEquals(text, file("settings.yml").readText())
-        assertEquals(stamp - 10_000, file("settings.yml").lastModified(), "an unchanged file must not be touched")
-    }
-
-    @Test
-    fun `a windows-authored file is not rewritten just for its line endings`() {
-        file("settings.yml").writeText("max-homes: 5\r\nallow-flight: false\r\n")
-        val stamp = file("settings.yml").lastModified() - 10_000
-        file("settings.yml").setLastModified(stamp)
-
-        config().load<Settings>().getOrThrow()
-
-        assertEquals(stamp, file("settings.yml").lastModified())
-    }
-
-    @Test
-    fun `an unknown key is ignored rather than failing the load`() {
-        file("settings.yml").writeText("max-homes: 9\nremoved-in-v4: true\n")
-
-        assertEquals(9, config().load<Settings>().getOrThrow().maxHomes)
-    }
-
-    @Test
-    fun `load caches so two calls return the same instance`() {
-        val config = config()
-
-        assertTrue(config.load<Settings>().getOrThrow() === config.load<Settings>().getOrThrow())
-    }
-
-    @Test
-    fun `reload picks up an edit that load would have served from cache`() {
-        val config = config()
-        assertEquals(5, config.load<Settings>().getOrThrow().maxHomes)
-
-        file("settings.yml").writeText("max-homes: 42\n")
-
-        assertEquals(42, config.reload<Settings>().getOrThrow().maxHomes)
-        assertEquals(42, config.load<Settings>().getOrThrow().maxHomes, "the cache is updated too")
-    }
-
-    @Test
-    fun `a reload listener runs on reload`() {
-        val config = config()
-        var runs = 0
-        config.onReload<Settings> { runs++ }
-        config.load<Settings>().getOrThrow()
-
-        config.reload<Settings>().getOrThrow()
-
-        assertEquals(1, runs)
-    }
-
-    @Test
-    fun `a bumped revision backs the old file up and regenerates`() {
-        file("versioned.yml").writeText("greeting: outdated\n")
-
-        val loaded = config().load<Versioned>().getOrThrow()
-
-        assertEquals("hello", loaded.greeting, "the shipped default replaces the superseded value")
-        assertEquals("greeting: outdated\n", file("versioned.yml.1.bak").readText())
-        assertTrue(file("versioned.yml").readText().contains("# revision: 2"))
-    }
-
-    @Test
-    fun `a file already at the declared revision is left alone`() {
-        config().load<Versioned>().getOrThrow()
-        file("versioned.yml").writeText("# revision: 2\ngreeting: mine\n")
-
-        assertEquals("mine", config().reload<Versioned>().getOrThrow().greeting)
-        assertFalse(file("versioned.yml.2.bak").exists())
-    }
-
-    @Test
-    fun `an environment variable is substituted into a value`() {
-        file("storage.yml").writeText("backend: \${DB_BACKEND}\n")
-
-        val loaded = config(mapOf("DB_BACKEND" to "postgres")).load<StorageSettings>().getOrThrow()
-
-        assertEquals("postgres", loaded.backend)
-    }
-
-    @Test
-    fun `an unset variable falls back to its default`() {
-        file("storage.yml").writeText("backend: \${DB_BACKEND:-mysql}\n")
-
-        assertEquals("mysql", config().load<StorageSettings>().getOrThrow().backend)
-    }
-
-    @Test
-    fun `a file that reads from the environment is never rewritten`() {
-        // Otherwise the merged render -- built from substituted text -- would write the resolved
-        // secret back into the file on disk.
-        val source = "backend: \${DB_BACKEND}\n"
-        file("storage.yml").writeText(source)
-
-        config(mapOf("DB_BACKEND" to "postgres")).load<StorageSettings>().getOrThrow()
-
-        assertEquals(source, file("storage.yml").readText(), "the placeholder must still be there")
-        assertFalse(file("storage.yml").readText().contains("postgres"))
-    }
-
-    @Test
-    fun `a constraint violation is reported with its full path and does not fail the load`() {
-        file("storage.yml").writeText("mysql:\n  port: 70000\n")
-        val logged = mutableListOf<String>()
-        val logger = Logger.getLogger("capture").apply {
-            useParentHandlers = false
-            addHandler(
-                object : java.util.logging.Handler() {
-                    override fun publish(record: java.util.logging.LogRecord) {
-                        logged += record.message
-                    }
-
-                    override fun flush() = Unit
-
-                    override fun close() = Unit
-                },
-            )
-        }
-
-        val loaded = SculkConfig(folder, logger) { null }.load<StorageSettings>().getOrThrow()
-
-        assertEquals(70000, loaded.mysql.port, "the value is still used; the server keeps booting")
-        assertTrue(
-            logged.any { it.contains("mysql.port") && it.contains("65535") },
-            "the warning must name the nested path, got: $logged",
+    fun `an operator's comments and unknown keys survive, and missing keys are added`() {
+        file.writeText(
+            """
+            # My server's settings, do not touch!
+            welcome-message: Hi there   # friendly
+            legacy-option: keep me
+            storage:
+              type: sqlite
+              file: players.db
+            """.trimIndent(),
         )
+        val config = load().getOrThrow()
+        assertEquals("Hi there", config.value.welcomeMessage)
+        assertEquals("players.db", (config.value.storage as Storage.Sqlite).file)
+        val text = file.readText()
+        assertTrue("# My server's settings, do not touch!" in text, text)
+        assertTrue("# friendly" in text, text)
+        assertTrue("legacy-option: keep me" in text, text)
+        assertTrue("max-players: 100" in text, text)
+        assertTrue(text.indexOf("welcome-message") < text.indexOf("legacy-option"), text)
+    }
+
+    // Regression, found by fuzzing: a file of only comments threw UnsupportedOperationException instead of loading.
+    @Test
+    fun `a file whose every line is commented out loads the defaults, fills in the keys and keeps the comments`() {
+        file.writeText("# welcome-message: Hi\n# max-players: 20\n")
+        assertEquals(Settings(), load().getOrThrow().value)
+        val text = file.readText()
+        assertTrue("# welcome-message: Hi" in text, text)
+        assertTrue("max-players: 100" in text, text)
+    }
+
+    // Regression, found by fuzzing: snakeyaml-engine threw ClassCastException on a comment in an unclosed anchored list.
+    @Test
+    fun `a comment the YAML reader cannot place is reported as invalid YAML instead of thrown`() {
+        file.writeText("worlds: &w [#\n\r")
+        val failure = load() as InvalidConfig
+        assertEquals("valid YAML", failure.expected)
+    }
+
+    // Regression, found by fuzzing: such a file was rewritten as `? key`, then its value at column 0, which no longer parsed.
+    @Test
+    fun `a file the YAML writer cannot write back readably is left untouched and still loads`() {
+        val original = "${"k".repeat(200)}:\n\n  value\n"
+        file.writeText(original)
+        assertEquals(Settings(), load().getOrThrow().value)
+        assertEquals(original, file.readText())
+        assertEquals(Settings(), load().getOrThrow().value)
     }
 
     @Test
-    fun `violations reports the constraints a shipped default breaks`() {
-        val found = config().violations<Bounded>()
-
-        assertEquals(3, found.size, "got: $found")
-        assertTrue(found.any { it.startsWith("too-small") })
-        assertTrue(found.any { it.startsWith("too-big") })
-        assertTrue(found.any { it.startsWith("blank") })
+    fun `a wrong value names the file, the key, the line, what was expected and what was found`() {
+        file.writeText("max-players: 900\n")
+        val failure = load() as InvalidConfig
+        assertEquals("config.yml: max-players (line 1): expected an integer between 1 and 500, found 900.", failure.message)
     }
 
     @Test
-    fun `clean shipped defaults report no violations`() {
-        assertEquals(emptyList<String>(), config().violations<StorageSettings>())
+    fun `nested errors carry the full path`() {
+        file.writeText("storage:\n  type: mysql\n  port: seventy\n")
+        val failure = load() as InvalidConfig
+        assertEquals("config.yml: storage.port (line 3): expected an integer between 1 and 65535, found 'seventy'.", failure.message)
     }
 
     @Test
-    fun `a migration renames a key before the file is decoded`() {
-        file("settings.yml").writeText("config-version: 1\nhomes-limit: 12\n")
-        val config = config()
-        config.migrations<Settings> {
-            from(1).to(2) { rename("homes-limit", "max-homes") }
-        }
-
-        assertEquals(12, config.load<Settings>().getOrThrow().maxHomes)
+    fun `a secret is never echoed in an error`() {
+        file.writeText("storage:\n  type: mysql\n  password: '   '\n")
+        val failure = load() as InvalidConfig
+        assertEquals("<redacted>", failure.received)
+        assertFalse("   '" in failure.message)
     }
 
     @Test
-    fun `migrations registered after a load are rejected`() {
-        val config = config()
-        config.load<Settings>().getOrThrow()
-
-        val failure = kotlin.runCatching {
-            config.migrations<Settings> { from(1).to(2) { } }
-        }.exceptionOrNull()
-
-        assertTrue(failure is IllegalArgumentException, "got: $failure")
+    fun `an unknown sealed type lists the choices`() {
+        file.writeText("storage:\n  type: postgres\n")
+        val failure = load() as InvalidConfig
+        assertEquals("storage.type", failure.path)
+        assertEquals("type to be one of mysql, sqlite", failure.expected)
     }
 
     @Test
-    fun `a generated file whose default names an environment variable can be loaded again`() {
-        // The first boot writes the file, the second reads it back. A shipped `${VAR:-}` default
-        // that renders unquoted substitutes to `password:` -- an empty YAML value, which is null --
-        // so the file the framework itself generated no longer parses. Every boot after the first
-        // one failed, which reads as "the plugin broke overnight" rather than as a rendering bug.
-        config().load<Secrets>().getOrThrow()
-
-        val reloaded = config().load<Secrets>()
-
-        assertTrue(reloaded.isSuccess, "the generated file must round-trip, got: $reloaded")
-        assertEquals("", reloaded.getOrThrow().password, "an unset variable with an empty default is an empty string")
+    fun `enums accept any case and either separator`() {
+        file.writeText("mode: Hard-Core\n")
+        assertEquals(Mode.HARD_CORE, load().getOrThrow().value.mode)
+        file.writeText("mode: hard_-core\n")
+        assertEquals(Mode.HARD_CORE, load().getOrThrow().value.mode, "files written before the naming fix still load")
     }
 
     @Test
-    fun `a placeholder default is quoted so substituting it cannot empty the key`() {
-        config().load<Secrets>().getOrThrow()
-
-        val text = file("secrets.yml").readText()
-
-        assertTrue(text.contains("password: \"\${DB_PASSWORD:-}\""), "got: $text")
-        assertTrue(text.contains("token: \"\${API_TOKEN}\""), "got: $text")
-        assertFalse(text.contains("plain: \"keep me\""), "an ordinary string must not gain quotes: $text")
+    fun `an enum constant is written in kebab case`() {
+        load().getOrThrow().save(Settings(mode = Mode.HARD_CORE)).getOrThrow()
+        assertTrue("mode: hard-core" in file.readText(), file.readText())
     }
 
     @Test
-    fun `a set variable still wins over the default in a generated file`() {
-        config().load<Secrets>().getOrThrow()
-
-        val loaded = config(mapOf("DB_PASSWORD" to "hunter2")).load<Secrets>().getOrThrow()
-
-        assertEquals("hunter2", loaded.password)
+    fun `environment placeholders resolve on load and are never baked in on save`() {
+        file.writeText("storage:\n  type: mysql\n  host: \${DB_HOST:-db.local}\n  password: \${DB_PASSWORD}\n")
+        val environment = mapOf("DB_PASSWORD" to "s3cret")
+        val config = load { this.environment = environment::get }.getOrThrow()
+        val storage = config.value.storage as Storage.MySql
+        assertEquals("db.local", storage.host)
+        assertEquals("s3cret", storage.password.reveal())
+        config.save(config.value.copy(maxPlayers = 42)).getOrThrow()
+        val text = file.readText()
+        assertTrue("\${DB_PASSWORD}" in text, text)
+        assertFalse("s3cret" in text, text)
+        assertTrue("max-players: 42" in text, text)
     }
 
     @Test
-    fun `save writes the given value out`() {
-        config().save(Settings(maxHomes = 77)).getOrThrow()
+    fun `an unset environment variable without a default explains itself`() {
+        file.writeText("welcome-message: \${MISSING_VAR}\n")
+        val failure = load { environment = { null } } as InvalidConfig
+        assertEquals("environment variable MISSING_VAR to be set", failure.expected)
+    }
 
-        assertTrue(file("settings.yml").readText().contains("max-homes: 77"))
+    @Test
+    fun `migrations upgrade the tree before decoding and back up the original`() {
+        val original = "config-version: 1\nmotd: Old welcome # note\nmax-players: 10\n"
+        file.writeText(original)
+        val config = load {
+            version = 2
+            migration(from = 1) { rename("motd", "welcome-message") }
+        }.getOrThrow()
+        assertEquals("Old welcome", config.value.welcomeMessage)
+        val text = file.readText()
+        assertTrue("config-version: 2" in text, text)
+        assertTrue("welcome-message: Old welcome # note" in text, text)
+        assertEquals(original, directory.resolve("config.yml.v1.bak").readText())
+    }
+
+    @Test
+    fun `a file from a newer plugin is refused`() {
+        file.writeText("config-version: 3\n")
+        val failure = load { version = 2 } as InvalidConfig
+        assertEquals("This file was written by a newer version of the plugin.", failure.hint)
+    }
+
+    @Test
+    fun `a failed reload keeps the previous value and a good one replaces it`() {
+        val config = load().getOrThrow()
+        val seen = mutableListOf<Int>()
+        config.onChange { seen += it.maxPlayers }
+        file.writeText("max-players: [oops\n")
+        val broken = config.reload()
+        assertTrue(broken is InvalidConfig && broken.expected == "valid YAML", broken.toString())
+        assertEquals(100, config.value.maxPlayers)
+        file.writeText("max-players: 7\n")
+        assertEquals(7, config.reload().getOrThrow().maxPlayers)
+        assertEquals(listOf(7), seen)
+    }
+
+    @Test
+    fun `validation rules report the key and its line`() {
+        file.writeText("worlds:\n  - world\n  - world\n")
+        val failure = load {
+            validate { settings ->
+                ensure(settings.worlds.toSet().size == settings.worlds.size, "worlds", "names without duplicates") { settings.worlds }
+            }
+        } as InvalidConfig
+        assertEquals("config.yml: worlds (line 2): expected names without duplicates, found [world, world].", failure.message)
+    }
+
+    @Test
+    fun `a type without defaults cannot generate a file`() {
+        assertThrows<IllegalStateException> { SculkConfig.load<NoDefaults>(directory.resolve("x.yml")) }
     }
 }

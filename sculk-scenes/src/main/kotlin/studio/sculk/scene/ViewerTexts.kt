@@ -1,0 +1,37 @@
+package studio.sculk.scene
+
+import net.kyori.adventure.text.Component
+import studio.sculk.SculkHandle
+import studio.sculk.annotation.SculkExperimental
+import java.util.UUID
+
+/**
+ * Draws one text display's text differently for each viewer while the entity stays shared, the seam
+ * ADR-0032 leaves for a packet module. Paper has no per-viewer metadata, so an implementation rewrites
+ * what the server sends; `sculk-scenes-packets` does it through whichever packet backend is installed.
+ * Hand one to `Scenes(..., texts = ...)` and per-viewer text works with `Visibility.Everyone`.
+ *
+ * Thread-safe: [attach] is called on the region thread spawning the entity, before any client is
+ * sent it, and must not block or touch the world.
+ */
+@SculkExperimental
+public interface ViewerTexts {
+    /**
+     * Starts drawing the text of text display [entityId] in world [world] per viewer. Every client the
+     * server sends the entity to gets [render] of its viewer instead of the entity's own text. An
+     * implementation calls [render] on the viewer's own thread, never a network thread, so a slow
+     * placeholder stalls no connection; until it returns, the client sees the entity's own text.
+     * Closing the returned handle stops it; the entity's own text shows again.
+     */
+    public fun attach(world: UUID, entityId: Int, render: (UUID) -> Component): ViewerText
+}
+
+/** One text display drawn per viewer by a [ViewerTexts]. Thread-safe. */
+@SculkExperimental
+public interface ViewerText : SculkHandle {
+    /** The viewers whose clients have the entity now. */
+    public val viewers: Set<UUID>
+
+    /** Sends [text] to [viewer], if their client has the entity and was last sent something else. */
+    public fun send(viewer: UUID, text: Component)
+}

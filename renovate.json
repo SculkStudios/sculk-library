@@ -1,6 +1,79 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
-    "config:recommended"
+    "config:recommended",
+    ":semanticCommits",
+    "helpers:pinGitHubActionDigests",
+    "group:kotlinx-coroutinesMonorepo",
+    "group:junit-frameworkMonorepo"
+  ],
+  "baseBranchPatterns": [
+    "main",
+    "5.x"
+  ],
+  "dependencyDashboard": true,
+  "dependencyDashboardApproval": true,
+  "automerge": false,
+  "minimumReleaseAge": "7 days",
+  "packageRules": [
+    {
+      "description": "5.x is maintenance only: it takes patch releases and security fixes, never a new minor or major.",
+      "matchBaseBranches": [
+        "5.x"
+      ],
+      "matchUpdateTypes": [
+        "major",
+        "minor"
+      ],
+      "enabled": false
+    },
+    {
+      "groupName": "Kotlin toolchain",
+      "matchPackageNames": [
+        "/^org\\.jetbrains\\.kotlin:/",
+        "/^org\\.jetbrains\\.kotlin\\./",
+        "/^com\\.google\\.devtools\\.ksp/",
+        "/^org\\.jetbrains\\.dokka/"
+      ],
+      "minimumReleaseAge": "7 days"
+    },
+    {
+      "description": "The Adventure floor is the oldest version Paper 1.21.4 ships and is pinned deliberately; the 5.x test target updates normally.",
+      "matchPackageNames": [
+        "/^net\\.kyori:adventure-/"
+      ],
+      "matchCurrentVersion": "/^4\\./",
+      "enabled": false,
+      "minimumReleaseAge": "7 days"
+    },
+    {
+      "description": "Anchor builds move with gradle/servers.json through updateServerMatrix, never on their own.",
+      "matchPackageNames": [
+        "io.papermc.paper:paper-api",
+        "io.canvasmc.canvas:canvas-api",
+        "com.velocitypowered:velocity-api"
+      ],
+      "enabled": false,
+      "minimumReleaseAge": "7 days"
+    },
+    {
+      "matchManagers": [
+        "gradle-wrapper"
+      ],
+      "schedule": [
+        "before 6am on monday"
+      ],
+      "minimumReleaseAge": "7 days"
+    },
+    {
+      "matchManagers": [
+        "github-actions"
+      ],
+      "groupName": "GitHub Actions",
+      "schedule": [
+        "before 6am on monday"
+      ],
+      "minimumReleaseAge": "7 days"
+    }
   ]
 }

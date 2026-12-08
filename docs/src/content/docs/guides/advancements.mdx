@@ -1,0 +1,106 @@
+---
+title: Advancements
+description: "Add custom advancements with their own tab, icon, frame, toast and announcement, and grant or revoke them from code."
+runs: entity
+support:
+  paper: { level: full, note: "registration needs a paper-plugin.yml bootstrapper" }
+  folia: { level: full }
+  canvas: { level: full }
+  velocity: { level: n/a, note: "not applicable on a proxy" }
+compiled: true
+---
+
+`sculk-advancements` (package `studio.sculk.advancement`) adds advancements a plugin completes
+itself: a quest step, a shop milestone, a hidden achievement. It is experimental: opt in with
+`@OptIn(SculkExperimental::class)`.
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    implementation("studio.sculk:sculk-advancements:6.0.0")
+}
+```
+
+## Register at bootstrap
+
+```kotlin
+import studio.sculk.advancement.AdvancementFrame
+import studio.sculk.advancement.AdvancementSpec
+import studio.sculk.advancement.registerAdvancements
+
+class ShopBootstrap : PluginBootstrap {
+    override fun bootstrap(context: BootstrapContext) {
+        val root = AdvancementSpec(
+            Key.key("shop:root"),
+            Component.text("Shopkeeper"),
+            Component.text("Trade at the shop"),
+            icon = item(Material.EMERALD),
+            background = Key.key("minecraft:gui/advancements/backgrounds/stone"),
+        )
+        val firstBuy = AdvancementSpec(
+            Key.key("shop:first_buy"),
+            Component.text("First purchase"),
+            Component.text("Buy anything"),
+            icon = item(Material.GOLD_INGOT) { glint = true },
+            frame = AdvancementFrame.GOAL,
+            parent = root.key,
+            announce = false,
+        )
+        context.registerAdvancements(listOf(root, firstBuy)).getOrThrow()
+    }
+}
+```
+
+Without a `parent` an advancement is the root of its own tab and, unless `hidden`, needs a
+`background`. The `icon` is drawn from the spec's type, `model`, `customModel` and `glint`; names,
+lore and other components are not part of an icon and are left out. `toast` shows the "advancement
+made" toast to the player, `announce` tells the chat, and `hidden` keeps an advancement off the
+screen until it is done. Titles and descriptions are components, so translatable ones work.
+
+Specs are checked when they are built (the `minecraft` namespace, a background below the root, a
+visible root without one) and when they are registered (two specs with one key, a parent that does
+not exist in the list): each is an `InvalidInput` instead of a datapack the server refuses at load,
+taking the world with it.
+
+## Grant and revoke
+
+```kotlin
+val advancements = Advancements(sculk)
+player.scheduler.run(this, { advancements.grant(player.uniqueId, Key.key("shop:first_buy")) }, null)
+```
+
+`grant` awards every criterion the advancement still lacks and returns whether it was not done
+before; `revoke` takes it back and returns whether it was done; `isDone` reads it. Each runs on the
+player's thread (the `Entity` context in [execution](/concepts/execution/)), and each is an
+`InvalidInput` for a player who is not online or a key the server does not have. They work for any
+advancement, vanilla included.
+
+A revoked root that nothing else completes leaves the player's advancement screen: the game shows a
+tab only once its root is done.
+
+## How it works, and the trade-offs
+
+Every Sculk advancement has one criterion with the `minecraft:impossible` trigger, so nothing in the
+game completes it and only `grant` does. `registerAdvancements` writes the specs as a datapack under
+the plugin's data folder (`generated/advancements`, replaced on every start) and has Paper discover
+it during bootstrap, the safest of the ways Paper offers:
+
+- **Bootstrap datapack (Sculk).** The advancements exist before the first world loads, keep their
+  progress in the player files like vanilla ones, and survive `/minecraft:reload`. They need a
+  `paper-plugin.yml` with a `bootstrapper`; a `plugin.yml` plugin cannot register them, and its
+  `grant` of the missing key says so.
+- **`Bukkit.getUnsafe().loadAdvancement` at runtime.** Works for `plugin.yml` plugins, but is
+  deprecated, unsupported, and loses the advancements on `/minecraft:reload`, so Sculk does not use
+  it.
+- **Packet-only advancements.** Toasts without persistence, which sends clients advancements the
+  server does not know; not offered.
+
+Sculk writes the background in the form each version reads: a texture path on 1.21.4 and an asset id
+from 1.21.5.
+
+Granting and revoking are checked with a real client on every supported Paper version, Folia and
+Canvas: the client receives the advancement, its progress and the announcement, and loses it again.
+
+## Testing
+
+`FakeAdvancements` in `studio.sculk.advancement.testing` takes the specs and the online players,
+records grants in `granted`, and refuses unknown keys and offline players as the server does.

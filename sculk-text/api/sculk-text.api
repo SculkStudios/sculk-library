@@ -1,106 +1,325 @@
-public final class studio/sculk/text/LegacyCodes {
-	public static final field INSTANCE Lstudio/sculk/text/LegacyCodes;
-	public final fun present (Ljava/lang/String;)Z
-	public final fun toMiniMessage (Ljava/lang/String;)Ljava/lang/String;
+public final class studio/sculk/text/Amounts {
+	public static final field Companion Lstudio/sculk/text/Amounts$Companion;
+	public fun <init> ()V
+	public fun <init> (Ljava/util/List;ILjava/math/RoundingMode;)V
+	public synthetic fun <init> (Ljava/util/List;ILjava/math/RoundingMode;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun compact (Ljava/lang/Number;)Ljava/lang/String;
+	public final fun compact (Ljava/math/BigDecimal;)Ljava/lang/String;
+	public final fun getMaxFractionDigits ()I
+	public final fun getRounding ()Ljava/math/RoundingMode;
+	public final fun getSuffixes ()Ljava/util/List;
+	public final fun parse (Ljava/lang/String;)Lstudio/sculk/SculkResult;
 }
 
-public final class studio/sculk/text/MinecraftFont {
-	public static final field INSTANCE Lstudio/sculk/text/MinecraftFont;
-	public static final field SPACE_WIDTH I
-	public final fun centre (Ljava/lang/String;IZ)Ljava/lang/String;
-	public final fun centre (Lnet/kyori/adventure/text/Component;I)Ljava/lang/String;
-	public static synthetic fun centre$default (Lstudio/sculk/text/MinecraftFont;Ljava/lang/String;IZILjava/lang/Object;)Ljava/lang/String;
+public final class studio/sculk/text/Amounts$Companion {
+	public final fun getDEFAULT ()Lstudio/sculk/text/Amounts;
+	public final fun getDEFAULT_SUFFIXES ()Ljava/util/List;
+}
+
+public final class studio/sculk/text/AmountsKt {
+	public static final fun compact (Ljava/lang/Number;)Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/text/CallbackClick : studio/sculk/SculkHandle {
+	public abstract fun getAction ()Lstudio/sculk/text/TextAction;
+	public abstract fun getRemainingUses ()I
+	public abstract fun isActive ()Z
+}
+
+public final class studio/sculk/text/CallbackOptions {
+	public static final field Companion Lstudio/sculk/text/CallbackOptions$Companion;
+	public fun <init> ()V
+	public synthetic fun <init> (IJLjava/util/UUID;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (IJLjava/util/UUID;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getLifetime-UwyO8pc ()J
+	public final fun getPermission ()Ljava/lang/String;
+	public final fun getPlayer ()Ljava/util/UUID;
+	public final fun getUses ()I
+}
+
+public final class studio/sculk/text/CallbackOptions$Companion {
+	public final fun getMAX_LIFETIME-UwyO8pc ()J
+}
+
+public final class studio/sculk/text/ChatPageLabels {
+	public fun <init> ()V
+	public fun <init> (Lnet/kyori/adventure/text/Component;Lnet/kyori/adventure/text/Component;Lkotlin/jvm/functions/Function2;)V
+	public synthetic fun <init> (Lnet/kyori/adventure/text/Component;Lnet/kyori/adventure/text/Component;Lkotlin/jvm/functions/Function2;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getNext ()Lnet/kyori/adventure/text/Component;
+	public final fun getPage ()Lkotlin/jvm/functions/Function2;
+	public final fun getPrevious ()Lnet/kyori/adventure/text/Component;
+}
+
+public final class studio/sculk/text/ChatPages {
+	public fun <init> (Ljava/util/List;ILstudio/sculk/text/GlyphWidths;Lstudio/sculk/text/ChatPageLabels;)V
+	public synthetic fun <init> (Ljava/util/List;ILstudio/sculk/text/GlyphWidths;Lstudio/sculk/text/ChatPageLabels;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun entries (I)Ljava/util/List;
+	public final fun getCount ()I
+	public final fun getPerPage ()I
+	public final fun render (ILnet/kyori/adventure/text/Component;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Lnet/kyori/adventure/text/Component;
+	public static synthetic fun render$default (Lstudio/sculk/text/ChatPages;ILnet/kyori/adventure/text/Component;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lnet/kyori/adventure/text/Component;
+	public final fun show (Lnet/kyori/adventure/audience/Audience;ILstudio/sculk/text/ClickCallbacks;Lstudio/sculk/ResourceScope;Lnet/kyori/adventure/text/Component;Ljava/util/UUID;Lkotlin/jvm/functions/Function1;)V
+	public static synthetic fun show$default (Lstudio/sculk/text/ChatPages;Lnet/kyori/adventure/audience/Audience;ILstudio/sculk/text/ClickCallbacks;Lstudio/sculk/ResourceScope;Lnet/kyori/adventure/text/Component;Ljava/util/UUID;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+}
+
+public abstract interface class studio/sculk/text/ClickCallbacks {
+	public abstract fun getScope ()Lstudio/sculk/ResourceScope;
+	public abstract fun register (Lstudio/sculk/text/CallbackOptions;Lstudio/sculk/ResourceScope;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/text/CallbackClick;
+	public static synthetic fun register$default (Lstudio/sculk/text/ClickCallbacks;Lstudio/sculk/text/CallbackOptions;Lstudio/sculk/ResourceScope;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/text/CallbackClick;
+}
+
+public final class studio/sculk/text/ClickCallbacks$DefaultImpls {
+	public static synthetic fun register$default (Lstudio/sculk/text/ClickCallbacks;Lstudio/sculk/text/CallbackOptions;Lstudio/sculk/ResourceScope;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/text/CallbackClick;
+}
+
+public final class studio/sculk/text/ClickContext {
+	public fun <init> (Ljava/util/UUID;Lnet/kyori/adventure/audience/Audience;I)V
+	public final fun getAudience ()Lnet/kyori/adventure/audience/Audience;
+	public final fun getPlayer ()Ljava/util/UUID;
+	public final fun getUse ()I
+}
+
+public final class studio/sculk/text/ClickOutcome : java/lang/Enum {
+	public static final field EXPIRED Lstudio/sculk/text/ClickOutcome;
+	public static final field NO_PERMISSION Lstudio/sculk/text/ClickOutcome;
+	public static final field RAN Lstudio/sculk/text/ClickOutcome;
+	public static final field UNKNOWN Lstudio/sculk/text/ClickOutcome;
+	public static final field USED_UP Lstudio/sculk/text/ClickOutcome;
+	public static final field WRONG_PLAYER Lstudio/sculk/text/ClickOutcome;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/text/ClickOutcome;
+	public static fun values ()[Lstudio/sculk/text/ClickOutcome;
+}
+
+public final class studio/sculk/text/Glyph {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAdvance ()I
+	public final fun getCharacter ()Ljava/lang/String;
+	public final fun getFont ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/text/GlyphWidths {
+	public static final field CHAT_WIDTH I
+	public static final field Companion Lstudio/sculk/text/GlyphWidths$Companion;
+	public fun <init> (Ljava/util/Map;I)V
+	public synthetic fun <init> (Ljava/util/Map;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun centre (Lnet/kyori/adventure/text/Component;I)Lnet/kyori/adventure/text/Component;
+	public static synthetic fun centre$default (Lstudio/sculk/text/GlyphWidths;Lnet/kyori/adventure/text/Component;IILjava/lang/Object;)Lnet/kyori/adventure/text/Component;
+	public final fun getFallback ()I
+	public final fun width (CZ)I
+	public final fun width (IZ)I
 	public final fun width (Ljava/lang/String;Z)I
 	public final fun width (Lnet/kyori/adventure/text/Component;)I
-	public static synthetic fun width$default (Lstudio/sculk/text/MinecraftFont;Ljava/lang/String;ZILjava/lang/Object;)I
+	public static synthetic fun width$default (Lstudio/sculk/text/GlyphWidths;CZILjava/lang/Object;)I
+	public static synthetic fun width$default (Lstudio/sculk/text/GlyphWidths;IZILjava/lang/Object;)I
+	public static synthetic fun width$default (Lstudio/sculk/text/GlyphWidths;Ljava/lang/String;ZILjava/lang/Object;)I
+	public final fun withAdvances (Ljava/util/Map;)Lstudio/sculk/text/GlyphWidths;
+	public final fun wrap (Ljava/lang/String;IZ)Ljava/util/List;
+	public static synthetic fun wrap$default (Lstudio/sculk/text/GlyphWidths;Ljava/lang/String;IZILjava/lang/Object;)Ljava/util/List;
 }
 
-public final class studio/sculk/text/SculkBundles {
-	public final fun component (Ljava/lang/String;Ljava/lang/String;[Lkotlin/Pair;)Lnet/kyori/adventure/text/Component;
-	public final fun component (Lorg/bukkit/entity/Player;Ljava/lang/String;[Lkotlin/Pair;)Lnet/kyori/adventure/text/Component;
-	public final fun getLanguages ()Ljava/util/Set;
-	public final fun plural (Lorg/bukkit/entity/Player;Ljava/lang/String;I[Lkotlin/Pair;)Lnet/kyori/adventure/text/Component;
-	public final fun reload ()V
-	public final fun send (Lorg/bukkit/entity/Player;Ljava/lang/String;[Lkotlin/Pair;)V
-	public final fun template (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+public final class studio/sculk/text/GlyphWidths$Companion {
+	public final fun getDEFAULT ()Lstudio/sculk/text/GlyphWidths;
 }
 
-public final class studio/sculk/text/SculkMessages {
-	public fun <init> ()V
-	public fun <init> (Lstudio/sculk/text/SculkTheme;Ljava/lang/Integer;ZLnet/kyori/adventure/text/minimessage/MiniMessage;Z)V
-	public synthetic fun <init> (Lstudio/sculk/text/SculkTheme;Ljava/lang/Integer;ZLnet/kyori/adventure/text/minimessage/MiniMessage;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun actionBar (Lnet/kyori/adventure/audience/Audience;Ljava/lang/String;[Lkotlin/Pair;)V
-	public final fun getTheme ()Lstudio/sculk/text/SculkTheme;
-	public final fun render (Ljava/lang/String;Lnet/kyori/adventure/text/minimessage/tag/resolver/TagResolver;[Lkotlin/Pair;)Lnet/kyori/adventure/text/Component;
+public final class studio/sculk/text/Glyphs {
+	public static final field Companion Lstudio/sculk/text/Glyphs$Companion;
+	public static final field MAX_SHIFT I
+	public static final field SHIFT_FONT Ljava/lang/String;
+	public final fun component (Ljava/lang/String;)Lnet/kyori/adventure/text/Component;
+	public final fun getFallback ()Lnet/kyori/adventure/text/Component;
+	public final fun getNames ()Ljava/util/Set;
+	public final fun getShiftFont ()Ljava/lang/String;
+	public final fun glyph (Ljava/lang/String;)Lstudio/sculk/text/Glyph;
+	public final fun resolver ()Lnet/kyori/adventure/text/minimessage/tag/resolver/TagResolver;
+	public final fun shift (I)Lnet/kyori/adventure/text/Component;
+	public fun toString ()Ljava/lang/String;
+	public final fun widths (Lstudio/sculk/text/GlyphWidths;)Lstudio/sculk/text/GlyphWidths;
+	public static synthetic fun widths$default (Lstudio/sculk/text/Glyphs;Lstudio/sculk/text/GlyphWidths;ILjava/lang/Object;)Lstudio/sculk/text/GlyphWidths;
+	public final fun with (Lstudio/sculk/text/Glyph;)Lstudio/sculk/text/Glyphs;
+	public final fun with (Lstudio/sculk/text/Glyphs;)Lstudio/sculk/text/Glyphs;
+	public final fun withFallback (Lnet/kyori/adventure/text/Component;)Lstudio/sculk/text/Glyphs;
+}
+
+public final class studio/sculk/text/Glyphs$Companion {
+	public final fun getEMPTY ()Lstudio/sculk/text/Glyphs;
+	public final fun of (Ljava/util/Collection;Ljava/lang/String;Lnet/kyori/adventure/text/Component;)Lstudio/sculk/text/Glyphs;
+	public static synthetic fun of$default (Lstudio/sculk/text/Glyphs$Companion;Ljava/util/Collection;Ljava/lang/String;Lnet/kyori/adventure/text/Component;ILjava/lang/Object;)Lstudio/sculk/text/Glyphs;
+}
+
+public final class studio/sculk/text/LegacyText {
+	public static final field INSTANCE Lstudio/sculk/text/LegacyText;
+	public final fun isLegacy (Ljava/lang/String;)Z
+	public final fun toTemplate (Ljava/lang/String;)Ljava/lang/String;
+}
+
+public final class studio/sculk/text/MessagesKt {
+	public static final fun mm (Ljava/lang/String;[Lkotlin/Pair;)Lnet/kyori/adventure/text/Component;
+	public static final fun send (Lnet/kyori/adventure/audience/Audience;Ljava/lang/String;[Lkotlin/Pair;)V
+	public static final fun sendKey (Lnet/kyori/adventure/audience/Audience;Lstudio/sculk/text/Translations;Ljava/lang/String;[Lkotlin/Pair;)V
+	public static final fun sendPlural (Lnet/kyori/adventure/audience/Audience;Lstudio/sculk/text/Translations;Ljava/lang/String;J[Lkotlin/Pair;)V
+}
+
+public final class studio/sculk/text/PluralCategory : java/lang/Enum {
+	public static final field Companion Lstudio/sculk/text/PluralCategory$Companion;
+	public static final field FEW Lstudio/sculk/text/PluralCategory;
+	public static final field MANY Lstudio/sculk/text/PluralCategory;
+	public static final field ONE Lstudio/sculk/text/PluralCategory;
+	public static final field OTHER Lstudio/sculk/text/PluralCategory;
+	public static final field TWO Lstudio/sculk/text/PluralCategory;
+	public static final field ZERO Lstudio/sculk/text/PluralCategory;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getSuffix ()Ljava/lang/String;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/text/PluralCategory;
+	public static fun values ()[Lstudio/sculk/text/PluralCategory;
+}
+
+public final class studio/sculk/text/PluralCategory$Companion {
+	public final fun of (JLjava/util/Locale;)Lstudio/sculk/text/PluralCategory;
+}
+
+public final class studio/sculk/text/Text {
+	public static final field Companion Lstudio/sculk/text/Text$Companion;
+	public static final field DEFAULT_CACHE_SIZE I
+	public fun <init> (Lstudio/sculk/text/Theme;Lnet/kyori/adventure/text/minimessage/MiniMessage;I)V
+	public synthetic fun <init> (Lstudio/sculk/text/Theme;Lnet/kyori/adventure/text/minimessage/MiniMessage;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getTheme ()Lstudio/sculk/text/Theme;
+	public final fun placeholders (Ljava/util/Map;)Lnet/kyori/adventure/text/minimessage/tag/resolver/TagResolver;
+	public final fun render (Ljava/lang/String;Ljava/util/Map;)Lnet/kyori/adventure/text/Component;
+	public final fun render (Ljava/lang/String;Lnet/kyori/adventure/text/minimessage/tag/resolver/TagResolver;)Lnet/kyori/adventure/text/Component;
 	public final fun render (Ljava/lang/String;[Lkotlin/Pair;)Lnet/kyori/adventure/text/Component;
-	public final fun render (Ljava/util/List;[Lkotlin/Pair;)Ljava/util/List;
-	public final fun renderItemText (Ljava/lang/String;[Lkotlin/Pair;)Lnet/kyori/adventure/text/Component;
-	public final fun send (Lnet/kyori/adventure/audience/Audience;Ljava/lang/String;[Lkotlin/Pair;)V
-	public final fun send (Lnet/kyori/adventure/audience/Audience;Ljava/util/List;[Lkotlin/Pair;)V
-	public final fun title (Lnet/kyori/adventure/audience/Audience;Ljava/lang/String;Ljava/lang/String;JJJ[Lkotlin/Pair;)V
-	public static synthetic fun title$default (Lstudio/sculk/text/SculkMessages;Lnet/kyori/adventure/audience/Audience;Ljava/lang/String;Ljava/lang/String;JJJ[Lkotlin/Pair;ILjava/lang/Object;)V
+	public final fun withGlyphs (Lstudio/sculk/text/Glyphs;)Lstudio/sculk/text/Text;
+	public final fun withTheme (Lstudio/sculk/text/Theme;)Lstudio/sculk/text/Text;
 }
 
-public final class studio/sculk/text/SculkTheme {
-	public static final field Companion Lstudio/sculk/text/SculkTheme$Companion;
-	public fun <init> (Ljava/util/Map;)V
-	public final fun expand (Ljava/lang/String;)Ljava/lang/String;
+public final class studio/sculk/text/Text$Companion {
+	public final fun getDEFAULT ()Lstudio/sculk/text/Text;
+	public final fun getSupportsObjects ()Z
+}
+
+public final class studio/sculk/text/TextAction {
+	public static final field Companion Lstudio/sculk/text/TextAction$Companion;
+	public final fun getKind ()Lstudio/sculk/text/TextAction$Kind;
+	public final fun getValue ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/text/TextAction$Companion {
+}
+
+public final class studio/sculk/text/TextAction$Kind : java/lang/Enum {
+	public static final field CALLBACK Lstudio/sculk/text/TextAction$Kind;
+	public static final field COPY_TO_CLIPBOARD Lstudio/sculk/text/TextAction$Kind;
+	public static final field OPEN_URL Lstudio/sculk/text/TextAction$Kind;
+	public static final field RUN_COMMAND Lstudio/sculk/text/TextAction$Kind;
+	public static final field SUGGEST_COMMAND Lstudio/sculk/text/TextAction$Kind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/text/TextAction$Kind;
+	public static fun values ()[Lstudio/sculk/text/TextAction$Kind;
+}
+
+public final class studio/sculk/text/TextActions {
+	public static final field INSTANCE Lstudio/sculk/text/TextActions;
+	public static final field MAX_COMMAND_LENGTH I
+	public static final field MAX_COPY_LENGTH I
+	public static final field MAX_URL_LENGTH I
+	public final fun copy (Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public final fun openUrl (Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public final fun run (Ljava/lang/String;[Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public final fun suggest (Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public final fun tags (Ljava/util/Map;)Lnet/kyori/adventure/text/minimessage/tag/resolver/TagResolver;
+}
+
+public final class studio/sculk/text/TextActionsKt {
+	public static final fun onClick (Lnet/kyori/adventure/text/Component;Lstudio/sculk/text/TextAction;)Lnet/kyori/adventure/text/Component;
+	public static final fun onHover (Lnet/kyori/adventure/text/Component;Lstudio/sculk/text/TextHover;)Lnet/kyori/adventure/text/Component;
+}
+
+public final class studio/sculk/text/TextHover {
+	public static final field Companion Lstudio/sculk/text/TextHover$Companion;
+}
+
+public final class studio/sculk/text/TextHover$Companion {
+	public final fun entity (Lnet/kyori/adventure/key/Key;Ljava/util/UUID;Lnet/kyori/adventure/text/Component;)Lstudio/sculk/text/TextHover;
+	public static synthetic fun entity$default (Lstudio/sculk/text/TextHover$Companion;Lnet/kyori/adventure/key/Key;Ljava/util/UUID;Lnet/kyori/adventure/text/Component;ILjava/lang/Object;)Lstudio/sculk/text/TextHover;
+	public final fun item (Lnet/kyori/adventure/key/Key;I)Lstudio/sculk/text/TextHover;
+	public static synthetic fun item$default (Lstudio/sculk/text/TextHover$Companion;Lnet/kyori/adventure/key/Key;IILjava/lang/Object;)Lstudio/sculk/text/TextHover;
+	public final fun text (Lnet/kyori/adventure/text/Component;)Lstudio/sculk/text/TextHover;
+}
+
+public final class studio/sculk/text/Theme {
+	public static final field Companion Lstudio/sculk/text/Theme$Companion;
 	public final fun get (Ljava/lang/String;)Lstudio/sculk/text/ThemeStyle;
 	public final fun getNames ()Ljava/util/Set;
-	public final fun with (Ljava/util/Map;)Lstudio/sculk/text/SculkTheme;
+	public final fun with (Ljava/lang/String;Lstudio/sculk/text/ThemeStyle;)Lstudio/sculk/text/Theme;
 }
 
-public final class studio/sculk/text/SculkTheme$Companion {
-	public final fun getEMPTY ()Lstudio/sculk/text/SculkTheme;
+public final class studio/sculk/text/Theme$Companion {
+	public final fun getDEFAULT ()Lstudio/sculk/text/Theme;
+	public final fun getEMPTY ()Lstudio/sculk/text/Theme;
+	public final fun of ([Lkotlin/Pair;)Lstudio/sculk/text/Theme;
 }
 
 public abstract interface class studio/sculk/text/ThemeStyle {
 	public abstract fun getClose ()Ljava/lang/String;
 	public abstract fun getOpen ()Ljava/lang/String;
-	public abstract fun getSwatchHex ()Ljava/lang/String;
 }
 
 public final class studio/sculk/text/ThemeStyle$Gradient : studio/sculk/text/ThemeStyle {
 	public fun <init> (Ljava/util/List;)V
-	public final fun component1 ()Ljava/util/List;
-	public final fun copy (Ljava/util/List;)Lstudio/sculk/text/ThemeStyle$Gradient;
-	public static synthetic fun copy$default (Lstudio/sculk/text/ThemeStyle$Gradient;Ljava/util/List;ILjava/lang/Object;)Lstudio/sculk/text/ThemeStyle$Gradient;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getClose ()Ljava/lang/String;
-	public final fun getHexes ()Ljava/util/List;
+	public final fun getColours ()Ljava/util/List;
 	public fun getOpen ()Ljava/lang/String;
-	public fun getSwatchHex ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class studio/sculk/text/ThemeStyle$Shader : studio/sculk/text/ThemeStyle {
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/text/ThemeStyle$Shader;
-	public static synthetic fun copy$default (Lstudio/sculk/text/ThemeStyle$Shader;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/text/ThemeStyle$Shader;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getClose ()Ljava/lang/String;
-	public final fun getEffect ()Ljava/lang/String;
-	public final fun getHex ()Ljava/lang/String;
-	public fun getOpen ()Ljava/lang/String;
-	public fun getSwatchHex ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class studio/sculk/text/ThemeStyle$Solid : studio/sculk/text/ThemeStyle {
-	public fun <init> (Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Lstudio/sculk/text/ThemeStyle$Solid;
-	public static synthetic fun copy$default (Lstudio/sculk/text/ThemeStyle$Solid;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/text/ThemeStyle$Solid;
+	public fun <init> (Ljava/lang/String;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getClose ()Ljava/lang/String;
+	public final fun getDecorations ()Ljava/util/List;
 	public final fun getHex ()Ljava/lang/String;
 	public fun getOpen ()Ljava/lang/String;
-	public fun getSwatchHex ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/text/TranslationFiles {
+	public static final field Companion Lstudio/sculk/text/TranslationFiles$Companion;
+	public final fun getTranslations ()Lstudio/sculk/text/Translations;
+	public final fun register (Lnet/kyori/adventure/key/Key;Lstudio/sculk/ResourceScope;)Lstudio/sculk/SculkHandle;
+	public final fun reload ()Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/text/TranslationFiles$Companion {
+	public final fun load (Ljava/lang/ClassLoader;Ljava/lang/String;Ljava/nio/file/Path;Ljava/util/Locale;Lstudio/sculk/text/Text;)Lstudio/sculk/SculkResult;
+	public static synthetic fun load$default (Lstudio/sculk/text/TranslationFiles$Companion;Ljava/lang/ClassLoader;Ljava/lang/String;Ljava/nio/file/Path;Ljava/util/Locale;Lstudio/sculk/text/Text;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/text/Translations {
+	public static final field Companion Lstudio/sculk/text/Translations$Companion;
+	public final fun getDefaultLocale ()Ljava/util/Locale;
+	public final fun getLocales ()Ljava/util/Set;
+	public final fun plural (Ljava/lang/String;JLjava/util/Locale;[Lkotlin/Pair;)Lnet/kyori/adventure/text/Component;
+	public final fun render (Ljava/lang/String;Ljava/util/Locale;[Lkotlin/Pair;)Lnet/kyori/adventure/text/Component;
+	public final fun template (Ljava/lang/String;Ljava/util/Locale;)Ljava/lang/String;
+	public static synthetic fun template$default (Lstudio/sculk/text/Translations;Ljava/lang/String;Ljava/util/Locale;ILjava/lang/Object;)Ljava/lang/String;
+	public final fun translator (Lnet/kyori/adventure/key/Key;)Lnet/kyori/adventure/translation/Translator;
+}
+
+public final class studio/sculk/text/Translations$Companion {
+	public final fun load (Ljava/lang/ClassLoader;Ljava/lang/String;Ljava/nio/file/Path;Ljava/util/Locale;Lstudio/sculk/text/Text;)Lstudio/sculk/SculkResult;
+	public final fun load (Ljava/nio/file/Path;Ljava/util/Locale;Lstudio/sculk/text/Text;)Lstudio/sculk/SculkResult;
+	public static synthetic fun load$default (Lstudio/sculk/text/Translations$Companion;Ljava/lang/ClassLoader;Ljava/lang/String;Ljava/nio/file/Path;Ljava/util/Locale;Lstudio/sculk/text/Text;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+	public static synthetic fun load$default (Lstudio/sculk/text/Translations$Companion;Ljava/nio/file/Path;Ljava/util/Locale;Lstudio/sculk/text/Text;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+	public final fun of (Ljava/util/Locale;Ljava/util/Map;Lstudio/sculk/text/Text;)Lstudio/sculk/text/Translations;
+	public static synthetic fun of$default (Lstudio/sculk/text/Translations$Companion;Ljava/util/Locale;Ljava/util/Map;Lstudio/sculk/text/Text;ILjava/lang/Object;)Lstudio/sculk/text/Translations;
 }
 

@@ -1,101 +1,158 @@
 [versions]
-kotlin            = "2.4.10"
-coroutines        = "1.11.0"
-serialization     = "1.13.0"
-kaml              = "0.104.0"
-lettuce           = "7.9.0.RELEASE"
-ktor              = "3.6.2"
-paper             = "1.21.11-R0.1-SNAPSHOT"
-adventure         = "5.2.0"
-minimessage       = "5.2.0"
-hikari            = "7.1.0"
-caffeine          = "3.2.4"
-sqlite-jdbc       = "3.54.1.0"
-mariadb-jdbc      = "3.5.11"
-postgresql        = "42.7.13"
-snakeyaml         = "2.6"
-junit             = "6.1.3"
-mockito-kotlin    = "6.3.0"
-mockbukkit        = "4.110.0"
-asm               = "9.10.1"
-h2                = "2.4.240"
-# The ktlint CLI/engine version, distinct from the Gradle plugin that drives it.
-ktlint            = "1.8.0"
-ktlint-gradle     = "15.0.0"
-binary-compat     = "0.18.1"
-jmh               = "1.37"
-jmh-plugin        = "0.7.4"
-shadow            = "9.6.1"
-run-paper         = "3.0.2"
-packetevents      = "2.13.0"
-protocollib       = "5.4.0"
-jda               = "6.5.0"
+kotlin = "2.5.0"
+coroutines = "1.11.0"
+serialization = "1.13.0"
+snakeyaml-engine = "3.2"
+caffeine = "3.3.1"
+junit = "6.1.3"
+asm = "9.11.1"
+archunit = "1.5.1"
+ktlint = "2.0.0"
+ktlint-gradle = "15.0.0"
+dokka = "2.3.0"
+maven-publish = "0.37.0"
+shadow = "9.6.1"
+license-report = "3.1.6"
+kotlinx-benchmark = "0.5.0"
+run-paper = "3.1.0"
+plugin-publish = "2.2.1"
+# Release tooling, build-time only (LICENSING.md): CycloneDX SBOMs and one atomic Central Portal bundle.
+cyclonedx = "3.6.1"
+nmcp = "1.6.2"
+# sculk-maven-plugin compiles against Maven 3.9's API, the oldest line it supports (ADR-0050); Maven provides it at run time.
+maven-api = "3.9.16"
+maven-plugin-tools = "3.16.0"
+# Test-only, never published or shaded (LICENSING.md): Lincheck (MPL-2.0) checks concurrent structures,
+# Jazzer (Apache-2.0) fuzzes parsers of untrusted input. Each runs in its own source set, outside `test`.
+lincheck = "4.0"
+jazzer = "0.30.0"
+mcprotocollib = "26.3-4"
+# The preview client for a pre-release Paper anchor (gradle/servers.json client.preview).
+mcprotocollib-preview = "26.4-20261206.225329-10"
+hikari = "7.1.0"
+# JDBC drivers are compileOnly in the sculk-data-* modules (ADR-0014); these versions only run the tests.
+sqlite-jdbc = "3.54.1.0"
+mysql-connector = "26.10.0"
+mariadb-jdbc = "4.0.0"
+postgresql = "42.7.15"
+testcontainers = "2.0.5"
+# Plugin APIs the integration modules compile against (ADR-0040); the plugins provide them at runtime.
+# Floodgate, Geyser common and spark-api exist only as snapshots, pinned here by timestamp.
+luckperms-api = "5.5"
+vaultunlocked-api = "2.20"
+placeholderapi = "2.12.3"
+# 3.2.0 is built for Java 25 only; 3.1.0 has the same API on Java 21, the floor's Java.
+miniplaceholders = "3.1.0"
+floodgate-api = "2.2.5-20260917.145236-21"
+geyser-common = "2.2.1-20240128.225244-3"
+# MIT. Bedrock forms; the Floodgate plugin carries it at runtime, so it is compileOnly.
+cumulus = "1.1.2"
+viaversion-api = "5.12.3"
+spark-api = "0.1-20260912.112908-2"
+# compileOnly in sculk-network-valkey and sculk-cache-valkey (LICENSING.md); this version only runs the
+# tests. 8.0 is in beta; stay on 7.x until it is released.
+lettuce = "7.9.0.RELEASE"
+# Custom-item plugins and WorldEdit (ADR-0040). ItemsAdder's API stub is on Central now, not JitPack;
+# 4.0.18-beta-10 is the newest stub, for the 4.0.18 plugin. WorldEdit's API is built for Java 25;
+# Sculk calls only what FastAsyncWorldEdit, built for Java 21, shares with it.
+nexo = "1.30.2"
+oraxen = "1.221.0"
+itemsadder-api = "4.0.18-beta-10"
+craftengine = "26.11"
+worldedit = "7.4.6"
+# compileOnly in sculk-web-ktor and sculk-resourcepack-ktor (ADR-0042, ADR-0043); plugins load it through Paper's libraries and never shade it.
+ktor = "3.6.2"
+# compileOnly in sculk-discord-jda (ADR-0044); plugins load it through Paper's libraries and never shade it.
+jda = "6.7.0"
+# These three match gradle/servers.json; checkServerMatrix enforces it and updateServerMatrix moves
+# them. Paper publishes 1.21.x APIs only as snapshots; this is the last 1.21.4 build.
+paper-floor = "1.21.4-R0.1-20250925.065901-231"
+canvas = "26.3.build.1058-stable"
+velocity = "4.3.1"
+# Packet backends are compileOnly (ADR-0039). ProtocolLib's 26.x support exists only as development
+# builds without a Maven coordinate; the suite runs one pinned by SHA-256 in integration-tests/packets.
+packetevents = "2.15.0"
+protocollib = "5.4.0"
+adventure-floor = "4.20.0"
+adventure-latest = "5.2.0"
 
 [libraries]
+benchmark-runtime = { module = "org.jetbrains.kotlinx:kotlinx-benchmark-runtime", version.ref = "kotlinx-benchmark" }
+coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
+coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
+serialization-core = { module = "org.jetbrains.kotlinx:kotlinx-serialization-core", version.ref = "serialization" }
+serialization-cbor = { module = "org.jetbrains.kotlinx:kotlinx-serialization-cbor", version.ref = "serialization" }
+serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
+snakeyaml-engine = { module = "org.snakeyaml:snakeyaml-engine", version.ref = "snakeyaml-engine" }
+hikari = { module = "com.zaxxer:HikariCP", version.ref = "hikari" }
+sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqlite-jdbc" }
+mysql-connector = { module = "com.mysql:mysql-connector-j", version.ref = "mysql-connector" }
+mariadb-jdbc = { module = "org.mariadb.jdbc:mariadb-java-client", version.ref = "mariadb-jdbc" }
+postgresql = { module = "org.postgresql:postgresql", version.ref = "postgresql" }
+testcontainers-core = { module = "org.testcontainers:testcontainers", version.ref = "testcontainers" }
+testcontainers-mysql = { module = "org.testcontainers:testcontainers-mysql", version.ref = "testcontainers" }
+testcontainers-mariadb = { module = "org.testcontainers:testcontainers-mariadb", version.ref = "testcontainers" }
+testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgresql", version.ref = "testcontainers" }
+lettuce = { module = "io.lettuce:lettuce-core", version.ref = "lettuce" }
 ktor-server-core = { module = "io.ktor:ktor-server-core", version.ref = "ktor" }
 ktor-server-cio = { module = "io.ktor:ktor-server-cio", version.ref = "ktor" }
-# Coroutines
-coroutines-core   = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
-coroutines-test   = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
-
-# Serialization — the descriptor tree drives both the config codec and the ORM row mapping,
-# which is what lets both drop kotlin-reflect entirely.
-serialization-core = { module = "org.jetbrains.kotlinx:kotlinx-serialization-core", version.ref = "serialization" }
-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
-kaml              = { module = "com.charleskorn.kaml:kaml",              version.ref = "kaml" }
-
-# Redis (distributed cache backend)
-lettuce           = { module = "io.lettuce:lettuce-core",                version.ref = "lettuce" }
-
-# Paper
-paper-api         = { module = "io.papermc.paper:paper-api",            version.ref = "paper" }
-
-# Adventure (bundled in Paper — compileOnly for standalone modules)
-adventure-api     = { module = "net.kyori:adventure-api",               version.ref = "adventure" }
-adventure-mini    = { module = "net.kyori:adventure-text-minimessage",  version.ref = "minimessage" }
-
-# Database
-hikari            = { module = "com.zaxxer:HikariCP",                   version.ref = "hikari" }
-sqlite-jdbc       = { module = "org.xerial:sqlite-jdbc",                version.ref = "sqlite-jdbc" }
-mariadb-jdbc      = { module = "org.mariadb.jdbc:mariadb-java-client",  version.ref = "mariadb-jdbc" }
-postgresql        = { module = "org.postgresql:postgresql",             version.ref = "postgresql" }
-# Speaks both the MySQL and Postgres dialects, so generated SQL is exercised by a real engine
-# rather than asserted as a string.
-h2                = { module = "com.h2database:h2",                     version.ref = "h2" }
-
-# Cache
-caffeine          = { module = "com.github.ben-manes.caffeine:caffeine", version.ref = "caffeine" }
-
-# Config
-snakeyaml         = { module = "org.yaml:snakeyaml",                   version.ref = "snakeyaml" }
-
-# Test
-junit-jupiter     = { module = "org.junit.jupiter:junit-jupiter",       version.ref = "junit" }
-mockito-kotlin    = { module = "org.mockito.kotlin:mockito-kotlin",     version.ref = "mockito-kotlin" }
-mockbukkit        = { module = "org.mockbukkit.mockbukkit:mockbukkit-v1.21", version.ref = "mockbukkit" }
-asm               = { module = "org.ow2.asm:asm",                        version.ref = "asm" }
-
-# Packet backends (optional adapters only)
+jda = { module = "net.dv8tion:JDA", version.ref = "jda" }
+caffeine = { module = "com.github.ben-manes.caffeine:caffeine", version.ref = "caffeine" }
+junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
+junit-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+lincheck = { module = "org.jetbrains.lincheck:lincheck", version.ref = "lincheck" }
+jazzer-junit = { module = "com.code-intelligence:jazzer-junit", version.ref = "jazzer" }
+asm = { module = "org.ow2.asm:asm", version.ref = "asm" }
+archunit = { module = "com.tngtech.archunit:archunit", version.ref = "archunit" }
+kotlin-metadata = { module = "org.jetbrains.kotlin:kotlin-metadata-jvm", version.ref = "kotlin" }
+paper-api-floor = { module = "io.papermc.paper:paper-api", version.ref = "paper-floor" }
+mcprotocollib = { module = "org.geysermc.mcprotocollib:protocol", version.ref = "mcprotocollib" }
+mcprotocollib-preview = { module = "org.geysermc.mcprotocollib:protocol", version.ref = "mcprotocollib-preview" }
+packetevents-api = { module = "com.github.retrooper:packetevents-api", version.ref = "packetevents" }
 packetevents-spigot = { module = "com.github.retrooper:packetevents-spigot", version.ref = "packetevents" }
-protocollib         = { module = "net.dmulloy2:ProtocolLib", version.ref = "protocollib" }
+protocollib = { module = "net.dmulloy2:ProtocolLib", version.ref = "protocollib" }
+canvas-api ={ module = "io.canvasmc.canvas:canvas-api", version.ref = "canvas" }
+velocity-api = { module = "com.velocitypowered:velocity-api", version.ref = "velocity" }
+adventure-api = { module = "net.kyori:adventure-api", version.ref = "adventure-floor" }
+adventure-minimessage = { module = "net.kyori:adventure-text-minimessage", version.ref = "adventure-floor" }
+adventure-plain = { module = "net.kyori:adventure-text-serializer-plain", version.ref = "adventure-floor" }
+adventure-latest-api = { module = "net.kyori:adventure-api", version.ref = "adventure-latest" }
+adventure-latest-minimessage = { module = "net.kyori:adventure-text-minimessage", version.ref = "adventure-latest" }
+adventure-latest-plain = { module = "net.kyori:adventure-text-serializer-plain", version.ref = "adventure-latest" }
+luckperms-api = { module = "net.luckperms:api", version.ref = "luckperms-api" }
+vaultunlocked-api = { module = "net.milkbowl.vault:VaultUnlockedAPI", version.ref = "vaultunlocked-api" }
+placeholderapi = { module = "me.clip:placeholderapi", version.ref = "placeholderapi" }
+miniplaceholders-api = { module = "io.github.miniplaceholders:miniplaceholders-api", version.ref = "miniplaceholders" }
+floodgate-api = { module = "org.geysermc.floodgate:api", version.ref = "floodgate-api" }
+geyser-common = { module = "org.geysermc.geyser:common", version.ref = "geyser-common" }
+cumulus = { module = "org.geysermc.cumulus:cumulus", version.ref = "cumulus" }
+viaversion-api = { module = "com.viaversion:viaversion-api", version.ref = "viaversion-api" }
+spark-api = { module = "me.lucko:spark-api", version.ref = "spark-api" }
+nexo = { module = "com.nexomc:nexo", version.ref = "nexo" }
+oraxen = { module = "io.th0rgal:oraxen", version.ref = "oraxen" }
+itemsadder-api = { module = "beer.devs:itemsadder-api", version.ref = "itemsadder-api" }
+craftengine-core = { module = "net.momirealms:craft-engine-core", version.ref = "craftengine" }
+craftengine-bukkit = { module = "net.momirealms:craft-engine-bukkit", version.ref = "craftengine" }
+worldedit-core = { module = "com.sk89q.worldedit:worldedit-core", version.ref = "worldedit" }
+worldedit-bukkit = { module = "com.sk89q.worldedit:worldedit-bukkit", version.ref = "worldedit" }
 
-# Discord. Never shaded into a product jar: JDA itself is Apache-2.0, but its graph reaches
-# net.sf.trove4j and jna, both LGPL-2.1, which must stay separate unmodified downloads.
-jda               = { module = "net.dv8tion:JDA",                       version.ref = "jda" }
+gradle-kotlin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
+gradle-kotlin-serialization = { module = "org.jetbrains.kotlin:kotlin-serialization", version.ref = "kotlin" }
+gradle-ktlint = { module = "org.jlleitschuh.gradle:ktlint-gradle", version.ref = "ktlint-gradle" }
+gradle-dokka = { module = "org.jetbrains.dokka:dokka-gradle-plugin", version.ref = "dokka" }
+gradle-maven-publish = { module = "com.vanniktech:gradle-maven-publish-plugin", version.ref = "maven-publish" }
+gradle-shadow = { module = "com.gradleup.shadow:shadow-gradle-plugin", version.ref = "shadow" }
+gradle-kotlinx-benchmark = { module = "org.jetbrains.kotlinx:kotlinx-benchmark-plugin", version.ref = "kotlinx-benchmark" }
+gradle-kotlin-allopen = { module = "org.jetbrains.kotlin:kotlin-allopen", version.ref = "kotlin" }
+gradle-license-report = { module = "com.github.jk1:gradle-license-report", version.ref = "license-report" }
+gradle-run-task = { module = "xyz.jpenilla:run-task", version.ref = "run-paper" }
+maven-plugin-api = { module = "org.apache.maven:maven-plugin-api", version.ref = "maven-api" }
+maven-core = { module = "org.apache.maven:maven-core", version.ref = "maven-api" }
+maven-model = { module = "org.apache.maven:maven-model", version.ref = "maven-api" }
+maven-artifact = { module = "org.apache.maven:maven-artifact", version.ref = "maven-api" }
+maven-plugin-annotations = { module = "org.apache.maven.plugin-tools:maven-plugin-annotations", version.ref = "maven-plugin-tools" }
 
-# Benchmarks
-jmh-core          = { module = "org.openjdk.jmh:jmh-core",             version.ref = "jmh" }
-jmh-generator     = { module = "org.openjdk.jmh:jmh-generator-annprocess", version.ref = "jmh" }
-
-# Build-logic classpath (referenced from build-logic/build.gradle.kts so versions live here only)
-build-kotlin-plugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
-build-ktlint-plugin = { module = "org.jlleitschuh.gradle:ktlint-gradle",      version.ref = "ktlint-gradle" }
-
-[plugins]
-kotlin-jvm        = { id = "org.jetbrains.kotlin.jvm",    version.ref = "kotlin" }
-kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
-ktlint            = { id = "org.jlleitschuh.gradle.ktlint", version.ref = "ktlint-gradle" }
-shadow            = { id = "com.gradleup.shadow",             version.ref = "shadow" }
-jmh               = { id = "me.champeau.jmh",             version.ref = "jmh-plugin" }
-run-paper         = { id = "xyz.jpenilla.run-paper", version.ref = "run-paper" }
-binary-compat     = { id = "org.jetbrains.kotlinx.binary-compatibility-validator", version.ref = "binary-compat" }
+gradle-plugin-publish = { module = "com.gradle.publish:plugin-publish-plugin", version.ref = "plugin-publish" }
+gradle-cyclonedx = { module = "org.cyclonedx:cyclonedx-gradle-plugin", version.ref = "cyclonedx" }
+gradle-nmcp = { module = "com.gradleup.nmcp:nmcp", version.ref = "nmcp" }

@@ -1,0 +1,273 @@
+---
+title: Registries
+description: "Look up registry entries and tags with types, add enchantments, damage types, songs, horns, trims and tags at bootstrap, and ship datapacks inside your plugin jar."
+runs: any
+support:
+  paper: { level: full, note: "bootstrap changes freeze on 1.21.4, compose from 1.21.11" }
+  folia: { level: full }
+  canvas: { level: full }
+  velocity: { level: n/a, note: "not applicable on a proxy" }
+compiled: true
+---
+
+`sculk-registry` (package `studio.sculk.registry`) reads and changes the server's registries the
+same way on every supported Paper version, although Paper renamed the event that adds entries at
+1.21.11.
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    implementation("studio.sculk:sculk-registry:6.0.0")
+}
+```
+
+## Look entries up
+
+Keys from configuration or commands may not exist, so lookups return results:
+
+```kotlin
+import io.papermc.paper.registry.RegistryKey
+import net.kyori.adventure.key.Key
+import studio.sculk.registry.Registries
+
+val sharpness = Registries.get(RegistryKey.ENCHANTMENT, Key.key("minecraft:sharpness")).getOrThrow()
+val logs = Registries.tag(RegistryKey.BLOCK, Key.key("minecraft:logs")) // SculkResult<Set<BlockType>>
+```
+
+A missing entry or tag is an `InvalidInput` failure naming the registry and the key. For a key
+outside the `minecraft` namespace the hint adds that custom entries come from a `PluginBootstrap`,
+the usual reason a plugin's own entry is missing.
+
+`Registries.isTagged(RegistryKey.ENCHANTMENT, tag, entry)` answers whether a tag holds an entry,
+without building the whole set.
+
+## Names as people type them
+
+Configuration written for another plugin, or by hand, rarely holds a clean key. `Registries.parse`
+reads what people actually type and returns the same `SculkResult`:
+
+```kotlin
+Registries.parse(RegistryKey.ITEM, "DIAMOND_SWORD")          // minecraft:diamond_sword
+Registries.parse(RegistryKey.ITEM, "Diamond Sword")          // any case, spaces or dashes
+Registries.parse(RegistryKey.MOB_EFFECT, "INCREASE_DAMAGE")  // minecraft:strength
+Registries.parse(RegistryKey.ATTRIBUTE, "GENERIC_MAX_HEALTH") // minecraft:max_health
+Registries.parse(RegistryKey.SOUND_EVENT, "ENTITY_EXPERIENCE_ORB_PICKUP")
+```
+
+It tries the text as a key, then the renames below, then the generated table of old Bukkit
+constant names, then the Bukkit constant form of every key. A name that matches nothing is an
+`UnknownEntry` whose `suggestions` are the closest entries, so the log line reads
+`minecraft:enchantment: nothing is named 'sharpnes'. Did you mean sharpness?`.
+`Registries.suggest(RegistryKey.ITEM, "diamond_s")` lists keys by prefix for tab completion.
+
+`Registries.names(registry)` is the resolver for one registry. `RegistryNames.of(registry, keys)`
+builds one from any key set without a server, which is how unit tests and other modules use it.
+
+A name some supported version has but this server lacks fails with the versions that have it, such
+as `minecraft:copper_golem_statue needs Minecraft 1.21.11 and later; this server does not have it.`
+`Availability.of(registry, key)` answers the same question without a server, and `ItemSpec.check()`
+adds it to the enchantments and entries it rejects. The data is `availability.txt`, generated with
+`legacy-names.txt` from every anchor's real registries.
+
+The same resolver reads every name Sculk takes from configuration: `ItemConfig` and `ItemImport`
+materials, enchantments and attributes, `ItemRef.parse`, `StatusEffects.parse`, `SoundCue.parse`
+and `ParticleSpec.parse`. `AttributeKey.parse` also takes Bukkit's old constants such as
+`GENERIC_MAX_HEALTH`, and an unknown custom item id suggests the closest defined one.
+
+## Renamed and removed keys
+
+Minecraft renames registry entries now and then, and a server owner's configuration should not
+break because they updated. Lookups follow every rename within the supported range, both ways:
+`minecraft:chain` finds the iron chain on 26.3, where it is called `minecraft:iron_chain`, and
+`minecraft:iron_chain` finds it on 1.21.4. An entry that was split, like the thrown `potion` entity
+type, fails with a hint naming its parts; one that was removed says so.
+
+`Registries.aliases` lists every rename and removal. The table is complete by construction: Sculk's
+boot suite reads the registries of every supported Paper version and fails the build when a key
+disappears between two of them without an entry in it.
+
+Two more tables ship beside it, both generated and never edited by hand. `legacy-names.txt` maps
+the old Bukkit constant names configurations still hold (`INCREASE_DAMAGE`, `DAMAGE_ALL`,
+`GENERIC_MAX_HEALTH`, `REDSTONE`) to the current keys; it is read out of `FieldRename`, the table every
+Paper server uses to run plugins built against old constants. `availability.txt` lists each key
+that some supported version lacks, with the first and last version that has it. The boot suite
+writes both from every Paper anchor, and `verifyBoot` fails when the committed copies differ or a
+legacy name leads to a key a version lacks without a line in `aliases.txt`. After a new anchor is
+pinned, regenerate them:
+
+```
+./gradlew :integration-tests:boot:verifyBoot :integration-tests:boot:updateRegistryData
+```
+
+## Entry sets from configuration
+
+`RegistryEntrySet` reads the lists operators write: an entry, a `#tag`, and `!` to exclude either.
+Exclusions win, and a bare word means the `minecraft` namespace.
+
+```yaml
+breakable: ["#minecraft:logs", "stone", "!minecraft:oak_log"]
+```
+
+```kotlin
+val set = RegistryEntrySet.parse(RegistryKey.BLOCK, settings.breakable).getOrThrow()
+val blocks: Set<BlockType> = set.resolve().getOrThrow()
+```
+
+`parse` checks the text without a server. `resolve` reads the registries and fails listing every
+entry and tag the server does not have, so a typo is an error at load instead of a rule that never
+matches. Entries do not change after bootstrap, but tags do: a datapack reload can change what a tag holds,
+so resolve a set with `#tag` entries again after one (Paper fires `ServerResourcesReloadedEvent`);
+a set of plain entries can be kept.
+
+## Change registries at bootstrap
+
+Registries change only while the server bootstraps, so these calls go in your plugin's
+`PluginBootstrap` (a Paper plugin with a `bootstrapper` in `paper-plugin.yml`):
+
+```kotlin
+import io.papermc.paper.plugin.bootstrap.BootstrapContext
+import io.papermc.paper.plugin.bootstrap.PluginBootstrap
+import io.papermc.paper.registry.RegistryKey
+import io.papermc.paper.registry.TypedKey
+import io.papermc.paper.registry.data.EnchantmentRegistryEntry
+import io.papermc.paper.registry.keys.EnchantmentKeys
+import net.kyori.adventure.key.Key
+import net.kyori.adventure.text.Component
+import org.bukkit.enchantments.Enchantment
+import studio.sculk.registry.composeRegistry
+import studio.sculk.registry.discoverDatapack
+import studio.sculk.registry.modifyEntries
+
+class ShopBootstrap : PluginBootstrap {
+    override fun bootstrap(context: BootstrapContext) {
+        // Add entries.
+        context.composeRegistry<Enchantment, EnchantmentRegistryEntry.Builder>(RegistryKey.ENCHANTMENT) { registry ->
+            registry.register(TypedKey.create(RegistryKey.ENCHANTMENT, Key.key("shop:lifesteal"))) { builder ->
+                builder.description(Component.text("Lifesteal")).maxLevel(3) // ...
+            }
+        }
+        // Change existing ones, vanilla included.
+        context.modifyEntries<Enchantment, EnchantmentRegistryEntry.Builder>(RegistryKey.ENCHANTMENT, listOf(EnchantmentKeys.SHARPNESS)) { _, builder ->
+            builder.maxLevel(10)
+        }
+        // Ship data with the plugin: tags, loot tables, advancements.
+        context.discoverDatapack(javaClass.classLoader, "datapack", "shop")
+    }
+}
+```
+
+`composeRegistry` adds entries at the point Paper calls freezing on 1.21.4 and composing from
+1.21.11. Which registries accept entries depends on the version: enchantments, painting variants, banner
+patterns and damage types on every version; dialogs, mob variants, jukebox songs and instruments
+from 1.21.11; trims from 26.2; decorated pot patterns from 26.3. Both functions take the registry's
+key and name its builder type, because Paper 26.4 replaced the per-registry `RegistryEvents` fields
+with events by key; Sculk picks whichever the server has. A registry the server cannot write throws,
+so code for a newer registry checks `isWritableRegistry` first.
+
+`discoverDatapack` finds the pack through its `pack.mcmeta`, so it works in jars without directory
+entries. Give the pack a `supported_formats` range (and `min_format`/`max_format` for 1.21.9 and
+later) that covers every version you support.
+
+## Add typed content
+
+Writing a registry entry by hand means knowing each builder's required fields, which differ by
+version. Sculk's typed specs check their values where they are declared and register through the
+right event on every version. Every one returns a `SculkResult`:
+
+```kotlin
+import studio.sculk.registry.*
+
+class ShopBootstrap : PluginBootstrap {
+    override fun bootstrap(context: BootstrapContext) {
+        context.registerEnchantment(
+            Key.key("shop:lifesteal"),
+            EnchantmentSpec(
+                Component.text("Lifesteal"),
+                supportedItems = EntryKeys.tag(Key.key("minecraft:swords")),
+                slots = setOf(EquipmentSlotGroup.MAINHAND),
+                maxLevel = 3,
+                exclusiveWith = EntryKeys.of(Key.key("minecraft:sharpness")),
+            ),
+        ).getOrThrow()
+        context.registerDamageType(Key.key("shop:bleed"), DamageTypeSpec("shop.bleed"))
+        val cat = SoundEventRef.registered(Key.key("minecraft:music_disc.cat"))
+        context.registerJukeboxSong(Key.key("shop:theme"), JukeboxSongSpec(cat, Component.text("Shop Theme"), lengthSeconds = 30f))
+            .onFailure { context.logger.info("no custom songs on this server: $it") }
+    }
+}
+```
+
+| Function | Spec | Versions |
+| --- | --- | --- |
+| `registerEnchantment` | `EnchantmentSpec`: description, supported and primary items, slots, level, weight, costs, exclusive set | every version |
+| `registerDamageType` | `DamageTypeSpec`: message id, exhaustion, scaling, effect, death message type | every version |
+| `registerBannerPattern` | `BannerPatternSpec`: asset id, translation key | every version |
+| `registerPaintingVariant` | `PaintingVariantSpec`: asset id, size, title, author | every version |
+| `registerJukeboxSong` | `JukeboxSongSpec`: sound, description, length, comparator output | 1.21.11 |
+| `registerInstrument` | `InstrumentSpec`: sound, description, duration, range; `durabilityDamage` on 26.3 | 1.21.11 |
+| `registerTrimMaterial`, `registerTrimPattern` | `TrimMaterialSpec`, `TrimPatternSpec`: asset, description | 26.2 |
+| `registerMobVariant` | `CatVariantSpec`, `WolfVariantSpec`, `FrogVariantSpec`, `PigVariantSpec`, `CowVariantSpec`, `ChickenVariantSpec`, `ZombieNautilusVariantSpec`: textures, model, baby textures from 26.1 | 1.21.11 |
+| `registerWorldClock` | the key alone: a tick counter each world keeps, read and set with [`WorldTime`](/guides/world/) | 26.3 |
+| `registerTimeline` | `TimelineSpec`: clock, period, named `TimeMarker`s for `/time set` | 26.3 |
+| `registerMobSoundVariant` | `WolfSoundVariantSpec`, `CatSoundVariantSpec`, `PigSoundVariantSpec`, `ChickenSoundVariantSpec`, `CowSoundVariantSpec`: one sound event per sound, babies apart | 26.4 |
+
+Where the server's registry takes no new entries the call returns `UnsupportedCapability`, and so
+does `durabilityDamage` before 26.3. A key in the `minecraft` namespace is `InvalidInput`: change
+vanilla entries with `modifyEntries`. Registering one key twice throws.
+
+Things to know:
+
+- **Only a Paper plugin can do this.** Registries take entries only during bootstrap, and only a
+  plugin with a `bootstrapper` in `paper-plugin.yml` runs code then. A `plugin.yml` plugin has no
+  `BootstrapContext`, so it cannot call these functions; at runtime its lookups of the missing
+  entries fail with the hint above.
+- **Effects are your code.** Paper's enchantment builder takes no effect components, so a custom
+  enchantment does nothing on its own: read its level with `item.getEnchantmentLevel` in the events
+  you need, or ship the enchantment as JSON in a datapack when vanilla effects are enough.
+- **Tags must exist.** `EntryKeys.tag` names a tag of another registry (an item tag for
+  `supportedItems`), which the server must have: a missing one stops the server while it loads.
+  Vanilla renames tags between versions (`minecraft:enchantable/sword` is gone in 26.3), so use tags
+  every version you support has, or your own.
+- **Clients need assets.** Songs, horns and sounds play vanilla or resource pack sounds; trims,
+  banner patterns and paintings point at textures the client must have, through a resource pack.
+- **Mob variants never spawn on their own.** Paper's variant builders take textures and a model but
+  no spawn conditions, so a custom variant appears only where your plugin puts it, with `setVariant`
+  and `setSoundVariant` from [entities](/guides/entities/). The registration returns the key both take.
+- **Timelines carry no tracks.** Paper's timeline builder takes a clock, a period and markers, but
+  not the attribute tracks that change sky colour or spawning, so those still come from a datapack.
+  Folia 26.3 has no clocks yet and returns `UnsupportedCapability` for both.
+- **Loot tables have no spec.** They are not a writable registry on any version, so ship them in a
+  datapack with `discoverDatapack`, or change rolls at runtime with [loot rules](/guides/loot/).
+
+```kotlin
+// At bootstrap: a cat that wears the pack's texture, and a cow that sounds like a bell (26.4).
+context.registerMobVariant(Key.key("shop:void"), CatVariantSpec(Key.key("shop:entity/cat/void")))
+val bell = Key.key("minecraft:block.note_block.bell")
+context.registerMobSoundVariant(Key.key("shop:bell"), CowSoundVariantSpec(bell, bell, bell, bell))
+
+// Later, on the cat's thread:
+cat.setVariant(Key.key("shop:void"))
+cow.setSoundVariant(Key.key("shop:bell"))
+```
+
+## Tags at bootstrap
+
+`registerTags` adds entries and other tags to tags of any registry, creating the tag when no
+datapack defines it. Entries are optional, so a key the server lacks is skipped instead of
+breaking a vanilla tag:
+
+```kotlin
+context.registerTags(RegistryKey.ENCHANTMENT) {
+    add(Key.key("minecraft:in_enchanting_table"), Key.key("shop:lifesteal"))
+}
+context.registerTags(RegistryKey.ITEM) {
+    add(Key.key("shop:blades"), Key.key("minecraft:diamond_sword"))
+    include(Key.key("shop:blades"), Key.key("minecraft:swords"))
+}
+```
+
+It works for every registry Paper's `LifecycleEvents.TAGS` covers (blocks, items, entity types,
+fluids, game events, enchantments and others), and returns `UnsupportedCapability` for one it does
+not.
+
+All of this is checked in CI on every supported Paper version, Folia and Canvas, with a real client
+for the damage type's death message.

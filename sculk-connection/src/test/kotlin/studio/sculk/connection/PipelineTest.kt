@@ -1,0 +1,202 @@
+package studio.sculk.connection
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import net.kyori.adventure.text.Component
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertInstanceOf
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import studio.sculk.SculkFailure
+import studio.sculk.SculkResult
+import studio.sculk.runtime.SculkLog
+import java.net.InetAddress
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+class PipelineTest {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val logged = CopyOnWriteArrayList<String>()
+    private val log = object : SculkLog {
+        override fun info(message: String) {
+            logged += message
+        }
+
+        override fun warn(message: String, cause: Throwable?) {
+            logged += message
+        }
+
+        override fun error(message: String, cause: Throwable?) {
+            logged += message
+        }
+    }
+    private val login = LoginPipeline(scope, log, Dispatchers.IO)
+    private val steve = UUID.randomUUID()
+
+    @AfterEach
+    fun close() = scope.cancel()
+
+    private fun connection(id: UUID = steve, name: String = "Steve") = object : LoginConnection {
+        override val playerId: UUID = id
+        override val name: String = name
+        override val address: InetAddress? = null
+        override val virtualHost: String? = null
+        override val transferred: Boolean = false
+
+        override suspend fun readCookie(key: String): SculkResult<ByteArray?> = SculkFailure.UnsupportedCapability("cookies", "test")
+    }
+
+    @Test
+    fun `gates see preloaded values and the first deny refuses`() = runBlocking {
+        val rank = PreloadKey<String>("rank")
+        login.preload(rank) { attempt -> if (attempt.name == "Steve") "banned" else "member" }
+        login.gate("bans") { attempt ->
+            if (attempt.preloaded(rank) == "banned") LoginDecision.Deny(Component.text("Banned")) else LoginDecision.Allow
+        }
+        assertInstanceOf(LoginDecision.Deny::class.java, login.admit(connection()))
+        val alex = UUID.randomUUID()
+        assertEquals(LoginDecision.Allow, login.admit(connection(alex, "Alex")))
+        assertEquals("member", login.preloaded(alex, rank))
+    }
+
+    @Test
+    fun `a preload that blocks its thread past the timeout refuses on time and releases its late value`() = runBlocking {
+        val released = CopyOnWriteArrayList<String>()
+        val profile = PreloadKey<String>("profile") { released += it }
+        login.preload(profile, timeout = 200.milliseconds) {
+            Thread.sleep(700)
+            "late profile"
+        }
+        val started = System.nanoTime()
+        val decision = login.admit(connection())
+        val tookMillis = (System.nanoTime() - started) / 1_000_000
+        assertInstanceOf(LoginDecision.Deny::class.java, decision)
+        assertTrue(tookMillis < 600, "refused after $tookMillis ms")
+        delay(900)
+        assertEquals(listOf("late profile"), released)
+        assertNull(login.preloaded(steve, profile))
+    }
+
+    @Test
+    fun `the first refusing preload decides without waiting for slower ones and their values are released`() = runBlocking {
+        val released = CopyOnWriteArrayList<String>()
+        login.preload(PreloadKey<String>("quick"), timeout = 100.milliseconds) {
+            delay(5.seconds)
+            "never"
+        }
+        login.preload(PreloadKey<String>("slow", { released += it }), onFailure = OnFailure.Allow, timeout = 5.seconds) {
+            Thread.sleep(600)
+            "slow value"
+        }
+        val started = System.nanoTime()
+        assertInstanceOf(LoginDecision.Deny::class.java, login.admit(connection()))
+        val tookMillis = (System.nanoTime() - started) / 1_000_000
+        assertTrue(tookMillis < 500, "refused after $tookMillis ms")
+        delay(900)
+        assertEquals(listOf("slow value"), released)
+    }
+
+    @Test
+    fun `a failing preload with allow on failure lets the player in without the value`() = runBlocking {
+        val cosmetics = PreloadKey<String>("cosmetics")
+        login.preload(cosmetics, onFailure = OnFailure.Allow) { error("database down") }
+        assertEquals(LoginDecision.Allow, login.admit(connection()))
+        assertNull(login.preloaded(steve, cosmetics))
+        assertTrue(logged.any { "cosmetics" in it && "letting them in" in it }, logged.toString())
+    }
+
+    @Test
+    fun `a denied login releases what was loaded for it`() = runBlocking {
+        val released = CopyOnWriteArrayList<String>()
+        val profile = PreloadKey<String>("profile") { released += it }
+        login.preload(profile) { "profile" }
+        login.gate("closed") { LoginDecision.Deny(Component.text("Closed")) }
+        login.admit(connection())
+        assertEquals(listOf("profile"), released)
+        assertEquals(0, login.heldCount)
+    }
+
+    @Test
+    fun `a player who never joins has their data released when the connection closes`() = runBlocking {
+        val released = CopyOnWriteArrayList<String>()
+        val profile = PreloadKey<String>("profile") { released += it }
+        login.preload(profile) { "profile" }
+        login.admit(connection())
+        assertEquals("profile", login.preloaded(steve, profile))
+        login.closed(steve)
+        login.closed(steve)
+        assertEquals(listOf("profile"), released)
+    }
+
+    @Test
+    fun `steps run by order then by registration and stop at the first disconnect`() = runBlocking {
+        val steps = StepPipeline(scope, Dispatchers.IO, log, StepPhase.CONFIGURATION)
+        val ran = CopyOnWriteArrayList<String>()
+        steps.step("rules", order = 10) {
+            ran += "rules"
+            StepResult.Disconnect(Component.text("Declined"))
+        }
+        steps.step("profile", order = 0) {
+            ran += "profile"
+            StepResult.Continue
+        }
+        steps.step("pack", order = 0) {
+            ran += "pack"
+            StepResult.Continue
+        }
+        steps.step("never", order = 20) {
+            ran += "never"
+            StepResult.Continue
+        }
+        val result = steps.run(player())
+        assertInstanceOf(StepResult.Disconnect::class.java, result)
+        assertEquals(listOf("profile", "pack", "rules"), ran)
+    }
+
+    @Test
+    fun `a step past its timeout disconnects with the default reason`() = runBlocking {
+        val steps = StepPipeline(scope, Dispatchers.IO, log, StepPhase.CONFIGURATION)
+        steps.step("slow", timeout = 100.milliseconds) {
+            delay(5.seconds)
+            StepResult.Continue
+        }
+        val result = steps.run(player()) as StepResult.Disconnect
+        assertEquals(OnFailure.DEFAULT_REASON, result.reason)
+    }
+
+    @Test
+    fun `a route chain falls through servers that fail to connect`() = runBlocking {
+        val routing = RoutingPipeline(scope, Dispatchers.IO, log)
+        routing.addInitial(1.seconds) { Route.To(listOf("event", "lobby-1", "lobby-2")) }
+        val player = RoutingPlayer(steve, "Steve", null)
+        val known = setOf("event", "lobby-1", "lobby-2")::contains
+        assertEquals(listOf("event"), (routing.initialRoute(player, known) as Route.To).servers)
+        val next = routing.kickRoute(KickContext(player, "event", null, duringConnect = true), known) as Route.To
+        assertEquals(listOf("lobby-1"), next.servers)
+        val last = routing.kickRoute(KickContext(player, "lobby-1", null, duringConnect = true), known) as Route.To
+        assertEquals(listOf("lobby-2"), last.servers)
+        assertEquals(Route.Default, routing.kickRoute(KickContext(player, "lobby-2", null, duringConnect = true), known))
+    }
+
+    private fun player() = object : ConfiguringPlayer {
+        override val playerId: UUID = steve
+        override val name: String = "Steve"
+        override val audience = net.kyori.adventure.audience.Audience.empty()
+        override val clientBrand: String? = null
+        override val isConnected: Boolean = true
+
+        override fun <T : Any> preloaded(key: PreloadKey<T>): T? = null
+
+        override suspend fun <T : Any> readCookie(key: CookieKey<T>): SculkResult<T?> = SculkResult.success(null)
+
+        override fun <T : Any> storeCookie(key: CookieKey<T>, value: T): SculkResult<Unit> = SculkResult.ok()
+    }
+}

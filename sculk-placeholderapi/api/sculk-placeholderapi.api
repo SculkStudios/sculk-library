@@ -1,0 +1,45 @@
+public final class studio/sculk/placeholderapi/ExportEscaping : java/lang/Enum {
+	public static final field MINIMESSAGE Lstudio/sculk/placeholderapi/ExportEscaping;
+	public static final field NONE Lstudio/sculk/placeholderapi/ExportEscaping;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/placeholderapi/ExportEscaping;
+	public static fun values ()[Lstudio/sculk/placeholderapi/ExportEscaping;
+}
+
+public abstract interface class studio/sculk/placeholderapi/PlaceholderApiBridge {
+	public static final field Companion Lstudio/sculk/placeholderapi/PlaceholderApiBridge$Companion;
+	public static final field RELATIONAL_TAG Ljava/lang/String;
+	public static final field TAG Ljava/lang/String;
+	public abstract fun export (Lstudio/sculk/placeholder/PlaceholderRegistry;Ljava/lang/String;Lstudio/sculk/placeholderapi/ExportEscaping;)Lstudio/sculk/SculkResult;
+	public static synthetic fun export$default (Lstudio/sculk/placeholderapi/PlaceholderApiBridge;Lstudio/sculk/placeholder/PlaceholderRegistry;Ljava/lang/String;Lstudio/sculk/placeholderapi/ExportEscaping;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+	public abstract fun resolver (Lorg/bukkit/OfflinePlayer;)Lnet/kyori/adventure/text/minimessage/tag/resolver/TagResolver;
+	public abstract fun resolver (Lorg/bukkit/entity/Player;Lorg/bukkit/entity/Player;)Lnet/kyori/adventure/text/minimessage/tag/resolver/TagResolver;
+}
+
+public final class studio/sculk/placeholderapi/PlaceholderApiBridge$Companion {
+	public static final field RELATIONAL_TAG Ljava/lang/String;
+	public static final field TAG Ljava/lang/String;
+}
+
+public final class studio/sculk/placeholderapi/PlaceholderApiBridge$DefaultImpls {
+	public static synthetic fun export$default (Lstudio/sculk/placeholderapi/PlaceholderApiBridge;Lstudio/sculk/placeholder/PlaceholderRegistry;Ljava/lang/String;Lstudio/sculk/placeholderapi/ExportEscaping;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/placeholderapi/PlaceholderApiBridgeKt {
+	public static final fun placeholderApi (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/placeholderapi/testing/FakePlaceholderApi : studio/sculk/placeholderapi/PlaceholderApiBridge {
+	public fun <init> ()V
+	public fun export (Lstudio/sculk/placeholder/PlaceholderRegistry;Ljava/lang/String;Lstudio/sculk/placeholderapi/ExportEscaping;)Lstudio/sculk/SculkResult;
+	public final fun getExported ()Ljava/util/Set;
+	public final fun request (Ljava/lang/String;Ljava/lang/String;Lnet/kyori/adventure/audience/Audience;)Ljava/lang/String;
+	public static synthetic fun request$default (Lstudio/sculk/placeholderapi/testing/FakePlaceholderApi;Ljava/lang/String;Ljava/lang/String;Lnet/kyori/adventure/audience/Audience;ILjava/lang/Object;)Ljava/lang/String;
+	public final fun requestRelational (Ljava/lang/String;Ljava/lang/String;Lnet/kyori/adventure/audience/Audience;Lnet/kyori/adventure/audience/Audience;)Ljava/lang/String;
+	public fun resolver (Lorg/bukkit/OfflinePlayer;)Lnet/kyori/adventure/text/minimessage/tag/resolver/TagResolver;
+	public fun resolver (Lorg/bukkit/entity/Player;Lorg/bukkit/entity/Player;)Lnet/kyori/adventure/text/minimessage/tag/resolver/TagResolver;
+	public final fun set (Ljava/lang/String;Ljava/lang/String;Ljava/util/UUID;)V
+	public static synthetic fun set$default (Lstudio/sculk/placeholderapi/testing/FakePlaceholderApi;Ljava/lang/String;Ljava/lang/String;Ljava/util/UUID;ILjava/lang/Object;)V
+	public final fun setRelational (Ljava/lang/String;Ljava/lang/String;)V
+}
+

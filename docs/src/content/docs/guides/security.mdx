@@ -1,0 +1,102 @@
+---
+title: Security for plugin authors
+description: "What Sculk defends against for you, and the few rules your own code has to keep: trusted templates, checked input, permissions, confirmations, packets and menus."
+compiled: true
+---
+
+import { Aside } from '~/components/mdx';
+
+Sculk is a library, so its attack surface is whatever a plugin can be made to misuse, plus the
+untrusted input it parses for you. This page lists the rules your code keeps and what Sculk already
+enforces. The full threat model, one row per threat with its control and owning module, is
+[`SECURITY.md`](https://github.com/SculkStudios/sculk-library/blob/dev/SECURITY.md).
+
+<Aside type="caution" title="Reporting a vulnerability">
+  Use GitHub's private vulnerability reporting or the address in `SECURITY.md`, not a public issue.
+</Aside>
+
+## Templates are trusted, values are not
+
+A template comes from your code, configuration or translation files and may contain any MiniMessage.
+Everything else (player names, chat, database rows, another plugin's placeholder output) is a value,
+and enters a message only as a placeholder:
+
+```kotlin
+player.send("<primary>Welcome, <name>!", "name" to player.name) // send is @SculkExperimental: opt in to use it
+```
+
+Never put a value into the template first, with string interpolation or `replace`: `"Welcome, $name"`
+lets a player named `<click:run_command:/op>` inject tags. With placeholders, `<red>` in a value is
+printed, not obeyed. See [text](/guides/text/).
+
+The same holds in the modules built on text: menu titles, chat formats, placeholders, scenes and
+HUDs take values as placeholders. In [chat](/guides/chat/) a player's message enters the format as
+a component, never parsed; players allowed to format their chat get only colours and decorations,
+and click, hover, selector, NBT and score tags stay literal text. Click actions built with
+`TextActions` accept only `http` and `https` URLs and refuse control characters, and callback clicks
+are checked against their player, permission, uses and lifetime when pressed, so an id copied to
+another client runs nothing.
+
+## Handle input as a result
+
+Anything a player, a file or the network supplies can be wrong, so Sculk returns it as a
+`SculkResult` rather than throwing: command arguments parse through `ArgumentType`s that return
+results, configuration loads report the line and problem, and a malformed value comes back as
+`SculkFailure.InvalidInput`. Handle the failure branch and tell the player; reserve exceptions for
+your own programming mistakes. See [error handling](/concepts/results/).
+
+## Permissions and confirmations
+
+- Declare permissions as descriptors with an explicit default. `PermissionDefault.OPERATORS` is the
+  default when you give none; use `NOBODY` for a parent node that should only ever be granted
+  explicitly, since operators hold every child of an `OPERATORS` parent. See
+  [permissions](/guides/permissions/).
+- Put a permission on every command branch that changes something. A sender who fails a branch's
+  permission or `requires` check never sees the branch, in completions or help.
+- Commands that delete or reset something use `confirm(duration)`: the sender has to run the command
+  a second time within the window. `cooldown(duration)` is anti-spam, not entitlement; record
+  anything worth duplicating, such as a daily reward, in your own data. See
+  [commands](/guides/commands/).
+- Treat the in-game [config editor](/guides/config-admin/) as operator access: give it a permission,
+  which is checked when it opens and again at every save, and keep secrets out with `editable`.
+
+## Menus
+
+[Menus](/guides/menus/) are locked by default: nothing enters or leaves except through their
+handlers. Shift-clicks, double-click collecting, number keys, the offhand key, drags and
+creative-mode clicks cannot move an item in or out, and items from the player's own inventory never
+enter. Once a handler closes or opens a menu, further clicks in that tick run nothing, so a double
+click cannot buy twice. In list menus a click is handed the entry the slot holds now, and only while
+it still has the key and icon the player was shown, so a stale or vanished entry is never given out.
+
+Your handler still decides what a click is worth: check stock, balance and permission inside it, on
+the player's thread, as you would for a command. A trade menu checks a purchase as the offer the
+player actually bought, not the one they had selected.
+
+## Dialogs
+
+A [dialog](/guides/dialogs/) showing is answered at most once, by its first press, and only while it
+is the latest dialog shown to that player. Answers are read by their declared input kind and
+checked. A dialog registered with placements can be opened by any client, so every press is
+forgeable input: register it with the `canPress` overload of `registerDialog` and check again in the
+handler.
+
+## Packets
+
+[Packet](/guides/packets/) listeners run on network threads and must not block or trust client
+coordinates and entity ids. A guard that throws is contained: with `GuardFailure.PASS` the packet
+carries on unchanged, with `GuardFailure.DROP` it is cancelled, and after `maxFailures` failures in a
+row the guard is detached and logged. Clicks on virtual entities and packet NPCs are rate limited
+per viewer before anything is scheduled, a viewer who floods far past the limit is kicked, and a
+click counts only within the viewer's interaction range, checked on the viewer's thread.
+
+## Data, files and the network
+
+- Databases: only the query DSL and prepared statements with bound parameters; never concatenate a
+  value into SQL. See [databases](/guides/databases/).
+- Paths from configuration or the network are resolved against their base directory and refused if
+  they leave it; the web server serves files only through its file root. See [web](/guides/web/).
+- Web servers and the resource-pack host bind `127.0.0.1` unless you name a host.
+- Network messages between servers are signed and checked before decoding. Give the network its own
+  secret, never Velocity's `forwarding.secret`. See [networking](/guides/networking/).
+- Configuration values typed `Secret` print as `<redacted>`.

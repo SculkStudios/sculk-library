@@ -1,0 +1,22 @@
+package {{package}}
+
+import com.google.inject.Inject
+import com.velocitypowered.api.plugin.PluginContainer
+import com.velocitypowered.api.plugin.annotation.DataDirectory
+import com.velocitypowered.api.proxy.ProxyServer
+import org.slf4j.Logger
+import studio.sculk.command.velocity.commands
+import studio.sculk.velocity.SculkVelocityPlugin
+import java.nio.file.Path
+
+/** {{name}} on Velocity: Sculk creates the runtime, then [start] registers the plugin's commands. */
+class {{className}} @Inject constructor(
+    proxy: ProxyServer,
+    logger: Logger,
+    @DataDirectory dataDirectory: Path,
+    container: PluginContainer,
+) : SculkVelocityPlugin(proxy, logger, dataDirectory, container) {
+    override suspend fun start() {
+        sculk.commands().register(Commands.hello)
+    }
+}

@@ -1,0 +1,251 @@
+---
+title: Text and MiniMessage
+description: "MiniMessage with themes, where your templates are trusted and player-supplied values are never parsed as tags."
+module: sculk-text
+since: '6.0'
+runs: any
+support:
+  paper: { level: full }
+  folia: { level: full }
+  canvas: { level: full }
+  velocity: { level: full }
+compiled: true
+---
+
+import { Aside } from '~/components/mdx';
+
+`sculk-text` (package `studio.sculk.text`) turns templates into Adventure components. It depends
+only on `sculk-core` and is platform-neutral: the server provides Adventure, and the module runs on
+Paper's Adventure 4.x and on the Adventure 5.2 that Paper 26.2+ and Velocity 4 ship.
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    implementation("studio.sculk:sculk-text:6.0.0")
+}
+```
+
+## Templates are trusted, values are not
+
+A template comes from your code, your configuration or a translation file, and may contain any
+MiniMessage. A value (a player name, a database row, another plugin's output) is not trusted. It
+enters a message only as an unparsed placeholder, or as a component that is already built, so
+`<red>` inside a player's name is printed, not obeyed.
+
+```kotlin
+import net.kyori.adventure.text.Component
+import org.bukkit.entity.Player
+import studio.sculk.text.Text
+
+private val text = Text.DEFAULT
+
+fun greet(player: Player): Component = text.render("<primary>Welcome, <name>!", "name" to player.name)
+```
+
+Never build a template by substituting a value into it, for example with `replace` or string
+interpolation, before rendering: that is exactly the injection this design exists to prevent.
+
+`Text.DEFAULT` is the renderer with the default theme, and every Sculk API that takes a `Text`
+defaults to it, so default renders share one cache of expanded templates. Construct a `Text` only for
+your own theme, MiniMessage or cache size, once, and pass that instance around.
+
+## Legacy colour codes in old configuration
+
+Configuration written for older plugins uses `&` codes: `name: "&2Cool &lSword"`.
+`LegacyText.toTemplate` turns that text into a template, `<dark_green>Cool <bold>Sword</bold></dark_green>`.
+It reads `&` and `§` codes, `&r`, `&#rrggbb` and the `&x&r&r&g&g&b&b` form, and escapes `<` and `\`,
+so the result holds no tag the text did not spell as a code. `LegacyText.isLegacy` says whether text
+holds any code. This is for text an operator wrote, the same trust a template has: what a player
+types still enters a message only as a value.
+
+## Quick messages
+
+For a one-off message, `mm` renders a template with the default theme and `send` renders and sends
+it in one call. Both are experimental, so the names may still change before 6.0: opt in with
+`@OptIn(SculkExperimental::class)` on the function or file that calls them.
+
+```kotlin
+import studio.sculk.text.mm
+import studio.sculk.text.send
+
+player.send("<primary>Welcome back, visit <visits>.", "visits" to visits)
+val line = "<muted>Balance: <balance>".mm("balance" to balance)
+```
+
+Values go in as placeholders here too. `"Welcome, $name".mm()` would put the name into the template
+and let it inject tags. A plugin with its own theme renders through its own `Text` instead.
+
+## Compact numbers
+
+`Amounts` writes numbers the way players read them, `1.5k`, `2.34m`, `7b`, and reads them back. The
+suffixes run `k`, `m`, `b`, `t`, `qa`, `qi`, `sx`, `sp`, `oc`, `no`, `dc`, thousand to decillion,
+and you can pass your own.
+
+```kotlin
+import studio.sculk.text.Amounts
+import studio.sculk.text.compact
+
+player.send("<muted>Balance: <balance>", "balance" to balance.compact())   // Balance: 1.99k
+
+val price = Amounts.DEFAULT.parse("2.5m")   // SculkResult<BigDecimal>, 2500000 exactly
+```
+
+A compact number keeps two decimals by default and rounds toward zero, so a balance of 1,999 shows
+as `1.99k` and never as more than the player has; `Amounts(maxFractionDigits = 1, rounding =
+RoundingMode.HALF_UP)` changes both. Reading is exact, with no floating-point error, and ignores the
+suffix's case. Commands take amounts directly with [`amount("price")`](/guides/commands/#argument-types).
+
+## Icons and heads in text
+
+Templates can draw a sprite from the game's atlases with `<sprite:atlas:sprite>` and a player's face
+with `<head:name>`, in chat, titles, HUD lines, item names and menu titles alike:
+
+```kotlin
+player.send("<sprite:items:item/diamond> <primary>Diamond shop</primary>, run by <head:Notch> Notch")
+```
+
+Paper 1.21.11 and every 26.x release draw them. Paper 1.21.4 cannot, and there both tags render as
+nothing, so the same template works on every supported version; `Text.supportsObjects` tells which
+case you are in. A value passed as a placeholder never becomes a sprite or a head: like any other
+markup in a value, `<head:Notch>` inside a player's name is printed as text.
+
+## Themes
+
+A theme gives semantic names to styles: templates say `<primary>`, `<muted>` or `<danger>` instead
+of a colour, so restyling a plugin is one edit to the theme rather than a search through every
+message. Theme styles are expanded in the template before parsing, never in values, so a value
+cannot pull in a style. A style name may not shadow a MiniMessage tag, and a placeholder may not
+share its name with a style. The default theme defines `primary`, `secondary`, `value`, `muted`,
+`success`, `warning` and `danger`; each plugin is expected to choose its own colours.
+
+```kotlin
+import studio.sculk.text.Text
+import studio.sculk.text.Theme
+import studio.sculk.text.ThemeStyle
+
+val text = Text(Theme.DEFAULT.with("primary", ThemeStyle.Solid("#FF8800", listOf("bold"))))
+```
+
+## Measuring text
+
+`GlyphWidths` holds the pixel advances of a font's glyphs, with a table for Minecraft's default
+font (`GlyphWidths.DEFAULT`), for measuring, wrapping (`wrap`) and centring (`centre`) text in chat.
+[`sculk-resourcepack`](/guides/resource-packs/) can feed it the glyphs of a pack's fonts.
+
+## Glyphs and shifts
+
+`Glyphs` adds two template tags: `<glyph:coin>` draws a glyph of your resource pack, and `<shift:-8>`
+moves the cursor eight pixels back (positive moves forward), up to 2047 pixels either way, for GUI
+titles and HUD lines without private-use escapes.
+
+```kotlin
+val glyphs = BundledPack.load("hud", javaClass.classLoader).getOrThrow().glyphs().getOrThrow()
+val text = Text.DEFAULT.withGlyphs(glyphs)
+val widths = glyphs.widths()
+
+player.sendMessage(widths.centre(text.render("<glyph:coin> <gold><amount> coins", "amount" to 120)))
+```
+
+`withGlyphs` keeps the renderer's theme and MiniMessage, custom tags included, and adds the two
+tags beside them. Declare glyphs in the build with `sculk { resourcePack { glyph("coin", "hud:font/coin.png", 7); shiftFont = true } }`
+(see the [Gradle plugin](/start/gradle-plugin/)), or in code with `PackBuilder.glyph`, whose built pack
+gives the same table through `built.glyphs.toGlyphs()`. Glyphs and shifts are never bold, so the
+advances in `glyphs.widths()` are exactly what the client draws and centring stays right.
+
+- **Template-only.** The tags come from the renderer, like theme styles; a placeholder value stays
+  unparsed, so a player's name can never draw a glyph or shift your layout.
+- **Never throws.** An unknown glyph, a malformed or out-of-range shift, or a shift without the
+  pack's shift font render a visible `?` (change it with `withFallback`), so a typo shows in game.
+- Shifts need the shift font (`sculk:shift`) in the pack: `shiftFont = true` in the build, or
+  `PackBuilder.shiftFont()`. Every plugin writes the same file, so merged packs never conflict on it.
+
+## In commands and placeholders
+
+[Commands](/guides/commands/) render their replies through `Text`, and
+[placeholders](/guides/placeholders/) are MiniMessage tags that any `Text` render can resolve.
+
+## Translations and plurals
+
+Ship your messages in the plugin jar as `messages_<language>[_<COUNTRY>].properties` files (UTF-8)
+under one folder, and register them once:
+
+```kotlin
+import net.kyori.adventure.key.Key
+import net.kyori.adventure.text.Component
+import studio.sculk.getOrThrow
+import studio.sculk.text.TranslationFiles
+import java.util.Locale
+
+// in start()
+val messages = TranslationFiles.load(
+    classLoader = javaClass.classLoader,
+    resources = "lang",
+    overrides = dataPath.resolve("lang"),
+    defaultLocale = Locale.ENGLISH,
+).getOrThrow()
+messages.register(Key.key("myplugin", "messages"), sculk.scope.resources)
+
+player.sendMessage(Component.translatable("shop.welcome"))
+```
+
+A translatable component renders in each player's own locale. A lookup falls back from the exact
+locale (`nl_BE`) to its language (`nl`) to the default locale; a key that no bundle has shows as
+its own name, so a gap is visible.
+
+- **Operator overrides.** A server owner changes one message by putting just that key in
+  `plugins/<YourPlugin>/lang/messages_<language>.properties`. Every other key keeps the jar's text,
+  including keys a later version of your plugin adds.
+- **Reload.** `messages.reload()` reads every file again. It applies as a whole or not at all: a
+  file that fails to read leaves the previous messages in place and returns the failure.
+- **Lifetime.** The registration ends with the scope you pass, so a plugin that stops leaves
+  nothing behind in Adventure's global translator.
+- **Plurals.** A key with forms, `coins.one` and `coins.other` (and `zero`, `two`, `few`, `many`
+  where the language has them), takes its count from the first numeric argument:
+  `Component.translatable("coins", TranslationArgument.numeric(3))`, available to the template as
+  `<count>`. The forms follow the CLDR 49 rules of every locale CLDR lists; a language it does not
+  list uses only `other`.
+
+Arguments are values: they fill tags as components or unparsed text and are never parsed as
+MiniMessage. Translated templates are trusted like any other template: translators may style them
+and use theme styles, players may not.
+
+### Sending by key
+
+To send a message by key with named values, without building a translatable component, use the
+experimental `sendKey` and `sendPlural`:
+
+```kotlin
+import studio.sculk.text.sendKey
+import studio.sculk.text.sendPlural
+
+player.sendKey(messages.translations, "shop.bought", "item" to item.name)
+server.sendPlural(messages.translations, "shop.coins", coins.toLong())
+```
+
+Each recipient reads the key in their own client locale, with the same fallback as above. A
+forwarding audience such as the server or a team is rendered per member, once per distinct locale;
+a member without a locale, such as the console, gets the default locale. Values are unparsed
+placeholders, as everywhere else. These do not need `register`; they read whatever
+`messages.translations` holds at the moment you send, so a reload takes effect on the next message.
+
+### Checking translations in the build
+
+With the [Gradle plugin](/start/gradle-plugin/#translations), `./gradlew check` runs `sculkTranslations`, which
+reads `src/main/resources/lang` and checks every bundle against the default locale's:
+
+```text
+Sculk translations: 2 errors, 1 warning against en
+  error: src/main/resources/lang/messages_de.properties: coins: is missing, so players with this locale see the en text. Translate it, or copy the en entry until it is translated.
+  error: src/main/resources/lang/messages_de.properties: shop.bought: leaves out <price>, so that value never shows. Use the same placeholders as the en text.
+  warning: src/main/resources/lang/messages_de.properties: shop.welcom: is not in the en bundle, so it is never looked up. Remove it, rename it to the key the en bundle uses, or add it there too.
+```
+
+- **Missing keys** fail the build. Plural forms count as one key, so `coins.one` and `coins.other` in English
+  are matched by `coins.one`, `coins.few`, `coins.many` and `coins.other` in Polish; every plural needs its
+  `other` form. A regional bundle (`pt_BR`) only needs what its language bundle (`pt`) lacks.
+- **Placeholders** a translation leaves out, or uses where the default text does not, fail the build; `<arg:N>`
+  counts by index. MiniMessage's own tags, `<glyph>`, `<shift>` and the default theme's styles are styling, not
+  placeholders; name your own theme styles with `sculk { translations { style("brand") } }`.
+- **Keys only a translation has** are warnings: `Translations` never looks them up.
+
+Set `directory` and `defaultLocale` in `sculk { translations { } }` if your bundles live elsewhere or your
+default is not English.

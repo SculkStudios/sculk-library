@@ -1,0 +1,341 @@
+---
+title: Gradle plugin
+description: "Let the studio.sculk Gradle plugin write plugin.yml, paper-plugin.yml or velocity-plugin.json, load or shade Sculk, build your resource pack, check Paper API use against every version you claim, add bStats, check translations, migrate from Sculk 5, start test servers and check the jar before it ships."
+compiled: true
+---
+
+import { Aside } from '~/components/mdx';
+
+The `studio.sculk` plugin is published to Maven Central, not to the Gradle Plugin Portal, so Gradle has to
+look for it there. Add `mavenCentral()` to `pluginManagement` once, in `settings.gradle.kts`:
+
+```kotlin title="settings.gradle.kts"
+pluginManagement {
+    repositories {
+        mavenCentral() // studio.sculk
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositories {
+        mavenCentral()
+        maven("https://repo.papermc.io/repository/maven-public/")
+    }
+}
+```
+
+Without it Gradle reports `Plugin [id: 'studio.sculk', version: '6.0.0'] was not found`. The mirror
+`maven("https://repo.sculk.studio")` serves the same plugin in either block.
+
+The `studio.sculk` plugin replaces the hand-written parts of a plugin build: the metadata file, the
+Shadow block, the relocations and the run-task setup. It needs Gradle 9.7 or newer and works with the
+configuration cache and Isolated Projects. If you import `sculk-catalog` in `settings.gradle.kts` (see
+[installation](/start/installation/)), `alias(sculkLibs.plugins.sculk)` applies it at the catalog's version
+instead of repeating the version number.
+
+## A Paper plugin in one block
+
+```kotlin title="build.gradle.kts"
+import studio.sculk.tooling.LoadOrder
+import studio.sculk.tooling.PluginFlavour
+
+plugins {
+    kotlin("jvm") version "2.5.0"
+    id("studio.sculk") version "6.0.0"
+}
+
+dependencies {
+    compileOnly("io.papermc.paper:paper-api:1.21.4-R0.1-SNAPSHOT")
+}
+
+sculk {
+    flavour = PluginFlavour.PAPER
+    mainClass = "com.example.hud.HudPlugin"
+    pluginDescription = "A network HUD"
+    authors.add("Daisy")
+    foliaSupported = true
+
+    modules("paper", "config", "commands-paper", "luckperms")
+
+    pluginDependency("LuckPerms") {
+        required = false
+        load = LoadOrder.BEFORE
+    }
+}
+```
+
+`./gradlew build` then writes `paper-plugin.yml`, generates a loader class, builds the jar and runs the
+Doctor. The plugin applies `java`, Shadow, run-paper and run-velocity itself and imports `sculk-bom` at its
+own version, so modules need no version.
+
+## What you can set
+
+| Property | Default | Meaning |
+| --- | --- | --- |
+| `flavour` | `BUKKIT` | `BUKKIT` writes `plugin.yml`, `PAPER` writes `paper-plugin.yml`, `VELOCITY` writes `velocity-plugin.json` |
+| `packaging` | `LIBRARY_LOADER`; `SHADE` on Velocity | How libraries reach the server, see below |
+| `mainClass` | none, required | The plugin's main class |
+| `pluginName`, `pluginVersion` | project name and version | |
+| `pluginId` | the name in lower case | Velocity only |
+| `apiVersion` | `1.21.4` | Paper and Bukkit-style plugins; Sculk's oldest supported Paper |
+| `pluginDescription`, `authors`, `website`, `foliaSupported`, `bootstrapper` | unset | `bootstrapper` needs `PAPER` |
+| `relocationPrefix` | `<main package>.libs` | Where `SHADE` relocates Sculk, Kotlin and kotlinx |
+| `loaderClass` | `<main package>.SculkLibraryLoader` | The generated Paper loader |
+| `minimumJava` | 25 for Paper 26.x and Velocity, 21 otherwise | What the Doctor checks bytecode against |
+| `sculkVersion` | the plugin's version | The BOM and every module |
+
+`modules("paper", "config")` and `module("commands-paper")` take module names with or without `sculk-`.
+`pluginDependency(name) { required; load; joinClasspath; bootstrap }` declares another plugin; `load` is
+Paper's `BEFORE` (it loads first, the default), `AFTER` or `OMIT`. A Bukkit-style plugin maps these onto
+`depend`, `softdepend` and `loadbefore`, a Velocity plugin onto `dependencies` with `optional`. A
+combination a flavour cannot express, such as a required plugin that loads after yours in `plugin.yml`,
+fails the build with the reason.
+
+## How Sculk reaches the server
+
+| Flavour | `LIBRARY_LOADER` | `SHADE` |
+| --- | --- | --- |
+| `BUKKIT` | `libraries:` in `plugin.yml`; Paper downloads them from its Maven Central mirror | Shaded and relocated |
+| `PAPER` | A generated `PluginLoader` hands them to Paper's `MavenLibraryResolver` through `MAVEN_CENTRAL_DEFAULT_MIRROR` | Shaded and relocated |
+| `VELOCITY` | Not available: Velocity has no library loader | Shaded and relocated (always) |
+
+Under `LIBRARY_LOADER` the jar holds only your classes and the plugin integrations, such as
+`sculk-luckperms`: Paper's library class loader cannot see other plugins, so those are shaded and their own
+dependencies are still listed for the server. Put other libraries you want the server to load in the
+`sculkLibrary` configuration:
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    sculkLibrary("net.dv8tion:JDA:6.7.0")
+}
+```
+
+`libraries:` in `plugin.yml` can only name artifacts on Maven Central, and the server never relocates them. A
+Paper plugin can add more repositories to its loader with
+`libraryRepository("codemc", "https://repo.codemc.io/repository/maven-releases/")`. Anything in `implementation`
+is shaded. `generateSculkMetadata` fails the build for what no loader can fetch, naming the fix:
+
+- a `sculkLibrary` that is not a Maven artifact, such as `files(...)` or another project: move it to
+  `implementation`;
+- `libraryRepository` on a `BUKKIT` plugin, whose `plugin.yml` reads Central only: use the `PAPER` flavour or
+  shade what is not on Central.
+
+A snapshot library gets a warning instead, because Central has none and the server would fail to download it at
+startup; a Paper plugin with its own `libraryRepository` is exempt. Gradle does not say which repository an
+artifact came from, so a release that exists only in another repository is not caught at build time.
+
+Under `SHADE`, `studio.sculk`, `kotlin` and `kotlinx` are relocated under `relocationPrefix`, service files are
+merged, and nothing is minimised.
+
+## Run a server
+
+| Task | Starts |
+| --- | --- |
+| `runServer` | Paper, by default the version and build Sculk is tested on |
+| `runFolia` | Folia |
+| `runVelocity` | Velocity |
+
+```kotlin title="build.gradle.kts"
+sculk {
+    servers {
+        paperVersion = "1.21.4"
+        paperBuild = 232
+    }
+}
+```
+
+Every run task passes `-Dsculk.development=true`, which turns on Sculk's
+[development checks](/reference/glossary/); `dev { developmentChecks = false }` leaves it out.
+
+### Change code without restarting
+
+Paper disables `/reload` once a plugin registers lifecycle handlers, as Sculk does, and for good reason: a plugin's
+classes cannot be unloaded while Paper's registries, Brigadier, other plugins or a static cache still hold them, and
+no Paper API replaces one plugin's class loader. Plugin managers that try leak the old classes or break other plugins, so Sculk has no reload command.
+`./gradlew runServer --continuous` does not help either: Gradle watches for changes only after the build finishes,
+and `runServer` runs until the server stops.
+
+What does work is hot swap into the running server:
+
+```kotlin title="build.gradle.kts"
+sculk {
+    dev { hotswap = true }
+}
+```
+
+`runServer` and `runFolia` then start on the [JetBrains Runtime](https://github.com/JetBrains/JetBrainsRuntime) for
+the server's Java (21 for Paper 1.21.x, 25 for 26.x) with `-XX:+AllowEnhancedClassRedefinition`. Gradle resolves it
+as a toolchain, so apply a resolver in `settings.gradle.kts` if the JetBrains Runtime is not installed:
+
+```kotlin title="settings.gradle.kts"
+plugins {
+    id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
+}
+```
+
+1. Start the server with `./gradlew runServer --debug-jvm`; it waits for a debugger on port 5005.
+2. Attach your IDE's remote JVM debugger (IntelliJ IDEA: a *Remote JVM Debug* configuration on `localhost:5005`).
+3. Edit, then reload changed classes (IntelliJ IDEA: *Run → Debugging Actions → Reload Changed Classes*).
+
+Method bodies, new methods, new fields and new classes apply at once. Code that already ran does not run again: a
+changed listener or command body applies, a new listener, command or config default needs a restart. Translations
+and configs reload in place without hot swap: `TranslationFiles.reload()` and [`ConfigFile.watch`](/guides/config/).
+Hot swap needs `LIBRARY_LOADER`: under `SHADE` the jar holds relocated Sculk and Kotlin that recompiled classes do
+not refer to, so the setting is ignored with a warning, and `runVelocity` never hot swaps.
+
+## The Doctor
+
+`./gradlew sculkDoctor` (also part of `check`) reads the finished jar and the resolved dependencies and fails
+on errors. The report is in `build/reports/sculk/doctor.txt` and, for CI, `doctor.json`.
+
+| Id | Check | Catches |
+| --- | --- | --- |
+| SD001 | `java-level` | Classes in the jar or a loaded library newer than the servers' Java |
+| SD002 | `kotlin-stdlib-twice` | Kotlin both shaded and loaded, shaded twice, or listed at two versions; unrelocated Kotlin in a shared class loader |
+| SD003 | `missing-runtime-entry` | A Sculk module you compile against that nothing loads (a `compileOnly` Sculk module), a library both shaded and loaded, an integration listed for the library loader |
+| SD004 | `relocation-collision` | Relocations that collide, chain or land in a reserved namespace; service files left naming moved classes |
+| SD005 | `shaded-provided-api` | A shaded GPL plugin API or any API a server or plugin provides (the list in `LICENSING.md`) |
+| SD006 | `api-version` | A missing or malformed `api-version`, one older than Sculk supports or newer than the Paper API you compile against |
+| SD007 | `api-version-below-usage` | Paper API your classes use that is missing on a version your `api-version` claims (see [the compatibility report](#the-compatibility-report)) |
+| SD008 | `paper-api-at-risk` | A warning: Paper API removed on the newest version, experimental, or not checked for an `api-version` between tested versions |
+
+Use the `sculkLibrary` configuration or `modules(...)` instead of `compileOnly` for Sculk modules; SD003
+exists because that mistake compiles and then fails on the server.
+
+## Metrics
+
+`metrics { bstats(12345) }` adds [bStats](https://bstats.org) with your plugin's service id:
+
+```kotlin title="build.gradle.kts"
+sculk {
+    metrics {
+        bstats(12345)
+        bstatsVersion = "3.2.1"                     // default: the version this Sculk was released with
+        metricsClass = "com.example.hud.HudMetrics" // default: <main package>.SculkMetrics
+    }
+}
+```
+
+`bstats-bukkit` (or `bstats-velocity` on Velocity) goes into `implementation` and is shaded under every packaging,
+because bStats refuses to run unrelocated; `org.bstats` is relocated to `bstats` under `relocationPrefix`.
+`generateSculkMetrics` writes `metricsClass`, a Java class with `SERVICE_ID` and `start(plugin)` (on Velocity,
+`start(factory, plugin)` with the injected `Metrics.Factory`). Call it from your plugin; see
+[Metrics](/guides/updates/#metrics).
+
+## Translations
+
+`./gradlew sculkTranslations` (also part of `check`) checks the bundles
+[`TranslationFiles`](/guides/text/#translations-and-plurals) loads: every `messages_<language>[_<COUNTRY>].properties`
+against the default locale's bundle. A missing key, a plural without its `other` form, or a placeholder a
+translation drops or invents fails the build with the file, the key and the fix; a key the default bundle lacks is
+a warning. The report is in `build/reports/sculk/translations.txt`. Without bundles the task is skipped.
+
+```kotlin title="build.gradle.kts"
+sculk {
+    translations {
+        directory = layout.projectDirectory.dir("src/main/resources/messages") // default src/main/resources/lang
+        defaultLocale = "en_GB"                                               // default en
+        style("brand")                                                        // a theme style of your own
+    }
+}
+```
+
+## Resource packs
+
+Put an unpacked pack in `src/main/resourcepack` (`assets/<namespace>/...`, optionally your own
+`pack.mcmeta`) and `./gradlew build` does the rest: `sculkResourcePack` checks it, zips it so the same files
+always give the same bytes and SHA-1, and puts it into the jar; `generateSculkAssets` writes constants for what
+it defines. Without the directory both tasks are skipped.
+
+```kotlin title="build.gradle.kts"
+import studio.sculk.tooling.pack.PackEmbedding
+
+sculk {
+    resourcePack {
+        description = "HUD assets"            // the generated pack.mcmeta's description
+        embedding = PackEmbedding.HASH_AND_URL // or ZIP (default) or NONE
+        url = "https://cdn.example.com/hud-{sha1}.zip"
+        assetsClass = "com.example.hud.HudAssets"
+    }
+}
+```
+
+| Property | Default | Meaning |
+| --- | --- | --- |
+| `source` | `src/main/resourcepack` | The unpacked pack |
+| `packName` | the plugin id | Its name in the jar and at its host |
+| `description` | the plugin name | Written into a generated `pack.mcmeta` |
+| `minFormat`, `maxFormat` | the format of `apiVersion`, and of the newest Minecraft Sculk is tested on | The formats the pack claims, such as `"46"` and `"97.1"` |
+| `embedding` | `ZIP` | `ZIP` puts the zip and its SHA-1 in the jar; `HASH_AND_URL` only the SHA-1 and `url` (`{sha1}` is replaced); `NONE` nothing |
+| `maxFileSize` | 8 MiB | The largest file the pack may hold |
+| `typedAssets`, `assetsClass` | `true`, `<main package>.Assets` | The generated constants, for Kotlin projects |
+| `glyph(name, texture, ascent, height)` | none | Adds the PNG `texture` as glyph `name` of `glyphFont`, drawn by `<glyph:name>` |
+| `glyphFont` | `<packName>:glyphs` | The font declared glyphs are written to |
+| `shiftFont` | `false` | Adds the `sculk:shift` font `<shift:N>` draws with |
+
+The build fails, listing every problem, on malformed JSON, paths a client skips, a model's missing parent or
+texture, an item model definition's missing model, a font's missing bitmap, a sound file `sounds.json` names
+but the pack lacks, a file that is not a PNG but says so, and files over `maxFileSize`. References into
+`minecraft:` are not checked. The zip and its SHA-1 are also in `build/sculk/resourcepack/`, and the report in
+`build/reports/sculk/resourcepack.txt`.
+
+At run time `sculk-resourcepack` reads the pack back:
+
+```kotlin
+override suspend fun start() {
+    val pack = BundledPack.load("hud", javaClass.classLoader).getOrThrow()
+    val hosted = pack.publish(host).getOrThrow() // ZIP: through your PackHost
+    // HASH_AND_URL: pack.hosted()
+}
+```
+
+Typed assets are a Kotlin object with `Sounds`, `Fonts`, `Glyphs` and `ItemModels`, each a set of string
+constants: `Assets.Sounds.UI_CLICK` is `"hud:ui.click"`, `Assets.Glyphs.HUD_COIN` the character that draws
+`coin.png` in the `hud` font. Names are the path in upper snake case; a category with several namespaces
+prefixes them. Make a key with `Key.key(Assets.Sounds.UI_CLICK)`. The file compiles in explicit API mode.
+
+Declared glyphs get characters from U+E000 in name order and an advance measured from the PNG, are written to
+`glyphFont`, and appear as `Assets.GlyphTags.COIN` (`"<glyph:coin>"`). The jar also gets
+`<packName>.glyphs.json`, which `BundledPack.glyphs()` reads so `Text.withGlyphs` can draw them; see
+[Glyphs and shifts](/guides/text/#glyphs-and-shifts). The build also runs the pack model's version rules
+(PR001 to PR014, listed in [Resource packs](/guides/resource-packs/#version-rules)) for `minFormat` to `maxFormat`.
+
+## The compatibility report
+
+`./gradlew sculkCompatibility` checks every Paper class, method and field your own classes use against each
+Minecraft version Sculk is tested on, from your `apiVersion` to the newest, using data that ships with the
+plugin (no network). It writes `build/reports/sculk/compatibility.txt` and `.json`:
+
+```text
+Sculk compatibility: api-version 1.21.4, 12 Paper API symbols checked against 1.21.4, 1.21.11, 26.1.2, 26.2, 26.3, 26.4
+  claims: 1.21.4, 1.21.11, 26.1.2, 26.2, 26.3, 26.4
+  api-version must be at least 1.21.11 for what the plugin uses
+  TOO_NEW (1)
+    org.bukkit.Bukkit#forcesDefaultGameMode()Z
+      1.21.4 MISSING  1.21.11 ok  26.1.2 ok  26.2 ok  26.3 ok  26.4 ok
+      used by com.example.Main
+```
+
+The Doctor runs the same analysis: SD007 fails the build when `apiVersion` is lower than what you use, SD008
+warns about removed and experimental API. If you guard a call yourself, leave it out:
+
+```kotlin title="build.gradle.kts"
+sculk {
+    compatibility {
+        ignore("org.bukkit.Bukkit#forcesDefaultGameMode") // a member
+        ignore("io.papermc.paper.datacomponent.")         // a package, ending in a dot
+    }
+}
+```
+
+Only your own classes are checked; Sculk's modules adapt to the server themselves. Adventure and Brigadier
+differences between versions are not covered.
+
+## Migrate from Sculk 5
+
+Apply the plugin to a Sculk 5 project and run `./gradlew sculkMigrate`. It prints what it would change: JitPack
+coordinates and catalog versions to Sculk 6, imports of classes that moved, and a renamed class's uses in the
+same file. `./gradlew sculkMigrate --apply` writes them. Everything it cannot change safely, such as a 5.x menu
+or a `setup()` that must become `suspend fun start()`, is listed with file and line. The full mapping is in
+`MIGRATION_5_TO_6.md`.

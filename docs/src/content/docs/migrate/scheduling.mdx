@@ -1,0 +1,246 @@
+---
+title: Scheduling, from BukkitScheduler and FoliaLib
+description: "Replace sync and async tasks with execution contexts that name what the work owns, so one plugin is correct on Paper, Folia and Canvas."
+module: sculk-coroutines, sculk-paper
+since: '6.0'
+runs: any
+support:
+  paper: { level: full }
+  folia: { level: full }
+  canvas: { level: full }
+  velocity: { level: full, note: "Proxy and Async only: a proxy has no regions" }
+compiled: true
+---
+
+import { Aside } from '~/components/mdx';
+
+This page moves scheduled work from `BukkitScheduler` or FoliaLib to Sculk's
+[execution contexts](/concepts/execution/). The contract is in
+[`THREADING.md`](https://github.com/SculkStudios/sculk-library/blob/dev/THREADING.md). The comparisons
+use FoliaLib 0.5.2.
+
+No extra dependency beyond your platform module: `withAsync`, `withGlobal` and `repeating` are in
+`sculk-coroutines`, and `withEntity`, `withRegion` and `teleportTo` for Bukkit types are in
+`sculk-paper` (package `studio.sculk.paper`).
+
+## What changes in shape
+
+`BukkitScheduler` asks "sync or async?". That question has one answer on Paper, where one main
+thread owns the world, and no useful answer on Folia and Canvas, where each region ticks on its own
+thread and a block, entity or world touched from the wrong thread throws. FoliaLib keeps the
+question and answers it per platform. Sculk replaces it: work says what it must own, and the
+platform picks the thread.
+
+| Context | Owns |
+| --- | --- |
+| `Global` | Time, weather, game rules, console commands |
+| `Region(world, chunkX, chunkZ)` | One chunk and the blocks in it |
+| `Entity(entity)` | One entity, wherever it moves |
+| `Async` | No game state |
+
+You write the work as a coroutine and enter a context with `withGlobal`, `withRegion`, `withEntity`
+or `withAsync`. Each suspends until the block has run there, then returns its value.
+
+## 1. Async work, then back on the player
+
+**Before: BukkitScheduler** (breaks on Folia)
+
+```java foreign
+Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+    String data = database.load(player.getUniqueId());
+    Bukkit.getScheduler().runTask(plugin, () -> player.sendMessage(data));
+});
+```
+
+**Before: FoliaLib**
+
+```java foreign
+FoliaLib foliaLib = new FoliaLib(plugin);
+foliaLib.getScheduler().runAsync(task -> {
+    String data = database.load(player.getUniqueId());
+    foliaLib.getScheduler().runAtEntity(player, entityTask -> player.sendMessage(data));
+});
+```
+
+**After: Sculk**
+
+```kotlin
+import studio.sculk.execution.EntityResult
+import studio.sculk.execution.withAsync
+import studio.sculk.paper.withEntity
+
+sculk.scope.launch {
+    val data = withAsync { database.load(player.uniqueId) }
+    withEntity(player) { player.sendMessage(data) }
+}
+```
+
+`withEntity` runs on the thread that owns the player: the main thread on Paper, the player's region
+on Folia and Canvas, and it follows the player when they teleport. It returns an `EntityResult`, so
+a player who left while the query ran is not an exception:
+
+```kotlin
+when (val outcome = withEntity(player) { player.sendMessage(data) }) {
+    is EntityResult.Ran -> Unit
+    is EntityResult.Gone -> logger.fine("${outcome.entity.description} left before the reply.")
+}
+```
+
+`sculk.scope.launch` starts in the scope's home context, `Global`, so the first line of the
+coroutine is not a game thread of any player. The scope belongs to the plugin and ends when it
+disables, which cancels what is still waiting.
+
+## 2. A delayed task
+
+**Before: BukkitScheduler and FoliaLib**
+
+```java foreign
+Bukkit.getScheduler().runTaskLater(plugin, () -> player.sendMessage("Ready"), 100L);
+
+// FoliaLib
+foliaLib.getScheduler().runAtEntityLater(player, task -> player.sendMessage("Ready"), 100L);
+```
+
+**After: Sculk**
+
+```kotlin
+import studio.sculk.execution.ExecutionContext
+import studio.sculk.paper.ref
+import studio.sculk.task.delayed
+
+sculk.scope.delayed(delayTicks = 100, context = ExecutionContext.Entity(player.ref)) {
+    player.sendMessage("Ready")
+}
+```
+
+Inside a coroutine you can wait in place instead: `delayTicks(100)` suspends for 100 ticks and
+resumes in the same context. A delay of zero or less means the next tick, never "now". If the
+player is gone when the delay ends, the work is cancelled and your block does not run.
+
+## 3. A repeating task
+
+**Before**
+
+```java foreign
+BukkitTask task = Bukkit.getScheduler().runTaskTimer(plugin, this::autosave, 20L, 20L * 60 * 5);
+task.cancel();
+
+// FoliaLib
+WrappedTask wrapped = foliaLib.getScheduler().runTimer(this::autosave, 20L, 20L * 60 * 5);
+wrapped.cancel();
+```
+
+**After: Sculk**
+
+```kotlin
+import studio.sculk.task.repeating
+
+val job = sculk.scope.repeating(periodTicks = 20 * 60 * 5, context = ExecutionContext.Async, initialDelayTicks = 20) {
+    autosave()
+}
+job.cancel()
+```
+
+`repeating` waits `initialDelayTicks`, runs the action, then waits `periodTicks` after the action
+finishes, so a slow action never runs twice at once. A run that throws is reported to the plugin's
+failure handler and the schedule continues. The task is a kotlinx `Job`, and it ends when the scope
+closes, so you do not cancel it in `onDisable`.
+
+## 4. Touching a block or the world
+
+**Before: FoliaLib**
+
+```java foreign
+foliaLib.getScheduler().runAtLocation(location, task -> location.getBlock().setType(Material.STONE));
+```
+
+**After: Sculk**
+
+```kotlin
+import studio.sculk.paper.withRegion
+
+sculk.scope.launch {
+    withRegion(location) { location.block.type = Material.STONE }
+    withGlobal { server.dispatchCommand(server.consoleSender, "save-all") }
+}
+```
+
+`withRegion(location)` runs on whichever region owns that chunk at the moment the work runs. Do not
+keep a `Chunk` or `Block` across a suspension in a region context: regions merge and split while a
+coroutine waits.
+
+## 5. Teleporting, then continuing
+
+**Before: FoliaLib**
+
+```java foreign
+foliaLib.getScheduler().teleportAsync(player, destination).thenAccept(done -> player.sendMessage("Arrived"));
+```
+
+**After: Sculk**
+
+```kotlin
+import studio.sculk.paper.teleportTo
+
+sculk.scope.launch {
+    player.teleportTo(destination)
+    withEntity(player) { player.sendMessage("Arrived") }
+}
+```
+
+`teleportTo` returns `EntityResult<Boolean>`. You resume in your own context, not at the
+destination, so enter the entity again to keep working on it.
+
+## Concept mapping
+
+| Their concept | In Sculk |
+| --- | --- |
+| `runTask`, FoliaLib `runNextTick` | `withGlobal { }`, or `scope.delayed(delayTicks = 1)` |
+| `runTaskAsynchronously`, FoliaLib `runAsync` | `withAsync { }` |
+| `runTaskLater`, FoliaLib `runLater` | `scope.delayed(delayTicks, context) { }`, or `delayTicks(n)` in a coroutine |
+| `runTaskTimer`, FoliaLib `runTimer` | `scope.repeating(periodTicks, context, initialDelayTicks) { }` |
+| FoliaLib `runAtEntity`, `runAtEntityLater` | `withEntity(entity) { }`, `ExecutionContext.Entity(entity.ref)` |
+| FoliaLib `runAtLocation` | `withRegion(location) { }`, `ExecutionContext.Region` |
+| FoliaLib `teleportAsync` | `entity.teleportTo(location)` |
+| `BukkitTask`, `WrappedTask` | `kotlinx.coroutines.Job`; `cancel()` |
+| Callbacks nested in callbacks | Sequential code in one coroutine |
+| `isFolia()` branches | None; the platform adapter picks the thread. `sculk.platform.kind` reports `PAPER`, `FOLIA` or `CANVAS` if you must know |
+| Cron-like scheduling you write | `scope.cron(CronExpression.parse("55 3 * * *").getOrThrow(), zone) { }` |
+| Batching large loops across ticks | `scope.batches(perTick = 5, source = { ... }) { item -> }` and `regionBatch` |
+| Debouncing or throttling by hand | `Debouncer` and `Throttler` |
+| Testing with a mock scheduler | `FakeExecutor` from `sculk-testkit`; ticks are advanced by the test |
+
+## What is different
+
+- **Folia-safe by construction.** You never call `Bukkit.getScheduler()`, which throws on Folia.
+  Work that touches an entity says so and runs where the entity lives.
+- **Entity work has an outcome.** `Ran(value)` or `Gone(entity)`. A player who disconnected does
+  not make your block run on a retired entity.
+- **Values are not shared across contexts by luck.** After `withAsync`, you are back where you
+  started. Nothing captured from a region is valid after a teleport, and a `Chunk` or `Block` read
+  before a suspension may be stale after it.
+- **Failure is a value where it is expected.** I/O and input return `SculkResult`; do those inside
+  `withAsync` and handle the result. A refused dispatch cancels the coroutine, and its `finally`
+  blocks run on a thread that owns nothing, so cleanup must not touch the world.
+- **Shutdown does not schedule.** On Folia and Canvas, `onDisable` runs after the tick threads
+  stop. Save synchronously in `stop()`. Scheduled work would never run.
+- **Tasks are tracked.** Closing the runtime retires every pending Sculk task, so a coroutine
+  waiting on one is cancelled and not left suspended.
+- **`Async` is bounded.** At most 16 threads per plugin, borrowed from the coroutine IO pool.
+
+<Aside>
+  A delay is in ticks, and on `Async` or a proxy a tick is 50 ms of wall-clock time. Kotlin's
+  `delay(ms)` measures wall-clock time and then re-dispatches to the context. Use `delayTicks`
+  where ticks matter.
+</Aside>
+
+## Not covered
+
+- **A synchronous teleport.** Only `teleportTo`, which calls `teleportAsync`, is exposed.
+- **Per-world and per-entity scopes.** `THREADING.md` describes them; Sculk has none. Per-player
+  session scopes are `PlayerScopes` ([events](/guides/events/)), and the development thread checker is
+  in [execution contexts](/concepts/execution/).
+- **A `Location`-based delayed task as one call.** Use `withRegion(location)` after a `delayTicks`
+  in a coroutine, or `delayed(context = ExecutionContext.Region(...))`.
+- **`runTaskAsynchronously` on more than 16 threads** or a custom pool. Use your own executor
+  and return to a context with `withGlobal`, `withEntity` or `withRegion`.

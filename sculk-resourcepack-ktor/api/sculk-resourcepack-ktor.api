@@ -1,0 +1,38 @@
+public final class studio/sculk/resourcepack/ktor/EmbeddedPackHost : studio/sculk/SculkHandle, studio/sculk/resourcepack/PackHost {
+	public static final field Companion Lstudio/sculk/resourcepack/ktor/EmbeddedPackHost$Companion;
+	public fun close ()V
+	public fun getName ()Ljava/lang/String;
+	public final fun getPort ()I
+	public final fun getPublicUrl ()Ljava/net/URI;
+	public final fun getPublished ()Ljava/util/List;
+	public fun publish (Ljava/lang/String;[BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun toString ()Ljava/lang/String;
+	public final fun unpublish (Ljava/lang/String;)Z
+}
+
+public final class studio/sculk/resourcepack/ktor/EmbeddedPackHost$Companion {
+	public final fun open (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/resourcepack/ktor/PackHostSettings;Lstudio/sculk/web/WebEngine;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun open$default (Lstudio/sculk/resourcepack/ktor/EmbeddedPackHost$Companion;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/resourcepack/ktor/PackHostSettings;Lstudio/sculk/web/WebEngine;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/resourcepack/ktor/PackHostSettings {
+	public static final field Companion Lstudio/sculk/resourcepack/ktor/PackHostSettings$Companion;
+	public static final field DEFAULT_MAX_DOWNLOADS I
+	public static final field DEFAULT_MAX_DOWNLOADS_PER_CLIENT I
+	public static final field DEFAULT_MAX_PACKS I
+	public static final field DEFAULT_MAX_TOTAL_BYTES J
+	public static final field DEFAULT_REQUESTS I
+	public fun <init> (Lstudio/sculk/web/WebSettings;Ljava/net/URI;IJII)V
+	public synthetic fun <init> (Lstudio/sculk/web/WebSettings;Ljava/net/URI;IJIIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getMaxDownloads ()I
+	public final fun getMaxDownloadsPerClient ()I
+	public final fun getMaxPacks ()I
+	public final fun getMaxTotalBytes ()J
+	public final fun getPublicUrl ()Ljava/net/URI;
+	public final fun getWeb ()Lstudio/sculk/web/WebSettings;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/resourcepack/ktor/PackHostSettings$Companion {
+}
+

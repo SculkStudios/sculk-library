@@ -1,0 +1,246 @@
+---
+title: Configs, from Configurate and FileConfiguration
+description: "Move a plugin's config from Configurate or Bukkit's FileConfiguration to a typed data class that is generated, validated and reloaded as a whole."
+module: sculk-config
+since: '6.0'
+runs: any
+support:
+  paper: { level: full }
+  folia: { level: full }
+  canvas: { level: full }
+  velocity: { level: full, note: "as on the servers" }
+compiled: true
+---
+
+import { Aside } from '~/components/mdx';
+
+This page moves a config from Configurate or Bukkit's `FileConfiguration` to
+[`sculk-config`](/guides/config/). Read that guide for validation, migrations and environment
+placeholders. `sculk-config` reads YAML into a Kotlin data class with kotlinx.serialization. The comparisons use
+Configurate 4.2.0 and Bukkit's `FileConfiguration` as the Paper API has it.
+
+```kotlin title="build.gradle.kts"
+plugins {
+    kotlin("plugin.serialization") version "2.5.0"
+}
+
+dependencies {
+    implementation("studio.sculk:sculk-config:6.0.0")
+}
+```
+
+## What changes in shape
+
+Bukkit's `getConfig()` hands you a tree you read by string key with a default at every call site.
+Configurate gives you either a node tree or, with the object mapper, a mutable class. In Sculk the
+shape of the config is one immutable `@Serializable` data class whose properties all have defaults.
+The file is generated from that class, and `ConfigFile.value` is always a complete, valid instance.
+
+## 1. A config with defaults
+
+**Before: FileConfiguration**
+
+```java foreign
+@Override
+public void onEnable() {
+    saveDefaultConfig();                       // copies config.yml from the jar
+    int maxPlayers = getConfig().getInt("max-players", 100);
+    String welcome = getConfig().getString("welcome-message", "<green>Welcome!");
+}
+```
+
+**Before: Configurate**
+
+```java foreign
+@ConfigSerializable
+class Settings {
+    @Comment("Shown to players when they join.")
+    String welcomeMessage = "<green>Welcome!";
+    int maxPlayers = 100;
+}
+
+YamlConfigurationLoader loader = YamlConfigurationLoader.builder()
+    .path(dataFolder.toPath().resolve("config.yml"))
+    .build();
+CommentedConfigurationNode root = loader.load();
+Settings settings = root.get(Settings.class);
+```
+
+**After: Sculk**
+
+```kotlin
+import kotlinx.serialization.Serializable
+import studio.sculk.config.Comment
+import studio.sculk.config.ConfigFile
+import studio.sculk.config.Range
+import studio.sculk.config.SculkConfig
+import studio.sculk.getOrThrow
+import studio.sculk.paper.SculkPaperPlugin
+
+@Serializable
+data class Settings(
+    @Comment("Shown to players when they join.")
+    val welcomeMessage: String = "<primary>Welcome!",
+    @Range(min = 1, max = 500)
+    val maxPlayers: Int = 100,
+)
+
+class MyPlugin : SculkPaperPlugin() {
+    lateinit var settings: ConfigFile<Settings>
+
+    override suspend fun start() {
+        settings = SculkConfig.load<Settings>(dataPath.resolve("config.yml")) {
+            header = listOf("My plugin.")
+        }.getOrThrow()
+    }
+}
+```
+
+- There is no `config.yml` in your jar. A missing file is written from the defaults, with the
+  `@Comment` lines and a `config-version` key. Keys the file lacks are added the next time it is
+  loaded or saved.
+- `maxPlayers` is written `max-players`. Keys are kebab-case without any naming setup.
+- `SculkConfig.load` returns a `SculkResult`. `getOrThrow()` disables a plugin that cannot start
+  without a config. To keep running instead, handle the failure; see below.
+- Read a value with `settings.value.maxPlayers`. It never blocks and has no default at the call site.
+
+## 2. Nested sections, lists and maps
+
+**Before: Configurate** needs a nested `@ConfigSerializable` class, and `node.node("a", "b").getList(...)`
+for a path.
+
+**After: Sculk**
+
+```kotlin
+@Serializable
+data class Offer(val item: String, @Range(min = 1, max = 64) val amount: Int = 1)
+
+@Serializable
+data class ShopSettings(
+    val offers: List<Offer> = listOf(Offer("bread", 16), Offer("torch", 64)),
+    val prices: Map<String, Int> = emptyMap(),
+)
+```
+
+Nested sections are nested data classes. A section with keys you do not know in advance is a
+`Map<String, T>`. Sealed hierarchies are selected with a `type:` key, and enums accept any case.
+
+## 3. Reload, and what happens when the file is wrong
+
+**Before: FileConfiguration**
+
+```java foreign
+reloadConfig();                       // a broken file gives you an empty or partial config
+int maxPlayers = getConfig().getInt("max-players", 100);
+```
+
+**Before: Configurate**
+
+```java foreign
+try {
+    settings = loader.load().get(Settings.class);
+} catch (ConfigurateException e) {
+    getLogger().severe(e.getMessage());
+}
+```
+
+**After: Sculk**
+
+```kotlin
+private val reloadCommand = command("myplugin-reload") {
+    permission = "myplugin.reload"
+    executes {
+        val result = withAsync { settings.reload() }        // blocks on file I/O: never on a tick thread
+        when (result) {
+            is SculkResult.Success -> reply("<success>Reloaded.")
+            is SculkFailure -> reply("<danger>Not reloaded: <reason>", "reason" to result.describe())
+        }
+    }
+}
+```
+
+A reload that fails to parse, migrate or validate leaves `settings.value` untouched and returns why.
+A message names the file, the key, the line, what was expected and what was found, for example
+`config.yml: max-players (line 1): expected an integer between 1 and 500, found 900.` The old config
+keeps running, which is the difference from `reloadConfig()`.
+
+To reload when an operator saves the file, and to run code on every change:
+
+```kotlin
+settings.watch(sculk.scope) { failure -> logger.warning(failure.describe()) }
+settings.onChange { updated -> logger.info("Config reloaded: ${updated.maxPlayers} players.") }
+```
+
+`watch` reloads a short debounce after the last write of a burst, 500 ms unless you pass another
+`Duration`, and ignores Sculk's own writes. The scope owns the watcher, so it stops when the plugin
+disables. Listeners run in the scope's home context, the global region on a server, unless you pass
+another [execution context](/migrate/scheduling/), such as `ExecutionContext.Async` for a listener
+that only does I/O.
+
+## 4. Saving a change
+
+**Before: FileConfiguration**
+
+```java foreign
+getConfig().set("max-players", 200);
+saveConfig();                          // drops the operator's comments
+```
+
+**After: Sculk**
+
+```kotlin
+settings.save(settings.value.copy(maxPlayers = 200))
+settings.update(mapOf("max-players" to "200"))      // by path, as text, for an editor
+```
+
+Both run every check a load runs, keep the operator's comments, key order and unknown keys, and
+write atomically. If the file changed on disk since Sculk last read it, they fail with
+`ConfigConflict` and write nothing, so an operator's edit is not overwritten. Both block on file
+I/O, so call them from `withAsync { }`.
+
+## Concept mapping
+
+| Their concept | In Sculk |
+| --- | --- |
+| `saveDefaultConfig()` and a `config.yml` in the jar | Generated from the data class defaults on first load |
+| `getConfig().getInt("path", default)` | `settings.value.property` |
+| `reloadConfig()`, `loader.load()` | `ConfigFile.reload()`, which returns a `SculkResult` |
+| `saveConfig()`, `loader.save(node)` | `ConfigFile.save(value)` or `update(changes)` |
+| `@ConfigSerializable` class | `@Serializable` data class |
+| `@Comment` | `studio.sculk.config.Comment` |
+| `@Setting("name")` | The property name, in kebab-case |
+| Field initializers as defaults | Constructor default values |
+| Configurate `ConfigurateException` | `InvalidConfig` with file, path, line, expected and received |
+| A config version field you manage | `version` and `migration(from) { rename; remove; set }`, with a backup of the original |
+| Hand-written range checks | `@Range`, `@DecimalRange`, `@NotBlank`, and `validate { ensure(...) }` |
+| File watcher you write | `ConfigFile.watch` and `onChange` |
+| `YamlConfigurationLoader` | `SculkConfig.load`; YAML only |
+
+## What is different
+
+- **Values are placeholders.** A text in a config, such as `welcomeMessage`, is a template you may
+  trust to be written by an operator. Do not paste a player's name into it; fill it with placeholders
+  when you send it, as in [Text](/guides/text/).
+- **Failure is a value.** Loading, reloading, saving and updating return `SculkResult`. None of
+  them throws for a bad file, and the failure's message is meant for a server owner.
+- **A reload is all or nothing.** `ConfigFile.value` is always complete and valid, so a listener
+  never sees a half-read config.
+- **Saves do not overwrite the operator.** The conflict check is on by default.
+- **Secrets.** A value typed `ConfigSecret` is never echoed in an error message, and an environment
+  placeholder `${NAME}` or `${NAME:-default}` is read on load and never written back.
+- **Folia-safe.** `sculk-config` depends only on `sculk-core` and touches no world state, so it
+  runs on any thread and on Velocity. Do the file I/O off the tick thread.
+
+## Not covered
+
+- **Other formats.** Configurate reads HOCON, JSON, TOML and more. `sculk-config` reads YAML.
+- **A node tree.** There is no `ConfigurationNode` to walk. Model dynamic data with a `Map`, or a
+  sealed class.
+- **Mutable config objects.** Properties are `val`; make a changed copy and `save` it.
+- **Bukkit `ConfigurationSerializable` objects in YAML**, such as an `ItemStack` stored with
+  `config.set("item", stack)`. Store the pieces as data, or describe an item with an item spec; see
+  [Items](/guides/items/).
+- **Per-key type serializers like Configurate's `TypeSerializerCollection`.** Serializers are per
+  type, not per key: `ConfigSerializers.DEFAULT` covers durations, UUIDs, locales, paths and keys,
+  and `serializers` adds your own; see [Types](/guides/config/#types).
+- **`getConfig()` inside the jar as a source of defaults.** The data class is the single source.

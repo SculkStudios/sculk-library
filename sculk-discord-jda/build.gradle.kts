@@ -1,18 +1,27 @@
 plugins {
-    id("sculk.module")
+    id("sculk.library")
+    id("sculk.publish")
 }
 
-description = "Sculk Studio — the JDA backend for sculk-discord"
+description = "Sculk Studio Discord on JDA: the sculk-discord message tree, commands and interactions over a JDA gateway."
 
 dependencies {
     api(project(":sculk-discord"))
+    // Apache-2.0, but it reaches LGPL-2.1 through trove4j and brings OkHttp, Jackson and Kotlin of its own, which a
+    // plugin must not shade (LICENSING.md); consumers load it through Paper's library loader. Audio is not used.
+    compileOnly(libs.jda) {
+        exclude(group = "club.minnced")
+        exclude(group = "com.google.crypto.tink")
+    }
+    testImplementation(libs.jda) {
+        exclude(group = "club.minnced")
+        exclude(group = "com.google.crypto.tink")
+    }
+    testImplementation(project(":sculk-testkit"))
+}
 
-    // compileOnly, like every other backend adapter here. A consumer declares JDA itself: a Paper
-    // plugin through `libraries:` in its paper-plugin.yml, a standalone bot as a normal runtime
-    // dependency. Bundling it would drag two LGPL-2.1 transitives into whatever it is shipped in.
-    compileOnly(libs.jda)
-
-    testImplementation(libs.jda)
-    testImplementation(testFixtures(project(":sculk-discord")))
-    testImplementation(libs.coroutines.test)
+kotlin {
+    compilerOptions {
+        optIn.add("studio.sculk.annotation.SculkExperimental")
+    }
 }

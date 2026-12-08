@@ -1,0 +1,263 @@
+public final class studio/sculk/doctor/Doctor {
+	public static final field Companion Lstudio/sculk/doctor/Doctor$Companion;
+	public static final field DEFAULT_COMMAND Ljava/lang/String;
+	public static final field JSON_FILE Ljava/lang/String;
+	public static final field PERMISSION Ljava/lang/String;
+	public fun <init> (Lstudio/sculk/runtime/SculkRuntime;Lstudio/sculk/doctor/FactSource;Ljava/nio/file/Path;Lstudio/sculk/doctor/DoctorOptions;Lstudio/sculk/doctor/TestedAnchors;Ljava/util/List;Lstudio/sculk/text/Text;)V
+	public synthetic fun <init> (Lstudio/sculk/runtime/SculkRuntime;Lstudio/sculk/doctor/FactSource;Ljava/nio/file/Path;Lstudio/sculk/doctor/DoctorOptions;Lstudio/sculk/doctor/TestedAnchors;Ljava/util/List;Lstudio/sculk/text/Text;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun addBranch (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)V
+	public static synthetic fun addBranch$default (Lstudio/sculk/doctor/Doctor;Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;ILjava/lang/Object;)V
+	public final fun command (Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/command/CommandSpec;
+	public static synthetic fun command$default (Lstudio/sculk/doctor/Doctor;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/command/CommandSpec;
+	public final fun getAnchors ()Lstudio/sculk/doctor/TestedAnchors;
+	public final fun getChecks ()Ljava/util/List;
+	public final fun getLatest ()Lstudio/sculk/doctor/DoctorReport;
+	public final fun getOptions ()Lstudio/sculk/doctor/DoctorOptions;
+	public final fun run (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun scheduleStartupRun ()V
+	public final fun writeJson (Lstudio/sculk/doctor/DoctorReport;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/doctor/Doctor$Companion {
+}
+
+public final class studio/sculk/doctor/DoctorOptions {
+	public fun <init> ()V
+	public fun <init> (Ljava/util/Set;ZLkotlin/ranges/ClosedRange;Z)V
+	public synthetic fun <init> (Ljava/util/Set;ZLkotlin/ranges/ClosedRange;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/util/Set;
+	public final fun component2 ()Z
+	public final fun component3 ()Lkotlin/ranges/ClosedRange;
+	public final fun component4 ()Z
+	public final fun copy (Ljava/util/Set;ZLkotlin/ranges/ClosedRange;Z)Lstudio/sculk/doctor/DoctorOptions;
+	public static synthetic fun copy$default (Lstudio/sculk/doctor/DoctorOptions;Ljava/util/Set;ZLkotlin/ranges/ClosedRange;ZILjava/lang/Object;)Lstudio/sculk/doctor/DoctorOptions;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPacketsRequired ()Z
+	public final fun getRequiredIntegrations ()Ljava/util/Set;
+	public final fun getRunAtStartup ()Z
+	public final fun getSupportedMinecraft ()Lkotlin/ranges/ClosedRange;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/doctor/DoctorReport {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/time/Instant;)V
+	public final fun getChecks ()Ljava/util/List;
+	public final fun getCreatedAt ()Ljava/time/Instant;
+	public final fun getErrors ()I
+	public final fun getFindings ()Ljava/util/List;
+	public final fun getHasErrors ()Z
+	public final fun getNotes ()I
+	public final fun getPlugin ()Ljava/lang/String;
+	public final fun getSculkVersion ()Ljava/lang/String;
+	public final fun getServer ()Ljava/lang/String;
+	public final fun getWarnings ()I
+	public final fun render (Lstudio/sculk/text/Text;)Lnet/kyori/adventure/text/Component;
+	public final fun toJson ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+	public final fun toText ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/doctor/FactSource {
+	public abstract fun collect (Lstudio/sculk/doctor/DoctorOptions;)Lstudio/sculk/doctor/RuntimeFacts;
+}
+
+public final class studio/sculk/doctor/InstalledPlugin {
+	public static final field Companion Lstudio/sculk/doctor/InstalledPlugin$Companion;
+	public static final field UNKNOWN Ljava/lang/String;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Z
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;)Lstudio/sculk/doctor/InstalledPlugin;
+	public static synthetic fun copy$default (Lstudio/sculk/doctor/InstalledPlugin;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/doctor/InstalledPlugin;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnabled ()Z
+	public final fun getKotlinVersion ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getSculkVersion ()Ljava/lang/String;
+	public final fun getVersion ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/doctor/InstalledPlugin$Companion {
+}
+
+public final class studio/sculk/doctor/ModuleCopy {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/doctor/ModuleCopy;
+	public static synthetic fun copy$default (Lstudio/sculk/doctor/ModuleCopy;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/doctor/ModuleCopy;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getModule ()Ljava/lang/String;
+	public final fun getVersion ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/doctor/PluginFacts {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;Z)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()I
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Z
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;Z)Lstudio/sculk/doctor/PluginFacts;
+	public static synthetic fun copy$default (Lstudio/sculk/doctor/PluginFacts;Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;ZILjava/lang/Object;)Lstudio/sculk/doctor/PluginFacts;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getApiVersion ()Ljava/lang/String;
+	public final fun getClassFileJava ()I
+	public final fun getFoliaSupported ()Z
+	public final fun getName ()Ljava/lang/String;
+	public final fun getVersion ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/doctor/RuntimeChecks {
+	public static final field INSTANCE Lstudio/sculk/doctor/RuntimeChecks;
+	public final fun catalogue (Lstudio/sculk/doctor/TestedAnchors;)Ljava/util/List;
+	public static synthetic fun catalogue$default (Lstudio/sculk/doctor/RuntimeChecks;Lstudio/sculk/doctor/TestedAnchors;ILjava/lang/Object;)Ljava/util/List;
+	public final fun getCommandTree ()Lstudio/sculk/diagnostics/DoctorCheck;
+	public final fun getFoliaSupported ()Lstudio/sculk/diagnostics/DoctorCheck;
+	public final fun getJavaRuntime ()Lstudio/sculk/diagnostics/DoctorCheck;
+	public final fun getLoggedWarnings ()Lstudio/sculk/diagnostics/DoctorCheck;
+	public final fun getModuleVersions ()Lstudio/sculk/diagnostics/DoctorCheck;
+	public final fun getSharedRuntimes ()Lstudio/sculk/diagnostics/DoctorCheck;
+	public final fun getUnloadedPlugins ()Lstudio/sculk/diagnostics/DoctorCheck;
+	public final fun integrations (Lstudio/sculk/doctor/TestedAnchors;)Lstudio/sculk/diagnostics/DoctorCheck;
+	public final fun packetBackend (Lstudio/sculk/doctor/TestedAnchors;)Lstudio/sculk/diagnostics/DoctorCheck;
+	public final fun serverVersion (Lstudio/sculk/doctor/TestedAnchors;)Lstudio/sculk/diagnostics/DoctorCheck;
+}
+
+public final class studio/sculk/doctor/RuntimeFacts {
+	public fun <init> (Lstudio/sculk/doctor/ServerFacts;Lstudio/sculk/doctor/PluginFacts;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lstudio/sculk/doctor/DoctorOptions;Ljava/util/List;)V
+	public synthetic fun <init> (Lstudio/sculk/doctor/ServerFacts;Lstudio/sculk/doctor/PluginFacts;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lstudio/sculk/doctor/DoctorOptions;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lstudio/sculk/doctor/ServerFacts;
+	public final fun component2 ()Lstudio/sculk/doctor/PluginFacts;
+	public final fun component3 ()Ljava/util/List;
+	public final fun component4 ()Ljava/util/List;
+	public final fun component5 ()Ljava/util/List;
+	public final fun component6 ()Ljava/util/List;
+	public final fun component7 ()Lstudio/sculk/doctor/DoctorOptions;
+	public final fun component8 ()Ljava/util/List;
+	public final fun copy (Lstudio/sculk/doctor/ServerFacts;Lstudio/sculk/doctor/PluginFacts;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lstudio/sculk/doctor/DoctorOptions;Ljava/util/List;)Lstudio/sculk/doctor/RuntimeFacts;
+	public static synthetic fun copy$default (Lstudio/sculk/doctor/RuntimeFacts;Lstudio/sculk/doctor/ServerFacts;Lstudio/sculk/doctor/PluginFacts;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lstudio/sculk/doctor/DoctorOptions;Ljava/util/List;ILjava/lang/Object;)Lstudio/sculk/doctor/RuntimeFacts;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCommands ()Ljava/util/List;
+	public final fun getLoggedWarnings ()Ljava/util/List;
+	public final fun getModules ()Ljava/util/List;
+	public final fun getOptions ()Lstudio/sculk/doctor/DoctorOptions;
+	public final fun getPlugin ()Lstudio/sculk/doctor/PluginFacts;
+	public final fun getPlugins ()Ljava/util/List;
+	public final fun getServer ()Lstudio/sculk/doctor/ServerFacts;
+	public final fun getUnloadedPlugins ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/doctor/ServerFacts {
+	public fun <init> (Lstudio/sculk/runtime/PlatformInfo$Kind;Ljava/lang/String;Lstudio/sculk/version/MinecraftVersion;Ljava/lang/Integer;Ljava/lang/String;I)V
+	public final fun component1 ()Lstudio/sculk/runtime/PlatformInfo$Kind;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Lstudio/sculk/version/MinecraftVersion;
+	public final fun component4 ()Ljava/lang/Integer;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()I
+	public final fun copy (Lstudio/sculk/runtime/PlatformInfo$Kind;Ljava/lang/String;Lstudio/sculk/version/MinecraftVersion;Ljava/lang/Integer;Ljava/lang/String;I)Lstudio/sculk/doctor/ServerFacts;
+	public static synthetic fun copy$default (Lstudio/sculk/doctor/ServerFacts;Lstudio/sculk/runtime/PlatformInfo$Kind;Ljava/lang/String;Lstudio/sculk/version/MinecraftVersion;Ljava/lang/Integer;Ljava/lang/String;IILjava/lang/Object;)Lstudio/sculk/doctor/ServerFacts;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBrand ()Ljava/lang/String;
+	public final fun getBuild ()Ljava/lang/Integer;
+	public final fun getJavaVersion ()I
+	public final fun getKind ()Lstudio/sculk/runtime/PlatformInfo$Kind;
+	public final fun getMinecraft ()Lstudio/sculk/version/MinecraftVersion;
+	public final fun getProxyVersion ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/doctor/TestedAnchors {
+	public static final field Companion Lstudio/sculk/doctor/TestedAnchors$Companion;
+	public static final field FLOOR Ljava/lang/String;
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Lstudio/sculk/doctor/TestedAnchors$Anchor;Lstudio/sculk/doctor/TestedAnchors$Anchor;Lstudio/sculk/doctor/TestedAnchors$Anchor;Ljava/util/Map;Ljava/util/List;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Lstudio/sculk/doctor/TestedAnchors$Anchor;
+	public final fun component4 ()Lstudio/sculk/doctor/TestedAnchors$Anchor;
+	public final fun component5 ()Lstudio/sculk/doctor/TestedAnchors$Anchor;
+	public final fun component6 ()Ljava/util/Map;
+	public final fun component7 ()Ljava/util/List;
+	public final fun copy (Ljava/lang/String;Ljava/util/List;Lstudio/sculk/doctor/TestedAnchors$Anchor;Lstudio/sculk/doctor/TestedAnchors$Anchor;Lstudio/sculk/doctor/TestedAnchors$Anchor;Ljava/util/Map;Ljava/util/List;)Lstudio/sculk/doctor/TestedAnchors;
+	public static synthetic fun copy$default (Lstudio/sculk/doctor/TestedAnchors;Ljava/lang/String;Ljava/util/List;Lstudio/sculk/doctor/TestedAnchors$Anchor;Lstudio/sculk/doctor/TestedAnchors$Anchor;Lstudio/sculk/doctor/TestedAnchors$Anchor;Ljava/util/Map;Ljava/util/List;ILjava/lang/Object;)Lstudio/sculk/doctor/TestedAnchors;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCanvas ()Lstudio/sculk/doctor/TestedAnchors$Anchor;
+	public final fun getFolia ()Lstudio/sculk/doctor/TestedAnchors$Anchor;
+	public final fun getModules ()Ljava/util/List;
+	public final fun getPaper ()Ljava/util/List;
+	public final fun getPlugins ()Ljava/util/Map;
+	public final fun getSculkVersion ()Ljava/lang/String;
+	public final fun getVelocity ()Lstudio/sculk/doctor/TestedAnchors$Anchor;
+	public fun hashCode ()I
+	public final fun testedVersionOf (Ljava/lang/String;)Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/doctor/TestedAnchors$Anchor {
+	public fun <init> (Ljava/lang/String;II)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun copy (Ljava/lang/String;II)Lstudio/sculk/doctor/TestedAnchors$Anchor;
+	public static synthetic fun copy$default (Lstudio/sculk/doctor/TestedAnchors$Anchor;Ljava/lang/String;IIILjava/lang/Object;)Lstudio/sculk/doctor/TestedAnchors$Anchor;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBuild ()I
+	public final fun getJava ()I
+	public final fun getVersion ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/doctor/TestedAnchors$Companion {
+	public final fun bundled ()Lstudio/sculk/doctor/TestedAnchors;
+}
+
+public final class studio/sculk/doctor/UnloadedPlugin {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;I)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()I
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;I)Lstudio/sculk/doctor/UnloadedPlugin;
+	public static synthetic fun copy$default (Lstudio/sculk/doctor/UnloadedPlugin;Ljava/lang/String;Ljava/lang/String;IILjava/lang/Object;)Lstudio/sculk/doctor/UnloadedPlugin;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFile ()Ljava/lang/String;
+	public final fun getLibraries ()I
+	public final fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/doctor/testing/FakeFactSource : studio/sculk/doctor/FactSource {
+	public static final field Companion Lstudio/sculk/doctor/testing/FakeFactSource$Companion;
+	public fun <init> ()V
+	public fun <init> (Lstudio/sculk/doctor/RuntimeFacts;)V
+	public synthetic fun <init> (Lstudio/sculk/doctor/RuntimeFacts;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun collect (Lstudio/sculk/doctor/DoctorOptions;)Lstudio/sculk/doctor/RuntimeFacts;
+	public final fun getCollections ()I
+	public final fun getFacts ()Lstudio/sculk/doctor/RuntimeFacts;
+	public final fun setFacts (Lstudio/sculk/doctor/RuntimeFacts;)V
+}
+
+public final class studio/sculk/doctor/testing/FakeFactSource$Companion {
+	public final fun healthyPaper (Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/doctor/RuntimeFacts;
+	public static synthetic fun healthyPaper$default (Lstudio/sculk/doctor/testing/FakeFactSource$Companion;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/doctor/RuntimeFacts;
+	public final fun healthyVelocity (Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/doctor/RuntimeFacts;
+	public static synthetic fun healthyVelocity$default (Lstudio/sculk/doctor/testing/FakeFactSource$Companion;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/doctor/RuntimeFacts;
+}
+

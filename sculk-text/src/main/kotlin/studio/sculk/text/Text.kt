@@ -1,0 +1,199 @@
+package studio.sculk.text
+
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.ComponentLike
+import net.kyori.adventure.text.minimessage.MiniMessage
+import net.kyori.adventure.text.minimessage.tag.Tag
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder
+import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.annotation.SculkStable
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * The one place Sculk turns a template into a component.
+ *
+ * Templates are trusted: they come from code, configuration or translation files, and may contain
+ * any MiniMessage. Values are not: a player name, a database row or another plugin's output enters
+ * only as an unparsed placeholder, or as a component that is already built, so `<red>` in a value is
+ * printed, not obeyed. Never substitute a value into a template before calling [render].
+ *
+ * [DEFAULT] is the renderer with the default theme; code that takes a `Text` defaults to it, so every
+ * default render shares one expansion cache. Construct one only for another theme, MiniMessage or
+ * cache size.
+ */
+@SculkStable
+public class Text private constructor(
+    /** The styles templates may use by name. */
+    public val theme: Theme,
+    internal val miniMessage: MiniMessage,
+    private val cacheSize: Int,
+    // Template tags installed by withGlyphs; kept apart from miniMessage so a custom one is used as given.
+    private val glyphs: TagResolver?,
+) {
+    /**
+     * A renderer with [theme], parsing with [miniMessage] and keeping up to [cacheSize] expanded
+     * templates; [DEFAULT] is the one with every default.
+     */
+    public constructor(
+        theme: Theme,
+        miniMessage: MiniMessage = MiniMessage.miniMessage(),
+        cacheSize: Int = DEFAULT_CACHE_SIZE,
+    ) : this(theme, miniMessage, cacheSize, null)
+
+    /**
+     * What translations parse with: [miniMessage] with the glyph tags added. Adventure's translator
+     * takes a MiniMessage rather than per-call tags, and a MiniMessage exposes only its tags and
+     * strictness, so a custom one's pre- and post-processors do not apply to translated glyphs.
+     */
+    internal val translationMiniMessage: MiniMessage by lazy {
+        val tags = glyphs ?: return@lazy miniMessage
+        MiniMessage.builder().tags(TagResolver.resolver(miniMessage.tags(), tags)).strict(miniMessage.strict()).build()
+    }
+
+    // Keyed by the template alone, or by the template and the styles a render's placeholders hide.
+    private val expanded = BoundedCache<Any, String>(cacheSize)
+
+    // Expanded templates parsed once with their placeholders as markers (CompiledTemplate), or REFUSED. Only for the
+    // stock MiniMessage, whose tags are fixed: a custom one may carry tags whose output changes between renders.
+    private val compiled: BoundedCache<String, Any>? = if (miniMessage === MiniMessage.miniMessage()) BoundedCache(cacheSize) else null
+    private val contexts = RenderContexts(miniMessage)
+
+    /** [template] with the theme's styles expanded into MiniMessage tags. */
+    internal fun expand(template: String): String = expanded.getOrPut(template) { theme.expand(template) }
+
+    /** [template] expanded for a render through [resolver]; a style whose name [resolver] also has is left to it. */
+    private fun expand(template: String, resolver: TagResolver): String {
+        if (theme.names.none(resolver::has)) return expand(template)
+        val hidden = theme.names.filterTo(HashSet(), resolver::has)
+        return expanded.getOrPut(template to hidden) { theme.expand(template, hidden) }
+    }
+
+    /**
+     * Renders [template] with [values] as placeholders: `render("<primary>Hi <name>", "name" to player.name)`.
+     * A [ComponentLike] value is inserted as built; null renders as nothing; anything else is its
+     * string form, unparsed. A value named like a theme style takes that name for this render, so
+     * `render("<value>", "value" to x)` shows x and the style is not applied. A name that is not
+     * lower-case letters, digits, `_` or `-` throws [IllegalArgumentException].
+     */
+    public fun render(template: String, vararg values: Pair<String, Any?>): Component = render(template, resolverOf(values.asList()))
+
+    /** Renders [template] with the entries of [values] as placeholders, exactly as the vararg overload does. */
+    public fun render(template: String, values: Map<String, Any?>): Component = render(template, resolverOf(values.toList()))
+
+    /**
+     * Renders [template] with a resolver built elsewhere, such as a placeholder context. A tag
+     * [resolver] has takes precedence over a theme style of the same name for this render.
+     */
+    public fun render(template: String, resolver: TagResolver): Component {
+        val others = when {
+            glyphs == null && OBJECTS -> null
+            glyphs == null -> NO_OBJECTS
+            OBJECTS -> glyphs
+            else -> TagResolver.resolver(glyphs, NO_OBJECTS)
+        }
+        val tags = if (others == null) resolver else TagResolver.resolver(resolver, others)
+        val source = expand(template, resolver)
+        val cache = compiled ?: return miniMessage.deserialize(source, tags)
+        // MiniMessage costs microseconds a line; a compiled template only resolves its placeholders again.
+        when (val known = cache.get(source)) {
+            is CompiledTemplate -> known.render(contexts, resolver, tags)?.let { return it }
+
+            null -> when (val made = CompiledTemplate.compile(miniMessage, source, resolver, others)) {
+                is CompiledTemplate.Compiled -> {
+                    cache.getOrPut(source) { made.template }
+                    return made.first
+                }
+
+                CompiledTemplate.REFUSED -> cache.getOrPut(source) { made }
+            }
+        }
+        return miniMessage.deserialize(source, tags)
+    }
+
+    /**
+     * [values] as placeholders, read exactly as [render] reads them, to combine with another resolver:
+     * `render(template, TagResolver.resolver(placeholders(values), context))`.
+     */
+    @SculkExperimental
+    public fun placeholders(values: Map<String, Any?>): TagResolver = resolverOf(values.toList())
+
+    /** This renderer with a different theme, its MiniMessage and glyphs kept, and an empty cache. */
+    public fun withTheme(theme: Theme): Text = Text(theme, miniMessage, cacheSize, glyphs)
+
+    /**
+     * This renderer with `<glyph:name>` and `<shift:N>` from [glyphs] in every template, its theme and
+     * MiniMessage kept, and an empty cache. They are template tags like the theme's styles: placeholders
+     * stay unparsed, so a value can never draw a glyph. A later call replaces the earlier glyphs.
+     */
+    @SculkExperimental
+    public fun withGlyphs(glyphs: Glyphs): Text = Text(theme, miniMessage, cacheSize, glyphs.resolver())
+
+    private fun resolverOf(values: List<Pair<String, Any?>>): TagResolver {
+        if (values.isEmpty()) return TagResolver.empty()
+        return TagResolver.resolver(
+            values.map { (name, value) ->
+                TagNames.requireValid(name, "Placeholder")
+                when (value) {
+                    is ComponentLike -> Placeholder.component(name, value)
+                    null -> Placeholder.component(name, Component.empty())
+                    else -> Placeholder.unparsed(name, value.toString())
+                }
+            },
+        )
+    }
+
+    @SculkStable
+    public companion object {
+        /** Expanded templates a renderer keeps unless told otherwise. */
+        public const val DEFAULT_CACHE_SIZE: Int = 512
+
+        /**
+         * The renderer with [Theme.DEFAULT], the standard MiniMessage and the default cache size: the
+         * default wherever Sculk takes a `Text`, and what [mm] and [send] use. Thread-safe.
+         */
+        public val DEFAULT: Text = Text(Theme.DEFAULT)
+
+        /**
+         * Whether the server's Adventure can draw `<sprite:atlas:sprite>` icons and `<head:player>` faces
+         * inside text: Paper 1.21.11 and every 26.x release can, 1.21.4 cannot. Where it cannot, those
+         * tags render as nothing, so one template works on every version.
+         */
+        @SculkExperimental
+        public val supportsObjects: Boolean get() = OBJECTS
+
+        private val OBJECTS: Boolean = try {
+            Class.forName("net.kyori.adventure.text.ObjectComponent", false, Component::class.java.classLoader)
+            true
+        } catch (_: ClassNotFoundException) {
+            false
+        }
+
+        // Adventure before 4.25 has no object components and would print these tags as text.
+        private val NO_OBJECTS = TagResolver.resolver(setOf("sprite", "head")) { _, _ -> Tag.selfClosingInserting(Component.empty()) }
+    }
+}
+
+/**
+ * A cache bounded to [capacity] entries that never locks on a hit. A full cache drops an arbitrary
+ * entry to make room, which suits theme expansion: a miss costs little. Thread-safe.
+ */
+internal class BoundedCache<K : Any, V : Any>(private val capacity: Int) {
+    private val entries = ConcurrentHashMap<K, V>()
+
+    val size: Int get() = entries.size
+
+    fun get(key: K): V? = entries[key]
+
+    fun getOrPut(key: K, compute: () -> V): V {
+        entries[key]?.let { return it }
+        val value = compute()
+        if (capacity <= 0) return value
+        // Racing writers may each make room and then insert, so the size can pass capacity by at most their number.
+        while (entries.size >= capacity) {
+            val dropped = entries.keys.firstOrNull() ?: break
+            entries.remove(dropped)
+        }
+        return entries.putIfAbsent(key, value) ?: value
+    }
+}

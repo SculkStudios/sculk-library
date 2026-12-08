@@ -1,0 +1,33 @@
+public abstract interface class studio/sculk/effect/packets/PositionalWaypoint : studio/sculk/SculkHandle {
+	public abstract fun getId ()Ljava/util/UUID;
+	public abstract fun getLocation ()Lorg/bukkit/Location;
+	public abstract fun getViewers ()Ljava/util/Set;
+	public abstract fun getWaypoint ()Lstudio/sculk/effect/WaypointSpec;
+	public abstract fun hide (Ljava/util/UUID;)V
+	public abstract fun isOpen ()Z
+	public abstract fun move (Lorg/bukkit/Location;)V
+	public abstract fun show (Ljava/util/UUID;)V
+}
+
+public abstract interface class studio/sculk/effect/packets/PositionalWaypoints {
+	public static final field CHECK_TICKS I
+	public static final field Companion Lstudio/sculk/effect/packets/PositionalWaypoints$Companion;
+	public abstract fun getShown ()Ljava/util/Collection;
+	public abstract fun isAvailable ()Z
+	public abstract fun show (Lorg/bukkit/Location;Lstudio/sculk/effect/WaypointSpec;Ljava/util/Collection;)Lstudio/sculk/SculkResult;
+	public static synthetic fun show$default (Lstudio/sculk/effect/packets/PositionalWaypoints;Lorg/bukkit/Location;Lstudio/sculk/effect/WaypointSpec;Ljava/util/Collection;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/effect/packets/PositionalWaypoints$Companion {
+	public static final field CHECK_TICKS I
+}
+
+public final class studio/sculk/effect/packets/PositionalWaypoints$DefaultImpls {
+	public static synthetic fun show$default (Lstudio/sculk/effect/packets/PositionalWaypoints;Lorg/bukkit/Location;Lstudio/sculk/effect/WaypointSpec;Ljava/util/Collection;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/effect/packets/PositionalWaypointsKt {
+	public static final fun PositionalWaypoints (Lstudio/sculk/packet/Packets;Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/effect/packets/PositionalWaypoints;
+	public static final fun positionalWaypoints (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/SculkResult;
+}
+

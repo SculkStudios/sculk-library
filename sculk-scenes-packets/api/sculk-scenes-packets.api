@@ -1,0 +1,16 @@
+public final class studio/sculk/scene/packets/PacketSceneTexts : studio/sculk/scene/ViewerTexts {
+	public static final field Companion Lstudio/sculk/scene/packets/PacketSceneTexts$Companion;
+	public fun <init> (Lstudio/sculk/packet/Packets;Lstudio/sculk/ResourceScope;)V
+	public fun <init> (Lstudio/sculk/packet/Packets;Lstudio/sculk/ResourceScope;Lkotlin/jvm/functions/Function2;)V
+	public fun <init> (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/packet/Packets;Lstudio/sculk/ResourceScope;)V
+	public fun attach (Ljava/util/UUID;ILkotlin/jvm/functions/Function1;)Lstudio/sculk/scene/ViewerText;
+	public final fun left (Ljava/util/UUID;)V
+}
+
+public final class studio/sculk/scene/packets/PacketSceneTexts$Companion {
+}
+
+public final class studio/sculk/scene/packets/PacketSceneTextsKt {
+	public static final fun packetSceneTexts (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/SculkResult;
+}
+

@@ -1,0 +1,96 @@
+---
+title: Recipes
+description: "Every vanilla recipe type, brewing included, registered from code and removed when your plugin stops."
+runs: global
+support:
+  paper: { level: full }
+  folia: { level: full }
+  canvas: { level: full }
+  velocity: { level: n/a, note: "not applicable on a proxy" }
+compiled: true
+---
+
+`sculk-recipes` (package `studio.sculk.recipe`) describes recipes as data, checks them where they
+are declared, and registers them for as long as a scope lives. Results are
+[item specs](/guides/items/), so a recipe can make a custom item.
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    implementation("studio.sculk:sculk-recipes:6.0.0")
+}
+```
+
+## Register recipes
+
+```kotlin
+import org.bukkit.Material
+import org.bukkit.NamespacedKey
+import studio.sculk.recipe.Ingredient
+import studio.sculk.recipe.RecipeSpec
+import studio.sculk.recipe.Recipes
+import studio.sculk.recipe.shaped
+
+val bladeRecipe = shaped(NamespacedKey(this, "sculk_blade"), blade) {
+    rows("E", "E", "S")
+    key('E', Ingredient.of(Material.ECHO_SHARD))
+    key('S', Ingredient.of(Material.STICK))
+}
+
+Recipes(sculk).register(bladeRecipe)
+```
+
+Register in the global context, as a plugin's start does: on Paper the main thread, on Folia and
+Canvas the global region. Players see the recipes at once, and closing the plugin's scope removes
+them; pass `scope = ...` to tie them to a shorter one.
+`register` is all or nothing: a taken key, a missing tag or trim pattern, or a recipe the server
+refuses throws, and none of the recipes passed stays registered.
+
+## Every type
+
+| Builder | Makes |
+| --- | --- |
+| `shaped(key, result) { rows(...); key(...) }` | Crafting in a pattern of up to 3 × 3 |
+| `shapeless(key, result) { ingredient(...) }` | Crafting from 1 to 9 ingredients in any arrangement |
+| `cooking(key, cooker, input, result) { ticks = ... }` | Furnace, blast furnace, smoker or campfire; cooking time defaults to vanilla's for the block |
+| `stonecutting(key, input, result)` | The stonecutter |
+| `smithingTransform(key, template, base, addition, result)` | Upgrading an item, keeping its components by default |
+| `smithingTrim(key, template, base, addition, pattern)` | Armour trims; from 1.21.5 the recipe names its trim `pattern` |
+| `transmute(key, input, material, result)` | Changing an item's type while keeping its components, as dyeing a shulker box does |
+| `brewing(key, input, ingredient, result)` | A brewing stand mix |
+
+Each builder returns the matching `RecipeSpec`, a plain value you can also construct directly.
+
+```kotlin
+val glass = shapeless(NamespacedKey(this, "tinted_glass"), item(Material.TINTED_GLASS)) {
+    ingredient(Ingredient.of(Material.GLASS))
+    ingredient(Ingredient.of(Material.AMETHYST_SHARD), count = 2)
+}
+val ingot = cooking(NamespacedKey(this, "sculk_ingot"), RecipeSpec.Cooker.BLASTING, Ingredient.of(Material.ECHO_SHARD), blade) {
+    experience = 1f
+}
+Recipes(sculk).register(glass, ingot)
+```
+
+A brewing recipe is a data-driven `BrewingRecipe` on 26.3, which deprecated Paper's potion brewer,
+and a potion mix under its key on older versions; either way it is removed with the scope. On the
+older versions its key is not checked against taken recipe keys, as potion mixes are not recipes.
+
+## Ingredients
+
+- `Ingredient.of(Material.STICK, Material.BLAZE_ROD)`: any of these items.
+- `Ingredient.tag(Key.key("minecraft:planks"))`: any item in a tag.
+- `Ingredient.exact(blade)`: a stack made from that item spec, components included, for recipes
+  that take a custom item and not any item of its type.
+
+An exact ingredient must differ from a plain item of its type in more than a player can change. A
+spec that is a vanilla item with only a custom name, enchantments, damage or a dye colour could be
+made at an anvil or crafting table, so a renamed echo shard would brew your custom potion. Such a
+spec is refused when the recipe is registered (`IllegalArgumentException`): give it an `id`, or a
+component an anvil cannot set, such as `name` (the item name, not the custom name) or a model.
+
+## Checked where declared
+
+A pattern that is not a grid, a symbol without a key, a key the pattern never uses, a shapeless
+recipe outside 1 to 9 ingredients, negative experience and an exact ingredient in a transmute
+recipe all throw when the spec is built, without a server. In a brewing stand, a renamed vanilla
+item does not stand in for a custom ingredient.

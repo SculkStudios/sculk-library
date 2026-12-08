@@ -1,0 +1,12 @@
+public final class studio/sculk/data/mariadb/MariaDb : studio/sculk/data/DatabaseDriver {
+	public static final field INSTANCE Lstudio/sculk/data/mariadb/MariaDb;
+	public fun configure (Lstudio/sculk/data/DatabaseConfig;Ljava/nio/file/Path;)Lstudio/sculk/SculkResult;
+	public fun getDialect ()Lstudio/sculk/data/Dialect;
+	public fun getDriverClassName ()Ljava/lang/String;
+	public fun getEngine ()Lstudio/sculk/data/DatabaseEngine;
+	public fun getLibrary ()Ljava/lang/String;
+	public fun prepare (Lstudio/sculk/data/DatabaseSettings;)Lstudio/sculk/data/DatabaseSettings;
+	public final fun server-m6eyTv8 (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;I)Lstudio/sculk/SculkResult;
+	public static synthetic fun server-m6eyTv8$default (Lstudio/sculk/data/mariadb/MariaDb;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;IILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+

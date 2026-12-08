@@ -1,99 +1,329 @@
+public final class studio/sculk/web/ETag {
+	public static final field INSTANCE Lstudio/sculk/web/ETag;
+	public final fun hex ([B)Ljava/lang/String;
+	public final fun matches (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun requireValid (Ljava/lang/String;)V
+	public final fun sha1 ([B)Ljava/lang/String;
+}
+
+public final class studio/sculk/web/FileRoot {
+	public static final field Companion Lstudio/sculk/web/FileRoot$Companion;
+	public final fun find (Lstudio/sculk/web/SafePath;)Ljava/nio/file/Path;
+	public final fun getDirectory ()Ljava/nio/file/Path;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/web/FileRoot$Companion {
+	public final fun of (Ljava/nio/file/Path;)Lstudio/sculk/SculkResult;
+}
+
 public final class studio/sculk/web/HttpMethod : java/lang/Enum {
+	public static final field Companion Lstudio/sculk/web/HttpMethod$Companion;
 	public static final field DELETE Lstudio/sculk/web/HttpMethod;
 	public static final field GET Lstudio/sculk/web/HttpMethod;
+	public static final field HEAD Lstudio/sculk/web/HttpMethod;
+	public static final field OPTIONS Lstudio/sculk/web/HttpMethod;
 	public static final field PATCH Lstudio/sculk/web/HttpMethod;
 	public static final field POST Lstudio/sculk/web/HttpMethod;
 	public static final field PUT Lstudio/sculk/web/HttpMethod;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getHasBody ()Z
 	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/web/HttpMethod;
 	public static fun values ()[Lstudio/sculk/web/HttpMethod;
 }
 
-public final class studio/sculk/web/SculkWeb {
-	public static final field INSTANCE Lstudio/sculk/web/SculkWeb;
-	public final fun create (Lstudio/sculk/web/WebConfig;Ljava/util/List;)Lstudio/sculk/SculkResult;
-	public static synthetic fun create$default (Lstudio/sculk/web/SculkWeb;Lstudio/sculk/web/WebConfig;Ljava/util/List;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
-	public final fun disabled (Ljava/lang/String;)Lstudio/sculk/web/SculkWebServer;
-	public final fun discover (Ljava/util/List;)Ljava/util/List;
+public final class studio/sculk/web/HttpMethod$Companion {
+	public final fun of (Ljava/lang/String;)Lstudio/sculk/web/HttpMethod;
 }
 
-public abstract interface class studio/sculk/web/SculkWebProvider {
-	public abstract fun create (Lstudio/sculk/web/WebConfig;)Lstudio/sculk/web/SculkWebServer;
-	public abstract fun getBackend ()Ljava/lang/String;
+public final class studio/sculk/web/IncomingRequest {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/web/WebHeaders;Ljava/lang/String;Lstudio/sculk/web/WebBodySource;)V
+	public final fun getBody ()Lstudio/sculk/web/WebBodySource;
+	public final fun getHeaders ()Lstudio/sculk/web/WebHeaders;
+	public final fun getMethod ()Ljava/lang/String;
+	public final fun getRemoteAddress ()Ljava/lang/String;
+	public final fun getTarget ()Ljava/lang/String;
 }
 
-public abstract interface class studio/sculk/web/SculkWebServer : studio/sculk/SculkHandle {
+public final class studio/sculk/web/PathParam {
+	public static final field Companion Lstudio/sculk/web/PathParam$Companion;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getType ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/web/PathParam$Companion {
+	public final fun int (Ljava/lang/String;)Lstudio/sculk/web/PathParam;
+	public final fun long (Ljava/lang/String;)Lstudio/sculk/web/PathParam;
+	public final fun of (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/web/PathParam;
+	public final fun path (Ljava/lang/String;)Lstudio/sculk/web/PathParam;
+	public final fun string (Ljava/lang/String;)Lstudio/sculk/web/PathParam;
+	public final fun uuid (Ljava/lang/String;)Lstudio/sculk/web/PathParam;
+}
+
+public final class studio/sculk/web/RequestLimit {
+	public static final field Companion Lstudio/sculk/web/RequestLimit$Companion;
+	public static final field DEFAULT_IPV6_PREFIX I
+	public synthetic fun <init> (IJIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (IJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getIpv6Prefix ()I
+	public final fun getPer-UwyO8pc ()J
+	public final fun getRequests ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/web/RequestLimit$Companion {
+}
+
+public final class studio/sculk/web/Route {
+	public fun <init> (Lstudio/sculk/web/HttpMethod;Ljava/lang/String;Ljava/util/List;Lstudio/sculk/web/WebAuth;Lstudio/sculk/web/RequestLimit;Ljava/lang/Long;Lkotlin/jvm/functions/Function2;)V
+	public synthetic fun <init> (Lstudio/sculk/web/HttpMethod;Ljava/lang/String;Ljava/util/List;Lstudio/sculk/web/WebAuth;Lstudio/sculk/web/RequestLimit;Ljava/lang/Long;Lkotlin/jvm/functions/Function2;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAuth ()Lstudio/sculk/web/WebAuth;
+	public final fun getHandler ()Lkotlin/jvm/functions/Function2;
+	public final fun getMaxBodyBytes ()Ljava/lang/Long;
+	public final fun getMethod ()Lstudio/sculk/web/HttpMethod;
+	public final fun getParams ()Ljava/util/List;
+	public final fun getPattern ()Ljava/lang/String;
+	public final fun getRateLimit ()Lstudio/sculk/web/RequestLimit;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/web/Routes {
+	public static final field Companion Lstudio/sculk/web/Routes$Companion;
+	public final fun getAll ()Ljava/util/List;
+	public final fun plus (Lstudio/sculk/web/Routes;)Lstudio/sculk/web/Routes;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/web/Routes$Builder {
+	public final fun delete (Ljava/lang/String;[Lstudio/sculk/web/PathParam;Lstudio/sculk/web/WebAuth;Lstudio/sculk/web/RequestLimit;Lkotlin/jvm/functions/Function2;)V
+	public static synthetic fun delete$default (Lstudio/sculk/web/Routes$Builder;Ljava/lang/String;[Lstudio/sculk/web/PathParam;Lstudio/sculk/web/WebAuth;Lstudio/sculk/web/RequestLimit;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
+	public final fun files (Ljava/lang/String;Lstudio/sculk/web/FileRoot;Lstudio/sculk/web/WebAuth;Lstudio/sculk/web/RequestLimit;)V
+	public static synthetic fun files$default (Lstudio/sculk/web/Routes$Builder;Ljava/lang/String;Lstudio/sculk/web/FileRoot;Lstudio/sculk/web/WebAuth;Lstudio/sculk/web/RequestLimit;ILjava/lang/Object;)V
+	public final fun get (Ljava/lang/String;[Lstudio/sculk/web/PathParam;Lstudio/sculk/web/WebAuth;Lstudio/sculk/web/RequestLimit;Lkotlin/jvm/functions/Function2;)V
+	public static synthetic fun get$default (Lstudio/sculk/web/Routes$Builder;Ljava/lang/String;[Lstudio/sculk/web/PathParam;Lstudio/sculk/web/WebAuth;Lstudio/sculk/web/RequestLimit;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
+	public final fun post (Ljava/lang/String;[Lstudio/sculk/web/PathParam;Lstudio/sculk/web/WebAuth;Lstudio/sculk/web/RequestLimit;Ljava/lang/Long;Lkotlin/jvm/functions/Function2;)V
+	public static synthetic fun post$default (Lstudio/sculk/web/Routes$Builder;Ljava/lang/String;[Lstudio/sculk/web/PathParam;Lstudio/sculk/web/WebAuth;Lstudio/sculk/web/RequestLimit;Ljava/lang/Long;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
+	public final fun put (Ljava/lang/String;[Lstudio/sculk/web/PathParam;Lstudio/sculk/web/WebAuth;Lstudio/sculk/web/RequestLimit;Ljava/lang/Long;Lkotlin/jvm/functions/Function2;)V
+	public static synthetic fun put$default (Lstudio/sculk/web/Routes$Builder;Ljava/lang/String;[Lstudio/sculk/web/PathParam;Lstudio/sculk/web/WebAuth;Lstudio/sculk/web/RequestLimit;Ljava/lang/Long;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
+	public final fun route (Lstudio/sculk/web/Route;)V
+}
+
+public final class studio/sculk/web/Routes$Companion {
+	public final fun build (Lkotlin/jvm/functions/Function1;)Lstudio/sculk/web/Routes;
+	public final fun getNONE ()Lstudio/sculk/web/Routes;
+	public final fun of (Ljava/util/List;)Lstudio/sculk/web/Routes;
+}
+
+public abstract interface class studio/sculk/web/RunningEngine : studio/sculk/SculkHandle {
 	public abstract fun getPort ()I
-	public abstract fun getRunning ()Z
-	public abstract fun route (Lstudio/sculk/web/HttpMethod;Ljava/lang/String;Lkotlin/jvm/functions/Function2;)V
-	public abstract fun start (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun static (Ljava/lang/String;Ljava/lang/String;)V
 }
 
-public final class studio/sculk/web/WebConfig {
-	public fun <init> ()V
-	public fun <init> (ILjava/lang/String;JLjava/util/Set;)V
-	public synthetic fun <init> (ILjava/lang/String;JLjava/util/Set;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()I
-	public final fun component2 ()Ljava/lang/String;
-	public final fun component3 ()J
-	public final fun component4 ()Ljava/util/Set;
-	public final fun copy (ILjava/lang/String;JLjava/util/Set;)Lstudio/sculk/web/WebConfig;
-	public static synthetic fun copy$default (Lstudio/sculk/web/WebConfig;ILjava/lang/String;JLjava/util/Set;ILjava/lang/Object;)Lstudio/sculk/web/WebConfig;
+public final class studio/sculk/web/SafePath {
+	public static final field Companion Lstudio/sculk/web/SafePath$Companion;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getBind ()Ljava/lang/String;
-	public final fun getMaxBodyBytes ()J
-	public final fun getPort ()I
-	public final fun getTrustedProxies ()Ljava/util/Set;
+	public final fun getSegments ()Ljava/util/List;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class studio/sculk/web/WebRequest {
-	public fun <init> (Lstudio/sculk/web/HttpMethod;Ljava/lang/String;Ljava/util/Map;Ljava/util/Map;Ljava/lang/String;Ljava/lang/String;)V
-	public final fun component1 ()Lstudio/sculk/web/HttpMethod;
-	public final fun component2 ()Ljava/lang/String;
-	public final fun component3 ()Ljava/util/Map;
-	public final fun component4 ()Ljava/util/Map;
-	public final fun component5 ()Ljava/lang/String;
-	public final fun component6 ()Ljava/lang/String;
-	public final fun cookie (Ljava/lang/String;)Ljava/lang/String;
-	public final fun copy (Lstudio/sculk/web/HttpMethod;Ljava/lang/String;Ljava/util/Map;Ljava/util/Map;Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/web/WebRequest;
-	public static synthetic fun copy$default (Lstudio/sculk/web/WebRequest;Lstudio/sculk/web/HttpMethod;Ljava/lang/String;Ljava/util/Map;Ljava/util/Map;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/web/WebRequest;
+public final class studio/sculk/web/SafePath$Companion {
+	public final fun of (Ljava/util/List;)Lstudio/sculk/web/SafePath;
+	public final fun parseOrNull (Ljava/lang/String;)Lstudio/sculk/web/SafePath;
+}
+
+public abstract class studio/sculk/web/WebAuth {
+	public static final field Companion Lstudio/sculk/web/WebAuth$Companion;
+}
+
+public final class studio/sculk/web/WebAuth$Companion {
+	public final fun bearer-ZPxUJS4 (Ljava/lang/String;)Lstudio/sculk/web/WebAuth;
+	public final fun constantTimeEquals (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun hmacSha256-B17vpyU (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/web/WebAuth;
+	public static synthetic fun hmacSha256-B17vpyU$default (Lstudio/sculk/web/WebAuth$Companion;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/web/WebAuth;
+	public final fun sharedSecret-7Na9aPA (Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/web/WebAuth;
+	public final fun signHmacSha256-3HnOzOM (Ljava/lang/String;[B)Ljava/lang/String;
+}
+
+public abstract class studio/sculk/web/WebBody {
+	public abstract fun getSize ()J
+}
+
+public final class studio/sculk/web/WebBody$Bytes : studio/sculk/web/WebBody {
+	public static final field Companion Lstudio/sculk/web/WebBody$Bytes$Companion;
+	public final fun buffer ()Ljava/nio/ByteBuffer;
+	public final fun bytes ()[B
+	public fun getSize ()J
+}
+
+public final class studio/sculk/web/WebBody$Bytes$Companion {
+	public final fun of ([B)Lstudio/sculk/web/WebBody$Bytes;
+}
+
+public final class studio/sculk/web/WebBody$Empty : studio/sculk/web/WebBody {
+	public static final field INSTANCE Lstudio/sculk/web/WebBody$Empty;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getBody ()Ljava/lang/String;
-	public final fun getHeaders ()Ljava/util/Map;
+	public fun getSize ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/web/WebBody$File : studio/sculk/web/WebBody {
+	public final fun getPath ()Ljava/nio/file/Path;
+	public fun getSize ()J
+}
+
+public abstract interface class studio/sculk/web/WebBodySource {
+	public static final field Companion Lstudio/sculk/web/WebBodySource$Companion;
+	public abstract fun read (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/web/WebBodySource$Companion {
+	public final fun getEMPTY ()Lstudio/sculk/web/WebBodySource;
+}
+
+public final class studio/sculk/web/WebDispatcher {
+	public final fun dispatch (Lstudio/sculk/web/IncomingRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class studio/sculk/web/WebEngine {
+	public abstract fun getName ()Ljava/lang/String;
+	public abstract fun start (Lstudio/sculk/web/WebSettings;Lstudio/sculk/web/WebDispatcher;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract class studio/sculk/web/WebFailure : studio/sculk/SculkFailure {
+}
+
+public final class studio/sculk/web/WebFailure$CannotBind : studio/sculk/web/WebFailure {
+	public fun <init> (Ljava/lang/String;ILjava/lang/Throwable;)V
+	public fun getCause ()Ljava/lang/Throwable;
+	public fun getHint ()Ljava/lang/String;
+	public final fun getHost ()Ljava/lang/String;
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getPort ()I
+}
+
+public final class studio/sculk/web/WebFailure$PortInUse : studio/sculk/web/WebFailure {
+	public fun <init> (Ljava/lang/String;ILjava/lang/Throwable;)V
+	public synthetic fun <init> (Ljava/lang/String;ILjava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getCause ()Ljava/lang/Throwable;
+	public fun getHint ()Ljava/lang/String;
+	public final fun getHost ()Ljava/lang/String;
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getPort ()I
+}
+
+public final class studio/sculk/web/WebHeaders {
+	public static final field Companion Lstudio/sculk/web/WebHeaders$Companion;
+	public fun <init> (Ljava/util/List;)V
+	public final fun all (Ljava/lang/String;)Ljava/util/List;
+	public final fun first (Ljava/lang/String;)Ljava/lang/String;
+	public final fun names ()Ljava/util/Set;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/web/WebHeaders$Companion {
+	public final fun getNONE ()Lstudio/sculk/web/WebHeaders;
+	public final fun requireValid (Ljava/lang/String;Ljava/lang/String;)V
+}
+
+public final class studio/sculk/web/WebHealth {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Lstudio/sculk/web/WebAuth;)V
+	public synthetic fun <init> (Ljava/lang/String;Lstudio/sculk/web/WebAuth;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAuth ()Lstudio/sculk/web/WebAuth;
+	public final fun getPath ()Ljava/lang/String;
+}
+
+public final class studio/sculk/web/WebLimits {
+	public fun <init> ()V
+	public synthetic fun <init> (JJJIIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JJJIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getIdleTimeout-UwyO8pc ()J
+	public final fun getMaxBodyBytes ()J
+	public final fun getMaxConcurrentRequests ()I
+	public final fun getMaxTargetLength ()I
+	public final fun getRequestTimeout-UwyO8pc ()J
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/web/WebRequest {
+	public final fun body ()[B
+	public final fun bodyText ()Ljava/lang/String;
+	public final fun getBodySize ()I
+	public final fun getClientAddress ()Ljava/lang/String;
+	public final fun getHeaders ()Lstudio/sculk/web/WebHeaders;
 	public final fun getMethod ()Lstudio/sculk/web/HttpMethod;
 	public final fun getPath ()Ljava/lang/String;
-	public final fun getQuery ()Ljava/util/Map;
-	public final fun getRemoteAddress ()Ljava/lang/String;
-	public fun hashCode ()I
+	public final fun getRoute ()Lstudio/sculk/web/Route;
 	public final fun header (Ljava/lang/String;)Ljava/lang/String;
+	public final fun param (Lstudio/sculk/web/PathParam;)Ljava/lang/Object;
+	public final fun query (Ljava/lang/String;)Ljava/lang/String;
+	public final fun queryAll (Ljava/lang/String;)Ljava/util/List;
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class studio/sculk/web/WebResponse {
 	public static final field Companion Lstudio/sculk/web/WebResponse$Companion;
-	public fun <init> (ILjava/lang/String;Ljava/lang/String;Ljava/util/Map;)V
-	public synthetic fun <init> (ILjava/lang/String;Ljava/lang/String;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()I
-	public final fun component2 ()Ljava/lang/String;
-	public final fun component3 ()Ljava/lang/String;
-	public final fun component4 ()Ljava/util/Map;
-	public final fun copy (ILjava/lang/String;Ljava/lang/String;Ljava/util/Map;)Lstudio/sculk/web/WebResponse;
-	public static synthetic fun copy$default (Lstudio/sculk/web/WebResponse;ILjava/lang/String;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Lstudio/sculk/web/WebResponse;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getBody ()Ljava/lang/String;
+	public static final field JSON Ljava/lang/String;
+	public static final field OCTETS Ljava/lang/String;
+	public static final field TEXT Ljava/lang/String;
+	public final fun getBody ()Lstudio/sculk/web/WebBody;
 	public final fun getContentType ()Ljava/lang/String;
-	public final fun getHeaders ()Ljava/util/Map;
+	public final fun getEtag ()Ljava/lang/String;
+	public final fun getHeaders ()Ljava/util/List;
 	public final fun getStatus ()I
-	public fun hashCode ()I
+	public final fun sent ()V
 	public fun toString ()Ljava/lang/String;
+	public final fun whenSent (Lkotlin/jvm/functions/Function0;)Lstudio/sculk/web/WebResponse;
+	public final fun withHeader (Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/web/WebResponse;
 }
 
 public final class studio/sculk/web/WebResponse$Companion {
-	public final fun error (ILjava/lang/String;)Lstudio/sculk/web/WebResponse;
-	public final fun json (Ljava/lang/String;)Lstudio/sculk/web/WebResponse;
-	public final fun noContent ()Lstudio/sculk/web/WebResponse;
+	public final fun bytes (Lstudio/sculk/web/WebBody$Bytes;Ljava/lang/String;ILjava/lang/String;)Lstudio/sculk/web/WebResponse;
+	public final fun bytes ([BLjava/lang/String;ILjava/lang/String;)Lstudio/sculk/web/WebResponse;
+	public static synthetic fun bytes$default (Lstudio/sculk/web/WebResponse$Companion;Lstudio/sculk/web/WebBody$Bytes;Ljava/lang/String;ILjava/lang/String;ILjava/lang/Object;)Lstudio/sculk/web/WebResponse;
+	public static synthetic fun bytes$default (Lstudio/sculk/web/WebResponse$Companion;[BLjava/lang/String;ILjava/lang/String;ILjava/lang/Object;)Lstudio/sculk/web/WebResponse;
+	public final fun file (Ljava/nio/file/Path;Ljava/lang/String;)Lstudio/sculk/web/WebResponse;
+	public static synthetic fun file$default (Lstudio/sculk/web/WebResponse$Companion;Ljava/nio/file/Path;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/web/WebResponse;
+	public final fun json (Ljava/lang/String;I)Lstudio/sculk/web/WebResponse;
+	public static synthetic fun json$default (Lstudio/sculk/web/WebResponse$Companion;Ljava/lang/String;IILjava/lang/Object;)Lstudio/sculk/web/WebResponse;
+	public final fun status (I)Lstudio/sculk/web/WebResponse;
+	public final fun text (Ljava/lang/String;I)Lstudio/sculk/web/WebResponse;
+	public static synthetic fun text$default (Lstudio/sculk/web/WebResponse$Companion;Ljava/lang/String;IILjava/lang/Object;)Lstudio/sculk/web/WebResponse;
+}
+
+public abstract interface class studio/sculk/web/WebServer : studio/sculk/SculkHandle {
+	public static final field Companion Lstudio/sculk/web/WebServer$Companion;
+	public abstract fun addHealthCheck (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkHandle;
+	public abstract fun getEngine ()Ljava/lang/String;
+	public abstract fun getHost ()Ljava/lang/String;
+	public abstract fun getPort ()I
+	public abstract fun getUrl ()Ljava/lang/String;
+	public abstract fun isClosed ()Z
+}
+
+public final class studio/sculk/web/WebServer$Companion {
+	public final fun open (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/web/WebSettings;Lstudio/sculk/web/Routes;Lstudio/sculk/web/WebEngine;Lstudio/sculk/FailureReporter;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun open$default (Lstudio/sculk/web/WebServer$Companion;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/web/WebSettings;Lstudio/sculk/web/Routes;Lstudio/sculk/web/WebEngine;Lstudio/sculk/FailureReporter;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/web/WebSettings {
+	public static final field Companion Lstudio/sculk/web/WebSettings$Companion;
+	public static final field LOOPBACK Ljava/lang/String;
+	public fun <init> (ILjava/lang/String;Ljava/lang/String;Ljava/util/Set;Lstudio/sculk/web/WebLimits;Lstudio/sculk/web/RequestLimit;Lstudio/sculk/web/WebHealth;Lstudio/sculk/time/SculkClock;)V
+	public synthetic fun <init> (ILjava/lang/String;Ljava/lang/String;Ljava/util/Set;Lstudio/sculk/web/WebLimits;Lstudio/sculk/web/RequestLimit;Lstudio/sculk/web/WebHealth;Lstudio/sculk/time/SculkClock;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getBasePath ()Ljava/lang/String;
+	public final fun getClock ()Lstudio/sculk/time/SculkClock;
+	public final fun getHealth ()Lstudio/sculk/web/WebHealth;
+	public final fun getHost ()Ljava/lang/String;
+	public final fun getLimits ()Lstudio/sculk/web/WebLimits;
+	public final fun getPort ()I
+	public final fun getRateLimit ()Lstudio/sculk/web/RequestLimit;
+	public final fun getTrustedProxies ()Ljava/util/Set;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/web/WebSettings$Companion {
 }
 

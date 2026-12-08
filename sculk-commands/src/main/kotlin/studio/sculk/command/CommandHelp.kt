@@ -1,85 +1,129 @@
 package studio.sculk.command
 
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.JoinConfiguration
+import net.kyori.adventure.text.event.ClickEvent
+import net.kyori.adventure.text.event.HoverEvent
 import studio.sculk.annotation.SculkStable
+import studio.sculk.text.Text
+
+/** One form of a command in help, as [CommandSpec.help] lists it for one sender. */
+@SculkStable
+public class HelpEntry internal constructor(
+    /** `/pay <player> <amount>`, with optional arguments in brackets and flags as `[--name]`. */
+    public val usage: String,
+    /** A MiniMessage template saying what the form does, or null when nothing on it is described. */
+    public val description: String?,
+    arguments: List<HelpArgument>,
+    accepts: Set<SenderKind>,
+) {
+    /** The arguments and flags on the form, in order. */
+    public val arguments: List<HelpArgument> = arguments.toList()
+
+    /** The kinds of sender the form runs for. */
+    public val accepts: Set<SenderKind> = accepts.toSet()
+
+    /** What a click puts in the chat box: the words up to the first argument, followed by a space when one follows. */
+    public val suggestion: String
+        get() {
+            val first = usage.indexOfAny(charArrayOf('<', '['))
+            return if (first < 0) usage else usage.substring(0, first)
+        }
+
+    override fun toString(): String = "HelpEntry($usage)"
+
+    internal companion object {
+        fun of(spec: CommandSpec, path: List<CommandNode>, executor: CommandExecutor): HelpEntry {
+            val words = path.joinToString(" ") { node ->
+                when {
+                    node is CommandNode.Literal -> node.name
+
+                    node is CommandNode.Argument<*> && node.type is FlagsArgument -> node.type.flags.joinToString(" ") { flag ->
+                        "[--${flag.name}" + (flag.type?.let { " <value>" }.orEmpty()) + "]"
+                    }
+
+                    node is CommandNode.Argument<*> && node.handle.isOptional -> "[${node.name}]"
+
+                    else -> "<${node.name}>"
+                }
+            }
+            val arguments = path.filterIsInstance<CommandNode.Argument<*>>().flatMap { node ->
+                val type = node.type
+                if (type is FlagsArgument) {
+                    type.flags.map { flag -> HelpArgument("--${flag.name}", flag.description, flag.type?.expected ?: "nothing", true) }
+                } else {
+                    listOf(HelpArgument(node.name, node.description, type.expected, node.handle.isOptional))
+                }
+            }
+            val description = path.lastOrNull { it is CommandNode.Literal && it.description != null }?.description ?: spec.description
+            return HelpEntry("/$words", description, arguments, executor.accepts)
+        }
+    }
+}
+
+/** One argument or flag of a [HelpEntry]: its [description] template, or what it [expected] when undescribed. */
+@SculkStable
+public class HelpArgument internal constructor(
+    public val name: String,
+    public val description: String?,
+    public val expected: String,
+    public val isOptional: Boolean,
+) {
+    override fun toString(): String = "HelpArgument($name)"
+}
 
 /**
- * Builds help output from the same specs Brigadier was built from.
- *
- * Never hand-write a command list: one written by hand goes stale the first time a subcommand is
- * added, and the version a player sees is then a different document from the one the server
- * actually accepts.
- *
- * Permission filtering takes a `(String) -> Boolean` rather than a sender, both so it tests without
- * a server and so an admin tool can preview what a given rank would see.
+ * Renders help pages from [HelpEntry] lists with the [CommandMessages] help templates: each form
+ * puts itself in the sender's chat box when clicked and shows its arguments on hover, and the
+ * arrows under a page run [page]'s `pageCommand` with the next page number.
  */
 @SculkStable
-public class CommandHelp(private val text: HelpText = HelpText.DEFAULT, private val perPage: Int = 8) {
-    /** Every entry the holder of [hasPermission] may run, in declaration order, grouped by root. */
-    @SculkStable
-    public fun entries(specs: List<CommandSpec>, hasPermission: (String) -> Boolean): List<Entry> =
-        specs.flatMap { spec -> visible(spec, parentPath = "", inherited = spec.permission, hasPermission = hasPermission) }
-
-    /** How many pages [entries] fills. Always at least one, so an empty help still renders. */
-    @SculkStable
-    public fun pageCount(entries: List<Entry>): Int = maxOf(1, (entries.size + perPage - 1) / perPage)
+public object CommandHelp {
+    public const val DEFAULT_PAGE_SIZE: Int = 8
 
     /**
-     * One page of rendered template lines, ready to hand to the renderer.
-     *
-     * [page] is one-based and clamped, so `/help 0` and `/help 99` both land on a real page rather
-     * than on an empty screen the player reads as "there are no commands".
+     * The lines of page [page], counted from 1, of [entries] at [pageSize] a page under the header for
+     * [title]; a page past the last, or no entries, gives the one-line message for it.
      */
-    @SculkStable
-    public fun page(entries: List<Entry>, page: Int = 1): List<Line> {
-        val pages = pageCount(entries)
-        val current = page.coerceIn(1, pages)
-        val lines = mutableListOf<Line>()
-
-        lines += Line(text.header, listOf("page" to current.toString(), "pages" to pages.toString()))
-        if (entries.isEmpty()) {
-            lines += Line(text.empty, emptyList())
-            return lines
+    public fun page(
+        entries: List<HelpEntry>,
+        page: Int,
+        pageSize: Int,
+        title: String,
+        pageCommand: String,
+        text: Text,
+        messages: CommandMessages,
+    ): List<Component> {
+        require(pageSize > 0) { "A help page holds at least one entry, but was $pageSize." }
+        if (entries.isEmpty()) return listOf(text.render(messages.helpEmpty))
+        val pages = (entries.size + pageSize - 1) / pageSize
+        if (page !in 1..pages) return listOf(text.render(messages.helpNoPage, "pages" to pages))
+        return buildList {
+            add(text.render(messages.helpHeader, "command" to title, "page" to page, "pages" to pages))
+            entries.drop((page - 1) * pageSize).take(pageSize).forEach { add(entry(it, text, messages)) }
+            val arrows = listOfNotNull(
+                if (page > 1) arrow(messages.helpPrevious, "$pageCommand ${page - 1}", text) else null,
+                if (page < pages) arrow(messages.helpNext, "$pageCommand ${page + 1}", text) else null,
+            )
+            if (arrows.isNotEmpty()) add(Component.join(JoinConfiguration.separator(Component.text("  ")), arrows))
         }
+    }
 
-        val slice = entries.drop((current - 1) * perPage).take(perPage)
-        var lastRoot: String? = null
-        for (entry in slice) {
-            // A blank line between root commands; without it a long list reads as one block and a
-            // player cannot tell where /kit ends and /warp begins.
-            if (lastRoot != null && entry.root != lastRoot) lines += Line("", emptyList())
-            lastRoot = entry.root
-
-            lines += if (entry.description.isBlank()) {
-                Line(text.entryNoDescription, listOf("usage" to entry.usage))
-            } else {
-                Line(text.entry, listOf("usage" to entry.usage, "description" to entry.description))
+    /** One form as a help line: clicking it suggests [HelpEntry.suggestion]; hovering lists its arguments. */
+    public fun entry(entry: HelpEntry, text: Text, messages: CommandMessages): Component {
+        val description = entry.description?.let { text.render(messages.helpDescription, "description" to text.render(it)) }
+        val hover = buildList {
+            add(text.render(messages.helpClick, "usage" to entry.usage))
+            entry.arguments.forEach { argument ->
+                val about = argument.description?.let(text::render) ?: Component.text(argument.expected)
+                add(text.render(messages.helpArgument, "argument" to argument.name, "description" to about))
             }
         }
-        if (text.footer.isNotBlank()) lines += Line(text.footer, emptyList())
-        return lines
+        return text.render(messages.helpEntry, "usage" to entry.usage, "description" to description)
+            .clickEvent(ClickEvent.suggestCommand(entry.suggestion))
+            .hoverEvent(HoverEvent.showText(Component.join(JoinConfiguration.newlines(), hover)))
     }
 
-    private fun visible(spec: CommandSpec, parentPath: String, inherited: String?, hasPermission: (String) -> Boolean): List<Entry> {
-        val required = spec.permission ?: inherited
-        // A node the sender cannot run hides its children too: Brigadier will not offer them
-        // either, and help that lists what the server refuses is worse than no help.
-        if (required != null && !hasPermission(required)) return emptyList()
-
-        val path = if (parentPath.isEmpty()) spec.name else "$parentPath ${spec.name}"
-        val root = path.substringBefore(' ')
-        val here = if (spec.executable) {
-            listOf(Entry(root = root, usage = spec.usage(parentPath), description = spec.description))
-        } else {
-            emptyList()
-        }
-        return here + spec.children.flatMap { visible(it, path, required, hasPermission) }
-    }
-
-    /** One help row. */
-    @SculkStable
-    public data class Entry(public val root: String, public val usage: String, public val description: String)
-
-    /** A template and its placeholder values, rendered by the caller's message renderer. */
-    @SculkStable
-    public data class Line(public val template: String, public val values: List<Pair<String, String>>)
+    private fun arrow(template: String, command: String, text: Text): Component =
+        text.render(template).clickEvent(ClickEvent.runCommand(command))
 }

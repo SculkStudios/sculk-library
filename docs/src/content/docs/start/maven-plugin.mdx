@@ -1,0 +1,226 @@
+---
+title: Maven plugin
+description: "Let sculk-maven-plugin write plugin.yml, paper-plugin.yml or velocity-plugin.json, generate the Paper library loader, print the maven-shade-plugin setup and check the jar before it ships."
+---
+
+import { Aside } from '~/components/mdx';
+
+`sculk-maven-plugin` and every Sculk module are on Maven Central, which Maven reads for dependencies and
+plugins with no `<repositories>` or `<pluginRepositories>` entry. Add `paper-api`'s repository, as below.
+
+`sculk-maven-plugin` does for a Maven build what the [Gradle plugin](/start/gradle-plugin/) does for a
+Gradle one: it writes the metadata file, generates the Paper loader, and runs the Doctor over the finished
+jar. Both read the same rules from `sculk-tooling-core`, so a plugin gets the same `plugin.yml` and the
+same findings whichever tool builds it. It needs Maven 3.9 or newer and is tested on Maven 3.9.16, 3.10.2
+and 4.0.0-rc-7.
+
+## A Paper plugin
+
+```xml title="pom.xml"
+<dependencyManagement>
+  <dependencies>
+    <dependency>
+      <groupId>studio.sculk</groupId>
+      <artifactId>sculk-bom</artifactId>
+      <version>6.0.0</version>
+      <type>pom</type>
+      <scope>import</scope>
+    </dependency>
+  </dependencies>
+</dependencyManagement>
+
+<dependencies>
+  <dependency>
+    <groupId>io.papermc.paper</groupId>
+    <artifactId>paper-api</artifactId>
+    <version>1.21.4-R0.1-SNAPSHOT</version>
+    <scope>provided</scope>
+  </dependency>
+  <!-- Compile scope: the server loads these through Paper's library loader. -->
+  <dependency>
+    <groupId>studio.sculk</groupId>
+    <artifactId>sculk-paper</artifactId>
+  </dependency>
+  <dependency>
+    <groupId>studio.sculk</groupId>
+    <artifactId>sculk-config</artifactId>
+  </dependency>
+</dependencies>
+
+<build>
+  <plugins>
+    <plugin>
+      <groupId>studio.sculk</groupId>
+      <artifactId>sculk-maven-plugin</artifactId>
+      <version>6.0.0</version>
+      <executions>
+        <execution>
+          <goals>
+            <goal>metadata</goal>
+            <goal>doctor</goal>
+          </goals>
+        </execution>
+      </executions>
+      <configuration>
+        <flavour>PAPER</flavour>
+        <mainClass>com.example.hud.HudPlugin</mainClass>
+        <pluginDescription>A network HUD</pluginDescription>
+        <authors><author>Daisy</author></authors>
+        <foliaSupported>true</foliaSupported>
+        <pluginDependencies>
+          <pluginDependency>
+            <name>LuckPerms</name>
+            <required>false</required>
+            <load>BEFORE</load>
+          </pluginDependency>
+        </pluginDependencies>
+      </configuration>
+    </plugin>
+  </plugins>
+</build>
+```
+
+`mvn verify` then writes `paper-plugin.yml`, generates `SculkLibraryLoader`, compiles it with your code,
+builds the jar and runs the Doctor. Add the PaperMC repository for `paper-api`, as on the
+[installation](/start/installation/) page.
+
+## Reading Sculk from repo.sculk.studio
+
+`https://repo.sculk.studio` mirrors every release with the same files as Central. Where Central is blocked, or
+in the minutes after a release before Central's mirrors have it, add it for dependencies and for the plugin:
+
+```xml title="pom.xml"
+<repositories>
+  <repository>
+    <id>sculk</id>
+    <url>https://repo.sculk.studio</url>
+  </repository>
+</repositories>
+
+<pluginRepositories>
+  <pluginRepository>
+    <id>sculk</id>
+    <url>https://repo.sculk.studio</url>
+  </pluginRepository>
+</pluginRepositories>
+```
+
+Maven still tries Central for anything the mirror lacks.
+
+## Goals
+
+| Goal | Bound to | Does |
+| --- | --- | --- |
+| `sculk:metadata` | `generate-resources` | Writes the metadata file into `target/generated-resources/sculk` (a resource directory) and, for a Paper plugin that loads libraries, the loader source into `target/generated-sources/sculk` (a compile source root) |
+| `sculk:doctor` | `verify` | Runs the six build-time checks over the jar and the resolved dependencies; writes `target/sculk/doctor.txt` and `doctor.json`; fails on errors |
+| `sculk:relocations` | not bound | Prints the `maven-shade-plugin` configuration this plugin needs and writes it to `target/sculk/maven-shade-plugin.xml` |
+
+## What you can set
+
+| Parameter | Default | Meaning |
+| --- | --- | --- |
+| `flavour` | `BUKKIT` | `BUKKIT` writes `plugin.yml`, `PAPER` writes `paper-plugin.yml`, `VELOCITY` writes `velocity-plugin.json` |
+| `packaging` | `LIBRARY_LOADER`; `SHADE` on Velocity | How libraries reach the server, see below |
+| `mainClass` | none, required | The plugin's main class |
+| `pluginName`, `pluginVersion` | the project's artifactId and version | |
+| `pluginId` | the name in lower case | Velocity only |
+| `apiVersion` | `1.21.4` | Paper and Bukkit-style plugins; Sculk's oldest supported Paper |
+| `pluginDescription`, `authors`, `website`, `foliaSupported`, `bootstrapper` | unset | `bootstrapper` needs `PAPER` |
+| `pluginDependencies` | none | `<pluginDependency>` entries with `name`, `required` (true), `load` (`BEFORE`, `AFTER` or `OMIT`; `BEFORE`), `joinClasspath` (true), `bootstrap` (false) |
+| `libraryRepositories` | none | Extra repositories, `<id>url</id>`, the generated Paper loader tries after Central |
+| `relocationPrefix` | `<main package>.libs` | Where `SHADE` relocates Sculk, Kotlin and kotlinx |
+| `loaderClass` | `<main package>.SculkLibraryLoader` | The generated Paper loader |
+| `minimumJava` | 25 for Paper 26.x and Velocity, 21 otherwise | What the Doctor checks bytecode against (`doctor` only) |
+
+Most have a `sculk.<name>` property, so `-Dsculk.flavour=PAPER` works on the command line;
+`-Dsculk.metadata.skip` and `-Dsculk.doctor.skip` skip a goal. Plugin dependencies map onto each flavour's
+file exactly as in the Gradle plugin, and a combination a flavour cannot express fails the build with the
+reason.
+
+## How Sculk reaches the server
+
+Maven has no `sculk { modules(...) }`: you declare Sculk modules as ordinary dependencies, versioned by the
+BOM, and their scope says where they go.
+
+| Scope | `LIBRARY_LOADER` | `SHADE` and Velocity |
+| --- | --- | --- |
+| `compile` or `runtime` | Listed for the server (`libraries:` in `plugin.yml`, or the generated Paper loader), except the plugin integrations, which are shaded | Shaded by `maven-shade-plugin` and relocated |
+| `provided` | Neither loaded nor shaded: for the Paper or Velocity API and other plugins' APIs | The same |
+
+What the server already provides (Paper, Bukkit, Adventure) is never listed. Under `LIBRARY_LOADER` the jar
+holds your classes and the integrations, such as `sculk-luckperms`: Paper's library class loader cannot see
+other plugins, so those are shaded and their own dependencies are still listed. `libraries:` in `plugin.yml`
+can only name artifacts on Maven Central, so `libraryRepositories` on a `BUKKIT` plugin fails the build: use the
+`PAPER` flavour, whose loader reads them, or shade what is not on Central. A snapshot library gets a warning,
+because Central has none and the server would fail to download it at startup.
+
+The plugin does not shade; `maven-shade-plugin` does, configured the way Sculk needs. Ask for that
+configuration and paste it into `<build><plugins>`:
+
+```sh
+mvn sculk:relocations
+```
+
+```xml title="target/sculk/maven-shade-plugin.xml (Velocity)"
+<plugin>
+  <groupId>org.apache.maven.plugins</groupId>
+  <artifactId>maven-shade-plugin</artifactId>
+  <version>3.6.2</version>
+  <executions>
+    <execution>
+      <phase>package</phase>
+      <goals>
+        <goal>shade</goal>
+      </goals>
+      <configuration>
+        <createDependencyReducedPom>false</createDependencyReducedPom>
+        <relocations>
+          <relocation>
+            <pattern>studio.sculk</pattern>
+            <shadedPattern>com.example.hub.libs.sculk</shadedPattern>
+            <excludes>
+              <exclude>com.example.hub.**</exclude>
+            </excludes>
+          </relocation>
+          <!-- kotlin and kotlinx the same way -->
+        </relocations>
+        <transformers>
+          <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+        </transformers>
+        <filters>
+          <filter>
+            <artifact>*:*</artifact>
+            <excludes>
+              <exclude>META-INF/*.SF</exclude>
+              <exclude>META-INF/*.DSA</exclude>
+              <exclude>META-INF/*.RSA</exclude>
+            </excludes>
+          </filter>
+        </filters>
+      </configuration>
+    </execution>
+  </executions>
+</plugin>
+```
+
+Under `LIBRARY_LOADER` the printed configuration has an `<artifactSet>` with only the integrations and no
+relocations, or says nothing needs shading. Run the goal again after adding or removing an integration.
+Unlike Shadow in the Gradle plugin, `maven-shade-plugin` does not rewrite `.kotlin_module` files; that only
+matters to `kotlin-reflect`, which Sculk does not use.
+
+## The Doctor
+
+The `doctor` goal runs the first six of the Gradle plugin's eight `sculkDoctor` checks, with fixes written
+for Maven: SD001 `java-level`, SD002 `kotlin-stdlib-twice`, SD003 `missing-runtime-entry`, SD004
+`relocation-collision`, SD005 `shaded-provided-api` and SD006 `api-version`; the
+[Gradle plugin page](/start/gradle-plugin/#the-doctor) describes each. It reads which components went into
+the jar from the jar itself and the relocations from your `maven-shade-plugin` configuration, so it checks
+what the build produced, not what was intended.
+
+SD003 is the mistake Maven makes easiest: a Sculk module in `provided` scope compiles, but nothing loads it
+on the server. Give it `compile` scope.
+
+## What stays Gradle-only
+
+Run tasks (`runServer`, `runFolia`, `runVelocity`) and, when they arrive, resource-pack builds have no Maven
+goal; use the Gradle plugin or start a server yourself. Compile Kotlin sources with `kotlin-maven-plugin`.

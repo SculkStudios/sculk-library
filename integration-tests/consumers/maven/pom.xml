@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  A plugin author's Maven build, run by :integration-tests:consumers:verifyConsumers. Maven never reads
+  Gradle module metadata, so this proves the POMs alone are right: the BOM imports, sculk-paper-all brings
+  its members, a BOM-managed module resolves without a version, and sculk-maven-plugin resolves from
+  <pluginRepositories> and writes plugin.yml. ${sculk.repository} is a staged release laid out as Maven Central
+  is, which an author reaches without any <repositories> entry.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>consumer</groupId>
+    <artifactId>sculk-maven-consumer</artifactId>
+    <version>1.0.0</version>
+    <packaging>jar</packaging>
+
+    <properties>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <maven.compiler.release>21</maven.compiler.release>
+    </properties>
+
+    <repositories>
+        <repository>
+            <id>sculk</id>
+            <url>${sculk.repository}</url>
+            <releases><enabled>true</enabled></releases>
+            <snapshots><enabled>true</enabled></snapshots>
+        </repository>
+    </repositories>
+
+    <pluginRepositories>
+        <pluginRepository>
+            <id>sculk</id>
+            <url>${sculk.repository}</url>
+            <releases><enabled>true</enabled></releases>
+            <snapshots><enabled>true</enabled></snapshots>
+        </pluginRepository>
+    </pluginRepositories>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>studio.sculk</groupId>
+                <artifactId>sculk-bom</artifactId>
+                <version>${sculk.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <dependencies>
+        <dependency>
+            <groupId>studio.sculk</groupId>
+            <artifactId>sculk-paper-all</artifactId>
+            <type>pom</type>
+        </dependency>
+        <dependency>
+            <groupId>studio.sculk</groupId>
+            <artifactId>sculk-data-sqlite</artifactId>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-resources-plugin</artifactId>
+                <version>3.5.0</version>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.16.0</version>
+            </plugin>
+            <plugin>
+                <groupId>studio.sculk</groupId>
+                <artifactId>sculk-maven-plugin</artifactId>
+                <version>${sculk.version}</version>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>metadata</goal>
+                        </goals>
+                    </execution>
+                </executions>
+                <configuration>
+                    <mainClass>consumer.ThroughMaven</mainClass>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

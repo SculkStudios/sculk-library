@@ -1,0 +1,251 @@
+package studio.sculk.command.paper
+
+import com.mojang.brigadier.Command
+import com.mojang.brigadier.context.CommandContext
+import com.mojang.brigadier.exceptions.CommandSyntaxException
+import com.mojang.brigadier.tree.LiteralCommandNode
+import io.papermc.paper.command.brigadier.CommandSourceStack
+import io.papermc.paper.command.brigadier.MessageComponentSerializer
+import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents
+import kotlinx.coroutines.withContext
+import net.kyori.adventure.text.Component
+import org.bukkit.Bukkit
+import org.bukkit.command.PluginIdentifiableCommand
+import org.bukkit.event.command.UnknownCommandEvent
+import org.bukkit.event.server.ServerLoadEvent
+import org.bukkit.help.IndexHelpTopic
+import studio.sculk.SculkFailure
+import studio.sculk.SculkHandle
+import studio.sculk.SculkResult
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.annotation.SculkStable
+import studio.sculk.command.ArgumentRef
+import studio.sculk.command.CommandErrors
+import studio.sculk.command.CommandExecutor
+import studio.sculk.command.CommandMessages
+import studio.sculk.command.CommandNode
+import studio.sculk.command.CommandRegistry
+import studio.sculk.command.CommandResult
+import studio.sculk.command.CommandSpec
+import studio.sculk.command.LabelCase
+import studio.sculk.command.SuggestionRunner
+import studio.sculk.command.closestWord
+import studio.sculk.command.didYouMean
+import studio.sculk.event.EventPriority
+import studio.sculk.event.listen
+import studio.sculk.execution.ExecutionContext
+import studio.sculk.map
+import studio.sculk.paper.PaperRuntime
+import studio.sculk.service.find
+import studio.sculk.service.register
+import studio.sculk.text.Text
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import studio.sculk.command.CommandContext as SculkContext
+
+/**
+ * Registers command specs with Paper through `LifecycleEvents.COMMANDS`, compiling each into
+ * Paper's own Brigadier tree: built-in arguments become native types the client validates, others
+ * travel as strings the server converts with the same rules as [studio.sculk.command.CommandDispatcher].
+ *
+ * Executors start in the sender's context (THREADING.md rule 9) inside the plugin scope, so a
+ * command still running when the plugin disables is cancelled with it.
+ */
+@SculkStable
+public class PaperCommands internal constructor(
+    private val runtime: PaperRuntime,
+    public val text: Text,
+    public val messages: CommandMessages,
+) : CommandRegistry {
+    private val specs = CopyOnWriteArrayList<CommandSpec>()
+
+    override val commands: List<CommandSpec> get() = specs.toList()
+
+    /** Handlers for exceptions no command handles itself, such as a storage outage every command may meet. */
+    public val errors: CommandErrors = CommandErrors()
+
+    /**
+     * How `Server.dispatchCommand` matches a command's name on this server; give it to a
+     * [studio.sculk.command.CommandDispatcher] that should agree with this server.
+     */
+    // Paper 1.21's CraftServer.dispatchCommand tries the Bukkit command map, which lowercases the label, before
+    // Brigadier; Paper 26's goes to Brigadier alone. Observed on 1.21.4 and 26.3.
+    public val labelCase: LabelCase =
+        if ((runtime.platform.minecraft?.major ?: 0) <= 1) LabelCase.IGNORE_CASE else LabelCase.EXACT
+    private val labels: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    @Volatile
+    private var published = false
+
+    init {
+        // Paper fires the event once at startup and again on every datapack reload; each time
+        // the tree is rebuilt from the registered specs.
+        runtime.plugin.lifecycleManager.registerEventHandler(LifecycleEvents.COMMANDS) { event ->
+            published = true
+            val registrar = event.registrar()
+            specs.forEach { spec -> labels += registrar.register(compile(spec), spec.description, spec.aliases) }
+        }
+        runtime.scope.resources.own(SculkHandle.once(::unregister))
+        // Paper builds the help map after plugins enable, from each registration's description alone.
+        runtime.events.listen<ServerLoadEvent>(EventPriority.MONITOR) { replaceHelpTopics() }
+        runtime.events.listen<UnknownCommandEvent>(EventPriority.HIGH, handler = ::suggestLabel)
+    }
+
+    /** Adds "did you mean" under the unknown-command message when the label is one typo away from one of these commands. */
+    private fun suggestLabel(event: UnknownCommandEvent) {
+        val message = event.message() ?: return
+        val reader = HelpReader(event.sender)
+        val input = event.commandLine.removePrefix("/")
+        val label = input.substringBefore(' ').lowercase()
+        val visible = specs.filter { it.root.requirement.test(reader) }.flatMap { listOf(it.name) + it.aliases }
+        val closest = closestWord(label, visible) ?: return
+        event.message(message.append(Component.newline()).append(didYouMean(input.replaceFirst(label, closest), text, messages.of(reader))))
+    }
+
+    private fun replaceHelpTopics() {
+        val help = Bukkit.getServer().helpMap
+        val own = specs.associateBy { "/${it.name}" }
+        help.helpTopics.removeIf { it.name in own && it !is CommandHelpTopic }
+        own.values.forEach { help.addTopic(CommandHelpTopic(it, text, messages)) }
+    }
+
+    /**
+     * Paper drops a disabled plugin's lifecycle handlers but keeps the command nodes they registered
+     * until the next datapack reload, and each node's executor holds the plugin's classes. Removing
+     * them through the command map is the public way to take them out of the dispatcher.
+     */
+    private fun unregister() {
+        val server = Bukkit.getServer()
+        if (labels.isEmpty() || server.isStopping) return
+        val known = server.commandMap.knownCommands
+        // A label another plugin has registered since stays: only this plugin's own nodes go.
+        val own = labels.filter { (known[it] as? PluginIdentifiableCommand)?.plugin === runtime.plugin }
+        own.forEach(known::remove)
+        labels.clear()
+        // The help map is built once at startup and keeps each command, and so the plugin, in its topics.
+        val topics = own.mapTo(HashSet()) { "/$it" }
+        server.helpMap.helpTopics.removeIf { it.name in topics || (it is IndexHelpTopic && it.name == runtime.plugin.name) }
+        // Trees already sent are not resent, as PaperPermissions resends nothing while stopping: on Java 21 the
+        // first send starts Paper's command-builder thread, which would keep this plugin's protection domain.
+    }
+
+    /**
+     * Adds [spec]. Commands must be registered while the plugin enables, before the server builds
+     * its command tree; registering later is a wiring bug and throws. A requirement that reads the
+     * sender's world or game mode resends a player's tree when it changes.
+     */
+    public fun register(spec: CommandSpec) {
+        check(!published) {
+            "/${spec.name} was registered after the server built its command tree; register commands in start(), or add() them later."
+        }
+        specs += spec
+        followContext(spec.root)
+    }
+
+    /**
+     * Adds [added] at run time, for commands read from a config. Paper takes commands only while it
+     * builds its command tree, so once the tree is built Sculk has it rebuilt by reloading the
+     * server's data packs, as `/minecraft:reload` does: every data pack, recipe, tag and advancement
+     * reloads and each player is sent the new tree, a pause a large server notices. Batch changes
+     * into one call. Before the tree is built this registers as [register] does, without a reload.
+     *
+     * Suspends until the reload has finished on the global thread. Closing the handle removes the
+     * commands, with another reload. Fails with [SculkFailure.UnsupportedCapability] where the
+     * server refuses to reload data packs, and the commands are not added.
+     */
+    @SculkExperimental
+    public suspend fun add(vararg added: CommandSpec): SculkResult<SculkHandle> {
+        val batch = added.toList()
+        batch.forEach { followContext(it.root) }
+        specs += batch
+        val handle = SculkHandle.once {
+            specs.removeAll(batch.toSet())
+            if (published) runtime.scope.launch(runtime.scope.execution.dispatcher(ExecutionContext.Global)) { reloadTree() }
+        }
+        if (!published) return SculkResult.success(handle)
+        val reloaded = withContext(runtime.scope.execution.dispatcher(ExecutionContext.Global)) { reloadTree() }
+        if (reloaded is SculkFailure) specs.removeAll(batch.toSet())
+        return reloaded.map { handle }
+    }
+
+    private fun reloadTree(): SculkResult<Unit> = try {
+        Bukkit.reloadData()
+        SculkResult.success(Unit)
+    } catch (refused: UnsupportedOperationException) {
+        SculkFailure.UnsupportedCapability("reloading data packs", refused.message ?: "this server does not reload data packs")
+    }
+
+    @OptIn(SculkExperimental::class)
+    private fun followContext(node: CommandNode) {
+        node.requirement.checks.filter { it.contextKeys.isNotEmpty() }.forEach(runtime.permissions::follow)
+        node.children.forEach(::followContext)
+    }
+
+    /** Adds every spec in [specs] as [register] adds one: only while the plugin enables, and a later call throws. */
+    public fun register(vararg specs: CommandSpec) {
+        specs.forEach(::register)
+    }
+
+    private val suggestionRunner = SuggestionRunner(
+        runtime.scope,
+        runtime.scope.execution.dispatcher(ExecutionContext.Async),
+        onFailure = { error -> runtime.log.warn("A command suggestion provider failed.", error) },
+    )
+
+    private val compiler = PaperTreeCompiler(text, messages, provide = suggestionRunner::run, execute = ::execute)
+
+    internal fun compile(spec: CommandSpec): LiteralCommandNode<CommandSourceStack> = compiler.compile(spec)
+
+    private fun execute(executor: CommandExecutor, bound: List<Bound>, context: CommandContext<CommandSourceStack>): Int {
+        val source = PaperCommandSource(context.source)
+        val fixed = bound.filter { it.literal != null }.associate { it.node.handle to it.literal }
+        val path = bound.filter { it.literal == null }.map { it.node }
+        val (later, now) = path.partition { node -> resolvesOffThread(node, context) }
+        val values = fixed + now.associate<CommandNode.Argument<*>, ArgumentRef<*>, Any?> { node -> node.handle to value(node, context) }
+        val label = context.input.substringBefore(' ')
+        val scope = runtime.scope
+        scope.launch(scope.execution.dispatcher(source.executionContext)) {
+            val resolved = try {
+                if (later.isEmpty()) {
+                    emptyMap()
+                } else {
+                    withContext(scope.execution.dispatcher(ExecutionContext.Async)) { later.associate { it.handle to value(it, context) } }
+                }
+            } catch (invalid: CommandSyntaxException) {
+                source.audience.sendMessage(MessageComponentSerializer.message().deserialize(invalid.rawMessage))
+                return@launch
+            }
+            val all = values + resolved
+            val result = executor.run(SculkContext.of(source, context.input, label, all, text, messages.of(source), runtime.clock), errors)
+            result.message(text, messages.of(source))?.let(source.audience::sendMessage)
+            if (result is CommandResult.Error) runtime.log.error("/${context.input} failed for ${source.name}.", result.cause)
+        }
+        return Command.SINGLE_SUCCESS
+    }
+
+    private fun value(node: CommandNode.Argument<*>, context: CommandContext<CommandSourceStack>): Any {
+        val raw = context.getArgument(node.name, Any::class.java)
+        return when (val type = node.type) {
+            is PaperArgument<*, *> -> type.resolveRaw(raw, context.source)
+            else -> raw
+        }
+    }
+}
+
+/**
+ * This runtime's command registry, created on first use. Call it while the plugin enables, so
+ * its handler is in place before Paper builds the command tree.
+ */
+@SculkStable
+public fun PaperRuntime.commands(text: Text = Text.DEFAULT, messages: CommandMessages = CommandMessages.DEFAULT): PaperCommands =
+    synchronized(services) {
+        services.find<PaperCommands>()
+            ?: services.register(PaperCommands(this, text, messages)).also { services.register<CommandRegistry>(it) }
+    }
+
+// A player spamming uncached names would stall their region for a network lookup each, so a written name resolves off it.
+internal fun resolvesOffThread(node: CommandNode.Argument<*>, context: CommandContext<CommandSourceStack>): Boolean {
+    if ((node.type as? PaperArgument<*, *>)?.blocksUnlessSelector != true) return false
+    val written = context.nodes.firstOrNull { it.node.name == node.name }?.range?.get(context.input).orEmpty()
+    return !written.startsWith("@")
+}

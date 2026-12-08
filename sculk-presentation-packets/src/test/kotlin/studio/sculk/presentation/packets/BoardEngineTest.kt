@@ -1,0 +1,262 @@
+package studio.sculk.presentation.packets
+
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.format.NamedTextColor
+import net.kyori.adventure.text.format.Style
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import studio.sculk.execution.WorldKey
+import studio.sculk.packet.ClientboundPacket
+import studio.sculk.packet.DisplayObjective
+import studio.sculk.packet.ResetScore
+import studio.sculk.packet.ScoreFormat
+import studio.sculk.packet.ScoreboardObjective
+import studio.sculk.packet.ScoreboardScore
+import studio.sculk.packet.ScoreboardSlot
+import studio.sculk.packet.ScoreboardTeam
+import studio.sculk.presentation.NametagText
+import studio.sculk.presentation.PerViewer
+import studio.sculk.presentation.SidebarRow
+import studio.sculk.testkit.FakeEntity
+import studio.sculk.testkit.FakePackets
+import studio.sculk.testkit.FakeRuntime
+import java.util.UUID
+
+/** The packet surfaces over the fake connection: what each client receives, and what it never does. */
+class BoardEngineTest {
+    private val runtime = FakeRuntime().apply { start() }
+    private val packets = FakePackets(runtime)
+    private val world = WorldKey("minecraft:overworld")
+    private val steve = FakeEntity("Player Steve")
+    private val alex = FakeEntity("Player Alex")
+    private val server = MainBoardState()
+    private val engine = BoardEngine(packets, server, "abc123")
+
+    private class MainBoardState : BoardServer {
+        var foreignBoard = false
+        val teams = HashSet<String>()
+        var belowNameTaken = false
+        var sidebar: String? = null
+
+        override fun seesMainBoard(viewer: UUID): Boolean = !foreignBoard
+
+        override fun inTeam(entry: String): Boolean = entry in teams
+
+        override fun belowNameTaken(): Boolean = belowNameTaken
+
+        override fun mainSidebar(): String? = sidebar
+    }
+
+    init {
+        listOf(steve, alex).forEach {
+            packets.join(it, world)
+            engine.joined(it.id)
+        }
+    }
+
+    @AfterEach
+    fun close() = runtime.close()
+
+    private fun text(value: String): Component = Component.text(value)
+
+    private fun received(viewer: UUID): List<ClientboundPacket> = packets.received(viewer).also { packets.clearReceived(viewer) }
+
+    @Test
+    fun `a sidebar is one objective without numbers and a redraw sends only the lines that changed`() {
+        val board = engine.open(steve.id, "Steve")
+        assertTrue(board.sidebar(text("Sculk"), rows("Coins 10", "Static")))
+        assertEquals(
+            listOf(
+                ScoreboardObjective("skabc123s", ScoreboardObjective.Action.CREATE, text("Sculk"), ScoreFormat.Blank),
+                DisplayObjective(ScoreboardSlot.SIDEBAR, "skabc123s"),
+                ScoreboardScore("skabc123s.0", "skabc123s", 2, text("Coins 10")),
+                ScoreboardScore("skabc123s.1", "skabc123s", 1, text("Static")),
+            ),
+            received(steve.id),
+        )
+        board.sidebar(text("Sculk"), rows("Coins 11", "Static"))
+        assertEquals(listOf(ScoreboardScore("skabc123s.0", "skabc123s", 2, text("Coins 11"))), received(steve.id))
+        board.sidebar(text("Sculk"), rows("Coins 11"))
+        assertEquals(
+            listOf(ScoreboardScore("skabc123s.0", "skabc123s", 1, text("Coins 11")), ResetScore("skabc123s.1", "skabc123s")),
+            received(steve.id),
+        )
+        assertTrue(received(alex.id).isEmpty())
+    }
+
+    @Test
+    fun `a sidebar's numbers are fixed text per line over the objective's style, and a change of style updates only the objective`() {
+        val board = engine.open(steve.id, "Steve")
+        val gold = Style.style(NamedTextColor.GOLD)
+        board.sidebar(text("Sculk"), listOf(SidebarRow(text("Kills"), text("5")), SidebarRow(text("Rank"))), gold)
+        assertEquals(
+            listOf(
+                ScoreboardObjective("skabc123s", ScoreboardObjective.Action.CREATE, text("Sculk"), ScoreFormat.Styled(gold)),
+                DisplayObjective(ScoreboardSlot.SIDEBAR, "skabc123s"),
+                ScoreboardScore("skabc123s.0", "skabc123s", 2, text("Kills"), ScoreFormat.Fixed(text("5"))),
+                ScoreboardScore("skabc123s.1", "skabc123s", 1, text("Rank")),
+            ),
+            received(steve.id),
+        )
+        board.sidebar(text("Sculk"), listOf(SidebarRow(text("Kills"), text("5")), SidebarRow(text("Rank"))))
+        assertEquals(
+            listOf(ScoreboardObjective("skabc123s", ScoreboardObjective.Action.UPDATE, text("Sculk"), ScoreFormat.Blank)),
+            received(steve.id),
+        )
+    }
+
+    @Test
+    fun `a sidebar that yields to another board removes its objective before it is ever created again`() {
+        val board = engine.open(steve.id, "Steve")
+        board.sidebar(text("Sculk"), rows("Line"))
+        received(steve.id)
+        server.foreignBoard = true
+        assertFalse(board.sidebar(text("Sculk"), rows("Line")))
+        assertEquals(listOf(ScoreboardObjective("skabc123s", ScoreboardObjective.Action.REMOVE)), received(steve.id))
+        server.foreignBoard = false
+        assertTrue(board.sidebar(text("Sculk"), rows("Line")))
+        assertEquals(ScoreboardObjective.Action.CREATE, (received(steve.id).first() as ScoreboardObjective).action)
+    }
+
+    @Test
+    fun `hiding the sidebar shows the main board's own sidebar again`() {
+        server.sidebar = "kills"
+        val board = engine.open(steve.id, "Steve")
+        board.sidebar(text("Sculk"), rows("Line"))
+        received(steve.id)
+        board.hideSidebar()
+        assertEquals(
+            listOf(ScoreboardObjective("skabc123s", ScoreboardObjective.Action.REMOVE), DisplayObjective(ScoreboardSlot.SIDEBAR, "kills")),
+            received(steve.id),
+        )
+    }
+
+    @Test
+    fun `a nametag reaches every viewer, and a viewer who joins later receives it on joining`() {
+        val board = engine.open(steve.id, "Steve")
+        assertTrue(board.nametag(NametagText(text("[VIP] "), text(" *"))))
+        val created = ScoreboardTeam("skabc123t1", ScoreboardTeam.Action.CREATE, text("[VIP] "), text(" *"), listOf("Steve"))
+        assertEquals(listOf(created), received(steve.id))
+        assertEquals(listOf(created), received(alex.id))
+        board.nametag(NametagText(text("[MVP] "), text(" *")))
+        assertEquals(listOf(ScoreboardTeam("skabc123t1", ScoreboardTeam.Action.UPDATE, text("[MVP] "), text(" *"))), received(alex.id))
+
+        val late = FakeEntity("Player Late")
+        packets.join(late, world)
+        engine.joined(late.id)
+        engine.joined(late.id)
+        assertEquals(listOf(created.copy(prefix = text("[MVP] "))), received(late.id))
+    }
+
+    @Test
+    fun `a per-viewer nametag gives each client its own text and a late viewer asks the HUD to render for them`() {
+        val relation = mutableMapOf(steve.id to "ally", alex.id to "enemy")
+        val redraws = mutableListOf<String>()
+        val board = engine.open(steve.id, "Steve") { redraws += "redraw" }
+        val perViewer = PerViewer { viewer -> relation[viewer]?.let { NametagText(text("[$it] "), text("")) } }
+        board.nametag(NametagText(text("[?] "), text("")), perViewer)
+        val created = ScoreboardTeam("skabc123t1", ScoreboardTeam.Action.CREATE, text("[ally] "), text(""), listOf("Steve"))
+        assertEquals(listOf(created), received(steve.id))
+        assertEquals("[enemy] ", plain((received(alex.id).single() as ScoreboardTeam).prefix))
+
+        relation[alex.id] = "ally"
+        board.nametag(NametagText(text("[?] "), text("")), perViewer)
+        assertTrue(received(steve.id).isEmpty(), "Steve's text did not change, so nothing is sent to him")
+        assertEquals(listOf(ScoreboardTeam("skabc123t1", ScoreboardTeam.Action.UPDATE, text("[ally] "), text(""))), received(alex.id))
+
+        val late = FakeEntity("Player Late")
+        packets.join(late, world)
+        engine.joined(late.id)
+        assertEquals("[?] ", plain((received(late.id).single() as ScoreboardTeam).prefix))
+        assertEquals(listOf("redraw"), redraws)
+    }
+
+    private fun plain(component: Component): String = PlainTextComponentSerializer.plainText().serialize(component)
+
+    @Test
+    fun `a nametag yields while the main board has the player in a team and its own team is removed`() {
+        val board = engine.open(steve.id, "Steve")
+        board.nametag(NametagText(text("a"), text("b")))
+        received(alex.id)
+        server.teams += "Steve"
+        assertFalse(board.nametag(NametagText(text("a"), text("b"))))
+        assertEquals(listOf(ScoreboardTeam("skabc123t1", ScoreboardTeam.Action.REMOVE)), received(alex.id))
+        server.teams -= "Steve"
+        assertTrue(board.nametag(NametagText(text("a"), text("b"))))
+        assertEquals("skabc123t2", (received(alex.id).single() as ScoreboardTeam).name)
+    }
+
+    @Test
+    fun `below-name lines share one objective that goes when the last line hides`() {
+        val steves = engine.open(steve.id, "Steve")
+        val alexs = engine.open(alex.id, "Alex")
+        steves.belowName(text("10 coins"))
+        alexs.belowName(text("3 coins"))
+        assertEquals(
+            listOf(
+                ScoreboardObjective("skabc123b", ScoreboardObjective.Action.CREATE),
+                DisplayObjective(ScoreboardSlot.BELOW_NAME, "skabc123b"),
+                ScoreboardScore("Steve", "skabc123b", 0, format = ScoreFormat.Fixed(text("10 coins"))),
+                ScoreboardScore("Alex", "skabc123b", 0, format = ScoreFormat.Fixed(text("3 coins"))),
+            ),
+            received(alex.id),
+        )
+        steves.hideBelowName()
+        assertEquals(listOf(ResetScore("Steve", "skabc123b")), received(alex.id))
+        alexs.hideBelowName()
+        assertEquals(
+            listOf(ResetScore("Alex", "skabc123b"), ScoreboardObjective("skabc123b", ScoreboardObjective.Action.REMOVE)),
+            received(alex.id),
+        )
+    }
+
+    @Test
+    fun `the below-name line waits while another objective holds the slot`() {
+        server.belowNameTaken = true
+        assertFalse(engine.open(steve.id, "Steve").belowName(text("x")))
+        assertTrue(received(alex.id).isEmpty())
+    }
+
+    @Test
+    fun `closing the engine removes everything from every client and later calls send nothing`() {
+        val board = engine.open(steve.id, "Steve")
+        board.sidebar(text("Sculk"), rows("Line"))
+        board.nametag(NametagText(text("a"), text("b")))
+        board.belowName(text("c"))
+        received(steve.id)
+        received(alex.id)
+        engine.close()
+        assertEquals(
+            listOf(
+                ScoreboardObjective("skabc123s", ScoreboardObjective.Action.REMOVE),
+                ScoreboardTeam("skabc123t1", ScoreboardTeam.Action.REMOVE),
+                ResetScore("Steve", "skabc123b"),
+                ScoreboardObjective("skabc123b", ScoreboardObjective.Action.REMOVE),
+            ),
+            received(steve.id),
+        )
+        assertEquals(3, received(alex.id).size)
+        assertTrue(board.sidebar(text("Sculk"), rows("Again")))
+        board.close()
+        assertTrue(received(steve.id).isEmpty())
+    }
+
+    @Test
+    fun `a viewer who left receives nothing more and a closed board stops drawing`() {
+        val board = engine.open(steve.id, "Steve")
+        engine.left(alex.id)
+        board.nametag(NametagText(text("a"), text("b")))
+        assertTrue(received(alex.id).isEmpty())
+        board.close()
+        board.close()
+        assertEquals(2, received(steve.id).size)
+        board.nametag(NametagText(text("a"), text("b")))
+        assertTrue(received(steve.id).isEmpty())
+    }
+
+    private fun rows(vararg lines: String) = lines.map { SidebarRow(text(it)) }
+}

@@ -1,0 +1,12 @@
+---
+// Which thread runs the code a page documents, in words (THREADING.md).
+import { RUNS_CAPTIONS, type Runs } from '../lib/runs';
+
+interface Props {
+	runs: Runs;
+}
+
+const { runs } = Astro.props;
+const caption = RUNS_CAPTIONS[runs];
+---
+<p class="thread"><strong>{caption.lead}</strong> {caption.rest}</p>

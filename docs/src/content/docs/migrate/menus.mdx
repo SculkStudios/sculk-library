@@ -1,0 +1,262 @@
+---
+title: Menus, from InvUI, IF and triumph-gui
+description: "Move inventory menus from InvUI, Inventory Framework or triumph-gui to menus drawn from their state and locked by default."
+module: sculk-inventory
+since: '6.0'
+runs: entity
+support:
+  paper: { level: full, note: '1.21.4 to 26.3 and 26.4 (alpha channel)' }
+  folia: { level: full, note: "on the player's region" }
+  canvas: { level: full }
+  velocity: { level: n/a, note: 'not applicable on a proxy' }
+compiled: true
+---
+
+import { Aside } from '~/components/mdx';
+
+This page moves menus from InvUI, IF or triumph-gui to [`sculk-inventory`](/guides/menus/). Read that
+guide for the full API. The comparisons use InvUI 2.5.1 (the 1.x API differs), IF 0.12.2 and
+triumph-gui's paginated GUI.
+
+"IF" here is stefvanschie's Inventory Framework (`com.github.stefvanschie.inventoryframework`), whose
+GUIs are built from panes. DevNatan's Inventory Framework (`me.devnatan`) is a different library
+with views and states; its states map to the same idea as Sculk's state, but its API is not shown here.
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    implementation("studio.sculk:sculk-inventory:6.0.0")
+}
+```
+
+## What changes in shape
+
+In these libraries you build an object tree once (a GUI, panes, items) and then mutate it: set a page,
+swap an item, call `update`. In Sculk a menu is a function of its state. You declare a state class,
+a `render` that draws every slot from it, and click handlers that change the state. After a click,
+the menu redraws only the slots whose item changed.
+
+All examples below show a shop: a list of offers over several pages, a click on an offer, and
+arrows to turn the page.
+
+## 1. A paged menu with a button
+
+**Before: IF**
+
+```java foreign
+ChestGui gui = new ChestGui(4, "Shop");
+gui.setOnGlobalClick(event -> event.setCancelled(true));
+
+PaginatedPane pages = new PaginatedPane(9, 3);
+pages.populateWithItemStacks(offerStacks);
+pages.setOnClick(event -> buy(event.getWhoClicked(), event.getCurrentItem()));
+gui.addPane(pages, Slot.fromXY(0, 0));
+
+StaticPane nav = new StaticPane(9, 1);
+nav.addItem(new GuiItem(new ItemStack(Material.ARROW), event -> {
+    if (pages.getPage() > 0) {
+        pages.setPage(pages.getPage() - 1);
+        gui.update();
+    }
+}), 0, 0);
+gui.addPane(nav, Slot.fromXY(0, 3));
+
+gui.show(player);
+```
+
+**Before: triumph-gui**
+
+```java foreign
+PaginatedGui gui = Gui.paginated().title(Component.text("Shop")).rows(4).pageSize(27).create();
+for (ItemStack stack : offerStacks) gui.addItem(new GuiItem(stack, event -> buy(event)));
+
+gui.setItem(4, 1, new GuiItem(Material.ARROW, event -> gui.previous()));
+gui.setItem(4, 9, new GuiItem(Material.ARROW, event -> gui.next()));
+gui.open(player);
+```
+
+**Before: InvUI**
+
+```java foreign
+PagedGui<Item> gui = PagedGui.itemsBuilder()
+    .setStructure(9, 4,
+        "xxxxxxxxx",
+        "xxxxxxxxx",
+        "xxxxxxxxx",
+        "#########")
+    .addIngredient('x', Markers.CONTENT_LIST_SLOT_HORIZONTAL)
+    .setContent(items)   // List<Item>, each built with Item.builder()...addClickHandler(...)
+    .build();
+
+Window.builder().setViewer(player).setUpperGui(gui).setTitle(Component.text("Shop")).build().open();
+```
+
+**After: Sculk**
+
+```kotlin
+import org.bukkit.Material
+import studio.sculk.inventory.MenuLayout
+import studio.sculk.inventory.menu
+import studio.sculk.item.item
+
+data class ShopPage(val number: Int = 0)
+
+private val previousArrow = item(Material.ARROW) { name = "<muted>Previous page" }
+private val nextArrow = item(Material.ARROW) { name = "<muted>Next page" }
+
+private val shop = menu<ShopPage>(MenuLayout.chest(4)) {
+    title("<primary>Shop")
+    render { state ->
+        val page = paginate((0 until 27).toList(), offers, state.number, icon = ::icon) { offer ->
+            close()
+            buy(player, offer)
+        }
+        pager(page, previousSlot = 27, nextSlot = 35, previousIcon = previousArrow, nextIcon = nextArrow) { number ->
+            update { it.copy(number = number) }
+        }
+    }
+}
+```
+
+Make one `Menus` and show the menu to a player:
+
+```kotlin
+import studio.sculk.inventory.Menus
+
+// once, in start():
+val menus = Menus(sculk)
+
+// where a player asks for it:
+menus.show(player, shop, ShopPage())
+```
+
+- `paginate(slots, entries, page, icon) { entry -> ... }` draws the entries that belong on the page
+  and returns a `Page` (`number` counted from zero, `count`, `hasNext`, `hasPrevious`). A page number
+  that no longer exists is clamped to the last one.
+- `pager(...)` draws each arrow only while there is a page in its direction. The handler gets the
+  number to show; `update { }` stores it, and only the changed slots are redrawn.
+- `icon` builds an `ItemSpec`, an immutable value. See [Items](/guides/items/).
+- A click handler receives the `player`, `state`, `slot` and `click` type, and can call `update`,
+  `refresh`, `close` or `show(otherMenu, state)`. Closing and opening happen after the click, as
+  Paper requires, and once a handler has asked for either, further clicks in that tick run nothing,
+  so a double click cannot buy twice.
+
+## 2. A button that changes the menu
+
+**Before: IF**
+
+```java foreign
+GuiItem counter = new GuiItem(new ItemStack(Material.LIME_DYE), event -> {
+    count++;
+    pane.addItem(new GuiItem(labelFor(count)), 4, 0);   // replace the label by hand
+    gui.update();
+});
+```
+
+**Before: InvUI**
+
+```java foreign
+Item add = Item.builder()
+    .setItemProvider(new ItemBuilder(Material.LIME_DYE).setName("Add"))
+    .addClickHandler(click -> { count++; label.notifyWindows(); })
+    .build();
+```
+
+**After: Sculk**
+
+```kotlin
+data class Counter(val count: Int = 0)
+
+private val counter = menu<Counter>(MenuLayout.HOPPER) {
+    title("<primary>Counter")
+    render { state ->
+        slot(0, item(Material.LIME_DYE) { name = "Add" }) { update { it.copy(count = it.count + 1) } }
+        slot(2, item(Material.PAPER) { name = "Count ${state.count}" })
+    }
+}
+```
+
+There is no label to find and replace. `render` runs again with the new state, and the paper in slot 2
+changes because its spec no longer equals the old one.
+
+## 3. Taking text from a player
+
+**Before: IF** has an `AnvilGui` for this. **Before: InvUI** builds an anvil window.
+
+**After: Sculk**
+
+```kotlin
+import studio.sculk.inventory.textPrompt
+
+menus.prompt(player, textPrompt("<primary>Name your shop") {
+    initial = "My shop"
+    check { name -> if (name.length in 3..16) null else "<danger>3 to 16 characters" }
+    onAnswer { player, name -> shops.rename(player, name) }
+    onCancel { player -> player.sendMessage(Component.text("Kept the old name.")) }
+})
+```
+
+A `check` that returns a message keeps the result from being taken and shows the message under it.
+What the player types is plain text and never parsed as markup.
+
+## 4. Showing a menu after loading data
+
+A handler runs on the player's own thread, and `menus.show(...)` may be called from any thread, so
+load first and open after:
+
+```kotlin
+sculk.scope.launch {
+    val offers = withAsync { shopDatabase.loadOffers() }
+    menus.show(player, shopFor(offers), ShopPage())
+}
+```
+
+`withAsync` is described in [Scheduling](/migrate/scheduling/).
+
+## Concept mapping
+
+| Their concept | In Sculk |
+| --- | --- |
+| IF `ChestGui(rows, title)`, triumph `Gui.paginated().rows(n)`, InvUI structure of `9, n` | `menu<State>(MenuLayout.chest(n)) { }`; also `MenuLayout.HOPPER` and `MenuLayout.DISPENSER` |
+| Title string or component | `title("template")`, or `title(template) { state -> values }`, which fills placeholders |
+| IF `Pane`, triumph `setItem(row, column, ...)`, InvUI ingredient characters | `slot(index, itemSpec)`; `at(row, column)` names a slot |
+| IF `PaginatedPane`, triumph `PaginatedGui`, InvUI `PagedGui` | `paginate(...)` and `pager(...)` over a `page` field in your state |
+| IF `OutlinePane` background | `fill(item)` and `border(item)`, which draw only into slots you have not placed |
+| `GuiItem(stack, action)`, InvUI `Item` with a click handler | `slot(index, spec) { click handler }` |
+| `gui.update()`, InvUI `notifyWindows()` | `update { }`, or `refresh()` to rebuild every item |
+| `gui.show(player)`, `gui.open(player)`, `Window...open()` | `menus.show(player, spec, state)`, which returns a `MenuSession` |
+| Close handler | `onClose { state, player -> ... }` |
+| IF `setOnGlobalClick` that cancels, triumph interaction settings | Not needed; a menu is locked |
+| Per-player title or lore with a placeholder plugin | `placeholders { player -> resolver }` |
+| IF `AnvilGui`, InvUI anvil window | `textPrompt` with `menus.prompt` |
+| A villager trading GUI built by hand | `tradeMenu` with `menus.trade` |
+
+## What is different
+
+- **Locked by default.** Nothing enters or leaves a menu except through its handlers. The routes
+  an item can take in are closed, including shift-clicks, double-click collecting, number keys, the
+  offhand key, drags and creative-mode clicks. In these libraries, whether a click is cancelled depends on a global click handler
+  or a setting you add per GUI, and a missed route is a duplication bug. Here there is no cancel call to forget.
+- **A menu is a function of state.** You never hold a reference to a slot and patch it. This also
+  removes the stale-item class of bug, where the screen and your data disagree.
+- **Values are placeholders.** A title's values are never parsed as markup, so a player's name is
+  safe in one. `title { state -> "..." }` draws a whole template and parses it as MiniMessage, so keep
+  player-controlled text out of it. Item `name` and `lore` are trusted templates; pass values with
+  `value("price", offer.price)` inside the `item { }` block.
+- **Folia-safe.** A session draws, takes clicks and runs handlers on the player's region thread. On
+  Paper that is the main thread. `show` and `update` from another thread hop there for you.
+- **Lifetime.** Every menu of a `Menus` closes with the scope it was created with, so a plugin
+  disable does not leave a menu open.
+
+## Not covered
+
+- **Menus players put items into.** `allowPlayerInventory = true` lets players move things in their
+  own inventory while a menu is open, but nothing from it reaches the menu. A storage or crafting-style
+  menu, where players deposit items, is not something `sculk-inventory` builds.
+- **Scrolling and tabbed menus.** The sources for `sculk-inventory` on `dev` have `paginate` and
+  `pager` only. Use a page in your state and `show(otherMenu, state)` to switch between views.
+- **IF's XML GUIs and its other GUI types** (furnace, brewing, and so on). The native views are
+  `textPrompt`, `signPrompt` and `tradeMenu`.
+- **InvUI's asynchronous and cycling items** (`async`, `setCyclingItemProvider`, `updatePeriodically`).
+  `render` is synchronous. To animate a menu, keep the `MenuSession` that `show` returns and call
+  `session.refresh()` from a [repeating task](/migrate/scheduling/).
+- **Inventory types other than a chest, hopper or dispenser** as the layout of a normal menu.

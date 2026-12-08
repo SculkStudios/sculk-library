@@ -1,0 +1,175 @@
+---
+title: Events and listeners
+description: "Listen to events the same way on every platform, and publish events of your own."
+module: sculk-events
+since: '6.0'
+runs: any
+support:
+  paper: { level: full }
+  folia: { level: full, note: "handlers run in parallel across regions" }
+  canvas: { level: full, note: "handlers run in parallel across regions" }
+  velocity: { level: full }
+compiled: true
+---
+
+import { Aside } from '~/components/mdx';
+
+`sculk-events` gives every platform the same three handler kinds, told apart by the API rather than
+by documentation. The design is recorded in
+[ADR-0019](https://github.com/SculkStudios/sculk-library/blob/dev/docs/adr/0019-event-handler-semantics.md).
+
+| Kind | Function | Runs | Can change the event |
+| --- | --- | --- | --- |
+| Immediate | `listen` | a plain function, on the thread firing the event, in priority order | yes |
+| Observer | `observe` | a suspending function, started once every decision is final | no |
+| Awaited | `await` | a suspending function the firer waits for, up to a timeout | yes |
+
+`await` exists only where the firer genuinely waits: Velocity's resulted events and events a plugin
+fires itself. A suspending handler on a Paper event could never cancel it after its first
+suspension, so Paper offers no `await`.
+
+A handler that throws is reported with the event type and never stops the others. Every handler
+belongs to the scope that registered it and ends when the plugin disables. Cancelled events are
+skipped unless a handler asks for them with `includeCancelled = true`.
+
+## Paper, Folia and Canvas
+
+```kotlin
+sculk.events.listen<PlayerJoinEvent> { event -> event.joinMessage(null) }
+sculk.events.observe<PlayerQuitEvent> { event -> accounts.save(event.player.uniqueId) }
+```
+
+`sculk.events` registers through Bukkit's public `PluginManager.registerEvent`. Register concrete
+event types such as `PlayerJoinEvent`: Bukkit refuses abstract ones. Observers run at MONITOR,
+start on the thread that fired the event, and resume after a suspension in the event's own context:
+the player's or entity's for their events, the block's region for block events, and the global
+region otherwise.
+
+<Aside type="caution">
+On Folia and Canvas, events fire in parallel on different region threads. State shared between
+handlers must be thread-safe.
+</Aside>
+
+## Velocity
+
+```kotlin
+fun denyBanned(sculk: VelocityRuntime) {
+    sculk.events.await<LoginEvent> { event ->
+        if (bans.isBanned(event.player.uniqueId)) event.result = ResultedEvent.ComponentResult.denied(Component.text("Banned"))
+    }
+}
+```
+
+Velocity waits for `await` handlers through its own continuations, so a handler can deny a login
+after a database check. The default timeout is five seconds; past it, the event continues without
+the handler's answer and the timeout is reported. A denied result counts as cancelled. `listen`
+handlers run on the thread that fired the event, which for some events is a network event loop, so
+they must not block.
+
+## Filters and expiry
+
+A handler can take a filter and an expiry. The filter runs first, on the firing thread, and events it
+rejects never reach the handler or count towards its calls. The expiry ends the handler on its own,
+after a number of calls, once a duration has passed, or at the first event that finds a condition
+false, whichever comes first; the handler is then unregistered exactly as if its handle had closed.
+
+```kotlin
+@OptIn(SculkExperimental::class)
+fun watchTheStart(round: Round) {
+    sculk.events.listen<PlayerMoveEvent>(
+        filter = { it.hasChangedBlock() && it.player in round.players },
+        expiry = Expiry(after = 2.minutes, holds = { round.isRunning }),
+    ) { event -> round.checkpoint(event.player, event.to) }
+
+    sculk.events.listen<PlayerJoinEvent>(expiry = Expiry(calls = 1)) { event -> round.announceFirst(event.player) }
+}
+```
+
+A duration expiry also unregisters the handler when no event arrives, so nothing outlives the round.
+Filters and conditions must be quick and thread-safe: on Folia and Canvas events fire on many regions
+at once. `observe` takes the same two options.
+
+## Handlers for one player or one scope
+
+`events.node(scope)` is a view of the events whose handlers belong to `scope`: closing it, a
+minigame round or a menu session, unregisters every handler made through it, and nothing stays
+behind in the plugin scope. An optional `accepts` filter applies to every handler of the node.
+
+On Paper, `PlayerScopes` gives each online player a session scope that closes when they quit, and a
+node that sees only events about that player: their player events, their entity events, their
+inventory views and the blocks they break and place.
+
+```kotlin
+@OptIn(SculkExperimental::class)
+fun startTrail(player: Player) {
+    val sessions = PlayerScopes(sculk)
+    val trail = mutableListOf<Location>()
+    sessions.events(player).listen<PlayerMoveEvent>(filter = { it.hasChangedBlock() }) { event -> trail += event.to }
+    sessions.of(player).resources.onClose { trail.clear() }
+}
+```
+
+This replaces the commonest Bukkit leak, state and listeners kept in a map by UUID and forgotten on
+quit. The scope closes after every quit handler except this plugin's own `MONITOR` ones; asking for
+the scope of a player who is offline or quitting throws, because nothing would close it.
+
+## Waiting for the next event
+
+`next` suspends until the next event that passes a filter and returns it, or `null` after the
+timeout. It is the way to ask a player something in chat, wait for a click or wait for a join.
+
+```kotlin
+@OptIn(SculkExperimental::class)
+suspend fun askForName(player: Player): String? {
+    player.send("<primary>Type a name for your island in chat.")
+    val reply = sculk.events.next<AsyncChatEvent>(30.seconds) { it.player == player } ?: return null
+    return PlainTextComponentSerializer.plainText().serialize(reply.message())
+}
+```
+
+The handler exists only while the call waits: it is registered when `next` starts and removed
+however it returns, on a match, a timeout or the caller's cancellation. The caller resumes in its own
+context, not on the thread that fired the event, and a scope that closes while it waits makes it
+return `null`. The filter runs on the firing thread, so it must be quick and thread-safe. `next` sees
+the event at `MONITOR` by default, when it can no longer be changed; pass `priority` to see it
+earlier, and decide it in a `listen` handler instead.
+
+## Events a plugin defines
+
+`LocalEventBus` fires events a plugin defines itself. Because the firer is a coroutine that waits,
+every handler kind is available: `listen` and `await` handlers run one after another in priority
+order, then observers start in the firer's context. A handler for a type also receives its
+subtypes.
+
+```kotlin
+class ShopPurchase(val player: String, val item: String, var price: Int) : Cancellable {
+    override var isCancelled: Boolean = false
+}
+```
+
+```kotlin
+val events = LocalEventBus(scope) { type, failure -> println("A ${type.simpleName} handler failed: $failure") }
+
+events.listen<ShopPurchase>(EventPriority.LOW) { purchase ->
+    if (purchase.item == "bedrock") purchase.isCancelled = true
+}
+events.await<ShopPurchase> { purchase ->
+    delayTicks(1) // a database lookup in a real plugin
+    if (purchase.player == "Steve") purchase.price = purchase.price * 9 / 10
+}
+events.observe<ShopPurchase> { purchase ->
+    sales += "${purchase.player} bought ${purchase.item} for ${purchase.price}"
+}
+```
+
+`fire` returns the event once every deciding handler has run, so the caller reads the outcome:
+
+```kotlin
+val purchase = executor.run { events.fire(ShopPurchase("Steve", "diamond", 100)) }
+```
+
+## Priorities
+
+`EventPriority` runs `LOWEST` first and `MONITOR` last on every platform, as Bukkit does. Sculk maps
+it onto Velocity's numeric priorities, where higher numbers run first. `MONITOR` handlers must not
+change the event.

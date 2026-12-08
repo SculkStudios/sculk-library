@@ -1,0 +1,171 @@
+public final class studio/sculk/prompt/ChoiceQuestion : studio/sculk/prompt/PromptQuestion {
+	public final fun getCancel ()Ljava/lang/String;
+	public final fun getChoose ()Ljava/lang/String;
+	public final fun getOptions ()Ljava/util/List;
+}
+
+public final class studio/sculk/prompt/ChoiceQuestionBuilder {
+	public final fun getCancel ()Ljava/lang/String;
+	public final fun getChoose ()Ljava/lang/String;
+	public final fun getTimeout-UwyO8pc ()J
+	public final fun getValues ()Ljava/util/Map;
+	public final fun option (Ljava/lang/Object;Ljava/lang/String;Lstudio/sculk/item/ItemSpec;)V
+	public final fun option (Ljava/lang/Object;Lnet/kyori/adventure/text/Component;Lstudio/sculk/item/ItemSpec;)V
+	public static synthetic fun option$default (Lstudio/sculk/prompt/ChoiceQuestionBuilder;Ljava/lang/Object;Ljava/lang/String;Lstudio/sculk/item/ItemSpec;ILjava/lang/Object;)V
+	public static synthetic fun option$default (Lstudio/sculk/prompt/ChoiceQuestionBuilder;Ljava/lang/Object;Lnet/kyori/adventure/text/Component;Lstudio/sculk/item/ItemSpec;ILjava/lang/Object;)V
+	public final fun setCancel (Ljava/lang/String;)V
+	public final fun setChoose (Ljava/lang/String;)V
+	public final fun setTimeout-LRDsOJo (J)V
+	public final fun setValues (Ljava/util/Map;)V
+}
+
+public final class studio/sculk/prompt/ConfirmQuestion : studio/sculk/prompt/PromptQuestion {
+	public final fun getBody ()Ljava/lang/String;
+	public final fun getNo ()Ljava/lang/String;
+	public final fun getYes ()Ljava/lang/String;
+}
+
+public final class studio/sculk/prompt/ConfirmQuestionBuilder {
+	public final fun getBody ()Ljava/lang/String;
+	public final fun getNo ()Ljava/lang/String;
+	public final fun getTimeout-UwyO8pc ()J
+	public final fun getValues ()Ljava/util/Map;
+	public final fun getYes ()Ljava/lang/String;
+	public final fun setBody (Ljava/lang/String;)V
+	public final fun setNo (Ljava/lang/String;)V
+	public final fun setTimeout-LRDsOJo (J)V
+	public final fun setValues (Ljava/util/Map;)V
+	public final fun setYes (Ljava/lang/String;)V
+}
+
+public final class studio/sculk/prompt/PromptOption {
+	public final fun getIcon ()Lstudio/sculk/item/ItemSpec;
+	public final fun getLabel ()Lnet/kyori/adventure/text/Component;
+	public final fun getValue ()Ljava/lang/Object;
+}
+
+public abstract class studio/sculk/prompt/PromptQuestion {
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/Map;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getTimeout-UwyO8pc ()J
+	public final fun getTitle ()Ljava/lang/String;
+	public final fun getValues ()Ljava/util/Map;
+}
+
+public final class studio/sculk/prompt/PromptSurface : java/lang/Enum {
+	public static final field ANVIL Lstudio/sculk/prompt/PromptSurface;
+	public static final field ANVIL_MAX_LENGTH I
+	public static final field BEDROCK_FORM Lstudio/sculk/prompt/PromptSurface;
+	public static final field CHAT Lstudio/sculk/prompt/PromptSurface;
+	public static final field CHAT_MAX_LENGTH I
+	public static final field Companion Lstudio/sculk/prompt/PromptSurface$Companion;
+	public static final field DIALOG Lstudio/sculk/prompt/PromptSurface;
+	public static final field MENU Lstudio/sculk/prompt/PromptSurface;
+	public static final field SIGN Lstudio/sculk/prompt/PromptSurface;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/prompt/PromptSurface;
+	public static fun values ()[Lstudio/sculk/prompt/PromptSurface;
+}
+
+public final class studio/sculk/prompt/PromptSurface$Companion {
+}
+
+public abstract interface class studio/sculk/prompt/Prompts {
+	public abstract fun choose (Lorg/bukkit/entity/Player;Lstudio/sculk/prompt/ChoiceQuestion;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun confirm (Lorg/bukkit/entity/Player;Lstudio/sculk/prompt/ConfirmQuestion;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun text (Lorg/bukkit/entity/Player;Lstudio/sculk/prompt/TextQuestion;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/prompt/PromptsKt {
+	public static final fun Prompts (Lstudio/sculk/paper/PaperRuntime;Ljava/util/List;Lstudio/sculk/text/Text;)Lstudio/sculk/prompt/Prompts;
+	public static synthetic fun Prompts$default (Lstudio/sculk/paper/PaperRuntime;Ljava/util/List;Lstudio/sculk/text/Text;ILjava/lang/Object;)Lstudio/sculk/prompt/Prompts;
+	public static final fun confirm (Lstudio/sculk/prompt/Prompts;Lorg/bukkit/entity/Player;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun confirm$default (Lstudio/sculk/prompt/Prompts;Lorg/bukkit/entity/Player;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun text (Lstudio/sculk/prompt/Prompts;Lorg/bukkit/entity/Player;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun text$default (Lstudio/sculk/prompt/Prompts;Lorg/bukkit/entity/Player;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/prompt/QuestionsKt {
+	public static final fun choiceQuestion (Ljava/lang/String;Lstudio/sculk/text/Text;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/prompt/ChoiceQuestion;
+	public static synthetic fun choiceQuestion$default (Ljava/lang/String;Lstudio/sculk/text/Text;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/prompt/ChoiceQuestion;
+	public static final fun confirmQuestion (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/prompt/ConfirmQuestion;
+	public static synthetic fun confirmQuestion$default (Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/prompt/ConfirmQuestion;
+	public static final fun textQuestion (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/prompt/TextQuestion;
+	public static synthetic fun textQuestion$default (Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/prompt/TextQuestion;
+}
+
+public final class studio/sculk/prompt/TextQuestion : studio/sculk/prompt/PromptQuestion {
+	public static final field Companion Lstudio/sculk/prompt/TextQuestion$Companion;
+	public static final field MAX_LENGTH I
+	public final fun getAllowEmpty ()Z
+	public final fun getCancel ()Ljava/lang/String;
+	public final fun getInitial ()Ljava/lang/String;
+	public final fun getLabel ()Ljava/lang/String;
+	public final fun getMaxLength ()I
+	public final fun getSubmit ()Ljava/lang/String;
+	public final fun problem (Ljava/lang/String;)Ljava/lang/String;
+}
+
+public final class studio/sculk/prompt/TextQuestion$Companion {
+}
+
+public final class studio/sculk/prompt/TextQuestionBuilder {
+	public final fun check (Lkotlin/jvm/functions/Function1;)V
+	public final fun getAllowEmpty ()Z
+	public final fun getCancel ()Ljava/lang/String;
+	public final fun getInitial ()Ljava/lang/String;
+	public final fun getLabel ()Ljava/lang/String;
+	public final fun getMaxLength ()I
+	public final fun getSubmit ()Ljava/lang/String;
+	public final fun getTimeout-UwyO8pc ()J
+	public final fun getValues ()Ljava/util/Map;
+	public final fun setAllowEmpty (Z)V
+	public final fun setCancel (Ljava/lang/String;)V
+	public final fun setInitial (Ljava/lang/String;)V
+	public final fun setLabel (Ljava/lang/String;)V
+	public final fun setMaxLength (I)V
+	public final fun setSubmit (Ljava/lang/String;)V
+	public final fun setTimeout-LRDsOJo (J)V
+	public final fun setValues (Ljava/util/Map;)V
+}
+
+public final class studio/sculk/prompt/testing/FakePrompts : studio/sculk/prompt/Prompts {
+	public fun <init> ()V
+	public fun choose (Lorg/bukkit/entity/Player;Lstudio/sculk/prompt/ChoiceQuestion;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun confirm (Lorg/bukkit/entity/Player;Lstudio/sculk/prompt/ConfirmQuestion;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getAsked ()Ljava/util/List;
+	public final fun getChoices ()Ljava/util/List;
+	public final fun getConfirms ()Ljava/util/List;
+	public final fun getOpen ()Ljava/util/List;
+	public final fun getTexts ()Ljava/util/List;
+	public final fun snapshot ()Ljava/lang/String;
+	public fun text (Lorg/bukkit/entity/Player;Lstudio/sculk/prompt/TextQuestion;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract class studio/sculk/prompt/testing/FakePrompts$Asked {
+	public synthetic fun <init> (Ljava/util/UUID;Lstudio/sculk/prompt/PromptQuestion;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun cancel (Lstudio/sculk/task/Answer$Reason;)Z
+	public final fun getPlayer ()Ljava/util/UUID;
+	public fun getQuestion ()Lstudio/sculk/prompt/PromptQuestion;
+	public final fun getSettled ()Lstudio/sculk/task/Answer;
+	public final fun isSettled ()Z
+}
+
+public final class studio/sculk/prompt/testing/FakePrompts$AskedChoice : studio/sculk/prompt/testing/FakePrompts$Asked {
+	public fun getQuestion ()Lstudio/sculk/prompt/ChoiceQuestion;
+	public synthetic fun getQuestion ()Lstudio/sculk/prompt/PromptQuestion;
+	public final fun pick (I)V
+	public final fun pickValue (Ljava/lang/Object;)V
+}
+
+public final class studio/sculk/prompt/testing/FakePrompts$AskedConfirm : studio/sculk/prompt/testing/FakePrompts$Asked {
+	public final fun answer (Z)V
+	public fun getQuestion ()Lstudio/sculk/prompt/ConfirmQuestion;
+	public synthetic fun getQuestion ()Lstudio/sculk/prompt/PromptQuestion;
+}
+
+public final class studio/sculk/prompt/testing/FakePrompts$AskedText : studio/sculk/prompt/testing/FakePrompts$Asked {
+	public final fun answer (Ljava/lang/String;)Ljava/lang/String;
+	public synthetic fun getQuestion ()Lstudio/sculk/prompt/PromptQuestion;
+	public fun getQuestion ()Lstudio/sculk/prompt/TextQuestion;
+}
+

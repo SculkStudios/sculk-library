@@ -1,0 +1,537 @@
+---
+title: GUIs and menus
+description: "Inventory menus drawn from their state, updated slot by slot and safe from item theft."
+module: sculk-inventory
+since: '6.0'
+runs: entity
+support:
+  paper: { level: full, note: '1.21.4 to 26.3 and 26.4 (alpha channel)' }
+  folia: { level: full, note: "on the player's region" }
+  canvas: { level: full }
+  velocity: { level: n/a, note: 'not applicable on a proxy' }
+compiled: true
+---
+
+import { Aside } from '~/components/mdx';
+
+`sculk-inventory` (package `studio.sculk.inventory`) builds inventory menus as a function of their
+state. A click changes the state; the menu redraws only the slots whose item changed. Icons are
+[item specs](/guides/items/).
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    implementation("studio.sculk:sculk-inventory:6.0.0")
+}
+```
+
+## A menu
+
+```kotlin
+@file:OptIn(SculkExperimental::class) // title with values and send are experimental
+
+import org.bukkit.Material
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.inventory.MenuLayout
+import studio.sculk.inventory.Menus
+import studio.sculk.inventory.menu
+import studio.sculk.item.item
+import studio.sculk.text.send
+
+data class Counter(val count: Int = 0, val page: Int = 1)
+
+val counter = menu<Counter>(MenuLayout.chest(3)) {
+    title("<primary>Page <page>") { state -> mapOf("page" to state.page) }
+    render { state ->
+        slot(11, item(Material.LIME_DYE) { name = "Add" }) { update { it.copy(count = it.count + 1) } }
+        slot(13, item(Material.PAPER) { name = "Count ${state.count}" })
+        slot(26, item(Material.ARROW) { name = "Next" }) { update { it.copy(page = it.page + 1) } }
+        fill(item(Material.GRAY_STAINED_GLASS_PANE) { name = " " })
+    }
+    onClose { state, player -> player.send("You counted to <count>.", "count" to state.count) }
+}
+
+// once, in start():
+val menus = Menus(sculk) // the same Menus on every call; its menus close with the runtime
+menus.show(player, counter, Counter())
+```
+
+- `render` draws every slot from the state. It is cheap to call: item specs compare by value, so
+  only slots whose spec changed are written, and unchanged slots keep their identity.
+- A click handler receives the `player`, the `state`, the `slot` and the `click` type, and calls
+  `update`, `refresh`, `close` or `show(otherMenu, state)`. Closing and opening happen after the
+  click, as Paper requires, and once a handler has asked for either, further clicks in that tick
+  run nothing, so a double click cannot buy twice.
+- A title's values are placeholders, never parsed as markup, so a player's name is safe in one. A
+  new title opens a new view: Paper cannot retitle an open inventory. The overload that takes
+  values is `@SculkExperimental`. `title { state -> "..." }` draws a whole template from the state
+  and parses it as MiniMessage, so keep player-controlled text out of it.
+- `paginate(slots, entries, page, icon) { entry -> ... }` lays a list out over slots and returns the
+  `Page` shown (`number` counted from zero, `count`, `hasNext`, `hasPrevious`), clamping a page that no longer exists.
+  `pager(page, previousSlot, nextSlot, previousIcon, nextIcon) { number -> ... }` adds the arrows,
+  each shown only while there is a page in its direction.
+  `border` (the edge of a chest menu) and `fill` draw only into slots the render has not placed; `at(row, column)` names a slot.
+- Layouts: `MenuLayout.chest(1..6)`, `MenuLayout.HOPPER` and `MenuLayout.DISPENSER`.
+- `placeholders { player -> resolver }` fills [placeholders](/guides/placeholders/) in titles and
+  icons per player; `session.refresh()` rebuilds icons whose placeholder values changed.
+- A `Menus` builds each icon that shows no placeholder once and shares the item among all its menus,
+  so a slot that flips between a few icons costs a lookup. An icon that shows a placeholder is built
+  at every draw, so it never shows an old value.
+
+## Tabs
+
+`tabMenu` (`@SculkExperimental`) builds a menu of tabs: a row of tab buttons, and the selected tab's
+own render under them. Every tab keeps its own state, so a tab you leave on its third row is still
+there when you come back.
+
+```kotlin
+data class Browse(val offset: Int = 0)
+
+val click = Sound.sound(Key.key("ui.button.click"), Sound.Source.UI, 1f, 1f) // net.kyori.adventure.sound.Sound
+
+val shop = tabMenu<Browse>(MenuLayout.chest(6)) {
+    title("<primary>Shop")
+    buttons(listOf(0, 1, 2))
+    buttonFill = item(Material.GRAY_STAINED_GLASS_PANE) { name = " " }
+    tab("tools", Browse()) {
+        icon = item(Material.IRON_PICKAXE) { name = "Tools" }
+        selectedIcon = item(Material.DIAMOND_PICKAXE) { name = "Tools" }
+        render { state -> /* slots, paginate or scroll, from this tab's own state */ }
+    }
+    tab("staff", Browse()) {
+        icon = item(Material.COMMAND_BLOCK) { name = "Staff" }
+        permission("shop.staff")
+        render { state -> /* ... */ }
+    }
+    onTabChange { player, from, to -> player.playSound(click) }
+}
+
+menus.show(player, shop.menu, shop.start())
+```
+
+- Switching tabs is a state change: the view stays open and only the slots that differ between the
+  two tabs are written. A title that changes with the tab (`title("Shop: <tab>") { mapOf("tab" to it.selected) }`)
+  reopens the view at every switch, as Paper cannot retitle an open inventory; keep it fixed to avoid that.
+- Inside a tab's render, `state` is that tab's state, and a handler's `update { }` changes only that tab.
+  The session's state is a `TabState`: `selected`, `state(tab)`, `select(tab)` and `update(tab) { }`,
+  so `session.update { it.select("staff") }` switches from code (without running `onTabChange`).
+- The visible tabs take the `buttons` slots in order; the rest show `buttonFill`. A tab's content
+  cannot draw on a button slot, and `fill` and `border` leave those slots alone.
+- `permission(node)` or `visibleTo { player -> }` hides a tab; `enabledFor { player -> }` shows it with
+  `disabledIcon` and refuses to open it. Both are asked again at every click, so a permission taken
+  away while the menu is open applies on the next click: that tab's button and content run nothing,
+  and the menu redraws without it. A selected tab the player may not use falls back to the first one
+  they may.
+
+## Scrolling
+
+`scroll` (`@SculkExperimental`) lays a list out over a rectangle of the menu and scrolls it a row (or
+a column) at a time; `scrollButtons` adds the arrows, each shown only while it leads somewhere:
+
+```kotlin
+val market = menu<Int>(MenuLayout.chest(6)) {
+    render { offset ->
+        val view = scroll(
+            rows = 0..4,
+            columns = 0..8,
+            entries = { listings.current() },
+            offset = offset,
+            icon = { it.icon },
+            key = { it.id },
+        ) { listing -> buy(player, listing) }
+        scrollButtons(view, backSlot = 45, forwardSlot = 53, upArrow, downArrow) { next -> update { next } }
+    }
+}
+```
+
+- `direction = ScrollDirection.VERTICAL` (the default) fills rows left to right and scrolls by rows;
+  `HORIZONTAL` fills columns top to bottom and scrolls by columns. `scroll` returns the `Scroll` shown
+  (`offset`, `max`, `canScrollBack`, `canScrollForward`), clamped so a list that shrank shows its last lines.
+  `scrollButtons(..., step = 5)` jumps further.
+- Scrolling is a state change like any other: the view stays open and only the slots whose item
+  changed are written.
+- `entries` is a source, read on the player's thread when the menu draws and again at every click.
+  A click hands its handler the entry the slot holds **now**, and only while that entry has the `key`
+  and the icon the player was shown. If the list changed under the player, say an entry was bought
+  by someone else or a new one was inserted above it, the click runs nothing and the menu redraws, so
+  a stale or vanished entry is never handed out. When only data the icon does not show changed (stock,
+  for instance), the handler gets the current entry and should check it as usual.
+- A slot whose entry a redraw just changed runs no handler for the rest of that tick: the client sent
+  such a click while it still showed the old entry. This covers a scroll and a content click arriving
+  together, and a click on content right after a tab switch.
+- Call `session.redraw()` (`@SculkExperimental`) when the source changes, from any thread, to show it:
+  only slots whose item changed are written. `refresh()` rebuilds every item and is for placeholder
+  values instead.
+- Vanilla clients send no mouse-wheel input to an open inventory, so scrolling is always by buttons.
+
+## Patterns
+
+`pattern` (`@SculkExperimental`) lays a menu out as rows of symbols, one symbol per slot; spaces
+between symbols are ignored. `ingredient` fills every slot a symbol marks in each render, before
+`render` draws, and `slots.marked(symbol)` reads those slots inside a render:
+
+```kotlin
+val shop = menu<Int>(MenuLayout.chest(4)) {
+    pattern(
+        "# # # # # # # # #",
+        "# x x x x x x x #",
+        "# x x x x x x x #",
+        "# # # < # > # # #",
+    )
+    ingredient('#', item(Material.GRAY_STAINED_GLASS_PANE) { name = " " })
+    render { page ->
+        val shown = paginate(slots.marked('x'), offers, page, { it.icon }) { offer -> buy(player, offer) }
+        pager(shown, slots.marked('<').single(), slots.marked('>').single(), previousArrow, nextArrow) { number ->
+            update { number }
+        }
+    }
+}
+```
+
+`slots` also names every layout's regions without a pattern: `slots.row(0)`, `slots.column(8)`,
+`slots.border`, `slots.inner` and `slots.all`, in reading order. `slot(slots.border, pane)` draws an
+item into a list of slots. A pattern that does not fit the layout, or an ingredient whose symbol it
+lacks, throws when the menu is declared.
+
+## Menus from configuration
+
+Operators often want to move buttons, change materials and reword names without a new build.
+`MenuConfig` (`@SculkExperimental`) is a serializable description of a menu's look, so it sits in any
+[config file](/guides/config/): a layout, a title, a pattern and the item each symbol shows. What a click
+does stays in code: an item names an `action`, and `menuFrom` binds each name to a handler.
+
+```yaml
+shop:
+  title: "<primary>Shop <dark_gray>- <coins> coins"
+  rows: 3
+  pattern:
+    - "# # # # # # # # #"
+    - "# . . b . s . . #"
+    - "# # # # # # # # #"
+  items:
+    "#": { material: gray_stained_glass_pane, hide-tooltip: true }
+    b: { material: emerald, name: "<success>Buy", lore: ["<muted>One coin each"], action: buy }
+    s: { material: gold_ingot, name: "<warning>Sell", action: sell }
+```
+
+```kotlin
+@Serializable
+data class ShopSettings(val shop: MenuConfig = MenuConfig())
+```
+
+With the file loaded as `settings`, `menuFrom` binds the actions while the plugin starts:
+
+```kotlin
+override suspend fun start() {
+    val shop = menuFrom<Wallet>(settings.value.shop) {
+        title { wallet -> mapOf("coins" to wallet.coins) }
+        action("buy") { update { it.buy() } }
+        action("sell") { update { it.sell() } }
+        menu { render { wallet -> if (wallet.coins == 0) slot(slots.marked('b'), soldOut) } }
+    }.getOrElse { failure -> logger.warning(failure.describe()); return }
+}
+```
+
+A mistake in the file is a `SculkFailure.InvalidInput` naming the key to fix, such as
+`menu config items.s.action: expected one of [buy], found sel`, never an exception: an unknown type
+or material, rows outside 1 to 6, a pattern that does not fit, a symbol the pattern lacks, an item a
+client would refuse, or an action the plugin never bound. `menu { }` takes everything else a menu
+does, and its render draws over the configured items, so code still decides what depends on state.
+
+## Back and forward
+
+`push(menu, state)` (`@SculkExperimental`) opens another menu from a click and remembers this one at
+its current state; `back()` in the pushed menu reopens it exactly as it was left, and `forward()` returns
+to the menu `back` left. `backButton(slot, icon)` and `forwardButton(slot, icon)` draw those buttons
+only while there is somewhere to go, and `canGoBack` and `canGoForward` say so in a handler:
+
+```kotlin
+val category: MenuSpec<Category> = menu<Category>(MenuLayout.chest(6)) {
+    title("<primary><name>") { mapOf("name" to it.name) }
+    render { shown ->
+        paginate(slots.row(1) + slots.row(2), shown.children, 0, { it.icon }) { child -> push(category, child) }
+        backButton(45, item(Material.ARROW) { name = "<primary>Back" })
+    }
+}
+```
+
+The history travels with the menus a push chain opens and holds the last 32 steps. Closing the menu,
+or showing one with `show`, forgets it.
+
+## Asking in a menu
+
+Three presets ask and suspend until the player answers, as `menus.ask` does for prompts, returning an
+`Answer`: `Given(value)`, or `Cancelled` with `CLOSED`, `REPLACED`, `LEFT` or `SHUT_DOWN`. A button
+answers once however fast it is clicked, and cancelling the caller closes the menu.
+
+```kotlin
+val homeMenu = menu<Home>(MenuLayout.chest(6)) {
+    render { home ->
+        slot(53, item(Material.BARRIER) { name = "<danger>Delete" }) {
+            launch {
+                val sure = menus.confirm(player, "<danger>Delete <home>?", mapOf("home" to home.name)) { info = home.icon }
+                if (sure.getOrNull() != true) return@launch
+                homes.delete(home)
+                val kit = menus.pickOne(player, "<primary>Pick a starter kit", kits.all, { it.icon }).getOrNull() ?: return@launch
+                val amount = menus.pickAmount(player, "<primary>How many?", 1..64, initial = 1).getOrNull() ?: return@launch
+                kits.give(player, kit, amount)
+            }
+        }
+    }
+}
+```
+
+`confirm` shows yes and no buttons with an optional `info` item between them; `pickOne` pages through
+the options with arrows on the last row; `pickAmount` moves within the range by up to three steps
+(1, 10 and 64 by default) and answers the amount shown when the player clicks done. Each takes a
+block to change its items and theme. For a question that should use a dialog where the server has
+one, use `Prompts` instead (see [prompts](/guides/prompts/)).
+
+## Vanilla workstations
+
+`menus.openWorkstation(player, Workstation.CRAFTING)` opens a real crafting table, anvil, smithing table,
+grindstone, stonecutter, loom, cartography table or enchanting table without the block, for a portable
+workbench command or a menu button (`@SculkExperimental`). The server runs the window as the block's
+own, so recipes, repair costs and enchantment offers are vanilla, and whatever is left in its slots goes
+back to the player when it closes. It stands where the player stands and stays open however far they
+walk; an enchanting table offers what the bookshelves around the player allow.
+
+```kotlin
+val hub = menu(MenuLayout.chest(3)) {
+    render {
+        slot(13, item(Material.CRAFTING_TABLE) { name = "<primary>Workbench" }) {
+            menus.openWorkstation(player, Workstation.CRAFTING, "<primary>Workbench")
+        }
+    }
+}
+```
+
+The title is a trusted template; values go in as placeholders. Sculk does not track these windows as
+menus: listen for the vanilla events (`PrepareItemCraftEvent`, `PrepareAnvilEvent`) to change what they
+make. The jukebox window arrives with Paper 26.4.
+
+## Animation and live values
+
+A menu redraws when its state changes. Two things change without the state: time, and the values of
+[placeholders](/guides/placeholders/) it shows. Both are opt-in (`@SculkExperimental`):
+
+```kotlin
+val crate = menu<Crate>(MenuLayout.chest(3)) {
+    tickEvery(5)
+    placeholders(registry)
+    render { crate ->
+        animate(13, listOf(redGlass, orangeGlass, yellowGlass), everyTicks = 10) { show(rewards, crate) }
+        slot(22, item(Material.GOLD_INGOT) { name = "<primary><shop_balance> coins" })
+        if (ticks >= crate.opensAt) slot(4, item(Material.CHEST) { name = "<success>Open!" })
+    }
+}
+```
+
+- `tickEvery(n)` draws the menu again every `n` ticks on the player's thread while it is open, with the
+  render's `ticks` advanced. Only slots whose item changed are written, so a ticking menu that changes
+  one slot sends one slot.
+- `animate(slot, frames, everyTicks)` shows the frames in turn as `ticks` advance; a click runs whichever
+  frame is shown.
+- `placeholders(registry)` fills a `PlaceholderRegistry`'s placeholders into titles and items, and
+  rebuilds the items when a value the menu showed changes: `balance.invalidate(player)` rebuilds that
+  player's menu, a change for everyone rebuilds every menu that showed it, and nothing is rebuilt for a
+  placeholder the menu does not show. The menu records which tags each render resolved, the same way the
+  HUD and scenes do.
+- `FakeMenu.tick(n)` lets ticks pass in a test and redraws as a server would.
+
+## Menus without state
+
+`menu(layout) { }` without a state type (`@SculkExperimental`) declares a menu whose buttons only act,
+such as a hub of links; show it with `menus.show(player, hub)`. A menu with state names its type:
+`menu<Shop>(layout) { }`.
+
+## Locked by default
+
+Nothing enters or leaves a menu except through its handlers. Every route an item can take into it
+is closed, including the ones that start in the player's own inventory: shift-clicks, double-click
+collecting, number keys and the offhand key, drags that touch the menu and creative-mode clicks.
+Tab and scroll menus are ordinary menus underneath and keep every one of these locks. A number
+key or shift-click on a menu slot presses that slot's button and moves nothing.
+`allowPlayerInventory = true` lets players rearrange their own inventory while the menu is open;
+nothing from it reaches the menu either way.
+
+## Input slots
+
+`input` (`@SculkExperimental`) opens one lane through the lock: slots the player may put items into,
+for a deposit box, a sell menu or a recipe editor. `accepts` says which items a slot takes and `max`
+how many (lowered to the item's own stack size). `onChange` runs on the player's thread after each
+move that changed what the slots hold, and `take(input)` empties them and hands you the items:
+
+```kotlin
+data class Sale(val worth: Int = 0)
+
+lateinit var goods: MenuInput
+val sell = menu<Sale>(MenuLayout.chest(3)) {
+    title("<primary>Sell crops for <worth> coins") { mapOf("worth" to it.worth) }
+    pattern(
+        "# # # # # # # # #",
+        "# i i i i i i i #",
+        "# # # # $ # # # #",
+    )
+    ingredient('#', item(Material.GRAY_STAINED_GLASS_PANE) { name = " " })
+    goods = input('i', accepts = { it.type in prices }) {
+        update { Sale(items(goods).sumOf { stack -> prices.getValue(stack.type) * stack.amount }) }
+    }
+    render { sale ->
+        slot(slots.marked('$'), item(Material.GOLD_INGOT) { name = "Sell" }) {
+            val sold = take(goods)
+            bank.pay(player, sold.sumOf { prices.getValue(it.type) * it.amount })
+            update { Sale() }
+        }
+    }
+}
+```
+
+The client's click never moves an item into or out of an input: the click stays cancelled and Sculk
+makes the move itself, checked against `accepts` and `max`, so the items on the cursor, in the
+player's inventory and in the inputs always add up to what they were. Left and right clicks,
+shift-clicks from either side, number keys and the offhand key work as in a chest; a drag is allowed
+only when every menu slot it reaches is an input that takes the result. Double-click collecting,
+dropping from an input and middle clicks are refused, and the other slots stay locked as before.
+
+What the inputs still hold goes back to the player when the menu closes, when they leave (before
+Paper saves their data) and when the plugin disables; what does not fit drops at their feet. The
+items belong to the player until a handler takes them, so commit a sale or deposit in the handler
+that calls `take`. A render never draws in an input slot, and a menu with inputs lets the player use
+their own inventory whatever `allowPlayerInventory` says.
+
+Every release runs these against a real client on every Paper anchor, Folia and Canvas, each ending
+with no item gained or lost: shift-click, number key, offhand, double-click and drop spam on inputs;
+drags over inputs alone, reaching locked slots, and reaching the player's inventory; closing while
+clicks arrive; clicks racing a menu that ticks, redraws and reopens with a new title; leaving, and
+disconnecting mid-click with items on the cursor and in the inputs; and the runtime closing. Disabling
+the plugin under a real client is checked on Paper 1.21.4 and 26.3, as Folia cannot disable a
+plugin while it runs.
+
+## Asking for text
+
+`textPrompt` asks for one line of text in an anvil. The rename field starts with `initial`, the
+player types, and taking the result answers. A `check` that returns a message keeps the result
+from being taken and shows the message under it; the message can show the typed text as `<text>`,
+a placeholder that is never parsed as markup:
+
+```kotlin
+menus.prompt(player, textPrompt("<primary>Name your shop") {
+    initial = "My shop"
+    check { name -> if (name.length in 3..16) null else "<danger>3 to 16 characters" }
+    onAnswer { player, name -> shops.rename(player, name) }
+    onCancel { player -> player.sendMessage(Component.text("Kept the old name.")) }
+})
+```
+
+What the player types is plain text and never parsed as markup. The anvil's item never leaves it,
+and no levels are spent.
+
+## Asking on a sign
+
+`signPrompt` (`@SculkExperimental`) asks for up to four lines on a sign only the player sees, just
+under their feet, and opens its editor:
+
+```kotlin
+menus.sign(player, signPrompt {
+    lines = listOf("", "^^^^^^", "Enter an amount")
+    maxLength = 12
+    onAnswer { player, lines -> bank.deposit(player, lines[0]) }
+    onCancel { player -> player.sendMessage(Component.text("Nothing deposited.")) }
+})
+```
+
+Closing the editor, by Done or Escape, answers with the four lines on the player's thread. They are
+plain text, never parsed as markup, with control characters removed and each line cut to
+`maxLength` characters. Exactly one of `onAnswer` and `onCancel` runs: leaving, a newer sign
+prompt or the menus' scope closing cancels. Either way the player is shown the real block again,
+read on the thread that owns its region, so it works on Folia.
+
+Paper 1.21.4 has no client-only sign editor, so there `sign` returns an `UnsupportedCapability`
+failure; ask with `textPrompt` instead.
+
+## Asking from a coroutine
+
+`menus.ask(player, prompt)` (`@SculkExperimental`) opens a text or sign prompt and suspends until it
+ends, so the answer comes back where the code continues instead of in a callback. It returns an
+`Answer`: `Answer.Given(value)`, or `Answer.Cancelled(reason)` with `CLOSED`, `REPLACED`, `LEFT`,
+`SHUT_DOWN` or, for a sign on Paper 1.21.4, `UNSUPPORTED`. A prompt asked this way needs no
+`onAnswer`. Cancelling the coroutine closes the prompt, and no answer arrives later.
+
+Click handlers start such work with `launch`, which runs on the player's thread in a coroutine scope
+of the player's own. Closing the menu does not end it, so it can ask and then open the menu again;
+the player leaving or the runtime closing cancels it:
+
+```kotlin
+val shopMenu: MenuSpec<Shop> = menu<Shop>(MenuLayout.chest(3)) {
+    render { shop ->
+        slot(15, item(Material.NAME_TAG) { name = "Rename" }) {
+            launch {
+                val answer = menus.ask(player, textPrompt("<primary>Name your shop") { initial = shop.name })
+                val name = answer.getOrNull() ?: return@launch
+                val saved = shops.rename(player, name) // may suspend, for example on a database
+                menus.show(player, shopMenu, saved)
+            }
+        }
+    }
+}
+```
+
+`update { }` and `close()` reach the session from inside `launch`, and do nothing once it has
+closed. A `CancellationException` is never caught for you: let it propagate.
+
+## Trading
+
+`tradeMenu` opens a villager's trading screen with your own offers. Vanilla moves the items; each
+trade's handler runs on the player's thread before they change hands, and returning false refuses
+it. The handler is a check: it may run for a purchase that another plugin then cancels, so it gives
+nothing. Give rewards and record purchases in `onTraded`, which runs once a trade went through.
+Sculk checks the offer actually bought, which is not always the one selected, and refuses a
+purchase that matches no offer of the menu. `maxUses` counts per opening of the menu:
+
+```kotlin
+menus.trade(player, tradeMenu("<primary>Fisherman") {
+    trade(item(Material.COD) { amount = 4 }, item(Material.EMERALD))
+    trade(item(Material.FISHING_ROD), item(Material.EMERALD) { amount = 3 }, maxUses = 1) { player ->
+        player.hasPermission("shop.rod")
+    }
+})
+```
+
+## Threads and lifetime
+
+A session belongs to its player. On Folia and Canvas it draws, receives clicks and runs handlers
+on the player's region thread; on Paper that is the main thread. `menus.show(...)` and
+`session.update { }` may be called from any thread, for example after loading data, and hop to the
+player's thread. The menus of a `Menus` close with the scope it was created with.
+
+<Aside>
+  A real client clicks these menus in CI on every supported Paper version, Folia and Canvas. The
+  suite covers handler threading, item theft through shift-clicks, swaps, drags, drops and
+  double-click floods, tab and scroll updates, input slots, and anvil, sign and trade prompts. The
+  list of what it asserts is in `integration-tests/menus`.
+</Aside>
+
+## Testing
+
+`FakeMenu` (package `studio.sculk.inventory.testing`, `@SculkExperimental`) opens one menu at a state
+without a server. `click(slot)` runs the slot's handler as the player clicking would, `state`, `items`
+and `buttons` show the result, and `next(menu)` follows a handler that opened another menu, pushed
+one or went back or forward, carrying the history so back buttons show as on a server.
+`snapshot()` draws the menu as text for a golden test: the title, a letter per item and row, and
+what each letter shows.
+
+```kotlin
+val fake = FakeMenu(shop, 0, player)
+fake.click(53)
+assertEquals(1, fake.state)
+assertEquals(golden("shop-page-2.txt"), fake.snapshot())
+```
+
+`put(slot, stack)` places a stack into an input as the player would from their cursor and returns
+what is left; `inputs` shows what the input slots hold, `returned` what closing handed back, and the
+snapshot marks input slots `_` and lists their contents. Those calls take real item stacks, so a test
+using them needs a server or a mock of one.
+
+It renders item specs, not item stacks, so the player is only handed to handlers. A handler's
+failure is thrown from `click`, and `launch` throws `UnsupportedOperationException`: test suspending
+work on its own, or on a server.

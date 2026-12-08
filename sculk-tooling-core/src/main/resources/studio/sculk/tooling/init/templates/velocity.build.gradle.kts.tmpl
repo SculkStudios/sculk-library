@@ -1,0 +1,45 @@
+import studio.sculk.tooling.PluginFlavour
+
+plugins {
+{{#if multi}}
+    kotlin("jvm")
+    id("studio.sculk")
+{{/if}}
+{{#unless multi}}
+    kotlin("jvm") version "{{kotlinVersion}}"
+    id("studio.sculk") version "{{sculkVersion}}"
+{{/unless}}
+}
+
+group = "{{group}}"
+version = "1.0.0"
+
+kotlin {
+    // Velocity 4 runs on Java 25.
+    jvmToolchain(25)
+}
+
+dependencies {
+    compileOnly("com.velocitypowered:velocity-api:{{velocityApi}}")
+{{#if tests}}
+    testImplementation("studio.sculk:sculk-testkit")
+    testImplementation(platform("org.junit:junit-bom:{{junitVersion}}"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+{{/if}}
+}
+
+// The plugin's velocity-plugin.json is generated from this block; Sculk and Kotlin are shaded and relocated
+// into the jar, and ./gradlew runVelocity starts a proxy with the plugin.
+sculk {
+    flavour = PluginFlavour.VELOCITY
+    pluginName = "{{name}}"
+    mainClass = "{{velocityPackage}}.{{className}}"
+    modules({{velocityModules}})
+}
+{{#if tests}}
+
+tasks.test {
+    useJUnitPlatform()
+}
+{{/if}}

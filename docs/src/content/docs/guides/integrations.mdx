@@ -1,0 +1,283 @@
+---
+title: Plugin integrations
+description: "LuckPerms, VaultUnlocked and Vault, PlaceholderAPI, MiniPlaceholders, Floodgate, ViaVersion, spark, custom items from Nexo, Oraxen, ItemsAdder and CraftEngine, and WorldEdit, each used only when the server has it."
+module: sculk-luckperms, sculk-vault, sculk-placeholderapi, sculk-miniplaceholders, sculk-floodgate, sculk-prompts-floodgate, sculk-viaversion, sculk-spark, sculk-nexo, sculk-oraxen, sculk-itemsadder, sculk-craftengine, sculk-worldedit
+since: '6.0'
+runs: any
+support:
+  paper: { level: full, note: 'tested with each free plugin on 1.21.4 and 26.3 (WorldEdit on 26.3, FastAsyncWorldEdit on 1.21.4); Nexo, Oraxen and ItemsAdder with fakes only' }
+  folia: { level: full, note: 'tested with each plugin on 26.3; spark only once its bundled copy is enabled' }
+  canvas: { level: partial, note: 'same code as Folia; not in the integration suite' }
+  velocity: { level: partial, note: 'LuckPerms, MiniPlaceholders, Floodgate, ViaVersion and spark modules are platform-neutral; untested on a proxy' }
+compiled: true
+---
+
+import { Aside } from '~/components/mdx';
+
+Each integration is a small module of its own. It compiles against the plugin's API, never ships
+it, and does nothing unless the server has that plugin. Its entry point returns a `SculkResult`:
+the integration when the plugin is installed and enabled, `SculkFailure.MissingIntegration` when it
+is not, and `SculkFailure.IncompatibleIntegration` when it is installed but its API no longer links
+against the module (a renamed class or a removed method in a newer major). That failure carries the
+installed version; `/sculk doctor` (SD107) shows the range each integration was tested with. No entry
+point throws for any of these.
+
+An API can also stop linking after the integration loaded: a method reached only on a rare path, or the
+plugin replaced while the server runs. The first time that happens the integration is disabled and
+the failure is written to the server log once. From then on every call that returns a `SculkResult`
+returns that `IncompatibleIntegration` without calling the plugin, and a call that returns a plain
+value, such as `isBedrock`, throws it as `SculkFailureException`, never as a raw `LinkageError`.
+Objects the integration hands out, such as a `LuckPermsUser`, are covered the same way.
+
+| Module | Plugin | Entry point |
+| --- | --- | --- |
+| `sculk-luckperms` | LuckPerms | `luckPerms()` |
+| `sculk-vault` | VaultUnlocked, or Vault | `economy(sculk)` |
+| `sculk-placeholderapi` | PlaceholderAPI | `placeholderApi(sculk)` |
+| `sculk-miniplaceholders` | MiniPlaceholders | `miniPlaceholders()` |
+| `sculk-floodgate` | Floodgate | `bedrockPlayers()` |
+| `sculk-prompts-floodgate` | Floodgate | `Prompts` asks Bedrock players with native forms; see [prompts](/guides/prompts/) |
+| `sculk-viaversion` | ViaVersion | `clientVersions()` |
+| `sculk-spark` | spark | `serverMetrics()` |
+| `sculk-nexo` | Nexo | `nexoItems(sculk)` |
+| `sculk-oraxen` | Oraxen | `oraxenItems(sculk)` |
+| `sculk-itemsadder` | ItemsAdder | `itemsAdderItems(sculk)` |
+| `sculk-craftengine` | CraftEngine | `craftEngineItems(sculk)` |
+| `sculk-worldedit` | WorldEdit or FastAsyncWorldEdit | `worldEdit(sculk)` |
+
+<Aside type="caution" title="Experimental">
+  Every integration module is `@SculkExperimental` and may change in a minor release. Opt in with
+  `@OptIn(SculkExperimental::class)` on the code that uses it, or once for your module.
+</Aside>
+
+## Setting up
+
+Shade the modules you use into your plugin, and list each plugin under `softdepend` so it enables
+before yours.
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    implementation("studio.sculk:sculk-luckperms:6.0.0")
+    implementation("studio.sculk:sculk-vault:6.0.0")
+}
+```
+
+```yaml title="plugin.yml"
+softdepend: [LuckPerms, Vault]
+```
+
+<Aside type="caution" title="Shade these modules, never the plugins' APIs">
+  Paper's `libraries` loader cannot see other plugins' classes, so an integration module loaded
+  through it cannot reach LuckPerms or Vault. Shade the Sculk module, relocated or not. Never shade
+  a plugin's API: the plugin already provides it, a second copy breaks type identity, and some are
+  GPL (ADR-0040).
+</Aside>
+
+A missing plugin is an ordinary result, so a feature can switch off cleanly:
+
+```kotlin
+val economy = economy(sculk).getOrNull()
+if (economy == null) logger.info("No economy installed; the shop is off.")
+```
+
+When a plugin is installed but cannot do what you asked, such as Vault with no economy provider, or
+a currency on a one-currency economy, the call fails with `SculkFailure.UnsupportedCapability`.
+
+## LuckPerms
+
+`luckPerms()` gives a `LuckPermsBridge`. `user(id)` suspends while LuckPerms loads an offline user
+and resumes where it was called, so it never blocks a tick. A `LuckPermsUser` is a
+`sculk-permissions` subject, so descriptors work on it directly.
+
+```kotlin
+val perms = luckPerms().getOrThrow()
+sculk.scope.launch {
+    val user = perms.user(playerId).getOrThrow()
+    val nether = user.inContext(PermissionContext.of("world" to "world_nether"))
+    if (nether.hasPermission(Permission("shop.fly"))) { /* … */ }
+    val rank = user.meta("rank") ?: user.primaryGroup
+}
+```
+
+`value(node)` returns `NodeValue.TRUE`, `FALSE` or `UNDEFINED`; `hasPermission` falls back to the
+descriptor's default when a node is undefined. `contexts(player)` is the live context of an online
+player and fails with `InvalidInput` for one LuckPerms has not loaded.
+
+## Economy: VaultUnlocked and Vault
+
+`economy(sculk)` reads VaultUnlocked's service first and the legacy Vault `Economy` service when
+only that is registered. Amounts are `BigDecimal`, accounts are UUIDs, and every call suspends:
+
+```kotlin
+val economy = economy(sculk).getOrThrow()
+sculk.scope.launch {
+    if (economy.withdraw(buyer, price) is SculkFailure) return@launch
+    economy.deposit(seller, price)
+    economy.transfer(buyer, seller, BigDecimal("5"), currency = "gems")
+}
+```
+
+VaultUnlocked providers that offer an async API are awaited. Every other provider call runs on the
+global context, which is what providers expect and what keeps them safe on Folia. A provider's
+refusal comes back as an `EconomyFailure` carrying its reason. On the legacy API, `transfer`
+withdraws, deposits and refunds the withdrawal if the deposit fails. `economy.api` says which API is
+in use; pass `EconomyApi.VAULT` or `VAULT_UNLOCKED` to require one.
+
+A provider that has not answered within `providerTimeout` (30 s) fails the call with
+`SculkFailure.Timeout`. The outcome is then unknown, since the provider may still apply it, so a
+legacy `transfer` whose deposit timed out is not refunded; check the balances before retrying.
+
+Money calls complete and report. Once `deposit`, `withdraw` or `transfer` starts, it runs to the end
+even if the coroutine that called it is cancelled, for example because the player quit, and it
+returns what the provider did. A cancellation never hides a payment that went through, and a legacy
+transfer never stops between its two halves. So take the money first, from `ExecutionContext.Async`,
+then enter the player's context to hand over what they bought. If that context reports the player
+`Gone`, refund them with `deposit`.
+
+## PlaceholderAPI
+
+`placeholderApi(sculk)` works both ways. `export(registry, namespace)` serves a namespace of Sculk
+placeholders to PlaceholderAPI, so `shop:price` becomes `%shop_price%`, with arguments as
+`%shop_price:3%`. `resolver(player)` reads PlaceholderAPI placeholders in your templates:
+
+```kotlin
+val papi = placeholderApi(sculk).getOrThrow()
+papi.export(placeholders, "shop").getOrThrow()
+text.render("Balance: <papi:'vault_eco_balance'>", papi.resolver(player))
+```
+
+A value is inserted as text and its `§` colour codes kept; it is never parsed as MiniMessage, so a
+player's name cannot inject tags. `<papi_rel:'name'>` reads a relational placeholder through
+`resolver(viewer, target)`.
+
+Many plugins parse what PlaceholderAPI returns as MiniMessage, so `export` escapes the tags in each
+value by default: a nickname of `<click:run_command:'/op Eve'>Eve` reaches them as text, not a click.
+Pass `ExportEscaping.NONE` only for a namespace whose values no player writes and whose readers never
+parse MiniMessage: with escaping on, a plugin that shows the raw string shows the backslashes too.
+
+## MiniPlaceholders
+
+`miniPlaceholders()` exports a namespace of Sculk placeholders as a MiniPlaceholders expansion:
+`shop:open` becomes `<shop_open>`, and a relational `team:pair` becomes `<team_rel_pair>`. Its
+`resolver(audience)` and `resolver(viewer, target)` read every other expansion's placeholders in
+Sculk templates. MiniPlaceholders fixes an expansion's names when it is built, so export after
+registering the namespace's placeholders.
+
+Another expansion's values often carry what a player wrote, so they are inserted as values: markup a
+tag would splice into the template is shown as text, and click, hover and shift-click insertion are
+removed. Name an expansion in `miniPlaceholders(trustedExpansions = setOf("menu"))` only when no
+player writes its values; its tags are then inserted as they are.
+
+## Floodgate
+
+`bedrockPlayers()` tells Bedrock players apart, for example to offer a form-friendly menu:
+
+```kotlin
+val bedrock = bedrockPlayers().getOrNull()
+val player = bedrock?.bedrock(id)
+if (player != null && player.device.isMobile) { /* larger buttons */ }
+```
+
+A `BedrockPlayer` carries the gamertag, XUID, client version, language, device, input mode, UI
+profile and whether the account is linked to a Java account.
+
+## ViaVersion
+
+`clientVersions().getOrThrow().protocol(uuid)` returns the protocol a connected player's client
+speaks, which can be older or newer than the server's (`server`); a player ViaVersion does not
+track fails with `InvalidInput`. A `ClientProtocol` compares by protocol number, so
+`protocol.isOlderThan(versions.server)` gates features the client cannot show.
+
+## spark
+
+`serverMetrics()` reads ticks per second, tick durations (mean, median, 95th percentile and
+maximum) and CPU usage over spark's rolling windows. Paper bundles spark and runs it by default;
+Folia bundles it disabled. On a proxy the tick metrics fail with `UnsupportedCapability`.
+
+```kotlin
+val metrics = serverMetrics().getOrNull()
+val busy = metrics?.tps(TpsWindow.MINUTES_1)?.getOrNull()?.let { it < 18.0 } ?: false
+```
+
+## Custom items: Nexo, Oraxen, ItemsAdder and CraftEngine
+
+Each item plugin becomes a `CustomItemSource`, which plugs into `CustomItems` from `sculk-items`
+beside your own defined items. These plugins load their items after they enable, and again on
+every reload, so never read them in `onEnable`: register the source, then wait for `onLoad`.
+Asking for an item before then gives `ItemsNotLoaded`, not an unknown id.
+
+```kotlin
+val items = CustomItems(sculk)
+craftEngineItems(sculk).onSuccess { source ->
+    items.register(source)
+    source.onLoad(sculk.scope) { rewards.reload(items) }
+}
+```
+
+Nexo and Oraxen ids take the module's namespace (`nexo:ruby_sword`, `oraxen:amethyst`). ItemsAdder
+and CraftEngine ids keep the plugin's own (`iasurvival:ruby`, `default:topaz`), so `CustomItems`
+asks those sources for any id outside `minecraft`. In configuration, read an id with
+`ItemRef.parse`: a bare `diamond` is vanilla, anything else goes to the sources.
+
+```kotlin
+val reward = ItemRef.parse(config.getString("reward") ?: "diamond").getOrThrow()
+val stack = items.create(reward, amount = 2)
+val same = items.matches(player.inventory.itemInMainHand, reward)
+```
+
+Where the plugin has them, `source.blocks` and `source.furniture` identify, place and remove
+custom blocks and furniture. Call them on the thread that owns the location (`withRegion`).
+
+<Aside type="note" title="Paid plugins are not run in CI">
+Nexo, Oraxen and ItemsAdder are paid, so Sculk never downloads them. Their modules are compiled
+against each plugin's API and unit-tested with `FakeCustomItemSource`; only CraftEngine, which has a
+free build, runs in the integration suite.
+</Aside>
+
+## WorldEdit and FastAsyncWorldEdit
+
+`worldEdit(sculk)` works with either engine and reports which in `engine`. It reads and sets
+player selections, loads schematics in any format the engine knows, saves Sponge `.schem` files,
+and copies, pastes (with quarter turns) and fills cuboids. Every edit returns the blocks changed and
+the bounds it touched.
+
+```kotlin
+val edit = worldEdit(sculk).getOrThrow()
+val house = edit.load(dataPath.resolve("house.schem")).getOrThrow()
+edit.paste(house, target, PasteOptions(quarterTurns = 1, ignoreAir = true))
+```
+
+Files load and save off the server thread. FastAsyncWorldEdit edits off the tick as well. WorldEdit
+edits on the thread owning the cuboid: on Folia an edit spanning more than one region fails with
+`UnsupportedCapability` instead of being half applied, so split large edits or use
+FastAsyncWorldEdit on Paper.
+
+## Publishing your own plugin's API
+
+A plugin other plugins build on, an economy, punishments or votes, publishes its API through
+Bukkit's `ServicesManager`, as Vault and LuckPerms do. `publishService` registers it and
+unregisters it when the plugin scope closes, or a narrower scope you pass:
+
+```kotlin
+@OptIn(SculkExperimental::class)
+override suspend fun start() {
+    sculk.publishService<VotesApi>(VotesService(database), ServicePriority.Normal)
+}
+```
+
+Another plugin, with yours as a dependency, reads it with `sculk.findService<VotesApi>()`, which is
+`null` when nothing is published. Read it where you use it: the publishing plugin can be disabled.
+
+The API type must live in a jar both plugins load without relocation, usually your plugin's own API
+package; Sculk itself is relocated into each plugin, so a Sculk type would be a different class to
+each. `runtime.services` stays private to your plugin on purpose; publishing is the explicit way to
+share. Velocity has no services manager: proxy plugins expose an API through their main class, which
+others reach with `PluginManager.getPlugin(id)`.
+
+## Testing
+
+Each module ships its fake beside the code, in its `testing` package: `FakeLuckPerms`,
+`FakeEconomy`, `FakePlaceholderApi`, `FakeMiniPlaceholders`, `FakeBedrockPlayers`,
+`FakeClientVersions`, `FakeServerMetrics` and `FakeWorldEdit`; the item modules share
+`FakeCustomItemSource` from `sculk-items`. Each refuses what it cannot model, such as a
+currency on a one-currency economy, rather than inventing an answer.

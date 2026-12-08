@@ -1,0 +1,65 @@
+---
+// Renders the module tables of MODULES.md at build time, so the roadmap cannot drift from the
+// document that defines each module's status. An unknown status fails the build.
+import { Badge } from '~/components/mdx';
+import { inlineHtml, roadmapSections, type ModuleStatus } from '../lib/repo-tables';
+
+const variants: Record<ModuleStatus, 'success' | 'caution' | 'note'> = {
+	done: 'success',
+	'in progress': 'caution',
+	planned: 'note',
+};
+
+const sections = roadmapSections();
+
+const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const all = sections.flatMap((section) => section.modules);
+const count = (status: ModuleStatus) => all.filter((module) => module.status === status).length;
+---
+
+<p>
+	Of the {all.length} entries in
+	<a href="https://github.com/SculkStudios/sculk-library/blob/dev/MODULES.md"><code>MODULES.md</code></a> when this site
+	was built (some entries cover several closely related modules), {count('done')} are done,
+	{count('in progress')} in progress and {count('planned')} planned.
+</p>
+
+{
+	sections.map((section) => (
+		<>
+			<h2 id={slug(section.heading)}>{section.heading}</h2>
+			<table>
+				<thead>
+					<tr>
+						<th>Module</th>
+						<th>Status</th>
+						<th>What it does</th>
+					</tr>
+				</thead>
+				<tbody>
+					{section.modules.map((module) => (
+						<tr>
+							<td set:html={inlineHtml(module.name)} />
+							<td>
+								<Badge text={module.status} variant={variants[module.status]} />
+								{module.note.toLowerCase() !== module.status && (
+									<div class="roadmap-note" set:html={inlineHtml(module.note)} />
+								)}
+							</td>
+							<td set:html={inlineHtml(module.description)} />
+						</tr>
+					))}
+				</tbody>
+			</table>
+		</>
+	))
+}
+
+<style>
+	.roadmap-note {
+		font-size: 12.5px;
+		line-height: 1.5;
+		color: var(--text-3);
+		margin-top: 0.25rem;
+	}
+</style>

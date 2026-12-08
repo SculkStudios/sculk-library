@@ -1,0 +1,56 @@
+public final class studio/sculk/velocity/SculkVelocity {
+	public static final field DEVELOPMENT_PROPERTY Ljava/lang/String;
+	public static final field INSTANCE Lstudio/sculk/velocity/SculkVelocity;
+	public final fun attach (Lcom/velocitypowered/api/proxy/ProxyServer;Lcom/velocitypowered/api/plugin/PluginContainer;Lorg/slf4j/Logger;Z)Lstudio/sculk/velocity/VelocityRuntime;
+	public static synthetic fun attach$default (Lstudio/sculk/velocity/SculkVelocity;Lcom/velocitypowered/api/proxy/ProxyServer;Lcom/velocitypowered/api/plugin/PluginContainer;Lorg/slf4j/Logger;ZILjava/lang/Object;)Lstudio/sculk/velocity/VelocityRuntime;
+}
+
+public abstract class studio/sculk/velocity/SculkVelocityPlugin {
+	public fun <init> (Lcom/velocitypowered/api/proxy/ProxyServer;Lorg/slf4j/Logger;Ljava/nio/file/Path;Lcom/velocitypowered/api/plugin/PluginContainer;)V
+	protected final fun getContainer ()Lcom/velocitypowered/api/plugin/PluginContainer;
+	protected final fun getDataDirectory ()Ljava/nio/file/Path;
+	protected final fun getLogger ()Lorg/slf4j/Logger;
+	protected final fun getProxy ()Lcom/velocitypowered/api/proxy/ProxyServer;
+	public final fun getSculk ()Lstudio/sculk/velocity/VelocityRuntime;
+	protected abstract fun start (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	protected fun stop ()V
+}
+
+public final class studio/sculk/velocity/VelocityEvents : studio/sculk/event/AwaitableEvents, studio/sculk/event/SculkEvents {
+	public fun await-exY8QGI (Lkotlin/reflect/KClass;Lstudio/sculk/event/EventPriority;JLkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
+	public fun getScope ()Lstudio/sculk/execution/SculkScope;
+	public fun handlers ()Ljava/util/List;
+	public fun listen (Lkotlin/reflect/KClass;Lstudio/sculk/event/EventPriority;ZLkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkHandle;
+	public fun observe (Lkotlin/reflect/KClass;ZLkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
+}
+
+public final class studio/sculk/velocity/VelocityMessaging : studio/sculk/messaging/PluginMessaging {
+	public fun isProxy ()Z
+	public fun open (Ljava/lang/String;Lstudio/sculk/messaging/PluginMessageReceiver;)Lstudio/sculk/messaging/PluginChannel;
+}
+
+public final class studio/sculk/velocity/VelocityPermissionSubject : studio/sculk/permission/PermissionSubject {
+	public fun <init> (Lcom/velocitypowered/api/command/CommandSource;Lstudio/sculk/velocity/VelocityPermissions;)V
+	public synthetic fun <init> (Lcom/velocitypowered/api/command/CommandSource;Lstudio/sculk/velocity/VelocityPermissions;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getPermissionContext ()Lstudio/sculk/permission/PermissionContext;
+	public final fun getSource ()Lcom/velocitypowered/api/command/CommandSource;
+	public fun hasPermission (Ljava/lang/String;)Z
+	public fun hasPermission (Lstudio/sculk/permission/Permission;)Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/velocity/VelocityPermissions : studio/sculk/permission/SculkPermissions {
+	public fun register (Ljava/util/Collection;)Lstudio/sculk/SculkHandle;
+	public fun register (Lstudio/sculk/permission/PermissionGroup;)Lstudio/sculk/SculkHandle;
+	public fun register ([Lstudio/sculk/permission/Permission;)Lstudio/sculk/SculkHandle;
+	public final fun subject (Lcom/velocitypowered/api/command/CommandSource;)Lstudio/sculk/permission/PermissionSubject;
+}
+
+public final class studio/sculk/velocity/VelocityRuntime : studio/sculk/runtime/AbstractSculkRuntime {
+	public final fun getContainer ()Lcom/velocitypowered/api/plugin/PluginContainer;
+	public final fun getEvents ()Lstudio/sculk/velocity/VelocityEvents;
+	public final fun getMessaging ()Lstudio/sculk/velocity/VelocityMessaging;
+	public final fun getPermissions ()Lstudio/sculk/velocity/VelocityPermissions;
+	public final fun getProxy ()Lcom/velocitypowered/api/proxy/ProxyServer;
+}
+

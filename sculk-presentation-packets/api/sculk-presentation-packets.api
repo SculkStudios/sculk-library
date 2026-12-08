@@ -1,0 +1,61 @@
+public final class studio/sculk/presentation/packets/PacketBoards : studio/sculk/presentation/HudBoards {
+	public fun <init> (Lorg/bukkit/plugin/Plugin;Lstudio/sculk/packet/Packets;Lstudio/sculk/ResourceScope;)V
+	public fun <init> (Lstudio/sculk/packet/Packets;Lstudio/sculk/ResourceScope;)V
+	public final fun attach (Ljava/util/UUID;Ljava/lang/String;Lkotlin/jvm/functions/Function0;)Lstudio/sculk/presentation/HudBoard;
+	public fun attach (Lorg/bukkit/entity/Player;Lkotlin/jvm/functions/Function0;)Lstudio/sculk/presentation/HudBoard;
+	public static synthetic fun attach$default (Lstudio/sculk/presentation/packets/PacketBoards;Ljava/util/UUID;Ljava/lang/String;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)Lstudio/sculk/presentation/HudBoard;
+	public final fun joined (Ljava/util/UUID;)V
+	public final fun left (Ljava/util/UUID;)V
+}
+
+public final class studio/sculk/presentation/packets/PacketBoardsKt {
+	public static final fun packetBoards (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/presentation/packets/PacketTabLayout {
+	public static final field COLUMNS I
+	public static final field Companion Lstudio/sculk/presentation/packets/PacketTabLayout$Companion;
+	public static final field ROWS I
+	public static final field SLOTS I
+	public fun <init> (Lstudio/sculk/packet/Packets;)V
+	public final fun close ()V
+	public final fun hide (Ljava/util/UUID;)V
+	public final fun left (Ljava/util/UUID;)V
+	public final fun show (Ljava/util/UUID;Ljava/util/Map;)V
+}
+
+public final class studio/sculk/presentation/packets/PacketTabLayout$Companion {
+	public final fun slot (II)I
+}
+
+public final class studio/sculk/presentation/packets/PacketTabListEntries : studio/sculk/presentation/TabListEntries {
+	public fun <init> (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/packet/Packets;)V
+	public fun listed (Lorg/bukkit/entity/Player;Lorg/bukkit/entity/Player;Z)V
+	public fun name (Lorg/bukkit/entity/Player;Lnet/kyori/adventure/text/Component;)V
+	public fun name (Lorg/bukkit/entity/Player;Lorg/bukkit/entity/Player;Lnet/kyori/adventure/text/Component;)Lstudio/sculk/SculkResult;
+	public fun order (Lorg/bukkit/entity/Player;I)V
+}
+
+public final class studio/sculk/presentation/packets/PacketToasts : studio/sculk/presentation/Toasts {
+	public fun <init> (Lstudio/sculk/packet/Packets;Lstudio/sculk/text/Text;)V
+	public synthetic fun <init> (Lstudio/sculk/packet/Packets;Lstudio/sculk/text/Text;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun isAvailable ()Z
+	public fun show (Lorg/bukkit/entity/Player;Ljava/lang/String;Lstudio/sculk/item/ItemSpec;Lstudio/sculk/presentation/ToastKind;Ljava/util/Map;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/presentation/packets/TabSlot {
+	public fun <init> (Lnet/kyori/adventure/text/Component;Lstudio/sculk/packet/ProfileTextures;I)V
+	public synthetic fun <init> (Lnet/kyori/adventure/text/Component;Lstudio/sculk/packet/ProfileTextures;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lnet/kyori/adventure/text/Component;
+	public final fun component2 ()Lstudio/sculk/packet/ProfileTextures;
+	public final fun component3 ()I
+	public final fun copy (Lnet/kyori/adventure/text/Component;Lstudio/sculk/packet/ProfileTextures;I)Lstudio/sculk/presentation/packets/TabSlot;
+	public static synthetic fun copy$default (Lstudio/sculk/presentation/packets/TabSlot;Lnet/kyori/adventure/text/Component;Lstudio/sculk/packet/ProfileTextures;IILjava/lang/Object;)Lstudio/sculk/presentation/packets/TabSlot;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLatency ()I
+	public final fun getSkin ()Lstudio/sculk/packet/ProfileTextures;
+	public final fun getText ()Lnet/kyori/adventure/text/Component;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
