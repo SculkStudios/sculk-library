@@ -15,6 +15,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The whole history on every run: it takes seconds, and the repository is to become public, where any
+  # secret ever committed is exposed. gitleaks-action needs a licence key for organisation repositories, so
+  # the MIT binary runs directly. Reviewed false positives are listed in .gitleaksignore.
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Scan every commit with gitleaks
+        run: |
+          curl -sSfLo "$RUNNER_TEMP/gitleaks.tar.gz" \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --log-opts=--all --redact --no-banner .
+
   build:
     name: Build
     runs-on: ubuntu-latest
@@ -42,6 +62,18 @@ jobs:
 
       - name: Publish to the local repository
         run: ./gradlew publishToMavenLocal
+
+      # Reuses the jars just published: about a minute for a broken bundle or SBOM found before release day.
+      - name: Stage the Central bundle, check it and write the aggregate SBOM
+        run: ./gradlew verifyCentralBundle cyclonedxBom
+
+      - name: Scan the published runtime dependencies for known vulnerabilities
+        run: |
+          curl -sSfLo "$RUNNER_TEMP/osv-scanner" \
+            https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64
+          echo "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8  $RUNNER_TEMP/osv-scanner" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/osv-scanner"
+          "$RUNNER_TEMP/osv-scanner" -L build/reports/cyclonedx/bom.json
 
       - name: Consume the BOM, the catalog and sculk-paper-all from Gradle and Maven
         run: ./gradlew :integration-tests:consumers:verifyConsumers

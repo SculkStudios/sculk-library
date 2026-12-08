@@ -1,0 +1,5 @@
+# Reviewed false positives, by fingerprint (commit:file:rule:line). Add a line only after reading the finding.
+# A placeholder webhook token in a test that talks to a local fake Discord server.
+5f438507a92a3d67cfd07a7324402acffbb36319:sculk-discord/src/test/kotlin/studio/sculk/discord/WebhookTest.kt:generic-api-key:48
+# The ABI dump line declaring SecretSerializer, a class name and not a credential.
+02b38c9e1debecb4281bc31f5df9cdaeaf0d2d61:sculk-config/api/sculk-config.api:generic-api-key:91

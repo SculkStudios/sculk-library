@@ -15,6 +15,8 @@ dependencies {
     implementation(libs.gradle.run.task)
     implementation(libs.gradle.plugin.publish)
     implementation(libs.gradle.license.report)
+    implementation(libs.gradle.cyclonedx)
+    implementation(libs.gradle.nmcp)
     implementation(libs.gradle.kotlinx.benchmark)
     implementation(libs.gradle.kotlin.allopen)
 }
