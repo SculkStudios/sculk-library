@@ -49,7 +49,7 @@ class DatabaseTest {
     private fun real(block: suspend CoroutineScope.() -> Unit) = runTest { withContext(Dispatchers.Default) { block() } }
 
     private suspend fun open(config: DatabaseConfig = Sqlite.file(directory.resolve("data.db"))): Database =
-        Database.open(scope, config) { warnings += it }.getOrThrow()
+        Database.open(scope, config) { warnings += it.describe() }.getOrThrow()
 
     @Test
     fun `statements run on the database's threads and never on the caller's`() = real {
@@ -194,8 +194,8 @@ class DatabaseTest {
         scope.close()
 
         assertTrue(database.isClosed)
-        assertInstanceOf(DatabaseFailure.Closed::class.java, ledger.count())
-        assertInstanceOf(DatabaseFailure.Closed::class.java, database.transaction { })
+        assertInstanceOf(SculkFailure.Closed::class.java, ledger.count())
+        assertInstanceOf(SculkFailure.Closed::class.java, database.transaction { })
     }
 
     @Test
@@ -205,14 +205,14 @@ class DatabaseTest {
             override val library: String get() = "Example JDBC"
         }
 
-        val outcome = Database.open(scope, Sqlite.file(directory.resolve("x.db")).with { driver = absent }) {}
+        val outcome = Database.open(scope, Sqlite.file(directory.resolve("x.db")).with { driver = absent })
 
         assertEquals("Example JDBC", assertInstanceOf(SculkFailure.MissingIntegration::class.java, outcome).integration)
     }
 
     @Test
     fun `a database that cannot be reached fails to open`() = real {
-        val outcome = Database.open(scope, Sqlite.file(directory.resolve("missing/dir/data.db"))) {}
+        val outcome = Database.open(scope, Sqlite.file(directory.resolve("missing/dir/data.db")))
 
         assertInstanceOf(DatabaseFailure.ConnectionFailed::class.java, outcome)
     }
@@ -245,7 +245,7 @@ class DatabaseTest {
     @Test
     fun `two servers migrating one SQLite file at once apply each script exactly once`() = real {
         val first = open()
-        val second = Database.open(scope, Sqlite.file(directory.resolve("data.db"))) {}.getOrThrow()
+        val second = Database.open(scope, Sqlite.file(directory.resolve("data.db"))).getOrThrow()
 
         val reports = listOf(async { first.migrate(scripts) }, async { second.migrate(scripts) }).map { it.await().getOrThrow() }
 

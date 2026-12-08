@@ -13,8 +13,8 @@ import kotlin.coroutines.CoroutineContext
  *
  * A cache belongs to the [SculkScope] it was opened in. Its loads are that scope's children, so
  * closing the scope, or closing the cache earlier, cancels every load in flight and empties the
- * cache; [get] then throws [IllegalStateException]. Every member is thread-safe and may be called
- * from any thread.
+ * cache. A [get] waiting then, or made afterwards, returns [studio.sculk.SculkFailure.Closed], and a
+ * [put] afterwards stores nothing. Every member is thread-safe and may be called from any thread.
  */
 @SculkExperimental
 public interface Cache<K : Any, V : Any> : SculkHandle {

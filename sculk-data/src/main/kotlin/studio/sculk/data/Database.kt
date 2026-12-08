@@ -2,6 +2,7 @@ package studio.sculk.data
 
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.serializer
+import studio.sculk.FailureReporter
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
@@ -17,7 +18,8 @@ import studio.sculk.execution.SculkScope
  *
  * Closing it, directly or with the scope it was opened in, closes the pool and waits up to five
  * seconds for it to shut down, so a scope closing on a tick thread never waits longer; a pool still
- * closing then finishes in the background and the database's warning callback says so. Calls made afterwards return [DatabaseFailure.Closed]; a statement still running is cut off.
+ * closing then finishes in the background and the database's `onFailure` hears of it. Calls made afterwards return
+ * [studio.sculk.SculkFailure.Closed]; a statement still running is cut off.
  */
 @SculkExperimental
 public interface Database : SculkHandle {
@@ -30,7 +32,7 @@ public interface Database : SculkHandle {
      * A repository of [entity] rows in [table], keyed by the property marked [Id], whose type [id]
      * serialises. The table is created when missing and given a column for each property it lacks;
      * nothing is ever dropped or retyped, and what cannot be migrated is reported to the database's
-     * warning callback.
+     * `onFailure` as [DatabaseFailure.SchemaDrift].
      *
      * Throws [IllegalArgumentException] when [entity] cannot be stored: it is not a class, has a
      * property that is not a boolean, number, character, string, enum or a value class over one of
@@ -90,16 +92,23 @@ public interface Database : SculkHandle {
     public companion object {
         /**
          * Opens a pool for [config] owned by [scope], and checks it can connect: the database closes
-         * with the scope at the latest, and may be closed earlier. [onWarning] receives
-         * every schema change a repository could not make, such as a rename or a type change, as a
-         * sentence for the server log.
+         * with the scope at the latest, and may be closed earlier. [onFailure] receives every schema
+         * change a repository could not make, such as a rename or a type change, as
+         * [DatabaseFailure.SchemaDrift], and a pool still closing after five seconds as a
+         * [studio.sculk.SculkFailure.Timeout]; by default the scope's [SculkScope.failures] logs them.
          *
          * Fails with [studio.sculk.SculkFailure.MissingIntegration] when the driver is not on the
          * classpath, and with [DatabaseFailure.ConnectionFailed] when the database cannot be reached.
          * Throws [IllegalStateException] when [scope] is already closed.
          */
-        public suspend fun open(scope: SculkScope, config: DatabaseConfig, onWarning: (String) -> Unit): SculkResult<Database> =
-            JdbcDatabase.open(config, scope.resources, onWarning)
+        public suspend fun open(
+            scope: SculkScope,
+            config: DatabaseConfig,
+            onFailure: FailureReporter = scope.failures,
+        ): SculkResult<Database> {
+            check(!scope.isClosed) { "Scope '${scope.name}' is closed; a database opened in it would never close." }
+            return JdbcDatabase.open(config, scope.resources, onFailure)
+        }
     }
 }
 

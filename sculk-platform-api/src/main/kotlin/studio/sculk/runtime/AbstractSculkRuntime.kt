@@ -1,5 +1,6 @@
 package studio.sculk.runtime
 
+import studio.sculk.SculkFailureException
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.capability.Capabilities
 import studio.sculk.diagnostics.DiagnosticReport
@@ -28,7 +29,14 @@ public abstract class AbstractSculkRuntime(
 ) : SculkRuntime {
     final override val lifecycle: Lifecycle = Lifecycle()
     final override val services: ServiceRegistry = ServiceRegistry()
-    final override val scope: SculkScope = SculkScope.root(name, executor) { failure -> log.error("A coroutine in $name failed.", failure) }
+    final override val scope: SculkScope = SculkScope.root(name, executor) { failure ->
+        // A background failure a resource reported through SculkScope.failures is expected and has its own sentence.
+        if (failure is SculkFailureException) {
+            log.warn(failure.failure.describe(), failure.failure.cause)
+        } else {
+            log.error("A coroutine in $name failed.", failure)
+        }
+    }
 
     private val installed = LinkedHashMap<String, SculkModule>()
     private val closing = AtomicBoolean()

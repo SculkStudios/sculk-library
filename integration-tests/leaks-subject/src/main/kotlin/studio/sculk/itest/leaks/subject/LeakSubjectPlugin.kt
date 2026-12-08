@@ -261,7 +261,7 @@ class LeakSubjectPlugin : SculkPaperPlugin() {
     private suspend fun exerciseStorage() {
         exercise("sqlite-with-migrations") {
             Files.createDirectories(dataPath)
-            val database = Database.open(sculk.scope, Sqlite.file(dataPath.resolve("leaks.db"))) { logger.warning(it) }.getOrThrow()
+            val database = Database.open(sculk.scope, Sqlite.file(dataPath.resolve("leaks.db"))).getOrThrow()
             database.migrate(listOf(MigrationScript(1, "notes", listOf("CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, body TEXT)"))))
                 .getOrThrow()
             val visits = database.repository<Visit, String>("visits").getOrThrow()
@@ -294,7 +294,7 @@ class LeakSubjectPlugin : SculkPaperPlugin() {
         }
         exercise("network-plugin-messaging") {
             val settings = NetworkSettings("leaks", Secret("leak-suite-secret-".repeat(2)))
-            val network = Network.open(sculk.scope, settings, PluginMessagingTransport(sculk.messaging), sculk.log).getOrThrow()
+            val network = Network.open(sculk.scope, settings, PluginMessagingTransport(sculk.messaging)).getOrThrow()
             network.listen(PING, ExecutionContext.Async) { _, _ -> }
             "opened ${network.stats()}"
         }

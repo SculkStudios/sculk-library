@@ -343,7 +343,7 @@ public abstract class CacheContract {
     }
 
     @Test
-    public fun `closing the cache's scope cancels its loads, empties it and refuses later gets`(): Unit = runTest {
+    public fun `closing the cache's scope cancels its loads, empties it and answers waiting and later gets with Closed`(): Unit = runTest {
         val owner = SculkScope.root("closing", FakeExecutor()) { throw it }
         val cache = create<String, Int>(owner, CacheSettings(maximumSize = 10), clock, null)
         cache.put("b", 2)
@@ -360,10 +360,11 @@ public abstract class CacheContract {
         owner.close()
         runCurrent()
         assertTrue(cancelled)
-        assertTrue(caller.isCancelled)
+        assertInstanceOf(SculkFailure.Closed::class.java, caller.await())
         assertEquals(CacheLookup.Missing, cache.getIfPresent("b"))
-        val refused = runCatching { cache.get("a", loading(value(1))) }.exceptionOrNull()
-        assertInstanceOf(IllegalStateException::class.java, refused)
+        assertInstanceOf(SculkFailure.Closed::class.java, cache.get("a", loading(value(1))))
+        cache.put("b", 2)
+        assertEquals(CacheLookup.Missing, cache.getIfPresent("b"))
     }
 
     /** Cancels the job of everything dispatched once [abandon] is set, as a platform refusing a task does. */

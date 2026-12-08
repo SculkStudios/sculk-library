@@ -21,6 +21,7 @@ import studio.sculk.messaging.PluginMessaging
 import studio.sculk.testkit.FakeClock
 import studio.sculk.testkit.FakePluginNetwork
 import studio.sculk.testkit.FakeRuntime
+import studio.sculk.testkit.RecordingLog
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -51,7 +52,6 @@ class NetworkTest {
                 runtime.scope,
                 NetworkSettings(name, Secret(secret)),
                 PluginMessagingTransport(messaging),
-                runtime.log,
                 runtime.clock,
             ).getOrThrow()
         }
@@ -82,7 +82,6 @@ class NetworkTest {
                 runtime.scope,
                 NetworkSettings(name, Secret(SECRET), identity = identity),
                 bus.transport(),
-                runtime.log,
                 runtime.clock,
             )
                 .getOrThrow()
@@ -196,7 +195,7 @@ class NetworkTest {
         runtimes += runtime
         val bus = Bus()
         val settings = NetworkSettings("lobby", Secret(SECRET), replayCapacity = 2)
-        val lobby = await(runtime) { Network.open(runtime.scope, settings, bus.transport(), runtime.log, runtime.clock).getOrThrow() }
+        val lobby = await(runtime) { Network.open(runtime.scope, settings, bus.transport(), runtime.clock).getOrThrow() }
         val heard = CopyOnWriteArrayList<String>()
         lobby.listen(ANNOUNCE, ExecutionContext.Async) { _, message -> heard += message.text }
         val codec = FrameCodec(Secret(SECRET))
@@ -310,6 +309,22 @@ class NetworkTest {
         val remote = assertInstanceOf(NetworkFailure.Remote::class.java, failed)
         assertTrue("Herobrine" in remote.reason, remote.reason)
         assertInstanceOf(SculkFailure.Timeout::class.java, timedOut)
+    }
+
+    @Test
+    fun `a listener that throws is reported through the scope's failures to the plugin log as a warning`() {
+        val proxy = node(Network.PROXY, wires.proxy)
+        val lobby = node("lobby", wires.server("lobby"))
+        wires.connect("Steve", "lobby")
+        lobby.listen(ANNOUNCE, ExecutionContext.Global) { _, _ -> error("the listener broke") }
+
+        assertEquals(SculkResult.ok(), await(runtimeOf(proxy)) { proxy.send("lobby", ANNOUNCE, Announcement("hello")) })
+        val log = runtimeOf(lobby).logged
+        tickUntil { log.entries.any { it.level == RecordingLog.Level.WARN } }
+
+        val warning = log.entries.single { it.level == RecordingLog.Level.WARN }
+        assertTrue("test:announce" in warning.message, warning.message)
+        assertEquals("the listener broke", warning.cause?.message)
     }
 
     @Test
@@ -444,8 +459,8 @@ class NetworkTest {
         runtimes.forEach { it.executor.tick(3) }
         proxy.close()
         tickUntil { waiting.isCompleted }
-        assertInstanceOf(NetworkFailure.Closed::class.java, await(runtime) { waiting.await() })
-        assertInstanceOf(NetworkFailure.Closed::class.java, await(runtime) { proxy.send("lobby", ANNOUNCE, Announcement("late")) })
+        assertInstanceOf(SculkFailure.Closed::class.java, await(runtime) { waiting.await() })
+        assertInstanceOf(SculkFailure.Closed::class.java, await(runtime) { proxy.send("lobby", ANNOUNCE, Announcement("late")) })
     }
 
     private companion object {

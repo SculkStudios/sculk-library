@@ -85,6 +85,7 @@ contain secrets.
 | `InvalidInput(location, expected, received)` | Input of the wrong shape | "*location*: expected *expected*, found *received*." |
 | `Timeout(operation, limit)` | An operation that did not finish in time | "*operation* did not complete within *limit*." |
 | `OperationFailed(operation, cause)` | An operation that threw; made by `catching` | "Could not *operation*: *cause message*." |
+| `Closed(resource)` | A call on a database, cache, network, web host, Discord bot or Valkey connection that has closed, on its own or with its scope; no closed handle throws | "*resource* is closed." with a hint to open it in a live scope |
 
 Modules define their own subtypes; `sculk-config` reports `InvalidConfig` with the file, key and
 line. A plugin can too:
@@ -97,6 +98,22 @@ class ShopClosed(private val shop: String) : SculkFailure() {
     override val hint: String? get() = "Open it with /shop open $shop."
 }
 ```
+
+## Failures nobody waits for
+
+Work a resource does in the background, such as a Valkey write, a web handler that threw or a
+schema change a repository could not make, has no caller to return a failure to. Every resource a
+plugin opens takes an `onFailure: FailureReporter` for these, after its other arguments, and it
+defaults to `scope.failures`: the scope's failure handler, which the runtime writes to the plugin's
+log as a warning with the failure's `describe()`. Pass your own to count them or send them
+elsewhere:
+
+```kotlin
+val database = Database.open(sculk.scope, config, onFailure = { failure -> metrics.count(failure) }).getOrElse { return }
+```
+
+A reporter runs on whatever thread found the failure, often a network or pool thread, so it must
+be quick and must not block.
 
 ## Secret
 

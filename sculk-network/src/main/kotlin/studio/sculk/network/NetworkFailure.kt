@@ -27,15 +27,18 @@ public sealed class NetworkFailure : SculkFailure() {
         override val hint: String get() = "Install the plugin that answers $type on $node, or check the node name."
     }
 
+    /**
+     * [node] dropped [what] on arrival to stay within its bounds. Reported to the network's
+     * `onFailure`, never returned to a sender, which cannot tell a drop from a loss.
+     */
+    @SculkExperimental
+    public class Dropped(public val node: String, public val what: String, override val hint: String? = null) : NetworkFailure() {
+        override val message: String get() = "$node dropped $what."
+    }
+
     /** [node] answered a request with a failure, described as [reason]. */
     @SculkExperimental
     public class Remote(public val node: String, public val type: String, public val reason: String) : NetworkFailure() {
         override val message: String get() = "$node could not answer $type: $reason"
-    }
-
-    /** The network closed before the operation completed. */
-    @SculkExperimental
-    public class Closed(public val node: String) : NetworkFailure() {
-        override val message: String get() = "The network of $node is closed."
     }
 }

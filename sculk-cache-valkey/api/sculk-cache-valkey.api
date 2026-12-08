@@ -20,8 +20,8 @@ public final class studio/sculk/cache/valkey/ValkeyCaches : studio/sculk/SculkHa
 
 public final class studio/sculk/cache/valkey/ValkeyCaches$Companion {
 	public final fun getMAX_EVENT_AGE-UwyO8pc ()J
-	public final fun open (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/valkey/ValkeyConnection;Lstudio/sculk/cache/valkey/CacheSigning;Ljava/lang/String;Lstudio/sculk/time/SculkClock;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun open$default (Lstudio/sculk/cache/valkey/ValkeyCaches$Companion;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/valkey/ValkeyConnection;Lstudio/sculk/cache/valkey/CacheSigning;Ljava/lang/String;Lstudio/sculk/time/SculkClock;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun open (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/valkey/ValkeyConnection;Lstudio/sculk/cache/valkey/CacheSigning;Ljava/lang/String;Lstudio/sculk/time/SculkClock;Lstudio/sculk/FailureReporter;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun open$default (Lstudio/sculk/cache/valkey/ValkeyCaches$Companion;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/valkey/ValkeyConnection;Lstudio/sculk/cache/valkey/CacheSigning;Ljava/lang/String;Lstudio/sculk/time/SculkClock;Lstudio/sculk/FailureReporter;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public abstract interface class studio/sculk/cache/valkey/ValkeyCodec {

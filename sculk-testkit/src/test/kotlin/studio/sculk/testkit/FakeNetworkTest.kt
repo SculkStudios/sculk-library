@@ -211,8 +211,8 @@ class FakeNetworkTest {
         runCurrent()
         survival.close()
 
-        assertInstanceOf(NetworkFailure.Closed::class.java, waiting.await())
-        assertInstanceOf(NetworkFailure.Closed::class.java, survival.send("bank", ANNOUNCE, "hello"))
+        assertInstanceOf(SculkFailure.Closed::class.java, waiting.await())
+        assertInstanceOf(SculkFailure.Closed::class.java, survival.send("bank", ANNOUNCE, "hello"))
         assertFalse(survival.carrier("bank").isAvailable)
     }
 }

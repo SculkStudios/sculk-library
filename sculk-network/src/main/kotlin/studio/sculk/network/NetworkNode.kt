@@ -7,13 +7,13 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.cbor.Cbor
 import studio.sculk.CborBounds
+import studio.sculk.FailureReporter
 import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.capability.Capability
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkScope
-import studio.sculk.runtime.SculkLog
 import studio.sculk.time.SculkClock
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
@@ -29,7 +29,7 @@ import kotlin.time.TimeSource
 
 internal class NetworkNode private constructor(
     private val parent: SculkScope,
-    private val log: SculkLog,
+    private val onFailure: FailureReporter,
     private val clock: SculkClock,
     private val transport: NetworkTransport,
     private val settings: NetworkSettings,
@@ -101,7 +101,7 @@ internal class NetworkNode private constructor(
         require(idempotencyKey == null || idempotencyKey.length in 1..MAX_KEY) {
             "An idempotency key has 1 to $MAX_KEY characters, not ${idempotencyKey?.length}."
         }
-        if (closed.get()) return NetworkFailure.Closed(node)
+        if (closed.get()) return SculkFailure.Closed("The network of $node")
         val correlation = ids.incrementAndGet()
         val waiting = Pending(to, CompletableDeferred())
         pending[correlation] = waiting
@@ -113,7 +113,13 @@ internal class NetworkNode private constructor(
             val leaving = sendFrame(kind, to, type.id, payload, correlation, timeoutMillis)
             if (leaving is SculkFailure) return leaving
             val answer = withTimeoutOrNull(limit) { waiting.answer.await() }
-                ?: return if (closed.get()) NetworkFailure.Closed(node) else SculkFailure.Timeout("A ${type.id} request to $to", limit)
+                ?: return if (closed.get()) {
+                    SculkFailure.Closed(
+                        "The network of $node",
+                    )
+                } else {
+                    SculkFailure.Timeout("A ${type.id} request to $to", limit)
+                }
             return when (answer.kind) {
                 FrameKind.RESPONSE -> decode(type.response, answer.payload)?.let { SculkResult.success(it) }
                     ?: SculkFailure.InvalidInput(
@@ -181,7 +187,7 @@ internal class NetworkNode private constructor(
         correlation: Long,
         timeoutMillis: Int,
     ): SculkResult<Unit> {
-        if (closed.get()) return NetworkFailure.Closed(node)
+        if (closed.get()) return SculkFailure.Closed("The network of $node")
         if (payload.size > settings.maxPayload) {
             oversized.incrementAndGet()
             return NetworkFailure.TooLarge(type, payload.size, settings.maxPayload)
@@ -240,9 +246,12 @@ internal class NetworkNode private constructor(
                 rejectedReplay.incrementAndGet()
                 val last = lastFullWarning.get()
                 if (now - last >= FULL_WARNING_INTERVAL && lastFullWarning.compareAndSet(last, now)) {
-                    log.warn(
-                        "$node is refusing frames: ${settings.replayCapacity} arrived within ${settings.maxFrameAge * 2}. " +
+                    onFailure.report(
+                        NetworkFailure.Dropped(
+                            node,
+                            "frames, since ${settings.replayCapacity} arrived within ${settings.maxFrameAge * 2}",
                             "Raise NetworkSettings.replayCapacity if this traffic is genuine.",
+                        ),
                     )
                 }
             }
@@ -296,7 +305,9 @@ internal class NetworkNode private constructor(
 
                     queue.size >= MAX_WAITING -> {
                         unhandled.incrementAndGet()
-                        log.warn("Dropped a ${type.id} message from ${frame.from}: $MAX_WAITING are already waiting on $node.")
+                        onFailure.report(
+                            NetworkFailure.Dropped(node, "a ${type.id} message from ${frame.from}, since $MAX_WAITING are already waiting"),
+                        )
                         false
                     }
 
@@ -330,7 +341,7 @@ internal class NetworkNode private constructor(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                log.error("The ${type.id} handler on $node failed for a message from $from.", error)
+                onFailure.report(SculkFailure.OperationFailed("handle a ${type.id} message from $from on $node", error))
             }
         }
     }
@@ -376,7 +387,7 @@ internal class NetworkNode private constructor(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                log.error("The ${type.id} responder on $node failed for a request from $from.", error)
+                onFailure.report(SculkFailure.OperationFailed("answer a ${type.id} request from $from on $node", error))
                 SculkFailure.OperationFailed("answer ${type.id}", error)
             }
             return when (result) {
@@ -495,11 +506,11 @@ internal class NetworkNode private constructor(
             scope: SculkScope,
             settings: NetworkSettings,
             transport: NetworkTransport,
-            log: SculkLog,
             clock: SculkClock,
+            onFailure: FailureReporter,
         ): SculkResult<Network> {
             check(!scope.isClosed) { "Scope '${scope.name}' is closed; a network opened in it would never close." }
-            val network = NetworkNode(scope, log, clock, transport, settings)
+            val network = NetworkNode(scope, onFailure, clock, transport, settings)
             val opened = try {
                 transport.open(settings.node, network::receive)
             } catch (cancelled: CancellationException) {

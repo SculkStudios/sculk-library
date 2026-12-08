@@ -338,8 +338,8 @@ public abstract interface class studio/sculk/discord/DiscordBot : studio/sculk/S
 
 public final class studio/sculk/discord/DiscordBot$Companion {
 	public static final field DEFAULT_MAX_CONCURRENT_HANDLERS I
-	public final fun open (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/discord/DiscordBackend;ILstudio/sculk/discord/DiscordMessage;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun open$default (Lstudio/sculk/discord/DiscordBot$Companion;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/discord/DiscordBackend;ILstudio/sculk/discord/DiscordMessage;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun open (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/discord/DiscordBackend;ILstudio/sculk/discord/DiscordMessage;Lstudio/sculk/FailureReporter;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun open$default (Lstudio/sculk/discord/DiscordBot$Companion;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/discord/DiscordBackend;ILstudio/sculk/discord/DiscordMessage;Lstudio/sculk/FailureReporter;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class studio/sculk/discord/DiscordBot$DefaultImpls {

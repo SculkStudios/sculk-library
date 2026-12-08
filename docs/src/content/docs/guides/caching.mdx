@@ -56,8 +56,8 @@ val profiles = Cache.open<UUID, Profile>(
 - `absentFor` is how long the cache remembers that a key has no value. Leave it out and every lookup
   of a missing key loads again.
 - The cache belongs to `scope`. When the scope closes, at plugin disable, or when you call
-  `profiles.close()` earlier, loads still running are cancelled, the cache empties, and `get` throws
-  `IllegalStateException`.
+  `profiles.close()` earlier, loads still running are cancelled, the cache empties, and `get` returns
+  `SculkFailure.Closed`, the failure every closed Sculk handle answers with.
 
 ## Read through the cache
 

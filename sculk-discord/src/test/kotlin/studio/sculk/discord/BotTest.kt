@@ -293,8 +293,9 @@ class BotTest {
         bot.send(staff, confirm("c:1")).getOrThrow()
         val waiting = async(start = CoroutineStart.UNDISPATCHED) { bot.awaitButton("c:1", 1.minutes) { true } }
         scope.close()
-        assertInstanceOf(DiscordFailure.Unreachable::class.java, waiting.await())
+        assertInstanceOf(SculkFailure.Closed::class.java, waiting.await())
         assertTrue(bot.isClosed)
+        assertInstanceOf(SculkFailure.Closed::class.java, bot.send(staff, confirm("c:2")))
         assertTrue(!discord.isConnected)
     }
 }
