@@ -11,7 +11,9 @@ import studio.sculk.annotation.SculkExperimental
  *
  * Every function suspends from any context and resumes in the caller's (see [Database]). Inside
  * [Database.transaction] it joins the transaction; outside it commits on its own, and a batch
- * commits all of its rows or none. Failures are [DatabaseFailure]s, or
+ * commits all of its rows or none. A write outside a transaction that has started runs to the end
+ * and returns its outcome even when the caller is cancelled meanwhile, so a committed change is never
+ * reported as a cancellation. Failures are [DatabaseFailure]s, or
  * [studio.sculk.SculkFailure.InvalidInput] for a row the entity cannot be read from or a text key
  * longer than 255 characters.
  */
