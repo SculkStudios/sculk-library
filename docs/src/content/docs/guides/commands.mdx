@@ -9,6 +9,7 @@ support:
   folia: { level: full, note: "through sculk-commands-paper; add() is refused, Folia does not reload data packs" }
   canvas: { level: full, note: "through sculk-commands-paper" }
   velocity: { level: full, note: "through sculk-commands-velocity" }
+compiled: true
 ---
 
 import { Aside } from '~/components/mdx';
@@ -336,9 +337,12 @@ message that would run it is asked to confirm first, so a crafted link cannot ma
 `/gamemode` and `/give` do:
 
 ```kotlin
-executes {
-    reset(this[target])
-    success("<success>Reset <target>.", "target" to this[target].name, informAdmins = true)
+private val resetStats = command("resetstats") {
+    val target = onlinePlayer("player")
+    executes {
+        reset(this[target])
+        success("<success>Reset <target>.", "target" to this[target].name, informAdmins = true)
+    }
 }
 ```
 
@@ -382,7 +386,7 @@ commands with another reload. Folia does not reload data packs, so there `add` f
 ```kotlin
 when (val added = sculk.commands().add(*fromConfig.toTypedArray())) {
     is SculkResult.Success -> handles += added.value
-    is SculkFailure -> logger.warn("Could not add commands: ${added.describe()}")
+    is SculkFailure -> logger.warning("Could not add commands: ${added.describe()}")
 }
 ```
 

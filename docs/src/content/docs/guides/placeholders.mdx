@@ -9,6 +9,7 @@ support:
   folia: { level: full }
   canvas: { level: full }
   velocity: { level: full, note: "the PlaceholderAPI bridge is Paper only" }
+compiled: true
 ---
 
 `sculk-placeholders` (package `studio.sculk.placeholder`) gives a plugin its own placeholders as
@@ -26,8 +27,10 @@ dependencies {
 Create one `PlaceholderRegistry` per plugin with the plugin's scope, `PlaceholderRegistry(runtime.scope)`.
 Every placeholder and listener belongs to that scope and is removed when the plugin disables.
 
-The examples on this page are written as tests on a [`FakeExecutor`](/concepts/testing/). `Viewer`
-there is a small `Audience` with a UUID pointer; on a server, pass the `Player`.
+The examples on this page are written as tests on a [`FakeExecutor`](/concepts/testing/), with a
+`FakeClock`, the registry as `placeholders` and a `Text` as `text`. `steve` and `alex` are small test
+audiences with a UUID pointer, of a class `Viewer(name)` of your own; on a server, pass the `Player`.
+`plain()` is a one-line test helper, `PlainTextComponentSerializer.plainText().serialize(this)`.
 
 ## Keys, tags and kinds
 

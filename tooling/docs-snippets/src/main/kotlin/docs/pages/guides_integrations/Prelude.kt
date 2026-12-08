@@ -1,0 +1,58 @@
+package docs.pages.guides_integrations
+
+import docs.given.unreachable
+import kotlinx.coroutines.launch
+import org.bukkit.Location
+import org.bukkit.configuration.file.FileConfiguration
+import org.bukkit.plugin.ServicePriority
+import studio.sculk.SculkFailure
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.craftengine.craftEngineItems
+import studio.sculk.floodgate.bedrockPlayers
+import studio.sculk.getOrNull
+import studio.sculk.getOrThrow
+import studio.sculk.item.CustomItems
+import studio.sculk.item.ItemRef
+import studio.sculk.luckperms.luckPerms
+import studio.sculk.onSuccess
+import studio.sculk.paper.publishService
+import studio.sculk.permission.Permission
+import studio.sculk.permission.PermissionContext
+import studio.sculk.placeholder.PlaceholderRegistry
+import studio.sculk.placeholderapi.placeholderApi
+import studio.sculk.spark.TpsWindow
+import studio.sculk.spark.serverMetrics
+import studio.sculk.text.Text
+import studio.sculk.vault.economy
+import studio.sculk.worldedit.PasteOptions
+import studio.sculk.worldedit.worldEdit
+import java.math.BigDecimal
+import java.util.UUID
+
+internal val playerId: UUID get() = unreachable()
+internal val id: UUID get() = unreachable()
+internal val buyer: UUID get() = unreachable()
+internal val seller: UUID get() = unreachable()
+internal val price: BigDecimal get() = unreachable()
+internal val placeholders: PlaceholderRegistry get() = unreachable()
+internal val text: Text get() = unreachable()
+internal val items: CustomItems get() = unreachable()
+internal val target: Location get() = unreachable()
+
+/** The plugin's config.yml, as `config` inside the plugin. */
+internal val config: FileConfiguration get() = unreachable()
+
+internal interface Rewards {
+    fun reload(items: CustomItems)
+}
+
+internal val rewards: Rewards get() = unreachable()
+
+/** The API a plugin offers others, and its implementation. */
+interface VotesApi
+
+internal interface Database
+
+internal class VotesService(database: Database) : VotesApi
+
+internal val database: Database get() = unreachable()

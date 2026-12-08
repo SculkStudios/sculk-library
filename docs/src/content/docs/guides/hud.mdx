@@ -9,6 +9,7 @@ support:
   folia: { level: partial, note: 'sidebar, nametags and below-name lines only with sculk-presentation-packets and a packet backend' }
   canvas: { level: full, note: 'every surface' }
   velocity: { level: n/a, note: 'not applicable on a proxy' }
+compiled: true
 ---
 
 import { Aside } from '~/components/mdx';
@@ -312,14 +313,16 @@ dependencies {
 import studio.sculk.fold
 import studio.sculk.presentation.packets.PacketBoards
 
-// in start(), with the packet plugin as a dependency so it has enabled:
-val huds = packetBoards(sculk).fold(
-    { boards -> Huds(sculk, placeholders, null, boards) },
-    { failure ->
-        logger.warning(failure.message)
-        Huds(sculk, placeholders)
-    },
-)
+// with the packet plugin as a dependency, so it has enabled before start():
+override suspend fun start() {
+    val huds = packetBoards(sculk).fold(
+        { boards -> Huds(sculk, placeholders, null, boards) },
+        { failure ->
+            logger.warning(failure.message)
+            Huds(sculk, placeholders)
+        },
+    )
+}
 ```
 
 `PacketBoards` is `@SculkExperimental`. The first `Huds(sculk, …)` call decides the boards; a later call naming other boards throws.
@@ -383,6 +386,7 @@ draw with `attach(viewer, name)`; nothing yields, since there is no main board t
 still needs a server for its scheduler.
 
 ```kotlin
+val runtime = FakeRuntime().apply { start() }
 val packets = FakePackets(runtime)
 val boards = PacketBoards(packets, runtime.scope.resources)
 packets.join(alex, world)
