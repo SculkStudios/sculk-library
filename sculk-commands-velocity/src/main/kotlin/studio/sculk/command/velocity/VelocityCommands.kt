@@ -159,39 +159,49 @@ public class VelocityCommandSource(
 @SculkStable
 public class ProxyArgument<T : Any> internal constructor(
     override val expected: String,
-    private val lookup: (ProxyServer, String) -> T?,
-    private val names: (ProxyServer) -> Collection<String>,
+    private val lookup: (ProxyServer, String, CommandSource) -> T?,
+    private val names: (ProxyServer, CommandSource) -> Collection<String>,
 ) : ArgumentType<T> {
     override val shape: ArgumentShape get() = ArgumentShape.WORD
 
     override fun parse(text: String, source: CommandSource): SculkResult<T> {
         val proxy = (source as? VelocityCommandSource)?.proxy
             ?: return SculkFailure.InvalidInput("argument", "$expected, read on a Velocity proxy", "'$text'")
-        return lookup(proxy, text)?.let { SculkResult.success(it) } ?: SculkFailure.InvalidInput("argument", expected, "'$text'")
+        return lookup(proxy, text, source)?.let { SculkResult.success(it) } ?: SculkFailure.InvalidInput("argument", expected, "'$text'")
     }
 
     override fun suggest(partial: String, source: CommandSource): List<String> {
         val proxy = (source as? VelocityCommandSource)?.proxy ?: return emptyList()
-        return names(proxy).filter { it.startsWith(partial, ignoreCase = true) }
+        return names(proxy, source).filter { it.startsWith(partial, ignoreCase = true) }
     }
 }
 
-/** A player connected to this proxy, by name. */
+/** A player connected to this proxy, by name. Every connected player is offered and accepted; see the overload to hide some. */
 @SculkStable
-public fun CommandBuilder.proxyPlayer(name: String): ArgumentHandle<Player> = argument(
-    name,
-    ProxyArgument("a player on this proxy", { proxy, text ->
-        proxy.getPlayer(text).orElse(null)
-    }, { proxy -> proxy.allPlayers.map(Player::getUsername) }),
+public fun CommandBuilder.proxyPlayer(name: String): ArgumentHandle<Player> = argument(name, proxyPlayerArgument { _, _ -> true })
+
+/**
+ * A player connected to this proxy whom [visible] lets the sender see, by name. A player it hides,
+ * such as a vanished one, is neither suggested nor accepted, and naming one reads as naming nobody.
+ * [visible] runs on the proxy's command threads for every connected player while suggesting.
+ */
+@SculkExperimental
+public fun CommandBuilder.proxyPlayer(name: String, visible: (sender: CommandSource, player: Player) -> Boolean): ArgumentHandle<Player> =
+    argument(name, proxyPlayerArgument(visible))
+
+internal fun proxyPlayerArgument(visible: (CommandSource, Player) -> Boolean): ProxyArgument<Player> = ProxyArgument(
+    "a player on this proxy",
+    { proxy, text, source -> proxy.getPlayer(text).orElse(null)?.takeIf { visible(source, it) } },
+    { proxy, source -> proxy.allPlayers.filter { visible(source, it) }.map(Player::getUsername) },
 )
 
 /** A backend server registered with this proxy, by name. */
 @SculkStable
 public fun CommandBuilder.server(name: String): ArgumentHandle<RegisteredServer> = argument(
     name,
-    ProxyArgument("a server on this proxy", { proxy, text ->
+    ProxyArgument("a server on this proxy", { proxy, text, _ ->
         proxy.getServer(text).orElse(null)
-    }, { proxy -> proxy.allServers.map { it.serverInfo.name } }),
+    }, { proxy, _ -> proxy.allServers.map { it.serverInfo.name } }),
 )
 
 /** The proxy sender, for code that needs Velocity's own types. */
