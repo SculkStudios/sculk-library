@@ -175,6 +175,7 @@ public final class studio/sculk/command/CommandBuilder {
 	public final fun onError (Lkotlin/reflect/KClass;Lkotlin/jvm/functions/Function3;)V
 	public final fun optional (Lstudio/sculk/command/ArgumentHandle;)Lstudio/sculk/command/ArgumentHandle;
 	public final fun optional (Lstudio/sculk/command/ArgumentHandle;Ljava/lang/Object;)Lstudio/sculk/command/ArgumentHandle;
+	public final fun optional (Lstudio/sculk/command/ArgumentHandle;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/command/ArgumentHandle;
 	public final fun permission (Lstudio/sculk/permission/PermissionCheck;)V
 	public final fun player (Lkotlin/jvm/functions/Function2;)V
 	public final fun requires (Lkotlin/jvm/functions/Function1;)V
@@ -303,6 +304,7 @@ public abstract class studio/sculk/command/CommandNode {
 	public abstract fun getExecutor ()Lstudio/sculk/command/CommandExecutor;
 	public abstract fun getName ()Ljava/lang/String;
 	public abstract fun getRequirement ()Lstudio/sculk/command/Requirement;
+	public final fun getRoutes ()Ljava/util/List;
 }
 
 public final class studio/sculk/command/CommandNode$Argument : studio/sculk/command/CommandNode {

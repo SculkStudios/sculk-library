@@ -80,7 +80,7 @@ internal class VelocityTreeCompiler(
         val requirement = node.requirement
         builder.requires { source -> requirement.test(sourceOf(source)) }
         node.executor?.let { executor -> builder.executes { context -> execute(executor, here, context) } }
-        node.children.forEach { child -> compileNode(child, here).forEach(builder::then) }
+        node.routes.forEach { child -> compileNode(child, here).forEach(builder::then) }
         return builder
     }
 
