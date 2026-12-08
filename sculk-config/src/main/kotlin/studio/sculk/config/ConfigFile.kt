@@ -240,7 +240,7 @@ public object SculkConfig {
         serializer: KSerializer<T>,
         options: ConfigOptions<T>.() -> Unit = {},
     ): SculkResult<ConfigFile<T>> {
-        val configured = ConfigOptions<T>().apply(options)
+        val configured = ConfigOptions<T>(path.name).apply(options)
         return ConfigLoader.read(path, serializer, configured).map { loaded -> ConfigFile(path, serializer, configured, loaded) }
     }
 

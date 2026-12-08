@@ -62,12 +62,14 @@ public final class studio/sculk/config/ConfigOptions {
 	public final fun getOnUnknownKey ()Lkotlin/jvm/functions/Function2;
 	public final fun getSerializers ()Lkotlinx/serialization/modules/SerializersModule;
 	public final fun getVersion ()I
+	public final fun getWarn ()Lkotlin/jvm/functions/Function1;
 	public final fun migration (ILkotlin/jvm/functions/Function1;)V
 	public final fun setEnvironment (Lkotlin/jvm/functions/Function1;)V
 	public final fun setHeader (Ljava/util/List;)V
 	public final fun setOnUnknownKey (Lkotlin/jvm/functions/Function2;)V
 	public final fun setSerializers (Lkotlinx/serialization/modules/SerializersModule;)V
 	public final fun setVersion (I)V
+	public final fun setWarn (Lkotlin/jvm/functions/Function1;)V
 	public final fun validate (Lkotlin/jvm/functions/Function2;)V
 }
 

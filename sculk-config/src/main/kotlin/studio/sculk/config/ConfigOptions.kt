@@ -13,10 +13,11 @@ import kotlinx.serialization.modules.overwriteWith
 import org.snakeyaml.engine.v2.nodes.MappingNode
 import studio.sculk.Secret
 import studio.sculk.annotation.SculkStable
+import java.util.concurrent.ConcurrentHashMap
 
 /** How a configuration file is read, upgraded and checked. */
 @SculkStable
-public class ConfigOptions<T : Any> internal constructor() {
+public class ConfigOptions<T : Any> internal constructor(private val file: String) {
     /**
      * The schema version this plugin writes. Raise it whenever the file changes shape; a [migration]
      * is needed only for a version whose keys move or change meaning, since new keys are added anyway.
@@ -34,10 +35,26 @@ public class ConfigOptions<T : Any> internal constructor() {
     public var environment: (String) -> String? = System::getenv
 
     /**
-     * Called for each key the file has and the type does not read, such as a typo like `max-playres`,
-     * after every successful load or reload. The key stays in the file. Does nothing by default.
+     * Where the default [onUnknownKey] writes its warnings: the platform log through `System.Logger` by
+     * default. Set it to the plugin's logger, `warn = logger::warning`, to have them under its name.
      */
-    public var onUnknownKey: (path: String, line: Int?) -> Unit = { _, _ -> }
+    public var warn: (message: String) -> Unit = { message -> LOG.log(System.Logger.Level.WARNING, message) }
+
+    // Keys already warned about, so a reload does not repeat a warning the operator has seen.
+    private val warned: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /**
+     * Called for each key the file has and the type does not read, such as a typo like `max-playres`,
+     * after every successful load or reload. The key stays in the file. By default each key is
+     * reported once, with its line, through [warn]; replace this to handle it otherwise, or with
+     * `{ _, _ -> }` to ignore unknown keys.
+     */
+    public var onUnknownKey: (path: String, line: Int?) -> Unit = { path, line ->
+        if (warned.add(path)) {
+            val at = line?.let { " (line $it)" }.orEmpty()
+            warn("$file: unknown key '$path'$at is kept but not read; check its spelling or remove it.")
+        }
+    }
 
     /**
      * Contextual serializers for this file's own types, beside [ConfigSerializers.DEFAULT]; one for a
@@ -49,6 +66,10 @@ public class ConfigOptions<T : Any> internal constructor() {
     internal val module: SerializersModule get() = ConfigSerializers.DEFAULT overwriteWith serializers
 
     internal val migrations = sortedMapOf<Int, MigrationBuilder>()
+
+    private companion object {
+        val LOG: System.Logger = System.getLogger("studio.sculk.config")
+    }
     internal val validations = mutableListOf<Violations.(T) -> Unit>()
 
     /**
