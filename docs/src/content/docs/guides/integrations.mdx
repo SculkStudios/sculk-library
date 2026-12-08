@@ -9,6 +9,7 @@ support:
   folia: { level: full, note: 'tested with each plugin on 26.3; spark only once its bundled copy is enabled' }
   canvas: { level: partial, note: 'same code as Folia; not in the integration suite' }
   velocity: { level: partial, note: 'LuckPerms, MiniPlaceholders, Floodgate, ViaVersion and spark modules are platform-neutral; untested on a proxy' }
+compiled: true
 ---
 
 import { Aside } from '~/components/mdx';
@@ -242,7 +243,7 @@ the bounds it touched.
 
 ```kotlin
 val edit = worldEdit(sculk).getOrThrow()
-val house = edit.load(dataFolder.toPath().resolve("house.schem")).getOrThrow()
+val house = edit.load(dataPath.resolve("house.schem")).getOrThrow()
 edit.paste(house, target, PasteOptions(quarterTurns = 1, ignoreAir = true))
 ```
 
