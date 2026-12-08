@@ -148,6 +148,7 @@ include(
     ":sculk-placeholderapi",
     ":sculk-miniplaceholders",
     ":sculk-floodgate",
+    ":sculk-prompts-floodgate",
     ":sculk-viaversion",
     ":sculk-spark",
     ":sculk-nexo",
