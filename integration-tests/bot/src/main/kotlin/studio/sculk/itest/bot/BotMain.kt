@@ -102,6 +102,7 @@ private const val TICK_MILLIS = 50L
  *   `SIGNEDITOR x y z`, `OPENBOOK hand title pages`, `ADVANCEMENT id toast title`, `ADVANCEMENTGONE id`, `TABNAME uuid text`, `TABORDER uuid order`, `TABLISTED uuid listed` (see UiWatch),
  *   `PACK`, `PACKFETCH`, `PACKSTATUS`, `PACKPOP` (see PackWatch, which answers offers as the optional argument `packs=LOAD|DECLINE|SILENT` says),
  *   `ADVANCEMENT id title`, `ADVANCEMENTPROGRESS id achieved/total`, `ADVANCEMENTGONE id` (see AdvancementWatch),
+ *   `COOKIESTORE key hex`, `COOKIEREQ key`, `TRANSFER host port`, `LINKS type=url|...` (see ConnectionWatch; transfers are never followed),
  *   `BURST n` (a burst was sent in full), `DISCONNECTED reason`;
  * - commands: `CLICK slot LEFT|RIGHT|SHIFT|DROP|DROPALL|DOUBLE|SWAP|MIDDLE|HOTBAR n` (slot -999 is outside the window),
  *   `DRAG LEFT|RIGHT|MIDDLE slot...` (a whole drag: begin, each slot, end), `RAWCLICK window state slot TYPE ACTION`
@@ -112,21 +113,25 @@ private const val TICK_MILLIS = 50L
  *   `RENAME text` (an anvil's rename field), `TRADE index` (select a merchant offer), `DIALOGCLICK label key=value...` (each value typed as the dialog declares its input),
  *   `DIALOGREPLAY label key=value...` (that button of the dialog shown before this one: a forged, out-of-order press), `DIALOGENTRY index` (open a list's entry),
  *   `SIGN line...` (close the open sign editor with up to four lines, as Done would),
- *   `PAYLOAD channel hex` (a plugin message, as a modified client can send), `PACKMODE LOAD|LATE|DECLINE|SILENT` (for later offers), `QUIT`.
+ *   `PAYLOAD channel hex` (a plugin message, as a modified client can send), `PACKMODE LOAD|LATE|DECLINE|SILENT` (for later offers),
+ *   `COOKIESET key hex` (replace a cookie in the client's jar, as a modified client can), `QUIT`.
  *
  * A slot's name is its item name or custom name in plain text, `#id` for an unnamed item, and the
  * slot is left out when it is empty. Only the open window's state is tracked.
+ *
+ * Each optional argument `cookie=namespace:name=hex` puts a cookie in the jar before connecting.
  *
  * The optional argument `translated` says ViaVersion bridges this client to an older server, which
  * makes the client answer each teleport one tick later (see [Bot.received]).
  */
 fun main(args: Array<String>) {
-    val usage = "usage: host port name [packs=LOAD|LATE|DECLINE|SILENT] [translated]"
+    val usage = "usage: host port name [packs=LOAD|LATE|DECLINE|SILENT] [cookie=ns:name=hex...] [translated]"
     require(args.size >= 3) { usage }
     val options = args.drop(3)
-    require(options.all { it.startsWith("packs=") || it == "translated" }) { usage }
+    require(options.all { it.startsWith("packs=") || it.startsWith("cookie=") || it == "translated" }) { usage }
     val out = PrintStream(System.out, true, Charsets.UTF_8)
-    val bot = Bot(out, options.firstOrNull { it.startsWith("packs=") }?.removePrefix("packs=") ?: "SILENT", "translated" in options)
+    val cookies = options.filter { it.startsWith("cookie=") }.associate(ConnectionWatch::parse)
+    val bot = Bot(out, options.firstOrNull { it.startsWith("packs=") }?.removePrefix("packs=") ?: "SILENT", "translated" in options, cookies)
     bot.connect(args[0], args[1].toInt(), args[2])
     System.`in`.bufferedReader(Charsets.UTF_8).lineSequence().forEach { line ->
         if (!bot.command(line)) {
@@ -138,7 +143,7 @@ fun main(args: Array<String>) {
     exitProcess(0)
 }
 
-private class Bot(private val out: PrintStream, packMode: String, private val translated: Boolean) {
+private class Bot(private val out: PrintStream, packMode: String, private val translated: Boolean, cookies: Map<String, ByteArray>) {
     private val plain = PlainTextComponentSerializer.plainText()
     private val entities = EntityWatch { fields -> emit(*fields.toTypedArray()) }
     private val mannequins = MannequinWatch { fields -> emit(*fields.toTypedArray()) }
@@ -149,6 +154,7 @@ private class Bot(private val out: PrintStream, packMode: String, private val tr
     private val packs = PackWatch(packMode, { session.send(it) }) { fields -> emit(*fields.toTypedArray()) }
     private val chat = ChatWatch({ session.send(it) }) { fields -> emit(*fields.toTypedArray()) }
     private val advancements = AdvancementWatch { fields -> emit(*fields.toTypedArray()) }
+    private val connection = ConnectionWatch(java.util.concurrent.ConcurrentHashMap(cookies), { session.send(it) }) { fields -> emit(*fields.toTypedArray()) }
     private lateinit var session: ClientNetworkSession
     private val gone = CountDownLatch(1)
 
@@ -193,6 +199,8 @@ private class Bot(private val out: PrintStream, packMode: String, private val tr
 
     fun connect(host: String, port: Int, name: String) {
         session = ClientNetworkSessionFactory.factory().setAddress(host, port).setProtocol(MinecraftProtocol(name)).create()
+        // A transfer is reported for the test to check, never followed to another server.
+        session.setFlag(org.geysermc.mcprotocollib.protocol.MinecraftConstants.FOLLOW_TRANSFERS, false)
         session.addListener(
             object : SessionAdapter() {
                 override fun packetReceived(session: Session, packet: Packet) = received(packet)
@@ -209,6 +217,7 @@ private class Bot(private val out: PrintStream, packMode: String, private val tr
     private fun received(packet: Packet) {
         // Before the display watch, which consumes every entity add, data and remove packet.
         if (packs.received(packet)) return
+        if (connection.received(packet)) return
         mannequins.received(packet)
         chat.received(packet)
         advancements.received(packet)
@@ -380,6 +389,7 @@ private class Bot(private val out: PrintStream, packMode: String, private val tr
             "INTERACT" -> session.send(interact(parts[1].toInt(), Hand.valueOf(parts.getOrElse(2) { "MAIN_HAND" })))
             "PAYLOAD" -> session.send(ServerboundCustomPayloadPacket(Key.key(parts[1]), HexFormat.of().parseHex(parts[2])))
             "PACKMODE" -> packs.mode = parts[1]
+            "COOKIESET" -> connection.set(Key.key(parts[1]).asString(), HexFormat.of().parseHex(parts[2]))
             "QUIT" -> return false
             else -> emit("ERROR", "unknown command '${parts[0]}'")
         }

@@ -73,5 +73,6 @@ consequences matter more than exhaustive option surveys.
 | 0052 | [The runtime Doctor and the shared finding model](0052-runtime-doctor.md) | Proposed |
 | 0053 | [Item component coverage, the raw hatch and specs read from stacks](0053-item-component-coverage.md) | Proposed |
 | 0054 | [Chat over the renderer, checked click actions and scope-owned callbacks](0054-chat-and-click-actions.md) | Proposed |
+| 0055 | [Connection-level APIs: login gates, steps, cookies, transfers, links and pings](0055-connections.md) | Proposed |
 | 0056 | [Toasts as transient client-side advancements](0056-toasts-as-transient-client-advancements.md) | Proposed |
 | 0057 | [Registry content as checked specs at bootstrap, loot on copies, advancements as a generated datapack](0057-registry-content.md) | Proposed |
