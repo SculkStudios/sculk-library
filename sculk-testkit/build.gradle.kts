@@ -25,4 +25,7 @@ dependencies {
     // FakeDiscord likewise reaches only plugins that already depend on sculk-discord.
     compileOnly(project(":sculk-discord"))
     testImplementation(project(":sculk-discord"))
+    // The connection fakes likewise reach only plugins that already depend on sculk-connection.
+    compileOnly(project(":sculk-connection"))
+    testImplementation(project(":sculk-connection"))
 }

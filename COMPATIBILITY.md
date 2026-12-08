@@ -169,6 +169,17 @@ phase (Paper 26.3 build 273); Sculk follows the Adventure request callback inste
 both paths. The pack format comes from the running server's `version.json`: 46 on 1.21.4 and 97.1 on
 26.3, as read on those servers (ADR-0043).
 
+## Connections
+
+| Server | Login gates | Configuration steps | Cookies at login | Spawn hook | Proved |
+| --- | --- | --- | --- | --- | --- |
+| Paper 1.21.4 | `AsyncPlayerPreLoginEvent` | Right after join (`StepPhase.JOIN`) | `UnsupportedCapability` | `PlayerSpawnLocationEvent`, main thread | Real client, `integration-tests/connection` |
+| Paper 1.21.7 and later, Folia, Canvas | `AsyncPlayerPreLoginEvent` | Configuration phase, `AsyncPlayerConnectionConfigureEvent` | Through the login connection | `AsyncPlayerSpawnLocationEvent` from 1.21.9 | Paper 26.3 with a real client; Folia and Canvas not yet run |
+| Velocity 4.3.1 | `LoginEvent` | First `PlayerConfigurationEvent` | `UnsupportedCapability` | — | Real client through the proxy, `integration-tests/velocity` |
+
+Cookies after login, transfers, server links, client information and pings work on every version above.
+Transfer properties of Minecraft 26.4 are not built yet (ADR-0055).
+
 ## Discord
 
 `sculk-discord` is platform-neutral and needs only the JDK's HTTP client for webhooks. It targets

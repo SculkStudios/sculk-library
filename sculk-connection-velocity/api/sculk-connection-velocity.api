@@ -1,0 +1,17 @@
+public final class studio/sculk/connection/velocity/VelocityConnections {
+	public final fun cookieKey (Ljava/lang/String;Lstudio/sculk/connection/CookieCodec;)Lstudio/sculk/connection/CookieKey;
+	public final fun getClients ()Lstudio/sculk/connection/ClientInfos;
+	public final fun getCookies ()Lstudio/sculk/connection/Cookies;
+	public final fun getLinks ()Lstudio/sculk/connection/LinkService;
+	public final fun getLogin ()Lstudio/sculk/connection/LoginGates;
+	public final fun getRouting ()Lstudio/sculk/connection/ProxyRouting;
+	public final fun getSteps ()Lstudio/sculk/connection/ConfigurationSteps;
+	public final fun getTransfers ()Lstudio/sculk/connection/Transfers;
+	public final fun ping (Lstudio/sculk/connection/PingHandler;)Lstudio/sculk/SculkHandle;
+}
+
+public final class studio/sculk/connection/velocity/VelocityConnectionsKt {
+	public static final fun VelocityConnections (Lstudio/sculk/velocity/VelocityRuntime;Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/connection/velocity/VelocityConnections;
+	public static synthetic fun VelocityConnections$default (Lstudio/sculk/velocity/VelocityRuntime;Lstudio/sculk/execution/SculkScope;ILjava/lang/Object;)Lstudio/sculk/connection/velocity/VelocityConnections;
+}
+
