@@ -4,6 +4,7 @@ import kotlinx.coroutines.CompletableDeferred
 import org.bukkit.Location
 import org.bukkit.entity.Entity
 import org.bukkit.entity.LivingEntity
+import org.bukkit.entity.Mob
 import org.bukkit.entity.Player
 import studio.sculk.ResourceScope
 import studio.sculk.SculkFailure
@@ -17,6 +18,8 @@ import studio.sculk.entity.EntityHandle
 import studio.sculk.entity.EntityRemoval
 import studio.sculk.entity.EntitySpec
 import studio.sculk.entity.EntityState
+import studio.sculk.entity.GoalHandle
+import studio.sculk.entity.MobGoal
 import studio.sculk.entity.ModifierHandle
 import studio.sculk.entity.ScopedModifier
 import studio.sculk.entity.Seat
@@ -107,6 +110,27 @@ public class FakeEntities(override val scope: ResourceScope = ResourceScope.root
         return SculkResult.success(handle)
     }
 
+    private val goalList = CopyOnWriteArrayList<FakeGoalHandle>()
+
+    /** Every goal given here, removed or not, in order. */
+    public val goals: List<FakeGoalHandle> get() = goalList.toList()
+
+    /**
+     * Records [goal] on [mob] at [priority], owned by [scope]. It reads only the mob's UUID and never
+     * runs the goal's callbacks; the test ends it with [FakeGoalHandle.entityLeft] as a removal would.
+     * Throws [IllegalArgumentException] for a negative priority and [IllegalStateException] for a closed scope.
+     */
+    override suspend fun <T : Mob> goal(mob: T, priority: Int, goal: MobGoal<in T>, scope: ResourceScope): SculkResult<GoalHandle> {
+        require(priority >= 0) { "a goal's priority is 0 or more, was $priority" }
+        check(!scope.isClosed) { "Cannot give a goal for closed scope '${scope.name}'." }
+        // The same key replaces the earlier goal on that mob, as on a server.
+        goalList.filter { it.entity == mob.uniqueId && it.goal.key == goal.key }.forEach(FakeGoalHandle::entityLeft)
+        val handle = FakeGoalHandle(mob.uniqueId, goal, priority, scope)
+        goalList += handle
+        scope.own(handle)
+        return SculkResult.success(handle)
+    }
+
     private val controlList = CopyOnWriteArrayList<FakeControls>()
 
     /** Every controls handle opened here, ended or not, in order. */
@@ -185,6 +209,28 @@ public class FakeSeat internal constructor(
     }
 
     override fun toString(): String = "FakeSeat($rider, ${end ?: "seated"})"
+}
+
+/** A goal of [FakeEntities]. */
+@SculkExperimental
+public class FakeGoalHandle internal constructor(
+    override val entity: UUID,
+    override val goal: MobGoal<*>,
+    override val priority: Int,
+    private val scope: ResourceScope,
+) : GoalHandle {
+    private val active = AtomicBoolean(true)
+
+    override val isActive: Boolean get() = active.get()
+
+    override fun close(): Unit = entityLeft()
+
+    /** Removes the goal as the mob leaving the world or a replacing goal would; once only. */
+    public fun entityLeft() {
+        if (active.compareAndSet(true, false)) scope.release(this)
+    }
+
+    override fun toString(): String = "FakeGoalHandle(${goal.key} at $priority on $entity, active=$isActive)"
 }
 
 /** A modifier of [FakeEntities]. */

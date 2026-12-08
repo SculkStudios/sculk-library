@@ -116,6 +116,8 @@ public abstract interface class studio/sculk/entity/Entities {
 	public static synthetic fun controls$default (Lstudio/sculk/entity/Entities;Lorg/bukkit/entity/Player;Lstudio/sculk/ResourceScope;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun getScope ()Lstudio/sculk/ResourceScope;
 	public abstract fun getTracked ()Ljava/util/Collection;
+	public abstract fun goal (Lorg/bukkit/entity/Mob;ILstudio/sculk/entity/MobGoal;Lstudio/sculk/ResourceScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun goal$default (Lstudio/sculk/entity/Entities;Lorg/bukkit/entity/Mob;ILstudio/sculk/entity/MobGoal;Lstudio/sculk/ResourceScope;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun handle (Ljava/util/UUID;)Lstudio/sculk/entity/EntityHandle;
 	public abstract fun modify (Lorg/bukkit/entity/LivingEntity;Lstudio/sculk/entity/AttributeKey;Lstudio/sculk/entity/ScopedModifier;Lstudio/sculk/ResourceScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun modify$default (Lstudio/sculk/entity/Entities;Lorg/bukkit/entity/LivingEntity;Lstudio/sculk/entity/AttributeKey;Lstudio/sculk/entity/ScopedModifier;Lstudio/sculk/ResourceScope;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
@@ -127,6 +129,7 @@ public abstract interface class studio/sculk/entity/Entities {
 
 public final class studio/sculk/entity/Entities$DefaultImpls {
 	public static synthetic fun controls$default (Lstudio/sculk/entity/Entities;Lorg/bukkit/entity/Player;Lstudio/sculk/ResourceScope;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun goal$default (Lstudio/sculk/entity/Entities;Lorg/bukkit/entity/Mob;ILstudio/sculk/entity/MobGoal;Lstudio/sculk/ResourceScope;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun modify$default (Lstudio/sculk/entity/Entities;Lorg/bukkit/entity/LivingEntity;Lstudio/sculk/entity/AttributeKey;Lstudio/sculk/entity/ScopedModifier;Lstudio/sculk/ResourceScope;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun sit$default (Lstudio/sculk/entity/Entities;Lorg/bukkit/entity/Player;Lorg/bukkit/Location;Lstudio/sculk/ResourceScope;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun spawn$default (Lstudio/sculk/entity/Entities;Lstudio/sculk/entity/EntitySpec;Lorg/bukkit/Location;Lstudio/sculk/ResourceScope;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
@@ -264,6 +267,13 @@ public final class studio/sculk/entity/EquipmentItem {
 public final class studio/sculk/entity/EquipmentKt {
 	public static final fun equip (Lorg/bukkit/entity/LivingEntity;Lorg/bukkit/inventory/EquipmentSlot;Lstudio/sculk/entity/EquipmentItem;Lstudio/sculk/text/Text;)Lstudio/sculk/SculkResult;
 	public static synthetic fun equip$default (Lorg/bukkit/entity/LivingEntity;Lorg/bukkit/inventory/EquipmentSlot;Lstudio/sculk/entity/EquipmentItem;Lstudio/sculk/text/Text;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
+public abstract interface class studio/sculk/entity/GoalHandle : studio/sculk/SculkHandle {
+	public abstract fun getEntity ()Ljava/util/UUID;
+	public abstract fun getGoal ()Lstudio/sculk/entity/MobGoal;
+	public abstract fun getPriority ()I
+	public abstract fun isActive ()Z
 }
 
 public final class studio/sculk/entity/GoalsKt {
@@ -471,11 +481,13 @@ public final class studio/sculk/entity/testing/FakeEntities : studio/sculk/entit
 	public synthetic fun <init> (Lstudio/sculk/ResourceScope;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun controls (Lorg/bukkit/entity/Player;Lstudio/sculk/ResourceScope;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getControls ()Ljava/util/List;
+	public final fun getGoals ()Ljava/util/List;
 	public final fun getModifiers ()Ljava/util/List;
 	public fun getScope ()Lstudio/sculk/ResourceScope;
 	public final fun getSeats ()Ljava/util/List;
 	public final fun getSpawned ()Ljava/util/List;
 	public fun getTracked ()Ljava/util/Collection;
+	public fun goal (Lorg/bukkit/entity/Mob;ILstudio/sculk/entity/MobGoal;Lstudio/sculk/ResourceScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun handle (Ljava/util/UUID;)Lstudio/sculk/entity/EntityHandle;
 	public fun modify (Lorg/bukkit/entity/LivingEntity;Lstudio/sculk/entity/AttributeKey;Lstudio/sculk/entity/ScopedModifier;Lstudio/sculk/ResourceScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun sit (Lorg/bukkit/entity/Player;Lorg/bukkit/Location;Lstudio/sculk/ResourceScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -496,6 +508,16 @@ public final class studio/sculk/entity/testing/FakeEntityHandle : studio/sculk/e
 	public final fun removeBy (Lstudio/sculk/entity/EntityRemoval;)V
 	public fun toString ()Ljava/lang/String;
 	public final fun unload ()V
+}
+
+public final class studio/sculk/entity/testing/FakeGoalHandle : studio/sculk/entity/GoalHandle {
+	public fun close ()V
+	public final fun entityLeft ()V
+	public fun getEntity ()Ljava/util/UUID;
+	public fun getGoal ()Lstudio/sculk/entity/MobGoal;
+	public fun getPriority ()I
+	public fun isActive ()Z
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class studio/sculk/entity/testing/FakeModifier : studio/sculk/entity/ModifierHandle {
