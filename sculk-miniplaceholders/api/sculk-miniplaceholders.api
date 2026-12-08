@@ -6,11 +6,14 @@ public abstract interface class studio/sculk/miniplaceholders/MiniPlaceholdersBr
 }
 
 public final class studio/sculk/miniplaceholders/MiniPlaceholdersBridgeKt {
-	public static final fun miniPlaceholders ()Lstudio/sculk/SculkResult;
+	public static final fun miniPlaceholders (Ljava/util/Set;)Lstudio/sculk/SculkResult;
+	public static synthetic fun miniPlaceholders$default (Ljava/util/Set;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
 }
 
 public final class studio/sculk/miniplaceholders/testing/FakeMiniPlaceholders : studio/sculk/miniplaceholders/MiniPlaceholdersBridge {
 	public fun <init> ()V
+	public fun <init> (Ljava/util/Set;)V
+	public synthetic fun <init> (Ljava/util/Set;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun export (Lstudio/sculk/placeholder/PlaceholderRegistry;Ljava/lang/String;)Lstudio/sculk/SculkResult;
 	public final fun getExported ()Ljava/util/Map;
 	public fun resolver ()Lnet/kyori/adventure/text/minimessage/tag/resolver/TagResolver;

@@ -12,7 +12,7 @@ import java.lang.reflect.InvocationTargetException
 internal object Upstream {
     private const val NOT_READY_HINT = "List it under softdepend in plugin.yml so it enables first, and shade this module into the plugin."
 
-    fun <T> load(integration: String, probe: String, adapter: String): SculkResult<T> {
+    fun <T> load(integration: String, probe: String, adapter: String, trusted: Set<String>): SculkResult<T> {
         val loader = Upstream::class.java.classLoader
         try {
             Class.forName(probe, false, loader)
@@ -24,7 +24,7 @@ internal object Upstream {
         val type = Class.forName("${Upstream::class.java.packageName}.$adapter", true, loader)
         return try {
             @Suppress("UNCHECKED_CAST")
-            SculkResult.success(type.getDeclaredConstructor().newInstance() as T)
+            SculkResult.success(type.getDeclaredConstructor(Set::class.java).newInstance(trusted) as T)
         } catch (failure: InvocationTargetException) {
             // The API is on the class path but the plugin has not enabled yet, or failed to.
             if (failure.cause is IllegalStateException) SculkFailure.MissingIntegration(integration, NOT_READY_HINT) else throw failure
