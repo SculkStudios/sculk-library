@@ -7,6 +7,8 @@ import org.bukkit.entity.ItemDisplay
 import org.bukkit.entity.TextDisplay
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.item.ItemSpec
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * How any display draws, whatever it shows. [interpolationTicks] is how long the client takes to
@@ -143,6 +145,9 @@ public class BlockNode private constructor(override val id: String, public val s
  * with `Scene.onClick`. [responsive] makes the client answer a hit with the arm swing and sound of
  * hitting a mob. An interaction cannot turn or scale, so only a transform's translation applies, as
  * the [offset]; it is never animated.
+ *
+ * A player's clicks of one kind, hits or uses, reach the handler at most once per [clickCooldown],
+ * whichever hand made them; one tick is the least it can be. Only players who see the scene click it.
  */
 @SculkExperimental
 public data class InteractionNode(
@@ -151,12 +156,22 @@ public data class InteractionNode(
     public val height: Float = 1f,
     public val responsive: Boolean = false,
     public val offset: Vec3 = Vec3.ZERO,
+    public val clickCooldown: Duration = DEFAULT_CLICK_COOLDOWN,
 ) : SceneNode() {
     init {
         SceneNode.requireId(id)
         require(width.isFinite() && width >= 0f && height.isFinite() && height >= 0f) {
             "an interaction is zero blocks or more wide and tall, not $width by $height"
         }
+        require(!clickCooldown.isNegative() && clickCooldown.isFinite()) {
+            "a click cooldown is zero or more and finite, not $clickCooldown"
+        }
+    }
+
+    @SculkExperimental
+    public companion object {
+        /** How often a player's clicks reach the handler unless the node says otherwise. */
+        public val DEFAULT_CLICK_COOLDOWN: Duration = 200.milliseconds
     }
 
     override val display: DisplayOptions get() = DisplayOptions(transform = Transform(translation = offset))
@@ -278,6 +293,18 @@ public class SceneBuilder internal constructor(nodes: List<SceneNode>, teleportT
     /** Adds an interaction node; see [InteractionNode]. */
     public fun interaction(id: String, width: Float = 1f, height: Float = 1f, offset: Vec3 = Vec3.ZERO, responsive: Boolean = false) {
         node(InteractionNode(id, width, height, responsive, offset))
+    }
+
+    /** Adds an interaction node whose clicks reach the handler at most once per [clickCooldown]; see [InteractionNode]. */
+    public fun interaction(
+        id: String,
+        clickCooldown: Duration,
+        width: Float = 1f,
+        height: Float = 1f,
+        offset: Vec3 = Vec3.ZERO,
+        responsive: Boolean = false,
+    ) {
+        node(InteractionNode(id, width, height, responsive, offset, clickCooldown))
     }
 
     internal fun build(): SceneSpec = SceneSpec(nodes.values, teleportTicks)

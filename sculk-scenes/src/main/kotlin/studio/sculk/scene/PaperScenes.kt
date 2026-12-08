@@ -50,10 +50,7 @@ internal class PaperScenes(
     private val listener = SceneListener()
     private val counter = AtomicLong()
 
-    // The last use per player, to report the two halves of one right click once.
-    private val lastUse = ConcurrentHashMap<UUID, Use>()
-
-    private class Use(val entity: UUID, val hand: EquipmentSlot?, val nanos: Long)
+    val gate = ClickGate()
 
     init {
         plugin.server.pluginManager.registerEvents(listener, plugin)
@@ -98,11 +95,6 @@ internal class PaperScenes(
 
     private fun clicked(player: Player, entity: UUID, action: SceneClick.Action, hand: EquipmentSlot?) {
         val scene = owners[entity] ?: return
-        if (action == SceneClick.Action.INTERACT) {
-            val now = System.nanoTime()
-            val previous = lastUse.put(player.uniqueId, Use(entity, hand, now))
-            if (previous != null && previous.entity == entity && previous.hand == hand && now - previous.nanos <= SAME_CLICK_NANOS) return
-        }
         scene.clicked(entity, player, action, hand)
     }
 
@@ -149,14 +141,9 @@ internal class PaperScenes(
 
         @EventHandler(priority = EventPriority.MONITOR)
         fun onQuit(event: PlayerQuitEvent) {
-            lastUse.remove(event.player.uniqueId)
+            gate.forget(event.player.uniqueId)
             online.remove(event.player.uniqueId)
             scenes.forEach { it.left(event.player.uniqueId) }
         }
-    }
-
-    private companion object {
-        // One tick: both halves of one right click arrive together, and a second click comes far later.
-        const val SAME_CLICK_NANOS: Long = 50_000_000
     }
 }
