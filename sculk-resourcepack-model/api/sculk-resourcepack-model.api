@@ -1,0 +1,674 @@
+public final class studio/sculk/resourcepack/model/Atlas {
+	public fun <init> (Ljava/util/List;)V
+	public final fun getSources ()Ljava/util/List;
+	public final fun toJsonValue ()Lstudio/sculk/resourcepack/model/JsonObject;
+}
+
+public final class studio/sculk/resourcepack/model/AtlasSource {
+	public static final field Companion Lstudio/sculk/resourcepack/model/AtlasSource$Companion;
+	public fun <init> (Ljava/lang/String;Lstudio/sculk/resourcepack/model/JsonObject;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFields ()Lstudio/sculk/resourcepack/model/JsonObject;
+	public final fun getType ()Ljava/lang/String;
+	public fun hashCode ()I
+	public final fun toJsonValue ()Lstudio/sculk/resourcepack/model/JsonObject;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/resourcepack/model/AtlasSource$Companion {
+	public final fun directory (Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/resourcepack/model/AtlasSource;
+	public final fun filter (Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/resourcepack/model/AtlasSource;
+	public static synthetic fun filter$default (Lstudio/sculk/resourcepack/model/AtlasSource$Companion;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/resourcepack/model/AtlasSource;
+	public final fun single (Lstudio/sculk/resourcepack/model/ResourceId;Lstudio/sculk/resourcepack/model/ResourceId;)Lstudio/sculk/resourcepack/model/AtlasSource;
+	public static synthetic fun single$default (Lstudio/sculk/resourcepack/model/AtlasSource$Companion;Lstudio/sculk/resourcepack/model/ResourceId;Lstudio/sculk/resourcepack/model/ResourceId;ILjava/lang/Object;)Lstudio/sculk/resourcepack/model/AtlasSource;
+}
+
+public final class studio/sculk/resourcepack/model/BuiltPack {
+	public fun <init> (Ljava/util/Map;Lstudio/sculk/resourcepack/model/GlyphManifest;)V
+	public final fun getFiles ()Ljava/util/Map;
+	public final fun getGlyphs ()Lstudio/sculk/resourcepack/model/GlyphManifest;
+	public final fun getPaths ()Ljava/util/List;
+	public final fun read (Ljava/lang/String;)[B
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/resourcepack/model/ConditionProperty {
+	public static final field Companion Lstudio/sculk/resourcepack/model/ConditionProperty$Companion;
+	public fun <init> (Ljava/lang/String;Lstudio/sculk/resourcepack/model/JsonObject;)V
+	public synthetic fun <init> (Ljava/lang/String;Lstudio/sculk/resourcepack/model/JsonObject;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getFields ()Lstudio/sculk/resourcepack/model/JsonObject;
+	public final fun getType ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/resourcepack/model/ConditionProperty$Companion {
+	public final fun broken ()Lstudio/sculk/resourcepack/model/ConditionProperty;
+	public final fun bundleHasSelectedItem ()Lstudio/sculk/resourcepack/model/ConditionProperty;
+	public final fun carried ()Lstudio/sculk/resourcepack/model/ConditionProperty;
+	public final fun component (Lstudio/sculk/resourcepack/model/ResourceId;Lstudio/sculk/resourcepack/model/JsonValue;)Lstudio/sculk/resourcepack/model/ConditionProperty;
+	public final fun customModelData (I)Lstudio/sculk/resourcepack/model/ConditionProperty;
+	public static synthetic fun customModelData$default (Lstudio/sculk/resourcepack/model/ConditionProperty$Companion;IILjava/lang/Object;)Lstudio/sculk/resourcepack/model/ConditionProperty;
+	public final fun damaged ()Lstudio/sculk/resourcepack/model/ConditionProperty;
+	public final fun extendedView ()Lstudio/sculk/resourcepack/model/ConditionProperty;
+	public final fun fishingRodCast ()Lstudio/sculk/resourcepack/model/ConditionProperty;
+	public final fun hasComponent (Lstudio/sculk/resourcepack/model/ResourceId;Z)Lstudio/sculk/resourcepack/model/ConditionProperty;
+	public static synthetic fun hasComponent$default (Lstudio/sculk/resourcepack/model/ConditionProperty$Companion;Lstudio/sculk/resourcepack/model/ResourceId;ZILjava/lang/Object;)Lstudio/sculk/resourcepack/model/ConditionProperty;
+	public final fun keybindDown (Ljava/lang/String;)Lstudio/sculk/resourcepack/model/ConditionProperty;
+	public final fun selected ()Lstudio/sculk/resourcepack/model/ConditionProperty;
+	public final fun usingItem ()Lstudio/sculk/resourcepack/model/ConditionProperty;
+	public final fun viewEntity ()Lstudio/sculk/resourcepack/model/ConditionProperty;
+}
+
+public final class studio/sculk/resourcepack/model/EquipmentLayer {
+	public fun <init> (Lstudio/sculk/resourcepack/model/ResourceId;ZLjava/lang/Integer;Z)V
+	public synthetic fun <init> (Lstudio/sculk/resourcepack/model/ResourceId;ZLjava/lang/Integer;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getDyeable ()Z
+	public final fun getTexture ()Lstudio/sculk/resourcepack/model/ResourceId;
+	public final fun getUndyedRgb ()Ljava/lang/Integer;
+	public final fun getUsePlayerTexture ()Z
+	public final fun toJsonValue ()Lstudio/sculk/resourcepack/model/JsonObject;
+}
+
+public final class studio/sculk/resourcepack/model/EquipmentLayerType {
+	public static final field Companion Lstudio/sculk/resourcepack/model/EquipmentLayerType$Companion;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/resourcepack/model/EquipmentLayerType$Companion {
+	public final fun getHORSE_BODY ()Lstudio/sculk/resourcepack/model/EquipmentLayerType;
+	public final fun getHUMANOID ()Lstudio/sculk/resourcepack/model/EquipmentLayerType;
+	public final fun getHUMANOID_LEGGINGS ()Lstudio/sculk/resourcepack/model/EquipmentLayerType;
+	public final fun getLLAMA_BODY ()Lstudio/sculk/resourcepack/model/EquipmentLayerType;
+	public final fun getPIG_SADDLE ()Lstudio/sculk/resourcepack/model/EquipmentLayerType;
+	public final fun getWINGS ()Lstudio/sculk/resourcepack/model/EquipmentLayerType;
+	public final fun getWOLF_BODY ()Lstudio/sculk/resourcepack/model/EquipmentLayerType;
+	public final fun of (Ljava/lang/String;)Lstudio/sculk/resourcepack/model/EquipmentLayerType;
+}
+
+public final class studio/sculk/resourcepack/model/EquipmentModel {
+	public static final field Companion Lstudio/sculk/resourcepack/model/EquipmentModel$Companion;
+	public fun <init> (Ljava/util/Map;)V
+	public final fun getLayers ()Ljava/util/Map;
+	public final fun getTextureFiles ()Ljava/util/List;
+	public final fun toJsonValue ()Lstudio/sculk/resourcepack/model/JsonObject;
+}
+
+public final class studio/sculk/resourcepack/model/EquipmentModel$Companion {
+	public final fun armour (Lstudio/sculk/resourcepack/model/ResourceId;Lstudio/sculk/resourcepack/model/ResourceId;)Lstudio/sculk/resourcepack/model/EquipmentModel;
+	public static synthetic fun armour$default (Lstudio/sculk/resourcepack/model/EquipmentModel$Companion;Lstudio/sculk/resourcepack/model/ResourceId;Lstudio/sculk/resourcepack/model/ResourceId;ILjava/lang/Object;)Lstudio/sculk/resourcepack/model/EquipmentModel;
+}
+
+public final class studio/sculk/resourcepack/model/Font {
+	public fun <init> (Ljava/util/List;)V
+	public final fun getProviders ()Ljava/util/List;
+	public final fun toJsonValue ()Lstudio/sculk/resourcepack/model/JsonObject;
+}
+
+public abstract class studio/sculk/resourcepack/model/FontProvider {
+	public abstract fun toJsonValue ()Lstudio/sculk/resourcepack/model/JsonObject;
+}
+
+public final class studio/sculk/resourcepack/model/FontProvider$Bitmap : studio/sculk/resourcepack/model/FontProvider {
+	public fun <init> (Lstudio/sculk/resourcepack/model/ResourceId;ILjava/util/List;I)V
+	public synthetic fun <init> (Lstudio/sculk/resourcepack/model/ResourceId;ILjava/util/List;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAscent ()I
+	public final fun getChars ()Ljava/util/List;
+	public final fun getFile ()Lstudio/sculk/resourcepack/model/ResourceId;
+	public final fun getHeight ()I
+	public fun toJsonValue ()Lstudio/sculk/resourcepack/model/JsonObject;
+}
+
+public final class studio/sculk/resourcepack/model/FontProvider$Reference : studio/sculk/resourcepack/model/FontProvider {
+	public fun <init> (Lstudio/sculk/resourcepack/model/ResourceId;)V
+	public final fun getId ()Lstudio/sculk/resourcepack/model/ResourceId;
+	public fun toJsonValue ()Lstudio/sculk/resourcepack/model/JsonObject;
+}
+
+public final class studio/sculk/resourcepack/model/FontProvider$Space : studio/sculk/resourcepack/model/FontProvider {
+	public fun <init> (Ljava/util/Map;)V
+	public final fun getAdvances ()Ljava/util/Map;
+	public fun toJsonValue ()Lstudio/sculk/resourcepack/model/JsonObject;
+}
+
+public final class studio/sculk/resourcepack/model/FontProvider$TrueType : studio/sculk/resourcepack/model/FontProvider {
+	public fun <init> (Lstudio/sculk/resourcepack/model/ResourceId;DDDDLjava/lang/String;)V
+	public synthetic fun <init> (Lstudio/sculk/resourcepack/model/ResourceId;DDDDLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getFile ()Lstudio/sculk/resourcepack/model/ResourceId;
+	public final fun getOversample ()D
+	public final fun getShiftX ()D
+	public final fun getShiftY ()D
+	public final fun getSize ()D
+	public final fun getSkip ()Ljava/lang/String;
+	public fun toJsonValue ()Lstudio/sculk/resourcepack/model/JsonObject;
+}
+
+public final class studio/sculk/resourcepack/model/GlyphEntry {
+	public fun <init> (Ljava/lang/String;Lstudio/sculk/resourcepack/model/ResourceId;Ljava/lang/String;I)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAdvance ()I
+	public final fun getCharacter ()Ljava/lang/String;
+	public final fun getFont ()Lstudio/sculk/resourcepack/model/ResourceId;
+	public final fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/resourcepack/model/GlyphManifest {
+	public static final field Companion Lstudio/sculk/resourcepack/model/GlyphManifest$Companion;
+	public fun <init> (Ljava/util/List;Lstudio/sculk/resourcepack/model/ResourceId;)V
+	public synthetic fun <init> (Ljava/util/List;Lstudio/sculk/resourcepack/model/ResourceId;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getGlyphs ()Ljava/util/List;
+	public final fun getShiftFont ()Lstudio/sculk/resourcepack/model/ResourceId;
+	public final fun toJsonValue ()Lstudio/sculk/resourcepack/model/JsonObject;
+}
+
+public final class studio/sculk/resourcepack/model/GlyphManifest$Companion {
+	public final fun parse (Ljava/lang/String;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/resourcepack/model/GlyphSpec {
+	public static final field Companion Lstudio/sculk/resourcepack/model/GlyphSpec$Companion;
+	public fun <init> (Ljava/lang/String;Lstudio/sculk/resourcepack/model/ResourceId;II)V
+	public synthetic fun <init> (Ljava/lang/String;Lstudio/sculk/resourcepack/model/ResourceId;IIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAscent ()I
+	public final fun getHeight ()I
+	public final fun getName ()Ljava/lang/String;
+	public final fun getTexture ()Lstudio/sculk/resourcepack/model/ResourceId;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/resourcepack/model/GlyphSpec$Companion {
+}
+
+public abstract class studio/sculk/resourcepack/model/ItemModel {
+	public abstract fun toJsonValue ()Lstudio/sculk/resourcepack/model/JsonObject;
+}
+
+public final class studio/sculk/resourcepack/model/ItemModel$BundleSelectedItem : studio/sculk/resourcepack/model/ItemModel {
+	public static final field INSTANCE Lstudio/sculk/resourcepack/model/ItemModel$BundleSelectedItem;
+	public fun toJsonValue ()Lstudio/sculk/resourcepack/model/JsonObject;
+}
+
+public final class studio/sculk/resourcepack/model/ItemModel$Composite : studio/sculk/resourcepack/model/ItemModel {
+	public fun <init> (Ljava/util/List;)V
+	public final fun getModels ()Ljava/util/List;
+	public fun toJsonValue ()Lstudio/sculk/resourcepack/model/JsonObject;
+}
+
+public final class studio/sculk/resourcepack/model/ItemModel$Condition : studio/sculk/resourcepack/model/ItemModel {
+	public fun <init> (Lstudio/sculk/resourcepack/model/ConditionProperty;Lstudio/sculk/resourcepack/model/ItemModel;Lstudio/sculk/resourcepack/model/ItemModel;)V
+	public final fun getOnFalse ()Lstudio/sculk/resourcepack/model/ItemModel;
+	public final fun getOnTrue ()Lstudio/sculk/resourcepack/model/ItemModel;
+	public final fun getProperty ()Lstudio/sculk/resourcepack/model/ConditionProperty;
+	public fun toJsonValue ()Lstudio/sculk/resourcepack/model/JsonObject;
+}
+
+public final class studio/sculk/resourcepack/model/ItemModel$Empty : studio/sculk/resourcepack/model/ItemModel {
+	public static final field INSTANCE Lstudio/sculk/resourcepack/model/ItemModel$Empty;
+	public fun toJsonValue ()Lstudio/sculk/resourcepack/model/JsonObject;
+}
+
+public final class studio/sculk/resourcepack/model/ItemModel$Model : studio/sculk/resourcepack/model/ItemModel {
+	public fun <init> (Lstudio/sculk/resourcepack/model/ResourceId;Ljava/util/List;Lstudio/sculk/resourcepack/model/JsonValue;)V
+	public synthetic fun <init> (Lstudio/sculk/resourcepack/model/ResourceId;Ljava/util/List;Lstudio/sculk/resourcepack/model/JsonValue;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getModel ()Lstudio/sculk/resourcepack/model/ResourceId;
+	public final fun getTints ()Ljava/util/List;
+	public final fun getTransformation ()Lstudio/sculk/resourcepack/model/JsonValue;
+	public fun toJsonValue ()Lstudio/sculk/resourcepack/model/JsonObject;
+}
+
+public final class studio/sculk/resourcepack/model/ItemModel$RangeDispatch : studio/sculk/resourcepack/model/ItemModel {
+	public fun <init> (Lstudio/sculk/resourcepack/model/RangeProperty;Ljava/util/List;DLstudio/sculk/resourcepack/model/ItemModel;)V
+	public synthetic fun <init> (Lstudio/sculk/resourcepack/model/RangeProperty;Ljava/util/List;DLstudio/sculk/resourcepack/model/ItemModel;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getEntries ()Ljava/util/List;
+	public final fun getFallback ()Lstudio/sculk/resourcepack/model/ItemModel;
+	public final fun getProperty ()Lstudio/sculk/resourcepack/model/RangeProperty;
+	public final fun getScale ()D
+	public fun toJsonValue ()Lstudio/sculk/resourcepack/model/JsonObject;
+}
+
+public final class studio/sculk/resourcepack/model/ItemModel$Select : studio/sculk/resourcepack/model/ItemModel {
+	public fun <init> (Lstudio/sculk/resourcepack/model/SelectProperty;Ljava/util/List;Lstudio/sculk/resourcepack/model/ItemModel;)V
+	public synthetic fun <init> (Lstudio/sculk/resourcepack/model/SelectProperty;Ljava/util/List;Lstudio/sculk/resourcepack/model/ItemModel;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getCases ()Ljava/util/List;
+	public final fun getFallback ()Lstudio/sculk/resourcepack/model/ItemModel;
+	public final fun getProperty ()Lstudio/sculk/resourcepack/model/SelectProperty;
+	public fun toJsonValue ()Lstudio/sculk/resourcepack/model/JsonObject;
+}
+
+public final class studio/sculk/resourcepack/model/ItemModel$Special : studio/sculk/resourcepack/model/ItemModel {
+	public fun <init> (Lstudio/sculk/resourcepack/model/SpecialModel;Lstudio/sculk/resourcepack/model/ResourceId;)V
+	public final fun getBase ()Lstudio/sculk/resourcepack/model/ResourceId;
+	public final fun getModel ()Lstudio/sculk/resourcepack/model/SpecialModel;
+	public fun toJsonValue ()Lstudio/sculk/resourcepack/model/JsonObject;
+}
+
+public final class studio/sculk/resourcepack/model/ItemModelDefinition {
+	public fun <init> (Lstudio/sculk/resourcepack/model/ItemModel;ZZD)V
+	public synthetic fun <init> (Lstudio/sculk/resourcepack/model/ItemModel;ZZDILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getHandAnimationOnSwap ()Z
+	public final fun getModel ()Lstudio/sculk/resourcepack/model/ItemModel;
+	public final fun getOversizedInGui ()Z
+	public final fun getSwapAnimationScale ()D
+	public final fun toJsonValue ()Lstudio/sculk/resourcepack/model/JsonObject;
+}
+
+public final class studio/sculk/resourcepack/model/JsonArray : studio/sculk/resourcepack/model/JsonValue {
+	public fun <init> (Ljava/util/List;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getItems ()Ljava/util/List;
+	public fun hashCode ()I
+}
+
+public final class studio/sculk/resourcepack/model/JsonBoolean : studio/sculk/resourcepack/model/JsonValue {
+	public static final field Companion Lstudio/sculk/resourcepack/model/JsonBoolean$Companion;
+	public final fun getValue ()Z
+}
+
+public final class studio/sculk/resourcepack/model/JsonBoolean$Companion {
+	public final fun getFALSE ()Lstudio/sculk/resourcepack/model/JsonBoolean;
+	public final fun getTRUE ()Lstudio/sculk/resourcepack/model/JsonBoolean;
+	public final fun of (Z)Lstudio/sculk/resourcepack/model/JsonBoolean;
+}
+
+public final class studio/sculk/resourcepack/model/JsonKt {
+	public static final fun json (D)Lstudio/sculk/resourcepack/model/JsonNumber;
+	public static final fun json (F)Lstudio/sculk/resourcepack/model/JsonNumber;
+	public static final fun json (I)Lstudio/sculk/resourcepack/model/JsonNumber;
+	public static final fun json (Ljava/lang/String;)Lstudio/sculk/resourcepack/model/JsonString;
+	public static final fun json (Ljava/util/List;)Lstudio/sculk/resourcepack/model/JsonArray;
+	public static final fun json (Z)Lstudio/sculk/resourcepack/model/JsonBoolean;
+}
+
+public final class studio/sculk/resourcepack/model/JsonNull : studio/sculk/resourcepack/model/JsonValue {
+	public static final field INSTANCE Lstudio/sculk/resourcepack/model/JsonNull;
+}
+
+public final class studio/sculk/resourcepack/model/JsonNumber : studio/sculk/resourcepack/model/JsonValue {
+	public static final field Companion Lstudio/sculk/resourcepack/model/JsonNumber$Companion;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAsDouble ()D
+	public final fun getValue ()Ljava/lang/Number;
+	public fun hashCode ()I
+}
+
+public final class studio/sculk/resourcepack/model/JsonNumber$Companion {
+	public final fun of (D)Lstudio/sculk/resourcepack/model/JsonNumber;
+	public final fun of (F)Lstudio/sculk/resourcepack/model/JsonNumber;
+	public final fun of (I)Lstudio/sculk/resourcepack/model/JsonNumber;
+	public final fun of (J)Lstudio/sculk/resourcepack/model/JsonNumber;
+}
+
+public final class studio/sculk/resourcepack/model/JsonObject : studio/sculk/resourcepack/model/JsonValue {
+	public static final field Companion Lstudio/sculk/resourcepack/model/JsonObject$Companion;
+	public fun <init> (Ljava/util/Map;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun get (Ljava/lang/String;)Lstudio/sculk/resourcepack/model/JsonValue;
+	public final fun getEntries ()Ljava/util/Map;
+	public fun hashCode ()I
+}
+
+public final class studio/sculk/resourcepack/model/JsonObject$Companion {
+	public final fun of ([Lkotlin/Pair;)Lstudio/sculk/resourcepack/model/JsonObject;
+}
+
+public final class studio/sculk/resourcepack/model/JsonString : studio/sculk/resourcepack/model/JsonValue {
+	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+}
+
+public abstract class studio/sculk/resourcepack/model/JsonValue {
+	public static final field Companion Lstudio/sculk/resourcepack/model/JsonValue$Companion;
+	public static final field MAX_DEPTH I
+	public static final field MAX_LENGTH I
+	public final fun toBytes ()[B
+	public final fun toJson (Z)Ljava/lang/String;
+	public static synthetic fun toJson$default (Lstudio/sculk/resourcepack/model/JsonValue;ZILjava/lang/Object;)Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/resourcepack/model/JsonValue$Companion {
+	public final fun parse (Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public final fun parse ([BLjava/lang/String;)Lstudio/sculk/SculkResult;
+	public static synthetic fun parse$default (Lstudio/sculk/resourcepack/model/JsonValue$Companion;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+	public static synthetic fun parse$default (Lstudio/sculk/resourcepack/model/JsonValue$Companion;[BLjava/lang/String;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/resourcepack/model/Language {
+	public fun <init> (Ljava/lang/String;Ljava/util/Map;)V
+	public final fun getEntries ()Ljava/util/Map;
+	public final fun getLocale ()Ljava/lang/String;
+	public final fun toJsonValue ()Lstudio/sculk/resourcepack/model/JsonObject;
+}
+
+public final class studio/sculk/resourcepack/model/MergedPack {
+	public fun <init> (Ljava/util/Map;Ljava/util/List;)V
+	public final fun getConflicts ()Ljava/util/List;
+	public final fun getFiles ()Ljava/util/Map;
+	public final fun requireNoConflicts ()Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/resourcepack/model/ModelFile {
+	public static final field Companion Lstudio/sculk/resourcepack/model/ModelFile$Companion;
+	public fun <init> ()V
+	public fun <init> (Lstudio/sculk/resourcepack/model/ResourceId;Ljava/util/Map;Lstudio/sculk/resourcepack/model/JsonObject;)V
+	public synthetic fun <init> (Lstudio/sculk/resourcepack/model/ResourceId;Ljava/util/Map;Lstudio/sculk/resourcepack/model/JsonObject;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getExtra ()Lstudio/sculk/resourcepack/model/JsonObject;
+	public final fun getParent ()Lstudio/sculk/resourcepack/model/ResourceId;
+	public final fun getTextures ()Ljava/util/Map;
+	public final fun toJsonValue ()Lstudio/sculk/resourcepack/model/JsonObject;
+}
+
+public final class studio/sculk/resourcepack/model/ModelFile$Companion {
+	public final fun generated (Lstudio/sculk/resourcepack/model/ResourceId;)Lstudio/sculk/resourcepack/model/ModelFile;
+	public final fun handheld (Lstudio/sculk/resourcepack/model/ResourceId;)Lstudio/sculk/resourcepack/model/ModelFile;
+}
+
+public final class studio/sculk/resourcepack/model/PackBuilder {
+	public fun <init> (Ljava/lang/String;Lstudio/sculk/resourcepack/model/PackLimits;)V
+	public synthetic fun <init> (Ljava/lang/String;Lstudio/sculk/resourcepack/model/PackLimits;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun atlas (Lstudio/sculk/resourcepack/model/ResourceId;Lstudio/sculk/resourcepack/model/Atlas;)Lstudio/sculk/resourcepack/model/PackBuilder;
+	public final fun build ()Lstudio/sculk/SculkResult;
+	public final fun equipment (Lstudio/sculk/resourcepack/model/ResourceId;Lstudio/sculk/resourcepack/model/EquipmentModel;)Lstudio/sculk/resourcepack/model/PackBuilder;
+	public final fun file (Ljava/lang/String;[B)Lstudio/sculk/resourcepack/model/PackBuilder;
+	public final fun font (Lstudio/sculk/resourcepack/model/ResourceId;Lstudio/sculk/resourcepack/model/Font;)Lstudio/sculk/resourcepack/model/PackBuilder;
+	public final fun getGlyphFont ()Lstudio/sculk/resourcepack/model/ResourceId;
+	public final fun getLimits ()Lstudio/sculk/resourcepack/model/PackLimits;
+	public final fun getNamespace ()Ljava/lang/String;
+	public final fun glyph (Lstudio/sculk/resourcepack/model/GlyphSpec;)Lstudio/sculk/resourcepack/model/PackBuilder;
+	public final fun itemModel (Lstudio/sculk/resourcepack/model/ResourceId;Lstudio/sculk/resourcepack/model/ItemModelDefinition;)Lstudio/sculk/resourcepack/model/PackBuilder;
+	public final fun language (Lstudio/sculk/resourcepack/model/Language;Ljava/lang/String;)Lstudio/sculk/resourcepack/model/PackBuilder;
+	public static synthetic fun language$default (Lstudio/sculk/resourcepack/model/PackBuilder;Lstudio/sculk/resourcepack/model/Language;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/resourcepack/model/PackBuilder;
+	public final fun model (Lstudio/sculk/resourcepack/model/ResourceId;Lstudio/sculk/resourcepack/model/ModelFile;)Lstudio/sculk/resourcepack/model/PackBuilder;
+	public final fun setGlyphFont (Lstudio/sculk/resourcepack/model/ResourceId;)V
+	public final fun shiftFont ()Lstudio/sculk/resourcepack/model/PackBuilder;
+	public final fun sound (Ljava/lang/String;Lstudio/sculk/resourcepack/model/SoundEvent;Ljava/lang/String;)Lstudio/sculk/resourcepack/model/PackBuilder;
+	public static synthetic fun sound$default (Lstudio/sculk/resourcepack/model/PackBuilder;Ljava/lang/String;Lstudio/sculk/resourcepack/model/SoundEvent;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/resourcepack/model/PackBuilder;
+	public final fun soundFile (Lstudio/sculk/resourcepack/model/ResourceId;[B)Lstudio/sculk/resourcepack/model/PackBuilder;
+	public final fun texture (Lstudio/sculk/resourcepack/model/ResourceId;[BLstudio/sculk/resourcepack/model/TextureMeta;)Lstudio/sculk/resourcepack/model/PackBuilder;
+	public static synthetic fun texture$default (Lstudio/sculk/resourcepack/model/PackBuilder;Lstudio/sculk/resourcepack/model/ResourceId;[BLstudio/sculk/resourcepack/model/TextureMeta;ILjava/lang/Object;)Lstudio/sculk/resourcepack/model/PackBuilder;
+}
+
+public final class studio/sculk/resourcepack/model/PackConflict {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun getDetail ()Ljava/lang/String;
+	public final fun getDropped ()Ljava/lang/String;
+	public final fun getKept ()Ljava/lang/String;
+	public final fun getPath ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/resourcepack/model/PackContribution {
+	public fun <init> (Ljava/lang/String;Ljava/util/Map;)V
+	public final fun getFiles ()Ljava/util/Map;
+	public final fun getOwner ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/resourcepack/model/PackFinding {
+	public fun <init> (Ljava/lang/String;Lstudio/sculk/diagnostics/Severity;Ljava/lang/String;Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMessage ()Ljava/lang/String;
+	public final fun getPath ()Ljava/lang/String;
+	public final fun getRule ()Ljava/lang/String;
+	public final fun getSeverity ()Lstudio/sculk/diagnostics/Severity;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/resourcepack/model/PackFormatNumber : java/lang/Comparable {
+	public static final field Companion Lstudio/sculk/resourcepack/model/PackFormatNumber$Companion;
+	public static final field FIRST_RANGED I
+	public fun <init> (II)V
+	public synthetic fun <init> (IIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun compareTo (Ljava/lang/Object;)I
+	public fun compareTo (Lstudio/sculk/resourcepack/model/PackFormatNumber;)I
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHasRanges ()Z
+	public final fun getMajor ()I
+	public final fun getMinor ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/resourcepack/model/PackFormatNumber$Companion {
+	public final fun parse (Ljava/lang/String;)Lstudio/sculk/resourcepack/model/PackFormatNumber;
+}
+
+public final class studio/sculk/resourcepack/model/PackFormatTable {
+	public static final field INSTANCE Lstudio/sculk/resourcepack/model/PackFormatTable;
+	public final fun compareVersions (Ljava/lang/String;Ljava/lang/String;)I
+	public final fun formatOf (Ljava/lang/String;)Lstudio/sculk/resourcepack/model/PackFormatNumber;
+	public final fun getANCHORS ()Ljava/util/List;
+	public final fun getNEWEST_ANCHORED ()Lstudio/sculk/resourcepack/model/PackFormatNumber;
+	public final fun getROWS ()Ljava/util/List;
+	public final fun row (Ljava/lang/String;)Lstudio/sculk/resourcepack/model/PackFormatTable$Row;
+}
+
+public final class studio/sculk/resourcepack/model/PackFormatTable$Row {
+	public fun <init> (Ljava/lang/String;Lstudio/sculk/resourcepack/model/PackFormatNumber;ZLjava/lang/String;)V
+	public final fun getAnchored ()Z
+	public final fun getFormat ()Lstudio/sculk/resourcepack/model/PackFormatNumber;
+	public final fun getSource ()Ljava/lang/String;
+	public final fun getVersion ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/resourcepack/model/PackLimits {
+	public static final field Companion Lstudio/sculk/resourcepack/model/PackLimits$Companion;
+	public static final field DEFAULT_MAX_FILES I
+	public static final field DEFAULT_MAX_FILE_BYTES J
+	public static final field DEFAULT_MAX_TOTAL_BYTES J
+	public fun <init> ()V
+	public fun <init> (JJI)V
+	public synthetic fun <init> (JJIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getMaxFileBytes ()J
+	public final fun getMaxFiles ()I
+	public final fun getMaxTotalBytes ()J
+}
+
+public final class studio/sculk/resourcepack/model/PackLimits$Companion {
+	public final fun getDEFAULT ()Lstudio/sculk/resourcepack/model/PackLimits;
+	public final fun isSafePath (Ljava/lang/String;)Z
+}
+
+public final class studio/sculk/resourcepack/model/PackMerger {
+	public static final field INSTANCE Lstudio/sculk/resourcepack/model/PackMerger;
+	public final fun merge (Ljava/util/List;)Lstudio/sculk/resourcepack/model/MergedPack;
+}
+
+public final class studio/sculk/resourcepack/model/PackRules {
+	public static final field INSTANCE Lstudio/sculk/resourcepack/model/PackRules;
+	public final fun check (Ljava/util/Map;Lstudio/sculk/resourcepack/model/PackFormatNumber;Lstudio/sculk/resourcepack/model/PackFormatNumber;)Ljava/util/List;
+}
+
+public final class studio/sculk/resourcepack/model/RangeEntry {
+	public fun <init> (DLstudio/sculk/resourcepack/model/ItemModel;)V
+	public final fun getModel ()Lstudio/sculk/resourcepack/model/ItemModel;
+	public final fun getThreshold ()D
+	public final fun toJsonValue ()Lstudio/sculk/resourcepack/model/JsonObject;
+}
+
+public final class studio/sculk/resourcepack/model/RangeProperty {
+	public static final field Companion Lstudio/sculk/resourcepack/model/RangeProperty$Companion;
+	public fun <init> (Ljava/lang/String;Lstudio/sculk/resourcepack/model/JsonObject;)V
+	public synthetic fun <init> (Ljava/lang/String;Lstudio/sculk/resourcepack/model/JsonObject;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getFields ()Lstudio/sculk/resourcepack/model/JsonObject;
+	public final fun getType ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/resourcepack/model/RangeProperty$Companion {
+	public final fun bundleFullness ()Lstudio/sculk/resourcepack/model/RangeProperty;
+	public final fun compass (Ljava/lang/String;Z)Lstudio/sculk/resourcepack/model/RangeProperty;
+	public static synthetic fun compass$default (Lstudio/sculk/resourcepack/model/RangeProperty$Companion;Ljava/lang/String;ZILjava/lang/Object;)Lstudio/sculk/resourcepack/model/RangeProperty;
+	public final fun cooldown ()Lstudio/sculk/resourcepack/model/RangeProperty;
+	public final fun count (Z)Lstudio/sculk/resourcepack/model/RangeProperty;
+	public static synthetic fun count$default (Lstudio/sculk/resourcepack/model/RangeProperty$Companion;ZILjava/lang/Object;)Lstudio/sculk/resourcepack/model/RangeProperty;
+	public final fun crossbowPull ()Lstudio/sculk/resourcepack/model/RangeProperty;
+	public final fun customModelData (I)Lstudio/sculk/resourcepack/model/RangeProperty;
+	public static synthetic fun customModelData$default (Lstudio/sculk/resourcepack/model/RangeProperty$Companion;IILjava/lang/Object;)Lstudio/sculk/resourcepack/model/RangeProperty;
+	public final fun damage (Z)Lstudio/sculk/resourcepack/model/RangeProperty;
+	public static synthetic fun damage$default (Lstudio/sculk/resourcepack/model/RangeProperty$Companion;ZILjava/lang/Object;)Lstudio/sculk/resourcepack/model/RangeProperty;
+	public final fun time (Ljava/lang/String;Z)Lstudio/sculk/resourcepack/model/RangeProperty;
+	public static synthetic fun time$default (Lstudio/sculk/resourcepack/model/RangeProperty$Companion;Ljava/lang/String;ZILjava/lang/Object;)Lstudio/sculk/resourcepack/model/RangeProperty;
+	public final fun useCycle (D)Lstudio/sculk/resourcepack/model/RangeProperty;
+	public static synthetic fun useCycle$default (Lstudio/sculk/resourcepack/model/RangeProperty$Companion;DILjava/lang/Object;)Lstudio/sculk/resourcepack/model/RangeProperty;
+	public final fun useDuration (Z)Lstudio/sculk/resourcepack/model/RangeProperty;
+	public static synthetic fun useDuration$default (Lstudio/sculk/resourcepack/model/RangeProperty$Companion;ZILjava/lang/Object;)Lstudio/sculk/resourcepack/model/RangeProperty;
+}
+
+public final class studio/sculk/resourcepack/model/ResourceId : java/lang/Comparable {
+	public static final field Companion Lstudio/sculk/resourcepack/model/ResourceId$Companion;
+	public static final field MAX_LENGTH I
+	public synthetic fun compareTo (Ljava/lang/Object;)I
+	public fun compareTo (Lstudio/sculk/resourcepack/model/ResourceId;)I
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun file (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+	public final fun getNamespace ()Ljava/lang/String;
+	public final fun getPath ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public final fun withPrefix (Ljava/lang/String;)Lstudio/sculk/resourcepack/model/ResourceId;
+}
+
+public final class studio/sculk/resourcepack/model/ResourceId$Companion {
+	public final fun isNamespace (Ljava/lang/String;)Z
+	public final fun isPath (Ljava/lang/String;)Z
+	public final fun of (Ljava/lang/String;)Lstudio/sculk/resourcepack/model/ResourceId;
+	public final fun of (Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/resourcepack/model/ResourceId;
+	public final fun parse (Ljava/lang/String;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/resourcepack/model/SelectCase {
+	public static final field Companion Lstudio/sculk/resourcepack/model/SelectCase$Companion;
+	public fun <init> (Ljava/util/List;Lstudio/sculk/resourcepack/model/ItemModel;)V
+	public final fun getModel ()Lstudio/sculk/resourcepack/model/ItemModel;
+	public final fun getValues ()Ljava/util/List;
+	public final fun toJsonValue ()Lstudio/sculk/resourcepack/model/JsonObject;
+}
+
+public final class studio/sculk/resourcepack/model/SelectCase$Companion {
+	public final fun of (Lstudio/sculk/resourcepack/model/ItemModel;[Ljava/lang/String;)Lstudio/sculk/resourcepack/model/SelectCase;
+}
+
+public final class studio/sculk/resourcepack/model/SelectProperty {
+	public static final field Companion Lstudio/sculk/resourcepack/model/SelectProperty$Companion;
+	public fun <init> (Ljava/lang/String;Lstudio/sculk/resourcepack/model/JsonObject;)V
+	public synthetic fun <init> (Ljava/lang/String;Lstudio/sculk/resourcepack/model/JsonObject;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getFields ()Lstudio/sculk/resourcepack/model/JsonObject;
+	public final fun getType ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/resourcepack/model/SelectProperty$Companion {
+	public final fun blockState (Ljava/lang/String;)Lstudio/sculk/resourcepack/model/SelectProperty;
+	public final fun chargeType ()Lstudio/sculk/resourcepack/model/SelectProperty;
+	public final fun component (Lstudio/sculk/resourcepack/model/ResourceId;)Lstudio/sculk/resourcepack/model/SelectProperty;
+	public final fun contextDimension ()Lstudio/sculk/resourcepack/model/SelectProperty;
+	public final fun contextEntityType ()Lstudio/sculk/resourcepack/model/SelectProperty;
+	public final fun customModelData (I)Lstudio/sculk/resourcepack/model/SelectProperty;
+	public static synthetic fun customModelData$default (Lstudio/sculk/resourcepack/model/SelectProperty$Companion;IILjava/lang/Object;)Lstudio/sculk/resourcepack/model/SelectProperty;
+	public final fun displayContext ()Lstudio/sculk/resourcepack/model/SelectProperty;
+	public final fun localTime (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/resourcepack/model/SelectProperty;
+	public static synthetic fun localTime$default (Lstudio/sculk/resourcepack/model/SelectProperty$Companion;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/resourcepack/model/SelectProperty;
+	public final fun mainHand ()Lstudio/sculk/resourcepack/model/SelectProperty;
+	public final fun trimMaterial ()Lstudio/sculk/resourcepack/model/SelectProperty;
+}
+
+public final class studio/sculk/resourcepack/model/ShiftFont {
+	public static final field FIRST_BACKWARD I
+	public static final field FIRST_FORWARD I
+	public static final field INSTANCE Lstudio/sculk/resourcepack/model/ShiftFont;
+	public static final field POWERS I
+	public final fun font ()Lstudio/sculk/resourcepack/model/Font;
+	public final fun getID ()Lstudio/sculk/resourcepack/model/ResourceId;
+}
+
+public final class studio/sculk/resourcepack/model/Sound {
+	public fun <init> (Lstudio/sculk/resourcepack/model/ResourceId;DDIZIZZ)V
+	public synthetic fun <init> (Lstudio/sculk/resourcepack/model/ResourceId;DDIZIZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAttenuationDistance ()I
+	public final fun getName ()Lstudio/sculk/resourcepack/model/ResourceId;
+	public final fun getPitch ()D
+	public final fun getPreload ()Z
+	public final fun getStream ()Z
+	public final fun getVolume ()D
+	public final fun getWeight ()I
+	public final fun isEvent ()Z
+	public final fun toJsonValue ()Lstudio/sculk/resourcepack/model/JsonValue;
+}
+
+public final class studio/sculk/resourcepack/model/SoundEvent {
+	public fun <init> (Ljava/util/List;ZLjava/lang/String;)V
+	public synthetic fun <init> (Ljava/util/List;ZLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getReplace ()Z
+	public final fun getSounds ()Ljava/util/List;
+	public final fun getSubtitle ()Ljava/lang/String;
+	public final fun toJsonValue ()Lstudio/sculk/resourcepack/model/JsonObject;
+}
+
+public final class studio/sculk/resourcepack/model/SpecialModel {
+	public static final field Companion Lstudio/sculk/resourcepack/model/SpecialModel$Companion;
+	public fun <init> (Ljava/lang/String;Lstudio/sculk/resourcepack/model/JsonObject;)V
+	public synthetic fun <init> (Ljava/lang/String;Lstudio/sculk/resourcepack/model/JsonObject;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getFields ()Lstudio/sculk/resourcepack/model/JsonObject;
+	public final fun getType ()Ljava/lang/String;
+	public final fun toJsonValue ()Lstudio/sculk/resourcepack/model/JsonObject;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/resourcepack/model/SpecialModel$Companion {
+	public final fun banner (Ljava/lang/String;)Lstudio/sculk/resourcepack/model/SpecialModel;
+	public final fun bed (Lstudio/sculk/resourcepack/model/ResourceId;)Lstudio/sculk/resourcepack/model/SpecialModel;
+	public final fun chest (Lstudio/sculk/resourcepack/model/ResourceId;D)Lstudio/sculk/resourcepack/model/SpecialModel;
+	public static synthetic fun chest$default (Lstudio/sculk/resourcepack/model/SpecialModel$Companion;Lstudio/sculk/resourcepack/model/ResourceId;DILjava/lang/Object;)Lstudio/sculk/resourcepack/model/SpecialModel;
+	public final fun conduit ()Lstudio/sculk/resourcepack/model/SpecialModel;
+	public final fun decoratedPot ()Lstudio/sculk/resourcepack/model/SpecialModel;
+	public final fun hangingSign (Ljava/lang/String;)Lstudio/sculk/resourcepack/model/SpecialModel;
+	public final fun head (Ljava/lang/String;)Lstudio/sculk/resourcepack/model/SpecialModel;
+	public final fun playerHead ()Lstudio/sculk/resourcepack/model/SpecialModel;
+	public final fun shield ()Lstudio/sculk/resourcepack/model/SpecialModel;
+	public final fun shulkerBox (Lstudio/sculk/resourcepack/model/ResourceId;)Lstudio/sculk/resourcepack/model/SpecialModel;
+	public final fun standingSign (Ljava/lang/String;)Lstudio/sculk/resourcepack/model/SpecialModel;
+	public final fun trident ()Lstudio/sculk/resourcepack/model/SpecialModel;
+}
+
+public final class studio/sculk/resourcepack/model/TextureMeta {
+	public static final field Companion Lstudio/sculk/resourcepack/model/TextureMeta$Companion;
+	public fun <init> (Lstudio/sculk/resourcepack/model/JsonObject;)V
+	public final fun getJson ()Lstudio/sculk/resourcepack/model/JsonObject;
+}
+
+public final class studio/sculk/resourcepack/model/TextureMeta$Companion {
+	public final fun animation (IZ)Lstudio/sculk/resourcepack/model/TextureMeta;
+	public static synthetic fun animation$default (Lstudio/sculk/resourcepack/model/TextureMeta$Companion;IZILjava/lang/Object;)Lstudio/sculk/resourcepack/model/TextureMeta;
+}
+
+public final class studio/sculk/resourcepack/model/Tint {
+	public static final field Companion Lstudio/sculk/resourcepack/model/Tint$Companion;
+	public fun <init> (Ljava/lang/String;Lstudio/sculk/resourcepack/model/JsonObject;)V
+	public synthetic fun <init> (Ljava/lang/String;Lstudio/sculk/resourcepack/model/JsonObject;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getFields ()Lstudio/sculk/resourcepack/model/JsonObject;
+	public final fun getType ()Ljava/lang/String;
+	public final fun toJsonValue ()Lstudio/sculk/resourcepack/model/JsonObject;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/resourcepack/model/Tint$Companion {
+	public final fun constant (I)Lstudio/sculk/resourcepack/model/Tint;
+	public final fun customModelData (II)Lstudio/sculk/resourcepack/model/Tint;
+	public static synthetic fun customModelData$default (Lstudio/sculk/resourcepack/model/Tint$Companion;IIILjava/lang/Object;)Lstudio/sculk/resourcepack/model/Tint;
+	public final fun dye (I)Lstudio/sculk/resourcepack/model/Tint;
+	public final fun firework (I)Lstudio/sculk/resourcepack/model/Tint;
+	public final fun grass (DD)Lstudio/sculk/resourcepack/model/Tint;
+	public final fun mapColor (I)Lstudio/sculk/resourcepack/model/Tint;
+	public final fun potion (I)Lstudio/sculk/resourcepack/model/Tint;
+	public final fun team (I)Lstudio/sculk/resourcepack/model/Tint;
+}
+

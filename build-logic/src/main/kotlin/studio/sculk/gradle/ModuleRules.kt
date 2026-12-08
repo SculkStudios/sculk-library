@@ -32,7 +32,7 @@ internal object ModuleRules {
         "sculk-text", "sculk-placeholders", "sculk-config", "sculk-commands", "sculk-events", "sculk-permissions",
         "sculk-data", "sculk-data-sqlite", "sculk-data-mysql", "sculk-data-mariadb", "sculk-data-postgres",
         "sculk-cache", "sculk-cache-caffeine", "sculk-cache-valkey", "sculk-network", "sculk-network-valkey", "sculk-packets-api",
-        "sculk-discord", "sculk-discord-jda", "sculk-web", "sculk-web-ktor", "sculk-doctor", "sculk-connection",
+        "sculk-discord", "sculk-discord-jda", "sculk-resourcepack-model", "sculk-web", "sculk-web-ktor", "sculk-doctor", "sculk-connection",
         "sculk-luckperms", "sculk-miniplaceholders", "sculk-floodgate", "sculk-viaversion", "sculk-spark",
         "sculk-tooling-core", "sculk-gradle-plugin", "sculk-maven-plugin",
     )
@@ -40,7 +40,7 @@ internal object ModuleRules {
     // The check catalogue is shared by the Gradle plugin, the Maven plugin and in-game diagnostics, so its
     // module may not reach either build tool.
     private val BUILD_TOOLS = listOf("org.gradle..", "org.apache.maven..")
-    private val BUILD_TOOL_FREE = setOf("sculk-tooling-core")
+    private val BUILD_TOOL_FREE = setOf("sculk-tooling-core", "sculk-resourcepack-model")
 
     /** Third-party packages and the only modules allowed to reference them. */
     private val OWNERS: Map<List<String>, Set<String>> = mapOf(
