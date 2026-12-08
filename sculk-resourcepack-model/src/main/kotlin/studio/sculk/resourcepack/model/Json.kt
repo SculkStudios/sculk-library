@@ -376,20 +376,20 @@ private class JsonParser(private val text: String) {
     private fun number(): JsonNumber {
         val start = at
         if (peek() == '-') at++
-        if (at >= text.length || !text[at].isDigit()) fail("unexpected '${if (at < text.length) text[at] else ' '}'")
+        if (at >= text.length || text[at] !in DIGITS) fail("unexpected '${if (at < text.length) text[at] else ' '}'")
         if (text[at] == '0') at++ else digits()
         var fraction = false
         if (at < text.length && text[at] == '.') {
             fraction = true
             at++
-            if (at >= text.length || !text[at].isDigit()) fail("a digit after '.'")
+            if (at >= text.length || text[at] !in DIGITS) fail("a digit after '.'")
             digits()
         }
         if (at < text.length && (text[at] == 'e' || text[at] == 'E')) {
             fraction = true
             at++
             if (at < text.length && (text[at] == '+' || text[at] == '-')) at++
-            if (at >= text.length || !text[at].isDigit()) fail("a digit in the exponent")
+            if (at >= text.length || text[at] !in DIGITS) fail("a digit in the exponent")
             digits()
         }
         val literal = text.substring(start, at)
@@ -399,11 +399,14 @@ private class JsonParser(private val text: String) {
     }
 
     private fun digits() {
-        while (at < text.length && text[at].isDigit()) at++
+        while (at < text.length && text[at] in DIGITS) at++
     }
 
     private companion object {
         const val HEX_DIGITS = 4
         const val HEX = 16
+
+        // ASCII only: Char.isDigit also takes other scripts' digits, which toDouble then refuses by throwing.
+        val DIGITS = '0'..'9'
     }
 }

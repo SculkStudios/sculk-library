@@ -2,6 +2,8 @@ plugins {
     id("sculk.library")
     id("sculk.publish")
     id("sculk.serialization")
+    id("sculk.lincheck")
+    id("sculk.fuzz")
 }
 
 description =

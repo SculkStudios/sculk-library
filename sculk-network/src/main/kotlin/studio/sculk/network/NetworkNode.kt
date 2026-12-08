@@ -6,6 +6,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.cbor.Cbor
+import studio.sculk.CborBounds
 import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
@@ -33,7 +34,6 @@ internal class NetworkNode private constructor(
     override val node: String = settings.node
 
     private val codec = FrameCodec(settings.secret, settings.identity, settings.node)
-    private val cbor = Cbor { ignoreUnknownKeys = true }
     private val scope: SculkScope = runtime.scope.child("network")
     private val inboundLimit = minOf(transport.maxFrameSize, settings.maxPayload + FrameCodec.OVERHEAD)
     private val listeners = ConcurrentHashMap<String, Listener<*>>()
@@ -383,7 +383,7 @@ internal class NetworkNode private constructor(
         }
     }
 
-    private class Reply(val kind: FrameKind, val payload: ByteArray)
+    internal class Reply(val kind: FrameKind, val payload: ByteArray)
 
     /** The idempotency key and the request body of [frame]; the key is null for a plain request, and the pair null when malformed. */
     private fun splitKey(frame: Frame): Pair<String?, ByteArray>? {
@@ -399,7 +399,7 @@ internal class NetworkNode private constructor(
      * answer instead of running again. Bounded: an entry older than [RETENTION] or past [CAPACITY]
      * is forgotten, oldest first, but never while its handler still runs.
      */
-    private class Answers {
+    internal class Answers {
         private class Entry(val answer: CompletableDeferred<Reply>, val at: TimeMark)
 
         private val entries = LinkedHashMap<String, Entry>()
@@ -441,24 +441,14 @@ internal class NetworkNode private constructor(
         return if (payload.firstOrNull() == NO_RESPONDER) NetworkFailure.NoResponder(to, type) else NetworkFailure.Remote(to, type, reason)
     }
 
-    private fun <T> decode(serializer: KSerializer<T>, bytes: ByteArray): T? = try {
-        cbor.decodeFromByteArray(serializer, bytes)
-    } catch (_: SerializationException) {
-        null
-    } catch (_: IllegalArgumentException) {
-        null
-    } catch (_: IndexOutOfBoundsException) {
-        null
-    }
-
-    private enum class Sighting { FIRST, REPEATED, FULL }
+    internal enum class Sighting { FIRST, REPEATED, FULL }
 
     /**
      * Frames seen within the age window, by sender and id, holding at most [capacity]. A sighting is
      * forgotten only once its frame is too old to be accepted again; forgetting one sooner would let
      * that frame be replayed, so when the window is full a new frame is refused instead.
      */
-    private class ReplayWindow(private val windowMillis: Long, private val capacity: Int) {
+    internal class ReplayWindow(private val windowMillis: Long, private val capacity: Int) {
         private val seen = LinkedHashMap<String, Long>()
 
         fun sight(from: String, id: Long, now: Long): Sighting = synchronized(seen) {
@@ -481,6 +471,22 @@ internal class NetworkNode private constructor(
         private const val MAX_KEY = 64
         private const val MAX_WAITING = 1024
         private const val FULL_WARNING_INTERVAL = 60_000L
+        private val cbor = Cbor { ignoreUnknownKeys = true }
+
+        /** [bytes] as a [T], or null when a peer sent bytes that are not one. */
+        internal fun <T> decode(serializer: KSerializer<T>, bytes: ByteArray): T? = if (!CborBounds.fits(bytes)) {
+            null
+        } else {
+            try {
+                cbor.decodeFromByteArray(serializer, bytes)
+            } catch (_: SerializationException) {
+                null
+            } catch (_: IllegalArgumentException) {
+                null
+            } catch (_: IndexOutOfBoundsException) {
+                null
+            }
+        }
 
         suspend fun open(runtime: SculkRuntime, transport: NetworkTransport, settings: NetworkSettings): SculkResult<Network> {
             val network = NetworkNode(runtime, transport, settings)

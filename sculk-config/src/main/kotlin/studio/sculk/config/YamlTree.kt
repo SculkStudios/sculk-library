@@ -5,13 +5,17 @@ import org.snakeyaml.engine.v2.api.DumpSettings
 import org.snakeyaml.engine.v2.api.LoadSettings
 import org.snakeyaml.engine.v2.api.StreamDataWriter
 import org.snakeyaml.engine.v2.api.lowlevel.Compose
+import org.snakeyaml.engine.v2.comments.CommentLine
+import org.snakeyaml.engine.v2.comments.CommentType
 import org.snakeyaml.engine.v2.common.FlowStyle
+import org.snakeyaml.engine.v2.exceptions.YamlEngineException
 import org.snakeyaml.engine.v2.nodes.MappingNode
 import org.snakeyaml.engine.v2.nodes.Node
 import org.snakeyaml.engine.v2.nodes.NodeTuple
 import org.snakeyaml.engine.v2.nodes.ScalarNode
 import org.snakeyaml.engine.v2.nodes.SequenceNode
 import org.snakeyaml.engine.v2.nodes.Tag
+import java.util.Optional
 
 /** Parsing, printing and merging node trees, comments included. */
 internal object YamlTree {
@@ -26,14 +30,46 @@ internal object YamlTree {
         .build()
 
     fun parse(text: String): MappingNode {
-        val root = Compose(load).composeString(text).orElse(null) ?: return emptyMapping()
+        val root = try {
+            Compose(load).composeString(text).orElse(null)
+        } catch (_: ClassCastException) {
+            // snakeyaml-engine 3.2 composes some comments inside flow collections by casting them to nodes, and throws.
+            throw ConfigDecodingException(
+                InvalidConfig(
+                    "",
+                    "",
+                    null,
+                    "valid YAML",
+                    "a comment the YAML reader cannot place",
+                    "Move comments out of [ ] and { } lists.",
+                ),
+            )
+        } ?: return emptyMapping()
+        // snakeyaml-engine composes a file of only comments as a comment-tagged mapping over an immutable list, and drops the
+        // comments; keys are added to ours, and the comments are read back from the text so the operator's lines survive.
+        if (root is MappingNode && root.tag == Tag.COMMENT) return emptyMapping().also { it.blockComments = commentsOf(text) }
         return root as? MappingNode
             ?: throw ConfigDecodingException(
                 InvalidConfig("", "", root.line(), "a section of keys at the top of the file", NodeDecoder.describe(root)),
             )
     }
 
+    private fun commentsOf(text: String): List<CommentLine> =
+        text.lines().map(String::trim).dropLastWhile(String::isEmpty).mapNotNull { line ->
+            when {
+                line.isEmpty() -> CommentLine(Optional.empty(), Optional.empty(), "", CommentType.BLANK_LINE)
+                line.startsWith('#') -> CommentLine(Optional.empty(), Optional.empty(), line.substring(1), CommentType.BLOCK)
+                else -> null
+            }
+        }
+
     fun print(node: Node): String {
+        // Dump prints no comments of a mapping itself, so a file that was only comments keeps them above its first key.
+        val first = (node as? MappingNode)?.value?.firstOrNull()?.keyNode
+        if (first != null && !node.blockComments.isNullOrEmpty()) {
+            first.blockComments = node.blockComments + first.blockComments.orEmpty()
+            node.blockComments = null
+        }
         val out = StringBuilder()
         Dump(dump).dumpNode(
             node,
@@ -48,6 +84,19 @@ internal object YamlTree {
             },
         )
         return out.toString()
+    }
+
+    /**
+     * Whether [text] parses again. The writer does not always write what the reader reads back: a key over 128 characters is
+     * written as `? key`, and blank lines kept before its value then land where the value should be.
+     */
+    fun readable(text: String): Boolean = try {
+        Compose(load).composeString(text)
+        true
+    } catch (_: YamlEngineException) {
+        false
+    } catch (_: ClassCastException) {
+        false
     }
 
     fun emptyMapping(): MappingNode = MappingNode(Tag.MAP, mutableListOf(), FlowStyle.BLOCK)

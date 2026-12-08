@@ -121,12 +121,16 @@ public class Confirmation(
         val key = senderKey(context.source)
         val now = clock.monotonicNanos()
         sweeper.sweep(pending, now) { now - it.second >= 0 }
-        val waiting = pending.remove(key)
-        if (waiting != null && waiting.first == context.input && now - waiting.second < 0) {
+        var confirmed = false
+        // One step per sender: two requests racing must not both take the pending one and both leave a new one.
+        pending.compute(key) { _, waiting ->
+            confirmed = waiting != null && waiting.first == context.input && now - waiting.second < 0
+            if (confirmed) null else context.input to now + window.inWholeNanoseconds
+        }
+        if (confirmed) {
             proceed()
             return
         }
-        pending[key] = context.input to now + window.inWholeNanoseconds
         context.reply(messages.confirm, "window" to readable(window))
     }
 }

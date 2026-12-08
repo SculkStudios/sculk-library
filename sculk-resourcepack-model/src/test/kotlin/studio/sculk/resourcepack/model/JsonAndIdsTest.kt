@@ -32,6 +32,14 @@ class JsonAndIdsTest {
         }
     }
 
+    // Regression, found by fuzzing: digits of other scripts were read as a number and then threw NumberFormatException.
+    @Test
+    fun `a number written with digits of another script fails as invalid input instead of throwing`() {
+        listOf("[1.٣]", "١", "1e٢", "-٩").forEach { text ->
+            assertTrue(JsonValue.parse(text) is SculkFailure.InvalidInput, text)
+        }
+    }
+
     @Test
     fun `NaN and infinities are refused as JSON numbers`() {
         assertThrows<IllegalArgumentException> { JsonNumber.of(Double.NaN) }

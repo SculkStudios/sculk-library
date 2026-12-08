@@ -1,6 +1,7 @@
 plugins {
     id("sculk.library")
     id("sculk.publish")
+    id("sculk.fuzz")
 }
 
 description =

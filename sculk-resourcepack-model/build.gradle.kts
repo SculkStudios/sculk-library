@@ -4,6 +4,7 @@ import studio.sculk.gradle.serverMatrix
 plugins {
     id("sculk.library")
     id("sculk.publish")
+    id("sculk.fuzz")
 }
 
 description = "Sculk Studio resource pack model: typed item model definitions, models, atlases, fonts, glyphs, " +

@@ -1,6 +1,8 @@
 plugins {
     id("sculk.library")
     id("sculk.publish")
+    id("sculk.lincheck")
+    id("sculk.fuzz")
 }
 
 description = "Sculk Studio commands: immutable command specs, a typed DSL, middleware, help and a server-free dispatcher."

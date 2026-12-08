@@ -134,6 +134,39 @@ jobs:
             integration-tests/databases/build/reports/
             integration-tests/valkey/build/reports/
 
+  # Lincheck model checking of the concurrent structures and a replay of every fuzz target's seeds and past
+  # failures, on Java 21 and 25. A few minutes, but not on every dev push: pull requests and on demand.
+  # Time-boxed fuzzing itself is the on-demand Fuzz workflow.
+  hardening:
+    name: Concurrency checks and fuzz replay
+    runs-on: ubuntu-latest
+    needs: build
+    if: github.event_name != 'push'
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: |
+            21
+            25
+
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: true
+
+      - name: Lincheck and fuzz regression on Java 21 and 25
+        run: ./gradlew --continue lincheckTest lincheckTestJdk25 fuzzTest fuzzTestJdk25
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hardening-reports
+          path: "**/build/reports/tests/"
+
   # One job per suite, so a failing suite never hides the others; every server is pinned in
   # gradle/servers.json.
   servers:

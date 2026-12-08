@@ -1,6 +1,7 @@
 plugins {
     id("sculk.paper-adapters")
     id("sculk.publish")
+    id("sculk.fuzz")
 }
 
 description =
