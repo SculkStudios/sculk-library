@@ -50,5 +50,6 @@ bun run build  # what CI builds
 ```
 
 The roadmap page is generated from `MODULES.md` at build time. Code examples on these pages are
-written against the current API; the compiled-snippet pipeline described in `DOCS_ARCHITECTURE.md`,
-which will import examples from compiled sources instead, is planned for milestone M6.
+written by hand against the current API and are not compiled yet. A pipeline that compiles them, or
+imports them from compiled sources, is not built; until it is, 6.0 cannot ship, since a documentation
+snippet that fails to compile is a release blocker (`REBUILD.md`).
