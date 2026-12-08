@@ -68,11 +68,97 @@ menus.open(player, counter, Counter())
 - `placeholders { player -> resolver }` fills [placeholders](/guides/placeholders/) in titles and
   icons per player; `session.refresh()` rebuilds icons whose placeholder values changed.
 
+## Tabs
+
+`tabMenu` (`@SculkExperimental`) builds a menu of tabs: a row of tab buttons, and the selected tab's
+own render under them. Every tab keeps its own state, so a tab you leave on its third row is still
+there when you come back.
+
+```kotlin
+data class Browse(val offset: Int = 0)
+
+val shop = tabMenu<Browse>(MenuLayout.chest(6)) {
+    title("<primary>Shop")
+    buttons(listOf(0, 1, 2))
+    buttonFill = item(Material.GRAY_STAINED_GLASS_PANE) { name = " " }
+    tab("tools", Browse()) {
+        icon = item(Material.IRON_PICKAXE) { name = "Tools" }
+        selectedIcon = item(Material.DIAMOND_PICKAXE) { name = "Tools" }
+        render { state -> /* slots, paginate or scroll, from this tab's own state */ }
+    }
+    tab("staff", Browse()) {
+        icon = item(Material.COMMAND_BLOCK) { name = "Staff" }
+        permission("shop.staff")
+        render { state -> /* ... */ }
+    }
+    onTabChange { player, from, to -> player.playSound(click) }
+}
+
+menus.open(player, shop.menu, shop.start())
+```
+
+- Switching tabs is a state change: the view stays open and only the slots that differ between the
+  two tabs are written. A title that changes with the tab (`title("Shop: <tab>") { mapOf("tab" to it.selected) }`)
+  reopens the view at every switch, as Paper cannot retitle an open inventory; keep it fixed to avoid that.
+- Inside a tab's render, `state` is that tab's state, and a handler's `update { }` changes only that tab.
+  The session's state is a `TabState`: `selected`, `state(tab)`, `select(tab)` and `update(tab) { }`,
+  so `session.update { it.select("staff") }` switches from code (without running `onTabChange`).
+- The visible tabs take the `buttons` slots in order; the rest show `buttonFill`. A tab's content
+  cannot draw on a button slot, and `fill` and `border` leave those slots alone.
+- `permission(node)` or `visibleTo { player -> }` hides a tab; `enabledFor { player -> }` shows it with
+  `disabledIcon` and refuses to open it. Both are asked again at every click, so a permission taken
+  away while the menu is open applies on the next click: that tab's button and content run nothing,
+  and the menu redraws without it. A selected tab the player may not use falls back to the first one
+  they may.
+
+## Scrolling
+
+`scroll` (`@SculkExperimental`) lays a list out over a rectangle of the menu and scrolls it a row (or
+a column) at a time; `scrollButtons` adds the arrows, each shown only while it leads somewhere:
+
+```kotlin
+val market = menu<Int>(MenuLayout.chest(6)) {
+    render { offset ->
+        val view = scroll(
+            rows = 0..4,
+            columns = 0..8,
+            entries = { listings.current() },
+            offset = offset,
+            icon = { it.icon },
+            key = { it.id },
+        ) { listing -> buy(player, listing) }
+        scrollButtons(view, backSlot = 45, forwardSlot = 53, upArrow, downArrow) { next -> update { next } }
+    }
+}
+```
+
+- `direction = ScrollDirection.VERTICAL` (the default) fills rows left to right and scrolls by rows;
+  `HORIZONTAL` fills columns top to bottom and scrolls by columns. `scroll` returns the `Scroll` shown
+  (`offset`, `max`, `canScrollBack`, `canScrollForward`), clamped so a list that shrank shows its last lines.
+  `scrollButtons(..., step = 5)` jumps further.
+- Scrolling is a state change like any other: the view stays open and only the slots whose item
+  changed are written.
+- `entries` is a source, read on the player's thread when the menu draws and again at every click.
+  A click hands its handler the entry the slot holds **now**, and only while that entry has the `key`
+  and the icon the player was shown. If the list changed under the player, say an entry was bought
+  by someone else or a new one was inserted above it, the click runs nothing and the menu redraws, so
+  a stale or vanished entry is never handed out. When only data the icon does not show changed (stock,
+  for instance), the handler gets the current entry and should check it as usual.
+- A slot whose entry a redraw just changed runs no handler for the rest of that tick: the client sent
+  such a click while it still showed the old entry. This covers a scroll and a content click arriving
+  together, and a click on content right after a tab switch.
+- Call `session.redraw()` (`@SculkExperimental`) when the source changes, from any thread, to show it:
+  only slots whose item changed are written. `refresh()` rebuilds every item and is for placeholder
+  values instead.
+- Vanilla clients send no mouse-wheel input to an open inventory, so scrolling is always by buttons.
+
 ## Locked by default
 
 Nothing enters or leaves a menu except through its handlers. Every route an item can take into it
 is closed, including the ones that start in the player's own inventory: shift-clicks, double-click
 collecting, number keys and the offhand key, drags that touch the menu and creative-mode clicks.
+Tab and scroll menus are ordinary menus underneath and keep every one of these locks. A number
+key or shift-click on a menu slot presses that slot's button and moves nothing.
 `allowPlayerInventory = true` lets players rearrange their own inventory while the menu is open;
 nothing from it reaches the menu either way.
 
@@ -149,6 +235,9 @@ player's thread. The menus of a `Menus` close with the scope it was created with
   player's thread and that no item gets in. It also answers and cancels an anvil prompt, makes
   one trade go through and another be refused, and plays an exploit client: double-clicks, swaps,
   drops, drags, stale and foreign raw clicks, click floods, and buying a refused offer by paying
-  for it while an allowed one is selected. A sign prompt is answered with capped lines, and
+  for it while an allowed one is selected. It switches tabs and scrolls rows and checks what the
+  client is shown, clicks an entry that changed on the server and gets nothing stale, and floods tab
+  switches, scrolls and claims without an item leaving or an entry being handed out twice, on Paper
+  26.3, Paper 1.21.4 and Folia 26.3. A sign prompt is answered with capped lines, and
   cancelled by a second client leaving mid-prompt, on Paper 26.3 and Folia 26.3, and refused on 1.21.4.
 </Aside>
