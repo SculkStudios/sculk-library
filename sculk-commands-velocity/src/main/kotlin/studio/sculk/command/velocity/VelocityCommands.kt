@@ -10,6 +10,7 @@ import com.velocitypowered.api.proxy.ProxyServer
 import com.velocitypowered.api.proxy.server.RegisteredServer
 import net.kyori.adventure.audience.Audience
 import studio.sculk.SculkFailure
+import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
@@ -57,8 +58,12 @@ public class VelocityCommands internal constructor(
     /** Handlers for exceptions no command handles itself. */
     public val errors: CommandErrors = CommandErrors()
 
-    /** Registers [spec] at once; Velocity accepts commands at any time. A taken label is a wiring bug and throws. */
-    public fun register(spec: CommandSpec) {
+    /**
+     * Registers [spec] at once; Velocity accepts commands at any time, so config-driven commands
+     * register and close as their config changes. A taken label is a wiring bug and throws. Closing
+     * the handle unregisters the command; the plugin scope closes it otherwise.
+     */
+    public fun register(spec: CommandSpec): SculkHandle {
         val manager = runtime.proxy.commandManager
         (listOf(spec.name) + spec.aliases).forEach { label ->
             check(!manager.hasCommand(label)) { "/$label is already registered on this proxy." }
@@ -68,7 +73,11 @@ public class VelocityCommands internal constructor(
         val meta = manager.metaBuilder(command).aliases(*spec.aliases.toTypedArray()).plugin(plugin).build()
         manager.register(meta, command)
         // Unregistering by name would remove only that label and leave the aliases registered.
-        runtime.scope.resources.onClose { manager.unregister(meta) }
+        val onClose = runtime.scope.resources.onClose { manager.unregister(meta) }
+        return SculkHandle.once {
+            onClose.close()
+            manager.unregister(meta)
+        }
     }
 
     public fun register(vararg specs: CommandSpec) {

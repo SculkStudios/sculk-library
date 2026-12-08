@@ -116,6 +116,7 @@ public final class studio/sculk/command/paper/PaperCommandSourceKt {
 }
 
 public final class studio/sculk/command/paper/PaperCommands {
+	public final fun add ([Lstudio/sculk/command/CommandSpec;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getErrors ()Lstudio/sculk/command/CommandErrors;
 	public final fun getMessages ()Lstudio/sculk/command/CommandMessages;
 	public final fun getText ()Lstudio/sculk/text/Text;

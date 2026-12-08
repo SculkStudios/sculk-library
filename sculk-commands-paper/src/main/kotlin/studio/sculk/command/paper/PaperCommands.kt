@@ -14,7 +14,9 @@ import org.bukkit.command.PluginIdentifiableCommand
 import org.bukkit.event.command.UnknownCommandEvent
 import org.bukkit.event.server.ServerLoadEvent
 import org.bukkit.help.IndexHelpTopic
+import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
+import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.command.ArgumentHandle
@@ -30,6 +32,7 @@ import studio.sculk.command.didYouMean
 import studio.sculk.event.EventPriority
 import studio.sculk.event.listen
 import studio.sculk.execution.ExecutionContext
+import studio.sculk.map
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.service.find
 import studio.sculk.service.register
@@ -119,9 +122,44 @@ public class PaperCommands internal constructor(
      * sender's world or game mode resends a player's tree when it changes.
      */
     public fun register(spec: CommandSpec) {
-        check(!published) { "/${spec.name} was registered after the server built its command tree; register commands in start()." }
+        check(!published) {
+            "/${spec.name} was registered after the server built its command tree; register commands in start(), or add() them later."
+        }
         specs += spec
         followContext(spec.root)
+    }
+
+    /**
+     * Adds [added] at run time, for commands read from a config. Paper takes commands only while it
+     * builds its command tree, so once the tree is built Sculk has it rebuilt by reloading the
+     * server's data packs, as `/minecraft:reload` does: every data pack, recipe, tag and advancement
+     * reloads and each player is sent the new tree, a pause a large server notices. Batch changes
+     * into one call. Before the tree is built this registers as [register] does, without a reload.
+     *
+     * Suspends until the reload has finished on the global thread. Closing the handle removes the
+     * commands, with another reload. Fails with [SculkFailure.UnsupportedCapability] where the
+     * server refuses to reload data packs, and the commands are not added.
+     */
+    @SculkExperimental
+    public suspend fun add(vararg added: CommandSpec): SculkResult<SculkHandle> {
+        val batch = added.toList()
+        batch.forEach { followContext(it.root) }
+        specs += batch
+        val handle = SculkHandle.once {
+            specs.removeAll(batch.toSet())
+            if (published) runtime.scope.launch(runtime.scope.execution.dispatcher(ExecutionContext.Global)) { reloadTree() }
+        }
+        if (!published) return SculkResult.success(handle)
+        val reloaded = withContext(runtime.scope.execution.dispatcher(ExecutionContext.Global)) { reloadTree() }
+        if (reloaded is SculkFailure) specs.removeAll(batch.toSet())
+        return reloaded.map { handle }
+    }
+
+    private fun reloadTree(): SculkResult<Unit> = try {
+        Bukkit.reloadData()
+        SculkResult.success(Unit)
+    } catch (refused: UnsupportedOperationException) {
+        SculkFailure.UnsupportedCapability("reloading data packs", refused.message ?: "this server does not reload data packs")
     }
 
     @OptIn(SculkExperimental::class)
