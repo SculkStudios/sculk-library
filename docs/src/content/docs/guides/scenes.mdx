@@ -227,8 +227,12 @@ shown.onClick("button") { click ->
   cannot turn or scale, so a transform moves it by its translation only. `responsive` plays the
   arm-swing response on the client.
 - A handler runs on the clicking player's thread, so it can change that player directly. Hits arrive
-  as `ATTACK`. Right clicks arrive as `INTERACT` with the hand, once per click.
-- An interaction is hidden and shown with the scene like any other node.
+  as `ATTACK`. Right clicks arrive as `INTERACT` with the hand.
+- Each player's hits, and each player's right clicks, reach the handler at most once per
+  `clickCooldown`, 200 ms unless `interaction(id, clickCooldown, ...)` sets another, whichever hand
+  made them; never less than one tick. An auto-clicker or alternating hands cannot run it faster.
+- An interaction is hidden and shown with the scene like any other node, and a player the scene is
+  hidden from cannot click it, even by sending the entity's id.
 
 ## Threads, chunks and cleanup
 
