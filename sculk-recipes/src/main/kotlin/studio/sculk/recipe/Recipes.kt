@@ -7,6 +7,11 @@ import org.bukkit.Material
 import org.bukkit.NamespacedKey
 import org.bukkit.Server
 import org.bukkit.Tag
+import org.bukkit.event.EventHandler
+import org.bukkit.event.EventPriority
+import org.bukkit.event.HandlerList
+import org.bukkit.event.Listener
+import org.bukkit.event.inventory.BrewEvent
 import org.bukkit.inventory.BlastingRecipe
 import org.bukkit.inventory.CampfireRecipe
 import org.bukkit.inventory.FurnaceRecipe
@@ -21,6 +26,7 @@ import org.bukkit.inventory.SmokingRecipe
 import org.bukkit.inventory.StonecuttingRecipe
 import org.bukkit.inventory.TransmuteRecipe
 import org.bukkit.inventory.meta.trim.TrimPattern
+import org.bukkit.plugin.Plugin
 import studio.sculk.ResourceScope
 import studio.sculk.SculkHandle
 import studio.sculk.annotation.SculkStable
@@ -29,6 +35,8 @@ import studio.sculk.paper.service
 import java.lang.invoke.MethodHandle
 import java.lang.invoke.MethodHandles
 import java.lang.invoke.MethodType
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Registers [RecipeSpec]s with the server for as long as a scope lives.
@@ -38,7 +46,34 @@ import java.lang.invoke.MethodType
  * soon as they are registered; closing the scope removes them.
  */
 @SculkStable
-public class Recipes internal constructor(private val server: Server, private val pluginScope: ResourceScope) {
+public class Recipes internal constructor(private val plugin: Plugin, private val pluginScope: ResourceScope) {
+    private val server: Server = plugin.server
+
+    /** This instance's potion mixes, newest first as Paper tries them; empty where brewing is data-driven. */
+    private val mixes = CopyOnWriteArrayList<Mix>()
+    private val listening = AtomicBoolean()
+
+    private val mixResults = object : Listener {
+        // Paper 26.1 and 26.2 return an input without a potion type unchanged before trying plugin potion
+        // mixes, so the stand brews and spends the ingredient but leaves the bottle as it was. Earlier Paper
+        // tries plugin mixes first, so its result already differs from the input and is left alone.
+        @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+        fun onBrew(event: BrewEvent) {
+            val ingredient = event.contents.ingredient ?: return
+            val results = event.results
+            for (slot in results.indices) {
+                val input = event.contents.getItem(slot) ?: continue
+                if (input.isEmpty || results[slot] != input) continue
+                val mix = mixes.firstOrNull { it.input.test(input) && it.ingredient.test(ingredient) } ?: continue
+                results[slot] = mix.result.clone()
+            }
+        }
+    }
+
+    init {
+        pluginScope.onClose { HandlerList.unregisterAll(mixResults) }
+    }
+
     /**
      * Adds every one of [specs] and returns a handle that removes them, also run when [scope]
      * closes; by default that is the plugin's scope. Throws [IllegalArgumentException] when a key is taken, a tag or trim pattern does not
@@ -73,7 +108,10 @@ public class Recipes internal constructor(private val server: Server, private va
             is RecipeSpec.Brewing -> {
                 val result = spec.result.create()
                 if (brewing == null) {
-                    server.potionBrewer.addPotionMix(PotionMix(spec.key, result, choice(spec.input), choice(spec.ingredient)))
+                    val mix = Mix(spec.key, result, choice(spec.input), choice(spec.ingredient))
+                    server.potionBrewer.addPotionMix(PotionMix(mix.key, mix.result, mix.input, mix.ingredient))
+                    mixes.add(0, mix)
+                    if (listening.compareAndSet(false, true)) server.pluginManager.registerEvents(mixResults, plugin)
                     return
                 }
                 brewing.invoke(spec.key, result, choice(spec.input), choice(spec.ingredient)) as Recipe
@@ -133,6 +171,7 @@ public class Recipes internal constructor(private val server: Server, private va
     private fun remove(spec: RecipeSpec) {
         if (spec is RecipeSpec.Brewing && BREWING_RECIPE == null) {
             server.potionBrewer.removePotionMix(spec.key)
+            mixes.removeIf { it.key == spec.key }
         } else {
             server.removeRecipe(spec.key, true)
         }
@@ -181,6 +220,8 @@ public class Recipes internal constructor(private val server: Server, private va
         }
     }
 
+    private class Mix(val key: NamespacedKey, val result: ItemStack, val input: RecipeChoice, val ingredient: RecipeChoice)
+
     private companion object {
         // From 26.3 brewing mixes are data-driven recipes; PotionBrewer's mixes remain for older servers.
         val BREWING_RECIPE: MethodHandle? = runCatching {
@@ -216,5 +257,4 @@ public class Recipes internal constructor(private val server: Server, private va
 
 /** The [Recipes] of [runtime]'s plugin: made on the first call, the same instance on every later one. */
 @SculkStable
-public fun Recipes(runtime: PaperRuntime): Recipes =
-    runtime.service(Recipes::class) { Recipes(runtime.plugin.server, runtime.scope.resources) }
+public fun Recipes(runtime: PaperRuntime): Recipes = runtime.service(Recipes::class) { Recipes(runtime.plugin, runtime.scope.resources) }
