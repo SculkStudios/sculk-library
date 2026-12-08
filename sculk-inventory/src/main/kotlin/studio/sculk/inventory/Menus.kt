@@ -237,11 +237,33 @@ public class MenuSession<S : Any> internal constructor(
 
     private var holder: MenuHolder? = null
     private var rendered: Map<Int, ItemSpec> = emptyMap()
+
+    // What each slot shows as of the last draw, for tests.
+    internal val shown: Map<Int, ItemSpec> get() = rendered
     private var handlers: Map<Int, MenuClick<S>.() -> Unit> = emptyMap()
+    private var keys: Map<Int, Any> = emptyMap()
     private var title: MenuTitle? = null
 
     // Player thread only: one reopen is pending however many updates in a tick change the title.
     private var retitling = false
+
+    // Player thread only: keyed slots a redraw changed this tick. The client sent any click on them that
+    // arrives before the next tick while it still showed the old entry, so such a click runs nothing.
+    private val fresh = HashSet<Int>()
+    private var settling = false
+
+    internal val control: MenuControl<S> = object : MenuControl<S> {
+        override fun update(transform: (S) -> S) = this@MenuSession.update(transform)
+
+        override fun refresh() = this@MenuSession.refresh()
+
+        @OptIn(SculkExperimental::class)
+        override fun redraw() = this@MenuSession.redraw()
+
+        override fun close() = this@MenuSession.close()
+
+        override fun <T : Any> open(menu: MenuSpec<T>, state: T) = openNext(menu, state)
+    }
 
     // Set the moment a close or a next menu is asked for: the view stays up until the next tick, and a
     // second click in that tick must not run a handler again (a purchase twice, a reward twice).
@@ -257,7 +279,7 @@ public class MenuSession<S : Any> internal constructor(
         onPlayer(later = false) {
             if (!isOpen) return@onPlayer
             current = transform(current)
-            redraw()
+            repaint()
         }
     }
 
@@ -266,7 +288,18 @@ public class MenuSession<S : Any> internal constructor(
         onPlayer(later = false) {
             if (!isOpen) return@onPlayer
             rendered = emptyMap()
-            redraw()
+            repaint()
+        }
+    }
+
+    /**
+     * Draws the current state again on the player's thread, writing only slots whose item changed: for a
+     * render that reads a list outside the state, such as a [MenuRender.scroll] source, after the list changed.
+     */
+    @SculkExperimental
+    public fun redraw() {
+        onPlayer(later = false) {
+            if (isOpen) repaint()
         }
     }
 
@@ -299,7 +332,10 @@ public class MenuSession<S : Any> internal constructor(
         this.holder = holder
         title = newTitle
         rendered = emptyMap()
-        draw(menu.draw(current), resolver)
+        // A new window: a click the client sent to the old one never reaches this one, so nothing here is fresh.
+        keys = emptyMap()
+        draw(menu.draw(current, player), resolver)
+        fresh.clear()
         // Registered before the window opens: the client can see it before this returns, and a scope
         // closing from another thread in that moment must find the session.
         val first = !isOpen
@@ -330,8 +366,8 @@ public class MenuSession<S : Any> internal constructor(
 
     // Draws at once, so a second click in this tick finds the new render's handlers; Paper cannot
     // retitle an open inventory, so a new title reopens the view after this tick's click.
-    private fun redraw() {
-        draw(menu.draw(current), resolver())
+    private fun repaint() {
+        draw(menu.draw(current, player), resolver())
         if (menu.title(current) == title || retitling) return
         retitling = true
         onPlayer(later = true) {
@@ -348,6 +384,16 @@ public class MenuSession<S : Any> internal constructor(
         render.drawn = true
         rendered = render.icons
         handlers = render.handlers
+        val changed = (keys.keys + render.keys.keys).filter { keys[it] != render.keys[it] }
+        keys = render.keys
+        if (changed.isEmpty()) return
+        fresh += changed
+        if (settling) return
+        settling = true
+        onPlayer(later = true) {
+            settling = false
+            fresh.clear()
+        }
     }
 
     internal fun verdict(event: InventoryClickEvent): Verdict = when {
@@ -365,10 +411,10 @@ public class MenuSession<S : Any> internal constructor(
     internal fun click(event: InventoryClickEvent) {
         val verdict = verdict(event)
         if (verdict != Verdict.ALLOW) event.isCancelled = true
-        if (verdict != Verdict.BUTTON || leaving) return
+        if (verdict != Verdict.BUTTON || leaving || event.rawSlot in fresh) return
         val handler = handlers[event.rawSlot] ?: return
         try {
-            MenuClick(player, current, event.rawSlot, event.click, this).handler()
+            MenuClick(player, current, event.rawSlot, event.click, control).handler()
         } catch (failure: Exception) {
             menus.plugin.logger.log(Level.SEVERE, "A menu handler for slot ${event.rawSlot} failed for ${player.name}", failure)
         }
