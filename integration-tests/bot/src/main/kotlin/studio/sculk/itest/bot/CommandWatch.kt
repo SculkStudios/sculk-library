@@ -33,10 +33,17 @@ object CommandWatch {
             paths += here
             if (depth < DEPTH) node.childIndices.forEach { visit(it, here, depth + 1) }
         }
-        nodes[packet.firstNodeIndex].childIndices
+        nodes[rootIndex(packet)].childIndices
             .filter { nodes[it].name?.startsWith("itest-") == true }
             .forEach { visit(it, "", 1) }
         return paths
+    }
+
+    // MCProtocolLib 26.4 renamed getFirstNodeIndex to getRootIndex; the preview client compiles these sources against it.
+    private fun rootIndex(packet: ClientboundCommandsPacket): Int {
+        val type = packet.javaClass
+        val getter = runCatching { type.getMethod("getRootIndex") }.getOrElse { type.getMethod("getFirstNodeIndex") }
+        return getter.invoke(packet) as Int
     }
 
     private fun label(node: CommandNode): String = when (node.type) {
