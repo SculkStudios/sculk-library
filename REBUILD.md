@@ -241,10 +241,10 @@ Done:
 - **Provenance and code scanning.** `release.yml`'s `attest` job records signed SLSA build provenance
   (`actions/attest-build-provenance`, pinned by SHA) for every published jar, every module SBOM and the
   aggregate SBOM once Central has accepted the release, before the push to repo.sculk.studio; it is the only
-  job with `id-token: write` and `attestations: write`. The `CodeQL` workflow analyses the Kotlin and Java
-  (build mode `manual`: the main source sets compiled under the tracer, since `none` skips Kotlin) and the
-  docs' TypeScript on pull requests into main, pushes to main and weekly. CodeQL 2.27.6 lists Kotlin up to
-  2.4.2x and the build is on 2.5.0; its first run shows whether the Kotlin is extracted.
+  job with `id-token: write` and `attestations: write`. The `CodeQL` workflow analyses the docs'
+  TypeScript on pull requests into main, pushes to main and weekly. Kotlin is not analysed yet: CodeQL 2.27.6
+  refuses Kotlin 2.5.0 ("supports versions below 2.4.30"), so the java-kotlin job returns once a CodeQL release
+  supports 2.5.
 - **Release signing and Central** (ADR-0062). The `studio.sculk` namespace is verified on Maven Central; releases
   are signed by `6F128C3A9B1013A0D311202DD1CB3D94A75B9306` (Sculk Studios Releases, on keys.openpgp.org until
   2029-12-07); the signing key, its password, the Central token and the repo.sculk.studio deploy key are
@@ -353,7 +353,7 @@ behaviour · resource cleanup · stability marker · performance sanity check ·
 | A release does not reach Central and repo.sculk.studio intact | **Open** until `release.yml` has run on GitHub; rehearsed locally (ADR-0062). |
 | Release artifacts are not reproducible | Held: every file rebuilds byte for byte in a second directory (`checkReleaseReproducible`, the `Release rehearsal` workflow). A rebuild on a second runner image and a comparison with what Central serves follow after 6.0. |
 | A dependency boundary is broken | Held: the architecture check. |
-| Dependency verification, the licence allow-list, the SBOM or provenance attestations are missing | Held: verification and the allow-list fail the build, every module and the release carry a CycloneDX SBOM, and `release.yml` attests build provenance for the jars and SBOMs; CodeQL scans pull requests into main. |
+| Dependency verification, the licence allow-list, the SBOM or provenance attestations are missing | Held: verification and the allow-list fail the build, every module and the release carry a CycloneDX SBOM, and `release.yml` attests build provenance for the jars and SBOMs; CodeQL scans the docs on pull requests into main (Kotlin once CodeQL supports 2.5). |
 | A module marked for 6.0 is missing | Held: every 6.0 module in `MODULES.md` is done; `sculk-velocity-runtime`, `sculk-codegen-annotations` and `sculk-codegen-ksp` are planned after 6.0, and the BOM and catalog, generated from the published projects, do not name them. |
 
 ## Code
