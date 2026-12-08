@@ -307,6 +307,28 @@ class PacketsTest {
     }
 
     @Test
+    fun `a chunk send redraws only the virtual entities and client blocks in that chunk, following moves`() {
+        val entity = packets.entities(
+            runtime.scope,
+        ).spawn("minecraft:armor_stand", world, EntityPosition(1.5, 64.0, 1.5), viewers = listOf(steve.id))
+        val blocks = packets.blocks(runtime.scope)
+        val far = BlockPosition(40, 64, -20)
+        blocks.set(steve.id, world, mapOf(origin to gold, far to gold))
+        entity.move(EntityPosition(33.0, 64.0, -17.0))
+        packets.clearReceived(steve.id)
+        packets.chunkSent(steve.id, world, 0, 0)
+        assertEquals(listOf(BlockChange(origin, gold)), packets.received(steve.id), "the entity left chunk 0, 0")
+        packets.clearReceived(steve.id)
+        packets.chunkSent(steve.id, world, 2, -2)
+        assertEquals(setOf(SpawnEntity::class.java, BlockChange::class.java), packets.received(steve.id).map { it.javaClass }.toSet())
+        assertTrue(blocks.clear(steve.id, world, far))
+        entity.close()
+        packets.clearReceived(steve.id)
+        packets.chunkSent(steve.id, world, 2, -2)
+        assertTrue(packets.received(steve.id).isEmpty())
+    }
+
+    @Test
     fun `closing client blocks restores the real blocks for every viewer`() {
         val blocks = packets.blocks(runtime.scope)
         blocks.set(steve.id, world, mapOf(origin to gold, BlockPosition(0, 65, 0) to gold))

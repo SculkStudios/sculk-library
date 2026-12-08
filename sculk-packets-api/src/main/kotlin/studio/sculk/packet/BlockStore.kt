@@ -10,7 +10,7 @@ import java.util.concurrent.ConcurrentHashMap
  */
 internal class BlockStore(private val engine: PacketEngine, private val name: String) : ClientBlocks {
     private val lock = Any()
-    private val blocks = ConcurrentHashMap<UUID, ConcurrentHashMap<WorldKey, ConcurrentHashMap<BlockPosition, PacketBlock>>>()
+    private val blocks = ConcurrentHashMap<UUID, ConcurrentHashMap<WorldKey, WorldBlocks>>()
     private var guards: List<PacketHandle> = emptyList()
     private var closed = false
 
@@ -37,12 +37,12 @@ internal class BlockStore(private val engine: PacketEngine, private val name: St
     }
 
     override fun clear(viewer: UUID, world: WorldKey) {
-        val removed = blocks[viewer]?.remove(world) ?: return
-        if (removed.isNotEmpty()) engine.source.resendBlocks(viewer, world, removed.keys.toList())
+        val removed = blocks[viewer]?.remove(world)?.positions() ?: return
+        if (removed.isNotEmpty()) engine.source.resendBlocks(viewer, world, removed)
     }
 
     fun chunkSent(viewer: UUID, world: WorldKey, chunkX: Int, chunkZ: Int) {
-        val here = blocks[viewer]?.get(world)?.filterKeys { it.chunkX == chunkX && it.chunkZ == chunkZ }.orEmpty()
+        val here = blocks[viewer]?.get(world)?.chunk(chunkKey(chunkX, chunkZ))?.toMap().orEmpty()
         if (here.isNotEmpty()) sendAll(viewer, here)
     }
 
@@ -58,13 +58,13 @@ internal class BlockStore(private val engine: PacketEngine, private val name: St
             guards = emptyList()
             blocks.toMap().also { blocks.clear() }
         }
-        held.forEach { (viewer, worlds) -> worlds.forEach { (world, at) -> engine.source.resendBlocks(viewer, world, at.keys.toList()) } }
+        held.forEach { (viewer, worlds) -> worlds.forEach { (world, at) -> engine.source.resendBlocks(viewer, world, at.positions()) } }
         engine.forget(this)
     }
 
     private fun of(viewer: UUID, world: WorldKey) = blocks.computeIfAbsent(viewer) {
         ConcurrentHashMap()
-    }.computeIfAbsent(world) { ConcurrentHashMap() }
+    }.computeIfAbsent(world) { WorldBlocks() }
 
     private fun sendAll(viewer: UUID, changes: Map<BlockPosition, PacketBlock>) {
         val single = changes.entries.singleOrNull()
@@ -72,7 +72,7 @@ internal class BlockStore(private val engine: PacketEngine, private val name: St
         engine.source.send(viewer, packet, silently = true)
     }
 
-    private fun mine(viewer: UUID): Map<BlockPosition, PacketBlock>? {
+    private fun mine(viewer: UUID): WorldBlocks? {
         val worlds = blocks[viewer] ?: return null
         val world = engine.source.world(viewer) ?: return null
         return worlds[world]
@@ -91,7 +91,39 @@ internal class BlockStore(private val engine: PacketEngine, private val name: St
         engine.register(PacketType.MULTI_BLOCK_CHANGE, -1, guard = true, GuardFailure.PASS, Int.MAX_VALUE) { event ->
             val mine = mine(event.viewer) ?: return@register
             val changes = event.packet.changes
-            if (changes.keys.none(mine::containsKey)) return@register
+            if (changes.keys.none { mine[it] != null }) return@register
             event.packet = MultiBlockChange(changes.mapValues { (at, block) -> mine[at] ?: block })
         }
+
+    internal companion object {
+        /** One chunk of one world, as one key. */
+        fun chunkKey(chunkX: Int, chunkZ: Int): Long = (chunkX.toLong() shl 32) or (chunkZ.toLong() and 0xFFFFFFFFL)
+    }
+
+    /** One viewer's client blocks in one world, by chunk, so a chunk send reads only its own. */
+    private class WorldBlocks {
+        private val chunks = ConcurrentHashMap<Long, ConcurrentHashMap<BlockPosition, PacketBlock>>()
+
+        fun chunk(key: Long): Map<BlockPosition, PacketBlock>? = chunks[key]
+
+        operator fun get(position: BlockPosition): PacketBlock? = chunks[key(position)]?.get(position)
+
+        fun putAll(blocks: Map<BlockPosition, PacketBlock>) {
+            // Inside compute, so a concurrent remove that empties the chunk cannot drop the block.
+            blocks.forEach { (at, block) -> chunks.compute(key(at)) { _, here -> (here ?: ConcurrentHashMap()).also { it[at] = block } } }
+        }
+
+        fun remove(position: BlockPosition): PacketBlock? {
+            var removed: PacketBlock? = null
+            chunks.computeIfPresent(key(position)) { _, here ->
+                removed = here.remove(position)
+                here.ifEmpty { null }
+            }
+            return removed
+        }
+
+        fun positions(): List<BlockPosition> = chunks.values.flatMap { it.keys }
+
+        private fun key(at: BlockPosition) = chunkKey(at.chunkX, at.chunkZ)
+    }
 }
