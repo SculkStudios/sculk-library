@@ -15,7 +15,8 @@ import { Aside } from '~/components/mdx';
 
 `sculk-chat` (package `studio.sculk.chat`) formats player chat through Paper's chat renderer, so a
 signed message keeps its signature and stays reportable. Click actions and click callbacks live in
-`sculk-text` and work in any text, chat or not.
+`sculk-text` and work in any text, chat or not. The module is `@SculkExperimental`: opt in with
+`@OptIn(SculkExperimental::class)`, and expect changes in a minor release.
 
 ```kotlin title="build.gradle.kts"
 dependencies {
