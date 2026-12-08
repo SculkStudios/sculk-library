@@ -8,7 +8,13 @@ import org.bukkit.enchantments.Enchantment
 import studio.sculk.SculkFailure
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.getOrThrow
+import org.bukkit.Bukkit
+import org.bukkit.inventory.ItemStack
+import studio.sculk.item.Inventories
 import studio.sculk.item.ItemConfig
+import studio.sculk.item.ItemMatch
+import studio.sculk.item.item
+import studio.sculk.item.matches
 import studio.sculk.item.StatusEffects
 import kotlin.time.Duration.Companion.seconds
 
@@ -51,6 +57,25 @@ internal class ConfigChecks(private val verdict: (String, () -> Pair<Boolean, St
             val effect = StatusEffects.parse("INCREASE_DAMAGE, 10, 2 hidden").getOrThrow()
             val ok = effect.type == Key.key("minecraft:strength") && effect.amplifier == 1 && effect.duration == 10.seconds && !effect.particles
             (ok && StatusEffects.write(effect) == "minecraft:strength 10s 2 hidden") to "effect $effect"
+        }
+        verdict("inventories-count-take-and-match") {
+            val coin = item(Material.GOLD_NUGGET) {
+                name = "<gold>Coin"
+                id = Key.key("shop:coin")
+            }
+            val inventory = Bukkit.createInventory(null, 27)
+            inventory.addItem(coin.with { amount = 40 }.create(), coin.with { amount = 30 }.create(), ItemStack(Material.GOLD_NUGGET, 5))
+            val renamed = coin.create().apply { editMeta { it.displayName(net.kyori.adventure.text.Component.text("Worn coin")) } }
+            val counts = listOf(
+                Inventories.count(inventory, coin),
+                Inventories.count(inventory, coin, ItemMatch.TYPE),
+                Inventories.count(inventory, coin, ItemMatch.EXACT),
+            )
+            val tookTooMany = Inventories.take(inventory, coin, 71)
+            val took = Inventories.take(inventory, coin, 50)
+            val ok = counts == listOf(70, 75, 70) && !tookTooMany && took && Inventories.count(inventory, coin) == 20 &&
+                coin.matches(renamed) && !coin.matches(renamed, ItemMatch.EXACT) && !coin.matches(ItemStack(Material.GOLD_NUGGET))
+            ok to "counts $counts, took too many $tookTooMany, took $took, left ${Inventories.count(inventory, coin)}"
         }
         verdict("item-config-suggests-names") {
             val typo = ItemConfig.read(mapOf("material" to "stone", "enchants" to mapOf("sharpnes" to 1)))

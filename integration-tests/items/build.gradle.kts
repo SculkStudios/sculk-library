@@ -72,5 +72,6 @@ registerServerSuite(
         "item-config-round-trip",
         "item-config-suggests-names",
         "status-effects-from-text",
+        "inventories-count-take-and-match",
     ),
 )

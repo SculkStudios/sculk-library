@@ -391,6 +391,21 @@ val yaml = ItemConfig.write(imported.spec)
 
 Names and lore saved as JSON components become MiniMessage templates.
 
+## Giving, counting and taking
+
+```kotlin
+Inventories.give(player, coin, amount = 200)              // stacks it; what does not fit drops at their feet
+Inventories.count(player.inventory, coin)                  // 200
+Inventories.take(player.inventory, coin, 50)               // all or nothing: false, and nothing taken, if short
+coin.matches(stack)                                        // the same custom item, even renamed
+coin.matches(stack, ItemMatch.TYPE)                        // any gold nugget
+coin.matches(stack, ItemMatch.EXACT)                       // exactly what coin.create() makes, amount aside
+```
+
+`ItemMatch.ID` is the default: a spec with an `id` matches any stack carrying that id, however its
+name or damage changed; a spec without one compares as `EXACT`. These read and change a live
+inventory: call them on the thread that owns it, the player's region thread on Folia.
+
 ## Status effects as text
 
 `StatusEffects.parse` reads effects as configuration writes them, and `give` applies one:
