@@ -21,5 +21,5 @@ registerResultsVerification(
     "Runs the command conformance suite on Paper and Folia and checks every result.",
     runs,
     resultsPath = "plugins/SculkCommands/results.properties",
-    required = listOf("paper-and-interpreter-agree"),
+    required = listOf("paper-and-interpreter-agree", "written-profile-names-resolve-off-thread-and-run-on-the-senders-thread"),
 )
