@@ -23,7 +23,6 @@ import io.papermc.paper.registry.keys.tags.DialogTagKeys
 import io.papermc.paper.tag.TagEntry
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.Component
-import net.kyori.adventure.text.event.ClickCallback
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
@@ -37,10 +36,14 @@ import studio.sculk.dialog.DialogSpec
 import studio.sculk.registry.composeRegistry
 import studio.sculk.text.Text
 import java.time.Duration
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import io.papermc.paper.registry.data.dialog.input.DialogInput as PaperInput
 
 /** Paper 1.21.7 and later. Instantiated by name only, after a probe found the dialog API. */
 internal class PaperDialogAdapter : DialogAdapter {
+    private val showings = ConcurrentHashMap<String, Showing>()
+
     override fun show(
         player: Player,
         spec: DialogSpec,
@@ -49,8 +52,13 @@ internal class PaperDialogAdapter : DialogAdapter {
         answer: (button: Int, values: Map<String, Any?>) -> Unit,
     ) {
         val render = { template: String -> text.render(template, values) }
-        // One use per showing; an unanswered dialog's callbacks expire with the lifetime.
-        val type = type(spec, render) { index -> DialogAction.customClick({ view, _ -> answer(index, read(spec, view)) }, OPTIONS) }
+        val now = System.nanoTime()
+        showings.values.removeIf { now - it.shownAt > LIFETIME_NANOS }
+        val id = UUID.randomUUID().toString().replace("-", "")
+        showings[id] = Showing(player.uniqueId, spec, answer, now)
+        // A custom click by key, routed by the plugin's own listener: a click callback would be held by Paper,
+        // with the plugin's classes, until it expired, even after the plugin is disabled.
+        val type = type(spec, render) { index -> DialogAction.customClick(Key.key(SHOWN, "$id$BUTTON$index"), null) }
         player.showDialog(Dialog.create { factory -> factory.empty().base(base(spec, render)).type(type) })
     }
 
@@ -97,12 +105,25 @@ internal class PaperDialogAdapter : DialogAdapter {
                 val at = id.value().lastIndexOf(BUTTON)
                 if (at < 0) return
                 val button = id.value().substring(at + BUTTON.length).toIntOrNull() ?: return
+                if (id.namespace() == SHOWN) {
+                    answerShown(player, id.value().substring(0, at), button, event.dialogResponseView)
+                    return
+                }
                 val spec = lookup(Key.key(id.namespace(), id.value().substring(0, at))) ?: return
                 answer(player, spec, button, event.dialogResponseView?.let { read(spec, it) } ?: emptyMap())
             }
         }
         plugin.server.pluginManager.registerEvents(listener, plugin)
     }
+
+    // One answer per showing, and only from the player it was shown to: the id travels through the client.
+    private fun answerShown(player: Player, id: String, button: Int, view: DialogResponseView?) {
+        val showing = showings[id]?.takeIf { it.player == player.uniqueId } ?: return
+        if (!showings.remove(id, showing) || System.nanoTime() - showing.shownAt > LIFETIME_NANOS) return
+        showing.answer(button, view?.let { read(showing.spec, it) } ?: emptyMap())
+    }
+
+    private class Showing(val player: UUID, val spec: DialogSpec, val answer: (Int, Map<String, Any?>) -> Unit, val shownAt: Long)
 
     private fun base(spec: DialogSpec, render: (String) -> Component): DialogBase = DialogBase.builder(render(spec.title))
         .canCloseWithEscape(spec.canCloseWithEscape)
@@ -162,6 +183,9 @@ internal class PaperDialogAdapter : DialogAdapter {
     private companion object {
         const val BUTTON = "/button/"
 
-        val OPTIONS: ClickCallback.Options = ClickCallback.Options.builder().uses(1).lifetime(Duration.ofMinutes(10)).build()
+        // Shown dialogs' buttons send `sculk-dialog:<showing>/button/<n>`; registered dialogs keep their own key.
+        const val SHOWN = "sculk-dialog"
+
+        val LIFETIME_NANOS: Long = Duration.ofMinutes(10).toNanos()
     }
 }

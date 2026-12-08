@@ -1,0 +1,6 @@
+name: SculkLeakWatcher
+version: "${version}"
+main: studio.sculk.itest.leaks.LeakWatcherPlugin
+api-version: "1.21"
+# Enabled first, so the threads it records as the baseline are the server's own, not the subject's.
+loadbefore: [SculkLeakSubject]
