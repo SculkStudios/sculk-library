@@ -28,6 +28,7 @@ export const CATEGORIES: readonly { id: string; label: string; icon: string; pag
 		pages: [
 			{ id: 'start/installation' },
 			{ id: 'start/gradle-plugin' },
+			{ id: 'start/maven-plugin' },
 			{ id: 'start/first-plugin' },
 			{ id: 'start/folia' },
 			{ id: 'start/canvas' },
