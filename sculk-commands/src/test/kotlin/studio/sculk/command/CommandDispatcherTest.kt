@@ -10,8 +10,10 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.testkit.FakeClock
 import studio.sculk.testkit.FakeCommandSource
+import studio.sculk.testkit.FakeCooldownStore
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -244,7 +246,7 @@ class CommandDispatcherTest {
     }
 
     @Test
-    fun `a failed run does not start the cooldown`() = runTest {
+    fun `a failed run still starts the cooldown, so a side effect before the failure cannot be repeated`() = runTest {
         val clock = FakeClock()
         var attempts = 0
         register(
@@ -252,12 +254,16 @@ class CommandDispatcherTest {
                 use(Cooldown(1.hours, clock))
                 executes {
                     attempts++
-                    if (attempts == 1) fail("Not yet.")
+                    fail("Not yet.")
                 }
             },
         )
         dispatcher.execute(steve, "claim")
-        assertEquals(CommandResult.Success, dispatcher.execute(steve, "claim"))
+        dispatcher.execute(steve, "claim")
+        assertEquals(1, attempts)
+        clock.advance(java.time.Duration.ofHours(1))
+        dispatcher.execute(steve, "claim")
+        assertEquals(2, attempts)
     }
 
     @Test
@@ -282,12 +288,13 @@ class CommandDispatcherTest {
     }
 
     @Test
-    fun `a run that throws or is cancelled does not start the cooldown`() = runTest {
+    fun `a run that throws or is cancelled still starts the cooldown`() = runTest {
+        val clock = FakeClock()
         val gate = CompletableDeferred<Unit>()
         var attempts = 0
         register(
             command("claim") {
-                use(Cooldown(1.hours, FakeClock()))
+                use(Cooldown(1.hours, clock))
                 executes {
                     attempts++
                     if (attempts == 1) error("database is down")
@@ -296,9 +303,56 @@ class CommandDispatcherTest {
             },
         )
         assertTrue(dispatcher.execute(steve, "claim") is CommandResult.Error)
-        launch(start = CoroutineStart.UNDISPATCHED) { dispatcher.execute(steve, "claim") }.cancelAndJoin()
         assertEquals(CommandResult.Success, dispatcher.execute(steve, "claim"))
-        assertEquals(3, attempts)
+        assertEquals(1, attempts)
+        clock.advance(java.time.Duration.ofHours(1))
+        launch(start = CoroutineStart.UNDISPATCHED) { dispatcher.execute(steve, "claim") }.cancelAndJoin()
+        dispatcher.execute(steve, "claim")
+        assertEquals(2, attempts)
+    }
+
+    @Test
+    fun `a middleware that calls proceed twice runs the executor once and fails the command`() = runTest {
+        var runs = 0
+        register(
+            command("pay") {
+                use { _, proceed ->
+                    proceed()
+                    proceed()
+                }
+                executes { runs++ }
+            },
+        )
+        assertTrue(dispatcher.execute(steve, "pay") is CommandResult.Error)
+        assertEquals(1, runs)
+    }
+
+    @OptIn(SculkExperimental::class)
+    @Test
+    fun `a cooldown kept in a shared store holds a sender off across cooldown instances`() = runTest {
+        val store = FakeCooldownStore()
+        var runs = 0
+        register(
+            command("daily") {
+                use(Cooldown(1.hours, store))
+                executes { runs++ }
+            },
+        )
+        val otherServer = CommandDispatcher().apply {
+            register(
+                command("daily") {
+                    use(Cooldown(1.hours, store))
+                    executes { runs++ }
+                },
+            )
+        }
+        dispatcher.execute(steve, "daily")
+        otherServer.execute(steve, "daily")
+        assertEquals(1, runs)
+        assertEquals(setOf(steve.uniqueId.toString()), store.running)
+        store.expire(steve.uniqueId.toString())
+        otherServer.execute(steve, "daily")
+        assertEquals(2, runs)
     }
 
     @Test

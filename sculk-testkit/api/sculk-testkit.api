@@ -77,6 +77,13 @@ public final class studio/sculk/testkit/FakeCommandSource$Companion {
 	public final fun console ()Lstudio/sculk/testkit/FakeCommandSource;
 }
 
+public final class studio/sculk/testkit/FakeCooldownStore : studio/sculk/command/CooldownStore {
+	public fun <init> ()V
+	public final fun expire (Ljava/lang/String;)V
+	public final fun getRunning ()Ljava/util/Set;
+	public fun start-8WdPyJ0 (Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class studio/sculk/testkit/FakeDiscord : studio/sculk/discord/DiscordBackend {
 	public static final field Companion Lstudio/sculk/testkit/FakeDiscord$Companion;
 	public fun <init> ()V
