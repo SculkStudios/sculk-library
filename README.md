@@ -46,7 +46,7 @@ formatting. The same jar runs on Paper, on Folia's region threads and on Canvas.
 
 - **Folia without the rewrite.** Code says what it touches (a player, a block, the world, nothing) and
   Sculk runs it on the thread that owns it: the main thread on Paper, the right region on Folia and Canvas.
-- **One plugin, many server versions.** Paper 1.21.4 to 26.3, and 26.4 as a release candidate, from one
+- **One plugin, many server versions.** Paper 1.21.4 to 26.3, and 26.4 from Paper's alpha channel, from one
   jar. Each feature reports whether the running server supports it, so your code never compares version
   numbers. Item, sound, particle and effect names from any version resolve through tables generated from
   every supported server, so XSeries is not needed.
