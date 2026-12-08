@@ -51,6 +51,8 @@ registerServerSuite(
         "block-entities-are-written-with-their-blocks",
         "a-block-entity-that-does-not-fit-is-refused",
         "a-block-entity-batch-reaches-the-client",
+        "weather-and-explosions-run-where-they-belong",
+        "a-players-own-view-comes-back-when-its-scope-closes",
         "game-events-are-emitted-heard-and-received-by-sensors",
     ),
 )

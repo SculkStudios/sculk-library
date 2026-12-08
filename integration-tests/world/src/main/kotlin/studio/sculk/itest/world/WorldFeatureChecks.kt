@@ -2,6 +2,12 @@
 
 package studio.sculk.itest.world
 
+import kotlin.time.Duration.Companion.minutes
+import org.bukkit.WeatherType
+import studio.sculk.world.PlayerViews
+import studio.sculk.world.Explosions
+import studio.sculk.world.WorldWeather
+import studio.sculk.world.Weathers
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -318,6 +324,7 @@ internal class WorldFeatureChecks(
             delayTicks(40)
             playerBorders(bot, player)
             playerFiles(player)
+            weather(player)
             GameplayChecks(sculk, server, worlds, verdict).run(bot, player)
         } finally {
             withAsync { bot.close() }
@@ -341,6 +348,39 @@ internal class WorldFeatureChecks(
         val after = WorldBorders.of(player)
         val ok = center.fields[2].toDouble() == -50.5 && seen?.size == 64.0 && moved.centerZ == -50.5 && !shown.isShown && after == null
         ok to "client saw $size, $center, $lerp, then $restored; Sculk read $seen, after closing $after"
+    }
+
+    private suspend fun view(player: Player): Triple<WeatherType?, Int, Int> = checkNotNull(
+        withEntity(player) { Triple(player.playerWeather, player.viewDistance, player.simulationDistance) }.getOrNull(),
+    ) { "the player left" }
+
+    private suspend fun weather(player: Player) {
+        verdict("weather-and-explosions-run-where-they-belong") {
+            val world = overworld
+            val thunder = withAsync { Weathers.set(world, WorldWeather.THUNDER, 10.minutes) }.getOrThrow()
+            val refused = withAsync { runCatching { Weathers.setNow(world, WorldWeather.CLEAR) }.exceptionOrNull() }
+            val clear = Weathers.set(world, WorldWeather.CLEAR).getOrThrow()
+            val above = checkNotNull(withEntity(player) { player.location.clone().add(0.0, 40.0, 0.0) }.getOrNull()) { "the player left" }
+            val exploded = withAsync { Explosions.explode(above, 1f, breakBlocks = false) }
+            val ok = thunder == WorldWeather.THUNDER && clear == WorldWeather.CLEAR && refused is IllegalStateException && exploded
+            ok to "thunder $thunder, clear $clear, off-thread $refused, exploded $exploded"
+        }
+        verdict("a-players-own-view-comes-back-when-its-scope-closes") {
+            val scope = sculk.scope.child("views")
+            val before = view(player)
+            val sky = withAsync { PlayerViews.weather(player, WeatherType.DOWNFALL, scope.resources) }.getOrThrow()
+            val distances = PlayerViews.distances(player, view = 5, simulation = 4, scope.resources).getOrThrow()
+            delayTicks(5)
+            val during = view(player)
+            val refused = PlayerViews.distances(player, view = 40, simulation = null, scope.resources)
+            val shown = sky.isShown && distances.isShown
+            scope.close()
+            delayTicks(5)
+            val after = view(player)
+            val ok = during == Triple(WeatherType.DOWNFALL, 5, 4) && shown && after == before && !sky.isShown &&
+                refused is SculkFailure.InvalidInput
+            ok to "before $before, during $during, after $after, out of range $refused"
+        }
     }
 
     private suspend fun playerFiles(player: Player) = verdict("player-files-are-where-the-server-saves-them") {
