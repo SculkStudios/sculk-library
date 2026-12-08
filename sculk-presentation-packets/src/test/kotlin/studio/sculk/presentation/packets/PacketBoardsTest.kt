@@ -9,6 +9,7 @@ import studio.sculk.execution.WorldKey
 import studio.sculk.packet.ScoreboardObjective
 import studio.sculk.packet.ScoreboardTeam
 import studio.sculk.presentation.NametagText
+import studio.sculk.presentation.SidebarRow
 import studio.sculk.testkit.FakeEntity
 import studio.sculk.testkit.FakePackets
 import studio.sculk.testkit.FakeRuntime
@@ -33,7 +34,7 @@ class PacketBoardsTest {
             boards.joined(it.id)
         }
         val board = boards.open(steve.id, "Steve")
-        board.sidebar(Component.text("Sculk"), listOf(Component.text("Coins 10")))
+        board.sidebar(Component.text("Sculk"), listOf(SidebarRow(Component.text("Coins 10"))))
         board.nametag(NametagText(Component.text("[VIP] "), Component.empty()))
 
         val team = packets.received(alex.id).filterIsInstance<ScoreboardTeam>().single()

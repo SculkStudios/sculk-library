@@ -384,6 +384,14 @@ items belong to the player until a handler takes them, so commit a sale or depos
 that calls `take`. A render never draws in an input slot, and a menu with inputs lets the player use
 their own inventory whatever `allowPlayerInventory` says.
 
+Every release runs these against a real client on every Paper anchor, Folia and Canvas, each ending
+with no item gained or lost: shift-click, number key, offhand, double-click and drop spam on inputs;
+drags over inputs alone, reaching locked slots, and reaching the player's inventory; closing while
+clicks arrive; clicks racing a menu that ticks, redraws and reopens with a new title; leaving, and
+disconnecting mid-click with items on the cursor and in the inputs; and the runtime closing. Disabling
+the plugin under a real client is checked on Paper 1.21.4 and 26.3, as Folia cannot disable a
+plugin while it runs.
+
 ## Asking for text
 
 `textPrompt` asks for one line of text in an anvil. The rename field starts with `initial`, the

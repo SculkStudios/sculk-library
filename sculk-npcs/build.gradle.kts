@@ -1,5 +1,6 @@
 plugins {
     id("sculk.paper-adapters")
+    id("sculk.serialization")
     id("sculk.publish")
 }
 
@@ -19,4 +20,5 @@ dependencies {
     compileOnly(libs.paper.api.floor)
     testImplementation(libs.paper.api.floor)
     testImplementation(project(":sculk-testkit"))
+    testImplementation(project(":sculk-config"))
 }

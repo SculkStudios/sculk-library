@@ -180,6 +180,42 @@ A line that is not one of these is a `SculkFailure.InvalidInput` naming its numb
 `FakeNpcActions` in the `testing` package runs a list for a pretend player with the permissions and
 items you give it and writes what each step did to `transcript`; `tick(n)` lets delays pass.
 
+## NPCs from configuration
+
+`NpcConfig` (`@SculkExperimental`) is a serializable description of an NPC's look, so operators can rename,
+reskin, re-pose and re-equip it in any [config file](/guides/config/) without a new build. What a click does
+stays in code: the file names an action for each button, and `npcFrom` binds each name to a handler.
+
+```yaml
+guide:
+  name: "<primary>Guide"
+  description: "<muted>Right-click me"
+  skin: { player: 069a79f4-44e9-4726-a5be-fca90e38aaf5 }   # or { textures: "...", signature: "..." }
+  pose: standing        # sneaking, swimming, gliding or sleeping
+  main-hand: right
+  equipment:
+    main-hand: { material: compass, glint: true }
+    head: { material: golden_helmet, model: "myplugin:crown" }
+  look-range: 8
+  right-click: open-guide
+```
+
+```kotlin
+val guide = npcFrom(settings.guide) {
+    action("open-guide") { click -> guideMenu.open(click.player) }
+    npc { nameFor { player -> NpcText("<primary>Guide for <name>", mapOf("name" to player.name)) } }
+}.getOrElse { failure ->
+    logger.warning(failure.message)
+    return
+}
+npcs.spawn(location, guide)
+```
+
+`npcFrom` returns an `NpcSpec`, or a `SculkFailure.InvalidInput` naming the field an operator must fix: an
+unknown pose, hand, slot or material, a skin that is neither a UUID nor Base64 textures, a look range or click
+cooldown out of bounds, an item a client would refuse, or an action no handler is bound to. `npc { }` adds
+anything the file cannot say, applied over it.
+
 ## Looking at players
 
 `lookAtPlayers(range = 8.0, everyTicks = 2)` turns the NPC's head towards the nearest player within
