@@ -6,6 +6,7 @@ import com.github.retrooper.packetevents.event.PacketListenerPriority
 import com.github.retrooper.packetevents.event.PacketReceiveEvent
 import com.github.retrooper.packetevents.event.PacketSendEvent
 import com.github.retrooper.packetevents.event.ProtocolPacketEvent
+import com.github.retrooper.packetevents.netty.buffer.ByteBufHelper
 import com.github.retrooper.packetevents.protocol.ConnectionState
 import com.github.retrooper.packetevents.protocol.entity.data.EntityData
 import com.github.retrooper.packetevents.protocol.entity.data.EntityDataTypes
@@ -87,7 +88,9 @@ import studio.sculk.packet.SpawnEntity
 import studio.sculk.packet.TeleportEntity
 import studio.sculk.packet.TrackedWaypoint
 import studio.sculk.packet.spi.EntityLayout
+import studio.sculk.packet.spi.LazyBlocks
 import studio.sculk.packet.spi.PacketBackend
+import studio.sculk.packet.spi.PacketKeys
 import studio.sculk.packet.spi.PacketSink
 import studio.sculk.packet.spi.PacketVerdict
 import studio.sculk.packet.spi.ViewerReach
@@ -162,27 +165,52 @@ internal class PacketEventsBackend(private val runtime: PaperRuntime) : PacketBa
         val type = event.packetType
         val sculk = TYPES[type] ?: return
         if (!sink.wants(sculk)) return
-        val (wrapper, packet) = decode(event) ?: return
+        val admits = { key: Long -> sink.interested(sculk, viewer, key) }
+        if (event.packetType == Play.Server.ENTITY_METADATA) {
+            val entityId = peekEntityId(event)
+            if (entityId != null && !admits(PacketKeys.entity(entityId))) return
+        }
+        val (wrapper, packet) = decode(event, admits) ?: return
         when (val verdict = sink.received(viewer, packet)) {
             PacketVerdict.Keep -> {}
 
             PacketVerdict.Cancel -> event.isCancelled = true
 
             is PacketVerdict.Replace -> {
-                write(wrapper, verdict.packet)
+                write(wrapper, packet, verdict.packet)
                 event.markForReEncode(true)
             }
         }
     }
 
-    private fun decode(event: ProtocolPacketEvent): Pair<PacketWrapper<*>, Packet>? = when (event.packetType) {
+    // The entity id leads the packet. Read straight from the buffer, unless another listener's wrapper already
+    // read it, which leaves the buffer's position its own; the decode that follows then reads nothing again.
+    private fun peekEntityId(event: ProtocolPacketEvent): Int? {
+        (event.lastUsedWrapper as? WrapperPlayServerEntityMetadata)?.let { return it.entityId }
+        if (event.lastUsedWrapper != null) return null
+        val buffer = event.byteBuf
+        val start = ByteBufHelper.readerIndex(buffer)
+        return try {
+            ByteBufHelper.readVarInt(buffer)
+        } finally {
+            ByteBufHelper.readerIndex(buffer, start)
+        }
+    }
+
+    /** The packet as Sculk models it, or null when [admits] turns its key away before the costly part is decoded. */
+    private fun decode(event: ProtocolPacketEvent, admits: (Long) -> Boolean): Pair<PacketWrapper<*>, Packet>? = when (event.packetType) {
         Play.Server.BLOCK_CHANGE -> WrapperPlayServerBlockChange(event as PacketSendEvent).let { w ->
-            w to BlockChange(position(w.blockPosition), block(w.blockState))
+            val at = position(w.blockPosition)
+            if (!admits(PacketKeys.chunk(at.chunkX, at.chunkZ))) return null
+            w to BlockChange(at, block(w.blockState))
         }
 
         Play.Server.MULTI_BLOCK_CHANGE -> WrapperPlayServerMultiBlockChange(event as PacketSendEvent).let { w ->
+            if (!admits(PacketKeys.chunk(w.chunkPosition.x, w.chunkPosition.z))) return null
             val client = event.user.clientVersion
-            w to MultiBlockChange(w.blocks.associate { BlockPosition(it.x, it.y, it.z) to block(it.getBlockState(client)) })
+            val encoded = w.blocks
+            val positions = encoded.map { BlockPosition(it.x, it.y, it.z) }
+            w to MultiBlockChange(LazyBlocks.of(positions) { i -> block(encoded[i].getBlockState(client)) })
         }
 
         Play.Server.SPAWN_ENTITY -> WrapperPlayServerSpawnEntity(event as PacketSendEvent).let { w ->
@@ -236,14 +264,17 @@ internal class PacketEventsBackend(private val runtime: PaperRuntime) : PacketBa
     }
 
     // Only rewritable types reach here: the engine refuses a replacement of any other.
-    private fun write(wrapper: PacketWrapper<*>, packet: Packet) {
+    private fun write(wrapper: PacketWrapper<*>, original: Packet, packet: Packet) {
         when (packet) {
             is BlockChange -> (wrapper as WrapperPlayServerBlockChange).blockState = state(packet.block)
 
             is MultiBlockChange -> {
                 val w = wrapper as WrapperPlayServerMultiBlockChange
+                // Only the blocks a guard changed are converted back; the others keep their encoded state.
+                val changed = LazyBlocks.changed(original as MultiBlockChange, packet)
+                if (changed.isEmpty()) return
                 w.blocks.forEach { encoded ->
-                    packet.changes[BlockPosition(encoded.x, encoded.y, encoded.z)]?.let { encoded.setBlockState(state(it)) }
+                    changed[BlockPosition(encoded.x, encoded.y, encoded.z)]?.let { encoded.setBlockState(state(it)) }
                 }
             }
 

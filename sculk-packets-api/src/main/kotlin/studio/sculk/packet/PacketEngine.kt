@@ -8,6 +8,7 @@ import studio.sculk.execution.SculkExecutor
 import studio.sculk.execution.SculkScope
 import studio.sculk.execution.WorldKey
 import studio.sculk.packet.spi.PacketBackend
+import studio.sculk.packet.spi.PacketKeys
 import studio.sculk.packet.spi.PacketSink
 import studio.sculk.packet.spi.PacketVerdict
 import studio.sculk.runtime.SculkRuntime
@@ -85,7 +86,7 @@ internal class PacketEngine(private val runtime: SculkRuntime, private val scope
     private fun offline(viewer: UUID) = SculkFailure.InvalidInput("viewer $viewer", "an online player", "nobody online with that id")
 
     override fun <P : Packet> observe(type: PacketType<P>, handler: (ObservedPacket<P>) -> Unit): PacketHandle =
-        register(type, Int.MAX_VALUE, guard = false, GuardFailure.PASS, Int.MAX_VALUE) { event -> handler(event) }
+        register(type, Int.MAX_VALUE, guard = false, GuardFailure.PASS, Int.MAX_VALUE, about = null) { event -> handler(event) }
 
     override fun <P : Packet> guard(
         type: PacketType<P>,
@@ -95,7 +96,22 @@ internal class PacketEngine(private val runtime: SculkRuntime, private val scope
         handler: (GuardedPacket<P>) -> Unit,
     ): PacketHandle {
         require(maxFailures >= 1) { "A guard detaches after at least one failure, but maxFailures was $maxFailures." }
-        return register(type, priority.ordinal, guard = true, onFailure, maxFailures, handler)
+        return register(type, priority.ordinal, guard = true, onFailure, maxFailures, about = null, handler)
+    }
+
+    override fun <P : Packet> guardEntities(
+        type: PacketType<P>,
+        about: (viewer: UUID, entityId: Int) -> Boolean,
+        priority: PacketPriority,
+        onFailure: GuardFailure,
+        maxFailures: Int,
+        handler: (GuardedPacket<P>) -> Unit,
+    ): PacketHandle {
+        require(type in ENTITY_KEYED) { "$type packets do not name one entity; guard them with guard()." }
+        require(maxFailures >= 1) { "A guard detaches after at least one failure, but maxFailures was $maxFailures." }
+        return register(type, priority.ordinal, guard = true, onFailure, maxFailures, { viewer, key ->
+            about(viewer, key.toInt())
+        }, handler)
     }
 
     // Sculk's own guards run before every plugin guard, at rank -1, so plugins see client blocks and claimed clicks.
@@ -105,6 +121,7 @@ internal class PacketEngine(private val runtime: SculkRuntime, private val scope
         guard: Boolean,
         onFailure: GuardFailure,
         maxFailures: Int,
+        about: ((UUID, Long) -> Boolean)?,
         handler: (GuardedPacket<P>) -> Unit,
     ): PacketHandle {
         @Suppress("UNCHECKED_CAST")
@@ -115,6 +132,7 @@ internal class PacketEngine(private val runtime: SculkRuntime, private val scope
             guard,
             onFailure,
             maxFailures,
+            about,
             handler as (
                 GuardedPacket<Packet>,
             ) -> Unit,
@@ -136,11 +154,17 @@ internal class PacketEngine(private val runtime: SculkRuntime, private val scope
 
     override fun wants(type: PacketType<*>): Boolean = handlers[type] != null
 
+    override fun interested(type: PacketType<*>, viewer: UUID, key: Long): Boolean =
+        handlers[type]?.any { it.isActive && it.about(viewer, key) } ?: false
+
     override fun received(viewer: UUID, packet: Packet): PacketVerdict {
         val registrations = handlers[packet.type] ?: return PacketVerdict.Keep
         val event = Event(viewer, packet)
+        val key = PacketKeys.of(packet)
         for (registration in registrations) {
             if (!registration.isActive) continue
+            // A backend that could not read the key first decoded the packet anyway; the guard still sees only its own.
+            if (key != null && !registration.about(viewer, key)) continue
             event.writable = registration.guard
             val before = event.packet
             val wasCancelled = event.cancelled
@@ -210,7 +234,7 @@ internal class PacketEngine(private val runtime: SculkRuntime, private val scope
 
     private fun ensureClickGuard() {
         if (!clickGuard.compareAndSet(false, true)) return
-        register(PacketType.INTERACT_ENTITY, -1, guard = true, GuardFailure.PASS, Int.MAX_VALUE) { event ->
+        register(PacketType.INTERACT_ENTITY, -1, guard = true, GuardFailure.PASS, Int.MAX_VALUE, about = null) { event ->
             val click = event.packet
             val world = source.world(event.viewer) ?: return@register
             val entity = entitiesById[world to click.entityId] ?: return@register
@@ -313,8 +337,12 @@ internal class PacketEngine(private val runtime: SculkRuntime, private val scope
         val guard: Boolean,
         val onFailure: GuardFailure,
         private val maxFailures: Int,
+        private val interest: ((UUID, Long) -> Boolean)?,
         val handler: (GuardedPacket<Packet>) -> Unit,
     ) : PacketHandle {
+        /** Whether this handler wants a packet to or from [viewer] about [key]; one with no interest wants every packet. */
+        fun about(viewer: UUID, key: Long): Boolean = interest?.invoke(viewer, key) ?: true
+
         private val active = AtomicBoolean(true)
         private val failures = AtomicInteger()
 
@@ -375,6 +403,9 @@ internal class PacketEngine(private val runtime: SculkRuntime, private val scope
 
     private companion object {
         val ORDER: Comparator<Registration> = compareBy<Registration> { it.rank }.thenBy { it.order }
+
+        val ENTITY_KEYED: Set<PacketType<*>> =
+            setOf(PacketType.ENTITY_METADATA, PacketType.SPAWN_ENTITY, PacketType.TELEPORT_ENTITY, PacketType.INTERACT_ENTITY)
 
         // One tick: both halves of one click are sent together, and a second click comes far later.
         const val SAME_CLICK_NANOS: Long = 50_000_000

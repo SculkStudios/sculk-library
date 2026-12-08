@@ -155,11 +155,12 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
         if (metadataGuard != null) return
         synchronized(this) {
             if (metadataGuard != null) return
-            metadataGuard = packets.guard(PacketType.ENTITY_METADATA, PacketPriority.HIGHEST, GuardFailure.PASS) { event ->
-                val names = mannequins[event.packet.entityId] ?: return@guard
-                if (!event.packet.values.has(EntityField.CUSTOM_NAME)) return@guard
+            val named = { _: UUID, entityId: Int -> mannequins.containsKey(entityId) }
+            metadataGuard = packets.guardEntities(PacketType.ENTITY_METADATA, named, PacketPriority.HIGHEST, GuardFailure.PASS) { event ->
+                val names = mannequins[event.packet.entityId] ?: return@guardEntities
+                if (!event.packet.values.has(EntityField.CUSTOM_NAME)) return@guardEntities
                 // From 26.2 entity ids count per world, so an id alone may be another world's entity.
-                if (host.world(event.viewer) != names.world) return@guard
+                if (host.world(event.viewer) != names.world) return@guardEntities
                 event.packet =
                     EntityMetadata(event.packet.entityId, event.packet.values.with(EntityField.CUSTOM_NAME, names.nameFor(event.viewer)))
             }

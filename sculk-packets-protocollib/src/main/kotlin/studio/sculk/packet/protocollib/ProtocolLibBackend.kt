@@ -60,7 +60,9 @@ import studio.sculk.packet.SpawnEntity
 import studio.sculk.packet.TeleportEntity
 import studio.sculk.packet.TrackedWaypoint
 import studio.sculk.packet.spi.EntityLayout
+import studio.sculk.packet.spi.LazyBlocks
 import studio.sculk.packet.spi.PacketBackend
+import studio.sculk.packet.spi.PacketKeys
 import studio.sculk.packet.spi.PacketSink
 import studio.sculk.packet.spi.PacketVerdict
 import studio.sculk.packet.spi.ViewerReach
@@ -144,9 +146,10 @@ internal class ProtocolLibBackend(private val runtime: PaperRuntime) : PacketBac
         val sculk = TYPES[event.packetType] ?: return
         if (!sink.wants(sculk)) return
         val viewer = event.player?.uniqueId ?: return
+        val admits = { key: Long -> sink.interested(sculk, viewer, key) }
         // A field layout ProtocolLib cannot read on this server leaves the packet untouched, reported once per type.
         val packet = try {
-            decode(event.packet)
+            decode(event.packet, admits)
         } catch (failure: RuntimeException) {
             if (unreadable.add(
                     sculk,
@@ -166,18 +169,26 @@ internal class ProtocolLibBackend(private val runtime: PaperRuntime) : PacketBac
             PacketVerdict.Cancel -> event.isCancelled = true
 
             // The same packet object may be on its way to other players; a copy keeps the change to this one.
-            is PacketVerdict.Replace -> event.packet = event.packet.shallowClone().also { write(it, verdict.packet) }
+            is PacketVerdict.Replace -> event.packet = event.packet.shallowClone().also { write(it, packet, verdict.packet) }
         }
     }
 
-    private fun decode(container: PacketContainer): Packet? = when (container.type) {
-        Play.Server.BLOCK_CHANGE -> BlockChange(position(container.blockPositionModifier.read(0)), block(container.blockData.read(0)))
+    /** The packet as Sculk models it, or null when [admits] turns its key away before the costly part is read. */
+    private fun decode(container: PacketContainer, admits: (Long) -> Boolean): Packet? = when (container.type) {
+        Play.Server.BLOCK_CHANGE -> {
+            val at = position(container.blockPositionModifier.read(0))
+            if (admits(PacketKeys.chunk(at.chunkX, at.chunkZ))) BlockChange(at, block(container.blockData.read(0))) else null
+        }
 
         Play.Server.MULTI_BLOCK_CHANGE -> {
             val section = container.sectionPositions.read(0)
-            val offsets = container.shortArrays.read(0)
-            val blocks = container.blockDataArrays.read(0)
-            MultiBlockChange(offsets.indices.associate { index -> unpack(section, offsets[index]) to block(blocks[index]) })
+            if (admits(PacketKeys.chunk(section.x, section.z))) {
+                val offsets = container.shortArrays.read(0)
+                val blocks = container.blockDataArrays.read(0)
+                MultiBlockChange(LazyBlocks.of(offsets.map { unpack(section, it) }) { index -> block(blocks[index]) })
+            } else {
+                null
+            }
         }
 
         Play.Server.SPAWN_ENTITY -> {
@@ -195,11 +206,14 @@ internal class ProtocolLibBackend(private val runtime: PaperRuntime) : PacketBac
             )
         }
 
-        Play.Server.ENTITY_METADATA ->
-            EntityMetadata(
-                container.integers.read(0),
-                EntityLayout.decode(container.dataValueCollectionModifier.read(0).mapNotNull(::wire)),
-            )
+        Play.Server.ENTITY_METADATA -> {
+            val entityId = container.integers.read(0)
+            if (admits(PacketKeys.entity(entityId))) {
+                EntityMetadata(entityId, EntityLayout.decode(container.dataValueCollectionModifier.read(0).mapNotNull(::wire)))
+            } else {
+                null
+            }
+        }
 
         Play.Server.ENTITY_DESTROY -> DestroyEntities(container.intLists.read(0))
 
@@ -249,15 +263,18 @@ internal class ProtocolLibBackend(private val runtime: PaperRuntime) : PacketBac
     }
 
     // Only rewritable types reach here: the engine refuses a replacement of any other.
-    private fun write(container: PacketContainer, packet: Packet) {
+    private fun write(container: PacketContainer, original: Packet, packet: Packet) {
         when (packet) {
             is BlockChange -> container.blockData.write(0, native(packet.block))
 
             is MultiBlockChange -> {
+                // Only the blocks a guard changed are converted back; the others keep the server's own data.
+                val changed = LazyBlocks.changed(original as MultiBlockChange, packet)
+                if (changed.isEmpty()) return
                 val section = container.sectionPositions.read(0)
                 val offsets = container.shortArrays.read(0)
                 val blocks = container.blockDataArrays.read(0).copyOf()
-                offsets.indices.forEach { index -> packet.changes[unpack(section, offsets[index])]?.let { blocks[index] = native(it) } }
+                offsets.indices.forEach { index -> changed[unpack(section, offsets[index])]?.let { blocks[index] = native(it) } }
                 container.blockDataArrays.write(0, blocks)
             }
 
