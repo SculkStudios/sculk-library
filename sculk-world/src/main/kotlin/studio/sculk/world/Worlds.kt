@@ -1,7 +1,9 @@
 package studio.sculk.world
 
+import net.kyori.adventure.key.Key
 import org.bukkit.World
 import org.bukkit.WorldType
+import org.bukkit.entity.Entity
 import org.bukkit.generator.BiomeProvider
 import org.bukkit.generator.ChunkGenerator
 import studio.sculk.ResourceScope
@@ -62,6 +64,44 @@ public interface Worlds {
         options: BatchOptions = BatchOptions(),
         scope: ResourceScope = this.scope,
     ): SculkResult<BlockBatch>
+
+    /**
+     * Emits the game event [event], such as `minecraft:block_place`, at [x], [y], [z] of [world], as
+     * if [source] caused it: sculk sensors, wardens and allays in range react as to vanilla ones, and
+     * [onGameEvent] handlers see it. Runs on the region that owns the position; the caller resumes in
+     * its own context.
+     *
+     * Fails with [SculkFailure.InvalidInput] for a world that is not loaded or, on Folia and Canvas, a
+     * [source] in another region, and [SculkFailure.UnsupportedCapability] for an event the server's
+     * game event registry lacks.
+     */
+    public suspend fun emitGameEvent(
+        event: Key,
+        world: WorldKey,
+        x: Double,
+        y: Double,
+        z: Double,
+        source: Entity? = null,
+    ): SculkResult<Unit>
+
+    /**
+     * Runs [handler] for every game event emitted in any world whose key is in [events], or for all of
+     * them when [events] is empty, until the returned handle or [scope] closes. Game events are
+     * frequent (every step): keep [events] narrow. The handler runs on the thread that emits the
+     * event, the region owning its position, and must not suspend or block.
+     */
+    public fun onGameEvent(events: Set<Key> = emptySet(), scope: ResourceScope = this.scope, handler: (GameEventHeard) -> Unit): SculkHandle
+
+    /**
+     * Runs [handler] whenever a sculk sensor or another vibration listener block receives a game event
+     * whose key is in [events], or any when [events] is empty, until the returned handle or [scope]
+     * closes. The handler runs on the region owning the sensor.
+     */
+    public fun onVibration(
+        events: Set<Key> = emptySet(),
+        scope: ResourceScope = this.scope,
+        handler: (VibrationReceived) -> Unit,
+    ): SculkHandle
 
     /**
      * Loads the world [spec] describes, creating its files when none exist, and returns its key.

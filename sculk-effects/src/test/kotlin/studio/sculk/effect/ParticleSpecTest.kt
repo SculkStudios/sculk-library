@@ -23,6 +23,28 @@ class ParticleSpecTest {
     }
 
     @Test
+    fun `typed sculk and trail data fit only their own particles`() {
+        val at = org.bukkit.Location(null, 1.0, 2.0, 3.0)
+        assertEquals(Particle.TRAIL, ParticleSpec.trail(at, Color.AQUA, 20).particle)
+        assertEquals(Particle.VIBRATION, ParticleSpec.vibration(at, 10).particle)
+        assertEquals(5, ParticleSpec.shriek(5).bukkitData())
+        assertEquals(0.5f, ParticleSpec.sculkCharge(0.5f).bukkitData())
+        assertThrows<IllegalArgumentException> { ParticleSpec(Particle.SCULK_CHARGE, ParticleData.Shriek(1)) }
+        assertThrows<IllegalArgumentException> { ParticleSpec(Particle.FLAME, ParticleData.Trail(at, Color.RED, 5)) }
+        assertThrows<IllegalArgumentException> { ParticleData.Vibration(at, 0) }
+        assertThrows<IllegalArgumentException> { ParticleData.Shriek(-1) }
+    }
+
+    @Test
+    fun `a trail keeps its own copy of its target`() {
+        val at = org.bukkit.Location(null, 1.0, 2.0, 3.0)
+        val trail = ParticleData.Trail(at, Color.RED, 5)
+        at.x = 9.0
+        assertEquals(1.0, trail.target.x)
+        assertEquals(trail, ParticleData.Trail(org.bukkit.Location(null, 1.0, 2.0, 3.0), Color.RED, 5))
+    }
+
+    @Test
     fun `dust stays within the sizes Minecraft draws`() {
         ParticleSpec.dust(Color.RED, 4f)
         assertThrows<IllegalArgumentException> { ParticleSpec.dust(Color.RED, 0f) }

@@ -27,6 +27,7 @@ registerResultsVerification(
     required = listOf(
         "a-scene-spawns-every-kind-of-display",
         "an-update-sends-only-what-changed",
+        "shadow-and-glow-reach-the-client",
         "only-chosen-players-see-it",
         "per-viewer-text-reaches-each-viewer-alone",
         "an-animation-hands-each-linear-segment-to-the-client",

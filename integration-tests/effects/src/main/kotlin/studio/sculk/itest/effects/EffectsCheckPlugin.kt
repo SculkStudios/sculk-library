@@ -197,6 +197,21 @@ class EffectsCheckPlugin : SculkPaperPlugin(), Listener {
                 (blockData.startsWith("block:") && blockData != "block:0" && itemData.startsWith("item:") && itemData != "item:0") to
                     "block particle carried '$blockData', item particle '$itemData'"
             }
+
+            verdict("typed-sculk-particles-reach-the-client") {
+                val spot = home.clone().add(0.0, 1.5, 2.0)
+                val at = Origin.at(spot)
+                val shown = listOf(
+                    ParticleSpec.trail(spot.clone().add(2.0, 0.0, 0.0), Color.fromRGB(0x12ABEF), 30) to "TRAIL",
+                    ParticleSpec.vibration(spot.clone().add(0.0, 0.0, 3.0), 25) to "VIBRATION",
+                    ParticleSpec.shriek(7) to "SHRIEK",
+                    ParticleSpec.sculkCharge(0.5f) to "SCULK_CHARGE",
+                ).map { (spec, name) ->
+                    effects.emit(emitter(Shape.POINT, spec) { durationTicks = 1 }, at, Viewers.only(player))
+                    bot.await("PARTICLE") { it.fields[0] == name }.fields[5]
+                }
+                (shown == listOf("trail:12abef,30", "vibration:25", "shriek:7", "sculkcharge:0.5")) to "the client read $shown"
+            }
         }
 
         private fun sounds() {
@@ -228,6 +243,13 @@ class EffectsCheckPlugin : SculkPaperPlugin(), Listener {
                 val otherHeard = other.sees("SOUND", 2_000) { it.fields[0] == "block.bell.use" }
                 (abs(x - place.x) < 0.2 && abs(z - place.z) < 0.2 && theirs.fields[4].isNotEmpty() && !otherHeard) to
                     "heard at ${mine.fields[4]}, OtherBot heard the chosen one too: $otherHeard"
+            }
+
+            verdict("a-sound-following-an-entity-is-sent-as-the-entitys") {
+                val chime = SoundCue.of(Sound.sound(Key.key("block.amethyst_block.chime"), Sound.Source.PLAYER, 1f, 1f))
+                effects.play(chime, Origin.following(player), Viewers.only(player))
+                val heard = bot.await("SOUND") { it.fields[0] == "block.amethyst_block.chime" }
+                (heard.fields[4] == "entity:${player.entityId}") to "heard ${heard.fields}, the player is ${player.entityId}"
             }
         }
 

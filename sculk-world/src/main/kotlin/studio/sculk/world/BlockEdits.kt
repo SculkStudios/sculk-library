@@ -56,7 +56,10 @@ public class BlockEdits private constructor(internal val operations: List<Operat
         )
     }
 
-    internal class Operation(val box: BlockBox, val block: BlockData)
+    internal class Operation(val box: BlockBox, val block: BlockData, val entity: BlockEntityEdit? = null)
+
+    /** Every block entity edit with the block it goes with, in order. */
+    internal val blockEntities: List<Operation> get() = operations.filter { it.entity != null }
 
     /** Collects edits in order. Not thread-safe; [build] copies what it holds. */
     @SculkExperimental
@@ -65,6 +68,16 @@ public class BlockEdits private constructor(internal val operations: List<Operat
 
         /** Sets the block at [x], [y], [z] to [block]. */
         public fun set(x: Int, y: Int, z: Int, block: BlockData): Builder = fill(BlockBox.of(x, y, z), block)
+
+        /**
+         * Sets the block at [x], [y], [z] to [block] and writes [entity] into its block entity in the
+         * same step, such as a sign's text or a spawner's mob. [Worlds.edit] refuses the batch when
+         * [block] is not the kind of block [entity] fits.
+         */
+        public fun set(x: Int, y: Int, z: Int, block: BlockData, entity: BlockEntityEdit): Builder {
+            operations += Operation(BlockBox.of(x, y, z), block, entity)
+            return this
+        }
 
         /** Sets every block of [box] to [block]. */
         public fun fill(box: BlockBox, block: BlockData): Builder {

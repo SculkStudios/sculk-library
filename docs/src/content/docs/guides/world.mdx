@@ -187,6 +187,45 @@ val result = batch.await()   // Success(progress), BatchCancelled or OperationFa
   `sculk-worldedit`.
 </Aside>
 
+### Signs, chests, heads and spawners
+
+A block in a batch can carry its block entity, written right after the block on the same thread:
+
+```kotlin
+val shop = BlockEdits.of {
+    set(0, 65, 0, Material.OAK_SIGN.createBlockData(), BlockEntityEdit.SignText(listOf(Component.text("Shop")), glowing = true))
+    set(1, 65, 0, Material.CHEST.createBlockData(), BlockEntityEdit.Contents(mapOf(13 to ItemStack(Material.DIAMOND))))
+    set(2, 65, 0, Material.PLAYER_HEAD.createBlockData(), BlockEntityEdit.SkullProfile(texturesValue))
+    set(3, 65, 0, Material.SPAWNER.createBlockData(), BlockEntityEdit.Spawner(Key.key("minecraft", "zombie")))
+}
+```
+
+`SignText` sets up to four lines on the front and the back, glowing text, a colour, and waxes the
+sign by default so players cannot edit it. `Contents` fills a container's slots and can name it.
+`SkullProfile` draws a head from a textures value. `Spawner` sets the mob, delays, count and range.
+`edit` checks every one before the batch starts: one that does not fit its block, or a mob the server
+does not have, gives `InvalidInput` and nothing is written.
+
+## Game events and vibrations
+
+```kotlin
+worlds.emitGameEvent(Key.key("minecraft", "block_place"), WorldKeys.OVERWORLD, x, y, z, source = player)
+
+worlds.onGameEvent(setOf(Key.key("minecraft", "step")), scope) { heard ->
+    if (heard.source is Player) heard.radius = 4
+}
+worlds.onVibration(scope = scope) { vibration ->
+    if (vibration.event.value() == "eat") vibration.cancelled = true
+}
+```
+
+`emitGameEvent` runs on the region that owns the spot, so sculk sensors, shriekers and wardens hear
+it as they would a real one. A source entity must stand in that region; an event the server's
+registry lacks gives `UnsupportedCapability`. `onGameEvent` hears every game event the server fires,
+or only those in the set, and can change how far it carries or cancel it; `onVibration` hears a
+vibration as a sensor receives it. Both handlers run on the thread that owns the spot and stop when
+their scope closes.
+
 ## Keep chunks loaded
 
 ```kotlin
@@ -295,8 +334,10 @@ cancelled it.
 
 `studio.sculk.world.testing.FakeWorlds` implements `Worlds` without a server. It runs the real batch
 engine on a `FakeExecutor`, checks every write happens on the owning region of a held chunk, and
-lets you refuse creation or cancel unloads to test the failure paths.
+lets you refuse creation or cancel unloads to test the failure paths. It records block entities
+(`blockEntityAt`) and emitted game events (`emitted`), and `receive(...)` plays a vibration to your
+`onVibration` handlers.
 
 Sculk's own `integration-tests/world` suite runs all of this on every supported Paper version,
-Folia and Canvas, with a real client for player borders, and checks each 1.21.4 translation against
-Paper's own constants.
+Folia and Canvas, with a real client for player borders and a sign written in a batch, a real sculk
+sensor for game events, and checks each 1.21.4 translation against Paper's own constants.

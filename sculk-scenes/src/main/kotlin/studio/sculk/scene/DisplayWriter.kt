@@ -45,6 +45,10 @@ internal object DisplayWriter {
             display.billboard = options.billboard
             display.brightness = options.brightness
             display.viewRange = options.viewRange
+            display.shadowRadius = options.shadowRadius
+            display.shadowStrength = options.shadowStrength
+            display.glowColorOverride = options.glowColor
+            display.isGlowing = options.glowColor != null
         }
         if (Part.TRANSFORM in parts || Part.TIMING in parts) {
             display.interpolationDuration = options.interpolationTicks

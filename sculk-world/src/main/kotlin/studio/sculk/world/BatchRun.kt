@@ -44,8 +44,8 @@ internal interface ChunkAccess {
     /** Lets go of a [hold]; any thread. */
     fun release(chunk: ChunkPosition)
 
-    /** Writes [block] at [x], [y], [z]; on the owner of its chunk. */
-    fun place(x: Int, y: Int, z: Int, block: BlockData, physics: Boolean)
+    /** Writes [block] at [x], [y], [z], then [entity] into its block entity when not null; on the owner of its chunk. */
+    fun place(x: Int, y: Int, z: Int, block: BlockData, physics: Boolean, entity: BlockEntityEdit?)
 }
 
 /**
@@ -138,7 +138,7 @@ internal class BatchRun private constructor(
                             delayTicks(1)
                             budget.left = options.blocksPerTick
                         }
-                        access.place(x, y, z, operation.block, options.physics)
+                        access.place(x, y, z, operation.block, options.physics, operation.entity)
                         budget.left--
                         budget.written++
                     }

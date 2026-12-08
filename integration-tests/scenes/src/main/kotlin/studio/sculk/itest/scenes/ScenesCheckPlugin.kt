@@ -3,6 +3,7 @@
 package studio.sculk.itest.scenes
 
 import org.bukkit.Bukkit
+import org.bukkit.Color
 import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.entity.Display
@@ -136,6 +137,28 @@ class ScenesCheckPlugin : SculkPaperPlugin(), Listener {
             val iconTouched = bot.sees("DISPLAYDATA", 2_000) { it.fields[0] == icon }
             ("int:10" in values(moved) && !textTouched && !iconTouched) to
                 "interpolation in ${values(moved)}, text resent on a move: $textTouched, icon resent on a text change: $iconTouched"
+        }
+
+        verdict("shadow-and-glow-reach-the-client") {
+            val glowing = scenes.spawn(
+                scene {
+                    block("lamp", server.createBlockData("minecraft:glowstone")) {
+                        shadowRadius = 1.5f
+                        shadowStrength = 0.5f
+                        glowColor = Color.AQUA
+                    }
+                },
+                Anchor.at(at.clone().add(0.0, 0.0, -2.0)),
+            ).getOrThrow()
+            val lamp = bot.await("DISPLAY") { it.fields[1] == "BLOCK_DISPLAY" }.fields[0]
+            val aqua = setOf("int:${Color.AQUA.asRGB()}", "int:${Color.AQUA.asARGB()}", "int:${Color.AQUA.asRGB() or (0xFF shl 24)}")
+            val seen = bot.awaitState("DISPLAYDATA", lamp) { event ->
+                val shown = values(event)
+                "float:1.5" in shown && "float:0.5" in shown && shown.any { it in aqua } &&
+                    shown.any { it.startsWith("byte:") && (it.removePrefix("byte:").toInt() and GLOWING) != 0 }
+            }
+            glowing.close()
+            true to "the client saw ${values(seen)}"
         }
 
         verdict("only-chosen-players-see-it") {
@@ -363,3 +386,6 @@ class ScenesCheckPlugin : SculkPaperPlugin(), Listener {
     /** A check that could not be made on this server, which is not a failure of the code under test. */
     private class Skip(message: String) : Exception(message)
 }
+
+/** The glowing bit of an entity's shared flags. */
+private const val GLOWING = 0x40
