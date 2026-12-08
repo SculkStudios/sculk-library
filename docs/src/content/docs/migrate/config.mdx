@@ -9,6 +9,7 @@ support:
   folia: { level: full }
   canvas: { level: full }
   velocity: { level: full, note: "as on the servers" }
+compiled: true
 ---
 
 import { Aside } from '~/components/mdx';
@@ -39,7 +40,7 @@ The file is generated from that class, and `ConfigFile.value` is always a comple
 
 **Before: FileConfiguration**
 
-```java
+```java foreign
 @Override
 public void onEnable() {
     saveDefaultConfig();                       // copies config.yml from the jar
@@ -50,7 +51,7 @@ public void onEnable() {
 
 **Before: Configurate**
 
-```java
+```java foreign
 @ConfigSerializable
 class Settings {
     @Comment("Shown to players when they join.")
@@ -74,6 +75,7 @@ import studio.sculk.config.ConfigFile
 import studio.sculk.config.Range
 import studio.sculk.config.SculkConfig
 import studio.sculk.getOrThrow
+import studio.sculk.paper.SculkPaperPlugin
 
 @Serializable
 data class Settings(
@@ -83,10 +85,15 @@ data class Settings(
     val maxPlayers: Int = 100,
 )
 
-// in start():
-settings = SculkConfig.load<Settings>(dataPath.resolve("config.yml")) {
-    header = listOf("My plugin.")
-}.getOrThrow()
+class MyPlugin : SculkPaperPlugin() {
+    lateinit var settings: ConfigFile<Settings>
+
+    override suspend fun start() {
+        settings = SculkConfig.load<Settings>(dataPath.resolve("config.yml")) {
+            header = listOf("My plugin.")
+        }.getOrThrow()
+    }
+}
 ```
 
 - There is no `config.yml` in your jar. A missing file is written from the defaults, with the
@@ -122,14 +129,14 @@ Nested sections are nested data classes. A section with keys you do not know in 
 
 **Before: FileConfiguration**
 
-```java
+```java foreign
 reloadConfig();                       // a broken file gives you an empty or partial config
 int maxPlayers = getConfig().getInt("max-players", 100);
 ```
 
 **Before: Configurate**
 
-```java
+```java foreign
 try {
     settings = loader.load().get(Settings.class);
 } catch (ConfigurateException e) {
@@ -174,7 +181,7 @@ that only does I/O.
 
 **Before: FileConfiguration**
 
-```java
+```java foreign
 getConfig().set("max-players", 200);
 saveConfig();                          // drops the operator's comments
 ```

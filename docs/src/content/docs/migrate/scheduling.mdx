@@ -9,6 +9,7 @@ support:
   folia: { level: full }
   canvas: { level: full }
   velocity: { level: full, note: "Proxy and Async only: a proxy has no regions" }
+compiled: true
 ---
 
 import { Aside } from '~/components/mdx';
@@ -44,7 +45,7 @@ or `withAsync`. Each suspends until the block has run there, then returns its va
 
 **Before: BukkitScheduler** (breaks on Folia)
 
-```java
+```java foreign
 Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
     String data = database.load(player.getUniqueId());
     Bukkit.getScheduler().runTask(plugin, () -> player.sendMessage(data));
@@ -53,7 +54,7 @@ Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
 
 **Before: FoliaLib**
 
-```java
+```java foreign
 FoliaLib foliaLib = new FoliaLib(plugin);
 foliaLib.getScheduler().runAsync(task -> {
     String data = database.load(player.getUniqueId());
@@ -93,7 +94,7 @@ disables, which cancels what is still waiting.
 
 **Before: BukkitScheduler and FoliaLib**
 
-```java
+```java foreign
 Bukkit.getScheduler().runTaskLater(plugin, () -> player.sendMessage("Ready"), 100L);
 
 // FoliaLib
@@ -120,7 +121,7 @@ player is gone when the delay ends, the work is cancelled and your block does no
 
 **Before**
 
-```java
+```java foreign
 BukkitTask task = Bukkit.getScheduler().runTaskTimer(plugin, this::autosave, 20L, 20L * 60 * 5);
 task.cancel();
 
@@ -149,7 +150,7 @@ closes, so you do not cancel it in `onDisable`.
 
 **Before: FoliaLib**
 
-```java
+```java foreign
 foliaLib.getScheduler().runAtLocation(location, task -> location.getBlock().setType(Material.STONE));
 ```
 
@@ -172,7 +173,7 @@ coroutine waits.
 
 **Before: FoliaLib**
 
-```java
+```java foreign
 foliaLib.getScheduler().teleportAsync(player, destination).thenAccept(done -> player.sendMessage("Arrived"));
 ```
 
