@@ -115,8 +115,9 @@ public final class studio/sculk/command/paper/PaperCommandSourceKt {
 	public static final fun getStack (Lstudio/sculk/command/CommandContext;)Lio/papermc/paper/command/brigadier/CommandSourceStack;
 }
 
-public final class studio/sculk/command/paper/PaperCommands {
+public final class studio/sculk/command/paper/PaperCommands : studio/sculk/command/CommandRegistry {
 	public final fun add ([Lstudio/sculk/command/CommandSpec;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getCommands ()Ljava/util/List;
 	public final fun getErrors ()Lstudio/sculk/command/CommandErrors;
 	public final fun getMessages ()Lstudio/sculk/command/CommandMessages;
 	public final fun getText ()Lstudio/sculk/text/Text;

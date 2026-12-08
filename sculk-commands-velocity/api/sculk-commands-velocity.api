@@ -23,7 +23,8 @@ public final class studio/sculk/command/velocity/VelocityCommandSource : studio/
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class studio/sculk/command/velocity/VelocityCommands {
+public final class studio/sculk/command/velocity/VelocityCommands : studio/sculk/command/CommandRegistry {
+	public fun getCommands ()Ljava/util/List;
 	public final fun getErrors ()Lstudio/sculk/command/CommandErrors;
 	public final fun getMessages ()Lstudio/sculk/command/CommandMessages;
 	public final fun getText ()Lstudio/sculk/text/Text;

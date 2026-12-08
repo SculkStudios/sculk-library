@@ -22,13 +22,13 @@ public class CommandDispatcher(
     public val text: Text = Text.DEFAULT,
     public val messages: CommandMessages = CommandMessages.DEFAULT,
     public val clock: SculkClock = SculkClock.SYSTEM,
-) {
+) : CommandRegistry {
     private val byLabel = ConcurrentHashMap<String, CommandSpec>()
 
     /** Handlers for exceptions no command handles itself. */
     public val errors: CommandErrors = CommandErrors()
 
-    public val commands: Collection<CommandSpec> get() = byLabel.values.toSet()
+    override val commands: List<CommandSpec> get() = byLabel.values.distinct().sortedBy { it.name }
 
     /** Adds [spec] under its name and aliases. A label taken by another command is a wiring bug and throws. */
     public fun register(spec: CommandSpec) {

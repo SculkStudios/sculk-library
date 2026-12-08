@@ -24,6 +24,7 @@ import studio.sculk.command.CommandErrors
 import studio.sculk.command.CommandExecutor
 import studio.sculk.command.CommandMessages
 import studio.sculk.command.CommandNode
+import studio.sculk.command.CommandRegistry
 import studio.sculk.command.CommandResult
 import studio.sculk.command.CommandSpec
 import studio.sculk.command.SuggestionRunner
@@ -54,8 +55,10 @@ public class PaperCommands internal constructor(
     private val runtime: PaperRuntime,
     public val text: Text,
     public val messages: CommandMessages,
-) {
+) : CommandRegistry {
     private val specs = CopyOnWriteArrayList<CommandSpec>()
+
+    override val commands: List<CommandSpec> get() = specs.toList()
 
     /** Handlers for exceptions no command handles itself, such as a storage outage every command may meet. */
     public val errors: CommandErrors = CommandErrors()
@@ -224,7 +227,10 @@ public class PaperCommands internal constructor(
  */
 @SculkStable
 public fun PaperRuntime.commands(text: Text = Text.DEFAULT, messages: CommandMessages = CommandMessages.DEFAULT): PaperCommands =
-    synchronized(services) { services.find<PaperCommands>() ?: services.register(PaperCommands(this, text, messages)) }
+    synchronized(services) {
+        services.find<PaperCommands>()
+            ?: services.register(PaperCommands(this, text, messages)).also { services.register<CommandRegistry>(it) }
+    }
 
 // A player spamming uncached names would stall their region for a network lookup each, so a written name resolves off it.
 internal fun resolvesOffThread(node: CommandNode.Argument<*>, context: CommandContext<CommandSourceStack>): Boolean {
