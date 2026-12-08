@@ -326,6 +326,29 @@ one run. Your own middleware is a `CommandMiddleware` installed with `use(middle
 a test's `FakeClock`, as the built-in ones do. `requires { source -> … }` adds a condition beside the
 permission, and a sender who fails it never sees the branch.
 
+On Paper from 1.21.11, a command or branch behind a permission that not everyone holds by default
+(an operator default, or a plain node, which Bukkit treats as operator-only) is marked **restricted**
+in the tree the client receives, as vanilla marks operator commands. A player who clicks a chat
+message that would run it is asked to confirm first, so a crafted link cannot make staff run
+`/ban` unawares. Permissions defaulting to everyone are left unmarked.
+
+## Vanilla-style feedback
+
+`reply` sends a message. `success`, from `sculk-commands-paper`, reports the outcome the way
+`/gamemode` and `/give` do:
+
+```kotlin
+executes {
+    reset(this[target])
+    success("<success>Reset <target>.", "target" to this[target].name, informAdmins = true)
+}
+```
+
+The sender sees it unless the `sendCommandFeedback` game rule is off for them; with
+`informAdmins`, every operator also sees a grey `[Name: Reset Alex.]` line, and the log records it
+when `logAdminCommands` is on. This goes through Paper's `sendSuccess` from 26.3; older servers send
+the message to the sender only and inform nobody.
+
 ## Errors
 
 `onError<E>` answers an exception thrown by a body in its block or the blocks inside it, in place of

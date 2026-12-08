@@ -20,6 +20,13 @@ public final class studio/sculk/command/paper/Column {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class studio/sculk/command/paper/FeedbackKt {
+	public static final fun success (Lstudio/sculk/command/CommandContext;Ljava/lang/String;[Lkotlin/Pair;Z)V
+	public static final fun success (Lstudio/sculk/command/CommandContext;Lnet/kyori/adventure/text/Component;Z)V
+	public static synthetic fun success$default (Lstudio/sculk/command/CommandContext;Ljava/lang/String;[Lkotlin/Pair;ZILjava/lang/Object;)V
+	public static synthetic fun success$default (Lstudio/sculk/command/CommandContext;Lnet/kyori/adventure/text/Component;ZILjava/lang/Object;)V
+}
+
 public final class studio/sculk/command/paper/NewerArgumentsKt {
 	public static final fun angle (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
 	public static final fun axes (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;

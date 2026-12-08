@@ -1,5 +1,12 @@
 package studio.sculk.itest.commands
 
+import com.mojang.brigadier.tree.RootCommandNode
+import com.mojang.brigadier.CommandDispatcher
+import io.papermc.paper.command.brigadier.Commands
+import studio.sculk.paper.ref
+import studio.sculk.permission.PermissionDefault
+import studio.sculk.permission.Permission
+import studio.sculk.command.paper.success
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import studio.sculk.SculkFailure
@@ -22,6 +29,7 @@ import kotlin.time.Duration.Companion.seconds
  * clickable help pages, corrections and error markers, the typed player body, and commands added
  * after startup.
  */
+@OptIn(SculkExperimental::class)
 internal class ClientScenarios(private val plugin: CommandsPlugin) {
     val specs: List<CommandSpec> = listOf(
         command("itest-warp") {
@@ -50,7 +58,23 @@ internal class ClientScenarios(private val plugin: CommandsPlugin) {
             }
         },
         command("itest-whoami") { player { reply("<value>", "value" to player.name) } },
+        command("itest-done") { executes { success("<value> is done", "value" to "Sculk", informAdmins = true) } },
+        command("itest-restricted") {
+            permission(Permission("sculk.itest.restricted", default = PermissionDefault.OPERATORS))
+            executes {}
+        },
+        command("itest-open") {
+            permission(Permission("sculk.itest.open", default = PermissionDefault.EVERYONE))
+            executes {}
+        },
     )
+
+    // Paper's own dispatcher, which holds plugin nodes with the requirements they were registered with.
+    private fun nativeRoot(): RootCommandNode<*> {
+        val commands = Class.forName("io.papermc.paper.command.brigadier.PaperCommands").getField("INSTANCE").get(null)
+        // getDispatcher answers only inside a lifecycle event; the internal getter answers at any time.
+        return (commands.javaClass.getMethod("getDispatcherInternal").invoke(commands) as CommandDispatcher<*>).root
+    }
 
     @OptIn(SculkExperimental::class)
     suspend fun run(commands: PaperCommands) {
@@ -93,6 +117,36 @@ internal class ClientScenarios(private val plugin: CommandsPlugin) {
                     bot.command("itest-whoami")
                     val name = bot.await("CHAT", 10) { it.fields.first() == "SculkBot" }.fields.first()
                     passIf(name == "SculkBot") { "the client saw '$name'" }
+                }
+                plugin.results.scenario("a-success-reaches-the-sender-as-vanilla-feedback") {
+                    bot.command("itest-done")
+                    val said = bot.await("CHAT", 10) { "is done" in it.fields.first() }.fields.first()
+                    passIf(said == "Sculk is done") { "the client saw '$said'" }
+                }
+                plugin.results.scenario("a-privileged-command-is-restricted-for-the-client") {
+                    // Paper marks restricted commands from 1.21.11; the API decides, not the version.
+                    val marks = runCatching {
+                        Commands::class.java.getMethod("restricted", java.util.function.Predicate::class.java)
+                    }.isSuccess
+                    val player = checkNotNull(plugin.server.getPlayerExact("SculkBot")) { "SculkBot is not online" }
+                    bot.skipPending()
+                    withContext(plugin.sculk.scope.execution.dispatcher(ExecutionContext.Entity(player.ref))) {
+                        player.addAttachment(plugin, "sculk.itest.restricted", true)
+                        player.updateCommands()
+                    }
+                    val restricted = bot.await("RESTRICTED", 30).fields.toSet()
+                    // 26.4 moved the confirmation to the server (SuggestionBox), which reads the marker on the node's requirement.
+                    val serverSide = runCatching { Class.forName("net.minecraft.commands.SuggestionBox\$RestrictedMarker") }.getOrNull()
+                    val seen = if (serverSide == null) {
+                        restricted.filter { it == "itest-restricted" || it == "itest-open" }.toSet()
+                    } else {
+                        setOf("itest-restricted", "itest-open").filter { name ->
+                            val requirement = nativeRoot().getChild(name)?.requirement
+                            serverSide.isInstance(requirement) && serverSide.getMethod("restricted").invoke(requirement) == true
+                        }.toSet()
+                    }
+                    val expected = if (marks) setOf("itest-restricted") else emptySet()
+                    passIf(seen == expected) { "restricted $seen (the client's tree marks $restricted), the server marks commands: $marks" }
                 }
                 plugin.results.scenario("a-command-added-at-run-time-reaches-the-client", timeout = 90.seconds) {
                     val dynamic = command("itest-dynamic") { executes { plugin.record("dynamic") } }
