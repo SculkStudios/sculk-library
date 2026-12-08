@@ -50,17 +50,18 @@ import studio.sculk.data.sqlite.Sqlite
 val database: Database = Database.open(
     sculk.scope,
     Sqlite.file(dataFolder.toPath().resolve("data.db")),
-) { warning -> logger.warning(warning) }
-    .getOrElse { failure -> logger.severe(failure.describe()); return }
+).getOrElse { failure -> logger.severe(failure.describe()); return }
 ```
 
 - The database closes with the scope you pass, or earlier with `database.close()`. A call after that
-  fails with `DatabaseFailure.Closed`.
+  fails with `SculkFailure.Closed`.
   Closing waits at most five seconds for the pool, so a scope closing on a game thread is never held
-  longer; a pool still closing finishes in the background and the warning callback says so.
+  longer; a pool still closing finishes in the background and `onFailure` hears of it.
 - `open` checks it can connect. A missing driver fails with `MissingIntegration`; a server that is
   down or refuses the password fails with `DatabaseFailure.ConnectionFailed`.
-- The callback receives every schema problem a repository finds and cannot fix. Log it.
+- Every schema problem a repository finds and cannot fix is a `DatabaseFailure.SchemaDrift` reported
+  to `onFailure`, which defaults to `scope.failures`: the plugin's log. Pass your own
+  `FailureReporter` to route it elsewhere.
 
 For a server, the driver module builds the config. Host, port and database are checked, so a value
 from a config file cannot add driver options to the URL:
@@ -91,6 +92,47 @@ val config = MySql.server("db.example.com", "minecraft", "sculk", password).getO
 SQLite always gets one connection, because it has one writer. Every SQLite connection uses a
 write-ahead log, `synchronous=NORMAL`, foreign keys and a five-second busy timeout unless your
 config's `properties` say otherwise.
+
+### From a config file
+
+`DatabaseSettings` is a `@Serializable` section for server owners to edit. Put it in your
+`sculk-config` file and turn it into a config with the drivers your plugin ships:
+
+```kotlin
+import studio.sculk.data.DatabaseSettings
+import studio.sculk.data.mysql.MySql
+import studio.sculk.data.sqlite.Sqlite
+
+@Serializable
+data class PluginConfig(val database: DatabaseSettings = DatabaseSettings())
+
+val settings = SculkConfig.load<PluginConfig>(dataFolder.toPath().resolve("config.yml")).getOrThrow().value
+val config = settings.database.toConfig(dataFolder.toPath(), Sqlite, MySql)
+    .getOrElse { failure -> logger.severe(failure.describe()); return }
+```
+
+```yaml title="config.yml"
+database:
+  engine: sqlite        # sqlite, mysql, mariadb or postgresql
+  file: data.db         # SQLite only, inside the plugin's folder
+  host: localhost
+  port: null            # the engine's default
+  database: minecraft
+  username: minecraft
+  password: ''
+  pool:
+    size: 10
+    connection-timeout: 30s
+    idle-timeout: 10m
+    max-lifetime: 30m
+    query-timeout: 1m
+```
+
+- The password is a `Secret`: an error reading the file never shows it, and printing the settings or
+  the config shows it redacted.
+- An engine none of the drivers serves fails with `MissingIntegration`. A host, port or database name
+  the engine refuses, a pool value the pool refuses, or a `file` that leads out of the plugin's
+  folder fails with `InvalidInput`.
 
 ## Define an entity
 
@@ -197,6 +239,11 @@ val pruned: Int = accounts.delete((balance eq Coins(0)) and (nickname eq null)).
 | `isNull()`, `isNotNull()` | null, not null |
 | `and`, `or` | both, either |
 
+A field can also name the property by reference: `field(Account::balance)` is `field<Coins>("balance")`
+with the type taken from the property, and it follows an IDE rename. `accounts.findBy(Account::rank, Rank.MEMBER)`
+only accepts a `Rank`. A property renamed with `@SerialName` is stored under that name, so name it as a
+string: `field<String>("display_name")`.
+
 Kotlin gives every infix function the same precedence, so put parentheses around each side of
 `and` and `or`. Text compares and sorts by code point on every engine, so `B` comes before `a`.
 Ascending order puts nulls first, descending puts them last. Rows that tie on every sort key come back
@@ -206,6 +253,22 @@ Pass player input to `like` through `likeLiteral`, which escapes `%`, `_` and `\
 match everything with `%`. A property the entity lacks, or a field of the wrong type, throws
 `IllegalArgumentException` before anything is sent. So does updating the key, or setting a property
 that is not nullable to null.
+
+### Large tables
+
+`select` reads every matching row into one list. For a table too large for that, `forEachPage` hands
+the rows over a page at a time, in key order:
+
+```kotlin
+val reset: Long = accounts.forEachPage(field(Account::rank) eq Rank.MEMBER, pageSize = 500) { page ->
+    page.forEach { account -> mailbox.send(account.uuid, seasonEnded) }
+}.getOrThrow()
+```
+
+Each page is a query of its own for the rows after the last key of the page before, so no connection
+or lock is held between pages, the block may suspend and use the database, and the thousandth page costs
+what the first does. A row added behind the position while it walks is not seen. A failed page ends the
+walk and is returned.
 
 ## Generated keys
 
@@ -247,6 +310,19 @@ sculk.scope.launch {
 }
 ```
 
+`database.stats()` shows how the pool is doing, for a status command or your own metrics:
+
+| Field | Meaning |
+| --- | --- |
+| `connections` | the pool's size, `maximumPoolSize` |
+| `active`, `idle` | connections in use and connections free now |
+| `waiting` | callers waiting for a connection now |
+| `exhausted` | waits since opening that ran out of `connectionTimeout` |
+| `retries` | transaction runs repeated after a conflict since opening |
+
+A pool that is always waiting, or whose `exhausted` keeps climbing, needs shorter transactions or more
+connections.
+
 ## Transactions
 
 ```kotlin
@@ -266,6 +342,76 @@ outcome.onFailure { logger.warning("Transfer failed: ${it.describe()}") }
 - A transaction inside another on the same database joins it.
 - It holds one connection until it ends. On SQLite that is the only one, so keep transactions short.
 
+### Isolation, read-only, timeout and retry
+
+```kotlin
+import studio.sculk.data.Isolation
+import studio.sculk.data.TransactionOptions
+import studio.sculk.data.TransactionRetry
+
+val spend = TransactionOptions(
+    isolation = Isolation.SERIALIZABLE,
+    timeout = 10.seconds,
+    retry = TransactionRetry(maxAttempts = 3),
+)
+val outcome = database.transaction(spend) {
+    val account = accounts.findById(player).getOrThrow() ?: return@transaction false
+    if (account.balance.amount < price) return@transaction false
+    accounts.update(id eq player, balance minus Coins(price)).getOrThrow() == 1
+}
+```
+
+| Option | Effect |
+| --- | --- |
+| `isolation` | `READ_COMMITTED`, `REPEATABLE_READ` or `SERIALIZABLE`; `null` keeps the engine's default. An engine without the level runs a stronger one: SQLite is always serializable. |
+| `readOnly` | Every write in the transaction fails with `DatabaseFailure.QueryFailed`. |
+| `timeout` | Bounds the whole call, retries and their waits included. The block is cancelled and rolled back, and the call fails with `SculkFailure.Timeout`. A statement already running is bounded by `queryTimeout` instead; a commit that started always finishes. |
+| `retry` | Runs the whole transaction again after a `DatabaseFailure.Conflict`, at most `maxAttempts` runs, with a random wait before each that doubles up to `maxBackoff`. |
+
+A conflict is a deadlock or a serialization failure: the engine rolled the transaction back so
+another could finish. Each engine names it its own way, so the dialect recognises it: SQLState
+`40001` and `40P01` everywhere, error codes 1213 (deadlock) and 1205 (lock wait timeout) on MySQL and
+MariaDB, and a busy or locked file on SQLite. No other failure is retried.
+
+<Aside type="caution">
+  Retrying is off unless you ask for it, because a retry runs the whole block again from the start.
+  Everything it did in the database was rolled back, but anything else it did, such as giving an
+  item, sending a message or changing a map in memory, happens once per run. Make the block safe to
+  run twice, and do those things after `transaction` returns.
+</Aside>
+
+A transaction inside another joins it and keeps the outer one's options; a conflict inside it fails
+the outer transaction, which retries only if the outer options say so.
+
+## Raw SQL
+
+For SQL a repository cannot express, such as a join or an engine function, `connection` lends a JDBC
+connection to a block:
+
+```kotlin
+val top: List<Pair<String, Long>> = database.connection { connection ->
+    connection.prepareStatement("SELECT account, SUM(amount) FROM ledger GROUP BY account ORDER BY 2 DESC LIMIT ?").use { statement ->
+        statement.setInt(1, 10)
+        statement.executeQuery().use { rows ->
+            buildList { while (rows.next()) add(rows.getString(1) to rows.getLong(2)) }
+        }
+    }
+}.getOrThrow()
+```
+
+- Inside `transaction {}` it is the transaction's connection, and a failure rolls the transaction
+  back. Outside one, each statement commits on its own.
+- The block runs on the database's threads and must not suspend.
+- The connection is lent, not given. `close`, `commit`, `rollback` (except to a savepoint),
+  `setAutoCommit`, `setReadOnly`, `setTransactionIsolation`, `setSchema` and `unwrap` throw: the
+  database owns them, and `TransactionOptions` sets them. Once the block returns, the connection and
+  every statement and result set made from it refuse every call, so keeping one cannot reach a
+  connection someone else now holds.
+- Each statement starts with the configured `queryTimeout`.
+- Put values in as `?` parameters, never into the SQL text.
+- `FakeDatabase` runs no SQL, so there it returns `SculkFailure.UnsupportedCapability`; test such code
+  against SQLite.
+
 ## Migration
 
 When a repository opens a table that already exists, Sculk adds a column for each new property and
@@ -273,7 +419,7 @@ changes nothing else. Nothing is ever dropped, renamed or retyped.
 
 - A new column is nullable. Rows already in the table read the property's default, so give new
   properties a default. A new property without one makes those rows fail to read, with
-  `InvalidInput` naming the column, and the warning callback says so when the column is added.
+  `InvalidInput` naming the column, and `onFailure` hears a `SchemaDrift` when the column is added.
 - A renamed property looks like a new column next to an old one. Sculk warns and leaves the data in
   the old column. Rename the column in SQL, then restart.
 - A changed type, a `NOT NULL` column the entity no longer writes, a nullable property on a
@@ -331,10 +477,11 @@ plugin when plugins share a database.
 | Failure | When |
 | --- | --- |
 | `DatabaseFailure.ConstraintViolated` | a key is taken, or another constraint is broken |
-| `DatabaseFailure.QueryFailed` | the engine refused a statement, a commit or a schema change |
+| `DatabaseFailure.Conflict` | a deadlock or serialization failure rolled the transaction back; running it again usually succeeds |
+| `DatabaseFailure.QueryFailed` | the engine refused a statement, a commit or a schema change, or a write in a read-only transaction |
 | `DatabaseFailure.MigrationRefused` | the history table disagrees with the scripts; nothing ran |
 | `DatabaseFailure.ConnectionFailed` | `open` could not connect |
-| `DatabaseFailure.Closed` | the database or its scope closed |
+| `SculkFailure.Closed` | the database or its scope closed |
 | `SculkFailure.Timeout` | no connection came free within `connectionTimeout`, or another server held the migration lock for two minutes |
 | `SculkFailure.InvalidInput` | a stored row the entity cannot read, or a text key over 255 characters |
 | `SculkFailure.MissingIntegration` | the driver is not installed |

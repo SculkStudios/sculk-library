@@ -1,9 +1,11 @@
 package studio.sculk.cache.valkey
 
+import studio.sculk.FailureReporter
 import studio.sculk.SculkResult
 import studio.sculk.cache.Cache
 import studio.sculk.cache.CacheLookup
 import studio.sculk.cache.CacheSettings
+import studio.sculk.cache.CacheStats
 import studio.sculk.cache.CacheStore
 import studio.sculk.cache.remainingNanos
 import studio.sculk.cache.storeBackedCache
@@ -22,15 +24,21 @@ internal class ValkeyCache<K : Any, V : Any>(
     private val settings: CacheSettings,
     clock: SculkClock,
     loadContext: CoroutineContext?,
+    onFailure: FailureReporter,
     private val shared: ValkeyCaches.Shared<K, V>,
     private val released: (ValkeyCache<K, V>) -> Unit,
 ) : Cache<K, V> {
     private val store = ReplicaStore(settings, clock, shared)
-    private val inner = storeBackedCache(scope, settings, store, loadContext)
+    private val inner = storeBackedCache(scope, settings, store, loadContext, onFailure)
 
     override suspend fun get(key: K, load: suspend (K) -> SculkResult<V?>): SculkResult<V?> = inner.get(key, load)
 
+    override suspend fun getAll(keys: Collection<K>, loadAll: suspend (Set<K>) -> SculkResult<Map<K, V?>>): SculkResult<Map<K, V>> =
+        inner.getAll(keys, loadAll)
+
     override fun getIfPresent(key: K): CacheLookup<V> = inner.getIfPresent(key)
+
+    override fun stats(): CacheStats = inner.stats()
 
     override fun put(key: K, value: V) = inner.put(key, value)
 
@@ -93,6 +101,7 @@ internal class ReplicaStore<K : Any, V : Any>(
 
     private val lock = Any()
     private val entries = LinkedHashMap<K, Entry<V>>(16, 0.75f, true)
+    private var evicted = 0L
 
     // The coordinator calls write and remove on the thread that called put or invalidate, so a
     // thread-local tells this store which changes came from another server.
@@ -112,6 +121,7 @@ internal class ReplicaStore<K : Any, V : Any>(
         val now = clock.monotonicNanos()
         if (settings.remainingNanos(entry.value != null, entry.writtenAt, entry.accessedAt, now) <= 0) {
             entries.remove(key)
+            evicted++
             return CacheLookup.Missing
         }
         entry.accessedAt = now
@@ -147,6 +157,7 @@ internal class ReplicaStore<K : Any, V : Any>(
             while (entries.size > settings.maximumSize) {
                 oldest.next()
                 oldest.remove()
+                evicted++
             }
         }
     }
@@ -166,6 +177,13 @@ internal class ReplicaStore<K : Any, V : Any>(
     }
 
     override fun estimatedSize(): Long = synchronized(lock) { entries.size.toLong() }
+
+    // The map lookup moves the entry up the LRU order, as the read just before it did; its expiry clock is untouched.
+    override fun ageNanos(key: K): Long? = synchronized(lock) {
+        entries[key]?.takeIf { it.value != null }?.let { clock.monotonicNanos() - it.writtenAt }
+    }
+
+    override fun evictions(): Long = synchronized(lock) { evicted }
 
     private companion object {
         const val NANOS_PER_MILLI = 1_000_000L

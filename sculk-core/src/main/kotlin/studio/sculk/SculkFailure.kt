@@ -74,6 +74,18 @@ public abstract class SculkFailure : SculkResult<Nothing> {
         override val message: String get() = "$operation did not complete within $limit."
     }
 
+    /**
+     * [resource] was closed, on its own or with the scope that owned it, before or while the call ran.
+     * Every Sculk handle answers a call made after it closed with this failure; none throws for it.
+     */
+    @SculkStable
+    public class Closed(
+        public val resource: String,
+        override val hint: String? = "It closes with the scope it was opened in; open it again in a scope that is still running.",
+    ) : SculkFailure() {
+        override val message: String get() = "$resource is closed."
+    }
+
     /** An operation that threw; produced by [SculkResult.catching]. */
     @SculkStable
     public class OperationFailed(public val operation: String, override val cause: Throwable, override val hint: String? = null) :

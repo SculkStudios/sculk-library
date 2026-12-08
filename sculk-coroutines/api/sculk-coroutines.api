@@ -154,6 +154,7 @@ public final class studio/sculk/execution/SculkScope : kotlinx/coroutines/Corout
 	public fun close ()V
 	public fun getCoroutineContext ()Lkotlin/coroutines/CoroutineContext;
 	public final fun getExecution ()Lstudio/sculk/execution/SculkExecution;
+	public final fun getFailures ()Lstudio/sculk/FailureReporter;
 	public final fun getName ()Ljava/lang/String;
 	public final fun getResources ()Lstudio/sculk/ResourceScope;
 	public final fun isClosed ()Z

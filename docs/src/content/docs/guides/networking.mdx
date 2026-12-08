@@ -59,12 +59,12 @@ backend as it is named in `velocity.toml`, so the proxy can route to it.
 
 ```kotlin title="On Velocity"
 val secret = Secret(Files.readString(dataDirectory.resolve("network.secret")).trim())
-val network = Network.open(sculk.scope, NetworkSettings(Network.PROXY, secret), PluginMessagingTransport(sculk.messaging), sculk.log)
+val network = Network.open(sculk.scope, NetworkSettings(Network.PROXY, secret), PluginMessagingTransport(sculk.messaging))
     .getOrElse { return logger.error(it.describe()) }
 ```
 
 ```kotlin title="On Paper"
-val network = Network.open(sculk.scope, NetworkSettings("lobby", secret), PluginMessagingTransport(sculk.messaging), sculk.log)
+val network = Network.open(sculk.scope, NetworkSettings("lobby", secret), PluginMessagingTransport(sculk.messaging))
     .getOrElse { return logger.error(it.describe()) }
 ```
 
@@ -122,7 +122,7 @@ A request fails, rather than throwing, as one of:
 | `NetworkFailure.Remote` | The responder returned a failure; its message is the reason. |
 | `SculkFailure.Timeout` | No answer within the timeout (`NetworkSettings.requestTimeout`, 5 s by default). |
 | `NetworkFailure.TooLarge` | The request is above `maxPayload` or the transport's limit. |
-| `NetworkFailure.Closed` | The network closed while waiting. |
+| `SculkFailure.Closed` | The network closed while waiting. |
 
 A responder runs under the request's timeout. Return a failure for an expected problem; an exception
 is logged and the asker receives `Remote`.
@@ -140,6 +140,12 @@ platform when you register:
 
 Use `Async` for handlers that do I/O or only compute an answer. `send`, `broadcast` and `request` may
 be called from any context.
+
+A handler that runs longer than `NetworkSettings.handlerTimeout` (30 s by default) is cancelled and
+reported to `onFailure` as a `SculkFailure.Timeout`, and a responder answers the requester with that
+failure. One sender's messages run one at a time, so this stops one stuck handler from holding up
+everything that sender sends after it. Since a handler can be cancelled part-way, make a change it
+makes atomic, such as one database transaction.
 
 ## Plugin messaging needs a player
 
@@ -169,7 +175,7 @@ online can talk, and the transport carries frames up to 1 MiB. A payload is stil
 ```kotlin
 val valkey = ValkeyConnection.open(sculk.scope, ValkeySettings("127.0.0.1", password = config.valkeyPassword))
     .getOrElse { return logger.error(it.describe()) }
-val network = Network.open(sculk.scope, NetworkSettings("lobby", secret), ValkeyTransport(valkey), sculk.log)
+val network = Network.open(sculk.scope, NetworkSettings("lobby", secret), ValkeyTransport(valkey))
 ```
 
 `ValkeyConnection` from `sculk-valkey` is the one Valkey client your plugin configures: the password
@@ -228,8 +234,8 @@ connect and disconnect, so you can test both sides of a conversation in one test
 
 ```kotlin
 val wires = FakePluginNetwork()
-val proxy = Network.open(proxyRuntime.scope, NetworkSettings(Network.PROXY, secret), PluginMessagingTransport(wires.proxy), proxyRuntime.log).getOrThrow()
-val lobby = Network.open(lobbyRuntime.scope, NetworkSettings("lobby", secret), PluginMessagingTransport(wires.server("lobby")), lobbyRuntime.log).getOrThrow()
+val proxy = Network.open(proxyRuntime.scope, NetworkSettings(Network.PROXY, secret), PluginMessagingTransport(wires.proxy)).getOrThrow()
+val lobby = Network.open(lobbyRuntime.scope, NetworkSettings("lobby", secret), PluginMessagingTransport(wires.server("lobby"))).getOrThrow()
 
 wires.connect("Steve", "lobby") // without this there is no carrier, as on a real network
 ```

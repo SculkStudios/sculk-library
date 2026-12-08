@@ -14,6 +14,7 @@ import kotlinx.coroutines.future.await
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
+import studio.sculk.FailureReporter
 import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
@@ -69,7 +70,7 @@ public class ValkeyCaches private constructor(
     private val prefix: String,
     private val signing: CacheSigning,
     private val clock: SculkClock,
-    private val onFailure: (Throwable) -> Unit,
+    private val onFailure: FailureReporter,
 ) : SculkHandle {
     private val origin: ByteArray = uuidBytes(UUID.randomUUID())
     private val caches = ConcurrentHashMap<String, ValkeyCache<*, *>>()
@@ -80,7 +81,7 @@ public class ValkeyCaches private constructor(
      * sharing it uses the same name, settings and types. One cache per name: a second throws
      * [IllegalStateException] until the first one closes or its [scope] ends. [clock] times entries as
      * [Cache.open] does and stamps what is shared, so servers sharing a cache keep their clocks in
-     * step; loads follow [Cache.open], [loadContext] included.
+     * step; loads follow [Cache.open], [loadContext] and [onFailure] for a failed refresh included.
      */
     public fun <K : Any, V : Any> cache(
         name: String,
@@ -90,7 +91,8 @@ public class ValkeyCaches private constructor(
         scope: SculkScope = this.scope,
         clock: SculkClock = SculkClock.SYSTEM,
         loadContext: CoroutineContext? = null,
-    ): Cache<K, V> = cache(name, settings, ValkeyCodec.cbor(keys), ValkeyCodec.cbor(values), scope, clock, loadContext)
+        onFailure: FailureReporter = scope.failures,
+    ): Cache<K, V> = cache(name, settings, ValkeyCodec.cbor(keys), ValkeyCodec.cbor(values), scope, clock, loadContext, onFailure)
 
     /** As the other overload, with codecs of the plugin's choosing. */
     public fun <K : Any, V : Any> cache(
@@ -101,10 +103,11 @@ public class ValkeyCaches private constructor(
         scope: SculkScope = this.scope,
         clock: SculkClock = SculkClock.SYSTEM,
         loadContext: CoroutineContext? = null,
+        onFailure: FailureReporter = scope.failures,
     ): Cache<K, V> {
         require(NAME.matches(name)) { "A cache name is 1 to 64 letters, digits, '_', '.' or '-', not '$name'." }
         val shared = Shared(name, settings, keys, values, clock)
-        val cache = ValkeyCache(scope, settings, clock, loadContext, shared) { caches.remove(name, it) }
+        val cache = ValkeyCache(scope, settings, clock, loadContext, onFailure, shared) { caches.remove(name, it) }
         check(caches.putIfAbsent(name, cache) == null) { "A cache named $name is already open." }
         requireNotNull(scope.coroutineContext[Job]) { "A cache needs a scope with a Job to own its loads." }
             .invokeOnCompletion { caches.remove(name, cache) }
@@ -226,7 +229,7 @@ public class ValkeyCaches private constructor(
         }
 
         private fun unsigned(): Nothing? {
-            onFailure(SecurityException("A value in Valkey for cache $name is not signed with the cache secret and was ignored."))
+            fail(SecurityException("A value in Valkey for cache $name is not signed with the cache secret and was ignored."))
             return null
         }
 
@@ -255,13 +258,18 @@ public class ValkeyCaches private constructor(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                onFailure(error)
+                fail(error)
             }
         }
     }
 
+    private fun fail(error: Throwable) {
+        val operation = if (error is SecurityException) "accept a cache change from Valkey" else "share a cache change through Valkey"
+        onFailure.report(SculkFailure.OperationFailed(operation, error))
+    }
+
     private fun report(future: RedisFuture<*>) {
-        future.whenComplete { _, error -> if (error != null) onFailure(error) }
+        future.whenComplete { _, error -> if (error != null) fail(error) }
     }
 
     /** A message on the events channel: who sent it, what happened, to which cache and key. */
@@ -270,13 +278,13 @@ public class ValkeyCaches private constructor(
             val event = CacheEvent.decode(message, signing.signer)
             if (event == null) {
                 val why = if (signing.isSigned) "malformed or not signed with the cache secret" else "malformed"
-                onFailure(SecurityException("A cache event that was $why was dropped."))
+                fail(SecurityException("A cache event that was $why was dropped."))
                 return
             }
             if (event.sender.contentEquals(origin)) return
             // A captured event replayed later would bring back a value or an invalidation long gone.
             if (abs(clock.now().toEpochMilli() - event.sentAt) > MAX_EVENT_AGE.inWholeMilliseconds) {
-                onFailure(
+                fail(
                     SecurityException(
                         "A cache event older than $MAX_EVENT_AGE, or from the future, was dropped; keep server clocks in step.",
                     ),
@@ -285,7 +293,7 @@ public class ValkeyCaches private constructor(
             }
             caches[event.cache]?.applyRemote(event.kind, event.key, event.payload)
         } catch (error: RuntimeException) {
-            onFailure(error)
+            fail(error)
         }
     }
 
@@ -300,7 +308,7 @@ public class ValkeyCaches private constructor(
     private fun <T> decodeOrNull(block: () -> T): T? = try {
         block()
     } catch (error: RuntimeException) {
-        onFailure(error)
+        fail(error)
         null
     }
 
@@ -319,14 +327,15 @@ public class ValkeyCaches private constructor(
         /**
          * Opens two connections on [valkey] and subscribes to cache events under [prefix]. The
          * connections are owned by [scope]: they close with it at the latest, or earlier with
-         * [close]. [scope] is also the default scope of each cache. Throws [IllegalStateException]
-         * when [scope] is already closed.
+         * [close]. [scope] is also the default scope of each cache. Fails with [SculkFailure.Closed] when [valkey] is closed. Throws
+         * [IllegalStateException] when [scope] is already closed.
          * [signing] authenticates every event and stored value ([CacheSigning.of] with a secret every
          * server shares); there is no default, so going unsigned is a visible choice. [clock] stamps
          * events, and one more than [MAX_EVENT_AGE] away from it on arrival is dropped.
          * [onFailure] hears about Valkey commands that failed in the background, such as a write
-         * that did not reach Valkey; the caches keep working locally meanwhile. It runs on a Lettuce
-         * thread and must not block.
+         * that did not reach Valkey, and dropped events or values that were unsigned or stale, each as
+         * [SculkFailure.OperationFailed]; the caches keep working locally meanwhile. It defaults to
+         * the scope's [SculkScope.failures], runs on a Lettuce thread and must not block.
          */
         public suspend fun open(
             scope: SculkScope,
@@ -334,10 +343,11 @@ public class ValkeyCaches private constructor(
             signing: CacheSigning,
             prefix: String = "sculk:cache",
             clock: SculkClock = SculkClock.SYSTEM,
-            onFailure: (Throwable) -> Unit = {},
+            onFailure: FailureReporter = scope.failures,
         ): SculkResult<ValkeyCaches> {
             require(PREFIX.matches(prefix)) { "A key prefix is letters, digits and ':', '_', '.' or '-', not '$prefix'." }
             check(!scope.isClosed) { "Scope '${scope.name}' is closed; caches opened in it would never close." }
+            if (valkey.isClosed) return SculkFailure.Closed("The Valkey connection")
             var commands: StatefulRedisConnection<ByteArray, ByteArray>? = null
             var events: StatefulRedisPubSubConnection<ByteArray, ByteArray>? = null
             return try {

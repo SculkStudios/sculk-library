@@ -7,7 +7,9 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import studio.sculk.FailureReporter
 import studio.sculk.ResourceScope
+import studio.sculk.SculkFailureException
 import studio.sculk.SculkHandle
 import studio.sculk.annotation.SculkStable
 import kotlin.coroutines.CoroutineContext
@@ -37,6 +39,22 @@ public class SculkScope private constructor(public val resources: ResourceScope,
     public val execution: SculkExecution get() = checkNotNull(coroutineContext[SculkExecution])
 
     public val isClosed: Boolean get() = resources.isClosed
+
+    /**
+     * Reports background failures of resources opened in this scope through the failure handler its
+     * root was given, which a platform runtime writes to the plugin's log as a warning. The default
+     * `onFailure` of every resource a plugin opens.
+     */
+    public val failures: FailureReporter
+        get() = FailureReporter { failure ->
+            val error = SculkFailureException(failure)
+            val handler = coroutineContext[CoroutineExceptionHandler]
+            if (handler != null) {
+                handler.handleException(coroutineContext, error)
+            } else {
+                Thread.currentThread().let { it.uncaughtExceptionHandler.uncaughtException(it, error) }
+            }
+        }
 
     /** A scope that closes with this one, or earlier on its own. */
     public fun child(name: String): SculkScope = attach(resources.child(name), coroutineContext + SupervisorJob(coroutineContext[Job]))

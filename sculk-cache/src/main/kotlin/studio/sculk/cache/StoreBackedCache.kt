@@ -1,5 +1,6 @@
 package studio.sculk.cache
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -8,12 +9,17 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import studio.sculk.FailureReporter
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
+import studio.sculk.map
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.LongAdder
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration.Companion.nanoseconds
+import kotlin.time.TimeSource
 
 /**
  * The contract of [Cache.get] over any [CacheStore]. A load in flight is a [Flight] in [flights];
@@ -27,10 +33,18 @@ internal class StoreBackedCache<K : Any, V : Any>(
     private val settings: CacheSettings,
     private val store: CacheStore<K, V>,
     private val loadContext: CoroutineContext?,
+    private val onFailure: FailureReporter,
 ) : Cache<K, V> {
     // Supervised so one failed load fails only its own callers, never the owner's scope.
     private val loads = SupervisorJob(requireNotNull(scope.coroutineContext[Job]) { "A cache needs a scope with a Job to own its loads." })
     private val flights = ConcurrentHashMap<K, Flight>()
+
+    private val hits = LongAdder()
+    private val misses = LongAdder()
+    private val loadSuccesses = LongAdder()
+    private val loadFailures = LongAdder()
+    private val loadNanos = LongAdder()
+    private val refreshes = LongAdder()
 
     init {
         loads.invokeOnCompletion {
@@ -39,10 +53,11 @@ internal class StoreBackedCache<K : Any, V : Any>(
         }
     }
 
-    private inner class Flight(val key: K) {
+    private inner class Flight(val key: K, val refresh: Boolean) {
         lateinit var result: Deferred<SculkResult<V?>>
 
         // Zero is final: a flight every caller has left is being cancelled and nobody may join it.
+        // A refresh starts with nobody waiting and keeps its own count, so callers leaving never cancel it.
         private val waiters = AtomicInteger(1)
 
         fun join(): Boolean {
@@ -61,11 +76,45 @@ internal class StoreBackedCache<K : Any, V : Any>(
         }
     }
 
+    /**
+     * One [Cache.getAll] call's load of the keys nobody else was loading; each key's [Flight] awaits it.
+     * Another caller may join a key's flight and start it before the call has gathered every key, so
+     * the load waits until [seal] says which keys it loads.
+     */
+    private inner class Batch(context: CoroutineContext, loadAll: suspend (Set<K>) -> SculkResult<Map<K, V?>>) {
+        val keys = LinkedHashSet<K>()
+        private val asked = CompletableDeferred<Set<K>>()
+        private val open = AtomicInteger()
+        val result: Deferred<SculkResult<Map<K, V?>>> = CoroutineScope(context).async(start = CoroutineStart.LAZY) {
+            val sealed = asked.await()
+            timed { loadAll(sealed) }
+        }
+
+        fun value(key: K): suspend (K) -> SculkResult<V?> = { result.await().map { it[key] } }
+
+        fun seal() {
+            asked.complete(keys.toSet())
+            // A lazy child that never starts would stay a child of the cache's job for good.
+            if (keys.isEmpty()) result.cancel()
+        }
+
+        // Once no key's flight needs the load any more, nobody can: cancel it if it is still running.
+        // Counted in full before any handler can run, so an early finisher never sees zero.
+        fun follow(flights: List<Flight>) {
+            open.set(flights.size)
+            flights.forEach { flight -> flight.result.invokeOnCompletion { if (open.decrementAndGet() == 0) result.cancel() } }
+        }
+    }
+
     override suspend fun get(key: K, load: suspend (K) -> SculkResult<V?>): SculkResult<V?> {
-        check(loads.isActive) { "This cache's scope has closed, so nothing can load." }
+        if (!loads.isActive) return closed()
+        val caller = currentCoroutineContext()
+        val timedLoad: suspend (K) -> SculkResult<V?> = { timed { load(it) } }
+        var counted = false
         while (true) {
-            found(store.read(key))?.let { return it }
-            val caller = currentCoroutineContext()
+            hit(key, store.read(key), timedLoad, caller)?.let { return it }
+            if (!counted) misses.increment()
+            counted = true
             var cached: CacheLookup<V> = CacheLookup.Missing
             var startedHere = false
             val flight = flights.compute(key) { _, current ->
@@ -74,7 +123,7 @@ internal class StoreBackedCache<K : Any, V : Any>(
                 cached = store.read(key)
                 if (cached != CacheLookup.Missing) return@compute null
                 startedHere = true
-                start(key, caller, load)
+                start(key, caller, timedLoad, refresh = false)
             } ?: return checkNotNull(found(cached))
             try {
                 // Started outside compute: a dispatcher that runs it inline must not re-enter the map's lock.
@@ -82,7 +131,7 @@ internal class StoreBackedCache<K : Any, V : Any>(
                 return flight.result.await()
             } catch (cancelled: CancellationException) {
                 currentCoroutineContext().ensureActive()
-                if (!loads.isActive) throw cancelled
+                if (!loads.isActive) return closed()
                 // A context that cancels this caller's own load would cancel every retry too: fail, never spin.
                 if (startedHere) return SculkFailure.OperationFailed("load a cache entry", cancelled)
                 // The load's own context cancelled it while this caller still waits: load again here.
@@ -92,10 +141,87 @@ internal class StoreBackedCache<K : Any, V : Any>(
         }
     }
 
-    private fun start(key: K, caller: CoroutineContext, load: suspend (K) -> SculkResult<V?>): Flight {
-        val flight = Flight(key)
-        val context = (loadContext ?: caller).minusKey(Job) + loads
-        flight.result = CoroutineScope(context).async(start = CoroutineStart.LAZY) { fly(flight, load) }
+    override suspend fun getAll(keys: Collection<K>, loadAll: suspend (Set<K>) -> SculkResult<Map<K, V?>>): SculkResult<Map<K, V>> {
+        if (!loads.isActive) return closed()
+        val one: suspend (K) -> SculkResult<V?> = { key -> timed { loadAll(setOf(key)).map { it[key] } } }
+        val caller = currentCoroutineContext()
+        val values = LinkedHashMap<K, V>()
+        val waiting = LinkedHashMap<K, Flight>()
+        val started = ArrayList<Flight>()
+        val batch = Batch(context(caller), loadAll)
+        try {
+            for (key in keys.toSet()) {
+                val lookup = store.read(key)
+                if (hit(key, lookup, one, caller) != null) {
+                    if (lookup is CacheLookup.Present) values[key] = lookup.value
+                    continue
+                }
+                misses.increment()
+                var cached: CacheLookup<V> = CacheLookup.Missing
+                val flight = flights.compute(key) { _, current ->
+                    if (current != null && !current.result.isCancelled && current.join()) return@compute current
+                    cached = store.read(key)
+                    if (cached != CacheLookup.Missing) return@compute null
+                    batch.keys += key
+                    start(key, caller, batch.value(key), refresh = false).also { started += it }
+                }
+                if (flight == null) {
+                    (cached as? CacheLookup.Present)?.let { values[key] = it.value }
+                } else {
+                    waiting[key] = flight
+                }
+            }
+            batch.follow(started)
+            batch.seal()
+            if (started.isNotEmpty()) batch.result.start()
+            started.forEach { it.result.start() }
+            for ((key, flight) in waiting) {
+                val result = try {
+                    flight.result.await()
+                } catch (cancelled: CancellationException) {
+                    currentCoroutineContext().ensureActive()
+                    if (!loads.isActive) return closed()
+                    get(key, one)
+                }
+                when (result) {
+                    is SculkResult.Success -> result.value?.let { values[key] = it }
+                    is SculkFailure -> return result
+                }
+            }
+            return SculkResult.success(values)
+        } finally {
+            batch.seal()
+            waiting.values.forEach { it.leave() }
+        }
+    }
+
+    /** The result for a lookup that found something, starting a refresh when the value is stale; null for a miss. */
+    private fun hit(key: K, lookup: CacheLookup<V>, load: suspend (K) -> SculkResult<V?>, caller: CoroutineContext): SculkResult<V?>? {
+        val found = found(lookup) ?: return null
+        hits.increment()
+        if (lookup is CacheLookup.Present) refreshIfStale(key, load, caller)
+        return found
+    }
+
+    private fun refreshIfStale(key: K, load: suspend (K) -> SculkResult<V?>, caller: CoroutineContext) {
+        val after = settings.refreshAfterWrite ?: return
+        if (!loads.isActive) return
+        val age = store.ageNanos(key) ?: return
+        if (age < after.inWholeNanoseconds) return
+        var started: Flight? = null
+        // A key already loading or refreshing gets no second load; the running one replaces the value.
+        flights.computeIfAbsent(key) { start(it, caller, load, refresh = true).also { started = it } }
+        started?.let {
+            refreshes.increment()
+            it.result.start()
+        }
+    }
+
+    private fun context(caller: CoroutineContext): CoroutineContext = (loadContext ?: caller).minusKey(Job) + loads
+
+    private fun start(key: K, caller: CoroutineContext, load: suspend (K) -> SculkResult<V?>, refresh: Boolean): Flight {
+        val flight = Flight(key, refresh)
+        flight.result = CoroutineScope(context(caller)).async(start = CoroutineStart.LAZY) { fly(flight, load) }
         return flight
     }
 
@@ -107,10 +233,25 @@ internal class StoreBackedCache<K : Any, V : Any>(
                 currentCoroutineContext().ensureActive()
                 SculkFailure.OperationFailed("load a cache entry", stray)
             }
+            if (result is SculkFailure) {
+                loadFailures.increment()
+                if (flight.refresh) onFailure.report(result)
+            } else {
+                loadSuccesses.increment()
+            }
             commit(flight, result)
             return result
         } finally {
             flights.remove(flight.key, flight)
+        }
+    }
+
+    private suspend fun <T> timed(block: suspend () -> T): T {
+        val began = TimeSource.Monotonic.markNow()
+        try {
+            return block()
+        } finally {
+            loadNanos.add(began.elapsedNow().inWholeNanoseconds)
         }
     }
 
@@ -119,7 +260,12 @@ internal class StoreBackedCache<K : Any, V : Any>(
             if (current !== flight) return@computeIfPresent current
             if (result is SculkResult.Success) {
                 val value = result.value
-                if (value != null || settings.absentFor != null) store.write(key, value)
+                when {
+                    value != null || settings.absentFor != null -> store.write(key, value)
+
+                    // A refresh that found nothing must not leave the stale value it was replacing.
+                    flight.refresh -> store.remove(key)
+                }
             }
             null
         }
@@ -131,13 +277,31 @@ internal class StoreBackedCache<K : Any, V : Any>(
         CacheLookup.Missing -> null
     }
 
-    override fun getIfPresent(key: K): CacheLookup<V> = store.read(key)
+    override fun getIfPresent(key: K): CacheLookup<V> {
+        val lookup = store.read(key)
+        val counter = if (lookup == CacheLookup.Missing) misses else hits
+        counter.increment()
+        return lookup
+    }
+
+    override fun stats(): CacheStats = CacheStats(
+        hits = hits.sum(),
+        misses = misses.sum(),
+        loadSuccesses = loadSuccesses.sum(),
+        loadFailures = loadFailures.sum(),
+        loadTime = loadNanos.sum().nanoseconds,
+        evictions = store.evictions(),
+        refreshes = refreshes.sum(),
+    )
 
     override fun close() {
         loads.cancel()
     }
 
+    private fun closed(): SculkFailure = SculkFailure.Closed("The cache")
+
     override fun put(key: K, value: V) {
+        if (!loads.isActive) return
         flights.compute(key) { _, _ ->
             store.write(key, value)
             null

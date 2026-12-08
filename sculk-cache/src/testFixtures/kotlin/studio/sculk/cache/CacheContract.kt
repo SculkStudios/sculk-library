@@ -26,11 +26,13 @@ import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import studio.sculk.SculkFailure
+import studio.sculk.SculkFailureException
 import studio.sculk.SculkResult
 import studio.sculk.execution.SculkScope
 import studio.sculk.testkit.FakeClock
 import studio.sculk.testkit.FakeExecutor
 import studio.sculk.time.SculkClock
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
@@ -54,12 +56,16 @@ public abstract class CacheContract {
 
     private val clock = FakeClock()
 
+    /** What reached the owner's failure handler; a test that expects a report clears it. */
+    private val reported = CopyOnWriteArrayList<Throwable>()
+
     // Loads run in their callers' test contexts; the scope only owns them.
-    private val owner = SculkScope.root("cache-contract", FakeExecutor()) { throw it }
+    private val owner = SculkScope.root("cache-contract", FakeExecutor()) { reported += it }
 
     @AfterEach
     public fun closeOwner() {
         owner.close()
+        assertEquals(emptyList<Throwable>(), reported.toList())
     }
 
     /** Loads started by [loading] loaders in this test. */
@@ -343,7 +349,7 @@ public abstract class CacheContract {
     }
 
     @Test
-    public fun `closing the cache's scope cancels its loads, empties it and refuses later gets`(): Unit = runTest {
+    public fun `closing the cache's scope cancels its loads, empties it and answers waiting and later gets with Closed`(): Unit = runTest {
         val owner = SculkScope.root("closing", FakeExecutor()) { throw it }
         val cache = create<String, Int>(owner, CacheSettings(maximumSize = 10), clock, null)
         cache.put("b", 2)
@@ -360,10 +366,140 @@ public abstract class CacheContract {
         owner.close()
         runCurrent()
         assertTrue(cancelled)
-        assertTrue(caller.isCancelled)
+        assertInstanceOf(SculkFailure.Closed::class.java, caller.await())
         assertEquals(CacheLookup.Missing, cache.getIfPresent("b"))
-        val refused = runCatching { cache.get("a", loading(value(1))) }.exceptionOrNull()
-        assertInstanceOf(IllegalStateException::class.java, refused)
+        assertInstanceOf(SculkFailure.Closed::class.java, cache.get("a", loading(value(1))))
+        cache.put("b", 2)
+        assertEquals(CacheLookup.Missing, cache.getIfPresent("b"))
+    }
+
+    @Test
+    public fun `getAll loads every missing key in one call and leaves out keys with no value`(): Unit = runTest {
+        val cache = cache(CacheSettings(maximumSize = 100, absentFor = 10.seconds))
+        cache.put("a", 1)
+        val asked = mutableListOf<Set<String>>()
+
+        val values = cache.getAll(listOf("a", "b", "c", "d")) { keys ->
+            asked += keys
+            SculkResult.success(mapOf("b" to 2, "c" to null, "z" to 26))
+        }
+
+        assertEquals(SculkResult.success(mapOf("a" to 1, "b" to 2)), values)
+        assertEquals(listOf(setOf("b", "c", "d")), asked)
+        assertEquals(CacheLookup.Present(2), cache.getIfPresent("b"))
+        assertEquals(CacheLookup.Absent, cache.getIfPresent("c"))
+        assertEquals(CacheLookup.Absent, cache.getIfPresent("d"))
+        assertEquals(CacheLookup.Missing, cache.getIfPresent("z"))
+    }
+
+    @Test
+    public fun `getAll joins a load already running for a key instead of asking for it again`(): Unit = runTest {
+        val cache = cache()
+        val gate = CompletableDeferred<Unit>()
+        val single = async { cache.get("a", loading(value(1)) { gate.await() }) }
+        runCurrent()
+        val asked = mutableListOf<Set<String>>()
+
+        val all = async { cache.getAll(listOf("a", "b")) { keys -> SculkResult.success(keys.associateWith { 9 }).also { asked += keys } } }
+        runCurrent()
+        gate.complete(Unit)
+
+        assertEquals(SculkResult.success(mapOf("a" to 1, "b" to 9)), all.await())
+        assertEquals(value(1), single.await())
+        assertEquals(listOf(setOf("b")), asked)
+    }
+
+    @Test
+    public fun `a get joining a key of a getAll load receives that load's value`(): Unit = runTest {
+        val cache = cache()
+        val gate = CompletableDeferred<Unit>()
+        val all = async {
+            cache.getAll(listOf("a", "b")) { keys ->
+                gate.await()
+                SculkResult.success(keys.associateWith { it.length })
+            }
+        }
+        runCurrent()
+        val single = async { cache.get("b", loading(value(5))) }
+        runCurrent()
+        gate.complete(Unit)
+
+        assertEquals(value(1), single.await())
+        assertEquals(SculkResult.success(mapOf("a" to 1, "b" to 1)), all.await())
+        assertEquals(0, loads)
+    }
+
+    @Test
+    public fun `a failed getAll load is returned and caches nothing`(): Unit = runTest {
+        val cache = cache()
+        val failure = SculkFailure.InvalidInput("profiles", "stored profiles", "a corrupt row")
+
+        assertSame(failure, cache.getAll(listOf("a", "b")) { failure })
+        assertEquals(CacheLookup.Missing, cache.getIfPresent("a"))
+        assertEquals(SculkResult.success(emptyMap<String, Int>()), cache.getAll(emptyList()) { error("nothing to load") })
+    }
+
+    @Test
+    public fun `a bound loader serves get and getAll`(): Unit = runTest {
+        var loaded = 0
+        val cache = cache().withLoader { key -> SculkResult.success(key.length.also { loaded++ }) }
+
+        assertEquals(value(3), cache.get("abc"))
+        assertEquals(SculkResult.success(mapOf("abc" to 3, "de" to 2)), cache.getAll(listOf("abc", "de")))
+        assertEquals(2, loaded)
+    }
+
+    @Test
+    public fun `a value older than refreshAfterWrite is returned at once and replaced by a reload in the background`(): Unit = runTest {
+        val cache = cache(CacheSettings(maximumSize = 100, expireAfterWrite = 1.hours, refreshAfterWrite = 1.seconds))
+        assertEquals(value(1), cache.get("a", loading(value(1))))
+        pass(2.seconds)
+        val gate = CompletableDeferred<Unit>()
+
+        assertEquals(value(1), cache.get("a", loading(value(2)) { gate.await() }))
+        assertEquals(value(1), cache.get("a", loading(value(3))))
+        runCurrent()
+        gate.complete(Unit)
+        runCurrent()
+
+        assertEquals(CacheLookup.Present(2), cache.getIfPresent("a"))
+        assertEquals(2, loads)
+        assertEquals(1L, cache.stats().refreshes)
+    }
+
+    @Test
+    public fun `a refresh that fails keeps the value it was replacing and reports the failure`(): Unit = runTest {
+        val cache = cache(CacheSettings(maximumSize = 100, refreshAfterWrite = 1.seconds))
+        cache.put("a", 1)
+        pass(2.seconds)
+        val failure = SculkFailure.InvalidInput("profile", "a stored profile", "a corrupt row")
+
+        assertEquals(value(1), cache.get("a", loading(failure)))
+        runCurrent()
+
+        assertEquals(CacheLookup.Present(1), cache.getIfPresent("a"))
+        assertEquals(listOf<SculkFailure>(failure), reported.map { (it as SculkFailureException).failure })
+        reported.clear()
+    }
+
+    @Test
+    public fun `stats count hits, misses, loads and evictions`(): Unit = runTest {
+        val cache = cache(CacheSettings(maximumSize = 2))
+        cache.get("a", loading(value(1)))
+        cache.get("a", loading(value(1)))
+        cache.get("b", loading(SculkFailure.InvalidInput("profile", "a stored profile", "a corrupt row")))
+        cache.put("b", 2)
+        cache.put("c", 3)
+        cache.getIfPresent("z")
+
+        val stats = cache.stats()
+
+        assertEquals(1L, stats.hits)
+        assertEquals(3L, stats.misses)
+        assertEquals(1L, stats.loadSuccesses)
+        assertEquals(1L, stats.loadFailures)
+        assertEquals(1L, stats.evictions)
+        assertEquals(0.25, stats.hitRate)
     }
 
     /** Cancels the job of everything dispatched once [abandon] is set, as a platform refusing a task does. */

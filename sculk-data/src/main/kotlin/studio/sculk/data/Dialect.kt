@@ -125,4 +125,33 @@ public interface Dialect {
 
     /** Whether [error] is a broken constraint, such as a duplicate primary key, rather than a failed query. */
     public fun isConstraintViolation(error: SQLException): Boolean = error.sqlState?.startsWith("23") == true
+
+    /**
+     * Whether [error] means the engine gave up the transaction so another could finish, a deadlock or
+     * a serialization failure, after which the same transaction run again may well succeed. By
+     * default SQLState `40001` (serialization failure, and MySQL's deadlock) and `40P01`
+     * (PostgreSQL's deadlock).
+     */
+    public fun isConflict(error: SQLException): Boolean = error.sqlState == "40001" || error.sqlState == "40P01"
+
+    /**
+     * The `java.sql.Connection` isolation constant this engine runs for [isolation]: the level asked
+     * for, or a stronger one the engine has instead.
+     */
+    public fun isolationLevel(isolation: Isolation): Int = when (isolation) {
+        Isolation.READ_COMMITTED -> Connection.TRANSACTION_READ_COMMITTED
+        Isolation.REPEATABLE_READ -> Connection.TRANSACTION_REPEATABLE_READ
+        Isolation.SERIALIZABLE -> Connection.TRANSACTION_SERIALIZABLE
+    }
+
+    /**
+     * Makes the transaction [connection] has just begun refuse writes, before its first statement. By
+     * default `SET TRANSACTION READ ONLY`, which lasts until the transaction ends.
+     */
+    public fun beginReadOnly(connection: Connection) {
+        connection.createStatement().use { it.execute("SET TRANSACTION READ ONLY") }
+    }
+
+    /** Undoes [beginReadOnly] after the transaction ended, before [connection] returns to the pool; nothing by default. */
+    public fun endReadOnly(connection: Connection) {}
 }
