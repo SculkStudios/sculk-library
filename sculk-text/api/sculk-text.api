@@ -69,6 +69,17 @@ public final class studio/sculk/text/ClickOutcome : java/lang/Enum {
 	public static fun values ()[Lstudio/sculk/text/ClickOutcome;
 }
 
+public final class studio/sculk/text/Glyph {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAdvance ()I
+	public final fun getCharacter ()Ljava/lang/String;
+	public final fun getFont ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class studio/sculk/text/GlyphWidths {
 	public static final field CHAT_WIDTH I
 	public static final field Companion Lstudio/sculk/text/GlyphWidths$Companion;
@@ -91,6 +102,31 @@ public final class studio/sculk/text/GlyphWidths {
 
 public final class studio/sculk/text/GlyphWidths$Companion {
 	public final fun getDEFAULT ()Lstudio/sculk/text/GlyphWidths;
+}
+
+public final class studio/sculk/text/Glyphs {
+	public static final field Companion Lstudio/sculk/text/Glyphs$Companion;
+	public static final field MAX_SHIFT I
+	public static final field SHIFT_FONT Ljava/lang/String;
+	public final fun component (Ljava/lang/String;)Lnet/kyori/adventure/text/Component;
+	public final fun getFallback ()Lnet/kyori/adventure/text/Component;
+	public final fun getNames ()Ljava/util/Set;
+	public final fun getShiftFont ()Ljava/lang/String;
+	public final fun glyph (Ljava/lang/String;)Lstudio/sculk/text/Glyph;
+	public final fun resolver ()Lnet/kyori/adventure/text/minimessage/tag/resolver/TagResolver;
+	public final fun shift (I)Lnet/kyori/adventure/text/Component;
+	public fun toString ()Ljava/lang/String;
+	public final fun widths (Lstudio/sculk/text/GlyphWidths;)Lstudio/sculk/text/GlyphWidths;
+	public static synthetic fun widths$default (Lstudio/sculk/text/Glyphs;Lstudio/sculk/text/GlyphWidths;ILjava/lang/Object;)Lstudio/sculk/text/GlyphWidths;
+	public final fun with (Lstudio/sculk/text/Glyph;)Lstudio/sculk/text/Glyphs;
+	public final fun with (Lstudio/sculk/text/Glyphs;)Lstudio/sculk/text/Glyphs;
+	public final fun withFallback (Lnet/kyori/adventure/text/Component;)Lstudio/sculk/text/Glyphs;
+}
+
+public final class studio/sculk/text/Glyphs$Companion {
+	public final fun getEMPTY ()Lstudio/sculk/text/Glyphs;
+	public final fun of (Ljava/util/Collection;Ljava/lang/String;Lnet/kyori/adventure/text/Component;)Lstudio/sculk/text/Glyphs;
+	public static synthetic fun of$default (Lstudio/sculk/text/Glyphs$Companion;Ljava/util/Collection;Ljava/lang/String;Lnet/kyori/adventure/text/Component;ILjava/lang/Object;)Lstudio/sculk/text/Glyphs;
 }
 
 public final class studio/sculk/text/MessagesKt {
@@ -127,6 +163,7 @@ public final class studio/sculk/text/Text {
 	public final fun render (Ljava/lang/String;Ljava/util/Map;)Lnet/kyori/adventure/text/Component;
 	public final fun render (Ljava/lang/String;Lnet/kyori/adventure/text/minimessage/tag/resolver/TagResolver;)Lnet/kyori/adventure/text/Component;
 	public final fun render (Ljava/lang/String;[Lkotlin/Pair;)Lnet/kyori/adventure/text/Component;
+	public final fun withGlyphs (Lstudio/sculk/text/Glyphs;)Lstudio/sculk/text/Text;
 	public final fun withTheme (Lstudio/sculk/text/Theme;)Lstudio/sculk/text/Text;
 }
 
