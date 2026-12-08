@@ -4,6 +4,7 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.serializer
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import kotlin.reflect.KProperty1
 
 /**
  * Rows of one table as values of [T], keyed by [K]. Every value is bound as a statement parameter;
@@ -97,3 +98,13 @@ public interface Repository<T : Any, K : Any> {
 @SculkExperimental
 public suspend inline fun <T : Any, K : Any, reified V> Repository<T, K>.findBy(property: String, value: V): SculkResult<List<T>> =
     findBy(property, value, serializer<V>())
+
+/**
+ * [Repository.findBy] for [property] of the entity itself, so the value must have the property's
+ * type. Named as [field] names it: a property renamed with `@SerialName` needs the string overload.
+ */
+@SculkExperimental
+public suspend inline fun <T : Any, K : Any, reified V> Repository<T, K>.findBy(
+    property: KProperty1<T, V>,
+    value: V,
+): SculkResult<List<T>> = findBy(property.name, value, serializer<V>())
