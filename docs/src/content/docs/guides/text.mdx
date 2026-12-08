@@ -116,6 +116,32 @@ val text = Text(Theme.DEFAULT.with("primary", ThemeStyle.Solid("#FF8800", listOf
 font (`GlyphWidths.DEFAULT`), for measuring, wrapping (`wrap`) and centring (`centre`) text in chat.
 [`sculk-resourcepack`](/guides/resource-packs/) can feed it the glyphs of a pack's fonts.
 
+## Glyphs and shifts
+
+`Glyphs` adds two template tags: `<glyph:coin>` draws a glyph of your resource pack, and `<shift:-8>`
+moves the cursor eight pixels back (positive moves forward), up to 2047 pixels either way, for GUI
+titles and HUD lines without private-use escapes.
+
+```kotlin
+val glyphs = BundledPack.load("hud", javaClass.classLoader).getOrThrow().glyphs().getOrThrow()
+val text = Text().withGlyphs(glyphs)
+val widths = glyphs.widths()
+
+player.sendMessage(widths.centre(text.render("<glyph:coin> <gold><amount> coins", "amount" to 120)))
+```
+
+Declare glyphs in the build with `sculk { resourcePack { glyph("coin", "hud:font/coin.png", 7); shiftFont = true } }`
+(see the [Gradle plugin](/start/gradle-plugin/)), or in code with `PackBuilder.glyph`, whose built pack
+gives the same table through `built.glyphs.toGlyphs()`. Glyphs and shifts are never bold, so the
+advances in `glyphs.widths()` are exactly what the client draws and centring stays right.
+
+- **Template-only.** The tags come from the renderer, like theme styles; a placeholder value stays
+  unparsed, so a player's name can never draw a glyph or shift your layout.
+- **Never throws.** An unknown glyph, a malformed or out-of-range shift, or a shift without the
+  pack's shift font render a visible `?` (change it with `withFallback`), so a typo shows in game.
+- Shifts need the shift font (`sculk:shift`) in the pack: `shiftFont = true` in the build, or
+  `PackBuilder.shiftFont()`. Every plugin writes the same file, so merged packs never conflict on it.
+
 ## In commands and placeholders
 
 [Commands](/guides/commands/) render their replies through `Text`, and

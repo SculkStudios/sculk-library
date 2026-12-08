@@ -7,6 +7,7 @@ public final class studio/sculk/resourcepack/BundledPack {
 	public final fun getSha1-blhP9Vk ()Ljava/lang/String;
 	public final fun getSize ()J
 	public final fun getUrl ()Ljava/net/URI;
+	public final fun glyphs ()Lstudio/sculk/SculkResult;
 	public final fun hosted ()Lstudio/sculk/SculkResult;
 	public final fun publish (Lstudio/sculk/resourcepack/PackHost;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun toString ()Ljava/lang/String;
@@ -200,6 +201,15 @@ public final class studio/sculk/resourcepack/PackMeta {
 	public final fun getOverlays ()Ljava/util/List;
 	public final fun toJson ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/resourcepack/PackModelKt {
+	public static final fun check (Lstudio/sculk/resourcepack/PackFiles;Lstudio/sculk/resourcepack/PackFormatRange;)Ljava/util/List;
+	public static final fun of (Lstudio/sculk/resourcepack/PackFormat$Companion;Lstudio/sculk/resourcepack/model/PackFormatNumber;)Lstudio/sculk/resourcepack/PackFormat;
+	public static final fun toGlyphs (Lstudio/sculk/resourcepack/model/GlyphManifest;)Lstudio/sculk/text/Glyphs;
+	public static final fun toModel (Lstudio/sculk/resourcepack/PackFormat;)Lstudio/sculk/resourcepack/model/PackFormatNumber;
+	public static final fun toPackFiles (Lstudio/sculk/resourcepack/model/BuiltPack;Lstudio/sculk/resourcepack/PackMeta;)Lstudio/sculk/resourcepack/PackFiles;
+	public static final fun toPackFiles (Lstudio/sculk/resourcepack/model/MergedPack;Lstudio/sculk/resourcepack/PackMeta;)Lstudio/sculk/resourcepack/PackFiles;
 }
 
 public final class studio/sculk/resourcepack/PackOverlay {

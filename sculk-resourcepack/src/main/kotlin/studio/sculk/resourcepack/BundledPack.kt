@@ -60,6 +60,24 @@ public class BundledPack private constructor(
         return SculkResult.success(HostedPack(name, at, sha1, size))
     }
 
+    /**
+     * The glyphs the build declared for this pack (`sculk { resourcePack { glyph(...) } }`), from
+     * `<name>.glyphs.json` beside it, for [studio.sculk.text.Text.withGlyphs]. [Glyphs.EMPTY][studio.sculk.text.Glyphs.EMPTY]
+     * with no shift font when the build declared none; [SculkFailure.InvalidInput] when the file is unreadable or malformed.
+     */
+    public fun glyphs(): SculkResult<studio.sculk.text.Glyphs> {
+        val path = "$DIRECTORY$name.glyphs.json"
+        val text = try {
+            loader.getResourceAsStream(path)?.use { String(it.readBytes(), Charsets.UTF_8) }
+        } catch (unreadable: IOException) {
+            return SculkFailure.InvalidInput(path, "a readable glyph manifest", unreadable.message ?: "an I/O error")
+        } ?: return SculkResult.success(studio.sculk.text.Glyphs.of(emptyList(), shiftFont = null))
+        return when (val manifest = studio.sculk.resourcepack.model.GlyphManifest.parse(text)) {
+            is SculkResult.Success -> SculkResult.success(manifest.value.toGlyphs())
+            is SculkFailure -> manifest
+        }
+    }
+
     override fun toString(): String = "BundledPack($name, $sha1, $size bytes${url?.let { ", $it" } ?: ""})"
 
     @SculkExperimental

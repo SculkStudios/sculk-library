@@ -17,6 +17,7 @@ kotlin {
 dependencies {
     api(project(":sculk-paper"))
     api(project(":sculk-text"))
+    api(project(":sculk-resourcepack-model"))
     compileOnly(libs.paper.api.floor)
     testImplementation(libs.paper.api.floor)
     testImplementation(project(":sculk-testkit"))

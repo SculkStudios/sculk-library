@@ -84,6 +84,8 @@ public abstract class SculkPlugin : Plugin<Project> {
         pack.embedding.convention(PackEmbedding.ZIP)
         pack.maxFileSize.convention(PackSettings.DEFAULT_MAX_FILE_BYTES)
         pack.typedAssets.convention(true)
+        pack.glyphFont.convention(pack.packName.map { "$it:glyphs" })
+        pack.shiftFont.convention(false)
         pack.assetsClass.convention(
             sculk.mainClass.map { PluginLayout.mainPackage(it).let { pkg -> if (pkg.isEmpty()) "Assets" else "$pkg.Assets" } },
         )
@@ -330,6 +332,9 @@ public abstract class SculkPlugin : Plugin<Project> {
             it.maxFileSize.set(pack.maxFileSize)
             it.embedding.set(pack.embedding)
             it.url.set(pack.url)
+            it.glyphs.set(pack.glyphDeclarations)
+            it.glyphFont.set(pack.glyphFont)
+            it.shiftFont.set(pack.shiftFont)
             it.zipFile.set(project.layout.buildDirectory.zip(pack.packName) { dir, name -> dir.file("sculk/resourcepack/$name.zip") })
             it.sha1File.set(project.layout.buildDirectory.zip(pack.packName) { dir, name -> dir.file("sculk/resourcepack/$name.sha1") })
             it.report.set(project.layout.buildDirectory.file("reports/sculk/resourcepack.txt"))
@@ -343,6 +348,9 @@ public abstract class SculkPlugin : Plugin<Project> {
             it.assetsClass.set(pack.assetsClass)
             it.outputDirectory.set(generated.map { dir -> dir.dir("assets") })
             it.enabledByAuthor.set(pack.typedAssets)
+            it.glyphs.set(pack.glyphDeclarations)
+            it.glyphFont.set(pack.glyphFont)
+            it.shiftFont.set(pack.shiftFont)
         }
         val main = sourceSets.getByName("main")
         main.resources.srcDir(build.flatMap { it.jarResources })

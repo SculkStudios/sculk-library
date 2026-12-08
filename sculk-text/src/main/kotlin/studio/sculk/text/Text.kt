@@ -67,6 +67,15 @@ public class Text(
     /** This renderer with a different theme and an empty cache. */
     public fun withTheme(theme: Theme): Text = Text(theme, miniMessage, cacheSize)
 
+    /**
+     * This renderer with `<glyph:name>` and `<shift:N>` from [glyphs] in every template, and an empty cache. They
+     * are template tags like the theme's styles: placeholders stay unparsed, so a value can never draw a glyph.
+     * A later call replaces the earlier glyphs.
+     */
+    @SculkExperimental
+    public fun withGlyphs(glyphs: Glyphs): Text =
+        Text(theme, MiniMessage.builder().tags(TagResolver.resolver(TagResolver.standard(), glyphs.resolver())).build(), cacheSize)
+
     private fun resolverOf(values: List<Pair<String, Any?>>): TagResolver {
         if (values.isEmpty()) return TagResolver.empty()
         return TagResolver.resolver(
