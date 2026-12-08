@@ -312,6 +312,32 @@ shown.close()   // the player sees the world's border again
 The border is set on the player's own thread. It goes away when the handle or the scope closes, and
 `WorldBorders.of(player)` reads it.
 
+## Weather, explosions and a player's own view
+
+`Weathers` reads a world's weather on any thread and sets it on the global region, as borders are;
+`Explosions.explode` runs on the region that owns the location, so it works from any coroutine on
+Folia too. A plugin that cancels `WeatherChangeEvent` or the explosion wins, and the result says so.
+
+```kotlin
+Weathers.set(world, WorldWeather.THUNDER, duration = 10.minutes)   // then Minecraft's cycle goes on
+val exploded = Explosions.explode(at, power = 4f, fire = false, breakBlocks = false, source = boss)
+```
+
+`PlayerViews` changes what one player sees, until the returned handle or its scope closes: clear or
+rainy skies whatever the world's weather (`weather`), and how far they see and are simulated
+(`distances`, 2 to 32 chunks). Closing undoes the change on their thread: their world's weather
+returns unless something else set theirs since, and their world's distances return. Paper reports
+a new distance from the next tick and forgets all of these when the player leaves.
+
+```kotlin
+val lobbySky = PlayerViews.weather(player, WeatherType.CLEAR, lobby.scope).getOrThrow()
+val builder = PlayerViews.distances(player, view = 24, simulation = null, scope).getOrThrow()
+```
+
+Minecraft has no thunder for a single player. Fishing hooks and statistics have no wrapper: Paper's
+own `FishHook` and `Player#getStatistic` work the same on every version and need only the entity's
+thread.
+
 ## Ray tracing
 
 ```kotlin
