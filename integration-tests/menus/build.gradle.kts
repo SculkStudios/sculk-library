@@ -35,5 +35,7 @@ registerResultsVerification(
         "a-purchase-is-checked-as-the-offer-actually-bought",
         "anvil-prompt-answers-checked-text",
         "trade-menu-trades-and-refuses",
+        "sign-prompt-answers-plain-bounded-lines",
+        "sign-prompt-cancels-when-the-player-leaves",
     ),
 )

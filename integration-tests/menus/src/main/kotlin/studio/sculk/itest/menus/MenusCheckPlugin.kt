@@ -1,3 +1,5 @@
+@file:OptIn(SculkExperimental::class)
+
 package studio.sculk.itest.menus
 
 import io.papermc.paper.datacomponent.DataComponentTypes
@@ -15,10 +17,14 @@ import org.bukkit.inventory.ItemStack
 import org.bukkit.inventory.MerchantInventory
 import org.bukkit.plugin.java.JavaPlugin
 import studio.sculk.ResourceScope
+import studio.sculk.SculkFailure
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.getOrThrow
 import studio.sculk.inventory.MenuLayout
 import studio.sculk.inventory.MenuSession
 import studio.sculk.inventory.Menus
 import studio.sculk.inventory.menu
+import studio.sculk.inventory.signPrompt
 import studio.sculk.inventory.textPrompt
 import studio.sculk.inventory.tradeMenu
 import studio.sculk.item.item
@@ -285,6 +291,7 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
                         held == mapOf(Material.COD to 4, Material.FISHING_ROD to 0, Material.EMERALD to 2)
                     ok to "handlers saw '$first', '$second'; the player holds $held"
                 }
+                signChecks(player, bot)
                 verdict("scope-close-closes-menus") {
                     menus.open(player, counter, Counter())
                     bot.await("WINDOW")
@@ -299,6 +306,46 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
         dataFolder.mkdirs()
         File(dataFolder, "results.properties").writeText(results.entries.joinToString("\n", postfix = "\n") { (key, value) -> "$key=$value" })
         server.globalRegionScheduler.run(this) { server.shutdown() }
+    }
+
+    // Sign prompts need Paper's client-only sign editor, which 1.21.4 lacks: there a prompt is refused.
+    private fun signChecks(player: Player, bot: BotDriver) {
+        val seen = LinkedBlockingQueue<String>()
+        val prompt = signPrompt {
+            lines = listOf("", "^^^^", "Amount")
+            maxLength = 6
+            onAnswer { who, lines -> seen.put("${lines.joinToString("|")} owned=${Bukkit.isOwnedByCurrentRegion(who)}") }
+            onCancel { seen.put("cancelled") }
+        }
+        val first = menus.sign(player, prompt)
+        if (first is SculkFailure.UnsupportedCapability) {
+            val shown = bot.sees("SIGNEDITOR", 2000)
+            results["sign-prompt-answers-plain-bounded-lines"] = if (shown) "FAIL: an editor opened" else "SKIP: ${first.message}"
+            results["sign-prompt-cancels-when-the-player-leaves"] = "SKIP: ${first.message}"
+            return
+        }
+        verdict("sign-prompt-answers-plain-bounded-lines") {
+            // The client is sent a sign where the editor opens, then the real block back once the prompt ends.
+            val placed = bot.await("BLOCK")
+            val editor = bot.await("SIGNEDITOR")
+            check(placed.fields.take(3) == editor.fields) { "the sign went to $placed, the editor opened at $editor" }
+            bot.sign("<b>12345678", "", "Amount")
+            val answer = seen.poll(15, TimeUnit.SECONDS)
+            val restored = bot.await("BLOCK") { it.fields.take(3) == editor.fields }
+            (answer == "<b>123||Amount| owned=true" && restored.fields[3] != placed.fields[3]) to
+                "answer '$answer', the sign $placed then $restored"
+        }
+        verdict("sign-prompt-cancels-when-the-player-leaves") {
+            val other = BotDriver("SculkLeaver", server.port)
+            other.await("JOINED", 60)
+            val leaver = checkNotNull(server.getPlayerExact("SculkLeaver")) { "SculkLeaver never joined" }
+            menus.sign(leaver, prompt).getOrThrow()
+            other.await("SIGNEDITOR")
+            other.close()
+            val ended = seen.poll(15, TimeUnit.SECONDS)
+            val late = seen.poll(2, TimeUnit.SECONDS)
+            (ended == "cancelled" && late == null) to "leaving gave '$ended', then '$late'"
+        }
     }
 
     private fun <T> onPlayerThread(player: Player, read: () -> T): T {

@@ -167,6 +167,9 @@ class BotDriver(private val name: String, port: Int, packs: String? = null) : Au
     /** Opens entry [index] of the open dialog list, which a client does without telling the server. */
     fun openDialogEntry(index: Int) = send("DIALOGENTRY", index.toString())
 
+    /** Closes the open sign editor with [lines], as a client's Done would. */
+    fun sign(vararg lines: String) = send("SIGN", *lines)
+
     fun command(text: String) = send("COMMAND", text)
 
     /** Answers later resource pack offers as [mode] says: `LOAD`, `LATE`, `DECLINE` or `SILENT`. */

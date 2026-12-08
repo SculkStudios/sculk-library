@@ -99,6 +99,7 @@ private const val TICK_MILLIS = 50L
  *   `PARTICLE type x y z count data`, `SOUND name category volume pitch where`, `POSTEFFECTS keys`, `WAYPOINT op uuid style color at` (see EffectWatch),
  *   `BLOCK x y z state`, `ENTITY id type x y z`, `ENTITYDATA id index=kind:value...`, `ENTITYMOVE id x y z`, `ENTITYGONE id` (see PacketWatch),
  *   `TITLE title subtitle`, `TITLECLEARED`, `NAMETAG player prefix suffix`, `BELOWNAME player text`, `TAB header footer`, `SIDEBAR title lines` (lines top to bottom, `|`-separated, empty when none shows),
+ *   `SIGNEDITOR x y z`, `OPENBOOK hand title pages`, `ADVANCEMENT id toast title`, `ADVANCEMENTGONE id`, `TABNAME uuid text`, `TABORDER uuid order`, `TABLISTED uuid listed` (see UiWatch),
  *   `PACK`, `PACKFETCH`, `PACKSTATUS`, `PACKPOP` (see PackWatch, which answers offers as the optional argument `packs=LOAD|DECLINE|SILENT` says),
  *   `BURST n` (a burst was sent in full), `DISCONNECTED reason`;
  * - commands: `CLICK slot LEFT|RIGHT|SHIFT|DROP|DROPALL|DOUBLE|SWAP|MIDDLE|HOTBAR n` (slot -999 is outside the window),
@@ -108,6 +109,7 @@ private const val TICK_MILLIS = 50L
  *   `BURST n command...` (the command n times back to back) and `BURST n perSecond command...` (n times at that rate),
  *   `RENAME text` (an anvil's rename field), `TRADE index` (select a merchant offer), `DIALOGCLICK label key=value...` (each value typed as the dialog declares its input),
  *   `DIALOGREPLAY label key=value...` (that button of the dialog shown before this one: a forged, out-of-order press), `DIALOGENTRY index` (open a list's entry),
+ *   `SIGN line...` (close the open sign editor with up to four lines, as Done would),
  *   `PAYLOAD channel hex` (a plugin message, as a modified client can send), `PACKMODE LOAD|LATE|DECLINE|SILENT` (for later offers), `QUIT`.
  *
  * A slot's name is its item name or custom name in plain text, `#id` for an unnamed item, and the
@@ -141,6 +143,7 @@ private class Bot(private val out: PrintStream, packMode: String, private val tr
     private val playerWatch = PlayerWatch { fields -> emit(*fields.toTypedArray()) }
     private val effects = EffectWatch { fields -> emit(*fields.toTypedArray()) }
     private val packets = PacketWatch { fields -> emit(*fields.toTypedArray()) }
+    private val ui = UiWatch({ session.send(it) }) { fields -> emit(*fields.toTypedArray()) }
     private val packs = PackWatch(packMode, { session.send(it) }) { fields -> emit(*fields.toTypedArray()) }
     private lateinit var session: ClientNetworkSession
     private val gone = CountDownLatch(1)
@@ -206,6 +209,7 @@ private class Bot(private val out: PrintStream, packMode: String, private val tr
         playerWatch.received(packet)
         effects.received(packet)
         packets.received(packet)
+        ui.received(packet)
         if (entities.received(packet)) return
         when (packet) {
             is ClientboundLoginPacket -> emit("JOINED")
@@ -363,6 +367,7 @@ private class Bot(private val out: PrintStream, packMode: String, private val tr
             "DIALOGCLICK" -> answer(parts[1], parts.drop(2).associate { it.substringBefore('=') to it.substringAfter('=') })
             "DIALOGREPLAY" -> answer(parts[1], parts.drop(2).associate { it.substringBefore('=') to it.substringAfter('=') }, stale = true)
             "DIALOGENTRY" -> openEntry(parts[1].toInt())
+            "SIGN" -> ui.sign(parts.drop(1))
             "ATTACK" -> session.send(MannequinWatch.attack(parts[1].toInt()))
             "INTERACT" -> session.send(interact(parts[1].toInt(), Hand.valueOf(parts.getOrElse(2) { "MAIN_HAND" })))
             "PAYLOAD" -> session.send(ServerboundCustomPayloadPacket(Key.key(parts[1]), HexFormat.of().parseHex(parts[2])))
