@@ -2,11 +2,13 @@ package studio.sculk.registry
 
 import io.papermc.paper.registry.RegistryAccess
 import io.papermc.paper.registry.RegistryKey
+import io.papermc.paper.registry.TypedKey
 import io.papermc.paper.registry.tag.TagKey
 import net.kyori.adventure.key.Key
 import org.bukkit.Keyed
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 
 /**
@@ -45,6 +47,14 @@ public object Registries {
                     hint = "${key.asString()} was removed from Minecraft.",
                 )
 
+            key.namespace() != Key.MINECRAFT_NAMESPACE -> SculkFailure.InvalidInput(
+                name.asString(),
+                "a registered entry",
+                key.asString(),
+                hint = "Plugins add entries from a PluginBootstrap, which only a paper-plugin.yml plugin has; " +
+                    "check that the plugin adding ${key.asString()} registered it there.",
+            )
+
             else -> SculkFailure.InvalidInput(name.asString(), "a registered entry", key.asString())
         }
     }
@@ -55,6 +65,22 @@ public object Registries {
         val tagKey = TagKey.create(registry, tag)
         if (!entries.hasTag(tagKey)) return SculkFailure.InvalidInput(registry.key().asString(), "a registered tag", "#${tag.asString()}")
         return SculkResult.success(entries.getTag(tagKey).values().mapNotNullTo(LinkedHashSet()) { entries.get(it.key()) })
+    }
+
+    /**
+     * Whether the entry [entry] of [registry] is in the tag [tag], read live, so a datapack reload is
+     * seen. [SculkFailure.InvalidInput] when the tag or the entry does not exist.
+     */
+    @SculkExperimental
+    public fun <T : Keyed> isTagged(registry: RegistryKey<T>, tag: Key, entry: Key): SculkResult<Boolean> {
+        val entries = RegistryAccess.registryAccess().getRegistry(registry)
+        val tagKey = TagKey.create(registry, tag)
+        if (!entries.hasTag(tagKey)) return SculkFailure.InvalidInput(registry.key().asString(), "a registered tag", "#${tag.asString()}")
+        val found = when (val result = get(registry, entry)) {
+            is SculkResult.Success -> result.value
+            else -> return result as SculkFailure
+        }
+        return SculkResult.success(entries.getTag(tagKey).contains(TypedKey.create(registry, found.key())))
     }
 
     /** Every rename and removal within the supported Minecraft range that lookups follow. */

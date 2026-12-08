@@ -6,7 +6,10 @@ import io.papermc.paper.registry.RegistryBuilder
 import io.papermc.paper.registry.TypedKey
 import io.papermc.paper.registry.event.RegistryEventProvider
 import io.papermc.paper.registry.event.WritableRegistry
+import io.papermc.paper.registry.tag.Tag
+import io.papermc.paper.registry.tag.TagKey
 import net.kyori.adventure.key.Key
+import org.bukkit.Keyed
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.annotation.SculkStable
 import java.net.URI
@@ -17,8 +20,15 @@ public interface ComposeAdapter {
     public fun <T : Any, B : RegistryBuilder<T>> compose(
         context: BootstrapContext,
         provider: RegistryEventProvider<T, B>,
-        action: (WritableRegistry<T, B>) -> Unit,
+        action: (WritableRegistry<T, B>, ComposeTags) -> Unit,
     )
+}
+
+/** The tags of any registry, as the compose event hands them out for entries that refer to a tag. Not API. */
+@SculkInternal
+public interface ComposeTags {
+    /** The tag [key], created empty when no datapack defines it. */
+    public fun <V : Keyed> tag(key: TagKey<V>): Tag<V>
 }
 
 internal object RegistryAdapters {
@@ -64,7 +74,7 @@ public fun <T : Any, B : RegistryBuilder<T>> BootstrapContext.composeRegistry(
     provider: RegistryEventProvider<T, B>,
     compose: (WritableRegistry<T, B>) -> Unit,
 ) {
-    RegistryAdapters.compose.compose(this, provider, compose)
+    RegistryAdapters.compose.compose(this, provider) { registry, _ -> compose(registry) }
 }
 
 /** Runs [modify] on the builder of each entry in [keys] as [provider]'s registry adds it, vanilla entries included. */
