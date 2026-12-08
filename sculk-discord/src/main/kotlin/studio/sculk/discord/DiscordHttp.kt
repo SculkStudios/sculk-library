@@ -2,11 +2,11 @@ package studio.sculk.discord
 
 import kotlinx.coroutines.future.await
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.http.BoundedBody
 import java.io.IOException
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
-import java.net.http.HttpResponse
 import java.time.Duration
 
 /**
@@ -21,6 +21,9 @@ public fun interface DiscordHttp {
     public companion object {
         private val shared: HttpClient by lazy { client() }
 
+        /** Discord answers with a message or an error, a few kilobytes; a larger answer fails as an [IOException]. */
+        public const val MAX_RESPONSE_BYTES: Long = 1024L * 1024
+
         /**
          * The JDK's HTTP client, shared by every webhook unless [client] is given. It follows no
          * redirects: Discord's API never redirects, and following one would send the token elsewhere.
@@ -32,7 +35,7 @@ public fun interface DiscordHttp {
                     request.uri,
                 ).method(request.method, HttpRequest.BodyPublishers.ofByteArray(request.body()))
                 request.headers.forEach { (name, value) -> builder.header(name, value) }
-                val response = http.sendAsync(builder.build(), HttpResponse.BodyHandlers.ofByteArray()).await()
+                val response = http.sendAsync(builder.build(), BoundedBody.bytes(MAX_RESPONSE_BYTES)).await()
                 val headers = response.headers().map().mapNotNull { (name, values) -> values.firstOrNull()?.let { name to it } }
                 DiscordHttpResponse(response.statusCode(), headers, response.body())
             }

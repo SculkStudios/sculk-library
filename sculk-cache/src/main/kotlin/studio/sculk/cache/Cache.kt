@@ -1,8 +1,9 @@
 package studio.sculk.cache
 
-import kotlinx.coroutines.CoroutineScope
+import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.execution.SculkScope
 import studio.sculk.time.SculkClock
 import kotlin.coroutines.CoroutineContext
 
@@ -10,12 +11,13 @@ import kotlin.coroutines.CoroutineContext
  * Values by key, loaded on a miss and kept under [CacheSettings]. Every backend keeps the same
  * contract; they differ only in where entries live and how they are evicted.
  *
- * A cache belongs to the [CoroutineScope] it was created in. Its loads are that scope's children,
- * so closing the scope cancels every load in flight and empties the cache; [get] then throws
- * [IllegalStateException]. Every member is thread-safe and may be called from any thread.
+ * A cache belongs to the [SculkScope] it was opened in. Its loads are that scope's children, so
+ * closing the scope, or closing the cache earlier, cancels every load in flight and empties the
+ * cache; [get] then throws [IllegalStateException]. Every member is thread-safe and may be called
+ * from any thread.
  */
 @SculkExperimental
-public interface Cache<K : Any, V : Any> {
+public interface Cache<K : Any, V : Any> : SculkHandle {
     /**
      * The value cached for [key], or the result of [load] when nothing is cached. A success with
      * null means [load] found nothing; it is remembered for [CacheSettings.absentFor], if set.
@@ -64,11 +66,11 @@ public interface Cache<K : Any, V : Any> {
     public companion object {
         /**
          * A cache held in this process's memory that evicts the least recently used entry when
-         * full. [clock] decides when entries expire; [loadContext], when not null, is where every
+         * full, owned by [scope]. [clock] decides when entries expire; [loadContext], when not null, is where every
          * load runs instead of its first caller's context.
          */
-        public fun <K : Any, V : Any> local(
-            scope: CoroutineScope,
+        public fun <K : Any, V : Any> open(
+            scope: SculkScope,
             settings: CacheSettings,
             clock: SculkClock = SculkClock.SYSTEM,
             loadContext: CoroutineContext? = null,

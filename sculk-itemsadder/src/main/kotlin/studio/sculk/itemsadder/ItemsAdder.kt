@@ -3,7 +3,9 @@ package studio.sculk.itemsadder
 import net.kyori.adventure.key.Key
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.integration.IntegrationLoader
 import studio.sculk.item.CustomItemSource
+import studio.sculk.paper.PaperIntegrationHost
 import studio.sculk.paper.PaperRuntime
 
 /**
@@ -16,8 +18,15 @@ import studio.sculk.paper.PaperRuntime
  * under `softdepend` and shade this module, never ItemsAdder itself.
  */
 @SculkExperimental
-public fun itemsAdderItems(runtime: PaperRuntime): SculkResult<CustomItemSource> =
-    Upstream.load(runtime, integration = "ItemsAdder", probe = "dev.lone.itemsadder.api.CustomStack", adapter = "ItemsAdderAdapter")
+public fun itemsAdderItems(runtime: PaperRuntime): SculkResult<CustomItemSource> = IntegrationLoader.load(
+    integration = "ItemsAdder",
+    probe = "dev.lone.itemsadder.api.CustomStack",
+    anchor = ItemsAdderIds::class.java,
+    adapter = "ItemsAdderAdapter",
+    type = CustomItemSource::class.java,
+    host = PaperIntegrationHost,
+    arguments = listOf(PaperRuntime::class.java to runtime),
+)
 
 /** ItemsAdder's `namespace:id` strings as keys. An id that is not a valid key has none. */
 internal object ItemsAdderIds {

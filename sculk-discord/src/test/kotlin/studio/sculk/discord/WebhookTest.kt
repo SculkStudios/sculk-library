@@ -49,7 +49,8 @@ class WebhookTest {
         start()
     }
 
-    private val settings = WebhookSettings(apiBase = URI.create("http://127.0.0.1:${server.address.port}/api/v10"), timeout = 5.seconds)
+    private val settings =
+        WebhookSettings(apiBase = URI.create("http://127.0.0.1:${server.address.port}/api/v10"), requestTimeout = 5.seconds)
     private val token = "tok_EN-secret123"
 
     private fun webhook(settings: WebhookSettings = this.settings): DiscordWebhook =
@@ -78,7 +79,7 @@ class WebhookTest {
 
     private fun stalledWebhook(stalled: Stalled, overflow: WebhookOverflow) = DiscordWebhook.parse(
         Secret("https://discord.com/api/webhooks/123456789/$token"),
-        WebhookSettings(maxQueued = 2, overflow = overflow, timeout = 1.minutes),
+        WebhookSettings(maxQueued = 2, overflow = overflow, requestTimeout = 1.minutes),
         stalled.http,
     ).getOrThrow()
 
@@ -197,13 +198,29 @@ class WebhookTest {
     }
 
     @Test
-    fun `server errors are retried and a dead endpoint fails without leaking the token`() = real {
+    fun `a server error to an edit is retried, and a dead endpoint fails without leaking the token`() = real {
         answers += Answer(502, "")
-        assertInstanceOf(SculkResult.Success::class.java, webhook(settings).send(text("x")))
+        assertInstanceOf(SculkResult.Success::class.java, webhook(settings).edit(Snowflake(900), text("x")))
+        assertEquals(listOf("PATCH", "PATCH"), received.map { it.method })
         server.stop(0)
-        val failure = webhook(WebhookSettings(apiBase = settings.apiBase, maxRetries = 0, timeout = 2.seconds)).send(text("x"))
+        val failure = webhook(WebhookSettings(apiBase = settings.apiBase, maxRetries = 0, requestTimeout = 2.seconds)).send(text("x"))
         assertInstanceOf(DiscordFailure.Unreachable::class.java, failure)
         assertFalse(token in (failure as SculkFailure).describe())
+    }
+
+    @Test
+    fun `a server error to a send is not retried, since Discord may have posted the message`() = real {
+        answers += Answer(500, "")
+        val failure = webhook(settings).send(text("once"))
+        assertInstanceOf(DiscordFailure.Unreachable::class.java, failure)
+        assertTrue("not retried" in (failure as SculkFailure).describe(), failure.describe())
+        assertEquals(1, received.size)
+    }
+
+    @Test
+    fun `an answer larger than any Discord sends fails instead of being buffered`() = real {
+        answers += Answer(200, "x".repeat(DiscordHttp.MAX_RESPONSE_BYTES.toInt() + 1))
+        assertInstanceOf(DiscordFailure.Unreachable::class.java, webhook(settings).send(text("x")))
     }
 
     @Test

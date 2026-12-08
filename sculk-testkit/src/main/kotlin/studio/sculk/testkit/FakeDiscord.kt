@@ -53,7 +53,7 @@ import kotlin.time.Duration.Companion.seconds
  *
  * ```kotlin
  * val discord = FakeDiscord()
- * val bot = DiscordBot.start(scope, discord).getOrThrow()
+ * val bot = DiscordBot.open(scope, discord).getOrThrow()
  * discord.addChannel(channel, "staff")
  * val press = discord.pressButton("confirm:abc")
  * val answer = press.awaitAnswer()

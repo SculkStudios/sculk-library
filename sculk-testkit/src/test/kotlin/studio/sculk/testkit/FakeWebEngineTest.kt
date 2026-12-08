@@ -21,7 +21,7 @@ class FakeWebEngineTest {
     @Test
     fun `a request reaches the routes in memory with the headers an engine writes`() = runTest {
         val engine = FakeWebEngine()
-        val server = WebServer.start(scope, engine, WebSettings(port = 0), routes).getOrThrow()
+        val server = WebServer.open(scope, WebSettings(port = 0), routes, engine).getOrThrow()
         assertEquals(49_152, server.port)
         val response = engine.get("/ping")
         assertEquals("pong", response.text())
@@ -31,7 +31,7 @@ class FakeWebEngineTest {
 
     @Test
     fun `an occupied port fails as the real engine does`() = runTest {
-        val failure = WebServer.start(scope, FakeWebEngine(occupiedPorts = setOf(25_565)), WebSettings(port = 25_565), routes)
+        val failure = WebServer.open(scope, WebSettings(port = 25_565), routes, FakeWebEngine(occupiedPorts = setOf(25_565)))
         assertInstanceOf(WebFailure.PortInUse::class.java, failure)
     }
 
@@ -39,12 +39,12 @@ class FakeWebEngineTest {
     fun `the fake refuses requests no real client could send and calls with no server running`() = runTest {
         val engine = FakeWebEngine()
         refuses<IllegalStateException> { engine.get("/ping") }
-        val server = WebServer.start(scope, engine, WebSettings(port = 0), routes).getOrThrow()
+        val server = WebServer.open(scope, WebSettings(port = 0), routes, engine).getOrThrow()
         refuses<IllegalArgumentException> { engine.get("/a b") }
         refuses<IllegalArgumentException> { engine.get("ping") }
         refuses<IllegalArgumentException> { engine.call("get", "/ping") }
         refuses<IllegalArgumentException> { engine.get("/ping", listOf("X-A" to "b\r\nc")) }
-        refuses<IllegalStateException> { WebServer.start(scope, engine, WebSettings(port = 0), routes) }
+        refuses<IllegalStateException> { WebServer.open(scope, WebSettings(port = 0), routes, engine) }
         server.close()
         refuses<IllegalStateException> { engine.get("/ping") }
     }

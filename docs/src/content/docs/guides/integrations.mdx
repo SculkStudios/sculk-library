@@ -16,7 +16,10 @@ import { Aside } from '~/components/mdx';
 Each integration is a small module of its own. It compiles against the plugin's API, never ships
 it, and does nothing unless the server has that plugin. Its entry point returns a `SculkResult`:
 the integration when the plugin is installed and enabled, `SculkFailure.MissingIntegration` when it
-is not.
+is not, and `SculkFailure.IncompatibleIntegration` when it is installed but its API no longer links
+against the module (a renamed class or a removed method in a newer major). That failure carries the
+installed version; `/sculk doctor` (SD107) shows the range each integration was tested with. No entry
+point throws for any of these.
 
 | Module | Plugin | Entry point |
 | --- | --- | --- |
@@ -110,6 +113,10 @@ global context, which is what providers expect and what keeps them safe on Folia
 refusal comes back as an `EconomyFailure` carrying its reason. On the legacy API, `transfer`
 withdraws, deposits and refunds the withdrawal if the deposit fails. `economy.api` says which API is
 in use; pass `EconomyApi.VAULT` or `VAULT_UNLOCKED` to require one.
+
+A provider that has not answered within `providerTimeout` (30 s) fails the call with
+`SculkFailure.Timeout`. The outcome is then unknown, since the provider may still apply it, so a
+legacy `transfer` whose deposit timed out is not refunded; check the balances before retrying.
 
 Money calls complete and report. Once `deposit`, `withdraw` or `transfer` starts, it runs to the end
 even if the coroutine that called it is cancelled, for example because the player quit, and it

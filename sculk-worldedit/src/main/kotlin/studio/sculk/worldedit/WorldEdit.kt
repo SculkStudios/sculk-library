@@ -1,13 +1,13 @@
 package studio.sculk.worldedit
 
-import org.bukkit.Bukkit
 import org.bukkit.Location
 import org.bukkit.block.data.BlockData
 import org.bukkit.entity.Player
-import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.execution.WorldKey
+import studio.sculk.integration.IntegrationLoader
+import studio.sculk.paper.PaperIntegrationHost
 import studio.sculk.paper.PaperRuntime
 import java.nio.file.Path
 
@@ -147,37 +147,19 @@ public data class EditResult(public val blocksChanged: Int, public val bounds: C
  */
 @SculkExperimental
 public fun worldEdit(runtime: PaperRuntime): SculkResult<WorldEditBridge> {
-    val loader = WorldEditBridge::class.java.classLoader
-    if (!present("com.sk89q.worldedit.WorldEdit", loader)) return SculkFailure.MissingIntegration("WorldEdit")
-    val plugins = Bukkit.getPluginManager()
-    if (!plugins.isPluginEnabled("WorldEdit") && !plugins.isPluginEnabled("FastAsyncWorldEdit")) {
-        return SculkFailure.MissingIntegration(
-            "WorldEdit",
-            "List WorldEdit under softdepend in plugin.yml so it enables first, and shade this module into the plugin.",
-        )
-    }
-    val engine = if (present(
-            "com.fastasyncworldedit.core.Fawe",
-            loader,
-        )
-    ) {
-        WorldEditEngine.FAST_ASYNC_WORLDEDIT
-    } else {
-        WorldEditEngine.WORLDEDIT
-    }
-    val bridge = Class.forName("${WorldEditBridge::class.java.packageName}.WorldEditAdapter", true, loader)
-        .getDeclaredConstructor(PaperRuntime::class.java, WorldEditEngine::class.java)
-        .newInstance(runtime, engine)
-    return SculkResult.success(bridge as WorldEditBridge)
-}
-
-private fun present(name: String, loader: ClassLoader): Boolean = try {
-    Class.forName(name, false, loader)
-    true
-} catch (missing: ClassNotFoundException) {
-    false
-} catch (missing: LinkageError) {
-    false
+    val anchor = WorldEditBridge::class.java
+    val fast = IntegrationLoader.present("com.fastasyncworldedit.core.Fawe", anchor)
+    val engine = if (fast) WorldEditEngine.FAST_ASYNC_WORLDEDIT else WorldEditEngine.WORLDEDIT
+    return IntegrationLoader.load(
+        integration = "WorldEdit",
+        probe = "com.sk89q.worldedit.WorldEdit",
+        anchor = anchor,
+        adapter = "WorldEditAdapter",
+        type = WorldEditBridge::class.java,
+        plugins = if (fast) listOf("FastAsyncWorldEdit", "WorldEdit") else listOf("WorldEdit", "FastAsyncWorldEdit"),
+        host = PaperIntegrationHost,
+        arguments = listOf(PaperRuntime::class.java to runtime, WorldEditEngine::class.java to engine),
+    )
 }
 
 /** Where a schematic lands: its blocks relative to its origin, turned, then moved to the paste point. */

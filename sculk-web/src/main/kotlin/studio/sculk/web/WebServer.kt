@@ -21,7 +21,7 @@ import studio.sculk.execution.SculkScope
  * their context, so blocking I/O is allowed and `withGlobal`, `withRegion` and `withEntity` reach
  * the world. Every member may be called from any thread.
  *
- * The server belongs to the scope it started in and stops when that scope closes, at the latest
+ * The server belongs to the scope it was opened in and stops when that scope closes, at the latest
  * when the plugin disables; [close] stops it earlier. Stopping frees the port before it returns.
  */
 @SculkExperimental
@@ -51,12 +51,13 @@ public interface WebServer : SculkHandle {
     @SculkExperimental
     public companion object {
         /**
-         * Starts [routes] on [engine] with [settings], owned by [scope]. Fails with
+         * Serves [routes] on [engine] with [settings], owned by [scope]: the server stops when the scope closes at the
+         * latest, or earlier with [close]. Fails with
          * [WebFailure.PortInUse] or [WebFailure.CannotBind]. A closed [scope] is a bug and throws
          * [IllegalStateException].
          */
-        public suspend fun start(scope: SculkScope, engine: WebEngine, settings: WebSettings, routes: Routes): SculkResult<WebServer> {
-            check(!scope.isClosed) { "Scope '${scope.name}' is closed; a server started in it would never stop." }
+        public suspend fun open(scope: SculkScope, settings: WebSettings, routes: Routes, engine: WebEngine): SculkResult<WebServer> {
+            check(!scope.isClosed) { "Scope '${scope.name}' is closed; a server opened in it would never stop." }
             val report: (Throwable) -> Unit = { error ->
                 scope.coroutineContext[CoroutineExceptionHandler]?.handleException(scope.coroutineContext, error)
             }

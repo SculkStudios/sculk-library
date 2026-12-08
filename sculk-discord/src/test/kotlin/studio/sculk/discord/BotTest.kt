@@ -22,6 +22,7 @@ import studio.sculk.testkit.FakeAnswer
 import studio.sculk.testkit.FakeDiscord
 import studio.sculk.testkit.FakeExecutor
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -31,7 +32,7 @@ class BotTest {
     private val discord = FakeDiscord()
     private val staff = Snowflake(10)
 
-    private suspend fun bot(): DiscordBot = DiscordBot.start(scope, discord).getOrThrow()
+    private suspend fun bot(): DiscordBot = DiscordBot.open(scope, discord).getOrThrow()
 
     private fun confirm(id: String) = ComponentsMessage(
         listOf(Container(listOf(TextDisplay("Ban them?"), ActionRow(listOf(InteractiveButton(id, "Ban", ButtonStyle.DANGER)))))),
@@ -220,6 +221,29 @@ class BotTest {
         assertInstanceOf(DiscordFailure.InteractionExpired::class.java, results[0])
         assertInstanceOf(SculkResult.Success::class.java, results[1])
         assertInstanceOf(DiscordFailure.InteractionExpired::class.java, results[2])
+    }
+
+    @Test
+    fun `an interaction beyond the handler cap is answered busy and runs no handler`() = runTest {
+        val bot = DiscordBot.open(scope, discord, maxConcurrentHandlers = 1).getOrThrow()
+        bot.registerCommands(listOf(SlashCommand("slow", "Slow"))).getOrThrow()
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val ran = AtomicInteger()
+        bot.onCommand("slow") { interaction ->
+            ran.incrementAndGet()
+            started.complete(Unit)
+            release.await()
+            interaction.reply(ClassicMessage("done"))
+        }
+        val first = discord.runCommand("slow")
+        withContext(Dispatchers.IO) { withTimeout(5.seconds) { started.await() } }
+        val second = discord.runCommand("slow").awaitAnswer() as FakeAnswer.Reply
+        assertTrue(second.ephemeral)
+        assertTrue((second.message as ClassicMessage).content?.contains("busy") == true)
+        release.complete(Unit)
+        assertEquals("done", ((first.awaitAnswer() as FakeAnswer.Reply).message as ClassicMessage).content)
+        assertEquals(1, ran.get())
     }
 
     @Test

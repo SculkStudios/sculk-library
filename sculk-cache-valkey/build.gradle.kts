@@ -9,6 +9,7 @@ description =
 
 dependencies {
     api(project(":sculk-cache"))
+    api(project(":sculk-valkey"))
     api(libs.serialization.cbor)
     // MIT, but it brings Netty 4.2 and Reactor, which a plugin must not shade (LICENSING.md); consumers
     // load it through Paper's library loader or their own runtime classpath.

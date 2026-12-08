@@ -49,7 +49,7 @@ class ExternalFetchTest {
             }
         }
         val started = System.nanoTime()
-        val result = ExternalPackHost.fetch(url, timeout = 2.seconds, allowPrivateNetwork = true)
+        val result = ExternalPackHost.fetch(url, operationTimeout = 2.seconds, allowPrivateNetwork = true)
         assertInstanceOf(PackFailure.Unreachable::class.java, result)
         assertTrue(System.nanoTime() - started < 15_000_000_000L, "returned only after the server gave up")
     }
@@ -60,7 +60,10 @@ class ExternalFetchTest {
             socket.getInputStream().read(ByteArray(4096))
             socket.getOutputStream().write("HTTP/1.1 302 Found\r\nLocation: http://[not a host/\r\nContent-Length: 0\r\n\r\n".toByteArray())
         }
-        assertInstanceOf(PackFailure.Unreachable::class.java, ExternalPackHost.fetch(url, timeout = 5.seconds, allowPrivateNetwork = true))
+        assertInstanceOf(
+            PackFailure.Unreachable::class.java,
+            ExternalPackHost.fetch(url, operationTimeout = 5.seconds, allowPrivateNetwork = true),
+        )
     }
 
     @Test

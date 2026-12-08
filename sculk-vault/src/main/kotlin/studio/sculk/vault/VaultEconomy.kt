@@ -3,13 +3,17 @@ package studio.sculk.vault
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.future.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
+import studio.sculk.integration.IntegrationHost
+import studio.sculk.integration.IntegrationLoader
 import java.math.BigDecimal
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration
 
 /** One provider call: a future the provider completes itself, or blocking work to run where providers expect it. */
 internal sealed interface Call<T> {
@@ -50,32 +54,35 @@ internal interface EconomyBackend {
 
 /** Probes for each API and loads its backend by name, so neither links where its classes are absent. */
 internal object Backends {
-    fun unlocked(plugin: String): EconomyBackend? = load("net.milkbowl.vault2.economy.Economy", "VaultUnlockedBackend", plugin)
+    private val PLUGINS = listOf("VaultUnlocked", "Vault")
 
-    fun legacy(): EconomyBackend? = load("net.milkbowl.vault.economy.Economy", "LegacyVaultBackend", null)
+    fun unlocked(plugin: String, host: IntegrationHost? = null): SculkResult<EconomyBackend> = IntegrationLoader.load(
+        integration = EconomyApi.VAULT_UNLOCKED.label,
+        probe = "net.milkbowl.vault2.economy.Economy",
+        anchor = Backends::class.java,
+        adapter = "VaultUnlockedBackend",
+        type = EconomyBackend::class.java,
+        plugins = PLUGINS,
+        host = host,
+        arguments = listOf(String::class.java to plugin),
+    )
 
-    private fun load(probe: String, adapter: String, plugin: String?): EconomyBackend? {
-        val loader = Backends::class.java.classLoader
-        try {
-            Class.forName(probe, false, loader)
-        } catch (missing: ClassNotFoundException) {
-            return null
-        } catch (missing: LinkageError) {
-            return null
-        }
-        val type = Class.forName("${Backends::class.java.packageName}.$adapter", true, loader)
-        val instance = if (plugin !=
-            null
-        ) {
-            type.getDeclaredConstructor(String::class.java).newInstance(plugin)
-        } else {
-            type.getDeclaredConstructor().newInstance()
-        }
-        return instance as EconomyBackend
-    }
+    fun legacy(host: IntegrationHost? = null): SculkResult<EconomyBackend> = IntegrationLoader.load(
+        integration = EconomyApi.VAULT.label,
+        probe = "net.milkbowl.vault.economy.Economy",
+        anchor = Backends::class.java,
+        adapter = "LegacyVaultBackend",
+        type = EconomyBackend::class.java,
+        plugins = PLUGINS,
+        host = host,
+    )
 }
 
-internal class VaultEconomy(private val blocking: CoroutineContext, private val backends: List<EconomyBackend>) : Economy {
+internal class VaultEconomy(
+    private val blocking: CoroutineContext,
+    private val backends: List<EconomyBackend>,
+    private val providerTimeout: Duration = Economy.DEFAULT_PROVIDER_TIMEOUT,
+) : Economy {
     private fun current(): EconomyBackend? = backends.firstOrNull { it.providerName() != null }
 
     override val api: EconomyApi? get() = current()?.api
@@ -118,6 +125,14 @@ internal class VaultEconomy(private val blocking: CoroutineContext, private val 
         val taken = outcome("withdraw $amount from $from", backend) { backend.withdraw(from, amount, currency) }
         if (taken is SculkFailure) return taken
         val given = outcome("deposit $amount to $to", backend) { backend.deposit(to, amount, currency) }
+        if (given is SculkFailure.Timeout) {
+            // The deposit may still land; refunding as well could create money.
+            return EconomyFailure(
+                operation,
+                "took $amount from $from, but the deposit to $to timed out with an unknown outcome, so nothing was refunded",
+                name(backend),
+            )
+        }
         if (given is SculkFailure) {
             // Puts the money back; if that fails too, the failure names both so an operator can repair it.
             val refund = outcome("refund $amount to $from", backend) { backend.deposit(from, amount, currency) }
@@ -186,11 +201,20 @@ internal class VaultEconomy(private val blocking: CoroutineContext, private val 
         return backend
     }
 
+    // Bounded even inside NonCancellable: a provider whose future never completes, or a stalled main
+    // thread, must not hold the caller, or the scope closing it, forever.
     private suspend fun <T> execute(operation: String, call: () -> Call<T>): SculkResult<T> = try {
-        when (val prepared = call()) {
-            is Call.Ready -> SculkResult.success(prepared.future.await())
-            is Call.Blocking -> withContext(blocking) { SculkResult.success(prepared.work()) }
-        }
+        val prepared = call()
+        withTimeoutOrNull(providerTimeout) {
+            when (prepared) {
+                is Call.Ready -> SculkResult.success(prepared.future.await())
+                is Call.Blocking -> withContext(blocking) { SculkResult.success(prepared.work()) }
+            }
+        } ?: SculkFailure.Timeout(
+            "The economy provider's answer to: $operation",
+            providerTimeout,
+            "The outcome is unknown: the provider may still apply it. Check the balance before trying again.",
+        )
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (failure: Exception) {

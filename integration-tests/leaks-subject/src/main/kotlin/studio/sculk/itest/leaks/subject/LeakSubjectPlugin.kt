@@ -15,7 +15,7 @@ import studio.sculk.Secret
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.cache.Cache
 import studio.sculk.cache.CacheSettings
-import studio.sculk.cache.caffeine.caffeine
+import studio.sculk.cache.caffeine.openCaffeine
 import studio.sculk.command.command
 import studio.sculk.command.paper.commands
 import studio.sculk.config.SculkConfig
@@ -261,7 +261,7 @@ class LeakSubjectPlugin : SculkPaperPlugin() {
     private suspend fun exerciseStorage() {
         exercise("sqlite-with-migrations") {
             Files.createDirectories(dataPath)
-            val database = Database.open(Sqlite.file(dataPath.resolve("leaks.db")), sculk.scope.resources) { logger.warning(it) }.getOrThrow()
+            val database = Database.open(sculk.scope, Sqlite.file(dataPath.resolve("leaks.db"))) { logger.warning(it) }.getOrThrow()
             database.migrate(listOf(MigrationScript(1, "notes", listOf("CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, body TEXT)"))))
                 .getOrThrow()
             val visits = database.repository<Visit, String>("visits").getOrThrow()
@@ -270,7 +270,7 @@ class LeakSubjectPlugin : SculkPaperPlugin() {
             "visits ${visits.findById("subject").getOrThrow()}"
         }
         exercise("caffeine-cache") {
-            val cache = Cache.caffeine<String, Int>(sculk.scope, CacheSettings(maximumSize = 100, expireAfterWrite = 5.minutes))
+            val cache = Cache.openCaffeine<String, Int>(sculk.scope, CacheSettings(maximumSize = 100, expireAfterWrite = 5.minutes))
             cache.put("a", 1)
             val loaded = cache.get("b") { SculkResult.success(2) }.getOrThrow()
             "loaded $loaded"
@@ -281,19 +281,20 @@ class LeakSubjectPlugin : SculkPaperPlugin() {
         exercise("web-ktor") {
             val routes = Routes.build { get("/hello") { WebResponse.text("hello") } }
             val port = Integer.getInteger("sculk.itest.leaks.webPort", 0)
-            val web = WebServer.start(sculk.scope, KtorWebEngine(), WebSettings(port), routes).getOrThrow()
+            val web = WebServer.open(sculk.scope, WebSettings(port), routes, KtorWebEngine()).getOrThrow()
             exercised["web-port"] = web.port.toString()
             "listening on ${web.port}"
         }
         exercise("resourcepack-host") {
             val port = Integer.getInteger("sculk.itest.leaks.packPort", 0)
-            val host = EmbeddedPackHost.start(sculk.scope, PackHostSettings(port)).getOrThrow()
+            val host = EmbeddedPackHost.open(sculk.scope, PackHostSettings(port)).getOrThrow()
             val pack = host.publish("leaks", pack()).getOrThrow()
             exercised["pack-url"] = pack.url.toString()
             "published ${pack.url}"
         }
         exercise("network-plugin-messaging") {
-            val network = Network.open(sculk, PluginMessagingTransport(sculk.messaging), NetworkSettings("leaks", Secret("leak-suite-secret"))).getOrThrow()
+            val settings = NetworkSettings("leaks", Secret("leak-suite-secret-".repeat(2)))
+            val network = Network.open(sculk.scope, settings, PluginMessagingTransport(sculk.messaging), sculk.log).getOrThrow()
             network.listen(PING, ExecutionContext.Async) { _, _ -> }
             "opened ${network.stats()}"
         }

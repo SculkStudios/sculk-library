@@ -108,7 +108,7 @@ class UpdateCheckerTest {
     fun `a source that does not answer in time is a timeout, not a hung coroutine`() = runTest {
         stall = 2_000
         body = "1.0.0"
-        val checker = UpdateChecker.http(UpdateSource.Hangar("Daisy/Example", apiUrl = api), "1.0.0", timeout = 200.milliseconds)
+        val checker = UpdateChecker.http(UpdateSource.Hangar("Daisy/Example", apiUrl = api), "1.0.0", requestTimeout = 200.milliseconds)
         val failure = checker.real().failureOrNull()
         assertTrue(failure is SculkFailure.Timeout || failure is UpdateCheckFailed, failure.toString())
     }

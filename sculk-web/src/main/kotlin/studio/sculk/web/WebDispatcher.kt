@@ -12,6 +12,7 @@ import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.seconds
@@ -35,6 +36,7 @@ public class WebDispatcher internal constructor(
         .mapNotNull { route -> route.rateLimit?.let { route to RateLimiter(it, settings.clock) } }
         .toMap()
     private val checks = ConcurrentHashMap<String, suspend () -> SculkResult<Unit>>()
+    private val inFlight = AtomicInteger()
 
     /**
      * The response to [request]. For a `HEAD` request the engine sends the status, the headers and the
@@ -84,7 +86,27 @@ public class WebDispatcher internal constructor(
         val auth = route.auth
         val headless = WebRequest(method, target.path, incoming.headers, client, route, target.query, values, EMPTY)
         if (auth != null && !auth.needsBody && !auth.allows(headless)) return unauthorized(auth)
+        if (inFlight.incrementAndGet() > settings.limits.maxConcurrentRequests) {
+            inFlight.decrementAndGet()
+            return problem(503, "Service Unavailable").withHeader("Retry-After", "1")
+        }
+        try {
+            return handle(route, method, values, incoming, target, client, headless)
+        } finally {
+            inFlight.decrementAndGet()
+        }
+    }
 
+    private suspend fun handle(
+        route: Route,
+        method: HttpMethod,
+        values: Map<PathParam<*>, Any>,
+        incoming: IncomingRequest,
+        target: Target,
+        client: String,
+        headless: WebRequest,
+    ): WebResponse {
+        val auth = route.auth
         // Timed on the I/O dispatcher, so the limit is wall time even when the caller runs on virtual time, as in a test.
         // A response the handler produced but cancellation discards still releases what its whenSent holds.
         val produced = AtomicReference<WebResponse?>()
