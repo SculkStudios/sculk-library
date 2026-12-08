@@ -292,6 +292,27 @@ class SculkPluginFunctionalTest {
 
     @ParameterizedTest
     @MethodSource("gradleVersions")
+    fun `a Bukkit-style plugin refuses libraries its plugin yml cannot load from Central`(gradleVersion: String) {
+        fixture(
+            header("BUKKIT") + """
+            dependencies {
+                sculkLibrary(files("libs/extra.jar"))
+            }
+
+            sculk {
+                mainClass = "com.example.hud.HudPlugin"
+                libraryRepository("codemc", "https://repo.codemc.io/repository/maven-releases/")
+            }
+            """,
+        )
+        write("libs/extra.jar", "")
+        val result = runner(gradleVersion, "generateSculkMetadata").buildAndFail()
+        assertTrue(result.output.contains("extra.jar is not a Maven artifact, so the server cannot download it"), result.output)
+        assertTrue(result.output.contains("libraryRepository has no effect on a BUKKIT plugin"), result.output)
+    }
+
+    @ParameterizedTest
+    @MethodSource("gradleVersions")
     fun `a Paper plugin builds with Isolated Projects on`(gradleVersion: String) {
         fixture(
             header("PAPER") + """
