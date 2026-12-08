@@ -25,7 +25,7 @@ export const CATEGORIES: readonly { id: string; label: string; icon: string; pag
 		id: 'setup',
 		label: 'Start',
 		icon: 'server',
-		pages: [{ id: 'start/installation' }, { id: 'start/new-project' }, { id: 'start/first-plugin' }],
+		pages: [{ id: 'start/new-project' }, { id: 'start/first-plugin' }, { id: 'start/installation' }, { id: 'start/java' }],
 	},
 	{
 		id: 'build-tools',

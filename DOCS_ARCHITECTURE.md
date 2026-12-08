@@ -67,10 +67,11 @@ to read and what to skip (`docs/research`, build output).
 
 ## Compiled examples
 
-A page with `compiled: true` in its frontmatter has its Kotlin fences compiled by
-`:tooling:docs-snippets`, which is part of `./gradlew build`:
+A page with `compiled: true` in its frontmatter has its Kotlin and Java fences compiled by
+`:tooling:docs-snippets`, which is part of `./gradlew build`. The root `README.md` is always compiled.
 
 - A fence marked `nocompile` (an example of what not to do) and a fence titled `*.kts` are skipped.
+- A Java fence is a whole class titled `Name.java`.
 - A fence made only of declarations is compiled as a file; anything else is wrapped in a `suspend` function.
 - Fragments may use `sculk`, `dataPath`, `player`, `entity` and `location` without declaring them
   (`tooling/docs-snippets/src/main/kotlin/docs/given/Given.kt`); a page that uses them says so.
@@ -95,10 +96,10 @@ not deployed and the site is not built on pull requests.
 
 ## Not built yet
 
-- **Compiled snippets on every page.** Only pages marked `compiled: true` are checked (the first-plugin
-  tutorial, the cheat sheet, common mistakes and Bukkit to Sculk); the guides, concepts and migration pages
-  are not yet, and Velocity examples need a proxy-side classpath. A documentation snippet that fails to
-  compile is a 6.0 release blocker (`REBUILD.md`).
+- **Compiled snippets on every page.** Only pages marked `compiled: true` are checked (Why Sculk, Your
+  first plugin, Folia, Using Sculk from Java, the cheat sheet, common mistakes and Bukkit to Sculk) and the
+  README; the guides, concepts and migration pages are not yet, and Velocity examples need a proxy-side
+  classpath. A documentation snippet that fails to compile is a 6.0 release blocker (`REBUILD.md`).
 - **Versioned docs.** Only the current major is built; archived majors from git tags and a version
   switcher are not.
 - **Symbol manifest.** Stability, platform and since data per symbol are carried by page

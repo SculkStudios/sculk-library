@@ -25,7 +25,7 @@ dependencies {
 }
 
 /**
- * Writes one Kotlin file per example. A fence opts out with `nocompile` in its meta, for code that is wrong on
+ * Writes one source file per example; a Java example must be a whole class titled "Name.java". A fence opts out with `nocompile` in its meta, for code that is wrong on
  * purpose. A block that holds statements rather than declarations is wrapped in a suspending function. Blocks
  * sharing `group=<name>` are the files of one project built up step by step: each step compiles with the
  * newest version, up to that step, of every file the group names with `title="..."`.
@@ -36,10 +36,23 @@ abstract class ExtractDocSnippets : DefaultTask() {
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val pages: DirectoryProperty
 
+    /** Markdown files outside the docs site whose every Kotlin block compiles, such as the README. */
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val alwaysCompiled: ConfigurableFileCollection
+
     @get:OutputDirectory
     abstract val output: DirectoryProperty
 
-    private class Block(val page: String, val line: Int, val code: List<String>, val group: String?, val title: String?, val section: String)
+    private class Block(
+        val page: String,
+        val line: Int,
+        val code: List<String>,
+        val group: String?,
+        val title: String?,
+        val section: String,
+        val java: Boolean,
+    )
 
     @TaskAction
     fun extract() {
@@ -50,12 +63,18 @@ abstract class ExtractDocSnippets : DefaultTask() {
         val blocks = root.walkTopDown().filter { it.isFile && it.extension == "mdx" }.sortedBy { it.path }
             .filter { frontmatter(it.readText()).lines().any { line -> line.trim() == "compiled: true" } }
             .flatMap { file -> blocksOf(file.relativeTo(root).invariantSeparatorsPath.removeSuffix(".mdx"), file.readText()) }
-            .toList()
+            .toList() + alwaysCompiled.files.sortedBy { it.name }.flatMap { file -> blocksOf(file.nameWithoutExtension, file.readText()) }
         var written = 0
         blocks.filter { it.group == null }.groupBy { it.page }.forEach { (page, onPage) ->
             onPage.forEachIndexed { index, block ->
                 val pkg = "docs.${identifier(page)}.b$index"
-                write(out, pkg, "Block$index.kt", block)
+                val name = if (block.java) {
+                    block.title?.substringAfterLast('/')?.takeIf { it.endsWith(".java") }
+                        ?: throw GradleException("${block.page}.mdx:${block.line}: a Java example is a whole class; title it \"Name.java\" or mark it nocompile.")
+                } else {
+                    "Block$index.kt"
+                }
+                write(out, pkg, name, block)
                 written++
             }
         }
@@ -83,12 +102,12 @@ abstract class ExtractDocSnippets : DefaultTask() {
         var i = 0
         while (i < lines.size) {
             if (lines[i].startsWith("## ")) section = lines[i]
-            val open = Regex("^(\\s*)(`{3,})kotlin\\b(.*)$").find(lines[i])
+            val open = Regex("^(\\s*)(`{3,})(kotlin|java)\\b(.*)$").find(lines[i])
             if (open == null) {
                 i++
                 continue
             }
-            val (indent, fence, meta) = open.destructured
+            val (indent, fence, lang, meta) = open.destructured
             val start = i
             val body = mutableListOf<String>()
             i++
@@ -101,7 +120,7 @@ abstract class ExtractDocSnippets : DefaultTask() {
             if (Regex("\\bnocompile\\b").containsMatchIn(meta) || Regex("title=\"[^\"]*\\.kts\"").containsMatchIn(meta)) continue
             val group = Regex("\\bgroup=([\\w-]+)").find(meta)?.groupValues?.get(1)
             val title = Regex("\\btitle=\"([^\"]+)\"").find(meta)?.groupValues?.get(1)
-            found += Block(page, start + 1, body, group, title, section)
+            found += Block(page, start + 1, body, group, title, section, java = lang == "java")
         }
         return found
     }
@@ -111,6 +130,13 @@ abstract class ExtractDocSnippets : DefaultTask() {
     )
 
     private fun write(out: File, pkg: String, name: String, block: Block) {
+        val dir = out.resolve(pkg.replace('.', '/'))
+        dir.mkdirs()
+        if (block.java) {
+            val code = block.code.filterNot { it.startsWith("package ") }.joinToString("\n")
+            dir.resolve(name).writeText("// ${block.page}.mdx:${block.line}\npackage $pkg;\n\n$code\n")
+            return
+        }
         val imports = block.code.filter { it.startsWith("import ") || it.startsWith("@file:") }
         val body = block.code.filterNot { it.startsWith("import ") || it.startsWith("@file:") || it.startsWith("package ") }
         val topLevel = body.filter { it.isNotBlank() && !it.first().isWhitespace() && it.first() != '}' && it.first() != ')' }
@@ -132,8 +158,6 @@ abstract class ExtractDocSnippets : DefaultTask() {
                 append("}\n")
             }
         }
-        val dir = out.resolve(pkg.replace('.', '/'))
-        dir.mkdirs()
         dir.resolve(name).writeText(source)
     }
 
@@ -141,9 +165,15 @@ abstract class ExtractDocSnippets : DefaultTask() {
 }
 
 val extractDocSnippets = tasks.register<ExtractDocSnippets>("extractDocSnippets") {
-    description = "Writes the Kotlin examples of the compiled docs pages as sources."
+    description = "Writes the Kotlin and Java examples of the compiled docs pages as sources."
     pages = rootProject.layout.projectDirectory.dir("docs/src/content/docs")
+    alwaysCompiled.from(rootProject.layout.projectDirectory.file("README.md"))
     output = layout.buildDirectory.dir("generated/docs-snippets")
+}
+
+// Java examples land beside the Kotlin ones; javac takes only the .java files of the directory.
+sourceSets.main {
+    java.srcDir(extractDocSnippets)
 }
 
 kotlin {
