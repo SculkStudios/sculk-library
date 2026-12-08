@@ -21,9 +21,11 @@ import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
 import studio.sculk.ResourceScope
 import studio.sculk.SculkFailure
+import studio.sculk.SculkResult
 import studio.sculk.data.sqlite.Sqlite
 import studio.sculk.getOrThrow
 import java.nio.file.Path
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -289,6 +291,32 @@ class DatabaseTest {
 
         assertEquals(1, spent.sum())
         assertEquals(Coins(40), accounts.findById("steve").getOrThrow()?.balance)
+    }
+
+    @Test
+    fun `a write whose caller is cancelled mid-statement still completes and reports that it committed`() = real {
+        val database = open(RecordingSqlite.file(directory.resolve("cancelled.db")))
+        val ledger = database.repository<Entry, Long>("ledger").getOrThrow()
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        RecordingSqlite.beforeStatement = {
+            started.countDown()
+            release.await()
+        }
+        val outcome = CompletableDeferred<SculkResult<Unit>>()
+        val caller = launch { outcome.complete(ledger.insert(Entry(1, "steve", 60))) }
+        try {
+            withContext(Dispatchers.IO) { started.await() }
+            caller.cancel()
+        } finally {
+            RecordingSqlite.beforeStatement = null
+            release.countDown()
+        }
+        caller.join()
+
+        assertTrue(outcome.isCompleted, "the caller was told nothing about a write that committed")
+        outcome.await().getOrThrow()
+        assertEquals(1L, ledger.count().getOrThrow())
     }
 
     @Test

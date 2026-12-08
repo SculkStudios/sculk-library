@@ -68,7 +68,7 @@ internal class JdbcRepository<T : Any, K : Any>(
     override suspend fun deleteById(id: K): SculkResult<Boolean> {
         val key = encodeValue(idSerializer, id)
         checkKey(key)?.let { return it }
-        return database.withConnection("delete from $table") { connection ->
+        return database.withConnection("delete from $table", write = true) { connection ->
             connection.prepareStatement(statements.deleteById).use { statement ->
                 statement.bind(1, schema.key.type, key)
                 statement.executeUpdate() > 0
@@ -81,7 +81,7 @@ internal class JdbcRepository<T : Any, K : Any>(
         val row = schema.encode(entity)
         val others = schema.columns.filter { it !== schema.key }
         val returning = dialect.returning(schema.key.name) != null
-        return database.withConnection("insert into $table") { connection ->
+        return database.withConnection("insert into $table", write = true) { connection ->
             val statement = if (returning) {
                 connection.prepareStatement(statements.insertGenerated)
             } else {
@@ -138,19 +138,20 @@ internal class JdbcRepository<T : Any, K : Any>(
 
     override suspend fun delete(where: Condition): SculkResult<Int> = change("delete from $table", compiler.delete(where))
 
-    private suspend fun change(operation: String, sql: Sql): SculkResult<Int> = database.withConnection(operation) { connection ->
-        connection.prepareStatement(sql.text).use { statement ->
-            sql.bind(statement)
-            statement.executeUpdate()
+    private suspend fun change(operation: String, sql: Sql): SculkResult<Int> =
+        database.withConnection(operation, write = true) { connection ->
+            connection.prepareStatement(sql.text).use { statement ->
+                sql.bind(statement)
+                statement.executeUpdate()
+            }
         }
-    }
 
     private suspend fun write(operation: String, sql: String, entities: Collection<T>): SculkResult<Unit> {
         if (entities.isEmpty()) return SculkResult.ok()
         val rows = entities.map(schema::encode)
         rows.firstNotNullOfOrNull { checkKey(it[schema.key.index]) }?.let { return it }
         if (rows.size == 1) {
-            return database.withConnection(operation) { connection -> execute(connection, sql, rows) }
+            return database.withConnection(operation, write = true) { connection -> execute(connection, sql, rows) }
         }
         return database.atomically(operation) { connection -> execute(connection, sql, rows) }
     }

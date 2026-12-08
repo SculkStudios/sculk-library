@@ -15,6 +15,10 @@ import java.util.logging.Logger
 object RecordingSqlite : DatabaseDriver {
     val threads: ConcurrentLinkedQueue<String> = ConcurrentLinkedQueue()
 
+    /** Runs on the statement's thread before each statement is prepared; a test uses it to hold one mid-flight. */
+    @Volatile
+    var beforeStatement: (() -> Unit)? = null
+
     override val dialect: Dialect get() = Sqlite.dialect
 
     override val driverClassName: String get() = RecordingDriver::class.java.name
@@ -37,6 +41,7 @@ class RecordingDriver : Driver {
                 method.name == "createStatement"
             ) {
                 RecordingSqlite.threads += Thread.currentThread().name
+                RecordingSqlite.beforeStatement?.invoke()
             }
             try {
                 method.invoke(connection, *(args ?: emptyArray()))
