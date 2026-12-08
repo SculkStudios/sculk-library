@@ -437,12 +437,15 @@ public final class studio/sculk/effect/SoundCue {
 	public fun hashCode ()I
 	public final fun then (Lstudio/sculk/effect/SoundCue;I)Lstudio/sculk/effect/SoundCue;
 	public static synthetic fun then$default (Lstudio/sculk/effect/SoundCue;Lstudio/sculk/effect/SoundCue;IILjava/lang/Object;)Lstudio/sculk/effect/SoundCue;
+	public final fun toLines ()Ljava/util/List;
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class studio/sculk/effect/SoundCue$Companion {
 	public final fun of (Ljava/util/List;)Lstudio/sculk/effect/SoundCue;
 	public final fun of (Lnet/kyori/adventure/sound/Sound;)Lstudio/sculk/effect/SoundCue;
+	public final fun parse (Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public final fun parse (Ljava/util/List;)Lstudio/sculk/SculkResult;
 }
 
 public final class studio/sculk/effect/SoundCueBuilder {

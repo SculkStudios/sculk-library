@@ -16,6 +16,8 @@ kotlin {
 
 dependencies {
     api(project(":sculk-paper"))
+    // Sound and particle names in configuration resolve through the lenient registry names.
+    api(project(":sculk-registry"))
     compileOnly(libs.paper.api.floor)
     testImplementation(libs.paper.api.floor)
     testImplementation(project(":sculk-testkit"))

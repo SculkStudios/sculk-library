@@ -178,6 +178,27 @@ following an entity, it is attached to the entity, so the client moves it with t
 plays. `play` returns a `Playback` you can close early.
 A key may name a resource-pack sound.
 
+### Sounds in configuration
+
+`SoundCue.parse` reads the sounds operators write: a name, then optionally a volume, a pitch, a
+source and a time, one sound per line of a `sounds:` list or several separated by `;`.
+
+```yaml
+sounds:
+  - entity.player.levelup 1 1.2          # name, volume, pitch
+  - ENTITY_EXPERIENCE_ORB_PICKUP, 0.5, 2 # XSound's form and Bukkit constants work too
+  - block.note_block.chime player +4     # source player, four ticks after the sound before
+  - shop:jingle 1 1 @20                  # a resource-pack sound at tick 20
+```
+
+```kotlin
+val cue = SoundCue.parse(config.sounds).getOrThrow()   // List<String>
+config.sounds = cue.toLines()                          // and back
+```
+
+Names go through `Registries.parse`, so a misspelt name fails with the closest real ones. Parsing
+reads the server's sound registry, so call it once the server has started.
+
 ## Screen effects
 
 ```kotlin
