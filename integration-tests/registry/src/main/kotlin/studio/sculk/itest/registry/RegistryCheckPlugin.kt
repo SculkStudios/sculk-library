@@ -61,6 +61,7 @@ import studio.sculk.registry.Registries
 import studio.sculk.registry.SoundEventRef
 import studio.sculk.registry.TrimMaterialSpec
 import studio.sculk.registry.TrimPatternSpec
+import studio.sculk.registry.UnknownEntry
 import studio.sculk.registry.composeRegistry
 import studio.sculk.registry.discoverDatapack
 import studio.sculk.registry.modifyEntries
@@ -210,6 +211,47 @@ class RegistryCheckPlugin :
             val modern = Registries.get(RegistryKey.ENTITY_TYPE, Key.key("minecraft:splash_potion")).getOrNull()?.key()?.value() == "splash_potion"
             val split = if (modern) potion is SculkFailure.InvalidInput && potion.hint?.contains("split") == true else potion.getOrNull() != null
             (old != null && old == new && split) to "chain finds $old, iron_chain finds $new, potion gives $potion"
+        }
+        results.verdict("names-parse-leniently") {
+            val parsed = listOf(
+                Registries.parse(RegistryKey.ITEM, "DIAMOND_SWORD"),
+                Registries.parse(RegistryKey.ITEM, "Diamond Sword"),
+                Registries.parse(RegistryKey.MOB_EFFECT, "INCREASE_DAMAGE"),
+                Registries.parse(RegistryKey.ATTRIBUTE, "GENERIC_MAX_HEALTH"),
+                Registries.parse(RegistryKey.PARTICLE_TYPE, "REDSTONE"),
+                Registries.parse(RegistryKey.SOUND_EVENT, "ENTITY_EXPERIENCE_ORB_PICKUP"),
+                Registries.parse(RegistryKey.ENCHANTMENT, "DAMAGE_ALL"),
+            ).map { it.getOrNull()?.key()?.asString() }
+            val expected = listOf(
+                "minecraft:diamond_sword", "minecraft:diamond_sword", "minecraft:strength", "minecraft:max_health",
+                "minecraft:dust", "minecraft:entity.experience_orb.pickup", "minecraft:sharpness",
+            )
+            val typo = Registries.parse(RegistryKey.ENCHANTMENT, "sharpnes") as? UnknownEntry
+            val completions = Registries.suggest(RegistryKey.ITEM, "diamond_s").map { it.asString() }
+            val ok = parsed == expected && typo?.suggestions?.firstOrNull()?.value() == "sharpness" && "minecraft:diamond_sword" in completions
+            ok to "parsed $parsed, typo ${typo?.describe()}, completions $completions"
+        }
+        results.verdict("every-legacy-name-resolves") {
+            // Each generated line resolves on this server, or names an entry Minecraft removed since.
+            val registries = mapOf(
+                "banner_pattern" to RegistryKey.BANNER_PATTERN, "enchantment" to RegistryKey.ENCHANTMENT,
+                "worldgen/biome" to RegistryKey.BIOME, "entity_type" to RegistryKey.ENTITY_TYPE, "mob_effect" to RegistryKey.MOB_EFFECT,
+                "potion" to RegistryKey.POTION, "instrument" to RegistryKey.INSTRUMENT, "particle_type" to RegistryKey.PARTICLE_TYPE,
+                "attribute" to RegistryKey.ATTRIBUTE, "map_decoration_type" to RegistryKey.MAP_DECORATION_TYPE,
+                "sound_event" to RegistryKey.SOUND_EVENT, "item" to RegistryKey.ITEM, "block" to RegistryKey.BLOCK,
+            )
+            val text = checkNotNull(Registries::class.java.getResourceAsStream("legacy-names.txt")).bufferedReader().use { it.readText() }
+            val lines = text.lines().map { it.substringBefore('#').trim() }.filter { it.isNotEmpty() }
+            val failed = lines.filter { line ->
+                val parts = line.split(' ')
+                val registry = registries[parts[0]] ?: return@filter true
+                when (val result = Registries.parse(registry, parts[1])) {
+                    is SculkResult.Success -> false
+                    is UnknownEntry -> result.reason?.contains("removed") != true
+                    else -> true
+                }
+            }
+            (lines.isNotEmpty() && failed.isEmpty()) to "${lines.size} legacy names, unresolved: $failed"
         }
         results.verdict("entry-set") {
             val set = RegistryEntrySet.parse(RegistryKey.BLOCK, listOf("#sculk-itest:tested", "minecraft:dirt", "!minecraft:granite")).getOrThrow()

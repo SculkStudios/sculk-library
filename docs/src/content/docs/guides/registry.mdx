@@ -39,6 +39,28 @@ the usual reason a plugin's own entry is missing.
 `Registries.isTagged(RegistryKey.ENCHANTMENT, tag, entry)` answers whether a tag holds an entry,
 without building the whole set.
 
+## Names as people type them
+
+Configuration written for another plugin, or by hand, rarely holds a clean key. `Registries.parse`
+reads what people actually type and returns the same `SculkResult`:
+
+```kotlin
+Registries.parse(RegistryKey.ITEM, "DIAMOND_SWORD")          // minecraft:diamond_sword
+Registries.parse(RegistryKey.ITEM, "Diamond Sword")          // any case, spaces or dashes
+Registries.parse(RegistryKey.MOB_EFFECT, "INCREASE_DAMAGE")  // minecraft:strength
+Registries.parse(RegistryKey.ATTRIBUTE, "GENERIC_MAX_HEALTH") // minecraft:max_health
+Registries.parse(RegistryKey.SOUND_EVENT, "ENTITY_EXPERIENCE_ORB_PICKUP")
+```
+
+It tries the text as a key, then the renames below, then the generated table of old Bukkit
+constant names, then the Bukkit constant form of every key. A name that matches nothing is an
+`UnknownEntry` whose `suggestions` are the closest entries, so the log line reads
+`minecraft:enchantment: nothing is named 'sharpnes'. Did you mean sharpness?`.
+`Registries.suggest(RegistryKey.ITEM, "diamond_s")` lists keys by prefix for tab completion.
+
+`Registries.names(registry)` is the resolver for one registry. `RegistryNames.of(registry, keys)`
+builds one from any key set without a server, which is how unit tests and other modules use it.
+
 ## Renamed and removed keys
 
 Minecraft renames registry entries now and then, and a server owner's configuration should not
