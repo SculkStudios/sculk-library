@@ -112,10 +112,12 @@ public class PaperCommands internal constructor(
 
     internal fun compile(spec: CommandSpec): LiteralCommandNode<CommandSourceStack> = compiler.compile(spec)
 
-    private fun execute(executor: CommandExecutor, path: List<CommandNode.Argument<*>>, context: CommandContext<CommandSourceStack>): Int {
+    private fun execute(executor: CommandExecutor, bound: List<Bound>, context: CommandContext<CommandSourceStack>): Int {
         val source = PaperCommandSource(context.source)
+        val fixed = bound.filter { it.literal != null }.associate { it.node.handle to it.literal }
+        val path = bound.filter { it.literal == null }.map { it.node }
         val (later, now) = path.partition { node -> resolvesOffThread(node, context) }
-        val values = now.associate<CommandNode.Argument<*>, ArgumentHandle<*>, Any?> { node -> node.handle to value(node, context) }
+        val values = fixed + now.associate<CommandNode.Argument<*>, ArgumentHandle<*>, Any?> { node -> node.handle to value(node, context) }
         val label = context.input.substringBefore(' ')
         val scope = runtime.scope
         scope.launch(scope.execution.dispatcher(source.executionContext)) {
@@ -134,7 +136,7 @@ public class PaperCommands internal constructor(
                 source.audience.sendMessage(MessageComponentSerializer.message().deserialize(invalid.rawMessage))
                 return@launch
             }
-            val all = path.associate { node -> node.handle to (values[node.handle] ?: resolved[node.handle]) }
+            val all = values + resolved
             val result = executor.run(SculkContext.of(source, context.input, label, all, text, messages, runtime.clock))
             result.message(text, messages)?.let(source.audience::sendMessage)
             if (result is CommandResult.Error) runtime.log.error("/${context.input} failed for ${source.name}.", result.cause)

@@ -138,12 +138,17 @@ public sealed class BuiltinArgument<T : Any> : ArgumentType<T> {
     }
 
     /**
-     * One of a fixed set of words, each standing for a value. Matching ignores case, so two choices
-     * that differ only in case are refused; each choice is a word as [ArgumentShape.WORD] reads it.
+     * One of a fixed set of words, each standing for a value; each choice is a word as
+     * [ArgumentShape.WORD] reads it. When [ignoreCase] is true the words are kept in lower case and
+     * matched without regard to case, so two that differ only in case are refused; the platforms carry
+     * the argument as a word and check it on the server. When false the words are matched exactly, as
+     * vanilla matches `/gamemode creative`, and up to [MAX_LITERALS] of them become words of the
+     * command tree itself, so the client underlines a wrong one as it is typed.
      */
     @SculkStable
-    public class ChoiceArgument<T : Any> internal constructor(choices: Map<String, T>) : BuiltinArgument<T>() {
-        public val choices: Map<String, T> = choices.mapKeys { it.key.lowercase() }
+    public class ChoiceArgument<T : Any> internal constructor(choices: Map<String, T>, public val ignoreCase: Boolean = true) :
+        BuiltinArgument<T>() {
+        public val choices: Map<String, T> = if (ignoreCase) choices.mapKeys { it.key.lowercase() } else choices.toMap()
 
         init {
             require(this.choices.isNotEmpty()) { "A choice argument needs at least one choice." }
@@ -158,7 +163,13 @@ public sealed class BuiltinArgument<T : Any> : ArgumentType<T> {
         override val expected: String get() = "one of ${choices.keys.joinToString()}"
 
         override fun parse(text: String, source: CommandSource): SculkResult<T> =
-            choices[text.lowercase()]?.let { SculkResult.success(it) } ?: invalid(text)
+            choices[if (ignoreCase) text.lowercase() else text]?.let { SculkResult.success(it) } ?: invalid(text)
+
+        @SculkStable
+        public companion object {
+            /** The most words a case-sensitive choice compiles to; a larger one stays a word the server checks. */
+            public const val MAX_LITERALS: Int = 64
+        }
 
         override fun suggest(suggestions: Suggestions) {
             suggestions.addAll(choices.keys)
@@ -217,10 +228,54 @@ public sealed class BuiltinArgument<T : Any> : ArgumentType<T> {
             return if (total.isFinite() && total in min..max) SculkResult.success(total) else invalid(text)
         }
 
+        /** Completes a number that still needs its unit: `5` offers `5s`, `5m`, `5h` and `5d`. */
+        override fun suggest(suggestions: Suggestions) {
+            val typed = suggestions.partial
+            if (!AWAITING_UNIT.matches(typed.lowercase())) return
+            UNITS.forEach { unit -> suggestions.add(typed + unit) }
+        }
+
         private companion object {
             val DURATION_PART = Regex("""(\d+)([smhd])""")
+            val AWAITING_UNIT = Regex("""(\d+[smhd])*\d+""")
+            val UNITS = listOf("s", "m", "h", "d")
         }
     }
+}
+
+/** True when the platforms compile this choice into one literal per word, which the client validates. */
+@SculkInternal
+public val BuiltinArgument.ChoiceArgument<*>.compilesToLiterals: Boolean get() = !ignoreCase &&
+    choices.size <= BuiltinArgument.ChoiceArgument.MAX_LITERALS
+
+/**
+ * True when every platform's client checks this type as it is typed: Brigadier's own numbers and booleans, plain
+ * strings, choices compiled to literals and the platform's native types. Paper reads UUIDs and keys natively as well.
+ */
+internal fun ArgumentType<*>.checkedByClient(): Boolean = when (this) {
+    is BuiltinArgument.BooleanArgument, is BuiltinArgument.IntegerArgument, is BuiltinArgument.LongArgument,
+    is BuiltinArgument.DoubleArgument, is BuiltinArgument.UuidArgument, is BuiltinArgument.KeyArgument, is NativeArgument,
+    -> true
+
+    is BuiltinArgument.StringArgument -> maxLength == Int.MAX_VALUE && pattern == null
+
+    is BuiltinArgument.ChoiceArgument<*> -> compilesToLiterals
+
+    else -> false
+}
+
+/**
+ * Offers [type]'s completions, and when it has none for text the sender has typed that [type] refuses, offers that
+ * text back with the invalid-argument message as its tooltip: the as-you-type error a client cannot show for an
+ * argument it receives as a plain string.
+ */
+@SculkInternal
+public fun suggestOrExplain(argument: String, type: ArgumentType<*>, suggestions: Suggestions, messages: CommandMessages) {
+    type.suggest(suggestions)
+    val typed = suggestions.partial
+    if (suggestions.offered.isNotEmpty() || typed.isEmpty()) return
+    val failure = type.parse(typed, suggestions.source) as? SculkFailure.InvalidInput ?: return
+    suggestions.add(typed, CommandResult.InvalidArgument(argument, failure.expected, failure.received).message(suggestions.text, messages))
 }
 
 // Brigadier reads a number from `0-9 . -` only, so `+5`, `1e3`, `NaN`, `0x1F` and `5d` fail on a server.

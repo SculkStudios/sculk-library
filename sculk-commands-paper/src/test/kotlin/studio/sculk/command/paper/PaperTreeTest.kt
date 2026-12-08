@@ -93,6 +93,44 @@ class PaperTreeTest {
         assertEquals(listOf("base" to "in world", "mine" to null), offered.map { it.text to it.tooltip?.string })
     }
 
+    @Test
+    fun `a case-sensitive choice becomes one literal per value, which the client checks as it is typed`() {
+        val delivered = mutableListOf<Any?>()
+        val compiler = PaperTreeCompiler { _, path, _ ->
+            delivered += path.single().literal
+            1
+        }
+        val modes = CommandDispatcher<CommandSourceStack>().apply {
+            root.addChild(
+                compiler.compile(
+                    command("mode") {
+                        choice("mode", mapOf("survival" to 0, "creative" to 1), ignoreCase = false).also { executes {} }
+                    },
+                ),
+            )
+        }
+        assertEquals(setOf("survival", "creative"), modes.root.getChild("mode").children.map { it.name }.toSet())
+        modes.execute("mode creative", stack())
+        assertTrue(modes.parse("mode CREATIVE", stack()).context.command == null)
+        assertEquals(listOf<Any?>(1), delivered)
+    }
+
+    @Test
+    fun `a value Paper converts is explained as it is typed, with the registry's message`() {
+        val plain = PlainTextComponentSerializer.plainText()
+        val compiler = PaperTreeCompiler(Text.DEFAULT, CommandMessages.DEFAULT, { LiteralMessage(plain.serialize(it)) }) { _, _, _ -> 1 }
+        val mutes = CommandDispatcher<CommandSourceStack>().apply {
+            root.addChild(compiler.compile(command("mute") { duration("length").also { executes {} } }))
+        }
+        val offered = mutes.getCompletionSuggestions(mutes.parse("mute 5x", stack())).join().list
+        assertEquals(
+            listOf("5x" to "Invalid <length>: expected a duration such as 90s, 5m or 1h30m, found '5x'."),
+            offered.map {
+                it.text to it.tooltip?.string
+            },
+        )
+    }
+
     private fun runs(input: String, source: CommandSourceStack): Boolean {
         val parsed = dispatcher.parse(input, source)
         return !parsed.reader.canRead() && parsed.context.command != null

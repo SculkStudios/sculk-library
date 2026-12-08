@@ -1,14 +1,65 @@
 package studio.sculk.command
 
+import kotlinx.coroutines.test.runTest
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
+import studio.sculk.getOrNull
 import studio.sculk.testkit.FakeCommandSource
 
 class ArgumentTypeTest {
+    @Test
+    fun `a case-sensitive choice matches its words exactly and a case-insensitive one in any case`() {
+        val console = FakeCommandSource.console()
+        val exact = Arguments.choice(mapOf("Creative" to 1), ignoreCase = false)
+        assertEquals(1, exact.parse("Creative", console).getOrNull())
+        assertTrue(exact.parse("creative", console) is SculkFailure)
+        val loose = Arguments.choice(mapOf("Creative" to 1))
+        assertEquals(1, loose.parse("CREATIVE", console).getOrNull())
+    }
+
+    @Test
+    fun `a case-sensitive choice cannot share a word with a literal beside it`() {
+        assertThrows<IllegalStateException> {
+            command("mode") {
+                literal("reset") { executes {} }
+                choice("mode", mapOf("reset" to 0, "creative" to 1), ignoreCase = false)
+            }
+        }
+        command("mode") {
+            literal("reset") { executes {} }
+            choice("mode", mapOf("reset" to 0, "creative" to 1)).also { executes {} }
+        }
+    }
+
+    @Test
+    fun `the dispatcher explains a value the client cannot check, and leaves values it checks to the client`() = runTest {
+        val dispatcher = CommandDispatcher().apply {
+            register(
+                command("mute") {
+                    duration("length")
+                    integer("strikes", min = 1).also { executes {} }
+                },
+            )
+        }
+        val console = FakeCommandSource.console()
+        val explained = dispatcher.suggestions(console, "mute 5x")
+        assertEquals(listOf("5x"), explained.map { it.text })
+        assertEquals(
+            "Invalid <length>: expected a duration such as 90s, 5m or 1h30m, found '5x'.",
+            PlainTextComponentSerializer.plainText().serialize(explained.single().tooltip ?: Component.empty()),
+        )
+        assertEquals(emptyList<Suggestion>(), dispatcher.suggestions(console, "mute 5m x"))
+        assertEquals(emptyList<Suggestion>(), dispatcher.suggestions(console, "mute 5m"))
+        assertEquals(listOf("1h30d", "1h30h", "1h30m", "1h30s"), dispatcher.suggest(console, "mute 1h30"))
+    }
+
     private val console = FakeCommandSource.console()
 
     private fun ArgumentType<*>.accepts(text: String): Boolean = parse(text, console) is SculkResult.Success

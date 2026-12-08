@@ -41,7 +41,7 @@ public class Suggestions internal constructor(
     public val partial: String,
     /** Everything typed, without the leading slash. */
     public val input: String,
-    private val text: Text,
+    internal val text: Text,
 ) {
     private val entries = LinkedHashMap<String, Suggestion>()
 

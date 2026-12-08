@@ -104,7 +104,12 @@ public class CommandDispatcher(
 
         is CommandNode.Argument<*> -> {
             val suggestions = Suggestions(source, partial, input, text)
-            node.suggestions?.suggest(suggestions) ?: node.type.suggest(suggestions)
+            val provider = node.suggestions
+            when {
+                provider != null -> provider.suggest(suggestions)
+                node.type.checkedByClient() -> node.type.suggest(suggestions)
+                else -> suggestOrExplain(node.name, node.type, suggestions, messages)
+            }
             suggestions.offered
         }
     }
