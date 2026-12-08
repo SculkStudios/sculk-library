@@ -434,6 +434,7 @@ public final class studio/sculk/data/testing/FakeDatabase : studio/sculk/data/Da
 	public synthetic fun <init> (Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun close ()V
 	public fun connection (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getFaults ()Lstudio/sculk/testing/Faults;
 	public fun getName ()Ljava/lang/String;
 	public fun isClosed ()Z
 	public fun migrate (Ljava/util/List;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

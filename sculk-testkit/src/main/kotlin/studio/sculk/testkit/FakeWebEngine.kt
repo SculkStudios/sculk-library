@@ -2,6 +2,7 @@ package studio.sculk.testkit
 
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.testing.Faults
 import studio.sculk.web.IncomingRequest
 import studio.sculk.web.RunningEngine
 import studio.sculk.web.WebBody
@@ -36,12 +37,27 @@ public class FakeWebEngine(public val occupiedPorts: Set<Int> = emptySet()) : We
     private var dispatcher: WebDispatcher? = null
     private var nextPort = FIRST_EPHEMERAL
 
+    /**
+     * Faults to inject. The one operation is `start`: [Faults.Kind.FAIL] makes the next server fail to
+     * start with the failure given, such as `WebFailure.CannotBind`. The engine serves requests a test
+     * itself sends with [call], so there is no traffic of the plugin's to lose or delay: it refuses
+     * [Faults.Kind.TIME_OUT] and [Faults.Kind.DROP].
+     */
+    public val faults: Faults = Faults(
+        "FakeWebEngine",
+        mapOf(
+            Faults.Kind.TIME_OUT to "it carries no traffic of the plugin's to delay; test a slow handler with WebLimits.requestTimeout",
+            Faults.Kind.DROP to "it carries no traffic of the plugin's to lose",
+        ),
+    )
+
     /** Whether a server is running on this engine. */
     public val isRunning: Boolean get() = synchronized(this) { dispatcher != null }
 
     override suspend fun start(settings: WebSettings, dispatcher: WebDispatcher): SculkResult<RunningEngine> {
         synchronized(this) {
             check(this.dispatcher == null) { "This fake engine already runs a server; use one engine per server." }
+            faults.take("start", setOf(Faults.Kind.FAIL))?.failure?.let { return it }
             if (settings.port in occupiedPorts) return WebFailure.PortInUse(settings.host, settings.port)
             val port = if (settings.port == 0) nextPort++ else settings.port
             this.dispatcher = dispatcher
