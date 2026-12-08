@@ -44,9 +44,8 @@ class NetworkCommands(private val network: Network, private val maintenance: Mai
         description = "Go to the hub"
         permission(NetworkPermissions.hub)
         player {
-            val id = source.uniqueId ?: fail("<danger>Only players can run this command.")
             val hub = settings().hub
-            when (val outcome = network.connect(id, hub)) {
+            when (val outcome = network.connect(uniqueId, hub)) {
                 Connection.Connected -> reply("<success>Sending you to <server>.", "server" to hub)
 
                 Connection.AlreadyThere -> fail("<muted>You are already on <server>.", "server" to hub)
@@ -67,7 +66,7 @@ class NetworkCommands(private val network: Network, private val maintenance: Mai
     val find: CommandSpec = command("find") {
         description = "See which server a player is on"
         permission(NetworkPermissions.find)
-        val name = word("player").suggests { partial, _ -> network.onlineNames().filter { it.startsWith(partial, ignoreCase = true) } }
+        val name = word("player").suggests { addAll(network.onlineNames()) }
         executes {
             val location = network.locate(this[name]) ?: fail("<danger><name> is not online.", "name" to this[name])
             val server = location.server ?: fail("<muted><name> is still connecting.", "name" to location.player)

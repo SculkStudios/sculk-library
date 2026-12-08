@@ -81,10 +81,11 @@ import io.papermc.paper.plugin.bootstrap.BootstrapContext
 import io.papermc.paper.plugin.bootstrap.PluginBootstrap
 import io.papermc.paper.registry.RegistryKey
 import io.papermc.paper.registry.TypedKey
-import io.papermc.paper.registry.event.RegistryEvents
+import io.papermc.paper.registry.data.EnchantmentRegistryEntry
 import io.papermc.paper.registry.keys.EnchantmentKeys
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.Component
+import org.bukkit.enchantments.Enchantment
 import studio.sculk.registry.composeRegistry
 import studio.sculk.registry.discoverDatapack
 import studio.sculk.registry.modifyEntries
@@ -92,13 +93,13 @@ import studio.sculk.registry.modifyEntries
 class ShopBootstrap : PluginBootstrap {
     override fun bootstrap(context: BootstrapContext) {
         // Add entries.
-        context.composeRegistry(RegistryEvents.ENCHANTMENT) { registry ->
+        context.composeRegistry<Enchantment, EnchantmentRegistryEntry.Builder>(RegistryKey.ENCHANTMENT) { registry ->
             registry.register(TypedKey.create(RegistryKey.ENCHANTMENT, Key.key("shop:lifesteal"))) { builder ->
                 builder.description(Component.text("Lifesteal")).maxLevel(3) // ...
             }
         }
         // Change existing ones, vanilla included.
-        context.modifyEntries(RegistryEvents.ENCHANTMENT, listOf(EnchantmentKeys.SHARPNESS)) { _, builder ->
+        context.modifyEntries<Enchantment, EnchantmentRegistryEntry.Builder>(RegistryKey.ENCHANTMENT, listOf(EnchantmentKeys.SHARPNESS)) { _, builder ->
             builder.maxLevel(10)
         }
         // Ship data with the plugin: tags, loot tables, advancements.
@@ -110,8 +111,10 @@ class ShopBootstrap : PluginBootstrap {
 `composeRegistry` adds entries at the point Paper calls freezing on 1.21.4 and composing from
 1.21.11. Which registries accept entries depends on the version: enchantments, painting variants, banner
 patterns and damage types on every version; dialogs, mob variants, jukebox songs and instruments
-from 1.21.11; trims from 26.2; decorated pot patterns from 26.3. The `RegistryEvents` field exists only where the registry does, so code for a newer
-registry belongs behind a [capability](/concepts/capabilities/) check.
+from 1.21.11; trims from 26.2; decorated pot patterns from 26.3. Both functions take the registry's
+key and name its builder type, because Paper 26.4 replaced the per-registry `RegistryEvents` fields
+with events by key; Sculk picks whichever the server has. A registry the server cannot write throws,
+so code for a newer registry checks `isWritableRegistry` first.
 
 `discoverDatapack` finds the pack through its `pack.mcmeta`, so it works in jars without directory
 entries. Give the pack a `supported_formats` range (and `min_format`/`max_format` for 1.21.9 and

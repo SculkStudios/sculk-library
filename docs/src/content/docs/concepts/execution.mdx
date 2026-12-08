@@ -171,7 +171,27 @@ the ones that apply to the modules that exist today:
 `GlobalScope` and `runBlocking` are forbidden in Sculk's own code; the build fails on either.
 They are a bad idea in a plugin for the same reasons.
 
-<Aside>
-  `THREADING.md` also covers a scope per player, entity, world and session, and a development
-  thread checker. Those are planned; see the [roadmap](/reference/roadmap/).
-</Aside>
+## The development thread checker
+
+Start the server with `-Dsculk.development=true` (the Gradle plugin's `runServer` does) and every
+guarded call checks that its thread owns what it touches. A call from the wrong thread fails at once,
+naming the operation, the line in your plugin that made it, the thread and the fix:
+
+```text
+give the reward needs Entity(Player Steve) but was called at com.example.Rewards.grant(Rewards.kt:42)
+on thread 'sculk-Example-async'. Wrap it in withEntity(entity) { }, the thread that owns Player Steve.
+```
+
+Guard your own world-touching code the same way; with development mode off, a guard is one field read.
+
+```kotlin
+runtime.threads.requireOwner(player, "give the reward")
+runtime.threads.requireOwner(location, "place the chest")
+runtime.threads.requireGlobal("change the weather")
+```
+
+The answer is the platform's own ownership check. On Paper every game context is the main thread, so
+the checker catches what Paper lets through: world access from `withAsync`, a database callback or a
+`CompletableFuture`. On Folia and Canvas it also catches the wrong region or entity. `FakeRuntime` has
+development mode on, so the same guard fails a unit test with the same sentence. The last hundred
+violations stay in `runtime.threads.violations`.

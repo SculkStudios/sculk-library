@@ -47,14 +47,22 @@ abstract class CheckServerMatrix : DefaultTask() {
             }
             catalogPin("paper-floor", matrix.paperFloor.apiVersion)
             catalogPin("canvas", matrix.canvas.apiVersion)
-            catalogPin("velocity", matrix.velocity.version)
+            catalogPin("velocity", matrix.velocity.apiVersion)
             val protocolLib = catalogVersions["mcprotocollib"]
             if (protocolLib?.substringBefore('-') != matrix.client.version) {
                 add("libs.versions.toml 'mcprotocollib' is $protocolLib; the test client in servers.json speaks ${matrix.client.version}.")
             }
-            (matrix.paper.map { it.apiVersion } + "velocity-api:${matrix.velocity.version}")
+            val previewLib = catalogVersions["mcprotocollib-preview"]
+            val previewRelease = matrix.client.preview?.version?.substringBefore('-')
+            if (previewRelease != null && previewLib?.substringBefore('-') != previewRelease) {
+                add("libs.versions.toml 'mcprotocollib-preview' is $previewLib; the preview client in servers.json joins $previewRelease.")
+            }
+            (matrix.paper.map { it.apiVersion } + "velocity-api:${matrix.velocity.apiVersion}" + "Velocity ${matrix.velocity.version}")
                 .filterNot(document::contains)
                 .forEach { add("COMPATIBILITY.md does not mention $it.") }
+            matrix.paperPreview?.let { preview ->
+                if ("Paper ${preview.release} (RC)" !in document) add("COMPATIBILITY.md does not call ${preview.version} what it is: Paper ${preview.release} (RC).")
+            }
             if ("Folia ${matrix.folia.version}" !in document) add("COMPATIBILITY.md does not name the Folia anchor, Folia ${matrix.folia.version}.")
             if ("build ${matrix.canvas.build}" !in document) add("COMPATIBILITY.md does not name the pinned Canvas build ${matrix.canvas.build}.")
         }
@@ -75,7 +83,7 @@ abstract class CheckServerMatrix : DefaultTask() {
 }
 
 /**
- * Moves `gradle/servers.json` to the newest stable build of every pinned version, and the version
+ * Moves `gradle/servers.json` to the newest build of every pinned version (stable, or of a pre-release line), and the version
  * catalog with it. With `--report-only` it only reports, which is what the canary does.
  */
 @DisableCachingByDefault(because = "Reads the network")
@@ -104,19 +112,29 @@ abstract class UpdateServerMatrix : DefaultTask() {
         val pinned = ServerMatrix.read(file)
         val upstream = UpstreamBuilds()
         val latest = upstream.latest(pinned)
-        val summary = if (latest.notes.isEmpty()) "Every server pin is the newest stable build." else latest.notes.joinToString("\n") { "- $it" }
+        val summary = if (latest.notes.isEmpty()) "Every server pin is the newest build." else latest.notes.joinToString("\n") { "- $it" }
         logger.lifecycle(summary)
         System.getenv("GITHUB_STEP_SUMMARY")?.let { File(it).appendText("### Server builds\n\n$summary\n") }
         if (reportOnly.get() || latest.notes.isEmpty()) return
 
         val canvas = latest.matrix.canvas.let { if (it.sha256 != null) it else it.withBuild(it.build, upstream.hashCanvas(it, scratch.get().asFile.toPath())) }
-        val updated = ServerMatrix(latest.matrix.paper, latest.matrix.folia, canvas, latest.matrix.velocity, latest.matrix.client, latest.matrix.plugins)
+        // A preview client speaks one pre-release's protocol; once the pin moves, it must be rebuilt by hand.
+        val client = latest.matrix.client.let { client ->
+            val previewPin = latest.matrix.paperPreview?.version
+            if (client.preview == null || client.preview.version == previewPin) {
+                client
+            } else {
+                logger.warn("Dropped the preview client for ${client.preview.version}, no longer the pre-release Paper anchor.")
+                ServerMatrix.Client(client.version, client.java, client.viaVersion, client.viaVersionSha256)
+            }
+        }
+        val updated = ServerMatrix(latest.matrix.paper, latest.matrix.folia, canvas, latest.matrix.velocity, client, latest.matrix.plugins)
         file.writeText(updated.toJson())
         val catalogFile = catalog.get().asFile
         catalogFile.writeText(
             catalogFile.readText()
                 .replace(Regex("""(?m)^canvas = "[^"]+""""), "canvas = \"${updated.canvas.apiVersion}\"")
-                .replace(Regex("""(?m)^velocity = "[^"]+""""), "velocity = \"${updated.velocity.version}\""),
+                .replace(Regex("""(?m)^velocity = "[^"]+""""), "velocity = \"${updated.velocity.apiVersion}\""),
         )
         logger.lifecycle(
             "Updated ${file.name} and the version catalog. Next: regenerate dependency verification (CONTRIBUTING.md), " +

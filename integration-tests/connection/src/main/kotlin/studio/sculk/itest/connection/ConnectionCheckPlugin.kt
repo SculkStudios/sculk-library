@@ -12,6 +12,7 @@ import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerKickEvent
+import org.bukkit.event.server.ServerListPingEvent
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.Secret
@@ -133,6 +134,7 @@ class ConnectionCheckPlugin : SculkPaperPlugin(), Listener {
                 maxPlayers = 2026,
                 sample = listOf("Sculk sample"),
                 favicon = favicon,
+                contact = CONTACT,
             )
         }
 
@@ -215,6 +217,12 @@ class ConnectionCheckPlugin : SculkPaperPlugin(), Listener {
                     players.get("max").asInt == 2026 && sample == listOf("Sculk sample") &&
                     json.get("favicon").asString.startsWith("data:image/png;base64,") && pings.any { it.startsWith("motd.sculk.test") }
                 ok to "description '$description', max ${players.get("max")}, sample $sample, handler saw $pings"
+            }
+            // Paper 26.4 added the contact to ServerListPingEvent; older servers have nowhere to put it.
+            results.verdict("the-ping-contact-is-sent-where-the-server-has-one") {
+                val json = statusPing("motd.sculk.test")
+                val supported = ServerListPingEvent::class.java.methods.any { it.name == "setContact" }
+                (CONTACT in json == supported) to "setContact on this server $supported, status $json".take(400)
             }
         }
 
@@ -417,6 +425,7 @@ class ConnectionCheckPlugin : SculkPaperPlugin(), Listener {
     }
 
     private companion object {
+        const val CONTACT = "ops@sculk.test"
         val SLOW_TIMEOUT = 2.seconds
         const val SLOW_LOAD_MILLIS = 6_000L
 

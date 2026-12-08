@@ -14,6 +14,7 @@ import studio.sculk.command.CommandDispatcher
 import studio.sculk.command.CommandResult
 import studio.sculk.command.CommandSource
 import studio.sculk.command.CommandSpec
+import studio.sculk.command.LabelCase
 import studio.sculk.command.SenderKind
 import studio.sculk.command.command
 import studio.sculk.connection.velocity.VelocityConnections
@@ -56,6 +57,7 @@ class VelocityThreadingPlugin @Inject constructor(
     internal val proxyServer: ProxyServer get() = proxy
     internal val dataDirectoryPath: Path get() = dataDirectory
     private val permissionScenarios = ProxyPermissionScenarios(this)
+    private val commandScenarios = ProxyCommandScenarios(this)
     private val networkExample = NetworkExampleScenarios(this)
     private val network = NetworkScenarios(this)
 
@@ -131,6 +133,7 @@ class VelocityThreadingPlugin @Inject constructor(
             },
         )
         commands.register(*permissionScenarios.specs.toTypedArray())
+        commands.register(*commandScenarios.specs.toTypedArray())
         permissionScenarios.register()
         sculk.scope.launch {
             scenario("platform-detected") {
@@ -159,7 +162,7 @@ class VelocityThreadingPlugin @Inject constructor(
                     "PASS"
                 }
             }
-            scenario("proxy-and-interpreter-agree") { conformance() }
+            scenario("proxy-and-interpreter-agree") { conformance(commands.labelCase) }
             scenario("unknown-server-is-refused-on-the-proxy") {
                 val outcome = runOnProxy("vtest-server nowhere")
                 passIf(outcome == null) { "recorded '$outcome'" }
@@ -196,6 +199,7 @@ class VelocityThreadingPlugin @Inject constructor(
                 passIf(sculk.lifecycle.phase == LifecyclePhase.READY) { "phase ${sculk.lifecycle.phase} after ${waited * 50} ms" }
             }
             permissionScenarios.run()
+            commandScenarios.run(results, commands)
             networkExample.run()
             network.run()
             DoctorScenarios(this@VelocityThreadingPlugin, doctor).run()
@@ -212,13 +216,11 @@ class VelocityThreadingPlugin @Inject constructor(
     // Proxy scenarios wait on real connections, so they fail sooner than the harness default.
     internal suspend fun scenario(name: String, timeout: Duration = 30.seconds, block: suspend () -> String) = results.scenario(name, timeout, block)
 
-    private suspend fun conformance(): String {
-        val interpreter = CommandDispatcher().apply { specs.forEach(::register) }
+    private suspend fun conformance(labelCase: LabelCase): String {
+        val interpreter = CommandDispatcher(labelCase = labelCase).apply { specs.forEach(::register) }
         val mismatches = inputs.mapNotNull { input ->
             val proxied = runOnProxy(input)
-            // Velocity lowercases the label before dispatch; the interpreter, like Paper, matches it exactly.
-            val label = input.substringBefore(' ')
-            val outcome = interpreter.execute(ConsoleSource, label.lowercase() + input.removePrefix(label))
+            val outcome = interpreter.execute(ConsoleSource, input)
             val interpreted = recorded.poll().also { recorded.clear() }
             val expected = if (input == "vtest-context") "proxy true" else interpreted
             val agree = proxied == expected && (outcome == CommandResult.Success) == (interpreted != null)

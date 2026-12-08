@@ -1,7 +1,10 @@
 package studio.sculk.event
 
 import studio.sculk.SculkHandle
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
+import studio.sculk.diagnostics.HandlerSnapshot
+import studio.sculk.execution.SculkScope
 import kotlin.reflect.KClass
 
 /**
@@ -18,6 +21,17 @@ import kotlin.reflect.KClass
  */
 @SculkStable
 public interface SculkEvents {
+    /**
+     * The scope every handler registered here belongs to; closing it unregisters them. Filtered,
+     * expiring and one-shot handlers schedule their timers in it.
+     */
+    @SculkExperimental
+    public val scope: SculkScope
+
+    /** The handlers registered and not yet unregistered, for diagnostics and leak tests; in development mode each says where it was registered. */
+    @SculkExperimental
+    public fun handlers(): List<HandlerSnapshot> = emptyList()
+
     /**
      * Runs [handler] synchronously each time [type] fires. Cancelled events are skipped unless
      * [includeCancelled] is set.

@@ -123,6 +123,7 @@ public final class studio/sculk/doctor/RuntimeChecks {
 	public static final field INSTANCE Lstudio/sculk/doctor/RuntimeChecks;
 	public final fun catalogue (Lstudio/sculk/doctor/TestedAnchors;)Ljava/util/List;
 	public static synthetic fun catalogue$default (Lstudio/sculk/doctor/RuntimeChecks;Lstudio/sculk/doctor/TestedAnchors;ILjava/lang/Object;)Ljava/util/List;
+	public final fun getCommandTree ()Lstudio/sculk/diagnostics/DoctorCheck;
 	public final fun getFoliaSupported ()Lstudio/sculk/diagnostics/DoctorCheck;
 	public final fun getJavaRuntime ()Lstudio/sculk/diagnostics/DoctorCheck;
 	public final fun getLoggedWarnings ()Lstudio/sculk/diagnostics/DoctorCheck;
@@ -135,8 +136,8 @@ public final class studio/sculk/doctor/RuntimeChecks {
 }
 
 public final class studio/sculk/doctor/RuntimeFacts {
-	public fun <init> (Lstudio/sculk/doctor/ServerFacts;Lstudio/sculk/doctor/PluginFacts;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lstudio/sculk/doctor/DoctorOptions;)V
-	public synthetic fun <init> (Lstudio/sculk/doctor/ServerFacts;Lstudio/sculk/doctor/PluginFacts;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lstudio/sculk/doctor/DoctorOptions;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lstudio/sculk/doctor/ServerFacts;Lstudio/sculk/doctor/PluginFacts;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lstudio/sculk/doctor/DoctorOptions;Ljava/util/List;)V
+	public synthetic fun <init> (Lstudio/sculk/doctor/ServerFacts;Lstudio/sculk/doctor/PluginFacts;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lstudio/sculk/doctor/DoctorOptions;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Lstudio/sculk/doctor/ServerFacts;
 	public final fun component2 ()Lstudio/sculk/doctor/PluginFacts;
 	public final fun component3 ()Ljava/util/List;
@@ -144,9 +145,11 @@ public final class studio/sculk/doctor/RuntimeFacts {
 	public final fun component5 ()Ljava/util/List;
 	public final fun component6 ()Ljava/util/List;
 	public final fun component7 ()Lstudio/sculk/doctor/DoctorOptions;
-	public final fun copy (Lstudio/sculk/doctor/ServerFacts;Lstudio/sculk/doctor/PluginFacts;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lstudio/sculk/doctor/DoctorOptions;)Lstudio/sculk/doctor/RuntimeFacts;
-	public static synthetic fun copy$default (Lstudio/sculk/doctor/RuntimeFacts;Lstudio/sculk/doctor/ServerFacts;Lstudio/sculk/doctor/PluginFacts;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lstudio/sculk/doctor/DoctorOptions;ILjava/lang/Object;)Lstudio/sculk/doctor/RuntimeFacts;
+	public final fun component8 ()Ljava/util/List;
+	public final fun copy (Lstudio/sculk/doctor/ServerFacts;Lstudio/sculk/doctor/PluginFacts;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lstudio/sculk/doctor/DoctorOptions;Ljava/util/List;)Lstudio/sculk/doctor/RuntimeFacts;
+	public static synthetic fun copy$default (Lstudio/sculk/doctor/RuntimeFacts;Lstudio/sculk/doctor/ServerFacts;Lstudio/sculk/doctor/PluginFacts;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lstudio/sculk/doctor/DoctorOptions;Ljava/util/List;ILjava/lang/Object;)Lstudio/sculk/doctor/RuntimeFacts;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCommands ()Ljava/util/List;
 	public final fun getLoggedWarnings ()Ljava/util/List;
 	public final fun getModules ()Ljava/util/List;
 	public final fun getOptions ()Lstudio/sculk/doctor/DoctorOptions;

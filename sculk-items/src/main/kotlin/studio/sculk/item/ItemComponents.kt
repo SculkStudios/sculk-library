@@ -15,6 +15,8 @@ import studio.sculk.annotation.SculkExperimental
 import kotlin.math.roundToLong
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import io.papermc.paper.datacomponent.item.Consumable as PaperConsumable
+import io.papermc.paper.datacomponent.item.Equippable as PaperEquippable
 import io.papermc.paper.datacomponent.item.consumable.ConsumeEffect as PaperConsumeEffect
 
 /**
@@ -61,7 +63,8 @@ public class ItemComponents private constructor(private val stack: ItemStack) {
             Consumable(
                 seconds(value.consumeSeconds()),
                 NewerApi.animation(value.animation()),
-                value.sound(),
+                // Optional from 26.4, where an unset sound plays the default.
+                ComponentSounds.get(PaperConsumable::class.java, value, "sound") ?: Key.key("minecraft:entity.generic.eat"),
                 value.hasConsumeParticles(),
                 value.consumeEffects().mapNotNull(::consumeEffect),
             )
@@ -78,7 +81,7 @@ public class ItemComponents private constructor(private val stack: ItemStack) {
             val (interact, sheared, shearSound) = NewerApi.equippableExtras(value)
             Equippable(
                 slot = value.slot(),
-                equipSound = value.equipSound(),
+                equipSound = ComponentSounds.get(PaperEquippable::class.java, value, "equipSound"),
                 assetId = value.assetId(),
                 cameraOverlay = value.cameraOverlay(),
                 allowedEntities = value.allowedEntities()?.values()?.mapTo(LinkedHashSet()) { it.key() },
@@ -168,7 +171,11 @@ public class ItemComponents private constructor(private val stack: ItemStack) {
 
             is PaperConsumeEffect.TeleportRandomly -> ConsumeEffect.TeleportRandomly(effect.diameter())
 
-            is PaperConsumeEffect.PlaySound -> ConsumeEffect.PlaySound(effect.sound())
+            is PaperConsumeEffect.PlaySound -> ComponentSounds.get(
+                PaperConsumeEffect.PlaySound::class.java,
+                effect,
+                "sound",
+            )?.let(ConsumeEffect::PlaySound)
 
             else -> null
         }

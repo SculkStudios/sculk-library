@@ -9,6 +9,7 @@ import org.snakeyaml.engine.v2.nodes.ScalarNode
 import org.snakeyaml.engine.v2.nodes.Tag
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.flatMap
 import java.io.IOException
 import java.nio.channels.FileChannel
@@ -132,9 +133,55 @@ internal object ConfigLoader {
     }
 
     private fun <T : Any> upgrade(path: Path, serializer: KSerializer<T>, options: ConfigOptions<T>, context: DecodeContext): Loaded<T> {
-        val original = path.readText()
+        val upgraded = upgraded(path, path.readText(), serializer, options, context)
+        if (!upgraded.rewrites) return Loaded(upgraded.value, upgraded.original)
+        if (upgraded.fileVersion < options.version) {
+            Files.copy(path, path.resolveSibling("${path.name}.v${upgraded.fileVersion}.bak"), StandardCopyOption.REPLACE_EXISTING)
+        }
+        write(path, upgraded.text)
+        return Loaded(upgraded.value, upgraded.text)
+    }
+
+    /** What [read] would do to [path], worked out on its text without writing anything. */
+    @OptIn(SculkExperimental::class)
+    fun <T : Any> plan(path: Path, serializer: KSerializer<T>, options: ConfigOptions<T>): SculkResult<ConfigPlan> = guarded(path, "plan") {
+        val original = try {
+            path.readText()
+        } catch (_: NoSuchFileException) {
+            null
+        }
+        if (original == null) {
+            ConfigPlan(path.name, null, options.version, emptyList(), emptyList(), rewrites = true)
+        } else {
+            val context = DecodeContext(path.name, options.environment, options.module)
+            val upgraded = upgraded(path, original, serializer, options, context)
+            val unknown = context.unknownKeys.map { it.path }
+            ConfigPlan(path.name, upgraded.fileVersion, options.version, upgraded.changes, unknown, upgraded.rewrites)
+        }
+    }
+
+    @OptIn(SculkExperimental::class)
+    private class Upgraded<T>(
+        val value: T,
+        val original: String,
+        val text: String,
+        val fileVersion: Int,
+        val changes: List<ConfigChange>,
+        val rewrites: Boolean,
+    )
+
+    /** [original] migrated, decoded, checked and completed with the keys it lacks; the file is not touched. */
+    @OptIn(SculkExperimental::class)
+    private fun <T : Any> upgraded(
+        path: Path,
+        original: String,
+        serializer: KSerializer<T>,
+        options: ConfigOptions<T>,
+        context: DecodeContext,
+    ): Upgraded<T> {
         val tree = YamlTree.parse(original)
-        val fileVersion = (YamlTree.get(tree, SculkConfig.VERSION_KEY) as? ScalarNode)?.value?.toIntOrNull() ?: 1
+        val versionNode = YamlTree.get(tree, SculkConfig.VERSION_KEY) as? ScalarNode
+        val fileVersion = versionNode?.value?.toIntOrNull() ?: 1
         if (fileVersion > options.version) {
             val line = tree.value.firstOrNull { YamlTree.keyOf(it) == SculkConfig.VERSION_KEY }?.keyNode?.line()
             val newer = "This file was written by a newer version of the plugin."
@@ -142,20 +189,20 @@ internal object ConfigLoader {
                 InvalidConfig(path.name, SculkConfig.VERSION_KEY, line, "at most ${options.version}", "$fileVersion", newer),
             )
         }
+        val changes = mutableListOf<ConfigChange>()
         for (from in fileVersion until options.version) {
-            options.migrations[from]?.steps?.forEach { step -> step(tree) }
+            options.migrations[from]?.steps?.forEach { step -> step(tree, from)?.let(changes::add) }
         }
         val value = decode(tree, serializer, options, context)
-        YamlTree.fillMissing(tree, YamlEncoding.encode(serializer, value, options.module) as MappingNode)
+        YamlTree.fillMissing(tree, YamlEncoding.encode(serializer, value, options.module) as MappingNode) { key, node ->
+            changes += ConfigChange.Added(key, (node as? ScalarNode)?.value)
+        }
+        if (versionNode == null) changes += ConfigChange.Added(SculkConfig.VERSION_KEY, options.version.toString())
         setVersion(tree, options.version, first = false)
         val text = YamlTree.print(tree)
         // A file the writer cannot write back readably is left as the operator wrote it; it still loads.
-        if (text == original || !YamlTree.readable(text)) return Loaded(value, original)
-        if (fileVersion < options.version) {
-            Files.copy(path, path.resolveSibling("${path.name}.v$fileVersion.bak"), StandardCopyOption.REPLACE_EXISTING)
-        }
-        write(path, text)
-        return Loaded(value, text)
+        val rewrites = text != original && YamlTree.readable(text)
+        return Upgraded(value, original, text, fileVersion, changes, rewrites)
     }
 
     private fun unwritable(path: Path) = InvalidConfig(

@@ -1,7 +1,8 @@
 # Resource pack format per Minecraft version: version, format, anchored or not-anchored, source.
 # Anchored rows are the Paper anchors gradle/servers.json pins, read from version.json in the pinned server
-# jars on 2026-12-08; a test fails when an anchor is missing here. The other rows come from minecraft.wiki and
-# fill the gaps between anchors; a version between rows takes the row below it.
+# jars on 2026-12-08, 26.4 from the 26.4-rc-2 jar of the pre-release anchor; a test fails when an anchor is
+# missing here. The other rows come from minecraft.wiki and fill the gaps between anchors; a version between
+# rows takes the row below it.
 1.21.4	46	anchored	server jar version.json
 1.21.5	55	not-anchored	minecraft.wiki 2026-12-08
 1.21.6	63	not-anchored	minecraft.wiki 2026-12-08
@@ -12,4 +13,4 @@
 26.1.2	84.0	anchored	server jar version.json
 26.2	88.0	anchored	server jar version.json
 26.3	97.1	anchored	server jar version.json
-26.4	104.0	not-anchored	minecraft.wiki 2026-12-08 (26.4-rc-2, no stable paper)
+26.4	104.0	anchored	server jar version.json (26.4-rc-2)

@@ -3,7 +3,9 @@ package studio.sculk.velocity
 import com.velocitypowered.api.plugin.PluginContainer
 import com.velocitypowered.api.proxy.ProxyServer
 import studio.sculk.SculkHandle
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkInternal
+import studio.sculk.diagnostics.TaskSnapshot
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkExecutor
 import studio.sculk.execution.SectionPosition
@@ -22,13 +24,14 @@ import java.util.concurrent.TimeUnit
  * mistaken for the plugin executor.
  */
 @SculkInternal
-public class VelocityExecutor(private val proxy: ProxyServer, private val container: PluginContainer) : SculkExecutor {
+public class VelocityExecutor(private val proxy: ProxyServer, private val container: PluginContainer, recordSites: Boolean = false) :
+    SculkExecutor {
     override val platform: String = "Velocity"
 
     /** A proxy has no regions; the value only satisfies the contract. */
     override val regionShift: Int = SectionPosition.DEFAULT_SHIFT
 
-    private val tasks = TaskTracker("Velocity executor for ${container.description.id}")
+    private val tasks = TaskTracker("Velocity executor for ${container.description.id}", recordSites)
     private val running = ThreadLocal.withInitial { false }
 
     override fun supports(context: ExecutionContext): Boolean = context == ExecutionContext.Proxy || context == ExecutionContext.Async
@@ -37,7 +40,7 @@ public class VelocityExecutor(private val proxy: ProxyServer, private val contai
 
     override fun schedule(context: ExecutionContext, delayTicks: Long, work: SculkExecutor.Work): SculkHandle {
         accept(context)
-        return submit(work, repeating = false) { task ->
+        return submit(work, repeating = false, context) { task ->
             if (delayTicks <= 0) {
                 container.executorService.execute { mark(task) }
                 return@submit {}
@@ -54,7 +57,7 @@ public class VelocityExecutor(private val proxy: ProxyServer, private val contai
 
     override fun scheduleRepeating(context: ExecutionContext, delayTicks: Long, periodTicks: Long, work: SculkExecutor.Work): SculkHandle {
         accept(context)
-        return submit(work, repeating = true) { task ->
+        return submit(work, repeating = true, context) { task ->
             val scheduled = proxy.scheduler.buildTask(container, Runnable { mark(task) })
                 .delay(millis(delayTicks), TimeUnit.MILLISECONDS)
                 .repeat(millis(periodTicks.coerceAtLeast(1)), TimeUnit.MILLISECONDS)
@@ -68,8 +71,13 @@ public class VelocityExecutor(private val proxy: ProxyServer, private val contai
     }
 
     // Velocity's executors reject work once the proxy stops them; SculkExecutor reports every refusal as IllegalStateException.
-    private fun submit(work: SculkExecutor.Work, repeating: Boolean, start: (TaskTracker.Task) -> (() -> Unit)?): SculkHandle = try {
-        tasks.submit(work, repeating, start)
+    private fun submit(
+        work: SculkExecutor.Work,
+        repeating: Boolean,
+        context: ExecutionContext,
+        start: (TaskTracker.Task) -> (() -> Unit)?,
+    ): SculkHandle = try {
+        tasks.submit(work, repeating, context, start)
     } catch (refused: RejectedExecutionException) {
         throw IllegalStateException("$platform refused the work: its executors have shut down.", refused)
     }
@@ -90,5 +98,8 @@ public class VelocityExecutor(private val proxy: ProxyServer, private val contai
         tasks.shutdown()
     }
 
-    public val liveTasks: Int get() = tasks.size
+    public val liveTaskCount: Int get() = tasks.size
+
+    @SculkExperimental
+    override fun liveTasks(): List<TaskSnapshot> = tasks.snapshot()
 }

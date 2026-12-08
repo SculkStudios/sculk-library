@@ -14,6 +14,7 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.item.AttackRange
 import studio.sculk.item.BlocksAttacks
 import studio.sculk.item.CombatAdapter
+import studio.sculk.item.ComponentSounds
 import studio.sculk.item.ItemSpec
 import studio.sculk.item.KineticWeapon
 import studio.sculk.item.PiercingWeapon
@@ -82,8 +83,8 @@ internal class CombatComponentAdapter : CombatAdapter {
             .damageReductions(blocking.damageReductions.map(::damageReduction))
             .itemDamage(itemDamage)
         blocking.bypassedBy?.let { builder.bypass(it) }
-        blocking.blockSound?.let { builder.blockSound(it) }
-        blocking.disableSound?.let { builder.disableSound(it) }
+        blocking.blockSound?.let { ComponentSounds.set(PaperBlocksAttacks.Builder::class.java, builder, "blockSound", it) }
+        blocking.disableSound?.let { ComponentSounds.set(PaperBlocksAttacks.Builder::class.java, builder, "disableSound", it) }
         return builder.build()
     }
 
@@ -136,8 +137,8 @@ internal class CombatComponentAdapter : CombatAdapter {
         val builder = PaperPiercingWeapon.piercingWeapon()
             .dealsKnockback(piercing.dealsKnockback)
             .dismounts(piercing.dismounts)
-        piercing.sound?.let { builder.sound(it) }
-        piercing.hitSound?.let { builder.hitSound(it) }
+        piercing.sound?.let { ComponentSounds.set(PaperPiercingWeapon.Builder::class.java, builder, "sound", it) }
+        piercing.hitSound?.let { ComponentSounds.set(PaperPiercingWeapon.Builder::class.java, builder, "hitSound", it) }
         return builder.build()
     }
 
@@ -150,8 +151,8 @@ internal class CombatComponentAdapter : CombatAdapter {
         kinetic.dismountConditions?.let { builder.dismountConditions(condition(it)) }
         kinetic.knockbackConditions?.let { builder.knockbackConditions(condition(it)) }
         kinetic.damageConditions?.let { builder.damageConditions(condition(it)) }
-        kinetic.sound?.let { builder.sound(it) }
-        kinetic.hitSound?.let { builder.hitSound(it) }
+        kinetic.sound?.let { ComponentSounds.set(PaperKineticWeapon.Builder::class.java, builder, "sound", it) }
+        kinetic.hitSound?.let { ComponentSounds.set(PaperKineticWeapon.Builder::class.java, builder, "hitSound", it) }
         return builder.build()
     }
 

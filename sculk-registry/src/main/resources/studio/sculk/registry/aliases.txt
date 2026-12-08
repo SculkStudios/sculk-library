@@ -19,3 +19,11 @@ sound_event entity.leash_knot.place -> item.lead.tied
 # and the puffer fish has no ambient sound.
 sound_event entity.wolf.howl -> -
 sound_event entity.puffer_fish.ambient -> -
+
+# Gone between 26.3 and 26.4: flowing fluids became the non-source state of water and lava.
+fluid flowing_water -> water
+fluid flowing_lava -> lava
+
+# Gone between 26.3 and 26.4 without a replacement (minecraft.wiki, Java Edition 26.4).
+particle_type item_snowball -> -
+sound_event intentionally_empty -> -

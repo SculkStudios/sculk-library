@@ -8,7 +8,6 @@ import org.geysermc.mcprotocollib.network.event.session.DisconnectedEvent
 import org.geysermc.mcprotocollib.network.event.session.SessionAdapter
 import org.geysermc.mcprotocollib.network.factory.ClientNetworkSessionFactory
 import org.geysermc.mcprotocollib.network.packet.Packet
-import org.geysermc.mcprotocollib.protocol.MinecraftProtocol
 import org.geysermc.mcprotocollib.protocol.data.game.inventory.ClickItemAction
 import org.cloudburstmc.math.vector.Vector3d
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.player.ServerboundInteractPacket
@@ -37,6 +36,8 @@ import org.geysermc.mcprotocollib.protocol.data.game.scoreboard.ScoreboardPositi
 import org.geysermc.mcprotocollib.protocol.data.game.scoreboard.TeamAction
 import org.geysermc.mcprotocollib.protocol.data.game.chat.numbers.FixedFormat
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundBossEventPacket
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundCommandSuggestionsPacket
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundCommandsPacket
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundLoginPacket
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.level.border.ClientboundInitializeBorderPacket
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.level.border.ClientboundSetBorderCenterPacket
@@ -63,6 +64,7 @@ import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.inventory.C
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.inventory.ClientboundMerchantOffersPacket
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.inventory.ClientboundOpenScreenPacket
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.ServerboundChatCommandPacket
+import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.ServerboundCommandSuggestionPacket
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.ServerboundPlayerLoadedPacket
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.inventory.ServerboundContainerClickPacket
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.inventory.ServerboundContainerClosePacket
@@ -202,7 +204,7 @@ private class Bot(private val out: PrintStream, packMode: String, private val tr
     private var lastSidebar: String? = null
 
     fun connect(host: String, port: Int, name: String) {
-        session = ClientNetworkSessionFactory.factory().setAddress(host, port).setProtocol(MinecraftProtocol(name)).create()
+        session = ClientNetworkSessionFactory.factory().setAddress(host, port).setProtocol(Protocols.create(name)).create()
         // A transfer is reported for the test to check, never followed to another server.
         session.setFlag(org.geysermc.mcprotocollib.protocol.MinecraftConstants.FOLLOW_TRANSFERS, false)
         session.addListener(
@@ -275,6 +277,8 @@ private class Bot(private val out: PrintStream, packMode: String, private val tr
                 packet.offers.joinToString("|") { offer -> "${name(offer.result) ?: ""}x${offer.result.amount}" },
             )
             is ClientboundSystemChatPacket -> if (!packet.isOverlay) emit("CHAT", plain.serialize(packet.content))
+            is ClientboundCommandSuggestionsPacket -> emit("SUGGESTIONS", *CommandWatch.suggestions(packet).toTypedArray())
+            is ClientboundCommandsPacket -> emit("TREE", *CommandWatch.tree(packet).toTypedArray())
             is ClientboundShowDialogGamePacket -> {
                 val shown = if (packet.dialog.isCustom) packet.dialog.custom() else dialogRegistry.getOrNull(packet.dialog.id())?.second
                 if (shown == null) {
@@ -382,6 +386,7 @@ private class Bot(private val out: PrintStream, packMode: String, private val tr
             "RAWCLICK" -> rawClick(parts[1].toInt(), parts[2].toInt(), parts[3].toInt(), ContainerActionType.valueOf(parts[4]), parts[5])
             "CLOSE" -> session.send(ServerboundContainerClosePacket(window))
             "COMMAND" -> session.send(ServerboundChatCommandPacket(parts[1].removePrefix("/")))
+            "SUGGEST" -> session.send(ServerboundCommandSuggestionPacket(parts[1].toInt(), parts[2]))
             "CHAT" -> chat.say(parts[1])
             "CUSTOMCLICK" -> chat.click(parts[1])
             "RENAME" -> session.send(ServerboundRenameItemPacket(parts.getOrElse(1) { "" }))
