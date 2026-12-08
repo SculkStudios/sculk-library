@@ -8,6 +8,9 @@ import java.util.concurrent.ConcurrentHashMap
 internal class EntityStore(private val engine: PacketEngine, private val name: String) : VirtualEntities {
     private val entities = ConcurrentHashMap<Pair<WorldKey, Int>, VirtualEntityImpl>()
 
+    // By chunk, so a chunk send, which comes for every chunk every player loads, reads only its own entities.
+    private val byChunk = ConcurrentHashMap<ChunkAt, MutableSet<VirtualEntityImpl>>()
+
     @Volatile private var closed = false
 
     override val all: Collection<VirtualEntity> get() = entities.values.toList()
@@ -24,6 +27,7 @@ internal class EntityStore(private val engine: PacketEngine, private val name: S
         val entity =
             VirtualEntityImpl(engine, this, engine.source.nextEntityId(world), UUID.randomUUID(), entityType, world, position, values)
         entities[entity.world to entity.entityId] = entity
+        index(entity, position)
         engine.claim(entity)
         viewers.forEach(entity::show)
         return entity
@@ -33,14 +37,37 @@ internal class EntityStore(private val engine: PacketEngine, private val name: S
 
     internal fun removed(entity: VirtualEntityImpl) {
         entities.remove(entity.world to entity.entityId, entity)
+        unindex(entity, entity.position)
         engine.release(entity)
     }
 
-    fun chunkSent(viewer: UUID, world: WorldKey, chunkX: Int, chunkZ: Int) {
-        for (entity in entities.values) {
-            if (entity.world == world && entity.position.chunkX == chunkX && entity.position.chunkZ == chunkZ) entity.resend(viewer)
+    /** [entity] moved from [from] to [to]; called under the entity's lock. */
+    internal fun moved(entity: VirtualEntityImpl, from: EntityPosition, to: EntityPosition) {
+        if (from.chunkX == to.chunkX && from.chunkZ == to.chunkZ) return
+        index(entity, to)
+        unindex(entity, from)
+    }
+
+    private fun index(entity: VirtualEntityImpl, at: EntityPosition) {
+        byChunk.compute(ChunkAt(entity.world, at.chunkX, at.chunkZ)) { _, here ->
+            (here ?: ConcurrentHashMap.newKeySet()).also { it += entity }
         }
     }
+
+    private fun unindex(entity: VirtualEntityImpl, at: EntityPosition) {
+        byChunk.computeIfPresent(ChunkAt(entity.world, at.chunkX, at.chunkZ)) { _, here -> here.also { it -= entity }.ifEmpty { null } }
+    }
+
+    fun chunkSent(viewer: UUID, world: WorldKey, chunkX: Int, chunkZ: Int) {
+        val here = byChunk[ChunkAt(world, chunkX, chunkZ)] ?: return
+        for (entity in here) {
+            // The index may lag a move by an instant; the entity's own position decides.
+            val at = entity.position
+            if (at.chunkX == chunkX && at.chunkZ == chunkZ) entity.resend(viewer)
+        }
+    }
+
+    private data class ChunkAt(val world: WorldKey, val chunkX: Int, val chunkZ: Int)
 
     fun left(viewer: UUID) {
         entities.values.forEach { it.forget(viewer) }
@@ -116,6 +143,7 @@ internal class VirtualEntityImpl(
 
     override fun move(position: EntityPosition) = synchronized(lock) {
         check(!closed) { "Virtual entity $entityId is closed." }
+        store.moved(this, at, position)
         at = position
         if (engine.source.teleports) {
             forViewersHere { engine.source.send(it, TeleportEntity(entityId, position), silently = true) }
