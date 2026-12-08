@@ -45,8 +45,8 @@ Published artifacts are JVM 21 bytecode and run on both Java generations. Detail
 | M2 core, platforms, concurrency | done: `sculk-core`, `sculk-coroutines`, `sculk-platform-api`, `sculk-testkit`, `sculk-paper`, `sculk-canvas`, `sculk-velocity`, threading proven on real Paper, Folia, Canvas and Velocity |
 | M3 author experience | done: text, config, commands, events, placeholders and permissions |
 | M4 content and UI | done: items, registry, recipes, menus, dialogs, presentation and the in-game config editor |
-| M5 world, effects, data and network | in progress: holograms (`sculk-scenes`), NPCs (`sculk-npcs`) and game rules and time (`sculk-world`) built; effects, data, network, packets and integrations next |
-| M6 and M7 | in progress: BOM, version catalog and `sculk-paper-all` built; Gradle plugin, Maven plugin, project generator and Doctor next; then hardening and the release candidate |
+| M5 world, effects, data and network | done: holograms, NPCs, world, effects, entities, resource packs, databases, caches, the network, packets, plugin integrations, the web server and Discord, each tested on real servers |
+| M6 and M7 | in progress: BOM, version catalog, `sculk-paper-all` and the Gradle plugin built; Maven plugin, project generator and Doctor next; then hardening and the release candidate |
 
 Which modules exist today and which are planned is in [`MODULES.md`](MODULES.md). The full plan is
 in [`REBUILD.md`](REBUILD.md); decisions are in [`docs/adr`](docs/adr).
