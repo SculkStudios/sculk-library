@@ -104,6 +104,7 @@ export const CATEGORIES: readonly { id: string; label: string; icon: string; pag
 		pages: [
 			{ link: '/api/', label: 'API reference' },
 			{ id: 'reference/compatibility' },
+			{ id: 'reference/performance' },
 			{ id: 'reference/api-stability' },
 			{ id: 'reference/roadmap' },
 			{ id: 'reference/contributing' },
