@@ -246,9 +246,20 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
         return this
     }
 
-    /** Replaces this argument's completions, for values that depend on the server or the sender. */
-    public fun <T> ArgumentHandle<T>.suggests(provider: SuggestionProvider): ArgumentHandle<T> {
-        declaration.suggestions = provider
+    /**
+     * Replaces this argument's completions with [provider], for values that depend on the server or
+     * the sender: `suggests { homes.of(source).forEach { add(it.name, "<muted>in <world>", "world" to it.world) } }`.
+     * [provider] may suspend; see [SuggestionProvider] for where it runs and when it is dropped.
+     */
+    public fun <T> ArgumentHandle<T>.suggests(provider: suspend Suggestions.() -> Unit): ArgumentHandle<T> {
+        declaration.suggestions = SuggestionProvider { suggestions -> suggestions.provider() }
+        return this
+    }
+
+    /** Replaces this argument's completions with the fixed [values]. */
+    public fun <T> ArgumentHandle<T>.suggests(vararg values: String): ArgumentHandle<T> {
+        val fixed = values.toList()
+        declaration.suggestions = SuggestionProvider { suggestions -> suggestions.addAll(fixed) }
         return this
     }
 

@@ -31,7 +31,7 @@ class VelocityTreeTest {
     private val senders = HashMap<CommandSource, FakeCommandSource>()
 
     private val dispatcher = CommandDispatcher<CommandSource>().apply {
-        root.addChild(VelocityTreeCompiler({ senders.getValue(it) }, { _, _, _ -> 1 }).compile(eco).build())
+        root.addChild(VelocityTreeCompiler({ senders.getValue(it) }, execute = { _, _, _ -> 1 }).compile(eco).build())
     }
 
     @Test

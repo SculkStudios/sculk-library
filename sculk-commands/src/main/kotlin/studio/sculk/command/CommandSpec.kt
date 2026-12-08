@@ -164,12 +164,6 @@ public class CommandExecutor internal constructor(
     }
 }
 
-/** Completions computed per sender, for arguments whose values depend on the server. */
-@SculkStable
-public fun interface SuggestionProvider {
-    public fun suggest(partial: String, source: CommandSource): List<String>
-}
-
 /**
  * A permission check and an extra condition; a sender who fails either never sees the node. A
  * contextual [check] can change as the sender moves; platforms resend command trees for the

@@ -55,20 +55,26 @@ public class CommandDispatcher(
         }
     }
 
-    /** Completions for the last word of [input], as the client would show them. */
-    public fun suggest(source: CommandSource, input: String): List<String> {
-        val text = input.removePrefix("/")
-        if (' ' !in text) {
-            return byLabel.filter { (label, spec) ->
-                label.startsWith(text.lowercase()) && spec.root.requirement.test(source)
-            }.keys.sorted()
+    /** The completions for the last word of [input], as the client would list them. */
+    public suspend fun suggest(source: CommandSource, input: String): List<String> = suggestions(source, input).map { it.text }
+
+    /**
+     * The completions for the last word of [input] with their tooltips, sorted as the client sorts
+     * them. Suggestion providers run in the calling coroutine.
+     */
+    public suspend fun suggestions(source: CommandSource, input: String): List<Suggestion> {
+        val typed = input.removePrefix("/")
+        val offered = if (' ' !in typed) {
+            byLabel.filter { (label, spec) -> label.startsWith(typed.lowercase()) && spec.root.requirement.test(source) }
+                .keys.map { Suggestion(it) }
+        } else {
+            val spec = byLabel[typed.substringBefore(' ').lowercase()]?.takeIf { it.root.requirement.test(source) } ?: return emptyList()
+            completions(spec.root, CommandReader(typed, typed.indexOf(' ')), source)
         }
-        val spec = byLabel[text.substringBefore(' ').lowercase()]?.takeIf { it.root.requirement.test(source) } ?: return emptyList()
-        val reader = CommandReader(text, text.indexOf(' '))
-        return completions(spec.root, reader, source).distinct().sorted()
+        return offered.distinctBy { it.text }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.text })
     }
 
-    private fun completions(node: CommandNode, reader: CommandReader, source: CommandSource): List<String> {
+    private suspend fun completions(node: CommandNode, reader: CommandReader, source: CommandSource): List<Suggestion> {
         if (!reader.skipSeparator()) return emptyList()
         val start = reader.cursor
         val partial = reader.remaining
@@ -77,7 +83,7 @@ public class CommandDispatcher(
             val quoted = reader.atQuote()
             val token = read(child, reader) ?: return@flatMap emptyList()
             when {
-                !reader.canRead -> offers(child, partial, source)
+                !reader.canRead -> offers(child, partial, source, reader.input)
 
                 child is CommandNode.Literal && child.matches(token) -> completions(child, reader, source)
 
@@ -93,9 +99,14 @@ public class CommandDispatcher(
         }
     }
 
-    private fun offers(node: CommandNode, partial: String, source: CommandSource): List<String> = when (node) {
-        is CommandNode.Literal -> (listOf(node.name) + node.aliases).filter { it.startsWith(partial.lowercase()) }
-        is CommandNode.Argument<*> -> (node.suggestions?.suggest(partial, source) ?: node.type.suggest(partial, source))
+    private suspend fun offers(node: CommandNode, partial: String, source: CommandSource, input: String): List<Suggestion> = when (node) {
+        is CommandNode.Literal -> (listOf(node.name) + node.aliases).filter { it.startsWith(partial.lowercase()) }.map { Suggestion(it) }
+
+        is CommandNode.Argument<*> -> {
+            val suggestions = Suggestions(source, partial, input, text)
+            node.suggestions?.suggest(suggestions) ?: node.type.suggest(suggestions)
+            suggestions.offered
+        }
     }
 
     /** One line per runnable path that [source] may use; see [CommandSpec.usage]. */

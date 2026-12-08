@@ -69,7 +69,7 @@ class NetworkCommandsTest {
     }
 
     @Test
-    fun `find suggests online players by prefix`() {
+    fun `find suggests online players by prefix`() = runTest {
         network.players["Alex"] = Location("Alex", "survival")
         network.players["Steve"] = Location("Steve", "lobby")
         assertEquals(listOf("Alex"), dispatcher.suggest(console, "find al"))

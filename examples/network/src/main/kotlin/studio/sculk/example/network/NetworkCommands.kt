@@ -67,7 +67,7 @@ class NetworkCommands(private val network: Network, private val maintenance: Mai
     val find: CommandSpec = command("find") {
         description = "See which server a player is on"
         permission(NetworkPermissions.find)
-        val name = word("player").suggests { partial, _ -> network.onlineNames().filter { it.startsWith(partial, ignoreCase = true) } }
+        val name = word("player").suggests { addAll(network.onlineNames()) }
         executes {
             val location = network.locate(this[name]) ?: fail("<danger><name> is not online.", "name" to this[name])
             val server = location.server ?: fail("<muted><name> is still connecting.", "name" to location.player)

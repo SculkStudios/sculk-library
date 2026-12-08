@@ -488,11 +488,11 @@ class CommandDispatcherTest {
     }
 
     @Test
-    fun `suggestions offer the words and values that fit, for that sender`() {
+    fun `suggestions offer the words and values that fit, for that sender`() = runTest {
         register(
             command("gamemode") {
                 val mode = choice("mode", mapOf("survival" to 0, "creative" to 1, "spectator" to 3))
-                word("player").suggests { partial, _ -> listOf("Steve", "Alex").filter { it.startsWith(partial) } }
+                word("player").suggests("Steve", "Alex")
                 executes { this[mode] }
             },
         )

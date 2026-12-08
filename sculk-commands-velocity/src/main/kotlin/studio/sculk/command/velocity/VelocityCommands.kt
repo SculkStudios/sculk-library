@@ -25,6 +25,8 @@ import studio.sculk.command.CommandResult
 import studio.sculk.command.CommandSource
 import studio.sculk.command.CommandSpec
 import studio.sculk.command.SenderKind
+import studio.sculk.command.SuggestionRunner
+import studio.sculk.command.Suggestions
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.permission.Permission
 import studio.sculk.permission.PermissionContext
@@ -70,7 +72,13 @@ public class VelocityCommands internal constructor(
 
     private fun sourceOf(source: VelocitySource): VelocityCommandSource = VelocityCommandSource(source, runtime.proxy, runtime.permissions)
 
-    private val compiler = VelocityTreeCompiler(::sourceOf, ::execute)
+    private val suggestionRunner = SuggestionRunner(
+        runtime.scope,
+        runtime.scope.execution.dispatcher(ExecutionContext.Async),
+        onFailure = { error -> runtime.log.warn("A command suggestion provider failed.", error) },
+    )
+
+    private val compiler = VelocityTreeCompiler(::sourceOf, text, suggestionRunner::run, ::execute)
 
     private fun compile(spec: CommandSpec): LiteralArgumentBuilder<VelocitySource> = compiler.compile(spec)
 
@@ -170,9 +178,9 @@ public class ProxyArgument<T : Any> internal constructor(
         return lookup(proxy, text, source)?.let { SculkResult.success(it) } ?: SculkFailure.InvalidInput("argument", expected, "'$text'")
     }
 
-    override fun suggest(partial: String, source: CommandSource): List<String> {
-        val proxy = (source as? VelocityCommandSource)?.proxy ?: return emptyList()
-        return names(proxy, source).filter { it.startsWith(partial, ignoreCase = true) }
+    override fun suggest(suggestions: Suggestions) {
+        val proxy = (suggestions.source as? VelocityCommandSource)?.proxy ?: return
+        suggestions.addAll(names(proxy, suggestions.source))
     }
 }
 
