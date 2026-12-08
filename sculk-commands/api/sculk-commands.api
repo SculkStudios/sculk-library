@@ -400,6 +400,7 @@ public final class studio/sculk/command/FlagsArgument : studio/sculk/command/Arg
 public final class studio/sculk/command/Requirement {
 	public static final field Companion Lstudio/sculk/command/Requirement$Companion;
 	public final fun getCheck ()Lstudio/sculk/permission/PermissionCheck;
+	public final fun getChecks ()Ljava/util/List;
 	public final fun getPermission ()Ljava/lang/String;
 	public final fun test (Lstudio/sculk/command/CommandSource;)Z
 }
