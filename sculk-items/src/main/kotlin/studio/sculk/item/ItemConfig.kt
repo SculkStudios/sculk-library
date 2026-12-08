@@ -35,13 +35,14 @@ import java.util.Locale
  *   enchants: { sharpness: 5, DAMAGE_UNDEAD: 2 }
  *   glint: true
  *   unbreakable: true
+ *   head: Notch                       # on player_head: a name, UUID, skin URL or Base64 texture
  *   flags: [enchantments, minecraft:trim]
  *   custom-model-data: { floats: [7.0], strings: [warden] }
  *   attributes:
  *     - { attribute: attack_damage, amount: 8, operation: add_value, slot: mainhand }
  * ```
  *
- * The keys are a superset of XSeries' XItemStack, so its files load: `glow`, `enchants`,
+ * The keys are a superset of XSeries' XItemStack, so its files load: `glow`, `skull`, `enchants`,
  * `stored-enchants`, `flags` such as `HIDE_ENCHANTS`, `custom-model-data` as a number, `lore` as one
  * string with line breaks, and names with `&` colour codes, which [LegacyText] converts when a line
  * has codes and no `<`. Keys match without regard to case, `-` or `_`.
@@ -119,29 +120,37 @@ internal class ItemReader(section: Map<String, Any?>, private val names: (Regist
     private fun build(): ItemSpec {
         val material = material(take("material", "type") ?: fail("material", "a material such as diamond_sword", "nothing"))
         val builder = ItemSpecBuilder(material)
-        take("amount")?.let { builder.amount = int("amount", it) }
-        take("name", "display-name")?.let { builder.name = template(text("name", it)) }
-        take("custom-name")?.let { builder.customName = template(text("custom-name", it)) }
-        take("lore")?.let { builder.lore(lines("lore", it).map(::template)) }
-        take("enchants", "enchantments")?.let { enchants("enchants", it).forEach { (key, level) -> builder.enchant(key, level) } }
-        take("stored-enchants", "stored-enchantments")?.let {
+        field("amount") { builder.amount = int("amount", it) }
+        field("name", "display-name") { builder.name = template(text("name", it)) }
+        field("custom-name") { builder.customName = template(text("custom-name", it)) }
+        field("lore") { builder.lore(lines("lore", it).map(::template)) }
+        field("enchants", "enchantments") { enchants("enchants", it).forEach { (key, level) -> builder.enchant(key, level) } }
+        field("stored-enchants", "stored-enchantments") {
             enchants("stored-enchants", it).forEach { (key, level) -> builder.storeEnchantment(key, level) }
         }
-        take("glint", "glow")?.let { builder.glint = bool("glint", it) }
-        take("unbreakable")?.let { builder.unbreakable = bool("unbreakable", it) }
-        take("hide-tooltip")?.let { builder.hideTooltip = bool("hide-tooltip", it) }
-        take("flags", "hide")?.let { flags(it, builder) }
-        take("item-model", "model")?.let { builder.model = key("item-model", it) }
-        take("custom-model-data")?.let { builder.customModel = customModel(it) }
-        take("max-stack-size")?.let { builder.maxStackSize = int("max-stack-size", it) }
-        take("max-damage")?.let { builder.maxDamage = int("max-damage", it) }
-        take("damage", "durability")?.let { builder.damage = int("damage", it) }
-        take("rarity")?.let { builder.rarity = rarity(it) }
-        take("color", "dyed-color")?.let { builder.dyedColor = color("color", it) }
-        take("attributes")?.let { list("attributes", it).forEachIndexed { index, entry -> attribute(index, entry, builder) } }
-        take("tooltip-style")?.let { builder.tooltipStyle = key("tooltip-style", it) }
-        take("enchantable")?.let { builder.enchantable = int("enchantable", it) }
-        take("id")?.let { builder.id = key("id", it) }
+        field("glint", "glow") { builder.glint = bool("glint", it) }
+        field("unbreakable") { builder.unbreakable = bool("unbreakable", it) }
+        field("hide-tooltip") { builder.hideTooltip = bool("hide-tooltip", it) }
+        field("flags", "hide") { flags(it, builder) }
+        field("item-model", "model") { builder.model = key("item-model", it) }
+        field("custom-model-data") { builder.customModel = customModel(it) }
+        field("max-stack-size") { builder.maxStackSize = int("max-stack-size", it) }
+        field("max-damage") { builder.maxDamage = int("max-damage", it) }
+        field("damage", "durability") { builder.damage = int("damage", it) }
+        field("rarity") { builder.rarity = rarity(it) }
+        field("color", "dyed-color") { builder.dyedColor = color("color", it) }
+        field("head", "skull") { head ->
+            orDrop("head") {
+                when (val profile = Heads.parse(text("head", head))) {
+                    is SculkResult.Success -> builder.profile = profile.value
+                    is SculkFailure -> throw Rejected(profile)
+                }
+            }
+        }
+        field("attributes") { list("attributes", it).forEachIndexed { index, entry -> attribute(index, entry, builder) } }
+        field("tooltip-style") { builder.tooltipStyle = key("tooltip-style", it) }
+        field("enchantable") { builder.enchantable = int("enchantable", it) }
+        field("id") { builder.id = key("id", it) }
         val unknown = entries.keys - used
         if (unknown.isNotEmpty()) {
             if (lenient) {
@@ -165,6 +174,12 @@ internal class ItemReader(section: Map<String, Any?>, private val names: (Regist
         return null
     }
 
+    // Each optional key is read on its own, so in lenient mode a bad value drops only that key.
+    private inline fun field(vararg aliases: String, read: (Any) -> Unit) {
+        val value = take(*aliases) ?: return
+        orDrop(aliases.first()) { read(value) }
+    }
+
     private fun fail(key: String, expected: String, received: String, hint: String? = null): Nothing =
         throw Rejected(SculkFailure.InvalidInput("item $key", expected, received, hint))
 
@@ -174,6 +189,10 @@ internal class ItemReader(section: Map<String, Any?>, private val names: (Regist
     } catch (rejected: Rejected) {
         if (!lenient) throw rejected
         dropped += "$key (${rejected.failure.describe()})"
+        null
+    } catch (invalid: IllegalArgumentException) {
+        if (!lenient) throw invalid
+        dropped += "$key (${invalid.message})"
         null
     }
 
@@ -356,7 +375,7 @@ internal class ItemReader(section: Map<String, Any?>, private val names: (Regist
         /** Every key [ItemConfig.read] knows, in the order [ItemConfig.write] writes them. */
         val KNOWN = listOf(
             "material", "amount", "name", "custom-name", "lore", "enchants", "stored-enchants", "glint", "unbreakable", "hide-tooltip",
-            "flags", "item-model", "custom-model-data", "max-stack-size", "max-damage", "damage", "rarity", "color", "attributes",
+            "flags", "item-model", "custom-model-data", "max-stack-size", "max-damage", "damage", "rarity", "color", "head", "attributes",
             "tooltip-style", "enchantable", "id",
         )
 
@@ -438,6 +457,7 @@ internal object ItemWriter {
         spec.damage?.let { out["damage"] = it }
         spec.rarity?.let { out["rarity"] = it.name.lowercase(Locale.ROOT) }
         spec.dyedColor?.let { out["color"] = hex(it) }
+        spec.profile?.let { out["head"] = Heads.write(it) }
         if (spec.attributes.isNotEmpty()) out["attributes"] = spec.attributes.map(::attribute)
         spec.tooltipStyle?.let { out["tooltip-style"] = it.asString() }
         spec.enchantable?.let { out["enchantable"] = it }
@@ -468,9 +488,10 @@ internal object ItemWriter {
             "kineticWeapon" to spec.kineticWeapon, "minimumAttackCharge" to spec.minimumAttackCharge, "consumable" to spec.consumable,
             "food" to spec.food, "useCooldown" to spec.useCooldown, "useRemainder" to spec.useRemainder, "equippable" to spec.equippable,
             "tool" to spec.tool, "deathProtection" to spec.deathProtection, "damageResistant" to spec.damageResistant,
-            "repairable" to spec.repairable, "profile" to spec.profile, "potion" to spec.potion, "writtenBook" to spec.writtenBook,
+            "repairable" to spec.repairable, "potion" to spec.potion, "writtenBook" to spec.writtenBook,
             "writableBook" to spec.writableBook, "mapColor" to spec.mapColor,
         ).forEach { (name, value) -> if (value != null) add(name) }
+        if (spec.profile?.let(Heads::write) == null && spec.profile != null) add("a signed or mixed head profile")
         if (spec.glider) add("glider")
         if (spec.container.isNotEmpty()) add("container")
         if (spec.bundle.isNotEmpty()) add("bundle")

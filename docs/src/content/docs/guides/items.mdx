@@ -248,6 +248,20 @@ A texture value (with its signature, if you have one) shows that skin with no lo
 it for menus. A name or UUID alone goes to the client as it is and the client fetches the skin
 itself, so it can appear a moment late, or not at all for a name nobody owns.
 
+`Heads.parse` reads what configuration files hold: a name, a UUID with or without dashes, a
+`textures.minecraft.net` skin URL or its bare hash, or a Base64 texture from a head database. It
+never touches the network. To show a name's skin from the first tick, complete the profile first:
+
+```kotlin
+val heads = HeadResolver(sculk)                       // one per plugin, cached for the runtime
+val profile = heads.resolve(Heads.parse("Notch").getOrThrow()).getOrThrow()
+val head = item(Material.PLAYER_HEAD) { this.profile = profile }
+```
+
+`resolve` suspends; call it from a coroutine on any thread. The lookup runs on Sculk's async
+dispatcher, never on a tick thread, each name is looked up once, and a failed lookup is retried on
+the next call. Tests use `FakeHeadResolver`, which knows only the players it is given.
+
 ### Limits
 
 Every value is checked where it is built against what Minecraft accepts, so a plugin cannot hand a
@@ -347,6 +361,7 @@ reward:
   max-stack-size: 16
   rarity: epic
   color: "#ff8800"                  # dyed leather
+  head: Notch                       # player_head: a name, UUID, skin URL or Base64 texture
   attributes:
     - { attribute: attack_damage, amount: 8, operation: add_value, slot: mainhand }
   id: shop:sculk_blade
@@ -354,7 +369,7 @@ reward:
 
 Names go through `Registries.parse`, so `DIAMOND_SWORD`, `Diamond Sword` and `DAMAGE_ALL` all load.
 Keys match without regard to case, `-` or `_`, and a misspelt key is an error that names the key you
-meant. The keys are a superset of XSeries' XItemStack: `glow`, `HIDE_ENCHANTS`-style
+meant. The keys are a superset of XSeries' XItemStack: `glow`, `skull`, `HIDE_ENCHANTS`-style
 `flags`, `custom-model-data` as a number and `lore` as one string with line breaks all read, and a
 name with `&` codes and no `<` is converted by `LegacyText`. `ItemConfig.write(spec)` gives the
 section back, and `ItemConfig.read(map)` reads one you already hold. A spec with properties this
