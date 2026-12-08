@@ -29,6 +29,7 @@ import org.bukkit.attribute.AttributeModifier
 import org.bukkit.inventory.ItemStack
 import org.bukkit.potion.PotionEffect
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.registry.Availability
 import studio.sculk.text.Text
 import kotlin.time.DurationUnit
 import io.papermc.paper.datacomponent.item.Consumable as PaperConsumable
@@ -48,7 +49,10 @@ internal object ComponentWriter {
         fun <T : Keyed> keys(kind: String, key: RegistryKey<T>, keys: Collection<Key>) {
             if (keys.isEmpty()) return
             val known = registry(key)
-            keys.filter { known.get(it) == null }.forEach { add("$kind ${it.asString()}") }
+            keys.filter { known.get(it) == null }.forEach { missing ->
+                val needs = Availability.of(key.key(), missing)?.let { " (needs ${it.describe()})" }.orEmpty()
+                add("$kind ${missing.asString()}$needs")
+            }
         }
 
         fun <T : Keyed> set(kind: String, key: RegistryKey<T>, set: KeySet) {

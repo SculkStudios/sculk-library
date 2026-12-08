@@ -111,4 +111,15 @@ class RegistryNamesTest {
         assertEquals(1, RegistryNames.distance("STOEN", "STONE"))
         assertTrue(items.resolve("minecraft:stone") is SculkResult.Success)
     }
+
+    @Test
+    fun `a key another supported version has fails with the versions that have it`() {
+        val items = RegistryNames.of(Key.key("minecraft:item"), listOf(Key.key("minecraft:stone")))
+        val missing = items.resolve("copper_golem_statue") as UnknownEntry
+        assertTrue(missing.reason?.contains("needs Minecraft 1.21.11 and later") == true, missing.describe())
+        val item = Key.key("minecraft:item")
+        assertEquals("Minecraft 1.21.11 and later", Availability.of(item, Key.key("minecraft:copper_golem_statue"))?.describe())
+        assertEquals("Minecraft 1.21.4 only", Availability.of(item, Key.key("minecraft:chain"))?.describe())
+        assertEquals(null, Availability.of(item, Key.key("minecraft:stone")))
+    }
 }

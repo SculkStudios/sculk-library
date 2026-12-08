@@ -39,13 +39,10 @@ public class RegistryNames private constructor(public val registry: Key, keys: C
             val key = Key.key(namespace, canonical)
             if (key in keys) return SculkResult.success(key)
             renamed(key)?.let { return it }
-            if (RegistryAliases.removed(
-                    registry,
-                    key,
-                )
-            ) {
+            if (RegistryAliases.removed(registry, key)) {
                 return UnknownEntry(registry, raw, emptyList(), "${key.asString()} was removed from Minecraft.")
             }
+            missing(raw, key)?.let { return it }
         }
         val constant = constant(path)
         if (namespace == Key.MINECRAFT_NAMESPACE) {
@@ -60,12 +57,19 @@ public class RegistryNames private constructor(public val registry: Key, keys: C
                         "$raw is the old name of ${legacy.asString()}, which was removed from Minecraft.",
                     )
                 }
+                missing(raw, legacy)?.let { return it }
             }
         }
         val matches = byConstant[constant].orEmpty().filter { it.namespace() == namespace }
         matches.singleOrNull()?.let { return SculkResult.success(it) }
         if (matches.size > 1) return UnknownEntry(registry, raw, matches.sorted(), "'$raw' names several entries; write the key.")
         return UnknownEntry(registry, raw, closest(raw))
+    }
+
+    // A key some supported version has and this server lacks: say which versions have it.
+    private fun missing(raw: String, key: Key): UnknownEntry? {
+        val availability = Availability.of(registry, key) ?: return null
+        return UnknownEntry(registry, raw, emptyList(), "${key.asString()} needs ${availability.describe()}; this server does not have it.")
     }
 
     /**

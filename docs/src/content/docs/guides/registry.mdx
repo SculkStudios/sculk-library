@@ -61,6 +61,12 @@ constant names, then the Bukkit constant form of every key. A name that matches 
 `Registries.names(registry)` is the resolver for one registry. `RegistryNames.of(registry, keys)`
 builds one from any key set without a server, which is how unit tests and other modules use it.
 
+A name some supported version has but this server lacks fails with the versions that have it, such
+as `minecraft:copper_golem_statue needs Minecraft 1.21.11 and later; this server does not have it.`
+`Availability.of(registry, key)` answers the same question without a server, and `ItemSpec.check()`
+adds it to the enchantments and entries it rejects. The data is `availability.txt`, generated with
+`legacy-names.txt` from every anchor's real registries.
+
 ## Renamed and removed keys
 
 Minecraft renames registry entries now and then, and a server owner's configuration should not
