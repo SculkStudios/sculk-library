@@ -143,7 +143,7 @@ public final class studio/sculk/testkit/FakeCooldownStore : studio/sculk/command
 	public fun <init> ()V
 	public final fun expire (Ljava/lang/String;)V
 	public final fun getRunning ()Ljava/util/Set;
-	public fun start-8WdPyJ0 (Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun start-eIVCKl0 (Ljava/lang/String;JLstudio/sculk/time/SculkClock;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class studio/sculk/testkit/FakeDiscord : studio/sculk/discord/DiscordBackend {

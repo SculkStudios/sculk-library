@@ -176,7 +176,9 @@ For a daily reward, record the claim in your own data, or give `Cooldown` a `Coo
 persists.
 
 Your own middleware is a `CommandMiddleware` installed with `use(middleware)`; its `intercept`
-receives the context and `proceed`. `requires { source -> … }` adds a condition beside the
+receives the context and `proceed`. The context carries the registry's `text`, `messages` and
+`clock`, so middleware that answers or measures time follows the plugin's wording and a test's
+`FakeClock`, as the built-in ones do. `requires { source -> … }` adds a condition beside the
 permission, and a sender who fails it never sees the branch. `argument.suggests(provider)` replaces
 an argument's completions with a `SuggestionProvider`.
 
@@ -193,6 +195,27 @@ override suspend fun start() {
 
 On Velocity, `sculk.commands().register(...)` works at any time, and commands are unregistered when
 the plugin's runtime closes.
+
+## Messages
+
+`CommandMessages` holds the templates for every outcome Sculk produces itself: an unknown or
+incomplete command, an invalid argument, a players-only command, a cooldown still running, a request
+to confirm, and an executor that threw. Pass your own set when you first ask for the registry, and
+every command, the built-in `cooldown` and `confirm` included, answers in it. Values reach each
+template as unparsed placeholders: `<usage>`, `<argument>`, `<expected>`, `<found>`, `<remaining>`
+and `<window>`.
+
+```kotlin
+val messages = CommandMessages(
+    unknownCommand = "<danger>Unbekannter Befehl.",
+    cooldown = "<warning>Warte noch <remaining>.",
+    confirm = "<warning>Zum Bestätigen innerhalb von <window> wiederholen.",
+)
+sculk.commands(messages = messages).register(pay, economy)
+```
+
+Templates you leave out keep their English default, `CommandMessages.DEFAULT`. One set serves the
+whole registry; there is no per-command or per-locale set.
 
 Executors start in the sender's own execution context: the player's entity on Folia and Canvas, the
 global region for the console, and the plugin executor on a proxy. See
@@ -217,4 +240,5 @@ assertEquals(listOf("Sent 25.0 coins to Alex.", "Alex has 45.0 coins."), steve.p
 ```
 
 `FakeCommandSource` comes from [`sculk-testkit`](/concepts/testing/). It holds permissions (`*` grants
-all) and records every message it is sent.
+all) and records every message it is sent. `CommandDispatcher(messages = …, clock = FakeClock())`
+tests your own messages and drives cooldowns and confirmations by moving the clock.

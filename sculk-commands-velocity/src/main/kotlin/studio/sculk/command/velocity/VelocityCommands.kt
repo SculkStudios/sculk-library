@@ -90,7 +90,7 @@ public class VelocityCommands internal constructor(
                 is SculkFailure -> return reject(source, CommandResult.InvalidArgument(node.name, node.type.expected, "'$raw'"))
             }
         }
-        val sculkContext = SculkContext.of(source, context.input, context.input.substringBefore(' '), values, text)
+        val sculkContext = SculkContext.of(source, context.input, context.input.substringBefore(' '), values, text, messages, runtime.clock)
         runtime.scope.launch {
             val result = executor.run(sculkContext)
             result.message(text, messages)?.let(source.audience::sendMessage)

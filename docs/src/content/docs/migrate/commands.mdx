@@ -298,7 +298,8 @@ default. Only the last arguments of a chain can be optional. Flags come after th
 
 - **Annotation-based declaration.** There is no `@Command` on a method. Declare with the builder.
 - **Per-command conditions and locale files** as ACF has them. `CommandMessages` holds one set of
-  messages for a dispatcher, not one per command, and `requires` is the condition hook.
+  messages for a dispatcher, not one per command (see [Messages](/guides/commands/#messages)), and
+  `requires` is the condition hook.
 - **Cloud's other platforms.** `sculk-commands` targets Paper, Folia, Canvas and Velocity. Slash
   commands for Discord are in [`sculk-discord`](/guides/discord/).
 - **Optional arguments in the middle of a chain.** Only the last arguments can be optional; use

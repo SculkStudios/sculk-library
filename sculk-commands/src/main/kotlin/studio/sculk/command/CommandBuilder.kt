@@ -255,12 +255,12 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
         this.middleware += middleware
     }
 
-    /** Lets each sender run the executors in this block once per [duration]. */
+    /** Lets each sender run the executors in this block once per [duration]; see [Cooldown]. */
     public fun cooldown(duration: Duration) {
         use(Cooldown(duration))
     }
 
-    /** Asks for the command to be run twice within [window] before it proceeds. */
+    /** Asks for the command to be run twice within [window] before it proceeds; see [Confirmation]. */
     public fun confirm(window: Duration) {
         use(Confirmation(window))
     }

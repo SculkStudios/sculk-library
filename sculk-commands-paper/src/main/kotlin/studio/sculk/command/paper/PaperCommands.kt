@@ -131,7 +131,7 @@ public class PaperCommands internal constructor(
                 return@launch
             }
             val all = path.associate { node -> node.handle to (values[node.handle] ?: resolved[node.handle]) }
-            val result = executor.run(SculkContext.of(source, context.input, label, all, text))
+            val result = executor.run(SculkContext.of(source, context.input, label, all, text, messages, runtime.clock))
             result.message(text, messages)?.let(source.audience::sendMessage)
             if (result is CommandResult.Error) runtime.log.error("/${context.input} failed for ${source.name}.", result.cause)
         }
