@@ -4,6 +4,7 @@ import studio.sculk.data.ColumnType
 import studio.sculk.data.Dialect
 import studio.sculk.data.DriverSupport
 import java.sql.Connection
+import java.sql.SQLException
 import kotlin.time.Duration
 
 /** MySQL 8.0.19 or later, for the row alias in `INSERT ... AS incoming ON DUPLICATE KEY UPDATE`. */
@@ -52,4 +53,6 @@ internal object MySqlDialect : Dialect {
         DriverSupport.getLock(connection, name, timeout)
 
     override fun unlockMigrations(connection: Connection, name: String) = DriverSupport.releaseLock(connection, name)
+
+    override fun isConflict(error: SQLException): Boolean = DriverSupport.isLockConflict(error) || super.isConflict(error)
 }

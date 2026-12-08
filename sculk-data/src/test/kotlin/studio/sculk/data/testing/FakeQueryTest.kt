@@ -1,6 +1,7 @@
 package studio.sculk.data.testing
 
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
@@ -16,6 +17,7 @@ import studio.sculk.data.MigrationScript
 import studio.sculk.data.Query
 import studio.sculk.data.Rank
 import studio.sculk.data.field
+import studio.sculk.data.findBy
 import studio.sculk.data.like
 import studio.sculk.data.likeLiteral
 import studio.sculk.data.repository
@@ -24,6 +26,9 @@ import studio.sculk.getOrThrow
 class FakeQueryTest {
     @Serializable
     data class Ticket(@Id @GeneratedKey val id: Long = 0, val subject: String)
+
+    @Serializable
+    data class Renamed(@Id val id: String, @SerialName("display_name") val displayName: String)
 
     private val database = FakeDatabase()
     private val balance = field<Coins>("balance")
@@ -53,6 +58,26 @@ class FakeQueryTest {
         assertEquals(listOf("a", "b"), repository.select((level lt 2) or (rank eq Rank.MODERATOR)).getOrThrow().ids())
         assertEquals(listOf("a", "c"), repository.select(level isIn listOf(1, 3, 9)).getOrThrow().ids())
         assertEquals(listOf("c"), repository.select(nickname.isNull()).getOrThrow().ids())
+    }
+
+    @Test
+    fun `a property reference names the same column as its string and keeps the property's type`() = runTest {
+        val repository = seeded()
+        val byReference = field(Account::balance)
+
+        assertEquals("balance", byReference.property)
+        assertEquals(repository.select(balance ge Coins(50)).getOrThrow(), repository.select(byReference ge Coins(50)).getOrThrow())
+        assertEquals(listOf("c"), repository.findBy(Account::nickname, null).getOrThrow().ids())
+        repository.update(field(Account::id) eq "a", field(Account::level) plus 10).getOrThrow()
+        assertEquals(11, repository.findById("a").getOrThrow()?.level)
+    }
+
+    @Test
+    fun `a property renamed for storage must be named by its stored name`() = runTest {
+        val tickets = database.repository<Renamed, String>("renamed").getOrThrow()
+
+        assertThrows<IllegalArgumentException> { tickets.select(field(Renamed::displayName) eq "x") }
+        assertEquals(0L, tickets.count(field<String>("display_name") eq "x").getOrThrow())
     }
 
     @Test

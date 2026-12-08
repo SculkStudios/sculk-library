@@ -146,7 +146,34 @@ class FakeDatabaseTest {
 
         database.close()
 
-        assertInstanceOf(DatabaseFailure.Closed::class.java, ledger.count())
-        assertInstanceOf(DatabaseFailure.Closed::class.java, database.transaction { })
+        assertInstanceOf(SculkFailure.Closed::class.java, ledger.count())
+        assertInstanceOf(SculkFailure.Closed::class.java, database.transaction { })
+    }
+
+    @Test
+    fun `an injected failure fails the matching statement and rolls back its transaction`() = runTest {
+        val accounts = database.repository<Account, String>("accounts").getOrThrow()
+        val outage = DatabaseFailure.QueryFailed("fake", "insert into accounts", java.sql.SQLException("Connection reset", "08S01"))
+        database.faults.failNext(outage, matching = "insert into accounts")
+
+        val outcome = database.transaction {
+            accounts.upsert(alex).getOrThrow()
+            accounts.insert(steve).getOrThrow()
+        }
+
+        assertEquals(outage, outcome)
+        assertEquals(0L, accounts.count().getOrThrow())
+        accounts.insert(steve).getOrThrow()
+    }
+
+    @Test
+    fun `an injected timeout is the Timeout a slow statement gives, and a drop is refused`() = runTest {
+        val accounts = database.repository<Account, String>("accounts").getOrThrow()
+        database.faults.timeOutNext(times = 2)
+
+        assertInstanceOf(SculkFailure.Timeout::class.java, accounts.findById("steve"))
+        assertInstanceOf(SculkFailure.Timeout::class.java, database.transaction { })
+        assertEquals(null, accounts.findById("steve").getOrThrow())
+        assertThrows<IllegalArgumentException> { database.faults.dropNext() }
     }
 }

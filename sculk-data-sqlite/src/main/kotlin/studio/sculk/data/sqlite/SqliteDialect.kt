@@ -3,6 +3,7 @@ package studio.sculk.data.sqlite
 import studio.sculk.data.ColumnType
 import studio.sculk.data.Dialect
 import studio.sculk.data.DriverSupport
+import studio.sculk.data.Isolation
 import java.sql.Connection
 import java.sql.SQLException
 import kotlin.time.Duration
@@ -11,6 +12,7 @@ import kotlin.time.Duration
 internal object SqliteDialect : Dialect {
     // SQLITE_CONSTRAINT; extended codes such as SQLITE_CONSTRAINT_PRIMARYKEY keep it in the low byte.
     private const val SQLITE_CONSTRAINT = 19
+    private val BUSY_OR_LOCKED = setOf(5, 6)
 
     override val name: String get() = "SQLite"
 
@@ -56,4 +58,19 @@ internal object SqliteDialect : Dialect {
 
     override fun isConstraintViolation(error: SQLException): Boolean =
         (error.errorCode and 0xFF) == SQLITE_CONSTRAINT || super.isConstraintViolation(error)
+
+    // SQLITE_BUSY and SQLITE_LOCKED: another connection held the file past busy_timeout.
+    override fun isConflict(error: SQLException): Boolean = (error.errorCode and 0xFF) in BUSY_OR_LOCKED || super.isConflict(error)
+
+    // Transactions run one at a time, so every level is serializable; sqlite-jdbc refuses the names of weaker ones.
+    override fun isolationLevel(isolation: Isolation): Int = Connection.TRANSACTION_SERIALIZABLE
+
+    // sqlite-jdbc fixes Connection.setReadOnly when the file opens; the pragma refuses writes on this connection until reset.
+    override fun beginReadOnly(connection: Connection) {
+        connection.createStatement().use { it.execute("PRAGMA query_only = 1") }
+    }
+
+    override fun endReadOnly(connection: Connection) {
+        connection.createStatement().use { it.execute("PRAGMA query_only = 0") }
+    }
 }

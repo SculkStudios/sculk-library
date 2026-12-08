@@ -7,6 +7,7 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -49,7 +50,7 @@ class DatabaseTest {
     private fun real(block: suspend CoroutineScope.() -> Unit) = runTest { withContext(Dispatchers.Default) { block() } }
 
     private suspend fun open(config: DatabaseConfig = Sqlite.file(directory.resolve("data.db"))): Database =
-        Database.open(scope, config) { warnings += it }.getOrThrow()
+        Database.open(scope, config) { warnings += it.describe() }.getOrThrow()
 
     @Test
     fun `statements run on the database's threads and never on the caller's`() = real {
@@ -100,6 +101,48 @@ class DatabaseTest {
         release.complete(Unit)
         transaction.await().getOrThrow()
         assertInstanceOf(SculkFailure.Timeout::class.java, outcome)
+    }
+
+    @Test
+    fun `stats show the held connection, the caller waiting for it and the wait that ran out`() = real {
+        val database = open(Sqlite.file(directory.resolve("data.db")).with { connectionTimeout = 500.milliseconds })
+        val ledger = database.repository<Entry, Long>("ledger").getOrThrow()
+        assertEquals(DatabaseStats(1, 0, 1, 0, 0, 0), database.stats())
+        val holding = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val transaction = async { database.transaction { holding.complete(Unit).also { release.await() } } }
+        holding.await()
+
+        val waiter = async { ledger.count() }
+        while (database.stats().waiting == 0) delay(5.milliseconds)
+        val busy = database.stats()
+        waiter.await()
+        release.complete(Unit)
+        transaction.await().getOrThrow()
+
+        assertEquals(1, busy.active)
+        assertEquals(0, busy.idle)
+        assertEquals(1, busy.waiting)
+        assertEquals(DatabaseStats(1, 0, 1, 0, exhausted = 1, retries = 0), database.stats())
+        database.close()
+        assertEquals(0, database.stats().idle)
+    }
+
+    @Test
+    fun `the fake reports its one connection and the transactions queued behind it`() = real {
+        val database = studio.sculk.data.testing.FakeDatabase()
+        val holding = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val first = async { database.transaction { holding.complete(Unit).also { release.await() } } }
+        holding.await()
+        val second = async { database.transaction { } }
+        while (database.stats().waiting == 0) delay(5.milliseconds)
+
+        assertEquals(DatabaseStats(1, 1, 0, 1, 0, 0), database.stats())
+        release.complete(Unit)
+        first.await().getOrThrow()
+        second.await().getOrThrow()
+        assertEquals(DatabaseStats(1, 0, 1, 0, 0, 0), database.stats())
     }
 
     @Test
@@ -194,8 +237,8 @@ class DatabaseTest {
         scope.close()
 
         assertTrue(database.isClosed)
-        assertInstanceOf(DatabaseFailure.Closed::class.java, ledger.count())
-        assertInstanceOf(DatabaseFailure.Closed::class.java, database.transaction { })
+        assertInstanceOf(SculkFailure.Closed::class.java, ledger.count())
+        assertInstanceOf(SculkFailure.Closed::class.java, database.transaction { })
     }
 
     @Test
@@ -205,14 +248,14 @@ class DatabaseTest {
             override val library: String get() = "Example JDBC"
         }
 
-        val outcome = Database.open(scope, Sqlite.file(directory.resolve("x.db")).with { driver = absent }) {}
+        val outcome = Database.open(scope, Sqlite.file(directory.resolve("x.db")).with { driver = absent })
 
         assertEquals("Example JDBC", assertInstanceOf(SculkFailure.MissingIntegration::class.java, outcome).integration)
     }
 
     @Test
     fun `a database that cannot be reached fails to open`() = real {
-        val outcome = Database.open(scope, Sqlite.file(directory.resolve("missing/dir/data.db"))) {}
+        val outcome = Database.open(scope, Sqlite.file(directory.resolve("missing/dir/data.db")))
 
         assertInstanceOf(DatabaseFailure.ConnectionFailed::class.java, outcome)
     }
@@ -245,7 +288,7 @@ class DatabaseTest {
     @Test
     fun `two servers migrating one SQLite file at once apply each script exactly once`() = real {
         val first = open()
-        val second = Database.open(scope, Sqlite.file(directory.resolve("data.db"))) {}.getOrThrow()
+        val second = Database.open(scope, Sqlite.file(directory.resolve("data.db"))).getOrThrow()
 
         val reports = listOf(async { first.migrate(scripts) }, async { second.migrate(scripts) }).map { it.await().getOrThrow() }
 
@@ -339,5 +382,85 @@ class DatabaseTest {
         val accounts = open().repository<Account, String>("accounts").getOrThrow()
 
         assertThrows<IllegalStateException> { accounts.select(Query.all().forUpdate()) }
+    }
+
+    @Test
+    fun `a connection block runs SQL inside the transaction and rolls back with it`() = real {
+        val database = open()
+        val ledger = database.repository<Entry, Long>("ledger").getOrThrow()
+
+        val outcome = database.transaction {
+            database.connection { connection ->
+                connection.prepareStatement("INSERT INTO ledger (id, account, amount) VALUES (?, ?, ?)").use { statement ->
+                    statement.setLong(1, 1)
+                    statement.setString(2, "steve")
+                    statement.setLong(3, 5)
+                    statement.executeUpdate()
+                }
+            }.getOrThrow()
+            assertEquals(1L, ledger.count().getOrThrow())
+            error("changed my mind")
+        }
+
+        assertInstanceOf(SculkFailure.OperationFailed::class.java, outcome)
+        assertEquals(0L, ledger.count().getOrThrow())
+        val total = database.connection { connection ->
+            connection.createStatement().use {
+                it.executeQuery("SELECT COUNT(*) FROM ledger").use { rows ->
+                    rows.next() &&
+                        rows.getLong(1) == 0L
+                }
+            }
+        }
+        assertEquals(SculkResult.success(true), total)
+    }
+
+    @Test
+    fun `a lent connection refuses what the pool owns and everything once the block returns`() = real {
+        val database = open()
+        var kept: java.sql.Connection? = null
+        var keptStatement: java.sql.Statement? = null
+
+        val refused = database.connection { connection ->
+            kept = connection
+            keptStatement = connection.createStatement()
+            listOf<(java.sql.Connection) -> Unit>(
+                { it.close() },
+                { it.commit() },
+                { it.rollback() },
+                { it.autoCommit = false },
+                { it.isReadOnly = true },
+                { it.transactionIsolation = java.sql.Connection.TRANSACTION_READ_UNCOMMITTED },
+                { it.unwrap(java.sql.Connection::class.java) },
+            ).count { call -> runCatching { call(connection) }.exceptionOrNull() is java.sql.SQLException }
+        }.getOrThrow()
+
+        assertEquals(7, refused)
+        assertThrows<java.sql.SQLException> { kept?.createStatement() }
+        assertThrows<java.sql.SQLException> { keptStatement?.executeQuery("SELECT 1") }
+        assertThrows<java.sql.SQLException> { keptStatement?.connection }
+        database.connection { it.createStatement().use { statement -> statement.execute("SELECT 1") } }.getOrThrow()
+    }
+
+    @Test
+    fun `a statement from a connection block carries the query timeout and a broken one is a typed failure`() = real {
+        val database = open(RecordingSqlite.file(directory.resolve("lent.db")).with { queryTimeout = 7.seconds })
+        RecordingSqlite.queryTimeouts.clear()
+
+        val broken = database.connection { connection ->
+            connection.prepareStatement("SELECT 1").use { it.execute() }
+            connection.prepareStatement("SELECT 2").use { it.execute() }
+            connection.createStatement().use { it.execute("SELEKT nothing") }
+        }
+
+        assertInstanceOf(DatabaseFailure.QueryFailed::class.java, broken)
+        assertEquals(listOf(7, 7), RecordingSqlite.queryTimeouts.toList())
+    }
+
+    @Test
+    fun `the fake refuses a connection block instead of pretending to run SQL`() = real {
+        val outcome = studio.sculk.data.testing.FakeDatabase().connection { "never" }
+
+        assertInstanceOf(SculkFailure.UnsupportedCapability::class.java, outcome)
     }
 }

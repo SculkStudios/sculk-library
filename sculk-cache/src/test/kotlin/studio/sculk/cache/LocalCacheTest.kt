@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.execution.SculkScope
 import studio.sculk.testkit.FakeExecutor
@@ -40,8 +41,7 @@ class LocalCacheTest : CacheContract() {
         cache.put("a", 1)
         plugin.close()
         assertEquals(CacheLookup.Missing, cache.getIfPresent("a"))
-        val refused = runCatching { cache.get("a") { SculkResult.success(1) } }.exceptionOrNull()
-        assertInstanceOf(IllegalStateException::class.java, refused)
+        assertInstanceOf(SculkFailure.Closed::class.java, cache.get("a") { SculkResult.success(1) })
     }
 
     @Test
@@ -51,7 +51,7 @@ class LocalCacheTest : CacheContract() {
         cache.put("a", 1)
         cache.close()
         assertEquals(CacheLookup.Missing, cache.getIfPresent("a"))
-        assertInstanceOf(IllegalStateException::class.java, runCatching { cache.get("a") { SculkResult.success(1) } }.exceptionOrNull())
+        assertInstanceOf(SculkFailure.Closed::class.java, cache.get("a") { SculkResult.success(1) })
         assertEquals(false, plugin.isClosed)
         plugin.close()
     }

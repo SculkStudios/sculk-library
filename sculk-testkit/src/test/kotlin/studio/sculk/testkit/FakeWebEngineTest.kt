@@ -4,6 +4,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.execution.SculkScope
 import studio.sculk.getOrThrow
@@ -52,5 +53,17 @@ class FakeWebEngineTest {
     private suspend inline fun <reified T : Throwable> refuses(block: suspend () -> Unit) {
         val error = runCatching { block() }.exceptionOrNull()
         assertInstanceOf(T::class.java, error)
+    }
+
+    @Test
+    fun `an injected start failure is returned by open, and the engine refuses faults it cannot model`() = runTest {
+        val engine = FakeWebEngine()
+        val refused = WebFailure.CannotBind("127.0.0.1", 0, java.io.IOException("Permission denied"))
+        engine.faults.failNext(refused)
+
+        assertEquals(refused, WebServer.open(scope, WebSettings(port = 0), routes, engine))
+        WebServer.open(scope, WebSettings(port = 0), routes, engine).getOrThrow()
+        assertThrows<IllegalArgumentException> { engine.faults.dropNext() }
+        assertThrows<IllegalArgumentException> { engine.faults.timeOutNext() }
     }
 }

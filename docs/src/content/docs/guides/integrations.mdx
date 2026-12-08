@@ -21,6 +21,13 @@ against the module (a renamed class or a removed method in a newer major). That 
 installed version; `/sculk doctor` (SD107) shows the range each integration was tested with. No entry
 point throws for any of these.
 
+An API can also stop linking after the integration loaded: a method reached only on a rare path, or the
+plugin replaced while the server runs. The first time that happens the integration is disabled and
+the failure is written to the server log once. From then on every call that returns a `SculkResult`
+returns that `IncompatibleIntegration` without calling the plugin, and a call that returns a plain
+value, such as `isBedrock`, throws it as `SculkFailureException`, never as a raw `LinkageError`.
+Objects the integration hands out, such as a `LuckPermsUser`, are covered the same way.
+
 | Module | Plugin | Entry point |
 | --- | --- | --- |
 | `sculk-luckperms` | LuckPerms | `luckPerms()` |

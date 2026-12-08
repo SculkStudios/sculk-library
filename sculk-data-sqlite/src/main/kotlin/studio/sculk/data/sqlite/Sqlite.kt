@@ -1,9 +1,13 @@
 package studio.sculk.data.sqlite
 
+import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.data.DatabaseConfig
 import studio.sculk.data.DatabaseDriver
+import studio.sculk.data.DatabaseEngine
+import studio.sculk.data.DatabaseSettings
 import studio.sculk.data.Dialect
+import studio.sculk.map
 import java.nio.file.Path
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -29,6 +33,11 @@ public object Sqlite : DatabaseDriver {
         maximumPoolSize = 1
         properties = DEFAULTS + properties
     }
+
+    override val engine: DatabaseEngine get() = DatabaseEngine.SQLITE
+
+    override fun configure(settings: DatabaseSettings, dataFolder: Path): SculkResult<DatabaseConfig> =
+        settings.fileIn(dataFolder).map(::file)
 
     /** A database in the file at [path], created when missing; [busyTimeout] is how long a statement waits for a lock. */
     public fun file(path: Path, name: String = "sqlite", busyTimeout: Duration = 5.seconds): DatabaseConfig = DatabaseConfig(

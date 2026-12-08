@@ -293,8 +293,38 @@ class BotTest {
         bot.send(staff, confirm("c:1")).getOrThrow()
         val waiting = async(start = CoroutineStart.UNDISPATCHED) { bot.awaitButton("c:1", 1.minutes) { true } }
         scope.close()
-        assertInstanceOf(DiscordFailure.Unreachable::class.java, waiting.await())
+        assertInstanceOf(SculkFailure.Closed::class.java, waiting.await())
         assertTrue(bot.isClosed)
+        assertInstanceOf(SculkFailure.Closed::class.java, bot.send(staff, confirm("c:2")))
         assertTrue(!discord.isConnected)
+    }
+
+    @Test
+    fun `an injected Discord failure or timeout reaches the bot's caller and nothing is sent`() = runTest {
+        val bot = bot()
+        discord.addChannel(staff, "staff")
+        val rateLimited = DiscordFailure.Rejected(429, 0, "You are being rate limited.")
+        discord.faults.failNext(rateLimited, matching = "send")
+        discord.faults.timeOutNext(matching = "send")
+
+        assertEquals(rateLimited, bot.send(staff, ClassicMessage("one")))
+        assertInstanceOf(SculkFailure.Timeout::class.java, bot.send(staff, ClassicMessage("two")))
+        bot.send(staff, ClassicMessage("three")).getOrThrow()
+
+        assertEquals(listOf("three"), discord.sent.map { (it.message as ClassicMessage).content })
+        assertThrows<IllegalArgumentException> { discord.faults.dropNext() }
+    }
+
+    @Test
+    fun `an injected failure of an interaction's reply is what the handler's reply returns`() = runTest {
+        val bot = bot()
+        bot.registerCommands(listOf(SlashCommand("ping", "Ping"))).getOrThrow()
+        val replied = CompletableDeferred<SculkResult<Unit>>()
+        bot.onCommand("ping") { interaction -> replied.complete(interaction.reply(ClassicMessage("pong"))) }
+        discord.faults.timeOutNext(matching = "reply")
+
+        discord.runCommand("ping")
+
+        assertInstanceOf(SculkFailure.Timeout::class.java, withContext(Dispatchers.IO) { withTimeout(5.seconds) { replied.await() } })
     }
 }

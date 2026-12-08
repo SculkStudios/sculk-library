@@ -154,6 +154,7 @@ public final class studio/sculk/testkit/FakeDiscord : studio/sculk/discord/Disco
 	public final fun addChannel-Hr3ZPVE (JLjava/lang/String;ZLstudio/sculk/discord/Snowflake;)V
 	public static synthetic fun addChannel-Hr3ZPVE$default (Lstudio/sculk/testkit/FakeDiscord;JLjava/lang/String;ZLstudio/sculk/discord/Snowflake;ILjava/lang/Object;)V
 	public fun connect (Lstudio/sculk/discord/InteractionSink;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getFaults ()Lstudio/sculk/testing/Faults;
 	public final fun getGlobalCommands ()Lstudio/sculk/discord/CommandSet;
 	public fun getName ()Ljava/lang/String;
 	public final fun getSelfId-eBbcTgk ()J
@@ -243,6 +244,7 @@ public final class studio/sculk/testkit/FakeNetwork {
 	public final fun connect (Ljava/lang/String;)V
 	public final fun disconnect (Ljava/lang/String;)V
 	public final fun getFailures ()Ljava/util/List;
+	public final fun getFaults ()Lstudio/sculk/testing/Faults;
 	public final fun getMaxPayload ()I
 	public final fun getRequestTimeout-UwyO8pc ()J
 	public final fun node (Ljava/lang/String;)Lstudio/sculk/network/Network;
@@ -385,6 +387,7 @@ public final class studio/sculk/testkit/FakeWebEngine : studio/sculk/web/WebEngi
 	public static synthetic fun call$default (Lstudio/sculk/testkit/FakeWebEngine;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;[BLjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun get (Ljava/lang/String;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun get$default (Lstudio/sculk/testkit/FakeWebEngine;Ljava/lang/String;Ljava/util/List;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun getFaults ()Lstudio/sculk/testing/Faults;
 	public fun getName ()Ljava/lang/String;
 	public final fun getOccupiedPorts ()Ljava/util/Set;
 	public final fun isRunning ()Z

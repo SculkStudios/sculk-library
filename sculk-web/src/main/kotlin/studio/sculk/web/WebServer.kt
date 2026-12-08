@@ -1,6 +1,6 @@
 package studio.sculk.web
 
-import kotlinx.coroutines.CoroutineExceptionHandler
+import studio.sculk.FailureReporter
 import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
@@ -54,14 +54,19 @@ public interface WebServer : SculkHandle {
          * Serves [routes] on [engine] with [settings], owned by [scope]: the server stops when the scope closes at the
          * latest, or earlier with [close]. Fails with
          * [WebFailure.PortInUse] or [WebFailure.CannotBind]. A closed [scope] is a bug and throws
-         * [IllegalStateException].
+         * [IllegalStateException]. A handler or health check that throws is answered 500 or down and
+         * reported to [onFailure] as [SculkFailure.OperationFailed], by default the scope's
+         * [SculkScope.failures].
          */
-        public suspend fun open(scope: SculkScope, settings: WebSettings, routes: Routes, engine: WebEngine): SculkResult<WebServer> {
+        public suspend fun open(
+            scope: SculkScope,
+            settings: WebSettings,
+            routes: Routes,
+            engine: WebEngine,
+            onFailure: FailureReporter = scope.failures,
+        ): SculkResult<WebServer> {
             check(!scope.isClosed) { "Scope '${scope.name}' is closed; a server opened in it would never stop." }
-            val report: (Throwable) -> Unit = { error ->
-                scope.coroutineContext[CoroutineExceptionHandler]?.handleException(scope.coroutineContext, error)
-            }
-            val dispatcher = WebDispatcher(settings, routes, report, scope.execution)
+            val dispatcher = WebDispatcher(settings, routes, onFailure, scope.execution)
             return when (val started = engine.start(settings, dispatcher)) {
                 is SculkFailure -> started
 

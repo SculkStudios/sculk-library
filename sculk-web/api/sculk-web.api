@@ -304,7 +304,8 @@ public abstract interface class studio/sculk/web/WebServer : studio/sculk/SculkH
 }
 
 public final class studio/sculk/web/WebServer$Companion {
-	public final fun open (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/web/WebSettings;Lstudio/sculk/web/Routes;Lstudio/sculk/web/WebEngine;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun open (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/web/WebSettings;Lstudio/sculk/web/Routes;Lstudio/sculk/web/WebEngine;Lstudio/sculk/FailureReporter;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun open$default (Lstudio/sculk/web/WebServer$Companion;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/web/WebSettings;Lstudio/sculk/web/Routes;Lstudio/sculk/web/WebEngine;Lstudio/sculk/FailureReporter;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class studio/sculk/web/WebSettings {

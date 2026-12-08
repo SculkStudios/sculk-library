@@ -1,5 +1,6 @@
 package studio.sculk.cache
 
+import studio.sculk.FailureReporter
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.execution.SculkScope
 import kotlin.coroutines.CoroutineContext
@@ -24,6 +25,12 @@ public interface CacheStore<K : Any, V : Any> {
     public fun removeIf(predicate: (K) -> Boolean)
 
     public fun estimatedSize(): Long
+
+    /** Nanoseconds since the value held for [key] was written, without recording an access; null when no value is held. */
+    public fun ageNanos(key: K): Long? = null
+
+    /** Entries dropped since the store was made because it was full or they expired. */
+    public fun evictions(): Long = 0
 }
 
 /** A [Cache] over [store] with the contract of [Cache.get]. */
@@ -33,7 +40,8 @@ public fun <K : Any, V : Any> storeBackedCache(
     settings: CacheSettings,
     store: CacheStore<K, V>,
     loadContext: CoroutineContext?,
-): Cache<K, V> = StoreBackedCache(scope, settings, store, loadContext)
+    onFailure: FailureReporter = scope.failures,
+): Cache<K, V> = StoreBackedCache(scope, settings, store, loadContext, onFailure)
 
 /**
  * Nanoseconds an entry has left at [now] under these settings, zero or less once it has expired.
