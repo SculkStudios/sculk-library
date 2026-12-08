@@ -1,5 +1,6 @@
 package studio.sculk.command
 
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.permission.PermissionCheck
 import kotlin.coroutines.cancellation.CancellationException
@@ -167,11 +168,30 @@ public fun interface SuggestionProvider {
  * [PermissionCheck.contextKeys] it reads.
  */
 @SculkStable
-public class Requirement internal constructor(public val check: PermissionCheck?, private val condition: ((CommandSource) -> Boolean)?) {
+public class Requirement internal constructor(
+    public val check: PermissionCheck?,
+    private val condition: ((CommandSource) -> Boolean)?,
+    private val also: Requirement? = null,
+) {
     /** The node [check] asks about, however the permission was declared. */
     public val permission: String? get() = check?.node
 
-    public fun test(source: CommandSource): Boolean = (check == null || check.test(source)) && (condition == null || condition(source))
+    /**
+     * Every permission check a sender must pass here: [check] and those of the branches that lead to
+     * this node through `after`, which share no node of their own.
+     */
+    @SculkExperimental
+    public val checks: List<PermissionCheck> get() = listOfNotNull(check) + also?.checks.orEmpty()
+
+    public fun test(source: CommandSource): Boolean =
+        (check == null || check.test(source)) && (condition == null || condition(source)) && (also == null || also.test(source))
+
+    /** A requirement that holds when both this and [other] do. */
+    internal fun and(other: Requirement): Requirement = when {
+        other === NONE -> this
+        this === NONE -> other
+        else -> Requirement(check, condition, also?.and(other) ?: other)
+    }
 
     @SculkStable
     public companion object {
