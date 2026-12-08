@@ -247,10 +247,11 @@ public class EmbeddedPackHost private constructor(private val settings: PackHost
         private val LIMITS = WebLimits(maxBodyBytes = 0, requestTimeout = 10.minutes)
 
         /**
-         * Starts a host with [settings] on [engine], owned by [scope]. Fails with the engine's
+         * Starts a host with [settings] on [engine], owned by [scope]: it stops when the scope closes at the latest,
+         * or earlier with [close]. Fails with the engine's
          * `WebFailure.PortInUse` or `WebFailure.CannotBind`. Call it off every game thread.
          */
-        public suspend fun start(
+        public suspend fun open(
             scope: SculkScope,
             settings: PackHostSettings,
             engine: WebEngine = KtorWebEngine(),
@@ -265,7 +266,7 @@ public class EmbeddedPackHost private constructor(private val settings: PackHost
                 rateLimit = settings.rateLimit,
                 health = null,
             )
-            return when (val started = WebServer.start(scope, engine, web, host.routes())) {
+            return when (val started = WebServer.open(scope, web, host.routes(), engine)) {
                 is SculkFailure -> started
 
                 is SculkResult.Success -> {

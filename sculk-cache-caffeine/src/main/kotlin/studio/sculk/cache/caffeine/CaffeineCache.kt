@@ -2,7 +2,6 @@ package studio.sculk.cache.caffeine
 
 import com.github.benmanes.caffeine.cache.Caffeine
 import com.github.benmanes.caffeine.cache.Expiry
-import kotlinx.coroutines.CoroutineScope
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.cache.Cache
 import studio.sculk.cache.CacheLookup
@@ -10,18 +9,19 @@ import studio.sculk.cache.CacheSettings
 import studio.sculk.cache.CacheStore
 import studio.sculk.cache.remainingNanos
 import studio.sculk.cache.storeBackedCache
+import studio.sculk.execution.SculkScope
 import studio.sculk.time.SculkClock
 import kotlin.coroutines.CoroutineContext
 
 /**
  * A cache held in this process's memory by Caffeine, with the contract of [Cache]. Caffeine evicts
  * by frequency as well as recency (W-TinyLFU), so when the cache is full the entry it drops may be
- * the newest. [clock] decides when entries expire; [loadContext], when not null, is where every
+ * the newest. The cache is owned by [scope], as [Cache.open]'s is. [clock] decides when entries expire; [loadContext], when not null, is where every
  * load runs instead of its first caller's context.
  */
 @SculkExperimental
-public fun <K : Any, V : Any> Cache.Companion.caffeine(
-    scope: CoroutineScope,
+public fun <K : Any, V : Any> Cache.Companion.openCaffeine(
+    scope: SculkScope,
     settings: CacheSettings,
     clock: SculkClock = SculkClock.SYSTEM,
     loadContext: CoroutineContext? = null,

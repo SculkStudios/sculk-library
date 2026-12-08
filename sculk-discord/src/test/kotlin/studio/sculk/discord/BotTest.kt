@@ -32,7 +32,7 @@ class BotTest {
     private val discord = FakeDiscord()
     private val staff = Snowflake(10)
 
-    private suspend fun bot(): DiscordBot = DiscordBot.start(scope, discord).getOrThrow()
+    private suspend fun bot(): DiscordBot = DiscordBot.open(scope, discord).getOrThrow()
 
     private fun confirm(id: String) = ComponentsMessage(
         listOf(Container(listOf(TextDisplay("Ban them?"), ActionRow(listOf(InteractiveButton(id, "Ban", ButtonStyle.DANGER)))))),
@@ -225,7 +225,7 @@ class BotTest {
 
     @Test
     fun `an interaction beyond the handler cap is answered busy and runs no handler`() = runTest {
-        val bot = DiscordBot.start(scope, discord, maxConcurrentHandlers = 1).getOrThrow()
+        val bot = DiscordBot.open(scope, discord, maxConcurrentHandlers = 1).getOrThrow()
         bot.registerCommands(listOf(SlashCommand("slow", "Slow"))).getOrThrow()
         val started = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()

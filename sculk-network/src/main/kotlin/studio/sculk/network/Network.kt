@@ -5,7 +5,9 @@ import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.capability.Capability
 import studio.sculk.execution.ExecutionContext
-import studio.sculk.runtime.SculkRuntime
+import studio.sculk.execution.SculkScope
+import studio.sculk.runtime.SculkLog
+import studio.sculk.time.SculkClock
 import kotlin.time.Duration
 
 /**
@@ -106,10 +108,18 @@ public interface Network : SculkHandle {
         public const val BROADCAST: String = "*"
 
         /**
-         * Opens [runtime]'s node on [transport]. Fails when the transport cannot start receiving,
-         * such as an unreachable Valkey server. The network closes with the runtime's plugin scope.
+         * Opens this server's node, [NetworkSettings.node], on [transport], owned by [scope]: it closes
+         * with the scope at the latest, and may be closed earlier. [transport] then belongs to the
+         * network. Dropped or failed messages are reported to [log]; [clock] stamps and ages frames.
+         * Fails when the transport cannot start receiving, such as an unreachable Valkey server.
+         * Throws [IllegalStateException] when [scope] is already closed.
          */
-        public suspend fun open(runtime: SculkRuntime, transport: NetworkTransport, settings: NetworkSettings): SculkResult<Network> =
-            NetworkNode.open(runtime, transport, settings)
+        public suspend fun open(
+            scope: SculkScope,
+            settings: NetworkSettings,
+            transport: NetworkTransport,
+            log: SculkLog,
+            clock: SculkClock = SculkClock.SYSTEM,
+        ): SculkResult<Network> = NetworkNode.open(scope, settings, transport, log, clock)
     }
 }

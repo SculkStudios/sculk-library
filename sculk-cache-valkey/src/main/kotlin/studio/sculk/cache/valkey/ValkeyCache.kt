@@ -1,6 +1,5 @@
 package studio.sculk.cache.valkey
 
-import kotlinx.coroutines.CoroutineScope
 import studio.sculk.SculkResult
 import studio.sculk.cache.Cache
 import studio.sculk.cache.CacheLookup
@@ -8,21 +7,23 @@ import studio.sculk.cache.CacheSettings
 import studio.sculk.cache.CacheStore
 import studio.sculk.cache.remainingNanos
 import studio.sculk.cache.storeBackedCache
+import studio.sculk.execution.SculkScope
 import studio.sculk.time.SculkClock
 import kotlin.coroutines.CoroutineContext
 
 /**
- * A shared cache: [Cache.local]'s contract over this server's copy of the entries, kept by
+ * A shared cache: [Cache.open]'s contract over this server's copy of the entries, kept by
  * [ReplicaStore], which also hands every local change to [shared]. Changes from other servers
  * arrive through [applyRemote] and pass through the same coordinator as local ones, so an
  * invalidation from elsewhere also keeps a load in flight here from storing its result.
  */
 internal class ValkeyCache<K : Any, V : Any>(
-    private val scope: CoroutineScope,
+    private val scope: SculkScope,
     private val settings: CacheSettings,
     clock: SculkClock,
     loadContext: CoroutineContext?,
     private val shared: ValkeyCaches.Shared<K, V>,
+    private val released: (ValkeyCache<K, V>) -> Unit,
 ) : Cache<K, V> {
     private val store = ReplicaStore(settings, clock, shared)
     private val inner = storeBackedCache(scope, settings, store, loadContext)
@@ -48,6 +49,11 @@ internal class ValkeyCache<K : Any, V : Any>(
 
     override fun estimatedSize(): Long = inner.estimatedSize()
 
+    override fun close() {
+        inner.close()
+        released(this)
+    }
+
     /** A change another server published; [key] and [payload] are as [ValkeyCaches.Shared] encoded them. */
     fun applyRemote(kind: Byte, key: ByteArray, payload: ByteArray) {
         when (kind) {
@@ -72,7 +78,7 @@ internal class ValkeyCache<K : Any, V : Any>(
 }
 
 /**
- * This server's copy of a shared cache: [Cache.local]'s access-ordered map, which also publishes
+ * This server's copy of a shared cache: [Cache.open]'s access-ordered map, which also publishes
  * each local write and removal through [shared]. A change applied [fromElsewhere] is stored with
  * its original age and not published again.
  */

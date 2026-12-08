@@ -19,6 +19,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertSame
@@ -26,7 +27,9 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
+import studio.sculk.execution.SculkScope
 import studio.sculk.testkit.FakeClock
+import studio.sculk.testkit.FakeExecutor
 import studio.sculk.time.SculkClock
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
@@ -43,7 +46,7 @@ import kotlin.time.toJavaDuration
 public abstract class CacheContract {
     /** A cache of the backend under test. */
     protected abstract fun <K : Any, V : Any> create(
-        scope: CoroutineScope,
+        scope: SculkScope,
         settings: CacheSettings,
         clock: SculkClock,
         loadContext: CoroutineContext?,
@@ -51,12 +54,20 @@ public abstract class CacheContract {
 
     private val clock = FakeClock()
 
+    // Loads run in their callers' test contexts; the scope only owns them.
+    private val owner = SculkScope.root("cache-contract", FakeExecutor()) { throw it }
+
+    @AfterEach
+    public fun closeOwner() {
+        owner.close()
+    }
+
     /** Loads started by [loading] loaders in this test. */
     private var loads = 0
 
     private fun TestScope.cache(
         settings: CacheSettings = CacheSettings(maximumSize = 100, expireAfterWrite = 10.seconds),
-    ): Cache<String, Int> = create(backgroundScope, settings, clock, null)
+    ): Cache<String, Int> = create(owner, settings, clock, null)
 
     /** A loader that counts itself in [loads], runs [first], then answers [result]. */
     private fun loading(result: SculkResult<Int?>, first: suspend () -> Unit = {}): suspend (String) -> SculkResult<Int?> = {
@@ -192,7 +203,7 @@ public abstract class CacheContract {
     @Test
     public fun `a caller whose own load its load context cancels receives a failure instead of loading forever`(): Unit = runTest {
         val abandoning = AbandoningDispatcher(StandardTestDispatcher(testScheduler)).apply { abandon = true }
-        val cache = create<String, Int>(backgroundScope, CacheSettings(maximumSize = 100), clock, abandoning)
+        val cache = create<String, Int>(owner, CacheSettings(maximumSize = 100), clock, abandoning)
         val answer = cache.get("a", loading(value(1)))
         assertInstanceOf(SculkFailure.OperationFailed::class.java, answer)
         assertEquals(CacheLookup.Missing, cache.getIfPresent("a"))
@@ -202,8 +213,8 @@ public abstract class CacheContract {
     public fun `a load runs in its first caller's context unless the cache was given a load context`(): Unit = runTest {
         val named: suspend (String) -> SculkResult<String?> = { SculkResult.success(currentCoroutineContext()[CoroutineName]?.name) }
         val settings = CacheSettings(maximumSize = 10)
-        val inCaller = create<String, String>(backgroundScope, settings, clock, null)
-        val inGiven = create<String, String>(backgroundScope, settings, clock, CoroutineName("loads"))
+        val inCaller = create<String, String>(owner, settings, clock, null)
+        val inGiven = create<String, String>(owner, settings, clock, CoroutineName("loads"))
         withContext(CoroutineName("caller")) {
             assertEquals(SculkResult.success("caller"), inCaller.get("a", named))
             assertEquals(SculkResult.success("loads"), inGiven.get("a", named))
@@ -333,7 +344,7 @@ public abstract class CacheContract {
 
     @Test
     public fun `closing the cache's scope cancels its loads, empties it and refuses later gets`(): Unit = runTest {
-        val owner = CoroutineScope(backgroundScope.coroutineContext + Job(backgroundScope.coroutineContext[Job]))
+        val owner = SculkScope.root("closing", FakeExecutor()) { throw it }
         val cache = create<String, Int>(owner, CacheSettings(maximumSize = 10), clock, null)
         cache.put("b", 2)
         var cancelled = false
@@ -346,7 +357,7 @@ public abstract class CacheContract {
         }
         val caller = async { cache.get("a", endless) }
         runCurrent()
-        owner.coroutineContext[Job]?.cancel()
+        owner.close()
         runCurrent()
         assertTrue(cancelled)
         assertTrue(caller.isCancelled)

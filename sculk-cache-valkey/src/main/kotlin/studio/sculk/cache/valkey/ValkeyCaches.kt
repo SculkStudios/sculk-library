@@ -21,6 +21,7 @@ import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.cache.Cache
 import studio.sculk.cache.CacheSettings
+import studio.sculk.execution.SculkScope
 import studio.sculk.time.SculkClock
 import java.nio.ByteBuffer
 import java.util.UUID
@@ -35,7 +36,7 @@ import kotlin.time.Duration.Companion.seconds
  * Caches shared by every server connected to one Valkey (or Redis) server (ADR-0041).
  *
  * Each server keeps its own copy of the entries it uses, so a read never waits for the network and
- * every cache keeps the contract of [Cache] exactly as [Cache.local] does. What one server stores
+ * every cache keeps the contract of [Cache] exactly as [Cache.open] does. What one server stores
  * reaches the others: a loaded or [Cache.put] value is written to Valkey and published, and every
  * other server holding the cache takes it in, so the others need not load it again; an
  * invalidation is published the same way and drops the entry everywhere. A server that starts
@@ -62,7 +63,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 @SculkExperimental
 public class ValkeyCaches private constructor(
-    private val scope: CoroutineScope,
+    private val scope: SculkScope,
     private val commands: StatefulRedisConnection<ByteArray, ByteArray>,
     private val events: StatefulRedisPubSubConnection<ByteArray, ByteArray>,
     private val prefix: String,
@@ -77,16 +78,16 @@ public class ValkeyCaches private constructor(
     /**
      * The cache named [name] on every server, with [keys] and [values] encoded by CBOR. Every server
      * sharing it uses the same name, settings and types. One cache per name: a second throws
-     * [IllegalStateException] until the first one's [scope] ends. [clock] times entries as
-     * [Cache.local] does and stamps what is shared, so servers sharing a cache keep their clocks in
-     * step; loads follow [Cache.local], [loadContext] included.
+     * [IllegalStateException] until the first one closes or its [scope] ends. [clock] times entries as
+     * [Cache.open] does and stamps what is shared, so servers sharing a cache keep their clocks in
+     * step; loads follow [Cache.open], [loadContext] included.
      */
     public fun <K : Any, V : Any> cache(
         name: String,
         settings: CacheSettings,
         keys: KSerializer<K>,
         values: KSerializer<V>,
-        scope: CoroutineScope = this.scope,
+        scope: SculkScope = this.scope,
         clock: SculkClock = SculkClock.SYSTEM,
         loadContext: CoroutineContext? = null,
     ): Cache<K, V> = cache(name, settings, ValkeyCodec.cbor(keys), ValkeyCodec.cbor(values), scope, clock, loadContext)
@@ -97,13 +98,13 @@ public class ValkeyCaches private constructor(
         settings: CacheSettings,
         keys: ValkeyCodec<K>,
         values: ValkeyCodec<V>,
-        scope: CoroutineScope = this.scope,
+        scope: SculkScope = this.scope,
         clock: SculkClock = SculkClock.SYSTEM,
         loadContext: CoroutineContext? = null,
     ): Cache<K, V> {
         require(NAME.matches(name)) { "A cache name is 1 to 64 letters, digits, '_', '.' or '-', not '$name'." }
         val shared = Shared(name, settings, keys, values, clock)
-        val cache = ValkeyCache(scope, settings, clock, loadContext, shared)
+        val cache = ValkeyCache(scope, settings, clock, loadContext, shared) { caches.remove(name, it) }
         check(caches.putIfAbsent(name, cache) == null) { "A cache named $name is already open." }
         requireNotNull(scope.coroutineContext[Job]) { "A cache needs a scope with a Job to own its loads." }
             .invokeOnCompletion { caches.remove(name, cache) }
@@ -317,7 +318,9 @@ public class ValkeyCaches private constructor(
 
         /**
          * Connects to Valkey through [client] and subscribes to cache events under [prefix]. The
-         * connections close when [scope] ends, which is also the default scope of each cache.
+         * connections are owned by [scope]: they close with it at the latest, or earlier with
+         * [close]. [scope] is also the default scope of each cache. Throws [IllegalStateException]
+         * when [scope] is already closed.
          * [signing] authenticates every event and stored value ([CacheSigning.of] with a secret every
          * server shares); there is no default, so going unsigned is a visible choice. [clock] stamps
          * events, and one more than [MAX_EVENT_AGE] away from it on arrival is dropped.
@@ -325,8 +328,8 @@ public class ValkeyCaches private constructor(
          * that did not reach Valkey; the caches keep working locally meanwhile. It runs on a Lettuce
          * thread and must not block.
          */
-        public suspend fun connect(
-            scope: CoroutineScope,
+        public suspend fun open(
+            scope: SculkScope,
             client: RedisClient,
             signing: CacheSigning,
             prefix: String = "sculk:cache",
@@ -334,7 +337,7 @@ public class ValkeyCaches private constructor(
             onFailure: (Throwable) -> Unit = {},
         ): SculkResult<ValkeyCaches> {
             require(PREFIX.matches(prefix)) { "A key prefix is letters, digits and ':', '_', '.' or '-', not '$prefix'." }
-            val owner = requireNotNull(scope.coroutineContext[Job]) { "Valkey caches need a scope with a Job to close with." }
+            check(!scope.isClosed) { "Scope '${scope.name}' is closed; caches opened in it would never close." }
             ClientLimits.apply(client)
             var commands: StatefulRedisConnection<ByteArray, ByteArray>? = null
             var events: StatefulRedisPubSubConnection<ByteArray, ByteArray>? = null
@@ -345,7 +348,7 @@ public class ValkeyCaches private constructor(
                 val caches = ValkeyCaches(scope, commands, events, prefix, signing, clock, onFailure)
                 caches.subscribe()
                 events.async().subscribe(caches.channel).awaitBounded()
-                owner.invokeOnCompletion { caches.close() }
+                scope.resources.own(caches)
                 SculkResult.success(caches)
             } catch (cancelled: CancellationException) {
                 events?.close()

@@ -1,19 +1,19 @@
 package studio.sculk.cache
 
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import org.jetbrains.lincheck.datastructures.IntGen
 import org.jetbrains.lincheck.datastructures.Operation
 import org.jetbrains.lincheck.datastructures.Param
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import studio.sculk.SculkResult
+import studio.sculk.execution.SculkScope
 import studio.sculk.getOrThrow
 import studio.sculk.lincheck.blocking
 import studio.sculk.lincheck.checkInterleavings
 import studio.sculk.lincheck.checkModel
 import studio.sculk.testkit.FakeClock
+import studio.sculk.testkit.FakeExecutor
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
@@ -21,7 +21,7 @@ private val settings = CacheSettings(maximumSize = 8)
 
 // Loads run where they start, on the caller's own thread, so every thread they touch is one the checker controls.
 private fun newCache(): Cache<Int, String> =
-    Cache.local(CoroutineScope(SupervisorJob()), settings, FakeClock(), loadContext = Dispatchers.Unconfined)
+    Cache.open(SculkScope.root("lincheck", FakeExecutor()) { throw it }, settings, FakeClock(), loadContext = Dispatchers.Unconfined)
 
 @Param(name = "key", gen = IntGen::class, conf = "0:1")
 class SharedLoadLincheckTest {

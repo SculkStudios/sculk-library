@@ -149,7 +149,7 @@ import studio.sculk.discord.DiscordBot
 import studio.sculk.discord.SlashCommand
 import studio.sculk.discord.jda.JdaBackend
 
-val bot = DiscordBot.start(sculk.scope, JdaBackend(Secret(config.botToken))).getOrElse { failure ->
+val bot = DiscordBot.open(sculk.scope, JdaBackend(Secret(config.botToken))).getOrElse { failure ->
     logger.error(failure.describe())
     return
 }
@@ -165,11 +165,11 @@ bot.onCommand("balance") { interaction ->
 }
 ```
 
-- The bot belongs to the scope and logs out when it closes. A bad token fails `start` with a hint,
+- The bot belongs to the scope and logs out when it closes. A bad token fails `open` with a hint,
   and a login that is not ready within `JdaBackend(connectTimeout = ...)` (30 s) fails with
   `DiscordFailure.Unreachable`.
 - At most `maxConcurrentHandlers` interactions (64) run at once; one more is answered with an
-  ephemeral busy message (`busy` on `start`) and runs no handler, so a flood cannot pile up threads.
+  ephemeral busy message (`busy` on `open`) and runs no handler, so a flood cannot pile up threads.
 - No intents beyond `GUILDS`, which JDA always opens and which needs no approval: commands, buttons,
   selects and modals arrive without any. Pass
   `JdaBackend(token, intents = setOf(...))` only for what you read, and remember privileged intents
@@ -238,7 +238,7 @@ bot.onModal("report") { submit ->
 
 ```kotlin
 val discord = FakeDiscord()
-val bot = DiscordBot.start(scope, discord).getOrThrow()
+val bot = DiscordBot.open(scope, discord).getOrThrow()
 bot.registerCommands(commands).getOrThrow()
 
 val answer = discord.runCommand("balance", mapOf("player" to OptionValue.Text("Steve"))).awaitAnswer()

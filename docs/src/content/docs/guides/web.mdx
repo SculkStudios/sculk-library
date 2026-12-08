@@ -57,7 +57,7 @@ val routes = Routes.build {
     }
 }
 
-when (val started = WebServer.start(sculk.scope, KtorWebEngine(), WebSettings(port = config.port), routes)) {
+when (val started = WebServer.open(sculk.scope, WebSettings(port = config.port), routes, KtorWebEngine())) {
     is SculkResult.Success -> logger.info("Listening on ${started.value.url}")
     is SculkFailure -> logger.error(started.describe())
 }
@@ -194,7 +194,7 @@ ignored, because any client could send them. If the proxy forwards a path prefix
 
 ```kotlin
 val engine = FakeWebEngine()
-WebServer.start(scope, engine, WebSettings(port = 0), routes).getOrThrow()
+WebServer.open(scope, WebSettings(port = 0), routes, engine).getOrThrow()
 
 val response = engine.post("/hooks/store", body, listOf("X-Hub-Signature-256" to "sha256=$signature"))
 assertEquals(204, response.status)
