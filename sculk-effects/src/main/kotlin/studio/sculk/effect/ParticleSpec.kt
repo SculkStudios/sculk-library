@@ -2,6 +2,7 @@ package studio.sculk.effect
 
 import org.bukkit.Bukkit
 import org.bukkit.Color
+import org.bukkit.Location
 import org.bukkit.NamespacedKey
 import org.bukkit.Particle
 import org.bukkit.block.data.BlockData
@@ -110,7 +111,84 @@ public sealed class ParticleData {
     }
 
     /**
-     * Any other Paper particle data, such as `Particle.Trail`, `Particle.Spell` or a `Float`, passed
+     * A `trail` particle drifting toward [target] in [color] over [durationTicks], as a creaking heart
+     * draws one. Every supported version has it. [target] is copied.
+     */
+    @SculkExperimental
+    public class Trail(target: Location, public val color: Color, public val durationTicks: Int) : ParticleData() {
+        private val to: Location = target.clone()
+
+        /** Where the trail goes; a copy. */
+        public val target: Location get() = to.clone()
+
+        init {
+            require(durationTicks > 0) { "a trail lasts at least a tick, not $durationTicks" }
+        }
+
+        override fun fits(type: Class<*>): Boolean = type == Particle.Trail::class.java
+
+        override fun toBukkit(): Any = Particle.Trail(to.clone(), color, durationTicks)
+
+        override fun equals(other: Any?): Boolean =
+            other is Trail && other.to == to && other.color == color && other.durationTicks == durationTicks
+
+        override fun hashCode(): Int = (to.hashCode() * 31 + color.hashCode()) * 31 + durationTicks
+
+        override fun toString(): String = "Trail(to ${to.x}, ${to.y}, ${to.z}, $color, $durationTicks ticks)"
+    }
+
+    /**
+     * A `vibration` particle travelling to the block at [destination] in [arrivalTicks], as a sculk
+     * sensor shows a vibration it heard. [destination] is copied.
+     */
+    @SculkExperimental
+    public class Vibration(destination: Location, public val arrivalTicks: Int) : ParticleData() {
+        private val to: Location = destination.clone()
+
+        /** The block the vibration travels to; a copy. */
+        public val destination: Location get() = to.clone()
+
+        init {
+            require(arrivalTicks > 0) { "a vibration arrives after at least a tick, not $arrivalTicks" }
+        }
+
+        override fun fits(type: Class<*>): Boolean = type == org.bukkit.Vibration::class.java
+
+        override fun toBukkit(): Any = org.bukkit.Vibration(org.bukkit.Vibration.Destination.BlockDestination(to.clone()), arrivalTicks)
+
+        override fun equals(other: Any?): Boolean = other is Vibration && other.to == to && other.arrivalTicks == arrivalTicks
+
+        override fun hashCode(): Int = to.hashCode() * 31 + arrivalTicks
+
+        override fun toString(): String = "Vibration(to ${to.blockX}, ${to.blockY}, ${to.blockZ}, $arrivalTicks ticks)"
+    }
+
+    /** A `shriek` ring, as a sculk shrieker sends, appearing [delayTicks] after it is spawned. */
+    @SculkExperimental
+    public data class Shriek(public val delayTicks: Int) : ParticleData() {
+        init {
+            require(delayTicks >= 0) { "a shriek's delay is zero ticks or more, not $delayTicks" }
+        }
+
+        override fun fits(type: Class<*>): Boolean = type == Int::class.javaObjectType
+
+        override fun toBukkit(): Any = delayTicks
+    }
+
+    /** A `sculk_charge` particle turned [roll] radians, as sculk spreading over a face shows. */
+    @SculkExperimental
+    public data class SculkCharge(public val roll: Float) : ParticleData() {
+        init {
+            require(roll.isFinite()) { "a roll is finite, not $roll" }
+        }
+
+        override fun fits(type: Class<*>): Boolean = type == Float::class.javaObjectType
+
+        override fun toBukkit(): Any = roll
+    }
+
+    /**
+     * Any other Paper particle data, such as `Particle.Spell` (26.x) or a `Float`, passed
      * through as it is. [value] must be immutable, as Paper's own particle data classes are.
      */
     @SculkExperimental
@@ -219,6 +297,20 @@ public class ParticleSpec(
 
         /** Fragments of [stack], as when an item breaks. */
         public fun item(stack: ItemStack): ParticleSpec = ParticleSpec(Particle.ITEM, ParticleData.Item(stack))
+
+        /** A trail toward [target] in [color], lasting [durationTicks]. */
+        public fun trail(target: Location, color: Color, durationTicks: Int): ParticleSpec =
+            ParticleSpec(Particle.TRAIL, ParticleData.Trail(target, color, durationTicks))
+
+        /** A vibration travelling to the block at [destination] in [arrivalTicks]. */
+        public fun vibration(destination: Location, arrivalTicks: Int): ParticleSpec =
+            ParticleSpec(Particle.VIBRATION, ParticleData.Vibration(destination, arrivalTicks))
+
+        /** A sculk shrieker's ring, [delayTicks] after it spawns. */
+        public fun shriek(delayTicks: Int = 0): ParticleSpec = ParticleSpec(Particle.SHRIEK, ParticleData.Shriek(delayTicks))
+
+        /** A sculk charge turned [roll] radians. */
+        public fun sculkCharge(roll: Float = 0f): ParticleSpec = ParticleSpec(Particle.SCULK_CHARGE, ParticleData.SculkCharge(roll))
 
         /** [particle], whose data is a colour, in [color]. */
         public fun colored(particle: Particle, color: Color): ParticleSpec = ParticleSpec(particle, ParticleData.Colored(color))
