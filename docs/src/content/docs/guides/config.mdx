@@ -65,7 +65,10 @@ A bad value produces a message a server owner can act on without reading code, s
 ## What it does
 
 - **Generates and completes files.** A missing file is written from the defaults, with `@Comment`
-  lines and a `config-version` key; keys the file lacks are added.
+  lines and a `config-version` key. Keys the file lacks, such as settings a new plugin version
+  adds, are added with their defaults and `@Comment` lines after the operator's own keys; the
+  operator's values and comments stay as they were. A map the operator already has is never
+  extended.
 - **Keeps what the operator wrote.** Comments, key order and unknown keys survive loading and
   saving. Saves are atomic.
 - **kebab-case keys.** `maxPlayers` is written `max-players`. Sealed hierarchies are selected with a
@@ -80,7 +83,13 @@ A bad value produces a message a server owner can act on without reading code, s
   disk since it was last read, they fail with `ConfigConflict` and write nothing. `reload`, `save`
   and `update` block on file I/O, so never call them on a tick thread.
 - **Migrations.** `version` and `migration(from) { rename; remove; set }` upgrade old files while
-  keeping comments; the original is backed up first.
+  keeping comments; the original is backed up first. `rename` also moves a key into a section,
+  creating it: `rename("sqlite-file", "storage.file")`.
+- **Dry runs.** The experimental `SculkConfig.plan(path) { ... }` takes the same options as `load`
+  and returns a `ConfigPlan` of what loading would change, without writing anything: the
+  migrations it would run, the keys it would add and the unknown keys it would keep.
+  `ConfigFile.plan()` does the same for a reload. `describe()` turns it into lines for a log or a
+  command reply; it never includes a value the operator wrote.
 - **Validation.** Annotations such as `@Range`, `@DecimalRange` and `@NotBlank`, plus custom rules
   declared with `validate { ensure(...) }`; every violation fails the load, a reload and a save.
   The receiver of `validate` is `Violations`: `ensure(condition, path, expected) { received }`
@@ -107,6 +116,16 @@ SculkConfig.load<Settings>(path) {
     validate { settings -> ensure(settings.maxPlayers % 10 == 0, "max-players", "a multiple of 10") { settings.maxPlayers } }
     warn = logger::warning
 }
+```
+
+A dry run of the same upgrade prints, for a version 1 file:
+
+```text
+config.yml would change:
+  version 1 -> 2, the original backed up to config.yml.v1.bak
+  rename welcome -> welcome-message (migration from version 1)
+  add max-players: 100
+  unknown key max-playres is kept but not read
 ```
 
 ## Types

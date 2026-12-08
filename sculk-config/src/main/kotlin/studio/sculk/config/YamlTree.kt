@@ -120,18 +120,22 @@ internal object YamlTree {
     /**
      * Adds every key [complete] has and [existing] lacks, recursing into sections both have, and
      * never touching what is already there. A map's entries are the operator's, so a map that
-     * exists is never extended.
+     * exists is never extended. [added] receives the dotted path and value of each key added.
      */
-    fun fillMissing(existing: MappingNode, complete: MappingNode) {
+    fun fillMissing(existing: MappingNode, complete: MappingNode, prefix: String = "", added: (String, Node) -> Unit = { _, _ -> }) {
         for (tuple in complete.value) {
             val key = keyOf(tuple) ?: continue
             val present = existing.value.firstOrNull { keyOf(it) == key }?.valueNode
             val section = tuple.valueNode
+            val path = if (prefix.isEmpty()) key else "$prefix.$key"
             when {
-                present == null -> existing.value.add(tuple)
+                present == null -> {
+                    existing.value.add(tuple)
+                    added(path, section)
+                }
 
                 present is MappingNode && section is MappingNode && !YamlEncoding.isMap(section) && sameType(present, section) ->
-                    fillMissing(present, section)
+                    fillMissing(present, section, path, added)
             }
         }
     }
@@ -182,10 +186,14 @@ internal object YamlTree {
         to.endComments = from.endComments
     }
 
-    /** Moves the value at [from] to [to], creating sections on the way. Returns false when [from] does not exist. */
+    /**
+     * Moves the value at [from] to [to], creating sections on the way. Returns false, changing
+     * nothing, when [from] does not exist or a parent of [to] is not a section.
+     */
     fun move(root: MappingNode, from: String, to: String): Boolean {
-        val tuple = detach(root, from) ?: return false
+        if (find(root, from) == null) return false
         val (parent, key) = parentOf(root, to, create = true) ?: return false
+        val tuple = detach(root, from) ?: return false
         parent.value.removeIf { keyOf(it) == key }
         parent.value.add(
             NodeTuple(
