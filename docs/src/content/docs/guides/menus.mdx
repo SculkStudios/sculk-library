@@ -9,6 +9,7 @@ support:
   folia: { level: full, note: "on the player's region" }
   canvas: { level: full }
   velocity: { level: n/a, note: 'not applicable on a proxy' }
+compiled: true
 ---
 
 import { Aside } from '~/components/mdx';
@@ -215,13 +216,19 @@ shop:
 ```kotlin
 @Serializable
 data class ShopSettings(val shop: MenuConfig = MenuConfig())
+```
 
-val shop = menuFrom<Wallet>(settings.value.shop) {
-    title { wallet -> mapOf("coins" to wallet.coins) }
-    action("buy") { update { it.buy() } }
-    action("sell") { update { it.sell() } }
-    menu { render { wallet -> if (wallet.coins == 0) slot(slots.marked('b'), soldOut) } }
-}.getOrElse { failure -> logger.warning(failure.message); return }
+With the file loaded as `settings`, `menuFrom` binds the actions while the plugin starts:
+
+```kotlin
+override suspend fun start() {
+    val shop = menuFrom<Wallet>(settings.value.shop) {
+        title { wallet -> mapOf("coins" to wallet.coins) }
+        action("buy") { update { it.buy() } }
+        action("sell") { update { it.sell() } }
+        menu { render { wallet -> if (wallet.coins == 0) slot(slots.marked('b'), soldOut) } }
+    }.getOrElse { failure -> logger.warning(failure.describe()); return }
+}
 ```
 
 A mistake in the file is a `SculkFailure.InvalidInput` naming the key to fix, such as
@@ -257,14 +264,18 @@ Three presets ask and suspend until the player answers, as `menus.ask` does for 
 answers once however fast it is clicked, and cancelling the caller closes the menu.
 
 ```kotlin
-slot(53, item(Material.BARRIER) { name = "<danger>Delete" }) {
-    launch {
-        val sure = menus.confirm(player, "<danger>Delete <home>?", mapOf("home" to home.name)) { info = home.icon }
-        if (sure.getOrNull() != true) return@launch
-        homes.delete(home)
-        val kit = menus.pickOne(player, "<primary>Pick a starter kit", kits, { it.icon }).getOrNull() ?: return@launch
-        val amount = menus.pickAmount(player, "<primary>How many?", 1..64, initial = 1).getOrNull() ?: return@launch
-        kits.give(player, kit, amount)
+val homeMenu = menu<Home>(MenuLayout.chest(6)) {
+    render { home ->
+        slot(53, item(Material.BARRIER) { name = "<danger>Delete" }) {
+            launch {
+                val sure = menus.confirm(player, "<danger>Delete <home>?", mapOf("home" to home.name)) { info = home.icon }
+                if (sure.getOrNull() != true) return@launch
+                homes.delete(home)
+                val kit = menus.pickOne(player, "<primary>Pick a starter kit", kits.all, { it.icon }).getOrNull() ?: return@launch
+                val amount = menus.pickAmount(player, "<primary>How many?", 1..64, initial = 1).getOrNull() ?: return@launch
+                kits.give(player, kit, amount)
+            }
+        }
     }
 }
 ```
@@ -285,8 +296,12 @@ back to the player when it closes. It stands where the player stands and stays o
 walk; an enchanting table offers what the bookshelves around the player allow.
 
 ```kotlin
-slot(13, item(Material.CRAFTING_TABLE) { name = "<primary>Workbench" }) {
-    menus.openWorkstation(player, Workstation.CRAFTING, "<primary>Workbench")
+val hub = menu(MenuLayout.chest(3)) {
+    render {
+        slot(13, item(Material.CRAFTING_TABLE) { name = "<primary>Workbench" }) {
+            menus.openWorkstation(player, Workstation.CRAFTING, "<primary>Workbench")
+        }
+    }
 }
 ```
 
@@ -364,7 +379,7 @@ val sell = menu<Sale>(MenuLayout.chest(3)) {
     render { sale ->
         slot(slots.marked('$'), item(Material.GOLD_INGOT) { name = "Sell" }) {
             val sold = take(goods)
-            economy.pay(player, sold.sumOf { prices.getValue(it.type) * it.amount })
+            bank.pay(player, sold.sumOf { prices.getValue(it.type) * it.amount })
             update { Sale() }
         }
     }
@@ -447,12 +462,16 @@ of the player's own. Closing the menu does not end it, so it can ask and then op
 the player leaving or the runtime closing cancels it:
 
 ```kotlin
-slot(15, item(Material.NAME_TAG) { name = "Rename" }) {
-    launch {
-        val answer = menus.ask(player, textPrompt("<primary>Name your shop") { initial = state.name })
-        val name = answer.getOrNull() ?: return@launch
-        val saved = shops.rename(player, name) // suspends, for example on a database
-        menus.show(player, shopMenu, saved)
+val shopMenu: MenuSpec<Shop> = menu<Shop>(MenuLayout.chest(3)) {
+    render { shop ->
+        slot(15, item(Material.NAME_TAG) { name = "Rename" }) {
+            launch {
+                val answer = menus.ask(player, textPrompt("<primary>Name your shop") { initial = shop.name })
+                val name = answer.getOrNull() ?: return@launch
+                val saved = shops.rename(player, name) // may suspend, for example on a database
+                menus.show(player, shopMenu, saved)
+            }
+        }
     }
 }
 ```
