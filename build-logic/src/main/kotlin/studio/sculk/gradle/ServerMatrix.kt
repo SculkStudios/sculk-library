@@ -290,7 +290,8 @@ fun testServerProperties(port: Int, peaceful: Boolean = true, extra: Map<String,
         "spawn-protection=0\ndifficulty=${if (peaceful) "peaceful" else "easy"}\nspawn-monsters=false\nspawn-animals=false\n" +
         "spawn-npcs=false\n" +
         // 26.3 turns the whitelist on by default, which would keep the test client out.
-        "white-list=false\nenforce-whitelist=false\n"
+        "white-list=false\nenforce-whitelist=false\n" +
+        extra.entries.joinToString("") { (key, value) -> "$key=$value\n" }
 
 /**
  * A `bukkit.yml` with no natural spawning: 26.x moved the spawn switches out of `server.properties`, and

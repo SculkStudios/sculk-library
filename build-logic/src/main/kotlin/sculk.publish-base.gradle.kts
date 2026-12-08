@@ -52,6 +52,14 @@ publishing {
             name = "consumerTest"
             url = uri(rootProject.layout.buildDirectory.dir("consumer-repo"))
         }
+        // The release workflow's checkout of repo.sculk.studio (ADR-0062). A file repository, so Gradle merges each
+        // artifact's maven-metadata.xml with the versions already there and writes every checksum beside each file.
+        providers.gradleProperty("sculk.release.repository").orNull?.let { directory ->
+            maven {
+                name = "sculkRelease"
+                url = uri(rootProject.file(directory))
+            }
+        }
     }
 }
 

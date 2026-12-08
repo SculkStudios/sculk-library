@@ -228,6 +228,7 @@ include(
     ":integration-tests:resourcepacks",
     ":integration-tests:connection",
     ":integration-tests:scenes",
+    ":integration-tests:startup",
     ":integration-tests:world",
     ":integration-tests:threading",
     ":integration-tests:valkey",
