@@ -8,6 +8,7 @@ import org.bukkit.attribute.AttributeModifier
 import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.inventory.EquipmentSlotGroup
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -338,6 +339,14 @@ class ComponentsTest {
         assertEquals("SPEAR", NewerApi.animation(UseAnimation.TRIDENT).name)
         assertEquals(UseAnimation.TRIDENT, NewerApi.animation(NewerApi.animation(UseAnimation.TRIDENT)))
         assertEquals(UseAnimation.DRINK, NewerApi.animation(NewerApi.animation(UseAnimation.DRINK)))
+    }
+
+    @Test
+    fun `only a server with tooltip line splitting accepts a spec that sets it`() {
+        assertFalse(NewerApi.hasSplitLines)
+        val failure = ItemCompiler.unsupported(item(Material.PAPER) { splitLines = false })
+        assertTrue(failure?.capability?.contains("split_lines") == true, "$failure")
+        assertNull(ItemCompiler.unsupported(item(Material.PAPER) { hide(TooltipPart.ENCHANTMENTS) }))
     }
 
     @Test

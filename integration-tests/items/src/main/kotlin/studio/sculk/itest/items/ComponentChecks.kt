@@ -30,6 +30,7 @@ import studio.sculk.item.DeathProtection
 import studio.sculk.item.Equippable
 import studio.sculk.item.Food
 import studio.sculk.item.ItemComponents
+import studio.sculk.item.TooltipPart
 import studio.sculk.item.ItemSpec
 import studio.sculk.item.KeySet
 import studio.sculk.item.Potion
@@ -375,6 +376,25 @@ internal class ComponentChecks(private val server: Server, private val verdict: 
             } else {
                 val colour = map.create().component("MAP_COLOR")?.property("MapItemColor", "color")
                 (colour == Color.fromRGB(0x2cb67d) && ItemComponents.of(map.create()).mapColor == colour) to "map colour $colour"
+            }
+        }
+        verdict("tooltip-lines-split-or-unsupported") {
+            // tooltip_display.split_lines arrived in 26.4; the API decides, not the version.
+            val splits = runCatching {
+                Class.forName("io.papermc.paper.datacomponent.item.TooltipDisplay").getMethod("splitLines")
+            }.isSuccess
+            val whole = item(Material.PAPER) {
+                lore("<muted>A line long enough that the client would wrap it on a narrow screen")
+                hide(TooltipPart.ENCHANTMENTS)
+                splitLines = false
+            }
+            if (!splits) {
+                val failure = whole.check().failureOrNull()
+                (failure is SculkFailure.UnsupportedCapability && "split_lines" in failure.capability) to "check gave $failure"
+            } else {
+                val read = ItemComponents.of(whole.create())
+                val wraps = ItemComponents.of(item(Material.PAPER) { splitLines = true }.create()).splitLines
+                (read.splitLines == false && wraps == true) to "split lines ${read.splitLines}, and $wraps when asked"
             }
         }
         verdict("unbreakable-reads-the-same-everywhere") {

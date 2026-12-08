@@ -27,6 +27,7 @@ import java.lang.reflect.Method
  */
 internal object NewerApi {
     private val bool: Class<*> = java.lang.Boolean.TYPE
+    private const val TOOLTIP_DISPLAY_TYPE = "io.papermc.paper.datacomponent.item.TooltipDisplay"
 
     private fun method(owner: Class<*>, name: String, vararg parameters: Class<*>): Method? =
         runCatching { owner.getMethod(name, *parameters) }.getOrNull()
@@ -102,6 +103,22 @@ internal object NewerApi {
         is TagKey<*> -> types.key()
         is Tag<*> -> types.tagKey().key()
         else -> null
+    }
+
+    // tooltip_display.split_lines exists from 26.4.
+    val hasSplitLines: Boolean by lazy {
+        runCatching {
+            Class.forName("$TOOLTIP_DISPLAY_TYPE\$Builder").getMethod("splitLines", bool)
+        }.isSuccess
+    }
+
+    fun splitLines(stack: ItemStack): Boolean? {
+        if (!hasSplitLines) return null
+        @Suppress("UNCHECKED_CAST")
+        val type = DataComponentTypes::class.java.getField("TOOLTIP_DISPLAY").get(null) as DataComponentType.Valued<Any>
+        val display = stack.getData(type) ?: return null
+        // Through the public interface: Paper's implementation class is not accessible.
+        return Class.forName(TOOLTIP_DISPLAY_TYPE).getMethod("splitLines").invoke(display) as Boolean
     }
 
     fun setMapColor(stack: ItemStack, color: Color) {

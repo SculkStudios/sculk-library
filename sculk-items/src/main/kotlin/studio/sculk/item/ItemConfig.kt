@@ -131,6 +131,7 @@ internal class ItemReader(section: Map<String, Any?>, private val names: (Regist
         field("glint", "glow") { builder.glint = bool("glint", it) }
         field("unbreakable") { builder.unbreakable = bool("unbreakable", it) }
         field("hide-tooltip") { builder.hideTooltip = bool("hide-tooltip", it) }
+        field("split-lines") { builder.splitLines = bool("split-lines", it) }
         field("flags", "hide") { flags(it, builder) }
         field("item-model", "model") { builder.model = key("item-model", it) }
         field("custom-model-data") { builder.customModel = customModel(it) }
@@ -436,6 +437,7 @@ internal object ItemWriter {
         spec.glint?.let { out["glint"] = it }
         if (spec.unbreakable) out["unbreakable"] = true
         if (spec.hideTooltip) out["hide-tooltip"] = true
+        spec.splitLines?.let { out["split-lines"] = it }
         val flags = spec.hidden.map { it.name.lowercase(Locale.ROOT) } + spec.hiddenComponents.map { it.asString() }
         if (flags.isNotEmpty()) out["flags"] = flags
         spec.model?.let { out["item-model"] = it.asString() }
