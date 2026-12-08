@@ -128,6 +128,7 @@ include(
     ":sculk-network-valkey",
     ":sculk-web",
     ":sculk-web-ktor",
+    ":sculk-resourcepack-model",
     ":sculk-resourcepack",
     ":sculk-resourcepack-ktor",
     ":sculk-resourcepack-velocity",

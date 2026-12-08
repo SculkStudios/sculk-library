@@ -165,6 +165,86 @@ update. `toJson` writes `min_format` and `max_format` for 1.21.9 and later clien
 `PackOverlay` entries get the same treatment. `toZip` gives the same bytes, and so the same SHA-1,
 for the same files.
 
+## Build a pack in code
+
+`sculk-resourcepack-model` (package `studio.sculk.resourcepack.model`, pulled in by `sculk-resourcepack`)
+describes a pack with types instead of hand-written JSON. The Gradle plugin uses the same classes, so a
+pack built at run time and one built by `./gradlew build` follow the same rules.
+
+```kotlin
+val ruby = ResourceId.of("shop:item/ruby")
+val built = PackBuilder("shop")
+    .texture(ruby, rubyPng)
+    .model(ruby, ModelFile.generated(ruby))
+    .itemModel(
+        ResourceId.of("shop:ruby"),
+        ItemModelDefinition(
+            ItemModel.Select(
+                SelectProperty.customModelData(0),
+                listOf(SelectCase.of(ItemModel.Model(ResourceId.of("shop:item/ruby_glowing")), "glowing")),
+                fallback = ItemModel.Model(ruby),
+            ),
+        ),
+    )
+    .equipment(ResourceId.of("shop:ruby"), EquipmentModel.armour(ResourceId.of("shop:ruby")))
+    .sound("ui.buy", SoundEvent(listOf(Sound(ResourceId.of("shop:ui/buy")))))
+    .soundFile(ResourceId.of("shop:ui/buy"), buyOgg)
+    .language(Language("en_us", mapOf("item.shop.ruby" to "Ruby")))
+    .glyph(GlyphSpec("coin", ResourceId.of("shop:font/coin.png"), ascent = 7))
+    .shiftFont()
+    .build().getOrThrow()
+
+val meta = PackMeta("Shop", PackFormatRange(PackFormat(46), PackFormat.ofServer().getOrThrow()))
+val files = built.toPackFiles(meta)
+files.check(meta.formats).forEach { sculk.log.warn(it.toString()) }
+val hosted = host.publish("shop", files.toZip()).getOrThrow()
+```
+
+Item model definitions cover `model`, `composite`, `condition`, `select`, `range_dispatch`, `special`,
+`empty` and `bundle/selected_item`, with factories for every property, tint and special renderer the
+1.21.4 to 26.3 clients know. Every file is written by a JSON serializer at the path of a `ResourceId`,
+which refuses `..`, upper case and empty segments, so no id or value can escape its file. `build`
+fails, rather than throwing, when a glyph's texture is missing or a file is over `PackLimits`
+(8 MiB a file, 250 MiB in all by default).
+
+### Merge several plugins' packs
+
+A player can hold several packs, but one pack per server is kinder. `PackMerger` merges them the way
+the client merges a pack stack: font providers concatenate, atlas sources, `sounds.json` events and
+language keys unite, and any other file that differs is a conflict.
+
+```kotlin
+val merged = PackMerger.merge(listOf(PackContribution("Shop", shop.files), PackContribution("Hud", hud.files)))
+merged.conflicts.forEach { sculk.log.warn(it.toString()) }  // the earlier contribution's file is kept
+val files = merged.requireNoConflicts().getOrThrow().toPackFiles(meta)
+```
+
+### Version rules
+
+`PackRules` (and `PackFiles.check`) checks a pack against the clients its format range reaches:
+
+| Rule | | What |
+| --- | --- | --- |
+| PR001 | error | special models `bed`, `standing_sign`, `hanging_sign` reaching 26.2 or later |
+| PR002 | error | the `map_color` tint reaching 26.3 or later |
+| PR003 | error | the `component` condition or select property reaching 1.21.4 |
+| PR004 | warning | `oversized_in_gui`, `swap_animation_scale` or `transformation` for clients that ignore them |
+| PR005 | warning | the `on_shelf` display context before 1.21.9 |
+| PR006 | warning | `minecraft:intentionally_empty` reaching 26.4 |
+| PR007 | warning | `menu.custom_options*` or `menu.custom_screen_info*` language keys reaching 26.4 |
+| PR008 | warning | core shaders or post effects outside an overlay |
+| PR009 | warning | `darkened_cutout_mipmap` reaching 1.21.11 or later |
+| PR010 | warning | trim palettes under `textures/trims/color_palettes/` reaching 26.3 or later |
+| PR011 | error | a bitmap font whose rows differ in length or whose image does not divide into its grid |
+| PR012 | warning | a character two providers of one font define |
+| PR013 | warning | a PNG over 8192 pixels a side |
+| PR014 | warning | an overlay whose formats reach outside the pack's |
+
+A file inside an overlay is judged by the overlay's formats, so an old feature can stay for old
+clients in an overlay that ends before it was removed. The Gradle plugin runs the same rules and
+fails the build on an error. `PackFormatTable` gives the format of any version from 1.21.4 off-server;
+26.4 (104.0) is in it but not yet an anchor.
+
 ## Centre and wrap text with your fonts
 
 ```kotlin

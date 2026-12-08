@@ -181,6 +181,101 @@ class AuthorToolsFunctionalTest {
 
     @ParameterizedTest
     @MethodSource("gradleVersions")
+    fun `declared glyphs and the shift font join the pack, their manifest lands in the jar, and glyph tags are typed`(
+        gradleVersion: String,
+    ) {
+        settings()
+        write(
+            "build.gradle.kts",
+            """
+            import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+            import studio.sculk.tooling.PluginFlavour
+
+            plugins {
+                kotlin("jvm") version "$kotlinVersion"
+                id("studio.sculk") version "$sculkVersion"
+            }
+
+            version = "1.0"
+
+            kotlin {
+                explicitApi()
+                compilerOptions { jvmTarget = JvmTarget.JVM_21 }
+            }
+            tasks.withType<JavaCompile>().configureEach { options.release = 21 }
+
+            dependencies {
+                compileOnly("io.papermc.paper:paper-api:$paperApi")
+            }
+
+            sculk {
+                flavour = PluginFlavour.PAPER
+                mainClass = "com.example.hud.HudPlugin"
+                modules("paper")
+                resourcePack {
+                    glyph("heart", "fixture:font/heart.png", 7)
+                    glyph("coin", "fixture:font/coin.png", 8, 9)
+                    shiftFont = true
+                }
+            }
+            """,
+        )
+        write(
+            "src/main/kotlin/com/example/hud/HudPlugin.kt",
+            """
+            package com.example.hud
+
+            public class HudPlugin : org.bukkit.plugin.java.JavaPlugin() {
+                override fun onEnable() {
+                    logger.info(Assets.GlyphTags.HEART + Assets.GlyphTags.COIN + Assets.Fonts.FIXTURE_GLYPHS + Assets.ItemModels.RUBY)
+                }
+            }
+            """,
+        )
+        val pack = "src/main/resourcepack/assets/fixture"
+        write(
+            "$pack/items/ruby.json",
+            """
+            {"model": {"type": "minecraft:select", "property": "minecraft:display_context",
+              "cases": [{"when": "gui", "model": {"type": "minecraft:model", "model": "fixture:item/ruby"}}],
+              "fallback": {"type": "minecraft:model", "model": "fixture:item/ruby"}}}
+            """,
+        )
+        write("$pack/models/item/ruby.json", """{"parent": "minecraft:item/generated", "textures": {"layer0": "fixture:item/ruby"}}""")
+        write("$pack/equipment/ruby.json", """{"layers": {"humanoid": [{"texture": "fixture:ruby"}]}}""")
+        write("$pack/sounds.json", """{"ui.click": {"sounds": ["fixture:ui/click"]}}""")
+        projectDir.resolve("$pack/sounds/ui/click.ogg").apply { parentFile.mkdirs() }.writeBytes(byteArrayOf(0x4f, 0x67, 0x67, 0x53))
+        projectDir.resolve("$pack/textures/item/ruby.png").apply { parentFile.mkdirs() }.writeBytes(png())
+        projectDir.resolve("$pack/textures/entity/equipment/humanoid/ruby.png").apply { parentFile.mkdirs() }.writeBytes(png())
+        projectDir.resolve("$pack/textures/font/heart.png").apply { parentFile.mkdirs() }.writeBytes(inked(8, 8, 5))
+        projectDir.resolve("$pack/textures/font/coin.png").apply { parentFile.mkdirs() }.writeBytes(inked(16, 16, 16))
+
+        val result = runner(gradleVersion, "build").build()
+        assertEquals(TaskOutcome.SUCCESS, result.task(":sculkResourcePack")?.outcome, result.output)
+        val generated = projectDir.resolve("build/generated/sculk/assets/com/example/hud/Assets.kt").readText()
+        assertTrue(generated.contains("public const val HEART: String = \"<glyph:heart>\""), generated)
+        assertTrue(generated.contains("public object GlyphTags {"), generated)
+        ZipFile(projectDir.resolve("build/sculk/resourcepack/fixture.zip")).use { packZip ->
+            val font = packZip.getInputStream(packZip.getEntry("assets/fixture/font/glyphs.json")).readBytes().toString(Charsets.UTF_8)
+            assertTrue(font.contains("\"file\": \"fixture:font/coin.png\"") && font.contains("\"height\": 9"), font)
+            assertTrue(packZip.getEntry("assets/sculk/font/shift.json") != null)
+        }
+        val manifest = ZipFile(projectDir.resolve("build/libs/fixture-1.0.jar")).use { jar ->
+            jar.getInputStream(jar.getEntry("META-INF/sculk/resourcepacks/fixture.glyphs.json")).readBytes().toString(Charsets.UTF_8)
+        }
+        // coin: 16 inked columns drawn 9 pixels tall advance 10; heart: 5 inked columns of 8 advance 6.
+        assertTrue(manifest.contains("\"advance\": 10") && manifest.contains("\"advance\": 6"), manifest)
+        assertTrue(manifest.contains("\"shift_font\": \"sculk:shift\""), manifest)
+    }
+
+    private fun inked(width: Int, height: Int, columns: Int): ByteArray = ByteArrayOutputStream().also { out ->
+        val image = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
+        for (x in 0 until columns) for (y in 0 until height) image.setRGB(x, y, 0xFF336699.toInt())
+        ImageIO.write(image, "png", out)
+    }.toByteArray()
+
+    @ParameterizedTest
+    @MethodSource("gradleVersions")
     fun `a broken resource pack fails the build with every problem`(gradleVersion: String) {
         settings()
         write(
@@ -195,7 +290,12 @@ class AuthorToolsFunctionalTest {
         )
         write("src/main/resourcepack/assets/demo/models/item/a.json", """{"textures": {"layer0": "demo:item/missing"}}""")
         write("src/main/resourcepack/assets/demo/sounds.json", """{"x": {"sounds": ["demo:gone"],}}""")
+        write(
+            "src/main/resourcepack/assets/demo/items/bed.json",
+            """{"model": {"type": "minecraft:special", "model": {"type": "minecraft:bed", "texture": "minecraft:red"}, "base": "minecraft:item/red_bed"}}""",
+        )
         val result = runner(gradleVersion, "sculkResourcePack").buildAndFail()
+        assertTrue(result.output.contains("PR001: the special model 'bed' was removed in 26.2"), result.output)
         assertTrue(result.output.contains("texture 'demo:item/missing' has no assets/demo/textures/item/missing.png"), result.output)
         assertTrue(result.output.contains("assets/demo/sounds.json: not well-formed JSON"), result.output)
     }

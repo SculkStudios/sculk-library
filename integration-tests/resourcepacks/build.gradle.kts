@@ -46,6 +46,7 @@ registerResultsVerification(
         "the-player-enters-after-the-pack-on-the-configuration-path",
         "status-events-during-configuration",
         "an-in-game-offer-is-awaited-and-removed",
+        "a-pack-built-from-the-model-loads",
         "a-declined-required-pack-kicks-with-the-message",
         "a-silent-client-is-kicked-when-the-hold-times-out",
         "a-held-player-cannot-act-on-the-join-path",

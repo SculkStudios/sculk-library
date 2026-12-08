@@ -166,6 +166,9 @@ sculk {
 | `embedding` | `ZIP` | `ZIP` puts the zip and its SHA-1 in the jar; `HASH_AND_URL` only the SHA-1 and `url` (`{sha1}` is replaced); `NONE` nothing |
 | `maxFileSize` | 8 MiB | The largest file the pack may hold |
 | `typedAssets`, `assetsClass` | `true`, `<main package>.Assets` | The generated constants, for Kotlin projects |
+| `glyph(name, texture, ascent, height)` | none | Adds the PNG `texture` as glyph `name` of `glyphFont`, drawn by `<glyph:name>` |
+| `glyphFont` | `<packName>:glyphs` | The font declared glyphs are written to |
+| `shiftFont` | `false` | Adds the `sculk:shift` font `<shift:N>` draws with |
 
 The build fails, listing every problem, on malformed JSON, paths a client skips, a model's missing parent or
 texture, an item model definition's missing model, a font's missing bitmap, a sound file `sounds.json` names
@@ -185,6 +188,12 @@ Typed assets are a Kotlin object with `Sounds`, `Fonts`, `Glyphs` and `ItemModel
 constants: `Assets.Sounds.UI_CLICK` is `"hud:ui.click"`, `Assets.Glyphs.HUD_COIN` the character that draws
 `coin.png` in the `hud` font. Names are the path in upper snake case; a category with several namespaces
 prefixes them. Make a key with `Key.key(Assets.Sounds.UI_CLICK)`. The file compiles in explicit API mode.
+
+Declared glyphs get characters from U+E000 in name order and an advance measured from the PNG, are written to
+`glyphFont`, and appear as `Assets.GlyphTags.COIN` (`"<glyph:coin>"`). The jar also gets
+`<packName>.glyphs.json`, which `BundledPack.glyphs()` reads so `Text.withGlyphs` can draw them; see
+[Glyphs and shifts](/guides/text/#glyphs-and-shifts). The build also runs the pack model's version rules
+(PR001 to PR014, listed in [Resource packs](/guides/resource-packs/#version-rules)) for `minFormat` to `maxFormat`.
 
 ## The compatibility report
 

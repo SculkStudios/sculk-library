@@ -29,6 +29,24 @@ import studio.sculk.resourcepack.ResourcePacks
 import studio.sculk.resourcepack.Sha1
 import studio.sculk.resourcepack.ktor.EmbeddedPackHost
 import studio.sculk.resourcepack.ktor.PackHostSettings
+import studio.sculk.resourcepack.check
+import studio.sculk.resourcepack.model.Atlas
+import studio.sculk.resourcepack.model.AtlasSource
+import studio.sculk.resourcepack.model.BuiltPack
+import studio.sculk.resourcepack.model.EquipmentModel
+import studio.sculk.resourcepack.model.GlyphSpec
+import studio.sculk.resourcepack.model.ItemModel
+import studio.sculk.resourcepack.model.ItemModelDefinition
+import studio.sculk.resourcepack.model.Language
+import studio.sculk.resourcepack.model.ModelFile
+import studio.sculk.resourcepack.model.PackBuilder
+import studio.sculk.resourcepack.model.ResourceId
+import studio.sculk.resourcepack.model.SelectCase
+import studio.sculk.resourcepack.model.SelectProperty
+import studio.sculk.resourcepack.model.Sound
+import studio.sculk.resourcepack.model.SoundEvent
+import studio.sculk.resourcepack.model.Tint
+import studio.sculk.resourcepack.toPackFiles
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -63,6 +81,9 @@ class ResourcePacksCheckPlugin : SculkPaperPlugin(), Listener {
     private lateinit var joinPack: HostedPack
     private lateinit var extraPack: HostedPack
     private lateinit var packBytes: ByteArray
+    private lateinit var built: BuiltPack
+    private lateinit var builtFiles: PackFiles
+    private lateinit var builtHosted: HostedPack
 
     override suspend fun start() {
         val scope = sculk.scope.child("resourcepacks-check")
@@ -72,6 +93,9 @@ class ResourcePacksCheckPlugin : SculkPaperPlugin(), Listener {
         packBytes = pack("Sculk join pack").toZip()
         joinPack = host.publish("join", packBytes).getOrThrow()
         extraPack = host.publish("extra", pack("Sculk extra pack").toZip()).getOrThrow()
+        built = builtPack()
+        builtFiles = built.toPackFiles(PackMeta("Sculk built pack", PackFormatRange(format)))
+        builtHosted = host.publish("built", builtFiles.toZip()).getOrThrow()
         val kick = RequiredPackPolicy.Kick("<red>The Sculk pack is required, <player> (<state>)", timeout = KICK_TIMEOUT)
         packs = ResourcePacks(sculk, listOf(JoinPack(joinPack.descriptor(name, prompt = "<gold>Sculk needs this pack, <player>", required = true), kick)), scope)
         server.pluginManager.registerEvents(this, this)
@@ -92,6 +116,36 @@ class ResourcePacksCheckPlugin : SculkPaperPlugin(), Listener {
     private fun icon(): ByteArray {
         val image = BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB)
         for (x in 0 until 5) for (y in 0 until 8) image.setRGB(x, y, 0xFF336699.toInt())
+        return ByteArrayOutputStream().also { ImageIO.write(image, "png", it) }.toByteArray()
+    }
+
+    // Every kind of asset the pack model writes, at this server's format.
+    private fun builtPack(): BuiltPack = PackBuilder("sculkitest")
+        .texture(ResourceId.of("sculkitest:item/ruby"), solid(16, 16, 16))
+        .texture(ResourceId.of("sculkitest:font/heart"), solid(8, 8, 5))
+        .texture(ResourceId.of("sculkitest:entity/equipment/humanoid/ruby"), solid(64, 32, 64))
+        .model(ResourceId.of("sculkitest:item/ruby"), ModelFile.generated(ResourceId.of("sculkitest:item/ruby")))
+        .itemModel(
+            ResourceId.of("sculkitest:ruby"),
+            ItemModelDefinition(
+                ItemModel.Select(
+                    SelectProperty.displayContext(),
+                    listOf(SelectCase.of(ItemModel.Model(ResourceId.of("sculkitest:item/ruby"), listOf(Tint.constant(0xFF0000))), "gui")),
+                    fallback = ItemModel.Model(ResourceId.of("sculkitest:item/ruby")),
+                ),
+            ),
+        )
+        .equipment(ResourceId.of("sculkitest:ruby"), EquipmentModel.armour(ResourceId.of("sculkitest:ruby")))
+        .atlas(ResourceId.of("minecraft:blocks"), Atlas(listOf(AtlasSource.single(ResourceId.of("sculkitest:item/ruby")))))
+        .sound("ui.click", SoundEvent(listOf(Sound(ResourceId.of("minecraft:random/click"))), subtitle = "subtitles.sculkitest.click"))
+        .language(Language("en_us", mapOf("subtitles.sculkitest.click" to "Click")))
+        .glyph(GlyphSpec("heart", ResourceId.of("sculkitest:font/heart.png"), ascent = 7))
+        .shiftFont()
+        .build().getOrThrow()
+
+    private fun solid(width: Int, height: Int, inked: Int): ByteArray {
+        val image = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
+        for (x in 0 until inked) for (y in 0 until height) image.setRGB(x, y, 0xFFAA2244.toInt())
         return ByteArrayOutputStream().also { ImageIO.write(image, "png", it) }.toByteArray()
     }
 
@@ -203,6 +257,19 @@ class ResourcePacksCheckPlugin : SculkPaperPlugin(), Listener {
                     val ok = result == PackState.LOADED && shown.fields[4] == "Extra for LoadBot" && shown.fields[3] == "false" &&
                         popped.fields[0] == extra.id.toString() && packs.stack(player)?.attempts?.size == 2
                     ok to "prompt '${shown.fields[4]}', result $result, history ${inGame.history}"
+                }
+                verdict("a-pack-built-from-the-model-loads") {
+                    val files = builtFiles
+                    val findings = files.check(PackFormatRange(format))
+                    val hosted = builtHosted
+                    val offered = checkNotNull(stack).offer(hosted.descriptor(name, prompt = "<aqua>Built"))
+                    val fetched = bot.await("PACKFETCH", 30) { it.fields[3] == hosted.sha1.hex }
+                    val result = awaitState(offered)
+                    val scanned = FontScanner.scan(files, "sculkitest:glyphs").getOrThrow().advances
+                    val advances = built.glyphs.glyphs.all { scanned[it.character.codePointAt(0)] == it.advance }
+                    val ok = findings.isEmpty() && result == PackState.LOADED && fetched.fields[1] == "200" && advances
+                    ok to "${files.paths.size} files, findings $findings, fetch ${fetched.fields}, result $result, " +
+                        "history ${offered.history}, glyph advances match the scan: $advances"
                 }
             }
         }
