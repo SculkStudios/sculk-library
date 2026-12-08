@@ -149,25 +149,31 @@ class HudEngineTest {
     }
 
     @Test
-    fun `a wake that draws nothing allocates nothing`() {
-        val hud = engine {
-            actionBar("Coins <coins>")
-            bar("event", "Event <online>")
-            tabList("Online <online>", "footer")
-            sidebar("Title", "Coins <coins>", "Static")
-        }
-        // Ticks of a server that has run a while, past the small longs the JDK keeps boxed.
+    fun `a wake with nothing changed renders nothing and sends nothing`() {
+        var renders = 0
+        val hud = HudEngine(
+            hud {
+                actionBar("Coins <coins>")
+                bar("event", "Event <online>")
+                tabList("Online <online>", "footer")
+                sidebar("Title", "Coins <coins>", "Static")
+            },
+            player,
+            { template ->
+                renders++
+                render(template)
+            },
+            sink,
+        )
         val start = 1_000_000L
         hud.wake(start)
-        val threads = java.lang.management.ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-        val thread = Thread.currentThread().threadId()
-        // Warm enough for the JIT to compile wake, so what remains is what the code itself allocates.
-        repeat(200_000) { hud.wake(start + it % 30L) }
-        val before = threads.getThreadAllocatedBytes(thread)
-        repeat(100_000) { hud.wake(start + it % 30L) }
-        val perWake = (threads.getThreadAllocatedBytes(thread) - before) / 100_000.0
-        // At most the boxed tick it returns: the driver wakes every open HUD whenever one of its surfaces is due.
-        assertTrue(perWake <= 24, "an idle wake allocated $perWake bytes")
+        renders = 0
+        sink.sent.clear()
+        // Inside the action bar's resend interval, so every wake is idle. Bytes per idle wake are measured
+        // by the HUD JMH benchmark: a unit test's allocation count depends on how far the JIT has compiled.
+        repeat(1_000) { hud.wake(start + 1 + it % 29L) }
+        assertEquals(0, renders, "an idle wake rendered a template")
+        assertEquals(emptyList<String>(), sink.sent, "an idle wake sent something")
     }
 
     @Test
