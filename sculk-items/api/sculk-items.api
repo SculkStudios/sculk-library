@@ -246,6 +246,22 @@ public final class studio/sculk/item/HeadsKt {
 	public static final fun HeadResolver (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/item/HeadResolver;
 }
 
+public final class studio/sculk/item/Inventories {
+	public static final field INSTANCE Lstudio/sculk/item/Inventories;
+	public final fun count (Lorg/bukkit/inventory/Inventory;Lstudio/sculk/item/ItemSpec;Lstudio/sculk/item/ItemMatch;)I
+	public static synthetic fun count$default (Lstudio/sculk/item/Inventories;Lorg/bukkit/inventory/Inventory;Lstudio/sculk/item/ItemSpec;Lstudio/sculk/item/ItemMatch;ILjava/lang/Object;)I
+	public final fun give (Lorg/bukkit/entity/Player;Lorg/bukkit/inventory/ItemStack;)I
+	public final fun give (Lorg/bukkit/entity/Player;Lstudio/sculk/item/ItemSpec;I)I
+	public static synthetic fun give$default (Lstudio/sculk/item/Inventories;Lorg/bukkit/entity/Player;Lstudio/sculk/item/ItemSpec;IILjava/lang/Object;)I
+	public final fun take (Lorg/bukkit/inventory/Inventory;Lstudio/sculk/item/ItemSpec;ILstudio/sculk/item/ItemMatch;)Z
+	public static synthetic fun take$default (Lstudio/sculk/item/Inventories;Lorg/bukkit/inventory/Inventory;Lstudio/sculk/item/ItemSpec;ILstudio/sculk/item/ItemMatch;ILjava/lang/Object;)Z
+}
+
+public final class studio/sculk/item/InventoriesKt {
+	public static final fun matches (Lstudio/sculk/item/ItemSpec;Lorg/bukkit/inventory/ItemStack;Lstudio/sculk/item/ItemMatch;)Z
+	public static synthetic fun matches$default (Lstudio/sculk/item/ItemSpec;Lorg/bukkit/inventory/ItemStack;Lstudio/sculk/item/ItemMatch;ILjava/lang/Object;)Z
+}
+
 public final class studio/sculk/item/ItemAttribute {
 	public fun <init> (Lnet/kyori/adventure/key/Key;DLorg/bukkit/attribute/AttributeModifier$Operation;Lorg/bukkit/inventory/EquipmentSlotGroup;Lnet/kyori/adventure/key/Key;)V
 	public synthetic fun <init> (Lnet/kyori/adventure/key/Key;DLorg/bukkit/attribute/AttributeModifier$Operation;Lorg/bukkit/inventory/EquipmentSlotGroup;Lnet/kyori/adventure/key/Key;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -320,6 +336,15 @@ public final class studio/sculk/item/ItemImport$Imported {
 	public final fun getDropped ()Ljava/util/List;
 	public final fun getSpec ()Lstudio/sculk/item/ItemSpec;
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/item/ItemMatch : java/lang/Enum {
+	public static final field EXACT Lstudio/sculk/item/ItemMatch;
+	public static final field ID Lstudio/sculk/item/ItemMatch;
+	public static final field TYPE Lstudio/sculk/item/ItemMatch;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/item/ItemMatch;
+	public static fun values ()[Lstudio/sculk/item/ItemMatch;
 }
 
 public final class studio/sculk/item/ItemRef {
