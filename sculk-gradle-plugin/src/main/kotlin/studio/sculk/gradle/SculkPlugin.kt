@@ -239,6 +239,7 @@ public abstract class SculkPlugin : Plugin<Project> {
             )
         }
         tasks.named(LifecycleBasePlugin.ASSEMBLE_TASK_NAME) { it.dependsOn(shadowJar) }
+        SculkPublishing.register(project, sculk, shadowJar.flatMap { it.archiveFile })
         configureResourcePack(project, sculk, sourceSets)
 
         val compileArtifacts = classpaths.compile.incoming.artifacts.resolvedArtifacts

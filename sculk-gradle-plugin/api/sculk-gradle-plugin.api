@@ -63,6 +63,25 @@ public abstract class studio/sculk/gradle/GenerateSculkMetadata : org/gradle/api
 	public abstract fun getWebsite ()Lorg/gradle/api/provider/Property;
 }
 
+public abstract class studio/sculk/gradle/HangarSpec {
+	public fun <init> ()V
+	public abstract fun getApiUrl ()Lorg/gradle/api/provider/Property;
+	public abstract fun getChannel ()Lorg/gradle/api/provider/Property;
+	public abstract fun getPlatform ()Lorg/gradle/api/provider/Property;
+	public abstract fun getPlatformVersions ()Lorg/gradle/api/provider/ListProperty;
+	public abstract fun getProjectId ()Lorg/gradle/api/provider/Property;
+	public abstract fun getTokenVariable ()Lorg/gradle/api/provider/Property;
+}
+
+public abstract class studio/sculk/gradle/ModrinthSpec {
+	public fun <init> ()V
+	public abstract fun getApiUrl ()Lorg/gradle/api/provider/Property;
+	public abstract fun getFeatured ()Lorg/gradle/api/provider/Property;
+	public abstract fun getLoaders ()Lorg/gradle/api/provider/ListProperty;
+	public abstract fun getProjectId ()Lorg/gradle/api/provider/Property;
+	public abstract fun getTokenVariable ()Lorg/gradle/api/provider/Property;
+}
+
 public abstract class studio/sculk/gradle/PluginDependencySpec : org/gradle/api/Named {
 	public fun <init> (Ljava/lang/String;)V
 	public abstract fun getBootstrap ()Lorg/gradle/api/provider/Property;
@@ -188,6 +207,44 @@ public abstract class studio/sculk/gradle/SculkPlugin : org/gradle/api/Plugin {
 	public fun <init> ()V
 	public synthetic fun apply (Ljava/lang/Object;)V
 	public fun apply (Lorg/gradle/api/Project;)V
+}
+
+public abstract class studio/sculk/gradle/SculkPublishExtension {
+	public fun <init> (Lorg/gradle/api/model/ObjectFactory;)V
+	public abstract fun getChangelog ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getChannel ()Lorg/gradle/api/provider/Property;
+	public abstract fun getDryRun ()Lorg/gradle/api/provider/Property;
+	public abstract fun getFile ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getGameVersions ()Lorg/gradle/api/provider/ListProperty;
+	public final fun getHangar ()Lstudio/sculk/gradle/HangarSpec;
+	public final fun getModrinth ()Lstudio/sculk/gradle/ModrinthSpec;
+	public abstract fun getVersion ()Lorg/gradle/api/provider/Property;
+	public abstract fun getVersionName ()Lorg/gradle/api/provider/Property;
+	public final fun hangar (Lorg/gradle/api/Action;)V
+	public final fun modrinth (Lorg/gradle/api/Action;)V
+}
+
+public abstract class studio/sculk/gradle/SculkPublishTask : org/gradle/api/DefaultTask {
+	public fun <init> ()V
+	public abstract fun getApiUrl ()Lorg/gradle/api/provider/Property;
+	public abstract fun getChangelog ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getChannel ()Lorg/gradle/api/provider/Property;
+	public abstract fun getCheckedIn ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getDryRun ()Lorg/gradle/api/provider/Property;
+	public abstract fun getExtra ()Lorg/gradle/api/provider/Property;
+	public abstract fun getFile ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getGameVersions ()Lorg/gradle/api/provider/ListProperty;
+	public abstract fun getLoaders ()Lorg/gradle/api/provider/ListProperty;
+	public abstract fun getPlatformVersions ()Lorg/gradle/api/provider/ListProperty;
+	public abstract fun getProjectId ()Lorg/gradle/api/provider/Property;
+	public abstract fun getReleaseName ()Lorg/gradle/api/provider/Property;
+	public abstract fun getReleaseVersion ()Lorg/gradle/api/provider/Property;
+	public abstract fun getReport ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getService ()Lorg/gradle/api/provider/Property;
+	public abstract fun getToken ()Lorg/gradle/api/provider/Property;
+	public abstract fun getTokenSource ()Lorg/gradle/api/provider/Property;
+	public abstract fun getUserAgent ()Lorg/gradle/api/provider/Property;
+	public final fun publish ()V
 }
 
 public abstract class studio/sculk/gradle/ServersSpec {
