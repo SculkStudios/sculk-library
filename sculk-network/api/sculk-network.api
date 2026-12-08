@@ -21,8 +21,8 @@ public abstract interface class studio/sculk/network/Network : studio/sculk/Scul
 	public abstract fun carrier (Ljava/lang/String;)Lstudio/sculk/capability/Capability;
 	public abstract fun getNode ()Ljava/lang/String;
 	public abstract fun listen (Lstudio/sculk/network/MessageType;Lstudio/sculk/execution/ExecutionContext;Lkotlin/jvm/functions/Function3;)Lstudio/sculk/SculkHandle;
-	public abstract fun request-51bEbmg (Ljava/lang/String;Lstudio/sculk/network/RequestType;Ljava/lang/Object;Lkotlin/time/Duration;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun request-51bEbmg$default (Lstudio/sculk/network/Network;Ljava/lang/String;Lstudio/sculk/network/RequestType;Ljava/lang/Object;Lkotlin/time/Duration;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun request-FHKeTTw (Ljava/lang/String;Lstudio/sculk/network/RequestType;Ljava/lang/Object;Lkotlin/time/Duration;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun request-FHKeTTw$default (Lstudio/sculk/network/Network;Ljava/lang/String;Lstudio/sculk/network/RequestType;Ljava/lang/Object;Lkotlin/time/Duration;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun respond (Lstudio/sculk/network/RequestType;Lstudio/sculk/execution/ExecutionContext;Lkotlin/jvm/functions/Function3;)Lstudio/sculk/SculkHandle;
 	public abstract fun send (Ljava/lang/String;Lstudio/sculk/network/MessageType;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun stats ()Lstudio/sculk/network/NetworkStats;
@@ -35,7 +35,7 @@ public final class studio/sculk/network/Network$Companion {
 }
 
 public final class studio/sculk/network/Network$DefaultImpls {
-	public static synthetic fun request-51bEbmg$default (Lstudio/sculk/network/Network;Ljava/lang/String;Lstudio/sculk/network/RequestType;Ljava/lang/Object;Lkotlin/time/Duration;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun request-FHKeTTw$default (Lstudio/sculk/network/Network;Ljava/lang/String;Lstudio/sculk/network/RequestType;Ljava/lang/Object;Lkotlin/time/Duration;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public abstract class studio/sculk/network/NetworkFailure : studio/sculk/SculkFailure {

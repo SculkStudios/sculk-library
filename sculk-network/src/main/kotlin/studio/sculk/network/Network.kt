@@ -40,14 +40,23 @@ public interface Network : SculkHandle {
      * Asks [to] and waits up to [timeout], or the settings' request timeout when null, for its answer.
      * Fails with [studio.sculk.SculkFailure.Timeout] when no answer arrives in time,
      * [NetworkFailure.NoResponder] when [to] has no handler for [type], [NetworkFailure.Remote] when
-     * its handler failed, and [NetworkFailure.NoCarrier] when the request cannot leave. The responder
-     * is told the timeout and gives up when it passes.
+     * its handler failed, and [NetworkFailure.NoCarrier] when the request cannot leave.
+     *
+     * A `Timeout` means the outcome is unknown: the request may never have arrived, or the handler
+     * may have run, or still be running, and its answer been lost. The responder never cuts its
+     * handler off at the deadline; it only drops an answer that comes too late. So a request that
+     * changes state, such as a transfer, carries an [idempotencyKey] that names that one change, and
+     * is retried with the same key: the responder runs its handler once per key from this node and
+     * answers every retry with the first run's result, for at least ten minutes and the last 10 000
+     * keys. A retry under a new key is a new change. Throws [IllegalArgumentException] for a key that
+     * is empty or longer than 64 characters.
      */
     public suspend fun <Q : Any, R : Any> request(
         to: String,
         type: RequestType<Q, R>,
         request: Q,
         timeout: Duration? = null,
+        idempotencyKey: String? = null,
     ): SculkResult<R>
 
     /**
@@ -65,8 +74,10 @@ public interface Network : SculkHandle {
     /**
      * Answers [type] requests by running [handler] in [context]; its result goes back to the
      * requester, a failure as [NetworkFailure.Remote] with its description. A handler that throws is
-     * logged and answers with a failure. The handler is cancelled when the requester's timeout
-     * passes. Registration follows the rules of [listen].
+     * logged and answers with a failure. A handler always runs to the end, even past the requester's
+     * timeout, so it is never cut off half-way through a change; an answer after the timeout is
+     * dropped. A request with an idempotency key runs [handler] once per key and sender, and repeats
+     * of it get the same answer (see [request]). Registration follows the rules of [listen].
      */
     public fun <Q : Any, R : Any> respond(
         type: RequestType<Q, R>,
