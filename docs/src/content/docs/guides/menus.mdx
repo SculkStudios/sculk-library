@@ -26,10 +26,15 @@ dependencies {
 ## A menu
 
 ```kotlin
+@file:OptIn(SculkExperimental::class) // title with values and send are experimental
+
+import org.bukkit.Material
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.inventory.MenuLayout
 import studio.sculk.inventory.Menus
 import studio.sculk.inventory.menu
 import studio.sculk.item.item
+import studio.sculk.text.send
 
 data class Counter(val count: Int = 0, val page: Int = 1)
 
@@ -41,7 +46,7 @@ val counter = menu<Counter>(MenuLayout.chest(3)) {
         slot(26, item(Material.ARROW) { name = "Next" }) { update { it.copy(page = it.page + 1) } }
         fill(item(Material.GRAY_STAINED_GLASS_PANE) { name = " " })
     }
-    onClose { state, player -> player.sendMessage("You counted to ${state.count}.") }
+    onClose { state, player -> player.send("You counted to <count>.", "count" to state.count) }
 }
 
 // once, in start():
@@ -79,6 +84,8 @@ there when you come back.
 
 ```kotlin
 data class Browse(val offset: Int = 0)
+
+val click = Sound.sound(Key.key("ui.button.click"), Sound.Source.UI, 1f, 1f) // net.kyori.adventure.sound.Sound
 
 val shop = tabMenu<Browse>(MenuLayout.chest(6)) {
     title("<primary>Shop")

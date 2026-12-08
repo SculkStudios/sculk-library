@@ -1,0 +1,124 @@
+---
+title: Bukkit to Sculk
+description: "The Bukkit and Paper calls a plugin makes most, each with the Sculk call that replaces it and what changes."
+compiled: true
+---
+
+A lookup table for code you already know how to write with Bukkit. Sculk does not hide Bukkit: a
+`Player`, `Location` or `ItemStack` is the same object, and any Bukkit call that is safe on the thread
+you are on still works. What changes is how work is scheduled, how text is built, and who cleans up.
+For whole libraries (ACF, InvUI, FastBoard, Configurate, FoliaLib), see [Migrating](/migrate/overview/).
+
+## Plugin and lifecycle
+
+| Bukkit | Sculk | Notes |
+| --- | --- | --- |
+| `class P : JavaPlugin()`, `onEnable()` | `class P : SculkPaperPlugin()`, `suspend fun start()` | `start` may suspend; a throw disables the plugin with the message |
+| `onDisable()` cleanup | nothing, or `stop()` | listeners, tasks, menus, HUDs and databases close with `sculk.scope` |
+| keep `JavaPlugin`, add Sculk | `Sculk.attach(this)` in `onEnable`, `close()` in `onDisable` | [Your first plugin](/start/first-plugin/#adding-sculk-to-a-plugin-you-already-have) |
+| `plugin.yml` | `sculk { }` in `build.gradle.kts` | the metadata file is generated; [Gradle plugin](/start/gradle-plugin/) |
+| `dataFolder` | `dataPath` | a `java.nio.file.Path` on Paper 1.21.4+ |
+
+## Scheduling
+
+| Bukkit | Sculk | Notes |
+| --- | --- | --- |
+| `runTask(plugin) { }` | `withGlobal { }` | or `withEntity(player) { }` / `withRegion(location) { }` when it touches them |
+| `runTaskAsynchronously(plugin) { }` | `withAsync { }` | returns the block's value to the caller |
+| `runTaskLater(plugin, { }, 20)` | `delayTicks(20)` in a coroutine, or `sculk.scope.delayed(20) { }` | |
+| `runTaskTimer(plugin, { }, 0, 20)` | `sculk.scope.repeating(periodTicks = 20) { }` | `context = ExecutionContext.Async` for off-thread work |
+| `player.scheduler.run(...)` (Folia) | `withEntity(player) { }` | `EntityResult.Gone` if the entity left first |
+| `Bukkit.getRegionScheduler()` (Folia) | `withRegion(location) { }` | |
+| `task.cancel()` | `job.cancel()` | every task also stops with the plugin |
+| `player.teleport(loc)` | `player.teleportTo(loc)` | safe across regions on Folia |
+
+The same jar then runs on Paper, Folia and Canvas: see [Threading](/concepts/execution/).
+
+```kotlin
+import org.bukkit.Material
+import studio.sculk.execution.withAsync
+import studio.sculk.paper.withRegion
+
+suspend fun markSpawn(readBlockName: () -> String) {
+    val name = withAsync { readBlockName() }                         // was runTaskAsynchronously
+    withRegion(location) { location.block.type = Material.matchMaterial(name) ?: Material.STONE } // was runTask
+}
+```
+
+## Commands
+
+| Bukkit | Sculk | Notes |
+| --- | --- | --- |
+| `commands:` in plugin.yml + `CommandExecutor` | `command("name") { }` + `sculk.commands().register(...)` | Brigadier underneath; suggestions come from the tree |
+| `args[0]`, `args[1].toIntOrNull()` | `val n = integer("n")`, then `this[n]` | parsed and checked before your code runs |
+| `sender is Player` check | `player { }` instead of `executes { }` | the block runs on the player's thread |
+| `sender.hasPermission(...)` at the top | `permission = "node"` | a sender without it never sees the command |
+| `onTabComplete` | arguments' own suggestions, or `word("name").suggests { partial, source -> ... }` | per sender |
+| `sender.sendMessage("§aDone")` | `reply("<success>Done")` | MiniMessage with your theme |
+
+See [Commands](/guides/commands/).
+
+## Events
+
+| Bukkit | Sculk | Notes |
+| --- | --- | --- |
+| `@EventHandler fun on(e: PlayerJoinEvent)` + `registerEvents` | `sculk.events.listen<PlayerJoinEvent> { e -> }` | no listener class |
+| `@EventHandler(priority = HIGH)` | `listen<E>(EventPriority.HIGH) { }` | |
+| `ignoreCancelled = false` | `listen<E>(includeCancelled = true) { }` | cancelled events are skipped by default |
+| `MONITOR` handler that saves | `sculk.events.observe<E> { }` | may suspend; cannot change the event |
+| `HandlerList.unregisterAll(this)` | nothing, or `handle.close()` | |
+
+## Text
+
+| Bukkit / Adventure | Sculk | Notes |
+| --- | --- | --- |
+| `"§a" + name`, `ChatColor.GREEN` | `"<green><name>"` with `"name" to name` | the value is never parsed |
+| `MiniMessage.miniMessage().deserialize(t)` | `Text.DEFAULT.render(t, "k" to v)` | cached, themed |
+| `player.sendMessage(component)` | `player.send(template, "k" to v)` | experimental |
+| `String.format` for numbers | `Amounts.DEFAULT.compact(1500)` → `1.5k` | experimental |
+
+## Config
+
+| Bukkit | Sculk | Notes |
+| --- | --- | --- |
+| `saveDefaultConfig()`, `config.getInt("a.b")` | `SculkConfig.load<Settings>(path)`, `settings.value.b` | a typed `@Serializable` class; defaults written from it |
+| `reloadConfig()` | `config.reload()` | a bad file keeps the old value and reports the key and line |
+| `config.set(...)`, `saveConfig()` | `config.save(config.value.copy(...))` | |
+
+See [Configs](/guides/config/).
+
+## Items, inventories and data
+
+| Bukkit | Sculk | Notes |
+| --- | --- | --- |
+| `ItemStack(...)`, `itemMeta.displayName(...)` | `item(Material.X) { name = "..."; lore(...) }.create()` | an immutable, comparable spec |
+| `Bukkit.createInventory` + `InventoryClickEvent` | `menu(MenuLayout.chest(3)) { render { } }` + `Menus(sculk).open(...)` | locked by default; drawn from state |
+| `NamespacedKey` + `PersistentDataType` | `PdcKey(key, PdcCodec.INT)`, `container.write(k, v)`, `read(k)` | typed; a bad value is a `SculkResult` failure |
+| Scoreboard teams and objectives | `hud { sidebar(...) }` + `Huds(sculk).show(player, layout)` | redraws only what changed |
+| `BossBar` | `hud { bar("id", "...") }` | |
+| JDBC on the main thread | `Database.open(...)` + `repository<T, K>()` | experimental; suspends, never blocks |
+
+```kotlin
+import org.bukkit.NamespacedKey
+import studio.sculk.getOrElse
+import studio.sculk.pdc.PdcCodec
+import studio.sculk.pdc.PdcKey
+import studio.sculk.pdc.read
+import studio.sculk.pdc.write
+
+val kills = PdcKey(NamespacedKey("myplugin", "kills"), PdcCodec.INT)
+
+fun countKill() {
+    val now = player.read(kills).getOrElse { 0 } ?: 0
+    player.persistentDataContainer.write(kills, now + 1)
+}
+```
+
+## Testing
+
+| Bukkit | Sculk |
+| --- | --- |
+| MockBukkit, or a test server | fakes from `sculk-testkit`: `FakeCommandSource`, `FakeRuntime`, `FakeExecutor` |
+
+The fakes run your real command specs, menus, placeholders and configs without a server. See
+[Testing](/concepts/testing/).

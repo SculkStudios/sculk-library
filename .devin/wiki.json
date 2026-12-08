@@ -1,0 +1,33 @@
+{
+  "repo_notes": [
+    {
+      "content": "Sculk Studio 6 is a Kotlin library for Paper, Folia, Canvas and Velocity plugins, published as many small sculk-* modules versioned together by sculk-bom. The development branch is dev; main carries 5.x until 6.0 ships, so describe dev. The rules and their reasons are in the root documents: MODULES.md (which module owns what and what it may depend on), THREADING.md (execution contexts and Folia safety), API_POLICY.md (the @SculkStable, @SculkExperimental and @SculkInternal markers), COMPATIBILITY.md (supported server versions) and docs/adr (decisions). User documentation is the docs site under docs/src/content/docs, served at https://docs.sculk.studio; prefer linking it over restating it."
+    },
+    {
+      "content": "Ignore docs/research (dated research notes, not current behaviour), build output and integration-tests/* except as evidence of what is tested on a real server. Every public declaration carries exactly one stability marker; experimental APIs need @OptIn(SculkExperimental::class), so say when an API is experimental. Fallible I/O and user input return SculkResult rather than throwing. Every interface a plugin calls has a fake, in the module's testing package or in sculk-testkit."
+    }
+  ],
+  "pages": [
+    { "title": "Overview", "purpose": "What Sculk Studio is, the platforms it supports and how the modules fit together, from README.md, MODULES.md and REBUILD.md." },
+    { "title": "Getting started", "purpose": "Creating a plugin with sculkInit and the Sculk Gradle plugin, SculkPaperPlugin versus Sculk.attach, and the first command, from docs/src/content/docs/start." },
+    { "title": "Runtime, scopes and lifecycle", "purpose": "SculkRuntime, PaperRuntime and VelocityRuntime, SculkScope and ResourceScope ownership, SculkHandle, capabilities and services, in sculk-core and sculk-paper." },
+    { "title": "Threading and execution contexts", "purpose": "ExecutionContext (Global, Region, Entity, Async, Proxy), withEntity, withRegion, withGlobal, withAsync, tasks and how the same code runs on Paper and Folia, from THREADING.md and sculk-coroutines." },
+    { "title": "Results and failures", "purpose": "SculkResult and SculkFailure, when Sculk returns a failure instead of throwing, and the helper functions, in sculk-core." },
+    { "title": "Commands", "purpose": "The command DSL in sculk-commands and its Paper and Velocity adapters: arguments, literals, flags, permissions, cooldowns, confirmation and help." },
+    { "title": "Events and permissions", "purpose": "sculk-events listen, observe and await, event priorities, and permission descriptors and contextual checks in sculk-permissions." },
+    { "title": "Text and placeholders", "purpose": "MiniMessage templates, themes and translations in sculk-text, and the PlaceholderRegistry in sculk-placeholders with its PlaceholderAPI and MiniPlaceholders bridges." },
+    { "title": "Configuration", "purpose": "Typed configs with sculk-config: loading, validation, comments, reload and save, and the in-game editor in sculk-config-admin." },
+    { "title": "Menus, items and dialogs", "purpose": "State-driven menus in sculk-inventory, item specs and persistent data in sculk-items, and dialogs in sculk-dialogs." },
+    { "title": "HUD and presentation", "purpose": "Sidebars, boss bars, action bars, tab lists, titles and books in sculk-presentation, and its packet-based variant." },
+    { "title": "Data and caching", "purpose": "sculk-data repositories and the SQLite, MySQL, MariaDB and PostgreSQL drivers, and sculk-cache with Caffeine and Valkey backends." },
+    { "title": "Networking and proxies", "purpose": "sculk-network messaging across servers, sculk-connection transfers, cookies and links, and the Velocity platform module." },
+    { "title": "Content and world", "purpose": "Recipes, loot, advancements, registries, entities, NPCs, scenes, effects, resource packs and world editing modules." },
+    { "title": "Packets", "purpose": "sculk-packets-api and its Paper, PacketEvents and ProtocolLib backends, and which features need packets." },
+    { "title": "Integrations", "purpose": "Optional bridges to LuckPerms, Vault, PlaceholderAPI, MiniPlaceholders, WorldEdit, Floodgate, ViaVersion, spark, Nexo, Oraxen, ItemsAdder and CraftEngine, and their licensing from LICENSING.md." },
+    { "title": "Web and Discord", "purpose": "sculk-web routes and its Ktor server, and the sculk-discord API with its JDA backend." },
+    { "title": "Testing", "purpose": "sculk-testkit fakes (FakeRuntime, FakeExecutor, FakeCommandSource and the rest), module testing packages, and the real-server integration tests under integration-tests." },
+    { "title": "Build tooling", "purpose": "The Sculk Gradle and Maven plugins, sculkInit, sculkAgentFiles, the BOM, version catalog and paper-all, and the build-logic convention plugins." },
+    { "title": "API policy and compatibility", "purpose": "Stability markers, ABI dumps, deprecation, and the supported Paper, Folia, Canvas and Velocity versions, from API_POLICY.md and COMPATIBILITY.md." },
+    { "title": "Architecture decisions", "purpose": "A guide to the ADRs in docs/adr: what was decided, grouped by area, linking each record." }
+  ]
+}
