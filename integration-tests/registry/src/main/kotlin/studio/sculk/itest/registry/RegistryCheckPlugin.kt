@@ -331,7 +331,7 @@ class RegistryCheckPlugin :
             // The plain serializer flattens the translatable announcement to its key.
             val done = eventually(bot, "ADVANCEMENTPROGRESS") { it.fields[0] == root && it.fields[1] == "1/1" }
             val announced = eventually(bot, "CHAT") { it.fields[0].contains("chat.type.advancement.task") }
-            val sent = bot.count("ADVANCEMENT") { it.fields[0] == root && it.fields.getOrNull(1) == "Sculk Root" } > 0
+            val sent = bot.count("ADVANCEMENT") { it.fields[0] == root && it.fields.getOrNull(2) == "Sculk Root" } > 0
             (granted && done && announced && sent && BOOTSTRAPPED["advancements"] is SculkResult.Success<*>) to
                 "granted $granted, client done $done, announced $announced, sent $sent, ${advancementEvents(bot)}"
         }
