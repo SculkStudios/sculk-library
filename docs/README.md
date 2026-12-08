@@ -1,49 +1,39 @@
-# Starlight Starter Kit: Basics
+# Sculk documentation site
 
-[![Built with Starlight](https://astro.badg.es/v2/built-with-starlight/tiny.svg)](https://starlight.astro.build)
+The source of the Sculk documentation site: a custom Astro 7 site (ADR-0031), built with Bun and
+deployed to Cloudflare Workers from `main`. How it fits together is in
+[`DOCS_ARCHITECTURE.md`](../DOCS_ARCHITECTURE.md).
 
-```
-bun create astro@latest -- --template starlight
-```
+## Build and preview
 
-> 🧑‍🚀 **Seasoned astronaut?** Delete this file. Have fun!
-
-## 🚀 Project Structure
-
-Inside of your Astro + Starlight project, you'll see the following folders and files:
-
-```
-.
-├── public/
-├── src/
-│   ├── assets/
-│   ├── content/
-│   │   └── docs/
-│   └── content.config.ts
-├── astro.config.mjs
-├── package.json
-└── tsconfig.json
+```sh
+cd docs
+bun install --frozen-lockfile
+bun run dev      # local preview with reload
+bun run build    # what CI builds, into dist/
+bun run preview  # serves dist/
 ```
 
-Starlight looks for `.md` or `.mdx` files in the `src/content/docs/` directory. Each file is exposed as a route based on its file name.
+The build reads `MODULES.md` from the repository root, so run it inside a full checkout. The API
+reference is not committed: run `./gradlew syncApiReference` from the repository root first if you
+want `/api/` to resolve locally.
 
-Images can be added to `src/assets/` and embedded in Markdown with a relative link.
+## Add a page
 
-Static assets, like favicons, can be placed in the `public/` directory.
+1. Create the MDX file under `src/content/docs/`; its path is its URL. Copy the frontmatter of a
+   sibling page: `title` and `description` are required, `module`, `since`, `runs` and `support`
+   are described in `src/content.config.ts`.
+2. Add its id (the path without `.mdx`) to the right category in `src/lib/nav.ts`. The build fails
+   if a published page is missing from the sidebar or the sidebar names a page that does not exist.
 
-## 🧞 Commands
+## Generated parts
 
-All commands are run from the root of the project, from a terminal:
+- The roadmap page's module tables come from `MODULES.md` (`src/components/ModuleRoadmap.astro`
+  and `src/lib/repo-tables.ts`). Change a module's status there, not on the page.
+- The API reference under `/api/` is Dokka output copied into `public/api/` by `syncApiReference`.
 
-| Command                   | Action                                           |
-| :------------------------ | :----------------------------------------------- |
-| `bun install`             | Installs dependencies                            |
-| `bun dev`             | Starts local dev server at `localhost:4321`      |
-| `bun build`           | Build your production site to `./dist/`          |
-| `bun preview`         | Preview your build locally, before deploying     |
-| `bun astro ...`       | Run CLI commands like `astro add`, `astro check` |
-| `bun astro -- --help` | Get help using the Astro CLI                     |
+## Internal notes
 
-## 👀 Want to learn more?
-
-Check out [Starlight’s docs](https://starlight.astro.build/), read [the Astro documentation](https://docs.astro.build), or jump into the [Astro Discord server](https://astro.build/chat).
+`PRODUCT.md` (the product brief) and `DESIGN.md` (the design system) are working notes for the
+site's authors. They are not content pages and are not published. `research/` holds the research
+reports behind the ADRs in `adr/`.

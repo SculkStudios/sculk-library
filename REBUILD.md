@@ -51,7 +51,7 @@ platform API must not prevent them later.
 | Scope of 6.0 | Every module in `MODULES.md`. Nothing is deferred to 6.1; where a plan is thin it is strengthened, not cut. | The rebuild replaces the whole 5.x surface and the integrations authors rely on. |
 | Commands | Each platform's own Brigadier: Paper's `io.papermc.paper.command.brigadier` API and Velocity's `BrigadierCommand`. The neutral `sculk-commands` module has no Brigadier dependency (ADR-0022). | Native client-side validation without binding a neutral module to one Brigadier build. |
 | Packets | PacketEvents primary, ProtocolLib where tests pass. Both `compileOnly`, never bundled. Scoreboard surfaces on Folia need an opt-in packet module (ADR-0023). | Upstream tracks protocol changes; Sculk should not. Licence stance in `LICENSING.md`. |
-| Documentation | Custom portal, framework chosen after the spike in `docs/research/g-docs-spike.md`. | Navigation and badges are generated from a manifest; a hand-maintained sidebar is a defect. |
+| Documentation | A custom Astro site without Starlight (ADR-0031, superseding ADR-0016), described in `DOCS_ARCHITECTURE.md`. | The sidebar is written by hand in reading order and checked by the build: a published page missing from it, or an entry with no page, fails the build. The roadmap is rendered from `MODULES.md`, and per-page platform support comes from frontmatter. |
 
 Decisions that need research evidence are recorded as ADRs under `docs/adr/`.
 
