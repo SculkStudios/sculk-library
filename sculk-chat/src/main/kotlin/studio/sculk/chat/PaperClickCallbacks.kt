@@ -10,6 +10,7 @@ import studio.sculk.ResourceScope
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.execution.SculkScope
+import studio.sculk.paper.PaperProbes
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.paper.service
 import studio.sculk.text.CallbackClick
@@ -110,11 +111,10 @@ internal object CustomClicks {
 
     // Probed once: custom clicks exist from Paper 1.21.7, and the adapter is compiled against the newest anchor.
     val adapter: CustomClickAdapter? by lazy {
-        val loader = CustomClicks::class.java.classLoader
-        if (runCatching { Class.forName("io.papermc.paper.event.player.PlayerCustomClickEvent", false, loader) }.isFailure) {
-            null
-        } else {
-            Class.forName(ADAPTER, true, loader).getDeclaredConstructor().newInstance() as CustomClickAdapter
-        }
+        PaperProbes.loadIf(
+            PaperProbes.classExists("io.papermc.paper.event.player.PlayerCustomClickEvent"),
+            CustomClickAdapter::class,
+            ADAPTER,
+        )
     }
 }

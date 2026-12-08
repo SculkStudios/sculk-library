@@ -125,10 +125,19 @@ public object PaperCapabilities {
         Probe(POST_EFFECTS, "io.papermc.paper.entity.PlayerPostEffects", "Minecraft 26.3"),
     )
 
+    // Probed once per server: the API cannot change while it runs.
+    private val present: Map<CapabilityKey<Unit>, Boolean> by lazy {
+        PROBES.associate { it.key to PaperPlatformDetector.classExists(it.className) }
+    }
+
+    internal fun isPresent(key: CapabilityKey<Unit>): Boolean = requireNotNull(present[key]) { "${key.id} is not a Paper capability" }
+
     internal fun resolve(builder: Capabilities.Builder) {
         PROBES.forEach { probe ->
-            val present = PaperPlatformDetector.classExists(probe.className)
-            builder.resolve(probe.key, if (present) Capability.Native(Unit) else Capability.Unavailable("added in ${probe.since}"))
+            builder.resolve(
+                probe.key,
+                if (isPresent(probe.key)) Capability.Native(Unit) else Capability.Unavailable("added in ${probe.since}"),
+            )
         }
     }
 }

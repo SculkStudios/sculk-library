@@ -14,6 +14,8 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.annotation.SculkStable
 import studio.sculk.paper.OwnerTasks
+import studio.sculk.paper.PaperCapabilities
+import studio.sculk.paper.PaperProbes
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.paper.requireSameOption
 import studio.sculk.paper.service
@@ -231,14 +233,6 @@ internal object DialogAdapters {
     // Probed once: the dialog API exists from Paper 1.21.7, and the adapter is compiled against the
     // newest anchor, so it is never linked where the API is missing.
 
-    private val available: Boolean by lazy {
-        runCatching { Class.forName("io.papermc.paper.dialog.Dialog", false, DialogAdapters::class.java.classLoader) }.isSuccess
-    }
-
     /** A new adapter, holding no showing yet, or null where the server has no dialogs. */
-    fun create(): DialogAdapter? = if (available) {
-        Class.forName(MODERN_ADAPTER, true, DialogAdapters::class.java.classLoader).getDeclaredConstructor().newInstance() as DialogAdapter
-    } else {
-        null
-    }
+    fun create(): DialogAdapter? = PaperProbes.loadIf(PaperProbes.has(PaperCapabilities.DIALOGS), DialogAdapter::class, MODERN_ADAPTER)
 }

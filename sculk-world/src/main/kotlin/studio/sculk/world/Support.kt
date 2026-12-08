@@ -3,6 +3,7 @@ package studio.sculk.world
 import net.kyori.adventure.key.InvalidKeyException
 import net.kyori.adventure.key.Key
 import org.bukkit.Bukkit
+import studio.sculk.paper.PaperProbes
 
 /** Throws [IllegalStateException] unless the caller is on the global region, the main thread on Paper. */
 internal fun requireGlobal(what: String) {
@@ -12,12 +13,7 @@ internal fun requireGlobal(what: String) {
 }
 
 /** Whether the server has the class [name]; probed without initialising it. */
-internal fun classExists(name: String): Boolean = try {
-    Class.forName(name, false, GameRuleNames::class.java.classLoader)
-    true
-} catch (missing: ClassNotFoundException) {
-    false
-}
+internal fun classExists(name: String): Boolean = PaperProbes.classExists(name)
 
 /** [text] as a key, `minecraft:` when it has no namespace, or null when it is not a valid key. */
 internal fun keyOrNull(text: String): Key? = try {
