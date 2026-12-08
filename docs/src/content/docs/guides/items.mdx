@@ -334,7 +334,7 @@ renames so a spec is written once:
 | `splitLines` | `UnsupportedCapability` | `UnsupportedCapability` | `UnsupportedCapability`; written on 26.4 |
 | `unbreakable` | valued component | flag component | flag component |
 
-`integration-tests/items` writes every component on each anchor and reads it back from the real stack.
+Every component in this table is written and read back from a real stack on each anchor in CI.
 
 ## Items in configuration
 
@@ -568,6 +568,5 @@ need a real server.
 
 <Aside>
   Item stacks themselves need a server: since 1.21 Paper's API-only `ItemStack` delegates to the
-  server implementation. Test specs as data, and stacks on a real server as Sculk's own
-  `integration-tests/items` suite does on every supported Paper version.
+  server implementation. Test specs as data, and stacks on a real server.
 </Aside>

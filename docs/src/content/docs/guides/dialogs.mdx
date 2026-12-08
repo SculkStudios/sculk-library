@@ -224,12 +224,9 @@ false) a dialog shows its `fallback` instead, on the player's thread. A dialog w
 prompt, a [menu](/guides/menus/) or nothing, is a decision only your plugin can make.
 
 <Aside>
-  Sculk's `integration-tests/dialogs` suite shows a form to a real client on every supported Paper
-  version, Folia and Canvas, answers it with valid and invalid values, does the same for a dialog
-  registered at bootstrap and offered on the pause screen, and checks the fallback on 1.21.4. On
-  Paper 26.3 it also opens a list entry, a server links dialog, an item body with the base fields,
-  link, copy and command buttons, and a wizard that goes back and refuses a forged press of a step
-  no longer on screen.
+  Dialogs are answered by a real client in CI on every supported Paper version, Folia and Canvas,
+  including registered dialogs, the 1.21.4 fallback, and a forged press of a step no longer on
+  screen, which is refused.
 </Aside>
 
 ## Testing

@@ -196,7 +196,7 @@ Riding entities:
   does this itself; Folia would refuse the teleport, so Sculk dismounts it first.
 - A teleport to another world keeps the handle: the entity keeps its UUID and the handle follows it.
 
-To teleport and simply carry on where you are, `sculk-paper`'s `entity.teleportTo(location)` does
+To teleport and carry on where you are, `sculk-paper`'s `entity.teleportTo(location)` does
 that.
 
 ## Riding and seats
@@ -377,11 +377,7 @@ records every spawn and models the handle's lifecycle: closing scopes, `unload()
 registry.
 
 <Aside>
-  Sculk's `integration-tests/entity` suite runs on every supported Paper version, Folia and Canvas.
-  It checks the spec as a spawn listener sees it, every attribute key, refused spawns, removal
-  reasons, scope closing, a persistent entity across a chunk reload with its goals back, teleports
-  across regions, to the nether and with passengers, walks that arrive, give up, time out or lose
-  their mob, and goals running on the mob's thread. A real client sits on a seat and sneaks off it,
-  rides a pig across regions and to the nether, is killed through a damage source and gets the death
-  message, sees a variant, a pose and a leash arrive, and rejoins without a scoped modifier.
+  Spawns, handles across chunk reloads, teleports across regions and dimensions, walks, goals, seats
+  and rideables are checked in CI on every supported Paper version, Folia and Canvas, the seats and
+  rides with a real client.
 </Aside>

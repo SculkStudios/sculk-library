@@ -135,6 +135,16 @@ still names a moved class.
 `api-version`, error or warning. `api-version` is missing, malformed, older than Sculk supports or newer than
 the Paper API you compile against.
 
+### SD007
+
+`api-version-below-usage`, error. Paper API your classes use is missing on a version your `api-version`
+claims. Gradle only; see [the compatibility report](/start/gradle-plugin/#the-compatibility-report).
+
+### SD008
+
+`paper-api-at-risk`, warning. Paper API your classes use was removed on the newest version, is experimental,
+or was not checked for an `api-version` between tested versions. Gradle only.
+
 ## Runtime checks
 
 ### SD101
@@ -199,5 +209,5 @@ runs for anyone: set a permission on it. A destructive branch that runs without 
 as info. A branch with nothing to run and nothing after it is a declaration slip. The check reads the
 commands registered through `sculk-commands-paper` or `sculk-commands-velocity`, matching words by name only.
 
-Primary-thread blocking is not a check: Sculk's executors do not measure it yet. The development thread
-checker that will is planned.
+Primary-thread blocking is not a check: Sculk's executors do not measure it. The development thread
+checker catches work on the wrong thread, not work that blocks the right one.

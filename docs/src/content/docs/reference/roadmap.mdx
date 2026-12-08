@@ -7,16 +7,15 @@ import { Aside } from '~/components/mdx';
 import ModuleRoadmap from '../../../components/ModuleRoadmap.astro';
 
 Every module below ships in 6.0; nothing is deferred to a later minor release. The status says
-where the implementation stands on the `dev` branch today:
+where the implementation stands on the `dev` branch:
 
-- **done**: exists, is tested and has a committed ABI dump. You can build it with
-  `publishToMavenLocal` today.
+- **done**: exists, is tested and has a committed ABI dump. `publishToMavenLocal` builds it.
 - **in progress**: exists but is incomplete.
-- **planned**: designed, with no code yet. **Not available**: there is no artifact to depend on,
-  and the API described in the design documents may change before it is built.
+- **planned**: designed, with no code. There is no artifact to depend on, and the API described in
+  the design documents may change before it is built.
 
 <Aside type="caution">
-  Nothing is published to Maven Central yet, including the modules marked done. See
+  Nothing is published to Maven Central, including the modules marked done. See
   [installation](/start/installation/).
 </Aside>
 
@@ -24,18 +23,18 @@ where the implementation stands on the `dev` branch today:
 
 ## Milestones
 
-The order in which the planned modules are built, and the gate each milestone must pass, is in
-[`REBUILD.md`](https://github.com/SculkStudios/sculk-library/blob/dev/REBUILD.md#milestones-and-gates).
-In short: M0 to M5 are done, from research and build engineering through the author-experience
-modules (text, config, commands, events, permissions) and items, inventory, dialogs and presentation
-to scenes, effects, resource packs, world, data, network, packets, integrations, Discord and web.
-M1's supply-chain checks moved to M3, where they are in force, and M7. M6 (tooling and docs) is
-mostly built: the BOM, the version catalog, `sculk-paper-all`, the Gradle plugin with its build-time
-checks, the Maven plugin, the project generator for Gradle, Modrinth and Hangar publishing, update
-checks and the runtime Doctor. Still open are a Maven project template and compiled documentation
-snippets checked in CI. M7 (hardening and the release candidate) is under way: leak, concurrency and
-fuzz tests, the SBOM, reproducible release artifacts and the hardening from the first security audit
-are done; the release key, provenance attestations, macro benchmarks and the migration guide are not.
+Milestones M0 to M5 are done: research, build engineering, the core and platforms, the
+author-experience modules, content and UI, and the world, data, network and integration modules.
+
+M6, tooling and docs, is done except a Maven project template and compiled snippets on the guides,
+concepts and most migration pages.
+
+M7, hardening and the release candidate, has leak, concurrency and fuzz tests, an SBOM, reproducible
+release artifacts, macro benchmarks and the first security audit's hardening in place. Still open are
+the release key and provenance attestations, which need the repository public, and the migration
+guide's symbol tables.
 
 Sculk 6.0 does not ship while any planned module is missing, a supported platform fails in CI, or
-a documentation example fails to compile.
+a documentation example fails to compile. The full status per milestone and the release-blocker
+checklist are in
+[`REBUILD.md`](https://github.com/SculkStudios/sculk-library/blob/dev/REBUILD.md#milestones-and-gates).
