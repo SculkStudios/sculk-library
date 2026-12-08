@@ -10,7 +10,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import net.kyori.adventure.text.Component
-import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
 import org.bukkit.Bukkit
 import org.bukkit.Location
 import org.bukkit.World
@@ -35,7 +34,6 @@ import studio.sculk.paper.ref
 import studio.sculk.paper.withEntity
 import studio.sculk.paper.withRegion
 import studio.sculk.placeholder.PlaceholderChange
-import studio.sculk.text.RecordingResolver
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -70,9 +68,6 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
     // Where the displays stand or are about to: written by the driver, and by the target's thread while following.
     @Volatile private var position: Location? = (anchor as? Anchor.At)?.location
 
-    // Every tag a render has asked for, so a change to any other costs no command. Guarded by lock when written.
-    @Volatile private var watched: Set<String> = emptySet()
-
     // The chunk this scene waits for, read when it closes.
     @Volatile private var awaited: ChunkKey? = null
 
@@ -94,21 +89,10 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
     // Driver only.
     private var shown: SceneSpec = SceneSpec.EMPTY
     private var applied: Viewers = viewers
-    private val slots = LinkedHashMap<SlotKey, Slot>()
+    private val slots = LinkedHashMap<SlotKey, SceneSlot>()
     private val animated = HashMap<String, Pair<Animation, Transform>>()
 
-    private class Slot(val key: SlotKey, node: SceneNode) {
-        @Volatile var node: SceneNode = node
-        var entity: Entity? = null
-        var sent: Component? = null
-        var tags: Set<String> = emptySet()
-
-        // Set on the region thread in the spawn callback, for per-viewer text drawn on one shared entity.
-        @Volatile var perViewer: ViewerText? = null
-        val viewerTags: MutableSet<String> = ConcurrentHashMap.newKeySet()
-
-        val drawnPerViewer: Boolean get() = key.viewer == null && (node as? TextNode)?.perViewer == true
-    }
+    private val renderer = SceneTextRenderer(scenes) { this.anchor }
 
     private sealed interface Command {
         data object Reconcile : Command
@@ -219,7 +203,7 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
     }
 
     fun signal(change: PlaceholderChange, tag: String) {
-        if (isOpen && tag in watched) send(Command.Dirty(change))
+        if (isOpen && renderer.watches(tag)) send(Command.Dirty(change))
     }
 
     fun removed(entity: UUID) {
@@ -307,18 +291,18 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
         val keys = SceneRules.slots(target, wanted) { scenes.player(it) != null }
         val keep = keys.toSet()
         slots.values.filter { it.key !in keep }.forEach { despawn(it) }
-        keys.forEach { key -> slots.getOrPut(key) { Slot(key, target.requireNode(key.node)) } }
+        keys.forEach { key -> slots.getOrPut(key) { SceneSlot(key, target.requireNode(key.node)) } }
         val changed = applied.changed(wanted)
         applied = wanted
-        applyViews(views(changed, slots.values.filter { it.key.viewer == null }))
+        ScenePlacement.apply(scenes, ScenePlacement.views(changed, slots.values.filter { it.key.viewer == null }, applied))
         spawnMissing()
     }
 
-    private fun slotsOf(node: String): List<Slot> = slots.values.filter { it.key.node == node }
+    private fun slotsOf(node: String): List<SceneSlot> = slots.values.filter { it.key.node == node }
 
     private suspend fun rejoined(viewer: UUID) {
         reconcile()
-        applyViews(views(setOf(viewer), slots.values.filter { it.key.viewer == null }))
+        ScenePlacement.apply(scenes, ScenePlacement.views(setOf(viewer), slots.values.filter { it.key.viewer == null }, applied))
     }
 
     private suspend fun removed(command: Command.Removed) {
@@ -342,7 +326,7 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
     }
 
     private suspend fun go(from: Location?, to: Location) {
-        when (stepFrom(from, to)) {
+        when (ScenePlacement.step(from, to)) {
             SceneRules.Step.STAY -> {}
 
             SceneRules.Step.GLIDE -> live.values.forEach { entity ->
@@ -353,8 +337,7 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
         }
     }
 
-    private fun placeOf(entity: UUID, at: Location): Location =
-        offsets[entity]?.let { at.clone().add(it.x.toDouble(), it.y.toDouble(), it.z.toDouble()) } ?: at
+    private fun placeOf(entity: UUID, at: Location): Location = offsets[entity]?.let { ScenePlacement.at(at, it) } ?: at
 
     private suspend fun spawnMissing() {
         val missing = slots.values.filter { it.entity == null }
@@ -364,7 +347,7 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
         }
         isSpawned = false
         val at = position ?: return
-        val chunk = chunkOf(at) ?: return
+        val chunk = ScenePlacement.chunkOf(at) ?: return
         val world = at.world ?: return
         // Registered before the check, so a load between the two is never missed.
         awaitChunk(chunk)
@@ -382,14 +365,14 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
         if (!loaded) return
         stopAwaiting()
         val owners = missing.mapNotNull { it.key.viewer }
-        applyViews(views(applied.listed + owners, missing))
+        ScenePlacement.apply(scenes, ScenePlacement.views(applied.listed + owners, missing, applied))
         isSpawned = slots.values.all { it.entity != null }
         // The followed entity may have moved on while the displays were being made.
         position?.let { now -> if (now != at) go(at, now) }
     }
 
     /** Spawns [slot]'s entity, fully drawn before it joins the world, calling [joining] just before it does. Region thread only. */
-    private fun spawn(slot: Slot, world: World, at: Location, joining: () -> Unit) {
+    private fun spawn(slot: SceneSlot, world: World, at: Location, joining: () -> Unit) {
         slot.sent = null
         val node = drawn(slot.node)
         val content = if (slot.drawnPerViewer) Content.Text(SHARED_TEXT) else content(slot, node, Part.entries.toSet())
@@ -413,7 +396,7 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
                 joining()
             }
 
-            is InteractionNode -> world.spawn(placeAt(at, node.offset), Interaction::class.java) {
+            is InteractionNode -> world.spawn(ScenePlacement.at(at, node.offset), Interaction::class.java) {
                 DisplayWriter.configure(it, node, visible)
                 joining()
             }
@@ -430,15 +413,12 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
         }
     }
 
-    private fun attachPerViewer(slot: Slot, world: World, display: TextDisplay) {
+    private fun attachPerViewer(slot: SceneSlot, world: World, display: TextDisplay) {
         val texts = scenes.texts ?: return
-        val handle = texts.attach(world.uid, display.entityId) { viewer -> renderFor(slot, viewer) }
+        val handle = texts.attach(world.uid, display.entityId) { viewer -> renderer.renderFor(slot, viewer) }
         slot.perViewer = handle
         drawnPerViewer += handle
     }
-
-    private fun placeAt(at: Location, offset: Vec3): Location =
-        at.clone().add(offset.x.toDouble(), offset.y.toDouble(), offset.z.toDouble())
 
     /** [node] as it is drawn now: with the transform of a running animation, if any. */
     private fun drawn(node: SceneNode): SceneNode {
@@ -446,12 +426,12 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
         return node.withDisplay(node.display.copy(transform = transform, interpolationTicks = 0, interpolationDelayTicks = 0))
     }
 
-    private suspend fun redraw(slot: Slot, parts: Set<Part>) {
+    private suspend fun redraw(slot: SceneSlot, parts: Set<Part>) {
         val entity = slot.entity ?: return
         val node = slot.node
         val own = if (slot.drawnPerViewer) parts - Part.TEXT else parts
         val content = content(slot, node, own)
-        val place = position?.let { at -> (node as? InteractionNode)?.let { placeAt(at, it.offset) } }
+        val place = position?.let { at -> (node as? InteractionNode)?.let { ScenePlacement.at(at, it.offset) } }
         val result = withEntity(entity) {
             when {
                 entity is Display -> DisplayWriter.write(entity, node, own, content)
@@ -485,7 +465,7 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
     }
 
     /** Draws again the texts [which] picks, given each slot and its per-viewer viewers, for those viewers. */
-    private suspend fun rerender(which: (Slot, Set<UUID>) -> Set<UUID>) {
+    private suspend fun rerender(which: (SceneSlot, Set<UUID>) -> Set<UUID>) {
         for (slot in slots.values.filter { it.node is TextNode && it.entity != null }) {
             val perViewer = slot.perViewer
             if (slot.drawnPerViewer && perViewer != null) {
@@ -496,90 +476,28 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
         }
     }
 
-    private fun redrawViewers(slot: Slot, viewers: Set<UUID>) {
+    private fun redrawViewers(slot: SceneSlot, viewers: Set<UUID>) {
         val perViewer = slot.perViewer ?: return
-        viewers.forEach { perViewer.send(it, renderFor(slot, it)) }
+        viewers.forEach { perViewer.send(it, renderer.renderFor(slot, it)) }
     }
 
-    private fun content(slot: Slot, node: SceneNode, parts: Set<Part>): Content? = when (node) {
-        is TextNode -> if (Part.TEXT in parts) render(slot, node)?.let { Content.Text(it) } else null
+    private fun content(slot: SceneSlot, node: SceneNode, parts: Set<Part>): Content? = when (node) {
+        is TextNode -> if (Part.TEXT in parts) renderer.render(slot, node)?.let { Content.Text(it) } else null
         is ItemNode -> if (Part.ITEM in parts) Content.Item(node.item.create(scenes.text)) else null
         is BlockNode -> if (Part.BLOCK in parts) Content.Block(Bukkit.createBlockData(node.state)) else null
         is InteractionNode -> null
     }
 
-    /** The text for [slot], or null when it renders as what was last sent. */
-    private fun render(slot: Slot, node: TextNode): Component? {
-        val used = HashSet<String>()
-        val resolver = resolver(slot.key.viewer)?.let { RecordingResolver(it, used, ::watch) } ?: TagResolver.empty()
-        val rendered = scenes.text.render(node.text, resolver)
-        slot.tags = used
-        if (rendered == slot.sent) return null
-        slot.sent = rendered
-        return rendered
-    }
-
-    /** [viewer]'s text of a shared per-viewer slot. Any thread, the network's included: it reads only volatile and concurrent state. */
-    private fun renderFor(slot: Slot, viewer: UUID): Component {
-        val node = slot.node as? TextNode ?: return Component.empty()
-        val resolver = resolver(viewer)?.let { RecordingResolver(it, slot.viewerTags, ::watch) } ?: TagResolver.empty()
-        return scenes.text.render(node.text, resolver)
-    }
-
-    private fun resolver(viewer: UUID?): TagResolver? {
-        val registry = scenes.placeholders ?: return null
-        val target = (anchor as? Anchor.Following)?.entity
-        val player = viewer?.let(scenes::player)
-        return when {
-            player != null && target != null -> registry.resolver(player, target)
-            player != null -> registry.resolver(player)
-            target != null -> registry.resolver(target)
-            else -> registry.resolver()
-        }
-    }
-
-    private fun watch(tag: String) {
-        if (tag in watched) return
-        synchronized(lock) { watched = watched + tag }
-    }
-
     private fun targetId(): UUID? = (anchor as? Anchor.Following)?.entity?.uniqueId
 
-    /** For each viewer, the entities among [among] to show or hide for them now. */
-    private fun views(players: Collection<UUID>, among: Collection<Slot>): Map<UUID, List<Pair<Entity, Boolean>>> {
-        val views = HashMap<UUID, MutableList<Pair<Entity, Boolean>>>()
-        for (slot in among) {
-            val entity = slot.entity ?: continue
-            val owner = slot.key.viewer
-            if (owner != null) {
-                if (owner in players) views.getOrPut(owner) { ArrayList() } += entity to true
-                continue
-            }
-            players.forEach { views.getOrPut(it) { ArrayList() } += entity to applied.sees(it) }
-        }
-        return views
-    }
-
-    // Paper keeps who sees what on the viewer, so the viewer's own thread changes it.
-    private suspend fun applyViews(views: Map<UUID, List<Pair<Entity, Boolean>>>) {
-        for ((viewer, entities) in views) {
-            val player = scenes.player(viewer) ?: continue
-            withEntity(player) {
-                entities.forEach { (entity, show) ->
-                    if (show) player.showEntity(scenes.plugin, entity) else player.hideEntity(scenes.plugin, entity)
-                }
-            }
-        }
-    }
-
-    private suspend fun despawn(slot: Slot, keepSlot: Boolean = false) {
+    private suspend fun despawn(slot: SceneSlot, keepSlot: Boolean = false) {
         val entity = slot.entity
         forget(slot)
         if (!keepSlot) slots.remove(slot.key)
         if (entity != null) withEntity(entity) { entity.remove() }
     }
 
-    private fun forget(slot: Slot) {
+    private fun forget(slot: SceneSlot) {
         slot.entity?.let { entity ->
             live.remove(entity.uniqueId)
             offsets.remove(entity.uniqueId)
@@ -639,18 +557,6 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
         awaited = null
     }
 
-    private fun chunkOf(location: Location?): ChunkKey? {
-        if (location == null || !location.isWorldLoaded) return null
-        val world = location.world ?: return null
-        return ChunkKey(world.uid, location.blockX shr 4, location.blockZ shr 4)
-    }
-
-    private fun stepFrom(last: Location?, next: Location): SceneRules.Step {
-        if (last == null || !last.isWorldLoaded || !next.isWorldLoaded) return SceneRules.Step.RESPAWN
-        val sameWorld = last.world == next.world
-        return SceneRules.step(sameWorld, if (sameWorld) last.distanceSquared(next) else 0.0)
-    }
-
     /** Follows [anchor]'s entity on its own thread; the scene closes when the entity leaves the world. */
     private fun following(anchor: Anchor.Following): Job? {
         val offset = anchor.offset
@@ -674,7 +580,7 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
 
     /** One observed position of the followed entity, on its thread. */
     private fun CoroutineScope.track(next: Location) {
-        when (stepFrom(position, next)) {
+        when (ScenePlacement.step(position, next)) {
             SceneRules.Step.STAY -> {}
 
             SceneRules.Step.RESPAWN -> {
