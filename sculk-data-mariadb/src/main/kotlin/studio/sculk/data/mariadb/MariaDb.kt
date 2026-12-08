@@ -5,9 +5,12 @@ import studio.sculk.Secret
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.data.DatabaseConfig
 import studio.sculk.data.DatabaseDriver
+import studio.sculk.data.DatabaseEngine
+import studio.sculk.data.DatabaseSettings
 import studio.sculk.data.Dialect
 import studio.sculk.data.DriverSupport
 import studio.sculk.map
+import java.nio.file.Path
 
 /**
  * MariaDB 10.5 or later through MariaDB Connector/J (`org.mariadb.jdbc:mariadb-java-client`).
@@ -26,6 +29,11 @@ public object MariaDb : DatabaseDriver {
     override val library: String get() = "MariaDB Connector/J (org.mariadb.jdbc:mariadb-java-client)"
 
     override fun prepare(config: DatabaseConfig): DatabaseConfig = config.with { properties = DEFAULTS + properties }
+
+    override val engine: DatabaseEngine get() = DatabaseEngine.MARIADB
+
+    override fun configure(settings: DatabaseSettings, dataFolder: Path): SculkResult<DatabaseConfig> =
+        server(settings.host, settings.database, settings.username, settings.password, settings.port ?: engine.defaultPort ?: 0)
 
     /**
      * A database on the MariaDB server at [host]. Fails with [studio.sculk.SculkFailure.InvalidInput]

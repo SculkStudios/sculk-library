@@ -7,7 +7,10 @@ import org.junit.jupiter.api.Test
 import studio.sculk.SculkFailure
 import studio.sculk.Secret
 import studio.sculk.data.ColumnType
+import studio.sculk.data.DatabaseEngine
+import studio.sculk.data.DatabaseSettings
 import studio.sculk.getOrThrow
+import java.nio.file.Path
 import java.sql.SQLException
 
 class PostgresTest {
@@ -23,6 +26,17 @@ class PostgresTest {
         assertEquals("jdbc:postgresql://db:5432/game", config.url)
         assertEquals("true", config.properties["reWriteBatchedInserts"])
         assertInstanceOf(SculkFailure.InvalidInput::class.java, Postgres.server("db", "game", "sculk", Secret("p"), port = 0))
+    }
+
+    @Test
+    fun `settings naming postgresql pick this driver and its default port`() {
+        val settings = DatabaseSettings(engine = DatabaseEngine.POSTGRESQL, host = "db", database = "game", password = Secret("p"))
+
+        val config = settings.toConfig(Path.of("plugins/Game"), Postgres).getOrThrow()
+
+        assertEquals("jdbc:postgresql://db:5432/game", config.url)
+        assertEquals("p", config.password?.reveal())
+        assertEquals("postgresql", config.name)
     }
 
     @Test
