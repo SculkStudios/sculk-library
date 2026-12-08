@@ -313,6 +313,35 @@ MariaDB, and a busy or locked file on SQLite. No other failure is retried.
 A transaction inside another joins it and keeps the outer one's options; a conflict inside it fails
 the outer transaction, which retries only if the outer options say so.
 
+## Raw SQL
+
+For SQL a repository cannot express, such as a join or an engine function, `connection` lends a JDBC
+connection to a block:
+
+```kotlin
+val top: List<Pair<String, Long>> = database.connection { connection ->
+    connection.prepareStatement("SELECT account, SUM(amount) FROM ledger GROUP BY account ORDER BY 2 DESC LIMIT ?").use { statement ->
+        statement.setInt(1, 10)
+        statement.executeQuery().use { rows ->
+            buildList { while (rows.next()) add(rows.getString(1) to rows.getLong(2)) }
+        }
+    }
+}.getOrThrow()
+```
+
+- Inside `transaction {}` it is the transaction's connection, and a failure rolls the transaction
+  back. Outside one, each statement commits on its own.
+- The block runs on the database's threads and must not suspend.
+- The connection is lent, not given. `close`, `commit`, `rollback` (except to a savepoint),
+  `setAutoCommit`, `setReadOnly`, `setTransactionIsolation`, `setSchema` and `unwrap` throw: the
+  database owns them, and `TransactionOptions` sets them. Once the block returns, the connection and
+  every statement and result set made from it refuse every call, so keeping one cannot reach a
+  connection someone else now holds.
+- Each statement starts with the configured `queryTimeout`.
+- Put values in as `?` parameters, never into the SQL text.
+- `FakeDatabase` runs no SQL, so there it returns `SculkFailure.UnsupportedCapability`; test such code
+  against SQLite.
+
 ## Migration
 
 When a repository opens a table that already exists, Sculk adds a column for each new property and

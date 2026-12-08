@@ -21,6 +21,7 @@ public abstract class studio/sculk/data/Condition {
 
 public abstract interface class studio/sculk/data/Database : studio/sculk/SculkHandle {
 	public static final field Companion Lstudio/sculk/data/Database$Companion;
+	public abstract fun connection (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getName ()Ljava/lang/String;
 	public abstract fun isClosed ()Z
 	public abstract fun migrate (Ljava/util/List;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -333,6 +334,7 @@ public final class studio/sculk/data/testing/FakeDatabase : studio/sculk/data/Da
 	public fun <init> (Ljava/lang/String;)V
 	public synthetic fun <init> (Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun close ()V
+	public fun connection (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getName ()Ljava/lang/String;
 	public fun isClosed ()Z
 	public fun migrate (Ljava/util/List;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

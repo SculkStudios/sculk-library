@@ -164,6 +164,16 @@ internal class JdbcDatabase private constructor(
         return transaction.failure ?: SculkResult.success(value)
     }
 
+    override suspend fun <R> connection(block: (Connection) -> R): SculkResult<R> =
+        withConnection("run a connection block on database $name", write = true) { pooled ->
+            val lent = LentConnection(pooled, queryTimeoutSeconds)
+            try {
+                block(lent.connection)
+            } finally {
+                lent.end()
+            }
+        }
+
     internal suspend fun inTransaction(): Boolean = currentCoroutineContext()[transactionKey] != null
 
     /**

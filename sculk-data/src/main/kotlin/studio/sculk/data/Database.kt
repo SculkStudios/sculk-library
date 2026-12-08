@@ -7,6 +7,7 @@ import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.execution.SculkScope
+import java.sql.Connection
 
 /**
  * A pool of connections to one database, and the repositories over its tables.
@@ -76,6 +77,25 @@ public interface Database : SculkHandle {
 
     /** [transaction] with [TransactionOptions.DEFAULT]: the engine's isolation, no timeout and no retry. */
     public suspend fun <R> transaction(block: suspend () -> R): SculkResult<R> = transaction(TransactionOptions.DEFAULT, block)
+
+    /**
+     * Runs [block] with a JDBC connection, for SQL a repository cannot express. Inside a [transaction]
+     * it is the transaction's connection, and a failure rolls the transaction back; outside one each
+     * statement commits on its own, and once the block has a connection it runs to the end even if the
+     * caller is cancelled. [block] runs on the database's threads, never the caller's, and must not
+     * suspend or wait for other database calls.
+     *
+     * The connection is lent: closing it, changing its transaction or settings (`commit`, `rollback`
+     * without a savepoint, `setAutoCommit`, `setReadOnly`, `setTransactionIsolation`, `setSchema` and
+     * the like) and `unwrap` throw [java.sql.SQLException], and it and every statement and result set
+     * made from it refuse every call once the block returns, so keeping one past the block cannot reach
+     * the pooled connection. Each statement made from it starts with [DatabaseConfig.queryTimeout].
+     * Values go in as parameters of a prepared statement, never into the SQL text.
+     *
+     * An [java.sql.SQLException] from the block becomes the failure its dialect names, as for
+     * repositories; anything else it throws becomes [DatabaseFailure.QueryFailed].
+     */
+    public suspend fun <R> connection(block: (Connection) -> R): SculkResult<R>
 
     /**
      * Applies each of [scripts] not yet recorded in the [history] table, in version order, and records

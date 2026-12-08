@@ -22,6 +22,7 @@ import studio.sculk.data.RowException
 import studio.sculk.data.TransactionOptions
 import studio.sculk.data.TransactionRuns
 import studio.sculk.map
+import java.sql.Connection
 import java.sql.SQLException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -76,6 +77,13 @@ public class FakeDatabase(override val name: String = "fake") : Database {
         }
         return SculkResult.success(FakeRepository(this, schema, id, stored))
     }
+
+    // The fake keeps rows, not SQL, so it cannot run what a block would send.
+    override suspend fun <R> connection(block: (Connection) -> R): SculkResult<R> = SculkFailure.UnsupportedCapability(
+        "a JDBC connection",
+        "FakeDatabase keeps rows in memory and runs no SQL",
+        hint = "Test code that uses Database.connection against SQLite through Sqlite.file.",
+    )
 
     override suspend fun migrate(scripts: List<MigrationScript>, history: String): SculkResult<MigrationReport> {
         check(currentCoroutineContext()[key] == null) { "migrate commits each script itself, so it cannot run inside a transaction." }
