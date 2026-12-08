@@ -18,6 +18,9 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.sqrt
 
 /**
  * The backend-neutral half of [Packets]: handler ordering and containment, virtual entities and
@@ -35,6 +38,7 @@ internal class PacketEngine(private val runtime: SculkRuntime, private val scope
     private val entitiesById = ConcurrentHashMap<Pair<WorldKey, Int>, VirtualEntityImpl>()
     private val clickGuard = AtomicBoolean()
     private val lastUse = ConcurrentHashMap<UUID, LastUse>()
+    private val clickBudgets = ConcurrentHashMap<UUID, ClickBudget>()
 
     internal val executor: SculkExecutor get() = scope.execution.executor
     internal val version: MinecraftVersion? get() = runtime.platform.minecraft
@@ -164,6 +168,7 @@ internal class PacketEngine(private val runtime: SculkRuntime, private val scope
         blockStores.forEach { it.left(viewer) }
         entityStores.forEach { it.left(viewer) }
         lastUse.remove(viewer)
+        clickBudgets.remove(viewer)
     }
 
     override fun entities(scope: SculkScope): VirtualEntities {
@@ -233,22 +238,72 @@ internal class PacketEngine(private val runtime: SculkRuntime, private val scope
 
     private class LastUse(val entityId: Int, val action: InteractEntity.Action, val hand: InteractEntity.Hand?, val nanos: Long)
 
-    /** Runs [action] on [viewer]'s own entity context, if they are still online. */
-    internal fun onViewer(viewer: UUID, action: () -> Unit) {
-        val ref = source.entity(viewer) ?: return
-        executor.schedule(
-            ExecutionContext.Entity(ref),
-            0,
-            object : SculkExecutor.Work {
-                override fun run() {
-                    try {
-                        action()
-                    } catch (failure: Exception) {
-                        runtime.log.error("A virtual entity click handler failed for $viewer.", failure)
+    /**
+     * Whether [viewer] may have one more click handled, on the connection's thread before anything is
+     * scheduled. A guard that cancels a packet keeps it from Paper's own packet limiter, so this is
+     * the limit for clicks on virtual entities; a viewer who keeps flooding past it is kicked once.
+     */
+    internal fun admitsClick(viewer: UUID): Boolean {
+        val now = runtime.clock.monotonicNanos()
+        val budget = clickBudgets.computeIfAbsent(viewer) { ClickBudget(now) }
+        return when (budget.take(now)) {
+            ClickBudget.Outcome.TAKEN -> true
+
+            ClickBudget.Outcome.DROPPED -> false
+
+            ClickBudget.Outcome.FLOODED -> {
+                runtime.log.warn("$viewer sent more than ${ClickBudget.KICK_AFTER} virtual entity clicks over the limit and was kicked.")
+                onViewer(viewer, release = {}) { source.kick(viewer, "Too many entity interactions.") }
+                false
+            }
+        }
+    }
+
+    /**
+     * Whether [viewer] can reach an entity standing at [target] in [world]; on the viewer's own thread.
+     * The entity is taken as a player-sized box, and the tolerance is the one the server allows a real click.
+     */
+    internal fun reaches(viewer: UUID, world: WorldKey, target: EntityPosition): Boolean {
+        val reach = source.reach(viewer) ?: return false
+        if (reach.world != world) return false
+        val dx = max(abs(reach.eye.x - target.x) - HALF_WIDTH, 0.0)
+        val dz = max(abs(reach.eye.z - target.z) - HALF_WIDTH, 0.0)
+        val dy = when {
+            reach.eye.y < target.y -> target.y - reach.eye.y
+            reach.eye.y > target.y + HEIGHT -> reach.eye.y - target.y - HEIGHT
+            else -> 0.0
+        }
+        return sqrt(dx * dx + dy * dy + dz * dz) <= reach.range + REACH_TOLERANCE
+    }
+
+    /** Runs [action] on [viewer]'s own entity context, if they are still online; [release] runs once whatever happens. */
+    internal fun onViewer(viewer: UUID, release: () -> Unit, action: () -> Unit) {
+        val ref = source.entity(viewer)
+        if (ref == null) {
+            release()
+            return
+        }
+        try {
+            executor.schedule(
+                ExecutionContext.Entity(ref),
+                0,
+                object : SculkExecutor.Work {
+                    override fun run() {
+                        try {
+                            release()
+                            action()
+                        } catch (failure: Exception) {
+                            runtime.log.error("A virtual entity click handler failed for $viewer.", failure)
+                        }
                     }
-                }
-            },
-        )
+
+                    override fun retired() = release()
+                },
+            )
+        } catch (closing: IllegalStateException) {
+            release()
+            throw closing
+        }
     }
 
     private inner class Registration(
@@ -323,5 +378,10 @@ internal class PacketEngine(private val runtime: SculkRuntime, private val scope
 
         // One tick: both halves of one click are sent together, and a second click comes far later.
         const val SAME_CLICK_NANOS: Long = 50_000_000
+
+        // Vanilla allows a click this far beyond the interaction range, for latency (ServerGamePacketListenerImpl).
+        const val REACH_TOLERANCE = 3.0
+        const val HALF_WIDTH = 0.5
+        const val HEIGHT = 2.0
     }
 }

@@ -7,6 +7,7 @@ import studio.sculk.execution.EntityRef
 import studio.sculk.execution.WorldKey
 import studio.sculk.packet.BlockPosition
 import studio.sculk.packet.ClientboundPacket
+import studio.sculk.packet.EntityPosition
 import studio.sculk.packet.Packet
 import studio.sculk.packet.PacketType
 import studio.sculk.runtime.SculkRuntime
@@ -67,7 +68,17 @@ public interface PacketBackend {
 
     /** The protocol version [viewer]'s client speaks, which differs from the server's behind ViaVersion; null when not online. */
     public fun protocolVersion(viewer: UUID): Int?
+
+    /** Where [viewer]'s eyes are and how far they reach an entity; called on the viewer's own thread. Null when not online. */
+    public fun reach(viewer: UUID): ViewerReach?
+
+    /** Disconnects [viewer], showing them [reason]; called on the viewer's own thread. */
+    public fun kick(viewer: UUID, reason: String)
 }
+
+/** A viewer's eye position in [world] and their entity interaction range, in blocks. Not API. */
+@SculkInternal
+public class ViewerReach(public val world: WorldKey, public val eye: EntityPosition, public val range: Double)
 
 /** Where a backend delivers what it sees. Not API. */
 @SculkInternal

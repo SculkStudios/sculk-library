@@ -36,6 +36,13 @@ class AmountInputTest {
     }
 
     @Test
+    fun `an amount longer than the field takes reads as null without being parsed`() {
+        val padded = "0".repeat(DialogInput.Amount("price", "Price").maxLength) + "250"
+        assertNull(answer(padded).amount("price"))
+        assertNull(answer("1" + "0".repeat(100_000)).amount("price"))
+    }
+
+    @Test
     fun `an amount input fails where it is declared when its bounds cannot hold`() {
         assertThrows<IllegalArgumentException> { DialogInput.Amount("price", "Price", min = BigDecimal.TEN, max = BigDecimal.ONE) }
         assertThrows<IllegalArgumentException> { DialogInput.Amount("price", "Price", max = BigDecimal.TEN, initial = BigDecimal("11")) }

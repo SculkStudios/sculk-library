@@ -90,6 +90,7 @@ import studio.sculk.packet.spi.EntityLayout
 import studio.sculk.packet.spi.PacketBackend
 import studio.sculk.packet.spi.PacketSink
 import studio.sculk.packet.spi.PacketVerdict
+import studio.sculk.packet.spi.ViewerReach
 import studio.sculk.packet.spi.WireEntry
 import studio.sculk.packet.spi.WireKind
 import studio.sculk.paper.PaperRuntime
@@ -145,6 +146,10 @@ internal class PacketEventsBackend(private val runtime: PaperRuntime) : PacketBa
     override fun world(viewer: UUID): WorldKey? = paper.world(viewer)
 
     override fun entity(viewer: UUID): EntityRef? = paper.entity(viewer)
+
+    override fun reach(viewer: UUID): ViewerReach? = paper.reach(viewer)
+
+    override fun kick(viewer: UUID, reason: String) = paper.kick(viewer, reason)
 
     override fun resendBlocks(viewer: UUID, world: WorldKey, positions: Collection<BlockPosition>) =
         paper.resendBlocks(viewer, world, positions)

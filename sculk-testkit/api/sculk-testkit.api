@@ -168,9 +168,12 @@ public final class studio/sculk/testkit/FakePackets : studio/sculk/packet/Packet
 	public fun guard (Lstudio/sculk/packet/PacketType;Lstudio/sculk/packet/PacketPriority;Lstudio/sculk/packet/GuardFailure;ILkotlin/jvm/functions/Function1;)Lstudio/sculk/packet/PacketHandle;
 	public final fun join-bxMww6M (Lstudio/sculk/execution/EntityRef;Ljava/lang/String;Ljava/lang/Integer;)V
 	public static synthetic fun join-bxMww6M$default (Lstudio/sculk/testkit/FakePackets;Lstudio/sculk/execution/EntityRef;Ljava/lang/String;Ljava/lang/Integer;ILjava/lang/Object;)V
+	public final fun kickReason (Ljava/util/UUID;)Ljava/lang/String;
 	public final fun leave (Ljava/util/UUID;)V
 	public final fun moveTo-oUSOWuo (Ljava/util/UUID;Ljava/lang/String;)V
 	public fun observe (Lstudio/sculk/packet/PacketType;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/packet/PacketHandle;
+	public final fun place (Ljava/util/UUID;Lstudio/sculk/packet/EntityPosition;D)V
+	public static synthetic fun place$default (Lstudio/sculk/testkit/FakePackets;Ljava/util/UUID;Lstudio/sculk/packet/EntityPosition;DILjava/lang/Object;)V
 	public fun protocolVersion (Ljava/util/UUID;)Lstudio/sculk/SculkResult;
 	public final fun received (Ljava/util/UUID;)Ljava/util/List;
 	public final fun restored (Ljava/util/UUID;)Ljava/util/List;

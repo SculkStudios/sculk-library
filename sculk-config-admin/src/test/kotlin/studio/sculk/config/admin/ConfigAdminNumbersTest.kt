@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import studio.sculk.config.ConfigField
+import studio.sculk.dialog.DialogInput
 
 /** How the editor turns sliders and clicks into the text it saves. */
 class ConfigAdminNumbersTest {
@@ -38,5 +39,20 @@ class ConfigAdminNumbersTest {
         assertEquals("0.2", decimalStep("0.1", 0.0..1.0, down = false, large = true))
         assertEquals("0", decimalStep("0.05", 0.0..1.0, down = true, large = true))
         assertEquals("1", decimalStep("0.95", 0.0..1.0, down = false, large = true))
+    }
+
+    @Test
+    fun `a text setting longer than the old 256 limit gets a dialog input that holds it with room to grow`() {
+        val long = "x".repeat(300)
+        val limit = textLimit(long)
+        assertEquals(556, limit)
+        assertEquals(long, DialogInput.Text("f0", "motd", long, maxLength = limit ?: 0).initial)
+        assertEquals(256, textLimit(""))
+        assertEquals(32_767, textLimit("x".repeat(32_700)))
+    }
+
+    @Test
+    fun `a text setting beyond the client's dialog limit is left to the file instead of failing`() {
+        assertNull(textLimit("x".repeat(32_768)))
     }
 }

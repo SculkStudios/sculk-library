@@ -230,14 +230,13 @@ public class ValkeyCaches private constructor(
     /** A message on the events channel: who sent it, what happened, to which cache and key. */
     private fun received(message: ByteArray) {
         try {
-            val buffer = ByteBuffer.wrap(message)
-            val sender = ByteArray(16).also(buffer::get)
-            if (sender.contentEquals(origin)) return
-            val kind = buffer.get()
-            val name = String(ByteArray(buffer.get().toInt() and 0xFF).also(buffer::get))
-            val key = ByteArray(buffer.int).also(buffer::get)
-            val payload = ByteArray(buffer.remaining()).also(buffer::get)
-            caches[name]?.applyRemote(kind, key, payload)
+            val event = CacheEvent.decode(message)
+            if (event == null) {
+                onFailure(IllegalArgumentException("A malformed cache event was dropped."))
+                return
+            }
+            if (event.sender.contentEquals(origin)) return
+            caches[event.cache]?.applyRemote(event.kind, event.key, event.payload)
         } catch (error: RuntimeException) {
             onFailure(error)
         }

@@ -10,6 +10,7 @@ import studio.sculk.execution.EntityRef
 import studio.sculk.execution.WorldKey
 import studio.sculk.packet.spi.PacketBackend
 import studio.sculk.packet.spi.PacketSink
+import studio.sculk.packet.spi.ViewerReach
 import studio.sculk.testkit.FakeRuntime
 import java.util.UUID
 
@@ -46,5 +47,9 @@ class SendFailureTest {
         override fun resendBlocks(viewer: UUID, world: WorldKey, positions: Collection<BlockPosition>) = Unit
 
         override fun protocolVersion(viewer: UUID): Int? = null
+
+        override fun reach(viewer: UUID): ViewerReach? = null
+
+        override fun kick(viewer: UUID, reason: String) = Unit
     }
 }

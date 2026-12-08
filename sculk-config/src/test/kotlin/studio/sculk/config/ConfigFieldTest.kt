@@ -1,12 +1,16 @@
+@file:OptIn(SculkExperimental::class)
+
 package studio.sculk.config
 
 import kotlinx.serialization.Serializable
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import studio.sculk.SculkResult
 import studio.sculk.Secret
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.getOrThrow
 import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArrayList
@@ -94,6 +98,36 @@ class ConfigFieldTest {
         assertTrue(unknown is InvalidConfig && unknown.path == "tags", unknown.toString())
         assertEquals(before, file.readText())
         assertEquals(27, config.value.slots)
+    }
+
+    @Test
+    fun `an update takes its text literally and never reads the environment, set or unset`() {
+        val environment = mapOf("DATABASE_PASSWORD" to "s3cret")
+        val config = SculkConfig.load<ShopSettings>(file) { this.environment = environment::get }.getOrThrow()
+        val updated = config.update(mapOf("storage.host" to "\${DATABASE_PASSWORD}", "title" to "\${UNSET_VARIABLE}")).getOrThrow()
+        assertEquals("\${DATABASE_PASSWORD}", updated.storage.host)
+        assertEquals("\${UNSET_VARIABLE}", updated.title)
+        val text = file.readText()
+        assertFalse("s3cret" in text, text)
+        assertTrue("\$\${DATABASE_PASSWORD}" in text, text)
+        val fields = config.fields().associateBy { it.path }
+        assertEquals("\${DATABASE_PASSWORD}", fields.getValue("storage.host").current)
+        assertFalse(fields.getValue("storage.host").fromEnvironment)
+    }
+
+    @Test
+    fun `a setting the file reads from the environment shows its placeholder, never the variable's value`() {
+        file.writeText("title: \${SHOP_TITLE}\nstorage:\n  host: \${DB_HOST:-db.local}\n")
+        val environment = mapOf("SHOP_TITLE" to "s3cret", "DB_HOST" to "internal.example")
+        val config = SculkConfig.load<ShopSettings>(file) { this.environment = environment::get }.getOrThrow()
+        assertEquals("s3cret", config.value.title)
+        val fields = config.fields().associateBy { it.path }
+        assertEquals("\${SHOP_TITLE}", fields.getValue("title").current)
+        assertTrue(fields.getValue("title").fromEnvironment)
+        assertEquals("\${DB_HOST:-db.local}", fields.getValue("storage.host").current)
+        assertEquals("27", fields.getValue("slots").current)
+        assertFalse(fields.getValue("slots").fromEnvironment)
+        assertFalse(fields.values.any { "s3cret" in it.current || "internal.example" in it.current })
     }
 
     @Test

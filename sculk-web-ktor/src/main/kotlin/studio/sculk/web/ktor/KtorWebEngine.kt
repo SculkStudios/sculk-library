@@ -2,7 +2,6 @@ package studio.sculk.web.ktor
 
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
-import io.ktor.http.content.ByteArrayContent
 import io.ktor.http.content.OutgoingContent
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.ApplicationCallPipeline
@@ -17,7 +16,9 @@ import io.ktor.server.request.httpMethod
 import io.ktor.server.request.receiveChannel
 import io.ktor.server.request.uri
 import io.ktor.server.response.respond
+import io.ktor.utils.io.ByteWriteChannel
 import io.ktor.utils.io.readAvailable
+import io.ktor.utils.io.writeFully
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import studio.sculk.SculkFailure
@@ -109,9 +110,14 @@ public class KtorWebEngine(public val stopTimeoutMillis: Long = DEFAULT_STOP_TIM
         val body = WebBodySource { limit -> readBody(call, limit) }
         val incoming = IncomingRequest(request.httpMethod.value, request.uri, WebHeaders(headers), request.local.remoteAddress, body)
         val response = dispatcher.dispatch(incoming)
-        for ((name, value) in response.headers) call.response.headers.append(name, value, safeOnly = false)
-        response.etag?.let { call.response.headers.append("ETag", it, safeOnly = false) }
-        call.respond(content(response, head = request.httpMethod.value == "HEAD"))
+        // Ktor's respond returns once the body is written into the connection, or throws when the client left.
+        try {
+            for ((name, value) in response.headers) call.response.headers.append(name, value, safeOnly = false)
+            response.etag?.let { call.response.headers.append("ETag", it, safeOnly = false) }
+            call.respond(content(response, head = request.httpMethod.value == "HEAD"))
+        } finally {
+            response.sent()
+        }
     }
 
     private suspend fun readBody(call: ApplicationCall, limit: Long): ByteArray? {
@@ -139,7 +145,7 @@ public class KtorWebEngine(public val stopTimeoutMillis: Long = DEFAULT_STOP_TIM
         return when (body) {
             is WebBody.Empty -> headersOnly(status, type, null)
 
-            is WebBody.Bytes -> ByteArrayContent(body.bytes(), type, status)
+            is WebBody.Bytes -> SharedBytesContent(body, type, status)
 
             is WebBody.File -> object : OutgoingContent.ReadChannelContent() {
                 private val file = LocalPathContent(body.path, type ?: ContentType.Application.OctetStream)
@@ -184,5 +190,30 @@ public class KtorWebEngine(public val stopTimeoutMillis: Long = DEFAULT_STOP_TIM
         public const val DEFAULT_STOP_TIMEOUT: Long = 1_000
         private const val MAX_STOP_TIMEOUT = 30_000L
         private const val INITIAL_BUFFER = 8 * 1024
+    }
+}
+
+/**
+ * Streams a shared body in chunks from a read-only view, so concurrent responses for one large
+ * body never copy it whole; each chunk waits for the connection to drain before the next.
+ */
+internal class SharedBytesContent(private val body: WebBody.Bytes, type: ContentType?, status: HttpStatusCode) :
+    OutgoingContent.WriteChannelContent() {
+    override val status: HttpStatusCode = status
+    override val contentType: ContentType? = type
+    override val contentLength: Long get() = body.size
+
+    override suspend fun writeTo(channel: ByteWriteChannel) {
+        val buffer = body.buffer()
+        while (buffer.hasRemaining()) {
+            val chunk = buffer.slice().limit(minOf(CHUNK, buffer.remaining()))
+            buffer.position(buffer.position() + chunk.remaining())
+            channel.writeFully(chunk)
+            channel.flush()
+        }
+    }
+
+    private companion object {
+        private const val CHUNK = 64 * 1024
     }
 }

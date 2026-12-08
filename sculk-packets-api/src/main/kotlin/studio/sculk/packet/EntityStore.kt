@@ -93,6 +93,9 @@ internal class VirtualEntityImpl(
 
     @Volatile private var clickHandler: ((VirtualClick) -> Unit)? = null
 
+    @Volatile private var checksReach = true
+    private val pendingClicks = ConcurrentHashMap.newKeySet<UUID>()
+
     override val position: EntityPosition get() = synchronized(lock) { at }
     override val values: EntityValues get() = synchronized(lock) { current }
     override val viewers: Set<UUID> get() = synchronized(lock) { shownTo.toSet() }
@@ -128,15 +131,23 @@ internal class VirtualEntityImpl(
         if (values.fields.isNotEmpty()) forViewersHere { engine.source.send(it, EntityMetadata(entityId, values), silently = true) }
     }
 
-    override fun onClick(handler: (VirtualClick) -> Unit) {
+    override fun onClick(checkReach: Boolean, handler: (VirtualClick) -> Unit) {
+        checksReach = checkReach
         clickHandler = handler
     }
 
+    // On the connection's thread: the budget and the pending mark are taken before anything is scheduled,
+    // so a flood of clicks costs one task per viewer and entity at most.
     internal fun clicked(viewer: UUID, packet: InteractEntity) {
         if (engine.repeatsLastUse(viewer, entityId, packet)) return
         val handler = clickHandler ?: return
+        if (!engine.admitsClick(viewer)) return
+        if (!pendingClicks.add(viewer)) return
         val click = VirtualClick(viewer, this, packet.action, packet.hand, packet.sneaking)
-        engine.onViewer(viewer) { handler(click) }
+        val reach = checksReach
+        engine.onViewer(viewer, release = { pendingClicks.remove(viewer) }) {
+            if (!reach || engine.reaches(viewer, world, position)) handler(click)
+        }
     }
 
     internal fun resend(viewer: UUID) = synchronized(lock) {
@@ -144,6 +155,7 @@ internal class VirtualEntityImpl(
     }
 
     internal fun forget(viewer: UUID) = synchronized(lock) {
+        pendingClicks.remove(viewer)
         shownTo.remove(viewer)
     }
 

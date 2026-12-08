@@ -30,8 +30,14 @@ public class PathParam<T : Any> private constructor(
     public companion object {
         private val NAME = Regex("""[A-Za-z][A-Za-z0-9_]{0,31}""")
 
-        /** Any non-empty segment. */
-        public fun string(name: String): PathParam<String> = PathParam(name, "string", false) { it }
+        /**
+         * A non-empty segment other than `.` or `..` that holds no `/` or `\` once decoded, so the value
+         * can never name another directory. It is still not a file name: to serve files, take the
+         * rest of the path with [path] and resolve it through [FileRoot].
+         */
+        public fun string(name: String): PathParam<String> = PathParam(name, "string", false) { segment ->
+            segment.takeUnless { it == "." || it == ".." || '/' in it || '\\' in it }
+        }
 
         /** A decimal [Int]. */
         public fun int(name: String): PathParam<Int> = PathParam(name, "int", false) { it.toIntOrNull() }
