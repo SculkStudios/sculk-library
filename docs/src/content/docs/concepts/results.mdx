@@ -6,6 +6,7 @@ support:
   folia: { level: full }
   canvas: { level: full }
   velocity: { level: full }
+compiled: true
 ---
 
 Sculk separates two kinds of failure:
@@ -109,7 +110,9 @@ log as a warning with the failure's `describe()`. Pass your own to count them or
 elsewhere:
 
 ```kotlin
-val database = Database.open(sculk.scope, settings, onFailure = { failure -> metrics.count(failure) }).getOrElse { return }
+override suspend fun start() {
+    val database = Database.open(sculk.scope, settings, onFailure = { failure -> metrics.count(failure) }).getOrElse { return }
+}
 ```
 
 A reporter runs on whatever thread found the failure, often a network or pool thread, so it must
@@ -122,18 +125,20 @@ that holds back duplicates, rate-limits what is left, redacts secrets and hands 
 more sinks off the calling thread:
 
 ```kotlin
-@OptIn(SculkExperimental::class)
-val failures = Failures.open(
-    sculk.scope,
-    FailureSettings(
-        dedupWindow = 10.minutes,
-        perMinute = 10,
-        secrets = listOf(config.database.password),
-        facts = mapOf("Plugin" to pluginMeta.version, "Server" to server.version),
-    ),
-    listOf(FailureSink.log(sculk.log), FailureSink.file(dataFolder.toPath().resolve("failures.log"))),
-)
-val database = Database.open(sculk.scope, settings, onFailure = failures).getOrElse { return }
+override suspend fun start() {
+    @OptIn(SculkExperimental::class)
+    val failures = Failures.open(
+        sculk.scope,
+        FailureSettings(
+            dedupWindow = 10.minutes,
+            perMinute = 10,
+            secrets = listOf(databasePassword),
+            facts = mapOf("Plugin" to pluginMeta.version, "Server" to server.version),
+        ),
+        listOf(FailureSink.log(sculk.log), FailureSink.file(dataPath.resolve("failures.log"))),
+    )
+    val database = Database.open(sculk.scope, settings, onFailure = failures).getOrElse { return }
+}
 ```
 
 | Filter | What it does |

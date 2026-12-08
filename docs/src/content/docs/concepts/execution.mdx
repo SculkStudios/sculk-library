@@ -6,6 +6,7 @@ support:
   folia: { level: full }
   canvas: { level: full }
   velocity: { level: full, note: "Proxy and Async only: a proxy has no regions" }
+compiled: true
 ---
 
 import { Aside } from '~/components/mdx';
@@ -185,13 +186,13 @@ on thread 'sculk-Example-async'. Wrap it in withEntity(entity) { }, the thread t
 Guard your own world-touching code the same way; with development mode off, a guard is one field read.
 
 ```kotlin
-runtime.threads.requireOwner(player, "give the reward")
-runtime.threads.requireOwner(location, "place the chest")
-runtime.threads.requireGlobal("change the weather")
+sculk.threads.requireOwner(player, "give the reward")
+sculk.threads.requireOwner(location, "place the chest")
+sculk.threads.requireGlobal("change the weather")
 ```
 
 The answer is the platform's own ownership check. On Paper every game context is the main thread, so
 the checker catches what Paper lets through: world access from `withAsync`, a database callback or a
 `CompletableFuture`. On Folia and Canvas it also catches the wrong region or entity. `FakeRuntime` has
 development mode on, so the same guard fails a unit test with the same sentence. The last hundred
-violations stay in `runtime.threads.violations`.
+violations stay in `sculk.threads.violations`.
