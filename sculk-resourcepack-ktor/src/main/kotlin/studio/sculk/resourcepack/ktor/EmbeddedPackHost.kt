@@ -27,15 +27,18 @@ import kotlin.time.Duration.Companion.minutes
 /**
  * Where and how the embedded host listens.
  *
- * [host] defaults to the loopback address, which only this machine reaches; a client on another
- * machine needs `0.0.0.0` or, better, a reverse proxy in front. [publicUrl] is the address clients
- * download from, such as `https://packs.example.com/mc`, and defaults to the server's own `http` URL;
- * set it whenever a proxy or another address sits in front. [basePath] is the prefix requests arrive
- * with; when a proxy strips the prefix, leave it empty and keep it only in [publicUrl]. Forwarded
- * headers count only from [trustedProxies], so rate limits apply to the real client.
+ * [web] is where it listens, as for any `sculk-web` server: its host defaults to the loopback
+ * address, which only this machine reaches, so a client on another machine needs `0.0.0.0` or,
+ * better, a reverse proxy in front. Its base path is the prefix requests arrive with; when a proxy
+ * strips the prefix, leave it empty and keep it only in [publicUrl]. Forwarded headers count only
+ * from its trusted proxies, so rate limits apply to the real client. The host takes no request
+ * bodies and serves no health endpoint, whatever [web] says, and a [web] without a rate limit gets
+ * [DEFAULT_REQUESTS] a minute per client address: a client that downloads its pack once per join
+ * needs few.
  *
- * [rateLimit] applies per client address to every request; a client that downloads its pack once per
- * join needs few. At most [maxPacks] packs are published at once, holding at most [maxTotalBytes]
+ * [publicUrl] is the address clients download from, such as `https://packs.example.com/mc`, and
+ * defaults to the server's own `http` URL; set it whenever a proxy or another address sits in front.
+ * At most [maxPacks] packs are published at once, holding at most [maxTotalBytes]
  * between them, since every pack is held in memory; a publish past either fails with
  * `SculkFailure.InvalidInput` and leaves what was published.
  *
@@ -45,12 +48,8 @@ import kotlin.time.Duration.Companion.minutes
  */
 @SculkExperimental
 public class PackHostSettings(
-    public val port: Int,
-    public val host: String = WebSettings.LOOPBACK,
+    public val web: WebSettings,
     public val publicUrl: URI? = null,
-    public val basePath: String = "",
-    public val trustedProxies: Set<String> = emptySet(),
-    public val rateLimit: RateLimit? = RateLimit(DEFAULT_REQUESTS, 1.minutes),
     public val maxPacks: Int = DEFAULT_MAX_PACKS,
     public val maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
     public val maxDownloads: Int = DEFAULT_MAX_DOWNLOADS,
@@ -68,10 +67,29 @@ public class PackHostSettings(
         require(maxDownloadsPerClient >= 1) { "maxDownloadsPerClient is at least 1, not $maxDownloadsPerClient." }
     }
 
-    override fun toString(): String = "PackHostSettings($host:$port$basePath, public ${publicUrl ?: "own URL"})"
+    /** [web] as the host serves it: no request bodies, no health endpoint, and a rate limit. */
+    internal fun served(): WebSettings = WebSettings(
+        port = web.port,
+        host = web.host,
+        basePath = web.basePath,
+        trustedProxies = web.trustedProxies,
+        limits = WebLimits(
+            maxBodyBytes = 0,
+            requestTimeout = web.limits.requestTimeout,
+            idleTimeout = web.limits.idleTimeout,
+            maxTargetLength = web.limits.maxTargetLength,
+            maxConcurrentRequests = web.limits.maxConcurrentRequests,
+        ),
+        rateLimit = web.rateLimit ?: RateLimit(DEFAULT_REQUESTS, 1.minutes),
+        health = null,
+        clock = web.clock,
+    )
+
+    override fun toString(): String = "PackHostSettings($web, public ${publicUrl ?: "own URL"})"
 
     @SculkExperimental
     public companion object {
+        /** Requests a minute per client address when [web] sets no rate limit. */
         public const val DEFAULT_REQUESTS: Int = 30
         public const val DEFAULT_MAX_PACKS: Int = 16
 
@@ -117,7 +135,7 @@ public class EmbeddedPackHost private constructor(private val settings: PackHost
 
     override suspend fun publish(packName: String, bytes: ByteArray): SculkResult<HostedPack> {
         HostedPack.requireName(packName)
-        check(server?.isClosed == false) { "The pack host is closed; publishing to it would serve nothing." }
+        if (server?.isClosed != false) return SculkFailure.Closed("The embedded pack host")
         val sha1 = Sha1.of(bytes)
         val hosted = HostedPack(packName, URI.create("${publicUrl.toString().trimEnd('/')}/packs/$sha1.zip"), sha1, bytes.size.toLong())
         val served = Served(hosted, WebBody.Bytes.of(bytes))
@@ -243,9 +261,6 @@ public class EmbeddedPackHost private constructor(private val settings: PackHost
         // A pack's URL names its hash, so a cached copy can never be stale.
         private const val CACHE_SECONDS = 86_400
 
-        // Packs reach 250 MiB; a slow client needs time, and only GETs reach the host.
-        private val LIMITS = WebLimits(maxBodyBytes = 0, requestTimeout = 10.minutes)
-
         /**
          * Starts a host with [settings] on [engine], owned by [scope]: it stops when the scope closes at the latest,
          * or earlier with [close]. Fails with the engine's
@@ -257,16 +272,7 @@ public class EmbeddedPackHost private constructor(private val settings: PackHost
             engine: WebEngine = KtorWebEngine(),
         ): SculkResult<EmbeddedPackHost> {
             val host = EmbeddedPackHost(settings)
-            val web = WebSettings(
-                port = settings.port,
-                host = settings.host,
-                basePath = settings.basePath,
-                trustedProxies = settings.trustedProxies,
-                limits = LIMITS,
-                rateLimit = settings.rateLimit,
-                health = null,
-            )
-            return when (val started = WebServer.open(scope, web, host.routes(), engine)) {
+            return when (val started = WebServer.open(scope, settings.served(), host.routes(), engine)) {
                 is SculkFailure -> started
 
                 is SculkResult.Success -> {

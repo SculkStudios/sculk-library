@@ -56,8 +56,8 @@ val profiles = Cache.open<UUID, Profile>(
 - `absentFor` is how long the cache remembers that a key has no value. Leave it out and every lookup
   of a missing key loads again.
 - The cache belongs to `scope`. When the scope closes, at plugin disable, or when you call
-  `profiles.close()` earlier, loads still running are cancelled, the cache empties, and `get` throws
-  `IllegalStateException`.
+  `profiles.close()` earlier, loads still running are cancelled, the cache empties, and `get` returns
+  `SculkFailure.Closed`, the failure every closed Sculk handle answers with.
 
 ## Read through the cache
 
@@ -85,6 +85,55 @@ that arrive before it is back cost one query, not a hundred.
 
 `getIfPresent(key)` answers without loading: `CacheLookup.Present(value)`, `CacheLookup.Absent` for a
 remembered absence, or `CacheLookup.Missing`.
+
+### Bind the loader once
+
+When every caller loads a key the same way, bind the loader where you open the cache, so nobody can
+load it differently:
+
+```kotlin
+import studio.sculk.cache.CacheLoader
+import studio.sculk.cache.withLoader
+
+val profiles = Cache.open<UUID, Profile>(sculk.scope, settings).withLoader(
+    object : CacheLoader<UUID, Profile> {
+        override suspend fun load(key: UUID) = repository.findById(key)
+
+        // One query for many keys; without it, getAll loads them one by one.
+        override suspend fun loadAll(keys: Set<UUID>) =
+            repository.select(uuid isIn keys).map { found -> found.associateBy { it.uuid } }
+    },
+)
+
+val profile = profiles.get(player.uniqueId)
+val online = profiles.getAll(server.onlinePlayers.map { it.uniqueId })
+```
+
+A loader with only `load` can be a lambda: `.withLoader { id -> repository.findById(id) }`.
+
+### Many keys at once
+
+`getAll(keys) { missing -> ... }`, or `getAll(keys)` on a bound cache, returns a map of the keys that
+have a value. Keys already cached come from the cache, keys another caller is loading join that load,
+and the rest are loaded with one call. A key your function leaves out of its map is a key with no
+value, remembered for `absentFor`. The first failure is returned; values that did load stay cached.
+
+### Refresh before it expires
+
+```kotlin
+CacheSettings(maximumSize = 5_000, expireAfterWrite = 30.minutes, refreshAfterWrite = 1.minutes)
+```
+
+A value older than `refreshAfterWrite` is still returned at once, and that lookup starts a reload in
+the background. The reload replaces the value; if it fails, the old value stays and the failure goes
+to `onFailure` (the plugin's log by default). Only entries that are read are refreshed, so pair it
+with a longer `expireAfterWrite`.
+
+### Stats
+
+`profiles.stats()` returns hits, misses, `hitRate`, load successes and failures, the time loads took,
+evictions and refreshes since the cache opened. A low hit rate means the cache is too small or its
+entries expire too soon.
 
 ## Where loads run
 

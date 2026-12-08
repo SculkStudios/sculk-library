@@ -1,3 +1,12 @@
+public abstract interface class studio/sculk/FailureReporter {
+	public static final field Companion Lstudio/sculk/FailureReporter$Companion;
+	public abstract fun report (Lstudio/sculk/SculkFailure;)V
+}
+
+public final class studio/sculk/FailureReporter$Companion {
+	public final fun getIGNORE ()Lstudio/sculk/FailureReporter;
+}
+
 public final class studio/sculk/ResourceScope : studio/sculk/SculkHandle {
 	public static final field Companion Lstudio/sculk/ResourceScope$Companion;
 	public final fun child (Ljava/lang/String;)Lstudio/sculk/ResourceScope;
@@ -22,6 +31,14 @@ public abstract class studio/sculk/SculkFailure : studio/sculk/SculkResult {
 	public fun getHint ()Ljava/lang/String;
 	public abstract fun getMessage ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/SculkFailure$Closed : studio/sculk/SculkFailure {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getHint ()Ljava/lang/String;
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getResource ()Ljava/lang/String;
 }
 
 public final class studio/sculk/SculkFailure$IncompatibleIntegration : studio/sculk/SculkFailure {
@@ -340,6 +357,27 @@ public final class studio/sculk/service/ServiceRegistry {
 	public final fun has (Lkotlin/reflect/KClass;)Z
 	public final fun register (Lkotlin/reflect/KClass;Ljava/lang/Object;)Ljava/lang/Object;
 	public final fun require (Lkotlin/reflect/KClass;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/testing/Faults {
+	public final fun clear ()V
+	public final fun dropNext (ILjava/lang/String;)V
+	public static synthetic fun dropNext$default (Lstudio/sculk/testing/Faults;ILjava/lang/String;ILjava/lang/Object;)V
+	public final fun failNext (Lstudio/sculk/SculkFailure;ILjava/lang/String;)V
+	public static synthetic fun failNext$default (Lstudio/sculk/testing/Faults;Lstudio/sculk/SculkFailure;ILjava/lang/String;ILjava/lang/Object;)V
+	public final fun getPending ()I
+	public final fun timeOutNext (ILjava/lang/String;)V
+	public static synthetic fun timeOutNext$default (Lstudio/sculk/testing/Faults;ILjava/lang/String;ILjava/lang/Object;)V
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/testing/Faults$Kind : java/lang/Enum {
+	public static final field DROP Lstudio/sculk/testing/Faults$Kind;
+	public static final field FAIL Lstudio/sculk/testing/Faults$Kind;
+	public static final field TIME_OUT Lstudio/sculk/testing/Faults$Kind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/testing/Faults$Kind;
+	public static fun values ()[Lstudio/sculk/testing/Faults$Kind;
 }
 
 public abstract interface class studio/sculk/time/SculkClock {

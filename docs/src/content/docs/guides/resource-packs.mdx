@@ -44,11 +44,12 @@ import studio.sculk.resourcepack.RequiredPackPolicy
 import studio.sculk.resourcepack.ResourcePacks
 import studio.sculk.resourcepack.ktor.EmbeddedPackHost
 import studio.sculk.resourcepack.ktor.PackHostSettings
+import studio.sculk.web.WebSettings
 
 override suspend fun start() {
     val host = EmbeddedPackHost.open(
         sculk.scope,
-        PackHostSettings(port = 8163, host = "0.0.0.0", publicUrl = URI.create("https://packs.example.com")),
+        PackHostSettings(WebSettings(port = 8163, host = "0.0.0.0"), publicUrl = URI.create("https://packs.example.com")),
     ).getOrThrow()
     val hosted = withAsync { host.publish("ui", buildPack().toZip()) }.getOrThrow()
 
@@ -68,15 +69,17 @@ override suspend fun start() {
 `_`, `-` and `.`, and publishing the same name again replaces the pack. A pack is served at
 `/packs/<sha1>.zip`, so a new build always gets a new URL and no cache can hand out an old one. The
 response carries the SHA-1 as its `ETag` and a one-day `Cache-Control`, a client that already has it
-gets `304`, every other path is `404`, and each address may make 30 requests a minute
-(`rateLimit`). Packs are held in memory, at most 16 names (`maxPacks`) and 512 MiB in all
+gets `304`, every other path is `404`, and each address may make 30 requests a minute unless
+the `WebSettings` set their own `rateLimit`. Packs are held in memory, at most 16 names (`maxPacks`) and 512 MiB in all
 (`maxTotalBytes`) by default; a publish past either fails with `InvalidInput`.
 `host.unpublish(name)` stops serving one and `host.published` lists them. The host stops when the
 scope it was opened in closes, or with `host.close()`. `open` returns a failure instead of a host when
 the port is taken or cannot be bound, and must be called off the game threads.
 
-Behind a reverse proxy, set `publicUrl` to the address players reach, `trustedProxies` to the
-proxy's IP, and `basePath` only if the proxy forwards the prefix. Without a proxy, bind `0.0.0.0`
+Where it listens is the `WebSettings` every `sculk-web` server takes, so the same config section
+serves both; the host takes no request bodies and has no health endpoint whatever they say. Behind a
+reverse proxy, set `publicUrl` to the address players reach, the web settings' `trustedProxies` to
+the proxy's IP, and their `basePath` only if the proxy forwards the prefix. Without a proxy, bind `0.0.0.0`
 deliberately; the default `127.0.0.1` reaches only clients on the same machine.
 
 A pack you upload elsewhere goes through `ExternalPackHost(URI.create("https://cdn.example.com/packs"), verify = true)`,

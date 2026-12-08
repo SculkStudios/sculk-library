@@ -79,7 +79,7 @@ class NetworkBackendPlugin : SculkPaperPlugin() {
             Secret(Files.readString(Path.of(System.getProperty("sculk.itest.network.keyFile"))).trim()),
             mapOf(Network.PROXY to System.getProperty("sculk.itest.network.proxyKey")),
         )
-        val network = Network.open(sculk.scope, NetworkSettings("lobby", secret, identity = identity), PluginMessagingTransport(sculk.messaging), sculk.log)
+        val network = Network.open(sculk.scope, NetworkSettings("lobby", secret, identity = identity), PluginMessagingTransport(sculk.messaging))
             .getOrThrow()
         network.respond(ECHO, ExecutionContext.Async) { from, request ->
             SculkResult.success(EchoReply("${request.text}, from lobby to $from", Bukkit.getOnlinePlayers().map { it.name }.sorted()))

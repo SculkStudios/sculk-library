@@ -233,3 +233,29 @@ Bukkit or on another plugin keep their fake in their own `testing` package, for 
 `FakeDatabase` in `sculk-data`, `FakeWorlds` in `sculk-world` and `FakeLuckPerms` in
 `sculk-luckperms`, so the test kit stays free of plugin APIs. A fake refuses what it cannot model
 instead of answering plausibly.
+
+### Injecting faults
+
+`FakeDatabase`, `FakeNetwork`, `FakeDiscord` and `FakeWebEngine` each have `faults`, so a test can see
+what your code does when the outside world fails. Plan the next operations, optionally only those whose
+name contains some text:
+
+```kotlin
+database.faults.failNext(outage, matching = "insert into accounts")
+network.faults.dropNext(matching = "request economy:deposit")
+discord.faults.timeOutNext(matching = "send")
+```
+
+| Kind | What the operation does |
+| --- | --- |
+| `failNext(failure)` | returns `failure`, having done nothing |
+| `timeOutNext()` | takes longer than its caller waits, so the caller gets a `SculkFailure.Timeout` |
+| `dropNext()` | is lost on the way: a message never arrives, or a request's handler runs but its answer never returns |
+
+Each fake's `faults` documents its operation names and what each kind means there. A kind that makes
+no sense for a fake is refused with the reason: a database and Discord never lose a request silently,
+so they refuse `dropNext`, and the web engine only fails to start. A dropped answer is the case to test
+idempotency keys against: the change was made, and the caller saw a timeout.
+
+The caches have no fake: the local cache is the real one, in memory with a `FakeClock`, and a load
+fails when the function you pass it does.

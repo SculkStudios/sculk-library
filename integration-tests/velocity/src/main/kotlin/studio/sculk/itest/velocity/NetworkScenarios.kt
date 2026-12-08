@@ -97,7 +97,7 @@ internal class NetworkScenarios(private val plugin: VelocityThreadingPlugin) {
     private suspend fun scenarios(identity: NodeIdentity) {
         val secret = Secret(Files.readString(Path.of("network.secret")).trim())
         val settings = NetworkSettings(Network.PROXY, secret, identity = identity)
-        val network = Network.open(plugin.sculk.scope, settings, PluginMessagingTransport(plugin.sculk.messaging), plugin.sculk.log).getOrThrow()
+        val network = Network.open(plugin.sculk.scope, settings, PluginMessagingTransport(plugin.sculk.messaging)).getOrThrow()
         network.respond(SUM, ExecutionContext.Async) { _, request -> SculkResult.success(SumReply(request.a + request.b)) }
 
         plugin.scenario("network-backend-starts-behind-the-proxy", timeout = 300.seconds) {

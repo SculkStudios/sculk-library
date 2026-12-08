@@ -93,6 +93,16 @@ public object DriverSupport {
         if (!released) throw SQLException("The migration lock '$name' was not held by this connection.")
     }
 
+    /**
+     * The MySQL and MariaDB transient lock errors: 1213, a deadlock, and 1205, a lock wait that timed
+     * out, which reports SQLState `HY000` and so escapes [Dialect.isConflict]'s default. Both roll the
+     * transaction back (1205 only the statement, which Sculk then rolls back with the rest).
+     */
+    public fun isLockConflict(error: SQLException): Boolean = error.errorCode == ER_LOCK_DEADLOCK || error.errorCode == ER_LOCK_WAIT_TIMEOUT
+
+    private const val ER_LOCK_DEADLOCK = 1213
+    private const val ER_LOCK_WAIT_TIMEOUT = 1205
+
     /** A 64-bit key for [name], for engines whose locks are numbered, such as PostgreSQL's advisory locks. */
     public fun lockKey(name: String): Long = ByteBuffer.wrap(sha256(name)).long
 

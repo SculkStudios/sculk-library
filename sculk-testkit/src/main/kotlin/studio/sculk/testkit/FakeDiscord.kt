@@ -4,6 +4,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.discord.ActionRow
@@ -34,6 +35,7 @@ import studio.sculk.discord.SelectMenu
 import studio.sculk.discord.SentMessage
 import studio.sculk.discord.SlashCommand
 import studio.sculk.discord.Snowflake
+import studio.sculk.testing.Faults
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration
@@ -72,6 +74,24 @@ public class FakeDiscord(public val selfId: Snowflake = Snowflake(SELF)) : Disco
 
     @Volatile
     private var sink: InteractionSink? = null
+
+    /**
+     * Faults to inject into what the bot asks of Discord. Operations are named `send`, `edit`,
+     * `register commands`, `channel`, and for answers to an interaction `reply`, `defer`, `update`,
+     * `defer update`, `open modal`, `follow up` and `edit reply`. [Faults.Kind.FAIL] returns the failure
+     * given, such as a `DiscordFailure.Rejected`; [Faults.Kind.TIME_OUT] returns the
+     * [SculkFailure.Timeout] of a request Discord never answered. Either leaves nothing sent or
+     * recorded. Discord answers every request it receives, so the fake refuses [Faults.Kind.DROP].
+     */
+    public val faults: Faults = Faults(
+        "FakeDiscord",
+        mapOf(Faults.Kind.DROP to "Discord answers every request it receives; fail it or time it out instead"),
+    )
+
+    private fun injected(operation: String): SculkFailure? {
+        val fault = faults.take(operation, INJECTABLE) ?: return null
+        return fault.failure ?: SculkFailure.Timeout("Discord's answer to '$operation'", REQUEST_TIMEOUT)
+    }
 
     /** Whether a bot is connected. */
     public val isConnected: Boolean get() = sink != null
@@ -192,6 +212,7 @@ public class FakeDiscord(public val selfId: Snowflake = Snowflake(SELF)) : Disco
         override val selfId: Snowflake get() = this@FakeDiscord.selfId
 
         override suspend fun send(channelId: Snowflake, message: DiscordMessage): SculkResult<SentMessage> {
+            injected("send")?.let { return it }
             val channel = channels[channelId]
             if (channel == null || channel.hidden) return DiscordFailure.NoSuchChannel(channelId)
             val id = next()
@@ -201,6 +222,7 @@ public class FakeDiscord(public val selfId: Snowflake = Snowflake(SELF)) : Disco
         }
 
         override suspend fun edit(channelId: Snowflake, messageId: Snowflake, message: DiscordMessage): SculkResult<SentMessage> {
+            injected("edit")?.let { return it }
             if (messageLog.none { it.id == messageId && it.channelId == channelId }) {
                 return DiscordFailure.Rejected(404, UNKNOWN_MESSAGE, "Unknown Message")
             }
@@ -210,11 +232,13 @@ public class FakeDiscord(public val selfId: Snowflake = Snowflake(SELF)) : Disco
         }
 
         override suspend fun registerCommands(commands: CommandSet, guildId: Snowflake?): SculkResult<Unit> {
+            injected("register commands")?.let { return it }
             commandSets[guildId ?: GLOBAL] = commands
             return SculkResult.ok()
         }
 
-        override suspend fun channel(id: Snowflake): SculkResult<ChannelInfo> = channels[id]?.let { SculkResult.success(it) }
+        override suspend fun channel(id: Snowflake): SculkResult<ChannelInfo> = injected("channel")
+            ?: channels[id]?.let { SculkResult.success(it) }
             ?: DiscordFailure.NoSuchChannel(id)
 
         override fun close() {
@@ -231,31 +255,36 @@ public class FakeDiscord(public val selfId: Snowflake = Snowflake(SELF)) : Disco
         }
 
         override suspend fun reply(message: DiscordMessage, ephemeral: Boolean): SculkResult<Unit> {
+            injected("reply")?.let { return it }
             delivered += message
             return record(FakeAnswer.Reply(message, ephemeral))
         }
 
-        override suspend fun defer(ephemeral: Boolean): SculkResult<Unit> = record(FakeAnswer.Deferred(ephemeral))
+        override suspend fun defer(ephemeral: Boolean): SculkResult<Unit> = injected("defer") ?: record(FakeAnswer.Deferred(ephemeral))
 
         override suspend fun update(message: DiscordMessage): SculkResult<Unit> {
+            injected("update")?.let { return it }
             delivered += message
             return record(FakeAnswer.Updated(message))
         }
 
-        override suspend fun deferUpdate(): SculkResult<Unit> = record(FakeAnswer.DeferredUpdate)
+        override suspend fun deferUpdate(): SculkResult<Unit> = injected("defer update") ?: record(FakeAnswer.DeferredUpdate)
 
         override suspend fun openModal(modal: Modal): SculkResult<Unit> {
+            injected("open modal")?.let { return it }
             openModals += modal
             return record(FakeAnswer.ModalOpened(modal))
         }
 
         override suspend fun followUp(message: DiscordMessage, ephemeral: Boolean): SculkResult<SentMessage> {
+            injected("follow up")?.let { return it }
             delivered += message
             record(FakeAnswer.FollowUp(message, ephemeral))
             return SculkResult.success(SentMessage(next(), Snowflake(0)))
         }
 
         override suspend fun editReply(message: DiscordMessage): SculkResult<Unit> {
+            injected("edit reply")?.let { return it }
             delivered += message
             return record(FakeAnswer.EditedReply(message))
         }
@@ -269,6 +298,10 @@ public class FakeDiscord(public val selfId: Snowflake = Snowflake(SELF)) : Disco
         private const val FIRST_ID = 1_000_000L
         private const val LOCALE = "en-US"
         private const val UNKNOWN_MESSAGE = 10008
+        private val INJECTABLE = setOf(Faults.Kind.FAIL, Faults.Kind.TIME_OUT)
+
+        // The limit an injected timeout reports; the fake returns at once rather than wait it.
+        private val REQUEST_TIMEOUT = 10.seconds
         private val GLOBAL = Snowflake(0)
     }
 }

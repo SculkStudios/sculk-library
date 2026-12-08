@@ -100,6 +100,9 @@ internal class JdbcRepository<T : Any, K : Any>(
         }
     }
 
+    override suspend fun forEachPage(where: Condition?, pageSize: Int, action: suspend (List<T>) -> Unit): SculkResult<Long> =
+        Paging.pages(schema, where, pageSize, { select(it) }, action)
+
     override suspend fun select(query: Query): SculkResult<List<T>> {
         check(!query.locking || database.inTransaction()) { LOCK_OUTSIDE_TRANSACTION }
         val sql = compiler.select(query)

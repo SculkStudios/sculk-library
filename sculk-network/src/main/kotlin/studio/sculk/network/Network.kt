@@ -1,12 +1,12 @@
 package studio.sculk.network
 
+import studio.sculk.FailureReporter
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.capability.Capability
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkScope
-import studio.sculk.runtime.SculkLog
 import studio.sculk.time.SculkClock
 import kotlin.time.Duration
 
@@ -22,7 +22,7 @@ import kotlin.time.Duration
  * [request] suspend in the caller's context and need no particular one.
  *
  * The network belongs to the runtime it was opened on and closes with its plugin scope; closing it
- * stops its handlers and fails requests still waiting with [NetworkFailure.Closed].
+ * stops its handlers and fails requests still waiting with [studio.sculk.SculkFailure.Closed].
  */
 @SculkExperimental
 public interface Network : SculkHandle {
@@ -110,7 +110,8 @@ public interface Network : SculkHandle {
         /**
          * Opens this server's node, [NetworkSettings.node], on [transport], owned by [scope]: it closes
          * with the scope at the latest, and may be closed earlier. [transport] then belongs to the
-         * network. Dropped or failed messages are reported to [log]; [clock] stamps and ages frames.
+         * network. Messages dropped on arrival ([NetworkFailure.Dropped]) and handlers that throw are reported
+         * to [onFailure], by default the scope's [SculkScope.failures]; [clock] stamps and ages frames.
          * Fails when the transport cannot start receiving, such as an unreachable Valkey server.
          * Throws [IllegalStateException] when [scope] is already closed.
          */
@@ -118,8 +119,8 @@ public interface Network : SculkHandle {
             scope: SculkScope,
             settings: NetworkSettings,
             transport: NetworkTransport,
-            log: SculkLog,
             clock: SculkClock = SculkClock.SYSTEM,
-        ): SculkResult<Network> = NetworkNode.open(scope, settings, transport, log, clock)
+            onFailure: FailureReporter = scope.failures,
+        ): SculkResult<Network> = NetworkNode.open(scope, settings, transport, clock, onFailure)
     }
 }

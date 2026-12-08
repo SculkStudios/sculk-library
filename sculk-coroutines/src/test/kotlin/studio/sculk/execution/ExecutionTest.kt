@@ -7,9 +7,12 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import studio.sculk.SculkFailure
+import studio.sculk.SculkFailureException
 import studio.sculk.SculkHandle
 import studio.sculk.testkit.FakeEntity
 import studio.sculk.testkit.FakeExecutor
@@ -132,6 +135,16 @@ class ExecutionTest {
         executor.tick()
         assertEquals(listOf("boom"), failures.map { it.message })
         assertTrue(sibling.isActive)
+        scope.close()
+    }
+
+    @Test
+    fun `a background failure reported to a child scope reaches the root's handler as the failure itself`() {
+        val failures = mutableListOf<Throwable>()
+        val scope = SculkScope.root("plugin", FakeExecutor()) { failures += it }
+        val failure = SculkFailure.Closed("The shop")
+        scope.child("shop").failures.report(failure)
+        assertSame(failure, (failures.single() as SculkFailureException).failure)
         scope.close()
     }
 
