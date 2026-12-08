@@ -42,7 +42,7 @@ Run on 26.4-rc-2 build 48 on 2026-12-08, one server at a time:
 | --- | --- |
 | boot (with the registry alias check) | 3/3 |
 | threading | 10/10, 2 Folia and Canvas scenarios skipped |
-| commands | 14/14 |
+| commands | 23/23 |
 | items | 50/50 |
 | registry | 18/18 |
 | menus, including the exploit clicks and drags | 19/19 |
