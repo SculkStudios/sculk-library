@@ -5,10 +5,12 @@ import net.kyori.adventure.identity.Identity
 import net.kyori.adventure.pointer.Pointers
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
+import net.kyori.adventure.text.minimessage.MiniMessage
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import studio.sculk.SculkFailure
 import studio.sculk.execution.SculkScope
@@ -81,6 +83,26 @@ class PlaceholderApiTest {
         registry.global("shop:state", format = { value: String -> Component.text(value, NamedTextColor.RED) }) { "closed" }
         papi.export(registry, "shop").getOrThrow()
         assertEquals("§cclosed", papi.request("shop", "state"))
+    }
+
+    @Test
+    fun `an exported value a player wrote cannot become a click for a plugin that parses MiniMessage`() {
+        registry.audience("chat:nick") { "<click:run_command:'/op Eve'>Eve" }
+        papi.export(registry, "chat").getOrThrow()
+
+        val answer = papi.request("chat", "nick", steve)
+        val parsed = MiniMessage.miniMessage().deserialize("Hi ${answer.orEmpty()}")
+
+        assertEquals("Hi <click:run_command:'/op Eve'>Eve", parsed.plain())
+        assertNull(parsed.clickEvent())
+        assertTrue(parsed.children().all { it.clickEvent() == null })
+    }
+
+    @Test
+    fun `an export without escaping hands the value over as rendered`() {
+        registry.global("motd:line", format = { value: String -> Component.text(value, NamedTextColor.RED) }) { "<b>hi" }
+        papi.export(registry, "motd", ExportEscaping.NONE).getOrThrow()
+        assertEquals("§c<b>hi", papi.request("motd", "line"))
     }
 
     @Test
