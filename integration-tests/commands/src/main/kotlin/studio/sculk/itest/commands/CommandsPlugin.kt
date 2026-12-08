@@ -8,6 +8,7 @@ import studio.sculk.command.CommandDispatcher
 import studio.sculk.command.CommandResult
 import studio.sculk.command.CommandSource
 import studio.sculk.command.CommandSpec
+import studio.sculk.command.LabelCase
 import studio.sculk.command.SenderKind
 import studio.sculk.command.command
 import studio.sculk.command.paper.commands
@@ -123,6 +124,7 @@ class CommandsPlugin : SculkPaperPlugin() {
         "itest-heal 21",
         "itest-eco give 30",
         "itest-economy add 5",
+        "ITEST-Eco give 30",
         "itest-eco GIVE 30",
         "itest-eco reset",
         "itest-eco take 5",
@@ -169,7 +171,7 @@ class CommandsPlugin : SculkPaperPlugin() {
                     "PASS"
                 }
             }
-            results.scenario("paper-and-interpreter-agree") { conformance() }
+            results.scenario("paper-and-interpreter-agree") { conformance(commands.labelCase) }
             results.scenario("native-world-argument") {
                 val world = server.worlds.first()
                 val outcome = runOnPaper("itest-world ${world.key.asString()}")
@@ -184,12 +186,7 @@ class CommandsPlugin : SculkPaperPlugin() {
                 val outcome = runOnPaper("itest-context")
                 passIf(outcome == "global true") { "recorded '$outcome'" }
             }
-            // Paper 1.21.4's dispatchCommand lowercases the label; Paper and Folia 26 match it exactly, as the interpreter does.
-            results.scenario("a-label-in-another-case-follows-the-servers-rule") {
-                val outcome = runOnPaper("ITEST-Eco give 30")
-                val lowercases = server.minecraftVersion.startsWith("1.21")
-                passIf(outcome == (if (lowercases) "give 30" else null)) { "recorded '$outcome' on ${server.minecraftVersion}" }
-            }
+
             results.scenario("help-for-a-command-lists-its-forms-with-descriptions") {
                 val topic = server.helpMap.getHelpTopic("/itest-kit")
                 // The help map holds legacy text; its colour codes are not under test.
@@ -205,8 +202,8 @@ class CommandsPlugin : SculkPaperPlugin() {
         }
     }
 
-    private suspend fun conformance(): String {
-        val interpreter = CommandDispatcher().apply { specs.forEach(::register) }
+    private suspend fun conformance(labelCase: LabelCase): String {
+        val interpreter = CommandDispatcher(labelCase = labelCase).apply { specs.forEach(::register) }
         val mismatches = inputs.mapNotNull { input ->
             val paper = runOnPaper(input)
             val sculkOutcome = interpreter.execute(ConsoleSource, input)

@@ -27,6 +27,7 @@ import studio.sculk.command.CommandNode
 import studio.sculk.command.CommandRegistry
 import studio.sculk.command.CommandResult
 import studio.sculk.command.CommandSpec
+import studio.sculk.command.LabelCase
 import studio.sculk.command.SuggestionRunner
 import studio.sculk.command.closestWord
 import studio.sculk.command.didYouMean
@@ -62,6 +63,15 @@ public class PaperCommands internal constructor(
 
     /** Handlers for exceptions no command handles itself, such as a storage outage every command may meet. */
     public val errors: CommandErrors = CommandErrors()
+
+    /**
+     * How `Server.dispatchCommand` matches a command's name on this server; give it to a
+     * [studio.sculk.command.CommandDispatcher] that should agree with this server.
+     */
+    // Paper 1.21's CraftServer.dispatchCommand tries the Bukkit command map, which lowercases the label, before
+    // Brigadier; Paper 26's goes to Brigadier alone. Observed on 1.21.4 and 26.3.
+    public val labelCase: LabelCase =
+        if ((runtime.platform.minecraft?.major ?: 0) <= 1) LabelCase.IGNORE_CASE else LabelCase.EXACT
     private val labels: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     @Volatile

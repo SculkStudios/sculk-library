@@ -26,6 +26,7 @@ public final class studio/sculk/command/velocity/VelocityCommandSource : studio/
 public final class studio/sculk/command/velocity/VelocityCommands : studio/sculk/command/CommandRegistry {
 	public fun getCommands ()Ljava/util/List;
 	public final fun getErrors ()Lstudio/sculk/command/CommandErrors;
+	public final fun getLabelCase ()Lstudio/sculk/command/LabelCase;
 	public final fun getMessages ()Lstudio/sculk/command/CommandMessages;
 	public final fun getText ()Lstudio/sculk/text/Text;
 	public final fun register (Lstudio/sculk/command/CommandSpec;)Lstudio/sculk/SculkHandle;
