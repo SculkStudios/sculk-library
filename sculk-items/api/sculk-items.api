@@ -667,6 +667,17 @@ public final class studio/sculk/item/StatusEffect {
 public final class studio/sculk/item/StatusEffect$Companion {
 }
 
+public final class studio/sculk/item/StatusEffects {
+	public static final field INSTANCE Lstudio/sculk/item/StatusEffects;
+	public final fun give (Lorg/bukkit/entity/LivingEntity;Lstudio/sculk/item/StatusEffect;)Lstudio/sculk/SculkResult;
+	public final fun parse (Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public final fun write (Lstudio/sculk/item/StatusEffect;)Ljava/lang/String;
+}
+
+public final class studio/sculk/item/StatusEffectsKt {
+	public static final fun give (Lorg/bukkit/entity/LivingEntity;Lstudio/sculk/item/StatusEffect;)Lstudio/sculk/SculkResult;
+}
+
 public final class studio/sculk/item/SwingAnimation {
 	public fun <init> ()V
 	public fun <init> (Lstudio/sculk/item/SwingAnimation$Style;I)V

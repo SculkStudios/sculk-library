@@ -391,6 +391,21 @@ val yaml = ItemConfig.write(imported.spec)
 
 Names and lore saved as JSON components become MiniMessage templates.
 
+## Status effects as text
+
+`StatusEffects.parse` reads effects as configuration writes them, and `give` applies one:
+
+```kotlin
+val haste = StatusEffects.parse("haste 30s 2").getOrThrow()      // Haste II for 30 seconds
+player.give(haste)                                                // on the player's own thread
+StatusEffects.write(haste)                                        // "minecraft:haste 30s 2"
+```
+
+A name, a duration (`30s`, `2m`, `1h`, `100t` or `infinite`; a bare number is seconds, as XPotion
+reads it), then optionally a level counted from 1 (`2` or `II`) and the flags `ambient`, `hidden`
+and `no-icon`. Spaces and commas both separate, so XPotion's `INCREASE_DAMAGE, 60, 1` reads too.
+`give` touches the entity: call it on the thread that owns it, its region thread on Folia.
+
 ## Persistent data
 
 Declare each entry once with a codec, then read and write it on any holder: an item stack, an

@@ -71,5 +71,6 @@ registerServerSuite(
         "item-config-reads-xitemstack-names",
         "item-config-round-trip",
         "item-config-suggests-names",
+        "status-effects-from-text",
     ),
 )
