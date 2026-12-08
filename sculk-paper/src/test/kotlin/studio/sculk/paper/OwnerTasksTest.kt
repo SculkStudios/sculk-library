@@ -29,6 +29,20 @@ class OwnerTasksTest {
     }
 
     @Test
+    fun `cleanup handed over while the runtime closes is not retired by the close and still reaches its owner`() {
+        val untracked = mutableListOf<studio.sculk.execution.SculkExecutor.Work>()
+        var closing = false
+        val closingTasks =
+            OwnerTasks(executor, log, "test", stopping = { false }, closing = { closing }) { _, _, work -> untracked += work }
+        closing = true
+        closingTasks.on(steve, 0, refused = { ran += "refused" }, settled = { ran += "settled" }) { ran += "closed the menu" }
+        assertEquals(0, executor.pendingCount, "the runtime's executor never sees it, so its shutdown cannot retire it")
+        executor.shutdown()
+        untracked.single().run()
+        assertEquals(listOf("closed the menu", "settled"), ran)
+    }
+
+    @Test
     fun `work on the owner's thread runs at once unless it asked to wait`() {
         executor.schedule(
             steve,
