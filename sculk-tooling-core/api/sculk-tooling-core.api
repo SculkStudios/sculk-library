@@ -1,0 +1,27 @@
+public final class studio/sculk/tooling/LoadOrder : java/lang/Enum {
+	public static final field AFTER Lstudio/sculk/tooling/LoadOrder;
+	public static final field BEFORE Lstudio/sculk/tooling/LoadOrder;
+	public static final field OMIT Lstudio/sculk/tooling/LoadOrder;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/tooling/LoadOrder;
+	public static fun values ()[Lstudio/sculk/tooling/LoadOrder;
+}
+
+public final class studio/sculk/tooling/Packaging : java/lang/Enum {
+	public static final field LIBRARY_LOADER Lstudio/sculk/tooling/Packaging;
+	public static final field SHADE Lstudio/sculk/tooling/Packaging;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/tooling/Packaging;
+	public static fun values ()[Lstudio/sculk/tooling/Packaging;
+}
+
+public final class studio/sculk/tooling/PluginFlavour : java/lang/Enum {
+	public static final field BUKKIT Lstudio/sculk/tooling/PluginFlavour;
+	public static final field PAPER Lstudio/sculk/tooling/PluginFlavour;
+	public static final field VELOCITY Lstudio/sculk/tooling/PluginFlavour;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getMetadataFile ()Ljava/lang/String;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/tooling/PluginFlavour;
+	public static fun values ()[Lstudio/sculk/tooling/PluginFlavour;
+}
+

@@ -66,6 +66,11 @@ dependencyResolutionManagement {
                 includeModule("org.enginehub.lin-bus", "lin-bus-bom")
             }
         }
+        // run-task, which sculk-gradle-plugin wraps, is published to the Gradle Plugin Portal only.
+        exclusiveContent {
+            forRepository { gradlePluginPortal() }
+            filter { includeModule("xyz.jpenilla", "run-task") }
+        }
         // PacketEvents is published to CodeMC only (ADR-0023), and nothing else is taken from there.
         exclusiveContent {
             forRepository { maven("https://repo.codemc.io/repository/maven-releases/") }
@@ -145,6 +150,9 @@ include(
 
 // Published, generated from the modules above (ADR-0048); they carry no code.
 include(":sculk-bom", ":sculk-catalog", ":sculk-paper-all")
+
+// Published author tooling (ADR-0049); neither is a library, so neither is in the BOM.
+include(":sculk-tooling-core", ":sculk-gradle-plugin")
 
 // Never published. Each proves something about the published modules on a real server.
 include(

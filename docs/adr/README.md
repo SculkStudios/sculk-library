@@ -67,3 +67,4 @@ consequences matter more than exhaustive option surveys.
 | 0046 | [Scene interactions and animation, per-viewer text for everyone, and positional waypoints](0046-scene-interaction-animation-per-viewer-text-and-positional-waypoints.md) | Proposed |
 | 0047 | [Packet NPCs and per-viewer NPC names](0047-packet-npcs-and-per-viewer-names.md) | Proposed |
 | 0048 | [The BOM, the version catalog and sculk-paper-all, generated from one module list](0048-bom-catalog-and-paper-all.md) | Proposed |
+| 0049 | [The Sculk Gradle plugin, its shared tooling core and the Doctor](0049-gradle-plugin.md) | Proposed |
