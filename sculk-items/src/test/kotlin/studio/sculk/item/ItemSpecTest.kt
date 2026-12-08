@@ -1,9 +1,11 @@
 package studio.sculk.item
 
 import net.kyori.adventure.key.Key
+import net.kyori.adventure.text.Component
 import org.bukkit.Color
 import org.bukkit.Material
 import org.bukkit.NamespacedKey
+import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.inventory.ItemRarity
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
@@ -12,6 +14,7 @@ import org.junit.jupiter.api.assertThrows
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.pdc.PdcCodec
 import studio.sculk.pdc.PdcKey
+import kotlin.time.Duration.Companion.seconds
 
 /** Specs are data: built, compared and rejected without a server. */
 @OptIn(SculkExperimental::class)
@@ -75,6 +78,31 @@ class ItemSpecTest {
             { piercingWeapon = PiercingWeapon() },
             { kineticWeapon = KineticWeapon() },
             { minimumAttackCharge = 0.5f },
+            { customName = "<primary>Renamed" },
+            { consumable = Consumable() },
+            { food = Food(4, 2f) },
+            { useCooldown = UseCooldown(1.seconds) },
+            { useRemainder = item(Material.BOWL) },
+            { equippable = Equippable(EquipmentSlot.HEAD) },
+            { glider = true },
+            { tool = Tool() },
+            { attribute(Key.key("minecraft:luck"), 1.0) },
+            { deathProtection = DeathProtection() },
+            { damageResistant = Key.key("minecraft:is_fire") },
+            { repairable = KeySet.of(Key.key("minecraft:diamond")) },
+            { enchantable = 10 },
+            { profile = Profile(name = "Daisy") },
+            { potion = Potion(base = Key.key("minecraft:healing")) },
+            { writtenBook = WrittenBook("Rules", "Server", listOf(Component.text("Be kind"))) },
+            { writableBook = WritableBook(listOf("draft")) },
+            { container(item(Material.STONE)) },
+            { bundle(item(Material.STONE)) },
+            { chargedProjectiles(item(Material.ARROW)) },
+            { tooltipStyle = Key.key("shop:gold") },
+            { hide(Key.key("minecraft:potion_contents")) },
+            { mapColor = Color.BLUE },
+            { component(FakeComponentType.valued("shop:raw"), "value") },
+            { remove(FakeComponentType.valued<String>("shop:raw")) },
             { id = Key.key("shop:other") },
             { data(owner, "Alex") },
             { value("price", 5) },

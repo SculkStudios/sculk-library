@@ -3,6 +3,8 @@ package studio.sculk.item
 import net.kyori.adventure.key.Key
 import org.bukkit.Material
 import org.bukkit.NamespacedKey
+import org.bukkit.inventory.EquipmentSlot
+import org.bukkit.inventory.EquipmentSlotGroup
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Test
@@ -66,6 +68,38 @@ class ItemsGuideTest {
         assertEquals(AttackRange(maxReach = 4.5f, maxCreativeReach = 6.5f), halberd.attackRange)
         // The test classpath carries the 1.21.4 floor API, where the guide says check() refuses these.
         assertInstanceOf(SculkFailure.UnsupportedCapability::class.java, buckler.check().failureOrNull())
+    }
+
+    @Test
+    @OptIn(SculkExperimental::class)
+    fun `the guide's tonic, crown and hammer are plain data and pass the floor's probes`() {
+        val tonic = item(Material.PAPER) {
+            name = "<primary>Sculk Tonic"
+            consumable = Consumable(
+                duration = 1.seconds,
+                animation = UseAnimation.DRINK,
+                effects = listOf(ConsumeEffect.ApplyEffects(listOf(StatusEffect(Key.key("minecraft:speed"), 30.seconds, amplifier = 1)))),
+            )
+            food = Food(nutrition = 4, saturation = 2f, canAlwaysEat = true)
+            useCooldown = UseCooldown(10.seconds, group = Key.key("shop:tonics"))
+            useRemainder = item(Material.GLASS_BOTTLE)
+        }
+        val crown = item(Material.GOLD_NUGGET) {
+            name = "<primary>Crown"
+            equippable = Equippable(EquipmentSlot.HEAD, assetId = Equippable.DIAMOND)
+            attribute(Key.key("minecraft:armor"), 3.0, slot = EquipmentSlotGroup.HEAD)
+        }
+        val hammer = item(Material.IRON_PICKAXE) {
+            tool = Tool(
+                rules = listOf(Tool.Rule(KeySet.tag(Key.key("minecraft:mineable/pickaxe")), speed = 4f, correctForDrops = true)),
+                damagePerBlock = 2,
+            )
+            repairable = KeySet.of(Key.key("minecraft:iron_block"))
+        }
+        assertEquals(tonic, tonic.with { })
+        assertEquals(Key.key("minecraft:diamond"), crown.equippable?.assetId)
+        assertEquals(Key.key("sculk:item/minecraft/armor/head"), crown.attributes.single().id)
+        listOf(tonic, crown, hammer).forEach { assertEquals(null, ItemCompiler.unsupported(it)) }
     }
 
     @Test
