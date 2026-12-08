@@ -188,6 +188,29 @@ public final class studio/sculk/execution/SectionPosition$Companion {
 	public final fun ofChunk (III)Lstudio/sculk/execution/SectionPosition;
 }
 
+public final class studio/sculk/execution/ThreadChecker {
+	public static final field Companion Lstudio/sculk/execution/ThreadChecker$Companion;
+	public static final field RECORDED I
+	public fun <init> (Lstudio/sculk/execution/SculkExecutor;Z)V
+	public final fun getEnabled ()Z
+	public final fun getViolations ()Ljava/util/List;
+	public final fun require (Lstudio/sculk/execution/ExecutionContext;Ljava/lang/String;)V
+}
+
+public final class studio/sculk/execution/ThreadChecker$Companion {
+}
+
+public final class studio/sculk/execution/ThreadViolation {
+	public fun <init> (Ljava/lang/String;Lstudio/sculk/execution/ExecutionContext;Ljava/lang/String;Ljava/lang/StackTraceElement;)V
+	public final fun describe ()Ljava/lang/String;
+	public final fun getCallSite ()Ljava/lang/StackTraceElement;
+	public final fun getFix ()Ljava/lang/String;
+	public final fun getOperation ()Ljava/lang/String;
+	public final fun getRequired ()Lstudio/sculk/execution/ExecutionContext;
+	public final fun getThread ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class studio/sculk/execution/UnsupportedContextException : java/lang/UnsupportedOperationException {
 	public fun <init> (Lstudio/sculk/execution/ExecutionContext;Ljava/lang/String;)V
 	public final fun getContext ()Lstudio/sculk/execution/ExecutionContext;
@@ -208,8 +231,8 @@ public final class studio/sculk/execution/WorldKey {
 }
 
 public final class studio/sculk/execution/WrongContextException : java/lang/IllegalStateException {
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getOperation ()Ljava/lang/String;
 	public final fun getRequirement ()Ljava/lang/String;
 }

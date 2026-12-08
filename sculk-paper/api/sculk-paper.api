@@ -87,6 +87,13 @@ public final class studio/sculk/paper/PaperRuntime : studio/sculk/runtime/Abstra
 	public final fun getRegionShift ()I
 }
 
+public final class studio/sculk/paper/PaperThreadChecksKt {
+	public static final fun requireGlobal (Lstudio/sculk/execution/ThreadChecker;Ljava/lang/String;)V
+	public static final fun requireOwner (Lstudio/sculk/execution/ThreadChecker;Lorg/bukkit/Location;Ljava/lang/String;)V
+	public static final fun requireOwner (Lstudio/sculk/execution/ThreadChecker;Lorg/bukkit/block/Block;Ljava/lang/String;)V
+	public static final fun requireOwner (Lstudio/sculk/execution/ThreadChecker;Lorg/bukkit/entity/Entity;Ljava/lang/String;)V
+}
+
 public final class studio/sculk/paper/Sculk {
 	public static final field DEVELOPMENT_PROPERTY Ljava/lang/String;
 	public static final field INSTANCE Lstudio/sculk/paper/Sculk;

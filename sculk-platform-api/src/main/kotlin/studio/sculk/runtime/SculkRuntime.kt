@@ -1,10 +1,12 @@
 package studio.sculk.runtime
 
 import studio.sculk.SculkHandle
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.capability.Capabilities
 import studio.sculk.diagnostics.DiagnosticReport
 import studio.sculk.execution.SculkScope
+import studio.sculk.execution.ThreadChecker
 import studio.sculk.lifecycle.Lifecycle
 import studio.sculk.service.ServiceRegistry
 import studio.sculk.time.SculkClock
@@ -41,11 +43,18 @@ public interface SculkRuntime : SculkHandle {
     public val log: SculkLog
 
     /**
-     * True when the operator or the build enabled development checks ([DEVELOPMENT_PROPERTY]).
-     * Only the checks modules have built so far run, such as the Canvas region-data callback budget;
-     * the development thread checker that verifies ownership on guarded calls is planned (THREADING.md).
+     * True when the operator or the build enabled development checks ([DEVELOPMENT_PROPERTY]): the
+     * [threads] checker, menu ownership checks and the Canvas region-data callback budget.
      */
     public val developmentMode: Boolean
+
+    /**
+     * The development thread checker, enabled with [developmentMode]: a guarded call made from a thread
+     * that does not own its context fails with the call site and the fix, on Paper as on Folia.
+     * `runtime.threads.require(ExecutionContext.Global, "change the weather")`.
+     */
+    @SculkExperimental
+    public val threads: ThreadChecker
 
     /** Installs [module] once; installing a module twice is a wiring bug and throws. */
     public fun install(module: SculkModule)
