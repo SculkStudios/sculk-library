@@ -71,7 +71,7 @@ No milestone writes bulk code before the previous gate is green.
 | M4 Content and UI | done | |
 | M5 Scenes, assets, world, data, network | done | |
 | M6 Tooling and docs | mostly done | A Maven project template; compiled snippets on the remaining pages. |
-| M7 Hardening and release candidate | in progress | The first run of the release workflow, the migration guide's symbol tables, pilot migrations, wider macro benchmarks. After 6.0: a second-runner rebuild. |
+| M7 Hardening and release candidate | in progress | The first run of the release workflow, pilot migrations, wider macro benchmarks. After 6.0: a second-runner rebuild. |
 
 ### Open release blockers
 
@@ -79,9 +79,6 @@ Each is a line of the [release blockers](#release-blockers) checklist that does 
 
 - **Documentation snippets.** Only the README and the pages marked `compiled: true` compile in the build.
   See [compiled snippets everywhere](#open-in-m6-compiled-snippets-everywhere).
-- **Migration guide.** `MIGRATION_5_TO_6.md` maps the modules, the core and platform symbols and the
-  behaviour changes; the symbol tables for text, config, registry, items, commands, inventory,
-  presentation, scenes, data, packets, Discord and web are not written.
 - **First release run.** `.github/workflows/release.yml` (ADR-0062) signs, uploads to Maven Central, waits for
   validation and pushes to repo.sculk.studio. Signing and Central are ready: the `studio.sculk` namespace is
   verified, the release key `6F128C3A9B1013A0D311202DD1CB3D94A75B9306` is published, and the signing key, its
@@ -237,6 +234,10 @@ Done:
   byte for byte in a second directory (`checkReleaseReproducible`, the `Release rehearsal` workflow),
   signed with a throwaway key, SBOMs included. gitleaks scans the whole history in CI; it is clean after
   two reviewed false positives.
+- **Migration guide.** `MIGRATION_5_TO_6.md` has a symbol table for every 5.x area: core, platform, text,
+  config, registry, items, commands, inventory, presentation, scenes and effects, data, packets, Discord and
+  web. Each row was checked against the 5.x ABI dumps and the 6.0 ones; a symbol 6 drops names its
+  replacement or says it is removed.
 - **Provenance and code scanning.** `release.yml`'s `attest` job records signed SLSA build provenance
   (`actions/attest-build-provenance`, pinned by SHA) for every published jar, every module SBOM and the
   aggregate SBOM once Central has accepted the release, before the push to repo.sculk.studio; it is the only
@@ -282,7 +283,7 @@ Left:
 - The first release through `release.yml` (ADR-0062): a dry run on GitHub, then the tag `v6.0.0`; the licence
   report as a release asset. A Plugin Portal listing is optional, since the plugin markers are on Central.
 - After 6.0: a rebuild on a second runner image and a comparison with what Central serves.
-- The migration guide's remaining symbol tables and pilot migrations of the in-house plugins (ADR-0017).
+- Pilot migrations of the in-house plugins (ADR-0017).
 - Macro benchmarks at 100 and 500 viewers and on Canvas, and a CI baseline recorded from the
   `Benchmarks` workflow.
 
@@ -346,7 +347,7 @@ behaviour · resource cleanup · stability marker · performance sanity check ·
 | Compatibility docs disagree with CI | Held: `checkServerMatrix` compares `COMPATIBILITY.md` with `gradle/servers.json`. |
 | An example or documentation snippet fails to compile | **Open**: guides, concepts and most migration pages are not compiled yet. |
 | An API dump change is unreviewed | Held: committed ABI dumps are checked by the build. |
-| The migration guide is incomplete | **Open**: symbol tables for twelve module areas are missing. |
+| The migration guide is incomplete | Held: `MIGRATION_5_TO_6.md` maps every 5.x module and every public 5.x class and top-level function, checked against the 5.x and 6.0 ABI dumps, with the behaviour that changed. |
 | Maven or Gradle consumers cannot build | Held: `verifyConsumers` builds a Gradle consumer (BOM, catalog, `sculk-paper-all`, the `studio.sculk` plugin through `pluginManagement`) and a Maven consumer (BOM, `sculk-paper-all`, `sculk-maven-plugin`), against this build's publications and, in the release workflow, against the staged release. |
 | Release artifacts are unsigned or cannot be published | Held: the release key is published, the `studio.sculk` namespace is verified on Central, and the signing key, Central token and deploy key are repository secrets (ADR-0062); unsigned releases are refused by the build. |
 | A release does not reach Central and repo.sculk.studio intact | **Open** until `release.yml` has run on GitHub; rehearsed locally (ADR-0062). |
