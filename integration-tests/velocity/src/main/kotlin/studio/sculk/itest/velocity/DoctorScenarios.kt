@@ -8,6 +8,7 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import studio.sculk.diagnostics.Severity
 import studio.sculk.doctor.Doctor
 import studio.sculk.execution.delayTicks
+import studio.sculk.itest.harness.passIf
 import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -37,19 +38,19 @@ internal class DoctorScenarios(private val plugin: VelocityThreadingPlugin, priv
             var waited = 0
             while ((doctor.latest == null || !Files.isRegularFile(dump)) && waited++ < 200) delayTicks(1)
             val json = Files.readString(dump)
-            plugin.check("\"checks\": [{\"id\": \"SD101\"" in json) { json }
+            passIf("\"checks\": [{\"id\": \"SD101\"" in json) { json }
         }
         val report = doctor.latest ?: return
         val summary = report.findings.joinToString(" | ") { "${it.severity} ${it.checkId} ${it.message}" }
         plugin.scenario("doctor-environment-checks-pass") {
             val environment = setOf("SD101", "SD102", "SD103", "SD105")
-            plugin.check(report.findings.none { it.checkId in environment } && !report.hasErrors) {
+            passIf(report.findings.none { it.checkId in environment } && !report.hasErrors) {
                 "unexpected findings on ${report.server}: $summary"
             }
         }
         plugin.scenario("doctor-missing-integration-is-reported") {
             val found = report.findings.filter { it.checkId == "SD107" }
-            plugin.check(found.size == 1 && found[0].severity == Severity.WARNING && "LuckPerms is not installed" in found[0].message) {
+            passIf(found.size == 1 && found[0].severity == Severity.WARNING && "LuckPerms is not installed" in found[0].message) {
                 summary
             }
         }
@@ -59,7 +60,7 @@ internal class DoctorScenarios(private val plugin: VelocityThreadingPlugin, priv
             var waited = 0
             while (source.received.isEmpty() && waited++ < 200) delayTicks(1)
             val shown = source.plain
-            plugin.check(shown.startsWith("Sculk Doctor for ") && "WARN SD107 integrations" in shown && "fix: Install LuckPerms" in shown) {
+            passIf(shown.startsWith("Sculk Doctor for ") && "WARN SD107 integrations" in shown && "fix: Install LuckPerms" in shown) {
                 "shown: '$shown'"
             }
         }
@@ -67,7 +68,7 @@ internal class DoctorScenarios(private val plugin: VelocityThreadingPlugin, priv
             val source = RecordingSource(permitted = false)
             plugin.proxyServer.commandManager.executeAsync(source, "sculk doctor").await()
             delayTicks(10)
-            plugin.check("Sculk Doctor" !in source.plain) { "a source without ${Doctor.PERMISSION} saw: '${source.plain}'" }
+            passIf("Sculk Doctor" !in source.plain) { "a source without ${Doctor.PERMISSION} saw: '${source.plain}'" }
         }
     }
 }

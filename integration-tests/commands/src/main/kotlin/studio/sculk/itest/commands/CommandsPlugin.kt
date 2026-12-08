@@ -1,6 +1,5 @@
 package studio.sculk.itest.commands
 
-import kotlinx.coroutines.withTimeout
 import net.kyori.adventure.audience.Audience
 import net.kyori.adventure.text.Component
 import org.bukkit.command.CommandException
@@ -17,13 +16,14 @@ import studio.sculk.command.paper.world
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.delayTicks
 import studio.sculk.execution.withGlobal
+import studio.sculk.itest.harness.Scenarios
+import studio.sculk.itest.harness.passIf
+import studio.sculk.itest.harness.scenario
 import studio.sculk.paper.SculkPaperPlugin
 import java.io.File
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.time.Duration.Companion.hours
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * Runs the same command specs through Paper's Brigadier tree and through Sculk's own interpreter in
@@ -31,7 +31,7 @@ import kotlin.time.Duration.Companion.seconds
  * `results.properties` and stops the server.
  */
 class CommandsPlugin : SculkPaperPlugin() {
-    private val results = ConcurrentHashMap<String, String>()
+    internal val results = Scenarios(trace = true)
     private val recorded = ConcurrentLinkedQueue<String>()
 
     private val specs: List<CommandSpec> = listOf(
@@ -139,7 +139,7 @@ class CommandsPlugin : SculkPaperPlugin() {
         permissionScenarios.register()
         sculk.scope.launch {
             delayTicks(20)
-            scenario("late-registration-is-refused") {
+            results.scenario("late-registration-is-refused") {
                 try {
                     commands.register(command("itest-late") { executes {} })
                     "FAIL: a command registered after the tree was built was accepted"
@@ -147,20 +147,20 @@ class CommandsPlugin : SculkPaperPlugin() {
                     "PASS"
                 }
             }
-            scenario("paper-and-interpreter-agree") { conformance() }
-            scenario("native-world-argument") {
+            results.scenario("paper-and-interpreter-agree") { conformance() }
+            results.scenario("native-world-argument") {
                 val world = server.worlds.first()
                 val outcome = runOnPaper("itest-world ${world.key.asString()}")
-                check(outcome == "world ${world.name}") { "recorded '$outcome'" }
+                passIf(outcome == "world ${world.name}") { "recorded '$outcome'" }
             }
             // Offline mode makes a name's profile without a lookup, so this checks the hop to Async and back, not Mojang.
-            scenario("written-profile-names-resolve-off-thread-and-run-on-the-senders-thread") {
+            results.scenario("written-profile-names-resolve-off-thread-and-run-on-the-senders-thread") {
                 val outcome = runOnPaper("itest-profiles Notch", ticks = 20)
-                check(outcome == "profiles [Notch] global=true") { "recorded '$outcome'" }
+                passIf(outcome == "profiles [Notch] global=true") { "recorded '$outcome'" }
             }
-            scenario("console-commands-start-on-global") {
+            results.scenario("console-commands-start-on-global") {
                 val outcome = runOnPaper("itest-context")
-                check(outcome == "global true") { "recorded '$outcome'" }
+                passIf(outcome == "global true") { "recorded '$outcome'" }
             }
             permissionScenarios.run()
             write()
@@ -202,22 +202,7 @@ class CommandsPlugin : SculkPaperPlugin() {
         recorded += outcome
     }
 
-    internal suspend fun scenario(name: String, block: suspend () -> String) {
-        results[name] = try {
-            withTimeout(60.seconds) { block() }
-        } catch (failure: Throwable) {
-            "FAIL: " + generateSequence(failure) { it.cause }.joinToString(" <- ") { "${it::class.simpleName}: ${it.message}" } +
-                " at " + generateSequence(failure) { it.cause }.last().stackTrace.take(6).joinToString(" | ")
-        }
-    }
-
-    internal fun check(condition: Boolean, detail: () -> String): String = if (condition) "PASS" else "FAIL: ${detail()}"
-
-    @Synchronized
-    private fun write() {
-        val file = File(dataFolder, "results.properties").also { it.parentFile.mkdirs() }
-        file.writeText(results.toSortedMap().entries.joinToString("\n", postfix = "\n") { (key, value) -> "$key=$value" })
-    }
+    private fun write() = results.write(File(dataFolder, "results.properties"))
 
     /** The console as the interpreter sees it: every permission, messages discarded. */
     private object ConsoleSource : CommandSource {

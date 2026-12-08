@@ -189,6 +189,7 @@ include(
     ":integration-tests:hud",
     ":integration-tests:integrations",
     ":integration-tests:examples",
+    ":integration-tests:harness",
     ":integration-tests:items",
     ":integration-tests:leaks",
     ":integration-tests:leaks-subject",

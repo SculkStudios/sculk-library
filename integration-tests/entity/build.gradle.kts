@@ -1,13 +1,11 @@
-import studio.sculk.gradle.registerResultsVerification
-import studio.sculk.gradle.registerServerRun
+import studio.sculk.gradle.registerServerSuite
 import studio.sculk.gradle.serverMatrix
 
 plugins {
-    id("sculk.test-plugin")
+    id("sculk.server-suite")
 }
 
 dependencies {
-    compileOnly(libs.paper.api.floor)
     implementation(project(":sculk-paper"))
     implementation(project(":sculk-entity"))
     implementation(project(":integration-tests:bot-driver"))
@@ -16,16 +14,17 @@ dependencies {
 // Spawning, chunk unloads, teleports across regions and worlds, pathfinding and goals behave per
 // platform, so every Paper anchor runs, with Folia and Canvas. A real client sits on seats, rides
 // across regions and worlds, dies with a death message and watches variants, poses and leashes.
+// Not peaceful: the zombies it spawns would be removed.
 val matrix = serverMatrix()
-val runs = (matrix.paper + matrix.folia + matrix.canvas).mapIndexed { index, server ->
-    server.label to registerServerRun("entity${server.id}", server, tasks.shadowJar.flatMap { it.archiveFile }, port = 25821 + index, client = true)
-}
-
-registerResultsVerification(
+registerServerSuite(
     "verifyEntity",
     "Spawns, tracks, teleports and walks entities on every Paper anchor, Folia and Canvas.",
-    runs,
+    matrix.paper + matrix.folia + matrix.canvas,
+    runPrefix = "entity",
+    firstPort = 25821,
     resultsPath = "plugins/SculkEntity/results.properties",
+    client = true,
+    peaceful = false,
     required = listOf(
         "the-spec-is-applied-before-the-entity-enters-the-world",
         "attribute-keys-resolve-on-this-version",

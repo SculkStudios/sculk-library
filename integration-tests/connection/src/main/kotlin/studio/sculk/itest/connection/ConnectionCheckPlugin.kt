@@ -11,6 +11,7 @@ import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerJoinEvent
+import org.bukkit.event.player.PlayerKickEvent
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.Secret
@@ -33,6 +34,9 @@ import studio.sculk.connection.encodeChecked
 import studio.sculk.connection.paper.PaperConnections
 import studio.sculk.getOrThrow
 import studio.sculk.itest.bot.BotDriver
+import studio.sculk.itest.harness.Scenarios
+import studio.sculk.itest.harness.awaitValue
+import studio.sculk.itest.harness.kickedWith
 import studio.sculk.paper.SculkPaperPlugin
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
@@ -48,6 +52,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import javax.imageio.ImageIO
 import kotlin.concurrent.thread
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -58,7 +63,7 @@ import kotlin.time.Duration.Companion.seconds
  * and steps right after join. Writes `results.properties` and stops the server.
  */
 class ConnectionCheckPlugin : SculkPaperPlugin(), Listener {
-    private val results = sortedMapOf<String, String>()
+    private val results = Scenarios(passDetail = true)
     private val plain = PlainTextComponentSerializer.plainText()
     private lateinit var connections: PaperConnections
     private lateinit var token: CookieKey<String>
@@ -67,6 +72,7 @@ class ConnectionCheckPlugin : SculkPaperPlugin(), Listener {
     private val stepsRan = ConcurrentHashMap<String, MutableList<String>>()
     private val joined = ConcurrentHashMap.newKeySet<String>()
     private val loginCookies = ConcurrentHashMap<String, String>()
+    private val kicks = ConcurrentHashMap<String, String>()
     private val slowStarted = AtomicLong()
     private val released = CopyOnWriteArrayList<String>()
     private val pings = CopyOnWriteArrayList<String>()
@@ -153,6 +159,11 @@ class ConnectionCheckPlugin : SculkPaperPlugin(), Listener {
         joined += event.player.name
     }
 
+    @EventHandler(priority = EventPriority.MONITOR)
+    fun onKick(event: PlayerKickEvent) {
+        kicks[event.player.name] = plain.serialize(event.reason())
+    }
+
     private fun icon(): ByteArray {
         val image = BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB)
         for (x in 0 until 64) image.setRGB(x, x, 0xFF33AA99.toInt())
@@ -166,7 +177,7 @@ class ConnectionCheckPlugin : SculkPaperPlugin(), Listener {
             results.putIfAbsent("a-denied-login-gets-the-gate-message", "FAIL: ${failure::class.simpleName}: ${failure.message}")
         }
         dataFolder.mkdirs()
-        File(dataFolder, "results.properties").writeText(results.entries.joinToString("\n", postfix = "\n") { (key, value) -> "$key=$value" })
+        results.write(File(dataFolder, "results.properties"))
         server.globalRegionScheduler.run(this) { server.shutdown() }
     }
 
@@ -194,7 +205,7 @@ class ConnectionCheckPlugin : SculkPaperPlugin(), Listener {
         }
 
         private fun ping() {
-            verdict("a-raw-status-ping-gets-the-rendered-motd") {
+            results.verdict("a-raw-status-ping-gets-the-rendered-motd") {
                 val json = JsonParser.parseString(statusPing("motd.sculk.test")).asJsonObject
                 val description = plain.serialize(GsonComponentSerializer.gson().deserializeFromTree(json.get("description")))
                 val lines = description.split('\n')
@@ -209,7 +220,7 @@ class ConnectionCheckPlugin : SculkPaperPlugin(), Listener {
 
         private fun gates() {
             BotDriver("DeniedBot", server.port).use { bot ->
-                verdict("a-denied-login-gets-the-gate-message") {
+                results.verdict("a-denied-login-gets-the-gate-message") {
                     val gone = bot.await("DISCONNECTED", 30)
                     (gone.fields[0] == "You are not on the list" && server.getPlayerExact("DeniedBot") == null) to "disconnected: ${gone.fields}"
                 }
@@ -217,12 +228,12 @@ class ConnectionCheckPlugin : SculkPaperPlugin(), Listener {
             BotDriver("AllowBot", server.port).use { bot ->
                 bot.await("JOINED", 60)
                 val id = awaitPlayer("AllowBot")
-                verdict("an-allowed-login-joins-with-its-preloaded-data") {
+                results.verdict("an-allowed-login-joins-with-its-preloaded-data") {
                     val loaded = connections.login.preloaded(id, profile)
                     (loaded == "profile of AllowBot") to "preloaded '$loaded'"
                 }
-                verdict("client-information-is-reported") {
-                    val info = awaitValue { connections.clients.info(id) }
+                results.verdict("client-information-is-reported") {
+                    val info = awaitValue(10.seconds, 250.milliseconds) { connections.clients.info(id) }
                     (info != null && info.viewDistance > 0) to "info $info"
                 }
             }
@@ -230,7 +241,7 @@ class ConnectionCheckPlugin : SculkPaperPlugin(), Listener {
 
         private fun slowPreload() {
             BotDriver("SlowBot", server.port).use { bot ->
-                verdict("a-slow-preload-times-out-on-time-and-releases-its-late-value") {
+                results.verdict("a-slow-preload-times-out-on-time-and-releases-its-late-value") {
                     val gone = bot.await("DISCONNECTED", 30)
                     val waitedMillis = (System.nanoTime() - slowStarted.get()) / 1_000_000
                     Thread.sleep(SLOW_LOAD_MILLIS + 1_000)
@@ -245,8 +256,8 @@ class ConnectionCheckPlugin : SculkPaperPlugin(), Listener {
             BotDriver("StepBot", server.port).use { bot ->
                 bot.await("JOINED", 60)
                 awaitPlayer("StepBot")
-                verdict("steps-run-in-order-in-the-phase-the-server-has") {
-                    val ran = awaitValue { stepsRan["StepBot"]?.takeIf { it.size == 2 } }?.toList()
+                results.verdict("steps-run-in-order-in-the-phase-the-server-has") {
+                    val ran = awaitValue(10.seconds, 250.milliseconds) { stepsRan["StepBot"]?.takeIf { it.size == 2 } }?.toList()
                     val phase = if (configurable) StepPhase.CONFIGURATION else StepPhase.JOIN
                     val where = if (configurable) "configuring" else "joined"
                     val ok = connections.steps.phase == phase && ran == listOf("profile@$where", "terms@$where")
@@ -254,9 +265,11 @@ class ConnectionCheckPlugin : SculkPaperPlugin(), Listener {
                 }
             }
             BotDriver("StepKickBot", server.port).use { bot ->
-                verdict("a-step-can-turn-a-player-away") {
+                results.verdict("a-step-can-turn-a-player-away") {
                     val gone = bot.await("DISCONNECTED", 60)
-                    (gone.fields[0] == "Rules declined") to "disconnected: ${gone.fields}"
+                    // On the join path the step kicks a player in the world; the configuration path refuses the connection.
+                    val serverReason = if (configurable) null else awaitValue(5.seconds, 100.milliseconds) { kicks["StepKickBot"] }
+                    kickedWith("Rules declined", gone.fields[0], serverReason)
                 }
             }
         }
@@ -266,11 +279,11 @@ class ConnectionCheckPlugin : SculkPaperPlugin(), Listener {
                 // On 1.21.4 the step that stores the cookie runs after join, so the order of the two events varies.
                 val id = awaitPlayer("CookieBot")
                 val stored = bot.await("COOKIESTORE", 60) { it.fields[0] == token.asString }
-                verdict("a-signed-cookie-round-trips-through-the-client") {
+                results.verdict("a-signed-cookie-round-trips-through-the-client") {
                     val read = suspended { connections.cookies.read(id, token) }
                     (read == SculkResult.success("rank=vip")) to "stored ${stored.fields[1].length / 2} bytes, read ${describe(read)}"
                 }
-                verdict("a-forged-or-tampered-cookie-is-refused") {
+                results.verdict("a-forged-or-tampered-cookie-is-refused") {
                     bot.setCookie(token.asString, "rank=admin".toByteArray())
                     val forged = suspended { connections.cookies.read(id, token) }
                     val tampered = java.util.HexFormat.of().parseHex(stored.fields[1]).also { it[9] = (it[9] + 1).toByte() }
@@ -287,7 +300,7 @@ class ConnectionCheckPlugin : SculkPaperPlugin(), Listener {
             BotDriver("ReturnBot", server.port, cookies = mapOf(visit.asString to signed)).use { bot ->
                 bot.await("JOINED", 60)
                 awaitPlayer("ReturnBot")
-                verdict("login-cookies-follow-the-api") {
+                results.verdict("login-cookies-follow-the-api") {
                     val read = loginCookies["ReturnBot"].orEmpty()
                     val ok = if (configurable) {
                         connections.readsCookiesAtLogin && read == "Success(returning player)"
@@ -299,7 +312,7 @@ class ConnectionCheckPlugin : SculkPaperPlugin(), Listener {
             }
             if (configurable) {
                 BotDriver("ForgedBot", server.port, cookies = mapOf(visit.asString to "returning player".toByteArray())).use { bot ->
-                    verdict("a-forged-login-cookie-is-refused-at-the-gate") {
+                    results.verdict("a-forged-login-cookie-is-refused-at-the-gate") {
                         val gone = bot.await("DISCONNECTED", 30)
                         (gone.fields[0] == "Forged cookie") to "disconnected: ${gone.fields}; read ${loginCookies["ForgedBot"]}"
                     }
@@ -314,12 +327,12 @@ class ConnectionCheckPlugin : SculkPaperPlugin(), Listener {
                 val links = bot.await("LINKS", 60)
                 bot.await("JOINED", 60)
                 val id = awaitPlayer("LinkBot")
-                verdict("server-links-reach-the-client") {
+                results.verdict("server-links-reach-the-client") {
                     val sent = links.fields[0].split('|')
                     val ok = sent.size == 2 && sent[0].endsWith("=https://sculk.studio") && sent[1] == "Discord=https://discord.gg/sculk"
                     ok to "links $sent"
                 }
-                verdict("a-transfer-sends-the-validated-host-and-port") {
+                results.verdict("a-transfer-sends-the-validated-host-and-port") {
                     val refused = TransferTarget.of("evil host/path", 25570)
                     val target = TransferTarget.of("play.example.net", 25570).getOrThrow()
                     val sent = connections.transfers.transfer(id, target)
@@ -334,7 +347,7 @@ class ConnectionCheckPlugin : SculkPaperPlugin(), Listener {
             BotDriver("SpawnBot", server.port).use { bot ->
                 bot.await("JOINED", 60)
                 val id = awaitPlayer("SpawnBot")
-                verdict("the-spawn-hook-places-the-player") {
+                results.verdict("the-spawn-hook-places-the-player") {
                     val chosen = spawnChosen["SpawnBot"]
                     val at = onEntity(id) { it.location }
                     val ok = chosen != null && at != null && at.x == chosen.x && at.z == chosen.z
@@ -398,30 +411,9 @@ class ConnectionCheckPlugin : SculkPaperPlugin(), Listener {
             return done.get(10, TimeUnit.SECONDS)
         }
 
-        private fun <T : Any> awaitValue(read: () -> T?): T? {
-            repeat(40) {
-                read()?.let { return it }
-                Thread.sleep(250)
-            }
-            return null
-        }
+        private fun awaitPlayer(name: String): UUID =
+            checkNotNull(awaitValue(20.seconds, 250.milliseconds) { server.getPlayerExact(name)?.uniqueId }) { "$name never joined" }
 
-        private fun awaitPlayer(name: String): UUID {
-            repeat(80) {
-                server.getPlayerExact(name)?.let { return it.uniqueId }
-                Thread.sleep(250)
-            }
-            error("$name never joined")
-        }
-
-        private fun verdict(name: String, block: () -> Pair<Boolean, String>) {
-            results[name] = try {
-                val (ok, detail) = block()
-                if (ok) "PASS: $detail" else "FAIL: $detail"
-            } catch (failure: Throwable) {
-                "FAIL: ${failure::class.simpleName}: ${failure.message}"
-            }
-        }
     }
 
     private companion object {

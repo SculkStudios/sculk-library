@@ -31,6 +31,7 @@ import studio.sculk.inventory.tradeMenu
 import studio.sculk.item.item
 import studio.sculk.itest.bot.BotDriver
 import studio.sculk.itest.bot.slots
+import studio.sculk.itest.harness.awaitTrue
 import java.io.File
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
@@ -38,6 +39,8 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
+import studio.sculk.itest.harness.Scenarios
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Opens a counter menu for the test client and has it click, shift-click and swap into it, page it,
@@ -46,7 +49,7 @@ import kotlin.concurrent.thread
 class MenusCheckPlugin : JavaPlugin(), Listener {
     data class Counter(val count: Int = 0, val page: Int = 1)
 
-    private val results = sortedMapOf<String, String>()
+    private val results = Scenarios()
     private val plain = PlainTextComponentSerializer.plainText()
     private val scope = ResourceScope.root("menus-check")
     private lateinit var menus: Menus
@@ -83,7 +86,7 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
 
     @EventHandler
     fun onJoin(event: PlayerJoinEvent) {
-        // The flat world's slimes would otherwise kill the client mid-suite, closing its menu and its tasks.
+        // A client that died mid-suite would close its menu and its tasks.
         event.player.isInvulnerable = true
         event.player.inventory.setItem(0, item(Material.DIAMOND) { name = "Loot" }.create())
         joined.complete(event.player)
@@ -100,19 +103,19 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
                 bot.await("JOINED", 60)
                 val player = joined.get(30, TimeUnit.SECONDS)
                 lateinit var session: MenuSession<Counter>
-                verdict("menu-shows") {
+                results.verdict("menu-shows") {
                     session = menus.open(player, counter, Counter())
                     val window = bot.await("WINDOW")
                     val slots = bot.await("CONTENT").slots()
                     (window.fields[2] == "Page 1" && slots[11] == "Add" && slots[13] == "Count 0" && slots[0] == "Pane") to "window $window, slots $slots"
                 }
-                verdict("button-runs-on-the-players-thread") {
+                results.verdict("button-runs-on-the-players-thread") {
                     bot.click(11)
                     val owned = clickedOnOwnThread.get(15, TimeUnit.SECONDS)
                     val shown = bot.awaitSlot(13, "Count 1")
                     (owned && session.state.count == 1) to "owned $owned, state ${session.state}, shown $shown"
                 }
-                verdict("player-items-never-enter") {
+                results.verdict("player-items-never-enter") {
                     clicks.clear()
                     bot.click(54, "SHIFT") // raw slot of the hotbar's first slot: after 27 menu and 27 storage slots
                     bot.click(4, "HOTBAR", 0)
@@ -123,23 +126,23 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
                     val loot = onPlayerThread(player) { player.inventory.getItem(0)?.getData(DataComponentTypes.ITEM_NAME)?.let(plain::serialize) }
                     (menuSlot == "Pane" && loot == "Loot") to "menu slot 4 '$menuSlot', hotbar 0 '$loot'"
                 }
-                verdict("update-from-another-thread-hops-to-the-player") {
+                results.verdict("update-from-another-thread-hops-to-the-player") {
                     session.update { it.copy(count = it.count + 10) }
                     val shown = bot.awaitSlot(13, "Count 11")
                     true to "shown $shown"
                 }
-                verdict("title-change-reopens") {
+                results.verdict("title-change-reopens") {
                     bot.click(26)
                     val window = bot.await("WINDOW") { it.fields[2] == "Page 2" }
                     val slots = bot.await("CONTENT").slots()
                     (slots[13] == "Count 11" && session.isOpen) to "window $window, slots $slots, open ${session.isOpen}"
                 }
-                verdict("closing-runs-on-close") {
+                results.verdict("closing-runs-on-close") {
                     bot.closeWindow()
                     val seen = closed.get(15, TimeUnit.SECONDS)
                     (seen == "count 11 owned true" && !session.isOpen && menus.open.isEmpty()) to "on close saw '$seen', open ${session.isOpen}"
                 }
-                verdict("exploit-clicks-never-take-a-menu-item") {
+                results.verdict("exploit-clicks-never-take-a-menu-item") {
                     val menu = menus.open(player, counter, Counter())
                     val window = bot.await("WINDOW").fields[0].toInt()
                     bot.await("CONTENT")
@@ -170,7 +173,7 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
                     (intact && held == listOf("Loot") && dropped.isEmpty() && menu.state.count == 0) to
                         "menu $top, the player holds $held, $dropped items dropped, state ${menu.state}, clicks seen ${clicks.size}"
                 }
-                verdict("burst-clicks-run-a-button-once-per-click") {
+                results.verdict("burst-clicks-run-a-button-once-per-click") {
                     val menu = menus.open(player, counter, Counter())
                     bot.await("WINDOW")
                     bot.await("CONTENT")
@@ -188,7 +191,7 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
                     (state.count == addRuns.get() && state.count in 1..30 && state.page == 1 + nextRuns.get() && nextRuns.get() in 1..10) to
                         "state $state after ${addRuns.get()} add and ${nextRuns.get()} next runs, last window $shown"
                 }
-                verdict("a-purchase-is-checked-as-the-offer-actually-bought") {
+                results.verdict("a-purchase-is-checked-as-the-offer-actually-bought") {
                     val checked = LinkedBlockingQueue<String>()
                     onPlayerThread(player) {
                         player.inventory.clear()
@@ -215,10 +218,8 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
                     bot.click(2, "SHIFT")
                     val seen = checked.poll(15, TimeUnit.SECONDS)
                     bot.closeWindow()
-                    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
-                    while (onPlayerThread(player) { player.openInventory.topInventory is MerchantInventory }) {
-                        check(System.nanoTime() < deadline) { "the trade menu never closed" }
-                        Thread.sleep(50)
+                    awaitTrue(10.seconds, describe = { "the trade menu never closed" }) {
+                        onPlayerThread(player) { player.openInventory.topInventory !is MerchantInventory }
                     }
                     val gold = onPlayerThread(player) { player.inventory.contents.filterNotNull().filter { it.type == Material.GOLD_INGOT }.sumOf { it.amount } }
                     onPlayerThread(player) {
@@ -227,7 +228,7 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
                     }
                     (seen == "gold" && gold == 0) to "the check run was '$seen', the player got $gold gold"
                 }
-                verdict("anvil-prompt-answers-checked-text") {
+                results.verdict("anvil-prompt-answers-checked-text") {
                     val answered = LinkedBlockingQueue<String>()
                     val prompt = textPrompt("Name your shop") {
                         initial = "Shop"
@@ -254,7 +255,7 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
                     (answer == "Daisy's owned=true" && cancelled == "cancelled" && !paper) to
                         "answer '$answer', then '$cancelled', the prompt's paper given away: $paper"
                 }
-                verdict("trade-menu-trades-and-refuses") {
+                results.verdict("trade-menu-trades-and-refuses") {
                     val traded = LinkedBlockingQueue<String>()
                     onPlayerThread(player) {
                         player.inventory.clear()
@@ -281,10 +282,8 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
                     val second = traded.poll(15, TimeUnit.SECONDS)
                     bot.closeWindow()
                     // A close the client starts gets no reply; the server has it once the view is gone.
-                    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
-                    while (onPlayerThread(player) { player.openInventory.topInventory is MerchantInventory }) {
-                        check(System.nanoTime() < deadline) { "the trade menu never closed" }
-                        Thread.sleep(50)
+                    awaitTrue(10.seconds, describe = { "the trade menu never closed" }) {
+                        onPlayerThread(player) { player.openInventory.topInventory !is MerchantInventory }
                     }
                     val held = onPlayerThread(player) {
                         listOf(Material.COD, Material.FISHING_ROD, Material.EMERALD).associateWith { material ->
@@ -297,7 +296,7 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
                 }
                 tabAndScrollChecks(player, bot)
                 signChecks(player, bot)
-                verdict("scope-close-closes-menus") {
+                results.verdict("scope-close-closes-menus") {
                     menus.open(player, counter, Counter())
                     bot.await("WINDOW")
                     scope.close()
@@ -309,7 +308,7 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
             results.putIfAbsent("menu-shows", "FAIL: ${failure::class.simpleName}: ${failure.message}")
         }
         dataFolder.mkdirs()
-        File(dataFolder, "results.properties").writeText(results.entries.joinToString("\n", postfix = "\n") { (key, value) -> "$key=$value" })
+        results.write(File(dataFolder, "results.properties"))
         server.globalRegionScheduler.run(this) { server.shutdown() }
     }
 
@@ -341,7 +340,7 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
             }
             onTabChange { _, from, to -> switches.put("$from>$to") }
         }
-        verdict("tab-switch-shows-the-tabs-items") {
+        results.verdict("tab-switch-shows-the-tabs-items") {
             clicks.clear()
             val session = menus.open(player, tabs.menu, tabs.start())
             val window = bot.await("WINDOW") { it.fields[2] == "Tabs" }.fields[0]
@@ -359,7 +358,7 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
             (switched == "alpha>beta" && back == "beta>alpha" && !reopened && state == "alpha") to
                 "switches '$switched', '$back', reopened $reopened, selected $state"
         }
-        verdict("burst-tab-switches-and-clicks-never-take-an-item") {
+        results.verdict("burst-tab-switches-and-clicks-never-take-an-item") {
             val session = menus.open(player, tabs.menu, tabs.start())
             val window = bot.await("WINDOW").fields[0]
             bot.await("CONTENT")
@@ -396,7 +395,7 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
                 ) { next -> update { next } }
             }
         }
-        verdict("scroll-shows-the-right-rows") {
+        results.verdict("scroll-shows-the-right-rows") {
             clicks.clear()
             val session = menus.open(player, scrolled, 0)
             val window = bot.await("WINDOW") { it.fields[2] == "Scroll" }.fields[0]
@@ -428,7 +427,7 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
                 }
             }
         }
-        verdict("a-click-after-the-list-changed-never-gives-a-stale-entry") {
+        results.verdict("a-click-after-the-list-changed-never-gives-a-stale-entry") {
             resetInventory(player)
             rewards.clear()
             rewards.addAll((0 until 5).map { "Reward $it" })
@@ -450,7 +449,7 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
             (afterStale.isEmpty() && claimed == listOf("Fresh") && held.sorted() == listOf("Fresh", "Loot")) to
                 "after the stale click $afterStale, then $claimed; the player holds $held"
         }
-        verdict("burst-claims-from-a-live-list-give-each-entry-once") {
+        results.verdict("burst-claims-from-a-live-list-give-each-entry-once") {
             resetInventory(player)
             rewards.clear()
             rewards.addAll((0 until 12).map { "Reward $it" })
@@ -522,7 +521,7 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
             results["sign-prompt-cancels-when-the-player-leaves"] = "SKIP: ${first.message}"
             return
         }
-        verdict("sign-prompt-answers-plain-bounded-lines") {
+        results.verdict("sign-prompt-answers-plain-bounded-lines") {
             // The client is sent a sign where the editor opens, then the real block back once the prompt ends.
             val placed = bot.await("BLOCK")
             val editor = bot.await("SIGNEDITOR")
@@ -533,7 +532,7 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
             (answer == "<b>123||Amount| owned=true" && restored.fields[3] != placed.fields[3]) to
                 "answer '$answer', the sign $placed then $restored"
         }
-        verdict("sign-prompt-cancels-when-the-player-leaves") {
+        results.verdict("sign-prompt-cancels-when-the-player-leaves") {
             val other = BotDriver("SculkLeaver", server.port)
             other.await("JOINED", 60)
             val leaver = checkNotNull(server.getPlayerExact("SculkLeaver")) { "SculkLeaver never joined" }
@@ -550,14 +549,5 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
         val result = CompletableFuture<T>()
         player.scheduler.run(this, { result.complete(read()) }, null)
         return result.get(10, TimeUnit.SECONDS)
-    }
-
-    private fun verdict(name: String, block: () -> Pair<Boolean, String>) {
-        results[name] = try {
-            val (ok, detail) = block()
-            if (ok) "PASS" else "FAIL: $detail"
-        } catch (failure: Throwable) {
-            "FAIL: ${failure::class.simpleName}: ${failure.message}"
-        }
     }
 }

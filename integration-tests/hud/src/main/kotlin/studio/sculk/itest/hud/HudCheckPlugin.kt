@@ -17,6 +17,7 @@ import studio.sculk.SculkFailure
 import studio.sculk.getOrThrow
 import studio.sculk.item.WrittenBook
 import studio.sculk.itest.bot.BotDriver
+import studio.sculk.itest.harness.Scenarios
 import studio.sculk.paper.SculkPaperPlugin
 import studio.sculk.placeholder.PlaceholderRegistry
 import studio.sculk.placeholder.Refresh
@@ -35,7 +36,7 @@ import kotlin.concurrent.thread
  * server.
  */
 class HudCheckPlugin : SculkPaperPlugin(), Listener {
-    private val results = sortedMapOf<String, String>()
+    private val results = Scenarios()
     private val joined = CompletableFuture<Player>()
 
     @Volatile private var coins = 10
@@ -59,12 +60,12 @@ class HudCheckPlugin : SculkPaperPlugin(), Listener {
         val state = teardown ?: return
         try {
             state.scope.close()
-            verdict("shutdown-removes-the-hud") {
+            results.verdict("shutdown-removes-the-hud") {
                 state.bot.await("BOSSBAR", 10) { it.fields[1] == "REMOVE" }
                 true to "removed"
             }
             if (state.sidebar) {
-                verdict("shutdown-leaves-no-name-teams-on-the-main-board") {
+                results.verdict("shutdown-leaves-no-name-teams-on-the-main-board") {
                     val main = Bukkit.getScoreboardManager().mainScoreboard
                     val left = main.teams.map { it.name }.filter { it.startsWith("sculk_name_") } + listOfNotNull(main.getObjective("sculk_below")?.name)
                     left.isEmpty() to "left $left, which the server saves"
@@ -107,7 +108,7 @@ class HudCheckPlugin : SculkPaperPlugin(), Listener {
                     }
                 }
                 lateinit var shown: studio.sculk.presentation.PlayerHud
-                verdict("surfaces-show") {
+                results.verdict("surfaces-show") {
                     if (!sidebar) {
                         val refused = huds.show(player, hud { sidebar("Sculk", "Line") })
                         check(refused is SculkFailure.UnsupportedCapability) { "a sidebar on this server gave $refused" }
@@ -125,7 +126,7 @@ class HudCheckPlugin : SculkPaperPlugin(), Listener {
                     }
                     true to (if (sidebar) "all six" else "three; no scoreboards")
                 }
-                verdict("a-change-redraws-what-used-it") {
+                results.verdict("a-change-redraws-what-used-it") {
                     coins = 11
                     changed()
                     bot.await("BOSSBAR") { it.fields[1] == "UPDATE_TITLE" && it.fields[2] == "Event 11" }
@@ -138,7 +139,7 @@ class HudCheckPlugin : SculkPaperPlugin(), Listener {
                     true to "redrawn"
                 }
                 if (sidebar) {
-                    verdict("nametag-yields-to-another-team") {
+                    results.verdict("nametag-yields-to-another-team") {
                         onGlobal { Bukkit.getScoreboardManager().mainScoreboard.registerNewTeam("foreign").addEntry(player.name) }
                         coins = 12
                         changed()
@@ -151,7 +152,7 @@ class HudCheckPlugin : SculkPaperPlugin(), Listener {
                     results["nametag-yields-to-another-team"] = "SKIP: Folia has no scoreboards"
                 }
                 if (sidebar) {
-                    verdict("sidebar-yields-to-another-board") {
+                    results.verdict("sidebar-yields-to-another-board") {
                         shown.close()
                         bot.await("SIDEBAR") { it.fields[0].isEmpty() }
                         val foreign = onGlobal { foreignBoard() }
@@ -166,7 +167,7 @@ class HudCheckPlugin : SculkPaperPlugin(), Listener {
                 } else {
                     results["sidebar-yields-to-another-board"] = "SKIP: Folia has no scoreboards"
                 }
-                verdict("titles-render-placeholders") {
+                results.verdict("titles-render-placeholders") {
                     huds.title(player, "Round <itest_coins>", "Good luck")
                     bot.await("TITLE") { it.fields[0] == "Round $coins" && it.fields[1] == "Good luck" }
                     huds.clearTitle(player)
@@ -174,7 +175,7 @@ class HudCheckPlugin : SculkPaperPlugin(), Listener {
                     true to "shown and cleared"
                 }
                 screens(player, bot)
-                verdict("closing-removes-everything") {
+                results.verdict("closing-removes-everything") {
                     shown.close()
                     bot.await("BOSSBAR") { it.fields[1] == "REMOVE" }
                     bot.await("TAB") { it.fields[0].isEmpty() && it.fields[1].isEmpty() }
@@ -186,7 +187,7 @@ class HudCheckPlugin : SculkPaperPlugin(), Listener {
                     true to "removed"
                 }
                 if (sidebar) {
-                    verdict("a-new-huds-sweeps-stale-name-teams") {
+                    results.verdict("a-new-huds-sweeps-stale-name-teams") {
                         onGlobal {
                             val main = Bukkit.getScoreboardManager().mainScoreboard
                             main.registerNewTeam("sculk_name_GhostOfARestart").addEntry("GhostOfARestart")
@@ -231,7 +232,7 @@ class HudCheckPlugin : SculkPaperPlugin(), Listener {
     // Paper's own player-list and book APIs, which every anchor from 1.21.4 has.
     private fun screens(player: Player, bot: BotDriver) {
         val entries = PaperTabListEntries(this)
-        verdict("tab-list-names-and-order-reach-the-client") {
+        results.verdict("tab-list-names-and-order-reach-the-client") {
             entries.name(player, Component.text("VIP SculkBot"))
             entries.order(player, 7)
             val name = bot.await("TABNAME") { it.fields[0] == "${player.uniqueId}" && it.fields[1].isNotEmpty() }
@@ -240,7 +241,7 @@ class HudCheckPlugin : SculkPaperPlugin(), Listener {
             bot.await("TABNAME") { it.fields[0] == "${player.uniqueId}" && it.fields[1].isEmpty() }
             (name.fields[1] == "VIP SculkBot" && order.fields[1] == "7") to "saw $name and $order"
         }
-        verdict("a-player-unlisted-for-one-viewer-leaves-only-that-tab-list") {
+        results.verdict("a-player-unlisted-for-one-viewer-leaves-only-that-tab-list") {
             BotDriver("Hidden", server.port).use { hidden ->
                 hidden.await("JOINED", 60)
                 val target = checkNotNull(server.getPlayerExact("Hidden")) { "Hidden never joined" }
@@ -252,7 +253,7 @@ class HudCheckPlugin : SculkPaperPlugin(), Listener {
                 !selfUnlisted to "SculkBot saw $gone; Hidden saw someone unlisted: $selfUnlisted"
             }
         }
-        verdict("a-book-opens-without-being-given") {
+        results.verdict("a-book-opens-without-being-given") {
             val books = PaperBooks(this)
             books.open(player, "Rules", listOf("Hello <name>", "Page two"), mapOf("name" to "<b>SculkBot")).getOrThrow()
             val opened = bot.await("OPENBOOK")
@@ -274,11 +275,7 @@ class HudCheckPlugin : SculkPaperPlugin(), Listener {
         server.globalRegionScheduler.run(this) { server.shutdown() }
     }
 
-    private fun write() {
-        dataFolder.mkdirs()
-        val lines = synchronized(results) { results.entries.joinToString("\n", postfix = "\n") { (key, value) -> "$key=$value" } }
-        File(dataFolder, "results.properties").writeText(lines)
-    }
+    private fun write() = results.write(File(dataFolder, "results.properties"))
 
     // Another plugin's board with its own sidebar; Canvas wants scoreboard writes on the global tick.
     private fun foreignBoard(): Scoreboard = Bukkit.getScoreboardManager().newScoreboard.also { board ->
@@ -301,14 +298,5 @@ class HudCheckPlugin : SculkPaperPlugin(), Listener {
             done.complete(Unit)
         }, null)
         done.get(10, TimeUnit.SECONDS)
-    }
-
-    private fun verdict(name: String, block: () -> Pair<Boolean, String>) {
-        results[name] = try {
-            val (ok, detail) = block()
-            if (ok) "PASS" else "FAIL: $detail"
-        } catch (failure: Throwable) {
-            "FAIL: ${failure::class.simpleName}: ${failure.message}"
-        }
     }
 }

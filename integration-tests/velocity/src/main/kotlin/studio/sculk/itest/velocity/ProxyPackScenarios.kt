@@ -12,6 +12,7 @@ import studio.sculk.execution.delayTicks
 import studio.sculk.execution.withAsync
 import studio.sculk.getOrNull
 import studio.sculk.itest.bot.BotDriver
+import studio.sculk.itest.harness.passIf
 import studio.sculk.network.Network
 import studio.sculk.network.RequestType
 import studio.sculk.resourcepack.PackAttempt
@@ -109,7 +110,7 @@ internal class ProxyPackScenarios(private val plugin: VelocityThreadingPlugin) {
                 var waited = 0
                 while (proxy.getPlayer(NAME).isPresent && waited++ < 200) delayTicks(1)
                 delayTicks(5)
-                plugin.check(packs.stack(player.uniqueId) == null && !player.isActive) { "stack ${packs.stack(player.uniqueId)}, active ${player.isActive}" }
+                passIf(packs.stack(player.uniqueId) == null && !player.isActive) { "stack ${packs.stack(player.uniqueId)}, active ${player.isActive}" }
             }
         }
 
@@ -123,7 +124,7 @@ internal class ProxyPackScenarios(private val plugin: VelocityThreadingPlugin) {
                 stack = checkNotNull(packs.stack(player.uniqueId)) { "no stack for $NAME" }
                 val state = attempt.await(20.seconds).getOrNull()
                 val origin = awaitOrigin(pack.id)
-                plugin.check(
+                passIf(
                     state == PackState.LOADED && attempt.history.first() == PackState.OFFERED && offered.fields[3] == "true" &&
                         offered.fields[4] == "The network pack, $NAME" && offered.fields[2] == pack.sha1.hex && fetched.fields[1] == "200" &&
                         fetched.fields[3] == pack.sha1.hex && origin == ResourcePackInfo.Origin.PLUGIN_ON_PROXY && stack.attempt(pack.id) === attempt,
@@ -136,7 +137,7 @@ internal class ProxyPackScenarios(private val plugin: VelocityThreadingPlugin) {
                 val reply = network.request("lobby", PUSH_PACK, push, timeout = 45.seconds).getOrNull()
                 val loaded = withAsync { bot.await("PACKSTATUS", 30) { it.fields[0] == backend.id.toString() && it.fields[1] == "SUCCESSFULLY_LOADED" } }
                 val origins = awaitOrigins(backend.id)
-                plugin.check(
+                passIf(
                     reply?.status == "SUCCESSFULLY_LOADED" && loaded.fields[1] == "SUCCESSFULLY_LOADED" &&
                         origins[backend.id] == ResourcePackInfo.Origin.DOWNSTREAM_SERVER && origins[pack.id] == ResourcePackInfo.Origin.PLUGIN_ON_PROXY &&
                         backend.id != pack.id && attempt.state == PackState.LOADED && stack.attempt(backend.id) == null && stack.attempts.size == 1 &&
@@ -147,7 +148,7 @@ internal class ProxyPackScenarios(private val plugin: VelocityThreadingPlugin) {
                 val clash = PackDescriptor(backend.id, pack.url, pack.sha1)
                 val refused = runCatching { stack.offer(clash) }.exceptionOrNull()
                 val sent = withAsync { bot.sees("PACK", 1_500) { it.fields[0] == backend.id.toString() } }
-                plugin.check(refused is IllegalArgumentException && !sent && stack.attempts.size == 1) { "refused $refused, sent $sent, stack ${stack.attempts}" }
+                passIf(refused is IllegalArgumentException && !sent && stack.attempts.size == 1) { "refused $refused, sent $sent, stack ${stack.attempts}" }
             }
             plugin.scenario("packs-proxy-pack-keeps-its-place-across-a-server-switch", timeout = 300.seconds) {
                 val hub = proxy.getServer("hub").orElseThrow()
@@ -160,7 +161,7 @@ internal class ProxyPackScenarios(private val plugin: VelocityThreadingPlugin) {
                 val resent = withAsync { bot.count("PACK") { it.fields[0] == pack.id.toString() } } > 1
                 val backendPopped = withAsync { bot.count("PACKPOP") { it.fields[0] == backend.id.toString() } } > 0
                 val on = player.currentServer.map { it.serverInfo.name }.orElse("none")
-                plugin.check(
+                passIf(
                     result.isSuccessful && on == "hub" && !popped && !resent && origins[pack.id] == ResourcePackInfo.Origin.PLUGIN_ON_PROXY &&
                         attempt.state == PackState.LOADED && packs.stack(player.uniqueId) === stack,
                 ) { "switch ${result.status}, on $on, proxy pack popped $popped, re-sent $resent, Velocity holds $origins, attempt ${attempt.state}" }.let {
@@ -171,7 +172,7 @@ internal class ProxyPackScenarios(private val plugin: VelocityThreadingPlugin) {
             plugin.scenario("packs-re-offering-a-loaded-proxy-pack-sends-nothing") {
                 val again = runCatching { stack.offer(pack) }
                 val sent = withAsync { bot.sees("PACK", 1_500) { it.fields[0] == pack.id.toString() } }
-                plugin.check(again.getOrNull() === attempt && attempt.state == PackState.LOADED && !sent) {
+                passIf(again.getOrNull() === attempt && attempt.state == PackState.LOADED && !sent) {
                     "offer gave ${again.getOrNull() ?: again.exceptionOrNull()}, attempt ${attempt.state}, sent $sent"
                 }
             }
@@ -180,7 +181,7 @@ internal class ProxyPackScenarios(private val plugin: VelocityThreadingPlugin) {
                 val popped = withAsync { bot.await("PACKPOP", 15) { it.fields[0] == pack.id.toString() } }
                 delayTicks(5)
                 val held = player.appliedResourcePacks.map { it.id }
-                plugin.check(removed && popped.fields[0] == pack.id.toString() && pack.id !in held && attempt.state == PackState.LOADED) {
+                passIf(removed && popped.fields[0] == pack.id.toString() && pack.id !in held && attempt.state == PackState.LOADED) {
                     "removed $removed, Velocity holds $held, attempt ${attempt.history}"
                 }
             }
@@ -196,7 +197,7 @@ internal class ProxyPackScenarios(private val plugin: VelocityThreadingPlugin) {
                 val answered = withAsync { bot.count("PACKSTATUS") { it.fields[0] == extra.id.toString() && it.fields[1] == "ACCEPTED" } }
                 delayTicks(20)
                 val held = player.appliedResourcePacks.map { it.id } + player.pendingResourcePacks.map { it.id }
-                plugin.check(
+                passIf(
                     removed && stateAtOnce == PackState.REMOVED && !early && answered == 1 && popped.fields[0] == extra.id.toString() &&
                         pending.history == listOf(PackState.OFFERED, PackState.REMOVED) && extra.id !in held && !stack.remove(UUID.randomUUID()),
                 ) { "removed $removed, at once $stateAtOnce, popped before the answer $early, history ${pending.history}, Velocity holds $held" }
@@ -223,7 +224,7 @@ internal class ProxyPackScenarios(private val plugin: VelocityThreadingPlugin) {
                 val gone = withAsync { bot.await("DISCONNECTED", 30) }
                 val attempt = joinAttempts["DeclineBot"]
                 val state = attempt?.await(10.seconds)?.getOrNull()
-                plugin.check(state == PackState.DECLINED && attempt.history == listOf(PackState.OFFERED, PackState.DECLINED) && gone.fields.isNotEmpty()) {
+                passIf(state == PackState.DECLINED && attempt.history == listOf(PackState.OFFERED, PackState.DECLINED) && gone.fields.isNotEmpty()) {
                     "state $state, history ${attempt?.history}, kicked with '${gone.fields}'"
                 }.let { if (it == "PASS") "PASS: kicked with '${gone.fields.first()}'" else it }
             } finally {
@@ -240,7 +241,7 @@ internal class ProxyPackScenarios(private val plugin: VelocityThreadingPlugin) {
                 val state = attempt?.await(10.seconds)?.getOrNull()
                 val kicked = withAsync { bot.sees("DISCONNECTED", 3_000) }
                 val active = proxy.getPlayer("AllowBot").map { it.isActive }.orElse(false)
-                plugin.check(state == PackState.DECLINED && !kicked && active) { "state $state, kicked $kicked, still online $active" }
+                passIf(state == PackState.DECLINED && !kicked && active) { "state $state, kicked $kicked, still online $active" }
             } finally {
                 withAsync { bot.close() }
             }
@@ -256,7 +257,7 @@ internal class ProxyPackScenarios(private val plugin: VelocityThreadingPlugin) {
                 withAsync { bot.close() }
             }
             val state = joinAttempts["SilentBot"]?.await(15.seconds)?.getOrNull()
-            plugin.check(offered == PackState.OFFERED && state == PackState.DISCONNECTED) { "while connected $offered, after leaving $state" }
+            passIf(offered == PackState.OFFERED && state == PackState.DISCONNECTED) { "while connected $offered, after leaving $state" }
         }
     }
 

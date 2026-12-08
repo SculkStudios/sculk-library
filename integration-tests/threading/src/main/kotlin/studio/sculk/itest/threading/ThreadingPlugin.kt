@@ -4,7 +4,6 @@ package studio.sculk.itest.threading
 
 import kotlinx.coroutines.async
 import kotlinx.coroutines.future.await
-import kotlinx.coroutines.withTimeout
 import org.bukkit.Bukkit
 import org.bukkit.Location
 import org.bukkit.Material
@@ -24,6 +23,9 @@ import studio.sculk.execution.delayTicks
 import studio.sculk.execution.withAsync
 import studio.sculk.execution.withGlobal
 import studio.sculk.getOrThrow
+import studio.sculk.itest.harness.Scenarios
+import studio.sculk.itest.harness.passIf
+import studio.sculk.itest.harness.scenario
 import studio.sculk.paper.PaperCapabilities
 import studio.sculk.paper.PaperExecutor
 import studio.sculk.paper.PaperPlatformExtension
@@ -40,7 +42,6 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * Runs the THREADING.md scenarios on a real server, writes one PASS, SKIP or FAIL line per
@@ -49,42 +50,32 @@ import kotlin.time.Duration.Companion.seconds
 class ThreadingPlugin : SculkPaperPlugin() {
     override val platformExtensions: List<PaperPlatformExtension> = listOf(CanvasSupport)
 
-    private val results = ConcurrentHashMap<String, String>()
+    private val results = Scenarios()
 
     override suspend fun start() {
         sculk.scope.launch {
             delayTicks(20)
             runScenarios()
-            write()
+            results.write(File(dataFolder, "results.properties"))
             withGlobal { server.shutdown() }
         }
     }
 
     private suspend fun runScenarios() {
         val world = server.worlds.first()
-        scenario("platform-detected") { platformDetected() }
-        scenario("region-shift-matches-server") { regionShiftMatchesServer() }
-        scenario("entity-work-follows-teleport") { entityWorkFollowsTeleport(world) }
-        scenario("teleport-continues-at-destination") { teleportContinuesAtDestination(world) }
-        scenario("entity-removed-while-waiting") { entityRemovedWhileWaiting(world) }
-        scenario("region-batch-owns-every-item") { regionBatchOwnsEveryItem(world) }
-        scenario("ownership-matches-platform") { ownershipMatchesPlatform(world) }
-        scenario("zero-delays-run-next-tick") { zeroDelaysRunNextTick() }
-        scenario("canvas-region-data-merges") { canvasRegionDataMerges(world) }
-        scenario("shutdown-cancels-pending-work") { closingRetiresPendingWork(world) }
-        scenario("events-cancel-and-observe-the-outcome") { eventsCancelAndObserve() }
-        scenario("events-observers-resume-on-the-entity") { observersResumeOnTheEntity(world) }
+        results.scenario("platform-detected") { platformDetected() }
+        results.scenario("region-shift-matches-server") { regionShiftMatchesServer() }
+        results.scenario("entity-work-follows-teleport") { entityWorkFollowsTeleport(world) }
+        results.scenario("teleport-continues-at-destination") { teleportContinuesAtDestination(world) }
+        results.scenario("entity-removed-while-waiting") { entityRemovedWhileWaiting(world) }
+        results.scenario("region-batch-owns-every-item") { regionBatchOwnsEveryItem(world) }
+        results.scenario("ownership-matches-platform") { ownershipMatchesPlatform(world) }
+        results.scenario("zero-delays-run-next-tick") { zeroDelaysRunNextTick() }
+        results.scenario("canvas-region-data-merges") { canvasRegionDataMerges(world) }
+        results.scenario("shutdown-cancels-pending-work") { closingRetiresPendingWork(world) }
+        results.scenario("events-cancel-and-observe-the-outcome") { eventsCancelAndObserve() }
+        results.scenario("events-observers-resume-on-the-entity") { observersResumeOnTheEntity(world) }
     }
-
-    private suspend fun scenario(name: String, block: suspend () -> String) {
-        results[name] = try {
-            withTimeout(60.seconds) { block() }
-        } catch (failure: Throwable) {
-            "FAIL: ${failure::class.simpleName}: ${failure.message}"
-        }
-    }
-
-    private fun check(condition: Boolean, detail: () -> String): String = if (condition) "PASS" else "FAIL: ${detail()}"
 
     private fun platformDetected(): String {
         val expected = System.getProperty("sculk.itest.platform")?.let(PlatformInfo.Kind::valueOf) ?: return "FAIL: no expected platform given"
@@ -93,14 +84,14 @@ class ThreadingPlugin : SculkPaperPlugin() {
         val postEffects = sculk.capabilities[PaperCapabilities.POST_EFFECTS].isAvailable
         val canvasData = sculk.capabilities[CanvasSupport.REGION_DATA].isAvailable
         val expectsPostEffects = minecraft >= MinecraftVersion.parse("26.3").getOrThrow()
-        return check(kind == expected && postEffects == expectsPostEffects && canvasData == (kind == PlatformInfo.Kind.CANVAS)) {
+        return passIf(kind == expected && postEffects == expectsPostEffects && canvasData == (kind == PlatformInfo.Kind.CANVAS)) {
             "detected $kind on $minecraft, post effects $postEffects, canvas region data $canvasData"
         }
     }
 
     private fun regionShiftMatchesServer(): String {
         val expected = System.getProperty("sculk.itest.gridExponent")?.toInt() ?: return "SKIP: not a regionized run"
-        return check(sculk.regionShift == expected) { "runtime uses ${sculk.regionShift}, server is configured with $expected" }
+        return passIf(sculk.regionShift == expected) { "runtime uses ${sculk.regionShift}, server is configured with $expected" }
     }
 
     private suspend fun spawnStand(at: Location): ArmorStand {
@@ -135,7 +126,7 @@ class ThreadingPlugin : SculkPaperPlugin() {
         withEntity(stand) { stand.teleportAsync(destination).await() }
         val outcome = waiting.await()
         withEntity(stand) { stand.remove() }
-        check(outcome == EntityResult.Ran(true to 2_048)) { "outcome $outcome" }
+        passIf(outcome == EntityResult.Ran(true to 2_048)) { "outcome $outcome" }
     }
 
     private suspend fun teleportContinuesAtDestination(world: World): String = withGlobal {
@@ -147,7 +138,7 @@ class ThreadingPlugin : SculkPaperPlugin() {
             moved && Bukkit.isOwnedByCurrentRegion(stand) && Bukkit.isOwnedByCurrentRegion(destination)
         }
         withEntity(stand) { stand.remove() }
-        check(outcome == EntityResult.Ran(true)) { "outcome $outcome" }
+        passIf(outcome == EntityResult.Ran(true)) { "outcome $outcome" }
     }
 
     private suspend fun entityRemovedWhileWaiting(world: World): String = withGlobal {
@@ -162,7 +153,7 @@ class ThreadingPlugin : SculkPaperPlugin() {
         delayTicks(20)
         withEntity(stand) { stand.remove() }
         val outcome = waiting.await()
-        check(outcome is EntityResult.Gone && !bodyRan.get()) { "outcome $outcome, body ran ${bodyRan.get()}" }
+        passIf(outcome is EntityResult.Gone && !bodyRan.get()) { "outcome $outcome, body ran ${bodyRan.get()}" }
     }
 
     private suspend fun regionBatchOwnsEveryItem(world: World): String {
@@ -175,7 +166,7 @@ class ThreadingPlugin : SculkPaperPlugin() {
             "${target.blockX},${target.blockZ}:${owned && target.block.type == Material.STONE}"
         }
         val expected = targets.map { "${it.blockX},${it.blockZ}:true" }
-        return check(outcomes == expected) { "outcomes $outcomes" }
+        return passIf(outcomes == expected) { "outcomes $outcomes" }
     }
 
     private suspend fun ownershipMatchesPlatform(world: World): String {
@@ -185,7 +176,7 @@ class ThreadingPlugin : SculkPaperPlugin() {
         val fromAsync = withAsync { executor.owns(ExecutionContext.Entity(stand.ref)) }
         withEntity(stand) { stand.remove() }
         val expectedFromGlobal = !sculk.platform.kind.isRegionized
-        return check(fromGlobal == expectedFromGlobal && !fromAsync) { "global owns entity: $fromGlobal, async owns entity: $fromAsync" }
+        return passIf(fromGlobal == expectedFromGlobal && !fromAsync) { "global owns entity: $fromGlobal, async owns entity: $fromAsync" }
     }
 
     private suspend fun zeroDelaysRunNextTick(): String {
@@ -198,7 +189,7 @@ class ThreadingPlugin : SculkPaperPlugin() {
         }
         withGlobal { delayTicks(10) }
         handle.close()
-        return check(once.get() == 1 && repeated.get() >= 8) { "once ${once.get()}, repeated ${repeated.get()}" }
+        return passIf(once.get() == 1 && repeated.get() >= 8) { "once ${once.get()}, repeated ${repeated.get()}" }
     }
 
     private suspend fun canvasRegionDataMerges(world: World): String {
@@ -219,7 +210,7 @@ class ThreadingPlugin : SculkPaperPlugin() {
         withRegion(at(96)) { data.local().incrementAndGet() }
         for (chunkX in 4..92 step 4) loadChunk(at(chunkX))
         withGlobal { delayTicks(100) }
-        return check(merges.get() > 0) { "no merge observed while connecting two regions" }
+        return passIf(merges.get() > 0) { "no merge observed while connecting two regions" }
     }
 
     /**
@@ -253,7 +244,7 @@ class ThreadingPlugin : SculkPaperPlugin() {
         }
         withGlobal { delayTicks(40) }
         withEntity(stand) { stand.remove() }
-        return check(ran.get() == 0 && retired.get() == 4 && executor.liveTasks == 0) {
+        return passIf(ran.get() == 0 && retired.get() == 4 && executor.liveTasks == 0) {
             "ran ${ran.get()}, retired ${retired.get()}, still tracked ${executor.liveTasks}"
         }
     }
@@ -278,7 +269,7 @@ class ThreadingPlugin : SculkPaperPlugin() {
         val outcomes = withGlobal { listOf(5, 500).map { price -> PurchaseEvent(price).also(server.pluginManager::callEvent).isCancelled } }
         withGlobal { delayTicks(5) }
         handles.forEach { it.close() }
-        return check(outcomes == listOf(false, true) && laterSaw.get() == 1 && observed == mapOf(5 to "false:true", 500 to "true:true")) {
+        return passIf(outcomes == listOf(false, true) && laterSaw.get() == 1 && observed == mapOf(5 to "false:true", 500 to "true:true")) {
             "cancelled $outcomes, later handler saw ${laterSaw.get()}, observed $observed"
         }
     }
@@ -296,16 +287,10 @@ class ThreadingPlugin : SculkPaperPlugin() {
         withGlobal { delayTicks(10) }
         handle.close()
         withEntity(stand) { stand.remove() }
-        return check(ran.get() && owned.get()) { "observer ran ${ran.get()}, owned the entity ${owned.get()}" }
+        return passIf(ran.get() && owned.get()) { "observer ran ${ran.get()}, owned the entity ${owned.get()}" }
     }
 
     private fun work(action: () -> Unit) = object : SculkExecutor.Work {
         override fun run() = action()
-    }
-
-    @Synchronized
-    private fun write() {
-        val file = File(dataFolder, "results.properties").also { it.parentFile.mkdirs() }
-        file.writeText(results.toSortedMap().entries.joinToString("\n", postfix = "\n") { (key, value) -> "$key=$value" })
     }
 }

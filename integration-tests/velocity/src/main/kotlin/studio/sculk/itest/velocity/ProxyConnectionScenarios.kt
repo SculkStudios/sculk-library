@@ -23,6 +23,7 @@ import studio.sculk.execution.delayTicks
 import studio.sculk.execution.withAsync
 import studio.sculk.getOrThrow
 import studio.sculk.itest.bot.BotDriver
+import studio.sculk.itest.harness.passIf
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.net.InetSocketAddress
@@ -76,13 +77,13 @@ internal class ProxyConnectionScenarios(private val plugin: VelocityThreadingPlu
         delayTicks(80)
         plugin.scenario("connection-a-proxy-gate-refuses-with-its-message", timeout = 60.seconds) {
             val gone = withAsync { BotDriver("GateBot", proxy.boundAddress.port).use { it.await("DISCONNECTED", 45) } }
-            plugin.check(gone.fields[0] == "Not on the proxy list") { "disconnected ${gone.fields}" }
+            passIf(gone.fields[0] == "Not on the proxy list") { "disconnected ${gone.fields}" }
         }
         plugin.scenario("connection-a-status-ping-gets-the-proxy-motd") {
             val json = JsonParser.parseString(withAsync { statusPing("proxy.sculk.test") }).asJsonObject
             val description = plain.serialize(GsonComponentSerializer.gson().deserializeFromTree(json.get("description")))
             val max = json.getAsJsonObject("players").get("max").asInt
-            plugin.check(description == "Proxy <bold>x</bold>" && max == 4242) { "description '$description', max $max" }
+            passIf(description == "Proxy <bold>x</bold>" && max == 4242) { "description '$description', max $max" }
         }
         // Velocity refuses a second login from one address within login-ratelimit (3 s here).
         delayTicks(80)
@@ -91,15 +92,15 @@ internal class ProxyConnectionScenarios(private val plugin: VelocityThreadingPlu
             plugin.scenario("connection-the-initial-chain-skips-a-stopped-server", timeout = 120.seconds) {
                 withAsync { bot.await("JOINED", 90) }
                 val server = proxy.getPlayer("RouteBot").flatMap { it.currentServer }.map { it.serverInfo.name }.orElse(null)
-                plugin.check(server == "lobby") { "RouteBot is on $server" }
+                passIf(server == "lobby") { "RouteBot is on $server" }
             }
             val id = proxy.getPlayer("RouteBot").map { it.uniqueId }.orElse(null) ?: error("RouteBot never reached the proxy")
             plugin.scenario("connection-configuration-steps-run-on-the-proxy") {
-                plugin.check(steps.size == 1 && steps[0].startsWith("welcome:")) { "steps $steps" }
+                passIf(steps.size == 1 && steps[0].startsWith("welcome:")) { "steps $steps" }
             }
             plugin.scenario("connection-links-reach-the-client-through-the-proxy") {
                 val links = withAsync { bot.await("LINKS", 20) { "https://status.sculk.studio" in it.fields[0] } }
-                plugin.check(links.fields[0] == "STATUS=https://status.sculk.studio") { "links ${links.fields}" }
+                passIf(links.fields[0] == "STATUS=https://status.sculk.studio") { "links ${links.fields}" }
             }
             plugin.scenario("connection-a-signed-cookie-round-trips-through-the-proxy") {
                 val signer = CookieSigner.of(Secret("proxy-connection-secret-".repeat(2))).getOrThrow()
@@ -111,14 +112,14 @@ internal class ProxyConnectionScenarios(private val plugin: VelocityThreadingPlu
                 // The client takes the line on stdin with no acknowledgement; give it a moment before asking.
                 delayTicks(10)
                 val forged = connections.cookies.read(id, token)
-                plugin.check(stored == SculkResult.ok() && read == SculkResult.success("proxy-vip") && forged !is SculkResult.Success) {
+                passIf(stored == SculkResult.ok() && read == SculkResult.success("proxy-vip") && forged !is SculkResult.Success) {
                     "stored $stored, read $read, forged $forged"
                 }
             }
             plugin.scenario("connection-a-transfer-sends-the-host-and-port") {
                 val sent = connections.transfers.transfer(id, TransferTarget.of("play.example.net", 25570).getOrThrow())
                 val packet = withAsync { bot.await("TRANSFER", 20) }
-                plugin.check(sent == SculkResult.ok() && packet.fields == listOf("play.example.net", "25570")) { "sent $sent, packet ${packet.fields}" }
+                passIf(sent == SculkResult.ok() && packet.fields == listOf("play.example.net", "25570")) { "sent $sent, packet ${packet.fields}" }
             }
         } finally {
             withAsync { bot.close() }

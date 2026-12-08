@@ -3,11 +3,10 @@ import studio.sculk.gradle.registerServerRun
 import studio.sculk.gradle.serverMatrix
 
 plugins {
-    id("sculk.test-plugin")
+    id("sculk.server-suite")
 }
 
 dependencies {
-    compileOnly(libs.paper.api.floor)
     implementation(project(":sculk-paper"))
     implementation(project(":sculk-resourcepack"))
     implementation(project(":sculk-resourcepack-ktor"))
