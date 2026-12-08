@@ -1,11 +1,13 @@
 package studio.sculk.runtime
 
 import studio.sculk.SculkFailureException
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.capability.Capabilities
 import studio.sculk.diagnostics.DiagnosticReport
 import studio.sculk.execution.SculkExecutor
 import studio.sculk.execution.SculkScope
+import studio.sculk.execution.ThreadChecker
 import studio.sculk.lifecycle.Lifecycle
 import studio.sculk.lifecycle.LifecyclePhase
 import studio.sculk.service.ServiceRegistry
@@ -29,6 +31,9 @@ public abstract class AbstractSculkRuntime(
 ) : SculkRuntime {
     final override val lifecycle: Lifecycle = Lifecycle()
     final override val services: ServiceRegistry = ServiceRegistry()
+
+    @SculkExperimental
+    final override val threads: ThreadChecker = ThreadChecker(executor, developmentMode)
     final override val scope: SculkScope = SculkScope.root(name, executor) { failure ->
         // A background failure a resource reported through SculkScope.failures is expected and has its own sentence.
         if (failure is SculkFailureException) {

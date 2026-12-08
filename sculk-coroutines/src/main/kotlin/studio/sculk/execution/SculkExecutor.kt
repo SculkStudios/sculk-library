@@ -70,15 +70,22 @@ public class UnsupportedContextException(public val context: ExecutionContext, p
 
 /**
  * Code ran on a thread that does not own what it touched. [requirement] names what it needed, such
- * as `Global` or `a region thread`.
+ * as `Global` or `a region thread`. [detail], when given, replaces the generic message, as the
+ * development [ThreadChecker] does with the call site and the fix.
  */
 @SculkStable
-public class WrongContextException(public val operation: String, public val requirement: String, cause: Throwable? = null) :
-    IllegalStateException(
+public class WrongContextException(
+    public val operation: String,
+    public val requirement: String,
+    cause: Throwable? = null,
+    detail: String? = null,
+) : IllegalStateException(
+    detail ?: (
         "$operation requires $requirement, but the calling thread does not own it. " +
-            "Run it inside withEntity, withRegion or withGlobal for what it touches.",
-        cause,
-    )
+            "Run it inside withEntity, withRegion or withGlobal for what it touches."
+        ),
+    cause,
+)
 
 /** Throws [WrongContextException] unless the calling thread owns [context]. */
 @SculkStable

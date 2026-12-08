@@ -174,24 +174,31 @@ time. The scope is cancelled in `ProxyShutdownEvent`, before Velocity shuts the 
 
 ## Development thread checker
 
-Planned for M7 and not built yet; `developmentMode` exists so modules can opt in as they land.
-Enabled by a system property or the Gradle plugin's dev run; near-zero cost when off (one
-`static final` branch per guarded call). When on, it reports:
+`SculkRuntime.threads` (`ThreadChecker`, `sculk-coroutines`) is on when `developmentMode` is: the
+`sculk.development` system property, which the Gradle plugin's dev runs set. Off, a guarded call costs
+one field read. On, a call whose thread does not own the required context throws
+`WrongContextException` with the operation, the first plugin frame on the stack (found relative to
+Sculk's own package, so it survives relocation), the thread and the fix, and the violation is kept in
+`threads.violations` (the newest 100). Paper modules guard with `requireOwner(entity | location |
+block, operation)` and `requireGlobal(operation)`.
 
-| Violation | Detected by |
-| --- | --- |
-| Block, chunk or world access without owning the region | wrapped world operations in Sculk APIs |
-| Entity mutation without owning the entity | entity scope operations |
-| Global operations from a region thread where prohibited | global context guard |
-| Synchronous teleport | not exposed; reflection-free scan of plugin bytecode in the Gradle Doctor |
-| Command dispatch from the wrong owner | command dispatcher guard |
-| Blocking calls on a tick runner or packet thread | `BlockHound`-style stack sampling of IO entry points in development runs only |
-| Coroutines or tasks outliving their scope at shutdown | scope close audit |
-| Region-data callbacks that block or exceed budget | Canvas façade timer |
+The answer is the platform's `owns`, never a distance. On Paper every game context is the main thread,
+so the checker catches off-main access (async work, futures, pool callbacks); region and entity
+mistakes surface on Folia and Canvas, where the same guard asks the real owner.
 
-The test kit provides the same checks without a server: the fake ownership runtime records each
-operation's required context and fails the test with "this operation required Entity ownership but
-ran in Async".
+| Violation | Detected by | Status |
+| --- | --- | --- |
+| Block, chunk or world access without owning the region | `threads.requireOwner(location)` in guarded calls | built |
+| Entity mutation without owning the entity | `threads.requireOwner(entity)`; menus check their viewer | built |
+| Global operations from a region thread where prohibited | `threads.requireGlobal` | built |
+| Synchronous teleport | not exposed; reflection-free scan of plugin bytecode in the Gradle Doctor | planned |
+| Command dispatch from the wrong owner | command dispatcher guard | planned |
+| Blocking calls on a tick runner or packet thread | `BlockHound`-style stack sampling of IO entry points in development runs only | planned |
+| Coroutines or tasks outliving their scope at shutdown | scope close audit | planned |
+| Region-data callbacks that block or exceed budget | Canvas façade timer | built |
+
+The test kit provides the same checks without a server: `FakeRuntime` runs with development mode on,
+so a guarded call made from the wrong fake context fails the test with the same sentence.
 
 ## Integration scenarios
 
