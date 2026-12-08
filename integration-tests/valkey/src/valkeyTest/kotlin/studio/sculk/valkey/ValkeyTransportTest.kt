@@ -1,5 +1,6 @@
 package studio.sculk.valkey
 
+import io.lettuce.core.ClientOptions
 import io.lettuce.core.RedisClient
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.serialization.Serializable
@@ -8,6 +9,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.Secret
 import studio.sculk.execution.ExecutionContext
@@ -39,11 +41,13 @@ class ValkeyTransportTest {
     private val shout = MessageType("test:shout", Shout.serializer())
     private val ping = RequestType("test:ping", Ping.serializer(), Pong.serializer())
 
-    private fun node(name: String): Network {
+    private fun node(name: String): Network = open(name).getOrThrow()
+
+    private fun open(name: String): SculkResult<Network> {
         val runtime = FakeRuntime(name, if (name == Network.PROXY) FakeRuntime.velocity() else FakeRuntime.paper()).also { it.start() }
         runtimes += runtime
         return await(runtime) {
-            Network.open(runtime, ValkeyTransport(client, prefix), NetworkSettings(name, Secret("a-shared-secret-of-some-length"))).getOrThrow()
+            Network.open(runtime, ValkeyTransport(client, prefix), NetworkSettings(name, Secret("a-shared-secret-of-some-length")))
         }
     }
 
@@ -86,6 +90,47 @@ class ValkeyTransportTest {
 
         assertEquals(listOf("proxy:restart in 5"), heard.toList())
         assertEquals(SculkResult.success(Pong(7, "proxy for lobby")), answer)
+    }
+
+    @Test
+    fun `a second node under a running node's name is refused, and the name is free again once the first closes`() {
+        val proxy = node(Network.PROXY)
+        val first = node("lobby")
+        val heard = CopyOnWriteArrayList<String>()
+        first.listen(shout, ExecutionContext.Async) { _, message -> heard += message.text }
+
+        val second = open("lobby")
+        await(runtimeOf(proxy)) { proxy.send("lobby", shout, Shout("once")) }
+        tickUntil { heard.isNotEmpty() }
+        first.close()
+        val replacement = open("lobby")
+
+        assertInstanceOf(SculkFailure.InvalidInput::class.java, second)
+        assertEquals(listOf("once"), heard.toList())
+        assertInstanceOf(SculkResult.Success::class.java, replacement)
+    }
+
+    @Test
+    fun `opening bounds a client left at Lettuce's defaults and keeps limits the plugin set`() {
+        node("lobby")
+        val own = Valkey.client().apply {
+            options = ClientOptions.builder().requestQueueSize(50).build()
+        }
+
+        val runtime = FakeRuntime("survival", FakeRuntime.paper()).also { it.start() }
+        runtimes += runtime
+        await(runtime) {
+            Network.open(runtime, ValkeyTransport(own, "$prefix-own"), NetworkSettings("survival", Secret("a-shared-secret-of-some-length")))
+                .getOrThrow()
+        }
+
+        assertEquals(10_000, client.options.requestQueueSize)
+        assertEquals(ClientOptions.DisconnectedBehavior.REJECT_COMMANDS, client.options.disconnectedBehavior)
+        assertTrue(client.options.timeoutOptions.isTimeoutCommands)
+        assertEquals(50, own.options.requestQueueSize)
+        assertTrue(own.options.timeoutOptions.isTimeoutCommands)
+        runtime.close()
+        own.shutdown()
     }
 
     @Test

@@ -1,8 +1,8 @@
 public final class studio/sculk/network/valkey/ValkeyTransport : studio/sculk/network/NetworkTransport {
 	public static final field Companion Lstudio/sculk/network/valkey/ValkeyTransport$Companion;
 	public static final field DEFAULT_MAX_FRAME I
-	public fun <init> (Lio/lettuce/core/RedisClient;Ljava/lang/String;I)V
-	public synthetic fun <init> (Lio/lettuce/core/RedisClient;Ljava/lang/String;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lio/lettuce/core/RedisClient;Ljava/lang/String;IJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lio/lettuce/core/RedisClient;Ljava/lang/String;IJLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun carrier (Ljava/lang/String;)Lstudio/sculk/capability/Capability;
 	public fun getMaxFrameSize ()I
 	public fun getName ()Ljava/lang/String;

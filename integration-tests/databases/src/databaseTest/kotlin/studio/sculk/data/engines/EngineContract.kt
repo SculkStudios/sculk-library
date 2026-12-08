@@ -208,6 +208,43 @@ abstract class EngineContract {
     }
 
     @Test
+    fun `of a hundred concurrent guarded withdrawals of 60 from 100 exactly one succeeds`() = real {
+        val players = database.repository<Player, String>(table("wallets")).getOrThrow()
+        players.insert(Player("steve", 100)).getOrThrow()
+        val id = field<String>("id")
+        val coins = field<Int>("coins")
+
+        val spent = (1..100).map {
+            async { players.update((id eq "steve") and (coins ge 60), coins minus 60).getOrThrow() }
+        }.awaitAll()
+
+        assertEquals(1, spent.sum())
+        assertEquals(40, players.findById("steve").getOrThrow()?.coins)
+    }
+
+    @Test
+    fun `of a hundred concurrent locked read-check-write withdrawals of 60 from 100 exactly one succeeds`() = real {
+        val players = database.repository<Player, String>(table("wallets")).getOrThrow()
+        players.insert(Player("steve", 100)).getOrThrow()
+        val id = field<String>("id")
+        val coins = field<Int>("coins")
+
+        val spent = (1..100).map {
+            async {
+                database.transaction {
+                    val player = players.select(Query.where(id eq "steve").forUpdate()).getOrThrow().single()
+                    if (player.coins < 60) return@transaction false
+                    players.update(id eq "steve", coins setTo player.coins - 60).getOrThrow()
+                    true
+                }.getOrThrow()
+            }
+        }.awaitAll()
+
+        assertEquals(1, spent.count { it })
+        assertEquals(40, players.findById("steve").getOrThrow()?.coins)
+    }
+
+    @Test
     fun `a transaction spanning two repositories commits both`() = real {
         val profiles = database.repository<Profile, String>(table("profiles")).getOrThrow()
         val entries = database.repository<Entry, Long>(table("entries")).getOrThrow()

@@ -111,6 +111,13 @@ refusal comes back as an `EconomyFailure` carrying its reason. On the legacy API
 withdraws, deposits and refunds the withdrawal if the deposit fails. `economy.api` says which API is
 in use; pass `EconomyApi.VAULT` or `VAULT_UNLOCKED` to require one.
 
+Money calls complete and report. Once `deposit`, `withdraw` or `transfer` starts, it runs to the end
+even if the coroutine that called it is cancelled, for example because the player quit, and it
+returns what the provider did. A cancellation never hides a payment that went through, and a legacy
+transfer never stops between its two halves. So take the money first, from `ExecutionContext.Async`,
+then enter the player's context to hand over what they bought. If that context reports the player
+`Gone`, refund them with `deposit`.
+
 ## PlaceholderAPI
 
 `placeholderApi(sculk)` works both ways. `export(registry, namespace)` serves a namespace of Sculk
@@ -127,6 +134,11 @@ A value is inserted as text and its `§` colour codes kept; it is never parsed a
 player's name cannot inject tags. `<papi_rel:'name'>` reads a relational placeholder through
 `resolver(viewer, target)`.
 
+Many plugins parse what PlaceholderAPI returns as MiniMessage, so `export` escapes the tags in each
+value by default: a nickname of `<click:run_command:'/op Eve'>Eve` reaches them as text, not a click.
+Pass `ExportEscaping.NONE` only for a namespace whose values no player writes and whose readers never
+parse MiniMessage: with escaping on, a plugin that shows the raw string shows the backslashes too.
+
 ## MiniPlaceholders
 
 `miniPlaceholders()` exports a namespace of Sculk placeholders as a MiniPlaceholders expansion:
@@ -134,6 +146,11 @@ player's name cannot inject tags. `<papi_rel:'name'>` reads a relational placeho
 `resolver(audience)` and `resolver(viewer, target)` read every other expansion's placeholders in
 Sculk templates. MiniPlaceholders fixes an expansion's names when it is built, so export after
 registering the namespace's placeholders.
+
+Another expansion's values often carry what a player wrote, so they are inserted as values: markup a
+tag would splice into the template is shown as text, and click, hover and shift-click insertion are
+removed. Name an expansion in `miniPlaceholders(trustedExpansions = setOf("menu"))` only when no
+player writes its values; its tags are then inserted as they are.
 
 ## Floodgate
 

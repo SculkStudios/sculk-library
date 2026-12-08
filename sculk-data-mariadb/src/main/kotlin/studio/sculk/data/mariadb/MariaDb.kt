@@ -13,6 +13,9 @@ import studio.sculk.map
  * MariaDB 10.5 or later through MariaDB Connector/J (`org.mariadb.jdbc:mariadb-java-client`).
  * Sculk never bundles it (LGPL-2.1): list it in `paper-plugin.yml` libraries or install it on the
  * server. For MySQL servers use `sculk-data-mysql`.
+ *
+ * Unless the config sets them, connections time out after ten seconds connecting and five minutes
+ * waiting on the socket (`connectTimeout`, `socketTimeout`, in milliseconds).
  */
 @SculkExperimental
 public object MariaDb : DatabaseDriver {
@@ -21,6 +24,8 @@ public object MariaDb : DatabaseDriver {
     override val driverClassName: String get() = "org.mariadb.jdbc.Driver"
 
     override val library: String get() = "MariaDB Connector/J (org.mariadb.jdbc:mariadb-java-client)"
+
+    override fun prepare(config: DatabaseConfig): DatabaseConfig = config.copy(properties = DEFAULTS + config.properties)
 
     /**
      * A database on the MariaDB server at [host]. Fails with [studio.sculk.SculkFailure.InvalidInput]
@@ -37,4 +42,6 @@ public object MariaDb : DatabaseDriver {
     ): SculkResult<DatabaseConfig> = DriverSupport.server("mariadb", "MariaDB", host, port, database).map { url ->
         DatabaseConfig(this, url, username, password, name, maximumPoolSize)
     }
+
+    private val DEFAULTS = mapOf("connectTimeout" to "10000", "socketTimeout" to "300000")
 }

@@ -33,6 +33,18 @@ class MySqlTest {
     }
 
     @Test
+    fun `connections time out connecting and on a silent socket unless the config says otherwise`() {
+        val defaults = MySql.prepare(MySql.server("db", "game", "sculk", Secret("p")).getOrThrow())
+        val chosen = MySql.prepare(
+            MySql.server("db", "game", "sculk", Secret("p")).getOrThrow().copy(properties = mapOf("socketTimeout" to "1")),
+        )
+
+        assertEquals("10000", defaults.properties["connectTimeout"])
+        assertEquals("300000", defaults.properties["socketTimeout"])
+        assertEquals("1", chosen.properties["socketTimeout"])
+    }
+
+    @Test
     fun `text compares exactly and a text key has a bounded type InnoDB can index`() {
         assertEquals("VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin", MySqlDialect.columnType(ColumnType.TEXT, key = true))
         assertEquals("TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin", MySqlDialect.columnType(ColumnType.TEXT, key = false))

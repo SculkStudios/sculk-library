@@ -61,8 +61,35 @@ public sealed class Interaction(
     /** The user's Discord locale, such as `en-US`. */
     public val locale: String?,
     private val responder: InteractionResponder,
+    /** The user as a member of [guildId], or null outside a guild, where Discord sends no member. */
+    public val member: DiscordMember?,
 ) {
     private val answered = AtomicBoolean()
+
+    /**
+     * Whether the user holds all of [permissions] in this channel; never true outside a guild.
+     * `DiscordPermissions.ADMINISTRATORS_ONLY` asks for an administrator.
+     */
+    public fun hasPermissions(permissions: DiscordPermissions): Boolean = member?.has(permissions) == true
+
+    /** Whether the user holds at least one of [roles]; never true outside a guild. */
+    public fun hasAnyRole(roles: Set<Snowflake>): Boolean = member?.roles?.any { it in roles } == true
+
+    /**
+     * Whether the user holds all of [permissions]; when not, answers with [denied], visible only to
+     * them, if nothing answered yet. Anyone who can see a button can press it, and a command's
+     * default permissions are only a default a server can change, so check here before acting.
+     */
+    public suspend fun requirePermissions(permissions: DiscordPermissions, denied: DiscordMessage = DENIED): Boolean =
+        hasPermissions(permissions) || deny(denied)
+
+    /** As [requirePermissions], for holding at least one of [anyOf]. */
+    public suspend fun requireRoles(anyOf: Set<Snowflake>, denied: DiscordMessage = DENIED): Boolean = hasAnyRole(anyOf) || deny(denied)
+
+    private suspend fun deny(denied: DiscordMessage): Boolean {
+        if (!isAnswered) reply(denied, ephemeral = true)
+        return false
+    }
 
     public val isAnswered: Boolean get() = answered.get()
 
@@ -108,6 +135,24 @@ public sealed class Interaction(
         }
 }
 
+/**
+ * A user as a member of the guild an interaction came from. [permissions] are what Discord computed
+ * for them in the interaction's channel, overwrites included.
+ */
+@SculkExperimental
+public class DiscordMember(roles: Set<Snowflake>, public val permissions: DiscordPermissions) {
+    public val roles: Set<Snowflake> = roles.toSet()
+
+    /** Whether this member holds all of [required]; an administrator holds everything. */
+    public fun has(required: DiscordPermissions): Boolean {
+        val administrator = permissions.bits and DiscordPermissions.ADMINISTRATOR.bits != 0L
+        // ADMINISTRATORS_ONLY carries no bits: it is met by an administrator alone.
+        return administrator || (required.bits != 0L && permissions.bits and required.bits == required.bits)
+    }
+
+    override fun toString(): String = "DiscordMember(${roles.size} roles)"
+}
+
 /** A slash command: [command], the [subcommands] path under it (`["group", "sub"]`), and the options given. */
 @SculkExperimental
 public class CommandInteraction(
@@ -120,7 +165,8 @@ public class CommandInteraction(
     public val command: String,
     subcommands: List<String>,
     options: Map<String, OptionValue>,
-) : Interaction(id, user, guildId, channelId, locale, responder) {
+    member: DiscordMember? = null,
+) : Interaction(id, user, guildId, channelId, locale, responder, member) {
     public val subcommands: List<String> = subcommands.toList()
     public val options: Map<String, OptionValue> = options.toMap()
 
@@ -154,7 +200,8 @@ public class ContextMenuInteraction(
     public val command: String,
     public val kind: ContextMenuCommand.Target,
     public val target: Snowflake,
-) : Interaction(id, user, guildId, channelId, locale, responder) {
+    member: DiscordMember? = null,
+) : Interaction(id, user, guildId, channelId, locale, responder, member) {
     public suspend fun openModal(modal: Modal): SculkResult<Unit> = respondModal(modal)
 }
 
@@ -194,7 +241,8 @@ public sealed class ComponentInteraction(
     responder: InteractionResponder,
     public val customId: String,
     public val messageId: Snowflake,
-) : Interaction(id, user, guildId, channelId, locale, responder) {
+    member: DiscordMember?,
+) : Interaction(id, user, guildId, channelId, locale, responder, member) {
     /** Answers by replacing the message the component sits on. */
     public suspend fun update(message: DiscordMessage): SculkResult<Unit> = respondUpdate(message)
 
@@ -214,7 +262,8 @@ public class ButtonInteraction(
     responder: InteractionResponder,
     customId: String,
     messageId: Snowflake,
-) : ComponentInteraction(id, user, guildId, channelId, locale, responder, customId, messageId) {
+    member: DiscordMember? = null,
+) : ComponentInteraction(id, user, guildId, channelId, locale, responder, customId, messageId, member) {
     override fun toString(): String = "ButtonInteraction($customId by ${user.id})"
 }
 
@@ -230,7 +279,8 @@ public class SelectInteraction(
     customId: String,
     messageId: Snowflake,
     values: List<String>,
-) : ComponentInteraction(id, user, guildId, channelId, locale, responder, customId, messageId) {
+    member: DiscordMember? = null,
+) : ComponentInteraction(id, user, guildId, channelId, locale, responder, customId, messageId, member) {
     public val values: List<String> = values.toList()
 
     override fun toString(): String = "SelectInteraction($customId by ${user.id})"
@@ -249,7 +299,8 @@ public class ModalSubmitInteraction(
     values: Map<String, ModalValue>,
     /** The message whose component opened the modal, or null when a command did. */
     public val messageId: Snowflake?,
-) : Interaction(id, user, guildId, channelId, locale, responder) {
+    member: DiscordMember? = null,
+) : Interaction(id, user, guildId, channelId, locale, responder, member) {
     public val values: Map<String, ModalValue> = values.toMap()
 
     /** What was typed into text input [inputId]. */
@@ -304,3 +355,5 @@ public sealed class ModalValue {
     @SculkExperimental
     public class Checked(public val value: Boolean) : ModalValue()
 }
+
+private val DENIED = ClassicMessage("You do not have permission to do that.")

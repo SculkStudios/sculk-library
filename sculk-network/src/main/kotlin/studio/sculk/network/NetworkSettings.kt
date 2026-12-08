@@ -11,10 +11,18 @@ import kotlin.time.Duration.Companion.seconds
  * [node] is this node's name: on a backend, the name the proxy gives it in its server list; on a
  * proxy, [Network.PROXY]. Names are 1 to 64 letters, digits, `_`, `.` or `-`, and unique.
  * [secret] signs and checks every frame; every node shares it, and it is at least 12 characters.
- * Velocity's `forwarding.secret` qualifies and is already on the proxy and its backends.
+ * Every node holding it can sign a frame in any node's name, so a frame's sender is only as
+ * trustworthy as the least trusted node; give each node an [identity] when one could be compromised.
+ * Use a dedicated random secret, never Velocity's `forwarding.secret`: plugin config leaks more
+ * easily than the proxy's own files, and whoever learns the forwarding secret can log in to a
+ * backend as any UUID.
  * [maxPayload] bounds an encoded message; the transport's own limit applies as well. A request
  * without a timeout of its own waits [requestTimeout]. A frame older than [maxFrameAge], or from
  * further than that in the future, is refused, and so is a frame seen before within that window.
+ * [replayCapacity] is how many frames a node remembers to spot repeats; every frame stays
+ * remembered for twice [maxFrameAge], and a node that receives more than [replayCapacity] in that
+ * time refuses the rest rather than forget one a replay could reuse. The default holds 100 000,
+ * over 800 frames a second with the default age.
  *
  * Anything else throws [IllegalArgumentException].
  */
@@ -25,6 +33,8 @@ public class NetworkSettings(
     public val maxPayload: Int = DEFAULT_MAX_PAYLOAD,
     public val requestTimeout: Duration = 5.seconds,
     public val maxFrameAge: Duration = 60.seconds,
+    public val identity: NodeIdentity? = null,
+    public val replayCapacity: Int = DEFAULT_REPLAY_CAPACITY,
 ) {
     init {
         requireNodeName(node)
@@ -32,6 +42,7 @@ public class NetworkSettings(
         require(maxPayload in 1..MAX_PAYLOAD_LIMIT) { "maxPayload is between 1 and $MAX_PAYLOAD_LIMIT bytes, not $maxPayload." }
         require(requestTimeout.isPositive() && requestTimeout.isFinite()) { "requestTimeout is positive and finite, not $requestTimeout." }
         require(maxFrameAge.isPositive() && maxFrameAge.isFinite()) { "maxFrameAge is positive and finite, not $maxFrameAge." }
+        require(replayCapacity >= 1) { "replayCapacity is at least 1, not $replayCapacity." }
     }
 
     override fun toString(): String = "NetworkSettings(node=$node, secret=$secret, maxPayload=$maxPayload)"
@@ -45,6 +56,8 @@ public class NetworkSettings(
         public const val MAX_PAYLOAD_LIMIT: Int = 16 * 1024 * 1024
 
         public const val MIN_SECRET_LENGTH: Int = 12
+
+        public const val DEFAULT_REPLAY_CAPACITY: Int = 100_000
 
         private val NODE = Regex("""[A-Za-z0-9_.-]{1,64}""")
 

@@ -91,14 +91,14 @@ public final class studio/sculk/testkit/FakeDiscord : studio/sculk/discord/Disco
 	public final fun getSent ()Ljava/util/List;
 	public final fun guildCommands-fm_qf5E (J)Lstudio/sculk/discord/CommandSet;
 	public final fun isConnected ()Z
-	public final fun pressButton-rlAxVu4 (Ljava/lang/String;JLstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/Snowflake;)Lstudio/sculk/testkit/FakeInteraction;
-	public static synthetic fun pressButton-rlAxVu4$default (Lstudio/sculk/testkit/FakeDiscord;Ljava/lang/String;JLstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/Snowflake;ILjava/lang/Object;)Lstudio/sculk/testkit/FakeInteraction;
-	public final fun runCommand-wDJtNR4 (Ljava/lang/String;Ljava/util/Map;Ljava/util/List;Lstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/Snowflake;)Lstudio/sculk/testkit/FakeInteraction;
-	public static synthetic fun runCommand-wDJtNR4$default (Lstudio/sculk/testkit/FakeDiscord;Ljava/lang/String;Ljava/util/Map;Ljava/util/List;Lstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/Snowflake;ILjava/lang/Object;)Lstudio/sculk/testkit/FakeInteraction;
-	public final fun select-h0qo4e4 (Ljava/lang/String;Ljava/util/List;JLstudio/sculk/discord/DiscordUser;)Lstudio/sculk/testkit/FakeInteraction;
-	public static synthetic fun select-h0qo4e4$default (Lstudio/sculk/testkit/FakeDiscord;Ljava/lang/String;Ljava/util/List;JLstudio/sculk/discord/DiscordUser;ILjava/lang/Object;)Lstudio/sculk/testkit/FakeInteraction;
-	public final fun submitModal-yym4Ki0 (Ljava/lang/String;Ljava/util/Map;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/DiscordUser;)Lstudio/sculk/testkit/FakeInteraction;
-	public static synthetic fun submitModal-yym4Ki0$default (Lstudio/sculk/testkit/FakeDiscord;Ljava/lang/String;Ljava/util/Map;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/DiscordUser;ILjava/lang/Object;)Lstudio/sculk/testkit/FakeInteraction;
+	public final fun pressButton-0avnX8k (Ljava/lang/String;JLstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/DiscordMember;)Lstudio/sculk/testkit/FakeInteraction;
+	public static synthetic fun pressButton-0avnX8k$default (Lstudio/sculk/testkit/FakeDiscord;Ljava/lang/String;JLstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/DiscordMember;ILjava/lang/Object;)Lstudio/sculk/testkit/FakeInteraction;
+	public final fun runCommand-5ewBAkI (Ljava/lang/String;Ljava/util/Map;Ljava/util/List;Lstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/DiscordMember;)Lstudio/sculk/testkit/FakeInteraction;
+	public static synthetic fun runCommand-5ewBAkI$default (Lstudio/sculk/testkit/FakeDiscord;Ljava/lang/String;Ljava/util/Map;Ljava/util/List;Lstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/DiscordMember;ILjava/lang/Object;)Lstudio/sculk/testkit/FakeInteraction;
+	public final fun select-8hBZ5Ag (Ljava/lang/String;Ljava/util/List;JLstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/DiscordMember;)Lstudio/sculk/testkit/FakeInteraction;
+	public static synthetic fun select-8hBZ5Ag$default (Lstudio/sculk/testkit/FakeDiscord;Ljava/lang/String;Ljava/util/List;JLstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/DiscordMember;ILjava/lang/Object;)Lstudio/sculk/testkit/FakeInteraction;
+	public final fun submitModal-u2PltEs (Ljava/lang/String;Ljava/util/Map;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/DiscordMember;)Lstudio/sculk/testkit/FakeInteraction;
+	public static synthetic fun submitModal-u2PltEs$default (Lstudio/sculk/testkit/FakeDiscord;Ljava/lang/String;Ljava/util/Map;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/DiscordMember;ILjava/lang/Object;)Lstudio/sculk/testkit/FakeInteraction;
 }
 
 public final class studio/sculk/testkit/FakeDiscord$Companion {

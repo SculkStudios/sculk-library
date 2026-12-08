@@ -28,7 +28,8 @@ public abstract interface class studio/sculk/discord/Button : studio/sculk/disco
 }
 
 public final class studio/sculk/discord/ButtonInteraction : studio/sculk/discord/ComponentInteraction {
-	public synthetic fun <init> (JLstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/Snowflake;Ljava/lang/String;Lstudio/sculk/discord/InteractionResponder;Ljava/lang/String;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/Snowflake;Ljava/lang/String;Lstudio/sculk/discord/InteractionResponder;Ljava/lang/String;JLstudio/sculk/discord/DiscordMember;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/Snowflake;Ljava/lang/String;Lstudio/sculk/discord/InteractionResponder;Ljava/lang/String;JLstudio/sculk/discord/DiscordMember;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -123,7 +124,8 @@ public final class studio/sculk/discord/CommandContext : java/lang/Enum {
 }
 
 public final class studio/sculk/discord/CommandInteraction : studio/sculk/discord/Interaction {
-	public synthetic fun <init> (JLstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/Snowflake;Ljava/lang/String;Lstudio/sculk/discord/InteractionResponder;Ljava/lang/String;Ljava/util/List;Ljava/util/Map;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/Snowflake;Ljava/lang/String;Lstudio/sculk/discord/InteractionResponder;Ljava/lang/String;Ljava/util/List;Ljava/util/Map;Lstudio/sculk/discord/DiscordMember;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/Snowflake;Ljava/lang/String;Lstudio/sculk/discord/InteractionResponder;Ljava/lang/String;Ljava/util/List;Ljava/util/Map;Lstudio/sculk/discord/DiscordMember;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun attachment (Ljava/lang/String;)Lstudio/sculk/discord/OptionValue$Attachment;
 	public final fun bool (Ljava/lang/String;)Ljava/lang/Boolean;
 	public final fun entity-lUA8Pg8 (Ljava/lang/String;)Lstudio/sculk/discord/Snowflake;
@@ -228,7 +230,7 @@ public abstract interface class studio/sculk/discord/CommandSpec {
 }
 
 public abstract class studio/sculk/discord/ComponentInteraction : studio/sculk/discord/Interaction {
-	public synthetic fun <init> (JLstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/Snowflake;Ljava/lang/String;Lstudio/sculk/discord/InteractionResponder;Ljava/lang/String;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/Snowflake;Ljava/lang/String;Lstudio/sculk/discord/InteractionResponder;Ljava/lang/String;JLstudio/sculk/discord/DiscordMember;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun deferUpdate (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getCustomId ()Ljava/lang/String;
 	public final fun getMessageId-eBbcTgk ()J
@@ -292,7 +294,8 @@ public final class studio/sculk/discord/ContextMenuCommand$Target : java/lang/En
 }
 
 public final class studio/sculk/discord/ContextMenuInteraction : studio/sculk/discord/Interaction {
-	public synthetic fun <init> (JLstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/Snowflake;Ljava/lang/String;Lstudio/sculk/discord/InteractionResponder;Ljava/lang/String;Lstudio/sculk/discord/ContextMenuCommand$Target;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/Snowflake;Ljava/lang/String;Lstudio/sculk/discord/InteractionResponder;Ljava/lang/String;Lstudio/sculk/discord/ContextMenuCommand$Target;JLstudio/sculk/discord/DiscordMember;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/Snowflake;Ljava/lang/String;Lstudio/sculk/discord/InteractionResponder;Ljava/lang/String;Lstudio/sculk/discord/ContextMenuCommand$Target;JLstudio/sculk/discord/DiscordMember;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getCommand ()Ljava/lang/String;
 	public final fun getKind ()Lstudio/sculk/discord/ContextMenuCommand$Target;
 	public final fun getTarget-eBbcTgk ()J
@@ -317,9 +320,7 @@ public abstract interface class studio/sculk/discord/DiscordBackend {
 public abstract interface class studio/sculk/discord/DiscordBot : studio/sculk/SculkHandle {
 	public static final field Companion Lstudio/sculk/discord/DiscordBot$Companion;
 	public abstract fun awaitButton-dWUq8MI (Ljava/lang/String;JLkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun awaitButton-dWUq8MI$default (Lstudio/sculk/discord/DiscordBot;Ljava/lang/String;JLkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun awaitModal-dWUq8MI (Ljava/lang/String;JLkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun awaitModal-dWUq8MI$default (Lstudio/sculk/discord/DiscordBot;Ljava/lang/String;JLkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun channel-m4dlrQg (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun edit-llBtpvE (JJLstudio/sculk/discord/DiscordMessage;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getSelfId-eBbcTgk ()J
@@ -339,8 +340,6 @@ public final class studio/sculk/discord/DiscordBot$Companion {
 }
 
 public final class studio/sculk/discord/DiscordBot$DefaultImpls {
-	public static synthetic fun awaitButton-dWUq8MI$default (Lstudio/sculk/discord/DiscordBot;Ljava/lang/String;JLkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static synthetic fun awaitModal-dWUq8MI$default (Lstudio/sculk/discord/DiscordBot;Ljava/lang/String;JLkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun registerCommands-w8U8ph0$default (Lstudio/sculk/discord/DiscordBot;Ljava/util/List;Lstudio/sculk/discord/Snowflake;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
@@ -374,6 +373,13 @@ public final class studio/sculk/discord/DiscordEmoji$Companion {
 }
 
 public abstract class studio/sculk/discord/DiscordFailure : studio/sculk/SculkFailure {
+}
+
+public final class studio/sculk/discord/DiscordFailure$Busy : studio/sculk/discord/DiscordFailure {
+	public fun <init> (I)V
+	public fun getHint ()Ljava/lang/String;
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getQueued ()I
 }
 
 public final class studio/sculk/discord/DiscordFailure$InteractionExpired : studio/sculk/discord/DiscordFailure {
@@ -543,6 +549,14 @@ public final class studio/sculk/discord/DiscordMarkdown {
 	public final fun user-0x4-3l0 (J)Ljava/lang/String;
 }
 
+public final class studio/sculk/discord/DiscordMember {
+	public synthetic fun <init> (Ljava/util/Set;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getPermissions-bpSd2QM ()J
+	public final fun getRoles ()Ljava/util/Set;
+	public final fun has-kO7RBxY (J)Z
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class studio/sculk/discord/DiscordMessage {
 	public abstract fun getAllowedMentions ()Lstudio/sculk/discord/AllowedMentions;
 	public abstract fun getAttachments ()Ljava/util/List;
@@ -704,7 +718,7 @@ public final class studio/sculk/discord/InstallType : java/lang/Enum {
 }
 
 public abstract class studio/sculk/discord/Interaction {
-	public synthetic fun <init> (JLstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/Snowflake;Ljava/lang/String;Lstudio/sculk/discord/InteractionResponder;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/Snowflake;Ljava/lang/String;Lstudio/sculk/discord/InteractionResponder;Lstudio/sculk/discord/DiscordMember;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun defer (ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun defer$default (Lstudio/sculk/discord/Interaction;ZLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun editReply (Lstudio/sculk/discord/DiscordMessage;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -714,10 +728,17 @@ public abstract class studio/sculk/discord/Interaction {
 	public final fun getGuildId-z69jfPY ()Lstudio/sculk/discord/Snowflake;
 	public final fun getId-eBbcTgk ()J
 	public final fun getLocale ()Ljava/lang/String;
+	public final fun getMember ()Lstudio/sculk/discord/DiscordMember;
 	public final fun getUser ()Lstudio/sculk/discord/DiscordUser;
+	public final fun hasAnyRole (Ljava/util/Set;)Z
+	public final fun hasPermissions-kO7RBxY (J)Z
 	public final fun isAnswered ()Z
 	public final fun reply (Lstudio/sculk/discord/DiscordMessage;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun reply$default (Lstudio/sculk/discord/Interaction;Lstudio/sculk/discord/DiscordMessage;ZLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun requirePermissions-df6W--c (JLstudio/sculk/discord/DiscordMessage;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun requirePermissions-df6W--c$default (Lstudio/sculk/discord/Interaction;JLstudio/sculk/discord/DiscordMessage;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun requireRoles (Ljava/util/Set;Lstudio/sculk/discord/DiscordMessage;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun requireRoles$default (Lstudio/sculk/discord/Interaction;Ljava/util/Set;Lstudio/sculk/discord/DiscordMessage;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class studio/sculk/discord/InteractionIds {
@@ -824,7 +845,8 @@ public abstract interface class studio/sculk/discord/ModalInput : studio/sculk/d
 }
 
 public final class studio/sculk/discord/ModalSubmitInteraction : studio/sculk/discord/Interaction {
-	public synthetic fun <init> (JLstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/Snowflake;Ljava/lang/String;Lstudio/sculk/discord/InteractionResponder;Ljava/lang/String;Ljava/util/Map;Lstudio/sculk/discord/Snowflake;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/Snowflake;Ljava/lang/String;Lstudio/sculk/discord/InteractionResponder;Ljava/lang/String;Ljava/util/Map;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/DiscordMember;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/Snowflake;Ljava/lang/String;Lstudio/sculk/discord/InteractionResponder;Ljava/lang/String;Ljava/util/Map;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/DiscordMember;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun checked (Ljava/lang/String;)Z
 	public final fun choice (Ljava/lang/String;)Ljava/lang/String;
 	public final fun choices (Ljava/lang/String;)Ljava/util/List;
@@ -946,7 +968,8 @@ public final class studio/sculk/discord/SectionBuilder {
 }
 
 public final class studio/sculk/discord/SelectInteraction : studio/sculk/discord/ComponentInteraction {
-	public synthetic fun <init> (JLstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/Snowflake;Ljava/lang/String;Lstudio/sculk/discord/InteractionResponder;Ljava/lang/String;JLjava/util/List;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/Snowflake;Ljava/lang/String;Lstudio/sculk/discord/InteractionResponder;Ljava/lang/String;JLjava/util/List;Lstudio/sculk/discord/DiscordMember;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/Snowflake;Ljava/lang/String;Lstudio/sculk/discord/InteractionResponder;Ljava/lang/String;JLjava/util/List;Lstudio/sculk/discord/DiscordMember;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getValues ()Ljava/util/List;
 	public fun toString ()Ljava/lang/String;
 }
@@ -1098,14 +1121,24 @@ public final class studio/sculk/discord/WebhookOptions {
 	public final fun getUsername ()Ljava/lang/String;
 }
 
+public final class studio/sculk/discord/WebhookOverflow : java/lang/Enum {
+	public static final field DROP_OLDEST Lstudio/sculk/discord/WebhookOverflow;
+	public static final field REJECT_NEWEST Lstudio/sculk/discord/WebhookOverflow;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/discord/WebhookOverflow;
+	public static fun values ()[Lstudio/sculk/discord/WebhookOverflow;
+}
+
 public final class studio/sculk/discord/WebhookSettings {
 	public fun <init> ()V
-	public synthetic fun <init> (ZIJJLjava/net/URI;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (ZIJJLjava/net/URI;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (ZIJJLjava/net/URI;ILstudio/sculk/discord/WebhookOverflow;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (ZIJJLjava/net/URI;ILstudio/sculk/discord/WebhookOverflow;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getApiBase ()Ljava/net/URI;
 	public final fun getApplicationOwned ()Z
+	public final fun getMaxQueued ()I
 	public final fun getMaxRetries ()I
 	public final fun getMaxRetryWait-UwyO8pc ()J
+	public final fun getOverflow ()Lstudio/sculk/discord/WebhookOverflow;
 	public final fun getTimeout-UwyO8pc ()J
 }
 

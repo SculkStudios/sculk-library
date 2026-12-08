@@ -1,7 +1,10 @@
 package studio.sculk.discord
 
 import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.AfterEach
@@ -18,7 +21,9 @@ import java.net.InetSocketAddress
 import java.net.URI
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -59,6 +64,71 @@ class WebhookTest {
 
     // Real sockets need real time: runTest's virtual clock would fire the exchange timeout at once.
     private fun real(block: suspend () -> Unit) = runTest { withContext(Dispatchers.IO) { block() } }
+
+    /** A Discord that holds every request until [open] completes, counting what reached it. */
+    private class Stalled {
+        val open = CompletableDeferred<Unit>()
+        val reached = AtomicInteger()
+        val http = DiscordHttp { _ ->
+            reached.incrementAndGet()
+            open.await()
+            DiscordHttpResponse(200, emptyList(), """{"id":"900","channel_id":"800"}""".toByteArray())
+        }
+    }
+
+    private fun stalledWebhook(stalled: Stalled, overflow: WebhookOverflow) = DiscordWebhook.parse(
+        Secret("https://discord.com/api/webhooks/123456789/$token"),
+        WebhookSettings(maxQueued = 2, overflow = overflow, timeout = 1.minutes),
+        stalled.http,
+    ).getOrThrow()
+
+    @Test
+    fun `a flood while Discord stalls queues only up to the limit and refuses the rest as busy`() = runTest {
+        val stalled = Stalled()
+        val webhook = stalledWebhook(stalled, WebhookOverflow.REJECT_NEWEST)
+        val sends = (1..6).map { n -> async(start = CoroutineStart.UNDISPATCHED) { webhook.send(text("update $n")) } }
+
+        val refused = (3..5).map { sends[it].await() }
+        stalled.open.complete(Unit)
+        val delivered = sends.take(3).map { it.await() }
+
+        refused.forEach { assertInstanceOf(DiscordFailure.Busy::class.java, it) }
+        delivered.forEach { assertInstanceOf(SculkResult.Success::class.java, it) }
+        assertEquals(3, stalled.reached.get())
+    }
+
+    @Test
+    fun `dropping the oldest keeps the newest sends and fails the ones it dropped as busy`() = runTest {
+        val stalled = Stalled()
+        val webhook = stalledWebhook(stalled, WebhookOverflow.DROP_OLDEST)
+        val sends = (1..5).map { n -> async(start = CoroutineStart.UNDISPATCHED) { webhook.send(text("update $n")) } }
+
+        stalled.open.complete(Unit)
+        val outcomes = sends.map { it.await() }
+
+        assertInstanceOf(SculkResult.Success::class.java, outcomes[0])
+        assertInstanceOf(DiscordFailure.Busy::class.java, outcomes[1])
+        assertInstanceOf(DiscordFailure.Busy::class.java, outcomes[2])
+        assertInstanceOf(SculkResult.Success::class.java, outcomes[3])
+        assertInstanceOf(SculkResult.Success::class.java, outcomes[4])
+        assertEquals(3, stalled.reached.get())
+    }
+
+    @Test
+    fun `a queued send cancelled while waiting frees its place and the queue keeps moving`() = runTest {
+        val stalled = Stalled()
+        val webhook = stalledWebhook(stalled, WebhookOverflow.REJECT_NEWEST)
+        val first = async(start = CoroutineStart.UNDISPATCHED) { webhook.send(text("first")) }
+        val abandoned = async(start = CoroutineStart.UNDISPATCHED) { webhook.send(text("abandoned")) }
+        abandoned.cancel()
+        val last = async(start = CoroutineStart.UNDISPATCHED) { webhook.send(text("last")) }
+
+        stalled.open.complete(Unit)
+
+        assertInstanceOf(SculkResult.Success::class.java, first.await())
+        assertInstanceOf(SculkResult.Success::class.java, last.await())
+        assertEquals(2, stalled.reached.get())
+    }
 
     @Test
     fun `a send waits for Discord and returns the stored message`() = real {

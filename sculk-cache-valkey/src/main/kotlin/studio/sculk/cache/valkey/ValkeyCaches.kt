@@ -39,6 +39,11 @@ import kotlin.coroutines.cancellation.CancellationException
  * later fills its copy from what Valkey holds, in the background. Remembered absences stay on the
  * server that found them.
  *
+ * These caches are eventually consistent and never the source of truth: two servers can hold
+ * different values for one key for as long as publication takes, or until expiry when a message is
+ * lost. Never keep a balance, an item's owner or anything else that must not be spent twice only
+ * here; keep it in the database and change it there with a guarded update.
+ *
  * Publication is asynchronous and not ordered across servers: a value written on one server and
  * invalidated on another at the same moment may survive on a third until it expires. Values in
  * Valkey expire after [CacheSettings.expireAfterWrite] (or [CacheSettings.expireAfterAccess] when
@@ -47,7 +52,10 @@ import kotlin.coroutines.cancellation.CancellationException
  *
  * Lettuce is not bundled: a Paper plugin lists `io.lettuce:lettuce-core` under `libraries` in its
  * plugin.yml (LICENSING.md). The plugin owns the client; these caches open two connections on it
- * and close them when [close] is called or the scope they were connected in ends.
+ * and close them when [close] is called or the scope they were connected in ends. Unless the plugin
+ * set its own, connecting gives [client] limits so an outage cannot pile up commands: at most
+ * 10 000 queued per connection, commands refused while disconnected, a ten-second command timeout.
+ * While the connection is down, writes and invalidations stay local and are not sent.
  */
 @SculkExperimental
 public class ValkeyCaches private constructor(
@@ -121,6 +129,7 @@ public class ValkeyCaches private constructor(
 
         /** Stores [value] and tells the other servers. Called inside the cache's per-key lock: it only queues commands. */
         fun written(key: K, value: V, writtenAt: Long) {
+            if (!commands.isOpen) return
             val keyBytes = keys.encode(key)
             val stored = ByteBuffer.allocate(8).putLong(writtenAt).array() + values.encode(value)
             val ttl = ttlMillis()
@@ -136,6 +145,7 @@ public class ValkeyCaches private constructor(
         }
 
         fun invalidated(key: K) {
+            if (!commands.isOpen) return
             val keyBytes = keys.encode(key)
             report(commands.async().unlink(keyPrefix + keyBytes))
             publish(INVALIDATE, keyBytes, ByteArray(0))
@@ -173,7 +183,7 @@ public class ValkeyCaches private constructor(
             var taken = 0L
             scan { batch ->
                 if (taken >= limit) return@scan
-                val found = commands.async().mget(*batch.toTypedArray()).await()
+                val found = commands.async().mget(*batch.toTypedArray()).awaitBounded()
                 found.forEach { pair ->
                     if (taken >= limit || !pair.hasValue()) return@forEach
                     val key = decodeOrNull { keys.decode(pair.key.copyOfRange(keyPrefix.size, pair.key.size)) } ?: return@forEach
@@ -193,15 +203,16 @@ public class ValkeyCaches private constructor(
 
         private suspend fun scan(each: suspend (List<ByteArray>) -> Unit) {
             val match = ScanArgs.Builder.matches(keyPrefix + "*".toByteArray()).limit(SCAN_BATCH)
-            var cursor = commands.async().scan(match).await()
+            var cursor = commands.async().scan(match).awaitBounded()
             while (true) {
                 if (cursor.keys.isNotEmpty()) each(cursor.keys)
                 if (cursor.isFinished) return
-                cursor = commands.async().scan(cursor, match).await()
+                cursor = commands.async().scan(cursor, match).awaitBounded()
             }
         }
 
         private fun publish(kind: Byte, key: ByteArray, payload: ByteArray) {
+            if (!commands.isOpen) return
             val message = ByteBuffer.allocate(origin.size + 1 + 1 + nameBytes.size + 4 + key.size + payload.size)
                 .put(origin).put(kind).put(nameBytes.size.toByte()).put(nameBytes)
                 .putInt(key.size).put(key).put(payload)
@@ -281,6 +292,7 @@ public class ValkeyCaches private constructor(
         ): SculkResult<ValkeyCaches> {
             require(PREFIX.matches(prefix)) { "A key prefix is letters, digits and ':', '_', '.' or '-', not '$prefix'." }
             val owner = requireNotNull(scope.coroutineContext[Job]) { "Valkey caches need a scope with a Job to close with." }
+            ClientLimits.apply(client)
             var commands: StatefulRedisConnection<ByteArray, ByteArray>? = null
             var events: StatefulRedisPubSubConnection<ByteArray, ByteArray>? = null
             return try {
@@ -289,7 +301,7 @@ public class ValkeyCaches private constructor(
                 events = withContext(Dispatchers.IO) { client.connectPubSub(ByteArrayCodec.INSTANCE) }
                 val caches = ValkeyCaches(scope, commands, events, prefix, onFailure)
                 caches.subscribe()
-                events.async().subscribe(caches.channel).await()
+                events.async().subscribe(caches.channel).awaitBounded()
                 owner.invokeOnCompletion { caches.close() }
                 SculkResult.success(caches)
             } catch (cancelled: CancellationException) {

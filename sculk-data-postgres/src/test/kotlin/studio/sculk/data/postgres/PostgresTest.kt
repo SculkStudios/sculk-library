@@ -26,6 +26,14 @@ class PostgresTest {
     }
 
     @Test
+    fun `connections time out connecting and on a silent socket unless the config says otherwise`() {
+        val config = Postgres.prepare(Postgres.server("db", "game", "sculk", Secret("p")).getOrThrow())
+
+        assertEquals("10", config.properties["connectTimeout"])
+        assertEquals("300", config.properties["socketTimeout"])
+    }
+
+    @Test
     fun `columns use PostgreSQL's own types`() {
         assertEquals("BOOLEAN", PostgresDialect.columnType(ColumnType.BOOLEAN, key = false))
         assertEquals("REAL", PostgresDialect.columnType(ColumnType.REAL, key = false))

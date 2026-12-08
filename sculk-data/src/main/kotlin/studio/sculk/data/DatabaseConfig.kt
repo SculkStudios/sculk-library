@@ -15,6 +15,12 @@ import kotlin.time.Duration.Companion.seconds
  * enforces, such as MySQL's `wait_timeout`. [properties] go to the driver for every connection; they
  * never carry credentials, which belong in [username] and [password].
  *
+ * A repository statement that runs longer than [queryTimeout] is cancelled and fails, so a lock that
+ * is never released or a database that stops answering cannot hold a connection for good. Migration
+ * scripts are not bounded by it. The MySQL, MariaDB and PostgreSQL drivers also give every connection
+ * a ten-second connect timeout and a five-minute socket timeout unless [properties] set
+ * `connectTimeout` and `socketTimeout`; a [queryTimeout] above the socket timeout needs a longer one.
+ *
  * Throws [IllegalArgumentException] for a value HikariCP would refuse. [toString] shows the URL
  * without its query and never the password.
  */
@@ -30,6 +36,7 @@ public data class DatabaseConfig(
     public val idleTimeout: Duration = 10.minutes,
     public val maxLifetime: Duration = 30.minutes,
     public val properties: Map<String, String> = emptyMap(),
+    public val queryTimeout: Duration = 1.minutes,
 ) {
     init {
         require(url.startsWith("jdbc:")) { "A database URL starts with jdbc:, but this one does not." }
@@ -38,11 +45,12 @@ public data class DatabaseConfig(
         require(connectionTimeout >= 250.milliseconds) { "connectionTimeout must be at least 250ms, but was $connectionTimeout." }
         require(idleTimeout >= 10.seconds) { "idleTimeout must be at least 10s, but was $idleTimeout." }
         require(maxLifetime >= 30.seconds) { "maxLifetime must be at least 30s, but was $maxLifetime." }
+        require(queryTimeout >= 1.seconds) { "queryTimeout must be at least 1s, but was $queryTimeout." }
     }
 
     override fun toString(): String = "DatabaseConfig(name=$name, url=${redact(url)}, username=$username, " +
         "maximumPoolSize=$maximumPoolSize, connectionTimeout=$connectionTimeout, idleTimeout=$idleTimeout, " +
-        "maxLifetime=$maxLifetime, properties=${properties.keys})"
+        "maxLifetime=$maxLifetime, queryTimeout=$queryTimeout, properties=${properties.keys})"
 
     private companion object {
         // A JDBC URL may carry credentials in its query or as user:password@ before the host.

@@ -14,7 +14,9 @@ import studio.sculk.map
  * Sculk never bundles it (GPL-2.0 with the Universal FOSS Exception). For MariaDB servers use
  * `sculk-data-mariadb`: the two have drifted apart in upsert syntax and collations.
  *
- * Unless the config sets them, connections cache prepared statements on the client.
+ * Unless the config sets them, connections cache prepared statements on the client, and time out
+ * after ten seconds connecting and five minutes waiting on the socket (`connectTimeout`,
+ * `socketTimeout`, in milliseconds).
  */
 @SculkExperimental
 public object MySql : DatabaseDriver {
@@ -46,5 +48,7 @@ public object MySql : DatabaseDriver {
         "cachePrepStmts" to "true",
         "prepStmtCacheSize" to "250",
         "prepStmtCacheSqlLimit" to "2048",
+        "connectTimeout" to "10000",
+        "socketTimeout" to "300000",
     )
 }

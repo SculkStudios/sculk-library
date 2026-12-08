@@ -3,6 +3,7 @@ package studio.sculk.placeholderapi
 import net.kyori.adventure.audience.Audience
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.minimessage.Context
+import net.kyori.adventure.text.minimessage.MiniMessage
 import net.kyori.adventure.text.minimessage.tag.Tag
 import net.kyori.adventure.text.minimessage.tag.resolver.ArgumentQueue
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
@@ -64,6 +65,7 @@ internal class PapiTagResolver(
 internal class PlaceholderExport(
     private val registry: PlaceholderRegistry,
     val namespace: String,
+    private val escaping: ExportEscaping,
     private val report: (SculkPlaceholder<*>, Throwable) -> Unit,
 ) {
     private val known = ConcurrentHashMap<String, SculkPlaceholder<*>>()
@@ -106,7 +108,13 @@ internal class PlaceholderExport(
     // The value came from this placeholder, so it is of the type its format takes.
     @Suppress("UNCHECKED_CAST")
     private fun show(placeholder: SculkPlaceholder<*>, value: SculkResult<Any?>): String? =
-        (value as? SculkResult.Success)?.let { LEGACY.serialize((placeholder as SculkPlaceholder<Any>).render(it.value)) }
+        (value as? SculkResult.Success)?.let { escape(LEGACY.serialize((placeholder as SculkPlaceholder<Any>).render(it.value))) }
+
+    // Legacy codes never contain '<' or '\', so escaping the serialised line touches only the value's text.
+    private fun escape(line: String): String = when (escaping) {
+        ExportEscaping.MINIMESSAGE -> MiniMessage.miniMessage().escapeTags(line)
+        ExportEscaping.NONE -> line
+    }
 
     companion object {
         // Section signs with Bukkit's §x hex form: what PlaceholderAPI consumers parse.

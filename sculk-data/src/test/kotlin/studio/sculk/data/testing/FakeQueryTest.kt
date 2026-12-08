@@ -98,6 +98,36 @@ class FakeQueryTest {
     }
 
     @Test
+    fun `plus and minus apply on the stored value and a guard lets only a covered spend through`() = runTest {
+        val repository = seeded()
+        val id = field<String>("id")
+
+        assertEquals(1, repository.update((id eq "b") and (balance ge Coins(30)), balance minus Coins(30), level plus 1).getOrThrow())
+        assertEquals(0, repository.update((id eq "b") and (balance ge Coins(30)), balance minus Coins(30)).getOrThrow())
+        val b = repository.findById("b").getOrThrow()
+        assertEquals(Coins(20), b?.balance)
+        assertEquals(3, b?.level)
+    }
+
+    @Test
+    fun `plus past the largest value fails as the engines do`() = runTest {
+        val repository = seeded()
+
+        val overflow = repository.update(field<String>("id") eq "a", level plus Int.MAX_VALUE)
+
+        assertInstanceOf(DatabaseFailure.QueryFailed::class.java, overflow)
+        assertEquals(1, repository.findById("a").getOrThrow()?.level)
+    }
+
+    @Test
+    fun `a locking select needs a transaction`() = runTest {
+        val repository = seeded()
+
+        assertThrows<IllegalStateException> { repository.select(Query.all().forUpdate()) }
+        assertEquals(4, database.transaction { repository.select(Query.all().forUpdate()).getOrThrow() }.getOrThrow().size)
+    }
+
+    @Test
     fun `a property the entity lacks throws as on an engine`() = runTest {
         val repository = seeded()
 

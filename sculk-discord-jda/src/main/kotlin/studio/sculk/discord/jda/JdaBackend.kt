@@ -5,8 +5,10 @@ import kotlinx.coroutines.future.await
 import kotlinx.coroutines.runInterruptible
 import net.dv8tion.jda.api.JDA
 import net.dv8tion.jda.api.JDABuilder
+import net.dv8tion.jda.api.Permission
 import net.dv8tion.jda.api.components.Component
 import net.dv8tion.jda.api.entities.User
+import net.dv8tion.jda.api.entities.channel.middleman.GuildChannel
 import net.dv8tion.jda.api.entities.channel.middleman.MessageChannel
 import net.dv8tion.jda.api.events.GenericEvent
 import net.dv8tion.jda.api.events.interaction.ModalInteractionEvent
@@ -40,7 +42,9 @@ import studio.sculk.discord.ContextMenuInteraction
 import studio.sculk.discord.DiscordBackend
 import studio.sculk.discord.DiscordConnection
 import studio.sculk.discord.DiscordFailure
+import studio.sculk.discord.DiscordMember
 import studio.sculk.discord.DiscordMessage
+import studio.sculk.discord.DiscordPermissions
 import studio.sculk.discord.DiscordUser
 import studio.sculk.discord.InteractionResponder
 import studio.sculk.discord.InteractionSink
@@ -184,6 +188,7 @@ private class Listener(private val sink: InteractionSink) : EventListener {
                         event,
                     ),
                     locale(event), Responder(event), event.name, ContextMenuCommand.Target.USER, Snowflake(event.target.idLong),
+                    member(event),
                 )
 
             is MessageContextInteractionEvent ->
@@ -201,6 +206,7 @@ private class Listener(private val sink: InteractionSink) : EventListener {
                         event,
                     ),
                     locale(event), Responder(event), event.name, ContextMenuCommand.Target.MESSAGE, Snowflake(event.target.idLong),
+                    member(event),
                 )
 
             is ButtonInteractionEvent ->
@@ -213,6 +219,7 @@ private class Listener(private val sink: InteractionSink) : EventListener {
                     Responder(event),
                     event.componentId,
                     Snowflake(event.messageIdLong),
+                    member(event),
                 )
 
             is StringSelectInteractionEvent ->
@@ -227,6 +234,7 @@ private class Listener(private val sink: InteractionSink) : EventListener {
                         event,
                     ),
                     channel(event), locale(event), Responder(event), event.componentId, Snowflake(event.messageIdLong), event.values,
+                    member(event),
                 )
 
             is EntitySelectInteractionEvent ->
@@ -241,6 +249,7 @@ private class Listener(private val sink: InteractionSink) : EventListener {
                     event.values.map {
                         it.id
                     },
+                    member(event),
                 )
 
             is ModalInteractionEvent -> modal(event)
@@ -257,7 +266,7 @@ private class Listener(private val sink: InteractionSink) : EventListener {
             id(
                 event,
             ),
-            user(event.user), guild(event), channel(event), locale(event), Responder(event), event.name, path, options,
+            user(event.user), guild(event), channel(event), locale(event), Responder(event), event.name, path, options, member(event),
         )
     }
 
@@ -283,6 +292,7 @@ private class Listener(private val sink: InteractionSink) : EventListener {
         return ModalSubmitInteraction(
             id(event), user(event.user), guild(event), channel(event), locale(event), Responder(event), event.modalId, values,
             event.message?.idLong?.let(::Snowflake),
+            member(event),
         )
     }
 
@@ -296,6 +306,14 @@ private class Listener(private val sink: InteractionSink) : EventListener {
     private fun locale(event: Interaction) = event.userLocale.locale
 
     private fun user(user: User) = DiscordUser(Snowflake(user.idLong), user.name, user.globalName, user.isBot)
+
+    // The permissions JDA computes in the interaction's channel, overwrites included; Discord sends none outside a guild.
+    private fun member(event: Interaction): DiscordMember? {
+        val member = event.member ?: return null
+        val channel = event.channel as? GuildChannel
+        val permissions = if (channel != null) member.getPermissions(channel) else member.permissions
+        return DiscordMember(member.roles.mapTo(HashSet()) { Snowflake(it.idLong) }, DiscordPermissions(Permission.getRaw(permissions)))
+    }
 }
 
 private class Responder(private val event: IReplyCallback) : InteractionResponder {

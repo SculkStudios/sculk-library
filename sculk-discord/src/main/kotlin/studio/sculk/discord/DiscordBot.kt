@@ -69,6 +69,9 @@ public class ChannelInfo(public val id: Snowflake, public val name: String?, pub
  * the scope's failure handler, the plugin log, and the user sees Discord's "interaction failed".
  * An interaction nobody handles is left unanswered.
  *
+ * Handlers run for whoever used the command or component: check `Interaction.requirePermissions`
+ * or `requireRoles` before a handler acts for staff.
+ *
  * Every member may be called from any thread.
  */
 @SculkExperimental
@@ -108,18 +111,21 @@ public interface DiscordBot : SculkHandle {
      * press goes to this collector and to no handler; presses [filter] refuses go to handlers as
      * usual. The wait ends with its caller: cancelling the coroutine unregisters it. Use
      * [InteractionIds.unique] so two waits never share an id.
+     *
+     * Anyone who can see the message can press its buttons, so [filter] has no default: name who
+     * may answer, such as `{ it.user.id == asker }` or `{ it.hasPermissions(DiscordPermissions.BAN_MEMBERS) }`.
      */
     public suspend fun awaitButton(
         customId: String,
         timeout: Duration,
-        filter: (ButtonInteraction) -> Boolean = { true },
+        filter: (ButtonInteraction) -> Boolean,
     ): SculkResult<ButtonInteraction>
 
     /** As [awaitButton], for the submission of modal [customId]. */
     public suspend fun awaitModal(
         customId: String,
         timeout: Duration,
-        filter: (ModalSubmitInteraction) -> Boolean = { true },
+        filter: (ModalSubmitInteraction) -> Boolean,
     ): SculkResult<ModalSubmitInteraction>
 
     @SculkExperimental

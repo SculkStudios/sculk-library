@@ -27,7 +27,10 @@ needs a server and a client library. REBUILD.md fixes the split: the Valkey tran
 - **Frames are versioned, bounded and signed.** Layout: magic `SK`, version 1, kind (message,
   request, response, failure), id, correlation, sent-at, timeout, sender, recipient, type id,
   payload, then HMAC-SHA256 over everything before it. The MAC key is derived from a shared secret of
-  at least 12 characters, so Velocity's `forwarding.secret` qualifies. A receiver checks the size,
+  at least 12 characters. It is a dedicated random secret, never Velocity's `forwarding.secret`:
+  plugin config leaks more often than the proxy's secret, and a leaked forwarding secret lets anyone
+  log in to a backend as any UUID. With a `NodeIdentity`, version 2 frames add the sender's Ed25519
+  signature after the MAC, so a node holding the shared secret cannot sign as another. A receiver checks the size,
   magic, version and MAC in constant time before it parses anything, then drops frames older than
   `maxFrameAge` (60 s) and ids it has seen in that window. Payloads are capped by `maxPayload`
   (32 000 bytes by default) and by the transport's frame size; an oversized send fails before it

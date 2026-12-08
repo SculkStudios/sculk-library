@@ -26,6 +26,12 @@ import java.util.UUID
  *
  * An amount must be positive: zero or less fails with `SculkFailure.InvalidInput`. A refused
  * transaction is an [EconomyFailure] carrying the provider's reason.
+ *
+ * Money calls complete and report: [deposit], [withdraw] and [transfer] run to the end once started,
+ * even when the caller is cancelled (a player quits, an entity context is refused), and return what
+ * the provider did; a provider's asynchronous answer is never cancelled. So take the money first,
+ * from `ExecutionContext.Async`, then enter the player's context to deliver what was bought, and
+ * refund with [deposit] when that context reports the player `Gone`.
  */
 @SculkExperimental
 public interface Economy {
