@@ -47,7 +47,15 @@ public class PaperRuntime internal constructor(
 
     /** Tracked hops to an entity's, a region's or the global thread for Sculk's own modules. Not API. */
     @SculkInternal
-    public val ownerTasks: OwnerTasks by lazy { OwnerTasks(executor, log, plugin.name) }
+    public val ownerTasks: OwnerTasks by lazy {
+        OwnerTasks(
+            executor,
+            log,
+            plugin.name,
+            closing = { lifecycle.phase?.isStartup == false },
+            cleanup = executor::scheduleUntracked,
+        )
+    }
 
     internal fun begin() {
         lifecycle.advance(LifecyclePhase.CONFIGURE)

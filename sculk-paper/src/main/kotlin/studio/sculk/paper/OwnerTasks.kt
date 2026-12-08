@@ -24,6 +24,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  *   `refused` runs here instead and the first refusal is logged once per runtime.
  * - `settled` runs exactly once: after the work ran, once it never will (its entity left or the runtime
  *   retired it), or after `refused`.
+ * - work handed over while the runtime closes is its cleanup (a menu closing, a display entity
+ *   removed), so it goes to [cleanup], untracked, and still runs on the owner's next tick: tracked, the
+ *   close would retire it a moment later and leave the menu open or the entity in the world.
  *
  * Work that throws on its owner's thread is logged; work run here throws to the caller.
  */
@@ -33,7 +36,15 @@ public class OwnerTasks(
     private val log: SculkLog,
     private val name: String,
     private val stopping: () -> Boolean = Bukkit::isStopping,
+    private val closing: () -> Boolean = { false },
+    private val cleanup: Cleanup? = null,
 ) {
+    /** Schedules cleanup work the runtime does not track; throws [IllegalStateException] when the platform refuses it. */
+    @SculkInternal
+    public fun interface Cleanup {
+        public fun schedule(context: ExecutionContext, delayTicks: Long, work: SculkExecutor.Work)
+    }
+
     private val warned = AtomicBoolean()
 
     /** Runs [action] on [entity]'s thread; see the class for the rules. */
@@ -73,9 +84,13 @@ public class OwnerTasks(
         val once = AtomicBoolean()
         val settle = { if (once.compareAndSet(false, true)) settled() }
         try {
-            executor.schedule(
-                context,
-                delayTicks,
+            val untracked = cleanup?.takeIf { closing() }
+            val schedule: (SculkExecutor.Work) -> Unit = if (untracked != null) {
+                { work -> untracked.schedule(context, delayTicks, work) }
+            } else {
+                { work -> executor.schedule(context, delayTicks, work) }
+            }
+            schedule(
                 object : SculkExecutor.Work {
                     override fun run() {
                         try {

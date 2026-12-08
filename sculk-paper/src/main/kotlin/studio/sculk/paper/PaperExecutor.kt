@@ -96,6 +96,34 @@ public class PaperExecutor(private val plugin: Plugin, override val platform: St
         }
     }
 
+    /**
+     * Schedules [work] on the platform without tracking it, so closing the runtime does not retire it:
+     * only for the cleanup a closing runtime hands over, which must still reach its owner. Throws
+     * [IllegalStateException] when the platform refuses it, as a disabled plugin's tasks are.
+     */
+    @SculkInternal
+    public fun scheduleUntracked(context: ExecutionContext, delayTicks: Long, work: SculkExecutor.Work) {
+        val delay = delayTicks.coerceAtLeast(1)
+        val consumer = Consumer<ScheduledTask> { work.run() }
+        try {
+            when (context) {
+                ExecutionContext.Global -> Bukkit.getGlobalRegionScheduler().runDelayed(plugin, consumer, delay)
+
+                ExecutionContext.Async -> Bukkit.getAsyncScheduler().runNow(plugin, consumer)
+
+                ExecutionContext.Proxy -> throw UnsupportedContextException(context, platform)
+
+                is ExecutionContext.Region ->
+                    Bukkit.getRegionScheduler().runDelayed(plugin, loadedWorld(context), context.chunkX, context.chunkZ, consumer, delay)
+
+                is ExecutionContext.Entity ->
+                    entity(context).scheduler.runDelayed(plugin, consumer, Runnable(work::retired), delay) ?: work.retired()
+            }
+        } catch (refused: IllegalPluginAccessException) {
+            throw IllegalStateException("${plugin.name} is disabled; the platform refuses its tasks.", refused)
+        }
+    }
+
     override fun scheduleRepeating(context: ExecutionContext, delayTicks: Long, periodTicks: Long, work: SculkExecutor.Work): SculkHandle {
         accept(context)
         val delay = delayTicks.coerceAtLeast(1)
