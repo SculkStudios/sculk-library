@@ -2,9 +2,12 @@ package studio.sculk.itest.recipes
 
 import io.papermc.paper.datacomponent.DataComponentTypes
 import net.kyori.adventure.key.Key
+import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
+import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.NamespacedKey
+import org.bukkit.block.BrewingStand
 import org.bukkit.inventory.BlastingRecipe
 import org.bukkit.inventory.ItemStack
 import org.bukkit.inventory.SmithingTransformRecipe
@@ -13,17 +16,21 @@ import org.bukkit.inventory.StonecuttingRecipe
 import org.bukkit.inventory.TransmuteRecipe
 import org.bukkit.plugin.java.JavaPlugin
 import studio.sculk.ResourceScope
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.item.item
 import studio.sculk.recipe.Ingredient
 import studio.sculk.recipe.RecipeSpec
 import studio.sculk.recipe.Recipes
 import studio.sculk.recipe.shaped
 import java.io.File
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 /**
  * Registers one recipe of every type, crafts with the crafting ones through Paper's
- * `craftItemResult`, checks the rest by lookup, removes them all with their scope, writes
- * `results.properties` and stops the server.
+ * `craftItemResult`, checks the rest by lookup, removes them all with their scope, brews in a real
+ * brewing stand, writes `results.properties` and stops the server.
  */
 class RecipesCheckPlugin : JavaPlugin() {
     private val results = sortedMapOf<String, String>()
@@ -34,6 +41,10 @@ class RecipesCheckPlugin : JavaPlugin() {
     private val token = item(Material.PAPER) {
         name = "Shop Token"
         id = Key.key("sculk-itest:token")
+    }
+    private val dust = item(Material.ECHO_SHARD) {
+        name = "Sculk Dust"
+        id = Key.key("sculk-itest:dust")
     }
 
     override fun onEnable() {
@@ -119,9 +130,77 @@ class RecipesCheckPlugin : JavaPlugin() {
             val crafted = craft(ItemStack.of(Material.ECHO_SHARD), ItemStack.of(Material.FLINT)).type
             (left.isEmpty() && crafted != Material.GRAVEL) to "still registered $left, crafting made $crafted"
         }
-        dataFolder.mkdirs()
-        File(dataFolder, "results.properties").writeText(results.entries.joinToString("\n", postfix = "\n") { (key, value) -> "$key=$value" })
-        server.shutdown()
+        thread(name = "brewing-check") {
+            brewing(recipes)
+            dataFolder.mkdirs()
+            File(dataFolder, "results.properties").writeText(results.entries.joinToString("\n", postfix = "\n") { (key, value) -> "$key=$value" })
+            server.globalRegionScheduler.run(this) { server.shutdown() }
+        }
+    }
+
+    /** Brews in a real brewing stand at spawn, which ticks only while its chunk is loaded. */
+    @OptIn(SculkExperimental::class)
+    private fun brewing(recipes: Recipes) {
+        val scope = ResourceScope.root("brewing-check")
+        val at = server.worlds.first().spawnLocation.clone().add(2.0, 0.0, 2.0)
+        verdict("exact-brewing-ingredients-must-differ-from-what-a-player-can-make") {
+            val renamed = item(Material.ECHO_SHARD) { customName = "Sculk Dust" }
+            val refused = onGlobal {
+                runCatching {
+                    recipes.register(scope, RecipeSpec.Brewing(key("forgeable"), Ingredient.of(Material.POTION), Ingredient.exact(renamed), item(Material.GLASS_BOTTLE)))
+                }.exceptionOrNull()
+            }
+            (refused is IllegalArgumentException && server.getRecipe(key("forgeable")) == null) to "refused $refused"
+        }
+        verdict("a-brewing-recipe-brews-in-a-real-stand") {
+            onGlobal {
+                recipes.register(scope, RecipeSpec.Brewing(key("dust"), Ingredient.of(Material.POTION), Ingredient.exact(dust), item(Material.EXPERIENCE_BOTTLE) { name = "Brewed" }))
+            }
+            val kind = server.getRecipe(key("dust"))?.javaClass?.simpleName
+            val made = brew(at, dust.create())
+            (made == Material.EXPERIENCE_BOTTLE) to "made $made with recipe $kind"
+        }
+        verdict("a-renamed-vanilla-item-does-not-brew") {
+            val renamed = ItemStack.of(Material.ECHO_SHARD).apply { editMeta { it.customName(Component.text("Sculk Dust")) } }
+            val made = brew(at, renamed, seconds = 8)
+            (made == Material.POTION) to "made $made"
+        }
+        onGlobal { scope.close() }
+        verdict("brewing-recipes-are-removed-with-scope") {
+            val made = brew(at, dust.create(), seconds = 8)
+            (made == Material.POTION && server.getRecipe(key("dust")) == null) to "made $made, recipe ${server.getRecipe(key("dust"))}"
+        }
+    }
+
+    /** What the first bottle slot holds after brewing [ingredient] onto a potion with fuel for up to [seconds]. */
+    private fun brew(at: Location, ingredient: ItemStack, seconds: Int = 40): Material {
+        onRegion(at) {
+            at.world.addPluginChunkTicket(at.blockX shr 4, at.blockZ shr 4, this)
+            at.block.type = Material.AIR
+            at.block.type = Material.BREWING_STAND
+            val inventory = (at.block.state as BrewingStand).inventory
+            inventory.fuel = ItemStack.of(Material.BLAZE_POWDER)
+            inventory.ingredient = ingredient
+            inventory.setItem(0, ItemStack.of(Material.POTION))
+        }
+        repeat(seconds) {
+            Thread.sleep(1000)
+            val held = onRegion(at) { (at.block.state as BrewingStand).inventory.getItem(0)?.type }
+            if (held != null && held != Material.POTION) return held
+        }
+        return onRegion(at) { (at.block.state as BrewingStand).inventory.getItem(0)?.type ?: Material.AIR }
+    }
+
+    private fun <T> onGlobal(action: () -> T): T {
+        val result = CompletableFuture<T>()
+        server.globalRegionScheduler.run(this) { runCatching(action).fold(result::complete, result::completeExceptionally) }
+        return result.get(10, TimeUnit.SECONDS)
+    }
+
+    private fun <T> onRegion(location: Location, action: () -> T): T {
+        val result = CompletableFuture<T>()
+        server.regionScheduler.run(this, location) { runCatching(action).fold(result::complete, result::completeExceptionally) }
+        return result.get(10, TimeUnit.SECONDS)
     }
 
     /** The result of crafting [slots] in a 3x3 grid, filled row by row; empty when nothing matches. */
@@ -132,11 +211,12 @@ class RecipesCheckPlugin : JavaPlugin() {
     }
 
     private fun verdict(name: String, block: () -> Pair<Boolean, String>) {
-        results[name] = try {
+        val outcome = try {
             val (ok, detail) = block()
             if (ok) "PASS" else "FAIL: $detail"
         } catch (failure: Throwable) {
             "FAIL: ${failure::class.simpleName}: ${failure.message}"
         }
+        synchronized(results) { results[name] = outcome }
     }
 }

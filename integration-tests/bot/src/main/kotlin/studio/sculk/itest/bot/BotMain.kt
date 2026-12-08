@@ -101,6 +101,7 @@ private const val TICK_MILLIS = 50L
  *   `TITLE title subtitle`, `TITLECLEARED`, `NAMETAG player prefix suffix`, `BELOWNAME player text`, `TAB header footer`, `SIDEBAR title lines` (lines top to bottom, `|`-separated, empty when none shows),
  *   `SIGNEDITOR x y z`, `OPENBOOK hand title pages`, `ADVANCEMENT id toast title`, `ADVANCEMENTGONE id`, `TABNAME uuid text`, `TABORDER uuid order`, `TABLISTED uuid listed` (see UiWatch),
  *   `PACK`, `PACKFETCH`, `PACKSTATUS`, `PACKPOP` (see PackWatch, which answers offers as the optional argument `packs=LOAD|DECLINE|SILENT` says),
+ *   `ADVANCEMENT id title`, `ADVANCEMENTPROGRESS id achieved/total`, `ADVANCEMENTGONE id` (see AdvancementWatch),
  *   `BURST n` (a burst was sent in full), `DISCONNECTED reason`;
  * - commands: `CLICK slot LEFT|RIGHT|SHIFT|DROP|DROPALL|DOUBLE|SWAP|MIDDLE|HOTBAR n` (slot -999 is outside the window),
  *   `DRAG LEFT|RIGHT|MIDDLE slot...` (a whole drag: begin, each slot, end), `RAWCLICK window state slot TYPE ACTION`
@@ -147,6 +148,7 @@ private class Bot(private val out: PrintStream, packMode: String, private val tr
     private val ui = UiWatch({ session.send(it) }) { fields -> emit(*fields.toTypedArray()) }
     private val packs = PackWatch(packMode, { session.send(it) }) { fields -> emit(*fields.toTypedArray()) }
     private val chat = ChatWatch({ session.send(it) }) { fields -> emit(*fields.toTypedArray()) }
+    private val advancements = AdvancementWatch { fields -> emit(*fields.toTypedArray()) }
     private lateinit var session: ClientNetworkSession
     private val gone = CountDownLatch(1)
 
@@ -209,6 +211,7 @@ private class Bot(private val out: PrintStream, packMode: String, private val tr
         if (packs.received(packet)) return
         mannequins.received(packet)
         chat.received(packet)
+        advancements.received(packet)
         playerWatch.received(packet)
         effects.received(packet)
         packets.received(packet)

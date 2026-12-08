@@ -11,6 +11,7 @@ import org.bukkit.Tag
 import org.bukkit.inventory.BlastingRecipe
 import org.bukkit.inventory.CampfireRecipe
 import org.bukkit.inventory.FurnaceRecipe
+import org.bukkit.inventory.ItemStack
 import org.bukkit.inventory.Recipe
 import org.bukkit.inventory.RecipeChoice
 import org.bukkit.inventory.ShapedRecipe
@@ -63,11 +64,18 @@ public class Recipes(private val server: Server = Bukkit.getServer()) {
     }
 
     private fun add(spec: RecipeSpec) {
-        if (spec !is RecipeSpec.Brewing) require(server.getRecipe(spec.key) == null) { "the recipe key ${spec.key} is already registered" }
+        val brewing = BREWING_RECIPE
+        if (spec !is RecipeSpec.Brewing || brewing != null) {
+            require(server.getRecipe(spec.key) == null) { "the recipe key ${spec.key} is already registered" }
+        }
         val recipe: Recipe = when (spec) {
             is RecipeSpec.Brewing -> {
-                server.potionBrewer.addPotionMix(PotionMix(spec.key, spec.result.create(), choice(spec.input), choice(spec.ingredient)))
-                return
+                val result = spec.result.create()
+                if (brewing == null) {
+                    server.potionBrewer.addPotionMix(PotionMix(spec.key, result, choice(spec.input), choice(spec.ingredient)))
+                    return
+                }
+                brewing.invoke(spec.key, result, choice(spec.input), choice(spec.ingredient)) as Recipe
             }
 
             is RecipeSpec.Shaped -> ShapedRecipe(spec.key, spec.result.create()).apply {
@@ -122,7 +130,11 @@ public class Recipes(private val server: Server = Bukkit.getServer()) {
     }
 
     private fun remove(spec: RecipeSpec) {
-        if (spec is RecipeSpec.Brewing) server.potionBrewer.removePotionMix(spec.key) else server.removeRecipe(spec.key, true)
+        if (spec is RecipeSpec.Brewing && BREWING_RECIPE == null) {
+            server.potionBrewer.removePotionMix(spec.key)
+        } else {
+            server.removeRecipe(spec.key, true)
+        }
     }
 
     private fun trim(spec: RecipeSpec.SmithingTrim): Recipe {
@@ -158,10 +170,31 @@ public class Recipes(private val server: Server = Bukkit.getServer()) {
             },
         )
 
-        is Ingredient.Exact -> RecipeChoice.ExactChoice(ingredient.specs.map { it.create() })
+        is Ingredient.Exact -> {
+            val forgeable = ingredient.specs.firstOrNull(Ingredient::forgeable)
+            require(forgeable == null) {
+                "an exact ingredient must differ from a plain ${forgeable?.type} in more than a player can change (name, " +
+                    "enchantments, damage, dye): give $forgeable an id, or a component an anvil cannot set"
+            }
+            RecipeChoice.ExactChoice(ingredient.specs.map { it.create() })
+        }
     }
 
     private companion object {
+        // From 26.3 brewing mixes are data-driven recipes; PotionBrewer's mixes remain for older servers.
+        val BREWING_RECIPE: MethodHandle? = runCatching {
+            MethodHandles.publicLookup().findConstructor(
+                Class.forName("org.bukkit.inventory.BrewingRecipe"),
+                MethodType.methodType(
+                    Void.TYPE,
+                    NamespacedKey::class.java,
+                    ItemStack::class.java,
+                    RecipeChoice::class.java,
+                    RecipeChoice::class.java,
+                ),
+            )
+        }.getOrNull()
+
         // From 1.21.5 a trim recipe takes its pattern; the constructor does not exist on 1.21.4.
         val TRIM_WITH_PATTERN: MethodHandle? = runCatching {
             MethodHandles.publicLookup().findConstructor(

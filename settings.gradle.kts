@@ -101,6 +101,8 @@ include(
     ":sculk-items",
     ":sculk-registry",
     ":sculk-recipes",
+    ":sculk-loot",
+    ":sculk-advancements",
     ":sculk-inventory",
     ":sculk-dialogs",
     ":sculk-chat",
