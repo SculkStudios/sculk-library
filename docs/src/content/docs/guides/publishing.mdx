@@ -74,9 +74,11 @@ In GitHub Actions:
 ## Dry run
 
 ```
-./gradlew publishModrinth --dry-run
 ./gradlew sculkPublish -Psculk.publish.dryRun=true
 ```
+
+Use the property. The publish tasks also declare a `--dry-run` option, but Gradle has a built-in `--dry-run`
+of the same name, which lists tasks without running them, and only the property is covered by Sculk's tests.
 
 A dry run builds the jar, writes the metadata it would send to `build/reports/sculk/publish-modrinth.json` and
 `publish-hangar.json`, and sends nothing; it needs no token.

@@ -82,8 +82,10 @@ public class LootRule(
     public val entries: List<LootEntry> = entries.toList()
 
     init {
-        require(tables.isNotEmpty()) { "a loot rule names at least one table" }
-        require(mode == LootMode.REPLACE || entries.isNotEmpty()) { "a rule that adds to loot has at least one entry" }
+        require(tables.isNotEmpty()) { "A loot rule names no tables; pass the keys of the loot tables it changes." }
+        require(mode == LootMode.REPLACE || entries.isNotEmpty()) {
+            "The ADD loot rule for $tables has no entries; give it at least one, or use LootMode.REPLACE to empty those tables."
+        }
     }
 
     /**

@@ -74,7 +74,11 @@ public class UnsupportedContextException(public val context: ExecutionContext, p
  */
 @SculkStable
 public class WrongContextException(public val operation: String, public val requirement: String, cause: Throwable? = null) :
-    IllegalStateException("$operation requires $requirement, but the calling thread does not own it.", cause)
+    IllegalStateException(
+        "$operation requires $requirement, but the calling thread does not own it. " +
+            "Run it inside withEntity, withRegion or withGlobal for what it touches.",
+        cause,
+    )
 
 /** Throws [WrongContextException] unless the calling thread owns [context]. */
 @SculkStable

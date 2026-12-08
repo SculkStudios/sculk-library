@@ -68,7 +68,7 @@ public class Lifecycle(initial: LifecyclePhase? = null) {
     public fun advance(target: LifecyclePhase) {
         val due = synchronized(lock) {
             val now = current
-            check(now == null || target > now) { "Cannot move from $now back to $target." }
+            check(now == null || target > now) { "The lifecycle is in $now and cannot enter $target: phases only move forward, once each." }
             current = target
             val passed = actions.keys.filter { it <= target }
             val runs = passed.filter { target.isStartup || !it.isStartup }.flatMap(actions::getValue)

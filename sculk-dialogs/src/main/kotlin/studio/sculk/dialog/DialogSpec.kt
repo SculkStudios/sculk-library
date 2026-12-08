@@ -48,9 +48,9 @@ public sealed class DialogInput(public val key: String, public val label: String
         public val initial: Float? = null,
     ) : DialogInput(key, label) {
         init {
-            require(range.start < range.endInclusive) { "$key: the range must not be empty" }
-            step?.let { require(it > 0f) { "$key: step must be positive" } }
-            initial?.let { require(it in range) { "$key: initial must be in the range" } }
+            require(range.start < range.endInclusive) { "Number input '$key' has the empty range $range; give it a start below its end." }
+            step?.let { require(it > 0f) { "Number input '$key' has step $it; a step must be above 0." } }
+            initial?.let { require(it in range) { "Number input '$key' starts at $it, outside its range $range." } }
         }
     }
 
