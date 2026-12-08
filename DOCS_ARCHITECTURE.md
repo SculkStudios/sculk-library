@@ -50,11 +50,36 @@ roadmap tables. A component it does not know fails the build. Site links point a
 | `/llms-full.txt` | Every page in sidebar order. |
 | `/llms-<section>.txt` | One sidebar section, named by its id in `nav.ts`. |
 | `/llms-small.txt` | The pages to read before writing Sculk code (`SMALL_SET` in `src/lib/llms.ts`). |
+| `/api-index.txt` | Every public declaration of every module as a one-line Kotlin signature, members indented under their type, with `[experimental]` flags and the first KDoc sentence (`src/lib/api-index.ts`). |
+| `/api-index/<module>.txt` | One module's part of the API index. |
 
 `src/lib/llms-check.mjs` runs after the build and fails it when a published page has no `.md`, an
-export still holds JSX, an import or an MDX comment, or `llms.txt` does not link a page.
+export still holds JSX, an import or an MDX comment, `llms.txt` does not link a page, or the API index
+misses a module whose ABI dump is not empty.
 `public/_headers` serves `.md` as `text/markdown` and adds a `Link` header pointing at `llms.txt`.
-`bun run test` runs the transform's unit tests.
+`bun run test` runs the transform's and the API scanner's unit tests.
+
+The API index reads the module sources, not the ABI dumps: explicit API mode makes `public` mandatory,
+a member inherits its type's stability marker, and `@SculkInternal` declarations are left out.
+
+`context7.json` and `.devin/wiki.json` at the repository root tell Context7 and DeepWiki which folders
+to read and what to skip (`docs/research`, build output).
+
+## Compiled examples
+
+A page with `compiled: true` in its frontmatter has its Kotlin fences compiled by
+`:tooling:docs-snippets`, which is part of `./gradlew build`:
+
+- A fence marked `nocompile` (an example of what not to do) and a fence titled `*.kts` are skipped.
+- A fence made only of declarations is compiled as a file; anything else is wrapped in a `suspend` function.
+- Fragments may use `sculk`, `dataPath`, `player`, `entity` and `location` without declaring them
+  (`tooling/docs-snippets/src/main/kotlin/docs/given/Given.kt`); a page that uses them says so.
+- Fences marked `group=<name>` with `title="path/File.kt"` are one project shown in steps: each `##`
+  section compiles with the latest version of every file shown so far, as in *Your first plugin*.
+
+A compiled page shows "Compiled on every build" in its margin and its Markdown header says the same.
+Nothing else may claim an example is tested. The classpath is the Paper-side modules and the test kit,
+so Velocity examples are not compiled yet.
 
 ## Search
 
@@ -70,11 +95,10 @@ not deployed and the site is not built on pull requests.
 
 ## Not built yet
 
-- **Compiled snippets.** Code on the pages is written by hand and is not compiled. The plan is to
-  import regions from compiled sources under `examples/*` (fences such as
-  ` ```kotlin snippet=examples/<project>/src/main/kotlin/<File>.kt#<region> `, a missing file or
-  region failing the build) or to compile marked fences in a Gradle task. A documentation snippet
-  that fails to compile is a 6.0 release blocker (`REBUILD.md`), so this must exist before 6.0.
+- **Compiled snippets on every page.** Only pages marked `compiled: true` are checked (the first-plugin
+  tutorial, the cheat sheet, common mistakes and Bukkit to Sculk); the guides, concepts and migration pages
+  are not yet, and Velocity examples need a proxy-side classpath. A documentation snippet that fails to
+  compile is a 6.0 release blocker (`REBUILD.md`).
 - **Versioned docs.** Only the current major is built; archived majors from git tags and a version
   switcher are not.
 - **Symbol manifest.** Stability, platform and since data per symbol are carried by page

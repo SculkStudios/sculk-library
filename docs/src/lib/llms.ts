@@ -1,5 +1,6 @@
 // The agent-facing files, all from the content collection and the sidebar order in nav.ts.
 import { getCollection, type CollectionEntry } from 'astro:content';
+import { renderIndex, repositoryIndexes } from './api-index';
 import { markdownUrl, pageMarkdown, SITE } from './markdown-export';
 import { CATEGORIES } from './nav';
 import { readRepoDoc, roadmapMarkdown } from './repo-tables';
@@ -84,6 +85,7 @@ export async function llmsIndex(): Promise<string> {
 		`- Values enter MiniMessage as placeholders, never by concatenation or \`replace()\` ([text](${markdownUrl('guides/text')})).`,
 		`- Fallible I/O and user input return \`SculkResult\`; branch on it ([results](${markdownUrl('concepts/results')})).`,
 		`- Check a page's \`Support:\` line before using a feature on Folia, Canvas or Velocity.`,
+		`- If a function is not in the [API index](${SITE}/api-index.txt), it does not exist. Do not guess one.`,
 		'',
 	];
 	for (const category of CATEGORIES) {
@@ -99,6 +101,11 @@ export async function llmsIndex(): Promise<string> {
 		lines.push('');
 	}
 	lines.push(
+		'## API index',
+		'',
+		`- [All modules](${SITE}/api-index.txt): every public declaration as a Kotlin signature, with its stability marker, about ${Math.round(renderIndex(repositoryIndexes(), version).length / 1024)} KB`,
+		...repositoryIndexes().map((index) => `- [${index.module}](${SITE}/api-index/${index.module}.txt)`),
+		'',
 		'## Optional',
 		'',
 		`- [Short docs](${SITE}/llms-small.txt): the cheat sheet, common mistakes, glossary and the pages to read first`,
