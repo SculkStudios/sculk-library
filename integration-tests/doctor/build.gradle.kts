@@ -22,7 +22,7 @@ kotlin {
 // gradle/servers.json pins, so the environment checks must pass and only the deliberately missing integration is reported.
 registerServerSuite(
     "verifyDoctor",
-    "Runs the runtime Doctor and /sculk doctor on Paper 1.21.4, 26.3 and the 26.4 release candidate, Folia and Canvas " +
+    "Runs the runtime Doctor and /sculk doctor on Paper 1.21.4, 26.3 and 26.4 (alpha channel), Folia and Canvas " +
         "and checks the report.",
     serverMatrix().all,
     runPrefix = "doctor",

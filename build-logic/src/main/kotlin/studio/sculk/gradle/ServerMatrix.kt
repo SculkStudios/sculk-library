@@ -87,14 +87,17 @@ class ServerMatrix(
         private val api: String? = null,
         /** Canvas is not on Fill, so its jar is pinned by hash here; null only for an unpinned canary build. */
         val sha256: String? = null,
-        /** Fill's channel for [build]: `stable`, or `alpha` and `beta` for release candidates and snapshots. */
+        /** Fill's channel for [build]: `stable`, or `alpha` and `beta` for release candidates, snapshots and unproven releases. */
         val channel: String = STABLE,
     ) {
         val id: String get() = platform.label + version.filter(Char::isLetterOrDigit)
         val isRegionized: Boolean get() = platform == Platform.FOLIA || platform == Platform.CANVAS
 
-        /** A release candidate or snapshot: tested and documented as one, never the API Sculk compiles against. */
+        /** Not on Fill's stable channel: tested and documented as such, never the API Sculk compiles against. */
         val isPreRelease: Boolean get() = channel != STABLE
+
+        /** How documents name this pre-release: `RC` for `26.4-rc-2`, `alpha channel` for a release Fill still ships as alpha. */
+        val stageLabel: String get() = if (version != release) "RC" else "$channel channel"
 
         /** The release this build leads to: `26.4` for `26.4-rc-2`, `4.3.2` for `4.3.2-SNAPSHOT`. */
         val release: String get() = version.substringBefore('-')
@@ -134,7 +137,7 @@ class ServerMatrix(
     /** The newest stable Paper anchor: the API Sculk's adapters compile against. */
     val paperCurrent: Server get() = paper.last { !it.isPreRelease }
 
-    /** A release candidate of the next Minecraft version, tested beside the current anchor until it ships stable. */
+    /** The next Minecraft version before Fill marks a build stable, tested beside the current anchor until then. */
     val paperPreview: Server? get() = paper.last().takeIf(Server::isPreRelease)
 
     /** The floor, the current anchor and the preview, if any: the Paper servers of suites that skip the middle anchors. */
@@ -231,7 +234,7 @@ class ServerMatrix(
                 val protocol = (node["protocol"] as? Number)?.toInt() ?: throw GradleException("$file: client preview 'protocol' is missing.")
                 Preview(version, protocol)
             }
-            // Each release candidate has its own protocol number, so the preview client moves with the pin.
+            // Each release candidate, and the release, has its own protocol number, so the preview client moves with the pin.
             if (preview != null && preview.version != paper.last().takeIf(Server::isPreRelease)?.version) {
                 throw GradleException("$file: the client preview is for ${preview.version}, which is not the pre-release Paper anchor.")
             }

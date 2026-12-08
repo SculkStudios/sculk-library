@@ -40,8 +40,8 @@ public class PackFormatNumber(public val major: Int, public val minor: Int = 0) 
 /**
  * The resource pack format of each Minecraft version from 1.21.4 on, generated from `src/data/pack-formats.tsv`.
  * Anchored rows were read from `version.json` in the server jars `gradle/servers.json` pins, and a test fails when
- * a pinned anchor is missing; the rest come from minecraft.wiki. The 26.4 row (104.0) was read from the 26.4-rc-2
- * jar, the pre-release anchor. On a running server read the format from the server itself instead.
+ * a pinned anchor is missing; the rest come from minecraft.wiki. The 26.4 row (104.0) was read from the 26.4 build 50
+ * jar, the pre-release anchor on Paper's alpha channel. On a running server read the format from the server itself instead.
  */
 @SculkExperimental
 public object PackFormatTable {
