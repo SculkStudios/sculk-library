@@ -40,6 +40,8 @@ public interface DialogAdapter {
     /**
      * Reports each press of a registered dialog's button that [lookup] knows to [answer], with each
      * input's raw value, on whatever thread Paper reports it, for as long as [plugin] is enabled.
+     * Presses in dialogs [show] showed reach their own answer through the same listener, so call this
+     * before the first [show].
      */
     public fun listen(
         plugin: Plugin,
