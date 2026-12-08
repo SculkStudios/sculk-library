@@ -13,19 +13,9 @@ const modules = tablesOf(readRepoDoc('MODULES.md'))
 	.flatMap((table) => table.rows.map((row) => moduleStatus(row.at(-1) ?? '')));
 const done = modules.filter((status) => status === 'done').length;
 
-const sample = `class MyPlugin : SculkPaperPlugin() {
-    override suspend fun start() {
-        sculk.events.observe<PlayerJoinEvent> { event -> greet(event.player) }
-    }
-
-    private suspend fun greet(player: Player) {
-        val visits = withAsync { readVisits(player.uniqueId) }
-        val greeted = withEntity(player) {
-            player.send("Welcome back, visit <visits>.", "visits" to visits)
-        }
-        if (greeted is EntityResult.Gone) logger.info("\${player.name} left")
-    }
-}`;
+// The sample is the first example on Why Sculk, which the snippet check compiles, so the home page cannot drift.
+const sample = /```kotlin title="MyPlugin.kt"\n([\s\S]*?)\n```/.exec(readRepoDoc('docs/src/content/docs/start/why-sculk.mdx'))?.[1];
+if (!sample) throw new Error('start/why-sculk.mdx lost its MyPlugin.kt example, which the home page shows.');
 
 const features = [
 	{ href: '/guides/commands/', title: 'Commands', text: "One typed command DSL, compiled into each platform's own Brigadier tree." },
@@ -43,14 +33,14 @@ const features = [
 		<h1 class="page-title home-title">The Kotlin platform for Paper, Folia, Canvas and Velocity plugins.</h1>
 		<p class="lede">Write the plugin once in Kotlin. It runs on Paper, Folia, Canvas and Velocity, and every task runs on the thread that owns what it touches, whether that is the main thread on Paper or a region on Folia.</p>
 		<div class="actions">
-			<a class="primary" href="/start/installation/">Install Sculk</a>
+			<a class="primary" href="/start/new-project/">Create a project</a>
 			<a href="/start/why-sculk/">Why Sculk</a>
 			<a href="/start/examples/">See the examples</a>
 		</div>
 
 		<div class="prose">
 			<Code code={sample} lang="kotlin" title="MyPlugin.kt" />
-			<p>The observer resumes on the player's own thread. <code>withAsync</code> runs the read off every game thread, and <code>withEntity</code> returns <code>Gone</code> if the player left in the meantime. <code>send</code> renders MiniMessage with <code>visits</code> as a placeholder, so a value can never inject tags. On Paper all of it is the main thread; on Folia and Canvas it is the player's region, and the code does not change.</p>
+			<p>The observer starts on the player's thread. <code>withAsync</code> moves the file read off every game thread, and <code>withEntity</code> comes back to the player's thread, or returns <code>Gone</code> if they left meanwhile. <code>send</code> renders MiniMessage with <code>visits</code> as a placeholder, so a value can never inject tags; it is experimental, hence the opt-in. On Paper all of it is the main thread; on Folia and Canvas it is the player's region, and the code does not change.</p>
 
 			<h2 id="build">What you can build</h2>
 			<div class="features">
@@ -68,8 +58,9 @@ const features = [
 		<section>
 			<p class="label">Start here</p>
 			<nav class="toc" aria-label="Start here">
-				<a href="/start/installation/">Install Sculk</a>
+				<a href="/start/new-project/">Create a project</a>
 				<a href="/start/first-plugin/">Your first plugin</a>
+				<a href="/reference/cheat-sheet/">Cheat sheet</a>
 				<a href="/concepts/execution/">Threading</a>
 				<a href="/concepts/testing/">Testing</a>
 				<a href="/reference/compatibility/">Compatibility</a>

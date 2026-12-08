@@ -7,8 +7,13 @@ import { Aside } from '~/components/mdx';
 
 `sculkInit` writes a new plugin project that builds as it is: the [Gradle plugin](/start/gradle-plugin/) with the
 platform's Sculk modules, a `/hello` command, a unit test of it on Sculk's test kit, a GitHub Actions workflow and
-the Gradle wrapper. It needs Gradle 9.7 or newer once, to run the generator; after that the project uses its own
-wrapper.
+the Gradle wrapper. Generated projects are Kotlin.
+
+You need Gradle 9.7 or newer installed once, to run the generator; after that the project uses its own wrapper.
+Check with `gradle --version`. To install it, use `sdk install gradle` ([SDKMAN!](https://sdkman.io/), Linux and
+macOS), `brew install gradle` (macOS), `scoop install gradle` (Windows), or unzip a release from
+[gradle.org/releases](https://gradle.org/releases/) and put its `bin` folder on your `PATH`. Gradle 9 runs on
+JDK 17 or newer.
 
 <Aside type="caution" title="Not published yet">
   Until Sculk 6 is on Maven Central and the Gradle Plugin Portal, publish it from a Sculk checkout first with

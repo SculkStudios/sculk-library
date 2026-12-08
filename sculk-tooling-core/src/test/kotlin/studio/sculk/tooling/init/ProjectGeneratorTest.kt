@@ -18,7 +18,8 @@ class ProjectGeneratorTest {
         val files = generate(ProjectOptions("Hello", "com.example"))
         assertEquals(
             setOf(
-                "settings.gradle.kts", "gradle.properties", ".gitignore", "README.md", ".github/workflows/build.yml",
+                "settings.gradle.kts", "gradle.properties", ".gitignore", "README.md", "AGENTS.md", "CLAUDE.md",
+                ".cursor/rules/sculk.mdc", ".github/workflows/build.yml",
                 "build.gradle.kts", "src/main/kotlin/com/example/hello/HelloPlugin.kt", "src/main/kotlin/com/example/hello/Commands.kt",
                 "src/test/kotlin/com/example/hello/CommandsTest.kt",
             ),
@@ -110,5 +111,33 @@ class ProjectGeneratorTest {
         assertEquals("a\nc", Templates.render(template, mapOf("x" to "1"), mapOf("on" to false)))
         val error = runCatching { Templates.render("{{missing}}", emptyMap(), emptyMap()) }.exceptionOrNull()
         assertTrue(error is IllegalStateException, error.toString())
+    }
+
+    @Test
+    fun `a new project tells coding assistants which Sculk it uses inside a block Sculk owns`() {
+        val files = generate(ProjectOptions("Hello", "com.example"))
+        val agents = files.getValue("AGENTS.md")
+        assertTrue(agents.startsWith("# Hello\n"), agents)
+        assertTrue(agents.contains("${AgentFiles.BEGIN}\n"), agents)
+        assertTrue(agents.contains("## Sculk Studio 6.0.0\n"), agents)
+        assertTrue(agents.trimEnd().endsWith(AgentFiles.END), agents)
+        assertEquals("@AGENTS.md\n", files.getValue("CLAUDE.md"))
+        assertTrue(files.getValue(".cursor/rules/sculk.mdc").startsWith("---\ndescription: "))
+    }
+
+    @Test
+    fun `refreshing the agent block rewrites only what lies between the markers`() {
+        val old = "# Mine\n\nKeep this.\n\n${AgentFiles.rules("6.0.0")}\n\nAnd this.\n"
+        val refreshed = AgentFiles.refresh(old, "6.1.0")
+        assertEquals(old.replace(AgentFiles.rules("6.0.0"), AgentFiles.rules("6.1.0")), refreshed)
+        assertEquals(refreshed, AgentFiles.refresh(refreshed, "6.1.0"), "refreshing twice changes nothing")
+    }
+
+    @Test
+    fun `an AGENTS file without the block gets it appended, and a broken pair of markers is left alone`() {
+        assertEquals("# Mine\n\n${AgentFiles.rules("6.0.0")}\n", AgentFiles.refresh("# Mine\n", "6.0.0"))
+        assertTrue(AgentFiles.refresh(null, "6.0.0").orEmpty().contains(AgentFiles.BEGIN))
+        assertEquals(null, AgentFiles.refresh("# Mine\n${AgentFiles.END}\n", "6.0.0"))
+        assertEquals(null, AgentFiles.refresh("# Mine\n${AgentFiles.BEGIN}\n", "6.0.0"))
     }
 }

@@ -25,7 +25,7 @@ export const CATEGORIES: readonly { id: string; label: string; icon: string; pag
 		id: 'setup',
 		label: 'Start',
 		icon: 'server',
-		pages: [{ id: 'start/installation' }, { id: 'start/new-project' }, { id: 'start/first-plugin' }],
+		pages: [{ id: 'start/new-project' }, { id: 'start/first-plugin' }, { id: 'start/installation' }, { id: 'start/java' }],
 	},
 	{
 		id: 'build-tools',
@@ -99,6 +99,10 @@ export const CATEGORIES: readonly { id: string; label: string; icon: string; pag
 		label: 'Reference',
 		icon: 'file',
 		pages: [
+			{ id: 'reference/cheat-sheet' },
+			{ id: 'reference/common-mistakes' },
+			{ id: 'reference/bukkit-to-sculk' },
+			{ id: 'reference/glossary' },
 			{ link: '/api/', label: 'API reference' },
 			{ id: 'reference/compatibility' },
 			{ id: 'reference/performance' },

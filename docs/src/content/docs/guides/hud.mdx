@@ -25,24 +25,38 @@ dependencies {
 ## A HUD
 
 ```kotlin
+import org.bukkit.Bukkit
+import org.bukkit.entity.Player
+import org.bukkit.event.player.PlayerJoinEvent
+import studio.sculk.event.listen
 import studio.sculk.placeholder.PlaceholderRegistry
 import studio.sculk.presentation.Huds
 import studio.sculk.presentation.Update
 import studio.sculk.presentation.hud
+import java.time.Duration
+import java.time.Instant
 
 // in start():
+val eventEnds = Instant.now().plus(Duration.ofMinutes(60))
+fun minutesLeft(): Long = Duration.between(Instant.now(), eventEnds).toMinutes().coerceAtLeast(0)
+
 val placeholders = PlaceholderRegistry(sculk.scope)
+placeholders.global("server:online") { Bukkit.getOnlinePlayers().size }
+placeholders.global("event:left") { "${minutesLeft()} min" }
+placeholders.audience("player:world") { (audience as? Player)?.world?.name }
 val huds = Huds(sculk, placeholders) // the same Huds on every call; it ends with the runtime
 
 val layout = hud {
-    actionBar("<muted>Balance: <value><economy_balance>")
-    bar("event", "<warning>Event ends in <event_left>", progress = { event.progress() }, update = Update.Every(20))
+    actionBar("<muted>World: <value><player_world>")
+    bar("event", "<warning>Event ends in <event_left>", progress = { minutesLeft() / 60f }, update = Update.Every(20))
     tabList(header = "<primary>Sculk Network", footer = "<muted>play.sculk.studio")
-    sidebar("<primary>Sculk", "Online: <server_online>", "Rank: <player_rank>")
+    sidebar("<primary>Sculk", "Online: <server_online>", "World: <player_world>")
 }
 
 sculk.events.listen<PlayerJoinEvent> { event -> huds.show(event.player, layout) }
 ```
+
+Each `<namespace_name>` tag is a placeholder registered above; see [Placeholders](/guides/placeholders/).
 
 A layout has at most one action bar, tab list, sidebar, nametag and below-name line, any number of
 boss bars with different ids, and up to fifteen sidebar lines; a layout that breaks these throws

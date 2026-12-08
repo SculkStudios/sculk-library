@@ -1,11 +1,51 @@
 ---
 title: Why Sculk
 description: "What Sculk Studio 6 is for, the problems it takes on, and what it leaves out on purpose."
+compiled: true
 ---
 
-Sculk Studio is a Kotlin platform for Paper, Folia, Canvas and Velocity plugins. It aims to be the
-one dependency a Kotlin developer starts with, so that the usual collection of unrelated helper
-libraries is unnecessary, while a small plugin can still depend on one small module.
+Commands, menus, configs, scoreboards and storage for Paper, Folia, Canvas and Velocity plugins, written
+once in Kotlin. Sculk replaces the usual collection of unrelated helper libraries, and a small plugin can
+still depend on one small module.
+
+```kotlin title="MyPlugin.kt"
+@file:OptIn(SculkExperimental::class)
+
+import org.bukkit.entity.Player
+import org.bukkit.event.player.PlayerJoinEvent
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.event.observe
+import studio.sculk.execution.EntityResult
+import studio.sculk.execution.withAsync
+import studio.sculk.paper.SculkPaperPlugin
+import studio.sculk.paper.withEntity
+import studio.sculk.text.send
+import kotlin.io.path.exists
+import kotlin.io.path.readText
+
+class MyPlugin : SculkPaperPlugin() {
+    override suspend fun start() {
+        sculk.events.observe<PlayerJoinEvent> { event -> greet(event.player) }
+    }
+
+    private suspend fun greet(player: Player) {
+        val visits = withAsync { readVisits(player) }  // off every game thread
+        val greeted = withEntity(player) {              // back on the player's own thread
+            player.send("Welcome back, visit <visits>.", "visits" to visits)
+        }
+        if (greeted is EntityResult.Gone) sculk.log.info("${player.name} left before the greeting")
+    }
+
+    private fun readVisits(player: Player): Int =
+        dataPath.resolve("visits/${player.uniqueId}").takeIf { it.exists() }?.readText()?.trim()?.toIntOrNull() ?: 0
+}
+```
+
+The observer starts on the player's thread. `withAsync` moves the file read off every game thread, and
+`withEntity` comes back to the player's thread, or returns `Gone` if they left meanwhile. `send` renders
+MiniMessage with `visits` as a placeholder, so a value can never inject tags; it is experimental, hence the
+opt-in. On Paper all of it is the main thread; on Folia and Canvas it is the player's region, and the code
+does not change.
 
 Version 6 is a ground-up rewrite. Nothing from Sculk 5 is carried over, and there is no
 compatibility layer for 5.x code ([ADR-0017](https://github.com/SculkStudios/sculk-library/blob/dev/docs/adr/0017-no-v5-compatibility-facade.md)).
@@ -38,6 +78,13 @@ what to do. Exceptions are reserved for programmer errors. See [results and fail
 **Testing.** Threading bugs that race on Folia should fail in a unit test. `sculk-testkit` runs
 coroutines on a deterministic executor that answers ownership questions the way Paper, Folia or
 Velocity would. See [testing](/concepts/testing/).
+
+## Kotlin, and Java
+
+Sculk is written for Kotlin. Its commands, menus, configs and storage are built on Kotlin lambdas with
+receivers, `suspend` functions and kotlinx.serialization, and have no Java-shaped API. A Java plugin can
+still get the runtime with `Sculk.attach`, and a project can mix Java and Kotlin, writing the Sculk parts
+in Kotlin. [Using Sculk from Java](/start/java/) says exactly what works.
 
 ## Principles
 
