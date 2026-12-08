@@ -90,7 +90,7 @@ private const val TICK_MILLIS = 50L
  *   `TITLE title subtitle`, `TITLECLEARED`, `NAMETAG player prefix suffix`, `BELOWNAME player text`, `TAB header footer`, `SIDEBAR title lines` (lines top to bottom, `|`-separated, empty when none shows),
  *   `PACK`, `PACKFETCH`, `PACKSTATUS`, `PACKPOP` (see PackWatch, which answers offers as the optional argument `packs=LOAD|DECLINE|SILENT` says),
  *   `DISCONNECTED reason`;
- * - commands: `CLICK slot LEFT|RIGHT|SHIFT|DROP|HOTBAR n`, `CLOSE`, `COMMAND text`,
+ * - commands: `CLICK slot LEFT|RIGHT|SHIFT|DROP|HOTBAR n`, `CLOSE`, `COMMAND text`, `CHAT text`, `CUSTOMCLICK key` (see ChatWatch, which also reports `PLAYERCHAT` and `CHATCLICK`),
  *   `ATTACK entityId` and `INTERACT entityId` (a left and a main-hand right click on an entity),
  *   `RENAME text` (an anvil's rename field), `TRADE index` (select a merchant offer), `DIALOGCLICK label key=value...` (each value typed as the dialog declares its input),
  *   `PAYLOAD channel hex` (a plugin message, as a modified client can send), `PACKMODE LOAD|LATE|DECLINE|SILENT` (for later offers), `QUIT`.
@@ -127,6 +127,7 @@ private class Bot(private val out: PrintStream, packMode: String, private val tr
     private val effects = EffectWatch { fields -> emit(*fields.toTypedArray()) }
     private val packets = PacketWatch { fields -> emit(*fields.toTypedArray()) }
     private val packs = PackWatch(packMode, { session.send(it) }) { fields -> emit(*fields.toTypedArray()) }
+    private val chat = ChatWatch({ session.send(it) }) { fields -> emit(*fields.toTypedArray()) }
     private lateinit var session: ClientNetworkSession
     private val gone = CountDownLatch(1)
 
@@ -185,6 +186,7 @@ private class Bot(private val out: PrintStream, packMode: String, private val tr
         // Before the display watch, which consumes every entity add, data and remove packet.
         if (packs.received(packet)) return
         mannequins.received(packet)
+        chat.received(packet)
         playerWatch.received(packet)
         effects.received(packet)
         packets.received(packet)
@@ -340,6 +342,8 @@ private class Bot(private val out: PrintStream, packMode: String, private val tr
             "CLICK" -> click(parts[1].toInt(), parts[2], parts.getOrNull(3)?.toInt())
             "CLOSE" -> session.send(ServerboundContainerClosePacket(window))
             "COMMAND" -> session.send(ServerboundChatCommandPacket(parts[1].removePrefix("/")))
+            "CHAT" -> chat.say(parts[1])
+            "CUSTOMCLICK" -> chat.click(parts[1])
             "RENAME" -> session.send(ServerboundRenameItemPacket(parts.getOrElse(1) { "" }))
             "TRADE" -> session.send(ServerboundSelectTradePacket(parts[1].toInt()))
             "DIALOGCLICK" -> answer(parts[1], parts.drop(2).associate { it.substringBefore('=') to it.substringAfter('=') })
