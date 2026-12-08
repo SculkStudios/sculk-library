@@ -230,7 +230,7 @@ fun Project.registerServerRun(
             dependsOn(download)
             pluginJars(jar)
         }
-        if (client) withTestClient(matrix)
+        if (client) withTestClient(matrix, translated = via != null)
         via?.let { download ->
             dependsOn(download)
             pluginJars(layout.buildDirectory.file("server-jars/ViaVersion${matrix.client.viaVersion.filter(Char::isDigit)}.jar"))
@@ -268,14 +268,20 @@ fun Project.registerServerRun(
     }
 }
 
-/** Passes the test client's jar and the Java that runs it to the server. */
-private fun RunServer.withTestClient(matrix: ServerMatrix) {
+/** Passes the test client's jar, the Java that runs it, and whether ViaVersion bridges it, to the server. */
+private fun RunServer.withTestClient(matrix: ServerMatrix, translated: Boolean) {
     val botJar = project.project(":integration-tests:bot").tasks.named<org.gradle.jvm.tasks.Jar>("shadowJar").flatMap { it.archiveFile }
     val java = project.extensions.getByType<JavaToolchainService>()
         .launcherFor { languageVersion.set(JavaLanguageVersion.of(matrix.client.java)) }
         .map { it.executablePath.asFile.absolutePath }
     inputs.file(botJar)
-    jvmArgumentProviders.add { listOf("-Dsculk.itest.bot.jar=${botJar.get().asFile.absolutePath}", "-Dsculk.itest.bot.java=${java.get()}") }
+    jvmArgumentProviders.add {
+        listOf(
+            "-Dsculk.itest.bot.jar=${botJar.get().asFile.absolutePath}",
+            "-Dsculk.itest.bot.java=${java.get()}",
+            "-Dsculk.itest.bot.translated=$translated",
+        )
+    }
 }
 
 /**
