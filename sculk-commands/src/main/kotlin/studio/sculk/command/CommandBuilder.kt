@@ -267,11 +267,23 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
         return ArgumentHandle(name, declaration)
     }
 
-    /** Makes this argument optional; it reads as null when left out. Only the last arguments of a chain can be optional. */
+    /** Makes this argument optional; it reads as null when left out. See the other overload for one in the middle. */
     public fun <T : Any> ArgumentHandle<T>.optional(): ArgumentHandle<T?> {
         declaration.optional = true
         @Suppress("UNCHECKED_CAST")
         return this as ArgumentHandle<T?>
+    }
+
+    /**
+     * Makes this argument optional; it reads as [default], worked out for each run, when left out:
+     * `player("target").optional { player }` targets the sender. An optional argument may stand in
+     * the middle of a command when every argument after it is required and reads a fixed number of
+     * words, as in `/give [player] <item>`: the input's length decides whether it was given.
+     */
+    public fun <T : Any> ArgumentHandle<T>.optional(default: CommandContext.() -> T): ArgumentHandle<T> {
+        declaration.optional = true
+        declaration.defaultFrom = default
+        return this
     }
 
     /** Makes this argument optional; it reads as [default] when left out. */
@@ -505,11 +517,22 @@ internal class Draft private constructor(val name: String, val aliases: List<Str
 
     private fun checkOptionalChain() {
         if (argument?.optional != true) return
-        val required = children.firstOrNull { it.argument != null && !it.argument.optional }
-        check(required == null) {
-            "<${required?.name}> is required but follows the optional <$name>; only the last arguments can be optional."
-        }
         check(children.none { it.argument == null }) { "A word cannot follow the optional <$name>." }
+        if (children.none { it.argument?.optional == false }) return
+        check(executor == null) { "A required argument follows the optional <$name>, so input cannot end at <$name>." }
+        // Leaving <name> out shifts every later argument one place; only a fixed count of later arguments tells the two apart.
+        var next: Draft? = children.single()
+        while (next != null) {
+            val later = checkNotNull(next.argument)
+            check(!later.optional && later.type.shape != ArgumentShape.GREEDY && later.type !is FlagsArgument) {
+                "<${later.name}> follows the optional <$name>, which may be left out, so every argument after <$name> must be " +
+                    "required and read a fixed number of words: no optional, greedy or flag arguments."
+            }
+            check(next.children.size <= 1 && next.children.all { it.argument != null }) {
+                "<${later.name}> follows the optional <$name>, so nothing may branch after it."
+            }
+            next = next.children.singleOrNull()
+        }
     }
 
     companion object {

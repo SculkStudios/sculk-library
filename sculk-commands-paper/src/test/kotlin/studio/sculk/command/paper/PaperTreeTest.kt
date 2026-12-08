@@ -118,6 +118,29 @@ class PaperTreeTest {
     }
 
     @Test
+    fun `an optional argument in the middle may be left out, and Paper reads the rest in its place`() {
+        val delivered = mutableListOf<List<String>>()
+        val compiler = PaperTreeCompiler { _, path, _ ->
+            delivered += path.map { it.node.name }
+            1
+        }
+        val gives = CommandDispatcher<CommandSourceStack>().apply {
+            root.addChild(
+                compiler.compile(
+                    command("give") {
+                        word("player").optional { source.name }
+                        word("item")
+                        executes {}
+                    },
+                ),
+            )
+        }
+        gives.execute("give diamond", stack())
+        gives.execute("give Alex diamond", stack())
+        assertEquals(listOf(listOf("item"), listOf("player", "item")), delivered)
+    }
+
+    @Test
     fun `a value Paper converts is explained as it is typed, with the registry's message`() {
         val plain = PlainTextComponentSerializer.plainText()
         val compiler = PaperTreeCompiler(Text.DEFAULT, CommandMessages.DEFAULT, { LiteralMessage(plain.serialize(it)) }) { _, _, _ -> 1 }

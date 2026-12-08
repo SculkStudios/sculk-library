@@ -88,7 +88,7 @@ internal class PaperTreeCompiler(
         val requirement = node.requirement
         builder.requires { stack -> requirement.test(PaperCommandSource(stack)) }
         node.executor?.let { executor -> builder.executes { context -> execute(executor, here, context) } }
-        node.children.forEach { child -> compileNode(child, here).forEach(builder::then) }
+        node.routes.forEach { child -> compileNode(child, here).forEach(builder::then) }
         return builder
     }
 

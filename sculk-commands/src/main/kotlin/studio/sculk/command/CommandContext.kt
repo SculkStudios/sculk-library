@@ -50,7 +50,7 @@ public open class CommandContext internal constructor(
         val value = when {
             group != null -> (values[group] as? FlagValues)?.value(declaration.name) ?: declaration.default
             declaration in values -> values[declaration]
-            declaration.optional -> declaration.default
+            declaration.optional -> declaration.defaultFor(this)
             else -> throw IllegalStateException("$argument is not part of the command path that ran.")
         }
         @Suppress("UNCHECKED_CAST")

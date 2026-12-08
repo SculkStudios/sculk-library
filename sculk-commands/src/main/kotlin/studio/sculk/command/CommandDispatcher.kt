@@ -96,7 +96,7 @@ public class CommandDispatcher(
         if (!reader.skipSeparator()) return emptyList()
         val start = reader.cursor
         val partial = reader.remaining
-        return node.children.filter { it.requirement.test(source) }.flatMap { child ->
+        return node.routes.filter { it.requirement.test(source) }.flatMap { child ->
             reader.reset(start)
             val quoted = reader.atQuote()
             val token = read(child, reader) ?: return@flatMap emptyList()
@@ -147,7 +147,7 @@ public class CommandDispatcher(
                 it.aliases
         }
         var best: Match = Match.Unknown(start, words)
-        for (child in node.children.sortedBy { it is CommandNode.Argument<*> }) {
+        for (child in node.routes.sortedBy { it is CommandNode.Argument<*> }) {
             if (!child.requirement.test(source)) continue
             reader.reset(start)
             val quoted = reader.atQuote()

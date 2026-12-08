@@ -104,6 +104,15 @@ public sealed class CommandNode {
     /** Who may see and use this node and everything below it. */
     public abstract val requirement: Requirement
 
+    /**
+     * The nodes input may continue with here, in the order a parser tries them. An optional argument
+     * in the middle of a command may be left out, so the arguments after it come first, as if the
+     * sender skipped it, then [children]. Parsers and compilers walk these; help walks [children].
+     */
+    public val routes: List<CommandNode> by lazy {
+        children.filter { it is Argument<*> && it.handle.isOptional && it.children.isNotEmpty() }.flatMap { it.children } + children
+    }
+
     /** What this word or argument is for, shown in help; null when it has no description of its own. */
     public abstract val description: String?
 
@@ -161,6 +170,11 @@ public class ArgumentHandle<out T> internal constructor(public val name: String,
 internal class ArgumentDeclaration(val name: String, val type: ArgumentType<*>) {
     var optional = false
     var default: Any? = null
+
+    /** A default worked out for each run, such as the sender's own name; wins over [default]. */
+    var defaultFrom: (CommandContext.() -> Any)? = null
+
+    fun defaultFor(context: CommandContext): Any? = defaultFrom?.invoke(context) ?: default
     var suggestions: SuggestionProvider? = null
     var description: String? = null
 
