@@ -2,21 +2,35 @@ name: DaisyTracker
 
 on:
   push:
-    branches:
-      - main
-      - master
-      - dev
+    branches: [main, dev]
+  pull_request:
+    types: [opened, ready_for_review, closed]
+  release:
+    types: [published]
+  issues:
+    types: [opened, closed]
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: daisytracker-${{ github.event_name }}-${{ github.ref }}-${{ github.event.workflow_run.id || github.run_id }}
 
 jobs:
   notify:
+    # Only failed CI runs get a card; a skipped job costs no runner minutes.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'failure'
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
+    timeout-minutes: 3
     steps:
-      - name: Push via DaisyTracker
-        # Pinned to a commit rather than @master so a push to DaisyTracker cannot silently change
-        # what runs here with DISCORD_WEBHOOK_URL in scope. This is master as of 2026-07-05, one
-        # docs-only commit ahead of v2.0.2. Bump deliberately.
-        uses: DaisyCatTs/DaisyTracker@ac4fa1b02c98ae5c45b3b070b1d92a24d105b70a
+      - name: Post to Discord
+        # Pinned to the v2.3.6 commit so a push to DaisyTracker cannot change what runs with
+        # DISCORD_WEBHOOK_URL in scope. Bump deliberately.
+        uses: DaisyCatTs/DaisyTracker@b73a434c76e095edd085baefd57360f400c25daa
         with:
           discord-webhook-url: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          dependency-updates: compact
