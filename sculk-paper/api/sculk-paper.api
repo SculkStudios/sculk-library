@@ -106,6 +106,12 @@ public final class studio/sculk/paper/PlayerScopesKt {
 	public static final fun PlayerScopes (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/paper/PlayerScopes;
 }
 
+public final class studio/sculk/paper/PublishedServicesKt {
+	public static final fun findService (Lstudio/sculk/paper/PaperRuntime;Lkotlin/reflect/KClass;)Ljava/lang/Object;
+	public static final fun publishService (Lstudio/sculk/paper/PaperRuntime;Lkotlin/reflect/KClass;Ljava/lang/Object;Lorg/bukkit/plugin/ServicePriority;Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/SculkHandle;
+	public static synthetic fun publishService$default (Lstudio/sculk/paper/PaperRuntime;Lkotlin/reflect/KClass;Ljava/lang/Object;Lorg/bukkit/plugin/ServicePriority;Lstudio/sculk/execution/SculkScope;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
+}
+
 public final class studio/sculk/paper/Sculk {
 	public static final field DEVELOPMENT_PROPERTY Ljava/lang/String;
 	public static final field INSTANCE Lstudio/sculk/paper/Sculk;
