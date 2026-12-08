@@ -35,6 +35,11 @@ public enum class DatabaseEngine(public val defaultPort: Int?) {
 
     @SerialName("postgresql")
     POSTGRESQL(5432),
+    ;
+
+    /** Holds the serializer the serialization plugin generates. */
+    @SculkExperimental
+    public companion object
 }
 
 /**
@@ -99,6 +104,10 @@ public class DatabaseSettings(
     override fun toString(): String =
         "DatabaseSettings(engine=$engine, file=$file, host=$host, port=$port, database=$database, username=$username, " +
             "password=$password, pool=$pool)"
+
+    /** Holds the serializer the serialization plugin generates. */
+    @SculkExperimental
+    public companion object
 }
 
 /** The pool part of [DatabaseSettings]; each value is the [DatabaseConfig] value of the same name. SQLite always uses one connection. */
@@ -132,6 +141,10 @@ public class PoolSettings(
 
     override fun toString(): String = "PoolSettings(size=$size, connectionTimeout=$connectionTimeout, idleTimeout=$idleTimeout, " +
         "maxLifetime=$maxLifetime, queryTimeout=$queryTimeout)"
+
+    /** Holds the serializer the serialization plugin generates. */
+    @SculkExperimental
+    public companion object
 }
 
 // sculk-config recognises this serial name and never echoes the value in an error.
