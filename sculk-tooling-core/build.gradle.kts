@@ -26,6 +26,8 @@ dependencies {
     // The Doctor's finding model, shared with the runtime Doctor; only plain value types are reached, so it
     // loads under the Kotlin standard library Gradle supplies.
     api(project(":sculk-core"))
+    // The pack model, format table and version rules the runtime shares (ADR-0059); compiled for Gradle's Kotlin too.
+    api(project(":sculk-resourcepack-model"))
     // Reads compiled plugins for the compatibility report (BSD-3-Clause; Shadow already puts it on the Gradle plugin's classpath).
     implementation(libs.asm)
     testImplementation(libs.snakeyaml.engine)

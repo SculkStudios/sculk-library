@@ -1,6 +1,7 @@
 package studio.sculk.tooling.pack
 
 import studio.sculk.annotation.SculkInternal
+import studio.sculk.resourcepack.model.GlyphManifest
 
 /** One named asset of a pack: the generated constant's [name], its [value] and a [comment] for its KDoc. */
 @SculkInternal
@@ -17,6 +18,8 @@ public data class PackAssetSet(
     val glyphs: List<PackAsset>,
     /** Item model definitions (`assets/<ns>/items/`), as `namespace:path` for the `item_model` component. */
     val itemModels: List<PackAsset>,
+    /** Glyphs the build declared, as the `<glyph:name>` tag a template draws them with. */
+    val glyphTags: List<PackAsset> = emptyList(),
 )
 
 /**
@@ -33,7 +36,7 @@ public data class PackAssetSet(
 @SculkInternal
 public object PackAssets {
     /** The assets [files] (a pack by relative path) define. Unreadable JSON is skipped; validation reports it. */
-    public fun collect(files: Map<String, ByteArray>): PackAssetSet {
+    public fun collect(files: Map<String, ByteArray>, declared: GlyphManifest? = null): PackAssetSet {
         val sounds = ArrayList<Raw>()
         val fonts = ArrayList<Raw>()
         val glyphs = ArrayList<Raw>()
@@ -59,7 +62,15 @@ public object PackAssets {
                 }
             }
         }
-        return PackAssetSet(name(sounds), name(fonts), name(glyphs), name(items))
+        val tags = declared?.glyphs.orEmpty().map { glyph ->
+            Raw(
+                "",
+                glyph.name,
+                "<glyph:${glyph.name}>",
+                "Draws the glyph `${glyph.name}` in a template; install it with `Text.withGlyphs`.",
+            )
+        }
+        return PackAssetSet(name(sounds), name(fonts), name(glyphs), name(items), name(tags))
     }
 
     /** The Kotlin source of `object [className]` in [packageName] holding [assets], with a fixed layout. */
@@ -75,6 +86,8 @@ public object PackAssets {
         group("Glyphs", "Glyphs, as the text that draws them in their font.", assets.glyphs)
         append('\n')
         group("ItemModels", "Item models, as `namespace:path` for the `item_model` component.", assets.itemModels)
+        append('\n')
+        group("GlyphTags", "Declared glyphs, as the `<glyph:name>` tag that draws them in a template.", assets.glyphTags)
         append("}\n")
     }
 

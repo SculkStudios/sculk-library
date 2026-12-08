@@ -1,12 +1,14 @@
 package studio.sculk.tooling.pack
 
 import studio.sculk.annotation.SculkInternal
+import studio.sculk.resourcepack.model.PackRules
 import studio.sculk.tooling.doctor.Severity
 
 /**
  * The checks a pack source passes before it is zipped: resource-location paths, well-formed JSON, the
  * `pack.mcmeta` range against the plugin's versions, textures and models that models, item model definitions
- * and fonts name, sound files `sounds.json` names, PNG signatures and file sizes. References into the
+ * and fonts name, sound files `sounds.json` names, PNG signatures and file sizes, then the pack model's version
+ * rules (`PackRules`, PR001 to PR014) for the claimed formats. References into the
  * `minecraft` namespace are not checked: the vanilla assets are not in the pack, and the build does not ship them.
  */
 @SculkInternal
@@ -93,6 +95,9 @@ public object PackValidator {
                 rest.startsWith("font/") && rest.endsWith(".json") -> font(json, path, ::exists)
                 rest == "sounds.json" -> sounds(json, namespace, path, ::exists, ::error)
             }
+        }
+        PackRules.check(files, settings.minFormat, settings.maxFormat).forEach { finding ->
+            problems += PackProblem(finding.severity, finding.path, "${finding.rule}: ${finding.message}")
         }
         return problems
     }
