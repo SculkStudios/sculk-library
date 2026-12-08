@@ -258,6 +258,42 @@ shown.onClick("button") { click ->
 - An interaction is hidden and shown with the scene like any other node, and a player the scene is
   hidden from cannot click it, even by sending the entity's id.
 
+## Scenes from configuration
+
+`SceneConfig` (`@SculkExperimental`) is a serializable description of a scene, so operators can move,
+reword and restyle a hologram in any [config file](/guides/config/) without a new build. What a click does
+stays in code: an interaction node names an `action`, and `sceneFrom` binds each name to a handler.
+
+```yaml
+rewards:
+  teleport-ticks: 3
+  nodes:
+    - { id: title, type: text, text: "<primary>Daily rewards", offset: [0, 0.6, 0], background: "#80000000" }
+    - { id: info, type: lines, lines: ["<muted>Streak: <value><rewards_streak>", "<muted>Click to claim"], per-viewer: true }
+    - { id: chest, type: item, material: chest, scale: [0.5], billboard: vertical }
+    - { id: base, type: block, state: "minecraft:oak_slab[type=bottom]", offset: [0, -1, 0] }
+    - { id: claim, type: interaction, width: 1, height: 1.2, action: claim }
+```
+
+```kotlin
+val rewards = sceneFrom(settings.rewards) {
+    action("claim") { click -> claims.claim(click.player) }
+    scene { text("footer", "<muted>Resets at midnight") } // anything the file cannot say
+}.getOrElse { failure ->
+    logger.warning(failure.message)
+    return
+}
+val shown = scenes.spawn(rewards.spec, Anchor.at(spot)).getOrThrow()
+rewards.bind(shown) // the claim handler on the claim box
+```
+
+A node's `type` is `text`, `lines` (stacked as `id.0`, `id.1`, … `spacing` blocks apart), `item`, `block` or
+`interaction`. `offset` is three numbers, `scale` one or three, and `yaw` and `pitch` turn the node in degrees.
+`sceneFrom` returns a `ConfiguredScene`, or a `SculkFailure.InvalidInput` naming the node and field an operator
+must fix: a missing or repeated id, an unknown type, billboard, alignment, material or block state, an offset or
+scale of the wrong length, a colour that is not hex, an action on anything but an interaction, or one no
+handler is bound to.
+
 ## Threads, chunks and cleanup
 
 Every call on `Scenes` and `Scene` works from any thread and returns at once. Each display is

@@ -1,3 +1,8 @@
+public final class studio/sculk/npc/ConfigNpcBuilder {
+	public final fun action (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
+	public final fun npc (Lkotlin/jvm/functions/Function1;)V
+}
+
 public final class studio/sculk/npc/DrawnNpc {
 	public final fun click (Lorg/bukkit/entity/Player;Lstudio/sculk/npc/NpcClick$Button;)V
 	public final fun getDescription ()Lnet/kyori/adventure/text/Component;
@@ -116,6 +121,66 @@ public final class studio/sculk/npc/NpcClick$Button : java/lang/Enum {
 	public static fun values ()[Lstudio/sculk/npc/NpcClick$Button;
 }
 
+public final class studio/sculk/npc/NpcConfig {
+	public static final field Companion Lstudio/sculk/npc/NpcConfig$Companion;
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/npc/NpcSkinConfig;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Ljava/lang/Double;ZZZZJLjava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/npc/NpcSkinConfig;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Ljava/lang/Double;ZZZZJLjava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component10 ()Z
+	public final fun component11 ()Z
+	public final fun component12 ()J
+	public final fun component13 ()Ljava/lang/String;
+	public final fun component14 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Lstudio/sculk/npc/NpcSkinConfig;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/util/Map;
+	public final fun component7 ()Ljava/lang/Double;
+	public final fun component8 ()Z
+	public final fun component9 ()Z
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/npc/NpcSkinConfig;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Ljava/lang/Double;ZZZZJLjava/lang/String;Ljava/lang/String;)Lstudio/sculk/npc/NpcConfig;
+	public static synthetic fun copy$default (Lstudio/sculk/npc/NpcConfig;Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/npc/NpcSkinConfig;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Ljava/lang/Double;ZZZZJLjava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/npc/NpcConfig;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getClickCooldownMillis ()J
+	public final fun getCollidable ()Z
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getEquipment ()Ljava/util/Map;
+	public final fun getImmovable ()Z
+	public final fun getInvulnerable ()Z
+	public final fun getLeftClick ()Ljava/lang/String;
+	public final fun getLookRange ()Ljava/lang/Double;
+	public final fun getMainHand ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getPose ()Ljava/lang/String;
+	public final fun getRightClick ()Ljava/lang/String;
+	public final fun getSilent ()Z
+	public final fun getSkin ()Lstudio/sculk/npc/NpcSkinConfig;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class studio/sculk/npc/NpcConfig$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lstudio/sculk/npc/NpcConfig$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lstudio/sculk/npc/NpcConfig;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lstudio/sculk/npc/NpcConfig;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class studio/sculk/npc/NpcConfig$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class studio/sculk/npc/NpcConfigsKt {
+	public static final fun npcFrom (Lstudio/sculk/npc/NpcConfig;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkResult;
+	public static synthetic fun npcFrom$default (Lstudio/sculk/npc/NpcConfig;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
 public abstract interface class studio/sculk/npc/NpcDrawing : studio/sculk/SculkHandle {
 	public abstract fun refreshNames ()V
 	public abstract fun skin (Ljava/lang/String;Ljava/lang/String;)V
@@ -130,6 +195,41 @@ public abstract interface class studio/sculk/npc/NpcDrawings {
 public abstract interface annotation class studio/sculk/npc/NpcDsl : java/lang/annotation/Annotation {
 }
 
+public final class studio/sculk/npc/NpcItemConfig {
+	public static final field Companion Lstudio/sculk/npc/NpcItemConfig$Companion;
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Boolean;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Boolean;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/Boolean;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Boolean;Ljava/lang/String;)Lstudio/sculk/npc/NpcItemConfig;
+	public static synthetic fun copy$default (Lstudio/sculk/npc/NpcItemConfig;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Boolean;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/npc/NpcItemConfig;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getGlint ()Ljava/lang/Boolean;
+	public final fun getMaterial ()Ljava/lang/String;
+	public final fun getModel ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class studio/sculk/npc/NpcItemConfig$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lstudio/sculk/npc/NpcItemConfig$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lstudio/sculk/npc/NpcItemConfig;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lstudio/sculk/npc/NpcItemConfig;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class studio/sculk/npc/NpcItemConfig$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
 public final class studio/sculk/npc/NpcPose : java/lang/Enum {
 	public static final field GLIDING Lstudio/sculk/npc/NpcPose;
 	public static final field SLEEPING Lstudio/sculk/npc/NpcPose;
@@ -139,6 +239,39 @@ public final class studio/sculk/npc/NpcPose : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/npc/NpcPose;
 	public static fun values ()[Lstudio/sculk/npc/NpcPose;
+}
+
+public final class studio/sculk/npc/NpcSkinConfig {
+	public static final field Companion Lstudio/sculk/npc/NpcSkinConfig$Companion;
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/npc/NpcSkinConfig;
+	public static synthetic fun copy$default (Lstudio/sculk/npc/NpcSkinConfig;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/npc/NpcSkinConfig;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPlayer ()Ljava/lang/String;
+	public final fun getSignature ()Ljava/lang/String;
+	public final fun getTextures ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class studio/sculk/npc/NpcSkinConfig$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lstudio/sculk/npc/NpcSkinConfig$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lstudio/sculk/npc/NpcSkinConfig;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lstudio/sculk/npc/NpcSkinConfig;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class studio/sculk/npc/NpcSkinConfig$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
 }
 
 public final class studio/sculk/npc/NpcSlot : java/lang/Enum {
