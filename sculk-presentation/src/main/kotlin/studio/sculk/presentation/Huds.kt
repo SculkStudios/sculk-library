@@ -44,6 +44,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import java.util.logging.Level
 
@@ -385,6 +386,10 @@ public class PlayerHud internal constructor(
     private val start = System.nanoTime()
     private var pending: Long? = null
 
+    // Tags changed since the last hop to the player's thread, and whether that hop is scheduled.
+    private val signalled = ConcurrentHashMap.newKeySet<String>()
+    private val signalling = AtomicBoolean()
+
     // Every tag a render of this HUD has asked for, so a change to any other costs no task. Written on
     // the player's thread before the value is read, so a change racing that read is still delivered.
     @Volatile private var watched: Set<String> = emptySet()
@@ -429,7 +434,23 @@ public class PlayerHud internal constructor(
 
     internal fun signal(tag: String) {
         if (!isOpen || tag !in watched) return
-        onPlayer { if (isOpen && engine.mark(tag)) wakeAt(now()) }
+        signalled += tag
+        // One hop per tick however many tags change, from whichever thread changed them; it draws the marks at once.
+        if (signalling.compareAndSet(false, true)) {
+            huds.tasks.onEntity(player, delayTicks = 1, refused = { signalling.set(false) }) { drawSignalled() }
+        }
+    }
+
+    private fun drawSignalled() {
+        signalling.set(false)
+        if (!isOpen) return
+        var marked = false
+        val tags = signalled.iterator()
+        while (tags.hasNext()) {
+            if (engine.mark(tags.next())) marked = true
+            tags.remove()
+        }
+        if (marked) run(now())
     }
 
     // The player has gone: nothing can be sent and the server drops their bars, but their board stays
@@ -506,6 +527,10 @@ private class PaperSink(private val tasks: OwnerTasks, private val player: Playe
     @Volatile private var creating = false
 
     @Volatile private var latest: Shown.Sidebar? = null
+
+    // What fill last wrote and into which objective; touched only where scoreboard writes run.
+    private var filled: Shown.Sidebar? = null
+    private var filledInto: Objective? = null
 
     override fun actionBar(text: Component) {
         player.sendActionBar(text)
@@ -586,11 +611,27 @@ private class PaperSink(private val tasks: OwnerTasks, private val player: Playe
     }
 
     private fun fill(objective: Objective, shown: Shown.Sidebar) {
-        if (objective.displayName() != shown.title) objective.displayName(shown.title)
-        val format = shown.numberStyle?.let(NumberFormat::styled) ?: NumberFormat.blank()
-        if (objective.numberFormat() != format) objective.numberFormat(format)
+        // Reading a score's name or format back converts it from the server's text each time, so lines unchanged
+        // since the last fill of this objective are skipped without asking.
+        val before = filled?.takeIf { filledInto === objective }
+        filled = shown
+        filledInto = objective
+        if (before == shown) return
+        if (before == null || before.title != shown.title) {
+            if (objective.displayName() != shown.title) objective.displayName(shown.title)
+        }
+        if (before == null || before.numberStyle != shown.numberStyle) {
+            val format = shown.numberStyle?.let(NumberFormat::styled) ?: NumberFormat.blank()
+            if (objective.numberFormat() != format) objective.numberFormat(format)
+        }
+        val kept = before?.takeIf { it.lines.size == shown.lines.size }
         for (index in 0 until Surface.Sidebar.MAX_LINES) {
-            val score = objective.getScore("$ENTRY$index")
+            if (kept != null && kept.lines.getOrNull(index) == shown.lines.getOrNull(index) &&
+                kept.numbers.getOrNull(index) == shown.numbers.getOrNull(index)
+            ) {
+                continue
+            }
+            val score = objective.getScore(ENTRIES[index])
             val line = shown.lines.getOrNull(index)
             if (line == null) {
                 if (score.isScoreSet) score.resetScore()
@@ -624,7 +665,7 @@ private class PaperSink(private val tasks: OwnerTasks, private val player: Playe
 
     private companion object {
         const val OBJECTIVE = "sculk_hud"
-        const val ENTRY = "sculk_line_"
+        val ENTRIES = Array(Surface.Sidebar.MAX_LINES) { "sculk_line_$it" }
     }
 }
 
