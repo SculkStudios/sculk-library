@@ -17,8 +17,9 @@ real servers:
 
 - **Threading by ownership.** Work names what it must own (the global region, a region, an entity or
   nothing), and the same code runs correctly on Paper, Folia and Canvas.
-- **One API across versions.** Paper 1.21.4 through 26.3; each feature reports whether the running
-  server supports it natively, emulated, degraded or not at all, so code never compares versions.
+- **One API across versions.** Paper 1.21.4 through 26.3, and 26.4 as a release candidate; each feature
+  reports whether the running server supports it natively, emulated, degraded or not at all, so code
+  never compares versions.
 - **Specs as data.** Commands, items, menus and dialogs are immutable values compiled for the
   platform, so they can be tested without a server.
 - **Native commands.** Commands compile to Paper's and Velocity's own Brigadier trees, so clients
@@ -30,10 +31,10 @@ real servers:
 
 | Platform | Versions | Java |
 | --- | --- | --- |
-| Paper | 1.21.4, 1.21.11, 26.1.2, 26.2, 26.3 | 21 for 1.21.x, 25 for 26.x |
-| Folia | 26.3, 26.2 (beta), 26.1.2, 1.21.11, 1.21.8, 1.21.6, 1.21.5, 1.21.4 | as Paper |
-| Canvas | 26.3, 26.2, 26.1.2, 1.21.11, 1.21.8 | 25 |
-| Velocity | 4.3.1 | 25 |
+| Paper | 1.21.4, 1.21.11, 26.1.2, 26.2, 26.3, 26.4 (RC) | 21 for 1.21.x, 25 for 26.x |
+| Folia | 26.3 (no 26.4 build yet), 26.2 (beta), 26.1.2, 1.21.11, 1.21.8, 1.21.6, 1.21.5, 1.21.4 | as Paper |
+| Canvas | 26.3 (no 26.4 build yet), 26.2, 26.1.2, 1.21.11, 1.21.8 | 25 |
+| Velocity | 4.3 (tested on 4.3.2-SNAPSHOT, which 26.4 clients need) | 25 |
 
 Published artifacts are JVM 21 bytecode and run on both Java generations. Detail in
 [`COMPATIBILITY.md`](COMPATIBILITY.md).

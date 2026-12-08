@@ -29,6 +29,7 @@ still depend on one small module.
 | --- | --- | --- |
 | Current | Paper 26.3 | Every applicable capability. |
 | Compatible | Paper 1.21.4 (floor), 1.21.11, 26.1.2, 26.2 | Same high-level API where semantics hold; capabilities report otherwise. |
+| Preview | Paper 26.4 (RC) | Pinned and run by the real-server suites that have the plugins they need; becomes Current when Paper 26.4 is stable. |
 | Platform-specialised | Folia, Canvas | Region-aware implementations and platform-exclusive features, tested on obtainable builds only. |
 | Proxy | Velocity 4.3 | First-class runtime, not a utility. |
 | Canary | Upcoming Paper / Folia / Canvas / Velocity builds | CI signal. Never advertised as stable. |
