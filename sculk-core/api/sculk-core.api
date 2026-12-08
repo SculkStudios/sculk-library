@@ -247,6 +247,52 @@ public final class studio/sculk/diagnostics/DiagnosticReport$SectionBuilder {
 	public final fun entry (Ljava/lang/String;Ljava/lang/Object;)V
 }
 
+public final class studio/sculk/diagnostics/DoctorCatalogue {
+	public static final field DOCS Ljava/lang/String;
+	public static final field INSTANCE Lstudio/sculk/diagnostics/DoctorCatalogue;
+	public final fun docsUrl (Ljava/lang/String;)Ljava/lang/String;
+	public final fun isRuntimeId (Ljava/lang/String;)Z
+	public final fun isValidId (Ljava/lang/String;)Z
+}
+
+public abstract interface class studio/sculk/diagnostics/DoctorCheck {
+	public fun getDocsUrl ()Ljava/lang/String;
+	public abstract fun getId ()Ljava/lang/String;
+	public abstract fun getName ()Ljava/lang/String;
+	public abstract fun getSummary ()Ljava/lang/String;
+	public abstract fun run (Ljava/lang/Object;)Ljava/util/List;
+}
+
+public final class studio/sculk/diagnostics/DoctorCheck$DefaultImpls {
+	public static fun getDocsUrl (Lstudio/sculk/diagnostics/DoctorCheck;)Ljava/lang/String;
+}
+
+public final class studio/sculk/diagnostics/Finding {
+	public fun <init> (Ljava/lang/String;Lstudio/sculk/diagnostics/Severity;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lstudio/sculk/diagnostics/Severity;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Lstudio/sculk/diagnostics/Severity;Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/diagnostics/Finding;
+	public static synthetic fun copy$default (Lstudio/sculk/diagnostics/Finding;Ljava/lang/String;Lstudio/sculk/diagnostics/Severity;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/diagnostics/Finding;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCheckId ()Ljava/lang/String;
+	public final fun getFix ()Ljava/lang/String;
+	public final fun getMessage ()Ljava/lang/String;
+	public final fun getSeverity ()Lstudio/sculk/diagnostics/Severity;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/diagnostics/Severity : java/lang/Enum {
+	public static final field ERROR Lstudio/sculk/diagnostics/Severity;
+	public static final field INFO Lstudio/sculk/diagnostics/Severity;
+	public static final field WARNING Lstudio/sculk/diagnostics/Severity;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/diagnostics/Severity;
+	public static fun values ()[Lstudio/sculk/diagnostics/Severity;
+}
+
 public final class studio/sculk/lifecycle/Lifecycle {
 	public fun <init> ()V
 	public fun <init> (Lstudio/sculk/lifecycle/LifecyclePhase;)V

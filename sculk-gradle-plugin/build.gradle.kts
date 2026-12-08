@@ -21,6 +21,8 @@ kotlin {
         languageVersion = KotlinVersion.KOTLIN_2_2
         apiVersion = KotlinVersion.KOTLIN_2_2
         freeCompilerArgs.addAll("-Xlambdas=class", "-Xsam-conversions=class")
+        // The Doctor's finding model in sculk-core is experimental and shared with the runtime Doctor (ADR-0052).
+        optIn.add("studio.sculk.annotation.SculkExperimental")
     }
 }
 
