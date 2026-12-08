@@ -1,7 +1,6 @@
 package studio.sculk.scene.packets
 
 import net.kyori.adventure.text.Component
-import studio.sculk.packet.DestroyEntities
 import studio.sculk.packet.EntityField
 import studio.sculk.packet.EntityMetadata
 import studio.sculk.packet.EntityValues

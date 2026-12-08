@@ -16,7 +16,6 @@ import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.inventory.InventoryView
 import org.bukkit.inventory.ItemStack
 import org.bukkit.inventory.MenuType
-import org.bukkit.inventory.MerchantInventory
 import org.bukkit.inventory.MerchantRecipe
 import org.bukkit.inventory.view.AnvilView
 import org.bukkit.plugin.Plugin

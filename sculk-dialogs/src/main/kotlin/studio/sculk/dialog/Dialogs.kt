@@ -63,7 +63,9 @@ public interface DialogAdapter {
  */
 @SculkStable
 public fun Dialogs(runtime: PaperRuntime, text: Text? = null): Dialogs {
-    val dialogs = runtime.service(Dialogs::class) { Dialogs(runtime.plugin, runtime.ownerTasks, runtime.scope.resources, text ?: Text.DEFAULT) }
+    val dialogs = runtime.service(Dialogs::class) {
+        Dialogs(runtime.plugin, runtime.ownerTasks, runtime.scope.resources, text ?: Text.DEFAULT)
+    }
     requireSameOption("Dialogs", "text", text, dialogs.text)
     return dialogs
 }
