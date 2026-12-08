@@ -146,9 +146,13 @@ Three supported ways to ship Sculk inside a plugin, in order of preference:
 | Comparison of the published artifacts with a rebuild | M7, after the first upload |
 | Licence report published with each release | M7 |
 
-Build-only tools never reach a published artifact and are outside the allow-list: JMH (GPL-2.0
-with the Classpath Exception) runs only in the unpublished `benchmarks` project; kotlinx-benchmark,
-the licence report plugin and the rest of the build tooling are Apache-2.0. The release tooling, read
+Build-only tools never reach a published artifact and are outside the allow-list: JMH 1.37 (GPL-2.0
+with the Classpath Exception) runs only in the unpublished `benchmarks` project, which no published
+module depends on; the `benchmarks` task and the on-demand `Benchmarks` workflow run it from that
+project's own jar and upload only its JSON results. JMH's `-prof gc` profiler is part of JMH and adds
+nothing. kotlinx-benchmark, the licence report plugin and the rest of the build tooling are Apache-2.0.
+The macro benchmark (`integration-tests/macro`) uses only the JDK's management beans, Paper's API and,
+on Folia, the server's own tick report read by reflection; it bundles nothing new and is never published. The release tooling, read
 from each repository on 2026-12-08:
 
 | Tool | Licence | Used for | Notes |

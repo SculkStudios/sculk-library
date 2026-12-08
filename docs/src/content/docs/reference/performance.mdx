@@ -1,0 +1,81 @@
+---
+title: Performance
+description: "What Sculk's hot paths cost, measured with JMH and on real Paper and Folia servers, and how to reproduce the numbers."
+---
+
+Summarised from [`PERFORMANCE.md`](https://github.com/SculkStudios/sculk-library/blob/dev/PERFORMANCE.md).
+Numbers below are from 2026-12-08 on a Ryzen 7 9850X3D with Java 25, on a machine also running
+other work, so read them as orders of magnitude.
+
+## Per operation
+
+Each figure is the average time per operation and the bytes allocated per operation.
+
+| Operation | Time | Allocated |
+| --- | --- | --- |
+| A packet no plugin asked for | 0.8 ns | 0 B |
+| A packet with handlers registered that none of them claims | 6 to 7 ns | 0 B |
+| A packet a handler claims and rewrites | 26 ns | 184 B |
+| A HUD woken with nothing changed | 54 ns | 222 B |
+| A HUD after one sidebar placeholder changed | 4.9 µs | 19 KB |
+| A HUD with every surface redrawn | 29 µs | 102 KB |
+| Diff of a 54-slot menu, 9 slots changed | 0.67 µs | 6.6 KB |
+| One line of text with placeholders | 4.8 µs | 17 KB |
+| The same line through plain MiniMessage | 5.7 µs | 15 KB |
+| One per-viewer scene text, for 50 viewers | 308 µs | 879 KB |
+| One chat message through three filters, for 50 readers | 14 µs | 57 KB |
+| Running a command | 180 ns | 1 KB |
+| Building an `ItemSpec` | 22 ns | 488 B |
+| Reloading a small config | 34 µs | 89 KB |
+| Cache hit | 30 to 36 ns | 16 B |
+
+Rendering text costs what MiniMessage costs, and that sets most of the numbers above. A HUD with
+nothing to change costs nothing, and when one placeholder changes, only the lines that use it
+render again.
+
+## On a real server
+
+The macro benchmark connects 50 real clients. It measures tick time first with nothing of Sculk
+running, then with this load:
+
+- a HUD per player redrawn every tick
+- a 54-slot menu for half the players, with 9 slots changing every tick
+- 5 scenes with a per-viewer text for every player
+- 5 chat messages a second through filters
+
+That is a stress test, far above what a real server runs.
+
+| Server | Without Sculk | With the load | Cost |
+| --- | --- | --- | --- |
+| Paper 26.3 | 0.74 ms mean, 1.16 ms p95 | 4.18 ms mean, 6.45 ms p95 | +3.44 ms mean |
+| Folia 26.3 | 0.50 ms mean, 1.08 ms p95 | 4.36 ms mean, 6.24 ms p95 | +3.85 ms mean |
+
+About 40% of the Paper cost is the menus, which rebuild 225 items every tick.
+
+## Reproducing
+
+Microbenchmarks run on any machine with the repository checked out:
+
+```
+./gradlew :benchmarks:benchmarks                              # full run, about 4 minutes
+./gradlew :benchmarks:benchmarks -Pbenchmarks.quick           # shorter iterations
+./gradlew :benchmarks:benchmarks -Pbenchmarks.include=Hud     # a subset, by regex
+./gradlew :benchmarks:compareBenchmarks -Pbenchmarks.baseline=benchmarks/baselines/<file>.json
+```
+
+Results go to `benchmarks/build/reports/benchmarks/`. `compareBenchmarks` fails when a benchmark is
+more than 20% slower than the baseline or allocates more than 20% more. Compare only with a baseline
+recorded on the same machine.
+
+The macro benchmark starts real servers, one at a time:
+
+```
+./gradlew :integration-tests:macro:runMacro                   # Paper 26.3, then Folia 26.3
+./gradlew :integration-tests:macro:macroPaper263 -Psculk.macro.viewers=100 -Psculk.macro.features=hud,chat
+```
+
+`-Psculk.macro.features` takes any of `hud`, `menus`, `scenes` and `chat`. Results are written to
+`integration-tests/macro/build/servers/<run>/plugins/SculkMacro/results.properties`.
+
+In GitHub Actions, the `Benchmarks` workflow runs the microbenchmarks on demand and uploads the
+results.
