@@ -128,8 +128,8 @@ Three supported ways to ship Sculk inside a plugin, in order of preference:
 2. Shade and relocate `studio.sculk`, `kotlin` and `kotlinx` with minimisation off. The Gradle
    plugin configures this (`packaging = SHADE`, always on Velocity), and its Doctor fails a build that
    shades any upstream listed above.
-3. On Velocity, the optional `sculk-velocity-runtime` provider plugin, which ships in 6.0 and
-   carries Kotlin, kotlinx and Sculk once per proxy. Velocity's plugin class loaders fall through
+3. On Velocity, the optional `sculk-velocity-runtime` provider plugin, planned after 6.0, which will
+   carry Kotlin, kotlinx and Sculk once per proxy. Velocity's plugin class loaders fall through
    to every other plugin's loader, so two plugins shading unrelocated Kotlin collide; plugins
    that depend on the provider avoid that, and plugins that shade and relocate (option 2) keep
    working without it. Paper gets no shared library plugin: option 1 already gives each plugin its
@@ -146,9 +146,10 @@ Three supported ways to ship Sculk inside a plugin, in order of preference:
 | CycloneDX SBOM | Since M7. Every published module carries `<artifact>-<version>-cyclonedx.json` (CycloneDX 1.6) of its runtime classpath, except the Gradle plugin, whose publications also go to the Plugin Portal, which refuses JSON classifiers; `./gradlew cyclonedxBom` writes the aggregate of all of them to `build/reports/cyclonedx/bom.json`. The SBOMs carry no serial number, build URL or generation time, so they rebuild byte for byte like the jars. |
 | Central bundle | Since M7. `sculk.release` gathers every published module into one Central Portal deployment (nmcp, `USER_MANAGED`); `verifyCentralBundle` checks it (every component, POM name, description, URL, licence, developer and SCM, jar, sources and javadoc, SBOM, matching `.md5` and `.sha1`, and an `.asc` beside every file for a release) and the upload depends on it. Rehearsed with a throwaway key; no upload has been made. |
 | Reproducible artifacts | Since M7. Archives have fixed timestamps and entry order; `writeReleaseChecksums` lists the SHA-256 of every file in the bundle except signatures, and `checkReleaseReproducible -Psculk.release.reference=<file>` compares it with a build of the same commit in another directory. The `Release rehearsal` workflow builds twice in two directories of one runner and compares; a second runner image and a comparison with what Central serves are still to come. |
-| Signed releases | Signing is wired (`signingInMemoryKey`, ADR-0015) and proved with a throwaway key; the release key and its environment wait for the repository to be public (environments and required reviewers are ignored on a private Free-plan repository). |
-| GitHub build-provenance attestations | M7, blocked: attestations need the repository public on the Free, Pro and Team plans (`docs/research/n-m7-hardening-and-release.md` §4). |
-| Comparison of the published artifacts with a rebuild | M7, after the first upload |
+| Signed releases | Signed by `6F128C3A9B1013A0D311202DD1CB3D94A75B9306` in `release.yml` (ADR-0062); rehearsed with a throwaway key. Required reviewers on the `release` environment are for the maintainer to set in the repository settings; until then its branch policy is the only gate. |
+| GitHub build-provenance attestations | Since M7. `release.yml`'s `attest` job signs SLSA build provenance (`actions/attest-build-provenance`) for every published jar, every module SBOM and the aggregate SBOM, after Central has accepted the release and before it reaches repo.sculk.studio. Only that job holds `id-token: write` and `attestations: write`. Verify with `gh attestation verify <file> --repo SculkStudios/sculk-library`. |
+| Code scanning | Since M7. The `CodeQL` workflow analyses the Kotlin and Java (compiled under the tracer, build mode `manual`) and the docs' TypeScript (`none`) on pull requests into main, pushes to main and weekly. |
+| Comparison of the published artifacts with a rebuild | After 6.0: a rebuild on a second runner image compared with what Central serves. |
 | Licence report published with each release | M7 |
 
 Build-only tools never reach a published artifact and are outside the allow-list: JMH 1.37 (GPL-2.0
