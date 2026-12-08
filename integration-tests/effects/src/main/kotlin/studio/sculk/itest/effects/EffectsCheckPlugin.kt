@@ -2,6 +2,10 @@
 
 package studio.sculk.itest.effects
 
+import studio.sculk.ResourceScope
+import kotlinx.coroutines.future.future
+import studio.sculk.item.MapScreens
+import studio.sculk.item.MapPicture
 import studio.sculk.paper.Sculk
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.sound.Sound
@@ -118,6 +122,7 @@ class EffectsCheckPlugin : SculkPaperPlugin(), Listener {
             sounds()
             postEffects()
             waypoints()
+            maps()
             closing()
         }
 
@@ -310,6 +315,33 @@ class EffectsCheckPlugin : SculkPaperPlugin(), Listener {
                 handle.close()
                 bot.await("WAYPOINT") { it.fields[0] == "TRACK" && it.fields[1] == id }
                 true to ""
+            }
+        }
+
+        private fun maps() {
+            results.verdict("a-map-shows-each-viewer-their-own-picture") {
+                val mapScope = ResourceScope.root("maps")
+                val screens = MapScreens(sculk)
+                val red = MapPicture.filled(0xFFFF0000.toInt())
+                val blue = MapPicture.filled(0xFF0000FF.toInt())
+                val screen = sculk.scope.future { screens.create(home.world, red, mapScope) }.get(10, TimeUnit.SECONDS).getOrThrow()
+                screen.show(player.uniqueId, blue)
+                bot.skipPending()
+                other.skipPending()
+                onPlayer(player) { player.inventory.setItemInMainHand(screen.item()) }
+                onPlayer(otherPlayer) { otherPlayer.inventory.setItemInMainHand(screen.item()) }
+                val id = "${screen.mapId}"
+                val mine = bot.await("MAP") { it.fields[0] == id }
+                val theirs = other.await("MAP") { it.fields[0] == id }
+                screen.clear(player.uniqueId)
+                // A picture rendered before the clear may still be on its way; wait for the shared one.
+                val shared = bot.await("MAP") { it.fields[0] == id && it.fields[2] == theirs.fields[2] }
+                mapScope.close()
+                onPlayer(player) { player.inventory.setItemInMainHand(null) }
+                onPlayer(otherPlayer) { otherPlayer.inventory.setItemInMainHand(null) }
+                val whole = listOf(mine, theirs, shared).all { it.fields[1] == "128x128" && it.fields[3] == "1" }
+                val ok = whole && mine.fields[2] != theirs.fields[2] && shared.fields[2] == theirs.fields[2] && !screen.isOpen
+                ok to "own ${mine.fields}, other's ${theirs.fields}, after clearing ${shared.fields}"
             }
         }
 

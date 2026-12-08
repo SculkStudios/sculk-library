@@ -15,6 +15,7 @@ import org.geysermc.mcprotocollib.protocol.data.game.level.waypoint.Vec3iWaypoin
 import org.geysermc.mcprotocollib.protocol.packet.common.clientbound.ClientboundPostEffectsPacket
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundSoundEntityPacket
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.level.ClientboundLevelParticlesPacket
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.level.ClientboundMapItemDataPacket
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.level.ClientboundSoundPacket
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.level.ClientboundTrackedWaypointPacket
 
@@ -30,6 +31,9 @@ import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.level.Clien
  * - `POSTEFFECTS keys`, the player's whole list of post effects, `,`-separated, empty when none;
  * - `WAYPOINT TRACK|UNTRACK|UPDATE uuid style color at` for each locator bar change, `color` as
  *   `rrggbb` or empty when Minecraft derives it, `at` as `x,y,z` for a waypoint at a block or empty.
+ *
+ * - `MAP id columnsxrows first distinct` for each map picture sent: the map id, the size of the
+ *   changed area, its first colour byte and how many different colour bytes it holds.
  *
  * It only watches, so other watchers still see every packet.
  */
@@ -53,6 +57,9 @@ internal class EffectWatch(private val emit: (List<String>) -> Unit) {
             is ClientboundSoundEntityPacket -> emit(
                 listOf("SOUND", name(packet.sound), packet.category.name, "${packet.volume}", "${packet.pitch}", "entity:${packet.entityId}"),
             )
+            is ClientboundMapItemDataPacket -> packet.data?.let { map ->
+                emit(listOf("MAP", "${packet.mapId}", "${map.columns}x${map.rows}", "${map.data.firstOrNull()}", "${map.data.toSet().size}"))
+            }
             is ClientboundPostEffectsPacket -> emit(listOf("POSTEFFECTS", packet.postEffects.joinToString(",") { it.asString() }))
             is ClientboundTrackedWaypointPacket -> {
                 val waypoint = packet.waypoint
