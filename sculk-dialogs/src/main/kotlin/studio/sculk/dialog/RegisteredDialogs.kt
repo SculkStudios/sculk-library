@@ -6,6 +6,7 @@ import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerQuitEvent
+import org.bukkit.event.server.PluginDisableEvent
 import org.bukkit.plugin.Plugin
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
@@ -100,6 +101,14 @@ internal object RegisteredDialogs {
             @EventHandler
             fun onQuit(event: PlayerQuitEvent) {
                 DialogShowings.forget(event.player.uniqueId)
+            }
+
+            // Paper keeps unexpired callbacks past the plugin's life; dropping the handlers lets the old code be collected.
+            @EventHandler
+            fun onDisable(event: PluginDisableEvent) {
+                if (event.plugin !== plugin) return
+                DialogShowings.clear()
+                listening.remove(plugin)
             }
         }
         plugin.server.pluginManager.registerEvents(quits, plugin)
