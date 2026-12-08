@@ -1,7 +1,11 @@
 package studio.sculk.itest.backend
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
+import net.kyori.adventure.resource.ResourcePackInfo
+import net.kyori.adventure.resource.ResourcePackRequest
 import org.bukkit.Bukkit
 import studio.sculk.SculkResult
 import studio.sculk.Secret
@@ -16,8 +20,11 @@ import studio.sculk.network.PluginMessagingTransport
 import studio.sculk.network.RequestType
 import studio.sculk.paper.SculkPaperPlugin
 import java.nio.file.Files
+import java.net.URI
 import java.nio.file.Path
+import java.util.UUID
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 // The wire format the proxy suite declares too: the two plugins share types by shape, not by class.
 @Serializable
@@ -50,10 +57,19 @@ val STATS = RequestType("sculktest:stats", StatsQuery.serializer(), StatsReply.s
 val PROBE = MessageType("sculktest:probe", Probe.serializer())
 val PROBE_RESULT = MessageType("sculktest:probe-result", ProbeResult.serializer())
 
+@Serializable
+data class PushPack(val player: String, val id: String, val url: String, val sha1: String)
+
+@Serializable
+data class PushReply(val status: String)
+
+val PUSH_PACK = RequestType("sculktest:push-pack", PushPack.serializer(), PushReply.serializer())
+
 /**
  * Joins the network as `lobby` over plugin messaging, behind the proxy suite. It answers the proxy's
  * requests and, sent a probe, asks the proxy a question of its own and reports the answer, so
  * messages and requests cross in both directions on the real carrier: the test client's connection.
+ * Asked to, it offers a pack of its own, so the proxy suite can check its packs beside a backend's.
  */
 class NetworkBackendPlugin : SculkPaperPlugin() {
     override suspend fun start() {
@@ -70,6 +86,19 @@ class NetworkBackendPlugin : SculkPaperPlugin() {
             val onGlobal = Bukkit.isGlobalTickThread()
             val total = network.request(from, SUM, SumRequest(probe.nonce, 1)).getOrNull()?.total ?: -1
             network.send(from, PROBE_RESULT, ProbeResult(probe.nonce, total, onGlobal))
+        }
+        // The backend's own pack, offered beside the proxy's; the reply is the client's final answer.
+        network.respond(PUSH_PACK, ExecutionContext.Async) { _, push ->
+            val player = Bukkit.getPlayerExact(push.player) ?: return@respond SculkResult.success(PushReply("NO_PLAYER"))
+            val answered = CompletableDeferred<String>()
+            val request = ResourcePackRequest.resourcePackRequest()
+                .packs(ResourcePackInfo.resourcePackInfo(UUID.fromString(push.id), URI.create(push.url), push.sha1))
+                .replace(false)
+                .required(false)
+                .callback { _, status, _ -> if (!status.intermediate()) answered.complete(status.name) }
+                .build()
+            player.sendResourcePacks(request)
+            SculkResult.success(PushReply(withTimeoutOrNull(30.seconds) { answered.await() } ?: "TIMED_OUT"))
         }
         // A backend whose proxy died without stopping it stops itself.
         sculk.scope.launch {

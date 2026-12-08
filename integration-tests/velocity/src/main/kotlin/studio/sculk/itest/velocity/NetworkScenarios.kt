@@ -59,6 +59,7 @@ val PROBE_RESULT = MessageType("sculktest:probe-result", ProbeResult.serializer(
  * this proxy, proves nothing travels without a player, joins the test client so its connection
  * carries the frames, then sends typed messages and requests both ways and has the client forge a
  * frame on the network's channel, which must reach neither the proxy's handlers nor the backend.
+ * The proxy pack scenarios follow while the network is open, since the backend offers its pack on request.
  */
 internal class NetworkScenarios(private val plugin: VelocityThreadingPlugin) {
     private val proxy get() = plugin.proxyServer
@@ -70,18 +71,21 @@ internal class NetworkScenarios(private val plugin: VelocityThreadingPlugin) {
             return
         }
         val backend = withAsync { PaperBackend(File(paperDir)) }
+        // The second backend, only a destination for server switches, starts beside the first.
+        val hub = System.getProperty("sculk.itest.hub.dir")?.let { withAsync { PaperBackend(File(it), heap = "768M") } }
         try {
             scenarios()
         } finally {
-            withAsync { backend.stop() }
+            withAsync {
+                backend.stop()
+                hub?.stop()
+            }
         }
     }
 
     private suspend fun scenarios() {
         val secret = Secret(Files.readString(Path.of("forwarding.secret")).trim())
         val network = Network.open(plugin.sculk, PluginMessagingTransport(plugin.sculk.messaging), NetworkSettings(Network.PROXY, secret)).getOrThrow()
-        val probes = CompletableDeferred<ProbeResult>()
-        network.listen(PROBE_RESULT, ExecutionContext.Proxy) { _, result -> probes.complete(result) }
         network.respond(SUM, ExecutionContext.Async) { _, request -> SculkResult.success(SumReply(request.a + request.b)) }
 
         plugin.scenario("network-backend-starts-behind-the-proxy", timeout = 300.seconds) {
@@ -99,6 +103,17 @@ internal class NetworkScenarios(private val plugin: VelocityThreadingPlugin) {
             val sent = network.send("lobby", PROBE, Probe(0))
             plugin.check(!carrier.isAvailable && sent is NetworkFailure.NoCarrier) { "carrier $carrier, send $sent" }
         }
+        try {
+            messaging(network)
+            ProxyPackScenarios(plugin).run(network)
+        } finally {
+            network.close()
+        }
+    }
+
+    private suspend fun messaging(network: Network) {
+        val probes = CompletableDeferred<ProbeResult>()
+        network.listen(PROBE_RESULT, ExecutionContext.Proxy) { _, result -> probes.complete(result) }
         val bot = withAsync { BotDriver("NetBot", proxy.boundAddress.port) }
         try {
             plugin.scenario("network-client-joins-the-backend", timeout = 120.seconds) {
@@ -128,7 +143,6 @@ internal class NetworkScenarios(private val plugin: VelocityThreadingPlugin) {
             }
         } finally {
             withAsync { bot.close() }
-            network.close()
         }
     }
 
@@ -136,10 +150,10 @@ internal class NetworkScenarios(private val plugin: VelocityThreadingPlugin) {
     private fun forgedFrame(): ByteArray = byteArrayOf('S'.code.toByte(), 'K'.code.toByte(), 1) + ByteArray(120) { (it * 7).toByte() }
 
     /** Paper, started as its own process in [directory], which the build prepared with this proxy's forwarding secret. */
-    private class PaperBackend(private val directory: File) {
+    private class PaperBackend(private val directory: File, heap: String = "1G") {
         private val process: Process = ProcessBuilder(
             ProcessHandle.current().info().command().orElse("java"),
-            "-Xmx1G",
+            "-Xmx$heap",
             "-Dcom.mojang.eula.agree=true",
             "-Dsculk.itest.network.secretFile=${File("forwarding.secret").absolutePath}",
             "-jar",

@@ -21,8 +21,9 @@ import kotlin.concurrent.thread
  * download, `PACKSTATUS id status` for each answer sent, `PACKPOP id` when the server removes a pack.
  *
  * [mode] decides the answer: `LOAD` downloads the URL and answers accepted, downloaded and loaded, or
- * failed download when the HTTP status is not 200 or the SHA-1 differs from the offer's; `DECLINE`
- * declines; `SILENT` never answers.
+ * failed download when the HTTP status is not 200 or the SHA-1 differs from the offer's; `LATE` does
+ * the same three seconds after the offer, as a player who reads the prompt first; `DECLINE` declines;
+ * `SILENT` never answers.
  */
 class PackWatch(@Volatile var mode: String, private val send: (Packet) -> Unit, private val emit: (List<String>) -> Unit) {
     private val plain = PlainTextComponentSerializer.plainText()
@@ -37,6 +38,11 @@ class PackWatch(@Volatile var mode: String, private val send: (Packet) -> Unit, 
                         answer(packet.id, ResourcePackStatus.ACCEPTED)
                         // Off the network thread, as a real client downloads.
                         thread(name = "pack-download", isDaemon = true) { load(packet.id, packet.url, packet.hash) }
+                    }
+                    "LATE" -> thread(name = "pack-download", isDaemon = true) {
+                        Thread.sleep(LATE_MILLIS)
+                        answer(packet.id, ResourcePackStatus.ACCEPTED)
+                        load(packet.id, packet.url, packet.hash)
                     }
                     "DECLINE" -> answer(packet.id, ResourcePackStatus.DECLINED)
                     else -> {}
@@ -68,5 +74,9 @@ class PackWatch(@Volatile var mode: String, private val send: (Packet) -> Unit, 
     private fun answer(id: UUID, status: ResourcePackStatus) {
         send(ServerboundResourcePackPacket(id, status))
         emit(listOf("PACKSTATUS", id.toString(), status.name))
+    }
+
+    private companion object {
+        const val LATE_MILLIS = 3_000L
     }
 }
