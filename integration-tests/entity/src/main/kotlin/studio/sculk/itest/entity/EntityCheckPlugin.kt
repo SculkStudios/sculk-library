@@ -301,8 +301,11 @@ class EntityCheckPlugin :
             val rider = live(riderHandle)
             on(pig) { pig.addPassenger(rider) }
             val first = home.clone().add(1000.0, 0.0, 0.0)
-            val carried = pig.teleportThen(first, Passengers.CARRY) { moved -> moved.passengers.map(Entity::getUniqueId) }
             val second = home.clone().add(0.0, 0.0, 1000.0)
+            // No player is near the destinations, and a chunk unloading there would discard the non-persistent pig and rider.
+            val held = listOf(first, second, second.clone().add(5.0, 0.0, 0.0)).map { it.blockX shr 4 to (it.blockZ shr 4) }.distinct()
+            held.forEach { (x, z) -> ticket(world, x, z, add = true) }
+            val carried = pig.teleportThen(first, Passengers.CARRY) { moved -> moved.passengers.map(Entity::getUniqueId) }
             val dismounted = pig.teleportThen(second, Passengers.DISMOUNT) { moved -> moved.passengers.isEmpty() }
             val riderNearFirst = on(live(riderHandle)) { live(riderHandle).location.distance(first) < 3.0 }
             // Mount again where the pig is, then teleport the rider alone.
@@ -312,6 +315,7 @@ class EntityCheckPlugin :
             val riderAlone = live(riderHandle).teleportThen(third) { moved -> !moved.isInsideVehicle }
             pigHandle.remove()
             riderHandle.remove()
+            held.forEach { (x, z) -> ticket(world, x, z, add = false) }
             val ok = carried == TeleportResult.Arrived(listOf(riderHandle.id)) &&
                 dismounted == TeleportResult.Arrived(true) &&
                 riderNearFirst &&
