@@ -146,6 +146,9 @@ include(
     ":sculk-packets-api",
     ":sculk-packets-packetevents",
     ":sculk-packets-protocollib",
+    ":sculk-doctor",
+    ":sculk-doctor-paper",
+    ":sculk-doctor-velocity",
 )
 
 // Published, generated from the modules above (ADR-0048); they carry no code.
@@ -171,6 +174,7 @@ include(
     ":integration-tests:consumers",
     ":integration-tests:databases",
     ":integration-tests:dialogs",
+    ":integration-tests:doctor",
     ":integration-tests:effects",
     ":integration-tests:entity",
     ":integration-tests:hud",

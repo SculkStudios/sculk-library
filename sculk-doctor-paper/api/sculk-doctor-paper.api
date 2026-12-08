@@ -1,0 +1,5 @@
+public final class studio/sculk/doctor/paper/PaperDoctorKt {
+	public static final fun doctor (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/doctor/DoctorOptions;)Lstudio/sculk/doctor/Doctor;
+	public static synthetic fun doctor$default (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/doctor/DoctorOptions;ILjava/lang/Object;)Lstudio/sculk/doctor/Doctor;
+}
+

@@ -16,13 +16,15 @@ kotlin {
     compilerOptions {
         languageVersion = KotlinVersion.KOTLIN_2_2
         apiVersion = KotlinVersion.KOTLIN_2_2
+        // The finding model in sculk-core is experimental and shared with the runtime Doctor (ADR-0052).
+        optIn.add("studio.sculk.annotation.SculkExperimental")
     }
 }
 
 dependencies {
-    // The stability markers have binary retention; nothing loads them at run time.
-    compileOnly(project(":sculk-core"))
-    testImplementation(project(":sculk-core"))
+    // The Doctor's finding model, shared with the runtime Doctor; only plain value types are reached, so it
+    // loads under the Kotlin standard library Gradle supplies.
+    api(project(":sculk-core"))
     testImplementation(libs.snakeyaml.engine)
     testImplementation(libs.serialization.json)
 }

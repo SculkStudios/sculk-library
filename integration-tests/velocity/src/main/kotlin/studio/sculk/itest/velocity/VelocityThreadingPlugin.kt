@@ -19,6 +19,7 @@ import studio.sculk.command.SenderKind
 import studio.sculk.command.command
 import studio.sculk.command.velocity.commands
 import studio.sculk.command.velocity.server
+import studio.sculk.doctor.velocity.doctor
 import studio.sculk.event.EventPriority
 import studio.sculk.event.await
 import studio.sculk.event.listen
@@ -114,6 +115,8 @@ class VelocityThreadingPlugin @Inject constructor(
     override suspend fun start() {
         val commands = sculk.commands()
         commands.register(*specs.toTypedArray())
+        val doctor = sculk.doctor(dataDirectory = dataDirectory)
+        commands.register(doctor.command())
         commands.register(
             command("vtest-server") {
                 val target = server("server")
@@ -188,6 +191,7 @@ class VelocityThreadingPlugin @Inject constructor(
             permissionScenarios.run()
             networkExample.run()
             network.run()
+            DoctorScenarios(this@VelocityThreadingPlugin, doctor).run()
             write()
             proxy.shutdown()
         }

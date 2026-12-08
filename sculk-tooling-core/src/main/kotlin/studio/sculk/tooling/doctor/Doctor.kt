@@ -3,32 +3,18 @@ package studio.sculk.tooling.doctor
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.tooling.JsonText
 
-/** How bad a finding is. Only [ERROR] fails a build. */
-@SculkInternal
-public enum class Severity { INFO, WARNING, ERROR }
+// The finding model is shared with the runtime Doctor (sculk-doctor) through sculk-core, so build and
+// server reports use one set of ids and severities (ADR-0052); these names keep the tooling API unchanged.
+// A type alias takes no annotation: each carries the marker of the sculk-core type it names.
+
+/** How bad a finding is. Only [Severity.ERROR] fails a build. */
+public typealias Severity = studio.sculk.diagnostics.Severity
 
 /** One problem a check found, with the one-line change that fixes it. */
-@SculkInternal
-public data class Finding(val checkId: String, val severity: Severity, val message: String, val fix: String)
+public typealias Finding = studio.sculk.diagnostics.Finding
 
-/**
- * One entry of the Doctor catalogue. Build tools run the checks over [BuildFacts]; an in-server doctor will
- * run checks over facts it reads from a live server through the same type, so ids stay unique across both.
- */
-@SculkInternal
-public interface DoctorCheck<in F> {
-    /** A stable id such as `SD001`, quoted in reports and documentation. */
-    public val id: String
-
-    /** A short kebab-case name. */
-    public val name: String
-
-    /** What the check protects against, in one sentence. */
-    public val summary: String
-
-    /** The findings for [facts]; empty when the check passes. */
-    public fun run(facts: F): List<Finding>
-}
+/** One entry of the Doctor catalogue; build tools run the checks over [BuildFacts]. */
+public typealias DoctorCheck<F> = studio.sculk.diagnostics.DoctorCheck<F>
 
 /** The findings of one run, rendered for a console and for CI. */
 @SculkInternal
