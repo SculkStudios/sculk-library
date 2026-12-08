@@ -9,8 +9,12 @@ import io.papermc.paper.registry.TypedKey
 import io.papermc.paper.registry.data.InstrumentRegistryEntry
 import io.papermc.paper.registry.data.JukeboxSongRegistryEntry
 import io.papermc.paper.registry.data.SoundEventRegistryEntry
+import io.papermc.paper.registry.data.TimelineRegistryEntry
 import io.papermc.paper.registry.data.TrimMaterialRegistryEntry
 import io.papermc.paper.registry.data.TrimPatternRegistryEntry
+import io.papermc.paper.registry.data.WorldClockRegistryEntry
+import io.papermc.paper.world.Timeline
+import io.papermc.paper.world.WorldClock
 import net.kyori.adventure.key.Key
 import org.bukkit.JukeboxSong
 import org.bukkit.MusicInstrument
@@ -24,6 +28,7 @@ import studio.sculk.registry.JukeboxSongSpec
 import studio.sculk.registry.MobSoundVariantSpec
 import studio.sculk.registry.MobVariantSpec
 import studio.sculk.registry.SoundEventRef
+import studio.sculk.registry.TimelineSpec
 import studio.sculk.registry.TrimMaterialSpec
 import studio.sculk.registry.TrimPatternSpec
 import studio.sculk.registry.composeRegistry
@@ -31,7 +36,7 @@ import java.lang.reflect.Method
 import java.util.function.Consumer
 
 /**
- * Jukebox songs and instruments (1.21.11 anchor), trims (26.2) and instrument durability (26.3).
+ * Jukebox songs and instruments (1.21.11 anchor), trims (26.2), instrument durability, clocks and timelines (26.3).
  * Instantiated by name; each method runs only where the caller probed its registry.
  */
 internal class ModernContentAdapter : ContentAdapter {
@@ -74,6 +79,22 @@ internal class ModernContentAdapter : ContentAdapter {
     override fun trimPattern(context: BootstrapContext, key: TypedKey<TrimPattern>, spec: TrimPatternSpec) {
         context.composeRegistry<TrimPattern, TrimPatternRegistryEntry.Builder>(RegistryKey.TRIM_PATTERN) { registry ->
             registry.register(key) { builder -> builder.assetId(spec.assetId).description(spec.description).decal(spec.decal) }
+        }
+    }
+
+    override fun worldClock(context: BootstrapContext, key: Key) {
+        context.composeRegistry<WorldClock, WorldClockRegistryEntry.Builder>(RegistryKey.WORLD_CLOCK) { registry ->
+            registry.register(TypedKey.create(RegistryKey.WORLD_CLOCK, key)) { }
+        }
+    }
+
+    override fun timeline(context: BootstrapContext, key: Key, spec: TimelineSpec) {
+        context.composeRegistry<Timeline, TimelineRegistryEntry.Builder>(RegistryKey.TIMELINE) { registry ->
+            registry.register(TypedKey.create(RegistryKey.TIMELINE, key)) { builder ->
+                builder.clock(TypedKey.create(RegistryKey.WORLD_CLOCK, spec.clock))
+                spec.periodTicks?.let(builder::periodTicks)
+                spec.markers.forEach { (name, marker) -> builder.addTimeMarker(name, marker.ticks, marker.showInCommands) }
+            }
         }
     }
 

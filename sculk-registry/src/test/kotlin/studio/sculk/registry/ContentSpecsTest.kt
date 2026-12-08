@@ -95,4 +95,15 @@ class ContentSpecsTest {
         val cow = CowSoundVariantSpec(ambient, hurt, death, ambient)
         assertEquals(1, cow.sets.size)
     }
+
+    @Test
+    fun `a timeline keeps every marker inside its period`() {
+        val dusk = Key.key("shop:dusk")
+        val spec = TimelineSpec(Key.key("shop:season"), periodTicks = 1_000, markers = mapOf(dusk to TimeMarker(999)))
+        assertEquals(999, spec.markers.getValue(dusk).ticks)
+        assertThrows<IllegalArgumentException> { TimelineSpec(Key.key("shop:season"), 1_000, mapOf(dusk to TimeMarker(1_000))) }
+        assertThrows<IllegalArgumentException> { TimelineSpec(Key.key("shop:season"), periodTicks = 0) }
+        assertThrows<IllegalArgumentException> { TimeMarker(-1) }
+        assertEquals(TimeMarker(5_000), TimelineSpec(Key.key("shop:season"), markers = mapOf(dusk to TimeMarker(5_000))).markers[dusk])
+    }
 }

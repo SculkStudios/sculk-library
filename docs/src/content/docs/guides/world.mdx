@@ -142,6 +142,9 @@ if (WorldTime.isAvailable) {
 - Negative ticks and a rate that is not a positive number fail with `InvalidInput` before anything
   changes; so does a clock the server does not have.
 - `WorldTime.timelines()` lists every timeline with its clock and period, datapack ones included.
+- A plugin adds its own clock with `registerWorldClock` and a timeline with `registerTimeline` at
+  bootstrap ([registry content](/guides/registry/)). A custom clock is a pausable tick counter every
+  world keeps and saves, read and set here like the vanilla ones.
 
 Clocks exist on Paper 26.3. Folia 26.3 and Canvas 26.3 forked Paper before clocks were added, and
 older versions never had them: there every `WorldTime` call returns an `UnsupportedCapability`

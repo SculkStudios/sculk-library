@@ -156,6 +156,10 @@ public interface ContentAdapter {
 
     /** [sets] are the spec's sounds in the order Paper's `SoundSet.of` takes them, adult first. */
     public fun mobSoundVariant(context: BootstrapContext, key: Key, spec: MobSoundVariantSpec, sets: List<List<Key>>)
+
+    public fun worldClock(context: BootstrapContext, key: Key)
+
+    public fun timeline(context: BootstrapContext, key: Key, spec: TimelineSpec)
 }
 
 internal object RegistryContent {
