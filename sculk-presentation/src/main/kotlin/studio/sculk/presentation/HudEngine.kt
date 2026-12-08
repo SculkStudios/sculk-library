@@ -75,6 +75,11 @@ internal class HudEngine(
         var nextDue = 0L
         var lastSend = Long.MIN_VALUE / 2
         var shownBefore: Boolean? = null
+
+        // Each template's last render, and the tags marked since the last draw; null redraws every template.
+        // A sidebar line whose tags did not change keeps its render: MiniMessage costs microseconds a line.
+        val rendered = HashMap<String, Rendered>()
+        var changed: MutableSet<String>? = null
     }
 
     private val states = layout.surfaces.map { State(it) }
@@ -85,12 +90,18 @@ internal class HudEngine(
     /** Marks the surfaces that used [tag], except `Manual` ones; true when any did, so the driver should wake. */
     fun mark(tag: String): Boolean {
         val hit = byTag[tag] ?: return false
-        hit.forEach { it.dirty = true }
+        hit.forEach {
+            it.dirty = true
+            it.changed?.add(tag)
+        }
         return true
     }
 
     fun markAll() {
-        states.forEach { it.dirty = true }
+        states.forEach {
+            it.dirty = true
+            it.changed = null
+        }
     }
 
     /** Renders what needs it at tick [now]; returns the tick of the next wake that time alone requires, or null. */
@@ -109,6 +120,8 @@ internal class HudEngine(
             if (state.dirty || timed || flipped || fading || (state.sent == null && visible)) {
                 // A Manual action bar is resent as it was, so the fade never re-renders its placeholders.
                 val unchanged = fading && !state.dirty && !flipped && state.sent != null && surface.update == Update.Manual
+                // A timer, a fade or a reappearance renders every template again: their values may have moved unsignalled.
+                if (timed || flipped || fading) state.changed = null
                 when {
                     !visible -> hide(state)
                     unchanged -> resend(state, now)
@@ -134,7 +147,17 @@ internal class HudEngine(
 
     private fun draw(state: State, now: Long, force: Boolean) {
         val tags = HashSet<String>()
-        fun text(template: String): Component = render(template).also { tags += it.tags }.component
+        val changed = state.changed
+        fun text(template: String): Component {
+            val last = state.rendered[template]
+            val current = if (last != null && changed != null && last.tags.none(changed::contains)) {
+                last
+            } else {
+                render(template).also { state.rendered[template] = it }
+            }
+            tags += current.tags
+            return current.component
+        }
         val shown: Shown = when (val surface = state.surface) {
             is Surface.ActionBar -> Shown.ActionBar(text(surface.text))
 
@@ -154,6 +177,7 @@ internal class HudEngine(
             is Surface.BelowName -> Shown.BelowName(text(surface.text))
         }
         state.dirty = false
+        state.changed = HashSet()
         // Per-viewer renders record the tags they used too, so a relational change marks this surface.
         val viewerTags = HashSet<String>()
         try {
