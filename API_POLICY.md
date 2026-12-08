@@ -12,10 +12,10 @@ Every public type and member carries exactly one marker.
 
 An unmarked public symbol fails the build.
 
-## Planned metadata (M6)
+## Platform metadata (designed, not built)
 
-Where a symbol depends on the platform, it also declares that dependency so the documentation
-and the compatibility report can be generated rather than written.
+The design: where a symbol depends on the platform, it also declares that dependency, so the
+documentation and the compatibility report can be generated rather than written.
 
 | Annotation | Meaning |
 | --- | --- |
@@ -23,8 +23,10 @@ and the compatibility report can be generated rather than written.
 | `@Platforms(PAPER, FOLIA, CANVAS)` | Where the symbol is available. Absence means every platform. |
 | `@Requires(ExecutionKind.ENTITY)` | The ownership a caller must hold. Absence means any thread. |
 
-Planned for M6, with the docs manifest generator; none of these annotations exists yet. They will
-be informational for the compiler.
+None of these annotations exists. Until they do, each docs page carries the same facts in its
+frontmatter (`module`, `since`, `runs`, `support`; `DOCS_ARCHITECTURE.md`), and the Gradle plugin's
+compatibility report reads Paper API use from the compiled classes. The annotations would be
+informational for the compiler.
 
 ## Ownership
 
