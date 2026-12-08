@@ -96,6 +96,16 @@ public final class studio/sculk/paper/PaperThreadChecksKt {
 	public static final fun requireOwner (Lstudio/sculk/execution/ThreadChecker;Lorg/bukkit/entity/Entity;Ljava/lang/String;)V
 }
 
+public final class studio/sculk/paper/PlayerScopes {
+	public final fun events (Lorg/bukkit/entity/Player;)Lstudio/sculk/event/SculkEvents;
+	public final fun getOpen ()I
+	public final fun of (Lorg/bukkit/entity/Player;)Lstudio/sculk/execution/SculkScope;
+}
+
+public final class studio/sculk/paper/PlayerScopesKt {
+	public static final fun PlayerScopes (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/paper/PlayerScopes;
+}
+
 public final class studio/sculk/paper/Sculk {
 	public static final field DEVELOPMENT_PROPERTY Ljava/lang/String;
 	public static final field INSTANCE Lstudio/sculk/paper/Sculk;

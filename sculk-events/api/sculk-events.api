@@ -18,6 +18,11 @@ public abstract interface class studio/sculk/event/Cancellable {
 	public abstract fun setCancelled (Z)V
 }
 
+public final class studio/sculk/event/EventNodeKt {
+	public static final fun node (Lstudio/sculk/event/SculkEvents;Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/event/SculkEvents;
+	public static synthetic fun node$default (Lstudio/sculk/event/SculkEvents;Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/event/SculkEvents;
+}
+
 public final class studio/sculk/event/EventPriority : java/lang/Enum {
 	public static final field HIGH Lstudio/sculk/event/EventPriority;
 	public static final field HIGHEST Lstudio/sculk/event/EventPriority;
