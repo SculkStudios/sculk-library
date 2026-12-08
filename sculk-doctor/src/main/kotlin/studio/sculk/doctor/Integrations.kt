@@ -19,6 +19,7 @@ internal object Integrations {
         Integration("sculk-placeholderapi", listOf("PlaceholderAPI")),
         Integration("sculk-miniplaceholders", listOf("MiniPlaceholders")),
         Integration("sculk-floodgate", listOf("floodgate")),
+        Integration("sculk-prompts-floodgate", listOf("floodgate")),
         Integration("sculk-nexo", listOf("Nexo")),
         Integration("sculk-oraxen", listOf("Oraxen")),
         Integration("sculk-itemsadder", listOf("ItemsAdder")),

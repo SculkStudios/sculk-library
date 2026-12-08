@@ -98,6 +98,7 @@ registerResultsVerification(
         "subject-async-and-repeating",
         "the-subjects-servers-answer",
         "what-the-player-saw-is-taken-down",
+        "input-items-come-back-when-the-plugin-disables",
         "the-subjects-servers-stop",
         "the-subject-is-forgotten-like-on-reload",
         "no-listener-remains",

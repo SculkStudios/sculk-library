@@ -13,8 +13,9 @@ import studio.sculk.text.Text
 
 /**
  * Asks players questions on the best surface there is for them: each question goes to the first of the
- * surfaces, in order, that this server has and that can ask it, so the same call shows a dialog on Paper 1.21.7
- * and later, an anvil or a menu before that, and chat where nothing else fits. Every surface takes and refuses
+ * surfaces, in order, that this server has and that can ask it, so the same call shows a Bedrock form to a
+ * Bedrock player (with `sculk-prompts-floodgate`), a dialog on Paper 1.21.7 and later, an anvil or a menu before that, and chat where nothing
+ * else fits. Every surface takes and refuses
  * the same answers and ends with the same [Answer]. Called from a coroutine on any thread; cancelling the
  * caller closes what was shown. `FakePrompts` in the `testing` package answers questions without a server.
  */
@@ -63,8 +64,9 @@ public fun Prompts(runtime: PaperRuntime, surfaces: List<PromptSurface>? = null,
         val shown = text ?: Text.DEFAULT
         val menus = Menus(runtime)
         PaperPrompts(
-            order.map { surface ->
+            order.mapNotNull { surface ->
                 when (surface) {
+                    PromptSurface.BEDROCK_FORM -> bedrockSurface(runtime, shown)
                     PromptSurface.DIALOG -> DialogSurface(Dialogs(runtime), shown)
                     PromptSurface.ANVIL -> AnvilSurface(menus, shown)
                     PromptSurface.SIGN -> SignSurface(menus, shown)
@@ -78,7 +80,20 @@ public fun Prompts(runtime: PaperRuntime, surfaces: List<PromptSurface>? = null,
     return prompts
 }
 
-internal class PaperPrompts(private val surfaces: List<Surface>) : Prompts {
+// Bedrock forms live in sculk-prompts-floodgate, which compiles against Floodgate: found by name when the plugin
+// shades it, and left out otherwise, so this module never depends on a plugin API.
+private fun bedrockSurface(runtime: PaperRuntime, text: Text): PromptSurfaceAdapter? {
+    val type = try {
+        Class.forName(BEDROCK_SURFACE, true, PromptSurfaceAdapter::class.java.classLoader)
+    } catch (missing: ClassNotFoundException) {
+        return null
+    }
+    return type.getConstructor(PaperRuntime::class.java, Text::class.java).newInstance(runtime, text) as PromptSurfaceAdapter
+}
+
+private const val BEDROCK_SURFACE = "studio.sculk.prompt.floodgate.BedrockFormSurface"
+
+internal class PaperPrompts(private val surfaces: List<PromptSurfaceAdapter>) : Prompts {
     override suspend fun text(player: Player, question: TextQuestion): Answer<String> = ask(question) { it.text(player, question) }
 
     override suspend fun confirm(player: Player, question: ConfirmQuestion): Answer<Boolean> = ask(question) {
@@ -92,7 +107,7 @@ internal class PaperPrompts(private val surfaces: List<Surface>) : Prompts {
         }
 
     // A surface that turns out not to exist here answers UNSUPPORTED at once, and the next one is tried.
-    private suspend fun <T> ask(question: PromptQuestion<*>, ask: suspend (Surface) -> Answer<T>): Answer<T> {
+    private suspend fun <T> ask(question: PromptQuestion<*>, ask: suspend (PromptSurfaceAdapter) -> Answer<T>): Answer<T> {
         for (surface in surfaces) {
             if (!surface.canAsk(question)) continue
             val answer = withTimeoutOrNull(question.timeout) { ask(surface) } ?: Answer.Cancelled(Answer.Reason.TIMED_OUT)

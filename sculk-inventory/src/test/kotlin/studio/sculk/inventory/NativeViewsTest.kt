@@ -145,6 +145,19 @@ class NativeViewsTest {
     }
 
     @Test
+    fun `a plugin disabling, whose listeners no longer hear the close, empties the anvil so its icon is never handed back`() {
+        val asked = asked()
+        val anvil = steve.view.topInventory
+        anvil.setItem(0, stack(Material.PAPER))
+        server.disabling = true
+        scope.close()
+        server.tick()
+        assertEquals(Answer.Cancelled(Answer.Reason.SHUT_DOWN), asked.settled)
+        assertEquals(null, anvil.getItem(0))
+        assertFalse(steve.view.topInventory is AnvilInventory, "the anvil is closed")
+    }
+
+    @Test
     fun `an asked prompt whose player leaves ends as left`() {
         val asked = asked()
         steve.quit()

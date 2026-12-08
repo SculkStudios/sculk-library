@@ -1,6 +1,7 @@
 package studio.sculk.presentation.packets
 
 import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.format.Style
 import studio.sculk.packet.ClientboundPacket
 import studio.sculk.packet.DisplayObjective
 import studio.sculk.packet.Packets
@@ -13,6 +14,7 @@ import studio.sculk.packet.ScoreboardTeam
 import studio.sculk.presentation.HudBoard
 import studio.sculk.presentation.NametagText
 import studio.sculk.presentation.PerViewer
+import studio.sculk.presentation.SidebarRow
 import java.util.UUID
 
 /** What the server's own scoreboards hold, read only; the Paper implementation reads the main board. */
@@ -107,7 +109,7 @@ internal class BoardEngine(private val packets: Packets, private val server: Boa
     // The client draws a below-name score as its number format followed by the objective's title, which is empty.
     private fun belowScore(entry: String, text: Component) = ScoreboardScore(entry, belowName, 0, format = ScoreFormat.Fixed(text))
 
-    private class Sidebar(val title: Component, val lines: List<Component>)
+    private class Sidebar(val title: Component, val rows: List<SidebarRow>, val format: ScoreFormat)
 
     private inner class Board(private val viewer: UUID, private val entry: String, private val redraw: () -> Unit) : HudBoard {
         private var sidebar: Sidebar? = null
@@ -148,7 +150,7 @@ internal class BoardEngine(private val packets: Packets, private val server: Boa
             belowSent.remove(leaver)
         }
 
-        override fun sidebar(title: Component, lines: List<Component>): Boolean = synchronized(lock) {
+        override fun sidebar(title: Component, rows: List<SidebarRow>, numberStyle: Style?): Boolean = synchronized(lock) {
             if (!active) return true
             if (!server.seesMainBoard(viewer)) {
                 // The other board's display took the slot; only the objective is left to remove.
@@ -157,21 +159,23 @@ internal class BoardEngine(private val packets: Packets, private val server: Boa
             }
             boards += this
             val shown = sidebar
+            val format = numberStyle?.let(ScoreFormat::Styled) ?: ScoreFormat.Blank
             if (shown == null) {
-                send(viewer, ScoreboardObjective(sidebarName, ScoreboardObjective.Action.CREATE, title, ScoreFormat.Blank))
+                send(viewer, ScoreboardObjective(sidebarName, ScoreboardObjective.Action.CREATE, title, format))
                 send(viewer, DisplayObjective(ScoreboardSlot.SIDEBAR, sidebarName))
-            } else if (shown.title != title) {
-                send(viewer, ScoreboardObjective(sidebarName, ScoreboardObjective.Action.UPDATE, title, ScoreFormat.Blank))
+            } else if (shown.title != title || shown.format != format) {
+                send(viewer, ScoreboardObjective(sidebarName, ScoreboardObjective.Action.UPDATE, title, format))
             }
-            val before = shown?.lines.orEmpty()
-            lines.forEachIndexed { index, line ->
+            val before = shown?.rows.orEmpty()
+            rows.forEachIndexed { index, row ->
                 // Scores count down from the line count, so a change of count moves every line.
-                if (before.size != lines.size || before[index] != line) {
-                    send(viewer, ScoreboardScore(line(index), sidebarName, lines.size - index, line))
+                if (before.size != rows.size || before[index] != row) {
+                    val number = row.number?.let(ScoreFormat::Fixed)
+                    send(viewer, ScoreboardScore(line(index), sidebarName, rows.size - index, row.text, number))
                 }
             }
-            for (index in lines.size until before.size) send(viewer, ResetScore(line(index), sidebarName))
-            sidebar = Sidebar(title, lines.toList())
+            for (index in rows.size until before.size) send(viewer, ResetScore(line(index), sidebarName))
+            sidebar = Sidebar(title, rows.toList(), format)
             return true
         }
 

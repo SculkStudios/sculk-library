@@ -18,9 +18,9 @@ on the best surface there is and returns the same `Answer` from every one of the
 
 | Question | Tried in order |
 | --- | --- |
-| `text` | dialog, anvil (answers up to 50 characters), sign, chat (up to 256) |
-| `confirm` | dialog, menu, chat |
-| `choose` | dialog, menu of pages, chat |
+| `text` | Bedrock form, dialog, anvil (answers up to 50 characters), sign, chat (up to 256) |
+| `confirm` | Bedrock form, dialog, menu, chat |
+| `choose` | Bedrock form, dialog, menu of pages, chat |
 
 A surface the server does not have, such as a dialog on 1.21.4 or a sign editor on 1.21.4, passes the
 question on to the next. Anything else that ends the ask ends it for good: closing a dialog does not open
@@ -71,6 +71,24 @@ sculk.scope.launch {
 asks in chat, for servers whose chat plugin must see every message. The order of the list is the order of
 preference.
 </Aside>
+
+## Bedrock players
+
+A player on Bedrock Edition, joined through Geyser and Floodgate, is asked with a Bedrock form their
+client draws natively: a form with a text field for `text`, two buttons for `confirm` and one button per
+option for `choose`. Java players skip this surface and are asked as before. It needs Floodgate installed,
+`floodgate` under `softdepend` in `plugin.yml`, and `sculk-prompts-floodgate` shaded beside `sculk-prompts`
+(`Prompts` finds it by name, so keep it out of jar minimisation); without Floodgate the surface never asks
+anyone, and the forms' library, Cumulus (MIT), is never loaded.
+
+- Forms show text in Bedrock's `§` colours: the theme's colours become the nearest one Bedrock has.
+- A refused text answer comes back in a new form with the problem above the field and the text kept.
+- A timeout or a cancelled caller closes the form through Floodgate, and an answer that arrives later is
+  ignored.
+- A button the form never had, which only a modified client sends, is never taken as an answer.
+
+Leave `PromptSurface.BEDROCK_FORM` out of `surfaces` to ask Bedrock players on the same surfaces as Java
+players.
 
 ## Asking in chat
 

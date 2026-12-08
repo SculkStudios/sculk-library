@@ -3,8 +3,12 @@ package studio.sculk.itest.leaks
 import com.sun.management.HotSpotDiagnosticMXBean
 import net.kyori.adventure.translation.GlobalTranslator
 import org.bukkit.Bukkit
+import org.bukkit.Material
 import org.bukkit.command.PluginIdentifiableCommand
+import org.bukkit.entity.Item
+import org.bukkit.entity.Player
 import org.bukkit.event.HandlerList
+import org.bukkit.inventory.ItemStack
 import org.bukkit.plugin.java.JavaPlugin
 import studio.sculk.itest.bot.BotDriver
 import studio.sculk.itest.bot.BotEvent
@@ -48,8 +52,18 @@ class LeakWatcherPlugin : JavaPlugin() {
                 bot.await("JOINED", 60)
                 val bar = bot.await("BOSSBAR", 60) { it.fields[1] == "ADD" }.fields[0]
                 bot.command("leaks dialog")
+                val player = checkNotNull(server.getPlayerExact("LeakBot")) { "LeakBot never joined" }
+                onMain { player.inventory.setItem(0, ItemStack(Material.EMERALD, 30)) }
                 bot.command("leaks menu")
                 bot.await("WINDOW", 30)
+                bot.await("CONTENT")
+                // The emeralds go into the subject's input slots, 10 and 11, from the first hotbar slot below its three rows.
+                bot.click(54)
+                bot.click(10, "RIGHT")
+                bot.click(11)
+                awaitTrue(15.seconds, describe = { "the emeralds never left the player's inventory" }) {
+                    onMain { emeralds(player) == 0 && player.itemOnCursor.isEmpty }
+                }
                 results.verdict("the-subjects-servers-answer") {
                     val web = fetch("http://127.0.0.1:${exercised.getValue("web-port")}/hello")
                     val pack = fetch(exercised.getValue("pack-url"))
@@ -62,6 +76,11 @@ class LeakWatcherPlugin : JavaPlugin() {
                     val removal: (BotEvent) -> Boolean = { it.fields[0] == bar && it.fields[1] == "REMOVE" }
                     val removed = bot.count("BOSSBAR", removal) > 0 || bot.sees("BOSSBAR", 5_000, removal)
                     (closed && removed) to "menu closed $closed, boss bar removed $removed"
+                }
+                results.verdict("input-items-come-back-when-the-plugin-disables") {
+                    val held = onMain { emeralds(player) }
+                    val dropped = onMain { player.getNearbyEntities(8.0, 8.0, 8.0).filterIsInstance<Item>().map { it.itemStack.toString() } }
+                    (held == 30 && dropped.isEmpty()) to "the player holds $held emeralds, dropped $dropped"
                 }
                 results.verdict("the-subjects-servers-stop") {
                     val web = runCatching { fetch("http://127.0.0.1:${exercised.getValue("web-port")}/hello") }
@@ -86,6 +105,16 @@ class LeakWatcherPlugin : JavaPlugin() {
         Thread.sleep(500)
         val properties = Properties().apply { file.reader().use(::load) }
         return properties.stringPropertyNames().associateWith(properties::getProperty)
+    }
+
+    private fun emeralds(player: Player): Int =
+        (player.inventory.contents.toList() + player.itemOnCursor).filterNotNull().filter { it.type == Material.EMERALD }.sumOf { it.amount }
+
+    // Paper only (this suite never runs on Folia): the global region is the main thread.
+    private fun <T> onMain(read: () -> T): T {
+        val result = CompletableFuture<T>()
+        server.globalRegionScheduler.execute(this) { result.complete(read()) }
+        return result.get(10, TimeUnit.SECONDS)
     }
 
     /** Disables the subject on the main thread and checks its registrations there; returns only a weak reference to its loader. */

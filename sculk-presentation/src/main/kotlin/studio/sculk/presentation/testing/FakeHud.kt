@@ -6,6 +6,7 @@ import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.entity.Player
+import studio.sculk.SculkHandle
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.placeholder.PlaceholderRegistry
@@ -17,6 +18,7 @@ import studio.sculk.presentation.NametagText
 import studio.sculk.presentation.PerViewer
 import studio.sculk.presentation.Rendered
 import studio.sculk.presentation.Shown
+import studio.sculk.presentation.SidebarSection
 import studio.sculk.text.RecordingResolver
 import studio.sculk.text.Text
 
@@ -44,7 +46,8 @@ public class FakeHud(
     private val text: Text = Text.DEFAULT,
 ) {
     private val shown = Recorder()
-    private val engine = HudEngine(layout, player, ::render, shown)
+    private val sections = ArrayList<SidebarSection>()
+    private val engine = HudEngine(layout, player, ::render, shown) { sections }
     private var now = 0L
 
     init {
@@ -79,6 +82,16 @@ public class FakeHud(
         }
     }
 
+    /**
+     * Adds [section] to this HUD's sidebar as `Huds.section` does for every HUD, drawn on the next [advance] or
+     * [refresh]; closing the handle removes it. Throws [IllegalArgumentException] for an id already added.
+     */
+    public fun section(section: SidebarSection): SculkHandle {
+        require(sections.none { it.id == section.id }) { "the sidebar section '${section.id}' is already added" }
+        sections += section
+        return SculkHandle.once { sections.remove(section) }
+    }
+
     /** Removes everything the HUD shows, as closing it does. */
     public fun close() {
         engine.close()
@@ -86,7 +99,8 @@ public class FakeHud(
 
     /**
      * Every surface shown now as plain text, one per line in a fixed order: the action bar, the boss
-     * bars by id, the tab list, the sidebar with its lines indented, the nametag and the below-name line.
+     * bars by id, the tab list, the sidebar with its lines indented, each followed by ` | ` and its number when it
+     * shows one, the nametag and the below-name line. Alignment padding shows as the spaces it adds.
      */
     public fun snapshot(): String = buildList {
         shown.actionBar?.let { add("action bar: ${plain(it)}") }
@@ -96,7 +110,12 @@ public class FakeHud(
         shown.tabList?.let { add("tab list: ${plain(it.header)} / ${plain(it.footer)}") }
         shown.sidebar?.let { sidebar ->
             add("sidebar: ${plain(sidebar.title)}")
-            sidebar.lines.forEach { add("  ${plain(it)}") }
+            sidebar.lines.forEachIndexed { index, line ->
+                val number =
+                    sidebar.numbers.getOrNull(index)?.let { " | ${plain(it)}" }
+                        ?: sidebar.numberStyle?.let { " | ${sidebar.lines.size - index}" }
+                add("  ${plain(line)}${number.orEmpty()}")
+            }
         }
         shown.nametag?.let { add("nametag: ${plain(it.prefix)} | ${plain(it.suffix)}") }
         shown.belowName?.let { add("below name: ${plain(it.text)}") }

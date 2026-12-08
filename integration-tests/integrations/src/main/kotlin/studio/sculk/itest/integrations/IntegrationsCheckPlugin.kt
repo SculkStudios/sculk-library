@@ -226,6 +226,20 @@ class IntegrationsCheckPlugin : SculkPaperPlugin() {
         record("floodgate-a-java-or-unknown-player-is-not-bedrock", !players.isBedrock(nobody) && players.bedrock(nobody) == null && players.online.isEmpty()) {
             "isBedrock ${players.isBedrock(nobody)}, online ${players.online}"
         }
+        // The prompts' Bedrock forms are internal: reached by name, as the prompts load them, so each form is built
+        // through the Cumulus the installed Floodgate carries, then offered to a player who is not there. Floodgate
+        // accepts a form for any UUID and drops it unseen, so only a send that throws or links badly fails here.
+        val forms = Class.forName("studio.sculk.prompt.floodgate.FloodgateForms").getDeclaredConstructor().newInstance()
+        val unanswered: (Any?) -> Unit = {}
+        val sent = listOf(
+            "text" to Class.forName("studio.sculk.prompt.floodgate.TextForm").constructors.single().newInstance("Title", "Problem", "Label", "typed"),
+            "confirm" to Class.forName("studio.sculk.prompt.floodgate.ConfirmForm").constructors.single().newInstance("Title", "Body", "Yes", "No"),
+            "choose" to Class.forName("studio.sculk.prompt.floodgate.ChoiceForm").constructors.single().newInstance("Title", listOf("A", "B")),
+        ).map { (name, form) ->
+            val send = forms.javaClass.methods.single { it.name == name }
+            name to send.invoke(forms, nobody, form, unanswered)
+        }
+        record("floodgate-prompt-forms-build-against-the-installed-cumulus", sent.all { it.second is Boolean }) { "sent $sent" }
     }
 
     private fun viaVersionChecks() {

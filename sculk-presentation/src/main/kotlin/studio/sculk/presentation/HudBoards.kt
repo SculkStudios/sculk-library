@@ -1,6 +1,7 @@
 package studio.sculk.presentation
 
 import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.format.Style
 import org.bukkit.entity.Player
 import studio.sculk.annotation.SculkExperimental
 import java.util.UUID
@@ -20,6 +21,10 @@ public interface HudBoards {
      */
     public fun open(player: Player, redraw: () -> Unit): HudBoard
 }
+
+/** One rendered sidebar line: [text], and [number] at its right in place of the score number, if any. */
+@SculkExperimental
+public data class SidebarRow(public val text: Component, public val number: Component? = null)
 
 /** What every player sees around one player's name. */
 @SculkExperimental
@@ -42,8 +47,11 @@ public fun interface PerViewer<T : Any> {
  */
 @SculkExperimental
 public interface HudBoard {
-    /** Shows or changes the player's sidebar: [title] and [lines], top first. */
-    public fun sidebar(title: Component, lines: List<Component>): Boolean
+    /**
+     * Shows or changes the player's sidebar: [title] and [rows], top first. A row's number replaces its score
+     * number; the others show their score numbers in [numberStyle], or none when it is null.
+     */
+    public fun sidebar(title: Component, rows: List<SidebarRow>, numberStyle: Style? = null): Boolean
 
     /**
      * Shows or changes what other players see around this player's name: [text], or for each

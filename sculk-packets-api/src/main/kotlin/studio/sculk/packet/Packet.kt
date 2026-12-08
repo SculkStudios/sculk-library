@@ -1,5 +1,6 @@
 package studio.sculk.packet
 
+import net.kyori.adventure.text.Component
 import studio.sculk.annotation.SculkExperimental
 import java.util.UUID
 
@@ -125,7 +126,11 @@ public data class DestroyEntities(public val entityIds: List<Int>) : Clientbound
 /**
  * A profile joins the client's player list under [uuid]: a player entity with that UUID is drawn
  * with [name] and the skin in [textures]. With [listed] false the client keeps the entry, and with
- * it the skin, but shows nobody in the tab list. Sent only; no backend decodes it.
+ * it the skin, but shows nobody in the tab list. A [listed] entry also carries its tab list
+ * [displayName] (the profile name when null) and [latency] in milliseconds, drawn as signal bars, and
+ * a non-zero [listOrder] places it, higher first, on 1.21.2 and later clients. Sent again for a UUID
+ * the client already has, it updates those fields and keeps the profile, so a new skin needs a
+ * [PlayerInfoRemove] first. Sent only; no backend decodes it.
  */
 @SculkExperimental
 public data class PlayerInfoAdd(
@@ -133,9 +138,13 @@ public data class PlayerInfoAdd(
     public val name: String,
     public val textures: ProfileTextures? = null,
     public val listed: Boolean = false,
+    public val displayName: Component? = null,
+    public val latency: Int = 0,
+    public val listOrder: Int = 0,
 ) : ClientboundPacket {
     init {
         require(name.length <= MAX_NAME) { "A profile name has at most $MAX_NAME characters, but '$name' has ${name.length}." }
+        require(latency >= 0) { "A latency is never negative, but was $latency." }
     }
 
     override val type: PacketType<PlayerInfoAdd> get() = PacketType.PLAYER_INFO_ADD

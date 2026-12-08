@@ -1,5 +1,6 @@
 plugins {
     id("sculk.library")
+    id("sculk.serialization")
     id("sculk.publish")
 }
 
@@ -15,6 +16,7 @@ dependencies {
     compileOnly(libs.paper.api.floor)
     testImplementation(libs.paper.api.floor)
     testImplementation(project(":sculk-testkit"))
+    testImplementation(project(":sculk-config"))
 }
 
 // The whole module is experimental (API_POLICY.md); its own code uses its own API without per-file opt-ins.

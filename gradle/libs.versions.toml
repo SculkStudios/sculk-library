@@ -45,6 +45,8 @@ placeholderapi = "2.12.3"
 miniplaceholders = "3.1.0"
 floodgate-api = "2.2.5-20260917.145236-21"
 geyser-common = "2.2.1-20240128.225244-3"
+# MIT. Bedrock forms; the Floodgate plugin carries it at runtime, so it is compileOnly.
+cumulus = "1.1.2"
 viaversion-api = "5.12.3"
 spark-api = "0.1-20260912.112908-2"
 # compileOnly in sculk-network-valkey and sculk-cache-valkey (LICENSING.md); this version only runs the
@@ -124,6 +126,7 @@ placeholderapi = { module = "me.clip:placeholderapi", version.ref = "placeholder
 miniplaceholders-api = { module = "io.github.miniplaceholders:miniplaceholders-api", version.ref = "miniplaceholders" }
 floodgate-api = { module = "org.geysermc.floodgate:api", version.ref = "floodgate-api" }
 geyser-common = { module = "org.geysermc.geyser:common", version.ref = "geyser-common" }
+cumulus = { module = "org.geysermc.cumulus:cumulus", version.ref = "cumulus" }
 viaversion-api = { module = "com.viaversion:viaversion-api", version.ref = "viaversion-api" }
 spark-api = { module = "me.lucko:spark-api", version.ref = "spark-api" }
 nexo = { module = "com.nexomc:nexo", version.ref = "nexo" }
