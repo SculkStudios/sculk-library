@@ -1,0 +1,136 @@
+package studio.sculk.update
+
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.serialization.Serializable
+import net.kyori.adventure.audience.Audience
+import studio.sculk.SculkFailure
+import studio.sculk.SculkResult
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.execution.withAsync
+import studio.sculk.permission.PermissionSubject
+import studio.sculk.runtime.SculkRuntime
+import studio.sculk.text.Text
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * What a server owner controls, meant to sit in the plugin's own config file so it can be switched off there.
+ * The JVM flag `-Dsculk.updates=false` switches every Sculk plugin's checks off at once.
+ */
+@SculkExperimental
+@Serializable
+public data class UpdateSettings(
+    /** Whether the plugin checks for updates at all. */
+    val enabled: Boolean = true,
+    /** Whether permitted players are told when they join. */
+    val notifyOnJoin: Boolean = true,
+    /** Hours between checks; at least one. */
+    val checkEveryHours: Int = 6,
+) {
+    /** Holds the serializer, so the settings can sit in a plugin's own config class. */
+    @SculkExperimental
+    public companion object
+}
+
+/**
+ * Update checks a plugin has opted into ([Updates.start]): the console hears once per new version, and a player
+ * who joins with [permission] hears through [template] while an update is available.
+ */
+@SculkExperimental
+public class UpdateNotices internal constructor(
+    private val plugin: String,
+    private val checker: UpdateChecker?,
+    private val settings: UpdateSettings,
+    private val permission: String,
+    private val text: Text,
+    private val template: String,
+    internal val job: Job?,
+) {
+    /** Whether checks run: the plugin opted in, the owner left them on and the server allows them. */
+    public val enabled: Boolean get() = checker != null
+
+    /** The last answer, or null before the first check or when checks are off. */
+    public val status: UpdateStatus? get() = checker?.last
+
+    /**
+     * Tells [audience] about an available update if [subject] holds the permission. Call it from the platform's
+     * join event; it reads only the cached answer and never waits for the network.
+     */
+    public fun greet(audience: Audience, subject: PermissionSubject) {
+        val available = status as? UpdateStatus.Available ?: return
+        if (!settings.notifyOnJoin || !subject.hasPermission(permission)) return
+        audience.sendMessage(
+            text.render(
+                template,
+                "plugin" to plugin,
+                "current" to available.current,
+                "latest" to available.latest,
+                "url" to available.page,
+            ),
+        )
+    }
+
+    /** Stops checking; checks also stop when the plugin's scope closes. */
+    public fun stop() {
+        job?.cancel()
+    }
+}
+
+/** Starts opt-in update checks. Nothing is checked unless a plugin calls [start]. */
+@SculkExperimental
+public object Updates {
+    /** The template players see; `<plugin>`, `<current>`, `<latest>` and `<url>` are inserted as plain text. */
+    public const val DEFAULT_TEMPLATE: String =
+        "<yellow><plugin> <latest> is available; this server runs <current>.</yellow> <gray><url></gray>"
+
+    /** The JVM flag that switches every Sculk plugin's update checks off. */
+    public const val DISABLE_PROPERTY: String = "sculk.updates"
+
+    /**
+     * Checks [checker] in [runtime]'s scope after [firstCheckAfter] and then every [UpdateSettings.checkEveryHours], off
+     * the server thread and never during startup. Returns notices that do nothing when the owner or the JVM flag
+     * switched checks off.
+     */
+    public fun start(
+        runtime: SculkRuntime,
+        checker: UpdateChecker,
+        settings: UpdateSettings = UpdateSettings(),
+        permission: String = "${runtime.name.lowercase()}.updates",
+        text: Text = Text(),
+        template: String = DEFAULT_TEMPLATE,
+        firstCheckAfter: Duration = 5.seconds,
+    ): UpdateNotices {
+        if (!settings.enabled || System.getProperty(DISABLE_PROPERTY) == "false") {
+            return UpdateNotices(runtime.name, null, settings, permission, text, template, null)
+        }
+        val interval = settings.checkEveryHours.coerceAtLeast(1).hours
+        val job = runtime.scope.launch {
+            delay(firstCheckAfter)
+            var announced: String? = null
+            var warned = false
+            while (true) {
+                when (val result = withAsync { checker.check() }) {
+                    is SculkResult.Success -> {
+                        warned = false
+                        val status = result.value
+                        if (status is UpdateStatus.Available && status.latest != announced) {
+                            announced = status.latest
+                            val line = "${runtime.name} ${status.latest} is available; this server runs ${status.current}: ${status.page}"
+                            runtime.log.info(line)
+                        }
+                    }
+
+                    // One line per outage, not one per attempt.
+                    is SculkFailure -> if (!warned) {
+                        warned = true
+                        runtime.log.warn(result.describe())
+                    }
+                }
+                delay(interval)
+            }
+        }
+        return UpdateNotices(runtime.name, checker, settings, permission, text, template, job)
+    }
+}

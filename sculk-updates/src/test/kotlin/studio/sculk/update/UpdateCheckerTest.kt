@@ -1,0 +1,121 @@
+package studio.sculk.update
+
+import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import studio.sculk.SculkFailure
+import studio.sculk.failureOrNull
+import studio.sculk.getOrThrow
+import java.net.InetSocketAddress
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+/** Checks against a real loopback HTTP server that answers as each service does. */
+class UpdateCheckerTest {
+    private val requests = CopyOnWriteArrayList<String>()
+    private var status = 200
+    private var body = ""
+    private var stall = 0L
+    private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+        createContext("/") { exchange ->
+            requests += exchange.requestURI.toString()
+            Thread.sleep(stall)
+            val bytes = body.toByteArray()
+            exchange.sendResponseHeaders(status, bytes.size.toLong().coerceAtLeast(1))
+            exchange.responseBody.use { if (bytes.isNotEmpty()) it.write(bytes) else it.write(' '.code) }
+        }
+        start()
+    }
+    private val api = "http://127.0.0.1:${server.address.port}"
+
+    @AfterEach
+    fun stop() {
+        server.stop(0)
+    }
+
+    // runTest's clock is virtual; the requests here take real time, so their timeouts must too.
+    private suspend fun UpdateChecker.real() = withContext(Dispatchers.Default) { check() }
+
+    @Test
+    fun `Modrinth picks the newest version of an allowed type for the plugin's loader`() = runTest {
+        body = """
+            [
+              {"version_number":"2.1.0-beta.1","version_type":"beta","loaders":["paper"],"date_published":"2026-12-05T00:00:00Z"},
+              {"version_number":"2.0.0","version_type":"release","loaders":["velocity"],"date_published":"2026-12-04T00:00:00Z"},
+              {"version_number":"1.5.0","version_type":"release","loaders":["paper","folia"],"date_published":"2026-11-01T00:00:00Z"},
+              {"version_number":"1.4.0","version_type":"release","loaders":["paper"],"date_published":"2026-10-01T00:00:00Z"}
+            ]
+        """
+        val checker = UpdateChecker.http(UpdateSource.Modrinth("example", loaders = listOf("paper"), apiUrl = api), "1.4.0")
+        assertEquals(
+            UpdateStatus.Available("1.4.0", "1.5.0", "https://modrinth.com/project/example/versions"),
+            checker.real().getOrThrow(),
+        )
+        assertEquals("/project/example/version", requests.single())
+    }
+
+    @Test
+    fun `Hangar reads the plain-text latest release, or the latest in a named channel`() = runTest {
+        body = "3.0.0"
+        assertEquals(
+            UpdateStatus.Available("2.9", "3.0.0", "https://hangar.papermc.io/Daisy/Example"),
+            UpdateChecker.http(UpdateSource.Hangar("Daisy/Example", apiUrl = api), "2.9").real().getOrThrow(),
+        )
+        UpdateChecker.http(UpdateSource.Hangar("Daisy/Example", channel = "Beta", apiUrl = api), "2.9").real()
+        assertEquals(listOf("/projects/Example/latestrelease", "/projects/Example/latest?channel=Beta"), requests)
+    }
+
+    @Test
+    fun `GitHub reads the latest release's tag and page, and a running version that is newer is up to date`() = runTest {
+        body = """{"tag_name":"v1.2.0","html_url":"https://github.com/o/r/releases/tag/v1.2.0"}"""
+        assertEquals(
+            UpdateStatus.Available("1.1.0", "v1.2.0", "https://github.com/o/r/releases/tag/v1.2.0"),
+            UpdateChecker.http(UpdateSource.GitHub("o/r", apiUrl = api), "1.1.0").real().getOrThrow(),
+        )
+        val newer = UpdateChecker.http(UpdateSource.GitHub("o/r", apiUrl = api), "1.3.0-SNAPSHOT")
+        assertEquals(UpdateStatus.UpToDate("1.3.0-SNAPSHOT"), newer.real().getOrThrow())
+    }
+
+    @Test
+    fun `an answer is cached for the cache time, so a second check sends nothing`() = runTest {
+        body = "1.0.0"
+        val checker = UpdateChecker.http(UpdateSource.Hangar("Daisy/Example", apiUrl = api), "1.0.0", cacheFor = 1.seconds * 3600)
+        checker.real()
+        checker.real()
+        assertEquals(1, requests.size)
+        assertEquals(UpdateStatus.UpToDate("1.0.0"), checker.last)
+    }
+
+    @Test
+    fun `an error answer or an unreadable body fails without throwing and keeps the last answer`() = runTest {
+        status = 500
+        val checker = UpdateChecker.http(UpdateSource.GitHub("o/r", apiUrl = api), "1.0.0")
+        val failure = checker.real().failureOrNull()
+        assertTrue(failure is UpdateCheckFailed && failure.message.contains("HTTP 500"), failure.toString())
+        status = 200
+        body = "not json"
+        assertTrue(checker.real().failureOrNull() is UpdateCheckFailed)
+        assertEquals(null, checker.last)
+    }
+
+    @Test
+    fun `a source that does not answer in time is a timeout, not a hung coroutine`() = runTest {
+        stall = 2_000
+        body = "1.0.0"
+        val checker = UpdateChecker.http(UpdateSource.Hangar("Daisy/Example", apiUrl = api), "1.0.0", timeout = 200.milliseconds)
+        val failure = checker.real().failureOrNull()
+        assertTrue(failure is SculkFailure.Timeout || failure is UpdateCheckFailed, failure.toString())
+    }
+
+    @Test
+    fun `a malformed repository or Hangar project is a programming error`() {
+        assertTrue(runCatching { UpdateSource.GitHub("not a repo") }.isFailure)
+        assertTrue(runCatching { UpdateSource.Hangar("../etc") }.isFailure)
+    }
+}
