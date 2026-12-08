@@ -40,6 +40,8 @@ public class PaperArgument<T : Any, N : Any> internal constructor(
     override val expected: String,
     override val shape: ArgumentShape,
     private val resolve: (N, CommandSourceStack) -> T,
+    // Resolving written text other than a selector may wait on the network, so it runs on Async.
+    internal val blocksUnlessSelector: Boolean = false,
 ) : ArgumentType<T>,
     NativeArgument {
     internal fun resolveRaw(raw: Any, stack: CommandSourceStack): T {
@@ -72,8 +74,9 @@ private fun <T : Any, N : Any> paper(
     native: BrigadierType<N>,
     expected: String,
     shape: ArgumentShape = ArgumentShape.WORD,
+    blocksUnlessSelector: Boolean = false,
     resolve: (N, CommandSourceStack) -> T,
-) = PaperArgument(native, expected, shape, resolve)
+) = PaperArgument(native, expected, shape, resolve, blocksUnlessSelector)
 
 /** One online player, by name or a single-player selector such as `@p`. */
 @SculkStable
@@ -85,10 +88,18 @@ public fun CommandBuilder.onlinePlayer(name: String): ArgumentHandle<Player> =
 public fun CommandBuilder.onlinePlayers(name: String): ArgumentHandle<List<Player>> =
     argument(name, paper(ArgumentTypes.players(), "online players") { resolver, stack -> resolver.resolve(stack) })
 
-/** Players by name, online or not, or by selector; resolves to their profiles. */
+/**
+ * Players by name, online or not, or by selector; resolves to their profiles. A name the server has
+ * not cached is looked up with Mojang, so written names resolve on Async before the executor starts
+ * on the sender's thread; a selector resolves on the sender's thread.
+ */
 @SculkStable
-public fun CommandBuilder.playerProfiles(name: String): ArgumentHandle<Collection<PlayerProfile>> =
-    argument(name, paper(ArgumentTypes.playerProfiles(), "player names") { resolver, stack -> resolver.resolve(stack) })
+public fun CommandBuilder.playerProfiles(name: String): ArgumentHandle<Collection<PlayerProfile>> = argument(
+    name,
+    paper(ArgumentTypes.playerProfiles(), "player names", blocksUnlessSelector = true) { resolver, stack ->
+        resolver.resolve(stack)
+    },
+)
 
 /** One entity, by UUID or a single-entity selector. */
 @SculkStable

@@ -2,9 +2,12 @@ package studio.sculk.command.paper
 
 import com.mojang.brigadier.Command
 import com.mojang.brigadier.context.CommandContext
+import com.mojang.brigadier.exceptions.CommandSyntaxException
 import com.mojang.brigadier.tree.LiteralCommandNode
 import io.papermc.paper.command.brigadier.CommandSourceStack
+import io.papermc.paper.command.brigadier.MessageComponentSerializer
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents
+import kotlinx.coroutines.withContext
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.command.ArgumentHandle
@@ -13,6 +16,7 @@ import studio.sculk.command.CommandMessages
 import studio.sculk.command.CommandNode
 import studio.sculk.command.CommandResult
 import studio.sculk.command.CommandSpec
+import studio.sculk.execution.ExecutionContext
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.service.find
 import studio.sculk.service.register
@@ -76,12 +80,28 @@ public class PaperCommands internal constructor(
 
     private fun execute(executor: CommandExecutor, path: List<CommandNode.Argument<*>>, context: CommandContext<CommandSourceStack>): Int {
         val source = PaperCommandSource(context.source)
-        val values = path.associate<CommandNode.Argument<*>, ArgumentHandle<*>, Any?> { node -> node.handle to value(node, context) }
+        val (later, now) = path.partition { node -> resolvesOffThread(node, context) }
+        val values = now.associate<CommandNode.Argument<*>, ArgumentHandle<*>, Any?> { node -> node.handle to value(node, context) }
         val label = context.input.substringBefore(' ')
-        val sculkContext = SculkContext.of(source, context.input, label, values, text)
         val scope = runtime.scope
         scope.launch(scope.execution.dispatcher(source.executionContext)) {
-            val result = executor.run(sculkContext)
+            val resolved = try {
+                if (later.isEmpty()) {
+                    emptyMap()
+                } else {
+                    withContext(scope.execution.dispatcher(ExecutionContext.Async)) {
+                        later.associate {
+                            it.handle to
+                                value(it, context)
+                        }
+                    }
+                }
+            } catch (invalid: CommandSyntaxException) {
+                source.audience.sendMessage(MessageComponentSerializer.message().deserialize(invalid.rawMessage))
+                return@launch
+            }
+            val all = path.associate { node -> node.handle to (values[node.handle] ?: resolved[node.handle]) }
+            val result = executor.run(SculkContext.of(source, context.input, label, all, text))
             result.message(text, messages)?.let(source.audience::sendMessage)
             if (result is CommandResult.Error) runtime.log.error("/${context.input} failed for ${source.name}.", result.cause)
         }
@@ -104,3 +124,10 @@ public class PaperCommands internal constructor(
 @SculkStable
 public fun PaperRuntime.commands(text: Text = Text(), messages: CommandMessages = CommandMessages.DEFAULT): PaperCommands =
     synchronized(services) { services.find<PaperCommands>() ?: services.register(PaperCommands(this, text, messages)) }
+
+// A player spamming uncached names would stall their region for a network lookup each, so a written name resolves off it.
+internal fun resolvesOffThread(node: CommandNode.Argument<*>, context: CommandContext<CommandSourceStack>): Boolean {
+    if ((node.type as? PaperArgument<*, *>)?.blocksUnlessSelector != true) return false
+    val written = context.nodes.firstOrNull { it.node.name == node.name }?.range?.get(context.input).orEmpty()
+    return !written.startsWith("@")
+}
