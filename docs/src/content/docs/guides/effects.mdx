@@ -49,7 +49,9 @@ effects.emit(ring, Origin.at(altar))
 ```
 
 - A `Shape` is a set of points around an origin: `line`, `circle`, `arc`, `polygon`, `sphere`,
-  `helix`, `cube` and `cuboid`, or `Shape.of(points)`. `density` is points per block (4 by default);
+  `helix`, `spiral`, `heart`, `cube` and `cuboid`, or `Shape.of(points)`. `Shape.text("GG", height = 2.0)`
+  writes text with the JVM's fonts, `Shape.bitmap(rows)` draws a picture written out as strings,
+  and `Shape.image(bufferedImage)` its opaque pixels; these three stand upright in the X-Y plane. `density` is points per block (4 by default);
   a shape holds at most 4096 points. `moved`, `rotated`, `scaled` and `plus` make new shapes.
 - An emitter draws its shape every `periodTicks`, for `durationTicks` or until you close it, to
   players within `range` blocks (32 by default, up to 512; past 32 Minecraft has to force the
