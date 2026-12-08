@@ -54,6 +54,7 @@ public abstract class studio/sculk/prompt/PromptQuestion {
 public final class studio/sculk/prompt/PromptSurface : java/lang/Enum {
 	public static final field ANVIL Lstudio/sculk/prompt/PromptSurface;
 	public static final field ANVIL_MAX_LENGTH I
+	public static final field BEDROCK_FORM Lstudio/sculk/prompt/PromptSurface;
 	public static final field CHAT Lstudio/sculk/prompt/PromptSurface;
 	public static final field CHAT_MAX_LENGTH I
 	public static final field Companion Lstudio/sculk/prompt/PromptSurface$Companion;

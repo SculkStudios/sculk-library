@@ -10,6 +10,13 @@ import kotlin.time.Duration.Companion.minutes
 /** Where a [Prompts] can ask, in the order it tries them by default. */
 @SculkExperimental
 public enum class PromptSurface {
+    /**
+     * A Bedrock form, for players on Bedrock Edition through Geyser and Floodgate: text, confirm and choose, drawn
+     * natively by their client. Asks only Bedrock players, and only where Floodgate is installed and the plugin
+     * shades `sculk-prompts-floodgate`; everyone else goes on to the next surface.
+     */
+    BEDROCK_FORM,
+
     /** A dialog, on every supported version but 1.21.4: text, confirm and choose. */
     DIALOG,
 

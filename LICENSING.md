@@ -88,7 +88,8 @@ when the operator has installed the upstream plugin or library.
 | VaultUnlocked, Vault | LGPL-3.0 or later | `sculk-vault` | Against `VaultUnlockedAPI`, which carries both the VaultUnlocked (`net.milkbowl.vault2`) and the legacy Vault (`net.milkbowl.vault`) interfaces. Vault itself has had no commit since March 2024. |
 | LuckPerms API | MIT | `sculk-luckperms` | |
 | MiniPlaceholders | Apache-2.0 | `sculk-miniplaceholders` | |
-| Floodgate | MIT | `sculk-floodgate` | |
+| Floodgate | MIT | `sculk-floodgate`, `sculk-prompts-floodgate` | |
+| Cumulus (`org.geysermc.cumulus:cumulus` 1.1.2) | MIT | `sculk-prompts-floodgate` | Bedrock forms; compileOnly, carried at runtime by the Floodgate plugin, and loaded only when Floodgate is installed. |
 | CraftEngine | GPL-3.0, declared in the POMs of both API artifacts, `net.momirealms:craft-engine-core` and `craft-engine-bukkit` 26.11, read 2026-12-07; neither jar carries a licence file. The repository and the Modrinth listing say GPL-3.0-only | `sculk-craftengine` | Compiled against the two API artifacts from `repo.momirealms.net`, like PlaceholderAPI. `craft-engine-core` shades relocated libraries (Adventure, NBT, an expression parser) under `net.momirealms.craftengine.libraries`; Sculk calls none of them. |
 | Oraxen | Oraxen License 1.0: not OSI-approved; forbids redistributing full, partial or modified versions; does not apply to code that uses Oraxen without containing it | `sculk-oraxen` | Never shaded, never vendored, never published in a test fixture. |
 | Nexo | Proprietary; no licence published for its API, and `com.nexomc:nexo` 1.30.2's POM declares none (read 2026-12-07) | `sculk-nexo` | Treated as all rights reserved: never shaded or redistributed. The artifact is the plugin itself, used only to compile against. |
