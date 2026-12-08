@@ -13,6 +13,13 @@ public final class studio/sculk/presentation/ClientScreensKt {
 	public static final fun TabListEntries (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/presentation/TabListEntries;
 }
 
+public final class studio/sculk/presentation/HudAnimation {
+	public fun <init> (Ljava/util/List;J)V
+	public final fun frame (J)Ljava/lang/String;
+	public final fun getEveryTicks ()J
+	public final fun getFrames ()Ljava/util/List;
+}
+
 public abstract interface class studio/sculk/presentation/HudBoard {
 	public abstract fun belowName (Lnet/kyori/adventure/text/Component;Lstudio/sculk/presentation/PerViewer;)Z
 	public static synthetic fun belowName$default (Lstudio/sculk/presentation/HudBoard;Lnet/kyori/adventure/text/Component;Lstudio/sculk/presentation/PerViewer;ILjava/lang/Object;)Z
@@ -37,6 +44,7 @@ public abstract interface class studio/sculk/presentation/HudBoards {
 public final class studio/sculk/presentation/HudBuilder {
 	public final fun actionBar (Ljava/lang/String;Lstudio/sculk/presentation/Update;Lkotlin/jvm/functions/Function1;)V
 	public static synthetic fun actionBar$default (Lstudio/sculk/presentation/HudBuilder;Ljava/lang/String;Lstudio/sculk/presentation/Update;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public final fun animation (Ljava/lang/String;J[Ljava/lang/String;)V
 	public final fun bar (Ljava/lang/String;Ljava/lang/String;Lnet/kyori/adventure/bossbar/BossBar$Color;Lnet/kyori/adventure/bossbar/BossBar$Overlay;Lkotlin/jvm/functions/Function1;Lstudio/sculk/presentation/Update;Lkotlin/jvm/functions/Function1;)V
 	public static synthetic fun bar$default (Lstudio/sculk/presentation/HudBuilder;Ljava/lang/String;Ljava/lang/String;Lnet/kyori/adventure/bossbar/BossBar$Color;Lnet/kyori/adventure/bossbar/BossBar$Overlay;Lkotlin/jvm/functions/Function1;Lstudio/sculk/presentation/Update;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 	public final fun belowName (Ljava/lang/String;Lstudio/sculk/presentation/Update;Lkotlin/jvm/functions/Function1;)V
@@ -51,6 +59,7 @@ public final class studio/sculk/presentation/HudBuilder {
 }
 
 public final class studio/sculk/presentation/HudLayout {
+	public final fun getAnimations ()Ljava/util/Map;
 	public final fun getSurfaces ()Ljava/util/List;
 }
 

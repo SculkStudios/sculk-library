@@ -66,6 +66,23 @@ A layout has at most one action bar, tab list, sidebar, nametag and below-name l
 boss bars with different ids, and up to fifteen sidebar lines; a layout that breaks these throws
 when it is built.
 
+## Animated text
+
+`animation(name, everyTicks, frames...)` (`@SculkExperimental`) declares text that changes by itself:
+wherever a template of the HUD has `<name>`, it shows the frames in turn, each for `everyTicks`
+ticks. Frames are trusted templates and may hold placeholders. A surface that uses an animation
+redraws at each frame without an `Update.Every`, and one that does not is never touched by it.
+
+```kotlin
+val layout = hud {
+    animation("spinner", 4, "<primary>◐", "<primary>◓", "<primary>◑", "<primary>◒")
+    animation("title", 40, "<gradient:#7c3aed:#22d3ee>SCULK</gradient>", "<white>SCULK")
+    sidebar("<title>", "<spinner> Loading <shop_balance>")
+}
+```
+
+`FakeHud.advance(ticks)` moves through the frames in a test.
+
 ## Rules and turning the HUD off
 
 Rules choose each player's layout by world, permission or any condition (`@SculkExperimental`):

@@ -410,7 +410,10 @@ public class PlayerHud internal constructor(
 
     private fun render(template: String): Rendered {
         val used = HashSet<String>()
-        val resolver = placeholders?.resolver(player)?.let { RecordingResolver(it, used, ::watch) } ?: TagResolver.empty()
+        val values = placeholders?.resolver(player) ?: TagResolver.empty()
+        lateinit var resolver: TagResolver
+        val animated = AnimationResolver(layout.animations, text, ::now) { resolver }
+        resolver = RecordingResolver(TagResolver.resolver(animated, values), used, ::watch)
         return Rendered(text.render(template, resolver), used)
     }
 
