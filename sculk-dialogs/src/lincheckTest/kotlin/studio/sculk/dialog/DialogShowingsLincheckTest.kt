@@ -1,3 +1,5 @@
+@file:OptIn(studio.sculk.annotation.SculkExperimental::class)
+
 package studio.sculk.dialog
 
 import net.kyori.adventure.key.Key
@@ -10,6 +12,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import studio.sculk.lincheck.checkInterleavings
 import studio.sculk.lincheck.checkModel
+import studio.sculk.task.Answer
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReferenceArray
@@ -31,13 +34,13 @@ class DialogShowingsLincheckTest {
     // The decision a press makes; that the handler then runs once is checked by the thread tests below.
     @Operation
     fun answer(@Param(name = "player") player: Int, @Param(name = "showing") showing: Int): Boolean =
-        showings.get(player * SHOWINGS + showing)?.let(registry::answer) ?: false
+        showings.get(player * SHOWINGS + showing)?.let { registry.answer(it, PRESS) } ?: false
 
     // answerRegistered is left out: a registered press that races a newer showing answers neither, which no order of the two
     // explains, and is the safe outcome, since the press was made on the dialog the newer showing replaced.
 
     @Operation
-    fun forget(@Param(name = "player") player: Int) = registry.forget(players[player])
+    fun forget(@Param(name = "player") player: Int) = registry.forget(players[player], Answer.Reason.CLOSED)
 
     @AfterEach
     fun forgetEveryShowing() = registry.clear()
@@ -76,5 +79,6 @@ class DialogShowingsLincheckTest {
         const val SHOWINGS = 2
         val players = List(PLAYERS) { UUID(0, it.toLong()) }
         val DIALOG: Key = Key.key("test", "form")
+        val PRESS = DialogPress(null, 0, emptyMap())
     }
 }

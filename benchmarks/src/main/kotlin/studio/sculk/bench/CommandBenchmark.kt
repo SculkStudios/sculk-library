@@ -43,5 +43,5 @@ class CommandBenchmark {
     fun execute(): CommandResult = runBlocking { dispatcher.execute(console, "eco give Steve 125.5") }
 
     @Benchmark
-    fun suggest(): List<String> = dispatcher.suggest(console, "eco gi")
+    fun suggest(): List<String> = runBlocking { dispatcher.suggest(console, "eco gi") }
 }

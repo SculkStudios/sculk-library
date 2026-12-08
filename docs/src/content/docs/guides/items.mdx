@@ -344,6 +344,32 @@ Codecs cover text, booleans, every number type, bytes, UUIDs (16 bytes), keys, e
 an existing one. Stored data is input: a value an older version or another plugin wrote in a
 different shape reads as an `InvalidInput` failure, never as an exception.
 
+Three experimental codecs store richer values:
+
+```kotlin
+@Serializable
+data class Reward(val item: String, val amount: Int, val note: String? = null)
+
+val REWARDS = PdcKey(NamespacedKey("shop", "rewards"), PdcCodec.serializable<List<Reward>>())
+val HELD = PdcKey(NamespacedKey("shop", "held"), PdcCodec.ITEM_STACK)
+val HOME = PdcKey(NamespacedKey("shop", "home"), PdcCodec.LOCATION)
+
+player.write(HOME, StoredLocation.of(player.location))
+val home: Location? = player.read(HOME).getOrNull()?.resolve()
+```
+
+- `serializable<T>()` stores any `@Serializable` value as compact CBOR. Fields a newer plugin
+  version added are skipped when an older one reads, nullable fields round-trip, and bytes that
+  declare more than they hold are refused before the decoder allocates for them.
+- `ITEM_STACK` uses Paper's byte form, upgraded to the running version on read. An empty stack
+  cannot be stored; remove the key instead.
+- `LOCATION` stores a `StoredLocation`: the world's key, the position and the facing. Reading never
+  needs the world, so a location in a world that is not loaded still reads; `resolve()` returns the
+  `Location` while that world is loaded and `null` otherwise, and `at(world)` places it in any world.
+
+There is no nullable codec: an absent key already reads as `null`, and a nullable field belongs in a
+`@Serializable` class.
+
 An entity, block or chunk is read and written on the thread that owns it, its region on Folia and
 Canvas. A tile state is a snapshot, so call `update()` after writing.
 
@@ -358,8 +384,8 @@ happens to its name or lore:
 import net.kyori.adventure.key.Key
 import studio.sculk.item.CustomItems
 
-val items = CustomItems()
-items.define(sculk.scope.resources, blade.with { id = Key.key("shop:sculk_blade") })
+val items = CustomItems(sculk)
+items.define(sculk.scope, blade.with { id = Key.key("shop:sculk_blade") })
 
 val stack = items.create(Key.key("shop:sculk_blade")).getOrThrow()
 items.identify(stack) // shop:sculk_blade
@@ -382,7 +408,7 @@ after they enable and again on every reload, so read items from `onLoad`, never 
 
 ```kotlin
 items.register(sculk.scope.resources, nexoSource)
-nexoSource.onLoad(sculk.scope.resources) { logger.info("Nexo items: ${nexoSource.ids().size}") }
+nexoSource.onLoad(sculk.scope) { logger.info("Nexo items: ${nexoSource.ids().size}") }
 ```
 
 Before the first load `isLoaded` is false, `ids()` is empty, and `items.create` returns an

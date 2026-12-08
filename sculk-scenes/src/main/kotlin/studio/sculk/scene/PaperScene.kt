@@ -236,7 +236,7 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
         val node = nodeOf[entity] ?: return
         val handler = clicks[node] ?: return
         val cooldown = (spec.node(node) as? InteractionNode)?.clickCooldown ?: InteractionNode.DEFAULT_CLICK_COOLDOWN
-        if (!scenes.gate.admit(player.uniqueId, viewers, entity, action, cooldown)) return
+        if (!viewers.sees(player.uniqueId) || !scenes.admitsClick(player.uniqueId, entity, action, cooldown)) return
         try {
             handler(SceneClick(this, node, player, action, hand))
         } catch (failure: Exception) {

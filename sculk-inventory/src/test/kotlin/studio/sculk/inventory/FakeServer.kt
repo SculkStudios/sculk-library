@@ -28,6 +28,7 @@ import org.bukkit.plugin.IllegalPluginAccessException
 import org.bukkit.plugin.Plugin
 import org.bukkit.plugin.PluginManager
 import org.bukkit.plugin.RegisteredListener
+import studio.sculk.execution.SculkScope
 import studio.sculk.paper.OwnerTasks
 import studio.sculk.paper.PaperExecutor
 import studio.sculk.runtime.SculkLog
@@ -103,9 +104,12 @@ internal class FakeServer : AutoCloseable {
         current = this
     }
 
-    /** The hops Sculk's runtime would give the menus: through a real executor over this server's schedulers. */
+    /** A real executor over this server's schedulers, as Sculk's runtime would have. */
+    val executor = PaperExecutor(plugin, "Fake", 4)
+
+    /** The hops Sculk's runtime would give the menus: through [executor]. */
     val tasks: OwnerTasks = OwnerTasks(
-        PaperExecutor(plugin, "Fake", 4),
+        executor,
         object : SculkLog {
             override fun info(message: String) = logger.info(message)
 
@@ -148,6 +152,11 @@ internal class FakeServer : AutoCloseable {
     }
 
     fun player(name: String = "Steve"): FakePlayer = FakePlayer(name)
+
+    /** A plugin scope over [executor]; a coroutine that fails in it is logged as the runtime would. */
+    fun scope(name: String): SculkScope = SculkScope.root(name, executor) { failure ->
+        synchronized(logged) { logged += "SEVERE: $failure" }
+    }
 
     override fun close() {
         HandlerList.unregisterAll(plugin)
@@ -199,7 +208,7 @@ internal class FakeServer : AutoCloseable {
                 "getOpenInventory" -> view
                 "getInventory" -> own.inventory
                 "openInventory" -> open(args[0] as Inventory)
-                "closeInventory" -> closeView()
+                "closeInventory" -> closeView(InventoryCloseEvent.Reason.PLUGIN)
                 else -> null
             }
         }
@@ -247,16 +256,16 @@ internal class FakeServer : AutoCloseable {
         }
 
         private fun show(next: InventoryView): InventoryView {
-            closeView()
+            closeView(InventoryCloseEvent.Reason.OPEN_NEW)
             view = next
             return next
         }
 
-        private fun closeView() {
+        private fun closeView(reason: InventoryCloseEvent.Reason) {
             val closing = view
             if (closing.topInventory === crafting.inventory) return
             view = view(crafting.inventory)
-            fire(InventoryCloseEvent(closing))
+            fire(InventoryCloseEvent(closing, reason))
         }
 
         /** The top inventory's holder, when a menu is open. */
@@ -264,7 +273,7 @@ internal class FakeServer : AutoCloseable {
 
         /** Leaves as Paper has a player leave: the open view closes, then the quit event, then their tasks retire. */
         fun quit() {
-            closeView()
+            closeView(InventoryCloseEvent.Reason.DISCONNECT)
             fire(PlayerQuitEvent(player, null as Component?, PlayerQuitEvent.QuitReason.DISCONNECTED))
             online = false
             val retired = synchronized(pendingTasks) { pendingTasks.filter { it.owner === this }.also { pendingTasks.removeAll(it) } }

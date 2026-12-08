@@ -1,0 +1,11 @@
+# {{name}}
+
+{{#if multi}}
+A Paper plugin in `paper/` and a Velocity plugin in `velocity/`, sharing one build.
+{{/if}}
+{{#unless multi}}
+A {{platform}} plugin. Sources are in `src/main/kotlin`, tests in `src/test/kotlin`.
+{{/unless}}
+Notes for this project go here, outside the block below.
+
+{{agentRules}}

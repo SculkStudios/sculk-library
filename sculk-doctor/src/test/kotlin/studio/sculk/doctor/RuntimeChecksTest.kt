@@ -3,6 +3,7 @@ package studio.sculk.doctor
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import studio.sculk.command.command
 import studio.sculk.diagnostics.DoctorCatalogue
 import studio.sculk.diagnostics.Finding
 import studio.sculk.diagnostics.Severity
@@ -10,6 +11,7 @@ import studio.sculk.doctor.testing.FakeFactSource
 import studio.sculk.getOrThrow
 import studio.sculk.runtime.PlatformInfo
 import studio.sculk.version.MinecraftVersion
+import kotlin.time.Duration.Companion.seconds
 
 class RuntimeChecksTest {
     private val anchors = TestedAnchors(
@@ -40,7 +42,7 @@ class RuntimeChecksTest {
     @Test
     fun `the catalogue has unique runtime ids in order, each with a docs anchor`() {
         val ids = catalogue.map { it.id }
-        assertEquals((101..109).map { "SD$it" }, ids)
+        assertEquals((101..110).map { "SD$it" }, ids)
         assertTrue(ids.all(DoctorCatalogue::isRuntimeId))
         assertEquals("https://docs.sculk.studio/guides/doctor/#sd104", catalogue[3].docsUrl)
     }
@@ -198,6 +200,36 @@ class RuntimeChecksTest {
         val found = only(facts, "SD108")
         assertEquals(2, found.size)
         assertTrue("download 2 libraries" in found[0].message)
+    }
+
+    @Test
+    fun `a word that destroys or reloads needs a permission, a destructive one a confirmation, and every branch something to run`() {
+        val shop = command("shop") {
+            executes {}
+            literal("reload") { executes {} }
+            literal("reset") {
+                permission = "shop.admin"
+                executes {}
+            }
+            literal("wipe") {
+                permission = "shop.admin"
+                confirm(10.seconds)
+                executes {}
+            }
+            literal("open") {
+                literal("now") { executes {} }
+            }
+            literal("empty") {}
+        }
+        val found = only(healthy.copy(commands = listOf(shop)), "SD110")
+        assertEquals(
+            listOf(
+                Severity.WARNING to "/shop reload runs for anyone, but 'reload' changes or reloads what every player relies on.",
+                Severity.INFO to "/shop reset runs at once, without asking the sender to confirm.",
+                Severity.WARNING to "/shop empty leads nowhere: it has nothing to run and nothing after it.",
+            ),
+            found.map { it.severity to it.message },
+        )
     }
 
     @Test

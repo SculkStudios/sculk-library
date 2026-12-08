@@ -11,7 +11,10 @@ import studio.sculk.FailureReporter
 import studio.sculk.ResourceScope
 import studio.sculk.SculkFailureException
 import studio.sculk.SculkHandle
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
+import studio.sculk.diagnostics.ScopeSnapshot
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
@@ -56,8 +59,28 @@ public class SculkScope private constructor(public val resources: ResourceScope,
             }
         }
 
+    private val children = ConcurrentHashMap<ResourceScope, SculkScope>()
+
     /** A scope that closes with this one, or earlier on its own. */
-    public fun child(name: String): SculkScope = attach(resources.child(name), coroutineContext + SupervisorJob(coroutineContext[Job]))
+    public fun child(name: String): SculkScope {
+        val child = attach(resources.child(name), coroutineContext + SupervisorJob(coroutineContext[Job]))
+        children[child.resources] = child
+        child.resources.onClosing { children.remove(child.resources) }
+        return child
+    }
+
+    /**
+     * This scope and every scope below it as they are now, with the coroutines each is running: what
+     * `runtime.inspect()` reports and a leak test asserts on.
+     */
+    @SculkExperimental
+    public fun snapshot(): ScopeSnapshot {
+        val own = resources.snapshot()
+        val childJobs = children.values.mapNotNullTo(HashSet()) { it.coroutineContext[Job] }
+        val running = coroutineContext[Job]?.children?.count { !it.isCompleted && it !in childJobs } ?: 0
+        val nested = resources.children.map { child -> children[child]?.snapshot() ?: child.snapshot() }
+        return ScopeSnapshot(own.name, own.closed, own.resources, running, nested)
+    }
 
     /** Starts a coroutine in this scope. Starting one after the scope closed is a bug and throws. */
     public fun launch(

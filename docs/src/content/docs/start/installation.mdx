@@ -1,5 +1,5 @@
 ---
-title: Install Sculk
+title: Add Sculk to an existing project
 description: "Build Sculk locally, add it through the BOM, the version catalog or sculk-paper-all in Gradle or Maven, and package it into your plugin."
 ---
 
@@ -51,6 +51,9 @@ Every Sculk artifact is JVM 21 bytecode, so one plugin jar runs on both Java gen
 Rebuild after pulling: a snapshot changes without its version changing.
 
 ## Choose how to declare Sculk
+
+A project from [`sculkInit`](/start/new-project/) or one using the [Sculk Gradle plugin](/start/gradle-plugin/)
+needs none of this. For an existing Gradle build, use the catalog; for Maven, the BOM.
 
 Every Sculk module shares one version. Three published artifacts let you write it once:
 

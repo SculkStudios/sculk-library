@@ -19,6 +19,9 @@ import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 import org.apache.maven.plugins.annotations.ResolutionScope;
 import studio.sculk.annotation.SculkStable;
+import studio.sculk.tooling.BuildTool;
+import studio.sculk.tooling.LibraryFindings;
+import studio.sculk.tooling.LibraryLoading;
 import studio.sculk.tooling.PaperLoaderSource;
 import studio.sculk.tooling.PluginFlavour;
 import studio.sculk.tooling.PluginLayout;
@@ -136,6 +139,10 @@ public class MetadataMojo extends AbstractSculkMojo {
             problems.add("Every <pluginDependency> needs a <name>.");
         }
         problems.addAll(PluginMetadataFiles.INSTANCE.problems(metadata));
+        boolean extraRepositories = libraryRepositories != null && !libraryRepositories.isEmpty();
+        LibraryFindings loading = LibraryLoading.INSTANCE.check(flavour, libraries, List.of(), extraRepositories, BuildTool.MAVEN);
+        loading.getWarnings().forEach(getLog()::warn);
+        problems.addAll(loading.getErrors());
         if (!problems.isEmpty()) {
             List<String> lines = new ArrayList<>();
             problems.forEach(problem -> lines.add("  - " + problem));

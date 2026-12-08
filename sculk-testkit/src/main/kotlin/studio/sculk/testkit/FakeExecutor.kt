@@ -1,9 +1,15 @@
+@file:OptIn(SculkInternal::class)
+
 package studio.sculk.testkit
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.future.asCompletableFuture
 import studio.sculk.SculkHandle
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.annotation.SculkInternal
 import studio.sculk.annotation.SculkStable
+import studio.sculk.diagnostics.TaskSnapshot
+import studio.sculk.execution.CallSites
 import studio.sculk.execution.EntityRef
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkExecutor
@@ -42,7 +48,13 @@ public class FakeExecutor(
         PROXY("Fake Velocity"),
     }
 
-    private class Pending(val context: ExecutionContext, var dueTick: Long, val periodTicks: Long?, val work: SculkExecutor.Work) {
+    private class Pending(
+        val context: ExecutionContext,
+        var dueTick: Long,
+        val periodTicks: Long?,
+        val work: SculkExecutor.Work,
+        val site: StackTraceElement?,
+    ) {
         var sequence = 0L
 
         @Volatile
@@ -67,6 +79,12 @@ public class FakeExecutor(
 
     /** Pending work that has not been cancelled. */
     public val pendingCount: Int get() = synchronized(lock) { pending.count { !it.cancelled } }
+
+    /** Pending work that has not been cancelled, with the test or plugin frame that scheduled it. */
+    @SculkExperimental
+    override fun liveTasks(): List<TaskSnapshot> = synchronized(lock) {
+        pending.filter { !it.cancelled }.map { TaskSnapshot(it.context.toString(), it.periodTicks != null, it.site) }
+    }
 
     override fun supports(context: ExecutionContext): Boolean = when (model) {
         ThreadModel.PROXY -> context == ExecutionContext.Proxy || context == ExecutionContext.Async
@@ -108,7 +126,7 @@ public class FakeExecutor(
             if (entity != null && entity.id in removed) {
                 null
             } else {
-                Pending(context, currentTick + delayTicks.coerceAtLeast(1), periodTicks, work).also {
+                Pending(context, currentTick + delayTicks.coerceAtLeast(1), periodTicks, work, CallSites.caller()).also {
                     it.sequence = sequence++
                     pending += it
                 }

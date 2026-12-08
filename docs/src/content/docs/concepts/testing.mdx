@@ -23,7 +23,7 @@ tasks.test {
 ```
 
 The test kit brings `kotlinx-coroutines-test` with it. Any test framework works; Sculk's own tests
-use JUnit Jupiter, and the examples below are taken from them.
+use JUnit Jupiter, as the examples below do.
 
 <Aside>
 The fakes model Sculk's interfaces, not Bukkit. Write the logic you want to test against
@@ -221,6 +221,38 @@ class FakeRuntimeTest {
 To test a feature on several platforms, run the same assertions against
 `FakeRuntime(platform = FakeRuntime.folia())` and `FakeRuntime(platform = FakeRuntime.paper())`:
 code that only works because Paper has one main thread fails on the Folia model.
+
+### Leak audits
+
+A plugin that leaks keeps tasks, coroutines and scopes alive after the thing that made them has
+ended. `assertClean()` closes the runtime as a disabling plugin would, ticks so cancelled coroutines
+unwind, then fails with everything still alive: an open scope, a running coroutine, a pending task
+with the line that scheduled it, and every violation the development thread checker recorded.
+
+```kotlin
+@OptIn(SculkExperimental::class)
+@Test
+fun `the arena leaves nothing behind`() {
+    val runtime = FakeRuntime().also { it.start() }
+    Arena(runtime).open()
+    runtime.assertClean()
+}
+```
+
+For something shorter-lived than the plugin, a player session, a menu or a minigame round, take a
+baseline first. `leakAudit()` remembers what the runtime holds, and its `assertClean()` fails when
+anything was added since: a scope still open, more coroutines, tasks or event handlers, or a new
+thread violation.
+
+```kotlin
+val audit = runtime.leakAudit()
+val round = Round.start(runtime)
+round.finish()
+audit.assertClean()
+```
+
+Both read `runtime.inspect()`, which a plugin can also show on a server: see
+[the Doctor](/guides/doctor/#whats-alive-right-now).
 
 ## Other fakes
 

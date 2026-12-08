@@ -6,6 +6,7 @@ import studio.sculk.permission.Permission
 import studio.sculk.permission.PermissionCheck
 import studio.sculk.text.Amounts
 import java.math.BigDecimal
+import kotlin.reflect.KClass
 import kotlin.time.Duration
 
 /** Marks the command DSL so an inner block cannot reach an outer builder by accident. */
@@ -51,6 +52,7 @@ public fun command(name: String, vararg aliases: String, block: CommandBuilder.(
 public class CommandBuilder internal constructor(private val scope: Draft, private val parent: CommandBuilder?) {
     private var tail: Draft = scope
     private val middleware = mutableListOf<CommandMiddleware>()
+    private val errorHandlers = mutableListOf<ErrorHandler<*>>()
     private val branches = mutableListOf<Pair<Draft, CommandBuilder>>()
 
     // An after() block continues an argument another block owns; its requirement belongs on the
@@ -58,7 +60,10 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
     private val continuesArgument = scope.argument != null
     private val attachedHere = mutableListOf<Draft>()
 
-    /** Shown in help. */
+    /**
+     * What this command or literal branch does, shown in help beside its forms. An `after` block has
+     * no word of its own to describe; describe its arguments with [describe] instead.
+     */
     public var description: String? = null
 
     /**
@@ -128,13 +133,13 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
 
     /** A whole number from [min] to [max], written as digits with an optional leading `-`. */
     public fun integer(name: String, min: Int = Int.MIN_VALUE, max: Int = Int.MAX_VALUE): ArgumentHandle<Int> {
-        require(min <= max) { "<$name> has min $min above max $max." }
+        require(min <= max) { "Argument <$name> after ${path()} has min $min above max $max; swap them." }
         return argument(name, BuiltinArgument.IntegerArgument(min, max))
     }
 
     /** A whole number from [min] to [max], written as [integer] reads one. */
     public fun long(name: String, min: Long = Long.MIN_VALUE, max: Long = Long.MAX_VALUE): ArgumentHandle<Long> {
-        require(min <= max) { "<$name> has min $min above max $max." }
+        require(min <= max) { "Argument <$name> after ${path()} has min $min above max $max; swap them." }
         return argument(name, BuiltinArgument.LongArgument(min, max))
     }
 
@@ -149,13 +154,13 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
         max: BigDecimal? = null,
         amounts: Amounts = Amounts.DEFAULT,
     ): ArgumentHandle<BigDecimal> {
-        require(min == null || max == null || min <= max) { "<$name> has min $min above max $max." }
+        require(min == null || max == null || min <= max) { "Argument <$name> after ${path()} has min $min above max $max; swap them." }
         return argument(name, AmountArgument(min, max, amounts))
     }
 
     /** A finite number from [min] to [max], written as a plain decimal such as `12`, `-0.5` or `.5`. */
     public fun double(name: String, min: Double = -Double.MAX_VALUE, max: Double = Double.MAX_VALUE): ArgumentHandle<Double> {
-        require(min <= max) { "<$name> has min $min above max $max." }
+        require(min <= max) { "Argument <$name> after ${path()} has min $min above max $max; swap them." }
         return argument(name, BuiltinArgument.DoubleArgument(min, max))
     }
 
@@ -179,11 +184,31 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
         argument(name, BuiltinArgument.StringArgument(ArgumentShape.GREEDY, maxLength, null))
 
     /**
-     * One of the keys of [choices], ignoring case, read as its value. Each key is a word as [word]
-     * reads it; keys that differ only in case throw.
+     * One of the keys of [choices], read as its value. Each key is a word as [word] reads it. With
+     * [ignoreCase], the default, keys that differ only in case throw and the server checks the word;
+     * without it the client underlines a wrong word as it is typed; see [BuiltinArgument.ChoiceArgument].
      */
-    public fun <T : Any> choice(name: String, choices: Map<String, T>): ArgumentHandle<T> =
-        argument(name, BuiltinArgument.ChoiceArgument(choices))
+    public fun <T : Any> choice(name: String, choices: Map<String, T>, ignoreCase: Boolean = true): ArgumentHandle<T> =
+        argument(name, BuiltinArgument.ChoiceArgument(choices, ignoreCase))
+
+    /**
+     * A constant of [E], written as [display] names it, lower case by default: `enum<GameMode>("mode")`
+     * reads `survival` as `GameMode.SURVIVAL`. [describe] gives each constant a tooltip template;
+     * see [Arguments.enum] for [ignoreCase].
+     */
+    public inline fun <reified E : Enum<E>> enum(
+        name: String,
+        ignoreCase: Boolean = true,
+        noinline display: (E) -> String = { it.name.lowercase() },
+        noinline describe: (E) -> String? = { null },
+    ): ArgumentHandle<E> = argument(name, Arguments.enum(enumValues<E>().asList(), ignoreCase, display, describe))
+
+    /**
+     * One of the keys [choices] gives for the sender, ignoring case, read as its value:
+     * `choice("world") { source -> worlds.visibleTo(source) }`. See [Arguments.choice].
+     */
+    public fun <T : Any> choice(name: String, choices: (CommandSource) -> Map<String, T>): ArgumentHandle<T> =
+        argument(name, DynamicChoiceArgument(choices))
 
     /** A UUID in its usual hyphenated form. */
     public fun uuid(name: String): ArgumentHandle<java.util.UUID> = argument(name, BuiltinArgument.UuidArgument())
@@ -193,7 +218,7 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
 
     /** A finite duration such as `90s` or `1h30m`, from [min] to [max]; the default [max] leaves it unbounded. */
     public fun duration(name: String, min: Duration = Duration.ZERO, max: Duration = Duration.INFINITE): ArgumentHandle<Duration> {
-        require(min <= max) { "<$name> has min $min above max $max." }
+        require(min <= max) { "Argument <$name> after ${path()} has min $min above max $max; swap them." }
         return argument(name, BuiltinArgument.DurationArgument(min, max))
     }
 
@@ -201,15 +226,25 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
      * A presence flag after the arguments, `--name` or `-short`; it reads as true when written.
      * Flags come after every argument of the chain and may be written in any order.
      */
-    public fun flag(name: String, short: Char? = null): ArgumentHandle<Boolean> = declareFlag(name, short, null, default = false)
+    public fun flag(name: String, short: Char? = null, description: String? = null): ArgumentHandle<Boolean> =
+        declareFlag(name, short, null, default = false, description)
 
-    /** A value flag after the arguments, `--name value`; it reads as null when left out. [type] reads one word. */
-    public fun <T : Any> flag(name: String, type: ArgumentType<T>, short: Char? = null): ArgumentHandle<T?> {
+    /**
+     * A value flag after the arguments, `--name value`; it reads as null when left out. [type] reads one word. [description]
+     * is shown in help and as the flag's suggestion tooltip.
+     */
+    public fun <T : Any> flag(name: String, type: ArgumentType<T>, short: Char? = null, description: String? = null): ArgumentHandle<T?> {
         require(type.shape == ArgumentShape.WORD) { "--$name takes one word, so its type must read a word." }
-        return declareFlag(name, short, type, default = null)
+        return declareFlag(name, short, type, default = null, description)
     }
 
-    private fun <T> declareFlag(name: String, short: Char?, type: ArgumentType<*>?, default: Any?): ArgumentHandle<T> {
+    private fun <T> declareFlag(
+        name: String,
+        short: Char?,
+        type: ArgumentType<*>?,
+        default: Any?,
+        description: String?,
+    ): ArgumentHandle<T> {
         require(ARGUMENT_NAME.matches(name)) { "Flag name '$name' must be lower-case letters, digits, '-' or '_'." }
         require(short == null || short.isLetter()) { "A short flag is one letter, but was '$short'." }
         val group = tail.argument?.takeIf { it.type is FlagsArgument } ?: run {
@@ -224,7 +259,7 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
                 tail = node
             }.argument
         }
-        (group?.type as FlagsArgument).add(FlagDefinition(name, short, type))
+        (group?.type as FlagsArgument).add(FlagDefinition(name, short, type, description))
         val declaration = ArgumentDeclaration(name, type ?: BuiltinArgument.BooleanArgument()).apply {
             this.default = default
             flags = group
@@ -232,11 +267,23 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
         return ArgumentHandle(name, declaration)
     }
 
-    /** Makes this argument optional; it reads as null when left out. Only the last arguments of a chain can be optional. */
+    /** Makes this argument optional; it reads as null when left out. See the other overload for one in the middle. */
     public fun <T : Any> ArgumentHandle<T>.optional(): ArgumentHandle<T?> {
         declaration.optional = true
         @Suppress("UNCHECKED_CAST")
         return this as ArgumentHandle<T?>
+    }
+
+    /**
+     * Makes this argument optional; it reads as [default], worked out for each run, when left out:
+     * `player("target").optional { player }` targets the sender. An optional argument may stand in
+     * the middle of a command when every argument after it is required and reads a fixed number of
+     * words, as in `/give [player] <item>`: the input's length decides whether it was given.
+     */
+    public fun <T : Any> ArgumentHandle<T>.optional(default: CommandContext.() -> T): ArgumentHandle<T> {
+        declaration.optional = true
+        declaration.defaultFrom = default
+        return this
     }
 
     /** Makes this argument optional; it reads as [default] when left out. */
@@ -246,10 +293,41 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
         return this
     }
 
-    /** Replaces this argument's completions, for values that depend on the server or the sender. */
-    public fun <T> ArgumentHandle<T>.suggests(provider: SuggestionProvider): ArgumentHandle<T> {
-        declaration.suggestions = provider
+    /**
+     * Replaces this argument's completions with [provider], for values that depend on the server or
+     * the sender: `suggests { homes.of(source).forEach { add(it.name, "<muted>in <world>", "world" to it.world) } }`.
+     * [provider] may suspend; see [SuggestionProvider] for where it runs and when it is dropped.
+     */
+    public fun <T> ArgumentHandle<T>.suggests(provider: suspend Suggestions.() -> Unit): ArgumentHandle<T> {
+        declaration.suggestions = SuggestionProvider { suggestions -> suggestions.provider() }
         return this
+    }
+
+    /** What this argument is, shown in help when the sender hovers over a form that uses it. */
+    public fun <T> ArgumentHandle<T>.describe(description: String): ArgumentHandle<T> {
+        declaration.description = description
+        return this
+    }
+
+    /** Replaces this argument's completions with the fixed [values]. */
+    public fun <T> ArgumentHandle<T>.suggests(vararg values: String): ArgumentHandle<T> {
+        val fixed = values.toList()
+        declaration.suggestions = SuggestionProvider { suggestions -> suggestions.addAll(fixed) }
+        return this
+    }
+
+    /**
+     * Answers exceptions of [type] thrown by the executors in this block and the blocks inside it, in
+     * place of the generic internal-error message; nothing is logged. A handler in an inner block,
+     * then the first added here, wins over the registry's.
+     */
+    public fun <E : Exception> onError(type: KClass<E>, handler: suspend CommandContext.(E) -> Unit) {
+        errorHandlers += ErrorHandler(type, handler)
+    }
+
+    /** Answers exceptions of [E]; see [onError]. */
+    public inline fun <reified E : Exception> onError(noinline handler: suspend CommandContext.(E) -> Unit) {
+        onError(E::class, handler)
     }
 
     /** Wraps every executor in this block and the blocks inside it, outermost first. */
@@ -257,10 +335,25 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
         this.middleware += middleware
     }
 
-    /** Lets each sender run the executors in this block once per [duration]; see [Cooldown]. */
-    public fun cooldown(duration: Duration) {
-        use(Cooldown(duration))
+    /**
+     * Lets each sender run the executors in this block once per [duration], with a window per value
+     * of the [per] arguments; senders with [bypass] are never held. Windows live in [store], in memory
+     * by default, under this block's path, so blocks sharing a store keep separate windows. See [Cooldown].
+     */
+    public fun cooldown(duration: Duration, vararg per: ArgumentHandle<*>, bypass: String? = null, store: CooldownStore? = null) {
+        use(Cooldown(duration, store ?: MemoryCooldownStore(), blockName(), per.toList(), bypass))
     }
+
+    /**
+     * Lets each sender run the executors in this block at most [count] times in any [window], counted
+     * per value of the [per] arguments; senders with [bypass] are never limited. See [RateLimit].
+     */
+    public fun rateLimit(count: Int, window: Duration, vararg per: ArgumentHandle<*>, bypass: String? = null) {
+        use(RateLimit(count, window, blockName(), per.toList(), bypass))
+    }
+
+    /** The words and argument names from the command to this block, such as `kit give`. */
+    private fun blockName(): String = generateSequence(scope) { it.parent }.map { it.name }.toList().asReversed().joinToString(" ")
 
     /** Asks for the command to be run twice within [window] before it proceeds; see [Confirmation]. */
     public fun confirm(window: Duration) {
@@ -268,34 +361,61 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
     }
 
     /**
-     * Adds a `help` word that lists every form of the command the sender may use, generated from
-     * the tree, under [header]. Only at the top level of a command.
+     * Adds `help [page]`, which lists every form of the command the sender may use, [pageSize] to a
+     * page, generated from the tree: a click puts the form in the sender's chat box, and hovering
+     * shows its description and arguments. See [CommandHelp]. Only at the top level of a command.
      */
-    public fun help(header: String = "<primary>/<command><muted> can be used as:") {
+    public fun help(pageSize: Int = CommandHelp.DEFAULT_PAGE_SIZE) {
         check(parent == null) { "help() belongs at the top level of a command." }
+        require(pageSize > 0) { "A help page holds at least one entry, but was $pageSize." }
         val root = this
         literal("help") {
+            description = "Shows how to use this command"
+            val page = integer("page", min = 1).optional(1).describe("Which page to show")
             executes {
                 val spec = checkNotNull(root.built) { "The command is still being declared." }
-                reply(header, "command" to spec.name)
-                spec.usage(source).forEach { line -> reply("<secondary><line>", "line" to line) }
+                CommandHelp.page(spec.help(source), this[page], pageSize, spec.name, "/${spec.name} help", text, messages).forEach(::reply)
             }
         }
     }
 
-    /** Runs [body] when input ends at the end of the chain. */
+    /**
+     * Runs [body] for any sender when input ends at the end of the chain. With [player], [console]
+     * or [entity] at the same place, those senders run their own body instead.
+     */
     public fun executes(body: suspend CommandContext.() -> Unit) {
-        setExecutor(requiresPlayer = false, body)
+        addHandler(null, "executes", body)
     }
 
-    /** Like [executes], for players only; anyone else gets the players-only message. */
-    public fun player(body: suspend CommandContext.() -> Unit) {
-        setExecutor(requiresPlayer = true, body)
+    /**
+     * Runs [body] for players when input ends at the end of the chain; [PlayerContext] gives the
+     * player without a cast. Other senders get the players-only message unless [executes],
+     * [console] or [entity] declares a body for them at the same place.
+     */
+    public fun player(body: suspend PlayerContext.() -> Unit) {
+        addHandler(setOf(SenderKind.PLAYER), "player") { PlayerContext(this).body() }
     }
 
-    private fun setExecutor(requiresPlayer: Boolean, body: suspend CommandContext.() -> Unit) {
-        check(tail.executor == null) { "<${tail.name}> already has an executor." }
-        tail.executor = PendingExecutor(this, requiresPlayer, body)
+    /** Runs [body] for the server console and remote consoles (RCON) when input ends at the end of the chain. */
+    public fun console(body: suspend CommandContext.() -> Unit) {
+        addHandler(setOf(SenderKind.CONSOLE, SenderKind.REMOTE), "console", body)
+    }
+
+    /**
+     * Runs [body] for entities other than players, such as one under `/execute as`, when input ends
+     * at the end of the chain; [EntityContext] gives the entity on Paper. Proxies have no such sender.
+     */
+    public fun entity(body: suspend EntityContext.() -> Unit) {
+        addHandler(setOf(SenderKind.ENTITY), "entity") { EntityContext(this).body() }
+    }
+
+    private fun addHandler(kinds: Set<SenderKind>?, declared: String, body: suspend CommandContext.() -> Unit) {
+        val pending = tail.executor ?: PendingExecutor(this).also { tail.executor = it }
+        check(pending.builder === this) { "<${tail.name}> already has an executor from another block." }
+        check(pending.handlers.none { it.kinds == kinds || (kinds != null && it.kinds?.any(kinds::contains) == true) }) {
+            "<${tail.name}> already has a body for the senders $declared { } runs for."
+        }
+        pending.handlers += SenderHandler(kinds, body)
     }
 
     private fun attach(parent: Draft, node: Draft) {
@@ -312,17 +432,36 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
         if (parent === scope) attachedHere += node
     }
 
+    /** The input declared so far, such as `/eco give <player>`, so an error names the command it is in. */
+    private fun path(): String = generateSequence(tail) { it.parent }.toList().asReversed().joinToString(" ", prefix = "/") { node ->
+        if (node.argument != null) "<${node.name}>" else node.name
+    }
+
     private fun checkName(name: String) {
         require(ARGUMENT_NAME.matches(name)) { "Argument name '$name' must be lower-case letters, digits, '-' or '_'." }
         val taken = generateSequence(tail) { it.parent }.any { it.argument?.name == name }
-        check(!taken) { "Two arguments on one path are both named <$name>." }
+        check(!taken) { "Two arguments after ${path()} are both named <$name>; rename one, since help and errors name each argument." }
     }
 
     internal fun middlewareChain(): List<CommandMiddleware> = parent?.middlewareChain().orEmpty() + middleware
 
+    internal fun errorChain(): List<ErrorHandler<*>> = errorHandlers + parent?.errorChain().orEmpty()
+
     internal fun build(): CommandNode {
         applyRequirements()
+        applyDescriptions()
         return scope.freeze()
+    }
+
+    private fun applyDescriptions() {
+        if (continuesArgument) {
+            check(description == null) {
+                "An after(<${scope.name}>) block has no word to describe; describe <${scope.name}> with describe()."
+            }
+        } else {
+            scope.description = description
+        }
+        branches.forEach { (_, builder) -> builder.applyDescriptions() }
     }
 
     private fun applyRequirements() {
@@ -344,7 +483,9 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
     }
 }
 
-internal class PendingExecutor(val builder: CommandBuilder, val requiresPlayer: Boolean, val body: suspend CommandContext.() -> Unit)
+internal class PendingExecutor(val builder: CommandBuilder) {
+    val handlers = mutableListOf<SenderHandler>()
+}
 
 /** A mutable node while the DSL runs; frozen into [CommandNode] once the whole command is declared. */
 internal class Draft private constructor(val name: String, val aliases: List<String>, val argument: ArgumentDeclaration?) {
@@ -352,12 +493,17 @@ internal class Draft private constructor(val name: String, val aliases: List<Str
     var parent: Draft? = null
     var executor: PendingExecutor? = null
     var requirement: Requirement = Requirement.NONE
+    var description: String? = null
 
-    fun clashesWith(other: Draft): Boolean = when {
-        argument != null && other.argument != null -> true
-        argument == null && other.argument == null -> (aliases + name).any { it in other.aliases || it == other.name }
-        else -> false
-    }
+    /** The words this node puts in the platform's tree: its own and its aliases, or a choice's literals. */
+    private val words: Set<String>
+        get() = when (val type = argument?.type) {
+            null -> (aliases + name).toSet()
+            is BuiltinArgument.ChoiceArgument<*> -> if (type.compilesToLiterals) type.choices.keys else emptySet()
+            else -> emptySet()
+        }
+
+    fun clashesWith(other: Draft): Boolean = (argument != null && other.argument != null) || words.any { it in other.words }
 
     fun find(declaration: ArgumentDeclaration): Draft? =
         if (argument === declaration) this else children.firstNotNullOfOrNull { if (it.argument != null) it.find(declaration) else null }
@@ -366,9 +512,9 @@ internal class Draft private constructor(val name: String, val aliases: List<Str
         checkOptionalChain()
         val frozenChildren = children.map { it.freeze() }
         val runs = executor ?: inheritedFromOptionalChild()
-        val compiled = runs?.let { CommandExecutor(it.builder.middlewareChain(), it.requiresPlayer, it.body) }
+        val compiled = runs?.let { CommandExecutor(it.builder.middlewareChain(), it.handlers, it, it.builder.errorChain()) }
         return if (argument == null) {
-            CommandNode.Literal(name, aliases, frozenChildren, compiled, requirement)
+            CommandNode.Literal(name, aliases, frozenChildren, compiled, requirement, description)
         } else {
             CommandNode.Argument(
                 ArgumentHandle<Any?>(argument.name, argument),
@@ -377,6 +523,7 @@ internal class Draft private constructor(val name: String, val aliases: List<Str
                 frozenChildren,
                 compiled,
                 requirement,
+                argument.description,
             )
         }
     }
@@ -390,11 +537,22 @@ internal class Draft private constructor(val name: String, val aliases: List<Str
 
     private fun checkOptionalChain() {
         if (argument?.optional != true) return
-        val required = children.firstOrNull { it.argument != null && !it.argument.optional }
-        check(required == null) {
-            "<${required?.name}> is required but follows the optional <$name>; only the last arguments can be optional."
-        }
         check(children.none { it.argument == null }) { "A word cannot follow the optional <$name>." }
+        if (children.none { it.argument?.optional == false }) return
+        check(executor == null) { "A required argument follows the optional <$name>, so input cannot end at <$name>." }
+        // Leaving <name> out shifts every later argument one place; only a fixed count of later arguments tells the two apart.
+        var next: Draft? = children.single()
+        while (next != null) {
+            val later = checkNotNull(next.argument)
+            check(!later.optional && later.type.shape != ArgumentShape.GREEDY && later.type !is FlagsArgument) {
+                "<${later.name}> follows the optional <$name>, which may be left out, so every argument after <$name> must be " +
+                    "required and read a fixed number of words: no optional, greedy or flag arguments."
+            }
+            check(next.children.size <= 1 && next.children.all { it.argument != null }) {
+                "<${later.name}> follows the optional <$name>, so nothing may branch after it."
+            }
+            next = next.children.singleOrNull()
+        }
     }
 
     companion object {

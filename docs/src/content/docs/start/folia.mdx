@@ -6,6 +6,7 @@ support:
   folia: { level: full }
   canvas: { level: full, note: 'a Folia fork; everything here applies' }
   velocity: { level: n/a, note: 'a proxy has no world' }
+compiled: true
 ---
 
 import { Aside } from '~/components/mdx';
@@ -22,11 +23,13 @@ Folia 26.3 server. See [compatibility](/reference/compatibility/).
 ## Declare support
 
 Folia only loads a plugin whose descriptor says it supports Folia. Declare it once no part of your
-plugin uses the Bukkit scheduler or touches the world from a thread that does not own it. With the
-[Gradle plugin](/start/gradle-plugin/), set `foliaSupported = true` and it writes the line for you.
+plugin uses the Bukkit scheduler or touches the world from a thread that does not own it; nothing checks
+this for you. A project generated with `sculkInit --platform folia` already declares it. Otherwise, with
+the [Gradle plugin](/start/gradle-plugin/), set `foliaSupported = true` in the `sculk { }` block and it
+writes the line into `plugin.yml` or `paper-plugin.yml` for you. By hand, the key is the same in both files:
 
 ```yaml
-# plugin.yml
+# plugin.yml or paper-plugin.yml
 name: MyPlugin
 version: 1.0.0
 main: com.example.myplugin.MyPlugin
@@ -47,12 +50,33 @@ the work must own:
 | Files, databases, HTTP | `withAsync { }` | off every tick thread |
 
 ```kotlin
-sculk.scope.launch {
-    val home = withAsync { homes.load(player.uniqueId) }
-    player.teleportTo(home)
-    withEntity(player) { player.sendMessage(Component.text("Welcome home.")) }
+import kotlinx.coroutines.launch
+import net.kyori.adventure.text.Component
+import org.bukkit.Location
+import org.bukkit.entity.Player
+import studio.sculk.execution.withAsync
+import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.teleportTo
+import studio.sculk.paper.withEntity
+import java.util.UUID
+
+fun interface Homes {
+    fun load(player: UUID): Location
+}
+
+fun sendHome(sculk: PaperRuntime, homes: Homes, player: Player) {
+    sculk.scope.launch {
+        val home = withAsync { homes.load(player.uniqueId) }
+        player.teleportTo(home)
+        withEntity(player) { player.sendMessage(Component.text("Welcome home.")) }
+    }
 }
 ```
+
+`withEntity` and `withRegion` exist twice. The versions in `studio.sculk.paper` take Bukkit types, an
+`Entity` or a `Location`; the versions in `studio.sculk.execution` take Sculk's platform-neutral
+`EntityRef` or a world key and chunk coordinates, for code that also runs where Bukkit does not exist,
+such as tests and shared modules. In a Paper plugin, import the `studio.sculk.paper` ones.
 
 `teleportTo` runs on the region that owns the player and returns to the caller's context, so the
 message enters `withEntity` again to reach the player in the region they arrived in.

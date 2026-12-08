@@ -11,12 +11,15 @@ public final class studio/sculk/ResourceScope : studio/sculk/SculkHandle {
 	public static final field Companion Lstudio/sculk/ResourceScope$Companion;
 	public final fun child (Ljava/lang/String;)Lstudio/sculk/ResourceScope;
 	public fun close ()V
+	public final fun getChildren ()Ljava/util/List;
 	public final fun getName ()Ljava/lang/String;
 	public final fun isClosed ()Z
 	public final fun onClose (Lkotlin/jvm/functions/Function0;)Lstudio/sculk/SculkHandle;
 	public final fun onClosing (Lkotlin/jvm/functions/Function0;)Lstudio/sculk/SculkHandle;
 	public final fun own (Ljava/lang/AutoCloseable;)Ljava/lang/AutoCloseable;
+	public final fun ownedHandle (Lkotlin/jvm/functions/Function0;)Lstudio/sculk/SculkHandle;
 	public final fun release (Ljava/lang/AutoCloseable;)V
+	public final fun snapshot ()Lstudio/sculk/diagnostics/ScopeSnapshot;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -317,6 +320,36 @@ public final class studio/sculk/diagnostics/Finding {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class studio/sculk/diagnostics/HandlerSnapshot {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/StackTraceElement;)V
+	public final fun getEvent ()Ljava/lang/String;
+	public final fun getKind ()Ljava/lang/String;
+	public final fun getPriority ()Ljava/lang/String;
+	public final fun getRegisteredAt ()Ljava/lang/StackTraceElement;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/diagnostics/RuntimeSnapshot {
+	public fun <init> (Lstudio/sculk/diagnostics/ScopeSnapshot;Ljava/util/List;Ljava/util/List;Ljava/util/List;)V
+	public final fun describe ()Ljava/util/List;
+	public final fun getHandlers ()Ljava/util/List;
+	public final fun getScopes ()Lstudio/sculk/diagnostics/ScopeSnapshot;
+	public final fun getTasks ()Ljava/util/List;
+	public final fun getViolations ()Ljava/util/List;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/diagnostics/ScopeSnapshot {
+	public fun <init> (Ljava/lang/String;ZIILjava/util/List;)V
+	public final fun all ()Ljava/util/List;
+	public final fun getChildren ()Ljava/util/List;
+	public final fun getClosed ()Z
+	public final fun getCoroutines ()I
+	public final fun getName ()Ljava/lang/String;
+	public final fun getResources ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class studio/sculk/diagnostics/Severity : java/lang/Enum {
 	public static final field ERROR Lstudio/sculk/diagnostics/Severity;
 	public static final field INFO Lstudio/sculk/diagnostics/Severity;
@@ -324,6 +357,14 @@ public final class studio/sculk/diagnostics/Severity : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/diagnostics/Severity;
 	public static fun values ()[Lstudio/sculk/diagnostics/Severity;
+}
+
+public final class studio/sculk/diagnostics/TaskSnapshot {
+	public fun <init> (Ljava/lang/String;ZLjava/lang/StackTraceElement;)V
+	public final fun getContext ()Ljava/lang/String;
+	public final fun getRepeating ()Z
+	public final fun getScheduledAt ()Ljava/lang/StackTraceElement;
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class studio/sculk/lifecycle/Lifecycle {
@@ -357,6 +398,43 @@ public final class studio/sculk/service/ServiceRegistry {
 	public final fun has (Lkotlin/reflect/KClass;)Z
 	public final fun register (Lkotlin/reflect/KClass;Ljava/lang/Object;)Ljava/lang/Object;
 	public final fun require (Lkotlin/reflect/KClass;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/state/Cooldowns {
+	public synthetic fun <init> (JLstudio/sculk/time/SculkClock;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLstudio/sculk/time/SculkClock;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun clear ()V
+	public final fun getDuration-UwyO8pc ()J
+	public final fun getRunning ()Ljava/util/Set;
+	public final fun isReady (Ljava/lang/Object;)Z
+	public final fun remaining-5sfh64U (Ljava/lang/Object;)J
+	public final fun reset (Ljava/lang/Object;)V
+	public final fun start-HG0u8IE (Ljava/lang/Object;J)V
+	public static synthetic fun start-HG0u8IE$default (Lstudio/sculk/state/Cooldowns;Ljava/lang/Object;JILjava/lang/Object;)V
+	public final fun tryUse-HG0u8IE (Ljava/lang/Object;J)Z
+	public static synthetic fun tryUse-HG0u8IE$default (Lstudio/sculk/state/Cooldowns;Ljava/lang/Object;JILjava/lang/Object;)Z
+}
+
+public final class studio/sculk/state/MetaKey {
+	public synthetic fun <init> (Ljava/lang/String;Lkotlin/time/Duration;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Lkotlin/time/Duration;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getName ()Ljava/lang/String;
+	public final fun getTtl-FghU774 ()Lkotlin/time/Duration;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/state/Metadata {
+	public fun <init> ()V
+	public fun <init> (Lstudio/sculk/time/SculkClock;)V
+	public synthetic fun <init> (Lstudio/sculk/time/SculkClock;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun clear (Ljava/lang/Object;)V
+	public final fun get (Ljava/lang/Object;Lstudio/sculk/state/MetaKey;)Ljava/lang/Object;
+	public final fun getOwnerCount ()I
+	public final fun remove (Ljava/lang/Object;Lstudio/sculk/state/MetaKey;)Ljava/lang/Object;
+	public final fun set-Q2Q30fc (Ljava/lang/Object;Lstudio/sculk/state/MetaKey;Ljava/lang/Object;Lkotlin/time/Duration;)V
+	public static synthetic fun set-Q2Q30fc$default (Lstudio/sculk/state/Metadata;Ljava/lang/Object;Lstudio/sculk/state/MetaKey;Ljava/lang/Object;Lkotlin/time/Duration;ILjava/lang/Object;)V
+	public final fun sweep ()V
+	public final fun update (Ljava/lang/Object;Lstudio/sculk/state/MetaKey;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 }
 
 public final class studio/sculk/testing/Faults {

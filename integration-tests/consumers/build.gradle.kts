@@ -175,6 +175,12 @@ abstract class GenerateAndBuild @Inject constructor(private val exec: ExecOperat
         gradle(dir, generated.absolutePath, common + listOf("build", "--warning-mode=fail"))
         val missing = expectedJars.get().filterNot { dir.resolve(it).isFile }
         if (missing.isNotEmpty()) throw GradleException("The generated build did not produce $missing.")
+        // The agent files sculkInit writes are already current, so refreshing them must change nothing.
+        val agents = dir.resolve("AGENTS.md").readText()
+        gradle(dir, generated.absolutePath, common + listOf("sculkAgentFiles", "--warning-mode=fail"))
+        if (dir.resolve("AGENTS.md").readText() != agents) {
+            throw GradleException("sculkAgentFiles rewrote the AGENTS.md sculkInit wrote in $dir.")
+        }
         logger.lifecycle("Generated and built ${dir.name}: ${expectedJars.get().joinToString()}")
     }
 

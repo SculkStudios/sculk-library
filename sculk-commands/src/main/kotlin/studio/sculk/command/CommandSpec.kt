@@ -21,30 +21,74 @@ public class CommandSpec internal constructor(
     public val aliases: List<String> = aliases.toList()
 
     /** One line per runnable path that [source] may use: `/pay <player> <amount>`, with optional arguments in brackets. */
-    public fun usage(source: CommandSource): List<String> = buildList {
-        fun visit(node: CommandNode, path: String) {
-            if (!node.requirement.test(source)) return
-            val here = when (node) {
-                is CommandNode.Literal -> "$path ${node.name}"
+    public fun usage(source: CommandSource): List<String> = help(source).map { it.usage }
 
-                is CommandNode.Argument<*> -> when {
-                    node.type is FlagsArgument -> "$path " + node.type.flags.joinToString(" ") { flag ->
-                        "[--${flag.name}" + (flag.type?.let { " <value>" }.orEmpty()) + "]"
-                    }
+    /**
+     * One entry per runnable path that [source] may use, in declaration order: its usage line, what
+     * it does, and what each argument on it is. A form's description is that of the deepest word on
+     * it that has one, so forms share their branch's description and fall back to the command's.
+     */
+    public fun help(source: CommandSource): List<HelpEntry> = walk { it.requirement.test(source) }.map { it.second }
 
-                    node.handle.isOptional -> "$path [${node.name}]"
-
-                    else -> "$path <${node.name}>"
-                }
-            }
+    /** Every runnable path through nodes that pass [visible], with its help entry, in declaration order. */
+    internal fun walk(visible: (CommandNode) -> Boolean): List<Pair<List<CommandNode>, HelpEntry>> = buildList {
+        fun visit(node: CommandNode, path: List<CommandNode>) {
+            if (!visible(node)) return
+            val here = path + node
             val executor = node.executor
             val delegatesToOptional = node.children.any { child ->
-                child is CommandNode.Argument<*> && child.handle.isOptional && child.executor?.body === executor?.body
+                child is CommandNode.Argument<*> && child.handle.isOptional && child.executor?.origin === executor?.origin
             }
-            if (executor != null && !delegatesToOptional) add("/" + here.trim())
+            if (executor != null && !delegatesToOptional) add(here to HelpEntry.of(this@CommandSpec, here, executor))
             node.children.forEach { visit(it, here) }
         }
-        visit(root, "")
+        visit(root, emptyList())
+    }
+
+    /**
+     * The whole tree as text, one node a line, indented by depth, for snapshot tests and reviews:
+     * words with their aliases, arguments with what they expect, `?` on optional ones, the
+     * permission each node needs in brackets, and `runs <senders>` where input may end.
+     *
+     * ```
+     * /eco (alias economy) [eco.use]
+     *   <player: a word> runs anyone
+     *     give [eco.admin]
+     *       <amount: a whole number of at least 1> runs anyone
+     * ```
+     */
+    public fun tree(): String = buildString {
+        fun line(node: CommandNode, depth: Int) {
+            repeat(depth) { append("  ") }
+            when (node) {
+                is CommandNode.Literal -> {
+                    append(if (depth == 0) "/${node.name}" else node.name)
+                    val aliases = if (depth == 0) this@CommandSpec.aliases else node.aliases
+                    if (aliases.isNotEmpty()) append(" (alias ").append(aliases.joinToString(", ")).append(')')
+                }
+
+                is CommandNode.Argument<*> -> {
+                    append('<').append(node.name).append(": ").append(node.type.expected).append('>')
+                    if (node.handle.isOptional) append('?')
+                }
+            }
+            node.requirement.permission?.let { append(" [").append(it).append(']') }
+            node.executor?.let { executor ->
+                val accepts = executor.accepts
+                append(" runs ").append(
+                    if (accepts.size ==
+                        SenderKind.entries.size
+                    ) {
+                        "anyone"
+                    } else {
+                        accepts.joinToString(", ") { it.describe() }
+                    },
+                )
+            }
+            append('\n')
+            node.children.forEach { line(it, depth + 1) }
+        }
+        line(root, 0)
     }
 
     override fun toString(): String = "CommandSpec(/$name)"
@@ -63,6 +107,18 @@ public sealed class CommandNode {
     /** Who may see and use this node and everything below it. */
     public abstract val requirement: Requirement
 
+    /**
+     * The nodes input may continue with here, in the order a parser tries them. An optional argument
+     * in the middle of a command may be left out, so the arguments after it come first, as if the
+     * sender skipped it, then [children]. Parsers and compilers walk these; help walks [children].
+     */
+    public val routes: List<CommandNode> by lazy {
+        children.filter { it is Argument<*> && it.handle.isOptional && it.children.isNotEmpty() }.flatMap { it.children } + children
+    }
+
+    /** What this word or argument is for, shown in help; null when it has no description of its own. */
+    public abstract val description: String?
+
     /** A fixed word, always lower case. Matching is case-sensitive, as Brigadier's literals are. */
     @SculkStable
     public class Literal internal constructor(
@@ -71,6 +127,7 @@ public sealed class CommandNode {
         children: List<CommandNode>,
         override val executor: CommandExecutor?,
         override val requirement: Requirement,
+        override val description: String? = null,
     ) : CommandNode() {
         /** Other words that lead to this node; help shows only [name]. */
         public val aliases: List<String> = aliases.toList()
@@ -92,6 +149,7 @@ public sealed class CommandNode {
         children: List<CommandNode>,
         override val executor: CommandExecutor?,
         override val requirement: Requirement,
+        override val description: String? = null,
     ) : CommandNode() {
         override val name: String get() = handle.name
         override val children: List<CommandNode> = children.toList()
@@ -115,42 +173,86 @@ public class ArgumentHandle<out T> internal constructor(public val name: String,
 internal class ArgumentDeclaration(val name: String, val type: ArgumentType<*>) {
     var optional = false
     var default: Any? = null
+
+    /** A default worked out for each run, such as the sender's own name; wins over [default]. */
+    var defaultFrom: (CommandContext.() -> Any)? = null
+
+    fun defaultFor(context: CommandContext): Any? = defaultFrom?.invoke(context) ?: default
     var suggestions: SuggestionProvider? = null
+    var description: String? = null
 
     /** For a flag: the trailing flags argument it is read from. */
     var flags: ArgumentDeclaration? = null
 }
 
-/** What runs a command: middleware wrapped around the body, outermost first. */
+/**
+ * What runs a command: one body per kind of sender, with middleware wrapped around it, outermost
+ * first. A body declared for a sender's own kind wins over one declared for every sender.
+ */
 @SculkStable
 public class CommandExecutor internal constructor(
     middleware: List<CommandMiddleware>,
-    public val requiresPlayer: Boolean,
-    internal val body: suspend CommandContext.() -> Unit,
+    handlers: List<SenderHandler>,
+    // The declaration this executor came from; a node that inherits an optional child's executor shares it.
+    internal val origin: Any,
+    errorHandlers: List<ErrorHandler<*>> = emptyList(),
 ) {
     public val middleware: List<CommandMiddleware> = middleware.toList()
 
+    /** The handlers declared with `onError` here and in the blocks around it, nearest first. */
+    public val errorHandlers: List<ErrorHandler<*>> = errorHandlers.toList()
+
+    private val handlers: List<SenderHandler> = handlers.toList()
+
+    /** The kinds of sender this executor runs for. */
+    public val accepts: Set<SenderKind>
+        get() = when {
+            handlers.any { it.kinds == null } -> SenderKind.entries.toSet()
+            else -> handlers.flatMapTo(LinkedHashSet()) { it.kinds.orEmpty() }
+        }
+
     /**
-     * Runs the middleware and the body for [context] in the calling coroutine and reports the
-     * outcome. [CommandContext.fail] and exceptions become results; cancellation propagates.
+     * Runs the middleware and the body for [context]'s sender in the calling coroutine and reports
+     * the outcome. A sender no body accepts gets [CommandResult.WrongSender] before any middleware
+     * runs; [CommandContext.fail] and exceptions become results; cancellation propagates. An
+     * exception that one of [errorHandlers], or else of [registry], handles becomes
+     * [CommandResult.Handled]; a handler that throws in turn leaves [CommandResult.Error].
      */
-    public suspend fun run(context: CommandContext): CommandResult {
-        if (requiresPlayer && !context.source.kind.isPlayer) return CommandResult.PlayersOnly
+    public suspend fun run(context: CommandContext, registry: CommandErrors? = null): CommandResult {
+        val kind = context.source.kind
+        val handler = handlers.firstOrNull { it.kinds?.contains(kind) == true }
+            ?: handlers.firstOrNull { it.kinds == null }
+            ?: return CommandResult.WrongSender(accepts)
         return try {
-            proceed(context, 0)
+            proceed(context, 0, handler)
             CommandResult.Success
         } catch (failed: CommandFailedException) {
             CommandResult.Failed(failed.reason)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
+            handle(context, error, registry)
+        }
+    }
+
+    private suspend fun handle(context: CommandContext, error: Exception, registry: CommandErrors?): CommandResult {
+        val handler = (errorHandlers + registry?.all.orEmpty()).firstOrNull { it.handles(error) } ?: return CommandResult.Error(error)
+        return try {
+            handler.handle(context, error)
+            CommandResult.Handled(error)
+        } catch (failed: CommandFailedException) {
+            CommandResult.Failed(failed.reason)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (again: Exception) {
+            error.addSuppressed(again)
             CommandResult.Error(error)
         }
     }
 
-    private suspend fun proceed(context: CommandContext, index: Int) {
+    private suspend fun proceed(context: CommandContext, index: Int, handler: SenderHandler) {
         if (index == middleware.size) {
-            body(context)
+            handler.body(context)
             return
         }
         val proceeded = AtomicBoolean()
@@ -159,16 +261,13 @@ public class CommandExecutor internal constructor(
             check(proceeded.compareAndSet(false, true)) {
                 "$middleware called proceed twice; a middleware continues a command at most once."
             }
-            proceed(context, index + 1)
+            proceed(context, index + 1, handler)
         }
     }
 }
 
-/** Completions computed per sender, for arguments whose values depend on the server. */
-@SculkStable
-public fun interface SuggestionProvider {
-    public fun suggest(partial: String, source: CommandSource): List<String>
-}
+/** A body for the senders of [kinds], or for every sender when null. */
+internal class SenderHandler(val kinds: Set<SenderKind>?, val body: suspend CommandContext.() -> Unit)
 
 /**
  * A permission check and an extra condition; a sender who fails either never sees the node. A

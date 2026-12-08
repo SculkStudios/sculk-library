@@ -1,0 +1,54 @@
+<!-- BEGIN:sculk-agent-rules -->
+<!-- Written by Sculk Studio. `./gradlew sculkAgentFiles` rewrites this block; edit outside it. -->
+## Sculk Studio {{sculkVersion}}
+
+This project is built on Sculk Studio 6, a Kotlin library for Paper, Folia, Canvas and Velocity plugins.
+Sculk 6 is a rewrite. Sculk 5 names (`SculkPlugin`, `ItemBuilder`, `sculk-common`) do not exist any more,
+and the plain Bukkit way is usually the wrong one here. Look things up instead of recalling them.
+
+### Looking up the API
+
+- Index of the docs: https://docs.sculk.studio/llms.txt. Every page is also Markdown: add `.md` to its
+  path, as in https://docs.sculk.studio/concepts/execution.md.
+- Read before writing code: https://docs.sculk.studio/reference/cheat-sheet.md and
+  https://docs.sculk.studio/reference/common-mistakes.md.
+- Every public declaration as a Kotlin signature: https://docs.sculk.studio/api-index.txt, or one module at
+  https://docs.sculk.studio/api-index/sculk-commands.txt. A function that is not listed does not exist.
+- The site documents the newest 6.x build; this project uses {{sculkVersion}}. Where they disagree, the
+  sources in the Sculk jars win.
+
+### Threading
+
+- Code runs on the thread that owns what it touches. A player or entity: `withEntity(player) { }`, which
+  returns `EntityResult.Gone` if it left. A block or chunk: `withRegion(location) { }`. World-wide state:
+  `withGlobal { }`. Blocking I/O: `withAsync { }`.
+- These suspend. Call them from a Sculk scope: `sculk.scope`, a command's `executes`, an `observe` handler.
+- Folia and Canvas have no main thread. Code that works on Paper by luck fails there. Velocity has no
+  world at all: work runs on the proxy executor or `withAsync`.
+- Never `Bukkit.getScheduler()`, `BukkitRunnable`, `runBlocking`, `GlobalScope` or `Thread.sleep`.
+
+### Do
+
+- Commands: `command("name") { executes { reply("<green>Hi <name>", "name" to source.name) } }`,
+  registered with `sculk.commands().register(spec)`.
+- Events: `sculk.events.listen<E> { }` decides an event on its own thread; `observe<E> { }` runs suspending
+  work after the event is decided.
+- Text: MiniMessage templates with values as placeholders: `player.send("<gray>Balance: <amount>", "amount" to balance)`.
+- Fallible I/O and user input return `SculkResult`: use `fold`, `getOrElse` or `onFailure`.
+- Everything you start (listeners, tasks, menus) belongs to a scope and stops when the scope closes.
+- APIs marked `@SculkExperimental` need `@OptIn(SculkExperimental::class)` and may change in a minor release.
+- Tests use the fakes in `sculk-testkit` (`FakeRuntime`, `FakeExecutor`), not mocks.
+
+### Don't
+
+- Don't concatenate or `replace()` values into a MiniMessage template: a player's name would parse as tags.
+- Don't declare commands in `plugin.yml` or implement `CommandExecutor`.
+- Don't use `ChatColor` or `§` codes.
+- Don't wrap a `SculkResult` call in `try`/`catch`: expected failures are values, not exceptions.
+- Don't use `!!`.
+
+### Build
+
+- `./gradlew build` compiles, tests and runs `sculkDoctor`; each Doctor finding names its fix.
+- `./gradlew runServer`, `runFolia` or `runVelocity` starts a test server with the plugin.
+<!-- END:sculk-agent-rules -->

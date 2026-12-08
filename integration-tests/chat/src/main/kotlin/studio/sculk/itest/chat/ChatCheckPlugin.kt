@@ -15,7 +15,7 @@ import studio.sculk.chat.Chat
 import studio.sculk.chat.ChatChannel
 import studio.sculk.chat.ChatFormat
 import studio.sculk.chat.FilterResult
-import studio.sculk.chat.ClickCallbacks
+import studio.sculk.paper.ClickCallbacks
 import studio.sculk.text.ClickCallbacks
 import studio.sculk.execution.SculkScope
 import studio.sculk.itest.bot.BotDriver

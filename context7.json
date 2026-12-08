@@ -1,0 +1,17 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "Sculk Studio",
+  "description": "Kotlin library for Paper, Folia, Canvas and Velocity plugins: commands, menus, configs, HUDs, placeholders, storage and Folia-safe execution, with test fakes for every interface.",
+  "branch": "dev",
+  "folders": ["docs/src/content/docs", "examples"],
+  "excludeFolders": ["docs/research", "docs/adr", "docs/node_modules", "docs/dist", "build", "integration-tests", "benchmarks"],
+  "rules": [
+    "Sculk 6 is a rewrite: Sculk 5 names such as SculkPlugin, ItemBuilder and sculk-common do not exist in it.",
+    "Extend SculkPaperPlugin and register everything in suspend fun start(), or call Sculk.attach(this) in a JavaPlugin's onEnable and close the runtime in onDisable.",
+    "Never use the Bukkit scheduler, runBlocking or GlobalScope. Run world work in withEntity, withRegion or withGlobal, slow work in withAsync, and tasks with sculk.scope.repeating or delayed.",
+    "Templates are trusted MiniMessage; values go in as \"name\" to value pairs, never by string concatenation or replace().",
+    "File, network and player-input calls return SculkResult: branch with getOrElse, fold or onFailure instead of catching exceptions.",
+    "APIs marked @SculkExperimental need @OptIn(SculkExperimental::class).",
+    "Every public declaration is listed at https://docs.sculk.studio/api-index.txt; a function not listed there does not exist."
+  ]
+}

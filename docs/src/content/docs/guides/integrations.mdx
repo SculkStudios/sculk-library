@@ -205,10 +205,10 @@ every reload, so never read them in `onEnable`: register the source, then wait f
 Asking for an item before then gives `ItemsNotLoaded`, not an unknown id.
 
 ```kotlin
-val items = CustomItems()
+val items = CustomItems(sculk)
 craftEngineItems(sculk).onSuccess { source ->
-    items.register(sculk.scope.resources, source)
-    source.onLoad(sculk.scope.resources) { rewards.reload(items) }
+    items.register(sculk.scope, source)
+    source.onLoad(sculk.scope) { rewards.reload(items) }
 }
 ```
 
@@ -249,6 +249,28 @@ Files load and save off the server thread. FastAsyncWorldEdit edits off the tick
 edits on the thread owning the cuboid: on Folia an edit spanning more than one region fails with
 `UnsupportedCapability` instead of being half applied, so split large edits or use
 FastAsyncWorldEdit on Paper.
+
+## Publishing your own plugin's API
+
+A plugin other plugins build on, an economy, punishments or votes, publishes its API through
+Bukkit's `ServicesManager`, as Vault and LuckPerms do. `publishService` registers it and
+unregisters it when the plugin scope closes, or a narrower scope you pass:
+
+```kotlin
+@OptIn(SculkExperimental::class)
+override suspend fun start() {
+    sculk.publishService<VotesApi>(VotesService(database), ServicePriority.Normal)
+}
+```
+
+Another plugin, with yours as a dependency, reads it with `sculk.findService<VotesApi>()`, which is
+`null` when nothing is published. Read it where you use it: the publishing plugin can be disabled.
+
+The API type must live in a jar both plugins load without relocation, usually your plugin's own API
+package; Sculk itself is relocated into each plugin, so a Sculk type would be a different class to
+each. `runtime.services` stays private to your plugin on purpose; publishing is the explicit way to
+share. Velocity has no services manager: proxy plugins expose an API through their main class, which
+others reach with `PluginManager.getPlugin(id)`.
 
 ## Testing
 
