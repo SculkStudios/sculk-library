@@ -24,7 +24,7 @@ dependencies {
 // and a newer upload fails the download until the pin moves (ADR-0039).
 val packetEvents = "PacketEvents2150"
 val protocolLibRelease = "ProtocolLib540"
-val protocolLibDev = "ProtocolLibDev20261126"
+val protocolLibDev = "ProtocolLibDev20261208"
 // The release Sculk compiles against, and the first that supports 26.4.
 registerVerifiedDownload(
     packetEvents,
@@ -39,7 +39,7 @@ registerVerifiedDownload(
 registerVerifiedDownload(
     protocolLibDev,
     "https://github.com/dmulloy2/ProtocolLib/releases/download/dev-build/ProtocolLib.jar",
-    "0deb6ae177a5de4d7259d5feb3617564055000f50140198bfa1c9bd4c970a277",
+    "c819672ddae2a79f98d5c749f94e81df7dc6165ec35dc266c4cfb07fe3bab486",
 )
 
 // Two real clients see what the packets API sends, observes and guards (ADR-0039): over PacketEvents
