@@ -23,22 +23,17 @@ export const CATEGORIES: readonly { id: string; label: string; icon: string; pag
 	{ id: 'introduction', label: 'Introduction', icon: 'book', pages: [{ id: 'start/why-sculk' }, { id: 'start/examples' }] },
 	{
 		id: 'setup',
-		label: 'Setup',
+		label: 'Start',
 		icon: 'server',
-		pages: [
-			{ id: 'start/installation' },
-			{ id: 'start/new-project' },
-			{ id: 'start/gradle-plugin' },
-			{ id: 'start/maven-plugin' },
-			{ id: 'guides/doctor' },
-			{ id: 'guides/publishing', label: 'Publishing' },
-			{ id: 'guides/updates' },
-			{ id: 'start/first-plugin' },
-			{ id: 'start/folia' },
-			{ id: 'start/canvas' },
-			{ id: 'start/velocity' },
-		],
+		pages: [{ id: 'start/installation' }, { id: 'start/new-project' }, { id: 'start/first-plugin' }],
 	},
+	{
+		id: 'build-tools',
+		label: 'Build tools',
+		icon: 'terminal',
+		pages: [{ id: 'start/gradle-plugin' }, { id: 'start/maven-plugin' }, { id: 'guides/doctor' }],
+	},
+	{ id: 'platforms', label: 'Platforms', icon: 'layers', pages: [{ id: 'start/folia' }, { id: 'start/canvas' }, { id: 'start/velocity' }] },
 	{
 		id: 'concepts',
 		label: 'Core concepts',
@@ -51,6 +46,7 @@ export const CATEGORIES: readonly { id: string; label: string; icon: string; pag
 			{ id: 'concepts/capabilities' },
 			{ id: 'concepts/results' },
 			{ id: 'concepts/testing' },
+			{ id: 'guides/security' },
 		],
 	},
 	{
@@ -84,6 +80,7 @@ export const CATEGORIES: readonly { id: string; label: string; icon: string; pag
 		pages: [{ id: 'guides/databases' }, { id: 'guides/caching' }, { id: 'guides/networking' }, { id: 'guides/connections' }, { id: 'guides/web' }, { id: 'guides/discord' }],
 	},
 	{ id: 'integrations', label: 'Integrations', icon: 'layers', pages: [{ id: 'guides/integrations' }] },
+	{ id: 'release', label: 'Release', icon: 'file', pages: [{ id: 'guides/publishing', label: 'Publishing' }, { id: 'guides/updates' }] },
 	{
 		id: 'migrate',
 		label: 'Migrating',
