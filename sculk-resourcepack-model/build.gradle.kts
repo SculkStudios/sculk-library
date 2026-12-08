@@ -11,12 +11,12 @@ description = "Sculk Studio resource pack model: typed item model definitions, m
     "equipment, sounds and language files, a pack builder with merging and conflict detection, the pack format " +
     "table and version rules. No platform API, so the Gradle plugin and a running server share it (ADR-0059)."
 
-// The Gradle plugin loads this module with Gradle's embedded Kotlin standard library, which reads metadata at
-// language level 2.2 from Gradle 9.7 on (ADR-0049), so nothing newer may be compiled in.
+// The Gradle plugin loads this module with Gradle's embedded Kotlin standard library, and from Gradle 9.7 on
+// build scripts read metadata at language level 2.2, which accepts 2.3 and nothing newer (ADR-0049).
 kotlin {
     compilerOptions {
-        languageVersion = KotlinVersion.KOTLIN_2_2
-        apiVersion = KotlinVersion.KOTLIN_2_2
+        languageVersion = KotlinVersion.KOTLIN_2_3
+        apiVersion = KotlinVersion.KOTLIN_2_3
         // The whole module is experimental (API_POLICY.md), so its own uses of its API need no opt-in at each site.
         optIn.add("studio.sculk.annotation.SculkExperimental")
     }

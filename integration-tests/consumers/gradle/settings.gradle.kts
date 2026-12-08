@@ -19,4 +19,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "sculk-consumer"
 
-include("bom", "catalog", "paper-all")
+include("bom", "catalog", "kotlin", "paper-all")

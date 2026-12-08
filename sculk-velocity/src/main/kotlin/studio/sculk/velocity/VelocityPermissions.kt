@@ -64,7 +64,7 @@ public class VelocityPermissionSubject(public val source: CommandSource, private
             when (source.getPermissionValue(node)) {
                 Tristate.TRUE -> true
                 Tristate.FALSE -> false
-                Tristate.UNDEFINED -> null
+                Tristate.UNDEFINED, null -> null
             }
         }
 

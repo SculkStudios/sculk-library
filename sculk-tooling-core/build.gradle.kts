@@ -12,11 +12,12 @@ description = "Sculk Studio author tooling core: plugin metadata, the Paper libr
     "the Doctor check catalogue, shared by the Gradle and Maven plugins. No build-tool API."
 
 // This code runs inside Gradle's plugin class loader, where Gradle's embedded Kotlin standard library
-// wins; Gradle 9.7 and later read language level 2.2, so nothing newer may be compiled in (ADR-0049).
+// (2.4.0 on Gradle 9.7) wins, and build scripts read metadata at language level 2.2, which accepts 2.3 and
+// nothing newer (ADR-0049). Kotlin 2.5 no longer compiles at 2.2.
 kotlin {
     compilerOptions {
-        languageVersion = KotlinVersion.KOTLIN_2_2
-        apiVersion = KotlinVersion.KOTLIN_2_2
+        languageVersion = KotlinVersion.KOTLIN_2_3
+        apiVersion = KotlinVersion.KOTLIN_2_3
         // The finding model in sculk-core is experimental and shared with the runtime Doctor (ADR-0052).
         optIn.add("studio.sculk.annotation.SculkExperimental")
     }

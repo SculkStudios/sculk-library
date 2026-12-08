@@ -16,6 +16,9 @@ kotlin {
         jvmTarget = JvmTarget.JVM_21
         // jvmTarget alone still resolves against the JDK 25 class library; this is the fence.
         freeCompilerArgs.add("-Xjdk-release=$targetJdk")
+        // Off until the codebase is swept for dropped results: with warnings as errors, Kotlin 2.5's default
+        // `check` mode fails the build on every ignored stdlib result.
+        freeCompilerArgs.add("-Xreturn-value-checker=disable")
     }
 }
 

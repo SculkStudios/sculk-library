@@ -60,6 +60,12 @@ support it yet. Folia and Canvas have no 26.4 build. Sculk handles the 26.4 API 
 registry events by key, sound-typed item components, the ping contact and the release candidate's
 version name. The full list and the per-suite results are in `COMPATIBILITY.md`.
 
+## Kotlin
+
+Sculk is compiled with Kotlin 2.5.0. Kotlin reads metadata one version ahead, so your plugin needs
+**Kotlin 2.4 or newer** to compile against Sculk; 2.5.0 is recommended. The build proves the floor with a
+consumer on Kotlin 2.4.21 that compiles against freshly published Sculk.
+
 ## Java
 
 Every published artifact is JVM 21 bytecode. Paper 1.21.x runs on Java 21; Paper 26.x, Canvas and

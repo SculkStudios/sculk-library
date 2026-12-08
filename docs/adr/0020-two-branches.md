@@ -27,3 +27,7 @@ is approved on the dependency dashboard.
 ## Consequences
 
 5.x fixes, if any are needed before 6.0, go to `main` and are tagged. CI runs on both branches.
+
+When 6 replaces `main`, 5.x maintenance moves to a `5.x` branch. `renovate.json` is written for that end
+state: it targets `main` and `5.x`, takes only patch releases on `5.x`, and never automerges. Renovate reads
+its configuration from the default branch, so none of this applies until this file reaches `main`.
