@@ -1,5 +1,6 @@
 package studio.sculk.effect
 
+import net.kyori.adventure.key.Key
 import org.bukkit.Color
 import org.bukkit.Particle
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -9,6 +10,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import studio.sculk.SculkFailure
 import studio.sculk.getOrThrow
+import studio.sculk.registry.UnknownEntry
 
 /** Particle specs: which data fits which particle, colour changes, and names read from configuration. */
 class ParticleSpecTest {
@@ -86,11 +88,42 @@ class ParticleSpecTest {
     }
 
     @Test
-    fun `a malformed, missing or data-hungry particle name is invalid input`() {
-        assertTrue(ParticleSpec.parse("not a key!") is SculkFailure.InvalidInput)
-        val missing = ParticleSpec.parse("minecraft:no_such_particle")
-        assertTrue(missing is SculkFailure.InvalidInput && missing.hint?.contains("newer Minecraft") == true)
-        val dust = ParticleSpec.parse("dust")
-        assertTrue(dust is SculkFailure.InvalidInput && dust.hint?.contains("ParticleSpec.dust") == true)
+    fun `an unknown particle name fails with the closest real ones`() {
+        assertTrue(ParticleSpec.parse("not a key!") is SculkFailure)
+        val missing = ParticleSpec.parse("minecraft:end_rodd") as UnknownEntry
+        assertTrue(Key.key("minecraft:end_rod") in missing.suggestions, missing.describe())
+    }
+
+    @Test
+    fun `particle data is read after the name`() {
+        assertEquals(ParticleSpec.dust(Color.RED, 1.5f), ParticleSpec.parse("dust #ff0000 1.5").getOrThrow())
+        assertEquals(ParticleSpec.dust(Color.fromRGB(0, 128, 255)), ParticleSpec.parse("DUST 0,128,255").getOrThrow())
+        assertEquals(
+            ParticleSpec.dustTransition(Color.RED, Color.BLUE),
+            ParticleSpec.parse("dust_color_transition #ff0000 #0000ff").getOrThrow(),
+        )
+        assertEquals(
+            ParticleData.Block.of("minecraft:oak_log[axis=y]"),
+            ParticleSpec.parse("falling_dust minecraft:oak_log[axis=y]").getOrThrow().data,
+        )
+        assertEquals(ParticleSpec.shriek(10), ParticleSpec.parse("shriek 10").getOrThrow())
+        assertEquals(ParticleSpec.sculkCharge(0.5f), ParticleSpec.parse("sculk_charge 0.5").getOrThrow())
+    }
+
+    @Test
+    fun `spawn options follow the data in any order`() {
+        val spec = ParticleSpec.parse("end_rod speed=0.01 count=5 spread=0.2").getOrThrow()
+        assertEquals(ParticleSpec.of(Particle.END_ROD).with(count = 5, spread = Vec3d.of(0.2), speed = 0.01), spec)
+        assertEquals(Vec3d(1.0, 0.0, 2.0), ParticleSpec.parse("flame spread=1,0,2").getOrThrow().spread)
+    }
+
+    @Test
+    fun `missing, extra or malformed data is invalid input naming what the particle takes`() {
+        val dust = ParticleSpec.parse("dust") as SculkFailure.InvalidInput
+        assertTrue("a colour" in dust.expected, dust.describe())
+        assertTrue(ParticleSpec.parse("flame #ff0000") is SculkFailure.InvalidInput)
+        assertTrue(ParticleSpec.parse("dust #ff0000 9") is SculkFailure.InvalidInput)
+        assertTrue(ParticleSpec.parse("flame count=-1") is SculkFailure.InvalidInput)
+        assertTrue(ParticleSpec.parse("flame colour=red") is SculkFailure.InvalidInput)
     }
 }

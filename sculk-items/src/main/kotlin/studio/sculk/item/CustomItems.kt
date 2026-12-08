@@ -1,3 +1,5 @@
+@file:OptIn(SculkExperimental::class)
+
 package studio.sculk.item
 
 import net.kyori.adventure.key.Key
@@ -15,6 +17,7 @@ import studio.sculk.map
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.paper.service
 import studio.sculk.pdc.read
+import studio.sculk.registry.RegistryNames
 import studio.sculk.text.Text
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -98,7 +101,13 @@ public class CustomItems internal constructor() {
         val candidates = providers.filter { it.answersFor(id) }
         candidates.firstNotNullOfOrNull { it.create(id, amount) }?.let { return SculkResult.success(it) }
         candidates.filterIsInstance<CustomItemSource>().firstOrNull { !it.isLoaded }?.let { return ItemsNotLoaded(it.plugin) }
-        return SculkFailure.InvalidInput("custom item", "a defined or provided item id", id.asString())
+        val closest = RegistryNames.closest(id.asString(), specs.keys.map { it.asString() }, 3)
+        return SculkFailure.InvalidInput(
+            "custom item",
+            "a defined or provided item id",
+            id.asString(),
+            closest.takeIf { it.isNotEmpty() }?.let { "Did you mean ${it.joinToString(" or ")}?" },
+        )
     }
 
     /**
@@ -110,7 +119,12 @@ public class CustomItems internal constructor() {
         if (!ref.isVanilla) return create(ref.key, amount, text)
         val material = Material.matchMaterial(ref.key.asString())
             ?.takeIf { it.isItem && !it.isAir }
-            ?: return SculkFailure.InvalidInput("item", "an item this server knows", ref.toString())
+            ?: return SculkFailure.InvalidInput(
+                "item",
+                "an item this server knows",
+                ref.toString(),
+                (VanillaItems.names.resolve(ref.key.asString()) as? SculkFailure)?.hint,
+            )
         if (amount !in 1..material.maxStackSize) return invalidAmount(ref.key, amount, material.maxStackSize)
         return SculkResult.success(ItemStack(material, amount))
     }

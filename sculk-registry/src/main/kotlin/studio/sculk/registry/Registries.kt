@@ -1,3 +1,5 @@
+@file:OptIn(SculkExperimental::class)
+
 package studio.sculk.registry
 
 import io.papermc.paper.registry.RegistryAccess
@@ -10,6 +12,8 @@ import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
+import studio.sculk.flatMap
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Reads the server's registries by key, for keys that come from configuration or commands and so
@@ -55,9 +59,42 @@ public object Registries {
                     "check that the plugin adding ${key.asString()} registered it there.",
             )
 
-            else -> SculkFailure.InvalidInput(name.asString(), "a registered entry", key.asString())
+            else -> SculkFailure.InvalidInput(
+                name.asString(),
+                "a registered entry",
+                key.asString(),
+                hint = UnknownEntry(name, key.asString(), names(registry).closest(key.asString())).hint,
+            )
         }
     }
+
+    /**
+     * The entry [text] names as people type it: a key, a bare `minecraft` path, any case, spaces or
+     * dashes for underscores, a Bukkit constant (`DIAMOND_SWORD`, `ENTITY_EXPERIENCE_ORB_PICKUP`) or
+     * an old Bukkit name (`INCREASE_DAMAGE`, `GENERIC_MAX_HEALTH`, `REDSTONE`). An [UnknownEntry] with
+     * the closest names when nothing matches; see [RegistryNames.resolve] for the order tried.
+     */
+    @SculkExperimental
+    public fun <T : Keyed> parse(registry: RegistryKey<T>, text: String): SculkResult<T> =
+        names(registry).resolve(text).flatMap { get(registry, it) }
+
+    /** Up to [limit] keys of [registry] that start with [prefix], for tab completion; see [RegistryNames.suggest]. */
+    @SculkExperimental
+    public fun suggest(registry: RegistryKey<*>, prefix: String, limit: Int = RegistryNames.DEFAULT_SUGGESTIONS): List<Key> =
+        names(registry).suggest(prefix, limit)
+
+    /**
+     * The names of every entry of [registry] on the running server, read on the first call and kept,
+     * since entries do not change after bootstrap; so the first call comes once the server has started.
+     */
+    @SculkExperimental
+    public fun names(registry: RegistryKey<*>): RegistryNames = names.computeIfAbsent(registry) {
+        @Suppress("UNCHECKED_CAST")
+        val entries = RegistryAccess.registryAccess().getRegistry(registry as RegistryKey<Keyed>)
+        RegistryNames.of(registry.key(), entries.map { it.key() })
+    }
+
+    private val names = ConcurrentHashMap<RegistryKey<*>, RegistryNames>()
 
     /** Every entry tagged [tag] in [registry], or [SculkFailure.InvalidInput] when no such tag exists. */
     public fun <T : Keyed> tag(registry: RegistryKey<T>, tag: Key): SculkResult<Set<T>> {

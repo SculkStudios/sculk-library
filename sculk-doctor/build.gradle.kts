@@ -32,7 +32,7 @@ dependencies {
 
 // What Sculk was tested against when this module was built: the pinned servers and plugins, never the
 // canary's, and every published module's name, so a running server can be compared with them (ADR-0052).
-val matrix = ServerMatrix.read(rootProject.file(ServerMatrix.FILE))
+val matrix = ServerMatrix.pinned(project)
 val moduleNames = objects.listProperty<String>()
 whenAllProjectsEvaluated { moduleNames.set(PublishedModules.libraries(rootProject).map { it.name }) }
 
@@ -58,13 +58,15 @@ val generateTestedAnchors = tasks.register("generateTestedAnchors") {
         "plugins" to testedPlugins.joinToString(",") { (name, version) -> "$name=$version" },
     )
     val output = layout.buildDirectory.dir("generated/sculk-doctor")
+    // A local, so the action captures the property and not the build script (configuration cache).
+    val modules = moduleNames
     inputs.property("values", values)
-    inputs.property("modules", moduleNames)
+    inputs.property("modules", modules)
     outputs.dir(output)
     doLast {
         val file = output.get().file("studio/sculk/doctor/tested.properties").asFile
         file.parentFile.mkdirs()
-        val lines = values + ("modules" to moduleNames.get().joinToString(","))
+        val lines = values + ("modules" to modules.get().joinToString(","))
         file.writeText(lines.entries.joinToString("\n", postfix = "\n") { (key, value) -> "$key=$value" })
     }
 }

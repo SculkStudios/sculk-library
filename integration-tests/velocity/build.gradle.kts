@@ -58,7 +58,9 @@ val hubPort = 25783
 
 // Paper's own downloads service pins the build and its SHA-256; the proxy starts this jar itself.
 val downloadBackend = tasks.register("downloadPaperBackend") {
-    val jar = layout.buildDirectory.file("server-jars/paper-${backend.version}-${backend.build}.jar")
+    // Locals, here and in the tasks below, so the actions capture values and not the build script (configuration cache).
+    val backend = backend
+    val jar =layout.buildDirectory.file("server-jars/paper-${backend.version}-${backend.build}.jar")
     inputs.property("build", "${backend.version}/${backend.build}")
     outputs.file(jar)
     doLast {
@@ -87,21 +89,44 @@ val runProxy = tasks.register<RunVelocity>("threadingVelocity") {
     dependsOn(downloadBackend)
     inputs.file(backendPlugin)
     inputs.file(botJar)
+    val proxyDir = proxyDir
+    val backendDir = backendDir
+    val hubDir = hubDir
+    val resultsFile = resultsFile
+    val backendPlugin = backendPlugin
+    val backendJar = downloadBackend.map { it.outputs.files.singleFile }
+    val botJar = botJar
+    val botJava = botJava
+    val backendPort = backendPort
+    val hubPort = hubPort
+    val config = velocityConfig()
     jvmArgs("-Xmx512m", "-Dsculk.development=true")
     jvmArgumentProviders.add {
         listOf(
             "-Dsculk.itest.paper.dir=${backendDir.get().asFile.absolutePath}",
             "-Dsculk.itest.hub.dir=${hubDir.get().asFile.absolutePath}",
-            "-Dsculk.itest.paper.jar=${downloadBackend.get().outputs.files.singleFile.absolutePath}",
+            "-Dsculk.itest.paper.jar=${backendJar.get().absolutePath}",
             "-Dsculk.itest.bot.jar=${botJar.get().asFile.absolutePath}",
             "-Dsculk.itest.bot.java=${botJava.get()}",
         )
     }
-    standardInput = InputStream.nullInputStream()
     timeout = Duration.ofMinutes(12)
     // The proxy starts its two Paper backends itself; together they count as one run.
     usesService(serverRunLimit())
     doFirst {
+        // Set as the task runs: the configuration cache stores only System.in, and run-task would hand the console to the proxy.
+        (this as RunVelocity).standardInput = InputStream.nullInputStream()
+        // A Paper directory behind this proxy on port, with a fresh world and no plugins left from earlier runs.
+        fun prepareBackend(root: File, port: Int, secret: String) {
+            prepareTestServerDirectory(root, port)
+            root.resolve("plugins").deleteRecursively()
+            root.resolve("plugins").mkdirs()
+            root.resolve("config").mkdirs()
+            root.resolve("config/paper-global.yml").writeText(
+                "proxies:\n  velocity:\n    enabled: true\n    online-mode: false\n    secret: '$secret'\n",
+            )
+        }
+
         val proxyRoot = proxyDir.get().asFile.apply { mkdirs() }
         resultsFile.get().asFile.delete()
         // The example saves maintenance state; each run starts from its defaults.
@@ -110,23 +135,12 @@ val runProxy = tasks.register<RunVelocity>("threadingVelocity") {
         val secret = HexFormat.of().formatHex(ByteArray(24).also(SecureRandom()::nextBytes))
         proxyRoot.resolve("forwarding.secret").writeText(secret)
         proxyRoot.resolve("network.secret").writeText(HexFormat.of().formatHex(ByteArray(32).also(SecureRandom()::nextBytes)))
-        proxyRoot.resolve("velocity.toml").writeText(velocityConfig())
+        proxyRoot.resolve("velocity.toml").writeText(config)
         // The lobby runs the backend plugin; the hub is a plain Paper the client switches to.
         prepareBackend(backendDir.get().asFile, backendPort, secret)
         backendPlugin.get().asFile.copyTo(backendDir.get().asFile.resolve("plugins/SculkNetworkBackend.jar"), overwrite = true)
         prepareBackend(hubDir.get().asFile, hubPort, secret)
     }
-}
-
-/** A Paper directory behind this proxy on [port], with a fresh world and no plugins left from earlier runs. */
-fun prepareBackend(root: File, port: Int, secret: String) {
-    prepareTestServerDirectory(root, port)
-    root.resolve("plugins").deleteRecursively()
-    root.resolve("plugins").mkdirs()
-    root.resolve("config").mkdirs()
-    root.resolve("config/paper-global.yml").writeText(
-        "proxies:\n  velocity:\n    enabled: true\n    online-mode: false\n    secret: '$secret'\n",
-    )
 }
 
 /** The proxy's whole configuration: offline, modern forwarding, and the two backends the suite starts. */
@@ -236,6 +250,10 @@ tasks.register("verifyVelocity") {
     group = "sculk integration"
     description = "Runs the proxy scenarios, the network example and the Paper and Velocity network on real servers and checks every result."
     dependsOn(runProxy)
+    val resultsFile = resultsFile
+    val proxy = proxy
+    val backend = backend
+    val scenarios = networkScenarios + "shutdown-reached"
     doLast {
         val file = resultsFile.get().asFile
         if (!file.isFile) throw GradleException("Velocity wrote no results; the plugin did not run.")
@@ -243,7 +261,7 @@ tasks.register("verifyVelocity") {
         val lines = properties.stringPropertyNames().sorted().map { "  $it: ${properties.getProperty(it)}" }
         logger.lifecycle("Velocity ${proxy.version} with Paper ${backend.version} on Java ${proxy.java}:\n" + lines.joinToString("\n"))
         val failed = properties.stringPropertyNames().filterNot { properties.getProperty(it).startsWith("PASS") }
-        val missing = (networkScenarios + "shutdown-reached").filterNot(properties.stringPropertyNames()::contains)
+        val missing = scenarios.filterNot(properties.stringPropertyNames()::contains)
         if (failed.isNotEmpty() || missing.isNotEmpty()) {
             throw GradleException("Velocity scenarios failed: $failed; missing: $missing")
         }

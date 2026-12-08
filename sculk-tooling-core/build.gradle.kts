@@ -42,12 +42,14 @@ whenAllProjectsEvaluated { moduleTable.set(PublishedModules.moduleTable(rootProj
 val generateModuleTable = tasks.register("generateModuleTable") {
     description = "Writes the published Sculk modules and what each compiles against into a resource."
     val output = layout.buildDirectory.dir("generated/sculk-module-table")
-    inputs.property("table", moduleTable)
+    // A local, so the action captures the property and not the build script (configuration cache).
+    val table = moduleTable
+    inputs.property("table", table)
     outputs.dir(output)
     doLast {
         val file = output.get().file("studio/sculk/tooling/modules.tsv").asFile
         file.parentFile.mkdirs()
-        file.writeText(moduleTable.get())
+        file.writeText(table.get())
     }
 }
 
