@@ -40,5 +40,11 @@ registerServerSuite(
         "burst-claims-from-a-live-list-give-each-entry-once",
         "sign-prompt-answers-plain-bounded-lines",
         "sign-prompt-cancels-when-the-player-leaves",
+        "input-slot-takes-only-what-it-accepts",
+        "input-exploit-clicks-conserve-every-item",
+        "closing-during-clicks-gives-every-input-item-back",
+        "a-bank-button-takes-the-input-items-once",
+        "leaving-gives-input-items-back",
+        "runtime-close-closes-menus-and-gives-input-items-back",
     ),
 )

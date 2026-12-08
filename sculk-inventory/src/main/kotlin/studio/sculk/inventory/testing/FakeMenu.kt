@@ -4,11 +4,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import org.bukkit.entity.Player
 import org.bukkit.event.inventory.ClickType
+import org.bukkit.inventory.ItemStack
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.inventory.InputMoves
 import studio.sculk.inventory.MenuClick
 import studio.sculk.inventory.MenuControl
+import studio.sculk.inventory.MenuInput
 import studio.sculk.inventory.MenuRender
 import studio.sculk.inventory.MenuSpec
+import studio.sculk.inventory.PlayerStacks
 import studio.sculk.item.ItemSpec
 
 /**
@@ -21,6 +25,10 @@ import studio.sculk.item.ItemSpec
  * shop.click(53)
  * assertEquals(1, shop.state.page)
  * ```
+ *
+ * Input slots are modelled: [put] places a stack as the player would from their cursor, checked against the
+ * input's `accepts` and cap, [inputs] shows what they hold, and closing hands it all to [returned]. Those
+ * calls need real item stacks, so a test using them needs a server or a mock of one.
  *
  * It renders [ItemSpec]s, never item stacks, so it needs no server; [player] is only handed to handlers.
  * A handler's failure is thrown from [click] rather than logged. It has no clock, so the real menu's
@@ -48,6 +56,14 @@ public class FakeMenu<S : Any>(public val spec: MenuSpec<S>, state: S, public va
 
     private var render: MenuRender<S> = spec.draw(state, player)
     private val control = Control()
+    private val held = HashMap<Int, ItemStack>()
+    private val handedBack = mutableListOf<ItemStack>()
+
+    /** What each input slot holds now, by slot. */
+    public val inputs: Map<Int, ItemStack> get() = held.toSortedMap().mapValues { it.value.clone() }
+
+    /** What the inputs held when the menu closed, given back to the player, in slot order. */
+    public val returned: List<ItemStack> get() = handedBack.map { it.clone() }
 
     /** What each slot shows, by slot. */
     public val items: Map<Int, ItemSpec> get() = render.icons.toMap()
@@ -73,6 +89,31 @@ public class FakeMenu<S : Any>(public val spec: MenuSpec<S>, state: S, public va
         return true
     }
 
+    /**
+     * Places [item] into input slot [slot] as the player would from their cursor, a left click putting all it
+     * can and a right click one, and returns what is left on the cursor, or null when nothing is. The input's
+     * check and cap apply, and its change handler runs when something moved. Throws [IllegalArgumentException]
+     * when [slot] is not an input slot and [IllegalStateException] once the menu has closed.
+     */
+    public fun put(slot: Int, item: ItemStack, type: ClickType = ClickType.LEFT): ItemStack? {
+        check(isOpen) { "the menu has closed" }
+        require(slot in spec.inputSlots) { "slot $slot is not an input slot" }
+        require(type == ClickType.LEFT || type == ClickType.RIGHT) { "put places from the cursor with a left or right click, not $type" }
+        val moves = InputMoves(spec.inputSlots, held, NoPlayer, item.clone())
+        moves.click(slot, type, -1)
+        if (moves.changed.isNotEmpty()) changed(slot, type)
+        return moves.cursor
+    }
+
+    /** Copies of what [input]'s slots hold, in slot order. */
+    public fun items(input: MenuInput): List<ItemStack> = control.items(input)
+
+    private fun changed(slot: Int, type: ClickType) {
+        val input = spec.inputSlots[slot] ?: return
+        val handler = spec.inputChanges[input] ?: return
+        MenuClick(player, state, slot, type, control).handler()
+    }
+
     /** Closes the menu as the player pressing Escape would, running its close handler. */
     public fun close() {
         control.close()
@@ -90,9 +131,10 @@ public class FakeMenu<S : Any>(public val spec: MenuSpec<S>, state: S, public va
     }
 
     /**
-     * The menu as text, for a golden test: the title, then one line per row with a letter per item
-     * and `.` for an empty slot, then what each letter shows and the slots a click acts on. Equal
-     * items share a letter, given in the order they first appear.
+     * The menu as text, for a golden test: the title, then one line per row with a letter per item,
+     * `.` for an empty slot and `_` for an input slot, then what each letter shows and the slots a click
+     * acts on, then, for a menu with inputs, what each input slot holds. Equal items share a letter, given
+     * in the order they first appear.
      */
     public fun snapshot(): String = buildString {
         val icons = render.icons
@@ -105,12 +147,19 @@ public class FakeMenu<S : Any>(public val spec: MenuSpec<S>, state: S, public va
         append('\n')
         for (row in 0 until spec.layout.size / spec.layout.columns) {
             val line = (0 until spec.layout.columns).map { column ->
-                icons[row * spec.layout.columns + column]?.let(letters::getValue) ?: '.'
+                val slot = row * spec.layout.columns + column
+                if (slot in spec.inputSlots) '_' else icons[slot]?.let(letters::getValue) ?: '.'
             }
             append(line.joinToString(" ")).append('\n')
         }
         letters.forEach { (item, letter) -> append(letter).append(": ").append(item).append('\n') }
         append("buttons: ").append(buttons.joinToString(", "))
+        if (spec.inputSlots.isNotEmpty()) {
+            val contents = spec.inputSlots.keys.sorted().joinToString(", ") { slot ->
+                held[slot]?.let { "$slot=${it.type} x${it.amount}" } ?: "$slot=empty"
+            }
+            append("\ninputs: ").append(contents)
+        }
     }
 
     override fun toString(): String = "FakeMenu(${spec.layout}, $state, open=$isOpen)"
@@ -141,6 +190,8 @@ public class FakeMenu<S : Any>(public val spec: MenuSpec<S>, state: S, public va
         override fun close() {
             if (!isOpen) return
             isOpen = false
+            handedBack += held.toSortedMap().values
+            held.clear()
             spec.onClose?.invoke(state, player)
         }
 
@@ -152,6 +203,17 @@ public class FakeMenu<S : Any>(public val spec: MenuSpec<S>, state: S, public va
 
         override fun launch(block: suspend CoroutineScope.() -> Unit): Job =
             throw UnsupportedOperationException("FakeMenu runs no coroutines; test the suspending work on its own")
+
+        override fun items(input: MenuInput): List<ItemStack> = input.slots.mapNotNull { held[it]?.clone() }
+
+        override fun take(input: MenuInput): List<ItemStack> = input.slots.mapNotNull { held.remove(it) }
+    }
+
+    // put() moves from a cursor only; nothing reaches the player's inventory.
+    private object NoPlayer : PlayerStacks {
+        override fun get(index: Int): ItemStack? = null
+
+        override fun set(index: Int, item: ItemStack?): Unit = error("put never reaches the player's inventory")
     }
 
     private companion object {

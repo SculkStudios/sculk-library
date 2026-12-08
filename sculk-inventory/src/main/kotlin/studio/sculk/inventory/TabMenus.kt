@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
 import org.bukkit.entity.Player
+import org.bukkit.inventory.ItemStack
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.item.ItemSpec
 import studio.sculk.text.Text
@@ -282,4 +283,8 @@ private class TabControl<S : Any>(private val outer: MenuControl<TabState<S>>, p
     override fun <T : Any> open(menu: MenuSpec<T>, state: T) = outer.open(menu, state)
 
     override fun launch(block: suspend CoroutineScope.() -> Unit): Job = outer.launch(block)
+
+    override fun items(input: MenuInput): List<ItemStack> = outer.items(input)
+
+    override fun take(input: MenuInput): List<ItemStack> = outer.take(input)
 }

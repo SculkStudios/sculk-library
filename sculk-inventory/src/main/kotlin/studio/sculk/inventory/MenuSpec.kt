@@ -7,6 +7,7 @@ import kotlinx.coroutines.Job
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
 import org.bukkit.entity.Player
 import org.bukkit.event.inventory.ClickType
+import org.bukkit.inventory.ItemStack
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.item.ItemSpec
@@ -85,6 +86,18 @@ public class MenuClick<S : Any> internal constructor(
      */
     @SculkExperimental
     public fun launch(block: suspend CoroutineScope.() -> Unit): Job = control.launch(block)
+
+    /** Copies of what [input]'s slots hold now, in slot order, empty slots left out. */
+    @SculkExperimental
+    public fun items(input: MenuInput): List<ItemStack> = control.items(input)
+
+    /**
+     * Empties [input]'s slots and returns what they held, which from now on is the plugin's to keep or give
+     * back: the way a sell or deposit button consumes what the player put in. A take after the menu closed
+     * returns nothing, as the items already went back to the player.
+     */
+    @SculkExperimental
+    public fun take(input: MenuInput): List<ItemStack> = control.take(input)
 }
 
 /** What a click handler can ask of its session; a tab's handlers get one scoped to that tab's state. */
@@ -101,6 +114,10 @@ internal interface MenuControl<S : Any> {
     fun <T : Any> open(menu: MenuSpec<T>, state: T)
 
     fun launch(block: suspend CoroutineScope.() -> Unit): Job
+
+    fun items(input: MenuInput): List<ItemStack>
+
+    fun take(input: MenuInput): List<ItemStack>
 }
 
 /** A page of a list, see [MenuRender.paginate]. */
@@ -147,6 +164,9 @@ public class MenuRender<S : Any> internal constructor(
     // Slots an enclosing menu draws, such as a tab bar: refused to slot, skipped by fill and border.
     internal var reserved: Set<Int> = emptySet()
 
+    // Input slots show what the player put in, so a render never draws there.
+    internal var inputs: Set<Int> = emptySet()
+
     // Set once the session has drawn this render and kept its maps; a handler captured here must not change them.
     internal var drawn = false
 
@@ -161,6 +181,7 @@ public class MenuRender<S : Any> internal constructor(
         check(!drawn) { "this render is already drawn; change what the menu shows with update or refresh" }
         require(slot in 0 until layout.size) { "slot $slot is outside $layout" }
         require(slot !in reserved) { "slot $slot holds a tab button" }
+        require(slot !in inputs) { "slot $slot is an input slot; it shows what the player put in" }
         icons[slot] = item
         keys.remove(slot)
         if (onClick != null) handlers[slot] = onClick else handlers.remove(slot)
@@ -179,7 +200,7 @@ public class MenuRender<S : Any> internal constructor(
 
     /** Shows [item] in every slot nothing else fills, whenever it is called. */
     public fun fill(item: ItemSpec) {
-        (0 until layout.size).filter { it !in icons && it !in reserved }.forEach { slot(it, item) }
+        (0 until layout.size).filter { it !in icons && it !in reserved && it !in inputs }.forEach { slot(it, item) }
     }
 
     /** Shows [item] around the edge of a chest menu where nothing else is. */
@@ -188,7 +209,8 @@ public class MenuRender<S : Any> internal constructor(
         (0 until layout.size).filter { slot ->
             val row = slot / layout.columns
             val column = slot % layout.columns
-            (row == 0 || row == rows - 1 || column == 0 || column == layout.columns - 1) && slot !in icons && slot !in reserved
+            val edge = row == 0 || row == rows - 1 || column == 0 || column == layout.columns - 1
+            edge && slot !in icons && slot !in reserved && slot !in inputs
         }.forEach { slot(it, item) }
     }
 
@@ -396,8 +418,14 @@ public class MenuSpec<S : Any> internal constructor(
     internal val onClose: ((S, Player) -> Unit)?,
     private val pattern: MenuPattern? = null,
     private val ingredients: Map<Char, Ingredient<S>> = emptyMap(),
+    internal val inputs: List<MenuInput> = emptyList(),
+    internal val inputChanges: Map<MenuInput, MenuClick<S>.() -> Unit> = emptyMap(),
 ) {
+    /** Each input slot's input. */
+    internal val inputSlots: Map<Int, MenuInput> = inputs.flatMap { input -> input.slots.map { it to input } }.toMap()
+
     internal fun draw(state: S, viewer: Player? = null): MenuRender<S> = MenuRender<S>(layout, viewer, pattern).apply {
+        inputs = inputSlots.keys
         ingredients.forEach { (symbol, ingredient) -> slot(slots.marked(symbol), ingredient.item, ingredient.onClick) }
         render(state)
     }
@@ -413,6 +441,8 @@ public class MenuBuilder<S : Any> internal constructor(private val layout: MenuL
     private var onClose: ((S, Player) -> Unit)? = null
     private var pattern: MenuPattern? = null
     private val ingredients = linkedMapOf<Char, Ingredient<S>>()
+    private val inputs = mutableListOf<MenuInput>()
+    private val inputChanges = linkedMapOf<MenuInput, MenuClick<S>.() -> Unit>()
 
     /** Renders titles and item names; set it to use a theme. */
     public var text: Text = Text.DEFAULT
@@ -479,11 +509,90 @@ public class MenuBuilder<S : Any> internal constructor(private val layout: MenuL
         ingredients[symbol] = Ingredient(item, onClick)
     }
 
+    /**
+     * Declares [slots] as an input the player may put items into, and returns it for [MenuClick.items] and
+     * [MenuClick.take]. A slot takes an item only when [accepts] is true for it, and at most [max] of it
+     * (lowered to the item's own stack size); [onChange] runs on the player's thread after each move that
+     * changed what the slots hold, as a button's handler does. A render never draws in an input slot, and a
+     * menu with inputs lets the player use their own inventory whatever [allowPlayerInventory] says. What the
+     * slots still hold goes back to the player when the menu closes; see [MenuInput].
+     *
+     * ```kotlin
+     * val offered = input(listOf(11, 12, 13), accepts = { it.type == Material.EMERALD }) {
+     *     update { it.copy(total = items(offered).sumOf { stack -> stack.amount }) }
+     * }
+     * ```
+     *
+     * Throws [IllegalArgumentException] for a slot outside the layout, a slot another input declared, or a
+     * [max] outside 1 to 99.
+     */
+    @SculkExperimental
+    public fun input(
+        slots: Iterable<Int>,
+        accepts: (ItemStack) -> Boolean = { true },
+        max: Int = 64,
+        onChange: (MenuClick<S>.() -> Unit)? = null,
+    ): MenuInput {
+        val list = slots.toList()
+        require(list.isNotEmpty()) { "an input needs at least one slot" }
+        require(max in 1..99) { "an input slot holds 1 to 99 items, not $max" }
+        val taken = inputs.flatMap { it.slots }.toSet()
+        list.forEach { slot ->
+            require(slot in 0 until layout.size) { "input slot $slot is outside $layout" }
+            require(slot !in taken) { "slot $slot is already an input slot" }
+        }
+        require(list.toSet().size == list.size) { "input slots repeat: $list" }
+        val input = MenuInput(list, max, accepts)
+        inputs += input
+        onChange?.let { inputChanges[input] = it }
+        return input
+    }
+
+    /** Declares the one [slot] as an input; see the overload taking slots. */
+    @SculkExperimental
+    public fun input(
+        slot: Int,
+        accepts: (ItemStack) -> Boolean = { true },
+        max: Int = 64,
+        onChange: (MenuClick<S>.() -> Unit)? = null,
+    ): MenuInput = input(listOf(slot), accepts, max, onChange)
+
+    /**
+     * Declares the slots [symbol] marks in the [pattern] as an input; see the overload taking slots. Throws
+     * [IllegalArgumentException] when no pattern was declared before it or the pattern has no [symbol].
+     */
+    @SculkExperimental
+    public fun input(
+        symbol: Char,
+        accepts: (ItemStack) -> Boolean = { true },
+        max: Int = 64,
+        onChange: (MenuClick<S>.() -> Unit)? = null,
+    ): MenuInput {
+        val shape = requireNotNull(pattern) { "input('$symbol') needs a pattern; declare it first with pattern(...)" }
+        return input(requireNotNull(shape.slots[symbol]) { "the pattern has no '$symbol'" }, accepts, max, onChange)
+    }
+
     internal fun build(): MenuSpec<S> {
         val shape = pattern
         require(ingredients.isEmpty() || shape != null) { "an ingredient needs a pattern; declare one with pattern(...)" }
         ingredients.keys.forEach { symbol -> require(shape?.slots?.containsKey(symbol) == true) { "the pattern has no '$symbol'" } }
-        return MenuSpec(layout, title, render, text, placeholders, allowPlayerInventory, onClose, shape, ingredients.toMap())
+        val inputSlots = inputs.flatMap { it.slots }.toSet()
+        ingredients.keys.forEach { symbol ->
+            require(shape?.slots?.get(symbol).orEmpty().none { it in inputSlots }) { "ingredient '$symbol' marks an input slot" }
+        }
+        return MenuSpec(
+            layout,
+            title,
+            render,
+            text,
+            placeholders,
+            allowPlayerInventory,
+            onClose,
+            shape,
+            ingredients.toMap(),
+            inputs.toList(),
+            inputChanges.toMap(),
+        )
     }
 }
 
