@@ -1,5 +1,6 @@
 package studio.sculk.itest.velocity
 
+import studio.sculk.doctor.velocity.doctor
 import com.google.inject.Inject
 import com.velocitypowered.api.event.ResultedEvent
 import com.velocitypowered.api.plugin.PluginContainer
@@ -114,6 +115,8 @@ class VelocityThreadingPlugin @Inject constructor(
     override suspend fun start() {
         val commands = sculk.commands()
         commands.register(*specs.toTypedArray())
+        val doctor = sculk.doctor(dataDirectory = dataDirectory)
+        commands.register(doctor.command())
         commands.register(
             command("vtest-server") {
                 val target = server("server")
@@ -188,6 +191,7 @@ class VelocityThreadingPlugin @Inject constructor(
             permissionScenarios.run()
             networkExample.run()
             network.run()
+            DoctorScenarios(this@VelocityThreadingPlugin, doctor).run()
             write()
             proxy.shutdown()
         }
