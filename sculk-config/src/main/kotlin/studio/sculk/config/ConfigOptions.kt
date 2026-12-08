@@ -7,6 +7,9 @@ import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.modules.EmptySerializersModule
+import kotlinx.serialization.modules.SerializersModule
+import kotlinx.serialization.modules.overwriteWith
 import org.snakeyaml.engine.v2.nodes.MappingNode
 import studio.sculk.Secret
 import studio.sculk.annotation.SculkStable
@@ -35,6 +38,15 @@ public class ConfigOptions<T : Any> internal constructor() {
      * after every successful load or reload. The key stays in the file. Does nothing by default.
      */
     public var onUnknownKey: (path: String, line: Int?) -> Unit = { _, _ -> }
+
+    /**
+     * Contextual serializers for this file's own types, beside [ConfigSerializers.DEFAULT]; one for a
+     * class the defaults also cover replaces the default. A property uses one when it is marked
+     * `@Contextual`: `serializers = SerializersModule { contextual(Money::class, MoneySerializer) }`.
+     */
+    public var serializers: SerializersModule = EmptySerializersModule()
+
+    internal val module: SerializersModule get() = ConfigSerializers.DEFAULT overwriteWith serializers
 
     internal val migrations = sortedMapOf<Int, MigrationBuilder>()
     internal val validations = mutableListOf<Violations.(T) -> Unit>()

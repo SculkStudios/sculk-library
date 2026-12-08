@@ -11,6 +11,8 @@ dependencies {
     api(project(":sculk-core"))
     api(project(":sculk-coroutines"))
     implementation(libs.snakeyaml.engine)
+    // Only for the Key serializer, registered when Adventure is present, as it is on every server.
+    compileOnly(libs.adventure.api)
     testImplementation(project(":sculk-testkit"))
 }
 
