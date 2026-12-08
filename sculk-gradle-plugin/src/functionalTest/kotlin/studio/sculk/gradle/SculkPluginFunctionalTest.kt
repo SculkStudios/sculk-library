@@ -388,6 +388,22 @@ class SculkPluginFunctionalTest {
 
     @ParameterizedTest
     @MethodSource("gradleVersions")
+    fun `the run tasks with their development arguments fit the configuration cache`(gradleVersion: String) {
+        fixture(
+            header("BUKKIT") + """
+            sculk {
+                mainClass = "com.example.hud.HudPlugin"
+                dev { developmentChecks = true }
+            }
+            """,
+        )
+        val result = runner(gradleVersion, "runServer", "runFolia", "runVelocity", "--dry-run").build()
+        assertTrue(result.output.contains("Configuration cache entry stored"), result.output)
+        assertTrue(result.output.contains(":runServer SKIPPED"), result.output)
+    }
+
+    @ParameterizedTest
+    @MethodSource("gradleVersions")
     fun `a Paper plugin builds with Isolated Projects on`(gradleVersion: String) {
         fixture(
             header("PAPER") + """

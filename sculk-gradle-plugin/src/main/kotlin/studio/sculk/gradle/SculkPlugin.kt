@@ -20,6 +20,9 @@ import org.gradle.api.plugins.JavaPlugin
 import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.SourceSetContainer
 import org.gradle.jvm.tasks.Jar
+import org.gradle.jvm.toolchain.JavaLanguageVersion
+import org.gradle.jvm.toolchain.JavaToolchainService
+import org.gradle.jvm.toolchain.JvmVendorSpec
 import org.gradle.language.base.plugins.LifecycleBasePlugin
 import studio.sculk.annotation.SculkStable
 import studio.sculk.tooling.MinecraftVersions
@@ -89,6 +92,8 @@ public abstract class SculkPlugin : Plugin<Project> {
         pack.shiftFont.convention(false)
         sculk.translations.directory.convention(project.layout.projectDirectory.dir("src/main/resources/lang"))
         sculk.translations.defaultLocale.convention("en")
+        sculk.dev.developmentChecks.convention(true)
+        sculk.dev.hotswap.convention(false)
         sculk.metrics.bstatsVersion.convention(BStats.VERSION)
         sculk.metrics.metricsClass.convention(sculk.mainClass.map(BStats::defaultMetricsClass))
         pack.assetsClass.convention(
@@ -422,17 +427,39 @@ public abstract class SculkPlugin : Plugin<Project> {
 
     private fun configureRunTasks(project: Project, sculk: SculkExtension) {
         val servers = sculk.servers
+        val dev = sculk.dev
+        // Classes an IDE recompiles name the libraries unrelocated, so they cannot replace classes in a relocated jar.
+        val hotswap = dev.hotswap.zip(shading(sculk)) { wanted, shading -> wanted && !shading }
         project.tasks.named("runServer", RunServer::class.java) {
             it.version.set(servers.paperVersion)
             it.build.set(servers.paperBuild.map(DownloadsAPIService.Build::Specific))
+            it.jvmArgumentProviders.add(DevelopmentArguments(dev.developmentChecks, hotswap))
         }
         project.extensions.getByType(RunPaperExtension::class.java).folia.registerTask {
             it.version.set(servers.foliaVersion)
             it.build.set(servers.foliaBuild.map(DownloadsAPIService.Build::Specific))
+            it.jvmArgumentProviders.add(DevelopmentArguments(dev.developmentChecks, hotswap))
         }
         project.tasks.named("runVelocity", RunVelocity::class.java) {
             it.version.set(servers.velocityVersion)
             it.build.set(servers.velocityBuild.map(DownloadsAPIService.Build::Specific))
+            it.jvmArgumentProviders.add(DevelopmentArguments(dev.developmentChecks, project.provider { false }))
+        }
+        // run-task sets its own launcher convention after evaluation; the JetBrains Runtime replaces it only for hot swap.
+        project.afterEvaluate {
+            if (dev.hotswap.get() && !hotswap.get()) project.logger.warn(HOTSWAP_SHADED)
+            if (!hotswap.get()) return@afterEvaluate
+            val toolchains = project.extensions.getByType(JavaToolchainService::class.java)
+            project.tasks.withType(RunServer::class.java).configureEach { task ->
+                task.javaLauncher.set(
+                    toolchains.launcherFor { spec ->
+                        spec.vendor.set(JvmVendorSpec.JETBRAINS)
+                        spec.languageVersion.set(
+                            task.version.map { JavaLanguageVersion.of(MinecraftVersions.minimumJava(PluginFlavour.PAPER, it)) },
+                        )
+                    },
+                )
+            }
         }
     }
 
@@ -445,6 +472,9 @@ public abstract class SculkPlugin : Plugin<Project> {
         const val GROUP = "sculk"
         const val SHADOW = "com.gradleup.shadow"
         const val SHADOW_JAR = "shadowJar"
+        const val HOTSWAP_SHADED =
+            "sculk { dev { hotswap } } is ignored: the plugin shades and relocates its libraries, so recompiled classes " +
+                "would not match the jar. Use packaging LIBRARY_LOADER on Paper to hot swap."
         const val SCULK_GROUP = ResolvedLibrary.SCULK_GROUP
         val BUILD_FILES = listOf("build.gradle.kts", "build.gradle", "settings.gradle.kts", "settings.gradle", "gradle/libs.versions.toml")
     }
