@@ -1,15 +1,17 @@
 package studio.sculk.effect
 
+import net.kyori.adventure.key.Key
 import org.bukkit.Bukkit
 import org.bukkit.Color
 import org.bukkit.Location
-import org.bukkit.NamespacedKey
+import org.bukkit.Material
 import org.bukkit.Particle
 import org.bukkit.block.data.BlockData
 import org.bukkit.inventory.ItemStack
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.registry.RegistryNames
 
 /**
  * What a particle carries besides its type, as Sculk values that never change once made. Each kind
@@ -316,30 +318,132 @@ public class ParticleSpec(
         public fun colored(particle: Particle, color: Color): ParticleSpec = ParticleSpec(particle, ParticleData.Colored(color))
 
         /**
-         * The particle [text] names, such as `flame` or `minecraft:end_rod`, as configuration writes it.
-         * [SculkFailure.InvalidInput] for a malformed key, for a particle this server does not have
-         * (newer versions add particles; older servers lack them), and for a particle that needs data,
-         * which only code builds.
+         * The particle [text] describes, as configuration writes it: a name, the particle's data, then
+         * optionally `count=`, `spread=` (one number, or `x,y,z`) and `speed=`.
+         *
+         * `flame` · `dust #ff0000 1.5` · `dust_color_transition #ff0000 #0000ff` · `block stone` ·
+         * `falling_dust oak_log[axis=y]` · `item diamond` · `entity_effect #8000ff` · `shriek 10` ·
+         * `sculk_charge 0.5` · `end_rod count=5 spread=0.2 speed=0.01`
+         *
+         * Colours are `#rrggbb` or `r,g,b`. Names are read as `Registries.parse` reads them, so
+         * `REDSTONE` and `SPELL_MOB` from older configurations find the particles they became, and a
+         * misspelt name fails with the closest real ones. An [SculkFailure.InvalidInput] for a particle
+         * this server does not have, malformed data, or data only code can build (trails, vibrations).
+         * `item` data builds an item stack, so a server must be running for it; nothing else needs one.
          */
         public fun parse(text: String): SculkResult<ParticleSpec> {
-            val key = NamespacedKey.fromString(text.trim().lowercase())
-                ?: return SculkFailure.InvalidInput("particle", "a particle key such as minecraft:flame", "'$text'")
-            val particle = Particle.entries.firstOrNull { it.key == key }
-                ?: return SculkFailure.InvalidInput(
-                    "particle",
-                    "a particle this server has",
-                    "'$text'",
-                    hint = "Particles added in a newer Minecraft version are missing on older servers.",
-                )
-            if (particle.dataType != Void::class.java) {
-                return SculkFailure.InvalidInput(
-                    "particle $key",
-                    "a particle that takes no data",
-                    "one that takes ${particle.dataType.simpleName}",
-                    hint = "Build it in code with ParticleSpec.dust, block, item or colored.",
+            val tokens = text.trim().split(' ', '\t').filter { it.isNotEmpty() }
+            if (tokens.isEmpty()) return invalid(text, "a particle name such as flame", "nothing")
+            val key = when (val resolved = NAMES.resolve(tokens.first())) {
+                is SculkResult.Success -> resolved.value
+                is SculkFailure -> return resolved
+            }
+            val particle = Particle.entries.first { it.key == key }
+            val (options, values) = tokens.drop(1).partition { '=' in it && '[' !in it }
+            val data = when (val read = data(particle, values, text)) {
+                is SculkResult.Success -> read.value
+                is SculkFailure -> return read
+            }
+            var spec = ParticleSpec(particle, data)
+            for (option in options) {
+                val name = option.substringBefore('=').lowercase()
+                val value = option.substringAfter('=')
+                spec = when (name) {
+                    "count" -> value.toIntOrNull()?.takeIf { it >= 0 }?.let { spec.with(count = it) }
+                    "speed" -> value.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }?.let { spec.with(speed = it) }
+                    "spread" -> vector(value)?.let { spec.with(spread = it) }
+                    else -> null
+                } ?: return invalid(text, "count=, spread= or speed= with a number", "'$option'")
+            }
+            return SculkResult.success(spec)
+        }
+
+        private val NAMES: RegistryNames by lazy(LazyThreadSafetyMode.PUBLICATION) {
+            RegistryNames.of(Key.key("minecraft:particle_type"), Particle.entries.map { it.key })
+        }
+
+        private fun data(particle: Particle, values: List<String>, text: String): SculkResult<ParticleData> {
+            val type = particle.dataType
+            val wrong = invalid(text, "${particle.key.key} followed by ${expected(type)}", values.joinToString(" ").ifEmpty { "nothing" })
+            return when (type) {
+                Void::class.java -> if (values.isEmpty()) SculkResult.success(ParticleData.None) else wrong
+
+                Particle.DustOptions::class.java -> {
+                    val color = values.getOrNull(0)?.let(::color)
+                    val size = values.getOrNull(1)?.let(::size) ?: 1f.takeIf { values.size == 1 }
+                    if (values.size in 1..2 && color != null && size != null) SculkResult.success(ParticleData.Dust(color, size)) else wrong
+                }
+
+                Particle.DustTransition::class.java -> {
+                    val from = values.getOrNull(0)?.let(::color)
+                    val to = values.getOrNull(1)?.let(::color)
+                    val size = values.getOrNull(2)?.let(::size) ?: 1f.takeIf { values.size == 2 }
+                    if (values.size in 2..3 && from != null && to != null && size != null) {
+                        SculkResult.success(ParticleData.DustTransition(from, to, size))
+                    } else {
+                        wrong
+                    }
+                }
+
+                BlockData::class.java -> if (values.size == 1) SculkResult.success(ParticleData.Block.of(values[0].lowercase())) else wrong
+
+                Color::class.java -> values.singleOrNull()?.let(::color)?.let { SculkResult.success(ParticleData.Colored(it)) } ?: wrong
+
+                Int::class.javaObjectType ->
+                    values.singleOrNull()?.toIntOrNull()?.takeIf { it >= 0 }?.let { SculkResult.success(ParticleData.Shriek(it)) } ?: wrong
+
+                Float::class.javaObjectType ->
+                    values.singleOrNull()?.toFloatOrNull()?.takeIf {
+                        it.isFinite()
+                    }?.let { SculkResult.success(ParticleData.SculkCharge(it)) }
+                        ?: wrong
+
+                ItemStack::class.java -> {
+                    val material = values.singleOrNull()?.let { Material.matchMaterial(it) }?.takeIf { it.isItem }
+                    material?.let { SculkResult.success(ParticleData.Item(ItemStack(it))) } ?: wrong
+                }
+
+                else -> SculkFailure.InvalidInput(
+                    "particle ${particle.key}",
+                    "a particle configuration can describe",
+                    "one that takes ${type.simpleName}",
+                    hint = "Build it in code with ParticleSpec.trail, vibration or ParticleData.Other.",
                 )
             }
-            return SculkResult.success(ParticleSpec(particle))
         }
+
+        private fun expected(type: Class<*>): String = when (type) {
+            Void::class.java -> "nothing"
+            Particle.DustOptions::class.java -> "a colour and an optional size"
+            Particle.DustTransition::class.java -> "two colours and an optional size"
+            BlockData::class.java -> "a block such as stone or oak_log[axis=y]"
+            Color::class.java -> "a colour"
+            Int::class.javaObjectType -> "a delay in ticks"
+            Float::class.javaObjectType -> "a roll in radians"
+            ItemStack::class.java -> "an item such as diamond"
+            else -> type.simpleName
+        }
+
+        private fun color(text: String): Color? {
+            if (text.startsWith("#") && text.length == 7) return text.drop(1).toIntOrNull(16)?.let(Color::fromRGB)
+            val parts = text.split(',').map { it.trim().toIntOrNull() }
+            if (parts.size != 3 || parts.any { it == null || it !in 0..255 }) return null
+            return Color.fromRGB(parts[0] ?: 0, parts[1] ?: 0, parts[2] ?: 0)
+        }
+
+        private fun size(text: String): Float? = text.toFloatOrNull()?.takeIf { it in 0.01f..4f }
+
+        private fun vector(text: String): Vec3d? {
+            val parts = text.split(',').map { it.trim().toDoubleOrNull()?.takeIf(Double::isFinite) }
+            return when {
+                parts.any { it == null } -> null
+                parts.size == 1 -> Vec3d.of(parts[0] ?: 0.0)
+                parts.size == 3 -> Vec3d(parts[0] ?: 0.0, parts[1] ?: 0.0, parts[2] ?: 0.0)
+                else -> null
+            }
+        }
+
+        private fun invalid(text: String, expected: String, received: String): SculkFailure =
+            SculkFailure.InvalidInput("particle '${text.trim()}'", expected, received)
     }
 }
