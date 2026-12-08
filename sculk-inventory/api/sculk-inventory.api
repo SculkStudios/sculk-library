@@ -294,10 +294,12 @@ public final class studio/sculk/inventory/TextPromptBuilder {
 	public final fun check (Lkotlin/jvm/functions/Function1;)V
 	public final fun getInitial ()Ljava/lang/String;
 	public final fun getText ()Lstudio/sculk/text/Text;
+	public final fun getValues ()Ljava/util/Map;
 	public final fun onAnswer (Lkotlin/jvm/functions/Function2;)V
 	public final fun onCancel (Lkotlin/jvm/functions/Function1;)V
 	public final fun setInitial (Ljava/lang/String;)V
 	public final fun setText (Lstudio/sculk/text/Text;)V
+	public final fun setValues (Ljava/util/Map;)V
 }
 
 public final class studio/sculk/inventory/Trade {

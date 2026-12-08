@@ -105,6 +105,7 @@ class DialogsCheckPlugin : JavaPlugin(), Listener {
                         (asked == Answer.Cancelled(Answer.Reason.UNSUPPORTED)) to "asking without dialogs gave $asked"
                     }
                     NEW_CHECKS.forEach { results[it] = "SKIP: no dialogs before Paper 1.21.7" }
+                    PromptChecks(sculk, dialogsAvailable = false, results::verdict).run(player, bot)
                     return@use
                 }
                 results.verdict("dialog-or-fallback-shows") {
@@ -172,6 +173,7 @@ class DialogsCheckPlugin : JavaPlugin(), Listener {
                 }
                 newTypes.check(player, bot)
                 results["new-dialog-types-fall-back-like-every-dialog"] = "SKIP: this server has dialogs"
+                PromptChecks(sculk, dialogsAvailable = true, results::verdict).run(player, bot)
             }
         } catch (failure: Throwable) {
             results.putIfAbsent("dialog-or-fallback-shows", "FAIL: ${failure::class.simpleName}: ${failure.message}")
