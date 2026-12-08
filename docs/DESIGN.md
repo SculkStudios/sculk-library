@@ -9,6 +9,8 @@ colors:
   current: "#1a1a1a"
   rule: "#1f1f1f"
   rule-strong: "#2e2e2e"
+  control: "#5c5c5c"
+  control-hover: "#8a8a8a"
   heading: "#ffffff"
   text: "#ededed"
   text-2: "#a1a1a1"
@@ -188,7 +190,8 @@ A monochrome interface on true black, with three signal colours that only ever m
 - **Raised Grey** (raised): the search trigger, inline code, hover fills on cards, footer links, search results and the Copy page button.
 - **Current Grey** (current): the active rail item and the support row for the selected platform.
 - **Hairline** (rule): column dividers, list borders, table rows, the masthead's bottom edge.
-- **Strong Hairline** (rule-strong): card, button, input and code block borders; table head rules.
+- **Strong Hairline** (rule-strong): card, aside and code block borders; table head rules.
+- **Control Grey** (control, #5c5c5c): the edge of a control (search trigger, platform select, menu toggle, Copy page), 3:1 against black for WCAG 1.4.11; hover lifts it to control-hover (#8a8a8a).
 - **Pure White** (heading): page titles, section headings, feature card titles, link hover.
 - **Near White** (text): body text, link text, the primary button fill.
 - **Grey** (text-2): secondary text, rail links at rest, captions, card descriptions.
@@ -254,7 +257,7 @@ Soft rectangles. Containers (cards, asides, code blocks, the dialog, footer link
 ### Buttons
 - **Shape:** gently rounded (8px).
 - **Primary:** near-white fill (#ededed) with black text, 600 weight, 44px tall, 20px side padding. Used once, for "Install Sculk" on the home page. Hover goes to pure white.
-- **Outline:** black fill, strong hairline border, near-white text, 32px tall ("Copy page"). Hover fills raised grey. The label confirms with "Copied".
+- **Outline:** black fill, control grey border, near-white text, 32px tall ("Copy page"). Hover fills raised grey. The label confirms with "Copied".
 - **Text links as actions:** secondary actions beside the primary are grey underlined links that turn white on hover.
 - **Focus:** a 2px near-white outline at 2px offset on every focusable element.
 
@@ -271,9 +274,9 @@ Soft rectangles. Containers (cards, asides, code blocks, the dialog, footer link
 - **Asides:** a neutral box with a small line icon and a title (Note, Tip, Caution, Danger). The icon takes the signal colour for Tip, Caution and Danger; only Danger also tints its border.
 
 ### Inputs / Fields
-- **Search trigger:** raised grey, strong hairline border, 8px radius, 38px tall, grey placeholder text, a Ctrl K key at the right. Ctrl K, Cmd K and / open the dialog.
+- **Search trigger:** raised grey, control grey border, 8px radius, 38px tall, grey placeholder text, a Ctrl K key at the right. Ctrl K, Cmd K and / open the dialog.
 - **Search dialog:** 640px wide at 12vh from the top, panel black, 10px radius. The field is borderless on transparent; results show a mono path, a white 600 title and a grey excerpt, with matches in white and underlined, not highlighted. The selected result fills raised grey.
-- **Platform select:** an outlined 34px box (8px radius) with a grey "Platform" label and the chosen platform in 600 white.
+- **Platform select:** a 34px box outlined in control grey (8px radius) with a grey "Platform" label and the chosen platform in 600 white.
 
 ### Navigation
 - **Rail:** categories in familiar feature names ("Setup", "Core concepts", "Commands and events", "Text and configs", "Player UI", "Items and content", "Reference"), each a 14px 600 white label with a 16px dim grey stroke icon. Links indent under a 1px rule, grey at rest, white on hover, and the current page is white 500 on current grey (6px radius). The rail scrolls the current page into view.
