@@ -92,15 +92,15 @@ public class VelocityCommands internal constructor(
                 continue
             }
             val raw = context.getArgument(node.name, Any::class.java)
+            val at = context.nodes.firstOrNull { it.node.name == node.name }?.range?.start ?: -1
             values[node.handle] = when (val parsed = parse(node, raw, source)) {
                 is SculkResult.Success -> parsed.value
 
-                is SculkFailure.InvalidInput -> return reject(
-                    source,
-                    CommandResult.InvalidArgument(node.name, parsed.expected, parsed.received),
-                )
+                is SculkFailure.InvalidInput ->
+                    return reject(source, CommandResult.InvalidArgument(node.name, parsed.expected, parsed.received, context.input, at))
 
-                is SculkFailure -> return reject(source, CommandResult.InvalidArgument(node.name, node.type.expected, "'$raw'"))
+                is SculkFailure ->
+                    return reject(source, CommandResult.InvalidArgument(node.name, node.type.expected, "'$raw'", context.input, at))
             }
         }
         val sculkContext = SculkContext.of(source, context.input, context.input.substringBefore(' '), values, text, messages, runtime.clock)

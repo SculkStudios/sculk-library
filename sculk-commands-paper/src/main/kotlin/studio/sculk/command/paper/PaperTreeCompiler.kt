@@ -1,6 +1,7 @@
 package studio.sculk.command.paper
 
 import com.mojang.brigadier.Message
+import com.mojang.brigadier.StringReader
 import com.mojang.brigadier.arguments.BoolArgumentType
 import com.mojang.brigadier.arguments.DoubleArgumentType
 import com.mojang.brigadier.arguments.IntegerArgumentType
@@ -142,13 +143,22 @@ internal class PaperTreeCompiler(
         CustomArgumentType.Converted<T, String> {
         override fun getNativeType(): com.mojang.brigadier.arguments.ArgumentType<String> = stringType(type.shape)
 
-        override fun convert(nativeType: String): T = throw invalid("${type.expected}, read with a sender", "'$nativeType'")
+        override fun convert(nativeType: String): T = throw invalid("${type.expected}, read with a sender", "'$nativeType'", null)
 
-        override fun <S : Any> convert(nativeType: String, source: S): T =
-            when (val parsed = type.parse(nativeType, PaperCommandSource(source as CommandSourceStack))) {
+        override fun <S : Any> convert(nativeType: String, source: S): T = read(nativeType, source, null)
+
+        // The reader goes back to where the value starts, so the player's error carries vanilla's <--[HERE] marker there.
+        override fun <S : Any> parse(reader: StringReader, source: S): T {
+            val start = reader.cursor
+            val written = getNativeType().parse(reader)
+            return read(written, source, StringReader(reader).apply { cursor = start })
+        }
+
+        private fun <S : Any> read(written: String, source: S, at: StringReader?): T =
+            when (val parsed = type.parse(written, PaperCommandSource(source as CommandSourceStack))) {
                 is SculkResult.Success -> parsed.value
-                is SculkFailure.InvalidInput -> throw invalid(parsed.expected, parsed.received)
-                is SculkFailure -> throw invalid(type.expected, "'$nativeType'")
+                is SculkFailure.InvalidInput -> throw invalid(parsed.expected, parsed.received, at)
+                is SculkFailure -> throw invalid(type.expected, "'$written'", at)
             }
 
         override fun <S : Any> listSuggestions(context: CommandContext<S>, builder: SuggestionsBuilder): CompletableFuture<Suggestions> {
@@ -159,8 +169,11 @@ internal class PaperTreeCompiler(
         }
 
         // The same message CommandDispatcher gives, so a localised template reaches Paper's syntax errors too.
-        private fun invalid(expected: String, found: String): CommandSyntaxException =
-            SimpleCommandExceptionType(toMessage(CommandResult.InvalidArgument(name, expected, found).message(text, messages))).create()
+        private fun invalid(expected: String, found: String, at: StringReader?): CommandSyntaxException {
+            val refused =
+                SimpleCommandExceptionType(toMessage(CommandResult.InvalidArgument(name, expected, found).message(text, messages)))
+            return if (at == null) refused.create() else refused.createWithContext(at)
+        }
     }
 }
 

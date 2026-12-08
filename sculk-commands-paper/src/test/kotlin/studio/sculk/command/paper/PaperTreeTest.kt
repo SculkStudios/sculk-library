@@ -66,6 +66,8 @@ class PaperTreeTest {
             listOf("Ungültig: <name> erwartet a word or quoted text of at most 3 characters, nicht '<red>long'."),
             parsed.exceptions.values.map { it.rawMessage.string },
         )
+        // Where the refused value starts, so vanilla prints `tag <--[HERE]` under the message.
+        assertEquals(4, parsed.exceptions.values.single().cursor)
     }
 
     @Test
