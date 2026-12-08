@@ -169,6 +169,7 @@ include(
     ":integration-tests:bot",
     ":integration-tests:bot-driver",
     ":integration-tests:boot",
+    ":integration-tests:chat",
     ":integration-tests:client",
     ":integration-tests:commands",
     ":integration-tests:config-admin",

@@ -149,6 +149,12 @@ class BotDriver(private val name: String, port: Int, packs: String? = null) : Au
 
     fun command(text: String) = send("COMMAND", text)
 
+    /** Types [text] into chat, unsigned as an offline-mode client sends it. */
+    fun chat(text: String) = send("CHAT", text)
+
+    /** Sends the custom click [key] (`namespace:value`), as clicking text that carries it does. */
+    fun customClick(key: String) = send("CUSTOMCLICK", key)
+
     /** Answers later resource pack offers as [mode] says: `LOAD`, `LATE`, `DECLINE` or `SILENT`. */
     fun packMode(mode: String) = send("PACKMODE", mode)
 
