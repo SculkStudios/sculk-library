@@ -349,6 +349,21 @@ class SculkMavenPluginFunctionalTest {
         assertTrue(result.output.contains("The main class 'not a class' is not a Java class name."), result.output)
     }
 
+    @ParameterizedTest(name = "Maven {0}")
+    @MethodSource("mavens")
+    fun `a Bukkit-style plugin with extra library repositories fails because plugin yml loads from Central only`(maven: Maven) {
+        pom(
+            dependency("sculk-paper"),
+            """
+            <mainClass>com.example.hud.HudPlugin</mainClass>
+            <libraryRepositories><codemc>https://repo.codemc.io/repository/maven-releases/</codemc></libraryRepositories>
+            """,
+        )
+        val result = mvn(maven.launcher, "generate-resources")
+        assertFalse(result.success, result.output)
+        assertTrue(result.output.contains("<libraryRepositories> has no effect on a BUKKIT plugin"), result.output)
+    }
+
     @Test
     fun `the generated descriptor matches the one maven-plugin-plugin writes from the same sources`() {
         val maven = mavens().first { it.version.startsWith("3.10") }

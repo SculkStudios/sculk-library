@@ -167,6 +167,9 @@ public abstract class SculkPlugin : Plugin<Project> {
         val tasks = project.tasks
         val loaded = classpaths.library.incoming.artifacts.resolvedArtifacts.map { ResolvedLibrary.toLoad(it, SculkModules.bundled()) }
         val loadedCoordinates = loaded.map { libraries -> libraries.map { it.coordinates } }
+        val notModules = classpaths.library.incoming.artifacts.resolvedArtifacts.map { artifacts ->
+            artifacts.map { it.id.componentIdentifier }.filter { it !is ModuleComponentIdentifier }.map { it.displayName }.distinct()
+        }
         val generated = project.layout.buildDirectory.dir("generated/sculk")
         val dependencies = project.provider {
             sculk.pluginDependencies.map { spec ->
@@ -192,6 +195,8 @@ public abstract class SculkPlugin : Plugin<Project> {
             it.dependencies.set(dependencies)
             it.modules.set(sculk.modules)
             it.libraries.set(loadedCoordinates)
+            it.notModules.set(notModules)
+            it.libraryRepositories.set(sculk.libraryRepositories)
             it.outputDirectory.set(generated.map { dir -> dir.dir("resources") })
         }
         val loader = tasks.register("generateSculkLoader", GenerateSculkLoader::class.java) {

@@ -94,9 +94,19 @@ dependencies {
 }
 ```
 
-`libraries:` in `plugin.yml` can only name artifacts on Maven Central. A Paper plugin can add more
-repositories to its loader with `libraryRepository("codemc", "https://repo.codemc.io/repository/maven-releases/")`.
-Anything in `implementation` is shaded.
+`libraries:` in `plugin.yml` can only name artifacts on Maven Central, and the server never relocates them. A
+Paper plugin can add more repositories to its loader with
+`libraryRepository("codemc", "https://repo.codemc.io/repository/maven-releases/")`. Anything in `implementation`
+is shaded. `generateSculkMetadata` fails the build for what no loader can fetch, naming the fix:
+
+- a `sculkLibrary` that is not a Maven artifact, such as `files(...)` or another project: move it to
+  `implementation`;
+- `libraryRepository` on a `BUKKIT` plugin, whose `plugin.yml` reads Central only: use the `PAPER` flavour or
+  shade what is not on Central.
+
+A snapshot library gets a warning instead, because Central has none and the server would fail to download it at
+startup; a Paper plugin with its own `libraryRepository` is exempt. Gradle does not say which repository an
+artifact came from, so a release that exists only in another repository is not caught at build time.
 
 Under `SHADE`, `studio.sculk`, `kotlin` and `kotlinx` are relocated under `relocationPrefix`, service files are
 merged, and nothing is minimised.
