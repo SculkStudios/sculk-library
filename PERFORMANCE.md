@@ -71,6 +71,7 @@ is exact, before the time column.
 | `HudBenchmark.oneTagChanged` | The same HUD after one placeholder used by one sidebar line changed | 4.9 µs | 19 KB |
 | `HudBenchmark.everythingDirty` | The same HUD with every surface redrawn | 29 µs | 102 KB |
 | `MenuBenchmark.redraw` | Draw a 54-slot menu and diff it with the shown one, 1 / 9 / 54 changed slots | 0.58 / 0.67 / 0.90 µs | 6.3 / 6.6 / 9.3 KB |
+| `MenuBenchmark.redrawAndRenderCached` | The same, with each written icon's name and lore through the icon cache | 0.57 / 0.69 / 1.10 µs | 6.4 / 6.8 / 9.6 KB |
 | `TextBenchmark.render` | A themed line with two values, template cache warm | 6.8 µs | 16 KB |
 | `TextBenchmark.header` | A gradient header with two values | 4.2 µs | 16 KB |
 | `TextBenchmark.withPlaceholders` | A line with a global, a live and two audience placeholders | 4.8 µs | 17 KB |
@@ -108,6 +109,21 @@ and re-renders a line only when one of its tags changed. A timed surface, a fade
 
 On a real Paper 26.3 server with 50 players, the cost of the whole macro load dropped from +6.16 ms to
 +3.44 ms mean MSPT (see below).
+
+### Hot spot fixed: menu icons
+
+Every slot a menu redraw wrote built its `ItemStack` from the spec again, rendering name and lore
+through MiniMessage: about 40% of the macro load's Paper cost. A `Menus` now keeps built icons, keyed
+by spec and `Text`, and shares them across its sessions (`Inventory.setItem` copies the stack). An
+icon is kept only when its render resolved none of the menu's placeholders, and served only while the
+resolver at hand has none of the tag names that render asked about, so a cached icon is never stale;
+an icon that shows a placeholder is still built at every draw. `MenuBenchmark.redrawAndRender` stands
+in for the stack with the name and lore render, since a stack needs a server; quick run (1 fork,
+1 warm-up, 2 iterations), same machine:
+
+| Benchmark, changed slots 1 / 9 / 54 | Every icon rendered | Through the icon cache |
+| --- | --- | --- |
+| `MenuBenchmark.redrawAndRender` | 5.4 / 42.9 / 259.5 µs; 25.8 / 187.2 / 1,086.9 KB | 0.57 / 0.69 / 1.10 µs; 6.4 / 6.8 / 9.6 KB |
 
 ## Macro benchmarks
 

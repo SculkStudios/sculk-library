@@ -67,6 +67,9 @@ menus.open(player, counter, Counter())
 - Layouts: `MenuLayout.chest(1..6)`, `MenuLayout.HOPPER` and `MenuLayout.DISPENSER`.
 - `placeholders { player -> resolver }` fills [placeholders](/guides/placeholders/) in titles and
   icons per player; `session.refresh()` rebuilds icons whose placeholder values changed.
+- A `Menus` builds each icon that shows no placeholder once and shares the item among all its menus,
+  so a slot that flips between a few icons costs a lookup. An icon that shows a placeholder is built
+  at every draw, so it never shows an old value.
 
 ## Tabs
 

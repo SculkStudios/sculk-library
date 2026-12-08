@@ -2,6 +2,7 @@
 
 package studio.sculk.inventory
 
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
 import org.bukkit.Material
 import org.bukkit.event.EventHandler
@@ -210,14 +211,14 @@ class TabMenuTest {
 
     @Test
     fun `a tab menu's icons get the menu's placeholders`() {
-        val marker = TagResolver.empty()
+        val marker = Placeholder.unparsed("marker", "tab")
         val shop = tabMenu<Count>(MenuLayout.chest(1)) {
             buttons(listOf(0))
             placeholders { marker }
             tab("only", Count()) { icon = pane }
         }
         menus.open(steve.player, shop.menu, shop.start())
-        assertTrue(resolvers.isNotEmpty() && resolvers.all { it === marker })
+        assertTrue(resolvers.isNotEmpty() && resolvers.all { it.has("marker") })
     }
 
     @Test
