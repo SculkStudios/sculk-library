@@ -1,6 +1,7 @@
 package studio.sculk.itest.bot
 
 import java.io.File
+import java.util.HexFormat
 import java.io.PrintStream
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -16,10 +17,15 @@ class BotEvent(val kind: String, val fields: List<String>) {
  * and the Java that runs it come from the system properties the build sets on servers that ask for
  * a client, as does whether ViaVersion bridges the client to this server. [packs] is how it answers
  * resource pack offers, `LOAD`, `LATE`, `DECLINE` or `SILENT` (the default), from the first offer on, the
- * configuration phase included. Blocking: call it from a thread that may wait, never from a server
+ * configuration phase included. [cookies] start in the client's cookie jar, keyed `namespace:name`. Blocking: call it from a thread that may wait, never from a server
  * thread.
  */
-class BotDriver(private val name: String, port: Int, packs: String? = null) : AutoCloseable {
+class BotDriver(
+    private val name: String,
+    port: Int,
+    packs: String? = null,
+    cookies: Map<String, ByteArray> = emptyMap(),
+) : AutoCloseable {
     private val events = LinkedBlockingQueue<BotEvent>()
     private val seen = mutableListOf<BotEvent>()
 
@@ -34,7 +40,8 @@ class BotDriver(private val name: String, port: Int, packs: String? = null) : Au
         val java = requireNotNull(System.getProperty("sculk.itest.bot.java")) { "this server was not started with a test client" }
         val translated = System.getProperty("sculk.itest.bot.translated").toBoolean()
         val command = listOf(java, "-Xmx256m", "-jar", jar, "127.0.0.1", port.toString(), name) +
-            listOfNotNull(packs?.let { "packs=$it" }, "translated".takeIf { translated })
+            listOfNotNull(packs?.let { "packs=$it" }, "translated".takeIf { translated }) +
+            cookies.map { (key, bytes) -> "cookie=$key=${HexFormat.of().formatHex(bytes)}" }
         process = ProcessBuilder(command)
             .redirectError(ProcessBuilder.Redirect.appendTo(log))
             .start()
@@ -165,8 +172,11 @@ class BotDriver(private val name: String, port: Int, packs: String? = null) : Au
     /** Answers later resource pack offers as [mode] says: `LOAD`, `LATE`, `DECLINE` or `SILENT`. */
     fun packMode(mode: String) = send("PACKMODE", mode)
 
+    /** Replaces the client's cookie under [key], `namespace:name`, with [bytes], as a modified client can. */
+    fun setCookie(key: String, bytes: ByteArray) = send("COOKIESET", key, HexFormat.of().formatHex(bytes))
+
     /** Sends [payload] on plugin channel [channel], as a modified client can. */
-    fun pluginMessage(channel: String, payload: ByteArray) = send("PAYLOAD", channel, java.util.HexFormat.of().formatHex(payload))
+    fun pluginMessage(channel: String, payload: ByteArray) = send("PAYLOAD", channel, HexFormat.of().formatHex(payload))
 
     /** Hits entity [id], as a left click on it. */
     fun attack(id: Int) = send("ATTACK", id.toString())

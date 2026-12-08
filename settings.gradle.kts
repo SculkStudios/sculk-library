@@ -192,6 +192,7 @@ include(
     ":integration-tests:recipes",
     ":integration-tests:registry",
     ":integration-tests:resourcepacks",
+    ":integration-tests:connection",
     ":integration-tests:scenes",
     ":integration-tests:world",
     ":integration-tests:threading",
