@@ -35,9 +35,61 @@ jobs:
           tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
           "$RUNNER_TEMP/gitleaks" git --log-opts=--all --redact --no-banner .
 
+  # What a change touches. Docs-only changes (docs/ but the Dokka stylesheet, and top-level Markdown but
+  # COMPATIBILITY.md, which checkServerMatrix reads) skip the Gradle jobs. Tooling proofs run on every pull
+  # request and main push, and on a dev push only when the build, the tooling or a pin changed.
+  changes:
+    name: Changed paths
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+      tooling: ${{ steps.diff.outputs.tooling }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Classify the changed paths
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BASE: ${{ github.event.before }}
+        run: |
+          base="${PR_BASE:-$PUSH_BASE}"
+          if [ "$EVENT" = workflow_dispatch ] || [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            echo "tooling=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          code=false
+          tooling=false
+          while IFS= read -r path; do
+            [ -z "$path" ] && continue
+            case "$path" in
+              docs/dokka/*|COMPATIBILITY.md) code=true ;;
+              docs/*) ;;
+              */*) code=true ;;
+              *.md) ;;
+              *) code=true ;;
+            esac
+            case "$path" in
+              build-logic/*|gradle/*|tooling/*|sculk-bom/*|sculk-catalog/*|sculk-paper-all/*|sculk-tooling-core/*|\
+              sculk-gradle-plugin/*|sculk-maven-plugin/*|integration-tests/consumers/*|*.gradle.kts|gradle.properties)
+                tooling=true ;;
+            esac
+          done < <(git diff --name-only "$base" HEAD)
+          if [ "$EVENT" != push ] || [ "$REF" = refs/heads/main ]; then tooling=$code; fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "tooling=$tooling" >> "$GITHUB_OUTPUT"
+
   build:
     name: Build
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     # Private repositories get two-core runners: the build takes 30 to 40 minutes. Twice that is a hang.
     timeout-minutes: 80
     steps:
@@ -60,14 +112,18 @@ jobs:
       - name: Build, test on Java 21 and 25, check ABI, architecture and bytecode level
         run: ./gradlew build
 
+      # The tooling proofs: every pull request and main push, and dev pushes that touch the build or tooling.
       - name: Publish to the local repository
+        if: needs.changes.outputs.tooling == 'true'
         run: ./gradlew publishToMavenLocal
 
       # Reuses the jars just published: about a minute for a broken bundle or SBOM found before release day.
       - name: Stage the Central bundle, check it and write the aggregate SBOM
+        if: needs.changes.outputs.tooling == 'true'
         run: ./gradlew verifyCentralBundle cyclonedxBom
 
       - name: Scan the published runtime dependencies for known vulnerabilities
+        if: needs.changes.outputs.tooling == 'true'
         run: |
           curl -sSfLo "$RUNNER_TEMP/osv-scanner" \
             https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64
@@ -76,15 +132,19 @@ jobs:
           "$RUNNER_TEMP/osv-scanner" -L build/reports/cyclonedx/bom.json
 
       - name: Consume the BOM, the catalog and sculk-paper-all from Gradle and Maven
+        if: needs.changes.outputs.tooling == 'true'
         run: ./gradlew :integration-tests:consumers:verifyConsumers
 
       - name: Generate every sculkInit template and build each with its own wrapper
+        if: needs.changes.outputs.tooling == 'true'
         run: ./gradlew :integration-tests:consumers:verifyGeneratedProjects
 
       - name: Build Bukkit, Paper and Velocity plugins with the Gradle plugin on Gradle 9.7 and the wrapper's
+        if: needs.changes.outputs.tooling == 'true'
         run: ./gradlew :sculk-gradle-plugin:functionalTest
 
       - name: Build Bukkit, Paper and Velocity plugins with the Maven plugin on Maven 3.9, 3.10 and 4.0-rc
+        if: needs.changes.outputs.tooling == 'true'
         run: ./gradlew :sculk-maven-plugin:functionalTest
 
       - name: Upload reports
@@ -100,10 +160,10 @@ jobs:
   databases:
     name: Real databases
     runs-on: ubuntu-latest
-    needs: build
+    needs: [changes, build]
     # Real servers and databases cost about 75 runner minutes, and the suites already pass locally
     # before a push: run them for pull requests into main and on demand, not on every dev push.
-    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
+    if: needs.changes.outputs.code == 'true' && (github.event_name != 'push' || github.ref == 'refs/heads/main')
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -140,8 +200,8 @@ jobs:
   hardening:
     name: Concurrency checks and fuzz replay
     runs-on: ubuntu-latest
-    needs: build
-    if: github.event_name != 'push'
+    needs: [changes, build]
+    if: needs.changes.outputs.code == 'true' && github.event_name != 'push'
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -172,10 +232,10 @@ jobs:
   servers:
     name: Real servers (${{ matrix.suite }})
     runs-on: ubuntu-latest
-    needs: build
+    needs: [changes, build]
     # Real servers and databases cost about 75 runner minutes, and the suites already pass locally
     # before a push: run them for pull requests into main and on demand, not on every dev push.
-    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
+    if: needs.changes.outputs.code == 'true' && (github.event_name != 'push' || github.ref == 'refs/heads/main')
     strategy:
       fail-fast: false
       # Sixteen jobs resolving at once draw HTTP 429 from Maven Central; six at a time stays clear.
@@ -278,7 +338,17 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: server-logs-${{ matrix.suite }}
+          # Server logs, the test clients' own logs, crash reports and each plugin's results.
           path: |
             integration-tests/*/build/servers/*/logs/
+            integration-tests/*/build/servers/*/bot-*.log
+            integration-tests/*/build/servers/*/crash-reports/
+            integration-tests/*/build/servers/*/plugins/*/results.properties
             integration-tests/velocity/build/proxy/logs/
+            integration-tests/velocity/build/proxy/bot-*.log
+            integration-tests/velocity/build/proxy/plugins/*/results.properties
             integration-tests/velocity/build/proxy-backend/console.log
+            integration-tests/velocity/build/proxy-backend/logs/
+            integration-tests/velocity/build/proxy-backend/crash-reports/
+            integration-tests/velocity/build/proxy-hub/logs/
+            integration-tests/velocity/build/proxy-hub/crash-reports/
