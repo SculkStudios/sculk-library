@@ -105,6 +105,8 @@ class VelocityThreadingPlugin @Inject constructor(
         "vtest-heal",
         "vtest-heal 21",
         "vtest-economy add 5",
+        "VTEST-Eco take 5",
+        "vtest-eco TAKE 5",
         "vtest-eco take 5",
         "vtest-mute 1h30m",
         "vtest-mute 90s ABUSE",

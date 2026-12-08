@@ -109,6 +109,16 @@ class CommandBuilderTest {
     }
 
     @Test
+    fun `aliases are checked before the command's block runs`() {
+        var declared = false
+        assertThrows<IllegalArgumentException> { command("economy", "Eco") { declared = true } }
+        val repeated = assertThrows<IllegalArgumentException> { command("economy", "eco", "economy") { declared = true } }
+        assertEquals("'economy' is given twice among 'economy' and its aliases.", repeated.message)
+        assertThrows<IllegalArgumentException> { command("eco") { literal("give", "add", "add") {} } }
+        assertEquals(false, declared)
+    }
+
+    @Test
     fun `a range with min above max is refused`() {
         assertThrows<IllegalArgumentException> { command("x") { integer("n", min = 5, max = 1) } }
     }
