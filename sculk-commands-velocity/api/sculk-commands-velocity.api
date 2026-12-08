@@ -34,6 +34,7 @@ public final class studio/sculk/command/velocity/VelocityCommandsKt {
 	public static synthetic fun commands$default (Lstudio/sculk/velocity/VelocityRuntime;Lstudio/sculk/text/Text;Lstudio/sculk/command/CommandMessages;ILjava/lang/Object;)Lstudio/sculk/command/velocity/VelocityCommands;
 	public static final fun getVelocitySource (Lstudio/sculk/command/CommandContext;)Lcom/velocitypowered/api/command/CommandSource;
 	public static final fun proxyPlayer (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
+	public static final fun proxyPlayer (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/command/ArgumentHandle;
 	public static final fun server (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
 }
 
