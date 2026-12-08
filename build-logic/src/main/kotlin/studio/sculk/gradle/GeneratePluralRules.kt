@@ -66,6 +66,7 @@ abstract class GeneratePluralRules : DefaultTask() {
                 val conditional = ruleSet.filter { it.second != "true" }
                 appendLine()
                 if (conditional.isEmpty()) {
+                    appendLine("    // Every rule set takes n; this one ends at its fallback without reading it.")
                     appendLine("    @Suppress(\"UNUSED_PARAMETER\")")
                     appendLine("    private fun rules$index(n: Long): PluralCategory = PluralCategory.$fallback")
                 } else {

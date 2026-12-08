@@ -114,6 +114,7 @@ internal object NewerApi {
 
     fun splitLines(stack: ItemStack): Boolean? {
         if (!hasSplitLines) return null
+        // Reflection loses the component's type argument; the value is only read back through it.
         @Suppress("UNCHECKED_CAST")
         val type = DataComponentTypes::class.java.getField("TOOLTIP_DISPLAY").get(null) as DataComponentType.Valued<Any>
         val display = stack.getData(type) ?: return null
@@ -135,6 +136,7 @@ internal object NewerApi {
     }
 
     private fun mapColorType(): DataComponentType.Valued<Any> {
+        // Reflection loses the component's type argument; values are only passed back through it.
         @Suppress("UNCHECKED_CAST")
         return DataComponentTypes::class.java.getField("MAP_COLOR").get(null) as DataComponentType.Valued<Any>
     }

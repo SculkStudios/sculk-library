@@ -117,6 +117,7 @@ internal object MobVariantWriter {
         val registry = soundRegistry(spec)
         val compose = checkNotNull(RegistryEventLookup.composeByKey) { "sound variants need Paper's compose event by registry key" }
 
+        // Paper's compose event for a registry key is typed by that registry.
         @Suppress("UNCHECKED_CAST")
         val event = compose.invoke(null, registry) as ComposeEventType
         val builder = builderClass(spec)
@@ -126,6 +127,7 @@ internal object MobVariantWriter {
         )
     }
 
+    // The builder is only handed back to the same registry, so its entry type can be erased.
     @Suppress("UNCHECKED_CAST")
     private fun soundRegistry(spec: MobSoundVariantSpec): RegistryKey<Any> = when (spec) {
         is WolfSoundVariantSpec -> RegistryKey.WOLF_SOUND_VARIANT

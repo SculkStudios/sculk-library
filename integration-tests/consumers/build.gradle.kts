@@ -4,10 +4,9 @@ import studio.sculk.gradle.mavenDistribution
 import studio.sculk.gradle.whenAllProjectsEvaluated
 import javax.inject.Inject
 
-// Proves published Sculk works for the two ways authors consume it (ADR-0048): a Gradle build through the
-// BOM, the catalog and sculk-paper-all, with a Kotlin module on the oldest Kotlin Sculk supports, and a Maven
-// build importing the BOM and depending on sculk-paper-all.
-// Both run against a repository holding only what this checkout published. Never part of `build`.
+// Proves published Sculk works both ways authors consume it (ADR-0048): Gradle through the BOM, the catalog and
+// sculk-paper-all, with a Kotlin module on the oldest supported Kotlin, and Maven importing the BOM and depending on
+// sculk-paper-all; both against a repository holding only what this checkout published. Never part of `build`.
 plugins {
     `java-base`
 }
@@ -126,10 +125,9 @@ tasks.register("verifyConsumers") {
     dependsOn(verifyGradleConsumer, verifyMavenConsumer)
 }
 
-// The project generator (ADR-0060): sculkInit renders each template into an empty directory whose settings apply
-// only studio.sculk.init, then the generated project's own wrapper builds it, tests and Doctor included. Sculk
-// comes from a local Maven repository laid out as publishToMavenLocal writes one, the generated settings' only
-// source for studio.sculk while Sculk is a snapshot. Never part of `build`.
+// The project generator (ADR-0060): sculkInit renders each template into an empty directory and the generated project's
+// own wrapper builds it, tests and Doctor included, resolving Sculk from a local repository laid out as publishToMavenLocal
+// writes one, its only source while Sculk is a snapshot. Never part of `build`.
 abstract class GenerateAndBuild @Inject constructor(private val exec: ExecOperations) : DefaultTask() {
     @get:Input abstract val arguments: ListProperty<String>
 

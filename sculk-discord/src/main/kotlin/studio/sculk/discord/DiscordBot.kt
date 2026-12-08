@@ -69,7 +69,7 @@ public fun interface InteractionSink {
 }
 
 /**
- * A channel as the bot sees it. Since 16 November 2026 a channel the bot cannot view arrives with
+ * A channel as the bot sees it. A channel the bot cannot view arrives with
  * its name replaced and flagged `CHANNEL_OBFUSCATED`: [hidden] is then true and [name] null.
  */
 @SculkExperimental

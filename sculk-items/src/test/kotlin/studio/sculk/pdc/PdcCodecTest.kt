@@ -50,6 +50,7 @@ class PdcCodecTest {
             key("tiers", PdcCodec.enum<Tier>().list()) to listOf(Tier.BRONZE, Tier.SILVER),
         )
         cases.forEach { (key, value) ->
+            // Each case pairs a key with a value of its own codec's type.
             @Suppress("UNCHECKED_CAST")
             container.write(key as PdcKey<Any>, value)
             assertEquals(value, container.read(key).getOrThrow(), "${key.codec}")

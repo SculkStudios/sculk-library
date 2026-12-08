@@ -106,6 +106,7 @@ public class EntityValues private constructor(private val values: Map<EntityFiel
     /** The value of [field]; throws [NoSuchElementException] when it is not present. */
     public fun <T> value(field: EntityField<T>): T {
         if (field !in values) throw NoSuchElementException("$field is not among these values: $fields")
+        // Values are stored only under a field of their own type.
         @Suppress("UNCHECKED_CAST")
         return values[field] as T
     }

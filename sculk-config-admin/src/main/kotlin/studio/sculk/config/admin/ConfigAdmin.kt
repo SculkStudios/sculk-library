@@ -37,7 +37,7 @@ import java.math.BigDecimal
  * Saving writes the file off the player's thread, and never once the plugin is disabling; the operator
  * is told the outcome in chat.
  *
- * Editing a plugin's configuration is as powerful as being a server operator: a setting may name a
+ * Editing a plugin's configuration gives the power of a server operator: a setting may name a
  * database, a URL or a command. Build the editor with a permission, which [open] checks and every
  * save checks again on the player's thread, so staff who lose it while the editor is open save
  * nothing; without one, who may open it is the caller's decision. An `editable` filter keeps

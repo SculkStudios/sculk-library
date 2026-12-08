@@ -255,7 +255,7 @@ class ExecutionTest {
     }
 
     @Test
-    fun `world keys must be namespaced`() {
+    fun `a world key without a namespace is refused`() {
         assertThrows<IllegalArgumentException> { WorldKey("world") }
     }
 

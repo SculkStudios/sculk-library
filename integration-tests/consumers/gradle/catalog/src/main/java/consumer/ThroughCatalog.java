@@ -4,7 +4,7 @@ package consumer;
 public final class ThroughCatalog {
     static final Class<?>[] LINKED = {
         studio.sculk.command.Arguments.class,
-        studio.sculk.cache.caffeine.CaffeineCacheKt.class,
+        studio.sculk.cache.caffeine.CaffeineStoreKt.class,
     };
 
     private ThroughCatalog() {

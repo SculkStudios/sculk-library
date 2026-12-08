@@ -8,8 +8,8 @@ import studio.sculk.tooling.ProvidedApis
 import studio.sculk.tooling.SculkModules
 
 /**
- * The build-time Doctor catalogue: the six checks behind the outages plugin authors hit most
- * (`docs/research/m-m6-tooling.md` §7). Ids are stable; a new check takes the next free id.
+ * The build-time Doctor catalogue: the six checks behind the outages plugin authors hit most.
+ * Ids are stable; a new check takes the next free id.
  */
 @SculkInternal
 public object BuildChecks {

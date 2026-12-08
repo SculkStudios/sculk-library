@@ -49,6 +49,7 @@ public abstract class SculkVelocityPlugin(
     /** Must not suspend: shutdown continues as soon as it returns. */
     protected open fun stop() {}
 
+    // Velocity finds a handler by its event parameter, which the body does not need.
     @Subscribe(order = PostOrder.FIRST)
     private fun onProxyInitialize(@Suppress("UNUSED_PARAMETER") event: ProxyInitializeEvent) {
         val created = SculkVelocity.attach(proxy, container, logger)
@@ -71,6 +72,7 @@ public abstract class SculkVelocityPlugin(
         shutDown(created)
     }
 
+    // Velocity finds a handler by its event parameter, which the body does not need.
     @Subscribe(order = PostOrder.LAST)
     private fun onProxyShutdown(@Suppress("UNUSED_PARAMETER") event: ProxyShutdownEvent) {
         runtime.get()?.let { shutDown(it) }

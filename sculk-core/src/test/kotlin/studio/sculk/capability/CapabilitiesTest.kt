@@ -53,7 +53,7 @@ class CapabilitiesTest {
     }
 
     @Test
-    fun `capability ids are validated`() {
+    fun `a capability id with upper case or a space is refused`() {
         assertThrows<IllegalArgumentException> { CapabilityKey<String>("Paper Dialogs", "x") }
     }
 

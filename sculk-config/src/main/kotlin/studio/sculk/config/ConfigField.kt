@@ -58,7 +58,6 @@ internal object ConfigFields {
     fun <T : Any> of(serializer: KSerializer<T>, module: SerializersModule, encoded: Node, raw: Node?): List<ConfigField> =
         buildList { walk(serializer.descriptor, "", module, encoded, raw, this) }
 
-    @Suppress("LongParameterList")
     private fun walk(
         descriptor: SerialDescriptor,
         prefix: String,

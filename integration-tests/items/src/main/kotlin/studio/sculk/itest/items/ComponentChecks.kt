@@ -344,6 +344,7 @@ internal class ComponentChecks(private val server: Server, private val verdict: 
                 val attributes = stack.itemMeta.hasItemFlag(ItemFlag.HIDE_ATTRIBUTES)
                 (additional && attributes) to "hide_additional_tooltip $additional, attributes flag $attributes"
             } else {
+                // TooltipDisplay.hiddenComponents is a Set<DataComponentType>; reflection loses the type argument.
                 @Suppress("UNCHECKED_CAST")
                 val hidden = (stack.component("TOOLTIP_DISPLAY")?.property("TooltipDisplay", "hiddenComponents") as? Set<DataComponentType>)
                     ?.map { it.key() }?.toSet()
@@ -501,6 +502,7 @@ internal class ComponentChecks(private val server: Server, private val verdict: 
         val types = DataComponentTypes::class.java
         val field = fields.firstNotNullOfOrNull { name -> runCatching { types.getField(name) }.getOrNull() } ?: return null
 
+        // Read back through the same component type, so the value type is the field's own.
         @Suppress("UNCHECKED_CAST")
         val type = field.get(null) as DataComponentType.Valued<Any>
         return getData(type)

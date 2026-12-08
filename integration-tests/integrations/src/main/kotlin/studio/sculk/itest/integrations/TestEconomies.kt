@@ -1,3 +1,4 @@
+// Test economies implement the deprecated Vault 1 and VaultUnlocked members both adapters call.
 @file:Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
 
 package studio.sculk.itest.integrations

@@ -208,6 +208,7 @@ public class LoginPipeline(
     private fun release(name: String, values: Map<PreloadKey<*>, Any>) {
         values.forEach { (key, value) ->
             try {
+                // Each value was produced by its own key's load.
                 @Suppress("UNCHECKED_CAST")
                 (key as PreloadKey<Any>).release(value)
             } catch (failure: Exception) {
