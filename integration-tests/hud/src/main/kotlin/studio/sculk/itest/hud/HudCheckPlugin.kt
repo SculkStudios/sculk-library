@@ -49,7 +49,7 @@ class HudCheckPlugin : SculkPaperPlugin(), Listener {
     override suspend fun start() {
         val placeholders = PlaceholderRegistry(sculk.scope)
         val coinsTag = placeholders.global("itest:coins", Refresh.UntilInvalidated) { coins }
-        val huds = Huds(this, sculk.scope.resources, placeholders)
+        val huds = Huds(sculk, sculk.scope.resources, placeholders)
         server.pluginManager.registerEvents(this, this)
         server.globalRegionScheduler.runDelayed(this, { thread(name = "hud-check") { check(huds, coinsTag::invalidate) } }, 20)
     }
@@ -193,7 +193,7 @@ class HudCheckPlugin : SculkPaperPlugin(), Listener {
                             main.registerNewTeam("sculk_name_GhostOfARestart").addEntry("GhostOfARestart")
                             main.registerNewTeam("sculk_other").addEntry("Someone")
                         }
-                        Huds(this, sculk.scope.resources.child("sweep"), null)
+                        Huds(sculk, sculk.scope.resources.child("sweep"), null)
                         val left = onGlobal {
                             val main = Bukkit.getScoreboardManager().mainScoreboard
                             listOf("sculk_name_GhostOfARestart", "sculk_other").filter { main.getTeam(it) != null }
@@ -206,7 +206,7 @@ class HudCheckPlugin : SculkPaperPlugin(), Listener {
                 }
                 // A HUD left showing for the server stop to take down, in stop().
                 val scope = sculk.scope.resources.child("shutdown")
-                val last = Huds(this, scope, null)
+                val last = Huds(sculk, scope, null)
                 last.show(
                     player,
                     hud {
@@ -231,7 +231,7 @@ class HudCheckPlugin : SculkPaperPlugin(), Listener {
     // Without a HUD left for the stop, the results are complete now; otherwise stop() completes and writes them.
     // Paper's own player-list and book APIs, which every anchor from 1.21.4 has.
     private fun screens(player: Player, bot: BotDriver) {
-        val entries = PaperTabListEntries(this)
+        val entries = PaperTabListEntries(sculk)
         results.verdict("tab-list-names-and-order-reach-the-client") {
             entries.name(player, Component.text("VIP SculkBot"))
             entries.order(player, 7)
@@ -254,7 +254,7 @@ class HudCheckPlugin : SculkPaperPlugin(), Listener {
             }
         }
         results.verdict("a-book-opens-without-being-given") {
-            val books = PaperBooks(this)
+            val books = PaperBooks(sculk)
             books.open(player, "Rules", listOf("Hello <name>", "Page two"), mapOf("name" to "<b>SculkBot")).getOrThrow()
             val opened = bot.await("OPENBOOK")
             val tooBig = books.open(player, "Big", listOf("<v>"), mapOf("v" to "x".repeat(WrittenBook.MAX_PAGE_JSON)))

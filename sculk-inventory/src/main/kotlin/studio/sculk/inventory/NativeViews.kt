@@ -23,6 +23,7 @@ import org.bukkit.plugin.Plugin
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.item.ItemSpec
+import studio.sculk.paper.OwnerTasks
 import studio.sculk.text.Text
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -170,7 +171,7 @@ public fun tradeMenu(title: String, build: TradeMenuBuilder.() -> Unit): TradeMe
  * The anvil prompts and trade menus [Menus] has open, one per player, found by the view the player
  * has open. Every event arrives on the player's thread.
  */
-internal class NativeViews(private val plugin: Plugin, private val menus: Menus) : Listener {
+internal class NativeViews(private val plugin: Plugin, private val tasks: OwnerTasks, private val menus: Menus) : Listener {
     sealed class Open(val player: Player, val view: InventoryView) {
         class Prompt(player: Player, view: AnvilView, val prompt: TextPrompt) : Open(player, view) {
             var answered = false
@@ -223,13 +224,11 @@ internal class NativeViews(private val plugin: Plugin, private val menus: Menus)
     fun closeAll(reserve: () -> Unit, settled: () -> Unit) {
         open.values.toList().forEach { shown ->
             reserve()
-            onOwner(
-                plugin,
+            tasks.onEntity(
                 shown.player,
-                later = false,
-                action = { if (shown.player.openInventory === shown.view) shown.player.closeInventory() },
                 refused = { if (shown is Open.Prompt) shown.view.topInventory.clear() },
                 settled = settled,
+                action = { if (shown.player.openInventory === shown.view) shown.player.closeInventory() },
             )
         }
     }
@@ -262,7 +261,7 @@ internal class NativeViews(private val plugin: Plugin, private val menus: Menus)
         // Answered here, so a quit before the next tick cannot lose the answer; only the close waits,
         // as closing inside a click is unsafe.
         ClickDispatch.during { guarded(player, "prompt answer") { shown.prompt.answer(player, text) } }
-        onOwner(plugin, player, later = true, action = { if (player.openInventory === shown.view) player.closeInventory() })
+        tasks.onEntity(player, delayTicks = 1) { if (player.openInventory === shown.view) player.closeInventory() }
     }
 
     // A later plugin may set a prompt's click allowed again; it stays refused.

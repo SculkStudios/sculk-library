@@ -18,7 +18,7 @@ import studio.sculk.item.item
 class MenuSessionTest {
     private val server = FakeServer.start()
     private val scope = ResourceScope.root("menus-test")
-    private val menus = Menus(server.plugin, scope).apply { icon = { _, _, _ -> null } }
+    private val menus = Menus(server.plugin, server.tasks, scope).apply { icon = { _, _, _ -> null } }
     private val steve = server.player("Steve")
     private val gem = item(Material.EMERALD)
     private val pane = item(Material.GRAY_STAINED_GLASS_PANE)
@@ -81,8 +81,18 @@ class MenuSessionTest {
         server.refusing = true
         scope.close()
         inventories.forEach { inventory -> assertTrue((0 until inventory.size).all { inventory.getItem(it) == null }) }
-        assertTrue(server.logged.count { it.startsWith("WARNING") } >= 2, "${server.logged}")
+        assertEquals(1, server.logged.count { it.startsWith("WARNING") && it.contains("could not reach") }, "${server.logged}")
         assertTrue(InventoryClickEvent.getHandlerList().registeredListeners.none { it.plugin === server.plugin })
+    }
+
+    @Test
+    fun `prompts asked for while the plugin disables are dropped without throwing`() {
+        server.refusing = true
+        menus.prompt(steve.player, textPrompt("Name") { onAnswer { _, _ -> } })
+        menus.prompt(steve.player, textPrompt("Again") { onAnswer { _, _ -> } })
+        server.tick()
+        assertEquals(null, steve.menu)
+        assertEquals(1, server.logged.count { it.contains("could not reach") }, "${server.logged}")
     }
 
     @Test

@@ -22,6 +22,8 @@ import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.item.ItemSpec
+import studio.sculk.paper.OwnerTasks
+import studio.sculk.paper.PaperRuntime
 import studio.sculk.text.Text
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -36,7 +38,13 @@ import java.util.logging.Level
  * handlers on the player's region thread, and calls from any other thread hop there.
  */
 @SculkStable
-public class Menus(internal val plugin: Plugin, scope: ResourceScope) {
+public class Menus internal constructor(internal val plugin: Plugin, internal val tasks: OwnerTasks, scope: ResourceScope) {
+    /** Menus for [runtime]'s plugin; everything they open closes with [scope]. */
+    public constructor(
+        runtime: PaperRuntime,
+        scope: ResourceScope = runtime.scope.resources,
+    ) : this(runtime.plugin, runtime.ownerTasks, scope)
+
     private val sessions = ConcurrentHashMap.newKeySet<MenuSession<*>>()
     private val listener = MenuListener()
 
@@ -46,9 +54,9 @@ public class Menus(internal val plugin: Plugin, scope: ResourceScope) {
     internal var shutDown = false
         private set
 
-    private val views = NativeViews(plugin, this)
+    private val views = NativeViews(plugin, tasks, this)
 
-    private val signs = SignAdapters.adapter?.let { SignPrompts(plugin, it) }
+    private val signs = SignAdapters.adapter?.let { SignPrompts(plugin, tasks, it) }
 
     // Builds a slot's item; tests without a server swap it, as items need the server's registries.
     internal var icon: (ItemSpec, Text, TagResolver) -> ItemStack? = { item, text, resolver -> item.create(text, resolver) }
@@ -120,7 +128,7 @@ public class Menus(internal val plugin: Plugin, scope: ResourceScope) {
     // Paper forbids changing a player's open inventory inside an inventory event, so these always wait a
     // tick; once the scope has closed nothing opens, as the listeners that lock the view are gone.
     private fun nextTick(player: Player, action: () -> Unit) {
-        player.scheduler.run(plugin, { if (!shutDown) action() }, null)
+        tasks.onEntity(player, delayTicks = 1) { if (!shutDown) action() }
     }
 
     /**
@@ -437,13 +445,11 @@ public class MenuSession<S : Any> internal constructor(
     // When the platform refuses the hop the view stays up without a listener, so its icons are emptied.
     internal fun closeAtShutdown(settled: () -> Unit) {
         leaving = true
-        onOwner(
-            menus.plugin,
+        menus.tasks.onEntity(
             player,
-            later = false,
-            action = { if (isOpen) player.closeInventory() },
             refused = { holder?.contents?.clear() },
             settled = settled,
+            action = { if (isOpen) player.closeInventory() },
         )
     }
 
@@ -451,7 +457,7 @@ public class MenuSession<S : Any> internal constructor(
 
     /** Runs [action] on the player's thread: now when already there and not [later], else on its next tick. */
     internal fun onPlayer(later: Boolean, action: () -> Unit) {
-        onOwner(menus.plugin, player, later, action)
+        menus.tasks.onEntity(player, delayTicks = if (later) 1 else 0, action = action)
     }
 
     override fun toString(): String = "MenuSession(${player.name}, $current)"

@@ -58,7 +58,7 @@ class ScenesCheckPlugin : SculkPaperPlugin(), Listener {
         val coinsTag = placeholders.global("itest:coins", Refresh.UntilInvalidated) { coins }
         placeholders.audience("itest:name", Refresh.Live) { (audience as? Player)?.name }
         val scope = sculk.scope.child("scenes-check")
-        val scenes = Scenes(this, scope, placeholders)
+        val scenes = Scenes(sculk, scope, placeholders)
         server.pluginManager.registerEvents(this, this)
         // The build starts this server peaceful on a fresh world: a dead test client can neither be teleported nor click.
         server.globalRegionScheduler.runDelayed(this, { thread(name = "scenes-check") { check(scenes, scope, coinsTag::invalidate) } }, 20)

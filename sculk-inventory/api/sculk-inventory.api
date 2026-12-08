@@ -77,7 +77,8 @@ public final class studio/sculk/inventory/MenuSpecKt {
 }
 
 public final class studio/sculk/inventory/Menus {
-	public fun <init> (Lorg/bukkit/plugin/Plugin;Lstudio/sculk/ResourceScope;)V
+	public fun <init> (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/ResourceScope;)V
+	public synthetic fun <init> (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/ResourceScope;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getOpen ()Ljava/util/Collection;
 	public final fun open (Lorg/bukkit/entity/Player;Lstudio/sculk/inventory/MenuSpec;Ljava/lang/Object;)Lstudio/sculk/inventory/MenuSession;
 	public final fun prompt (Lorg/bukkit/entity/Player;Lstudio/sculk/inventory/TextPrompt;)V

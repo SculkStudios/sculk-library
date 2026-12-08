@@ -20,6 +20,8 @@ import studio.sculk.ResourceScope
 import studio.sculk.SculkFailure
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.getOrThrow
+import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.Sculk
 import studio.sculk.inventory.MenuLayout
 import studio.sculk.inventory.MenuSession
 import studio.sculk.inventory.Menus
@@ -78,10 +80,17 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
         onClose { state, player -> closed.complete("count ${state.count} owned ${Bukkit.isOwnedByCurrentRegion(player)}") }
     }
 
+    private lateinit var sculk: PaperRuntime
+
     override fun onEnable() {
-        menus = Menus(this, scope)
+        sculk = Sculk.attach(this)
+        menus = Menus(sculk, scope)
         server.pluginManager.registerEvents(this, this)
         server.globalRegionScheduler.runDelayed(this, { thread(name = "menus-check") { check() } }, 20)
+    }
+
+    override fun onDisable() {
+        sculk.close()
     }
 
     @EventHandler

@@ -1,14 +1,14 @@
 public final class studio/sculk/scene/packets/PacketSceneTexts : studio/sculk/scene/ViewerTexts {
 	public static final field Companion Lstudio/sculk/scene/packets/PacketSceneTexts$Companion;
-	public fun <init> (Lorg/bukkit/plugin/Plugin;Lstudio/sculk/packet/Packets;Lstudio/sculk/ResourceScope;)V
 	public fun <init> (Lstudio/sculk/packet/Packets;Lstudio/sculk/ResourceScope;)V
 	public fun <init> (Lstudio/sculk/packet/Packets;Lstudio/sculk/ResourceScope;Lkotlin/jvm/functions/Function2;)V
+	public fun <init> (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/packet/Packets;Lstudio/sculk/ResourceScope;)V
 	public fun attach (Ljava/util/UUID;ILkotlin/jvm/functions/Function1;)Lstudio/sculk/scene/ViewerText;
 	public final fun left (Ljava/util/UUID;)V
 }
 
 public final class studio/sculk/scene/packets/PacketSceneTexts$Companion {
-	public final fun find (Lorg/bukkit/plugin/Plugin;Lstudio/sculk/runtime/SculkRuntime;Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/SculkResult;
-	public static synthetic fun find$default (Lstudio/sculk/scene/packets/PacketSceneTexts$Companion;Lorg/bukkit/plugin/Plugin;Lstudio/sculk/runtime/SculkRuntime;Lstudio/sculk/execution/SculkScope;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+	public final fun find (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/SculkResult;
+	public static synthetic fun find$default (Lstudio/sculk/scene/packets/PacketSceneTexts$Companion;Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/execution/SculkScope;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
 }
 

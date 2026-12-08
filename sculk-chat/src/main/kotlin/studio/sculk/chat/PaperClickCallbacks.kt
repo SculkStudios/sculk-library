@@ -3,10 +3,8 @@ package studio.sculk.chat
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.event.ClickCallback
 import net.kyori.adventure.text.event.ClickEvent
-import org.bukkit.Bukkit
 import org.bukkit.NamespacedKey
 import org.bukkit.entity.Player
-import org.bukkit.plugin.IllegalPluginAccessException
 import org.bukkit.plugin.Plugin
 import studio.sculk.ResourceScope
 import studio.sculk.annotation.SculkExperimental
@@ -47,6 +45,7 @@ public interface CustomClickAdapter {
 @SculkExperimental
 public class PaperClickCallbacks(runtime: PaperRuntime, scope: SculkScope = runtime.scope) : ClickCallbacks {
     private val plugin = runtime.plugin
+    private val tasks = runtime.ownerTasks
     private val adapter = CustomClicks.adapter
     private val namespace = NamespacedKey(plugin, PREFIX).namespace()
     private val registry = CallbackRegistry({ runtime.clock.monotonicNanos() }, ::clickFor)
@@ -94,13 +93,9 @@ public class PaperClickCallbacks(runtime: PaperRuntime, scope: SculkScope = runt
         return ClickEvent.callback(shim, paperOptions)
     }
 
-    // A press can arrive after the plugin disabled, when scheduling throws; there is nothing left to run.
+    // A press can arrive after the plugin disabled, when the hop is refused; there is nothing left to run.
     private fun onPlayer(player: Player, action: () -> Unit) {
-        try {
-            if (Bukkit.isOwnedByCurrentRegion(player)) action() else player.scheduler.run(plugin, { action() }, null)
-        } catch (_: IllegalPluginAccessException) {
-            return
-        }
+        tasks.onEntity(player, action = action)
     }
 
     private companion object {

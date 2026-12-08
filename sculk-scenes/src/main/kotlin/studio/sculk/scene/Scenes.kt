@@ -1,12 +1,12 @@
 package studio.sculk.scene
 
 import org.bukkit.entity.Player
-import org.bukkit.plugin.Plugin
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.effect.Track
 import studio.sculk.execution.SculkScope
+import studio.sculk.paper.PaperRuntime
 import studio.sculk.placeholder.PlaceholderRegistry
 import studio.sculk.text.Text
 
@@ -123,9 +123,9 @@ public interface Scene {
  */
 @SculkExperimental
 public fun Scenes(
-    plugin: Plugin,
-    scope: SculkScope,
+    runtime: PaperRuntime,
+    scope: SculkScope = runtime.scope,
     placeholders: PlaceholderRegistry? = null,
     text: Text = Text(),
     texts: ViewerTexts? = null,
-): Scenes = PaperScenes(plugin, scope, placeholders, text, texts)
+): Scenes = PaperScenes(runtime.plugin, runtime.ownerTasks, scope, placeholders, text, texts)
