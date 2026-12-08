@@ -22,7 +22,8 @@ import java.util.Optional
  * - `BLOCK x y z state` for each block a block or section update changes, `state` the global id;
  * - `ENTITY id type x y z` when any entity is added, `type` its MCProtocolLib name such as `ARMOR_STAND`;
  * - `ENTITYDATA id index=kind:value...` for metadata about an entity it saw added, kinds as in
- *   EntityWatch plus `name` (an optional component, empty when absent) and `bool`;
+ *   EntityWatch plus `name` (an optional component, empty when absent), `bool`, `pose` (its name) and
+ *   `variant` (the registry id of a cat, wolf, frog, pig, cow or chicken variant);
  * - `ENTITYMOVE id x y z` after an absolute teleport or position sync;
  * - `ENTITYGONE id` when it is removed.
  */
@@ -74,6 +75,10 @@ internal class PacketWatch(private val emit: (List<String>) -> Unit) {
             MetadataTypes.BYTE -> "byte:$value"
             MetadataTypes.INT -> "int:$value"
             MetadataTypes.FLOAT -> "float:$value"
+            MetadataTypes.POSE -> "pose:$value"
+            MetadataTypes.CAT_VARIANT, MetadataTypes.WOLF_VARIANT, MetadataTypes.FROG_VARIANT,
+            MetadataTypes.PIG_VARIANT, MetadataTypes.COW_VARIANT, MetadataTypes.CHICKEN_VARIANT,
+            -> "variant:$value"
             else -> return null
         }
         return "${entry.id}=$shown"

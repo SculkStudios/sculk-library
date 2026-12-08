@@ -6,6 +6,10 @@ import org.geysermc.mcprotocollib.protocol.data.game.level.particle.ColorParticl
 import org.geysermc.mcprotocollib.protocol.data.game.level.particle.DustParticleData
 import org.geysermc.mcprotocollib.protocol.data.game.level.particle.ItemParticleData
 import org.geysermc.mcprotocollib.protocol.data.game.level.particle.ParticleData
+import org.geysermc.mcprotocollib.protocol.data.game.level.particle.SculkChargeParticleData
+import org.geysermc.mcprotocollib.protocol.data.game.level.particle.ShriekParticleData
+import org.geysermc.mcprotocollib.protocol.data.game.level.particle.TrailParticleData
+import org.geysermc.mcprotocollib.protocol.data.game.level.particle.VibrationParticleData
 import org.geysermc.mcprotocollib.protocol.data.game.level.sound.Sound
 import org.geysermc.mcprotocollib.protocol.data.game.level.waypoint.Vec3iWaypointData
 import org.geysermc.mcprotocollib.protocol.packet.common.clientbound.ClientboundPostEffectsPacket
@@ -19,7 +23,8 @@ import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.level.Clien
  * (ADR-0035). It reports:
  *
  * - `PARTICLE type x y z count data` for each particle packet: `type` is the particle's name such as
- *   `DUST`, `data` is `dust:rrggbb`, `color:aarrggbb`, `block:stateId`, `item:itemId` or empty;
+ *   `DUST`, `data` is `dust:rrggbb`, `color:aarrggbb`, `block:stateId`, `item:itemId`, `trail:rrggbb,ticks`,
+ *   `vibration:ticks`, `shriek:delay`, `sculkcharge:roll` or empty;
  * - `SOUND name category volume pitch where` for each sound: `name` without the `minecraft:`
  *   namespace, `where` is `x,y,z` for a sound at a place or `entity:id` for one attached to an entity;
  * - `POSTEFFECTS keys`, the player's whole list of post effects, `,`-separated, empty when none;
@@ -65,6 +70,10 @@ internal class EffectWatch(private val emit: (List<String>) -> Unit) {
         is ColorParticleData -> "color:%08x".format(data.color)
         is BlockParticleData -> "block:${data.blockState}"
         is ItemParticleData -> "item:${data.itemStack.id}"
+        is TrailParticleData -> "trail:%06x,${data.duration()}".format(data.color() and 0xFFFFFF)
+        is VibrationParticleData -> "vibration:${data.arrivalTicks}"
+        is ShriekParticleData -> "shriek:${data.delay}"
+        is SculkChargeParticleData -> "sculkcharge:${data.roll}"
         else -> ""
     }
 }
