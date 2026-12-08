@@ -38,19 +38,24 @@ public interface DialogAdapter {
     public fun showRegistered(player: Player, key: Key): Boolean
 
     /**
-     * Reports each press of a registered dialog's button that [lookup] knows to [answer], with each
-     * input's raw value, on whatever thread Paper reports it, for as long as [plugin] is enabled.
+     * Reports each press of a registered dialog's button that [lookup] knows to [answer], with the
+     * dialog's key and each input's raw value, on whatever thread Paper reports it, for as long as
+     * [plugin] is enabled.
      */
     public fun listen(
         plugin: Plugin,
         lookup: (Key) -> DialogSpec?,
-        answer: (player: Player, spec: DialogSpec, button: Int, values: Map<String, Any?>) -> Unit,
+        answer: (player: Player, key: Key, button: Int, values: Map<String, Any?>) -> Unit,
     )
 }
 
 /**
  * Shows [DialogSpec]s. Answers run on the player's own thread: the main thread on Paper, the
  * player's region thread on Folia and Canvas.
+ *
+ * A showing is answered at most once, by the first button press that arrives, and only while it is
+ * the latest dialog shown to that player: presses of an older showing, of a closed one, or after
+ * the player left run nothing, whatever callbacks the client sends.
  */
 @SculkStable
 public class Dialogs(private val plugin: Plugin, private val text: Text = Text()) {
@@ -85,7 +90,10 @@ public class Dialogs(private val plugin: Plugin, private val text: Text = Text()
             return SculkResult.ok()
         }
         onPlayer(player) {
+            val showing = DialogShowings.begin(player.uniqueId)
             shown.show(player, spec, text, values) { button, answers ->
+                // Security boundary: the client picks which callbacks to send; one press of the latest showing counts.
+                if (!DialogShowings.answer(showing) || !player.isOnline) return@show
                 val onPress = spec.buttons.getOrNull(button)?.onPress ?: return@show
                 onPlayer(player) {
                     try {
@@ -110,18 +118,19 @@ public class Dialogs(private val plugin: Plugin, private val text: Text = Text()
      */
     public fun show(player: Player, key: Key): SculkResult<Unit> {
         val shown = adapter ?: return SculkFailure.UnsupportedCapability("Dialogs", "added in Paper 1.21.7")
-        if (!RegisteredDialogs.specs.containsKey(
-                key,
-            )
-        ) {
+        if (!RegisteredDialogs.entries.containsKey(key)) {
             return SculkFailure.InvalidInput("dialog", "a dialog this plugin registered", key.asString())
         }
-        onPlayer(player) { shown.showRegistered(player, key) }
+        onPlayer(player) {
+            DialogShowings.begin(player.uniqueId, key)
+            shown.showRegistered(player, key)
+        }
         return SculkResult.ok()
     }
 
-    /** Closes whatever dialog [player] has open. */
+    /** Closes whatever dialog [player] has open; a press of it that arrives later runs nothing. */
     public fun close(player: Player) {
+        DialogShowings.forget(player.uniqueId)
         adapter?.let { shown -> onPlayer(player) { shown.close(player) } }
     }
 
