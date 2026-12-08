@@ -69,6 +69,12 @@ public class MenuClick<S : Any> internal constructor(
         control.open(menu, state)
     }
 
+    /** Replaces this menu with the stateless [menu] after this click. */
+    @SculkExperimental
+    public fun open(menu: MenuSpec<Unit>) {
+        control.open(menu, Unit)
+    }
+
     /**
      * Starts [block] on the player's own thread, for work that suspends, such as loading from a database
      * or asking through a prompt: `launch { val gold = bank.balance(player); update { it.copy(gold = gold) } }`.
@@ -122,7 +128,15 @@ public annotation class MenuDsl
 /** One render of a menu: what each slot shows and does for one state. */
 @SculkStable
 @MenuDsl
-public class MenuRender<S : Any> internal constructor(public val layout: MenuLayout, internal val viewer: Player? = null) {
+public class MenuRender<S : Any> internal constructor(
+    public val layout: MenuLayout,
+    internal val viewer: Player? = null,
+    pattern: MenuPattern? = null,
+) {
+    /** This menu's slots by region and by the symbols of its pattern. */
+    @SculkExperimental
+    public val slots: Slots = Slots(layout, pattern)
+
     internal val icons = linkedMapOf<Int, ItemSpec>()
     internal val handlers = hashMapOf<Int, MenuClick<S>.() -> Unit>()
 
@@ -150,6 +164,12 @@ public class MenuRender<S : Any> internal constructor(public val layout: MenuLay
         icons[slot] = item
         keys.remove(slot)
         if (onClick != null) handlers[slot] = onClick else handlers.remove(slot)
+    }
+
+    /** Shows [item] in each of [slots], such as `slots.marked('x')` or `slots.row(0)`; [onClick] runs when the player clicks one. */
+    @SculkExperimental
+    public fun slot(slots: Iterable<Int>, item: ItemSpec, onClick: (MenuClick<S>.() -> Unit)? = null) {
+        slots.forEach { slot(it, item, onClick) }
     }
 
     internal fun keyed(slot: Int, item: ItemSpec, key: Any, onClick: (MenuClick<S>.() -> Unit)?) {
@@ -374,8 +394,13 @@ public class MenuSpec<S : Any> internal constructor(
     /** Whether the player may use their own inventory while the menu is open; it never reaches the menu either way. */
     public val allowPlayerInventory: Boolean,
     internal val onClose: ((S, Player) -> Unit)?,
+    private val pattern: MenuPattern? = null,
+    private val ingredients: Map<Char, Ingredient<S>> = emptyMap(),
 ) {
-    internal fun draw(state: S, viewer: Player? = null): MenuRender<S> = MenuRender<S>(layout, viewer).apply { render(state) }
+    internal fun draw(state: S, viewer: Player? = null): MenuRender<S> = MenuRender<S>(layout, viewer, pattern).apply {
+        ingredients.forEach { (symbol, ingredient) -> slot(slots.marked(symbol), ingredient.item, ingredient.onClick) }
+        render(state)
+    }
 }
 
 /** Builds a [MenuSpec]; see [menu]. */
@@ -386,6 +411,8 @@ public class MenuBuilder<S : Any> internal constructor(private val layout: MenuL
     private var render: MenuRender<S>.(S) -> Unit = {}
     private var placeholders: ((Player) -> TagResolver)? = null
     private var onClose: ((S, Player) -> Unit)? = null
+    private var pattern: MenuPattern? = null
+    private val ingredients = linkedMapOf<Char, Ingredient<S>>()
 
     /** Renders titles and item names; set it to use a theme. */
     public var text: Text = Text.DEFAULT
@@ -432,12 +459,45 @@ public class MenuBuilder<S : Any> internal constructor(private val layout: MenuL
         onClose = action
     }
 
-    internal fun build(): MenuSpec<S> = MenuSpec(layout, title, render, text, placeholders, allowPlayerInventory, onClose)
+    /**
+     * Lays the menu out as [rows]: one string per row, one symbol per slot, with spaces between symbols
+     * ignored, so `"# # # # # # # # #"` and `"#########"` are the same row. Each symbol names the slots it
+     * marks, which [ingredient] fills and `slots.marked(symbol)` reads in a render. Throws
+     * [IllegalArgumentException] when the rows do not match the layout.
+     */
+    @SculkExperimental
+    public fun pattern(vararg rows: String) {
+        pattern = MenuPattern.parse(layout, rows.toList())
+    }
+
+    /**
+     * Shows [item] in every slot [symbol] marks in the [pattern], in every render and before [render] draws,
+     * which may draw over it; [onClick] runs when the player clicks one.
+     */
+    @SculkExperimental
+    public fun ingredient(symbol: Char, item: ItemSpec, onClick: (MenuClick<S>.() -> Unit)? = null) {
+        ingredients[symbol] = Ingredient(item, onClick)
+    }
+
+    internal fun build(): MenuSpec<S> {
+        val shape = pattern
+        require(ingredients.isEmpty() || shape != null) { "an ingredient needs a pattern; declare one with pattern(...)" }
+        ingredients.keys.forEach { symbol -> require(shape?.slots?.containsKey(symbol) == true) { "the pattern has no '$symbol'" } }
+        return MenuSpec(layout, title, render, text, placeholders, allowPlayerInventory, onClose, shape, ingredients.toMap())
+    }
 }
 
-/** Declares a menu; see [MenuSpec]. */
+/** Declares a menu whose renders take a state of type [S], named at the call: `menu<Shop>(layout) { ... }`. See [MenuSpec]. */
 @SculkStable
 public fun <S : Any> menu(layout: MenuLayout, build: MenuBuilder<S>.() -> Unit): MenuSpec<S> = MenuBuilder<S>(layout).apply(build).build()
+
+/**
+ * Declares a menu without state, for one whose buttons only act, such as a hub of links: its renders take
+ * [Unit], and `Menus.open(player, menu)` opens it.
+ */
+@SculkExperimental
+@JvmName("statelessMenu")
+public fun menu(layout: MenuLayout, build: MenuBuilder<Unit>.() -> Unit): MenuSpec<Unit> = MenuBuilder<Unit>(layout).apply(build).build()
 
 /** The slots to write to go from [before] to [after]: changed or new items, and null for slots to empty. */
 internal fun diff(before: Map<Int, ItemSpec>, after: Map<Int, ItemSpec>): Map<Int, ItemSpec?> = buildMap {
