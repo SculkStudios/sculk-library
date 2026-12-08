@@ -31,7 +31,7 @@ internal object ConfigLoader {
     fun <T : Any> read(path: Path, serializer: KSerializer<T>, options: ConfigOptions<T>): SculkResult<Loaded<T>> = guarded(path, "read") {
         val context = DecodeContext(path.name, options.environment, options.module)
         val loaded = if (path.exists()) upgrade(path, serializer, options, context) else generate(path, serializer, options, context)
-        context.unknownKeys.forEach { options.onUnknownKey(it.path, it.line) }
+        context.unknownKeys.forEach(options::unknownKey)
         loaded
     }
 
@@ -194,6 +194,9 @@ internal object ConfigLoader {
             options.migrations[from]?.steps?.forEach { step -> step(tree, from)?.let(changes::add) }
         }
         val value = decode(tree, serializer, options, context)
+        if (options.strict) {
+            context.unknownKeys.minByOrNull { it.line ?: Int.MAX_VALUE }?.let { throw ConfigDecodingException(unknown(path, it)) }
+        }
         YamlTree.fillMissing(tree, YamlEncoding.encode(serializer, value, options.module) as MappingNode) { key, node ->
             changes += ConfigChange.Added(key, (node as? ScalarNode)?.value)
         }
@@ -204,6 +207,15 @@ internal object ConfigLoader {
         val rewrites = text != original && YamlTree.readable(text)
         return Upgraded(value, original, text, fileVersion, changes, rewrites)
     }
+
+    private fun unknown(path: Path, key: UnknownKey) = InvalidConfig(
+        path.name,
+        key.path,
+        key.line,
+        "only keys the plugin reads",
+        "the unknown key '${key.path}'",
+        key.nearest?.let { "Did you mean '$it'? Rename or remove the key." } ?: "Check its spelling or remove it.",
+    )
 
     private fun unwritable(path: Path) = InvalidConfig(
         path.name,
