@@ -18,6 +18,7 @@ import studio.sculk.SculkHandle
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.command.ArgumentHandle
+import studio.sculk.command.CommandErrors
 import studio.sculk.command.CommandExecutor
 import studio.sculk.command.CommandMessages
 import studio.sculk.command.CommandNode
@@ -52,6 +53,9 @@ public class PaperCommands internal constructor(
     public val messages: CommandMessages,
 ) {
     private val specs = CopyOnWriteArrayList<CommandSpec>()
+
+    /** Handlers for exceptions no command handles itself, such as a storage outage every command may meet. */
+    public val errors: CommandErrors = CommandErrors()
     private val labels: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     @Volatile
@@ -160,7 +164,7 @@ public class PaperCommands internal constructor(
                 return@launch
             }
             val all = values + resolved
-            val result = executor.run(SculkContext.of(source, context.input, label, all, text, messages.of(source), runtime.clock))
+            val result = executor.run(SculkContext.of(source, context.input, label, all, text, messages.of(source), runtime.clock), errors)
             result.message(text, messages.of(source))?.let(source.audience::sendMessage)
             if (result is CommandResult.Error) runtime.log.error("/${context.input} failed for ${source.name}.", result.cause)
         }

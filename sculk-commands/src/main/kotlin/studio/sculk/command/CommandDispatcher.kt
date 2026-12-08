@@ -25,6 +25,9 @@ public class CommandDispatcher(
 ) {
     private val byLabel = ConcurrentHashMap<String, CommandSpec>()
 
+    /** Handlers for exceptions no command handles itself. */
+    public val errors: CommandErrors = CommandErrors()
+
     public val commands: Collection<CommandSpec> get() = byLabel.values.toSet()
 
     /** Adds [spec] under its name and aliases. A label taken by another command is a wiring bug and throws. */
@@ -49,7 +52,10 @@ public class CommandDispatcher(
         val spec = byLabel[label]?.takeIf { it.root.requirement.test(source) }
             ?: return CommandResult.UnknownCommand(input, 0, closestWord(label, labels(source))?.let { replaceWord(input, 0, it) })
         return when (val match = match(spec.root, reader, source, emptyMap())) {
-            is Match.Complete -> match.executor.run(CommandContext(source, input, label, match.values, text, messages.of(source), clock))
+            is Match.Complete -> match.executor.run(
+                CommandContext(source, input, label, match.values, text, messages.of(source), clock),
+                errors,
+            )
 
             is Match.Incomplete -> CommandResult.Incomplete(usage(spec, source).firstOrNull() ?: "/$label")
 
@@ -285,6 +291,12 @@ public sealed class CommandResult {
     private companion object {
         fun lines(first: Component, vararg more: Component?): Component =
             more.filterNotNull().fold(first) { message, line -> message.append(Component.newline()).append(line) }
+    }
+
+    /** The executor threw [cause], and an `onError` handler answered the sender. */
+    @SculkStable
+    public class Handled(public val cause: Exception) : CommandResult() {
+        override fun message(text: Text, messages: CommandMessages): Component? = null
     }
 
     /** The executor threw; the sender saw a generic message, and [cause] belongs in the log. */

@@ -146,11 +146,16 @@ class PaperTreeTest {
         val sender = fake(CommandSender::class.java) { name, args ->
             when (name) {
                 "hasPermission" -> args?.get(0) in granted
+
                 "isPermissionSet" -> args?.get(0) in granted
+
                 "isOp" -> false
+
                 "getName" -> "User"
+
                 // A pointer such as the locale, which a console-like sender does not have.
                 "get" -> java.util.Optional.empty<Any>()
+
                 else -> error("the test sender cannot answer $name")
             }
         }
