@@ -20,4 +20,5 @@ dependencies {
     compileOnly(libs.paper.api.floor)
     testImplementation(libs.paper.api.floor)
     testImplementation(project(":sculk-testkit"))
+    testImplementation(project(":sculk-tooling-core"))
 }
