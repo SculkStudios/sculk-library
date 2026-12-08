@@ -62,6 +62,7 @@ class TransactionOptionsTest {
 
         assertEquals(SculkResult.success("third"), outcome)
         assertEquals(3, runs.get())
+        assertEquals(2L, database.stats().retries)
     }
 
     @Test

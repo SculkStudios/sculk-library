@@ -11,6 +11,7 @@ import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.data.Database
 import studio.sculk.data.DatabaseFailure
+import studio.sculk.data.DatabaseStats
 import studio.sculk.data.EntitySchema
 import studio.sculk.data.HistoryRow
 import studio.sculk.data.MigrationPlan
@@ -26,6 +27,7 @@ import java.sql.Connection
 import java.sql.SQLException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.AbstractCoroutineContextElement
@@ -60,6 +62,7 @@ public class FakeDatabase(override val name: String = "fake") : Database {
     private val migrations = Mutex()
     private val histories = HashMap<String, MutableList<HistoryRow>>()
     private val retried = AtomicLong()
+    private val waiting = AtomicInteger()
 
     override val isClosed: Boolean get() = closed.get()
 
@@ -108,15 +111,32 @@ public class FakeDatabase(override val name: String = "fake") : Database {
 
     private suspend fun <R> once(options: TransactionOptions, deadline: TimeMark?, block: suspend () -> R): SculkResult<R> {
         if (isClosed) return SculkFailure.Closed("Database $name")
-        return transactions.withLock {
+        waiting.incrementAndGet()
+        try {
+            transactions.lock()
+        } finally {
+            waiting.decrementAndGet()
+        }
+        try {
             val transaction = FakeTransaction(key, snapshot(), options.readOnly)
             open.set(transaction)
             try {
-                run(transaction, options, deadline, block)
+                return run(transaction, options, deadline, block)
             } finally {
                 open.set(null)
             }
+        } finally {
+            transactions.unlock()
         }
+    }
+
+    /**
+     * One connection, as the fake runs one transaction at a time: active while a transaction is open,
+     * with [DatabaseStats.waiting] the transactions queued behind it. Nothing times out waiting.
+     */
+    override fun stats(): DatabaseStats {
+        val active = if (open.get() != null) 1 else 0
+        return DatabaseStats(1, active, if (isClosed) 0 else 1 - active, waiting.get(), exhausted = 0, retries = retried.get())
     }
 
     private suspend fun <R> run(

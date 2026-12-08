@@ -27,6 +27,7 @@ public abstract interface class studio/sculk/data/Database : studio/sculk/SculkH
 	public abstract fun migrate (Ljava/util/List;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun migrate$default (Lstudio/sculk/data/Database;Ljava/util/List;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun repository (Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun stats ()Lstudio/sculk/data/DatabaseStats;
 	public fun transaction (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun transaction (Lstudio/sculk/data/TransactionOptions;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
@@ -148,6 +149,19 @@ public final class studio/sculk/data/DatabaseFailure$SchemaDrift : studio/sculk/
 	public fun getDatabase ()Ljava/lang/String;
 	public final fun getDetail ()Ljava/lang/String;
 	public fun getMessage ()Ljava/lang/String;
+}
+
+public final class studio/sculk/data/DatabaseStats {
+	public fun <init> (IIIIJJ)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getActive ()I
+	public final fun getConnections ()I
+	public final fun getExhausted ()J
+	public final fun getIdle ()I
+	public final fun getRetries ()J
+	public final fun getWaiting ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class studio/sculk/data/Dialect {
@@ -342,6 +356,7 @@ public final class studio/sculk/data/testing/FakeDatabase : studio/sculk/data/Da
 	public fun isClosed ()Z
 	public fun migrate (Ljava/util/List;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun repository (Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun stats ()Lstudio/sculk/data/DatabaseStats;
 	public fun toString ()Ljava/lang/String;
 	public fun transaction (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun transaction (Lstudio/sculk/data/TransactionOptions;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
