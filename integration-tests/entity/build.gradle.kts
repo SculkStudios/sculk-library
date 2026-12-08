@@ -11,10 +11,9 @@ dependencies {
     implementation(project(":integration-tests:bot-driver"))
 }
 
-// Spawning, chunk unloads, teleports across regions and worlds, pathfinding and goals behave per
-// platform, so every Paper anchor runs, with Folia and Canvas. A real client sits on seats, rides
-// across regions and worlds, dies with a death message and watches variants, poses and leashes.
-// Not peaceful: the zombies it spawns would be removed.
+// Spawning, chunk unloads, teleports across regions and worlds, pathfinding and goals differ per platform, so every Paper
+// anchor runs, with Folia and Canvas. A real client sits on seats, rides across regions and worlds, dies with a death
+// message and watches variants, poses and leashes. Not peaceful: the zombies it spawns would be removed.
 val matrix = serverMatrix()
 registerServerSuite(
     "verifyEntity",

@@ -70,6 +70,7 @@ internal object Feedback {
         val test = Predicate<CommandSourceStack> { stack -> requirement.test(PaperCommandSource(stack)) }
         val mark = restricted ?: return test
         if (requirement.checks.none(::privileged)) return test
+        // Paper's restricted() returns the predicate it is given, typed through reflection.
         @Suppress("UNCHECKED_CAST")
         return mark.invoke(test) as Predicate<CommandSourceStack>
     }

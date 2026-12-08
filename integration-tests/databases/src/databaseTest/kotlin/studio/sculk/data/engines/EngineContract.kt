@@ -24,7 +24,7 @@ import studio.sculk.testkit.FakeExecutor
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.data.Database
-import studio.sculk.data.DatabaseConfig
+import studio.sculk.data.DatabaseSettings
 import studio.sculk.data.DatabaseFailure
 import studio.sculk.data.Isolation
 import studio.sculk.data.MigrationScript
@@ -54,19 +54,19 @@ abstract class EngineContract {
     private val scope = SculkScope.root(javaClass.simpleName, FakeExecutor()) { throw it }
     private val tables = AtomicInteger()
     private val warnings = CopyOnWriteArrayList<String>()
-    private lateinit var config: DatabaseConfig
+    private lateinit var settings: DatabaseSettings
     private lateinit var database: Database
 
     /** Starts the engine and says how to reach it. */
-    protected abstract fun start(): DatabaseConfig
+    protected abstract fun start(): DatabaseSettings
 
     /** Stops the engine and removes what it created. */
     protected abstract fun stop()
 
     @BeforeAll
     fun open() = real {
-        config = start()
-        database = Database.open(scope, config) { warnings += it.describe() }.getOrThrow()
+        settings = start()
+        database = Database.open(scope, settings) { warnings += it.describe() }.getOrThrow()
     }
 
     @AfterAll
@@ -311,7 +311,7 @@ abstract class EngineContract {
         outcomes.forEach { assertEquals(SculkResult.ok(), it.map { }) }
         assertEquals(2, players.findById("a").getOrThrow()?.coins)
         assertEquals(2, players.findById("b").getOrThrow()?.coins)
-        if (config.driver.dialect.forUpdate != null) assertTrue(runs.get() > 2, "no deadlock was retried: ${runs.get()} runs")
+        if (settings.driver.dialect.forUpdate != null) assertTrue(runs.get() > 2, "no deadlock was retried: ${runs.get()} runs")
     }
 
     @Test
@@ -548,7 +548,7 @@ abstract class EngineContract {
         assertInstanceOf(DatabaseFailure.QueryFailed::class.java, database.migrate(listOf(broken), history))
 
         val retry = database.migrate(listOf(MigrationScript(1, "extra", listOf(create))), history)
-        if (config.driver.dialect.transactionalDdl) {
+        if (settings.driver.dialect.transactionalDdl) {
             assertEquals(listOf(1), retry.getOrThrow().applied)
         } else {
             assertEquals(1, assertInstanceOf(DatabaseFailure.MigrationRefused::class.java, retry).version)
@@ -559,7 +559,7 @@ abstract class EngineContract {
     fun `two servers migrating one database at once apply each script exactly once`() = real {
         val history = table("history")
         val players = table("rplayers")
-        val other = Database.open(scope, config).getOrThrow()
+        val other = Database.open(scope, settings).getOrThrow()
         try {
             val reports = listOf(async { database.migrate(scripts(players), history) }, async { other.migrate(scripts(players), history) })
                 .map { it.await().getOrThrow() }

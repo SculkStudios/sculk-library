@@ -8,7 +8,7 @@ import studio.sculk.annotation.SculkInternal
 
 /**
  * Records into [used] which of [delegate]'s tags a render resolved, calling [watch] with each before its value
- * is read, so a change that lands during the render is never missed. Confined to one render. Not API.
+ * is read, so a change that lands during the render is never missed. Confined to one render.
  */
 @SculkInternal
 public class RecordingResolver(

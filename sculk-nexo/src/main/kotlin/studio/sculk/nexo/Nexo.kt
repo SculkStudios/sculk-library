@@ -9,7 +9,7 @@ import studio.sculk.paper.PaperIntegrationHost
 import studio.sculk.paper.PaperRuntime
 
 /**
- * Nexo's items, blocks and furniture as a [CustomItemSource] (ADR-0040), when Nexo is installed and
+ * Nexo's items, blocks and furniture as a [CustomItemSource], when Nexo is installed and
  * enabled; otherwise a `SculkFailure.MissingIntegration`. Ids are `nexo:<item id>`.
  *
  * Nexo loads its items asynchronously after it enables and fires `NexoItemsLoadedEvent`; until then

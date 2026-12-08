@@ -29,7 +29,7 @@ import java.lang.invoke.MethodHandles
 import java.lang.invoke.MethodType
 import java.util.UUID
 
-/** The Paper half of every packet backend: players, worlds, entity ids, real blocks, chunk sends and departures. Not API. */
+/** The Paper half of every packet backend: players, worlds, entity ids, real blocks, chunk sends and departures. */
 @SculkInternal
 public class PaperViewers(private val runtime: PaperRuntime) {
     /** The online player [viewer], or null. */
@@ -125,6 +125,7 @@ public class PaperViewers(private val runtime: PaperRuntime) {
             }
         }
 
+        // UnsafeValues is deprecated as a whole, but nextEntityId has no supported replacement.
         @Suppress("DEPRECATION")
         fun find(name: String, type: MethodType): MethodHandle? = try {
             MethodHandles.publicLookup().findVirtual(org.bukkit.UnsafeValues::class.java, name, type)

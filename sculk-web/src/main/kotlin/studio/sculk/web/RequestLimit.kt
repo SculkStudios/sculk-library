@@ -17,7 +17,7 @@ import kotlin.time.Duration
  * usually given a whole /64, so counting each address apart would let it rotate through fresh buckets.
  */
 @SculkExperimental
-public class RateLimit(public val requests: Int, public val per: Duration, public val ipv6Prefix: Int = DEFAULT_IPV6_PREFIX) {
+public class RequestLimit(public val requests: Int, public val per: Duration, public val ipv6Prefix: Int = DEFAULT_IPV6_PREFIX) {
     init {
         require(requests >= 1) { "A rate limit allows at least one request, not $requests." }
         require(per.isPositive() && per.isFinite()) { "A rate limit's period is positive and finite, not $per." }
@@ -42,7 +42,7 @@ public class RateLimit(public val requests: Int, public val per: Duration, publi
         return "${Inet6Address.getByAddress(bytes).hostAddress}/$ipv6Prefix"
     }
 
-    override fun toString(): String = "RateLimit($requests per $per)"
+    override fun toString(): String = "RequestLimit($requests per $per)"
 
     @SculkExperimental
     public companion object {
@@ -52,8 +52,8 @@ public class RateLimit(public val requests: Int, public val per: Duration, publi
     }
 }
 
-/** The buckets of one [RateLimit]. Bounded: past [MAX_CLIENTS] addresses, the full buckets are dropped first. */
-internal class RateLimiter(private val limit: RateLimit, private val clock: SculkClock) {
+/** The buckets of one [RequestLimit]. Bounded: past [MAX_CLIENTS] addresses, the full buckets are dropped first. */
+internal class RateLimiter(private val limit: RequestLimit, private val clock: SculkClock) {
     private class Bucket(var tokens: Double, var updatedNanos: Long)
 
     private val buckets = ConcurrentHashMap<String, Bucket>()

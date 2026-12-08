@@ -16,6 +16,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 @SculkExperimental
 public fun interface ChatFilter {
+    /** What happens to [input]: allowed, rewritten for later stages, flagged, or blocked. */
     public fun check(input: FilterInput): FilterResult
 }
 
@@ -28,7 +29,7 @@ public class FilterInput(public val sender: ChatPlayer, public val channel: Chat
 public sealed class FilterResult {
     /** Let it through unchanged. */
     @SculkExperimental
-    public object Allow : FilterResult()
+    public data object Allow : FilterResult()
 
     /** Stop it; [reason] is shown to the sender as an unparsed value. */
     @SculkExperimental

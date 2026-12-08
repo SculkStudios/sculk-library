@@ -90,7 +90,7 @@ public sealed interface RayResult {
 }
 
 /**
- * Ray tracing through blocks and entities on the thread that owns the ray (ADR-0045). A trace reads
+ * Ray tracing through blocks and entities on the thread that owns the ray. A trace reads
  * every chunk the ray crosses, so it runs on the region owning them all: the main thread on Paper,
  * and on Folia and Canvas the region of the start, which must also own every other chunk the ray
  * crosses. Those chunks are loaded first without blocking a tick; Bukkit's own ray trace would

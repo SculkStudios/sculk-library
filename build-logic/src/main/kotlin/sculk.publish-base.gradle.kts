@@ -2,9 +2,8 @@ import org.cyclonedx.gradle.CyclonedxDirectTask
 import org.cyclonedx.model.ExternalReference
 import studio.sculk.gradle.StripSbomTimestamp
 
-// Coordinates, POM metadata, signing and the Central Portal target shared by every published artifact,
-// including the BOM, the version catalog and sculk-paper-all, which carry no code. Code modules apply
-// sculk.publish, which adds sources, Dokka javadoc and the licence gate on top of this. The root's
+// Coordinates, POM metadata, signing and the Central Portal target of every published artifact, the code-free BOM, catalog
+// and sculk-paper-all included. Code modules apply sculk.publish on top (sources, Dokka javadoc, licence gate); the root's
 // sculk.release gathers every project that applies this into one Central bundle and one aggregate SBOM.
 plugins {
     id("com.vanniktech.maven.publish")

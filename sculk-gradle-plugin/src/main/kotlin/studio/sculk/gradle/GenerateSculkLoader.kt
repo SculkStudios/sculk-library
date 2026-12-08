@@ -34,6 +34,7 @@ public abstract class GenerateSculkLoader : DefaultTask() {
 
     @get:OutputDirectory public abstract val outputDirectory: DirectoryProperty
 
+    /** Replaces the output directory with the generated loader sources. */
     @TaskAction
     public fun generate() {
         val directory = outputDirectory.get().asFile

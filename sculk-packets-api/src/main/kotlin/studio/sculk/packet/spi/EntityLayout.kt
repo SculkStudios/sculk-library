@@ -7,7 +7,7 @@ import studio.sculk.packet.EntityField
 import studio.sculk.packet.EntityValues
 import studio.sculk.version.MinecraftVersion
 
-/** One metadata entry as the protocol carries it, for backends. Not API. */
+/** One metadata entry as the protocol carries it, for backends. */
 @SculkInternal
 public class WireEntry(public val index: Int, public val kind: WireKind, public val value: Any?) {
     override fun toString(): String = "$index:$kind=$value"
@@ -15,13 +15,13 @@ public class WireEntry(public val index: Int, public val kind: WireKind, public 
 
 /**
  * The serializers Sculk's modelled fields use. [OPTIONAL_COMPONENT] carries a nullable [Component],
- * [POSE] an [studio.sculk.packet.EntityPose] and [ARM] an [studio.sculk.packet.Arm]. Not API.
+ * [POSE] an [studio.sculk.packet.EntityPose] and [ARM] an [studio.sculk.packet.Arm].
  */
 @SculkInternal
 public enum class WireKind { BYTE, BOOLEAN, OPTIONAL_COMPONENT, COMPONENT, POSE, ARM }
 
 /**
- * Where each [EntityField] sits in the metadata of a given Minecraft version. Not API.
+ * Where each [EntityField] sits in the metadata of a given Minecraft version.
  *
  * Indices 0 to 5 are `Entity`'s own and have not moved since 1.9. Display indices follow the fields
  * `Display` and `TextDisplay` declare before them; they are proven per anchor by
@@ -95,11 +95,11 @@ public object EntityLayout {
         for (entry in entries) {
             val value = entry.value
             when (entry.index) {
-                FLAGS -> if (value is Byte) EntityField.FLAGS.forEach { set(it, value.toInt() and it.flagBit != 0) }
-                CUSTOM_NAME -> if (entry.kind == WireKind.OPTIONAL_COMPONENT) set(EntityField.CUSTOM_NAME, value as? Component)
-                CUSTOM_NAME_VISIBLE -> if (value is Boolean) set(EntityField.CUSTOM_NAME_VISIBLE, value)
-                SILENT -> if (value is Boolean) set(EntityField.SILENT, value)
-                NO_GRAVITY -> if (value is Boolean) set(EntityField.NO_GRAVITY, value)
+                FLAGS if value is Byte -> EntityField.FLAGS.forEach { set(it, value.toInt() and it.flagBit != 0) }
+                CUSTOM_NAME if entry.kind == WireKind.OPTIONAL_COMPONENT -> set(EntityField.CUSTOM_NAME, value as? Component)
+                CUSTOM_NAME_VISIBLE if value is Boolean -> set(EntityField.CUSTOM_NAME_VISIBLE, value)
+                SILENT if value is Boolean -> set(EntityField.SILENT, value)
+                NO_GRAVITY if value is Boolean -> set(EntityField.NO_GRAVITY, value)
             }
         }
     }

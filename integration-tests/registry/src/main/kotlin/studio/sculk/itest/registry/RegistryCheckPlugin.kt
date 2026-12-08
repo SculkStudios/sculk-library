@@ -450,7 +450,7 @@ class RegistryCheckPlugin :
     private fun loot(bot: BotDriver, player: Player, at: Location) = results.verdict("loot-is-injected-once-into-a-generated-chest") {
         val scope = ResourceScope.root("loot-check")
         val gem = item(Material.EMERALD) { name = "Sculk Gem" }
-        Loot(sculk).modify(scope, LootRule(setOf(LootTables.SIMPLE_DUNGEON.key), listOf(LootEntry(gem))))
+        Loot(sculk).register(LootRule(setOf(LootTables.SIMPLE_DUNGEON.key), listOf(LootEntry(gem))), scope)
         onRegion(at) {
             at.block.type = Material.CHEST
             val chest = at.block.state as Chest

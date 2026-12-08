@@ -8,7 +8,7 @@ import org.bukkit.block.Block
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.annotation.SculkStable
-import studio.sculk.command.ArgumentHandle
+import studio.sculk.command.ArgumentRef
 import studio.sculk.command.CommandBuilder
 import studio.sculk.paper.PaperProbes
 import com.mojang.brigadier.arguments.ArgumentType as BrigadierType
@@ -20,19 +20,19 @@ import com.mojang.brigadier.arguments.ArgumentType as BrigadierType
  */
 @SculkExperimental
 public enum class PaperArgumentFeature(internal val factory: String) {
-    /** [blockColumn] and [column]. */
+    /** What [blockColumn] and [column] need. */
     COLUMNS("columnBlockPosition"),
 
-    /** [angle]. */
+    /** What [angle] needs. */
     ANGLE("angle"),
 
-    /** [axes]. */
+    /** What [axes] needs. */
     AXES("axes"),
 
-    /** [hexColor]. */
+    /** What [hexColor] needs. */
     HEX_COLOR("hexColor"),
 
-    /** [blockPredicate]. */
+    /** What [blockPredicate] needs. */
     BLOCK_PREDICATE("blockInWorldPredicate"),
     ;
 
@@ -69,7 +69,7 @@ public fun interface BlockPredicate {
 
 /** Block X and Z, absolute or relative to the sender (`~ ~5`). Needs [PaperArgumentFeature.COLUMNS]. */
 @SculkExperimental
-public fun CommandBuilder.blockColumn(name: String): ArgumentHandle<BlockColumn> =
+public fun CommandBuilder.blockColumn(name: String): ArgumentRef<BlockColumn> =
     argument(name, NewerArgumentTypes.require(PaperArgumentFeature.COLUMNS).blockColumn().toPaper("block X and Z coordinates"))
 
 /**
@@ -77,50 +77,57 @@ public fun CommandBuilder.blockColumn(name: String): ArgumentHandle<BlockColumn>
  * block. Needs [PaperArgumentFeature.COLUMNS].
  */
 @SculkExperimental
-public fun CommandBuilder.column(name: String, centerIntegers: Boolean = false): ArgumentHandle<Column> =
+public fun CommandBuilder.column(name: String, centerIntegers: Boolean = false): ArgumentRef<Column> =
     argument(name, NewerArgumentTypes.require(PaperArgumentFeature.COLUMNS).column(centerIntegers).toPaper("X and Z coordinates"))
 
 /** A yaw in degrees, absolute or relative to the sender (`~90`). Needs [PaperArgumentFeature.ANGLE]. */
 @SculkExperimental
-public fun CommandBuilder.angle(name: String): ArgumentHandle<Float> =
+public fun CommandBuilder.angle(name: String): ArgumentRef<Float> =
     argument(name, NewerArgumentTypes.require(PaperArgumentFeature.ANGLE).angle().toPaper("an angle such as 90 or ~-45"))
 
 /** A set of axes written as letters, such as `xz`, as `/execute align` reads it. Needs [PaperArgumentFeature.AXES]. */
 @SculkExperimental
-public fun CommandBuilder.axes(name: String): ArgumentHandle<Set<Axis>> =
+public fun CommandBuilder.axes(name: String): ArgumentRef<Set<Axis>> =
     argument(name, NewerArgumentTypes.require(PaperArgumentFeature.AXES).axes().toPaper("axes such as xz"))
 
 /** A colour written as six hex digits, such as `ff8800`. Needs [PaperArgumentFeature.HEX_COLOR]. */
 @SculkExperimental
-public fun CommandBuilder.hexColor(name: String): ArgumentHandle<TextColor> =
+public fun CommandBuilder.hexColor(name: String): ArgumentRef<TextColor> =
     argument(name, NewerArgumentTypes.require(PaperArgumentFeature.HEX_COLOR).hexColor().toPaper("a hex colour such as ff8800"))
 
 /** A test for blocks in the world, as `/execute if block` reads it. Needs [PaperArgumentFeature.BLOCK_PREDICATE]. */
 @SculkExperimental
-public fun CommandBuilder.blockPredicate(name: String): ArgumentHandle<BlockPredicate> =
+public fun CommandBuilder.blockPredicate(name: String): ArgumentRef<BlockPredicate> =
     argument(name, NewerArgumentTypes.require(PaperArgumentFeature.BLOCK_PREDICATE).blockPredicate().toPaper("a block test"))
 
-/** One newer native type and how its parsed value becomes what the executor reads. Not API. */
+/** One newer native type and how its parsed value becomes what the executor reads. */
 @SculkInternal
 public class NewerArgumentType<T : Any>(public val native: BrigadierType<*>, public val resolve: (Any, CommandSourceStack) -> T)
 
-/** The argument types newer than 1.21.4, compiled against the newest Paper in the adapters source set. Not API. */
+/** The argument types newer than 1.21.4, compiled against the newest Paper in the adapters source set. */
 @SculkInternal
 public interface NewerArgumentAdapter {
+    /** Block X and Z, absolute or relative to the sender. */
     public fun blockColumn(): NewerArgumentType<BlockColumn>
 
+    /** Exact X and Z, absolute or relative to the sender; with [centerIntegers], a whole number reads as the middle of its block. */
     public fun column(centerIntegers: Boolean): NewerArgumentType<Column>
 
+    /** A yaw in degrees, absolute or relative to the sender. */
     public fun angle(): NewerArgumentType<Float>
 
+    /** A set of axes such as `xz`. */
     public fun axes(): NewerArgumentType<Set<Axis>>
 
+    /** A colour written as six hex digits. */
     public fun hexColor(): NewerArgumentType<TextColor>
 
+    /** A block test such as `#minecraft:logs`, as `/execute if block` reads it. */
     public fun blockPredicate(): NewerArgumentType<BlockPredicate>
 }
 
 private fun <T : Any> NewerArgumentType<T>.toPaper(expected: String): PaperArgument<T, Any> {
+    // The resolver reads the native type's own result, so widening its type argument is safe.
     @Suppress("UNCHECKED_CAST")
     return paper(native as BrigadierType<Any>, expected, resolve = resolve)
 }

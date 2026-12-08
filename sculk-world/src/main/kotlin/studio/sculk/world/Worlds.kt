@@ -17,7 +17,7 @@ import studio.sculk.paper.service
 
 /**
  * A plugin's worlds, addressed by key: chunk tickets, region-partitioned block batches, and world
- * creation and unloading (ADR-0045). One per plugin, from [Worlds]; everything it holds belongs to
+ * creation and unloading. One per plugin, from [Worlds]; everything it holds belongs to
  * [scope] or to the scope a call names, and is released when that scope closes.
  *
  * Thread-safe: call it from any thread of a Sculk scope. Each member states which thread it runs

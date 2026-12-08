@@ -18,7 +18,7 @@ import studio.sculk.presentation.Toasts
 import studio.sculk.text.Text
 
 /**
- * [Toasts] as a hidden advancement the client completes and forgets in one flush (ADR-0056): the
+ * [Toasts] as a hidden advancement the client completes and forgets in one flush: the
  * server, its advancement data and the player's saved progress never see it. From any thread.
  */
 @SculkExperimental

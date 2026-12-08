@@ -219,7 +219,7 @@ class CommandsPlugin : SculkPaperPlugin() {
      * or null. Paper 26 throws syntax errors out of dispatchCommand where 1.21 only reports them to
      * the sender; both mean the executor did not run.
      */
-    internal suspend fun runOnPaper(input: String, ticks: Long = 2): String? {
+    internal suspend fun runOnPaper(input: String, ticks: Int = 2): String? {
         recorded.clear()
         withGlobal {
             try {

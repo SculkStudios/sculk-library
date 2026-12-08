@@ -34,7 +34,6 @@ internal class DecodeContext(val file: String, val environment: (String) -> Stri
  * Decodes kotlinx-serializable values from a snakeyaml-engine node tree. Every error names the
  * dotted path and the line, and a value typed as a [studio.sculk.Secret] is never echoed back.
  */
-@Suppress("TooManyFunctions")
 internal abstract class NodeDecoder(protected val context: DecodeContext) : AbstractDecoder() {
     override val serializersModule: SerializersModule get() = context.module
 
@@ -138,6 +137,7 @@ internal abstract class NodeDecoder(protected val context: DecodeContext) : Abst
             } catch (rejected: IllegalArgumentException) {
                 fail(rejected.message ?: "a section", describe(current))
             }
+            // The deserializer is ConfigSection itself, so T is ConfigSection.
             @Suppress("UNCHECKED_CAST")
             return read as T
         }

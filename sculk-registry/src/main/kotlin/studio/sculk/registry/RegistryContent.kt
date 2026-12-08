@@ -138,17 +138,22 @@ public fun BootstrapContext.registerPaintingVariant(key: Key, spec: PaintingVari
         }
     }
 
-/** The registries that are writable only on newer servers (ADR-0028). Not API. */
+/** The registries that are writable only on newer servers. */
 @SculkInternal
 public interface ContentAdapter {
+    /** Adds [spec] as jukebox song [key] during bootstrap. */
     public fun jukeboxSong(context: BootstrapContext, key: TypedKey<JukeboxSong>, spec: JukeboxSongSpec)
 
+    /** Adds [spec] as goat horn instrument [key] during bootstrap. */
     public fun instrument(context: BootstrapContext, key: TypedKey<MusicInstrument>, spec: InstrumentSpec)
 
+    /** Adds [spec] as trim material [key] during bootstrap. */
     public fun trimMaterial(context: BootstrapContext, key: TypedKey<TrimMaterial>, spec: TrimMaterialSpec)
 
+    /** Adds [spec] as trim pattern [key] during bootstrap. */
     public fun trimPattern(context: BootstrapContext, key: TypedKey<TrimPattern>, spec: TrimPatternSpec)
 
+    /** Adds [spec] as mob variant [key] during bootstrap. */
     public fun mobVariant(context: BootstrapContext, key: Key, spec: MobVariantSpec)
 
     /** Whether this server can add [spec]'s sound variants: Paper 26.4 made them writable. */
@@ -157,8 +162,10 @@ public interface ContentAdapter {
     /** [sets] are the spec's sounds in the order Paper's `SoundSet.of` takes them, adult first. */
     public fun mobSoundVariant(context: BootstrapContext, key: Key, spec: MobSoundVariantSpec, sets: List<List<Key>>)
 
+    /** Adds world clock [key] during bootstrap. */
     public fun worldClock(context: BootstrapContext, key: Key)
 
+    /** Adds [spec] as timeline [key] during bootstrap. */
     public fun timeline(context: BootstrapContext, key: Key, spec: TimelineSpec)
 }
 

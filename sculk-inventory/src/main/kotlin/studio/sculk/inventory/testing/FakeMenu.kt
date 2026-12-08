@@ -65,10 +65,10 @@ public class FakeMenu<S : Any>(public val spec: MenuSpec<S>, state: S, public va
      * Lets [ticks] pass: a menu that ticks draws again with its render's ticks advanced, as on a server, at every
      * interval it crosses. Throws [IllegalArgumentException] for fewer than one tick.
      */
-    public fun tick(ticks: Long = 1) {
+    public fun tick(ticks: Int = 1) {
         require(ticks >= 1) { "tick at least once, not $ticks" }
         val every = spec.tickEvery
-        if (every == 0L) {
+        if (every == 0) {
             this.ticks += ticks
             return
         }
@@ -159,6 +159,7 @@ public class FakeMenu<S : Any>(public val spec: MenuSpec<S>, state: S, public va
     public fun <T : Any> next(menu: MenuSpec<T>): FakeMenu<T> {
         val next = checkNotNull(opened) { "no menu was opened" }
         check(next.spec === menu) { "another menu was opened" }
+        // The opened spec is this menu, checked above, so its state has this menu's type.
         @Suppress("UNCHECKED_CAST")
         return FakeMenu(menu, next.state as T, player).also { it.history = next.history }
     }
@@ -232,7 +233,7 @@ public class FakeMenu<S : Any>(public val spec: MenuSpec<S>, state: S, public va
             spec.onClose?.invoke(state, player)
         }
 
-        override fun <T : Any> open(menu: MenuSpec<T>, state: T) {
+        override fun <T : Any> show(menu: MenuSpec<T>, state: T) {
             if (!isOpen) return
             close()
             opened = Opened(menu, state)

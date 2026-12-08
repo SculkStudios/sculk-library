@@ -13,6 +13,7 @@ public sealed class WebBody {
     /** The length in bytes. */
     public abstract val size: Long
 
+    /** No body. */
     @SculkExperimental
     public data object Empty : WebBody() {
         override val size: Long get() = 0
@@ -26,6 +27,7 @@ public sealed class WebBody {
     public class Bytes internal constructor(internal val content: ByteArray) : WebBody() {
         override val size: Long get() = content.size.toLong()
 
+        /** A copy of the bytes. */
         public fun bytes(): ByteArray = content.copyOf()
 
         /** A read-only view of the content, not a copy: engines stream a response from it. */
@@ -166,7 +168,7 @@ public object ETag {
     public fun sha1(bytes: ByteArray): String = "\"${hex(MessageDigest.getInstance("SHA-1").digest(bytes))}\""
 
     /** Lower-case hex of [bytes]. */
-    public fun hex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it) }
+    public fun hex(bytes: ByteArray): String = bytes.toHexString()
 
     /** Throws [IllegalArgumentException] unless [tag] is a quoted entity tag, optionally weak. */
     public fun requireValid(tag: String) {

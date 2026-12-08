@@ -41,9 +41,7 @@ internal class VaultUnlockedBackend(private val plugin: String) : EconomyBackend
 
     override fun deposit(account: UUID, amount: BigDecimal, currency: String?): Call<Outcome> = choose(
         { async ->
-            val future = if (currency ==
-                null
-            ) {
+            val future = if (currency == null) {
                 async.deposit(plugin, account, amount)
             } else {
                 async.deposit(plugin, account, world, currency, amount)
@@ -55,9 +53,7 @@ internal class VaultUnlockedBackend(private val plugin: String) : EconomyBackend
 
     override fun withdraw(account: UUID, amount: BigDecimal, currency: String?): Call<Outcome> = choose(
         { async ->
-            val future = if (currency ==
-                null
-            ) {
+            val future = if (currency == null) {
                 async.withdraw(plugin, account, amount)
             } else {
                 async.withdraw(plugin, account, world, currency, amount)
@@ -69,9 +65,7 @@ internal class VaultUnlockedBackend(private val plugin: String) : EconomyBackend
 
     override fun transfer(from: UUID, to: UUID, amount: BigDecimal, currency: String?): Call<Outcome> = choose(
         { async ->
-            val future = if (currency ==
-                null
-            ) {
+            val future = if (currency == null) {
                 async.transfer(plugin, from, to, amount)
             } else {
                 async.transfer(plugin, from, to, world, currency, amount)
@@ -80,9 +74,7 @@ internal class VaultUnlockedBackend(private val plugin: String) : EconomyBackend
         },
         {
             outcome(
-                if (currency ==
-                    null
-                ) {
+                if (currency == null) {
                     it.transfer(plugin, from, to, amount)
                 } else {
                     it.transfer(plugin, from, to, world, currency, amount)

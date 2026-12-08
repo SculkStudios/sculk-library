@@ -85,7 +85,7 @@ public suspend fun Mob.walkTo(
 
 /** How often [walkTo] checks on the mob, in ticks. */
 @SculkExperimental
-public const val CHECK_TICKS: Long = 2
+public const val CHECK_TICKS: Int = 2
 
 // Entity thread, inside withEntity: every read and the pathfinder belong to the mob's owner.
 private suspend fun walk(

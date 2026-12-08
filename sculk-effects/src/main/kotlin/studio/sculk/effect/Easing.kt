@@ -18,6 +18,7 @@ import kotlin.math.sin
  */
 @SculkExperimental
 public fun interface Easing {
+    /** How far the value has gone at progress [t], 0 at the start and 1 at the end. */
     public fun ease(t: Double): Double
 
     @SculkExperimental

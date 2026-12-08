@@ -15,7 +15,7 @@ import studio.sculk.annotation.SculkStable
 @SculkStable
 public sealed class Update {
     /**
-     * When a placeholder the surface used signals a change (ADR-0026), never on a timer of its own;
+     * When a placeholder the surface used signals a change, never on a timer of its own;
      * an action bar also renders each time it is resent, every two seconds, as the client fades it.
      */
     @SculkStable
@@ -23,7 +23,7 @@ public sealed class Update {
 
     /** Every [ticks] ticks, and on placeholder changes too. */
     @SculkStable
-    public class Every(public val ticks: Long) : Update() {
+    public class Every(public val ticks: Int) : Update() {
         init {
             require(ticks > 0) { "an update interval is at least one tick" }
         }
@@ -78,7 +78,7 @@ public sealed class Surface(public val update: Update, internal val showWhen: ((
 
     /**
      * The scoreboard sidebar: a [title] and up to fifteen [lines], top first, without score numbers.
-     * It needs the player's scoreboard, which Folia does not offer (ADR-0023).
+     * It needs the player's scoreboard, which Folia does not offer.
      */
     @SculkStable
     public class Sidebar private constructor(
@@ -93,14 +93,13 @@ public sealed class Surface(public val update: Update, internal val showWhen: ((
         public val align: SidebarAlign,
         update: Update,
         showWhen: ((Player) -> Boolean)?,
-        @Suppress("UNUSED_PARAMETER") primary: Unit,
     ) : Surface(update, showWhen) {
         public constructor(
             title: String,
             lines: List<String>,
             update: Update = Update.OnChange,
             showWhen: ((Player) -> Boolean)? = null,
-        ) : this(title, lines, emptyList(), null, SidebarAlign.LEFT, update, showWhen, Unit)
+        ) : this(title, lines, emptyList(), null, SidebarAlign.LEFT, update, showWhen)
 
         /**
          * A sidebar of [lines], each with the text at its right, if any, in place of its score number; a line
@@ -115,7 +114,7 @@ public sealed class Surface(public val update: Update, internal val showWhen: ((
             align: SidebarAlign,
             update: Update = Update.OnChange,
             showWhen: ((Player) -> Boolean)? = null,
-        ) : this(title, lines.map { it.text }, lines.map { it.number }, numberStyle, align, update, showWhen, Unit)
+        ) : this(title, lines.map { it.text }, lines.map { it.number }, numberStyle, align, update, showWhen)
 
         public val lines: List<String> = lines.toList()
 
@@ -220,7 +219,7 @@ public class HudBuilder internal constructor() {
      * is not lower-case letters, digits and underscores, or one already declared.
      */
     @SculkExperimental
-    public fun animation(name: String, everyTicks: Long, vararg frames: String) {
+    public fun animation(name: String, everyTicks: Int, vararg frames: String) {
         require(ANIMATION_NAME.matches(name)) { "an animation name is lower-case letters, digits and underscores, not '$name'" }
         require(name !in animations) { "the animation '$name' is declared twice" }
         animations[name] = HudAnimation(frames.toList(), everyTicks)

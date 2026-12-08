@@ -8,12 +8,13 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.effect.WaypointSpec
 import studio.sculk.execution.SculkScope
 import studio.sculk.packet.Packets
+import studio.sculk.packet.packets
 import studio.sculk.paper.PaperRuntime
 import java.util.UUID
 
 /**
  * Waypoints at a place on chosen players' locator bars (Minecraft 1.21.6 and later), which Paper
- * cannot draw without an entity (ADR-0035). Each viewer's client is sent the waypoint while they are
+ * cannot draw without an entity. Each viewer's client is sent the waypoint while they are
  * in its world and within [WaypointSpec.range] of it, and told to forget it otherwise; no entity is
  * spawned, nothing is saved, and other players never see it.
  *
@@ -44,25 +45,7 @@ public interface PositionalWaypoints {
     @SculkExperimental
     public companion object {
         /** How often each viewer's distance to their waypoints is checked. */
-        public const val CHECK_TICKS: Long = 10
-
-        /**
-         * Waypoints over the runtime's one [Packets] engine, ending with [runtime]. Without a
-         * backend, or on a server or backend that cannot send waypoints, an
-         * [UnsupportedCapability][SculkFailure.UnsupportedCapability] saying so.
-         */
-        public fun find(runtime: PaperRuntime): SculkResult<PositionalWaypoints> = when (val found = Packets(runtime)) {
-            is SculkResult.Success -> {
-                val waypoints = PacketWaypointEngine(found.value, runtime.scope)
-                if (waypoints.isAvailable) SculkResult.success(waypoints) else PacketWaypointEngine.unavailable(found.value.backend)
-            }
-
-            is SculkFailure -> SculkFailure.UnsupportedCapability(
-                "Waypoints at a place",
-                "no packet backend: ${(found as? SculkFailure.UnsupportedCapability)?.reason ?: found.message}",
-                hint = "Show an entity with Effects.waypoints instead, or install PacketEvents and add sculk-packets-packetevents.",
-            )
-        }
+        public const val CHECK_TICKS: Int = 10
     }
 }
 
@@ -94,7 +77,26 @@ public interface PositionalWaypoint : SculkHandle {
 
 /**
  * Positional waypoints over [packets], ending when [scope] closes; [scope] must run on a Paper
- * runtime, whose players' threads it reads positions on. [PositionalWaypoints.find] looks the backend up as well.
+ * runtime, whose players' threads it reads positions on. [positionalWaypoints] looks the backend up as well.
  */
 @SculkExperimental
 public fun PositionalWaypoints(packets: Packets, scope: SculkScope): PositionalWaypoints = PacketWaypointEngine(packets, scope)
+
+/**
+ * Positional waypoints over the runtime's one [Packets] engine, ending with [runtime]. Without a
+ * backend, or on a server or backend that cannot send waypoints, an
+ * [UnsupportedCapability][SculkFailure.UnsupportedCapability] saying so.
+ */
+@SculkExperimental
+public fun positionalWaypoints(runtime: PaperRuntime): SculkResult<PositionalWaypoints> = when (val found = packets(runtime)) {
+    is SculkResult.Success -> {
+        val waypoints = PacketWaypointEngine(found.value, runtime.scope)
+        if (waypoints.isAvailable) SculkResult.success(waypoints) else PacketWaypointEngine.unavailable(found.value.backend)
+    }
+
+    is SculkFailure -> SculkFailure.UnsupportedCapability(
+        "Waypoints at a place",
+        "no packet backend: ${(found as? SculkFailure.UnsupportedCapability)?.reason ?: found.message}",
+        hint = "Show an entity with Effects.waypoints instead, or install PacketEvents and add sculk-packets-packetevents.",
+    )
+}

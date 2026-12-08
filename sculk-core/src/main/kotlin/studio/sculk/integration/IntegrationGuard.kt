@@ -43,9 +43,7 @@ internal class IntegrationGuard(
     }
 
     // A value the adapter returned goes back to it as itself, so the adapter recognises its own objects.
-    private fun unwrap(value: Any?): Any? = if (value != null &&
-        Proxy.isProxyClass(value.javaClass)
-    ) {
+    private fun unwrap(value: Any?): Any? = if (value != null && Proxy.isProxyClass(value.javaClass)) {
         (Proxy.getInvocationHandler(value) as? Handler)?.target ?: value
     } else {
         value
@@ -132,6 +130,7 @@ internal class IntegrationGuard(
             return (bound as? ParameterizedType)?.actualTypeArguments?.firstOrNull()
         }
 
+        // Only called on the continuation argument of a suspending interface method.
         @Suppress("UNCHECKED_CAST")
         fun Any?.asContinuation(): Continuation<Any?> = this as Continuation<Any?>
     }

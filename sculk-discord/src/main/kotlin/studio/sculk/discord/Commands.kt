@@ -33,7 +33,7 @@ public value class DiscordPermissions(public val bits: Long) {
 
 /** Where a command may be used. */
 @SculkExperimental
-public enum class CommandContext(internal val wire: Int) {
+public enum class InteractionContext(internal val wire: Int) {
     GUILD(0),
     BOT_DM(1),
     PRIVATE_CHANNEL(2),
@@ -48,12 +48,12 @@ public enum class InstallType(internal val wire: Int) {
 
 /** A command a bot registers: a [SlashCommand] or a [ContextMenuCommand]. */
 @SculkExperimental
-public sealed interface CommandSpec {
+public sealed interface DiscordCommandSpec {
     public val name: String
 
     /** Who sees the command by default; null for everyone. Server admins can change it. */
     public val defaultPermissions: DiscordPermissions?
-    public val contexts: Set<CommandContext>
+    public val contexts: Set<InteractionContext>
     public val installTypes: Set<InstallType>
     public val nsfw: Boolean
 }
@@ -68,15 +68,15 @@ public class SlashCommand(
     public val description: String,
     options: List<CommandOption> = emptyList(),
     override val defaultPermissions: DiscordPermissions? = null,
-    contexts: Set<CommandContext> = setOf(CommandContext.GUILD),
+    contexts: Set<InteractionContext> = setOf(InteractionContext.GUILD),
     installTypes: Set<InstallType> = setOf(InstallType.GUILD_INSTALL),
     override val nsfw: Boolean = false,
     /** Names by Discord locale, such as `de` or `pt-BR`. */
     nameLocalizations: Map<String, String> = emptyMap(),
     descriptionLocalizations: Map<String, String> = emptyMap(),
-) : CommandSpec {
+) : DiscordCommandSpec {
     public val options: List<CommandOption> = options.toList()
-    override val contexts: Set<CommandContext> = contexts.toSet()
+    override val contexts: Set<InteractionContext> = contexts.toSet()
     override val installTypes: Set<InstallType> = installTypes.toSet()
     public val nameLocalizations: Map<String, String> = nameLocalizations.toMap()
     public val descriptionLocalizations: Map<String, String> = descriptionLocalizations.toMap()
@@ -88,13 +88,14 @@ public class ContextMenuCommand(
     public val target: Target,
     override val name: String,
     override val defaultPermissions: DiscordPermissions? = null,
-    contexts: Set<CommandContext> = setOf(CommandContext.GUILD),
+    contexts: Set<InteractionContext> = setOf(InteractionContext.GUILD),
     installTypes: Set<InstallType> = setOf(InstallType.GUILD_INSTALL),
     override val nsfw: Boolean = false,
-) : CommandSpec {
-    override val contexts: Set<CommandContext> = contexts.toSet()
+) : DiscordCommandSpec {
+    override val contexts: Set<InteractionContext> = contexts.toSet()
     override val installTypes: Set<InstallType> = installTypes.toSet()
 
+    /** What the command is shown on when right-clicked. */
     @SculkExperimental
     public enum class Target {
         USER,
@@ -133,6 +134,7 @@ public sealed class CommandOption(public val name: String, public val descriptio
         public val choices: List<Choice<Long>> = choices.toList()
     }
 
+    /** A decimal number between [min] and [max], when set. */
     @SculkExperimental
     public class Number(
         name: String,
@@ -146,12 +148,15 @@ public sealed class CommandOption(public val name: String, public val descriptio
         public val choices: List<Choice<Double>> = choices.toList()
     }
 
+    /** `true` or `false`. */
     @SculkExperimental
     public class Bool(name: String, description: String, required: Boolean = false) : CommandOption(name, description, required)
 
+    /** A user of the guild, or any user in a direct message. */
     @SculkExperimental
     public class User(name: String, description: String, required: Boolean = false) : CommandOption(name, description, required)
 
+    /** A role of the guild. */
     @SculkExperimental
     public class Role(name: String, description: String, required: Boolean = false) : CommandOption(name, description, required)
 
@@ -166,6 +171,7 @@ public sealed class CommandOption(public val name: String, public val descriptio
         public val channelTypes: Set<Int> = channelTypes.toSet()
     }
 
+    /** An uploaded file. */
     @SculkExperimental
     public class Attachment(name: String, description: String, required: Boolean = false) : CommandOption(name, description, required)
 
@@ -190,8 +196,8 @@ public class Choice<out T : Any>(public val name: String, public val value: T)
 
 /** Every command a bot registers in one place (globally, or in one guild), checked together. */
 @SculkExperimental
-public class CommandSet(commands: List<CommandSpec>) {
-    public val commands: List<CommandSpec> = commands.toList()
+public class CommandSet(commands: List<DiscordCommandSpec>) {
+    public val commands: List<DiscordCommandSpec> = commands.toList()
 
     /** Every problem Discord would reject these commands for, or the set itself when there is none. */
     public fun validate(): SculkResult<CommandSet> {
@@ -208,9 +214,7 @@ public class CommandSet(commands: List<CommandSpec>) {
             .keys.forEach { (_, name) -> problems += "command '$name' is registered twice" }
         slash.forEach { CommandValidator(problems).slash(it) }
         menus.forEach { menu ->
-            if (menu.name.isEmpty() ||
-                menu.name.length > L.COMMAND_NAME_MAX
-            ) {
+            if (menu.name.isEmpty() || menu.name.length > L.COMMAND_NAME_MAX) {
                 problems += "command '${menu.name}' name is not 1 to 32 characters"
             }
         }
@@ -232,9 +236,7 @@ private class CommandValidator(private val problems: MutableList<String>) {
         command.nameLocalizations.forEach { (locale, name) -> name("$path name ($locale)", name) }
         command.descriptionLocalizations.forEach { (locale, text) -> description("$path description ($locale)", text) }
         options(path, command.options, depth = 0)
-        if (total >
-            L.COMMAND_TOTAL_MAX
-        ) {
+        if (total > L.COMMAND_TOTAL_MAX) {
             problems +=
                 "$path holds $total characters of names, descriptions and values, at most ${L.COMMAND_TOTAL_MAX}"
         }
@@ -248,9 +250,7 @@ private class CommandValidator(private val problems: MutableList<String>) {
 
     private fun description(path: String, description: String) {
         total += description.length
-        if (description.isEmpty() ||
-            description.length > L.COMMAND_DESCRIPTION_MAX
-        ) {
+        if (description.isEmpty() || description.length > L.COMMAND_DESCRIPTION_MAX) {
             problems += "$path description is not 1 to 100 characters"
         }
     }
@@ -261,9 +261,7 @@ private class CommandValidator(private val problems: MutableList<String>) {
         if (nested in 1 until options.size) problems += "$path mixes subcommands with plain options"
         if (options.map { it.name }.toSet().size != options.size) problems += "$path has two options with one name"
         val firstOptional = options.indexOfFirst { !it.required }
-        if (firstOptional >= 0 &&
-            options.drop(firstOptional).any { it.required }
-        ) {
+        if (firstOptional >= 0 && options.drop(firstOptional).any { it.required }) {
             problems += "$path lists a required option after an optional one"
         }
         options.forEach { option ->
@@ -287,9 +285,7 @@ private class CommandValidator(private val problems: MutableList<String>) {
                 is CommandOption.Text -> {
                     choices(at, option.choices, option.autocomplete) { it.length }
                     option.choices.forEach {
-                        if (it.value.length >
-                            L.COMMAND_CHOICE_MAX
-                        ) {
+                        if (it.value.length > L.COMMAND_CHOICE_MAX) {
                             problems += "$at choice value is over 100 characters"
                         }
                     }
@@ -327,9 +323,7 @@ private class CommandValidator(private val problems: MutableList<String>) {
         if (choices.size > L.COMMAND_CHOICES_MAX) problems += "$path has ${choices.size} choices, at most ${L.COMMAND_CHOICES_MAX}"
         if (autocomplete && choices.isNotEmpty()) problems += "$path has both choices and autocomplete"
         choices.forEach { choice ->
-            if (choice.name.isEmpty() ||
-                choice.name.length > L.COMMAND_CHOICE_MAX
-            ) {
+            if (choice.name.isEmpty() || choice.name.length > L.COMMAND_CHOICE_MAX) {
                 problems += "$path choice '${choice.name}' name is not 1 to 100 characters"
             }
             total += choice.name.length + length(choice.value)

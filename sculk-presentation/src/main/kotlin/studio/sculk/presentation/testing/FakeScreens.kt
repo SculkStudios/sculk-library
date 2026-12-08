@@ -65,23 +65,23 @@ public class FakeTabListEntries(private val perViewerNames: Boolean = true) : Ta
 
 /**
  * A [Books] for tests without a server: it renders and checks each book as [studio.sculk.presentation.PaperBooks]
- * does, refusing the same books, and keeps those it would have opened. Thread-safe.
+ * does, refusing the same books, and keeps those it would have shown. Thread-safe.
  */
 @SculkExperimental
 public class FakeBooks(private val text: Text = Text.DEFAULT) : Books {
-    /** A book opened for [player]. */
+    /** A book shown to [player]. */
     @SculkExperimental
-    public class Opened(public val player: UUID, public val book: WrittenBook)
+    public class Shown(public val player: UUID, public val book: WrittenBook)
 
-    private val all = CopyOnWriteArrayList<Opened>()
+    private val all = CopyOnWriteArrayList<Shown>()
 
-    /** Every book opened, in order. */
-    public val opened: List<Opened> get() = all.toList()
+    /** Every book shown, in order. */
+    public val shown: List<Shown> get() = all.toList()
 
-    override fun open(player: Player, title: String, pages: List<String>, values: Map<String, Any?>): SculkResult<Unit> =
+    override fun show(player: Player, title: String, pages: List<String>, values: Map<String, Any?>): SculkResult<Unit> =
         when (val built = book(text, title, pages, values)) {
             is SculkResult.Success -> {
-                all += Opened(player.uniqueId, built.value)
+                all += Shown(player.uniqueId, built.value)
                 SculkResult.ok()
             }
 

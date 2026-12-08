@@ -21,14 +21,17 @@ import studio.sculk.text.Text
 /**
  * One place a question can be asked, for Sculk's companion modules such as `sculk-prompts-floodgate`. A surface
  * that cannot ask this player or this server answers [Answer.Reason.UNSUPPORTED] at once, and the next is tried.
+ * Every member is called from a coroutine on any thread, so an implementation switches threads itself.
  */
 @SculkInternal
 public interface PromptSurfaceAdapter {
     /** Whether this surface can ask [question] on this server at all; asked before every question. */
     public fun canAsk(question: PromptQuestion<*>): Boolean
 
+    /** Asks [player] [question] and suspends until they answer, cancel or time out; unsupported by default. */
     public suspend fun text(player: Player, question: TextQuestion): Answer<String> = UNSUPPORTED
 
+    /** Asks [player] to confirm [question] and suspends until they answer, cancel or time out; unsupported by default. */
     public suspend fun confirm(player: Player, question: ConfirmQuestion): Answer<Boolean> = UNSUPPORTED
 
     /** The index of the option chosen. */

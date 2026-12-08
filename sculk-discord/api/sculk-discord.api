@@ -114,15 +114,6 @@ public final class studio/sculk/discord/ClassicMessage : studio/sculk/discord/Di
 	public fun validate ()Lstudio/sculk/SculkResult;
 }
 
-public final class studio/sculk/discord/CommandContext : java/lang/Enum {
-	public static final field BOT_DM Lstudio/sculk/discord/CommandContext;
-	public static final field GUILD Lstudio/sculk/discord/CommandContext;
-	public static final field PRIVATE_CHANNEL Lstudio/sculk/discord/CommandContext;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/discord/CommandContext;
-	public static fun values ()[Lstudio/sculk/discord/CommandContext;
-}
-
 public final class studio/sculk/discord/CommandInteraction : studio/sculk/discord/Interaction {
 	public synthetic fun <init> (JLstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/Snowflake;Ljava/lang/String;Lstudio/sculk/discord/InteractionResponder;Ljava/lang/String;Ljava/util/List;Ljava/util/Map;Lstudio/sculk/discord/DiscordMember;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (JLstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/Snowflake;Ljava/lang/String;Lstudio/sculk/discord/InteractionResponder;Ljava/lang/String;Ljava/util/List;Ljava/util/Map;Lstudio/sculk/discord/DiscordMember;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -221,14 +212,6 @@ public final class studio/sculk/discord/CommandSet {
 	public final fun validate ()Lstudio/sculk/SculkResult;
 }
 
-public abstract interface class studio/sculk/discord/CommandSpec {
-	public abstract fun getContexts ()Ljava/util/Set;
-	public abstract fun getDefaultPermissions-UUBxmyI ()Lstudio/sculk/discord/DiscordPermissions;
-	public abstract fun getInstallTypes ()Ljava/util/Set;
-	public abstract fun getName ()Ljava/lang/String;
-	public abstract fun getNsfw ()Z
-}
-
 public abstract class studio/sculk/discord/ComponentInteraction : studio/sculk/discord/Interaction {
 	public synthetic fun <init> (JLstudio/sculk/discord/DiscordUser;Lstudio/sculk/discord/Snowflake;Lstudio/sculk/discord/Snowflake;Ljava/lang/String;Lstudio/sculk/discord/InteractionResponder;Ljava/lang/String;JLstudio/sculk/discord/DiscordMember;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun deferUpdate (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -274,7 +257,7 @@ public final class studio/sculk/discord/ContainerBuilder : studio/sculk/discord/
 public abstract interface class studio/sculk/discord/ContainerChild : studio/sculk/discord/MessageComponent {
 }
 
-public final class studio/sculk/discord/ContextMenuCommand : studio/sculk/discord/CommandSpec {
+public final class studio/sculk/discord/ContextMenuCommand : studio/sculk/discord/DiscordCommandSpec {
 	public synthetic fun <init> (Lstudio/sculk/discord/ContextMenuCommand$Target;Ljava/lang/String;Lstudio/sculk/discord/DiscordPermissions;Ljava/util/Set;Ljava/util/Set;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Lstudio/sculk/discord/ContextMenuCommand$Target;Ljava/lang/String;Lstudio/sculk/discord/DiscordPermissions;Ljava/util/Set;Ljava/util/Set;ZLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun getContexts ()Ljava/util/Set;
@@ -344,6 +327,14 @@ public final class studio/sculk/discord/DiscordBot$Companion {
 
 public final class studio/sculk/discord/DiscordBot$DefaultImpls {
 	public static synthetic fun registerCommands-w8U8ph0$default (Lstudio/sculk/discord/DiscordBot;Ljava/util/List;Lstudio/sculk/discord/Snowflake;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public abstract interface class studio/sculk/discord/DiscordCommandSpec {
+	public abstract fun getContexts ()Ljava/util/Set;
+	public abstract fun getDefaultPermissions-UUBxmyI ()Lstudio/sculk/discord/DiscordPermissions;
+	public abstract fun getInstallTypes ()Ljava/util/Set;
+	public abstract fun getName ()Ljava/lang/String;
+	public abstract fun getNsfw ()Z
 }
 
 public abstract interface class studio/sculk/discord/DiscordComponent {
@@ -746,6 +737,15 @@ public abstract class studio/sculk/discord/Interaction {
 	public static synthetic fun requireRoles$default (Lstudio/sculk/discord/Interaction;Ljava/util/Set;Lstudio/sculk/discord/DiscordMessage;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
+public final class studio/sculk/discord/InteractionContext : java/lang/Enum {
+	public static final field BOT_DM Lstudio/sculk/discord/InteractionContext;
+	public static final field GUILD Lstudio/sculk/discord/InteractionContext;
+	public static final field PRIVATE_CHANNEL Lstudio/sculk/discord/InteractionContext;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/discord/InteractionContext;
+	public static fun values ()[Lstudio/sculk/discord/InteractionContext;
+}
+
 public final class studio/sculk/discord/InteractionIds {
 	public static final field INSTANCE Lstudio/sculk/discord/InteractionIds;
 	public final fun unique (Ljava/lang/String;)Ljava/lang/String;
@@ -1013,7 +1013,7 @@ public final class studio/sculk/discord/Separator : studio/sculk/discord/Contain
 	public final fun getSpacing ()Lstudio/sculk/discord/Spacing;
 }
 
-public final class studio/sculk/discord/SlashCommand : studio/sculk/discord/CommandSpec {
+public final class studio/sculk/discord/SlashCommand : studio/sculk/discord/DiscordCommandSpec {
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Lstudio/sculk/discord/DiscordPermissions;Ljava/util/Set;Ljava/util/Set;ZLjava/util/Map;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Lstudio/sculk/discord/DiscordPermissions;Ljava/util/Set;Ljava/util/Set;ZLjava/util/Map;Ljava/util/Map;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun getContexts ()Ljava/util/Set;
@@ -1043,7 +1043,7 @@ public final class studio/sculk/discord/Snowflake {
 }
 
 public final class studio/sculk/discord/Snowflake$Companion {
-	public final fun parse-lUA8Pg8 (Ljava/lang/String;)Lstudio/sculk/discord/Snowflake;
+	public final fun parseOrNull-lUA8Pg8 (Ljava/lang/String;)Lstudio/sculk/discord/Snowflake;
 }
 
 public final class studio/sculk/discord/Spacing : java/lang/Enum {

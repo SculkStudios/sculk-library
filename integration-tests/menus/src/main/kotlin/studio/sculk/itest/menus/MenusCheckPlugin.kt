@@ -169,7 +169,7 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
                 val player = joined.get(30, TimeUnit.SECONDS)
                 lateinit var session: MenuSession<Counter>
                 results.verdict("menu-shows") {
-                    session = menus.open(player, counter, Counter())
+                    session = menus.show(player, counter, Counter())
                     val window = bot.await("WINDOW")
                     val slots = bot.await("CONTENT").slots()
                     (window.fields[2] == "Page 1" && slots[11] == "Add" && slots[13] == "Count 0" && slots[0] == "Pane") to "window $window, slots $slots"
@@ -208,7 +208,7 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
                     (seen == "count 11 owned true" && !session.isOpen && menus.open.isEmpty()) to "on close saw '$seen', open ${session.isOpen}"
                 }
                 results.verdict("exploit-clicks-never-take-a-menu-item") {
-                    val menu = menus.open(player, counter, Counter())
+                    val menu = menus.show(player, counter, Counter())
                     val window = bot.await("WINDOW").fields[0].toInt()
                     bot.await("CONTENT")
                     clicks.clear()
@@ -239,7 +239,7 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
                         "menu $top, the player holds $held, $dropped items dropped, state ${menu.state}, clicks seen ${clicks.size}"
                 }
                 results.verdict("burst-clicks-run-a-button-once-per-click") {
-                    val menu = menus.open(player, counter, Counter())
+                    val menu = menus.show(player, counter, Counter())
                     bot.await("WINDOW")
                     bot.await("CONTENT")
                     addRuns.set(0)
@@ -385,7 +385,7 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
                 navigationChecks(player, bot)
                 results.verdict("runtime-close-closes-menus-and-gives-input-items-back") {
                     stockEmeralds(player)
-                    val session = menus.open(player, bank, 0)
+                    val session = menus.show(player, bank, 0)
                     bot.await("WINDOW") { it.fields[2] == "Deposit" }
                     bot.await("CONTENT")
                     bot.click(54)
@@ -435,7 +435,7 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
         }
         results.verdict("tab-switch-shows-the-tabs-items") {
             clicks.clear()
-            val session = menus.open(player, tabs.menu, tabs.start())
+            val session = menus.show(player, tabs.menu, tabs.start())
             val window = bot.await("WINDOW") { it.fields[2] == "Tabs" }.fields[0]
             shows(player, bot, window, 0 to "Alpha selected", 1 to "Beta tab", 13 to "Alpha", 15 to "Pane")
             bot.click(1)
@@ -452,7 +452,7 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
                 "switches '$switched', '$back', reopened $reopened, selected $state"
         }
         results.verdict("burst-tab-switches-and-clicks-never-take-an-item") {
-            val session = menus.open(player, tabs.menu, tabs.start())
+            val session = menus.show(player, tabs.menu, tabs.start())
             val window = bot.await("WINDOW").fields[0]
             bot.await("CONTENT")
             presses.set(0)
@@ -490,7 +490,7 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
         }
         results.verdict("scroll-shows-the-right-rows") {
             clicks.clear()
-            val session = menus.open(player, scrolled, 0)
+            val session = menus.show(player, scrolled, 0)
             val window = bot.await("WINDOW") { it.fields[2] == "Scroll" }.fields[0]
             shows(player, bot, window, 0 to "Entry 0", 17 to "Entry 17", 18 to "", 26 to "Down")
             bot.click(26)
@@ -525,7 +525,7 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
             rewards.clear()
             rewards.addAll((0 until 5).map { "Reward $it" })
             claimed.clear()
-            val session = menus.open(player, claims, 0)
+            val session = menus.show(player, claims, 0)
             val window = bot.await("WINDOW") { it.fields[2] == "Claims" }.fields[0]
             shows(player, bot, window, 0 to "Reward 0", 4 to "Reward 4", 5 to "")
             // The client still shows Reward 0 in slot 0: the server's list changes without a redraw.
@@ -547,7 +547,7 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
             rewards.clear()
             rewards.addAll((0 until 12).map { "Reward $it" })
             claimed.clear()
-            val session = menus.open(player, claims, 0)
+            val session = menus.show(player, claims, 0)
             val window = bot.await("WINDOW") { it.fields[2] == "Claims" }.fields[0]
             bot.await("CONTENT")
             bot.burst(30, "CLICK", "0", "LEFT")
@@ -575,7 +575,7 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
         var window = ""
         results.verdict("input-slot-takes-only-what-it-accepts") {
             stockEmeralds(player)
-            session = menus.open(player, bank, 0)
+            session = menus.show(player, bank, 0)
             window = bot.await("WINDOW") { it.fields[2] == "Deposit" }.fields[0]
             bot.await("CONTENT")
             bot.click(54) // 40 emeralds from the first hotbar slot onto the cursor
@@ -632,7 +632,7 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
         results.verdict("a-bank-button-takes-the-input-items-once") {
             stockEmeralds(player)
             banked.set(0)
-            val banking = menus.open(player, bank, 0)
+            val banking = menus.show(player, bank, 0)
             bot.await("WINDOW") { it.fields[2] == "Deposit" }
             bot.await("CONTENT")
             bot.click(54)
@@ -656,7 +656,7 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
                 depositor.inventory.clear()
                 depositor.inventory.setItem(0, ItemStack(Material.EMERALD, 30))
             }
-            val theirs = menus.open(depositor, bank, 0)
+            val theirs = menus.show(depositor, bank, 0)
             other.await("WINDOW") { it.fields[2] == "Deposit" }
             other.await("CONTENT")
             other.click(54)
@@ -671,7 +671,7 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
         }
         results.verdict("input-clicks-racing-ticks-redraws-and-reopens-conserve-every-item") {
             stockEmeralds(player)
-            val racing = menus.open(player, busy, Busy())
+            val racing = menus.show(player, busy, Busy())
             bot.await("WINDOW") { it.fields[2].startsWith("Busy") }
             bot.await("CONTENT")
             val flipping = AtomicBoolean(true)
@@ -712,7 +712,7 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
                 rusher.inventory.clear()
                 rusher.inventory.setItem(0, ItemStack(Material.EMERALD, 30))
             }
-            val theirs = menus.open(rusher, bank, 0)
+            val theirs = menus.show(rusher, bank, 0)
             other.await("WINDOW") { it.fields[2] == "Deposit" }
             other.await("CONTENT")
             other.click(54)
@@ -735,7 +735,7 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
     private fun navigationChecks(player: Player, bot: BotDriver) {
         resetInventory(player)
         results.verdict("back-and-forward-reopen-the-pushed-menus") {
-            menus.open(player, levels, 1)
+            menus.show(player, levels, 1)
             bot.await("WINDOW") { it.fields[2] == "Level 1" }
             bot.click(0)
             bot.await("WINDOW") { it.fields[2] == "Level 2" }
@@ -765,7 +765,7 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
             (given == Answer.Given(true) && held == listOf("Loot") && dropped.isEmpty()) to "answered $given, the player holds $held"
         }
         results.verdict("a-ticking-menu-animates-its-frames") {
-            menus.open(player, spinner, 0)
+            menus.show(player, spinner, 0)
             bot.await("WINDOW") { it.fields[2] == "Spinner" }
             bot.awaitSlot(0, "Frame 2")
             bot.awaitSlot(0, "Frame 3")

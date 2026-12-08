@@ -40,22 +40,22 @@ class ClientScreensTest {
     @Test
     fun `a book's values enter its pages unparsed, never as markup`() {
         val books = FakeBooks()
-        val result = books.open(steve, "Rules", listOf("<b>Hello <name></b>"), mapOf("name" to "<red>Alex"))
+        val result = books.show(steve, "Rules", listOf("<b>Hello <name></b>"), mapOf("name" to "<red>Alex"))
         assertEquals(SculkResult.ok(), result)
-        val page = books.opened.single().book.pages.single()
+        val page = books.shown.single().book.pages.single()
         assertEquals("Hello <red>Alex", PlainTextComponentSerializer.plainText().serialize(page))
     }
 
     @Test
     fun `a book that breaks a written book limit is refused as invalid input, not thrown`() {
         val books = FakeBooks()
-        val tooMany = books.open(steve, "Long", List(WrittenBook.MAX_PAGES + 1) { "page" })
-        val longTitle = books.open(steve, "x".repeat(WrittenBook.MAX_TITLE + 1), listOf("page"))
-        val hugePage = books.open(steve, "Big", listOf("<v>"), mapOf("v" to "x".repeat(WrittenBook.MAX_PAGE_JSON)))
+        val tooMany = books.show(steve, "Long", List(WrittenBook.MAX_PAGES + 1) { "page" })
+        val longTitle = books.show(steve, "x".repeat(WrittenBook.MAX_TITLE + 1), listOf("page"))
+        val hugePage = books.show(steve, "Big", listOf("<v>"), mapOf("v" to "x".repeat(WrittenBook.MAX_PAGE_JSON)))
         assertTrue(tooMany is SculkFailure.InvalidInput, tooMany.toString())
         assertTrue(longTitle is SculkFailure.InvalidInput, longTitle.toString())
         assertTrue(hugePage is SculkFailure.InvalidInput, hugePage.toString())
-        assertTrue(books.opened.isEmpty())
+        assertTrue(books.shown.isEmpty())
     }
 
     @Test

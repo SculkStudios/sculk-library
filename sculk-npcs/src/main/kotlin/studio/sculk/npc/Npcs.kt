@@ -58,7 +58,7 @@ public fun Npcs(runtime: PaperRuntime, text: Text? = null, drawings: NpcDrawings
 }
 
 /**
- * Spawns [NpcSpec]s as Paper mannequins (ADR-0033). One per plugin; every NPC it spawned is removed
+ * Spawns [NpcSpec]s as Paper mannequins. One per plugin; every NPC it spawned is removed
  * when the runtime's scope closes, and each also when the scope it was spawned into closes.
  *
  * Mannequins exist from Minecraft 1.21.9. Given [NpcDrawings], such as `sculk-npcs-packets`'

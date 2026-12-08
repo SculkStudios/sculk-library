@@ -79,7 +79,7 @@ public class FakePermissionSubject internal constructor(
         return hasPermission(registered)
     }
 
-    override fun hasPermission(permission: Permission): Boolean = resolver().resolve(permission, operator) { values[it] }
+    override fun hasPermission(permission: Permission): Boolean = resolver().holds(permission, operator) { values[it] }
 
     override fun toString(): String = "FakePermissionSubject(operator=$operator, $values, $permissionContext)"
 

@@ -15,7 +15,7 @@ import studio.sculk.testkit.FakeExecutor
 /** What CustomItems refuses before it touches a server: amounts and ids that may come from configuration. */
 class CustomItemsTest {
     private val scope = SculkScope.root("test", FakeExecutor()) { throw it }
-    private val items = CustomItems()
+    private val items = CustomItems(scope)
     private val gem = Key.key("shop:gem")
 
     private class Recording : CustomItemProvider {
@@ -32,7 +32,7 @@ class CustomItemsTest {
 
     @Test
     fun `an amount outside one to a full stack is invalid input, not an exception`() {
-        items.define(scope, item(Material.EMERALD) { id = gem })
+        items.define(item(Material.EMERALD) { id = gem })
         listOf(0, -1, ItemSpec.MAX_STACK + 1).forEach { amount ->
             val failure = assertInstanceOf(SculkFailure.InvalidInput::class.java, items.create(gem, amount).failureOrNull())
             assertEquals(amount.toString(), failure.received)
@@ -42,7 +42,6 @@ class CustomItemsTest {
     @Test
     fun `an amount above the item's own stack size is invalid input`() {
         items.define(
-            scope,
             item(Material.EMERALD) {
                 id = gem
                 maxStackSize = 16
@@ -62,7 +61,6 @@ class CustomItemsTest {
     @OptIn(SculkExperimental::class)
     fun `a defined item that sets a component the server lacks is an unsupported capability, not an exception`() {
         items.define(
-            scope,
             item(Material.IRON_SWORD) {
                 id = gem
                 weapon = Weapon(damagePerAttack = 0)
@@ -75,7 +73,7 @@ class CustomItemsTest {
     @Test
     fun `a provider is asked only for amounts a stack can hold`() {
         val provider = Recording()
-        items.register(scope, provider)
+        items.register(provider)
         items.create(Key.key("other:ruby"), 100)
         items.create(Key.key("other:ruby"), 0)
         items.create(Key.key("other:ruby"), 5)

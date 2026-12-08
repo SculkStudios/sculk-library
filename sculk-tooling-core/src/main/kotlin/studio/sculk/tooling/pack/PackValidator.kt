@@ -26,9 +26,7 @@ public object PackValidator {
 
         val parsed = HashMap<String, Any>()
         for ((path, bytes) in files) {
-            if (bytes.size >
-                settings.maxFileBytes
-            ) {
+            if (bytes.size > settings.maxFileBytes) {
                 error(path, "${bytes.size} bytes, over the ${settings.maxFileBytes}-byte limit (resourcePack { maxFileSize })")
             }
             val assets = assetRoot(path)
@@ -50,9 +48,7 @@ public object PackValidator {
                     error(path, "not well-formed JSON: ${malformed.message}")
                 }
             }
-            if (path.endsWith(".png") &&
-                (bytes.size < PNG.size || !bytes.copyOf(PNG.size).contentEquals(PNG))
-            ) {
+            if (path.endsWith(".png") && (bytes.size < PNG.size || !bytes.copyOf(PNG.size).contentEquals(PNG))) {
                 error(path, "not a PNG image")
             }
         }

@@ -40,10 +40,12 @@ public abstract class ChildrenBuilder internal constructor() {
         accept(TextDisplay(DiscordMarkdown.render(template, *values).source))
     }
 
+    /** Adds [markdown] as it is, already escaped. */
     public fun text(markdown: Markdown) {
         accept(TextDisplay(markdown.source))
     }
 
+    /** Adds space between the components around it, with a line across when [divider] is set. */
     public fun separator(divider: Boolean = true, spacing: Spacing = Spacing.SMALL) {
         accept(Separator(divider, spacing))
     }
@@ -114,10 +116,12 @@ public class ComponentsMessageBuilder internal constructor() : ChildrenBuilder()
 public class SectionBuilder internal constructor() {
     internal val texts = mutableListOf<TextDisplay>()
 
+    /** Adds markdown rendered from the trusted [template] with [values] escaped; see [DiscordMarkdown.render]. */
     public fun text(template: String, vararg values: Pair<String, Any?>) {
         texts += TextDisplay(DiscordMarkdown.render(template, *values).source)
     }
 
+    /** Adds [markdown] as it is, already escaped. */
     public fun text(markdown: Markdown) {
         texts += TextDisplay(markdown.source)
     }
@@ -129,6 +133,7 @@ public class SectionBuilder internal constructor() {
 public class RowBuilder internal constructor() {
     internal val items = mutableListOf<RowItem>()
 
+    /** Adds [item] at the end of the row. */
     public fun add(item: RowItem) {
         items += item
     }

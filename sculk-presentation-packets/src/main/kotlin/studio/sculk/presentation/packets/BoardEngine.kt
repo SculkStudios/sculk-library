@@ -32,7 +32,7 @@ internal interface BoardServer {
     fun mainSidebar(): String?
 
     /** A server with no scoreboards of its own, for boards built without one. */
-    object None : BoardServer {
+    data object None : BoardServer {
         override fun seesMainBoard(viewer: UUID): Boolean = true
 
         override fun inTeam(entry: String): Boolean = false

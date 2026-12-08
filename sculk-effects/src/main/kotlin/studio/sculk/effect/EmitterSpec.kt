@@ -180,9 +180,11 @@ public sealed class Origin {
  */
 @SculkExperimental
 public sealed class Viewers {
+    /** Every player in range. */
     @SculkExperimental
     public data object Everyone : Viewers()
 
+    /** The players [ids] names, when in range. */
     @SculkExperimental
     public class Only internal constructor(ids: Collection<UUID>) : Viewers() {
         public val ids: Set<UUID> = ids.toSet()

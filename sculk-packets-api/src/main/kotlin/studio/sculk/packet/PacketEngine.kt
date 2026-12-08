@@ -131,6 +131,7 @@ internal class PacketEngine(
         about: ((UUID, Long) -> Boolean)?,
         handler: (GuardedPacket<P>) -> Unit,
     ): PacketHandle {
+        // dispatch passes a handler only packets of the type it registered for.
         @Suppress("UNCHECKED_CAST")
         val registration = Registration(
             type,

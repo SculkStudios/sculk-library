@@ -370,7 +370,7 @@ class WarpCommands(
 
     private val list: CommandSpec = command("warps") {
         description = "Browse every warp"
-        player { menus.open(player, menu, WarpPage()) }
+        player { menus.show(player, menu, WarpPage()) }
     }
 
     val all: List<CommandSpec> = listOf(setWarp, warp, list)

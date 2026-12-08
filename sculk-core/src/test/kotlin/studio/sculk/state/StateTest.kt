@@ -86,16 +86,16 @@ class StateTest {
         val meta = Metadata<String>(clock)
         meta.set("Steve", combo, 3)
         meta.set("Steve", title, "Champion")
-        assertEquals(3, meta.get("Steve", combo))
-        assertEquals("Champion", meta.get("Steve", title))
-        assertNull(meta.get("Alex", combo))
+        assertEquals(3, meta.find("Steve", combo))
+        assertEquals("Champion", meta.find("Steve", title))
+        assertNull(meta.find("Alex", combo))
     }
 
     @Test
     fun `two keys with the same name never share a value`() {
         val meta = Metadata<String>(clock)
         meta.set("Steve", MetaKey<Int>("combo"), 3)
-        assertNull(meta.get("Steve", MetaKey<Int>("combo")))
+        assertNull(meta.find("Steve", MetaKey<Int>("combo")))
     }
 
     @Test
@@ -104,7 +104,7 @@ class StateTest {
         val meta = Metadata<String>(clock)
         meta.set("Steve", combo, 1)
         clock.advance(3.seconds)
-        assertNull(meta.get("Steve", combo))
+        assertNull(meta.find("Steve", combo))
         meta.set("Alex", combo, 1)
         clock.advance(4.seconds)
         meta.sweep()
@@ -119,7 +119,7 @@ class StateTest {
         clock.advance(2.seconds)
         assertEquals(2, meta.update("Steve", combo) { (it ?: 0) + 1 })
         clock.advance(2.seconds)
-        assertEquals(2, meta.get("Steve", combo), "the second update renewed the ttl")
+        assertEquals(2, meta.find("Steve", combo), "the second update renewed the ttl")
         clock.advance(2.seconds)
         assertEquals(1, meta.update("Steve", combo) { (it ?: 0) + 1 }, "an expired value counts as absent")
     }
@@ -130,7 +130,7 @@ class StateTest {
         val meta = Metadata<String>(clock)
         meta.set("Steve", combo, 3)
         meta.clear("Steve")
-        assertNull(meta.get("Steve", combo))
+        assertNull(meta.find("Steve", combo))
         assertEquals(0, meta.ownerCount)
     }
 }

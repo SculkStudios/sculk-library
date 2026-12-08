@@ -84,6 +84,7 @@ public abstract class SculkDoctor : DefaultTask() {
 
     @get:OutputFile public abstract val jsonReport: RegularFileProperty
 
+    /** Writes the text and JSON reports from the build's facts; fails the build when a finding is an error. */
     @TaskAction
     public fun diagnose() {
         val flavour = flavour.get()
@@ -95,10 +96,10 @@ public abstract class SculkDoctor : DefaultTask() {
             minimumJava = minimumJava.get(),
             pluginJar = JarFacts.scan(pluginJar.get().asFile),
             libraries = libraries.get().map(ResolvedLibrary::decode).mapNotNull { library ->
-                Coordinates.parse(library.coordinates)?.let { LoadedLibrary(it, JarFacts.scan(library.file)) }
+                Coordinates.parseOrNull(library.coordinates)?.let { LoadedLibrary(it, JarFacts.scan(library.file)) }
             },
-            shaded = shaded.get().mapNotNull(Coordinates::parse),
-            sculkModules = sculkModules.get().mapNotNull(Coordinates::parse),
+            shaded = shaded.get().mapNotNull(Coordinates::parseOrNull),
+            sculkModules = sculkModules.get().mapNotNull(Coordinates::parseOrNull),
             relocations = relocations.get().map { Relocation(it.substringBefore('='), it.substringAfter('=')) },
         )
         val build = BuildChecks.run(facts)

@@ -222,7 +222,7 @@ One per call means several menus for one player fighting over the same inventory
 **Wrong:**
 
 ```kotlin nocompile
-player { Menus(sculk).open(player, shop, ShopState()) }
+player { Menus(sculk).show(player, shop, ShopState()) }
 ```
 
 **Right:** create one in `start()` and pass it to whatever opens menus.
@@ -234,7 +234,7 @@ import studio.sculk.inventory.MenuSpec
 import studio.sculk.inventory.Menus
 
 class ShopCommands(private val menus: Menus, private val shop: MenuSpec<Unit>) {
-    val open = command("shop") { player { menus.open(player, shop, Unit) } }
+    val open = command("shop") { player { menus.show(player, shop, Unit) } }
 }
 ```
 

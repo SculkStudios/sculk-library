@@ -21,7 +21,7 @@ import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.WrongContextException
 import studio.sculk.itest.bot.BotDriver
 import studio.sculk.itest.harness.Scenarios
-import studio.sculk.paper.EntityMetadata
+import studio.sculk.paper.EntityMeta
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.paper.PlayerScopes
 import studio.sculk.paper.Sculk
@@ -177,7 +177,7 @@ class AuthoringPlugin :
 
     private fun playerScopes(bot: BotDriver, player: Player) {
         val scopes = PlayerScopes(dev)
-        val metadata = EntityMetadata(dev)
+        val metadata = EntityMeta(dev)
         val visits = MetaKey<Int>("visits")
         val before = handlerCount()
         val seen = CopyOnWriteArrayList<String>()
@@ -193,10 +193,10 @@ class AuthoringPlugin :
                 leaver.chat("about Leaver")
                 awaitCondition { seen.isNotEmpty() }
                 Thread.sleep(500)
-                check(metadata.get(leaving, visits) == 3) { "the value was not stored" }
+                check(metadata.find(leaving, visits) == 3) { "the value was not stored" }
                 leaver.close()
                 scopeClosed = awaitCondition { scopes.open == 0 && handlerCount() == before }
-                metadataCleared = awaitCondition { metadata.get(leaving, visits) == null }
+                metadataCleared = awaitCondition { metadata.find(leaving, visits) == null }
             }
         } catch (failure: Exception) {
             seen += "failed: $failure"

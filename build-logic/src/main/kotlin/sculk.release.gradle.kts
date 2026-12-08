@@ -9,7 +9,7 @@ import studio.sculk.gradle.whenAllProjectsEvaluated
 
 // The release as one unit, applied to the root: every project that applies sculk.publish-base goes into one
 // Central Portal deployment and one aggregate SBOM, so a failure part-way can never leave half a release on
-// Central (docs/research/n-m7-hardening-and-release.md §1.2).
+// Central.
 plugins {
     id("org.cyclonedx.bom")
     id("com.gradleup.nmcp.aggregation")

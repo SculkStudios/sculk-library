@@ -1,11 +1,9 @@
 import studio.sculk.gradle.ArchitectureCheck
 import studio.sculk.gradle.serverMatrix
 
-// ADR-0028: code that needs Paper API newer than the floor lives in the `adapters` source set,
-// compiled against the newest anchor and packed into the module's own jar. Main code compiles
-// against the floor and reaches an adapter only by name, after a startup probe. The adapter
-// interfaces are public and @SculkInternal: associating the compilations would make the adapters
-// depend on the jar that contains them.
+// ADR-0028: code needing Paper API newer than the floor lives in the `adapters` source set, compiled against the newest
+// anchor and packed into the module's jar; main code reaches an adapter by name after a startup probe. Adapter interfaces
+// are public and @SculkInternal, since associating the compilations would make the adapters depend on their own jar.
 
 plugins {
     id("sculk.library")

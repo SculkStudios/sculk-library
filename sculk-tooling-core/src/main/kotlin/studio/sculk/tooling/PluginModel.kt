@@ -4,7 +4,7 @@ import studio.sculk.annotation.SculkInternal
 import studio.sculk.annotation.SculkStable
 import java.io.Serializable
 
-/** Which metadata file a plugin ships and which server or proxy loads it (ADR-0008). */
+/** Which metadata file a plugin ships and which server or proxy loads it. */
 @SculkStable
 public enum class PluginFlavour(
     /** The metadata file at the root of the plugin jar. */

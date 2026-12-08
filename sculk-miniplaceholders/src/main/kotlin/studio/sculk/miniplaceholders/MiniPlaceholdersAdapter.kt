@@ -100,6 +100,7 @@ private class Imported(private val audience: Audience?, private val pair: Pair<A
             val found: MpRelationalPlaceholder<*>? = expansion.relationalPlaceholderByName(placeholder.removePrefix(RELATIONAL_PREFIX))
             val type: Class<*>? = found?.targetClass()
             if (found != null && (type == null || (type.isInstance(viewer) && type.isInstance(other)))) {
+                // Both audiences were checked against targetClass() above, so the cast holds.
                 @Suppress("UNCHECKED_CAST")
                 val resolver = found.resolver() as RelationalTagResolver<Audience>
                 return expansion.name() to { arguments, ctx -> resolver.tag(viewer, other, arguments, ctx) }

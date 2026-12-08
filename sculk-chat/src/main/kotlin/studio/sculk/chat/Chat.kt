@@ -118,6 +118,7 @@ public interface ChatPlayer {
     /** Where the player stood when last seen moving, or null when unknown (a relayed sender). */
     public val position: ChatPosition?
 
+    /** Whether the player holds [node]; always false for a sender on another server. */
     public fun hasPermission(node: String): Boolean
 
     /** Whether this player may see [other]: false for a player vanished from them. */
@@ -185,6 +186,7 @@ public fun interface ChatFormat {
 /** Placeholders a channel adds per sender and viewer; read from caches only. */
 @SculkExperimental
 public fun interface ChatValues {
+    /** Placeholder values for a message from [sender] as [viewer] sees it, or for the console and logs when [viewer] is null. */
     public fun values(sender: ChatPlayer, viewer: ChatPlayer?): Map<String, Any?>
 
     @SculkExperimental
@@ -196,6 +198,7 @@ public fun interface ChatValues {
 /** Which of a channel's readers see a sender's message. Runs on the chat thread; must not block. */
 @SculkExperimental
 public fun interface Recipients {
+    /** Whether [viewer] receives a message [sender] wrote. */
     public fun includes(sender: ChatPlayer, viewer: ChatPlayer): Boolean
 
     @SculkExperimental
@@ -235,6 +238,7 @@ public fun interface Recipients {
 /** Answers whether a player is muted, from a cache: the reason shown to them, or null when they may speak. */
 @SculkExperimental
 public fun interface MuteCheck {
+    /** The reason shown to [player] when they are muted, or null when they may speak. */
     public fun muted(player: ChatPlayer): String?
 }
 
@@ -346,6 +350,7 @@ public class RelayedChat(
  */
 @SculkExperimental
 public fun interface ChatRelay {
+    /** Sends [message] to the other servers; delivery is the relay's concern and must not block the chat thread. */
     public fun publish(message: RelayedChat)
 }
 
@@ -363,7 +368,7 @@ public class ChatValueCache internal constructor() {
         entries[player] = values.toMap()
     }
 
-    /** Sets one value. */
+    /** Sets [name] to [value] for [player], keeping their other values; [name] follows the placeholder naming rule. */
     public fun set(player: UUID, name: String, value: Any?) {
         TagNames.requireValid(name, "Chat value")
         entries.compute(player) { _, old -> (old ?: emptyMap()) + (name to value) }
@@ -372,6 +377,7 @@ public class ChatValueCache internal constructor() {
     /** [player]'s values; empty when none were set. */
     public fun of(player: UUID): Map<String, Any?> = entries[player] ?: emptyMap()
 
+    /** Forgets every value set for [player]; call it when they leave. */
     public fun remove(player: UUID) {
         entries.remove(player)
     }

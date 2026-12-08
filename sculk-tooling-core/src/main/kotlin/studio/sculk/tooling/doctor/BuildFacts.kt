@@ -16,7 +16,7 @@ public data class Coordinates(val group: String, val name: String, val version: 
     @SculkInternal
     public companion object {
         /** Parses `group:name:version`; null for anything else. */
-        public fun parse(text: String): Coordinates? {
+        public fun parseOrNull(text: String): Coordinates? {
             val parts = text.split(':')
             return if (parts.size >= 3 && parts.take(3).none(String::isBlank)) Coordinates(parts[0], parts[1], parts[2]) else null
         }

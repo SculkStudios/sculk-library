@@ -92,7 +92,7 @@ See [Configs](/guides/config/).
 | Bukkit | Sculk | Notes |
 | --- | --- | --- |
 | `ItemStack(...)`, `itemMeta.displayName(...)` | `item(Material.X) { name = "..."; lore(...) }.create()` | an immutable, comparable spec |
-| `Bukkit.createInventory` + `InventoryClickEvent` | `menu(MenuLayout.chest(3)) { render { } }` + `Menus(sculk).open(...)` | locked by default; drawn from state |
+| `Bukkit.createInventory` + `InventoryClickEvent` | `menu(MenuLayout.chest(3)) { render { } }` + `Menus(sculk).show(...)` | locked by default; drawn from state |
 | `NamespacedKey` + `PersistentDataType` | `PdcKey(key, PdcCodec.INT)`, `container.write(k, v)`, `read(k)` | typed; a bad value is a `SculkResult` failure |
 | Scoreboard teams and objectives | `hud { sidebar(...) }` + `Huds(sculk).show(player, layout)` | redraws only what changed |
 | `BossBar` | `hud { bar("id", "...") }` | |

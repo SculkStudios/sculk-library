@@ -12,8 +12,10 @@ import studio.sculk.annotation.SculkExperimental
  */
 @SculkExperimental
 public fun interface CacheLoader<K : Any, V : Any> {
+    /** The value for [key], a success holding null when the source has none, or a failure the cache does not store. */
     public suspend fun load(key: K): SculkResult<V?>
 
+    /** Values for [keys], with a null for each key the source has none for; the first failure fails the whole batch. */
     public suspend fun loadAll(keys: Set<K>): SculkResult<Map<K, V?>> {
         val loaded = LinkedHashMap<K, V?>(keys.size)
         for (key in keys) {

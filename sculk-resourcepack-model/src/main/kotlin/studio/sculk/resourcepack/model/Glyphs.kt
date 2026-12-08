@@ -130,7 +130,7 @@ public object ShiftFont {
     /** How many powers of two each direction has: 2^0 to 2^10. */
     public const val POWERS: Int = 11
 
-    /** The font. */
+    /** The font definition to write at [ID]: one space provider holding every shift character. */
     public fun font(): Font = Font(
         listOf(
             FontProvider.Space(

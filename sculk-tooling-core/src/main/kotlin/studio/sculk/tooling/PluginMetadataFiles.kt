@@ -47,9 +47,7 @@ public object PluginMetadataFiles {
                 val id = metadata.id ?: velocityId(metadata.name)
                 if (!VELOCITY_ID.matches(id)) add("The Velocity plugin id '$id' must match ${VELOCITY_ID.pattern}.")
                 if (metadata.libraries.isNotEmpty()) add("Velocity has no library loader; shade the libraries instead.")
-                if (metadata.bootstrapper != null ||
-                    metadata.loader != null
-                ) {
+                if (metadata.bootstrapper != null || metadata.loader != null) {
                     add("A bootstrapper and a loader exist only for Paper plugins.")
                 }
             }

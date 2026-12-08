@@ -104,7 +104,7 @@ public object RuntimeScan {
         }
     }
 
-    /** The plugin name a metadata file declares: `name` in YAML, `id` in Velocity's JSON. */
+    /** The plugin name a metadata file declares, `name` in YAML or `id` in Velocity's JSON; null when it declares none. */
     public fun declaredName(metadata: String): String? =
         (YAML_NAME.find(metadata) ?: JSON_ID.find(metadata))?.groupValues?.get(1)?.trim()?.takeIf(String::isNotEmpty)
 

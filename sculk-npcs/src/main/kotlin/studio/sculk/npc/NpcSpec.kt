@@ -65,7 +65,7 @@ public enum class NpcSlot {
  * reaches into another region. With nobody in range the NPC turns back to where it was spawned facing.
  */
 @SculkExperimental
-public class LookAt(public val range: Double = 8.0, public val everyTicks: Long = 2) {
+public class LookAt(public val range: Double = 8.0, public val everyTicks: Int = 2) {
     init {
         require(range in 1.0..MAX_RANGE) { "look-at range must be 1 to $MAX_RANGE blocks, was $range" }
         require(everyTicks in 1..MAX_TICKS) { "look-at must run every 1 to $MAX_TICKS ticks, was $everyTicks" }
@@ -113,7 +113,7 @@ public class NpcClick internal constructor(
  *     skin = Skin.textures(value, signature)
  *     equip(NpcSlot.MAIN_HAND, item(Material.EMERALD))
  *     lookAtPlayers()
- *     onRightClick { click -> menus.open(click.player, shop, ShopState()) }
+ *     onRightClick { click -> menus.show(click.player, shop, ShopState()) }
  * }
  * ```
  */
@@ -237,7 +237,7 @@ public class NpcBuilder internal constructor() {
     }
 
     /** Turns the NPC's head towards the nearest player; see [LookAt]. */
-    public fun lookAtPlayers(range: Double = 8.0, everyTicks: Long = 2) {
+    public fun lookAtPlayers(range: Double = 8.0, everyTicks: Int = 2) {
         lookAt = LookAt(range, everyTicks)
     }
 

@@ -16,7 +16,7 @@ import studio.sculk.resourcepack.PackFailure
 import studio.sculk.resourcepack.Sha1
 import studio.sculk.testkit.FakeExecutor
 import studio.sculk.testkit.FakeWebEngine
-import studio.sculk.web.RateLimit
+import studio.sculk.web.RequestLimit
 import studio.sculk.web.WebSettings
 import java.net.URI
 import java.net.http.HttpClient
@@ -111,7 +111,7 @@ class EmbeddedPackHostTest {
         val engine = FakeWebEngine()
         val host = EmbeddedPackHost.open(
             scope,
-            PackHostSettings(WebSettings(port = 0, rateLimit = RateLimit(2, 1.minutes))),
+            PackHostSettings(WebSettings(port = 0, rateLimit = RequestLimit(2, 1.minutes))),
             engine,
         ).getOrThrow()
         val path = "/packs/${host.publish("ui", pack).getOrThrow().sha1}.zip"

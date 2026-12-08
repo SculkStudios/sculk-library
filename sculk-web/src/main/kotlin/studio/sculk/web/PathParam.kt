@@ -2,6 +2,8 @@ package studio.sculk.web
 
 import studio.sculk.annotation.SculkExperimental
 import java.util.UUID
+import kotlin.uuid.Uuid
+import kotlin.uuid.toJavaUuid
 
 /**
  * A typed path parameter, named in a route pattern as `{name}`, or as `{name...}` for the rest of the
@@ -46,9 +48,7 @@ public class PathParam<T : Any> private constructor(
         public fun long(name: String): PathParam<Long> = PathParam(name, "long", false) { it.toLongOrNull() }
 
         /** A UUID in its canonical 36-character form. */
-        public fun uuid(name: String): PathParam<UUID> = PathParam(name, "uuid", false) { segment ->
-            if (segment.length != UUID_LENGTH) null else runCatching { UUID.fromString(segment) }.getOrNull()
-        }
+        public fun uuid(name: String): PathParam<UUID> = PathParam(name, "uuid", false) { Uuid.parseHexDashOrNull(it)?.toJavaUuid() }
 
         /** A segment [parse] accepts; [parse] returns null to refuse it and must not throw. */
         public fun <T : Any> of(name: String, type: String, parse: (String) -> T?): PathParam<T> = PathParam(name, type, false, parse)
@@ -57,8 +57,6 @@ public class PathParam<T : Any> private constructor(
          * The rest of the path, as `{name...}` at the end of a pattern, checked by [SafePath]: a request
          * whose rest is not a safe relative path does not match.
          */
-        public fun path(name: String): PathParam<SafePath> = PathParam(name, "path", true) { SafePath.parse(it) }
-
-        private const val UUID_LENGTH = 36
+        public fun path(name: String): PathParam<SafePath> = PathParam(name, "path", true) { SafePath.parseOrNull(it) }
     }
 }

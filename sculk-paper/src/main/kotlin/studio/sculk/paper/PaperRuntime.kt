@@ -58,7 +58,7 @@ public class PaperRuntime internal constructor(
     @SculkExperimental
     public val messaging: PluginMessaging by lazy { PaperMessaging(this) }
 
-    /** Tracked hops to an entity's, a region's or the global thread for Sculk's own modules. Not API. */
+    /** Tracked hops to an entity's, a region's or the global thread for Sculk's own modules. */
     @SculkInternal
     public val ownerTasks: OwnerTasks by lazy {
         OwnerTasks(
@@ -118,6 +118,8 @@ public object Sculk {
      * `onDisable`: Paper fires its disable event before `onDisable`, so the runtime cannot close
      * itself without pulling resources out from under the plugin's own shutdown code.
      */
+    @JvmStatic
+    @JvmOverloads
     public fun attach(
         plugin: Plugin,
         developmentMode: Boolean = developmentModeByDefault(),
@@ -137,6 +139,7 @@ public object Sculk {
     }
 
     /** True when [DEVELOPMENT_PROPERTY] is `true`; the default for [attach] and [SculkPaperPlugin]. */
+    @JvmStatic
     public fun developmentModeByDefault(): Boolean = SculkRuntime.developmentModeByDefault()
 }
 

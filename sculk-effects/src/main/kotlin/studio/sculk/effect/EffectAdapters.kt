@@ -10,7 +10,7 @@ import studio.sculk.annotation.SculkInternal
 import studio.sculk.paper.PaperCapabilities
 import studio.sculk.paper.PaperProbes
 
-/** Paper's `PlayerPostEffects`, from Minecraft 26.3 (ADR-0028, ADR-0035). Not API. Every call runs on the player's thread. */
+/** Paper's `PlayerPostEffects`, from Minecraft 26.3. Every call runs on the player's thread. */
 @SculkInternal
 public interface PostEffectAdapter {
     /** Appends [effect] to [player]'s list; false when it is already there. */
@@ -20,15 +20,19 @@ public interface PostEffectAdapter {
     public fun remove(player: Player, effect: Key): Boolean
 }
 
-/** Paper's waypoint style, colour and range attributes, from Minecraft 1.21.11 here (ADR-0028, ADR-0035). Not API. Entity's thread. */
+/** Paper's waypoint style, colour and range attributes, from Minecraft 1.21.11 here. Entity's thread. */
 @SculkInternal
 public interface WaypointAdapter {
+    /** The key of [entity]'s waypoint icon style. */
     public fun style(entity: LivingEntity): Key
 
+    /** [entity]'s waypoint colour, or null when the client picks one. */
     public fun color(entity: LivingEntity): Color?
 
+    /** Sets [entity]'s waypoint icon style to [style]. */
     public fun setStyle(entity: LivingEntity, style: Key)
 
+    /** Sets [entity]'s waypoint colour, or lets the client pick one when [color] is null. */
     public fun setColor(entity: LivingEntity, color: Color?)
 
     /**

@@ -20,7 +20,7 @@ class BuildChecksTest {
     private fun jar(vararg entries: String, major: Int = 65, services: Map<String, List<String>> = emptyMap()) =
         JarFacts("plugin.jar", entries.toSet(), major, entries.filter { it.endsWith(".class") }.take(1), services)
 
-    private fun coordinates(text: String) = requireNotNull(Coordinates.parse(text))
+    private fun coordinates(text: String) = requireNotNull(Coordinates.parseOrNull(text))
 
     private val stdlib = LoadedLibrary(coordinates("org.jetbrains.kotlin:kotlin-stdlib:2.4.21"), jar("kotlin/Unit.class"))
     private val core = LoadedLibrary(coordinates("studio.sculk:sculk-core:6.0.0"), jar("studio/sculk/Sculk.class"))

@@ -121,9 +121,7 @@ public object FontScanner {
         val image = readImage(pack, texturePath) ?: return invalid(texturePath, "a PNG of at most $MAX_IMAGE_SIDE pixels a side", "none")
         val grid = rows.map { it.codePoints().toArray() }
         val columns = grid.firstOrNull()?.size ?: 0
-        if (columns == 0 ||
-            grid.any { it.size != columns }
-        ) {
+        if (columns == 0 || grid.any { it.size != columns }) {
             return invalid(fontPath, "chars rows of equal, non-zero length", rows.toString())
         }
         if (image.width % columns != 0 || image.height % grid.size != 0) {

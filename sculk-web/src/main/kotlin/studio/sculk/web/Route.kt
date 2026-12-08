@@ -22,7 +22,7 @@ public class Route(
     public val pattern: String,
     public val params: List<PathParam<*>> = emptyList(),
     public val auth: WebAuth? = null,
-    public val rateLimit: RateLimit? = null,
+    public val rateLimit: RequestLimit? = null,
     public val maxBodyBytes: Long? = null,
     public val handler: suspend (request: WebRequest) -> WebResponse,
 ) {
@@ -134,47 +134,52 @@ public class Routes private constructor(public val all: List<Route>) {
     public class Builder internal constructor() {
         private val routes = ArrayList<Route>()
 
+        /** Adds [route] as built. */
         public fun route(route: Route) {
             routes += route
         }
 
+        /** Adds a `GET` route. */
         public fun get(
             pattern: String,
             vararg params: PathParam<*>,
             auth: WebAuth? = null,
-            rateLimit: RateLimit? = null,
+            rateLimit: RequestLimit? = null,
             handler: suspend (request: WebRequest) -> WebResponse,
         ) {
             routes += Route(HttpMethod.GET, pattern, params.toList(), auth, rateLimit, null, handler)
         }
 
+        /** Adds a `POST` route. */
         public fun post(
             pattern: String,
             vararg params: PathParam<*>,
             auth: WebAuth? = null,
-            rateLimit: RateLimit? = null,
+            rateLimit: RequestLimit? = null,
             maxBodyBytes: Long? = null,
             handler: suspend (request: WebRequest) -> WebResponse,
         ) {
             routes += Route(HttpMethod.POST, pattern, params.toList(), auth, rateLimit, maxBodyBytes, handler)
         }
 
+        /** Adds a `PUT` route. */
         public fun put(
             pattern: String,
             vararg params: PathParam<*>,
             auth: WebAuth? = null,
-            rateLimit: RateLimit? = null,
+            rateLimit: RequestLimit? = null,
             maxBodyBytes: Long? = null,
             handler: suspend (request: WebRequest) -> WebResponse,
         ) {
             routes += Route(HttpMethod.PUT, pattern, params.toList(), auth, rateLimit, maxBodyBytes, handler)
         }
 
+        /** Adds a `DELETE` route. */
         public fun delete(
             pattern: String,
             vararg params: PathParam<*>,
             auth: WebAuth? = null,
-            rateLimit: RateLimit? = null,
+            rateLimit: RequestLimit? = null,
             handler: suspend (request: WebRequest) -> WebResponse,
         ) {
             routes += Route(HttpMethod.DELETE, pattern, params.toList(), auth, rateLimit, null, handler)
@@ -184,11 +189,11 @@ public class Routes private constructor(public val all: List<Route>) {
          * Serves the regular files under [root] at `[prefix]/<path>`: never a directory, never a
          * listing, never a path that leaves [root] (see [SafePath] and [FileRoot]). Anything else is 404.
          */
-        public fun files(prefix: String, root: FileRoot, auth: WebAuth? = null, rateLimit: RateLimit? = null) {
+        public fun files(prefix: String, root: FileRoot, auth: WebAuth? = null, rateLimit: RequestLimit? = null) {
             require(prefix.startsWith('/') && !prefix.endsWith('/')) { "A file prefix starts and does not end with '/', not '$prefix'." }
             val path = PathParam.path("path")
             routes += Route(HttpMethod.GET, "$prefix/{path...}", listOf(path), auth, rateLimit, null) { request ->
-                val file = root.resolve(request.param(path))
+                val file = root.find(request.param(path))
                 if (file == null) WebResponse.text("Not Found", 404) else WebResponse.file(file)
             }
         }
@@ -200,8 +205,10 @@ public class Routes private constructor(public val all: List<Route>) {
     public companion object {
         public val NONE: Routes = Routes(emptyList())
 
+        /** [routes] as a set; two routes of one method and shape throw. */
         public fun of(routes: List<Route>): Routes = Routes(routes.toList())
 
+        /** The routes [block] adds; two routes of one method and shape throw. */
         public fun build(block: Builder.() -> Unit): Routes = Builder().apply(block).build()
     }
 }

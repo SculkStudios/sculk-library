@@ -40,7 +40,7 @@ public sealed class NpcStep {
 
     /** Waits [ticks] before the next step; the player leaving ends the run. */
     @SculkExperimental
-    public data class Delay(public val ticks: Long) : NpcStep()
+    public data class Delay(public val ticks: Int) : NpcStep()
 
     /** Sends the player to the server at [host] and [port], which must accept transfers. */
     @SculkExperimental
@@ -190,7 +190,7 @@ public class NpcActions internal constructor(steps: List<NpcStep>) {
             return NpcStep.PlaySound(Key.key(key), volume, pitch)
         }
 
-        private fun parseTicks(text: String): Long? {
+        private fun parseTicks(text: String): Int? {
             val ticks = when {
                 text.endsWith("ms") -> text.removeSuffix("ms").trim().toLongOrNull()?.milliseconds?.let {
                     it.inWholeMilliseconds /
@@ -206,7 +206,7 @@ public class NpcActions internal constructor(steps: List<NpcStep>) {
 
                 else -> null
             }
-            return ticks?.takeIf { it in 1..MAX_DELAY_TICKS }
+            return ticks?.takeIf { it in 1..MAX_DELAY_TICKS }?.toInt()
         }
 
         private fun parseTransfer(text: String): NpcStep? {
@@ -265,7 +265,7 @@ public class NpcActionsBuilder internal constructor() {
 
     /** Waits [duration], rounded down to whole ticks and at least one, before the next step. */
     public fun delay(duration: Duration) {
-        steps += NpcStep.Delay(maxOf(1, duration.inWholeMilliseconds / 50))
+        steps += NpcStep.Delay((duration.inWholeMilliseconds / 50).coerceIn(1, Int.MAX_VALUE.toLong()).toInt())
     }
 
     /** Sends the player to another server; see [NpcStep.Transfer]. */
@@ -300,7 +300,7 @@ internal interface NpcTarget {
     fun perform(step: NpcStep): Boolean
 
     /** Runs [next] [ticks] later on the player's thread, or [ended] when it never will; false when refused at once. */
-    fun later(ticks: Long, next: () -> Unit, ended: () -> Unit): Boolean
+    fun later(ticks: Int, next: () -> Unit, ended: () -> Unit): Boolean
 
     fun failed(step: NpcStep, failure: RuntimeException)
 }
@@ -359,7 +359,7 @@ private class PaperTarget(private val player: Player, private val tasks: OwnerTa
         return true
     }
 
-    override fun later(ticks: Long, next: () -> Unit, ended: () -> Unit): Boolean {
+    override fun later(ticks: Int, next: () -> Unit, ended: () -> Unit): Boolean {
         var ran = false
         tasks.onEntity(player, ticks, refused = ended, settled = { if (!ran) ended() }) {
             ran = true

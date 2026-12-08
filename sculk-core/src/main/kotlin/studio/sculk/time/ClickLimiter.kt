@@ -11,7 +11,6 @@ import kotlin.time.Duration
  * whose clicks keep being dropped is reported [Outcome.FLOODED] once, so the caller can kick them.
  *
  * Thread-safe: each player clicks from their own thread, and a packet backend may change threads.
- * Not API.
  */
 @SculkInternal
 public class ClickLimiter<K : Any>(private val clock: SculkClock, private val flood: Flood? = null) {

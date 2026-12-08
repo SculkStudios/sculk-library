@@ -85,6 +85,7 @@ public class MobGoalBuilder<T : Mob> internal constructor(
         stayActive = condition
     }
 
+    /** Runs each time the goal starts, on the mob's thread. */
     public fun onStart(action: (T) -> Unit) {
         start = action
     }
@@ -139,6 +140,7 @@ public fun Mob.removeGoal(goal: MobGoal<*>) {
 @SculkExperimental
 public fun Mob.hasGoal(goal: MobGoal<*>): Boolean {
     requireOwner(this, "Reading goals")
+    // Paper's goal registry erases the mob type; the key only identifies the goal.
     @Suppress("UNCHECKED_CAST")
     return Bukkit.getMobGoals().hasGoal(this, goal.goalKey as GoalKey<Mob>)
 }
@@ -179,6 +181,7 @@ internal fun attachGoal(mob: Mob, priority: Int, goal: MobGoal<*>): Goal<Mob> {
     return PaperGoal(mob, typed).also { goals.addGoal(mob, priority, it) }
 }
 
+// Paper's goal registry erases the mob type; the key only identifies the goal.
 @Suppress("UNCHECKED_CAST")
 internal fun detachGoal(mob: Mob, goal: MobGoal<*>) {
     Bukkit.getMobGoals().removeGoal(mob, goal.goalKey as GoalKey<Mob>)

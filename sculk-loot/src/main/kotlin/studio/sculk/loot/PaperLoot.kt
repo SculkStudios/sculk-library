@@ -40,7 +40,7 @@ public fun Loot(runtime: PaperRuntime, random: Random? = null): Loot {
  * Vanilla rolls a container's table once, on first opening, and clears it, so opening it again adds
  * nothing.
  */
-internal class PaperLoot(private val plugin: Plugin, scope: ResourceScope, internal val random: Random) : Loot {
+internal class PaperLoot(private val plugin: Plugin, override val scope: ResourceScope, internal val random: Random) : Loot {
     private val rules = CopyOnWriteArrayList<LootRule>()
     private val listening = AtomicBoolean()
 
@@ -79,7 +79,7 @@ internal class PaperLoot(private val plugin: Plugin, scope: ResourceScope, inter
         }
     }
 
-    override fun modify(scope: ResourceScope, rule: LootRule): SculkHandle {
+    override fun register(rule: LootRule, scope: ResourceScope): SculkHandle {
         if (listening.compareAndSet(false, true)) plugin.server.pluginManager.registerEvents(listener, plugin)
         rules += rule
         val removal = SculkHandle.once { rules.remove(rule) }

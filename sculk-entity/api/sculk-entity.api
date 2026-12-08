@@ -326,7 +326,7 @@ public final class studio/sculk/entity/Passengers : java/lang/Enum {
 }
 
 public final class studio/sculk/entity/PathfindingKt {
-	public static final field CHECK_TICKS J
+	public static final field CHECK_TICKS I
 	public static final fun walkTo-TUY-ock (Lorg/bukkit/entity/Mob;Lorg/bukkit/Location;DDJILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun walkTo-TUY-ock$default (Lorg/bukkit/entity/Mob;Lorg/bukkit/Location;DDJILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }

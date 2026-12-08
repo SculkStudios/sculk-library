@@ -181,6 +181,7 @@ public enum class EntityState {
 /** Why a handle's entity left the world for good, with the server's own wording in [detail]. */
 @SculkExperimental
 public class EntityRemoval(public val reason: Reason, public val detail: String) {
+    /** The kind of removal, as Paper reports it. */
     @SculkExperimental
     public enum class Reason {
         /** It died. */

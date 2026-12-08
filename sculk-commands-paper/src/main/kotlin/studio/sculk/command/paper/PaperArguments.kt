@@ -34,7 +34,7 @@ import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
-import studio.sculk.command.ArgumentHandle
+import studio.sculk.command.ArgumentRef
 import studio.sculk.command.ArgumentShape
 import studio.sculk.command.ArgumentType
 import studio.sculk.command.CommandBuilder
@@ -60,6 +60,7 @@ public class PaperArgument<T : Any, N : Any> internal constructor(
 ) : ArgumentType<T>,
     NativeArgument {
     internal fun resolveRaw(raw: Any, stack: CommandSourceStack): T {
+        // Brigadier hands back the value this argument's native type parsed.
         @Suppress("UNCHECKED_CAST")
         return resolve(raw as N, stack)
     }
@@ -95,12 +96,12 @@ internal fun <T : Any, N : Any> paper(
 
 /** One online player, by name or a single-player selector such as `@p`. */
 @SculkStable
-public fun CommandBuilder.onlinePlayer(name: String): ArgumentHandle<Player> =
+public fun CommandBuilder.onlinePlayer(name: String): ArgumentRef<Player> =
     argument(name, paper(ArgumentTypes.player(), "an online player") { resolver, stack -> resolver.resolve(stack).first() })
 
 /** Any number of online players, by name or selector such as `@a`. */
 @SculkStable
-public fun CommandBuilder.onlinePlayers(name: String): ArgumentHandle<List<Player>> =
+public fun CommandBuilder.onlinePlayers(name: String): ArgumentRef<List<Player>> =
     argument(name, paper(ArgumentTypes.players(), "online players") { resolver, stack -> resolver.resolve(stack) })
 
 /**
@@ -109,7 +110,7 @@ public fun CommandBuilder.onlinePlayers(name: String): ArgumentHandle<List<Playe
  * on the sender's thread; a selector resolves on the sender's thread.
  */
 @SculkStable
-public fun CommandBuilder.playerProfiles(name: String): ArgumentHandle<Collection<PlayerProfile>> = argument(
+public fun CommandBuilder.playerProfiles(name: String): ArgumentRef<Collection<PlayerProfile>> = argument(
     name,
     paper(ArgumentTypes.playerProfiles(), "player names", blocksUnlessSelector = true) { resolver, stack ->
         resolver.resolve(stack)
@@ -118,16 +119,17 @@ public fun CommandBuilder.playerProfiles(name: String): ArgumentHandle<Collectio
 
 /** One entity, by UUID or a single-entity selector. */
 @SculkStable
-public fun CommandBuilder.entity(name: String): ArgumentHandle<Entity> =
+public fun CommandBuilder.entity(name: String): ArgumentRef<Entity> =
     argument(name, paper(ArgumentTypes.entity(), "an entity") { resolver, stack -> resolver.resolve(stack).first() })
 
+/** One or more entities by selector, name or UUID; the list is never empty. */
 @SculkStable
-public fun CommandBuilder.entities(name: String): ArgumentHandle<List<Entity>> =
+public fun CommandBuilder.entities(name: String): ArgumentRef<List<Entity>> =
     argument(name, paper(ArgumentTypes.entities(), "entities") { resolver, stack -> resolver.resolve(stack) })
 
 /** Block coordinates, absolute or relative to the sender (`~ ~1 ~`). */
 @SculkStable
-public fun CommandBuilder.blockPosition(name: String): ArgumentHandle<BlockPosition> =
+public fun CommandBuilder.blockPosition(name: String): ArgumentRef<BlockPosition> =
     argument(name, paper(ArgumentTypes.blockPosition(), "block coordinates") { resolver, stack -> resolver.resolve(stack) })
 
 /**
@@ -135,30 +137,32 @@ public fun CommandBuilder.blockPosition(name: String): ArgumentHandle<BlockPosit
  * middle of its block, `5.5`, as `/summon` reads it.
  */
 @SculkStable
-public fun CommandBuilder.position(name: String, centerIntegers: Boolean = false): ArgumentHandle<FinePosition> =
+public fun CommandBuilder.position(name: String, centerIntegers: Boolean = false): ArgumentRef<FinePosition> =
     argument(name, paper(ArgumentTypes.finePosition(centerIntegers), "coordinates") { resolver, stack -> resolver.resolve(stack) })
 
 /** A yaw and pitch, absolute or relative to the sender (`~ ~10`), as `/tp` reads a facing. */
 @SculkStable
-public fun CommandBuilder.rotation(name: String): ArgumentHandle<Rotation> =
+public fun CommandBuilder.rotation(name: String): ArgumentRef<Rotation> =
     argument(name, paper(ArgumentTypes.rotation(), "a rotation such as 90 0") { resolver, stack -> resolver.resolve(stack) })
 
 /** Which part of an entity to face from, `eyes` or `feet`, as `/tp facing` reads it. */
 @SculkStable
-public fun CommandBuilder.entityAnchor(name: String): ArgumentHandle<LookAnchor> =
+public fun CommandBuilder.entityAnchor(name: String): ArgumentRef<LookAnchor> =
     argument(name, paper(ArgumentTypes.entityAnchor(), "eyes or feet") { anchor, _ -> anchor })
 
 /** A height map such as `world_surface`, as `/spreadplayers` reads it. */
 @SculkStable
-public fun CommandBuilder.heightMap(name: String): ArgumentHandle<HeightMap> =
+public fun CommandBuilder.heightMap(name: String): ArgumentRef<HeightMap> =
     argument(name, paper(ArgumentTypes.heightMap(), "a height map") { map, _ -> map })
 
+/** A loaded world, by key. */
 @SculkStable
-public fun CommandBuilder.world(name: String): ArgumentHandle<World> =
+public fun CommandBuilder.world(name: String): ArgumentRef<World> =
     argument(name, paper(ArgumentTypes.world(), "a world") { world, _ -> world })
 
+/** A game mode, by its lower-case name. */
 @SculkStable
-public fun CommandBuilder.gameMode(name: String): ArgumentHandle<GameMode> =
+public fun CommandBuilder.gameMode(name: String): ArgumentRef<GameMode> =
     argument(name, paper(ArgumentTypes.gameMode(), "a game mode") { mode, _ -> mode })
 
 /**
@@ -166,26 +170,27 @@ public fun CommandBuilder.gameMode(name: String): ArgumentHandle<GameMode> =
  * stacks with it.
  */
 @SculkStable
-public fun CommandBuilder.itemPredicate(name: String): ArgumentHandle<ItemStackPredicate> =
+public fun CommandBuilder.itemPredicate(name: String): ArgumentRef<ItemStackPredicate> =
     argument(name, paper(ArgumentTypes.itemPredicate(), "an item test") { predicate, _ -> predicate })
 
 /** An item with optional components, as `/give` reads it. */
 @SculkStable
-public fun CommandBuilder.itemStack(name: String): ArgumentHandle<ItemStack> =
+public fun CommandBuilder.itemStack(name: String): ArgumentRef<ItemStack> =
     argument(name, paper(ArgumentTypes.itemStack(), "an item") { item, _ -> item })
 
 /** A block with optional state, as `/setblock` reads it. */
 @SculkStable
-public fun CommandBuilder.blockState(name: String): ArgumentHandle<BlockState> =
+public fun CommandBuilder.blockState(name: String): ArgumentRef<BlockState> =
     argument(name, paper(ArgumentTypes.blockState(), "a block") { state, _ -> state })
 
+/** One of the sixteen named text colours, such as `gold`. */
 @SculkStable
-public fun CommandBuilder.namedColor(name: String): ArgumentHandle<NamedTextColor> =
+public fun CommandBuilder.namedColor(name: String): ArgumentRef<NamedTextColor> =
     argument(name, paper(ArgumentTypes.namedColor(), "a colour name") { colour, _ -> colour })
 
 /** A text style written as JSON, such as `{"color":"gold","bold":true}`, with its click, hover and insertion removed. */
 @SculkStable
-public fun CommandBuilder.style(name: String): ArgumentHandle<Style> = argument(
+public fun CommandBuilder.style(name: String): ArgumentRef<Style> = argument(
     name,
     paper(ArgumentTypes.style(), "a JSON text style", ArgumentShape.GREEDY) { style, _ ->
         style.clickEvent(null).hoverEvent(null).insertion(null)
@@ -194,41 +199,41 @@ public fun CommandBuilder.style(name: String): ArgumentHandle<Style> = argument(
 
 /** A scoreboard display slot such as `sidebar` or `sidebar.team.red`. */
 @SculkStable
-public fun CommandBuilder.displaySlot(name: String): ArgumentHandle<DisplaySlot> =
+public fun CommandBuilder.displaySlot(name: String): ArgumentRef<DisplaySlot> =
     argument(name, paper(ArgumentTypes.scoreboardDisplaySlot(), "a display slot") { slot, _ -> slot })
 
 /** A scoreboard objective criterion such as `dummy` or `minecraft.mined:minecraft.stone`. */
 @SculkStable
-public fun CommandBuilder.objectiveCriteria(name: String): ArgumentHandle<Criteria> =
+public fun CommandBuilder.objectiveCriteria(name: String): ArgumentRef<Criteria> =
     argument(name, paper(ArgumentTypes.objectiveCriteria(), "an objective criterion") { criteria, _ -> criteria })
 
 /** A namespaced key as Bukkit's [NamespacedKey]; a bare value takes the `minecraft` namespace. */
 @SculkStable
-public fun CommandBuilder.namespacedKey(name: String): ArgumentHandle<NamespacedKey> =
+public fun CommandBuilder.namespacedKey(name: String): ArgumentRef<NamespacedKey> =
     argument(name, paper(ArgumentTypes.namespacedKey(), "a key such as minecraft:stone") { key, _ -> key })
 
 /** A range of whole numbers, `5`, `1..10`, `..3` or `7..`, as the `level` selector option reads it. */
 @SculkStable
-public fun CommandBuilder.intRange(name: String): ArgumentHandle<NumberRange<Int>> = argument(
+public fun CommandBuilder.intRange(name: String): ArgumentRef<NumberRange<Int>> = argument(
     name,
     paper(ArgumentTypes.integerRange(), "a range such as 1..10") { provider, _ -> NumberRange.of(provider.range()) },
 )
 
 /** A range of numbers, `0.5`, `1..2.5`, `..3` or `7..`, as the `distance` selector option reads it. */
 @SculkStable
-public fun CommandBuilder.doubleRange(name: String): ArgumentHandle<NumberRange<Double>> = argument(
+public fun CommandBuilder.doubleRange(name: String): ArgumentRef<NumberRange<Double>> = argument(
     name,
     paper(ArgumentTypes.doubleRange(), "a range such as 1..2.5") { provider, _ -> NumberRange.of(provider.range()) },
 )
 
 /** How a structure template is mirrored, as `/place template` reads it. */
 @SculkStable
-public fun CommandBuilder.templateMirror(name: String): ArgumentHandle<Mirror> =
+public fun CommandBuilder.templateMirror(name: String): ArgumentRef<Mirror> =
     argument(name, paper(ArgumentTypes.templateMirror(), "a mirror") { mirror, _ -> mirror })
 
 /** How a structure template is rotated, as `/place template` reads it. */
 @SculkStable
-public fun CommandBuilder.templateRotation(name: String): ArgumentHandle<StructureRotation> =
+public fun CommandBuilder.templateRotation(name: String): ArgumentRef<StructureRotation> =
     argument(name, paper(ArgumentTypes.templateRotation(), "a rotation") { rotation, _ -> rotation })
 
 /**
@@ -237,7 +242,7 @@ public fun CommandBuilder.templateRotation(name: String): ArgumentHandle<Structu
  * command as them when clicked. Use [interactiveTextComponent] only for staff-only commands.
  */
 @SculkStable
-public fun CommandBuilder.textComponent(name: String): ArgumentHandle<Component> = argument(
+public fun CommandBuilder.textComponent(name: String): ArgumentRef<Component> = argument(
     name,
     paper(ArgumentTypes.component(), "a JSON text component", ArgumentShape.GREEDY) { component, _ ->
         component.withoutInteraction()
@@ -250,7 +255,7 @@ public fun CommandBuilder.textComponent(name: String): ArgumentHandle<Component>
  * others run may use this argument; give its command a permission that says so.
  */
 @SculkExperimental
-public fun CommandBuilder.interactiveTextComponent(name: String): ArgumentHandle<Component> =
+public fun CommandBuilder.interactiveTextComponent(name: String): ArgumentRef<Component> =
     argument(name, paper(ArgumentTypes.component(), "a JSON text component", ArgumentShape.GREEDY) { component, _ -> component })
 
 /** This component and everything inside it without click events, hover events or insertions. */
@@ -270,12 +275,12 @@ internal fun Component.withoutInteraction(): Component {
 
 /** A game duration in ticks of at least [min], written as `20`, `5s` or `1d`. */
 @SculkStable
-public fun CommandBuilder.ticks(name: String, min: Int = 0): ArgumentHandle<Int> =
+public fun CommandBuilder.ticks(name: String, min: Int = 0): ArgumentRef<Int> =
     argument(name, paper(ArgumentTypes.time(min), "a time such as 20t, 5s or 1d") { ticks, _ -> ticks })
 
 /** An entry of a registry, such as an enchantment or a biome, by key. */
 @SculkStable
-public fun <T : Any> CommandBuilder.registryEntry(name: String, registry: RegistryKey<T>): ArgumentHandle<T> =
+public fun <T : Any> CommandBuilder.registryEntry(name: String, registry: RegistryKey<T>): ArgumentRef<T> =
     argument(name, paper(ArgumentTypes.resource(registry), "a ${registry.key().value().replace('_', ' ')}") { entry, _ -> entry })
 
 /**
@@ -283,7 +288,7 @@ public fun <T : Any> CommandBuilder.registryEntry(name: String, registry: Regist
  * data pack may add later; read the entry itself with [registryEntry].
  */
 @SculkStable
-public fun <T : Any> CommandBuilder.registryKey(name: String, registry: RegistryKey<T>): ArgumentHandle<TypedKey<T>> =
+public fun <T : Any> CommandBuilder.registryKey(name: String, registry: RegistryKey<T>): ArgumentRef<TypedKey<T>> =
     argument(name, paper(ArgumentTypes.resourceKey(registry), "a ${registry.key().value().replace('_', ' ')} key") { key, _ -> key })
 
 /**

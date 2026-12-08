@@ -12,7 +12,7 @@ import kotlin.time.Duration
 
 /**
  * This node's place in a network of servers and a proxy: typed messages, requests answered by one
- * node, and the frames that carry them (ADR-0041).
+ * node, and the frames that carry them.
  *
  * Every frame is versioned, size-limited and signed with the shared secret (HMAC-SHA256), and a
  * frame is checked before anything in it is decoded. A frame that fails a check is dropped and
@@ -97,6 +97,7 @@ public interface Network : SculkHandle {
         handler: suspend (from: String, request: Q) -> SculkResult<R>,
     ): SculkHandle
 
+    /** Counters since the node opened. */
     public fun stats(): NetworkStats
 
     @SculkExperimental

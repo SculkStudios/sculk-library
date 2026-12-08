@@ -10,8 +10,7 @@ dependencies {
     implementation(project(":integration-tests:bot-driver"))
 }
 
-// A real client clicks menus on every Paper anchor, Folia and Canvas: the M4 gate's inventory
-// ownership tests (ADR-0029).
+// A real client clicks menus on every Paper anchor, Folia and Canvas to test inventory ownership (ADR-0029).
 val matrix = serverMatrix()
 registerServerSuite(
     "verifyMenus",

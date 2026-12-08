@@ -50,7 +50,7 @@ public class FakeWorldEdit(
     @SculkExperimental
     public data class FakeSchematic(override val width: Int, override val height: Int, override val length: Int) : Schematic
 
-    /** The selection of the player [id], as [selection] reads it. */
+    /** The selection of the player [id], or null when they have none. */
     public fun selection(id: UUID): Cuboid? = selections[id]
 
     /** Selects [cuboid] for the player [id], or clears it with null. */

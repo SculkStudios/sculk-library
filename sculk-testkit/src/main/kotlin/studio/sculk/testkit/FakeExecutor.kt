@@ -20,6 +20,8 @@ import java.util.UUID
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * A deterministic [SculkExecutor] for tests. Nothing runs until the test calls [tick]; work then
@@ -51,7 +53,7 @@ public class FakeExecutor(
     private class Pending(
         val context: ExecutionContext,
         var dueTick: Long,
-        val periodTicks: Long?,
+        val periodTicks: Int?,
         val work: SculkExecutor.Work,
         val site: StackTraceElement?,
     ) {
@@ -112,13 +114,13 @@ public class FakeExecutor(
         else -> a == b
     }
 
-    override fun schedule(context: ExecutionContext, delayTicks: Long, work: SculkExecutor.Work): SculkHandle =
+    override fun schedule(context: ExecutionContext, delayTicks: Int, work: SculkExecutor.Work): SculkHandle =
         enqueue(context, delayTicks, null, work)
 
-    override fun scheduleRepeating(context: ExecutionContext, delayTicks: Long, periodTicks: Long, work: SculkExecutor.Work): SculkHandle =
+    override fun scheduleRepeating(context: ExecutionContext, delayTicks: Int, periodTicks: Int, work: SculkExecutor.Work): SculkHandle =
         enqueue(context, delayTicks, periodTicks.coerceAtLeast(1), work)
 
-    private fun enqueue(context: ExecutionContext, delayTicks: Long, periodTicks: Long?, work: SculkExecutor.Work): SculkHandle {
+    private fun enqueue(context: ExecutionContext, delayTicks: Int, periodTicks: Int?, work: SculkExecutor.Work): SculkHandle {
         if (!supports(context)) throw UnsupportedContextException(context, platform)
         val entity = (context as? ExecutionContext.Entity)?.entity
         val task = synchronized(lock) {
@@ -187,9 +189,9 @@ public class FakeExecutor(
     /**
      * Ticks until [done] holds. Between ticks it also waits briefly for continuations that finish
      * on background threads, such as work abandoned because its entity was removed. Fails after
-     * [maxTicks] ticks or [maxWaitMillis] of waiting with nothing scheduled.
+     * [maxTicks] ticks or [maxWait] of waiting with nothing scheduled.
      */
-    public fun tickUntil(maxTicks: Int = 1_000, maxWaitMillis: Long = 2_000, done: () -> Boolean) {
+    public fun tickUntil(maxTicks: Int = 1_000, maxWait: Duration = 2.seconds, done: () -> Boolean) {
         var ticks = 0
         var waited = 0L
         while (!done()) {
@@ -199,7 +201,7 @@ public class FakeExecutor(
             } else {
                 Thread.sleep(WAIT_STEP_MILLIS)
                 waited += WAIT_STEP_MILLIS
-                if (waited > maxWaitMillis) throw AssertionError("The condition did not hold and nothing is scheduled.")
+                if (waited > maxWait.inWholeMilliseconds) throw AssertionError("The condition did not hold and nothing is scheduled.")
             }
         }
     }
@@ -215,10 +217,10 @@ public class FakeExecutor(
 
     /**
      * Runs [block] in a fresh root scope, ticking until it completes, and returns its result.
-     * Fails after [maxTicks] ticks, or after [maxWaitMillis] with nothing scheduled to resume it.
+     * Fails after [maxTicks] ticks, or after [maxWait] with nothing scheduled to resume it.
      * The scope is closed afterwards.
      */
-    public fun <T> run(maxTicks: Int = 1_000, maxWaitMillis: Long = 2_000, block: suspend CoroutineScope.() -> T): T {
+    public fun <T> run(maxTicks: Int = 1_000, maxWait: Duration = 2.seconds, block: suspend CoroutineScope.() -> T): T {
         val failures = mutableListOf<Throwable>()
         val scope = SculkScope.root("test", this) { synchronized(failures) { failures += it } }
         try {
@@ -234,7 +236,7 @@ public class FakeExecutor(
                         result.get(WAIT_STEP_MILLIS, TimeUnit.MILLISECONDS)
                     } catch (_: TimeoutException) {
                         waited += WAIT_STEP_MILLIS
-                        if (waited > maxWaitMillis && pendingCount == 0) {
+                        if (waited > maxWait.inWholeMilliseconds && pendingCount == 0) {
                             throw AssertionError("The coroutine is suspended with nothing scheduled to resume it.")
                         }
                     } catch (_: ExecutionException) {

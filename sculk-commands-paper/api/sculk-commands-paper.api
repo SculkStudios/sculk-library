@@ -28,13 +28,13 @@ public final class studio/sculk/command/paper/FeedbackKt {
 }
 
 public final class studio/sculk/command/paper/NewerArgumentsKt {
-	public static final fun angle (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
-	public static final fun axes (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
-	public static final fun blockColumn (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
-	public static final fun blockPredicate (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
-	public static final fun column (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;Z)Lstudio/sculk/command/ArgumentHandle;
-	public static synthetic fun column$default (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;ZILjava/lang/Object;)Lstudio/sculk/command/ArgumentHandle;
-	public static final fun hexColor (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
+	public static final fun angle (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
+	public static final fun axes (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
+	public static final fun blockColumn (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
+	public static final fun blockPredicate (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
+	public static final fun column (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;Z)Lstudio/sculk/command/ArgumentRef;
+	public static synthetic fun column$default (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;ZILjava/lang/Object;)Lstudio/sculk/command/ArgumentRef;
+	public static final fun hexColor (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
 }
 
 public final class studio/sculk/command/paper/NumberRange {
@@ -66,37 +66,37 @@ public final class studio/sculk/command/paper/PaperArgumentFeature : java/lang/E
 }
 
 public final class studio/sculk/command/paper/PaperArgumentsKt {
-	public static final fun blockPosition (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
-	public static final fun blockState (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
-	public static final fun displaySlot (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
-	public static final fun doubleRange (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
-	public static final fun entities (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
-	public static final fun entity (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
-	public static final fun entityAnchor (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
-	public static final fun gameMode (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
-	public static final fun heightMap (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
-	public static final fun intRange (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
-	public static final fun interactiveTextComponent (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
-	public static final fun itemPredicate (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
-	public static final fun itemStack (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
-	public static final fun namedColor (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
-	public static final fun namespacedKey (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
-	public static final fun objectiveCriteria (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
-	public static final fun onlinePlayer (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
-	public static final fun onlinePlayers (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
-	public static final fun playerProfiles (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
-	public static final fun position (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;Z)Lstudio/sculk/command/ArgumentHandle;
-	public static synthetic fun position$default (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;ZILjava/lang/Object;)Lstudio/sculk/command/ArgumentHandle;
-	public static final fun registryEntry (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;Lio/papermc/paper/registry/RegistryKey;)Lstudio/sculk/command/ArgumentHandle;
-	public static final fun registryKey (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;Lio/papermc/paper/registry/RegistryKey;)Lstudio/sculk/command/ArgumentHandle;
-	public static final fun rotation (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
-	public static final fun style (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
-	public static final fun templateMirror (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
-	public static final fun templateRotation (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
-	public static final fun textComponent (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
-	public static final fun ticks (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;I)Lstudio/sculk/command/ArgumentHandle;
-	public static synthetic fun ticks$default (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;IILjava/lang/Object;)Lstudio/sculk/command/ArgumentHandle;
-	public static final fun world (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
+	public static final fun blockPosition (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
+	public static final fun blockState (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
+	public static final fun displaySlot (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
+	public static final fun doubleRange (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
+	public static final fun entities (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
+	public static final fun entity (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
+	public static final fun entityAnchor (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
+	public static final fun gameMode (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
+	public static final fun heightMap (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
+	public static final fun intRange (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
+	public static final fun interactiveTextComponent (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
+	public static final fun itemPredicate (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
+	public static final fun itemStack (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
+	public static final fun namedColor (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
+	public static final fun namespacedKey (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
+	public static final fun objectiveCriteria (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
+	public static final fun onlinePlayer (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
+	public static final fun onlinePlayers (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
+	public static final fun playerProfiles (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
+	public static final fun position (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;Z)Lstudio/sculk/command/ArgumentRef;
+	public static synthetic fun position$default (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;ZILjava/lang/Object;)Lstudio/sculk/command/ArgumentRef;
+	public static final fun registryEntry (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;Lio/papermc/paper/registry/RegistryKey;)Lstudio/sculk/command/ArgumentRef;
+	public static final fun registryKey (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;Lio/papermc/paper/registry/RegistryKey;)Lstudio/sculk/command/ArgumentRef;
+	public static final fun rotation (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
+	public static final fun style (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
+	public static final fun templateMirror (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
+	public static final fun templateRotation (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
+	public static final fun textComponent (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
+	public static final fun ticks (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;I)Lstudio/sculk/command/ArgumentRef;
+	public static synthetic fun ticks$default (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;IILjava/lang/Object;)Lstudio/sculk/command/ArgumentRef;
+	public static final fun world (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
 }
 
 public final class studio/sculk/command/paper/PaperCommandSource : studio/sculk/command/CommandSource {

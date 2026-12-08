@@ -23,7 +23,7 @@ class IntegrationGuardTest {
     private val reported = CopyOnWriteArrayList<SculkFailure>()
 
     @BeforeEach
-    fun upstreamLinks() {
+    fun resetBrokenFlag() {
         ChangingAdapter.broken = false
     }
 

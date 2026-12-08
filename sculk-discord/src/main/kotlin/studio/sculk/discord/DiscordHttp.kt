@@ -15,6 +15,7 @@ import java.time.Duration
  */
 @SculkExperimental
 public fun interface DiscordHttp {
+    /** Sends [request] once and returns Discord's response, whatever its status; throws [java.io.IOException] when none arrived. */
     public suspend fun send(request: DiscordHttpRequest): DiscordHttpResponse
 
     @SculkExperimental
@@ -59,6 +60,7 @@ public class DiscordHttpRequest(
     public val headers: List<Pair<String, String>> = headers.toList()
     private val content = body.copyOf()
 
+    /** A copy of the body. */
     public fun body(): ByteArray = content.copyOf()
 
     /** The body as UTF-8, for a test reading JSON. */
@@ -76,10 +78,13 @@ public class DiscordHttpResponse(public val status: Int, headers: List<Pair<Stri
     public val headers: List<Pair<String, String>> = headers.toList()
     private val content = body.copyOf()
 
+    /** A copy of the body. */
     public fun body(): ByteArray = content.copyOf()
 
+    /** The body as UTF-8. */
     public fun text(): String = String(content, Charsets.UTF_8)
 
+    /** The first value of header [name], matched without case, or null when the response has none. */
     public fun header(name: String): String? = headers.firstOrNull { it.first.equals(name, ignoreCase = true) }?.second
 
     override fun toString(): String = "DiscordHttpResponse($status, ${content.size} bytes)"

@@ -33,6 +33,7 @@ class PromptsTest {
     ) : PromptSurfaceAdapter {
         override fun canAsk(question: PromptQuestion<*>): Boolean = asks(question)
 
+        // Each test answers with the type its question asks for.
         @Suppress("UNCHECKED_CAST")
         private suspend fun <T> reply(): Answer<T> {
             log += name

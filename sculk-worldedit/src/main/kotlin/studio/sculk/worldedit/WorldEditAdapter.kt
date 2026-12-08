@@ -14,7 +14,6 @@ import com.sk89q.worldedit.math.transform.AffineTransform
 import com.sk89q.worldedit.regions.CuboidRegion
 import com.sk89q.worldedit.regions.selector.CuboidRegionSelector
 import com.sk89q.worldedit.session.ClipboardHolder
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import org.bukkit.Bukkit
 import org.bukkit.Location
@@ -26,6 +25,7 @@ import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.WorldKey
+import studio.sculk.flatMap
 import studio.sculk.paper.PaperRuntime
 import java.nio.file.Files
 import java.nio.file.Path
@@ -145,9 +145,7 @@ internal class WorldEditAdapter(private val runtime: PaperRuntime, override val 
      * region owning the box's minimum corner, refusing a box that region does not wholly own.
      */
     private suspend fun <T> edit(world: World, bounds: Cuboid, operation: String, work: () -> SculkResult<T>): SculkResult<T> {
-        if (engine ==
-            WorldEditEngine.FAST_ASYNC_WORLDEDIT
-        ) {
+        if (engine == WorldEditEngine.FAST_ASYNC_WORLDEDIT) {
             return withContext(dispatcher(ExecutionContext.Async)) { attempt(operation, work) }
         }
         val corner = ExecutionContext.Region.ofBlock(bounds.world, bounds.minX, bounds.minZ)
@@ -165,13 +163,8 @@ internal class WorldEditAdapter(private val runtime: PaperRuntime, override val 
         }
     }
 
-    private inline fun <T> attempt(operation: String, work: () -> SculkResult<T>): SculkResult<T> = try {
-        work()
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (failure: Exception) {
-        SculkFailure.OperationFailed(operation, failure)
-    }
+    private inline fun <T> attempt(operation: String, work: () -> SculkResult<T>): SculkResult<T> =
+        SculkResult.catching(operation, work).flatMap { it }
 
     private fun dispatcher(context: ExecutionContext) = runtime.scope.execution.dispatcher(context)
 

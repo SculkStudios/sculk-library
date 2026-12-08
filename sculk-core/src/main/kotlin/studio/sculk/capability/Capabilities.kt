@@ -9,6 +9,7 @@ import studio.sculk.annotation.SculkStable
 public class Capabilities private constructor(private val resolved: Map<CapabilityKey<*>, Capability<*>>) {
     /** The resolved state of [key]; a key nobody provides is [Capability.Unavailable]. */
     public operator fun <S : Any> get(key: CapabilityKey<S>): Capability<S> {
+        // Providers are stored under their own key, so the key's type argument holds.
         @Suppress("UNCHECKED_CAST")
         return resolved[key] as Capability<S>? ?: Capability.Unavailable("no provider on this platform")
     }
@@ -33,12 +34,14 @@ public class Capabilities private constructor(private val resolved: Map<Capabili
     public class Builder {
         private val resolved = LinkedHashMap<CapabilityKey<*>, Capability<*>>()
 
+        /** Resolves [key] to [capability]; a key resolved twice, or two keys with one id, is a wiring bug and throws. */
         public fun <S : Any> resolve(key: CapabilityKey<S>, capability: Capability<S>): Builder = apply {
             check(key !in resolved) { "Capability '${key.id}' was resolved twice; one platform adapter must own it." }
             check(resolved.keys.none { it.id == key.id }) { "Two different keys use the id '${key.id}'; declare each key once." }
             resolved[key] = capability
         }
 
+        /** The capabilities resolved so far, in the order resolved. */
         public fun build(): Capabilities = Capabilities(LinkedHashMap(resolved))
     }
 

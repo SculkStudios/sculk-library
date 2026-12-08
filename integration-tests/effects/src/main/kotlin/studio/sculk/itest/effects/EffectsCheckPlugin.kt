@@ -338,7 +338,7 @@ class EffectsCheckPlugin : SculkPaperPlugin(), Listener {
                 val screens = MapScreens(sculk)
                 val red = MapPicture.filled(0xFFFF0000.toInt())
                 val blue = MapPicture.filled(0xFF0000FF.toInt())
-                val screen = sculk.scope.future { screens.create(home.world, red, mapScope) }.get(10, TimeUnit.SECONDS).getOrThrow()
+                val screen = sculk.scope.future { screens.draw(home.world, red, mapScope) }.get(10, TimeUnit.SECONDS).getOrThrow()
                 screen.show(player.uniqueId, blue)
                 bot.skipPending()
                 other.skipPending()

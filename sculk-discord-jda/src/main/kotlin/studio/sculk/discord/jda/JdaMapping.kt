@@ -38,13 +38,12 @@ import studio.sculk.discord.ButtonStyle
 import studio.sculk.discord.Checkbox
 import studio.sculk.discord.CheckboxGroup
 import studio.sculk.discord.ClassicMessage
-import studio.sculk.discord.CommandContext
 import studio.sculk.discord.CommandOption
-import studio.sculk.discord.CommandSpec
 import studio.sculk.discord.ComponentsMessage
 import studio.sculk.discord.Container
 import studio.sculk.discord.ContainerChild
 import studio.sculk.discord.ContextMenuCommand
+import studio.sculk.discord.DiscordCommandSpec
 import studio.sculk.discord.DiscordEmoji
 import studio.sculk.discord.DiscordMessage
 import studio.sculk.discord.Embed
@@ -52,6 +51,7 @@ import studio.sculk.discord.EntityKind
 import studio.sculk.discord.EntitySelect
 import studio.sculk.discord.FileDisplay
 import studio.sculk.discord.InstallType
+import studio.sculk.discord.InteractionContext
 import studio.sculk.discord.InteractiveButton
 import studio.sculk.discord.Label
 import studio.sculk.discord.LinkButton
@@ -130,6 +130,7 @@ public object JdaMapping {
     /** [message] as JDA edit data, replacing the whole message. */
     public fun edit(message: DiscordMessage): MessageEditData = MessageEditData.fromCreateData(create(message))
 
+    /** [modal] as a JDA modal, with its inputs in order. */
     public fun modal(modal: Modal): JdaModal = JdaModal.create(modal.customId, modal.title)
         .addComponents(
             modal.components.map { component ->
@@ -141,7 +142,8 @@ public object JdaMapping {
         )
         .build()
 
-    public fun command(spec: CommandSpec): CommandData {
+    /** [spec] as JDA command data, with its options, contexts, install types and default permissions. */
+    public fun command(spec: DiscordCommandSpec): CommandData {
         val data: CommandData = when (spec) {
             is SlashCommand -> Commands.slash(spec.name, spec.description).also { slash ->
                 val nested = spec.options.filter { it is CommandOption.Subcommand || it is CommandOption.SubcommandGroup }
@@ -183,10 +185,10 @@ public object JdaMapping {
     private fun locales(map: Map<String, String>): Map<DiscordLocale, String> =
         map.mapKeys { DiscordLocale.from(it.key) }.filterKeys { it != DiscordLocale.UNKNOWN }
 
-    private fun context(context: CommandContext): InteractionContextType = when (context) {
-        CommandContext.GUILD -> InteractionContextType.GUILD
-        CommandContext.BOT_DM -> InteractionContextType.BOT_DM
-        CommandContext.PRIVATE_CHANNEL -> InteractionContextType.PRIVATE_CHANNEL
+    private fun context(context: InteractionContext): InteractionContextType = when (context) {
+        InteractionContext.GUILD -> InteractionContextType.GUILD
+        InteractionContext.BOT_DM -> InteractionContextType.BOT_DM
+        InteractionContext.PRIVATE_CHANNEL -> InteractionContextType.PRIVATE_CHANNEL
     }
 
     private fun installType(type: InstallType): IntegrationType = when (type) {
@@ -293,9 +295,7 @@ public object JdaMapping {
         is Separator -> withId(
             JdaSeparator.create(
                 component.divider,
-                if (component.spacing ==
-                    Spacing.LARGE
-                ) {
+                if (component.spacing == Spacing.LARGE) {
                     JdaSeparator.Spacing.LARGE
                 } else {
                     JdaSeparator.Spacing.SMALL
@@ -421,6 +421,7 @@ public object JdaMapping {
         embed.thumbnail?.let(::setThumbnail)
     }.build()
 
+    // JDA's withUniqueId returns a copy of the component's own type.
     @Suppress("UNCHECKED_CAST")
     private fun <T : net.dv8tion.jda.api.components.Component> withId(component: T, id: Int?): T =
         if (id == null) component else component.withUniqueId(id) as T

@@ -52,10 +52,10 @@ public object ProvidedApis {
         ProvidedApi("Nexo", "com.nexomc", null, listOf("com/nexomc/nexo/"), ProvidedApi.Reason.NO_REDISTRIBUTION),
     )
 
-    /** The API the coordinates belong to, if any. */
+    /** The API the coordinates belong to, or null when they belong to none. */
     public fun of(group: String, module: String): ProvidedApi? = ALL.firstOrNull { it.matches(group, module) }
 
-    /** The API whose classes live at the jar path, if any. */
+    /** The API whose classes live at the jar path, or null when none does. */
     public fun ofPath(path: String): ProvidedApi? = ALL.firstOrNull { api -> api.packages.any(path::startsWith) }
 
     /** Whether a server or proxy, rather than a plugin, provides the group. */

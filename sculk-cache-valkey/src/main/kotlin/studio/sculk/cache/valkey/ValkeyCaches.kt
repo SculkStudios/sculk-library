@@ -33,7 +33,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Caches shared by every server connected to one Valkey (or Redis) server (ADR-0041).
+ * Caches shared by every server connected to one Valkey (or Redis) server.
  *
  * Each server keeps its own copy of the entries it uses, so a read never waits for the network and
  * every cache keeps the contract of [Cache] exactly as [Cache.open] does. What one server stores
@@ -141,9 +141,7 @@ public class ValkeyCaches private constructor(
             val keyBytes = keys.encode(key)
             val stored = seal(keyBytes, ByteBuffer.allocate(8).putLong(writtenAt).array() + values.encode(value))
             val ttl = ttlMillis()
-            val set = if (ttl ==
-                null
-            ) {
+            val set = if (ttl == null) {
                 commands.async().set(keyPrefix + keyBytes, stored)
             } else {
                 commands.async().set(keyPrefix + keyBytes, stored, SetArgs.Builder.px(ttl))

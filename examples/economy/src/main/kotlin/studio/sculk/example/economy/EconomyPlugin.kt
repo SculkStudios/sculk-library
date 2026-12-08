@@ -78,6 +78,6 @@ class EconomyPlugin : SculkPaperPlugin() {
     }
 
     private companion object {
-        const val TICKS_PER_MINUTE = 1_200L
+        const val TICKS_PER_MINUTE = 1_200
     }
 }

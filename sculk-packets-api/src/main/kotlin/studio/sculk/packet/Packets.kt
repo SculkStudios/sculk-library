@@ -163,10 +163,8 @@ public object PacketBackends {
  * not kept, so a later call tries again. Naming different [backends] once the engine exists throws
  * [IllegalStateException]; null means [PacketBackends.DEFAULT], or whatever the engine was made with.
  */
-// A factory for Packets like the other modules' entry points; it answers a result because the backend may be missing.
-@Suppress("ktlint:standard:function-naming")
 @SculkExperimental
-public fun Packets(runtime: SculkRuntime, backends: List<String>? = null): SculkResult<Packets> = synchronized(runtime.services) {
+public fun packets(runtime: SculkRuntime, backends: List<String>? = null): SculkResult<Packets> = synchronized(runtime.services) {
     val engine = runtime.services.find(PacketEngine::class)
     if (engine != null) {
         check(backends == null || backends == engine.requested) {

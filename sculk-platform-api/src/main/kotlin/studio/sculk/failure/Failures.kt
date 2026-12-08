@@ -53,6 +53,7 @@ public class FailureReport(
  */
 @SculkExperimental
 public fun interface FailureSink {
+    /** Delivers [report]; may block or suspend. */
     public suspend fun write(report: FailureReport)
 
     @SculkExperimental
@@ -196,9 +197,7 @@ public class Failures private constructor(private val settings: FailureSettings,
         settings.redact.forEach { pattern ->
             result = pattern.replace(result) { match ->
                 // Keep a key=value pair's key so the report still says which setting was involved.
-                if (match.groups.size > 3 &&
-                    match.groups[2] != null
-                ) {
+                if (match.groups.size > 3 && match.groups[2] != null) {
                     "${match.groupValues[1]}${match.groupValues[2]}${Secret.REDACTED}"
                 } else {
                     Secret.REDACTED

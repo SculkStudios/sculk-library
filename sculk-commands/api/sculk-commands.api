@@ -8,7 +8,7 @@ public final class studio/sculk/command/AmountArgument : studio/sculk/command/Ar
 	public fun suggest (Lstudio/sculk/command/Suggestions;)V
 }
 
-public final class studio/sculk/command/ArgumentHandle {
+public final class studio/sculk/command/ArgumentRef {
 	public final fun getName ()Ljava/lang/String;
 	public final fun isOptional ()Z
 	public fun toString ()Ljava/lang/String;
@@ -138,60 +138,60 @@ public final class studio/sculk/command/BuiltinArgument$UuidArgument : studio/sc
 }
 
 public final class studio/sculk/command/CommandBuilder {
-	public final fun after (Lstudio/sculk/command/ArgumentHandle;Lkotlin/jvm/functions/Function1;)V
-	public final fun amount (Ljava/lang/String;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Lstudio/sculk/text/Amounts;)Lstudio/sculk/command/ArgumentHandle;
-	public static synthetic fun amount$default (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Lstudio/sculk/text/Amounts;ILjava/lang/Object;)Lstudio/sculk/command/ArgumentHandle;
-	public final fun argument (Ljava/lang/String;Lstudio/sculk/command/ArgumentType;)Lstudio/sculk/command/ArgumentHandle;
-	public final fun boolean (Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
-	public final fun choice (Ljava/lang/String;Ljava/util/Map;Z)Lstudio/sculk/command/ArgumentHandle;
-	public final fun choice (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/command/ArgumentHandle;
-	public static synthetic fun choice$default (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;Ljava/util/Map;ZILjava/lang/Object;)Lstudio/sculk/command/ArgumentHandle;
+	public final fun after (Lstudio/sculk/command/ArgumentRef;Lkotlin/jvm/functions/Function1;)V
+	public final fun amount (Ljava/lang/String;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Lstudio/sculk/text/Amounts;)Lstudio/sculk/command/ArgumentRef;
+	public static synthetic fun amount$default (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Lstudio/sculk/text/Amounts;ILjava/lang/Object;)Lstudio/sculk/command/ArgumentRef;
+	public final fun argument (Ljava/lang/String;Lstudio/sculk/command/ArgumentType;)Lstudio/sculk/command/ArgumentRef;
+	public final fun boolean (Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
+	public final fun choice (Ljava/lang/String;Ljava/util/Map;Z)Lstudio/sculk/command/ArgumentRef;
+	public final fun choice (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/command/ArgumentRef;
+	public static synthetic fun choice$default (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;Ljava/util/Map;ZILjava/lang/Object;)Lstudio/sculk/command/ArgumentRef;
 	public final fun confirm-LRDsOJo (J)V
 	public final fun console (Lkotlin/jvm/functions/Function2;)V
-	public final fun cooldown-rnQQ1Ag (J[Lstudio/sculk/command/ArgumentHandle;Ljava/lang/String;Lstudio/sculk/command/CooldownStore;)V
-	public static synthetic fun cooldown-rnQQ1Ag$default (Lstudio/sculk/command/CommandBuilder;J[Lstudio/sculk/command/ArgumentHandle;Ljava/lang/String;Lstudio/sculk/command/CooldownStore;ILjava/lang/Object;)V
-	public final fun describe (Lstudio/sculk/command/ArgumentHandle;Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
-	public final fun double (Ljava/lang/String;DD)Lstudio/sculk/command/ArgumentHandle;
-	public static synthetic fun double$default (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;DDILjava/lang/Object;)Lstudio/sculk/command/ArgumentHandle;
-	public final fun duration-5qebJ5I (Ljava/lang/String;JJ)Lstudio/sculk/command/ArgumentHandle;
-	public static synthetic fun duration-5qebJ5I$default (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;JJILjava/lang/Object;)Lstudio/sculk/command/ArgumentHandle;
+	public final fun cooldown-rnQQ1Ag (J[Lstudio/sculk/command/ArgumentRef;Ljava/lang/String;Lstudio/sculk/command/CooldownStore;)V
+	public static synthetic fun cooldown-rnQQ1Ag$default (Lstudio/sculk/command/CommandBuilder;J[Lstudio/sculk/command/ArgumentRef;Ljava/lang/String;Lstudio/sculk/command/CooldownStore;ILjava/lang/Object;)V
+	public final fun describe (Lstudio/sculk/command/ArgumentRef;Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
+	public final fun double (Ljava/lang/String;DD)Lstudio/sculk/command/ArgumentRef;
+	public static synthetic fun double$default (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;DDILjava/lang/Object;)Lstudio/sculk/command/ArgumentRef;
+	public final fun duration-5qebJ5I (Ljava/lang/String;JJ)Lstudio/sculk/command/ArgumentRef;
+	public static synthetic fun duration-5qebJ5I$default (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;JJILjava/lang/Object;)Lstudio/sculk/command/ArgumentRef;
 	public final fun entity (Lkotlin/jvm/functions/Function2;)V
 	public final fun executes (Lkotlin/jvm/functions/Function2;)V
-	public final fun flag (Ljava/lang/String;Ljava/lang/Character;Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
-	public final fun flag (Ljava/lang/String;Lstudio/sculk/command/ArgumentType;Ljava/lang/Character;Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
-	public static synthetic fun flag$default (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;Ljava/lang/Character;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/command/ArgumentHandle;
-	public static synthetic fun flag$default (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;Lstudio/sculk/command/ArgumentType;Ljava/lang/Character;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/command/ArgumentHandle;
+	public final fun flag (Ljava/lang/String;Ljava/lang/Character;Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
+	public final fun flag (Ljava/lang/String;Lstudio/sculk/command/ArgumentType;Ljava/lang/Character;Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
+	public static synthetic fun flag$default (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;Ljava/lang/Character;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/command/ArgumentRef;
+	public static synthetic fun flag$default (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;Lstudio/sculk/command/ArgumentType;Ljava/lang/Character;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/command/ArgumentRef;
 	public final fun getDescription ()Ljava/lang/String;
 	public final fun getPermission ()Ljava/lang/String;
-	public final fun greedy (Ljava/lang/String;I)Lstudio/sculk/command/ArgumentHandle;
-	public static synthetic fun greedy$default (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;IILjava/lang/Object;)Lstudio/sculk/command/ArgumentHandle;
+	public final fun greedy (Ljava/lang/String;I)Lstudio/sculk/command/ArgumentRef;
+	public static synthetic fun greedy$default (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;IILjava/lang/Object;)Lstudio/sculk/command/ArgumentRef;
 	public final fun help (I)V
 	public static synthetic fun help$default (Lstudio/sculk/command/CommandBuilder;IILjava/lang/Object;)V
-	public final fun integer (Ljava/lang/String;II)Lstudio/sculk/command/ArgumentHandle;
-	public static synthetic fun integer$default (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;IIILjava/lang/Object;)Lstudio/sculk/command/ArgumentHandle;
-	public final fun key (Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
+	public final fun integer (Ljava/lang/String;II)Lstudio/sculk/command/ArgumentRef;
+	public static synthetic fun integer$default (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;IIILjava/lang/Object;)Lstudio/sculk/command/ArgumentRef;
+	public final fun key (Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
 	public final fun literal (Ljava/lang/String;[Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
-	public final fun long (Ljava/lang/String;JJ)Lstudio/sculk/command/ArgumentHandle;
-	public static synthetic fun long$default (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;JJILjava/lang/Object;)Lstudio/sculk/command/ArgumentHandle;
+	public final fun long (Ljava/lang/String;JJ)Lstudio/sculk/command/ArgumentRef;
+	public static synthetic fun long$default (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;JJILjava/lang/Object;)Lstudio/sculk/command/ArgumentRef;
 	public final fun onError (Lkotlin/reflect/KClass;Lkotlin/jvm/functions/Function3;)V
-	public final fun optional (Lstudio/sculk/command/ArgumentHandle;)Lstudio/sculk/command/ArgumentHandle;
-	public final fun optional (Lstudio/sculk/command/ArgumentHandle;Ljava/lang/Object;)Lstudio/sculk/command/ArgumentHandle;
-	public final fun optional (Lstudio/sculk/command/ArgumentHandle;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/command/ArgumentHandle;
+	public final fun optional (Lstudio/sculk/command/ArgumentRef;)Lstudio/sculk/command/ArgumentRef;
+	public final fun optional (Lstudio/sculk/command/ArgumentRef;Ljava/lang/Object;)Lstudio/sculk/command/ArgumentRef;
+	public final fun optional (Lstudio/sculk/command/ArgumentRef;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/command/ArgumentRef;
 	public final fun permission (Lstudio/sculk/permission/PermissionCheck;)V
 	public final fun player (Lkotlin/jvm/functions/Function2;)V
-	public final fun rateLimit-dWUq8MI (IJ[Lstudio/sculk/command/ArgumentHandle;Ljava/lang/String;)V
-	public static synthetic fun rateLimit-dWUq8MI$default (Lstudio/sculk/command/CommandBuilder;IJ[Lstudio/sculk/command/ArgumentHandle;Ljava/lang/String;ILjava/lang/Object;)V
+	public final fun rateLimit-dWUq8MI (IJ[Lstudio/sculk/command/ArgumentRef;Ljava/lang/String;)V
+	public static synthetic fun rateLimit-dWUq8MI$default (Lstudio/sculk/command/CommandBuilder;IJ[Lstudio/sculk/command/ArgumentRef;Ljava/lang/String;ILjava/lang/Object;)V
 	public final fun requires (Lkotlin/jvm/functions/Function1;)V
 	public final fun setDescription (Ljava/lang/String;)V
 	public final fun setPermission (Ljava/lang/String;)V
-	public final fun string (Ljava/lang/String;ILkotlin/text/Regex;)Lstudio/sculk/command/ArgumentHandle;
-	public static synthetic fun string$default (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;ILkotlin/text/Regex;ILjava/lang/Object;)Lstudio/sculk/command/ArgumentHandle;
-	public final fun suggests (Lstudio/sculk/command/ArgumentHandle;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/command/ArgumentHandle;
-	public final fun suggests (Lstudio/sculk/command/ArgumentHandle;[Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
+	public final fun string (Ljava/lang/String;ILkotlin/text/Regex;)Lstudio/sculk/command/ArgumentRef;
+	public static synthetic fun string$default (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;ILkotlin/text/Regex;ILjava/lang/Object;)Lstudio/sculk/command/ArgumentRef;
+	public final fun suggests (Lstudio/sculk/command/ArgumentRef;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/command/ArgumentRef;
+	public final fun suggests (Lstudio/sculk/command/ArgumentRef;[Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
 	public final fun use (Lstudio/sculk/command/CommandMiddleware;)V
-	public final fun uuid (Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
-	public final fun word (Ljava/lang/String;ILkotlin/text/Regex;)Lstudio/sculk/command/ArgumentHandle;
-	public static synthetic fun word$default (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;ILkotlin/text/Regex;ILjava/lang/Object;)Lstudio/sculk/command/ArgumentHandle;
+	public final fun uuid (Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
+	public final fun word (Ljava/lang/String;ILkotlin/text/Regex;)Lstudio/sculk/command/ArgumentRef;
+	public static synthetic fun word$default (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;ILkotlin/text/Regex;ILjava/lang/Object;)Lstudio/sculk/command/ArgumentRef;
 }
 
 public final class studio/sculk/command/CommandBuilderKt {
@@ -201,14 +201,14 @@ public final class studio/sculk/command/CommandBuilderKt {
 public class studio/sculk/command/CommandContext {
 	public static final field Companion Lstudio/sculk/command/CommandContext$Companion;
 	public final fun fail (Ljava/lang/String;[Lkotlin/Pair;)Ljava/lang/Void;
-	public final fun get (Lstudio/sculk/command/ArgumentHandle;)Ljava/lang/Object;
+	public final fun get (Lstudio/sculk/command/ArgumentRef;)Ljava/lang/Object;
 	public final fun getClock ()Lstudio/sculk/time/SculkClock;
 	public final fun getInput ()Ljava/lang/String;
 	public final fun getLabel ()Ljava/lang/String;
 	public final fun getMessages ()Lstudio/sculk/command/CommandMessages;
 	public final fun getSource ()Lstudio/sculk/command/CommandSource;
 	public final fun getText ()Lstudio/sculk/text/Text;
-	public final fun isPresent (Lstudio/sculk/command/ArgumentHandle;)Z
+	public final fun isPresent (Lstudio/sculk/command/ArgumentRef;)Z
 	public final fun reply (Ljava/lang/String;[Lkotlin/Pair;)V
 	public final fun reply (Lnet/kyori/adventure/text/Component;)V
 }
@@ -324,7 +324,7 @@ public final class studio/sculk/command/CommandNode$Argument : studio/sculk/comm
 	public fun getChildren ()Ljava/util/List;
 	public fun getDescription ()Ljava/lang/String;
 	public fun getExecutor ()Lstudio/sculk/command/CommandExecutor;
-	public final fun getHandle ()Lstudio/sculk/command/ArgumentHandle;
+	public final fun getHandle ()Lstudio/sculk/command/ArgumentRef;
 	public fun getName ()Ljava/lang/String;
 	public fun getRequirement ()Lstudio/sculk/command/Requirement;
 	public final fun getSuggestions ()Lstudio/sculk/command/SuggestionProvider;

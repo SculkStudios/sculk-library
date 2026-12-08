@@ -103,7 +103,7 @@ class CommandBuilderTest {
     fun `after refuses an argument from another block`() {
         assertThrows<IllegalStateException> {
             command("x") {
-                lateinit var inner: ArgumentHandle<String>
+                lateinit var inner: ArgumentRef<String>
                 literal("y") { inner = word("a") }
                 after(inner) {}
             }

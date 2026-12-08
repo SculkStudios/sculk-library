@@ -254,6 +254,7 @@ public object SculkConfig {
         return ConfigLoader.read(path, serializer, configured).map { loaded -> ConfigFile(path, serializer, configured, loaded) }
     }
 
+    /** Loads [path] as [T] with its serializer found by type; see the overload that takes one for what loading does. */
     public inline fun <reified T : Any> load(path: Path, noinline options: ConfigOptions<T>.() -> Unit = {}): SculkResult<ConfigFile<T>> =
         load(path, serializer<T>(), options)
 

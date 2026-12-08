@@ -17,6 +17,7 @@ public class CommandReader(public val input: String, cursor: Int = 0) {
 
     public val canRead: Boolean get() = cursor < input.length
 
+    /** The character at the cursor; throws [IndexOutOfBoundsException] when [canRead] is false. */
     public fun peek(): Char = input[cursor]
 
     /** Moves past one space if the cursor is on one; arguments are separated by exactly one. */

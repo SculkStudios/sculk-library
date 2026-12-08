@@ -43,7 +43,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * The [WebEngine] on Ktor's CIO server: pure Kotlin, no Netty, so it cannot clash with the server's
  * own Netty. Ktor is `compileOnly`; a Paper plugin lists `io.ktor:ktor-server-cio` under `libraries`
- * in its plugin.yml, and never shades it (ADR-0042).
+ * in its plugin.yml, and never shades it.
  *
  * Only the engine is used: no Ktor plugins are installed, and every request goes to the
  * [WebDispatcher]. Stopping waits at most [stopTimeout] for open requests.

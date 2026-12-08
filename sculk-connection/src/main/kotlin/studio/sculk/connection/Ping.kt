@@ -138,5 +138,6 @@ public data class PingResponse(
  */
 @SculkExperimental
 public fun interface PingHandler {
+    /** The response for [request]. Called on the network thread that received the ping, so it must not block. */
     public fun respond(request: PingRequest): PingResponse
 }

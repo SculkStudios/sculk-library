@@ -196,7 +196,7 @@ class ThreadingPlugin : SculkPaperPlugin() {
         val capability = sculk.capabilities[CanvasSupport.REGION_DATA]
         if (capability !is Capability.Native) return "SKIP: ${(capability as? Capability.Unavailable)?.reason}"
         val merges = AtomicInteger()
-        val data = capability.service.create(create = { _ -> AtomicInteger() }, merge = { from, into, _ ->
+        val data = capability.service.register(create = { _ -> AtomicInteger() }, merge = { from, into, _ ->
             into.addAndGet(from.get())
             merges.incrementAndGet()
         }, split = { _, _ -> })

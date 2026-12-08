@@ -10,6 +10,7 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.item.ItemSpec
 import studio.sculk.item.item
 import java.util.UUID
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
@@ -50,7 +51,7 @@ public data class NpcConfig(
     val silent: Boolean = true,
     val immovable: Boolean = true,
     /** The least time between one player's clicks that reach an action. */
-    val clickCooldownMillis: Long = 200,
+    val clickCooldown: Duration = 200.milliseconds,
     /** The name of the action a left click runs; null for none. */
     val leftClick: String? = null,
     /** The name of the action a right click runs; null for none. */
@@ -145,15 +146,13 @@ internal fun npcFrom(
         }
     }
     config.lookRange?.let { range ->
-        if (!range.isFinite() || range <= 0 ||
-            range > LookAt.MAX_RANGE
-        ) {
+        if (!range.isFinite() || range <= 0 || range > LookAt.MAX_RANGE) {
             return invalid("look-range", "more than 0 and at most ${LookAt.MAX_RANGE}", "$range")
         }
     }
-    val cooldown = config.clickCooldownMillis.milliseconds
-    if (config.clickCooldownMillis < 0 || cooldown > NpcSpec.MAX_COOLDOWN) {
-        return invalid("click-cooldown-millis", "0 to ${NpcSpec.MAX_COOLDOWN.inWholeMilliseconds}", "${config.clickCooldownMillis}")
+    val cooldown = config.clickCooldown
+    if (cooldown.isNegative() || cooldown > NpcSpec.MAX_COOLDOWN) {
+        return invalid("click-cooldown", "0 to ${NpcSpec.MAX_COOLDOWN}", "$cooldown")
     }
     val left = config.leftClick?.let { name -> bound.actions[name] ?: return unbound("left-click", name, bound) }
     val right = config.rightClick?.let { name -> bound.actions[name] ?: return unbound("right-click", name, bound) }
@@ -203,9 +202,7 @@ private fun spec(
     check: (ItemSpec) -> SculkResult<ItemSpec>,
 ): SculkResult<ItemSpec> {
     val material = Material.matchMaterial(config.material)
-    if (material == null || material in AIR ||
-        !isItem(material)
-    ) {
+    if (material == null || material in AIR || !isItem(material)) {
         return invalid("equipment.$slot.material", "an item material", config.material)
     }
     val model = config.model?.let { text ->

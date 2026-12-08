@@ -9,7 +9,7 @@ import studio.sculk.paper.PaperIntegrationHost
 import studio.sculk.paper.PaperRuntime
 
 /**
- * CraftEngine's items, blocks and furniture as a [CustomItemSource] (ADR-0040), when CraftEngine is
+ * CraftEngine's items, blocks and furniture as a [CustomItemSource], when CraftEngine is
  * installed and enabled; otherwise a `SculkFailure.MissingIntegration`. Ids are CraftEngine's own
  * namespaced ids, such as `default:topaz`.
  *

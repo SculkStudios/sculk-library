@@ -88,14 +88,14 @@ public interface PackAttempt {
     public suspend fun await(timeout: Duration): SculkResult<PackState>
 }
 
-/** A [PackAttempt] its platform module drives. Not API. */
+/** A [PackAttempt] its platform module drives. */
 @SculkInternal
 public interface TrackedAttempt : PackAttempt {
     /** Applies a status from the client or the server; false when [PackState.next] ignores it. */
     public fun advance(to: PackState): Boolean
 }
 
-/** A new attempt for [pack], for Sculk's other platform modules. Not API. */
+/** A new attempt for [pack], for Sculk's other platform modules. */
 @SculkInternal
 public fun trackedAttempt(pack: PackDescriptor): TrackedAttempt = Attempt(pack)
 

@@ -3,7 +3,7 @@ package studio.sculk.lifecycle
 import studio.sculk.annotation.SculkStable
 import studio.sculk.closeAll
 
-/** The phases of a Sculk runtime, in order (ADR-0008). */
+/** The phases of a Sculk runtime, in order. */
 @SculkStable
 public enum class LifecyclePhase {
     /** Paper plugins only: before the server loads. Registry mutation and datapack discovery. */

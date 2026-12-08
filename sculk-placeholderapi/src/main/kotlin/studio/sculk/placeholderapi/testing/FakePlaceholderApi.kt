@@ -56,7 +56,7 @@ public class FakePlaceholderApi : PlaceholderApiBridge {
     public fun request(namespace: String, params: String, audience: Audience? = null): String? =
         checkNotNull(exports[namespace]) { "Nothing is exported as $namespace." }.request(audience, params)
 
-    /** What PlaceholderAPI would get for `%rel_namespace_params%` for the pair. */
+    /** What PlaceholderAPI would get for `%rel_namespace_params%` for the pair; null when it would be left as written. */
     public fun requestRelational(namespace: String, params: String, viewer: Audience, target: Audience): String? =
         checkNotNull(exports[namespace]) { "Nothing is exported as $namespace." }.relational(viewer, target, params)
 

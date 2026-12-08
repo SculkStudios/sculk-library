@@ -24,9 +24,10 @@ public class StoredLocation(
 
     /**
      * This location in its world, or null while no world with that key is loaded: one another
-     * plugin loads later, or one deleted since the location was stored.
+     * plugin loads later, or one deleted since the location was stored. Reads only the server's list
+     * of worlds, so any thread may call it; what touches the location's blocks needs its region's thread.
      */
-    public fun resolve(): Location? = Bukkit.getWorld(world)?.let(::at)
+    public fun toLocationOrNull(): Location? = Bukkit.getWorld(world)?.let(::at)
 
     override fun equals(other: Any?): Boolean = other is StoredLocation &&
         other.world == world &&

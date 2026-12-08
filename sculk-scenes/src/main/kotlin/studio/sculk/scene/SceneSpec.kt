@@ -92,7 +92,7 @@ public sealed class SceneNode {
  * A text display. [text] is a trusted MiniMessage template; values reach it only as placeholders.
  * Shared text is rendered once for every viewer; with [perViewer] each viewer gets their own
  * rendering: one entity per chosen viewer for `Visibility.only`, or for everyone one shared entity
- * whose text is rewritten per viewer by a [ViewerTexts] such as `sculk-scenes-packets` (ADR-0032).
+ * whose text is rewritten per viewer by a [ViewerTexts] such as `sculk-scenes-packets`.
  */
 @SculkExperimental
 public data class TextNode(

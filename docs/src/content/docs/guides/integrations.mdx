@@ -208,7 +208,7 @@ Asking for an item before then gives `ItemsNotLoaded`, not an unknown id.
 ```kotlin
 val items = CustomItems(sculk)
 craftEngineItems(sculk).onSuccess { source ->
-    items.register(sculk.scope, source)
+    items.register(source)
     source.onLoad(sculk.scope) { rewards.reload(items) }
 }
 ```

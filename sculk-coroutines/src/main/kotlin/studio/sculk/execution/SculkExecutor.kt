@@ -41,10 +41,10 @@ public interface SculkExecutor {
      * is disabled or the region's world is not loaded, is always an [IllegalStateException]; dispatchers
      * cancel the coroutine for it, and let any other exception propagate as a programmer error.
      */
-    public fun schedule(context: ExecutionContext, delayTicks: Long, work: Work): SculkHandle
+    public fun schedule(context: ExecutionContext, delayTicks: Int, work: Work): SculkHandle
 
     /** Runs [work] every [periodTicks] in [context], first after [delayTicks], until cancelled or retired. */
-    public fun scheduleRepeating(context: ExecutionContext, delayTicks: Long, periodTicks: Long, work: Work): SculkHandle
+    public fun scheduleRepeating(context: ExecutionContext, delayTicks: Int, periodTicks: Int, work: Work): SculkHandle
 
     /**
      * The tasks scheduled and not yet finished, for diagnostics and leak tests; in development mode

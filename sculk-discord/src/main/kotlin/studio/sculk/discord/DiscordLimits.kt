@@ -43,7 +43,7 @@ public object DiscordLimits {
     public const val EMBED_TOTAL_MAX: Int = 6000
     public const val MENTION_IDS_MAX: Int = 100
 
-    /** Per file, including webhooks, since September 2026. */
+    /** Per file, webhooks included. */
     public const val ATTACHMENT_BYTES_MAX: Int = 20 * 1024 * 1024
 
     /** The webhook name rule; Discord documents it for names and applies it to the per-message override. */

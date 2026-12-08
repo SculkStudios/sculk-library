@@ -12,6 +12,7 @@ import studio.sculk.annotation.SculkStable
  */
 @SculkStable
 public fun interface FailureReporter {
+    /** Records [failure]; must not throw. */
     public fun report(failure: SculkFailure)
 
     @SculkStable

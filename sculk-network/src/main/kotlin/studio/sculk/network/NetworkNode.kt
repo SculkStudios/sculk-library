@@ -14,6 +14,8 @@ import studio.sculk.SculkResult
 import studio.sculk.capability.Capability
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkScope
+import studio.sculk.flatMap
+import studio.sculk.onFailure
 import studio.sculk.time.SculkClock
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
@@ -203,13 +205,7 @@ internal class NetworkNode private constructor(
             accept(frame)
             return SculkResult.ok()
         }
-        val result = try {
-            transport.send(to, bytes)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            SculkFailure.OperationFailed("send a frame to $to over ${transport.name}", error)
-        }
+        val result = SculkResult.catching("send a frame to $to over ${transport.name}") { transport.send(to, bytes) }.flatMap { it }
         if (result is SculkResult.Success) sent.incrementAndGet()
         return result
     }
@@ -336,14 +332,10 @@ internal class NetworkNode private constructor(
         }
 
         private suspend fun run(from: String, message: T) {
-            try {
+            SculkResult.catching("handle a ${type.id} message from $from on $node") {
                 withTimeoutOrNull(settings.handlerTimeout) { handler(from, message) }
                     ?: onFailure.report(handlerTimeout("handle a ${type.id} message from $from"))
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                onFailure.report(SculkFailure.OperationFailed("handle a ${type.id} message from $from on $node", error))
-            }
+            }.onFailure(onFailure::report)
         }
     }
 

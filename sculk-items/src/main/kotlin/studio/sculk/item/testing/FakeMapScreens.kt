@@ -28,7 +28,7 @@ public class FakeMapScreens(override val scope: ResourceScope = ResourceScope.ro
     public val screens: List<FakeMapScreen> get() = all.toList()
 
     /** Records a screen with the next map id, owned by [scope]. Throws [IllegalStateException] for a closed scope. */
-    override suspend fun create(world: World, picture: MapPicture, scope: ResourceScope): SculkResult<MapScreen> {
+    override suspend fun draw(world: World, picture: MapPicture, scope: ResourceScope): SculkResult<MapScreen> {
         check(!scope.isClosed) { "Cannot make a map screen in closed scope '${scope.name}'." }
         val screen = FakeMapScreen(ids.getAndIncrement(), picture, scope)
         all += screen
@@ -42,7 +42,7 @@ public class FakeMapScreens(override val scope: ResourceScope = ResourceScope.ro
     }
 }
 
-/** A screen of [FakeMapScreens]. */
+/** A screen [FakeMapScreens.draw] made: it keeps the pictures shown, to everyone and per viewer, and refuses [item]. */
 @SculkExperimental
 public class FakeMapScreen internal constructor(override val mapId: Int, everyone: MapPicture, private val scope: ResourceScope) :
     MapScreen {
