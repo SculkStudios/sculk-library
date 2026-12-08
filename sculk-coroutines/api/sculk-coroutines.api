@@ -273,6 +273,7 @@ public final class studio/sculk/task/Answer$Reason : java/lang/Enum {
 	public static final field LEFT Lstudio/sculk/task/Answer$Reason;
 	public static final field REPLACED Lstudio/sculk/task/Answer$Reason;
 	public static final field SHUT_DOWN Lstudio/sculk/task/Answer$Reason;
+	public static final field TIMED_OUT Lstudio/sculk/task/Answer$Reason;
 	public static final field UNSUPPORTED Lstudio/sculk/task/Answer$Reason;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/task/Answer$Reason;

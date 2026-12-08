@@ -86,6 +86,12 @@ public interface Scene {
     public fun refresh()
 
     /**
+     * Renders text node [node] again, alone, for a value that changed without a placeholder signalling it; nothing
+     * is sent when it renders as before. Throws [IllegalArgumentException] when the current spec has no text node [node].
+     */
+    public fun refresh(node: String)
+
+    /**
      * Calls [handler] when a player hits or uses interaction node [node], on that player's thread,
      * where the player may be touched; it replaces an earlier handler of that node and lasts as long
      * as the scene. A click is reported once even when the client sends both halves of a right click.

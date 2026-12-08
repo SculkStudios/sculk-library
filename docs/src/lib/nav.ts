@@ -65,7 +65,7 @@ export const CATEGORIES: readonly { id: string; label: string; icon: string; pag
 		id: 'interface',
 		label: 'Player UI',
 		icon: 'window',
-		pages: [{ id: 'guides/menus' }, { id: 'guides/dialogs' }, { id: 'guides/hud' }, { id: 'guides/scenes' }, { id: 'guides/npcs' }, { id: 'guides/effects' }, { id: 'guides/resource-packs' }, { id: 'guides/packets' }],
+		pages: [{ id: 'guides/menus' }, { id: 'guides/dialogs' }, { id: 'guides/prompts' }, { id: 'guides/hud' }, { id: 'guides/scenes' }, { id: 'guides/npcs' }, { id: 'guides/effects' }, { id: 'guides/resource-packs' }, { id: 'guides/packets' }],
 	},
 	{
 		id: 'content',
@@ -90,6 +90,7 @@ export const CATEGORIES: readonly { id: string; label: string; icon: string; pag
 			{ id: 'migrate/commands', label: 'From ACF, Cloud, Lamp' },
 			{ id: 'migrate/menus', label: 'From InvUI, IF, triumph-gui' },
 			{ id: 'migrate/scoreboards', label: 'From FastBoard' },
+			{ id: 'migrate/xseries', label: 'From XSeries' },
 			{ id: 'migrate/config', label: 'From Configurate' },
 			{ id: 'migrate/scheduling', label: 'From BukkitScheduler' },
 		],

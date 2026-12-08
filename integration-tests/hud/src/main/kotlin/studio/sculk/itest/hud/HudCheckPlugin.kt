@@ -26,6 +26,7 @@ import studio.sculk.presentation.Huds
 import studio.sculk.presentation.Books
 import studio.sculk.presentation.TabListEntries
 import studio.sculk.presentation.hud
+import studio.sculk.presentation.hudRules
 import java.io.File
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
@@ -201,6 +202,31 @@ class HudCheckPlugin : SculkPaperPlugin(), Listener {
                     bot.await("BOSSBAR") { it.fields[1] == "REMOVE" }
                     true to "shown to the online player and to one who joined, and removed with its handle"
                 }
+                results.verdict("hud-rules-follow-permissions-and-a-hidden-hud-stays-hidden") {
+                    val everyone = hud { bar("ruled", "Everyone", progress = { 1f }) }
+                    val staff = hud { bar("ruled", "Staff", progress = { 1f }) }
+                    val world = onPlayerThread(player) { player.world.name }
+                    val rules = hudRules {
+                        rule(everyone) { world(world) }
+                        rule(staff, priority = 10) { permission("itest.hud.staff") }
+                    }
+                    val handle = huds.rules(rules, recheckTicks = 5).getOrThrow()
+                    val attachment = onPlayerThread(player) { player.addAttachment(this@HudCheckPlugin) }
+                    try {
+                        bot.await("BOSSBAR") { it.fields[1] == "ADD" && it.fields[2] == "Everyone" }
+                        onPlayerThread(player) { attachment.setPermission("itest.hud.staff", true) }
+                        bot.await("BOSSBAR") { it.fields[1] == "ADD" && it.fields[2] == "Staff" }
+                        huds.hide(player)
+                        bot.await("BOSSBAR") { it.fields[1] == "REMOVE" }
+                        val stayedHidden = !bot.sees("BOSSBAR", 1_000) { it.fields[1] == "ADD" }
+                        huds.unhide(player)
+                        bot.await("BOSSBAR") { it.fields[1] == "ADD" && it.fields[2] == "Staff" }
+                        stayedHidden to "a recheck showed the hidden HUD again: ${!stayedHidden}"
+                    } finally {
+                        handle.close()
+                        onPlayerThread(player) { attachment.remove() }
+                    }
+                }
                 if (sidebar) {
                     results.verdict("a-new-huds-sweeps-stale-name-teams") {
                         onGlobal {
@@ -304,6 +330,12 @@ class HudCheckPlugin : SculkPaperPlugin(), Listener {
     private fun <T> onGlobal(action: () -> T): T {
         val result = CompletableFuture<T>()
         server.globalRegionScheduler.run(this) { result.complete(action()) }
+        return result.get(10, TimeUnit.SECONDS)
+    }
+
+    private fun <T> onPlayerThread(player: Player, action: () -> T): T {
+        val result = CompletableFuture<T>()
+        player.scheduler.run(this, { result.complete(action()) }, null)
         return result.get(10, TimeUnit.SECONDS)
     }
 

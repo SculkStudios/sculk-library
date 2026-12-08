@@ -5,6 +5,7 @@ import io.papermc.paper.threadedregions.scheduler.RegionScheduler
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask
 import net.kyori.adventure.text.Component
 import org.bukkit.Bukkit
+import org.bukkit.Location
 import org.bukkit.NamespacedKey
 import org.bukkit.Server
 import org.bukkit.World
@@ -17,12 +18,14 @@ import org.bukkit.event.inventory.ClickType
 import org.bukkit.event.inventory.InventoryAction
 import org.bukkit.event.inventory.InventoryClickEvent
 import org.bukkit.event.inventory.InventoryCloseEvent
+import org.bukkit.event.inventory.InventoryDragEvent
 import org.bukkit.event.inventory.InventoryType.SlotType
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.inventory.Inventory
 import org.bukkit.inventory.InventoryHolder
 import org.bukkit.inventory.InventoryView
 import org.bukkit.inventory.ItemStack
+import org.bukkit.inventory.PlayerInventory
 import org.bukkit.plugin.EventExecutor
 import org.bukkit.plugin.IllegalPluginAccessException
 import org.bukkit.plugin.Plugin
@@ -55,11 +58,21 @@ internal class FakeServer : AutoCloseable {
 
     val logged = mutableListOf<String>()
 
+    /** Items dropped into the world, in order. */
+    val dropped = mutableListOf<ItemStack>()
+
     /** The one world, owned like every player by the calling thread while [owned]. */
-    val world: World = fake(World::class.java) { method, _ ->
+    val world: World = fake(World::class.java) { method, args ->
         when (method.name) {
             "getKey" -> NamespacedKey.minecraft("overworld")
+
             "getName" -> "world"
+
+            "dropItem" -> {
+                dropped += args[1] as ItemStack
+                null
+            }
+
             else -> null
         }
     }
@@ -191,7 +204,10 @@ internal class FakeServer : AutoCloseable {
     /** A player and what they have open. Their own inventory is a plain one of 36 slots. */
     inner class FakePlayer(val name: String) {
         val id: UUID = UUID.nameUUIDFromBytes(name.toByteArray())
-        val own = FakeInventory(null, 36)
+
+        // Storage 0 to 35, armour 36 to 39 and the offhand at 40, as a PlayerInventory indexes them.
+        val own = FakeInventory(null, 41, PlayerInventory::class.java)
+        var cursor: ItemStack? = null
         private val crafting = FakeInventory(null, 5)
         var openRefused = false
         val permissions = mutableSetOf<String>()
@@ -201,14 +217,34 @@ internal class FakeServer : AutoCloseable {
         val player: Player = fake(Player::class.java) { method, args ->
             when (method.name) {
                 "getUniqueId" -> id
+
                 "getName" -> name
+
                 "hasPermission" -> args[0] in permissions
+
                 "getScheduler" -> scheduler
+
                 "isValid", "isOnline" -> online
+
                 "getOpenInventory" -> view
+
                 "getInventory" -> own.inventory
+
+                "getItemOnCursor" -> cursor
+
+                "setItemOnCursor" -> {
+                    cursor = args[0] as ItemStack?
+                    Unit
+                }
+
+                "getWorld" -> world
+
+                "getLocation" -> Location(world, 0.0, 64.0, 0.0)
+
                 "openInventory" -> open(args[0] as Inventory)
+
                 "closeInventory" -> closeView(InventoryCloseEvent.Reason.PLUGIN)
+
                 else -> null
             }
         }
@@ -285,8 +321,20 @@ internal class FakeServer : AutoCloseable {
             click: ClickType = ClickType.LEFT,
             action: InventoryAction = InventoryAction.PICKUP_ALL,
             by: FakePlayer = this,
-        ) = fire(InventoryClickEvent(by.view(view.topInventory).takeIf { by !== this } ?: view, SlotType.CONTAINER, slot, click, action))
-            as InventoryClickEvent
+            hotbar: Int = -1,
+        ): InventoryClickEvent {
+            val seen = by.view(view.topInventory).takeIf { by !== this } ?: view
+            val event = if (hotbar >= 0) {
+                InventoryClickEvent(seen, SlotType.CONTAINER, slot, click, action, hotbar)
+            } else {
+                InventoryClickEvent(seen, SlotType.CONTAINER, slot, click, action)
+            }
+            return fire(event) as InventoryClickEvent
+        }
+
+        /** A drag that would leave [after] in those raw slots, as vanilla computes it, from [oldCursor] to [newCursor]. */
+        fun drag(after: Map<Int, ItemStack>, oldCursor: ItemStack, newCursor: ItemStack?, right: Boolean = false): InventoryDragEvent =
+            fire(InventoryDragEvent(view, newCursor, oldCursor, right, after)) as InventoryDragEvent
     }
 
     private class Task(val owner: FakePlayer?, val run: () -> Unit, val retired: Runnable?)

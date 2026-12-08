@@ -7,6 +7,7 @@ plugins {
 
 dependencies {
     implementation(project(":sculk-dialogs"))
+    implementation(project(":sculk-prompts"))
     implementation(project(":integration-tests:bot-driver"))
 }
 
@@ -32,5 +33,10 @@ registerServerSuite(
         "item-body-and-base-fields-reach-the-client",
         "link-copy-and-command-buttons-stay-on-the-client",
         "a-wizard-goes-back-and-refuses-a-forged-earlier-press",
+        "a-text-prompt-asks-on-the-best-surface-and-refuses-what-its-check-refuses",
+        "a-long-text-prompt-skips-the-anvil",
+        "a-choice-prompt-answers-the-option-picked",
+        "a-chat-answer-is-never-broadcast-and-the-cancel-word-cancels",
+        "a-chat-choice-answers-by-click",
     ),
 )

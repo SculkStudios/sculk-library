@@ -33,6 +33,7 @@ registerServerSuite(
         "a-book-opens-without-being-given",
         "closing-removes-everything",
         "a-default-hud-shows-to-everyone-and-each-joining-player",
+        "hud-rules-follow-permissions-and-a-hidden-hud-stays-hidden",
         "a-new-huds-sweeps-stale-name-teams",
         "shutdown-removes-the-hud",
         "shutdown-leaves-no-name-teams-on-the-main-board",

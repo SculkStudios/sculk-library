@@ -125,6 +125,15 @@ public class FakeScene internal constructor(
         synchronized(lock) { refreshes++ }
     }
 
+    /** The text nodes refreshed alone, in order. */
+    public val refreshedNodes: List<String> get() = synchronized(lock) { nodeRefreshes.toList() }
+    private val nodeRefreshes = mutableListOf<String>()
+
+    override fun refresh(node: String) {
+        require(spec.node(node) is TextNode) { "this scene has no text node '$node'" }
+        synchronized(lock) { nodeRefreshes += node }
+    }
+
     override fun onClick(node: String, handler: (SceneClick) -> Unit) {
         require(spec.node(node) is InteractionNode) { "this scene has no interaction node '$node'" }
         clicks[node] = handler

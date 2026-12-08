@@ -66,6 +66,7 @@ val packetChecks = listOf(
     "a-packet-npc-stays-out-of-the-tab-list",
     "packet-npc-clicks-run-on-the-players-thread",
     "a-packet-npc-looks-at-the-player",
+    "click-actions-run-in-order-and-spend-items-once",
     "a-packet-npc-leaves-and-returns-with-range",
     "each-viewer-sees-their-own-name-on-a-packet-npc",
     "each-viewer-sees-their-own-name-on-a-mannequin",
