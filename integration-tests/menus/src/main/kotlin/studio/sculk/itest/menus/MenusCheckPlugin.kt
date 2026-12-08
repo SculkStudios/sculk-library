@@ -27,9 +27,11 @@ import studio.sculk.inventory.MenuLayout
 import studio.sculk.inventory.MenuSession
 import studio.sculk.inventory.MenuSpec
 import studio.sculk.inventory.Menus
+import studio.sculk.inventory.Workstation
 import studio.sculk.inventory.confirm
 import studio.sculk.inventory.pickAmount
 import studio.sculk.inventory.menu
+import studio.sculk.inventory.openWorkstation
 import studio.sculk.inventory.signPrompt
 import studio.sculk.inventory.tabMenu
 import studio.sculk.inventory.textPrompt
@@ -694,6 +696,17 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
             bot.await("CLOSED")
             val stopped = !bot.sees("SLOT", 1_000)
             stopped to "slots kept changing after the menu closed: ${!stopped}"
+        }
+        results.verdict("a-workstation-opens-without-its-block-and-hands-back-what-it-held") {
+            onPlayerThread(player) { player.inventory.clear() }
+            menus.openWorkstation(player, Workstation.CRAFTING, "<primary>Workbench for <name>", mapOf("name" to "<red>SculkBot"))
+            val window = bot.await("WINDOW") { it.fields[1] == "CRAFTING" }
+            onPlayerThread(player) { player.openInventory.topInventory.setItem(1, ItemStack(Material.DIAMOND, 2)) }
+            bot.closeWindow()
+            bot.await("CLOSED")
+            Thread.sleep(500)
+            val diamonds = onPlayerThread(player) { player.inventory.all(Material.DIAMOND).values.sumOf { it.amount } }
+            (window.fields[2] == "Workbench for <red>SculkBot" && diamonds == 2) to "window $window, diamonds back $diamonds"
         }
         results.verdict("a-pick-amount-preset-answers-the-amount-shown") {
             val answer = sculk.scope.async { menus.pickAmount(player, "Amount", 1..20, initial = 5) }

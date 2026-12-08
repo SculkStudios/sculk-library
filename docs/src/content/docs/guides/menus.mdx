@@ -275,6 +275,25 @@ the options with arrows on the last row; `pickAmount` moves within the range by 
 block to change its items and theme. For a question that should use a dialog where the server has
 one, use `Prompts` instead (see [prompts](/guides/prompts/)).
 
+## Vanilla workstations
+
+`menus.openWorkstation(player, Workstation.CRAFTING)` opens a real crafting table, anvil, smithing table,
+grindstone, stonecutter, loom, cartography table or enchanting table without the block, for a portable
+workbench command or a menu button (`@SculkExperimental`). The server runs the window as the block's
+own, so recipes, repair costs and enchantment offers are vanilla, and whatever is left in its slots goes
+back to the player when it closes. It stands where the player stands and stays open however far they
+walk; an enchanting table offers what the bookshelves around the player allow.
+
+```kotlin
+slot(13, item(Material.CRAFTING_TABLE) { name = "<primary>Workbench" }) {
+    menus.openWorkstation(player, Workstation.CRAFTING, "<primary>Workbench")
+}
+```
+
+The title is a trusted template; values go in as placeholders. Sculk does not track these windows as
+menus: listen for the vanilla events (`PrepareItemCraftEvent`, `PrepareAnvilEvent`) to change what they
+make. The jukebox window arrives with Paper 26.4.
+
 ## Animation and live values
 
 A menu redraws when its state changes. Two things change without the state: time, and the values of

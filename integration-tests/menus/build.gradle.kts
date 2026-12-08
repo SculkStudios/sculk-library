@@ -49,6 +49,7 @@ registerServerSuite(
         "a-confirm-preset-answers-once",
         "a-pick-amount-preset-answers-the-amount-shown",
         "a-ticking-menu-animates-its-frames",
+        "a-workstation-opens-without-its-block-and-hands-back-what-it-held",
         "runtime-close-closes-menus-and-gives-input-items-back",
     ),
 )
