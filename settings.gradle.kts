@@ -150,6 +150,7 @@ include(
     ":sculk-doctor-paper",
     ":sculk-doctor-velocity",
     ":sculk-connection",
+    ":sculk-connection-paper",
 )
 
 // Published, generated from the modules above (ADR-0048); they carry no code.
