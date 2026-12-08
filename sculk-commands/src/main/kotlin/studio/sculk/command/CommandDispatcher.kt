@@ -5,6 +5,7 @@ import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkStable
 import studio.sculk.text.Text
+import studio.sculk.time.SculkClock
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -13,9 +14,15 @@ import java.util.concurrent.ConcurrentHashMap
  * commands are unit-tested, and the reference the platform compilers are checked against.
  *
  * The executor runs in the calling coroutine; a platform dispatches to the sender's context first.
+ * Every context it builds carries [text], [messages] and [clock], so `cooldown` and `confirm` answer
+ * in [messages]' words and measure their windows on [clock]; pass a `FakeClock` to drive them in a test.
  */
 @SculkStable
-public class CommandDispatcher(public val text: Text = Text(), public val messages: CommandMessages = CommandMessages.DEFAULT) {
+public class CommandDispatcher(
+    public val text: Text = Text.DEFAULT,
+    public val messages: CommandMessages = CommandMessages.DEFAULT,
+    public val clock: SculkClock = SculkClock.SYSTEM,
+) {
     private val byLabel = ConcurrentHashMap<String, CommandSpec>()
 
     public val commands: Collection<CommandSpec> get() = byLabel.values.toSet()
@@ -37,10 +44,11 @@ public class CommandDispatcher(public val text: Text = Text(), public val messag
 
     private suspend fun run(source: CommandSource, input: String): CommandResult {
         val reader = CommandReader(input)
-        val label = reader.readWord().lowercase()
+        // Matched exactly, as Paper's dispatchCommand does; Velocity lowercases the label before its tree sees it.
+        val label = reader.readWord()
         val spec = byLabel[label]?.takeIf { it.root.requirement.test(source) } ?: return CommandResult.UnknownCommand(input)
         return when (val match = match(spec.root, reader, source, emptyMap())) {
-            is Match.Complete -> match.executor.run(CommandContext(source, input, label, match.values, text))
+            is Match.Complete -> match.executor.run(CommandContext(source, input, label, match.values, text, messages, clock))
             is Match.Incomplete -> CommandResult.Incomplete(usage(spec, source).firstOrNull() ?: "/$label")
             is Match.Invalid -> CommandResult.InvalidArgument(match.argument, match.failure.expected, match.failure.received)
             is Match.Unknown -> CommandResult.UnknownCommand(input)

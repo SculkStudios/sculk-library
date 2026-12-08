@@ -90,7 +90,7 @@ public class VelocityCommands internal constructor(
                 is SculkFailure -> return reject(source, CommandResult.InvalidArgument(node.name, node.type.expected, "'$raw'"))
             }
         }
-        val sculkContext = SculkContext.of(source, context.input, context.input.substringBefore(' '), values, text)
+        val sculkContext = SculkContext.of(source, context.input, context.input.substringBefore(' '), values, text, messages, runtime.clock)
         runtime.scope.launch {
             val result = executor.run(sculkContext)
             result.message(text, messages)?.let(source.audience::sendMessage)
@@ -210,5 +210,5 @@ public val SculkContext.velocitySource: VelocitySource get() = source.platformSe
 
 /** This runtime's command registry, created on first use. */
 @SculkStable
-public fun VelocityRuntime.commands(text: Text = Text(), messages: CommandMessages = CommandMessages.DEFAULT): VelocityCommands =
+public fun VelocityRuntime.commands(text: Text = Text.DEFAULT, messages: CommandMessages = CommandMessages.DEFAULT): VelocityCommands =
     synchronized(services) { services.find<VelocityCommands>() ?: services.register(VelocityCommands(this, text, messages)) }

@@ -40,7 +40,6 @@ public final class studio/sculk/config/ConfigField$Kind : java/lang/Enum {
 
 public final class studio/sculk/config/ConfigFile : studio/sculk/SculkHandle {
 	public static final field Companion Lstudio/sculk/config/ConfigFile$Companion;
-	public static final field DEFAULT_DEBOUNCE_MILLIS J
 	public fun close ()V
 	public final fun fields ()Ljava/util/List;
 	public final fun getPath ()Ljava/nio/file/Path;
@@ -49,24 +48,34 @@ public final class studio/sculk/config/ConfigFile : studio/sculk/SculkHandle {
 	public final fun reload ()Lstudio/sculk/SculkResult;
 	public final fun save (Ljava/lang/Object;)Lstudio/sculk/SculkResult;
 	public final fun update (Ljava/util/Map;)Lstudio/sculk/SculkResult;
-	public final fun watch (JLjava/util/concurrent/Executor;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkResult;
-	public static synthetic fun watch$default (Lstudio/sculk/config/ConfigFile;JLjava/util/concurrent/Executor;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+	public final fun watch-dWUq8MI (Lstudio/sculk/execution/SculkScope;JLstudio/sculk/execution/ExecutionContext;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkResult;
+	public static synthetic fun watch-dWUq8MI$default (Lstudio/sculk/config/ConfigFile;Lstudio/sculk/execution/SculkScope;JLstudio/sculk/execution/ExecutionContext;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
 }
 
 public final class studio/sculk/config/ConfigFile$Companion {
+	public final fun getDEFAULT_DEBOUNCE-UwyO8pc ()J
 }
 
 public final class studio/sculk/config/ConfigOptions {
 	public final fun getEnvironment ()Lkotlin/jvm/functions/Function1;
 	public final fun getHeader ()Ljava/util/List;
 	public final fun getOnUnknownKey ()Lkotlin/jvm/functions/Function2;
+	public final fun getSerializers ()Lkotlinx/serialization/modules/SerializersModule;
 	public final fun getVersion ()I
+	public final fun getWarn ()Lkotlin/jvm/functions/Function1;
 	public final fun migration (ILkotlin/jvm/functions/Function1;)V
 	public final fun setEnvironment (Lkotlin/jvm/functions/Function1;)V
 	public final fun setHeader (Ljava/util/List;)V
 	public final fun setOnUnknownKey (Lkotlin/jvm/functions/Function2;)V
+	public final fun setSerializers (Lkotlinx/serialization/modules/SerializersModule;)V
 	public final fun setVersion (I)V
+	public final fun setWarn (Lkotlin/jvm/functions/Function1;)V
 	public final fun validate (Lkotlin/jvm/functions/Function2;)V
+}
+
+public final class studio/sculk/config/ConfigSerializers {
+	public static final field INSTANCE Lstudio/sculk/config/ConfigSerializers;
+	public final fun getDEFAULT ()Lkotlinx/serialization/modules/SerializersModule;
 }
 
 public abstract interface annotation class studio/sculk/config/DecimalRange : java/lang/annotation/Annotation {

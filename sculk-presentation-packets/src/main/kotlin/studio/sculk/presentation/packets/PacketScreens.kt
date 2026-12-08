@@ -22,7 +22,7 @@ import studio.sculk.text.Text
  * server, its advancement data and the player's saved progress never see it. From any thread.
  */
 @SculkExperimental
-public class PacketToasts(private val packets: Packets, private val text: Text = Text()) : Toasts {
+public class PacketToasts(private val packets: Packets, private val text: Text = Text.DEFAULT) : Toasts {
     override fun show(player: Player, title: String, icon: ItemSpec, kind: ToastKind, values: Map<String, Any?>): SculkResult<Unit> {
         val frame = when (kind) {
             ToastKind.TASK -> ToastFrame.TASK

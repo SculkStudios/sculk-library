@@ -6,7 +6,6 @@ import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.descriptors.StructureKind
 import kotlinx.serialization.encoding.AbstractEncoder
 import kotlinx.serialization.encoding.CompositeEncoder
-import kotlinx.serialization.modules.EmptySerializersModule
 import kotlinx.serialization.modules.SerializersModule
 import org.snakeyaml.engine.v2.comments.CommentLine
 import org.snakeyaml.engine.v2.comments.CommentType
@@ -22,9 +21,9 @@ import java.util.Optional
 
 /** Encodes a value into a node tree with `@Comment` text on its keys. Defaults are always written. */
 internal object YamlEncoding {
-    fun <T> encode(serializer: SerializationStrategy<T>, value: T): Node {
+    fun <T> encode(serializer: SerializationStrategy<T>, value: T, module: SerializersModule): Node {
         var result: Node? = null
-        serializer.serialize(RootEncoder { result = it }, value)
+        serializer.serialize(RootEncoder(module) { result = it }, value)
         return checkNotNull(result) { "${serializer.descriptor.serialName} encoded to nothing." }
     }
 
@@ -46,10 +45,12 @@ internal object YamlEncoding {
 }
 
 /** Encodes one value and hands the resulting node to [put]. */
-internal open class NodeEncoder(private val put: (Node) -> Unit) : AbstractEncoder() {
-    override val serializersModule: SerializersModule = EmptySerializersModule()
-
+internal open class NodeEncoder(final override val serializersModule: SerializersModule, private val put: (Node) -> Unit) :
+    AbstractEncoder() {
     protected open fun place(node: Node) = put(node)
+
+    override fun <T> encodeSerializableValue(serializer: SerializationStrategy<T>, value: T) =
+        Durations.writer(serializer, serializersModule).serialize(this, value)
 
     override fun encodeString(value: String) = place(YamlEncoding.scalar(Placeholders.escape(value)))
 
@@ -76,21 +77,22 @@ internal open class NodeEncoder(private val put: (Node) -> Unit) : AbstractEncod
     override fun encodeInline(descriptor: SerialDescriptor): AbstractEncoder = this
 
     override fun beginStructure(descriptor: SerialDescriptor): CompositeEncoder = when (descriptor.kind) {
-        StructureKind.LIST -> SequenceEncoder(::place)
-        StructureKind.MAP -> MapEncoder(::place)
-        is PolymorphicKind -> PolymorphicEncoder(::place)
-        else -> MappingEncoder(::place, topLevel = this is RootMarker)
+        StructureKind.LIST -> SequenceEncoder(serializersModule, ::place)
+        StructureKind.MAP -> MapEncoder(serializersModule, ::place)
+        is PolymorphicKind -> PolymorphicEncoder(serializersModule, ::place)
+        else -> MappingEncoder(serializersModule, ::place, topLevel = this is RootMarker)
     }
 }
 
 /** Marks the encoder for the whole file, whose keys get a blank line between commented sections. */
 internal interface RootMarker
 
-internal class RootEncoder(put: (Node) -> Unit) :
-    NodeEncoder(put),
+internal class RootEncoder(module: SerializersModule, put: (Node) -> Unit) :
+    NodeEncoder(module, put),
     RootMarker
 
-internal class MappingEncoder(private val done: (Node) -> Unit, private val topLevel: Boolean) : NodeEncoder({}) {
+internal class MappingEncoder(module: SerializersModule, private val done: (Node) -> Unit, private val topLevel: Boolean) :
+    NodeEncoder(module, {}) {
     private val tuples = mutableListOf<NodeTuple>()
     private var key: ScalarNode? = null
 
@@ -109,7 +111,7 @@ internal class MappingEncoder(private val done: (Node) -> Unit, private val topL
     override fun endStructure(descriptor: SerialDescriptor) = done(MappingNode(Tag.MAP, tuples, FlowStyle.BLOCK))
 }
 
-internal class SequenceEncoder(private val done: (Node) -> Unit) : NodeEncoder({}) {
+internal class SequenceEncoder(module: SerializersModule, private val done: (Node) -> Unit) : NodeEncoder(module, {}) {
     private val items = mutableListOf<Node>()
 
     override fun place(node: Node) {
@@ -119,7 +121,7 @@ internal class SequenceEncoder(private val done: (Node) -> Unit) : NodeEncoder({
     override fun endStructure(descriptor: SerialDescriptor) = done(SequenceNode(Tag.SEQ, items, FlowStyle.BLOCK))
 }
 
-internal class MapEncoder(private val done: (Node) -> Unit) : NodeEncoder({}) {
+internal class MapEncoder(module: SerializersModule, private val done: (Node) -> Unit) : NodeEncoder(module, {}) {
     private val tuples = mutableListOf<NodeTuple>()
     private var key: Node? = null
 
@@ -137,7 +139,7 @@ internal class MapEncoder(private val done: (Node) -> Unit) : NodeEncoder({}) {
 }
 
 /** Writes a polymorphic value as its section with a leading `type` key. */
-internal class PolymorphicEncoder(private val done: (Node) -> Unit) : NodeEncoder({}) {
+internal class PolymorphicEncoder(module: SerializersModule, private val done: (Node) -> Unit) : NodeEncoder(module, {}) {
     private var type: String? = null
 
     override fun encodeString(value: String) {
@@ -146,7 +148,8 @@ internal class PolymorphicEncoder(private val done: (Node) -> Unit) : NodeEncode
 
     override fun <T> encodeSerializableElement(descriptor: SerialDescriptor, index: Int, serializer: SerializationStrategy<T>, value: T) {
         val section =
-            YamlEncoding.encode(serializer, value) as? MappingNode ?: error("A polymorphic config value must encode to a section.")
+            YamlEncoding.encode(serializer, value, serializersModule) as? MappingNode
+                ?: error("A polymorphic config value must encode to a section.")
         val typeTuple = NodeTuple(YamlEncoding.scalar(NodeDecoder.TYPE_KEY), YamlEncoding.scalar(checkNotNull(type)))
         done(MappingNode(Tag.MAP, mutableListOf(typeTuple).apply { addAll(section.value) }, FlowStyle.BLOCK))
     }

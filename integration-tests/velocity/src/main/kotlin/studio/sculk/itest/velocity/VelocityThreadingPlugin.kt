@@ -105,6 +105,8 @@ class VelocityThreadingPlugin @Inject constructor(
         "vtest-heal",
         "vtest-heal 21",
         "vtest-economy add 5",
+        "VTEST-Eco take 5",
+        "vtest-eco TAKE 5",
         "vtest-eco take 5",
         "vtest-mute 1h30m",
         "vtest-mute 90s ABUSE",
@@ -214,7 +216,9 @@ class VelocityThreadingPlugin @Inject constructor(
         val interpreter = CommandDispatcher().apply { specs.forEach(::register) }
         val mismatches = inputs.mapNotNull { input ->
             val proxied = runOnProxy(input)
-            val outcome = interpreter.execute(ConsoleSource, input)
+            // Velocity lowercases the label before dispatch; the interpreter, like Paper, matches it exactly.
+            val label = input.substringBefore(' ')
+            val outcome = interpreter.execute(ConsoleSource, label.lowercase() + input.removePrefix(label))
             val interpreted = recorded.poll().also { recorded.clear() }
             val expected = if (input == "vtest-context") "proxy true" else interpreted
             val agree = proxied == expected && (outcome == CommandResult.Success) == (interpreted != null)

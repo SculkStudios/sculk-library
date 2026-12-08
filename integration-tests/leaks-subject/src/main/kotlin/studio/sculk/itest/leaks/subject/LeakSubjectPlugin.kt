@@ -108,7 +108,7 @@ class LeakSubjectPlugin : SculkPaperPlugin() {
     private val joins = AtomicInteger()
 
     override suspend fun start() {
-        val text = Text()
+        val text = Text.DEFAULT
         val placeholders = PlaceholderRegistry(sculk.scope)
         val online = placeholders.global("leaks:online", Refresh.UntilInvalidated) { Bukkit.getOnlinePlayers().size }
         placeholders.audience("leaks:name") { (audience as? Player)?.name }
@@ -116,7 +116,7 @@ class LeakSubjectPlugin : SculkPaperPlugin() {
         val settings = SculkConfig.load<SubjectSettings>(dataPath.resolve("config.yml")).getOrThrow()
         sculk.scope.resources.own(settings)
         exercise("config-watch") {
-            val watch = settings.watch { failure -> logger.warning("config reload failed: $failure") }.getOrThrow()
+            val watch = settings.watch(sculk.scope) { failure -> logger.warning("config reload failed: $failure") }.getOrThrow()
             sculk.scope.resources.own(watch)
             "watching ${settings.value}"
         }

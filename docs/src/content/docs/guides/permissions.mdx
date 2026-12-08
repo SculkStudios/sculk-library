@@ -149,6 +149,22 @@ no player and `NON_OPERATORS` for every player. Registrations apply to this plug
 requirements and to subjects from `sculk.permissions.subject(source)`; other plugins and Velocity's
 own `hasPermission` do not see them.
 
+**Resolution order.** Where Sculk resolves descriptors itself, on Velocity and in
+`FakePermissions`, `PermissionResolver` applies Bukkit's rules to a node in this order:
+
+1. the value the subject sets for it, through its permission provider;
+2. the value a parent the subject sets passes down: the child's value in the parent's `children`
+   when the parent is granted, the opposite when it is denied;
+3. its own default, or a default-held parent that grants it as a child.
+
+A node nothing decides is not held, and a cycle among children is cut rather than followed. A
+platform or a fake of your own can use the same resolver:
+
+```kotlin
+val resolver = PermissionResolver(listOf(Perms.ADMIN, Perms.FLY))
+val holds = resolver.resolve(Perms.FLY, operator = false) { node -> provider.valueOf(node) } // null: unset
+```
+
 ## LuckPerms
 
 Checks need no LuckPerms code: it answers through the platform. To read a user's groups, meta,

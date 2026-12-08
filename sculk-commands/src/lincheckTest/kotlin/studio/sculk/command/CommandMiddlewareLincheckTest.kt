@@ -15,24 +15,26 @@ import studio.sculk.text.Text
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import kotlin.time.Duration.Companion.minutes
-import java.time.Duration as JavaDuration
 
 private val quiet = CommandMessages(cooldown = "", confirm = "")
 private val senders = List(2) { FakeCommandSource("Player$it") }
 
+private fun resetContext(sender: Int, input: String, clock: FakeClock): CommandContext =
+    CommandContext(senders[sender], input, "reset", emptyMap(), Text.DEFAULT, quiet, clock)
+
 @Param(name = "sender", gen = IntGen::class, conf = "0:1")
 class CooldownLincheckTest {
     private val clock = FakeClock()
-    private val store = MemoryCooldownStore(clock)
+    private val store = MemoryCooldownStore()
 
     init {
         // Sender 0's first window has passed, so the next start sweeps it while others race to start.
-        blocking { store.start("sender-0", WINDOW) }
-        clock.advance(JavaDuration.ofMinutes(2))
+        blocking { store.start("sender-0", WINDOW, clock) }
+        clock.advance(2.minutes)
     }
 
     @Operation
-    suspend fun start(@Param(name = "sender") sender: Int): Long? = store.start("sender-$sender", WINDOW)?.inWholeSeconds
+    suspend fun start(@Param(name = "sender") sender: Int): Long? = store.start("sender-$sender", WINDOW, clock)?.inWholeSeconds
 
     @Test
     fun `starts from many threads behave as some order of them run one at a time, so one window starts per sender`() =
@@ -49,13 +51,13 @@ class CooldownLincheckTest {
 @Param(name = "sender", gen = IntGen::class, conf = "0:1")
 @Param(name = "input", gen = IntGen::class, conf = "0:1")
 class ConfirmationLincheckTest {
-    private val confirmation = Confirmation(1.minutes, FakeClock(), quiet)
-    private val text = Text()
+    private val confirmation = Confirmation(1.minutes)
+    private val clock = FakeClock()
 
     @Operation
     suspend fun run(@Param(name = "sender") sender: Int, @Param(name = "input") input: Int): Boolean {
         var proceeded = false
-        confirmation.intercept(CommandContext(senders[sender], "reset $input", "reset", emptyMap(), text)) { proceeded = true }
+        confirmation.intercept(resetContext(sender, "reset $input", clock)) { proceeded = true }
         return proceeded
     }
 
@@ -66,12 +68,12 @@ class ConfirmationLincheckTest {
 
     @Test
     fun `one pending request is confirmed at most once however many confirmations race`() = checkInterleavings {
-        val confirmation = Confirmation(1.minutes, FakeClock(), quiet)
-        val text = Text()
+        val confirmation = Confirmation(1.minutes)
+        val clock = FakeClock()
         val proceeded = AtomicInteger()
         val request = {
             blocking {
-                confirmation.intercept(CommandContext(senders[0], "reset", "reset", emptyMap(), text)) { proceeded.incrementAndGet() }
+                confirmation.intercept(resetContext(0, "reset", clock)) { proceeded.incrementAndGet() }
             }
         }
         request()

@@ -30,7 +30,7 @@ class MiniPlaceholdersTest {
     private val scope = SculkScope.root("plugin", FakeExecutor()) { throw it }
     private val registry = PlaceholderRegistry(scope)
     private val bridge = miniPlaceholders().getOrThrow()
-    private val text = Text()
+    private val text = Text.DEFAULT
     private val mini = MiniMessage.miniMessage()
     private val steve = Named("Steve")
     private val alex = Named("Alex")

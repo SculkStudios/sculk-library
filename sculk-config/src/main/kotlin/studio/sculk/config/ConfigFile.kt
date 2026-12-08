@@ -1,5 +1,6 @@
 package studio.sculk.config
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.serializer
 import studio.sculk.SculkFailure
@@ -7,15 +8,18 @@ import studio.sculk.SculkFailureException
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkStable
+import studio.sculk.execution.ExecutionContext
+import studio.sculk.execution.SculkScope
 import studio.sculk.flatMap
 import studio.sculk.map
 import studio.sculk.onSuccess
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.Executor
 import kotlin.io.path.name
 import kotlin.io.path.readText
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * One typed configuration file. [value] is always a valid, fully decoded configuration: a reload
@@ -75,7 +79,7 @@ public class ConfigFile<T : Any> internal constructor(
     /** The settings an editor can change, depth first, with their current values; see [ConfigField]. */
     public fun fields(): List<ConfigField> {
         val (value, text) = synchronized(lock) { current to lastWritten }
-        return ConfigFields.of(serializer, YamlEncoding.encode(serializer, value), YamlTree.parse(text))
+        return ConfigFields.of(serializer, options.module, YamlEncoding.encode(serializer, value, options.module), YamlTree.parse(text))
     }
 
     /**
@@ -107,30 +111,42 @@ public class ConfigFile<T : Any> internal constructor(
     }
 
     /**
-     * Reloads when the file changes on disk, [debounceMillis] after the last change of a burst, so an
+     * Reloads when the file changes on disk, [debounce] after the last change of a burst, so an
      * editor's several writes per save cause one reload. Changes Sculk itself wrote are ignored.
      *
-     * The file is read on a watcher thread; listeners and [onFailure] then run through [executor],
-     * directly on that thread by default. [onFailure] receives every rejected reload and every
-     * exception a listener throws, which does not stop the other listeners.
+     * The file is read on a watcher thread; listeners and [onFailure] then run in [scope], in
+     * [context], or in the scope's home context when it is null: the global region on a server, the
+     * plugin executor on a proxy. [onFailure] receives every rejected reload and every exception a
+     * listener throws, which does not stop the other listeners.
      *
-     * Fails when the platform cannot watch the directory. Watching a [close]d file is a wiring bug and throws.
+     * [scope] owns the watcher: it stops when the scope closes, or earlier when the returned handle is
+     * closed, and a change that arrives after the scope closed is not delivered. Fails when the platform
+     * cannot watch the directory. Watching a [close]d file, or in a closed scope, is a wiring bug and
+     * throws, as does a [context] the platform has no thread for.
      */
     public fun watch(
-        debounceMillis: Long = DEFAULT_DEBOUNCE_MILLIS,
-        executor: Executor = Executor(Runnable::run),
+        scope: SculkScope,
+        debounce: Duration = DEFAULT_DEBOUNCE,
+        context: ExecutionContext? = null,
         onFailure: (SculkFailure) -> Unit,
     ): SculkResult<SculkHandle> {
-        require(debounceMillis >= 0) { "debounceMillis must not be negative, but was $debounceMillis." }
+        require(!debounce.isNegative() && debounce.isFinite()) { "A debounce must be finite and not negative, but was $debounce." }
+        check(!scope.isClosed) { "Scope '${scope.name}' is closed; ${path.name} would never be watched." }
+        val dispatcher = context?.let(scope.execution::dispatcher) ?: scope.execution.home
         synchronized(watchers) {
             check(!closed) { "${path.name} is closed and can no longer be watched." }
             return SculkResult.catching("watch ${path.name}") {
-                val watcher = ConfigWatcher.start(path, debounceMillis) { reloadChanged(executor, onFailure) }
+                val watcher = ConfigWatcher.start(path, debounce.inWholeMilliseconds) {
+                    reloadChanged(onFailure) { action -> deliver(scope, dispatcher, action) }
+                }
                 watchers += watcher
-                SculkHandle {
+                lateinit var handle: SculkHandle
+                handle = SculkHandle.once {
+                    scope.resources.release(handle)
                     synchronized(watchers) { watchers -= watcher }
                     watcher.close()
                 }
+                scope.resources.own(handle)
             }
         }
     }
@@ -155,7 +171,7 @@ public class ConfigFile<T : Any> internal constructor(
         return loaded.value
     }
 
-    private fun reloadChanged(executor: Executor, onFailure: (SculkFailure) -> Unit) {
+    private fun reloadChanged(onFailure: (SculkFailure) -> Unit, deliver: (() -> Unit) -> Unit) {
         try {
             val text = try {
                 path.readText()
@@ -164,11 +180,21 @@ public class ConfigFile<T : Any> internal constructor(
             }
             if (text == lastWritten) return
             when (val result = refresh()) {
-                is SculkResult.Success -> executor.execute { notify(result.value) { error -> onFailure(failureOf(error)) } }
-                is SculkFailure -> executor.execute { onFailure(result) }
+                is SculkResult.Success -> deliver { notify(result.value) { error -> onFailure(failureOf(error)) } }
+                is SculkFailure -> deliver { onFailure(result) }
             }
         } catch (error: Exception) {
-            onFailure(failureOf(error))
+            deliver { onFailure(failureOf(error)) }
+        }
+    }
+
+    // The scope may close between the check and the launch; a change it no longer wants is dropped either way.
+    private fun deliver(scope: SculkScope, dispatcher: CoroutineDispatcher, action: () -> Unit) {
+        if (scope.isClosed) return
+        try {
+            scope.launch(dispatcher) { action() }
+        } catch (_: IllegalStateException) {
+            return
         }
     }
 
@@ -193,7 +219,8 @@ public class ConfigFile<T : Any> internal constructor(
 
     @SculkStable
     public companion object {
-        public const val DEFAULT_DEBOUNCE_MILLIS: Long = 500
+        /** How long [watch] waits after the last change of a burst by default. */
+        public val DEFAULT_DEBOUNCE: Duration = 500.milliseconds
     }
 }
 
@@ -213,7 +240,7 @@ public object SculkConfig {
         serializer: KSerializer<T>,
         options: ConfigOptions<T>.() -> Unit = {},
     ): SculkResult<ConfigFile<T>> {
-        val configured = ConfigOptions<T>().apply(options)
+        val configured = ConfigOptions<T>(path.name).apply(options)
         return ConfigLoader.read(path, serializer, configured).map { loaded -> ConfigFile(path, serializer, configured, loaded) }
     }
 

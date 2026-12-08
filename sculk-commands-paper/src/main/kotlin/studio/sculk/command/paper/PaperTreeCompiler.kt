@@ -1,5 +1,6 @@
 package studio.sculk.command.paper
 
+import com.mojang.brigadier.Message
 import com.mojang.brigadier.arguments.BoolArgumentType
 import com.mojang.brigadier.arguments.DoubleArgumentType
 import com.mojang.brigadier.arguments.IntegerArgumentType
@@ -17,19 +18,30 @@ import io.papermc.paper.command.brigadier.Commands
 import io.papermc.paper.command.brigadier.MessageComponentSerializer
 import io.papermc.paper.command.brigadier.argument.ArgumentTypes
 import io.papermc.paper.command.brigadier.argument.CustomArgumentType
+import net.kyori.adventure.text.Component
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.command.ArgumentShape
 import studio.sculk.command.ArgumentType
 import studio.sculk.command.BuiltinArgument
 import studio.sculk.command.CommandExecutor
+import studio.sculk.command.CommandMessages
 import studio.sculk.command.CommandNode
+import studio.sculk.command.CommandResult
 import studio.sculk.command.CommandSpec
 import studio.sculk.command.SuggestionProvider
+import studio.sculk.text.Text
 import java.util.concurrent.CompletableFuture
 
-/** Compiles a spec into Paper's Brigadier tree, one node per spec node, each with that node's requirement; [execute] runs an executor. */
+/**
+ * Compiles a spec into Paper's Brigadier tree, one node per spec node, each with that node's requirement; [execute] runs an
+ * executor. An argument Paper cannot read natively fails with [messages]' invalid-argument template, rendered with [text]
+ * and turned into a Brigadier message by [toMessage].
+ */
 internal class PaperTreeCompiler(
+    private val text: Text = Text.DEFAULT,
+    private val messages: CommandMessages = CommandMessages.DEFAULT,
+    private val toMessage: (Component) -> Message = { MessageComponentSerializer.message().serialize(it) },
     private val execute: (CommandExecutor, List<CommandNode.Argument<*>>, CommandContext<CommandSourceStack>) -> Int,
 ) {
     fun compile(spec: CommandSpec): LiteralCommandNode<CommandSourceStack> {
@@ -81,14 +93,14 @@ internal class PaperTreeCompiler(
         ) {
             stringType(type.shape)
         } else {
-            Converted(type)
+            Converted(node.name, type)
         }
 
         is BuiltinArgument.UuidArgument -> ArgumentTypes.uuid()
 
         is BuiltinArgument.KeyArgument -> ArgumentTypes.key()
 
-        else -> Converted(type)
+        else -> Converted(node.name, type)
     }
 
     private fun suggest(
@@ -104,16 +116,17 @@ internal class PaperTreeCompiler(
      * A Sculk argument type carried as a string: the client sees a plain string, the server converts
      * it with the type's own rules, and a failure reaches the player as a normal syntax error.
      */
-    private class Converted<T : Any>(private val type: ArgumentType<T>) : CustomArgumentType.Converted<T, String> {
+    private inner class Converted<T : Any>(private val name: String, private val type: ArgumentType<T>) :
+        CustomArgumentType.Converted<T, String> {
         override fun getNativeType(): com.mojang.brigadier.arguments.ArgumentType<String> = stringType(type.shape)
 
-        override fun convert(nativeType: String): T = throw invalid("${type.expected}, read with a sender")
+        override fun convert(nativeType: String): T = throw invalid("${type.expected}, read with a sender", "'$nativeType'")
 
         override fun <S : Any> convert(nativeType: String, source: S): T =
             when (val parsed = type.parse(nativeType, PaperCommandSource(source as CommandSourceStack))) {
                 is SculkResult.Success -> parsed.value
-                is SculkFailure.InvalidInput -> throw invalid("${parsed.expected}, found ${parsed.received}")
-                is SculkFailure -> throw invalid(parsed.describe())
+                is SculkFailure.InvalidInput -> throw invalid(parsed.expected, parsed.received)
+                is SculkFailure -> throw invalid(type.expected, "'$nativeType'")
             }
 
         override fun <S : Any> listSuggestions(context: CommandContext<S>, builder: SuggestionsBuilder): CompletableFuture<Suggestions> {
@@ -122,9 +135,9 @@ internal class PaperTreeCompiler(
             return builder.buildFuture()
         }
 
-        private fun invalid(message: String): CommandSyntaxException = SimpleCommandExceptionType(
-            MessageComponentSerializer.message().serialize(net.kyori.adventure.text.Component.text("Expected $message")),
-        ).create()
+        // The same message CommandDispatcher gives, so a localised template reaches Paper's syntax errors too.
+        private fun invalid(expected: String, found: String): CommandSyntaxException =
+            SimpleCommandExceptionType(toMessage(CommandResult.InvalidArgument(name, expected, found).message(text, messages))).create()
     }
 }
 

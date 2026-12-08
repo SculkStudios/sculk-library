@@ -25,6 +25,15 @@ class SculkResultTest {
     }
 
     @Test
+    fun `two successes are equal exactly when their values are, and print their value`() {
+        assertEquals(SculkResult.Success(listOf(1, 2)), SculkResult.Success(listOf(1, 2)))
+        assertEquals(SculkResult.Success(listOf(1, 2)).hashCode(), SculkResult.Success(listOf(1, 2)).hashCode())
+        assertEquals(SculkResult.Success(null), SculkResult.Success(null))
+        assertFalse(SculkResult.Success(1) == SculkResult.Success(2))
+        assertEquals("Success(7)", SculkResult.Success(7).toString())
+    }
+
+    @Test
     fun `map and flatMap pass failures through untouched`() {
         assertSame(failure, (failure as SculkResult<Int>).map { it + 1 })
         assertSame(failure, (failure as SculkResult<Int>).flatMap { SculkResult.success(it) })

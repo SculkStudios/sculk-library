@@ -37,7 +37,7 @@ class StaffPlugin : SculkPaperPlugin() {
     private lateinit var menus: Menus
     private lateinit var dialogs: Dialogs
     private val staff = Staff()
-    private val messages = Text()
+    private val messages = Text.DEFAULT
 
     private data class Page(val number: Int = 0)
 

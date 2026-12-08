@@ -125,8 +125,8 @@ separately.
 Invalidate everyone with `invalidate()`, one audience with `invalidate(audience)` or
 `invalidate(uniqueId)`, and one pair with `invalidate(viewer, target)`. Kept values are bounded per
 placeholder, least recently used first out: `cacheSize` values (1,024 by default) for a global or
-per-player placeholder, and `cacheSize` squared for a relational one, enough for that many viewers
-each seeing that many targets.
+per-player placeholder, and `relationalCacheSize` viewer and target pairs (16,384 by default, 128
+players each seeing 128 others) for a relational one.
 
 ### Slow values load asynchronously
 
@@ -151,7 +151,7 @@ fun `a value loaded from a database never makes a render wait`() {
     assertEquals("Top 7", text.render("Top <shop_top>", resolver).plain())
 
     stored = 3
-    clock.advance(Duration.ofSeconds(30))
+    clock.advance(30.seconds)
     assertEquals("Top 7", text.render("Top <shop_top>", resolver).plain()) // stale while it reloads
     executor.tick()
     assertEquals("Top 3", text.render("Top <shop_top>", resolver).plain())

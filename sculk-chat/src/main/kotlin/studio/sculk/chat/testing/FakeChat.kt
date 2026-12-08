@@ -69,7 +69,7 @@ public class FakeChat private constructor(private val engine: ChatEngine, privat
         defaultChannel: ChatChannel = ChatChannel("global"),
         channels: List<ChatChannel> = emptyList(),
         settings: ChatSettings = ChatSettings(),
-        text: Text = Text(),
+        text: Text = Text.DEFAULT,
         clock: SculkClock = SculkClock.SYSTEM,
     ) : this(FakePlatform(), defaultChannel, channels, settings, text, clock)
 

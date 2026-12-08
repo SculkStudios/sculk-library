@@ -124,7 +124,7 @@ class DoctorTest {
     fun `reported values are never parsed as markup`() {
         val facts = missingLuckPerms.copy(plugin = missingLuckPerms.plugin.copy(name = "<red>Evil</red>"))
         val report = runtime.executor.run { doctor(FakeFactSource(facts)).run() }
-        val shown = plain(report.render(studio.sculk.text.Text()))
+        val shown = plain(report.render(studio.sculk.text.Text.DEFAULT))
         assertTrue("for <red>Evil</red> on" in shown, shown)
     }
 

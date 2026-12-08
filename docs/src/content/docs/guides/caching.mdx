@@ -255,7 +255,7 @@ fun `a profile is loaded again after ten minutes`() = runTest {
     val scope = SculkScope.root("test", FakeExecutor()) { throw it }
     val cache = Cache.open<UUID, Profile>(scope, CacheSettings(maximumSize = 10, expireAfterWrite = 10.minutes), clock)
     cache.put(id, profile)
-    clock.advance(Duration.ofMinutes(10))
+    clock.advance(10.minutes)
     assertEquals(CacheLookup.Missing, cache.getIfPresent(id))
 }
 ```

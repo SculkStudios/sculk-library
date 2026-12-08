@@ -10,6 +10,7 @@ import studio.sculk.testkit.FakeExecutor
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
+import kotlin.time.Duration.Companion.milliseconds
 
 class CronTest {
     private val executor = FakeExecutor()
@@ -39,7 +40,7 @@ class CronTest {
         scope.cron(every("* * * * *"), ZoneOffset.UTC, clock = clock) { runs += clock.now() }
         // Ticks that each take half a second of wall time: the server runs at a tenth of its speed.
         repeat(80) {
-            clock.advance(Duration.ofMillis(500))
+            clock.advance(500.milliseconds)
             executor.tick()
         }
         assertEquals(1, runs.size)

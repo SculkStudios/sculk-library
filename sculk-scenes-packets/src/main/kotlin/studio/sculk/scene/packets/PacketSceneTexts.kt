@@ -11,7 +11,6 @@ import studio.sculk.ResourceScope
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
-import studio.sculk.execution.SculkScope
 import studio.sculk.packet.Packets
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.scene.ViewerText

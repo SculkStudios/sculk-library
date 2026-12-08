@@ -200,7 +200,7 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
                 Thread.sleep(SLOW_PLACEHOLDER_MILLIS)
                 (audience as? Player)?.name?.plus(suffix.get())
             }
-            val scenes = Scenes(sculk, placeholders, Text(), PacketSceneTexts(sculk, packets, scope.resources))
+            val scenes = Scenes(sculk, placeholders, Text.DEFAULT, PacketSceneTexts(sculk, packets, scope.resources))
             val spec = scene { text("hello", "Hello <itest_greeted>", perViewer = true) }
             var shown: Scene? = null
             var id = ""
@@ -261,7 +261,7 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
                 if (viewerId == targetId) "self" else stance.get()
             }
             val plugin = this@PacketsCheckPlugin
-            val huds = Huds(sculk, placeholders, Text(), PacketBoards(plugin, packets, scope.resources))
+            val huds = Huds(sculk, placeholders, Text.DEFAULT, PacketBoards(plugin, packets, scope.resources))
             val layout = hud {
                 sidebar("Sculk", "Coins <itest_coins>", "Static line")
                 nametag(prefix = "[<itest_coins>]", suffix = "<itest_stance>")

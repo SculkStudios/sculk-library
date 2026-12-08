@@ -8,7 +8,8 @@ import studio.sculk.execution.SculkScope
 import studio.sculk.getOrNull
 import studio.sculk.testkit.FakeClock
 import studio.sculk.testkit.FakeExecutor
-import java.time.Duration
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 class RefreshTest {
@@ -30,9 +31,9 @@ class RefreshTest {
         var computed = 0
         val balance = placeholders.audience("shop:balance", Refresh.Every(5.seconds)) { ++computed }
         assertEquals(1, balance.value(steve).getOrNull())
-        clock.advance(Duration.ofMillis(4_999))
+        clock.advance(4_999.milliseconds)
         assertEquals(1, balance.value(steve).getOrNull())
-        clock.advance(Duration.ofMillis(1))
+        clock.advance(1.milliseconds)
         assertEquals(2, balance.value(steve).getOrNull())
     }
 
@@ -41,7 +42,7 @@ class RefreshTest {
         var computed = 0
         val balance = placeholders.audience("shop:balance", Refresh.UntilInvalidated) { ++computed }
         balance.value(steve)
-        clock.advance(Duration.ofDays(365))
+        clock.advance(365.days)
         assertEquals(1, balance.value(steve).getOrNull())
         balance.invalidate()
         assertEquals(2, balance.value(steve).getOrNull())
@@ -105,8 +106,8 @@ class RefreshTest {
     }
 
     @Test
-    fun `a relational placeholder keeps a value for each pair of as many viewers and targets as the cache size`() {
-        val bounded = PlaceholderRegistry(scope.child("bounded"), clock, cacheSize = 2)
+    fun `a relational placeholder keeps a value for each pair, up to its own cache size`() {
+        val bounded = PlaceholderRegistry(scope.child("bounded"), clock, cacheSize = 1, relationalCacheSize = 4)
         var computed = 0
         val colour = bounded.relational("teams:colour", Refresh.UntilInvalidated) { ++computed }
         val pairs = listOf(steve to alex, alex to steve, steve to steve, alex to alex)
@@ -117,7 +118,7 @@ class RefreshTest {
 
     @Test
     fun `a relational placeholder's values stay bounded, least recently used first out`() {
-        val bounded = PlaceholderRegistry(scope.child("bounded"), clock, cacheSize = 2)
+        val bounded = PlaceholderRegistry(scope.child("bounded"), clock, cacheSize = 1, relationalCacheSize = 4)
         val colour = bounded.relational("teams:colour", Refresh.UntilInvalidated) { "red" }
         val players = listOf(steve, alex, Viewer("Notch"))
         players.forEach { viewer -> players.forEach { target -> colour.value(viewer, target) } }

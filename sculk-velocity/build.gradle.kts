@@ -10,6 +10,7 @@ dependencies {
     api(project(":sculk-events"))
     api(project(":sculk-permissions"))
     compileOnly(libs.velocity.api)
+    testImplementation(project(":sculk-testkit"))
 }
 
 // Velocity 4 publishes its API as a Java 25 library and runs only on Java 25, so compiling against

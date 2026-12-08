@@ -124,9 +124,6 @@ public final class studio/sculk/SculkResult$Companion {
 
 public final class studio/sculk/SculkResult$Success : studio/sculk/SculkResult {
 	public fun <init> (Ljava/lang/Object;)V
-	public final fun component1 ()Ljava/lang/Object;
-	public final fun copy (Ljava/lang/Object;)Lstudio/sculk/SculkResult$Success;
-	public static synthetic fun copy$default (Lstudio/sculk/SculkResult$Success;Ljava/lang/Object;ILjava/lang/Object;)Lstudio/sculk/SculkResult$Success;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getValue ()Ljava/lang/Object;
 	public fun hashCode ()I

@@ -12,7 +12,7 @@ import kotlin.time.Duration.Companion.minutes
 class PlaceholderRegistryTest {
     private val scope = SculkScope.root("plugin", FakeExecutor()) {}
     private val placeholders = PlaceholderRegistry(scope)
-    private val text = Text()
+    private val text = Text.DEFAULT
 
     @Test
     fun `a key is namespaced and becomes a tag joined by an underscore`() {

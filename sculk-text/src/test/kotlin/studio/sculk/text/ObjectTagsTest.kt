@@ -13,7 +13,7 @@ import studio.sculk.annotation.SculkExperimental
 @OptIn(SculkExperimental::class)
 class ObjectTagsTest {
     private val plain = PlainTextComponentSerializer.plainText()
-    private val text = Text()
+    private val text = Text.DEFAULT
 
     private fun Component.flatten(): List<Component> = listOf(this) + children().flatMap { it.flatten() }
 

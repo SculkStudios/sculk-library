@@ -28,7 +28,7 @@ internal object ConfigLoader {
     class Loaded<T>(val value: T, val text: String)
 
     fun <T : Any> read(path: Path, serializer: KSerializer<T>, options: ConfigOptions<T>): SculkResult<Loaded<T>> = guarded(path, "read") {
-        val context = DecodeContext(path.name, options.environment)
+        val context = DecodeContext(path.name, options.environment, options.module)
         val loaded = if (path.exists()) upgrade(path, serializer, options, context) else generate(path, serializer, options, context)
         context.unknownKeys.forEach { options.onUnknownKey(it.path, it.line) }
         loaded
@@ -57,11 +57,11 @@ internal object ConfigLoader {
             if (original != null && original != lastWritten) return@flatMap ConfigConflict(path.name)
             guarded(path, "save") {
                 val tree = original?.let(YamlTree::parse) ?: YamlTree.emptyMapping()
-                YamlTree.merge(tree, YamlEncoding.encode(serializer, value)) { text ->
+                YamlTree.merge(tree, YamlEncoding.encode(serializer, value, options.module)) { text ->
                     Placeholders.resolveLeniently(text, options.environment)
                 }
                 setVersion(tree, options.version, first = original == null)
-                val saved = decode(tree, serializer, options, DecodeContext(path.name, options.environment))
+                val saved = decode(tree, serializer, options, DecodeContext(path.name, options.environment, options.module))
                 val text = YamlTree.print(tree)
                 if (!YamlTree.readable(text)) throw ConfigDecodingException(unwritable(path))
                 write(path, text)
@@ -78,10 +78,10 @@ internal object ConfigLoader {
         current: T,
         changes: Map<String, String>,
     ): SculkResult<T> = guarded(path, "edit") {
-        val tree = YamlEncoding.encode(serializer, current) as MappingNode
+        val tree = YamlEncoding.encode(serializer, current, options.module) as MappingNode
         // Security boundary: edited text comes from players, so a placeholder in it must never read the environment.
         changes.forEach { (key, text) -> YamlTree.set(tree, key, YamlEncoding.scalar(Placeholders.escape(text))) }
-        decode(tree, serializer, options, DecodeContext(path.name, options.environment))
+        decode(tree, serializer, options, DecodeContext(path.name, options.environment, options.module))
     }
 
     private inline fun <T> guarded(path: Path, operation: String, block: () -> T): SculkResult<T> {
@@ -119,7 +119,7 @@ internal object ConfigLoader {
                 invalid,
             )
         }
-        val tree = YamlEncoding.encode(serializer, defaults) as MappingNode
+        val tree = YamlEncoding.encode(serializer, defaults, options.module) as MappingNode
         setVersion(tree, options.version, first = true)
         tree.value.getOrNull(1)?.keyNode?.let { first -> first.blockComments = YamlEncoding.blankLine() + first.blockComments.orEmpty() }
         if (options.header.isNotEmpty()) {
@@ -146,7 +146,7 @@ internal object ConfigLoader {
             options.migrations[from]?.steps?.forEach { step -> step(tree) }
         }
         val value = decode(tree, serializer, options, context)
-        YamlTree.fillMissing(tree, YamlEncoding.encode(serializer, value) as MappingNode)
+        YamlTree.fillMissing(tree, YamlEncoding.encode(serializer, value, options.module) as MappingNode)
         setVersion(tree, options.version, first = false)
         val text = YamlTree.print(tree)
         // A file the writer cannot write back readably is left as the operator wrote it; it still loads.

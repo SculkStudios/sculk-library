@@ -12,7 +12,7 @@ import studio.sculk.text.Text
 class PlaceholderArgumentsTest {
     private val scope = SculkScope.root("plugin", FakeExecutor()) {}
     private val placeholders = PlaceholderRegistry(scope)
-    private val text = Text()
+    private val text = Text.DEFAULT
     private val steve = Viewer("Steve")
 
     private val stat = PlaceholderArgument.choice("stat", mapOf("kills" to 12, "deaths" to 3))

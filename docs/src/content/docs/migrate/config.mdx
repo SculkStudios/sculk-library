@@ -161,13 +161,15 @@ keeps running, which is the difference from `reloadConfig()`.
 To reload when an operator saves the file, and to run code on every change:
 
 ```kotlin
-settings.watch(onFailure = { failure -> logger.warning(failure.describe()) })
+settings.watch(sculk.scope) { failure -> logger.warning(failure.describe()) }
 settings.onChange { updated -> logger.info("Config reloaded: ${updated.maxPlayers} players.") }
 ```
 
-`watch` reloads a short debounce after the last write of a burst and ignores Sculk's own writes.
-Listeners run on the watcher thread unless you pass an `executor`, so move game work onto the right
-thread with [execution contexts](/migrate/scheduling/).
+`watch` reloads a short debounce after the last write of a burst, 500 ms unless you pass another
+`Duration`, and ignores Sculk's own writes. The scope owns the watcher, so it stops when the plugin
+disables. Listeners run in the scope's home context, the global region on a server, unless you pass
+another [execution context](/migrate/scheduling/), such as `ExecutionContext.Async` for a listener
+that only does I/O.
 
 ## 4. Saving a change
 
@@ -232,5 +234,7 @@ I/O, so call them from `withAsync { }`.
 - **Bukkit `ConfigurationSerializable` objects in YAML**, such as an `ItemStack` stored with
   `config.set("item", stack)`. Store the pieces as data, or describe an item with an item spec; see
   [Items](/guides/items/).
-- **Per-key type serializers like Configurate's `TypeSerializerCollection`.** Use a kotlinx.serialization serializer.
+- **Per-key type serializers like Configurate's `TypeSerializerCollection`.** Serializers are per
+  type, not per key: `ConfigSerializers.DEFAULT` covers durations, UUIDs, locales, paths and keys,
+  and `serializers` adds your own; see [Types](/guides/config/#types).
 - **`getConfig()` inside the jar as a source of defaults.** The data class is the single source.
