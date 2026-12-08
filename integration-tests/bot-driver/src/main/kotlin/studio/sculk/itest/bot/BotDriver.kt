@@ -31,6 +31,9 @@ class BotDriver(
 
     // The newest event per kind and first field, for events that report a state rather than a change.
     private val latest = HashMap<String, BotEvent>()
+
+    // What each window shows as the client was told, by window id, from every CONTENT and SLOT event seen.
+    private val windows = HashMap<String, MutableMap<Int, String>>()
     private val process: Process
     private val input: PrintStream
     private val log = File("bot-$name.log")
@@ -83,6 +86,31 @@ class BotDriver(
     private fun see(event: BotEvent) {
         seen += event
         event.fields.firstOrNull()?.let { latest["${event.kind}\t$it"] = event }
+        when (event.kind) {
+            "CONTENT" -> windows[event.fields[0]] = event.slots().toMutableMap()
+            "SLOT" -> windows.getOrPut(event.fields[0]) { mutableMapOf() }[event.fields[2].toInt()] = event.fields.getOrElse(3) { "" }
+        }
+    }
+
+    /**
+     * Waits until [window], as the client has been told so far, satisfies [matches], and returns its slots by
+     * name. Unlike [awaitSlot] it loses no update: every slot event, including those earlier waits skipped past,
+     * goes into the view.
+     */
+    fun awaitView(window: String, seconds: Long = 30, matches: (Map<Int, String>) -> Boolean): Map<Int, String> {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds)
+        while (true) {
+            windows[window]?.let { if (matches(it)) return it.toMap() }
+            val left = deadline - System.nanoTime()
+            if (left <= 0) error("window $window never matched; the client shows ${windows[window]}")
+            val event = events.poll(minOf(left, TimeUnit.SECONDS.toNanos(1)), TimeUnit.NANOSECONDS)
+            if (event == null) {
+                if (!process.isAlive && events.isEmpty()) error("$name exited with ${process.exitValue()}: ${log.readLines().takeLast(5)}")
+                continue
+            }
+            see(event)
+            if (event.kind == "DISCONNECTED") error("$name was disconnected: ${event.fields}")
+        }
     }
 
     /** Types [text] into the open anvil's rename field. */
@@ -138,7 +166,7 @@ class BotDriver(
                 if (System.nanoTime() >= deadline) error("$name saw none of $kinds within ${seconds}s; it saw ${seen.takeLast(12)}")
                 continue
             }
-            seen += event
+            see(event)
             if (event.kind == "DISCONNECTED") error("$name was disconnected: ${event.fields}")
             if (event.kind in kinds) return event
         }

@@ -25,6 +25,7 @@ import studio.sculk.inventory.MenuSession
 import studio.sculk.inventory.Menus
 import studio.sculk.inventory.menu
 import studio.sculk.inventory.signPrompt
+import studio.sculk.inventory.tabMenu
 import studio.sculk.inventory.textPrompt
 import studio.sculk.inventory.tradeMenu
 import studio.sculk.item.item
@@ -32,6 +33,7 @@ import studio.sculk.itest.bot.BotDriver
 import studio.sculk.itest.bot.slots
 import java.io.File
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -81,6 +83,8 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
 
     @EventHandler
     fun onJoin(event: PlayerJoinEvent) {
+        // The flat world's slimes would otherwise kill the client mid-suite, closing its menu and its tasks.
+        event.player.isInvulnerable = true
         event.player.inventory.setItem(0, item(Material.DIAMOND) { name = "Loot" }.create())
         joined.complete(event.player)
     }
@@ -157,13 +161,13 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
                             player.openInventory.topInventory.contents.map { it?.getData(DataComponentTypes.ITEM_NAME)?.let(plain::serialize) },
                             (player.inventory.contents.toList() + player.itemOnCursor).filterNotNull().filter { !it.isEmpty }
                                 .map { it.getData(DataComponentTypes.ITEM_NAME)?.let(plain::serialize) ?: it.type.name },
-                            player.getNearbyEntities(8.0, 8.0, 8.0).count { it is Item },
+                            player.getNearbyEntities(8.0, 8.0, 8.0).filterIsInstance<Item>().map { "${it.itemStack.type} ${it.ticksLived} ticks old" },
                         )
                     }
                     menu.close()
                     bot.await("CLOSED")
                     val intact = top[11] == "Add" && top[13] == "Count 0" && top[26] == "Next" && top.count { it == "Pane" } == 24
-                    (intact && held == listOf("Loot") && dropped == 0 && menu.state.count == 0) to
+                    (intact && held == listOf("Loot") && dropped.isEmpty() && menu.state.count == 0) to
                         "menu $top, the player holds $held, $dropped items dropped, state ${menu.state}, clicks seen ${clicks.size}"
                 }
                 verdict("burst-clicks-run-a-button-once-per-click") {
@@ -291,6 +295,7 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
                         held == mapOf(Material.COD to 4, Material.FISHING_ROD to 0, Material.EMERALD to 2)
                     ok to "handlers saw '$first', '$second'; the player holds $held"
                 }
+                tabAndScrollChecks(player, bot)
                 signChecks(player, bot)
                 verdict("scope-close-closes-menus") {
                     menus.open(player, counter, Counter())
@@ -306,6 +311,199 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
         dataFolder.mkdirs()
         File(dataFolder, "results.properties").writeText(results.entries.joinToString("\n", postfix = "\n") { (key, value) -> "$key=$value" })
         server.globalRegionScheduler.run(this) { server.shutdown() }
+    }
+
+    // Tab and scroll menus with a real client: what each switch and scroll shows, a click on a list that changed
+    // under the client, and floods of switches, scrolls and claims.
+    private fun tabAndScrollChecks(player: Player, bot: BotDriver) {
+        resetInventory(player)
+        val presses = AtomicInteger()
+        val switches = LinkedBlockingQueue<String>()
+        val tabs = tabMenu<Int>(MenuLayout.chest(3)) {
+            title("Tabs")
+            buttons(listOf(0, 1))
+            tab("alpha", 0) {
+                icon = item(Material.WHITE_BANNER) { name = "Alpha tab" }
+                selectedIcon = item(Material.LIME_BANNER) { name = "Alpha selected" }
+                render {
+                    slot(13, item(Material.APPLE) { name = "Alpha" }) { presses.incrementAndGet() }
+                    fill(item(Material.GRAY_STAINED_GLASS_PANE) { name = "Pane" })
+                }
+            }
+            tab("beta", 0) {
+                icon = item(Material.WHITE_BANNER) { name = "Beta tab" }
+                selectedIcon = item(Material.LIME_BANNER) { name = "Beta selected" }
+                render {
+                    slot(13, item(Material.BREAD) { name = "Beta" }) { presses.incrementAndGet() }
+                    slot(15, item(Material.CAKE) { name = "Cake" })
+                    fill(item(Material.GRAY_STAINED_GLASS_PANE) { name = "Pane" })
+                }
+            }
+            onTabChange { _, from, to -> switches.put("$from>$to") }
+        }
+        verdict("tab-switch-shows-the-tabs-items") {
+            clicks.clear()
+            val session = menus.open(player, tabs.menu, tabs.start())
+            val window = bot.await("WINDOW") { it.fields[2] == "Tabs" }.fields[0]
+            shows(player, bot, window, 0 to "Alpha selected", 1 to "Beta tab", 13 to "Alpha", 15 to "Pane")
+            bot.click(1)
+            shows(player, bot, window, 0 to "Alpha tab", 1 to "Beta selected", 13 to "Beta", 15 to "Cake")
+            val switched = switches.poll(15, TimeUnit.SECONDS)
+            val reopened = bot.sees("WINDOW", 1_000)
+            bot.click(0)
+            shows(player, bot, window, 0 to "Alpha selected", 1 to "Beta tab", 13 to "Alpha", 15 to "Pane")
+            val back = switches.poll(15, TimeUnit.SECONDS)
+            val state = onPlayerThread(player) { session.state.selected }
+            session.close()
+            bot.await("CLOSED")
+            (switched == "alpha>beta" && back == "beta>alpha" && !reopened && state == "alpha") to
+                "switches '$switched', '$back', reopened $reopened, selected $state"
+        }
+        verdict("burst-tab-switches-and-clicks-never-take-an-item") {
+            val session = menus.open(player, tabs.menu, tabs.start())
+            val window = bot.await("WINDOW").fields[0]
+            bot.await("CONTENT")
+            presses.set(0)
+            bot.burst(15, "CLICK", "1", "LEFT")
+            bot.burst(15, "CLICK", "13", "LEFT")
+            bot.burst(15, "CLICK", "0", "SHIFT")
+            bot.burst(15, "CLICK", "13", "HOTBAR", "0")
+            bot.burst(15, "CLICK", "15", "LEFT")
+            repeat(5) { bot.await("BURST") }
+            Thread.sleep(1_000)
+            val (top, held, dropped) = snapshot(player)
+            val selected = onPlayerThread(player) { session.state.selected }
+            // The client ends up shown what the server holds: no slot is left showing an item it does not have.
+            shows(player, bot, window, *top.mapIndexed { slot, name -> slot to name.orEmpty() }.toTypedArray())
+            session.close()
+            bot.await("CLOSED")
+            val expected = if (selected == "alpha") "Alpha" else "Beta"
+            val intact = top[13] == expected && top[0] in setOf("Alpha selected", "Alpha tab") && top[1] in setOf("Beta selected", "Beta tab")
+            (intact && held == listOf("Loot") && dropped.isEmpty() && presses.get() <= 30) to
+                "menu $top with $selected selected, the player holds $held, $dropped dropped, ${presses.get()} presses"
+        }
+        val entries = (0 until 40).map { "Entry $it" }
+        val scrolled = menu<Int>(MenuLayout.chest(3)) {
+            title("Scroll")
+            render { offset ->
+                val scroll = scroll(0..1, 0..8, { entries }, offset, { name -> item(Material.PAPER) { this.name = name } })
+                scrollButtons(
+                    scroll,
+                    backSlot = 18,
+                    forwardSlot = 26,
+                    backIcon = item(Material.ARROW) { name = "Up" },
+                    forwardIcon = item(Material.ARROW) { name = "Down" },
+                ) { next -> update { next } }
+            }
+        }
+        verdict("scroll-shows-the-right-rows") {
+            clicks.clear()
+            val session = menus.open(player, scrolled, 0)
+            val window = bot.await("WINDOW") { it.fields[2] == "Scroll" }.fields[0]
+            shows(player, bot, window, 0 to "Entry 0", 17 to "Entry 17", 18 to "", 26 to "Down")
+            bot.click(26)
+            shows(player, bot, window, 0 to "Entry 9", 17 to "Entry 26", 18 to "Up", 26 to "Down")
+            bot.click(26)
+            bot.click(26)
+            bot.click(26)
+            shows(player, bot, window, 0 to "Entry 27", 12 to "Entry 39", 13 to "", 18 to "Up", 26 to "")
+            val top = onPlayerThread(player) { names(player.openInventory.topInventory.contents.toList()) }
+            val offset = onPlayerThread(player) { session.state }
+            session.close()
+            bot.await("CLOSED")
+            (offset == 3 && top[0] == "Entry 27" && top[12] == "Entry 39" && top[13] == null && top[18] == "Up" && top[26] == null) to
+                "offset $offset, menu $top"
+        }
+        val rewards = CopyOnWriteArrayList<String>()
+        val claimed = CopyOnWriteArrayList<String>()
+        val claims = menu<Int>(MenuLayout.chest(3)) {
+            title("Claims")
+            render { offset ->
+                scroll(0..1, 0..8, { rewards.toList() }, offset, { name -> item(Material.PAPER) { this.name = name } }) { reward ->
+                    if (rewards.remove(reward)) {
+                        claimed += reward
+                        player.inventory.addItem(item(Material.PAPER) { name = reward }.create())
+                    }
+                    refresh()
+                }
+            }
+        }
+        verdict("a-click-after-the-list-changed-never-gives-a-stale-entry") {
+            resetInventory(player)
+            rewards.clear()
+            rewards.addAll((0 until 5).map { "Reward $it" })
+            claimed.clear()
+            val session = menus.open(player, claims, 0)
+            val window = bot.await("WINDOW") { it.fields[2] == "Claims" }.fields[0]
+            shows(player, bot, window, 0 to "Reward 0", 4 to "Reward 4", 5 to "")
+            // The client still shows Reward 0 in slot 0: the server's list changes without a redraw.
+            onPlayerThread(player) { rewards.add(0, "Fresh") }
+            bot.click(0)
+            shows(player, bot, window, 0 to "Fresh", 1 to "Reward 0", 5 to "Reward 4")
+            val afterStale = claimed.toList()
+            Thread.sleep(500)
+            bot.click(0)
+            shows(player, bot, window, 0 to "Reward 0", 4 to "Reward 4", 5 to "")
+            val held = onPlayerThread(player) { heldNames(player) }
+            session.close()
+            bot.await("CLOSED")
+            (afterStale.isEmpty() && claimed == listOf("Fresh") && held.sorted() == listOf("Fresh", "Loot")) to
+                "after the stale click $afterStale, then $claimed; the player holds $held"
+        }
+        verdict("burst-claims-from-a-live-list-give-each-entry-once") {
+            resetInventory(player)
+            rewards.clear()
+            rewards.addAll((0 until 12).map { "Reward $it" })
+            claimed.clear()
+            val session = menus.open(player, claims, 0)
+            val window = bot.await("WINDOW") { it.fields[2] == "Claims" }.fields[0]
+            bot.await("CONTENT")
+            bot.burst(30, "CLICK", "0", "LEFT")
+            bot.burst(30, "CLICK", "1", "SHIFT")
+            bot.burst(10, "CLICK", "2", "HOTBAR", "0")
+            repeat(3) { bot.await("BURST") }
+            Thread.sleep(1_000)
+            val (top, held, dropped) = snapshot(player)
+            val left = rewards.toList()
+            shows(player, bot, window, *top.mapIndexed { slot, name -> slot to name.orEmpty() }.toTypedArray())
+            session.close()
+            bot.await("CLOSED")
+            val papers = held.filter { it != "Loot" }
+            val every = (claimed + left).sorted() == (0 until 12).map { "Reward $it" }.sorted()
+            val shown = top.filterNotNull()
+            (claimed.distinct() == claimed && papers.sorted() == claimed.sorted() && every && dropped.isEmpty() && shown == left.take(18)) to
+                "claimed $claimed, left $left, the player holds $held, $dropped dropped, menu $top"
+        }
+    }
+
+    // A timeout names what the server saw, as the client's log alone cannot tell a lost click from a lost update.
+    private fun shows(player: Player, bot: BotDriver, window: String, vararg expected: Pair<Int, String>) {
+        try {
+            bot.awaitView(window, 15) { view -> expected.all { (slot, name) -> view[slot].orEmpty() == name } }
+        } catch (timeout: IllegalStateException) {
+            val server = onPlayerThread(player) { names(player.openInventory.topInventory.contents.toList()) }
+            error("${timeout.message}; expected ${expected.toList()}, the server has $server and saw clicks ${clicks.toList()}")
+        }
+    }
+
+    private fun resetInventory(player: Player) = onPlayerThread(player) {
+        player.inventory.clear()
+        player.setItemOnCursor(null)
+        player.inventory.setItem(0, item(Material.DIAMOND) { name = "Loot" }.create())
+    }
+
+    private fun names(items: List<ItemStack?>): List<String?> = items.map { it?.getData(DataComponentTypes.ITEM_NAME)?.let(plain::serialize) }
+
+    private fun heldNames(player: Player): List<String> = (player.inventory.contents.toList() + player.itemOnCursor).filterNotNull().filter { !it.isEmpty }
+        .map { it.getData(DataComponentTypes.ITEM_NAME)?.let(plain::serialize) ?: it.type.name }
+
+    /** The open menu's slots by name, what the player holds with the cursor, and items lying near them. */
+    private fun snapshot(player: Player): Triple<List<String?>, List<String>, List<String>> = onPlayerThread(player) {
+        Triple(
+            names(player.openInventory.topInventory.contents.toList()),
+            heldNames(player),
+            player.getNearbyEntities(8.0, 8.0, 8.0).filterIsInstance<Item>().map { "${it.itemStack.type} ${it.ticksLived} ticks old" },
+        )
     }
 
     // Sign prompts need Paper's client-only sign editor, which 1.21.4 lacks: there a prompt is refused.
