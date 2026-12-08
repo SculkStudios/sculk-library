@@ -171,6 +171,9 @@ jobs:
           - suite: examples
             about: Example plugins on every server
             task: ":integration-tests:examples:verifyExamples"
+          - suite: leaks
+            about: A plugin using most of Sculk disabled under a real client on the oldest and newest Paper anchors, its class loader collected
+            task: ":integration-tests:leaks:verifyLeaks"
           - suite: velocity
             about: Velocity, the network example and a Paper backend over plugin messaging
             task: ":integration-tests:velocity:verifyVelocity"
