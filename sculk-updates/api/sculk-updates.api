@@ -1,0 +1,187 @@
+public final class studio/sculk/update/PluginVersion : java/lang/Comparable {
+	public static final field Companion Lstudio/sculk/update/PluginVersion$Companion;
+	public synthetic fun compareTo (Ljava/lang/Object;)I
+	public fun compareTo (Lstudio/sculk/update/PluginVersion;)I
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/update/PluginVersion$Companion {
+	public final fun parse (Ljava/lang/String;)Lstudio/sculk/update/PluginVersion;
+}
+
+public final class studio/sculk/update/UpdateCheckFailed : studio/sculk/SculkFailure {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getReason ()Ljava/lang/String;
+	public final fun getService ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/update/UpdateChecker {
+	public static final field Companion Lstudio/sculk/update/UpdateChecker$Companion;
+	public abstract fun check (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getCurrent ()Ljava/lang/String;
+	public abstract fun getLast ()Lstudio/sculk/update/UpdateStatus;
+}
+
+public final class studio/sculk/update/UpdateChecker$Companion {
+	public final fun http-ck1zr5g (Lstudio/sculk/update/UpdateSource;Ljava/lang/String;JJLstudio/sculk/time/SculkClock;)Lstudio/sculk/update/UpdateChecker;
+	public static synthetic fun http-ck1zr5g$default (Lstudio/sculk/update/UpdateChecker$Companion;Lstudio/sculk/update/UpdateSource;Ljava/lang/String;JJLstudio/sculk/time/SculkClock;ILjava/lang/Object;)Lstudio/sculk/update/UpdateChecker;
+}
+
+public final class studio/sculk/update/UpdateNotices {
+	public final fun getEnabled ()Z
+	public final fun getStatus ()Lstudio/sculk/update/UpdateStatus;
+	public final fun greet (Lnet/kyori/adventure/audience/Audience;Lstudio/sculk/permission/PermissionSubject;)V
+	public final fun stop ()V
+}
+
+public final class studio/sculk/update/UpdateSettings {
+	public static final field Companion Lstudio/sculk/update/UpdateSettings$Companion;
+	public fun <init> ()V
+	public fun <init> (ZZI)V
+	public synthetic fun <init> (ZZIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Z
+	public final fun component2 ()Z
+	public final fun component3 ()I
+	public final fun copy (ZZI)Lstudio/sculk/update/UpdateSettings;
+	public static synthetic fun copy$default (Lstudio/sculk/update/UpdateSettings;ZZIILjava/lang/Object;)Lstudio/sculk/update/UpdateSettings;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCheckEveryHours ()I
+	public final fun getEnabled ()Z
+	public final fun getNotifyOnJoin ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class studio/sculk/update/UpdateSettings$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lstudio/sculk/update/UpdateSettings$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lstudio/sculk/update/UpdateSettings;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lstudio/sculk/update/UpdateSettings;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class studio/sculk/update/UpdateSettings$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public abstract interface class studio/sculk/update/UpdateSource {
+	public abstract fun getEndpoint ()Ljava/lang/String;
+	public abstract fun getPage ()Ljava/lang/String;
+	public abstract fun getService ()Ljava/lang/String;
+}
+
+public final class studio/sculk/update/UpdateSource$GitHub : studio/sculk/update/UpdateSource {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/update/UpdateSource$GitHub;
+	public static synthetic fun copy$default (Lstudio/sculk/update/UpdateSource$GitHub;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/update/UpdateSource$GitHub;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getApiUrl ()Ljava/lang/String;
+	public fun getEndpoint ()Ljava/lang/String;
+	public fun getPage ()Ljava/lang/String;
+	public final fun getRepository ()Ljava/lang/String;
+	public fun getService ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/update/UpdateSource$Hangar : studio/sculk/update/UpdateSource {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/update/UpdateSource$Hangar;
+	public static synthetic fun copy$default (Lstudio/sculk/update/UpdateSource$Hangar;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/update/UpdateSource$Hangar;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getApiUrl ()Ljava/lang/String;
+	public final fun getChannel ()Ljava/lang/String;
+	public fun getEndpoint ()Ljava/lang/String;
+	public fun getPage ()Ljava/lang/String;
+	public final fun getProject ()Ljava/lang/String;
+	public fun getService ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/update/UpdateSource$Modrinth : studio/sculk/update/UpdateSource {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/util/Set;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/util/Set;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Ljava/util/Set;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/util/List;Ljava/util/Set;Ljava/lang/String;)Lstudio/sculk/update/UpdateSource$Modrinth;
+	public static synthetic fun copy$default (Lstudio/sculk/update/UpdateSource$Modrinth;Ljava/lang/String;Ljava/util/List;Ljava/util/Set;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/update/UpdateSource$Modrinth;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getApiUrl ()Ljava/lang/String;
+	public fun getEndpoint ()Ljava/lang/String;
+	public final fun getLoaders ()Ljava/util/List;
+	public fun getPage ()Ljava/lang/String;
+	public final fun getProject ()Ljava/lang/String;
+	public fun getService ()Ljava/lang/String;
+	public final fun getTypes ()Ljava/util/Set;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/update/UpdateStatus {
+	public abstract fun getCurrent ()Ljava/lang/String;
+}
+
+public final class studio/sculk/update/UpdateStatus$Available : studio/sculk/update/UpdateStatus {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/update/UpdateStatus$Available;
+	public static synthetic fun copy$default (Lstudio/sculk/update/UpdateStatus$Available;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/update/UpdateStatus$Available;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getCurrent ()Ljava/lang/String;
+	public final fun getLatest ()Ljava/lang/String;
+	public final fun getPage ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/update/UpdateStatus$UpToDate : studio/sculk/update/UpdateStatus {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lstudio/sculk/update/UpdateStatus$UpToDate;
+	public static synthetic fun copy$default (Lstudio/sculk/update/UpdateStatus$UpToDate;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/update/UpdateStatus$UpToDate;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getCurrent ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/update/Updates {
+	public static final field DEFAULT_TEMPLATE Ljava/lang/String;
+	public static final field DISABLE_PROPERTY Ljava/lang/String;
+	public static final field INSTANCE Lstudio/sculk/update/Updates;
+	public final fun start-B8UsjHI (Lstudio/sculk/runtime/SculkRuntime;Lstudio/sculk/update/UpdateChecker;Lstudio/sculk/update/UpdateSettings;Ljava/lang/String;Lstudio/sculk/text/Text;Ljava/lang/String;J)Lstudio/sculk/update/UpdateNotices;
+	public static synthetic fun start-B8UsjHI$default (Lstudio/sculk/update/Updates;Lstudio/sculk/runtime/SculkRuntime;Lstudio/sculk/update/UpdateChecker;Lstudio/sculk/update/UpdateSettings;Ljava/lang/String;Lstudio/sculk/text/Text;Ljava/lang/String;JILjava/lang/Object;)Lstudio/sculk/update/UpdateNotices;
+}
+
+public final class studio/sculk/update/testing/FakeUpdateChecker : studio/sculk/update/UpdateChecker {
+	public fun <init> (Ljava/lang/String;Lstudio/sculk/SculkResult;)V
+	public synthetic fun <init> (Ljava/lang/String;Lstudio/sculk/SculkResult;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun check (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getAnswer ()Lstudio/sculk/SculkResult;
+	public final fun getChecks ()I
+	public fun getCurrent ()Ljava/lang/String;
+	public fun getLast ()Lstudio/sculk/update/UpdateStatus;
+	public final fun publish (Ljava/lang/String;Ljava/lang/String;)V
+	public static synthetic fun publish$default (Lstudio/sculk/update/testing/FakeUpdateChecker;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)V
+	public final fun setAnswer (Lstudio/sculk/SculkResult;)V
+}
+
