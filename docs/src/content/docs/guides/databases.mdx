@@ -213,6 +213,22 @@ match everything with `%`. A property the entity lacks, or a field of the wrong 
 `IllegalArgumentException` before anything is sent. So does updating the key, or setting a property
 that is not nullable to null.
 
+### Large tables
+
+`select` reads every matching row into one list. For a table too large for that, `forEachPage` hands
+the rows over a page at a time, in key order:
+
+```kotlin
+val reset: Long = accounts.forEachPage(field(Account::rank) eq Rank.MEMBER, pageSize = 500) { page ->
+    page.forEach { account -> mailbox.send(account.uuid, seasonEnded) }
+}.getOrThrow()
+```
+
+Each page is a query of its own for the rows after the last key of the page before, so no connection
+or lock is held between pages, the block may suspend and use the database, and the thousandth page costs
+what the first does. A row added behind the position while it walks is not seen. A failed page ends the
+walk and is returned.
+
 ## Generated keys
 
 Mark an `Int` or `Long` key `@GeneratedKey` and the engine numbers new rows. `insertAndGetKey` adds
