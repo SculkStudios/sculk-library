@@ -284,6 +284,8 @@ public abstract interface class studio/sculk/data/Repository {
 	public abstract fun findAll (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun findBy (Ljava/lang/String;Ljava/lang/Object;Lkotlinx/serialization/KSerializer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun findById (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun forEachPage (Lstudio/sculk/data/Condition;ILkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun forEachPage$default (Lstudio/sculk/data/Repository;Lstudio/sculk/data/Condition;ILkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun getTable ()Ljava/lang/String;
 	public abstract fun insert (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun insertAll (Ljava/util/Collection;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -296,6 +298,7 @@ public abstract interface class studio/sculk/data/Repository {
 }
 
 public final class studio/sculk/data/Repository$DefaultImpls {
+	public static synthetic fun forEachPage$default (Lstudio/sculk/data/Repository;Lstudio/sculk/data/Condition;ILkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static fun select (Lstudio/sculk/data/Repository;Lstudio/sculk/data/Condition;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 

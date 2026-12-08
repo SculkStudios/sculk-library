@@ -315,6 +315,20 @@ abstract class EngineContract {
     }
 
     @Test
+    fun `paging over text keys hands every row over once, mixed case and non-ASCII included`() = real {
+        val players = database.repository<Player, String>(table("wallets")).getOrThrow()
+        val ids = listOf("a", "B", "b", "Z", "é", "zz", "_", "%", "Steve", "steve", "a ", "🎮")
+        players.insertAll(ids.map { Player(it, 1) }).getOrThrow()
+        val seen = mutableListOf<String>()
+
+        val handed = players.forEachPage(pageSize = 5) { page -> seen += page.map { it.id } }.getOrThrow()
+
+        assertEquals(ids.size.toLong(), handed)
+        assertEquals(ids.sorted(), seen.sorted())
+        assertEquals(ids.size, seen.toSet().size)
+    }
+
+    @Test
     fun `a transaction spanning two repositories commits both`() = real {
         val profiles = database.repository<Profile, String>(table("profiles")).getOrThrow()
         val entries = database.repository<Entry, Long>(table("entries")).getOrThrow()

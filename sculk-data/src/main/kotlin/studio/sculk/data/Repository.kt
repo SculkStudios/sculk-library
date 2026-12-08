@@ -92,6 +92,22 @@ public interface Repository<T : Any, K : Any> {
 
     /** Removes every row matching [where] and returns how many there were. Throws as [select] does. */
     public suspend fun delete(where: Condition): SculkResult<Int>
+
+    /**
+     * Hands every row matching [where], or every row when it is null, to [action], [pageSize] rows at a
+     * time in key order, and returns how many rows it handed over. Use it for tables too large to read
+     * with one [select].
+     *
+     * Each page is a query of its own for the rows after the last key of the page before (keyset
+     * paging): no connection or lock is held between pages, [action] may suspend and use the database,
+     * and a page late in the table costs what the first does. Each page reads the table as it stands
+     * then, so a row added or rekeyed behind the position is not seen and one ahead of it is. Inside
+     * [Database.transaction] every page reads within the transaction.
+     *
+     * A failed page ends the walk and is returned; what [action] throws reaches the caller. Throws
+     * [IllegalArgumentException] for a [pageSize] outside 1 to 10 000, and as [select] does.
+     */
+    public suspend fun forEachPage(where: Condition? = null, pageSize: Int = 500, action: suspend (List<T>) -> Unit): SculkResult<Long>
 }
 
 /** [Repository.findBy] with the serializer of [V]. */

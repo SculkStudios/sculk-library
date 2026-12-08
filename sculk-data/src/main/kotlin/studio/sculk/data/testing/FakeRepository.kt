@@ -8,6 +8,7 @@ import studio.sculk.data.ColumnType
 import studio.sculk.data.Condition
 import studio.sculk.data.EntitySchema
 import studio.sculk.data.LOCK_OUTSIDE_TRANSACTION
+import studio.sculk.data.Paging
 import studio.sculk.data.Query
 import studio.sculk.data.QueryRules
 import studio.sculk.data.Repository
@@ -86,6 +87,9 @@ internal class FakeRepository<T : Any, K : Any>(
             }
         }
     }
+
+    override suspend fun forEachPage(where: Condition?, pageSize: Int, action: suspend (List<T>) -> Unit): SculkResult<Long> =
+        Paging.pages(schema, where, pageSize, { select(it) }, action)
 
     override suspend fun select(query: Query): SculkResult<List<T>> {
         check(!query.locking || database.inTransaction()) { LOCK_OUTSIDE_TRANSACTION }
