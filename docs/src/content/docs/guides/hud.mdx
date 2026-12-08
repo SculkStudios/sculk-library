@@ -107,6 +107,34 @@ unit test without a server.
 turns it back on. The choice is kept in the player's data, so it survives rejoins and restarts; neither
 rules nor a default show a hidden player anything, though `huds.show` still does when asked.
 
+## Sidebar numbers and alignment
+
+A sidebar line can show text at its right in place of its score number, and the other lines their
+score numbers in a style or nothing (`@SculkExperimental`):
+
+```kotlin
+val stats = hud {
+    sidebar(
+        "<primary>Stats",
+        listOf(
+            SidebarLine("Kills", "<value><player_kills>"),
+            SidebarLine("Deaths", "<value><player_deaths>"),
+            SidebarLine("<muted>play.sculk.studio"),
+        ),
+        numberStyle = null, // no numbers where a line has no text of its own; a Style shows them styled
+        align = SidebarAlign.CENTER,
+    )
+}
+```
+
+The right-hand text is a template like the line and redraws with it. The client right-aligns it, so a
+column of values lines up by itself. Number formats need a 1.20.3 or later client; an older one, through
+ViaVersion, shows each line's plain score number, which counts down to 1 at the bottom line.
+
+`SidebarAlign.CENTER` and `RIGHT` pad each line on the left with spaces measured in the default font,
+bold spaces included, so the lines centre or right-align to the widest. The client has no alignment of
+its own, so a line in a resource-pack font, or with characters outside Latin-1, lines up only roughly.
+
 ## Sharing the sidebar
 
 Several modules of a plugin can add lines to one sidebar without knowing each other's layouts
@@ -323,8 +351,37 @@ from every client, and everything goes when the `PacketBoards`'s scope closes.
   that only its player gets the sidebar, both get the nametag and below-name line, a placeholder
   change redraws them and closing removes them: over PacketEvents on Paper 1.21.4, 26.3 and Folia
   26.3, and over ProtocolLib on Paper 1.21.4 and 26.3. Each client seeing its own relational
-  nametag text is checked over PacketEvents on Paper 26.3 and Folia 26.3.
+  nametag text is checked over PacketEvents on Paper 26.3 and Folia 26.3. The same suite checks sidebar
+  sections, fixed and styled sidebar numbers, and a fixed tab layout with a skin and latency that only
+  its viewer sees.
 </Aside>
+
+### A fixed tab layout
+
+`PacketTabLayout` (`@SculkExperimental`) replaces a viewer's tab list with 80 fixed slots, four columns of
+twenty, drawn with fake entries sent to that viewer alone. Each slot has its text, a skin for its head and a
+latency for its signal bars:
+
+```kotlin
+val tab = PacketTabLayout(packets)
+tab.show(
+    player.uniqueId,
+    mapOf(
+        PacketTabLayout.slot(0, 0) to TabSlot(text("<b>Sculk Network")),
+        PacketTabLayout.slot(1, 0) to TabSlot(text("Online: 42"), latency = 30),
+        PacketTabLayout.slot(3, 19) to TabSlot(text("play.sculk.studio"), skin = ProfileTextures(value, signature)),
+    ),
+)
+// on quit: tab.left(player.uniqueId); to give the real list back: tab.hide(player.uniqueId)
+```
+
+Slots left out are blank. The client shows 80 entries at most, so while the layout shows, real players drop
+out of view. Each `show` sends only the slots that changed; a new skin replaces its entry, since the client
+keeps an entry's skin until the entry goes. Entries sort by list order on 1.21.2 and later clients and by
+profile name on older ones, which see the same layout unless a real player is in a scoreboard team the
+client sorts first. The layout renders no templates itself: render them with your `Text` and placeholders,
+and call `show` again when a value changes. In a unit test, build it over `FakePackets` and read the
+`PlayerInfoAdd` packets each viewer `received()`.
 
 `FakePackets` from `sculk-testkit` records the scoreboard packets like any other: a plugin that
 sends `ScoreboardObjective`, `ScoreboardScore` or `ScoreboardTeam` itself reads what each viewer

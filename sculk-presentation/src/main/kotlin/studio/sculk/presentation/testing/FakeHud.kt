@@ -99,7 +99,8 @@ public class FakeHud(
 
     /**
      * Every surface shown now as plain text, one per line in a fixed order: the action bar, the boss
-     * bars by id, the tab list, the sidebar with its lines indented, the nametag and the below-name line.
+     * bars by id, the tab list, the sidebar with its lines indented, each followed by ` | ` and its number when it
+     * shows one, the nametag and the below-name line. Alignment padding shows as the spaces it adds.
      */
     public fun snapshot(): String = buildList {
         shown.actionBar?.let { add("action bar: ${plain(it)}") }
@@ -109,7 +110,12 @@ public class FakeHud(
         shown.tabList?.let { add("tab list: ${plain(it.header)} / ${plain(it.footer)}") }
         shown.sidebar?.let { sidebar ->
             add("sidebar: ${plain(sidebar.title)}")
-            sidebar.lines.forEach { add("  ${plain(it)}") }
+            sidebar.lines.forEachIndexed { index, line ->
+                val number =
+                    sidebar.numbers.getOrNull(index)?.let { " | ${plain(it)}" }
+                        ?: sidebar.numberStyle?.let { " | ${sidebar.lines.size - index}" }
+                add("  ${plain(line)}${number.orEmpty()}")
+            }
         }
         shown.nametag?.let { add("nametag: ${plain(it.prefix)} | ${plain(it.suffix)}") }
         shown.belowName?.let { add("below name: ${plain(it.text)}") }

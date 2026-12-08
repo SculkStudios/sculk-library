@@ -1,6 +1,8 @@
 package studio.sculk.presentation.packets
 
 import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.format.NamedTextColor
+import net.kyori.adventure.text.format.Style
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -18,6 +20,7 @@ import studio.sculk.packet.ScoreboardSlot
 import studio.sculk.packet.ScoreboardTeam
 import studio.sculk.presentation.NametagText
 import studio.sculk.presentation.PerViewer
+import studio.sculk.presentation.SidebarRow
 import studio.sculk.testkit.FakeEntity
 import studio.sculk.testkit.FakePackets
 import studio.sculk.testkit.FakeRuntime
@@ -65,7 +68,7 @@ class BoardEngineTest {
     @Test
     fun `a sidebar is one objective without numbers and a redraw sends only the lines that changed`() {
         val board = engine.open(steve.id, "Steve")
-        assertTrue(board.sidebar(text("Sculk"), listOf(text("Coins 10"), text("Static"))))
+        assertTrue(board.sidebar(text("Sculk"), rows("Coins 10", "Static")))
         assertEquals(
             listOf(
                 ScoreboardObjective("skabc123s", ScoreboardObjective.Action.CREATE, text("Sculk"), ScoreFormat.Blank),
@@ -75,9 +78,9 @@ class BoardEngineTest {
             ),
             received(steve.id),
         )
-        board.sidebar(text("Sculk"), listOf(text("Coins 11"), text("Static")))
+        board.sidebar(text("Sculk"), rows("Coins 11", "Static"))
         assertEquals(listOf(ScoreboardScore("skabc123s.0", "skabc123s", 2, text("Coins 11"))), received(steve.id))
-        board.sidebar(text("Sculk"), listOf(text("Coins 11")))
+        board.sidebar(text("Sculk"), rows("Coins 11"))
         assertEquals(
             listOf(ScoreboardScore("skabc123s.0", "skabc123s", 1, text("Coins 11")), ResetScore("skabc123s.1", "skabc123s")),
             received(steve.id),
@@ -86,15 +89,36 @@ class BoardEngineTest {
     }
 
     @Test
+    fun `a sidebar's numbers are fixed text per line over the objective's style, and a change of style updates only the objective`() {
+        val board = engine.open(steve.id, "Steve")
+        val gold = Style.style(NamedTextColor.GOLD)
+        board.sidebar(text("Sculk"), listOf(SidebarRow(text("Kills"), text("5")), SidebarRow(text("Rank"))), gold)
+        assertEquals(
+            listOf(
+                ScoreboardObjective("skabc123s", ScoreboardObjective.Action.CREATE, text("Sculk"), ScoreFormat.Styled(gold)),
+                DisplayObjective(ScoreboardSlot.SIDEBAR, "skabc123s"),
+                ScoreboardScore("skabc123s.0", "skabc123s", 2, text("Kills"), ScoreFormat.Fixed(text("5"))),
+                ScoreboardScore("skabc123s.1", "skabc123s", 1, text("Rank")),
+            ),
+            received(steve.id),
+        )
+        board.sidebar(text("Sculk"), listOf(SidebarRow(text("Kills"), text("5")), SidebarRow(text("Rank"))))
+        assertEquals(
+            listOf(ScoreboardObjective("skabc123s", ScoreboardObjective.Action.UPDATE, text("Sculk"), ScoreFormat.Blank)),
+            received(steve.id),
+        )
+    }
+
+    @Test
     fun `a sidebar that yields to another board removes its objective before it is ever created again`() {
         val board = engine.open(steve.id, "Steve")
-        board.sidebar(text("Sculk"), listOf(text("Line")))
+        board.sidebar(text("Sculk"), rows("Line"))
         received(steve.id)
         server.foreignBoard = true
-        assertFalse(board.sidebar(text("Sculk"), listOf(text("Line"))))
+        assertFalse(board.sidebar(text("Sculk"), rows("Line")))
         assertEquals(listOf(ScoreboardObjective("skabc123s", ScoreboardObjective.Action.REMOVE)), received(steve.id))
         server.foreignBoard = false
-        assertTrue(board.sidebar(text("Sculk"), listOf(text("Line"))))
+        assertTrue(board.sidebar(text("Sculk"), rows("Line")))
         assertEquals(ScoreboardObjective.Action.CREATE, (received(steve.id).first() as ScoreboardObjective).action)
     }
 
@@ -102,7 +126,7 @@ class BoardEngineTest {
     fun `hiding the sidebar shows the main board's own sidebar again`() {
         server.sidebar = "kills"
         val board = engine.open(steve.id, "Steve")
-        board.sidebar(text("Sculk"), listOf(text("Line")))
+        board.sidebar(text("Sculk"), rows("Line"))
         received(steve.id)
         board.hideSidebar()
         assertEquals(
@@ -200,7 +224,7 @@ class BoardEngineTest {
     @Test
     fun `closing the engine removes everything from every client and later calls send nothing`() {
         val board = engine.open(steve.id, "Steve")
-        board.sidebar(text("Sculk"), listOf(text("Line")))
+        board.sidebar(text("Sculk"), rows("Line"))
         board.nametag(NametagText(text("a"), text("b")))
         board.belowName(text("c"))
         received(steve.id)
@@ -216,7 +240,7 @@ class BoardEngineTest {
             received(steve.id),
         )
         assertEquals(3, received(alex.id).size)
-        assertTrue(board.sidebar(text("Sculk"), listOf(text("Again"))))
+        assertTrue(board.sidebar(text("Sculk"), rows("Again")))
         board.close()
         assertTrue(received(steve.id).isEmpty())
     }
@@ -233,4 +257,6 @@ class BoardEngineTest {
         board.nametag(NametagText(text("a"), text("b")))
         assertTrue(received(steve.id).isEmpty())
     }
+
+    private fun rows(vararg lines: String) = lines.map { SidebarRow(text(it)) }
 }

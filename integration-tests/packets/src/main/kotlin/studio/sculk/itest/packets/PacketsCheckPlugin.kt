@@ -3,6 +3,8 @@
 package studio.sculk.itest.packets
 
 import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.format.NamedTextColor
+import net.kyori.adventure.text.format.Style
 import org.bukkit.Bukkit
 import org.bukkit.Color
 import org.bukkit.Location
@@ -39,15 +41,19 @@ import studio.sculk.packet.PacketBlock
 import studio.sculk.packet.PacketPriority
 import studio.sculk.packet.PacketType
 import studio.sculk.packet.Packets
+import studio.sculk.packet.ProfileTextures
 import studio.sculk.paper.SculkPaperPlugin
 import studio.sculk.placeholder.PlaceholderRegistry
 import studio.sculk.placeholder.Refresh
 import studio.sculk.presentation.Huds
 import studio.sculk.presentation.PlayerHud
+import studio.sculk.presentation.SidebarLine
 import studio.sculk.presentation.SidebarSection
 import studio.sculk.presentation.ToastKind
 import studio.sculk.presentation.hud
 import studio.sculk.presentation.packets.PacketBoards
+import studio.sculk.presentation.packets.PacketTabLayout
+import studio.sculk.presentation.packets.TabSlot
 import studio.sculk.presentation.packets.PacketTabListEntries
 import studio.sculk.presentation.packets.PacketToasts
 import studio.sculk.scene.Anchor
@@ -308,6 +314,43 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
                 top.close()
                 bot.await("SIDEBAR") { it.fields == listOf("Sculk", "Coins 11|Static line") }
                 true to "stacked, then removed"
+            }
+
+            results.verdict("packet-sidebar-numbers-show-fixed-text-and-styled-scores") {
+                val stats = hud {
+                    sidebar(
+                        "Stats",
+                        listOf(SidebarLine("Kills", "<itest_coins>"), SidebarLine("Rank")),
+                        numberStyle = Style.style(NamedTextColor.GOLD),
+                    )
+                }
+                huds.show(player, stats).getOrThrow()
+                val numbers = try {
+                    bot.await("SIDEBAR") { it.fields == listOf("Stats", "Kills|Rank") }
+                    bot.await("SIDEBARNUMBERS") { it.fields == listOf("STYLED:gold", "11|1") }
+                } finally {
+                    // The checks after this one need the first layout back, whatever happened here.
+                    shown = huds.show(player, layout).getOrThrow()
+                }
+                bot.await("SIDEBAR") { it.fields == listOf("Sculk", "Coins 11|Static line") }
+                true to "the client drew ${numbers.fields}"
+            }
+
+            results.verdict("a-fixed-tab-layout-with-skins-and-latency-reaches-only-its-viewer") {
+                val tab = PacketTabLayout(packets)
+                val last = PacketTabLayout.slot(PacketTabLayout.COLUMNS - 1, PacketTabLayout.ROWS - 1)
+                tab.show(player.uniqueId, mapOf(0 to TabSlot(Component.text("First"), latency = 150), last to TabSlot(Component.text("Last"))))
+                bot.await("TABNAME") { it.fields[1] == "Last" }
+                val listed = bot.count("PLAYERINFO") { it.fields[1].startsWith("!") && it.fields[2] == "true" }
+                val latency = bot.count("TABLATENCY") { it.fields[1] == "150" }
+                val skin = ProfileTextures(SKIN)
+                tab.show(player.uniqueId, mapOf(0 to TabSlot(Component.text("First"), skin, latency = 150), last to TabSlot(Component.text("Last"))))
+                val reskinned = bot.await("PLAYERINFO") { it.fields[3] == SKIN }
+                tab.hide(player.uniqueId)
+                bot.await("PLAYERINFOGONE")
+                val leaked = other.sees("TABNAME", 1_500) { it.fields[1] == "Last" }
+                (listed >= PacketTabLayout.SLOTS && latency >= 1 && !leaked) to
+                    "listed entries $listed, latency updates $latency, skin on ${reskinned.fields[1]}, OtherBot saw it: $leaked"
             }
 
             results.verdict("closing-the-hud-removes-the-packet-boards-from-every-client") {
@@ -573,3 +616,6 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
 
 // Long enough that a render on a network thread would visibly stall it.
 private const val SLOW_PLACEHOLDER_MILLIS = 150L
+
+// A skin's textures property as Mojang encodes it; the client fetches nothing until it draws the head.
+private const val SKIN = "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvc2N1bGsifX19"

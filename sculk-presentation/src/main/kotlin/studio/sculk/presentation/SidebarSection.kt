@@ -30,12 +30,12 @@ public class SidebarSection(
 
     internal companion object {
         /**
-         * The lines a sidebar shows: [own] as a section of priority 0 ahead of [sections] of the same priority,
+         * The lines a sidebar shows, with their numbers: [own] as a section of priority 0 ahead of [sections] of the same priority,
          * then the rest by priority, highest first, cut to the sidebar's line limit.
          */
-        fun stack(own: List<String>, sections: List<SidebarSection>): List<String> {
+        fun stack(own: List<SidebarLine>, sections: List<SidebarSection>): List<SidebarLine> {
             if (sections.isEmpty()) return own
-            val ranked = (listOf(0 to own) + sections.map { it.priority to it.lines })
+            val ranked = (listOf(0 to own) + sections.map { section -> section.priority to section.lines.map { SidebarLine(it) } })
                 .withIndex()
                 .sortedWith(compareBy({ -it.value.first }, { it.index }))
             return ranked.flatMap { it.value.second }.take(Surface.Sidebar.MAX_LINES)
