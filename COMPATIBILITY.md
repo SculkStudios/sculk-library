@@ -76,6 +76,11 @@ Seed table from the jar scans (native since; states on older anchors). Only vers
 | Dialogs | 1.21.7 | Unavailable; fallback is a developer decision per dialog |
 | Registry modification | per registry: enchantments and game events 1.21; damage types, banners, paintings 1.21.4; dialogs, jukebox songs, instruments, animal variants 1.21.11; trim materials and patterns 26.2; decorated pot patterns 26.3 | Unavailable per registry; `RegistryFreezeEvent` gone by 1.21.11, use `compose()` |
 | Datapack discovery | 1.21.4 (still experimental in 26.3) | — |
+| Typed registry content (`sculk-registry` `register*`) | per registry, as Registry modification; instrument `durabilityDamage` 26.3 | UnsupportedCapability where the registry or field is missing; bootstrap only, so `paper-plugin.yml` plugins only (ADR-0057) |
+| Tag registration (`LifecycleEvents.TAGS` pre-flatten) | 1.21, so every anchor | UnsupportedCapability for a registry Paper's tag event does not cover |
+| Loot changes on `LootGenerateEvent` | every anchor | — ; containers only: mob drops and fishing do not fire it; no writable loot table registry on any anchor, so new tables are datapacks |
+| Custom advancements as a bootstrap datapack | every anchor; root backgrounds are texture paths on 1.21.4 and asset ids from 1.21.5 | — ; `PlayerAdvancementRevokeEvent` exists only on 26.3 and Sculk does not rely on it |
+| Data-driven brewing recipes (`BrewingRecipe`) | 26.3 | Emulated through `PotionMix` on older anchors, chosen by a constructor probe |
 | Brigadier command API | 1.21, so every anchor (experimental until 26.2 b100) | — ; individual `ArgumentTypes` factories are newer, see Experimental API |
 | Connection and configuration-phase API | 1.21.7 | Degraded through login and join events |
 | Client brand on the connection | 26.2 | Degraded through `Player.getClientBrandName` |

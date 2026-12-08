@@ -68,8 +68,9 @@ val ingot = cooking(NamespacedKey(this, "sculk_ingot"), RecipeSpec.Cooker.BLASTI
 }
 ```
 
-A brewing recipe is added to Paper's potion brewer as a potion mix under its key, and removed from
-it with the scope. Unlike the other types, its key is not checked against taken recipe keys.
+A brewing recipe is a data-driven `BrewingRecipe` on 26.3, which deprecated Paper's potion brewer,
+and a potion mix under its key on older versions; either way it is removed with the scope. On the
+older versions its key is not checked against taken recipe keys, as potion mixes are not recipes.
 
 ## Ingredients
 
@@ -78,9 +79,16 @@ it with the scope. Unlike the other types, its key is not checked against taken 
 - `Ingredient.exact(blade)`: a stack made from that item spec, components included, for recipes
   that take a custom item and not any item of its type.
 
+An exact ingredient must differ from a plain item of its type in more than a player can change. A
+spec that is a vanilla item with only a custom name, enchantments, damage or a dye colour could be
+made at an anvil or crafting table, so a renamed echo shard would brew your custom potion. Such a
+spec is refused when the recipe is registered (`IllegalArgumentException`): give it an `id`, or a
+component an anvil cannot set, such as `name` (the item name, not the custom name) or a model.
+
 ## Checked where declared
 
 A pattern that is not a grid, a symbol without a key, a key the pattern never uses, a shapeless
 recipe outside 1 to 9 ingredients, negative experience and an exact ingredient in a transmute
 recipe all throw when the spec is built, without a server. Sculk's own `integration-tests/recipes`
-suite crafts with every type on every supported Paper version, Folia and Canvas.
+suite crafts with every type on every supported Paper version, Folia and Canvas, and brews in a real
+brewing stand, where a renamed vanilla item does not stand in for the custom ingredient.
