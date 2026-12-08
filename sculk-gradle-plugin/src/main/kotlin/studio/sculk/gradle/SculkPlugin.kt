@@ -15,6 +15,7 @@ import org.gradle.api.attributes.LibraryElements
 import org.gradle.api.attributes.Usage
 import org.gradle.api.attributes.java.TargetJvmEnvironment
 import org.gradle.api.file.DuplicatesStrategy
+import org.gradle.api.file.SourceDirectorySet
 import org.gradle.api.plugins.JavaPlugin
 import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.SourceSetContainer
@@ -28,6 +29,9 @@ import studio.sculk.tooling.PluginDependency
 import studio.sculk.tooling.PluginFlavour
 import studio.sculk.tooling.PluginMetadataFiles
 import studio.sculk.tooling.SculkModules
+import studio.sculk.tooling.pack.PackEmbedding
+import studio.sculk.tooling.pack.PackFormats
+import studio.sculk.tooling.pack.PackSettings
 import xyz.jpenilla.runpaper.RunPaperExtension
 import xyz.jpenilla.runpaper.task.RunServer
 import xyz.jpenilla.runtask.service.DownloadsAPIService
@@ -72,6 +76,16 @@ public abstract class SculkPlugin : Plugin<Project> {
         sculk.servers.foliaBuild.convention(Defaults.foliaBuild)
         sculk.servers.velocityVersion.convention(Defaults.velocityVersion)
         sculk.servers.velocityBuild.convention(Defaults.velocityBuild)
+        val pack = sculk.resourcePack
+        pack.source.convention(project.layout.projectDirectory.dir("src/main/resourcepack"))
+        pack.packName.convention(sculk.pluginId)
+        pack.description.convention(sculk.pluginName)
+        pack.minFormat.convention(sculk.apiVersion.map { PackFormats.forVersion(it).toString() })
+        pack.maxFormat.convention(PackFormats.NEWEST.toString())
+        pack.embedding.convention(PackEmbedding.ZIP)
+        pack.maxFileSize.convention(PackSettings.DEFAULT_MAX_FILE_BYTES)
+        pack.typedAssets.convention(true)
+        pack.assetsClass.convention(mainPackage.map { qualified(it, "Assets") })
     }
 
     private class Classpaths(val library: Configuration, val shade: Configuration, val compile: Configuration)
@@ -224,8 +238,41 @@ public abstract class SculkPlugin : Plugin<Project> {
             )
         }
         tasks.named(LifecycleBasePlugin.ASSEMBLE_TASK_NAME) { it.dependsOn(shadowJar) }
+        configureResourcePack(project, sculk, sourceSets)
 
         val compileArtifacts = classpaths.compile.incoming.artifacts.resolvedArtifacts
+        val paperApiJars = compileArtifacts.map { artifacts ->
+            artifacts.filter { artifact ->
+                val id = artifact.id.componentIdentifier as? ModuleComponentIdentifier
+                id != null && SculkCompatibility.isServerApi(id.group, id.module)
+            }.map { it.file }
+        }
+        val plainJar = tasks.named(JavaPlugin.JAR_TASK_NAME, Jar::class.java).flatMap { it.archiveFile }
+        tasks.register("sculkCompatibility", SculkCompatibility::class.java) {
+            it.group = LifecycleBasePlugin.VERIFICATION_GROUP
+            it.description = "Reports the Paper API the plugin uses that is missing or experimental on the versions it claims."
+            it.flavour.set(sculk.flavour)
+            it.apiVersion.set(sculk.apiVersion)
+            it.pluginClasses.set(plainJar)
+            it.apiJars.from(paperApiJars)
+            it.ignored.set(sculk.compatibility.ignored)
+            it.textReport.set(project.layout.buildDirectory.file("reports/sculk/compatibility.txt"))
+            it.jsonReport.set(project.layout.buildDirectory.file("reports/sculk/compatibility.json"))
+        }
+        tasks.register("sculkMigrate", SculkMigrate::class.java) {
+            it.group = GROUP
+            it.description = "Rewrites Sculk 5 imports and coordinates to Sculk 6 (a dry run unless --apply) and lists what needs a person."
+            val directory = project.layout.projectDirectory
+            it.projectDirectory.set(directory)
+            it.sources.from(
+                directory.dir("src").asFileTree.matching { files -> files.include("**/*.kt", "**/*.java") },
+            )
+            it.buildFiles.from(
+                project.files(BUILD_FILES.map(directory::file)).filter { file -> file.isFile },
+            )
+            it.sculkVersion.set(sculk.sculkVersion)
+            it.report.set(project.layout.buildDirectory.file("reports/sculk/migrate.txt"))
+        }
         val doctor = tasks.register("sculkDoctor", SculkDoctor::class.java) {
             it.group = LifecycleBasePlugin.VERIFICATION_GROUP
             it.description = "Checks the plugin jar and its libraries for the problems that stop plugins loading."
@@ -257,10 +304,51 @@ public abstract class SculkPlugin : Plugin<Project> {
                 },
             )
             it.relocations.set(relocations.map { pairs -> pairs.map { (from, to) -> "$from=$to" } })
+            it.pluginClasses.set(plainJar)
+            it.paperApiJars.from(paperApiJars)
+            it.compatibilityIgnores.set(sculk.compatibility.ignored)
             it.textReport.set(project.layout.buildDirectory.file("reports/sculk/doctor.txt"))
             it.jsonReport.set(project.layout.buildDirectory.file("reports/sculk/doctor.json"))
         }
         tasks.named(LifecycleBasePlugin.CHECK_TASK_NAME) { it.dependsOn(doctor) }
+    }
+
+    private fun configureResourcePack(project: Project, sculk: SculkExtension, sourceSets: SourceSetContainer) {
+        val pack = sculk.resourcePack
+        val files = pack.source.map { it.asFileTree }
+        val generated = project.layout.buildDirectory.dir("generated/sculk")
+        val build = project.tasks.register("sculkResourcePack", BuildSculkResourcePack::class.java) {
+            it.group = GROUP
+            it.description = "Validates and zips src/main/resourcepack reproducibly and bundles it, or its SHA-1 and URL, into the jar."
+            it.sourceFiles.from(files)
+            it.sourceRoot.set(pack.source)
+            it.packName.set(pack.packName)
+            it.packDescription.set(pack.description)
+            it.minFormat.set(pack.minFormat)
+            it.maxFormat.set(pack.maxFormat)
+            it.maxFileSize.set(pack.maxFileSize)
+            it.embedding.set(pack.embedding)
+            it.url.set(pack.url)
+            it.zipFile.set(project.layout.buildDirectory.zip(pack.packName) { dir, name -> dir.file("sculk/resourcepack/$name.zip") })
+            it.sha1File.set(project.layout.buildDirectory.zip(pack.packName) { dir, name -> dir.file("sculk/resourcepack/$name.sha1") })
+            it.report.set(project.layout.buildDirectory.file("reports/sculk/resourcepack.txt"))
+            it.jarResources.set(generated.map { dir -> dir.dir("resourcepack") })
+        }
+        val assets = project.tasks.register("generateSculkAssets", GenerateSculkAssets::class.java) {
+            it.group = GROUP
+            it.description = "Writes Kotlin constants for the sounds, fonts, glyphs and item models the resource pack defines."
+            it.sourceFiles.from(files)
+            it.sourceRoot.set(pack.source)
+            it.assetsClass.set(pack.assetsClass)
+            it.outputDirectory.set(generated.map { dir -> dir.dir("assets") })
+            it.enabledByAuthor.set(pack.typedAssets)
+        }
+        val main = sourceSets.getByName("main")
+        main.resources.srcDir(build.flatMap { it.jarResources })
+        // Kotlin's plugin adds a `kotlin` source directory set to each source set; typed assets are Kotlin.
+        project.pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
+            (main.extensions.findByName("kotlin") as? SourceDirectorySet)?.srcDir(assets.flatMap { it.outputDirectory })
+        }
     }
 
     private fun configureRunTasks(project: Project, sculk: SculkExtension) {
@@ -292,6 +380,7 @@ public abstract class SculkPlugin : Plugin<Project> {
         const val SHADOW_JAR = "shadowJar"
         const val SCULK_GROUP = ResolvedLibrary.SCULK_GROUP
         val RELOCATED = listOf("studio.sculk", "kotlin", "kotlinx")
+        val BUILD_FILES = listOf("build.gradle.kts", "build.gradle", "settings.gradle.kts", "settings.gradle", "gradle/libs.versions.toml")
     }
 }
 

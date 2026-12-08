@@ -118,6 +118,9 @@ val functionalTestTask = tasks.register<Test>("functionalTest") {
     systemProperty("sculk.gradleVersions", "$minimumGradle,${gradle.gradleVersion}")
     systemProperty("sculk.paperApi", libs.versions.paper.floor.get())
     systemProperty("sculk.velocityApi", libs.versions.velocity.get())
+    systemProperty("sculk.kotlinVersion", libs.versions.kotlin.get())
+    // An anchor above the floor whose API is still Java 21 bytecode, for the compatibility fixture.
+    systemProperty("sculk.paperApiNewer", serverMatrix().paper.first { it.version == "1.21.11" }.apiVersion)
     systemProperty("sculk.testKitDir", gradle.gradleUserHomeDir.resolve("sculk-testkit").absolutePath)
     systemProperty("sculk.repository", repository.get().asFile.toURI().toString())
     maxHeapSize = "1g"

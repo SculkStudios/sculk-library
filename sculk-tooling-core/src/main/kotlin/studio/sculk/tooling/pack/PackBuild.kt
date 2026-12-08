@@ -1,6 +1,7 @@
 package studio.sculk.tooling.pack
 
 import studio.sculk.annotation.SculkInternal
+import studio.sculk.annotation.SculkStable
 import studio.sculk.tooling.doctor.Severity
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -11,8 +12,8 @@ import java.util.TreeMap
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
-/** How a built pack reaches the plugin jar. */
-@SculkInternal
+/** How a built pack reaches the plugin jar; `sculk { resourcePack { embedding } }` takes it, so it is stable. */
+@SculkStable
 public enum class PackEmbedding {
     /** The zip and its SHA-1 go into the jar; the plugin publishes the bytes through a `PackHost` at run time. */
     ZIP,
