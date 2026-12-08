@@ -18,7 +18,6 @@ import org.bukkit.inventory.ItemFlag
 import org.bukkit.inventory.ItemStack
 import org.bukkit.inventory.meta.LeatherArmorMeta
 import org.bukkit.plugin.java.JavaPlugin
-import studio.sculk.ResourceScope
 import studio.sculk.SculkFailure
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.failureOrNull
@@ -37,6 +36,8 @@ import studio.sculk.item.UseEffects
 import studio.sculk.item.Weapon
 import studio.sculk.item.item
 import studio.sculk.itest.harness.Scenarios
+import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.Sculk
 import studio.sculk.pdc.PdcCodec
 import studio.sculk.pdc.PdcKey
 import studio.sculk.pdc.read
@@ -72,8 +73,15 @@ class ItemsCheckPlugin : JavaPlugin() {
         id = Key.key("sculk-itest:blade")
     }
 
+    private lateinit var sculk: PaperRuntime
+
     override fun onEnable() {
+        sculk = Sculk.attach(this)
         server.globalRegionScheduler.run(this) { check() }
+    }
+
+    override fun onDisable() {
+        sculk.close()
     }
 
     private fun check() {
@@ -147,8 +155,8 @@ class ItemsCheckPlugin : JavaPlugin() {
                 "owner ${copy.read(owner)}, tags ${copy.read(tags)}"
         }
         results.verdict("custom-items") {
-            val scope = ResourceScope.root("items-check")
-            val items = CustomItems()
+            val scope = sculk.scope.child("items-check")
+            val items = CustomItems(sculk)
             items.define(scope, blade)
             val made = items.create(Key.key("sculk-itest:blade"), 1).getOrThrow()
             val identified = items.identify(made)
@@ -298,8 +306,8 @@ class ItemsCheckPlugin : JavaPlugin() {
         }
 
         results.verdict("combat-specs-from-configuration") {
-            val scope = ResourceScope.root("combat-check")
-            val items = CustomItems()
+            val scope = sculk.scope.child("combat-check")
+            val items = CustomItems(sculk)
             items.define(
                 scope,
                 item(Material.SHIELD) {

@@ -1,3 +1,5 @@
+@file:OptIn(SculkExperimental::class)
+
 package studio.sculk.example.shop
 
 import org.bukkit.Bukkit
@@ -75,7 +77,7 @@ class ShopPlugin : SculkPaperPlugin() {
     private val nextArrow = item(Material.ARROW) { name = "<muted>Next page" }
 
     @OptIn(SculkExperimental::class)
-    private val shop: MenuSpec<Page> = menu(MenuLayout.chest(4)) {
+    private val shop: MenuSpec<Page> = menu<Page>(MenuLayout.chest(4)) {
         text = messages
         title("<primary>Shop")
         render { state ->
@@ -92,7 +94,7 @@ class ShopPlugin : SculkPaperPlugin() {
         number("quantity", "Quantity", 1f..settings.value.maxQuantity.toFloat(), step = 1f, initial = 1f)
         button("<success>Buy") { answer -> buy(answer.player, offer, answer.number("quantity")?.toInt() ?: return@button) }
         button("Cancel")
-        fallback { player -> menus.open(player, confirm(offer), Unit) }
+        fallback { player -> menus.open(player, confirm(offer)) }
     }
 
     private fun confirm(offer: Offer): MenuSpec<Unit> = menu(MenuLayout.HOPPER) {

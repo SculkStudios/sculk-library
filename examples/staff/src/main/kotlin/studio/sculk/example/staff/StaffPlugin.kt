@@ -1,9 +1,12 @@
+@file:OptIn(SculkExperimental::class)
+
 package studio.sculk.example.staff
 
 import org.bukkit.Bukkit
 import org.bukkit.Material
 import org.bukkit.entity.Player
 import org.bukkit.event.player.PlayerMoveEvent
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.command.command
 import studio.sculk.command.paper.commands
 import studio.sculk.config.ConfigFile
@@ -80,7 +83,7 @@ class StaffPlugin : SculkPaperPlugin() {
     private val previousArrow = item(Material.ARROW) { name = "<muted>Previous page" }
     private val nextArrow = item(Material.ARROW) { name = "<muted>Next page" }
 
-    private val players: MenuSpec<Page> = menu(MenuLayout.chest(6)) {
+    private val players: MenuSpec<Page> = menu<Page>(MenuLayout.chest(6)) {
         text = messages
         title("<primary>Online players")
         render { state ->
@@ -96,7 +99,7 @@ class StaffPlugin : SculkPaperPlugin() {
         lore(if (staff.isFrozen(target.uniqueId)) "<danger>Frozen" else "<muted>Click for actions")
     }
 
-    private val actions: MenuSpec<Target> = menu(MenuLayout.chest(3)) {
+    private val actions: MenuSpec<Target> = menu<Target>(MenuLayout.chest(3)) {
         text = messages
         title("<primary>Player actions")
         render { state ->
@@ -159,7 +162,7 @@ class StaffPlugin : SculkPaperPlugin() {
             remove(answer.player, target, reason, answer.toggle("announce") ?: settings.value.announce)
         }
         button("Cancel")
-        fallback { player -> menus.open(player, reasons(target), Unit) }
+        fallback { player -> menus.open(player, reasons(target)) }
     }
 
     private fun reasons(target: UUID): MenuSpec<Unit> = menu(MenuLayout.chest(3)) {

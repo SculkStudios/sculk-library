@@ -197,7 +197,7 @@ val sword = item(Material.DIAMOND_SWORD) { name = "<aqua>Blade"; lore("<muted>Sh
 
 data class Counter(val clicks: Int = 0)
 
-val counter: MenuSpec<Counter> = menu(MenuLayout.chest(3)) {
+val counter: MenuSpec<Counter> = menu<Counter>(MenuLayout.chest(3)) {
     title("<primary>Clicker")
     render { state ->
         slot(13, item(Material.EMERALD) { name = "Clicked ${state.clicks} times" }) { update { it.copy(clicks = it.clicks + 1) } }

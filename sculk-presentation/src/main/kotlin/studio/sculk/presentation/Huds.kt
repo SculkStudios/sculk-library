@@ -15,6 +15,7 @@ import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
+import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.plugin.Plugin
 import org.bukkit.scoreboard.Criteria
@@ -23,6 +24,7 @@ import org.bukkit.scoreboard.Objective
 import org.bukkit.scoreboard.Scoreboard
 import studio.sculk.ResourceScope
 import studio.sculk.SculkFailure
+import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
@@ -39,6 +41,7 @@ import java.util.IdentityHashMap
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import java.util.logging.Level
 
 /**
@@ -88,7 +91,10 @@ public class Huds internal constructor(
     internal val boards: HudBoards? = null,
 ) {
     private val huds = ConcurrentHashMap<UUID, PlayerHud>()
-    private val listener = QuitListener()
+    private val listener = JoinAndQuit()
+
+    // The layout every joining player is shown; a new default replaces it, and only its own handle clears it.
+    private val joining = AtomicReference<HudLayout?>()
     internal val names = NameBoards(tasks)
 
     init {
@@ -120,17 +126,41 @@ public class Huds internal constructor(
      * no other boards, returns [SculkFailure.UnsupportedCapability] and shows nothing.
      */
     public fun show(player: Player, layout: HudLayout): SculkResult<PlayerHud> {
-        val needsBoard = layout.surfaces.firstOrNull { it is Surface.Sidebar || it is Surface.Nametag || it is Surface.BelowName }
-        if (!sidebarAvailable && needsBoard != null) {
-            return SculkFailure.UnsupportedCapability(
-                needsBoard::class.simpleName ?: "Scoreboard",
-                "Folia has no scoreboards; sculk-presentation-packets draws them with packets",
-            )
-        }
+        unsupported(layout)?.let { return it }
         val hud = PlayerHud(this, plugin, player, layout, text, placeholders)
         huds.put(player.uniqueId, hud)?.close()
         hud.start()
         return SculkResult.success(hud)
+    }
+
+    /**
+     * Shows [layout] to every player online now and to each player who joins, from any thread, until the
+     * returned handle closes or this `Huds` does; leaving ends a player's HUD as always. A later default
+     * replaces this one for players who join after it. [show] still gives one player another layout, which
+     * they keep until they rejoin. Closing the handle stops showing [layout] to joining players and closes
+     * the HUDs of it still open. Fails as [show] does, showing nothing.
+     */
+    @SculkExperimental
+    @JvmName("showByDefault")
+    public fun default(layout: HudLayout): SculkResult<SculkHandle> {
+        unsupported(layout)?.let { return it }
+        joining.set(layout)
+        plugin.server.onlinePlayers.forEach { show(it, layout) }
+        return SculkResult.success(
+            SculkHandle.once {
+                joining.compareAndSet(layout, null)
+                huds.values.filter { it.layout === layout }.forEach(PlayerHud::close)
+            },
+        )
+    }
+
+    private fun unsupported(layout: HudLayout): SculkFailure? {
+        val needsBoard = layout.surfaces.firstOrNull { it is Surface.Sidebar || it is Surface.Nametag || it is Surface.BelowName }
+        if (sidebarAvailable || needsBoard == null) return null
+        return SculkFailure.UnsupportedCapability(
+            needsBoard::class.simpleName ?: "Scoreboard",
+            "Folia has no scoreboards; sculk-presentation-packets draws them with packets",
+        )
     }
 
     /**
@@ -186,7 +216,12 @@ public class Huds internal constructor(
         }
     }
 
-    private inner class QuitListener : Listener {
+    private inner class JoinAndQuit : Listener {
+        @EventHandler
+        fun onJoin(event: PlayerJoinEvent) {
+            joining.get()?.let { show(event.player, it) }
+        }
+
         @EventHandler
         fun onQuit(event: PlayerQuitEvent) {
             huds[event.player.uniqueId]?.left()
@@ -206,7 +241,7 @@ public class PlayerHud internal constructor(
     private val huds: Huds,
     private val plugin: Plugin,
     public val player: Player,
-    layout: HudLayout,
+    internal val layout: HudLayout,
     private val text: Text,
     private val placeholders: PlaceholderRegistry?,
 ) {

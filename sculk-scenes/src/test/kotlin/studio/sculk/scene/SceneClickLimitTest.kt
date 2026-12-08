@@ -6,32 +6,29 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import studio.sculk.scene.SceneClick.Action.ATTACK
 import studio.sculk.scene.SceneClick.Action.INTERACT
+import studio.sculk.testkit.FakeClock
+import studio.sculk.time.ClickLimiter
 import java.util.UUID
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
-class ClickGateTest {
-    private var now = 0L
-    private val gate = ClickGate { now }
+class SceneClickLimitTest {
+    private val clock = FakeClock()
+    private val clicks = ClickLimiter<SceneClickKey>(clock)
     private val steve = UUID.randomUUID()
     private val button = UUID.randomUUID()
-    private val everyone = Viewers(true, emptySet())
 
-    private fun click(action: SceneClick.Action = INTERACT, cooldown: Duration = 200.milliseconds, viewers: Viewers = everyone) =
-        gate.admit(steve, viewers, button, action, cooldown)
-
-    private fun advance(millis: Long) {
-        now += millis * 1_000_000
-    }
+    private fun click(action: SceneClick.Action = INTERACT, cooldown: Duration = 200.milliseconds) =
+        clicks.admits(steve, SceneClickKey(button, action), clickInterval(cooldown))
 
     @Test
     fun `clicks alternating hands inside the cooldown run the handler once`() {
         val admitted = (1..10).count {
-            advance(10)
+            clock.advance(10.milliseconds)
             click()
         }
         assertEquals(1, admitted)
-        advance(200)
+        clock.advance(200.milliseconds)
         assertTrue(click())
     }
 
@@ -39,9 +36,9 @@ class ClickGateTest {
     fun `hits are held to the cooldown as uses are, each on its own`() {
         assertTrue(click(ATTACK))
         assertTrue(click(INTERACT))
-        advance(100)
+        clock.advance(100.milliseconds)
         assertFalse(click(ATTACK))
-        advance(100)
+        clock.advance(100.milliseconds)
         assertTrue(click(ATTACK))
     }
 
@@ -49,14 +46,14 @@ class ClickGateTest {
     fun `a zero cooldown still counts the two events of one right click once`() {
         assertTrue(click(cooldown = Duration.ZERO))
         assertFalse(click(cooldown = Duration.ZERO))
-        advance(50)
+        clock.advance(50.milliseconds)
         assertTrue(click(cooldown = Duration.ZERO))
     }
 
     @Test
-    fun `a player the scene is hidden from never clicks it`() {
-        assertFalse(click(viewers = Viewers(true, setOf(steve))))
-        assertFalse(click(viewers = Viewers(false, emptySet())))
-        assertTrue(click(viewers = Viewers(false, setOf(steve))))
+    fun `a player the scene is hidden from is not among its viewers`() {
+        assertFalse(Viewers(true, setOf(steve)).sees(steve))
+        assertFalse(Viewers(false, emptySet()).sees(steve))
+        assertTrue(Viewers(false, setOf(steve)).sees(steve))
     }
 }

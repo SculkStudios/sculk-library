@@ -187,6 +187,20 @@ class HudCheckPlugin : SculkPaperPlugin(), Listener {
                     }
                     true to "removed"
                 }
+                results.verdict("a-default-hud-shows-to-everyone-and-each-joining-player") {
+                    val handle = huds.default(hud { bar("welcome", "Welcome <itest_coins>", progress = { 1f }) }).getOrThrow()
+                    try {
+                        bot.await("BOSSBAR") { it.fields[1] == "ADD" && it.fields[2].startsWith("Welcome") }
+                        BotDriver("Joiner", server.port).use { joiner ->
+                            joiner.await("JOINED", 60)
+                            joiner.await("BOSSBAR") { it.fields[1] == "ADD" && it.fields[2].startsWith("Welcome") }
+                        }
+                    } finally {
+                        handle.close()
+                    }
+                    bot.await("BOSSBAR") { it.fields[1] == "REMOVE" }
+                    true to "shown to the online player and to one who joined, and removed with its handle"
+                }
                 if (sidebar) {
                     results.verdict("a-new-huds-sweeps-stale-name-teams") {
                         onGlobal {

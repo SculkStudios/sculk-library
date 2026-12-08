@@ -155,10 +155,9 @@ internal class ProtocolLibBackend(private val runtime: PaperRuntime) : PacketBac
         val sculk = TYPES[event.packetType] ?: return
         if (!sink.wants(sculk)) return
         val viewer = event.player?.uniqueId ?: return
-        val admits = { key: Long -> sink.interested(sculk, viewer, key) }
         // A field layout ProtocolLib cannot read on this server leaves the packet untouched, reported once per type.
         val packet = try {
-            decode(event.packet, admits)
+            decode(event.packet, sink, sculk, viewer)
         } catch (failure: RuntimeException) {
             if (unreadable.add(
                     sculk,
@@ -182,16 +181,23 @@ internal class ProtocolLibBackend(private val runtime: PaperRuntime) : PacketBac
         }
     }
 
-    /** The packet as Sculk models it, or null when [admits] turns its key away before the costly part is read. */
-    private fun decode(container: PacketContainer, admits: (Long) -> Boolean): Packet? = when (container.type) {
+    /**
+     * The packet as Sculk models it, or null when [sink] claims no [type] packet of its key for [viewer]: then the
+     * costly part is never read. Asked directly, as a closure over the three would be allocated for every packet.
+     */
+    private fun decode(container: PacketContainer, sink: PacketSink, type: PacketType<*>, viewer: UUID): Packet? = when (container.type) {
         Play.Server.BLOCK_CHANGE -> {
-            val at = position(container.blockPositionModifier.read(0))
-            if (admits(PacketKeys.chunk(at.chunkX, at.chunkZ))) BlockChange(at, block(container.blockData.read(0))) else null
+            val at = container.blockPositionModifier.read(0)
+            if (sink.interested(type, viewer, PacketKeys.chunk(at.x shr 4, at.z shr 4))) {
+                BlockChange(position(at), block(container.blockData.read(0)))
+            } else {
+                null
+            }
         }
 
         Play.Server.MULTI_BLOCK_CHANGE -> {
             val section = container.sectionPositions.read(0)
-            if (admits(PacketKeys.chunk(section.x, section.z))) {
+            if (sink.interested(type, viewer, PacketKeys.chunk(section.x, section.z))) {
                 val offsets = container.shortArrays.read(0)
                 val blocks = container.blockDataArrays.read(0)
                 MultiBlockChange(LazyBlocks.of(offsets.map { unpack(section, it) }) { index -> block(blocks[index]) })
@@ -217,7 +223,7 @@ internal class ProtocolLibBackend(private val runtime: PaperRuntime) : PacketBac
 
         Play.Server.ENTITY_METADATA -> {
             val entityId = container.integers.read(0)
-            if (admits(PacketKeys.entity(entityId))) {
+            if (sink.interested(type, viewer, PacketKeys.entity(entityId))) {
                 EntityMetadata(entityId, EntityLayout.decode(container.dataValueCollectionModifier.read(0).mapNotNull(::wire)))
             } else {
                 null

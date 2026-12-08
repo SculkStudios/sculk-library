@@ -21,9 +21,22 @@ import studio.sculk.paper.OwnerTasks
 import studio.sculk.placeholder.PlaceholderChange
 import studio.sculk.placeholder.PlaceholderRegistry
 import studio.sculk.text.Text
+import studio.sculk.time.ClickLimiter
+import studio.sculk.time.SculkClock
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+
+/** One interaction and kind of click, which a player's cooldown counts on its own. */
+internal data class SceneClickKey(val entity: UUID, val action: SceneClick.Action)
+
+// One tick: both halves of one right click arrive within it.
+private val ONE_TICK = 50.milliseconds
+
+/** The interval a click [cooldown] is held to: never under one tick. */
+internal fun clickInterval(cooldown: Duration): Duration = maxOf(cooldown, ONE_TICK)
 
 /** A chunk of one world, for scenes waiting for it to load. */
 internal data class ChunkKey(val world: UUID, val x: Int, val z: Int)
@@ -40,6 +53,7 @@ internal class PaperScenes(
     val placeholders: PlaceholderRegistry?,
     val text: Text,
     val texts: ViewerTexts?,
+    clock: SculkClock,
 ) : Scenes {
     val scope: SculkScope = parent.child("scenes")
     private val scenes = ConcurrentHashMap.newKeySet<PaperScene>()
@@ -52,7 +66,15 @@ internal class PaperScenes(
     private val listener = SceneListener()
     private val counter = AtomicLong()
 
-    val gate = ClickGate()
+    private val clicks = ClickLimiter<SceneClickKey>(clock)
+
+    /**
+     * Whether [player]'s [action] on interaction [entity] reaches its handler: per player, interaction and
+     * action at most one per [cooldown], whichever hand made it, so alternating hands or an auto-clicker
+     * cannot run a handler faster. One tick at least, which also counts the two events of one right click once.
+     */
+    fun admitsClick(player: UUID, entity: UUID, action: SceneClick.Action, cooldown: Duration): Boolean =
+        clicks.admits(player, SceneClickKey(entity, action), clickInterval(cooldown))
 
     init {
         plugin.server.pluginManager.registerEvents(listener, plugin)
@@ -143,7 +165,7 @@ internal class PaperScenes(
 
         @EventHandler(priority = EventPriority.MONITOR)
         fun onQuit(event: PlayerQuitEvent) {
-            gate.forget(event.player.uniqueId)
+            clicks.forget(event.player.uniqueId)
             online.remove(event.player.uniqueId)
             scenes.forEach { it.left(event.player.uniqueId) }
         }

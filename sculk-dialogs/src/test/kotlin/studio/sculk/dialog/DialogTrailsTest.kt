@@ -13,6 +13,7 @@ import java.util.UUID
 /** The back-stack of a multi-step dialog, and the showings that keep its steps in order. */
 class DialogTrailsTest {
     private val showings = DialogShowings()
+    private val press = DialogPress(null, 0, emptyMap())
     private val trails = DialogTrails()
     private val shown = mutableListOf<String>()
 
@@ -26,11 +27,11 @@ class DialogTrailsTest {
     fun `back returns through the steps a player took, newest first`() {
         val player = UUID.randomUUID()
         val first = forward(player, null, "first")
-        assertTrue(showings.answer(first))
+        assertTrue(showings.answer(first, press))
         val second = forward(player, first, "second")
-        assertTrue(showings.answer(second))
+        assertTrue(showings.answer(second, press))
         val third = forward(player, second, "third")
-        assertTrue(showings.answer(third))
+        assertTrue(showings.answer(third, press))
         trails.back(third)?.show(third)
         assertEquals(listOf("second"), shown)
     }
@@ -39,11 +40,11 @@ class DialogTrailsTest {
     fun `a forged press of an earlier step is refused, so its back and next run nothing`() {
         val player = UUID.randomUUID()
         val first = forward(player, null, "first")
-        assertTrue(showings.answer(first))
+        assertTrue(showings.answer(first, press))
         val second = forward(player, first, "second")
-        assertEquals(false, showings.answer(first), "the first step was answered and replaced")
+        assertEquals(false, showings.answer(first, press), "the first step was answered and replaced")
         assertNull(trails.back(first), "nor does a stale showing reach the trail")
-        assertTrue(showings.answer(second))
+        assertTrue(showings.answer(second, press))
         assertNotNull(trails.back(second))
     }
 
@@ -51,10 +52,10 @@ class DialogTrailsTest {
     fun `a dialog shown any other way starts the trail again`() {
         val player = UUID.randomUUID()
         val first = forward(player, null, "first")
-        showings.answer(first)
+        showings.answer(first, press)
         forward(player, first, "second")
         val unrelated = forward(player, null, "unrelated")
-        showings.answer(unrelated)
+        showings.answer(unrelated, press)
         assertNull(trails.back(unrelated))
     }
 
@@ -62,14 +63,14 @@ class DialogTrailsTest {
     fun `closing, leaving or disabling forgets the trail`() {
         val player = UUID.randomUUID()
         val first = forward(player, null, "first")
-        showings.answer(first)
+        showings.answer(first, press)
         val second = forward(player, first, "second")
         trails.forget(player)
-        showings.answer(second)
+        showings.answer(second, press)
         assertNull(trails.back(second))
 
         val again = forward(player, null, "again")
-        showings.answer(again)
+        showings.answer(again, press)
         val next = forward(player, again, "next")
         trails.clear()
         assertNull(trails.back(next))
@@ -80,12 +81,12 @@ class DialogTrailsTest {
         val player = UUID.randomUUID()
         var at = forward(player, null, "0")
         repeat(DialogTrails.MAX_DEPTH + 5) { index ->
-            showings.answer(at)
+            showings.answer(at, press)
             at = forward(player, at, "${index + 1}")
         }
         var backs = 0
         while (true) {
-            showings.answer(at)
+            showings.answer(at, press)
             val previous = trails.back(at) ?: break
             backs++
             at = showings.begin(player).also { trails.shown(it, previous, from = at, back = true) }
@@ -99,7 +100,7 @@ class DialogTrailsTest {
         val rules = Key.key("sculk_test", "rules-${UUID.randomUUID()}")
         val faq = Key.key("sculk_test", "faq-${UUID.randomUUID()}")
         showings.begin(player, setOf(rules, faq))
-        assertNotNull(showings.answerRegistered(player, faq))
-        assertNull(showings.answerRegistered(player, rules), "the list was answered through its other entry")
+        assertNotNull(showings.answerRegistered(player, faq, press))
+        assertNull(showings.answerRegistered(player, rules, press), "the list was answered through its other entry")
     }
 }

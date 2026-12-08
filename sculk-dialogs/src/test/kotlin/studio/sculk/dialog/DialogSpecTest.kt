@@ -25,7 +25,8 @@ class DialogSpecTest {
 
     @Test
     fun `answers of the declared kind and within bounds read back`() {
-        val answer = DialogResponse(player, form, mapOf("name" to "Daisy", "open" to true, "price" to 42f, "colour" to "blue"))
+        val typed = mapOf("name" to "Daisy", "open" to true, "price" to 42f, "colour" to "blue")
+        val answer = DialogResponse(player, form, typed, form.buttons.first())
         assertEquals("Daisy", answer.text("name"))
         assertEquals(true, answer.toggle("open"))
         assertEquals(42f, answer.number("price"))
@@ -34,7 +35,8 @@ class DialogSpecTest {
 
     @Test
     fun `a client sending anything else gets null, not a crash`() {
-        val answer = DialogResponse(player, form, mapOf("name" to "far too long", "open" to "yes", "price" to 1000f, "colour" to "green"))
+        val typed = mapOf("name" to "far too long", "open" to "yes", "price" to 1000f, "colour" to "green")
+        val answer = DialogResponse(player, form, typed, form.buttons.first())
         assertNull(answer.text("name"))
         assertNull(answer.toggle("open"))
         assertNull(answer.number("price"))
@@ -43,7 +45,7 @@ class DialogSpecTest {
 
     @Test
     fun `asking for an input the dialog does not have is a programming error`() {
-        val answer = DialogResponse(player, form, emptyMap())
+        val answer = DialogResponse(player, form, emptyMap(), form.buttons.first())
         assertThrows<IllegalArgumentException> { answer.text("missing") }
         assertThrows<IllegalArgumentException> { answer.toggle("name") }
     }

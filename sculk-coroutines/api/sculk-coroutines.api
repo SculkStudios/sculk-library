@@ -214,6 +214,46 @@ public final class studio/sculk/execution/WrongContextException : java/lang/Ille
 	public final fun getRequirement ()Ljava/lang/String;
 }
 
+public abstract interface class studio/sculk/task/Answer {
+}
+
+public final class studio/sculk/task/Answer$Cancelled : studio/sculk/task/Answer {
+	public fun <init> (Lstudio/sculk/task/Answer$Reason;)V
+	public final fun component1 ()Lstudio/sculk/task/Answer$Reason;
+	public final fun copy (Lstudio/sculk/task/Answer$Reason;)Lstudio/sculk/task/Answer$Cancelled;
+	public static synthetic fun copy$default (Lstudio/sculk/task/Answer$Cancelled;Lstudio/sculk/task/Answer$Reason;ILjava/lang/Object;)Lstudio/sculk/task/Answer$Cancelled;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getReason ()Lstudio/sculk/task/Answer$Reason;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/task/Answer$Given : studio/sculk/task/Answer {
+	public fun <init> (Ljava/lang/Object;)V
+	public final fun component1 ()Ljava/lang/Object;
+	public final fun copy (Ljava/lang/Object;)Lstudio/sculk/task/Answer$Given;
+	public static synthetic fun copy$default (Lstudio/sculk/task/Answer$Given;Ljava/lang/Object;ILjava/lang/Object;)Lstudio/sculk/task/Answer$Given;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()Ljava/lang/Object;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/task/Answer$Reason : java/lang/Enum {
+	public static final field CLOSED Lstudio/sculk/task/Answer$Reason;
+	public static final field LEFT Lstudio/sculk/task/Answer$Reason;
+	public static final field REPLACED Lstudio/sculk/task/Answer$Reason;
+	public static final field SHUT_DOWN Lstudio/sculk/task/Answer$Reason;
+	public static final field UNSUPPORTED Lstudio/sculk/task/Answer$Reason;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/task/Answer$Reason;
+	public static fun values ()[Lstudio/sculk/task/Answer$Reason;
+}
+
+public final class studio/sculk/task/AnswerKt {
+	public static final fun getOrNull (Lstudio/sculk/task/Answer;)Ljava/lang/Object;
+}
+
 public final class studio/sculk/task/CronExpression {
 	public static final field Companion Lstudio/sculk/task/CronExpression$Companion;
 	public fun equals (Ljava/lang/Object;)Z
