@@ -16,6 +16,9 @@ license-report = "3.1.5"
 kotlinx-benchmark = "0.5.0"
 run-paper = "3.1.0"
 plugin-publish = "2.2.1"
+# sculk-maven-plugin compiles against Maven 3.9's API, the oldest line it supports (ADR-0050); Maven provides it at run time.
+maven-api = "3.9.16"
+maven-plugin-tools = "3.16.0"
 mcprotocollib = "26.3-4"
 hikari = "7.1.0"
 # JDBC drivers are compileOnly in the sculk-data-* modules (ADR-0014); these versions only run the tests.
@@ -129,4 +132,10 @@ gradle-kotlinx-benchmark = { module = "org.jetbrains.kotlinx:kotlinx-benchmark-p
 gradle-kotlin-allopen = { module = "org.jetbrains.kotlin:kotlin-allopen", version.ref = "kotlin" }
 gradle-license-report = { module = "com.github.jk1:gradle-license-report", version.ref = "license-report" }
 gradle-run-task = { module = "xyz.jpenilla:run-task", version.ref = "run-paper" }
+maven-plugin-api = { module = "org.apache.maven:maven-plugin-api", version.ref = "maven-api" }
+maven-core = { module = "org.apache.maven:maven-core", version.ref = "maven-api" }
+maven-model = { module = "org.apache.maven:maven-model", version.ref = "maven-api" }
+maven-artifact = { module = "org.apache.maven:maven-artifact", version.ref = "maven-api" }
+maven-plugin-annotations = { module = "org.apache.maven.plugin-tools:maven-plugin-annotations", version.ref = "maven-plugin-tools" }
+
 gradle-plugin-publish = { module = "com.gradle.publish:plugin-publish-plugin", version.ref = "plugin-publish" }
