@@ -87,6 +87,41 @@ public class MenuClick<S : Any> internal constructor(
     @SculkExperimental
     public fun launch(block: suspend CoroutineScope.() -> Unit): Job = control.launch(block)
 
+    /**
+     * Replaces this menu with [menu] at [state] after this click, as [open] does, and remembers this menu at its
+     * current state so [back] returns to it. The history belongs to the menus a push chain opens: closing the
+     * menu, or opening one with [open], forgets it. Past 32 steps the oldest is forgotten.
+     */
+    @SculkExperimental
+    public fun <T : Any> push(menu: MenuSpec<T>, state: T) {
+        control.push(menu, state)
+    }
+
+    /** Pushes the stateless [menu]; see the overload with a state. */
+    @SculkExperimental
+    public fun push(menu: MenuSpec<Unit>) {
+        control.push(menu, Unit)
+    }
+
+    /**
+     * Reopens the menu this one was pushed from, at the state it had then, after this click; this menu can be
+     * reached again with [forward]. False, and nothing happens, when there is nothing to go back to.
+     */
+    @SculkExperimental
+    public fun back(): Boolean = control.back()
+
+    /** Reopens the menu [back] left, at the state it had then; false when there is none. */
+    @SculkExperimental
+    public fun forward(): Boolean = control.forward()
+
+    /** Whether [back] has a menu to return to. */
+    @SculkExperimental
+    public val canGoBack: Boolean get() = control.canGoBack
+
+    /** Whether [forward] has a menu to return to. */
+    @SculkExperimental
+    public val canGoForward: Boolean get() = control.canGoForward
+
     /** Copies of what [input]'s slots hold now, in slot order, empty slots left out. */
     @SculkExperimental
     public fun items(input: MenuInput): List<ItemStack> = control.items(input)
@@ -118,6 +153,40 @@ internal interface MenuControl<S : Any> {
     fun items(input: MenuInput): List<ItemStack>
 
     fun take(input: MenuInput): List<ItemStack>
+
+    fun <T : Any> push(menu: MenuSpec<T>, state: T)
+
+    fun back(): Boolean
+
+    fun forward(): Boolean
+
+    val canGoBack: Boolean
+
+    val canGoForward: Boolean
+}
+
+/** A menu at a state that navigation can reopen. */
+internal class Visit<S : Any>(val menu: MenuSpec<S>, val state: S) {
+    fun reopen(control: MenuNavigation, history: MenuHistory) = control.openNext(menu, state, history)
+}
+
+/** What a session can open with a history: the one operation [Visit] needs. */
+internal interface MenuNavigation {
+    fun <T : Any> openNext(next: MenuSpec<T>, state: T, history: MenuHistory)
+}
+
+/** The menus behind and ahead of a session, oldest first; immutable, carried from one session to the next. */
+internal class MenuHistory(val back: List<Visit<*>> = emptyList(), val forward: List<Visit<*>> = emptyList()) {
+    fun pushed(from: Visit<*>): MenuHistory = MenuHistory((back + from).takeLast(DEPTH), emptyList())
+
+    fun wentBack(from: Visit<*>): MenuHistory = MenuHistory(back.dropLast(1), (forward + from).takeLast(DEPTH))
+
+    fun wentForward(from: Visit<*>): MenuHistory = MenuHistory((back + from).takeLast(DEPTH), forward.dropLast(1))
+
+    companion object {
+        const val DEPTH = 32
+        val NONE = MenuHistory()
+    }
 }
 
 /** A page of a list, see [MenuRender.paginate]. */
@@ -170,6 +239,9 @@ public class MenuRender<S : Any> internal constructor(
     // Set once the session has drawn this render and kept its maps; a handler captured here must not change them.
     internal var drawn = false
 
+    // The session's navigation, which decides whether back and forward buttons show.
+    internal var history: MenuHistory = MenuHistory.NONE
+
     /** The slot at [row] and [column], both from zero. */
     public fun at(row: Int, column: Int): Int {
         require(column in 0 until layout.columns && row in 0 until layout.size / layout.columns) { "($row, $column) is outside $layout" }
@@ -196,6 +268,18 @@ public class MenuRender<S : Any> internal constructor(
     internal fun keyed(slot: Int, item: ItemSpec, key: Any, onClick: (MenuClick<S>.() -> Unit)?) {
         slot(slot, item, onClick)
         keys[slot] = key
+    }
+
+    /** Shows [item] in [slot] while the menu was pushed from another, and a click goes back to it; see [MenuClick.push]. */
+    @SculkExperimental
+    public fun backButton(slot: Int, item: ItemSpec) {
+        if (history.back.isNotEmpty()) slot(slot, item) { back() }
+    }
+
+    /** Shows [item] in [slot] while a menu [MenuClick.back] left can be reached again, and a click goes forward to it. */
+    @SculkExperimental
+    public fun forwardButton(slot: Int, item: ItemSpec) {
+        if (history.forward.isNotEmpty()) slot(slot, item) { forward() }
     }
 
     /** Shows [item] in every slot nothing else fills, whenever it is called. */
@@ -424,8 +508,13 @@ public class MenuSpec<S : Any> internal constructor(
     /** Each input slot's input. */
     internal val inputSlots: Map<Int, MenuInput> = inputs.flatMap { input -> input.slots.map { it to input } }.toMap()
 
-    internal fun draw(state: S, viewer: Player? = null): MenuRender<S> = MenuRender<S>(layout, viewer, pattern).apply {
+    internal fun draw(state: S, viewer: Player? = null, history: MenuHistory = MenuHistory.NONE): MenuRender<S> = MenuRender<S>(
+        layout,
+        viewer,
+        pattern,
+    ).apply {
         inputs = inputSlots.keys
+        this.history = history
         ingredients.forEach { (symbol, ingredient) -> slot(slots.marked(symbol), ingredient.item, ingredient.onClick) }
         render(state)
     }

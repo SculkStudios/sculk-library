@@ -9,10 +9,13 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.inventory.InputMoves
 import studio.sculk.inventory.MenuClick
 import studio.sculk.inventory.MenuControl
+import studio.sculk.inventory.MenuHistory
 import studio.sculk.inventory.MenuInput
+import studio.sculk.inventory.MenuNavigation
 import studio.sculk.inventory.MenuRender
 import studio.sculk.inventory.MenuSpec
 import studio.sculk.inventory.PlayerStacks
+import studio.sculk.inventory.Visit
 import studio.sculk.item.ItemSpec
 
 /**
@@ -54,7 +57,14 @@ public class FakeMenu<S : Any>(public val spec: MenuSpec<S>, state: S, public va
     public var opened: Opened? = null
         private set
 
-    private var render: MenuRender<S> = spec.draw(state, player)
+    // Navigation a push chain carried here, handed on by next.
+    private var history: MenuHistory = MenuHistory.NONE
+        set(value) {
+            field = value
+            render = spec.draw(state, player, value)
+        }
+
+    private var render: MenuRender<S> = spec.draw(state, player, MenuHistory.NONE)
     private val control = Control()
     private val held = HashMap<Int, ItemStack>()
     private val handedBack = mutableListOf<ItemStack>()
@@ -127,7 +137,7 @@ public class FakeMenu<S : Any>(public val spec: MenuSpec<S>, state: S, public va
         val next = checkNotNull(opened) { "no menu was opened" }
         check(next.spec === menu) { "another menu was opened" }
         @Suppress("UNCHECKED_CAST")
-        return FakeMenu(menu, next.state as T, player)
+        return FakeMenu(menu, next.state as T, player).also { it.history = next.history }
     }
 
     /**
@@ -166,7 +176,11 @@ public class FakeMenu<S : Any>(public val spec: MenuSpec<S>, state: S, public va
 
     /** A menu a handler opened, at [state]. */
     @SculkExperimental
-    public class Opened internal constructor(public val spec: MenuSpec<*>, public val state: Any) {
+    public class Opened internal constructor(
+        public val spec: MenuSpec<*>,
+        public val state: Any,
+        internal val history: MenuHistory = MenuHistory.NONE,
+    ) {
         override fun toString(): String = "Opened(${spec.layout}, $state)"
     }
 
@@ -174,17 +188,17 @@ public class FakeMenu<S : Any>(public val spec: MenuSpec<S>, state: S, public va
         override fun update(transform: (S) -> S) {
             if (!isOpen) return
             state = transform(state)
-            render = spec.draw(state, player)
+            render = spec.draw(state, player, history)
         }
 
         override fun refresh() {
             if (!isOpen) return
             refreshes++
-            render = spec.draw(state, player)
+            render = spec.draw(state, player, history)
         }
 
         override fun redraw() {
-            if (isOpen) render = spec.draw(state, player)
+            if (isOpen) render = spec.draw(state, player, history)
         }
 
         override fun close() {
@@ -207,6 +221,37 @@ public class FakeMenu<S : Any>(public val spec: MenuSpec<S>, state: S, public va
         override fun items(input: MenuInput): List<ItemStack> = input.slots.mapNotNull { held[it]?.clone() }
 
         override fun take(input: MenuInput): List<ItemStack> = input.slots.mapNotNull { held.remove(it) }
+
+        override fun <T : Any> push(menu: MenuSpec<T>, state: T) = go(Visit(menu, state), history.pushed(Visit(spec, this@FakeMenu.state)))
+
+        override fun back(): Boolean {
+            val previous = history.back.lastOrNull() ?: return false
+            go(previous, history.wentBack(Visit(spec, state)))
+            return true
+        }
+
+        override fun forward(): Boolean {
+            val next = history.forward.lastOrNull() ?: return false
+            go(next, history.wentForward(Visit(spec, state)))
+            return true
+        }
+
+        override val canGoBack: Boolean get() = history.back.isNotEmpty()
+
+        override val canGoForward: Boolean get() = history.forward.isNotEmpty()
+
+        private fun go(to: Visit<*>, carried: MenuHistory) {
+            if (!isOpen) return
+            close()
+            to.reopen(
+                object : MenuNavigation {
+                    override fun <T : Any> openNext(next: MenuSpec<T>, state: T, history: MenuHistory) {
+                        opened = Opened(next, state, history)
+                    }
+                },
+                carried,
+            )
+        }
     }
 
     // put() moves from a cursor only; nothing reaches the player's inventory.
