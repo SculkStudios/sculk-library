@@ -52,6 +52,18 @@ object PublishedModules {
             if (index == 0) part else part.replaceFirstChar(Char::uppercaseChar)
         }.joinToString("")
 
+    /**
+     * One tab-separated line per library: its name, the groups it compiles against without shipping, and
+     * the Sculk modules it depends on. `sculk-tooling-core` embeds this table, and the author tooling derives
+     * each module's platform and whether it may be loaded by a server's library loader from it (ADR-0049),
+     * so the rule lives in one place and the facts come from the build.
+     */
+    fun moduleTable(root: Project): String = libraries(root).joinToString("\n", postfix = "\n") { module ->
+        val provided = module.declared("compileOnly").filterIsInstance<ExternalModuleDependency>().mapNotNull { it.group }.toSortedSet()
+        val sculk = module.sculkDependencies().map { it.name }.toSortedSet()
+        listOf(module.name, provided.joinToString(","), sculk.joinToString(",")).joinToString("\t")
+    }
+
     private fun Project.declared(configuration: String) =
         configurations.findByName(configuration)?.dependencies.orEmpty()
 

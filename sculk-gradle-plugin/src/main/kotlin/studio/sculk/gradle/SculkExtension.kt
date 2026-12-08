@@ -1,0 +1,160 @@
+package studio.sculk.gradle
+
+import org.gradle.api.Action
+import org.gradle.api.Named
+import org.gradle.api.NamedDomainObjectContainer
+import org.gradle.api.model.ObjectFactory
+import org.gradle.api.provider.ListProperty
+import org.gradle.api.provider.MapProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.provider.SetProperty
+import studio.sculk.annotation.SculkStable
+import studio.sculk.tooling.LoadOrder
+import studio.sculk.tooling.Packaging
+import studio.sculk.tooling.PluginFlavour
+import javax.inject.Inject
+
+/**
+ * The `sculk { }` block: what the plugin is, which Sculk modules it uses and how they reach the server.
+ * Every value is lazy, so it may be set anywhere in the build script.
+ */
+@SculkStable
+public abstract class SculkExtension @Inject constructor(objects: ObjectFactory) {
+    /** The Sculk version every module and the BOM resolve at. Defaults to this plugin's own version. */
+    public abstract val sculkVersion: Property<String>
+
+    /** Which metadata file to generate. Defaults to [PluginFlavour.BUKKIT]. */
+    public abstract val flavour: Property<PluginFlavour>
+
+    /** How libraries reach the server. Defaults to [Packaging.LIBRARY_LOADER], and to [Packaging.SHADE] on Velocity. */
+    public abstract val packaging: Property<Packaging>
+
+    /** The plugin's name. Defaults to the project name. */
+    public abstract val pluginName: Property<String>
+
+    /** The Velocity plugin id. Defaults to [pluginName] in lower case with other characters replaced by `-`. */
+    public abstract val pluginId: Property<String>
+
+    /** The plugin's version. Defaults to the project version. */
+    public abstract val pluginVersion: Property<String>
+
+    /** The fully qualified name of the plugin's main class. Required. */
+    public abstract val mainClass: Property<String>
+
+    /** The `api-version` of a Paper or Bukkit-style plugin. Defaults to `1.21.4`, the oldest Paper Sculk supports. */
+    public abstract val apiVersion: Property<String>
+
+    /** The plugin's description. */
+    public abstract val pluginDescription: Property<String>
+
+    /** The plugin's authors. */
+    public abstract val authors: ListProperty<String>
+
+    /** The plugin's website. */
+    public abstract val website: Property<String>
+
+    /** Whether the plugin declares `folia-supported: true`. Defaults to false. */
+    public abstract val foliaSupported: Property<Boolean>
+
+    /** The fully qualified name of a Paper plugin's `PluginBootstrap`. */
+    public abstract val bootstrapper: Property<String>
+
+    /** The class name of the generated Paper `PluginLoader`. Defaults to `SculkLibraryLoader` in the main class's package. */
+    public abstract val loaderClass: Property<String>
+
+    /** The package shaded libraries are relocated under. Defaults to `libs` in the main class's package. */
+    public abstract val relocationPrefix: Property<String>
+
+    /** The oldest Java the plugin's servers run. Defaults to 25 for Paper 26.x and Velocity, and to 21 otherwise. */
+    public abstract val minimumJava: Property<Int>
+
+    /** The Sculk modules the plugin uses, by artifact name; add them with [module] or [modules]. */
+    public abstract val modules: SetProperty<String>
+
+    /** Extra repositories, id to URL, that a generated Paper loader resolves libraries from after Central. */
+    public abstract val libraryRepositories: MapProperty<String, String>
+
+    /** The plugins this plugin depends on, by name. */
+    public val pluginDependencies: NamedDomainObjectContainer<PluginDependencySpec> =
+        objects.domainObjectContainer(PluginDependencySpec::class.java)
+
+    /** The server versions the run tasks start. */
+    public val servers: ServersSpec = objects.newInstance(ServersSpec::class.java)
+
+    /** Uses the Sculk module [name], written with or without the `sculk-` prefix: `"commands-paper"`. */
+    public fun module(name: String) {
+        modules.add(if (name.startsWith("sculk-")) name else "sculk-$name")
+    }
+
+    /** Uses every Sculk module in [names]. */
+    public fun modules(vararg names: String) {
+        names.forEach(::module)
+    }
+
+    /** Lets a generated Paper loader resolve libraries from the repository [url] as well, after Central. */
+    public fun libraryRepository(id: String, url: String) {
+        libraryRepositories.put(id, url)
+    }
+
+    /** Declares a required dependency on the plugin [name] with no load order. */
+    public fun pluginDependency(name: String) {
+        pluginDependencies.maybeCreate(name)
+    }
+
+    /** Declares a dependency on the plugin [name], configured by [action]. */
+    public fun pluginDependency(name: String, action: Action<PluginDependencySpec>) {
+        action.execute(pluginDependencies.maybeCreate(name))
+    }
+
+    /** Configures the server versions the run tasks start. */
+    public fun servers(action: Action<ServersSpec>) {
+        action.execute(servers)
+    }
+}
+
+/** A dependency on another plugin. On Velocity, its name is the other plugin's id. */
+@SculkStable
+public abstract class PluginDependencySpec @Inject constructor(private val dependencyName: String) : Named {
+    /** Whether the server refuses to load this plugin without it. Defaults to true. */
+    public abstract val required: Property<Boolean>
+
+    /** When it loads relative to this plugin. Defaults to [LoadOrder.BEFORE]. */
+    public abstract val load: Property<LoadOrder>
+
+    /** Whether a Paper plugin sees its classes. Defaults to true. */
+    public abstract val joinClasspath: Property<Boolean>
+
+    /** Whether a Paper plugin needs it during bootstrap rather than at server load. Defaults to false. */
+    public abstract val bootstrap: Property<Boolean>
+
+    init {
+        required.convention(true)
+        load.convention(LoadOrder.BEFORE)
+        joinClasspath.convention(true)
+        bootstrap.convention(false)
+    }
+
+    override fun getName(): String = dependencyName
+}
+
+/** Which server builds `runServer`, `runFolia` and `runVelocity` start; defaults are the builds Sculk is tested on. */
+@SculkStable
+public abstract class ServersSpec {
+    /** The Paper version `runServer` starts. */
+    public abstract val paperVersion: Property<String>
+
+    /** The Paper build `runServer` starts. */
+    public abstract val paperBuild: Property<Int>
+
+    /** The Folia version `runFolia` starts. */
+    public abstract val foliaVersion: Property<String>
+
+    /** The Folia build `runFolia` starts. */
+    public abstract val foliaBuild: Property<Int>
+
+    /** The Velocity version `runVelocity` starts. */
+    public abstract val velocityVersion: Property<String>
+
+    /** The Velocity build `runVelocity` starts. */
+    public abstract val velocityBuild: Property<Int>
+}

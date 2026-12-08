@@ -15,6 +15,7 @@ shadow = "9.6.1"
 license-report = "3.1.5"
 kotlinx-benchmark = "0.5.0"
 run-paper = "3.1.0"
+plugin-publish = "2.2.1"
 mcprotocollib = "26.3-4"
 hikari = "7.1.0"
 # JDBC drivers are compileOnly in the sculk-data-* modules (ADR-0014); these versions only run the tests.
@@ -128,3 +129,4 @@ gradle-kotlinx-benchmark = { module = "org.jetbrains.kotlinx:kotlinx-benchmark-p
 gradle-kotlin-allopen = { module = "org.jetbrains.kotlin:kotlin-allopen", version.ref = "kotlin" }
 gradle-license-report = { module = "com.github.jk1:gradle-license-report", version.ref = "license-report" }
 gradle-run-task = { module = "xyz.jpenilla:run-task", version.ref = "run-paper" }
+gradle-plugin-publish = { module = "com.gradle.publish:plugin-publish-plugin", version.ref = "plugin-publish" }
