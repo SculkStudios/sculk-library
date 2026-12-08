@@ -14,6 +14,7 @@ import studio.sculk.packet.Packets
 import studio.sculk.packet.ServerboundPacket
 import studio.sculk.packet.packetsOver
 import studio.sculk.packet.spi.PacketBackend
+import studio.sculk.packet.spi.PacketKeys
 import studio.sculk.packet.spi.PacketSink
 import studio.sculk.packet.spi.PacketVerdict
 import studio.sculk.packet.spi.ViewerReach
@@ -142,6 +143,9 @@ public class FakePackets private constructor(private val connections: Connection
             check(viewers.containsKey(viewer)) { "$viewer has not joined." }
             val sink = sink ?: return packet
             if (!sink.wants(packet.type)) return packet
+            // As a real backend does, the key is read first and a packet nobody claims is never decoded.
+            val key = PacketKeys.of(packet)
+            if (key != null && !sink.interested(packet.type, viewer, key)) return packet
             return when (val verdict = sink.received(viewer, packet)) {
                 PacketVerdict.Keep -> packet
                 PacketVerdict.Cancel -> null

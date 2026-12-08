@@ -1,6 +1,8 @@
 package studio.sculk.packet
 
 import studio.sculk.execution.WorldKey
+import studio.sculk.packet.spi.LazyBlocks
+import studio.sculk.packet.spi.PacketKeys
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -42,7 +44,7 @@ internal class BlockStore(private val engine: PacketEngine, private val name: St
     }
 
     fun chunkSent(viewer: UUID, world: WorldKey, chunkX: Int, chunkZ: Int) {
-        val here = blocks[viewer]?.get(world)?.chunk(chunkKey(chunkX, chunkZ))?.toMap().orEmpty()
+        val here = blocks[viewer]?.get(world)?.chunk(PacketKeys.chunk(chunkX, chunkZ))?.toMap().orEmpty()
         if (here.isNotEmpty()) sendAll(viewer, here)
     }
 
@@ -72,6 +74,9 @@ internal class BlockStore(private val engine: PacketEngine, private val name: St
         engine.source.send(viewer, packet, silently = true)
     }
 
+    // Asked on the network thread before a block packet is decoded: only a viewer with client blocks in its chunk.
+    private fun holds(viewer: UUID, chunk: Long): Boolean = mine(viewer)?.chunk(chunk) != null
+
     private fun mine(viewer: UUID): WorldBlocks? {
         val worlds = blocks[viewer] ?: return null
         val world = engine.source.world(viewer) ?: return null
@@ -80,7 +85,7 @@ internal class BlockStore(private val engine: PacketEngine, private val name: St
 
     // The server's own updates at a client block's position are rewritten to the client block.
     private fun guardSingle(): PacketHandle =
-        engine.register(PacketType.BLOCK_CHANGE, -1, guard = true, GuardFailure.PASS, Int.MAX_VALUE) { event ->
+        engine.register(PacketType.BLOCK_CHANGE, -1, guard = true, GuardFailure.PASS, Int.MAX_VALUE, ::holds) { event ->
             val mine = mine(event.viewer) ?: return@register
             val change = event.packet
             val block = mine[change.position] ?: return@register
@@ -88,17 +93,13 @@ internal class BlockStore(private val engine: PacketEngine, private val name: St
         }
 
     private fun guardMany(): PacketHandle =
-        engine.register(PacketType.MULTI_BLOCK_CHANGE, -1, guard = true, GuardFailure.PASS, Int.MAX_VALUE) { event ->
+        engine.register(PacketType.MULTI_BLOCK_CHANGE, -1, guard = true, GuardFailure.PASS, Int.MAX_VALUE, ::holds) { event ->
             val mine = mine(event.viewer) ?: return@register
             val changes = event.packet.changes
-            if (changes.keys.none { mine[it] != null }) return@register
-            event.packet = MultiBlockChange(changes.mapValues { (at, block) -> mine[at] ?: block })
+            // Reads the server's block only where a client block stands; a backend decodes the rest only if asked.
+            val overrides = changes.keys.mapNotNull { at -> mine[at]?.takeIf { it != changes[at] }?.let { at to it } }.toMap()
+            if (overrides.isNotEmpty()) event.packet = MultiBlockChange(LazyBlocks.overlay(changes, overrides))
         }
-
-    internal companion object {
-        /** One chunk of one world, as one key. */
-        fun chunkKey(chunkX: Int, chunkZ: Int): Long = (chunkX.toLong() shl 32) or (chunkZ.toLong() and 0xFFFFFFFFL)
-    }
 
     /** One viewer's client blocks in one world, by chunk, so a chunk send reads only its own. */
     private class WorldBlocks {
@@ -124,6 +125,6 @@ internal class BlockStore(private val engine: PacketEngine, private val name: St
 
         fun positions(): List<BlockPosition> = chunks.values.flatMap { it.keys }
 
-        private fun key(at: BlockPosition) = chunkKey(at.chunkX, at.chunkZ)
+        private fun key(at: BlockPosition) = PacketKeys.chunk(at.chunkX, at.chunkZ)
     }
 }

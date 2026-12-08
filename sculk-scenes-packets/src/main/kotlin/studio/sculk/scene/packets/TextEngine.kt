@@ -35,12 +35,13 @@ internal class TextEngine(
 
     init {
         // Lowest, so another plugin's guard sees the text this viewer gets; a failure passes the packet unchanged.
-        val rewrite = packets.guard(PacketType.ENTITY_METADATA, PacketPriority.LOWEST, GuardFailure.PASS) { event ->
-            if (event.cancelled) return@guard
-            val entry = find(event.packet.entityId, event.viewer) ?: return@guard
+        val attached = { _: UUID, entityId: Int -> byId.containsKey(entityId) }
+        val rewrite = packets.guardEntities(PacketType.ENTITY_METADATA, attached, PacketPriority.LOWEST, GuardFailure.PASS) { event ->
+            if (event.cancelled) return@guardEntities
+            val entry = find(event.packet.entityId, event.viewer) ?: return@guardEntities
             // Every metadata packet of the entity carries the viewer's text once rendered: the server sends
             // its own only when tracking starts, and adding it to the others costs one component.
-            val text = entry.textFor(event.viewer) ?: return@guard
+            val text = entry.textFor(event.viewer) ?: return@guardEntities
             event.packet = event.packet.copy(values = event.packet.values.with(EntityField.TEXT, text))
         }
         val destroyed = packets.observe(PacketType.DESTROY_ENTITIES) { event ->
