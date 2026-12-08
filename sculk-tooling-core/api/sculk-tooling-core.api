@@ -25,3 +25,12 @@ public final class studio/sculk/tooling/PluginFlavour : java/lang/Enum {
 	public static fun values ()[Lstudio/sculk/tooling/PluginFlavour;
 }
 
+public final class studio/sculk/tooling/pack/PackEmbedding : java/lang/Enum {
+	public static final field HASH_AND_URL Lstudio/sculk/tooling/pack/PackEmbedding;
+	public static final field NONE Lstudio/sculk/tooling/pack/PackEmbedding;
+	public static final field ZIP Lstudio/sculk/tooling/pack/PackEmbedding;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/tooling/pack/PackEmbedding;
+	public static fun values ()[Lstudio/sculk/tooling/pack/PackEmbedding;
+}
+

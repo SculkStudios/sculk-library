@@ -1,3 +1,21 @@
+public final class studio/sculk/resourcepack/BundledPack {
+	public static final field Companion Lstudio/sculk/resourcepack/BundledPack$Companion;
+	public static final field DIRECTORY Ljava/lang/String;
+	public final fun bytes ()Lstudio/sculk/SculkResult;
+	public final fun getEmbedded ()Z
+	public final fun getName ()Ljava/lang/String;
+	public final fun getSha1-blhP9Vk ()Ljava/lang/String;
+	public final fun getSize ()J
+	public final fun getUrl ()Ljava/net/URI;
+	public final fun hosted ()Lstudio/sculk/SculkResult;
+	public final fun publish (Lstudio/sculk/resourcepack/PackHost;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/resourcepack/BundledPack$Companion {
+	public final fun load (Ljava/lang/String;Ljava/lang/ClassLoader;)Lstudio/sculk/SculkResult;
+}
+
 public final class studio/sculk/resourcepack/ExternalPackHost : studio/sculk/resourcepack/PackHost {
 	public static final field Companion Lstudio/sculk/resourcepack/ExternalPackHost$Companion;
 	public static final field DEFAULT_MAX_BYTES J

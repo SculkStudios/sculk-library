@@ -3,6 +3,7 @@ package studio.sculk.gradle
 import org.gradle.api.Action
 import org.gradle.api.Named
 import org.gradle.api.NamedDomainObjectContainer
+import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.model.ObjectFactory
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.MapProperty
@@ -12,6 +13,7 @@ import studio.sculk.annotation.SculkStable
 import studio.sculk.tooling.LoadOrder
 import studio.sculk.tooling.Packaging
 import studio.sculk.tooling.PluginFlavour
+import studio.sculk.tooling.pack.PackEmbedding
 import javax.inject.Inject
 
 /**
@@ -81,6 +83,12 @@ public abstract class SculkExtension @Inject constructor(objects: ObjectFactory)
     /** The server versions the run tasks start. */
     public val servers: ServersSpec = objects.newInstance(ServersSpec::class.java)
 
+    /** The resource pack built from `src/main/resourcepack`, if the plugin has one. */
+    public val resourcePack: ResourcePackSpec = objects.newInstance(ResourcePackSpec::class.java)
+
+    /** What `sculkCompatibility` and the Doctor's SD007 and SD008 leave out. */
+    public val compatibility: CompatibilitySpec = objects.newInstance(CompatibilitySpec::class.java)
+
     /** Uses the Sculk module [name], written with or without the `sculk-` prefix: `"commands-paper"`. */
     public fun module(name: String) {
         modules.add(if (name.startsWith("sculk-")) name else "sculk-$name")
@@ -109,6 +117,70 @@ public abstract class SculkExtension @Inject constructor(objects: ObjectFactory)
     /** Configures the server versions the run tasks start. */
     public fun servers(action: Action<ServersSpec>) {
         action.execute(servers)
+    }
+
+    /** Configures the resource pack build. */
+    public fun resourcePack(action: Action<ResourcePackSpec>) {
+        action.execute(resourcePack)
+    }
+
+    /** Configures the compatibility report. */
+    public fun compatibility(action: Action<CompatibilitySpec>) {
+        action.execute(compatibility)
+    }
+}
+
+/**
+ * The plugin's resource pack: `sculkResourcePack` validates [source], zips it reproducibly, computes its SHA-1 and
+ * puts it, or its SHA-1 and [url], into the jar for `sculk-resourcepack`'s `BundledPack`; `generateSculkAssets`
+ * writes [assetsClass], constants for the pack's sounds, fonts, glyphs and item models. Nothing runs while
+ * [source] is empty or missing.
+ */
+@SculkStable
+public abstract class ResourcePackSpec {
+    /** The unpacked pack. Defaults to `src/main/resourcepack`. */
+    public abstract val source: DirectoryProperty
+
+    /** The pack's name in the jar and at its host: 1 to 64 of `a-z`, `0-9`, `_`, `-`, `.`. Defaults to the plugin id. */
+    public abstract val packName: Property<String>
+
+    /** The description a generated `pack.mcmeta` carries. Defaults to the plugin name. */
+    public abstract val description: Property<String>
+
+    /** The oldest pack format the pack claims, such as `46`. Defaults to the format of the plugin's `apiVersion`. */
+    public abstract val minFormat: Property<String>
+
+    /** The newest pack format the pack claims, such as `97.1`. Defaults to the newest Minecraft version Sculk is tested on. */
+    public abstract val maxFormat: Property<String>
+
+    /** How the pack reaches the jar. Defaults to [PackEmbedding.ZIP]. */
+    public abstract val embedding: Property<PackEmbedding>
+
+    /**
+     * Where the pack is uploaded, for [PackEmbedding.HASH_AND_URL]; `{sha1}` is replaced by the pack's SHA-1, so a
+     * content-addressed URL changes with every new build.
+     */
+    public abstract val url: Property<String>
+
+    /** The largest single file the pack may hold, in bytes. Defaults to 8 MiB. */
+    public abstract val maxFileSize: Property<Long>
+
+    /** Whether `generateSculkAssets` writes typed assets into the Kotlin sources. Defaults to true. */
+    public abstract val typedAssets: Property<Boolean>
+
+    /** The fully qualified name of the generated assets object. Defaults to `Assets` in the main class's package. */
+    public abstract val assetsClass: Property<String>
+}
+
+/** What the compatibility report and the Doctor leave out, for Paper API the plugin guards itself. */
+@SculkStable
+public abstract class CompatibilitySpec {
+    /** Classes (`org.bukkit.Foo`), packages ending in `.` (`io.papermc.paper.datacomponent.`) and members (`org.bukkit.Foo#bar`). */
+    public abstract val ignored: ListProperty<String>
+
+    /** Leaves [symbol] out: a class, a package ending in `.`, or `Class#member`. */
+    public fun ignore(symbol: String) {
+        ignored.add(symbol)
     }
 }
 

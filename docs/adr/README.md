@@ -69,4 +69,5 @@ consequences matter more than exhaustive option surveys.
 | 0048 | [The BOM, the version catalog and sculk-paper-all, generated from one module list](0048-bom-catalog-and-paper-all.md) | Proposed |
 | 0049 | [The Sculk Gradle plugin, its shared tooling core and the Doctor](0049-gradle-plugin.md) | Proposed |
 | 0050 | [The Sculk Maven plugin and its descriptor processor](0050-maven-plugin.md) | Proposed |
+| 0051 | [Resource packs, the compatibility report and Migrate in the Gradle plugin](0051-gradle-plugin-packs-compatibility-migrate.md) | Proposed |
 | 0052 | [The runtime Doctor and the shared finding model](0052-runtime-doctor.md) | Proposed |

@@ -1,3 +1,37 @@
+public abstract class studio/sculk/gradle/BuildSculkResourcePack : org/gradle/api/DefaultTask {
+	public fun <init> ()V
+	public final fun build ()V
+	public abstract fun getEmbedding ()Lorg/gradle/api/provider/Property;
+	public abstract fun getJarResources ()Lorg/gradle/api/file/DirectoryProperty;
+	public abstract fun getMaxFileSize ()Lorg/gradle/api/provider/Property;
+	public abstract fun getMaxFormat ()Lorg/gradle/api/provider/Property;
+	public abstract fun getMinFormat ()Lorg/gradle/api/provider/Property;
+	public abstract fun getPackDescription ()Lorg/gradle/api/provider/Property;
+	public abstract fun getPackName ()Lorg/gradle/api/provider/Property;
+	public abstract fun getReport ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getSha1File ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getSourceFiles ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getSourceRoot ()Lorg/gradle/api/file/DirectoryProperty;
+	public abstract fun getUrl ()Lorg/gradle/api/provider/Property;
+	public abstract fun getZipFile ()Lorg/gradle/api/file/RegularFileProperty;
+}
+
+public abstract class studio/sculk/gradle/CompatibilitySpec {
+	public fun <init> ()V
+	public abstract fun getIgnored ()Lorg/gradle/api/provider/ListProperty;
+	public final fun ignore (Ljava/lang/String;)V
+}
+
+public abstract class studio/sculk/gradle/GenerateSculkAssets : org/gradle/api/DefaultTask {
+	public fun <init> ()V
+	public final fun generate ()V
+	public abstract fun getAssetsClass ()Lorg/gradle/api/provider/Property;
+	public abstract fun getEnabledByAuthor ()Lorg/gradle/api/provider/Property;
+	public abstract fun getOutputDirectory ()Lorg/gradle/api/file/DirectoryProperty;
+	public abstract fun getSourceFiles ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getSourceRoot ()Lorg/gradle/api/file/DirectoryProperty;
+}
+
 public abstract class studio/sculk/gradle/GenerateSculkLoader : org/gradle/api/DefaultTask {
 	public fun <init> ()V
 	public final fun generate ()V
@@ -38,10 +72,37 @@ public abstract class studio/sculk/gradle/PluginDependencySpec : org/gradle/api/
 	public abstract fun getRequired ()Lorg/gradle/api/provider/Property;
 }
 
+public abstract class studio/sculk/gradle/ResourcePackSpec {
+	public fun <init> ()V
+	public abstract fun getAssetsClass ()Lorg/gradle/api/provider/Property;
+	public abstract fun getDescription ()Lorg/gradle/api/provider/Property;
+	public abstract fun getEmbedding ()Lorg/gradle/api/provider/Property;
+	public abstract fun getMaxFileSize ()Lorg/gradle/api/provider/Property;
+	public abstract fun getMaxFormat ()Lorg/gradle/api/provider/Property;
+	public abstract fun getMinFormat ()Lorg/gradle/api/provider/Property;
+	public abstract fun getPackName ()Lorg/gradle/api/provider/Property;
+	public abstract fun getSource ()Lorg/gradle/api/file/DirectoryProperty;
+	public abstract fun getTypedAssets ()Lorg/gradle/api/provider/Property;
+	public abstract fun getUrl ()Lorg/gradle/api/provider/Property;
+}
+
+public abstract class studio/sculk/gradle/SculkCompatibility : org/gradle/api/DefaultTask {
+	public fun <init> ()V
+	public final fun check ()V
+	public abstract fun getApiJars ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getApiVersion ()Lorg/gradle/api/provider/Property;
+	public abstract fun getFlavour ()Lorg/gradle/api/provider/Property;
+	public abstract fun getIgnored ()Lorg/gradle/api/provider/ListProperty;
+	public abstract fun getJsonReport ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getPluginClasses ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getTextReport ()Lorg/gradle/api/file/RegularFileProperty;
+}
+
 public abstract class studio/sculk/gradle/SculkDoctor : org/gradle/api/DefaultTask {
 	public fun <init> ()V
 	public final fun diagnose ()V
 	public abstract fun getApiVersion ()Lorg/gradle/api/provider/Property;
+	public abstract fun getCompatibilityIgnores ()Lorg/gradle/api/provider/ListProperty;
 	public abstract fun getCompiledPaperApi ()Lorg/gradle/api/provider/Property;
 	public abstract fun getFlavour ()Lorg/gradle/api/provider/Property;
 	public abstract fun getJsonReport ()Lorg/gradle/api/file/RegularFileProperty;
@@ -49,6 +110,8 @@ public abstract class studio/sculk/gradle/SculkDoctor : org/gradle/api/DefaultTa
 	public abstract fun getLibraryJars ()Lorg/gradle/api/file/ConfigurableFileCollection;
 	public abstract fun getMinimumJava ()Lorg/gradle/api/provider/Property;
 	public abstract fun getPackaging ()Lorg/gradle/api/provider/Property;
+	public abstract fun getPaperApiJars ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getPluginClasses ()Lorg/gradle/api/file/RegularFileProperty;
 	public abstract fun getPluginJar ()Lorg/gradle/api/file/RegularFileProperty;
 	public abstract fun getRelocations ()Lorg/gradle/api/provider/ListProperty;
 	public abstract fun getSculkModules ()Lorg/gradle/api/provider/ListProperty;
@@ -58,9 +121,11 @@ public abstract class studio/sculk/gradle/SculkDoctor : org/gradle/api/DefaultTa
 
 public abstract class studio/sculk/gradle/SculkExtension {
 	public fun <init> (Lorg/gradle/api/model/ObjectFactory;)V
+	public final fun compatibility (Lorg/gradle/api/Action;)V
 	public abstract fun getApiVersion ()Lorg/gradle/api/provider/Property;
 	public abstract fun getAuthors ()Lorg/gradle/api/provider/ListProperty;
 	public abstract fun getBootstrapper ()Lorg/gradle/api/provider/Property;
+	public final fun getCompatibility ()Lstudio/sculk/gradle/CompatibilitySpec;
 	public abstract fun getFlavour ()Lorg/gradle/api/provider/Property;
 	public abstract fun getFoliaSupported ()Lorg/gradle/api/provider/Property;
 	public abstract fun getLibraryRepositories ()Lorg/gradle/api/provider/MapProperty;
@@ -75,6 +140,7 @@ public abstract class studio/sculk/gradle/SculkExtension {
 	public abstract fun getPluginName ()Lorg/gradle/api/provider/Property;
 	public abstract fun getPluginVersion ()Lorg/gradle/api/provider/Property;
 	public abstract fun getRelocationPrefix ()Lorg/gradle/api/provider/Property;
+	public final fun getResourcePack ()Lstudio/sculk/gradle/ResourcePackSpec;
 	public abstract fun getSculkVersion ()Lorg/gradle/api/provider/Property;
 	public final fun getServers ()Lstudio/sculk/gradle/ServersSpec;
 	public abstract fun getWebsite ()Lorg/gradle/api/provider/Property;
@@ -83,7 +149,19 @@ public abstract class studio/sculk/gradle/SculkExtension {
 	public final fun modules ([Ljava/lang/String;)V
 	public final fun pluginDependency (Ljava/lang/String;)V
 	public final fun pluginDependency (Ljava/lang/String;Lorg/gradle/api/Action;)V
+	public final fun resourcePack (Lorg/gradle/api/Action;)V
 	public final fun servers (Lorg/gradle/api/Action;)V
+}
+
+public abstract class studio/sculk/gradle/SculkMigrate : org/gradle/api/DefaultTask {
+	public fun <init> ()V
+	public abstract fun getApply ()Lorg/gradle/api/provider/Property;
+	public abstract fun getBuildFiles ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getProjectDirectory ()Lorg/gradle/api/file/DirectoryProperty;
+	public abstract fun getReport ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getSculkVersion ()Lorg/gradle/api/provider/Property;
+	public abstract fun getSources ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public final fun migrate ()V
 }
 
 public abstract class studio/sculk/gradle/SculkPlugin : org/gradle/api/Plugin {
