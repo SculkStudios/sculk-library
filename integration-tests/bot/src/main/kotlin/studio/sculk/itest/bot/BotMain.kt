@@ -93,7 +93,7 @@ private const val TICK_MILLIS = 50L
  * - commands: `CLICK slot LEFT|RIGHT|SHIFT|DROP|HOTBAR n`, `CLOSE`, `COMMAND text`,
  *   `ATTACK entityId` and `INTERACT entityId` (a left and a main-hand right click on an entity),
  *   `RENAME text` (an anvil's rename field), `TRADE index` (select a merchant offer), `DIALOGCLICK label key=value...` (each value typed as the dialog declares its input),
- *   `PAYLOAD channel hex` (a plugin message, as a modified client can send), `PACKMODE LOAD|DECLINE|SILENT` (for later offers), `QUIT`.
+ *   `PAYLOAD channel hex` (a plugin message, as a modified client can send), `PACKMODE LOAD|LATE|DECLINE|SILENT` (for later offers), `QUIT`.
  *
  * A slot's name is its item name or custom name in plain text, `#id` for an unnamed item, and the
  * slot is left out when it is empty. Only the open window's state is tracked.
@@ -102,7 +102,7 @@ private const val TICK_MILLIS = 50L
  * makes the client answer each teleport one tick later (see [Bot.received]).
  */
 fun main(args: Array<String>) {
-    val usage = "usage: host port name [packs=LOAD|DECLINE|SILENT] [translated]"
+    val usage = "usage: host port name [packs=LOAD|LATE|DECLINE|SILENT] [translated]"
     require(args.size >= 3) { usage }
     val options = args.drop(3)
     require(options.all { it.startsWith("packs=") || it == "translated" }) { usage }

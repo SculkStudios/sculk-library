@@ -8,7 +8,7 @@ support:
   paper: { level: full, note: 'in the configuration phase from 1.21.7; on join with a hold on 1.21.4' }
   folia: { level: full, note: 'the configuration path, as on Paper 26.3; not yet run in the suite' }
   canvas: { level: full, note: 'as on Folia' }
-  velocity: { level: partial, note: 'proxy packs through sculk-resourcepack-velocity; not yet run on a proxy' }
+  velocity: { level: partial, note: 'proxy packs through sculk-resourcepack-velocity, run on Velocity 4.3.1; no join-pack policies' }
 ---
 
 import { Aside } from '~/components/mdx';
@@ -114,6 +114,34 @@ is configuring, when Paper's `PlayerResourcePackStatusEvent` does not fire.
 Give each pack a stable id with `PackIds.server(owner, name)`, which `descriptor` does for you, so a
 client that already holds a pack does not download it again. Proxy packs from
 `sculk-resourcepack-velocity` take `PackIds.proxy`, so they never replace a backend's pack.
+
+## Proxy packs on Velocity
+
+```kotlin
+val packs = VelocityPacks(sculk)
+val network = PackDescriptor(PackIds.proxy("network", "ui"), hostedUrl, sha1, prompt = "<gold>The network pack, <player>", required = true)
+
+sculk.events.listen<ServerPostConnectEvent> { event ->
+    if (event.previousServer == null) packs.stack(event.player).offer(network)
+}
+```
+
+`VelocityPacks` offers packs from the proxy itself, beside whatever each backend sends, and follows
+them through the same states by pack id. Host the zip anywhere the client can reach; the embedded
+host above is Paper-side. Offer a proxy pack once, when the player first reaches a backend: it
+stays applied when they switch servers, and offering it again while it is loaded sends nothing and
+returns its `LOADED` attempt.
+
+- A required pack that is declined disconnects the player; that is Velocity's own rule. A pack that
+  is not required may be declined and the player stays. There are no `Hold` or `Kick` policies on
+  the proxy.
+- `offer` throws `IllegalArgumentException` for an id the player holds from a backend, and for a
+  pack whose SHA-1 the player already has applied under another id, which Velocity will not send.
+- Velocity can only remove a pack the client has answered. `remove` on an unanswered offer ends the
+  attempt `REMOVED` at once and takes the pack back when the client answers; a client that never
+  answers keeps the prompt.
+- A backend's pack also stays applied across a switch unless the next backend removes or replaces
+  it; Velocity does not clear it.
 
 ## Pack metadata for this server
 

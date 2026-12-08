@@ -15,7 +15,7 @@ class BotEvent(val kind: String, val fields: List<String>) {
  * A real Minecraft client joining this server as [name], driven line by line (ADR-0029). The jar
  * and the Java that runs it come from the system properties the build sets on servers that ask for
  * a client, as does whether ViaVersion bridges the client to this server. [packs] is how it answers
- * resource pack offers, `LOAD`, `DECLINE` or `SILENT` (the default), from the first offer on, the
+ * resource pack offers, `LOAD`, `LATE`, `DECLINE` or `SILENT` (the default), from the first offer on, the
  * configuration phase included. Blocking: call it from a thread that may wait, never from a server
  * thread.
  */
@@ -89,6 +89,12 @@ class BotDriver(private val name: String, port: Int, packs: String? = null) : Au
         while (true) see(events.poll() ?: return)
     }
 
+    /** How many events received so far, including those earlier waits skipped past, match [kind] and [matches]. */
+    fun count(kind: String, matches: (BotEvent) -> Boolean = { true }): Int {
+        skipPending()
+        return seen.count { it.kind == kind && matches(it) }
+    }
+
     /** Whether an event matching [kind] and [matches] arrives within [millis]; for proving something did not happen. */
     fun sees(kind: String, millis: Long, matches: (BotEvent) -> Boolean = { true }): Boolean {
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(millis)
@@ -143,7 +149,7 @@ class BotDriver(private val name: String, port: Int, packs: String? = null) : Au
 
     fun command(text: String) = send("COMMAND", text)
 
-    /** Answers later resource pack offers as [mode] says: `LOAD`, `DECLINE` or `SILENT`. */
+    /** Answers later resource pack offers as [mode] says: `LOAD`, `LATE`, `DECLINE` or `SILENT`. */
     fun packMode(mode: String) = send("PACKMODE", mode)
 
     /** Sends [payload] on plugin channel [channel], as a modified client can. */
