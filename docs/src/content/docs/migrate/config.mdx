@@ -234,5 +234,7 @@ I/O, so call them from `withAsync { }`.
 - **Bukkit `ConfigurationSerializable` objects in YAML**, such as an `ItemStack` stored with
   `config.set("item", stack)`. Store the pieces as data, or describe an item with an item spec; see
   [Items](/guides/items/).
-- **Per-key type serializers like Configurate's `TypeSerializerCollection`.** Use a kotlinx.serialization serializer.
+- **Per-key type serializers like Configurate's `TypeSerializerCollection`.** Serializers are per
+  type, not per key: `ConfigSerializers.DEFAULT` covers durations, UUIDs, locales, paths and keys,
+  and `serializers` adds your own; see [Types](/guides/config/#types).
 - **`getConfig()` inside the jar as a source of defaults.** The data class is the single source.

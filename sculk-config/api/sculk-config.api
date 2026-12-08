@@ -60,13 +60,20 @@ public final class studio/sculk/config/ConfigOptions {
 	public final fun getEnvironment ()Lkotlin/jvm/functions/Function1;
 	public final fun getHeader ()Ljava/util/List;
 	public final fun getOnUnknownKey ()Lkotlin/jvm/functions/Function2;
+	public final fun getSerializers ()Lkotlinx/serialization/modules/SerializersModule;
 	public final fun getVersion ()I
 	public final fun migration (ILkotlin/jvm/functions/Function1;)V
 	public final fun setEnvironment (Lkotlin/jvm/functions/Function1;)V
 	public final fun setHeader (Ljava/util/List;)V
 	public final fun setOnUnknownKey (Lkotlin/jvm/functions/Function2;)V
+	public final fun setSerializers (Lkotlinx/serialization/modules/SerializersModule;)V
 	public final fun setVersion (I)V
 	public final fun validate (Lkotlin/jvm/functions/Function2;)V
+}
+
+public final class studio/sculk/config/ConfigSerializers {
+	public static final field INSTANCE Lstudio/sculk/config/ConfigSerializers;
+	public final fun getDEFAULT ()Lkotlinx/serialization/modules/SerializersModule;
 }
 
 public abstract interface annotation class studio/sculk/config/DecimalRange : java/lang/annotation/Annotation {

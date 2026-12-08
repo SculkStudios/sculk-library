@@ -79,7 +79,7 @@ public class ConfigFile<T : Any> internal constructor(
     /** The settings an editor can change, depth first, with their current values; see [ConfigField]. */
     public fun fields(): List<ConfigField> {
         val (value, text) = synchronized(lock) { current to lastWritten }
-        return ConfigFields.of(serializer, YamlEncoding.encode(serializer, value), YamlTree.parse(text))
+        return ConfigFields.of(serializer, options.module, YamlEncoding.encode(serializer, value, options.module), YamlTree.parse(text))
     }
 
     /**

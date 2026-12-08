@@ -5,6 +5,8 @@ import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.descriptors.SerialKind
 import kotlinx.serialization.descriptors.StructureKind
+import kotlinx.serialization.descriptors.getContextualDescriptor
+import kotlinx.serialization.modules.SerializersModule
 import org.snakeyaml.engine.v2.nodes.Node
 import org.snakeyaml.engine.v2.nodes.ScalarNode
 import studio.sculk.annotation.SculkExperimental
@@ -53,16 +55,26 @@ public class ConfigField internal constructor(
  * Lists, maps and sealed choices are not scalars and are left to the file.
  */
 internal object ConfigFields {
-    fun <T : Any> of(serializer: KSerializer<T>, encoded: Node, raw: Node?): List<ConfigField> =
-        buildList { walk(serializer.descriptor, "", encoded, raw, this) }
+    fun <T : Any> of(serializer: KSerializer<T>, module: SerializersModule, encoded: Node, raw: Node?): List<ConfigField> =
+        buildList { walk(serializer.descriptor, "", module, encoded, raw, this) }
 
-    private fun walk(descriptor: SerialDescriptor, prefix: String, encoded: Node, raw: Node?, into: MutableList<ConfigField>) {
+    @Suppress("LongParameterList")
+    private fun walk(
+        descriptor: SerialDescriptor,
+        prefix: String,
+        module: SerializersModule,
+        encoded: Node,
+        raw: Node?,
+        into: MutableList<ConfigField>,
+    ) {
         for (index in 0 until descriptor.elementsCount) {
-            val element = descriptor.getElementDescriptor(index)
+            val declared = descriptor.getElementDescriptor(index)
+            // A @Contextual property is edited as the serializer the module gives it, such as a duration as text.
+            val element = if (declared.kind == SerialKind.CONTEXTUAL) module.getContextualDescriptor(declared) ?: declared else declared
             val path = child(prefix, kebab(descriptor.getElementName(index)))
             val annotations = descriptor.getElementAnnotations(index)
             if (element.kind == StructureKind.CLASS && element.serialName != SecretSerializer.descriptor.serialName) {
-                walk(element, path, encoded, raw, into)
+                walk(element, path, module, encoded, raw, into)
                 continue
             }
             val secret = element.serialName == SecretSerializer.descriptor.serialName

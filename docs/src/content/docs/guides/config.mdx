@@ -100,4 +100,38 @@ SculkConfig.load<Settings>(path) {
 }
 ```
 
+## Types
+
+Besides numbers, text, booleans, enums, lists, maps, nested classes and sealed hierarchies, every
+file reads and writes the types in `ConfigSerializers.DEFAULT` in the form an operator would type:
+
+| Type | Written as |
+| --- | --- |
+| `kotlin.time.Duration`, `java.time.Duration` | `30s`, `1h 30m`, `500ms`; `1h30m` and ISO-8601 `PT30S` are read too |
+| `UUID` | `123e4567-e89b-12d3-a456-426614174000` |
+| `Locale` | `en-US`; `en_US` is read too |
+| `Path` | `data/backups`, with `/` on every system |
+| Adventure `Key` | `minecraft:stone` |
+
+A `kotlin.time.Duration` property needs nothing more. The others have no kotlinx serializer of their
+own, so mark the property `@Contextual`, or name the types once per file with
+`@file:UseContextualSerialization(UUID::class, Path::class)`. Your own types work the same way with a
+serializer you register; a value it rejects with `require` is reported at its key and line, with the
+`require` message as what was expected.
+
+```kotlin
+@Serializable
+data class Shop(
+    @Contextual val owner: UUID = UUID(0, 0),
+    val restock: Duration = 1.hours,
+    @Contextual val price: Coins = Coins(5),
+)
+
+val shop = SculkConfig.load<Shop>(path) {
+    serializers = SerializersModule { contextual(Coins::class, CoinsSerializer) }
+}
+```
+
+A serializer you register for a type the defaults also cover replaces the default.
+
 Operators can edit a loaded file in game with [`sculk-config-admin`](/guides/config-admin/).
