@@ -1,3 +1,5 @@
+@file:OptIn(SculkExperimental::class)
+
 package studio.sculk.velocity
 
 import com.velocitypowered.api.event.EventHandler
@@ -5,10 +7,12 @@ import com.velocitypowered.api.event.EventTask
 import com.velocitypowered.api.event.ResultedEvent
 import kotlinx.coroutines.withTimeoutOrNull
 import studio.sculk.SculkHandle
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.event.AwaitableEvents
 import studio.sculk.event.EventPriority
 import studio.sculk.event.SculkEvents
+import studio.sculk.execution.SculkScope
 import java.util.concurrent.TimeoutException
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.reflect.KClass
@@ -25,6 +29,9 @@ import kotlin.reflect.KClass
 public class VelocityEvents internal constructor(private val runtime: VelocityRuntime) :
     SculkEvents,
     AwaitableEvents {
+    @SculkExperimental
+    override val scope: SculkScope get() = runtime.scope
+
     private val plugin: Any get() = runtime.container.instance.orElseThrow {
         IllegalStateException("${runtime.name} has no plugin instance yet.")
     }
@@ -68,7 +75,7 @@ public class VelocityEvents internal constructor(private val runtime: VelocityRu
             override fun executeAsync(event: E): EventTask? = task(event)
         }
         runtime.proxy.eventManager.register(plugin, type.java, priority, handler)
-        return runtime.scope.resources.own(SculkHandle.once { runtime.proxy.eventManager.unregister(plugin, handler) })
+        return runtime.scope.resources.ownedHandle { runtime.proxy.eventManager.unregister(plugin, handler) }
     }
 
     private inline fun report(type: KClass<*>, action: () -> Unit) {

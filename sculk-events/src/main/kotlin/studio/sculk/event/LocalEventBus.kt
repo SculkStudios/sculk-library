@@ -1,8 +1,11 @@
+@file:OptIn(SculkExperimental::class)
+
 package studio.sculk.event
 
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withTimeoutOrNull
 import studio.sculk.SculkHandle
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.execution.SculkScope
 import java.util.concurrent.CopyOnWriteArrayList
@@ -22,8 +25,10 @@ import kotlin.reflect.KClass
  * when it closes. Thread-safe.
  */
 @SculkStable
-public class LocalEventBus(private val scope: SculkScope, private val onFailure: (event: KClass<*>, failure: Throwable) -> Unit) :
-    SculkEvents,
+public class LocalEventBus(
+    @property:SculkExperimental override val scope: SculkScope,
+    private val onFailure: (event: KClass<*>, failure: Throwable) -> Unit,
+) : SculkEvents,
     AwaitableEvents {
     private sealed class Handler(val type: KClass<*>, val priority: EventPriority, val includeCancelled: Boolean, val order: Long) {
         class Immediate(type: KClass<*>, priority: EventPriority, includeCancelled: Boolean, order: Long, val run: (Any) -> Unit) :
@@ -57,9 +62,7 @@ public class LocalEventBus(private val scope: SculkScope, private val onFailure:
 
     private fun add(handler: Handler): SculkHandle {
         handlers += handler
-        val registration = SculkHandle.once { handlers -= handler }
-        scope.resources.own(registration)
-        return registration
+        return scope.resources.ownedHandle { handlers -= handler }
     }
 
     /**

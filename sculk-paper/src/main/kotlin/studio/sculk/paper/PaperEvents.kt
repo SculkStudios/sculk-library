@@ -1,3 +1,5 @@
+@file:OptIn(SculkExperimental::class)
+
 package studio.sculk.paper
 
 import kotlinx.coroutines.CancellationException
@@ -14,10 +16,12 @@ import org.bukkit.event.player.PlayerEvent
 import org.bukkit.event.vehicle.VehicleEvent
 import org.bukkit.plugin.EventExecutor
 import studio.sculk.SculkHandle
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.event.EventPriority
 import studio.sculk.event.SculkEvents
 import studio.sculk.execution.ExecutionContext
+import studio.sculk.execution.SculkScope
 import studio.sculk.execution.WorldKey
 import kotlin.reflect.KClass
 import org.bukkit.event.EventPriority as BukkitPriority
@@ -32,6 +36,9 @@ import org.bukkit.event.EventPriority as BukkitPriority
  */
 @SculkStable
 public class PaperEvents internal constructor(private val runtime: PaperRuntime) : SculkEvents {
+    @SculkExperimental
+    override val scope: SculkScope get() = runtime.scope
+
     override fun <E : Any> listen(type: KClass<E>, priority: EventPriority, includeCancelled: Boolean, handler: (E) -> Unit): SculkHandle =
         register(type, priority.bukkit, includeCancelled) { event -> handler(event) }
 
@@ -59,7 +66,7 @@ public class PaperEvents internal constructor(private val runtime: PaperRuntime)
             report(type) { run(event as E) }
         }
         Bukkit.getPluginManager().registerEvent(eventType, listener, priority, executor, runtime.plugin, false)
-        return runtime.scope.resources.own(SculkHandle.once { HandlerList.unregisterAll(listener) })
+        return runtime.scope.resources.ownedHandle { HandlerList.unregisterAll(listener) }
     }
 
     private fun bukkitType(type: KClass<*>): Class<out Event> {

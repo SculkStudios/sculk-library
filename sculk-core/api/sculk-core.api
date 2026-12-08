@@ -16,6 +16,7 @@ public final class studio/sculk/ResourceScope : studio/sculk/SculkHandle {
 	public final fun onClose (Lkotlin/jvm/functions/Function0;)Lstudio/sculk/SculkHandle;
 	public final fun onClosing (Lkotlin/jvm/functions/Function0;)Lstudio/sculk/SculkHandle;
 	public final fun own (Ljava/lang/AutoCloseable;)Ljava/lang/AutoCloseable;
+	public final fun ownedHandle (Lkotlin/jvm/functions/Function0;)Lstudio/sculk/SculkHandle;
 	public final fun release (Ljava/lang/AutoCloseable;)V
 	public fun toString ()Ljava/lang/String;
 }
