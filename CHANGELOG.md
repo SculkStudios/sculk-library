@@ -33,8 +33,8 @@ Maven needs no repository entry. The 5.x JitPack coordinates do not apply. See
 
 ### Added
 
-- **Platforms.** One jar runs on Paper 1.21.4, 1.21.11, 26.1.2, 26.2 and 26.3 (26.4 as a release candidate),
-  on Folia and Canvas, and a Velocity 4.3 module covers proxies. Artifacts are JVM 21 bytecode; features report
+- **Platforms.** One jar runs on Paper 1.21.4, 1.21.11, 26.1.2, 26.2 and 26.3, and on Paper 26.4 build 50, its
+  first release build, still on Paper's alpha channel; on Folia and Canvas, and a Velocity 4.3 module covers proxies. Artifacts are JVM 21 bytecode; features report
   whether the running server supports them instead of version checks.
 - **Execution ownership.** Work states what it touches (an entity, a location, the world, nothing) and runs on
   the thread that owns it, the main thread on Paper and the owning region on Folia and Canvas (`THREADING.md`).
