@@ -1,21 +1,12 @@
 ---
 // Which thread runs the code a page documents, in words (THREADING.md).
-type Runs = 'entity' | 'global' | 'sender' | 'async' | 'any' | 'proxy';
+import { RUNS_CAPTIONS, type Runs } from '../lib/runs';
 
 interface Props {
 	runs: Runs;
 }
 
 const { runs } = Astro.props;
-
-const captions: Record<Runs, { lead: string; rest: string }> = {
-	entity: { lead: "The player's thread.", rest: 'The main thread on Paper; the region that owns the player on Folia and Canvas.' },
-	global: { lead: 'The global region.', rest: 'The main thread on Paper; the global region thread on Folia and Canvas.' },
-	sender: { lead: "The sender's context.", rest: "A player's own region for players; the global region for the console and command blocks." },
-	async: { lead: 'Off every game thread.', rest: 'Blocking work is safe here; the world is not. Hop back with withEntity or withGlobal.' },
-	any: { lead: 'Any thread.', rest: 'Safe to call from anywhere; nothing here touches the world.' },
-	proxy: { lead: "The proxy's executor.", rest: 'Velocity has no regions and no main thread: only the proxy executor and async work.' },
-};
-const caption = captions[runs];
+const caption = RUNS_CAPTIONS[runs];
 ---
 <p class="thread"><strong>{caption.lead}</strong> {caption.rest}</p>
