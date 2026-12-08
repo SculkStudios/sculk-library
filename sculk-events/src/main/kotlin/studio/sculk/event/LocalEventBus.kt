@@ -1,9 +1,13 @@
+@file:OptIn(SculkExperimental::class)
+
 package studio.sculk.event
 
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withTimeoutOrNull
 import studio.sculk.SculkHandle
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
+import studio.sculk.diagnostics.HandlerSnapshot
 import studio.sculk.execution.SculkScope
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeoutException
@@ -22,8 +26,10 @@ import kotlin.reflect.KClass
  * when it closes. Thread-safe.
  */
 @SculkStable
-public class LocalEventBus(private val scope: SculkScope, private val onFailure: (event: KClass<*>, failure: Throwable) -> Unit) :
-    SculkEvents,
+public class LocalEventBus(
+    @property:SculkExperimental override val scope: SculkScope,
+    private val onFailure: (event: KClass<*>, failure: Throwable) -> Unit,
+) : SculkEvents,
     AwaitableEvents {
     private sealed class Handler(val type: KClass<*>, val priority: EventPriority, val includeCancelled: Boolean, val order: Long) {
         class Immediate(type: KClass<*>, priority: EventPriority, includeCancelled: Boolean, order: Long, val run: (Any) -> Unit) :
@@ -55,11 +61,18 @@ public class LocalEventBus(private val scope: SculkScope, private val onFailure:
         return add(Handler.Awaited(type, priority, sequence.getAndIncrement(), timeoutMillis, handler as suspend (Any) -> Unit))
     }
 
+    override fun handlers(): List<HandlerSnapshot> = handlers.map { handler ->
+        val kind = when (handler) {
+            is Handler.Immediate -> "listen"
+            is Handler.Awaited -> "await"
+            is Handler.Observer -> "observe"
+        }
+        HandlerSnapshot(handler.type.qualifiedName ?: handler.type.toString(), kind, handler.priority.name, null)
+    }
+
     private fun add(handler: Handler): SculkHandle {
         handlers += handler
-        val registration = SculkHandle.once { handlers -= handler }
-        scope.resources.own(registration)
-        return registration
+        return scope.resources.ownedHandle { handlers -= handler }
     }
 
     /**

@@ -4,6 +4,7 @@ import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.provider.ListProperty
+import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.provider.SetProperty
 import org.gradle.api.tasks.CacheableTask
@@ -12,6 +13,8 @@ import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.TaskAction
 import studio.sculk.annotation.SculkStable
+import studio.sculk.tooling.BuildTool
+import studio.sculk.tooling.LibraryLoading
 import studio.sculk.tooling.PluginDependency
 import studio.sculk.tooling.PluginFlavour
 import studio.sculk.tooling.PluginMetadata
@@ -64,6 +67,12 @@ public abstract class GenerateSculkMetadata : DefaultTask() {
     /** `group:artifact:version` of every library the server loads. */
     @get:Input public abstract val libraries: ListProperty<String>
 
+    /** The `sculkLibrary` dependencies that are not Maven artifacts, such as projects and files, which no loader can fetch. */
+    @get:Input public abstract val notModules: ListProperty<String>
+
+    /** Repositories, id to URL, the author added for the library loader. */
+    @get:Input public abstract val libraryRepositories: MapProperty<String, String>
+
     @get:OutputDirectory public abstract val outputDirectory: DirectoryProperty
 
     @TaskAction
@@ -88,8 +97,17 @@ public abstract class GenerateSculkMetadata : DefaultTask() {
             dependencies = dependencies.get(),
             libraries = libraries,
         )
+        val loading = LibraryLoading.check(
+            flavour,
+            this.libraries.get(),
+            notModules.get(),
+            libraryRepositories.get().isNotEmpty(),
+            BuildTool.GRADLE,
+        )
+        loading.warnings.forEach(logger::warn)
         val problems = SculkModules.bundled().problems(flavour, modules.get()) + PluginMetadataFiles.problems(metadata) +
-            (if (flavour == PluginFlavour.VELOCITY && this.libraries.get().isNotEmpty()) listOf(VELOCITY_LIBRARIES) else emptyList())
+            (if (flavour == PluginFlavour.VELOCITY && this.libraries.get().isNotEmpty()) listOf(VELOCITY_LIBRARIES) else emptyList()) +
+            loading.errors
         if (problems.isNotEmpty()) {
             throw GradleException(
                 "The sculk { } block cannot describe this plugin:\n" + problems.distinct().joinToString("\n") {

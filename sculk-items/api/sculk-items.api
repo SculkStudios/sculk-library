@@ -803,11 +803,14 @@ public final class studio/sculk/pdc/PdcCodec$Companion {
 	public final fun getDOUBLE ()Lstudio/sculk/pdc/PdcCodec;
 	public final fun getFLOAT ()Lstudio/sculk/pdc/PdcCodec;
 	public final fun getINT ()Lstudio/sculk/pdc/PdcCodec;
+	public final fun getITEM_STACK ()Lstudio/sculk/pdc/PdcCodec;
 	public final fun getKEY ()Lstudio/sculk/pdc/PdcCodec;
+	public final fun getLOCATION ()Lstudio/sculk/pdc/PdcCodec;
 	public final fun getLONG ()Lstudio/sculk/pdc/PdcCodec;
 	public final fun getSHORT ()Lstudio/sculk/pdc/PdcCodec;
 	public final fun getSTRING ()Lstudio/sculk/pdc/PdcCodec;
 	public final fun getUUID ()Lstudio/sculk/pdc/PdcCodec;
+	public final fun serializable (Lkotlinx/serialization/KSerializer;Ljava/lang/Class;)Lstudio/sculk/pdc/PdcCodec;
 }
 
 public final class studio/sculk/pdc/PdcKey {
@@ -837,5 +840,26 @@ public final class studio/sculk/pdc/PdcValue {
 	public final fun getValue ()Ljava/lang/Object;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/pdc/StoredLocation {
+	public static final field Companion Lstudio/sculk/pdc/StoredLocation$Companion;
+	public fun <init> (Lnet/kyori/adventure/key/Key;DDDFF)V
+	public synthetic fun <init> (Lnet/kyori/adventure/key/Key;DDDFFILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun at (Lorg/bukkit/World;)Lorg/bukkit/Location;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPitch ()F
+	public final fun getWorld ()Lnet/kyori/adventure/key/Key;
+	public final fun getX ()D
+	public final fun getY ()D
+	public final fun getYaw ()F
+	public final fun getZ ()D
+	public fun hashCode ()I
+	public final fun resolve ()Lorg/bukkit/Location;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/pdc/StoredLocation$Companion {
+	public final fun of (Lorg/bukkit/Location;)Lstudio/sculk/pdc/StoredLocation;
 }
 

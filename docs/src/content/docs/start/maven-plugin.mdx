@@ -130,7 +130,9 @@ BOM, and their scope says where they go.
 What the server already provides (Paper, Bukkit, Adventure) is never listed. Under `LIBRARY_LOADER` the jar
 holds your classes and the integrations, such as `sculk-luckperms`: Paper's library class loader cannot see
 other plugins, so those are shaded and their own dependencies are still listed. `libraries:` in `plugin.yml`
-can only name artifacts on Maven Central.
+can only name artifacts on Maven Central, so `libraryRepositories` on a `BUKKIT` plugin fails the build: use the
+`PAPER` flavour, whose loader reads them, or shade what is not on Central. A snapshot library gets a warning,
+because Central has none and the server would fail to download it at startup.
 
 The plugin does not shade; `maven-shade-plugin` does, configured the way Sculk needs. Ask for that
 configuration and paste it into `<build><plugins>`:

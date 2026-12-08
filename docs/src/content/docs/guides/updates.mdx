@@ -1,6 +1,6 @@
 ---
 title: Update checks and metrics
-description: "Tell server owners when a new version is out, from Modrinth, Hangar or GitHub, without touching startup or a server thread; and add bStats metrics yourself."
+description: "Tell server owners when a new version is out, from Modrinth, Hangar or GitHub, without touching startup or a server thread; and add bStats metrics in one line."
 module: sculk-updates
 since: 6.0.0
 runs: async
@@ -87,24 +87,32 @@ val updates = Updates.open(runtime.scope, UpdateSettings(), checker, runtime.log
 
 ## Metrics
 
-Sculk ships no metrics module. [bStats](https://bstats.org) is the service most plugins use; its client is MIT
-licensed and designed to be shaded and relocated into each plugin, which a shared Sculk copy would defeat. Add it
-yourself in two lines:
+Sculk ships no metrics module. [bStats](https://bstats.org) is the service most plugins use; its MIT client refuses
+to run unless it is relocated into each plugin, so the [Gradle plugin](/start/gradle-plugin/#metrics) does that
+for you:
 
 ```kotlin title="build.gradle.kts"
-dependencies {
-    implementation("org.bstats:bstats-bukkit:3.1.0")
-}
-
-tasks.shadowJar {
-    relocate("org.bstats", "com.example.myplugin.bstats")
+sculk {
+    metrics { bstats(12345) } // your plugin's service id from bStats
 }
 ```
 
-Then create it in `start` with your plugin id from bStats: `Metrics(this, 12345)`. bStats respects its own
-`plugins/bStats/config.yml`, where an owner turns it off for every plugin. Use `bstats-velocity` and the Velocity
-factory on a proxy.
+The build adds `bstats-bukkit` (Paper and Bukkit-style plugins) or `bstats-velocity` to `implementation`, shades
+it under every packaging, relocates `org.bstats` to `<main package>.libs.bstats`, and generates `SculkMetrics`
+beside your main class. Start it once the plugin is enabled and stop it with the plugin:
 
-<Aside type="caution" title="Check the version">
-  The bStats version above is an example; take the current one from bStats' own documentation.
+```kotlin
+// in start() of a SculkPaperPlugin
+val metrics = SculkMetrics.start(this)
+sculk.scope.resources.onClose(metrics::shutdown)
+```
+
+On Velocity, add `metricsFactory: Metrics.Factory` (`org.bstats.velocity.Metrics`) to your `@Inject` constructor
+and call `SculkMetrics.start(metricsFactory, this)`. Charts go on the returned `Metrics` as usual:
+`metrics.addCustomChart(SimplePie("storage") { settings.storage })`. bStats respects its own
+`plugins/bStats/config.yml`, where an owner turns it off for every plugin.
+
+<Aside type="note" title="Maven">
+  The Maven plugin does not add bStats. Add `org.bstats:bstats-bukkit` in compile scope, relocate `org.bstats`
+  under your own package in `maven-shade-plugin`, and call `new Metrics(plugin, 12345)` yourself.
 </Aside>

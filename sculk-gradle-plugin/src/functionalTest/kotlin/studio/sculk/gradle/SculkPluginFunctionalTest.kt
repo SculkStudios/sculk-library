@@ -292,6 +292,118 @@ class SculkPluginFunctionalTest {
 
     @ParameterizedTest
     @MethodSource("gradleVersions")
+    fun `a Bukkit-style plugin refuses libraries its plugin yml cannot load from Central`(gradleVersion: String) {
+        fixture(
+            header("BUKKIT") + """
+            dependencies {
+                sculkLibrary(files("libs/extra.jar"))
+            }
+
+            sculk {
+                mainClass = "com.example.hud.HudPlugin"
+                libraryRepository("codemc", "https://repo.codemc.io/repository/maven-releases/")
+            }
+            """,
+        )
+        write("libs/extra.jar", "")
+        val result = runner(gradleVersion, "generateSculkMetadata").buildAndFail()
+        assertTrue(result.output.contains("extra.jar is not a Maven artifact, so the server cannot download it"), result.output)
+        assertTrue(result.output.contains("libraryRepository has no effect on a BUKKIT plugin"), result.output)
+    }
+
+    @ParameterizedTest
+    @MethodSource("gradleVersions")
+    fun `the translation check fails check on a missing key and a dropped placeholder, naming file, key and fix`(gradleVersion: String) {
+        fixture(
+            header("BUKKIT") + """
+            sculk {
+                mainClass = "com.example.hud.HudPlugin"
+                translations { style("brand") }
+            }
+            """,
+        )
+        write(
+            "src/main/resources/lang/messages_en.properties",
+            "shop.bought=You bought <item> for <price>.\ncoins.one=<count> coin\ncoins.other=<count> coins",
+        )
+        write("src/main/resources/lang/messages_de.properties", "shop.bought=<brand>Du hast <item> gekauft.")
+        val result = runner(gradleVersion, "check", "-x", "sculkDoctor").buildAndFail()
+        assertEquals(TaskOutcome.FAILED, result.task(":sculkTranslations")?.outcome, result.output)
+        assertTrue(result.output.contains("src/main/resources/lang/messages_de.properties: coins: is missing"), result.output)
+        assertTrue(result.output.contains("messages_de.properties: shop.bought: leaves out <price>"), result.output)
+        assertTrue(result.output.contains("Use the same placeholders as the en text."), result.output)
+
+        write(
+            "src/main/resources/lang/messages_de.properties",
+            "shop.bought=<brand>Du hast <item> für <price> gekauft.\ncoins.one=eine Münze\ncoins.other=<count> Münzen",
+        )
+        val fixed = runner(gradleVersion, "sculkTranslations").build()
+        assertEquals(TaskOutcome.SUCCESS, fixed.task(":sculkTranslations")?.outcome, fixed.output)
+        assertTrue(projectDir.resolve("build/reports/sculk/translations.txt").readText().startsWith("Sculk translations: 0 errors"))
+    }
+
+    @ParameterizedTest
+    @MethodSource("gradleVersions")
+    fun `bStats is shaded relocated into the plugin's package and started by the generated class`(gradleVersion: String) {
+        fixture(
+            header("BUKKIT") + """
+            tasks.withType<JavaCompile>().configureEach { options.release = 21 }
+
+            dependencies {
+                compileOnly("io.papermc.paper:paper-api:$paperApi")
+            }
+
+            sculk {
+                mainClass = "com.example.hud.HudPlugin"
+                modules("paper")
+                metrics { bstats(12345) }
+            }
+            """,
+            "com/example/hud/HudPlugin.java" to """
+                package com.example.hud;
+
+                public final class HudPlugin extends org.bukkit.plugin.java.JavaPlugin {
+                    @Override
+                    public void onEnable() {
+                        SculkMetrics.start(this);
+                    }
+                }
+            """,
+        )
+        buildTwice(gradleVersion)
+
+        val source = projectDir.resolve("build/generated/sculk/metrics/com/example/hud/SculkMetrics.java").readText()
+        assertTrue(source.contains("public static final int SERVICE_ID = 12345;"), source)
+        val entries = jarEntries()
+        assertTrue("com/example/hud/SculkMetrics.class" in entries)
+        assertTrue("com/example/hud/libs/bstats/bukkit/Metrics.class" in entries, entries.filter { it.contains("bstats") }.toString())
+        assertTrue(entries.any { it.startsWith("com/example/hud/libs/bstats/MetricsBase") })
+        assertFalse(entries.any { it.startsWith("org/bstats/") })
+        val metrics = ZipFile(projectDir.resolve("build/libs/fixture-1.0.jar")).use { zip ->
+            zip.getInputStream(zip.getEntry("com/example/hud/SculkMetrics.class")).readBytes().toString(Charsets.ISO_8859_1)
+        }
+        assertTrue(metrics.contains("com/example/hud/libs/bstats/bukkit/Metrics"), "the generated class calls the relocated client")
+        assertFalse(jarText("plugin.yml").contains("bstats"), "bStats is shaded, never loaded")
+    }
+
+    @ParameterizedTest
+    @MethodSource("gradleVersions")
+    fun `the run tasks with their development arguments fit the configuration cache`(gradleVersion: String) {
+        fixture(
+            header("BUKKIT") + """
+            sculk {
+                mainClass = "com.example.hud.HudPlugin"
+                dev { developmentChecks = true }
+            }
+            """,
+        )
+        val result = runner(gradleVersion, "runServer", "runFolia", "runVelocity", "--dry-run").build()
+        assertTrue(result.output.contains("Configuration cache entry stored"), result.output)
+        assertTrue(result.output.contains(":runServer SKIPPED"), result.output)
+    }
+
+    @ParameterizedTest
+    @MethodSource("gradleVersions")
     fun `a Paper plugin builds with Isolated Projects on`(gradleVersion: String) {
         fixture(
             header("PAPER") + """

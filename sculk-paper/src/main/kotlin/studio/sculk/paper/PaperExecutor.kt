@@ -9,7 +9,9 @@ import org.bukkit.World
 import org.bukkit.plugin.IllegalPluginAccessException
 import org.bukkit.plugin.Plugin
 import studio.sculk.SculkHandle
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkInternal
+import studio.sculk.diagnostics.TaskSnapshot
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkExecutor
 import studio.sculk.execution.TaskTracker
@@ -31,8 +33,13 @@ import kotlin.coroutines.EmptyCoroutineContext
  * one timer thread for delays.
  */
 @SculkInternal
-public class PaperExecutor(private val plugin: Plugin, override val platform: String, override val regionShift: Int) : SculkExecutor {
-    private val tasks = TaskTracker("$platform executor for ${plugin.name}")
+public class PaperExecutor(
+    private val plugin: Plugin,
+    override val platform: String,
+    override val regionShift: Int,
+    recordSites: Boolean = false,
+) : SculkExecutor {
+    private val tasks = TaskTracker("$platform executor for ${plugin.name}", recordSites)
     private val worldKeys = ConcurrentHashMap<String, NamespacedKey>()
     private val async: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(ASYNC_PARALLELISM, "sculk-${plugin.name}-async")
     private val timer = ScheduledThreadPoolExecutor(1) { runnable ->
@@ -61,7 +68,7 @@ public class PaperExecutor(private val plugin: Plugin, override val platform: St
         accept(context)
         // Paper's schedulers refuse delays under one tick; async work has no tick and may start now.
         val delay = delayTicks.coerceAtLeast(1)
-        return submit(work, repeating = false) { task ->
+        return submit(work, repeating = false, context) { task ->
             val consumer = Consumer<ScheduledTask> { task.run() }
             when (context) {
                 ExecutionContext.Global -> Bukkit.getGlobalRegionScheduler().runDelayed(plugin, consumer, delay).canceller()
@@ -128,7 +135,7 @@ public class PaperExecutor(private val plugin: Plugin, override val platform: St
         accept(context)
         val delay = delayTicks.coerceAtLeast(1)
         val period = periodTicks.coerceAtLeast(1)
-        return submit(work, repeating = true) { task ->
+        return submit(work, repeating = true, context) { task ->
             val consumer = Consumer<ScheduledTask> { task.run() }
             when (context) {
                 ExecutionContext.Global -> Bukkit.getGlobalRegionScheduler().runAtFixedRate(plugin, consumer, delay, period).canceller()
@@ -163,7 +170,10 @@ public class PaperExecutor(private val plugin: Plugin, override val platform: St
     }
 
     /** Tasks scheduled and not yet finished, for diagnostics and leak tests. */
-    public val liveTasks: Int get() = tasks.size
+    public val liveTaskCount: Int get() = tasks.size
+
+    @SculkExperimental
+    override fun liveTasks(): List<TaskSnapshot> = tasks.snapshot()
 
     private fun accept(context: ExecutionContext) {
         if (!supports(context)) throw UnsupportedContextException(context, platform)
@@ -171,8 +181,13 @@ public class PaperExecutor(private val plugin: Plugin, override val platform: St
 
     // Paper refuses a disabled plugin's tasks with IllegalPluginAccessException and the timer rejects work once
     // shut down; SculkExecutor reports every refusal as IllegalStateException, so dispatchers can tell it from a bug.
-    private fun submit(work: SculkExecutor.Work, repeating: Boolean, start: (TaskTracker.Task) -> (() -> Unit)?): SculkHandle = try {
-        tasks.submit(work, repeating, start)
+    private fun submit(
+        work: SculkExecutor.Work,
+        repeating: Boolean,
+        context: ExecutionContext,
+        start: (TaskTracker.Task) -> (() -> Unit)?,
+    ): SculkHandle = try {
+        tasks.submit(work, repeating, context, start)
     } catch (refused: IllegalPluginAccessException) {
         throw IllegalStateException("$platform refused the work: ${plugin.name} is disabled.", refused)
     } catch (refused: RejectedExecutionException) {

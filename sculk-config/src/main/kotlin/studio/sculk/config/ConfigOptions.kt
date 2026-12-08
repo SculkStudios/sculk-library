@@ -12,6 +12,7 @@ import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.overwriteWith
 import org.snakeyaml.engine.v2.nodes.MappingNode
 import studio.sculk.Secret
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import java.util.concurrent.ConcurrentHashMap
 
@@ -95,21 +96,32 @@ public class ConfigOptions<T : Any> internal constructor(private val file: Strin
 /** Edits applied to the file's tree when upgrading. Paths are dotted file keys, such as `storage.mysql.port`. */
 @SculkStable
 public class MigrationBuilder internal constructor() {
-    internal val steps = mutableListOf<(MappingNode) -> Unit>()
+    // Each step answers what it changed, or null when it changed nothing, for ConfigPlan.
+    @OptIn(SculkExperimental::class)
+    internal val steps = mutableListOf<(root: MappingNode, from: Int) -> ConfigChange?>()
 
-    /** Moves a key, keeping its value and comments. Does nothing if [from] is absent. */
+    /**
+     * Moves a key, keeping its value and comments; into a section too, creating it, as in
+     * `rename("motd", "messages.motd")`. Does nothing if [from] is absent.
+     */
+    @OptIn(SculkExperimental::class)
     public fun rename(from: String, to: String) {
-        steps += { root -> YamlTree.move(root, from, to) }
+        steps += { root, version -> if (YamlTree.move(root, from, to)) ConfigChange.Renamed(from, to, version) else null }
     }
 
     /** Removes the key at [path] with its value and comments. Does nothing if it is absent. */
+    @OptIn(SculkExperimental::class)
     public fun remove(path: String) {
-        steps += { root -> YamlTree.remove(root, path) }
+        steps += { root, version -> if (YamlTree.remove(root, path)) ConfigChange.Removed(path, version) else null }
     }
 
     /** Sets a scalar to [value] exactly as written, replacing what was there. */
+    @OptIn(SculkExperimental::class)
     public fun set(path: String, value: String) {
-        steps += { root -> YamlTree.set(root, path, YamlEncoding.scalar(value)) }
+        steps += { root, version ->
+            YamlTree.set(root, path, YamlEncoding.scalar(value))
+            ConfigChange.Set(path, value, version)
+        }
     }
 }
 
