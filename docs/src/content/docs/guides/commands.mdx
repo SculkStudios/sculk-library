@@ -154,15 +154,21 @@ string of that shape and parse it with the same rules everywhere.
 ## Middleware, cooldowns and confirmation
 
 Middleware wraps every executor in its block and the blocks inside it, outermost first. A
-middleware that does not call `proceed` stops the command. `cooldown` and `confirm` are built in;
-the console and command blocks share one cooldown.
+middleware that does not call `proceed` stops the command, and one that calls it twice fails the
+command after one run. `cooldown` and `confirm` are built in; the console and command blocks share
+one cooldown.
 
 ```kotlin
-private val daily = command("daily") {
-    cooldown(20.hours)
-    player { reply("<success>Here are your daily coins.") }
+private val heal = command("heal") {
+    cooldown(30.seconds)
+    player { reply("<success>Healed.") }
 }
 ```
+
+A cooldown starts when a run starts, failed runs included, and is anti-spam rather than an
+entitlement: its windows live in the server's memory, so a restart or another server forgets them.
+For a daily reward, record the claim in your own data, or give `Cooldown` a `CooldownStore` that
+persists.
 
 Your own middleware is a `CommandMiddleware` installed with `use(middleware)`; its `intercept`
 receives the context and `proceed`. `requires { source -> … }` adds a condition beside the
