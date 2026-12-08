@@ -67,7 +67,7 @@ packets, discord and web.
 | Integrations | Reflection resolved per call for Vault and LuckPerms. | Handles resolved once at startup. |
 | Registry misses | Memoised forever. | Negative cache with expiry; providers can reload. |
 | Directory watching | No debounce; one save reloaded several times. | Debounced, transactional reload. |
-| Supported Minecraft | 1.21.x only. | 1.21.4 through 26.3, and the 26.4 release candidate; see `COMPATIBILITY.md`. |
+| Supported Minecraft | 1.21.x only. | 1.21.4 through 26.3, and 26.4 on Paper's alpha channel; see `COMPATIBILITY.md`. |
 | Java | 21. | JVM 21 bytecode; Java 25 on 26.x servers. |
 | Adventure | 4.x only. | 4.20 to 5.2 across the matrix. |
 

@@ -15,7 +15,7 @@ every 26.x version is newer than every 1.21.x one.
 | --- | --- | --- |
 | Current | Paper 26.3 | Every applicable capability. |
 | Compatible | Paper 1.21.4 (floor), 1.21.11, 26.1.2, 26.2 | The same high-level API where the semantics hold; capabilities report where they do not. |
-| Preview | Paper 26.4 (RC) | Pinned and run by the real-server suites that have the plugins they need; becomes Current when Paper 26.4 is stable. |
+| Preview | Paper 26.4 (alpha channel) | Pinned and run by the real-server suites that have the plugins they need; becomes Current when Paper 26.4 is stable. |
 | Platform-specialised | Folia, Canvas | Region-aware implementations and platform-exclusive features, tested on obtainable builds only. |
 | Proxy | Velocity 4.3 | The same core, scopes, tasks and commands as on a server, with the proxy's own execution contexts. |
 | Canary | The newest stable builds of the pinned Paper, Folia, Canvas and Velocity versions | Checked by the canary workflow so breaking builds are known early; failures open an issue and never block a release. Until 6.0 ships GitHub cannot schedule it (the default branch carries 5.x), so it runs when `dev` changes a pin and when started by hand. |
@@ -27,7 +27,7 @@ release line, so a version threshold would be wrong on one side of a backport.
 
 | Tier | Target | Pinned artifact | Java | Adventure |
 | --- | --- | --- | --- | --- |
-| Preview | Paper 26.4 (RC) | `26.4-rc-2.build.48-alpha` | 25 | 5.2.0 |
+| Preview | Paper 26.4 (alpha channel) | `26.4.build.50-alpha` | 25 | 5.2.0 |
 | Current | Paper 26.3 | `26.3.build.273-stable` | 25 | 5.2.0 |
 | Compatible | Paper 26.2 | `26.2.build.135-stable` | 25 | 5.2.0 |
 | Compatible | Paper 26.1.2 | `26.1.2.build.74-stable` | 25 | 4.26.1 |
@@ -36,7 +36,7 @@ release line, so a version threshold would be wrong on one side of a backport.
 | Platform | Folia | Obtainable builds only: 26.3 (stable since build 8, 2026-11-15), 26.2 (beta builds only), 26.1.2, 1.21.11, 1.21.8, 1.21.6, 1.21.5, 1.21.4. No 26.4 build yet. | as Paper | as Paper |
 | Platform | Canvas | 26.3 stable (build 1058 pinned; no 26.4 build yet), 26.2, 26.1.2, 1.21.11, 1.21.8 | 25 | as Paper |
 | Proxy | Velocity | `com.velocitypowered:velocity-api:4.3.1`, tested on Velocity 4.3.2-SNAPSHOT build 54, the first that proxies 26.4 clients | 25 | 5.2.0 |
-| Packets | PacketEvents 2.14.0, ProtocolLib 5.4.0 | `compileOnly`; PacketEvents is tested on every stable Paper anchor, Folia and Canvas; it has no 26.4 release. ProtocolLib is best effort: 5.4.0 on 1.21.4 and its 26.x development build on 26.3. | as server | n/a |
+| Packets | PacketEvents 2.14.0, ProtocolLib 5.4.0 | `compileOnly`; PacketEvents 2.14.0 is tested on every stable Paper anchor, Folia and Canvas, and 2.15.0, the first with 26.4 support, on Paper 26.4. ProtocolLib is best effort: 5.4.0 on 1.21.4 and its 26.x development build on 26.3. | as server | n/a |
 
 ## Not supported
 
@@ -50,15 +50,16 @@ The floor is 1.21.4: the hard-fork line Paper told plugins to compile against, t
 with data components, `editPersistentDataContainer`, datapack discovery and
 `RegistryBuilderFactory`, and the oldest 1.21 Folia build.
 
-## Paper 26.4 release candidate
+## Paper 26.4 on the alpha channel
 
-Paper 26.4 exists only as release candidates; `26.4-rc-2` build 48 is pinned and every real-server
-suite runs on it with a real client, except two: PacketEvents has no 26.4 release yet
-([retrooper/packetevents#1643](https://github.com/retrooper/packetevents/pull/1643)), and several
-third-party plugins in the integrations suite (ViaVersion, CraftEngine, Floodgate) do not
-support it yet. Folia and Canvas have no 26.4 build. Sculk handles the 26.4 API changes itself:
-registry events by key, sound-typed item components, the ping contact and the release candidate's
-version name. The full list and the per-suite results are in `COMPATIBILITY.md`.
+Paper's first 26.4 release build, build 50, is still on the alpha channel: PaperMC keeps 26.4 there
+until it is sure the build runs without issues. Build 50 is pinned, and every real-server suite runs
+on it with a real client except the integrations suite, as CraftEngine and Floodgate failed to start
+on the 26.4 release candidate and ViaVersion has no release for 26.4 yet. Packets run over
+PacketEvents 2.15.0, the first release with 26.4 support. Folia and Canvas have no 26.4 build. Sculk
+handles the 26.4 API changes itself: registry events by key, sound-typed item components, the ping
+contact and a release candidate's version name. The full list and the per-suite results are in
+`COMPATIBILITY.md`.
 
 ## Kotlin
 
@@ -92,9 +93,9 @@ both lines.
 
 ## What CI proves
 
-Every pull request and every push to `main` boots every pinned Paper version (1.21.4, 1.21.11, 26.1.2, 26.2, 26.3 and the 26.4
-release candidate), each on the Java its line requires, runs the threading scenarios from
-`THREADING.md` on Paper 1.21.4, 26.3 and 26.4-rc-2, Folia 26.3 and Canvas 26.3, runs the economy, HUD,
+Every pull request and every push to `main` boots every pinned Paper version (1.21.4, 1.21.11, 26.1.2, 26.2, 26.3 and 26.4
+from the alpha channel), each on the Java its line requires, runs the threading scenarios from
+`THREADING.md` on Paper 1.21.4, 26.3 and 26.4, Folia 26.3 and Canvas 26.3, runs the economy, HUD,
 shop and staff examples on every server in the matrix, and runs Velocity 4.3.2-SNAPSHOT with the
 network example and a Paper 26.3 backend exchanging signed messages and requests over plugin messaging.
 
