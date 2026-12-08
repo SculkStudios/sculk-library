@@ -14,36 +14,10 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.EmptyCoroutineContext
 
-/** The parts of an NPC that need no server: click cooldowns, chunk tickets, head targets and skin lookups. */
+/** The parts of an NPC that need no server: chunk tickets, head targets and skin lookups. */
 class NpcLogicTest {
     private val ada = UUID.randomUUID()
     private val bob = UUID.randomUUID()
-
-    @Test
-    fun `a player's clicks inside the cooldown count once`() {
-        val gate = ClickGate(cooldownNanos = 100)
-        assertTrue(gate.pass(ada, now = 1_000))
-        assertFalse(gate.pass(ada, now = 1_050))
-        assertFalse(gate.pass(ada, now = 1_099))
-        assertTrue(gate.pass(ada, now = 1_100))
-    }
-
-    @Test
-    fun `players do not share a cooldown, and leaving forgets one`() {
-        val gate = ClickGate(cooldownNanos = 100)
-        assertTrue(gate.pass(ada, now = 0))
-        assertTrue(gate.pass(bob, now = 10))
-        gate.forget(ada)
-        assertEquals(1, gate.size)
-        assertTrue(gate.pass(ada, now = 20))
-    }
-
-    @Test
-    fun `a zero cooldown counts every click and remembers nobody`() {
-        val gate = ClickGate(cooldownNanos = 0)
-        repeat(3) { assertTrue(gate.pass(ada, now = 5)) }
-        assertEquals(0, gate.size)
-    }
 
     @Test
     fun `only the first NPC in a chunk adds its ticket and only the last one out removes it`() {

@@ -10,6 +10,10 @@ public final class studio/sculk/paper/PaperCapabilities {
 	public final fun getREMOVAL_REASONS ()Lstudio/sculk/capability/CapabilityKey;
 }
 
+public final class studio/sculk/paper/PaperClickCallbacksKt {
+	public static final fun ClickCallbacks (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/text/ClickCallbacks;
+}
+
 public final class studio/sculk/paper/PaperEntityKt {
 	public static final fun getRef (Lorg/bukkit/entity/Entity;)Lstudio/sculk/execution/EntityRef;
 }
