@@ -33,7 +33,8 @@ const page = z.object({
 		.optional(),
 	/**
 	 * Every Kotlin block on the page is compiled against Sculk by `:tooling:docs-snippets`, except
-	 * fences marked `nocompile` and build scripts. The page says so; nothing else may claim it.
+	 * fences marked `nocompile` (wrong on purpose) or `foreign` (another
+	 * library, on a migration page) and build scripts. The page says so; nothing else may claim it.
 	 */
 	compiled: z.boolean().default(false),
 	draft: z.boolean().default(false),

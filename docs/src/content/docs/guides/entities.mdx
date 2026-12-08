@@ -9,6 +9,7 @@ support:
   folia: { level: full }
   canvas: { level: full }
   velocity: { level: n/a, note: 'not applicable on a proxy' }
+compiled: true
 ---
 
 import { Aside } from '~/components/mdx';
@@ -51,9 +52,10 @@ val guard = entity<Zombie> {
     removeGoals(GoalType.MOVE)
 }
 
-// in start():
-val entities = Entities(sculk)
-val handle = entities.spawn(guard, gatePost).getOrThrow()
+override suspend fun start() {
+    val entities = Entities(sculk)
+    val handle = entities.spawn(guard, gatePost).getOrThrow()
+}
 ```
 
 An `EntitySpec` holds everything about an entity that does not depend on where it stands. It is
@@ -124,6 +126,7 @@ attribute the entity type lacks; Minecraft clamps the value to the attribute's r
 ```kotlin
 val haste = ScopedModifier(Key.key("myplugin", "haste"), 0.5, AttributeModifier.Operation.ADD_SCALAR)
 val boost = entities.modify(player, AttributeKey.MOVEMENT_SPEED, haste, event.scope).getOrThrow()
+boost.close()   // early; otherwise the event's scope removes it
 ```
 
 `modify` adds a transient modifier, one the server never saves, and hands back a `ModifierHandle`.
@@ -169,10 +172,11 @@ closes:
 ## Teleporting
 
 ```kotlin
-val result = zombie.teleportThen(arena) { arrived ->
+val result = zombie.teleportThen(gatePost) { arrived ->
     arrived.isGlowing = true
     arrived.location
 }
+if (result is TeleportResult.Arrived) logger.info("The guard is at ${result.value}")
 ```
 
 `teleportThen` teleports from the thread that owns the entity, as Paper requires, then runs the

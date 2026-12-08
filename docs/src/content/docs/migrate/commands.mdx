@@ -9,6 +9,7 @@ support:
   folia: { level: full, note: "through sculk-commands-paper" }
   canvas: { level: full, note: "through sculk-commands-paper" }
   velocity: { level: full, note: "through sculk-commands-velocity" }
+compiled: true
 ---
 
 import { Aside } from '~/components/mdx';
@@ -37,7 +38,7 @@ are declared in order, and each declaration returns a handle you read inside the
 
 **Before: ACF**
 
-```java
+```java foreign
 @CommandAlias("pay")
 public class PayCommand extends BaseCommand {
     @Default
@@ -53,7 +54,7 @@ manager.registerCommand(new PayCommand());
 
 **Before: Lamp**
 
-```java
+```java foreign
 public class PayCommands {
     @Command("pay")
     @CommandPermission("economy.pay")
@@ -71,7 +72,7 @@ lamp.register(new PayCommands());
 
 **Before: Cloud (annotations)**
 
-```java
+```java foreign
 public class PayCommands {
     @Command("pay <target> <amount>")
     @Permission("economy.pay")
@@ -83,7 +84,7 @@ public class PayCommands {
 
 **Before: CommandAPI (Kotlin DSL)**
 
-```kotlin
+```kotlin foreign
 commandAPICommand("pay") {
     withPermission("economy.pay")
     playerArgument("target")
@@ -113,8 +114,9 @@ private val pay = command("pay") {
     }
 }
 
-// in start(), while the plugin enables:
-sculk.commands().register(pay)
+override suspend fun start() {
+    sculk.commands().register(pay)
+}
 ```
 
 - `onlinePlayer` is Paper's own player argument, so the client checks it and `@p` works. `this[target]`
@@ -132,14 +134,14 @@ sculk.commands().register(pay)
 
 **Before: ACF**
 
-```java
+```java foreign
 @CommandCompletion("@players @nothing")
 public void onPay(Player sender, OnlinePlayer target, double amount) { /* ... */ }
 ```
 
 **Before: Lamp**
 
-```java
+```java foreign
 @Command("difficulty")
 public void difficulty(CommandActor actor, @Suggest({"easy", "normal", "hard"}) String level) { }
 ```
@@ -155,7 +157,7 @@ private val difficulty = command("difficulty") {
 
 private val warp = command("warp") {
     val name = word("name").suggests { warps.names().forEach(::add) }
-    executes { warps.teleport(this[name]) }
+    player { warps.teleport(player, this[name]) }
 }
 ```
 
@@ -170,7 +172,7 @@ the client suggests them.
 
 **Before: ACF**
 
-```java
+```java foreign
 @CommandAlias("economy|eco")
 @CommandPermission("economy.admin")
 public class EconomyCommand extends BaseCommand {
@@ -184,7 +186,7 @@ public class EconomyCommand extends BaseCommand {
 
 **Before: Lamp**
 
-```java
+```java foreign
 @Command("economy give")
 public void give(BukkitCommandActor actor, Player target, double amount) { /* ... */ }
 ```
@@ -217,7 +219,7 @@ from the tree, so you do not write help text.
 
 **Before: ACF and Lamp**
 
-```java
+```java foreign
 // ACF
 @Default
 public void onBalance(Player sender, @Optional OnlinePlayer target) { /* ... */ }
@@ -232,10 +234,10 @@ public void balance(BukkitCommandActor actor, @Optional Player target) { /* ... 
 
 ```kotlin
 private val balance = command("balance", "bal") {
-    val target = word("player").optional()
-    executes {
-        val name = this[target] ?: source.name
-        reply("<primary><name></primary> has <value><coins></value> coins.", "name" to name, "coins" to (balances[name] ?: 0.0))
+    val target = onlinePlayer("player").optional()
+    player {
+        val whose = this[target] ?: player
+        reply("<primary><name></primary> has <value><coins></value> coins.", "name" to whose.name, "coins" to (balances[whose.uniqueId] ?: 0.0))
     }
 }
 
@@ -252,7 +254,8 @@ private val grant = command("grant") {
 ```
 
 `optional()` reads as `null` when the argument is left out, and `optional(default)` reads as the
-default. Only the last arguments of a chain can be optional. Flags come after the arguments, as
+default; an optional argument in the middle of a chain has limits, listed in
+[Commands](/guides/commands/#optional-arguments). Flags come after the arguments, as
 `--silent` or `-s`, and `cooldown` and `confirm` are middleware that wrap the executor.
 
 ## Concept mapping

@@ -70,15 +70,13 @@ No milestone writes bulk code before the previous gate is green.
 | M3 Author experience | done | |
 | M4 Content and UI | done | |
 | M5 Scenes, assets, world, data, network | done | |
-| M6 Tooling and docs | mostly done | A Maven project template; compiled snippets on the remaining pages. |
+| M6 Tooling and docs | mostly done | A Maven project template. |
 | M7 Hardening and release candidate | in progress | The first run of the release workflow, pilot migrations, wider macro benchmarks. After 6.0: a second-runner rebuild. |
 
 ### Open release blockers
 
 Each is a line of the [release blockers](#release-blockers) checklist that does not hold yet.
 
-- **Documentation snippets.** Only the README and the pages marked `compiled: true` compile in the build.
-  See [compiled snippets everywhere](#open-in-m6-compiled-snippets-everywhere).
 - **First release run.** `.github/workflows/release.yml` (ADR-0062) signs, uploads to Maven Central, waits for
   validation and pushes to repo.sculk.studio. Signing and Central are ready: the `studio.sculk` namespace is
   verified, the release key `6F128C3A9B1013A0D311202DD1CB3D94A75B9306` is published, and the signing key, its
@@ -204,8 +202,8 @@ Each milestone lists its scope and gate, what was built and what is left. ADRs r
   Doctor by `verifyGeneratedProjects` (ADR-0060).
 - Modrinth and Hangar publishing and `sculk-updates` (ADR-0060).
 - The docs site on a custom Astro stack (ADR-0031), with Markdown and `llms.txt` exports, an API index,
-  and compiled snippets on the getting-started and reference pages.
-- **Left:** a Maven project template; compiled snippets on the remaining pages (below).
+  and compiled snippets on every page with Sculk Kotlin (below).
+- **Left:** a Maven project template.
 
 #### M7 Hardening and release candidate
 
@@ -302,17 +300,17 @@ path is solid first:
 6. Query DSL, compiled to prepared statements by the same dialects; nothing in it concatenates
    values into SQL.
 
-### Open in M6: compiled snippets everywhere
+### Done in M6: compiled snippets everywhere
 
-`:tooling:docs-snippets` compiles every Kotlin and Java block of the README and of the pages marked
-`compiled: true` (`DOCS_ARCHITECTURE.md`, "Compiled examples"): Why Sculk, Your first plugin, Folia,
-Using Sculk from Java, the cheat sheet, common mistakes, Bukkit to Sculk and Coming from XSeries. Still
-to compile before 6.0:
+`:tooling:docs-snippets` compiles every Kotlin and Java block of the README and of every docs page with
+Sculk Kotlin: the guides, concepts, start, reference and migration pages, 59 pages marked `compiled: true`
+(`DOCS_ARCHITECTURE.md`, "Compiled examples"). The classpath is every published library and the plugin
+APIs they compile against, Velocity's included. Each page's prelude declares what its prose says the reader
+already holds, so the examples stay short. Not compiled, by design:
 
-- The guides, concepts and other migration pages, whose examples lean on names they never declare and
-  need a stated context, as the cheat sheet has.
-- Build-script blocks titled `*.kts`, compiled against the Gradle plugin.
-- Velocity examples, which need a proxy-side classpath.
+- Code for another library on a migration page, marked `foreign`, and code shown as wrong, marked `nocompile`.
+- Build scripts titled `*.kts`, YAML and Maven POMs; `:integration-tests:consumers:verifyConsumers` builds
+  the Gradle and Maven setups the start pages show.
 
 ### After 6.0: tooling for coding assistants
 
@@ -345,7 +343,7 @@ behaviour · resource cleanup · stability marker · performance sanity check ·
 | Blocking IO on a known tick path | Held by API shape: database, cache and HTTP calls are suspend-only. |
 | A coroutine outlives its scope | Held: the leak suite and `assertClean()` audits. |
 | Compatibility docs disagree with CI | Held: `checkServerMatrix` compares `COMPATIBILITY.md` with `gradle/servers.json`. |
-| An example or documentation snippet fails to compile | **Open**: guides, concepts and most migration pages are not compiled yet. |
+| An example or documentation snippet fails to compile | Held: `:tooling:docs-snippets` compiles the README and every docs page with Sculk Kotlin in `./gradlew build`. |
 | An API dump change is unreviewed | Held: committed ABI dumps are checked by the build. |
 | The migration guide is incomplete | Held: `MIGRATION_5_TO_6.md` maps every 5.x module and every public 5.x class and top-level function, checked against the 5.x and 6.0 ABI dumps, with the behaviour that changed. |
 | Maven or Gradle consumers cannot build | Held: `verifyConsumers` builds a Gradle consumer (BOM, catalog, `sculk-paper-all`, the `studio.sculk` plugin through `pluginManagement`) and a Maven consumer (BOM, `sculk-paper-all`, `sculk-maven-plugin`), against this build's publications and, in the release workflow, against the staged release. |

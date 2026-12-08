@@ -9,6 +9,7 @@ support:
   folia: { level: full, note: "on each display's region" }
   canvas: { level: full, note: "on each display's region" }
   velocity: { level: n/a, note: 'not applicable on a proxy' }
+compiled: true
 ---
 
 import { Aside } from '~/components/mdx';
@@ -116,7 +117,7 @@ val board = scene {
     page("rules", pages, page, top = Vec3(0f, 2f, 0f)) { background = Color.fromARGB(0x80000000.toInt()) }
     interaction("turn", width = 2f, height = 1f, offset = Vec3(0f, 1.5f, 0f))
 }
-val hologram = scenes.spawn(anchor, board).getOrThrow()
+val hologram = scenes.spawn(board, anchor).getOrThrow()
 hologram.onClick("turn") {
     page++
     hologram.update(hologram.spec.with { page("rules", pages, page) })
@@ -214,8 +215,7 @@ dependencies {
 ```
 
 ```kotlin
-import studio.sculk.scene.packets.PacketSceneTexts
-import studio.sculk.text.Text
+import studio.sculk.scene.packets.packetSceneTexts
 
 val texts = packetSceneTexts(sculk).getOrThrow()
 val scenes = Scenes(sculk, placeholders, texts = texts)

@@ -7,6 +7,7 @@ support:
   folia: { level: full }
   canvas: { level: full }
   velocity: { level: n/a, note: "not applicable on a proxy" }
+compiled: true
 ---
 
 import { Aside } from '~/components/mdx';
@@ -257,6 +258,7 @@ never touches the network. To show a name's skin from the first tick, complete t
 val heads = HeadResolver(sculk)                       // one per plugin, cached for the runtime
 val profile = heads.resolve(Heads.parse("Notch").getOrThrow()).getOrThrow()
 val head = item(Material.PLAYER_HEAD) { this.profile = profile }
+player.inventory.addItem(head.create())
 ```
 
 `resolve` suspends; call it from a coroutine on any thread. The lookup runs on Sculk's async
@@ -387,7 +389,7 @@ operator what to redo by hand.
 
 ```kotlin
 val imported = ItemImport.read(section).getOrThrow()
-imported.dropped.forEach { logger.warn("Not migrated: $it") }   // "meta.repair-cost (no Sculk form)"
+imported.dropped.forEach { logger.warning("Not migrated: $it") }   // "meta.repair-cost (no Sculk form)"
 val yaml = ItemConfig.write(imported.spec)
 ```
 
@@ -539,7 +541,7 @@ different for each player: a shop sign, a lobby board, an image wall.
 
 ```kotlin
 val screens = MapScreens(sculk)
-val logo = withAsync { MapPicture.of(ImageIO.read(file)) }   // scale and copy once, off the tick
+val logo = withAsync { MapPicture.of(ImageIO.read(logoFile)) }   // scale and copy once, off the tick
 val board = screens.draw(world, logo).getOrThrow()          // on the global thread, from any coroutine
 player.inventory.addItem(board.item())
 

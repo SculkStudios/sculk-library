@@ -8,6 +8,7 @@ support:
   folia: { level: full, note: 'same hooks as Paper; not yet run on a server' }
   canvas: { level: full, note: 'same hooks as Paper; not yet run on a server' }
   velocity: { level: full, note: 'routing too; no cookies during login' }
+compiled: true
 ---
 
 import { Aside } from '~/components/mdx';
@@ -51,7 +52,7 @@ connections.login.preload(profile, timeout = 3.seconds) { attempt ->
 }
 connections.login.gate("bans") { attempt ->
     val ban = attempt.preloaded(profile)?.ban
-    if (ban != null) LoginDecision.Deny(text.render("<red>Banned: <reason>", mapOf("reason" to ban.reason))) else LoginDecision.Allow
+    if (ban != null) LoginDecision.Deny(Text.DEFAULT.render("<red>Banned: <reason>", "reason" to ban.reason)) else LoginDecision.Allow
 }
 
 // Later, when the player has joined:
@@ -111,7 +112,7 @@ val read: SculkResult<String?> = connections.cookies.read(player.uniqueId, theme
 copied from another key or is past its lifetime reads as `InvalidInput`:
 
 ```kotlin
-val signer = CookieSigner.of(config.cookieSecret).getOrThrow() // a Secret of at least 32 bytes
+val signer = CookieSigner.of(cookieSecret).getOrThrow() // a Secret of at least 32 bytes
 val pass = connections.cookieKey("queue-pass", signer.signed(CookieCodec.utf8, lifetime = 10.minutes))
 connections.cookies.store(player.uniqueId, pass, "priority")
 ```
@@ -152,7 +153,7 @@ connections.links.perPlayer { playerId -> if (staff.contains(playerId)) staffLin
 
 ```kotlin
 val info = connections.clients.info(player.uniqueId) // locale, view distance, chat, hand, particles, brand
-connections.clients.onChange { playerId, info -> locales.update(playerId, info.locale) }
+connections.clients.onChange { playerId, changed -> locales.update(playerId, changed.locale) }
 ```
 
 ## Server list
@@ -185,12 +186,16 @@ main thread. Either way it only builds a `Location`: no chunk loads, no entities
 
 ## Routing (Velocity)
 
+On the proxy, `VelocityConnections(sculk)`, here `proxyConnections`, adds `routing`: the server a player
+joins and where a kicked player goes.
+
 ```kotlin
-connections.routing.initial { player -> Route.To(listOf("event", "lobby-1", "lobby-2")) }
-connections.routing.onKick { kick ->
+val routing = proxyConnections.routing
+routing.initial { player -> Route.To(listOf("event", "lobby-1", "lobby-2")) }
+routing.onKick { kick ->
     if (kick.duringConnect) Route.Default else Route.To(listOf("limbo"))
 }
-val moved = connections.routing.connect(player.uniqueId, listOf("lobby-1", "lobby-2"))
+val moved = routing.connect(player.uniqueId, listOf("lobby-1", "lobby-2"))
 ```
 
 A chain is tried in order: a server that refuses the connection, or is stopped, moves the player to the
@@ -206,7 +211,7 @@ connection.
 fun `a banned player is refused`() = runTest {
     val gates = FakeLoginGates(backgroundScope)
     installBans(gates)
-    assertIs<LoginDecision.Deny>(gates.attempt("Steve"))
+    assertTrue(gates.attempt("Steve") is LoginDecision.Deny)
 }
 ```
 

@@ -9,6 +9,7 @@ support:
   folia: { level: full, note: "on the player's region" }
   canvas: { level: full }
   velocity: { level: n/a, note: 'not applicable on a proxy' }
+compiled: true
 ---
 
 import { Aside } from '~/components/mdx';
@@ -41,7 +42,7 @@ arrows to turn the page.
 
 **Before: IF**
 
-```java
+```java foreign
 ChestGui gui = new ChestGui(4, "Shop");
 gui.setOnGlobalClick(event -> event.setCancelled(true));
 
@@ -64,7 +65,7 @@ gui.show(player);
 
 **Before: triumph-gui**
 
-```java
+```java foreign
 PaginatedGui gui = Gui.paginated().title(Component.text("Shop")).rows(4).pageSize(27).create();
 for (ItemStack stack : offerStacks) gui.addItem(new GuiItem(stack, event -> buy(event)));
 
@@ -75,7 +76,7 @@ gui.open(player);
 
 **Before: InvUI**
 
-```java
+```java foreign
 PagedGui<Item> gui = PagedGui.itemsBuilder()
     .setStructure(9, 4,
         "xxxxxxxxx",
@@ -94,7 +95,6 @@ Window.builder().setViewer(player).setUpperGui(gui).setTitle(Component.text("Sho
 ```kotlin
 import org.bukkit.Material
 import studio.sculk.inventory.MenuLayout
-import studio.sculk.inventory.Menus
 import studio.sculk.inventory.menu
 import studio.sculk.item.item
 
@@ -115,6 +115,12 @@ private val shop = menu<ShopPage>(MenuLayout.chest(4)) {
         }
     }
 }
+```
+
+Make one `Menus` and show the menu to a player:
+
+```kotlin
+import studio.sculk.inventory.Menus
 
 // once, in start():
 val menus = Menus(sculk)
@@ -138,7 +144,7 @@ menus.show(player, shop, ShopPage())
 
 **Before: IF**
 
-```java
+```java foreign
 GuiItem counter = new GuiItem(new ItemStack(Material.LIME_DYE), event -> {
     count++;
     pane.addItem(new GuiItem(labelFor(count)), 4, 0);   // replace the label by hand
@@ -148,7 +154,7 @@ GuiItem counter = new GuiItem(new ItemStack(Material.LIME_DYE), event -> {
 
 **Before: InvUI**
 
-```java
+```java foreign
 Item add = Item.builder()
     .setItemProvider(new ItemBuilder(Material.LIME_DYE).setName("Add"))
     .addClickHandler(click -> { count++; label.notifyWindows(); })

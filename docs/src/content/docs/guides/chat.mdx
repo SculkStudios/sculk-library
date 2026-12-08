@@ -9,6 +9,7 @@ support:
   folia: { level: full }
   canvas: { level: full }
   velocity: { level: n/a, note: 'not applicable on a proxy' }
+compiled: true
 ---
 
 import { Aside } from '~/components/mdx';
@@ -127,9 +128,9 @@ import studio.sculk.text.TextActions
 import studio.sculk.text.onClick
 import studio.sculk.text.onHover
 
-val docs = TextActions.openUrl(config.docsUrl).getOrThrow()
+val docs = TextActions.openUrl(settings.value.docsUrl).getOrThrow()
 val warp = TextActions.run("/warp", warpName).getOrElse { return }
-player.send("<action:docs>[Docs]</action> <action:warp>[Go]</action>", TextActions.tags(mapOf("docs" to docs, "warp" to warp)))
+player.sendMessage(text.render("<action:docs>[Docs]</action> <action:warp>[Go]</action>", TextActions.tags(mapOf("docs" to docs, "warp" to warp))))
 Component.text("hover me").onHover(TextHover.text(text.render("<muted>Costs <price>", "price" to price)))
 ```
 

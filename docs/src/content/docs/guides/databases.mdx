@@ -9,6 +9,7 @@ support:
   folia: { level: full }
   canvas: { level: full }
   velocity: { level: full }
+compiled: true
 ---
 
 import { Aside } from '~/components/mdx';
@@ -78,17 +79,17 @@ The snippets below run inside such a `start()` or another coroutine, with `datab
   `FailureReporter` to route it elsewhere.
 
 For a server, the driver module builds the settings. Host, port and database are checked, so a value
-from a configuration file cannot add driver options to the URL:
+from a configuration file (here `db`, your own config section) cannot add driver options to the URL:
 
 ```kotlin
 import studio.sculk.Secret
 import studio.sculk.data.postgres.Postgres
 
 val settings = Postgres.server(
-    host = config.host,
-    database = config.database,
-    username = config.user,
-    password = Secret(config.password),
+    host = db.host,
+    database = db.database,
+    username = db.user,
+    password = Secret(db.password),
     maximumPoolSize = 4,
 ).getOrThrow()
 ```
@@ -228,19 +229,21 @@ val balance = field<Coins>("balance")
 val rank = field<Rank>("rank")
 val nickname = field<String?>("nickname")
 
-// The ten richest members, eleventh to twentieth.
-val page: List<Account> = accounts.select(
-    Query.where(rank eq Rank.MEMBER)
-        .orderBy(balance.descending(), field<String>("uuid").ascending())
-        .limit(10)
-        .offset(10),
-).getOrThrow()
+suspend fun queries() {
+    // The ten richest members, eleventh to twentieth.
+    val page: List<Account> = accounts.select(
+        Query.where(rank eq Rank.MEMBER)
+            .orderBy(balance.descending(), field<String>("uuid").ascending())
+            .limit(10)
+            .offset(10),
+    ).getOrThrow()
 
-val rich: List<Account> = accounts.select((balance ge Coins(1_000)) and (nickname.isNotNull())).getOrThrow()
-val named: Long = accounts.count(nickname like likeLiteral(prefix) + "%").getOrThrow()
-val anyModerator: Boolean = accounts.exists(rank isIn listOf(Rank.MODERATOR)).getOrThrow()
-val promoted: Int = accounts.update(balance ge Coins(10_000), rank setTo Rank.MODERATOR).getOrThrow()
-val pruned: Int = accounts.delete((balance eq Coins(0)) and (nickname eq null)).getOrThrow()
+    val rich: List<Account> = accounts.select((balance ge Coins(1_000)) and (nickname.isNotNull())).getOrThrow()
+    val named: Long = accounts.count(nickname like likeLiteral(prefix) + "%").getOrThrow()
+    val anyModerator: Boolean = accounts.exists(rank isIn listOf(Rank.MODERATOR)).getOrThrow()
+    val promoted: Int = accounts.update(balance ge Coins(10_000), rank setTo Rank.MODERATOR).getOrThrow()
+    val pruned: Int = accounts.delete((balance eq Coins(0)) and (nickname eq null)).getOrThrow()
+}
 ```
 
 | Function | Matches |
@@ -273,7 +276,8 @@ that is not nullable to null.
 the rows over a page at a time, in key order:
 
 ```kotlin
-val reset: Long = accounts.forEachPage(field(Account::rank) eq Rank.MEMBER, pageSize = 500) { page ->
+// Returns how many rows it visited.
+accounts.forEachPage(field(Account::rank) eq Rank.MEMBER, pageSize = 500) { page ->
     page.forEach { account -> mailbox.send(account.uuid, seasonEnded) }
 }.getOrThrow()
 ```
@@ -295,8 +299,10 @@ import studio.sculk.data.GeneratedKey
 @Serializable
 data class Ticket(@Id @GeneratedKey val id: Long = 0, val author: String, val text: String)
 
-val tickets = database.repository<Ticket, Long>("tickets").getOrThrow()
-val id: Long = tickets.insertAndGetKey(Ticket(author = uuid, text = message)).getOrThrow()
+suspend fun openTicket(database: Database, author: String, message: String): Long {
+    val tickets = database.repository<Ticket, Long>("tickets").getOrThrow()
+    return tickets.insertAndGetKey(Ticket(author = author, text = message)).getOrThrow()
+}
 ```
 
 `insert` and `upsert` still write the key you give them. Use them to rewrite a row you read, not to
@@ -368,10 +374,11 @@ val spend = TransactionOptions(
     retry = TransactionRetry(maxAttempts = 3),
 )
 val outcome = database.transaction(spend) {
-    val account = accounts.findById(player).getOrThrow() ?: return@transaction false
+    val account = accounts.findById(uuid).getOrThrow() ?: return@transaction false
     if (account.balance.amount < price) return@transaction false
-    accounts.update(id eq player, balance minus Coins(price)).getOrThrow() == 1
+    accounts.update(field(Account::uuid) eq uuid, field(Account::balance) minus Coins(price)).getOrThrow() == 1
 }
+if (outcome.getOrNull() == true) player.sendMessage("Bought.")
 ```
 
 | Option | Effect |
@@ -410,6 +417,7 @@ val top: List<Pair<String, Long>> = database.connection { connection ->
         }
     }
 }.getOrThrow()
+top.forEach { (account, total) -> logger.info("$account: $total") }
 ```
 
 - Inside `transaction {}` it is the transaction's connection, and a failure rolls the transaction

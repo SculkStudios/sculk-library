@@ -9,6 +9,7 @@ support:
   folia: { level: full, note: "handlers run in parallel across regions" }
   canvas: { level: full, note: "handlers run in parallel across regions" }
   velocity: { level: full }
+compiled: true
 ---
 
 import { Aside } from '~/components/mdx';
@@ -52,8 +53,10 @@ handlers must be thread-safe.
 ## Velocity
 
 ```kotlin
-sculk.events.await<LoginEvent> { event ->
-    if (bans.isBanned(event.player.uniqueId)) event.result = ResultedEvent.ComponentResult.denied(Component.text("Banned"))
+fun denyBanned(sculk: VelocityRuntime) {
+    sculk.events.await<LoginEvent> { event ->
+        if (bans.isBanned(event.player.uniqueId)) event.result = ResultedEvent.ComponentResult.denied(Component.text("Banned"))
+    }
 }
 ```
 

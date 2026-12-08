@@ -9,6 +9,7 @@ support:
   folia: { level: full }
   canvas: { level: full }
   velocity: { level: n/a, note: 'not applicable on a proxy' }
+compiled: true
 ---
 
 import { Aside } from '~/components/mdx';
@@ -47,7 +48,7 @@ sculk.scope.launch {
     }
     if (sure.getOrNull() != true) return@launch
 
-    val biome = prompts.choose(player, choiceQuestion<Biome>("<primary>Pick a biome") {
+    val biome = prompts.choose(player, choiceQuestion<TownBiome>("<primary>Pick a biome") {
         biomes.forEach { option(it, text.render("<name>", "name" to it.displayName), it.icon) }
     }).getOrNull() ?: return@launch
 
@@ -99,10 +100,12 @@ uses it last:
 import studio.sculk.chat.ChatInputs
 import studio.sculk.chat.chatPrompt
 
-val answer = ChatInputs(sculk).ask(player, chatPrompt("<primary>What should the sign say?") {
-    maxLength = 64
-    timeout = 30.seconds
-})
+sculk.scope.launch {
+    val answer = ChatInputs(sculk).ask(player, chatPrompt("<primary>What should the sign say?") {
+        maxLength = 64
+        timeout = 30.seconds
+    })
+}
 ```
 
 The player's next message answers. It is taken from the chat event at the lowest priority, cancelled, and
@@ -115,8 +118,8 @@ Pages work for any list in chat: `ChatPages` in `sculk-text` draws a page of lin
 page number centred and an arrow at each end, measured with `GlyphWidths`.
 
 ```kotlin
-val warps = ChatPages(server.warps.sortedBy { it.name }, perPage = 8)
-warps.show(player, 0, ClickCallbacks(sculk), sculk.scope.resources, title = text.render("<primary>Warps")) { warp ->
+val pages = ChatPages(warps.all().sortedBy { it.name }, perPage = 8)
+pages.show(player, 0, ClickCallbacks(sculk), sculk.scope.resources, title = text.render("<primary>Warps")) { warp ->
     text.render("<primary><name>", "name" to warp.name)
 }
 ```
@@ -126,12 +129,16 @@ warps.show(player, 0, ClickCallbacks(sculk), sculk.scope.resources, title = text
 `FakePrompts` in `studio.sculk.prompt.testing` answers questions as a player would, through the same rules:
 
 ```kotlin
-val prompts = FakePrompts()
-val name = async { prompts.text(player, "Name?") { maxLength = 5 } }
-prompts.texts.single().answer("toolong")   // "<danger>At most 5 characters.", still open
-prompts.texts.single().answer("Daisy")
-assertEquals(Answer.Given("Daisy"), name.await())
-assertEquals("text 'Name?' -> answered Daisy", prompts.snapshot())
+@Test
+fun `a name longer than the limit is asked again`() = runTest {
+    val prompts = FakePrompts()
+    val name = async { prompts.text(player, "Name?") { maxLength = 5 } }
+    runCurrent()
+    prompts.texts.single().answer("toolong")   // "<danger>At most 5 characters.", still open
+    prompts.texts.single().answer("Daisy")
+    assertEquals(Answer.Given("Daisy"), name.await())
+    assertEquals("text 'Name?' -> answered Daisy", prompts.snapshot())
+}
 ```
 
 `pick(index)` and `pickValue(value)` answer a choice and throw for an option it does not offer; `cancel(reason)`

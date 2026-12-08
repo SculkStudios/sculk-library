@@ -70,17 +70,28 @@ to read and what to skip (`docs/research`, build output).
 A page with `compiled: true` in its frontmatter has its Kotlin and Java fences compiled by
 `:tooling:docs-snippets`, which is part of `./gradlew build`. The root `README.md` is always compiled.
 
-- A fence marked `nocompile` (an example of what not to do) and a fence titled `*.kts` are skipped.
+- A fence marked `nocompile` (an example of what not to do), a fence marked `foreign` (code for another
+  library that a migration page compares) and a fence titled `*.kts` are skipped.
 - A Java fence is a whole class titled `Name.java`.
-- A fence made only of declarations is compiled as a file; anything else is wrapped in a `suspend` function.
+- A fence made only of declarations is compiled as a file. A fence of `override` members is the body of
+  a `SculkPaperPlugin` subclass; anything else, plain `val`s included, is the body of a `suspend`
+  function in that subclass, so it reads as code inside the plugin (`logger`, `server`, `sculk`).
 - Fragments may use `sculk`, `dataPath`, `player`, `entity` and `location` without declaring them
   (`tooling/docs-snippets/src/main/kotlin/docs/given/Given.kt`); a page that uses them says so.
+- Each page has a prelude, `tooling/docs-snippets/src/main/kotlin/docs/pages/<page>/`, where `<page>` is
+  its path with `/` and `-` as `_` (`guides_commands`). Its imports and `@file:` lines are copied into
+  every fence of the page, and its declarations (the values the prose says you already hold, such as
+  `menus` or `balances`) are visible to them, so a fence shows its point without setup.
+- A prelude that declares `typealias SnippetHost`, or a fence marked `host=<Class>`, compiles fragments in
+  another plugin class with a no-argument constructor, as Velocity examples need.
+- Experimental API needs no opt-in in a fence; the page says which calls are experimental.
 - Fences marked `group=<name>` with `title="path/File.kt"` are one project shown in steps: each `##`
   section compiles with the latest version of every file shown so far, as in *Your first plugin*.
 
 A compiled page shows "Compiled on every build" in its margin and its Markdown header says the same.
-Nothing else may claim an example is tested. The classpath is the Paper-side modules and the test kit,
-so Velocity examples are not compiled yet.
+Nothing else may claim an example is tested. The classpath is every published library, the test kits,
+and the plugin and library APIs those modules compile against (Velocity, LuckPerms, JDA, Ktor and the
+rest), except Canvas's API, a second copy of Bukkit.
 
 ## Search
 

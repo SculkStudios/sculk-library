@@ -9,6 +9,7 @@ support:
   folia: { level: full }
   canvas: { level: full }
   velocity: { level: n/a, note: 'not applicable on a proxy' }
+compiled: true
 ---
 
 import { Aside } from '~/components/mdx';
@@ -94,7 +95,7 @@ val sure = dialog("<danger>Delete <shop>?") {
     button("Delete")
     button("Keep")
 }
-scope.launch {
+sculk.scope.launch {
     if (dialogs.confirm(player, sure, mapOf("shop" to shop.name)).getOrNull() == true) shops.delete(shop)
 }
 ```
@@ -201,10 +202,9 @@ class MyBootstrap : PluginBootstrap {
         context.registerDialog(Forms.rules, Forms.rulesDialog, setOf(DialogPlacement.PAUSE_SCREEN))
     }
 }
-
-// later, in the plugin:
-dialogs.show(player, Forms.rules)
 ```
+
+Later, in the plugin, `dialogs.show(player, Forms.rules)` shows it.
 
 A registered dialog is the same for every player, so its templates are rendered once, without
 placeholders. Its buttons run as soon as the plugin has made a `Dialogs`, with answers checked and
