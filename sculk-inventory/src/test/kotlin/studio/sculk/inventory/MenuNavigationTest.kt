@@ -47,7 +47,7 @@ class MenuNavigationTest {
 
     @Test
     fun `back reopens the menu a push left at the state it had, and forward returns`() {
-        menus.open(steve.player, details, "root")
+        menus.show(steve.player, details, "root")
         server.tick()
         assertNull(menus.open.single().shown[8], "nothing to go back to")
         steve.click(1)
@@ -66,11 +66,11 @@ class MenuNavigationTest {
 
     @Test
     fun `a menu opened without a push starts a fresh history`() {
-        menus.open(steve.player, details, "root")
+        menus.show(steve.player, details, "root")
         server.tick()
         steve.click(0)
         server.tick()
-        menus.open(steve.player, details, "other")
+        menus.show(steve.player, details, "other")
         server.tick()
         assertNull(menus.open.single().shown[8])
     }

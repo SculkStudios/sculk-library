@@ -67,7 +67,7 @@ public class TabState<S : Any> internal constructor(
  *     }
  *     onTabChange { player, _, _ -> player.playSound(click) }
  * }
- * menus.open(player, shop.menu, shop.start())
+ * menus.show(player, shop.menu, shop.start())
  * ```
  */
 @SculkExperimental
@@ -284,7 +284,7 @@ private class TabControl<S : Any>(private val outer: MenuControl<TabState<S>>, p
 
     override fun close() = outer.close()
 
-    override fun <T : Any> open(menu: MenuSpec<T>, state: T) = outer.open(menu, state)
+    override fun <T : Any> show(menu: MenuSpec<T>, state: T) = outer.show(menu, state)
 
     override fun launch(block: suspend CoroutineScope.() -> Unit): Job = outer.launch(block)
 

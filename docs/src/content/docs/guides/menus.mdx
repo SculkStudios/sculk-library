@@ -51,7 +51,7 @@ val counter = menu<Counter>(MenuLayout.chest(3)) {
 
 // once, in start():
 val menus = Menus(sculk) // the same Menus on every call; its menus close with the runtime
-menus.open(player, counter, Counter())
+menus.show(player, counter, Counter())
 ```
 
 - `render` draws every slot from the state. It is cheap to call: item specs compare by value, so
@@ -104,7 +104,7 @@ val shop = tabMenu<Browse>(MenuLayout.chest(6)) {
     onTabChange { player, from, to -> player.playSound(click) }
 }
 
-menus.open(player, shop.menu, shop.start())
+menus.show(player, shop.menu, shop.start())
 ```
 
 - Switching tabs is a state change: the view stays open and only the slots that differ between the
@@ -304,7 +304,7 @@ val crate = menu<Crate>(MenuLayout.chest(3)) {
     tickEvery(5)
     placeholders(registry)
     render { crate ->
-        animate(13, listOf(redGlass, orangeGlass, yellowGlass), everyTicks = 10) { open(rewards, crate) }
+        animate(13, listOf(redGlass, orangeGlass, yellowGlass), everyTicks = 10) { show(rewards, crate) }
         slot(22, item(Material.GOLD_INGOT) { name = "<primary><shop_balance> coins" })
         if (ticks >= crate.opensAt) slot(4, item(Material.CHEST) { name = "<success>Open!" })
     }
@@ -326,7 +326,7 @@ val crate = menu<Crate>(MenuLayout.chest(3)) {
 ## Menus without state
 
 `menu(layout) { }` without a state type (`@SculkExperimental`) declares a menu whose buttons only act,
-such as a hub of links; open it with `menus.open(player, hub)`. A menu with state names its type:
+such as a hub of links; show it with `menus.show(player, hub)`. A menu with state names its type:
 `menu<Shop>(layout) { }`.
 
 ## Locked by default
@@ -452,7 +452,7 @@ slot(15, item(Material.NAME_TAG) { name = "Rename" }) {
         val answer = menus.ask(player, textPrompt("<primary>Name your shop") { initial = state.name })
         val name = answer.getOrNull() ?: return@launch
         val saved = shops.rename(player, name) // suspends, for example on a database
-        menus.open(player, shopMenu, saved)
+        menus.show(player, shopMenu, saved)
     }
 }
 ```
@@ -481,7 +481,7 @@ menus.trade(player, tradeMenu("<primary>Fisherman") {
 ## Threads and lifetime
 
 A session belongs to its player. On Folia and Canvas it draws, receives clicks and runs handlers
-on the player's region thread; on Paper that is the main thread. `menus.open(...)` and
+on the player's region thread; on Paper that is the main thread. `menus.show(...)` and
 `session.update { }` may be called from any thread, for example after loading data, and hop to the
 player's thread. The menus of a `Menus` close with the scope it was created with.
 

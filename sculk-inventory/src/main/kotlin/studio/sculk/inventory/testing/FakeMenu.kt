@@ -233,7 +233,7 @@ public class FakeMenu<S : Any>(public val spec: MenuSpec<S>, state: S, public va
             spec.onClose?.invoke(state, player)
         }
 
-        override fun <T : Any> open(menu: MenuSpec<T>, state: T) {
+        override fun <T : Any> show(menu: MenuSpec<T>, state: T) {
             if (!isOpen) return
             close()
             opened = Opened(menu, state)

@@ -33,7 +33,7 @@ class PacketBoardsTest {
             packets.join(it, world)
             boards.joined(it.id)
         }
-        val board = boards.open(steve.id, "Steve")
+        val board = boards.attach(steve.id, "Steve")
         board.sidebar(Component.text("Sculk"), listOf(SidebarRow(Component.text("Coins 10"))))
         board.nametag(NametagText(Component.text("[VIP] "), Component.empty()))
 

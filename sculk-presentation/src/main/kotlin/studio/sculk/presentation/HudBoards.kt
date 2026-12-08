@@ -19,7 +19,7 @@ public interface HudBoards {
      * prepare, never send. [redraw], callable from any thread, renders the HUD's surfaces again on
      * the player's thread, for when a viewer appears who needs their own text.
      */
-    public fun open(player: Player, redraw: () -> Unit): HudBoard
+    public fun attach(player: Player, redraw: () -> Unit): HudBoard
 }
 
 /** One rendered sidebar line: [text], and [number] at its right in place of the score number, if any. */

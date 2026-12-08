@@ -113,7 +113,7 @@ public class NpcClick internal constructor(
  *     skin = Skin.textures(value, signature)
  *     equip(NpcSlot.MAIN_HAND, item(Material.EMERALD))
  *     lookAtPlayers()
- *     onRightClick { click -> menus.open(click.player, shop, ShopState()) }
+ *     onRightClick { click -> menus.show(click.player, shop, ShopState()) }
  * }
  * ```
  */

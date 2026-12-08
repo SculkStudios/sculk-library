@@ -47,7 +47,7 @@ class MenuInputTest {
         server.close()
     }
 
-    private fun open(): MenuSession<Int> = menus.open(steve.player, sell, 0).also { server.tick() }
+    private fun open(): MenuSession<Int> = menus.show(steve.player, sell, 0).also { server.tick() }
 
     private fun held(): Map<Int, ItemStack> = steve.own.slots.filterValues { it != null }.mapValues { it.value as ItemStack }
 
@@ -256,7 +256,7 @@ class MenuInputTest {
     @Test
     fun `an accepts check that throws refuses the item and is logged`() {
         val strict = menu<Unit>(MenuLayout.chest(1)) { input(0, accepts = { error("broken") }) }
-        val session = menus.open(steve.player, strict, Unit)
+        val session = menus.show(steve.player, strict, Unit)
         server.tick()
         steve.cursor = stack(Material.EMERALD, 1)
         steve.click(0)

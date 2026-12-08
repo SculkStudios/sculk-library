@@ -82,8 +82,8 @@ class MenuTickingTest {
             render { slot(0, item(Material.STONE) { name = "Stone" }) }
         }
         val alex = server.player("Alex")
-        menus.open(steve.player, wallet, 0)
-        menus.open(alex.player, plain, 0)
+        menus.show(steve.player, wallet, 0)
+        menus.show(alex.player, plain, 0)
         server.tick()
         built.clear()
         coins = 6
