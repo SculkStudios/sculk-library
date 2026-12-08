@@ -14,12 +14,22 @@ import studio.sculk.scene.ViewerText
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
+
+/** Runs work for one viewer on that viewer's own thread: at once when the caller owns them, later otherwise, never when they left. */
+internal typealias ViewerRunner = (viewer: UUID, work: () -> Unit) -> Unit
 
 /**
  * Rewrites the text of attached displays in every metadata packet the server sends, per viewer.
  * Every handler runs on a connection's network thread: the state is concurrent maps and never the world.
+ * Texts render on the viewer's own thread through [onViewer], never on a network thread.
  */
-internal class TextEngine(private val packets: Packets, private val worldOf: (UUID) -> UUID?) {
+internal class TextEngine(
+    private val packets: Packets,
+    private val worldOf: (UUID) -> UUID?,
+    private val onViewer: ViewerRunner,
+    private val failed: (RuntimeException) -> Unit,
+) {
     private val byId = ConcurrentHashMap<Int, CopyOnWriteArrayList<Entry>>()
     private val handles: List<PacketHandle>
 
@@ -28,9 +38,10 @@ internal class TextEngine(private val packets: Packets, private val worldOf: (UU
         val rewrite = packets.guard(PacketType.ENTITY_METADATA, PacketPriority.LOWEST, GuardFailure.PASS) { event ->
             if (event.cancelled) return@guard
             val entry = find(event.packet.entityId, event.viewer) ?: return@guard
-            // Every metadata packet of the entity carries the viewer's text: the server sends its own
-            // only when tracking starts, and adding it to the others costs one component.
-            event.packet = event.packet.copy(values = event.packet.values.with(EntityField.TEXT, entry.textFor(event.viewer)))
+            // Every metadata packet of the entity carries the viewer's text once rendered: the server sends
+            // its own only when tracking starts, and adding it to the others costs one component.
+            val text = entry.textFor(event.viewer) ?: return@guard
+            event.packet = event.packet.copy(values = event.packet.values.with(EntityField.TEXT, text))
         }
         val destroyed = packets.observe(PacketType.DESTROY_ENTITIES) { event ->
             if (event.cancelled) return@observe
@@ -63,15 +74,53 @@ internal class TextEngine(private val packets: Packets, private val worldOf: (UU
         return entries.firstOrNull { it.world == world }
     }
 
+    /** What one viewer's client has of one entity: null text while it renders, and the shared text shows. */
+    private class Shown {
+        @Volatile var text: Component? = null
+        val rendering = AtomicBoolean()
+
+        // The thread inside textFor while it asks for a render: a render run inline there rides on that packet.
+        @Volatile var asker: Thread? = null
+    }
+
     private inner class Entry(val world: UUID, val entityId: Int, private val render: (UUID) -> Component) : ViewerText {
-        // What each viewer's client was last given; a viewer is here exactly while their client has the entity.
-        private val sent = ConcurrentHashMap<UUID, Component>()
+        // A viewer is here exactly while their client has the entity.
+        private val sent = ConcurrentHashMap<UUID, Shown>()
 
         @Volatile private var closed = false
 
         override val viewers: Set<UUID> get() = sent.keys.toSet()
 
-        fun textFor(viewer: UUID): Component = sent.computeIfAbsent(viewer, render)
+        /** The viewer's text, or null while it renders on their thread; a placeholder may block or touch the world. */
+        fun textFor(viewer: UUID): Component? {
+            val shown = sent.computeIfAbsent(viewer) { Shown() }
+            shown.text?.let { return it }
+            if (shown.rendering.compareAndSet(false, true)) {
+                shown.asker = Thread.currentThread()
+                try {
+                    onViewer(viewer) { rendered(viewer, shown) }
+                } finally {
+                    shown.asker = null
+                }
+            }
+            // A guard called on the viewer's own thread, as ProtocolLib may on Paper, renders at once: this packet carries it.
+            return shown.text
+        }
+
+        private fun rendered(viewer: UUID, shown: Shown) {
+            val text = try {
+                render(viewer)
+            } catch (failure: RuntimeException) {
+                failed(failure)
+                return
+            }
+            synchronized(shown) {
+                if (shown.text != null) return
+                shown.text = text
+            }
+            if (closed || sent[viewer] !== shown || shown.asker === Thread.currentThread()) return
+            packets.send(viewer, EntityMetadata(entityId, EntityValues.of { set(EntityField.TEXT, text) }), silently = true)
+        }
 
         fun forget(viewer: UUID) {
             sent.remove(viewer)
@@ -79,10 +128,9 @@ internal class TextEngine(private val packets: Packets, private val worldOf: (UU
 
         override fun send(viewer: UUID, text: Component) {
             if (closed) return
-            var changed = false
-            sent.computeIfPresent(viewer) { _, before ->
-                changed = before != text
-                text
+            val shown = sent[viewer] ?: return
+            val changed = synchronized(shown) {
+                (shown.text != text).also { shown.text = text }
             }
             // Silently: this module's own guard would only write the same text again.
             if (changed) packets.send(viewer, EntityMetadata(entityId, EntityValues.of { set(EntityField.TEXT, text) }), silently = true)
