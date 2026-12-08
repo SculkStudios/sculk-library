@@ -27,8 +27,6 @@ dependencies {
 ```kotlin
 import org.bukkit.Bukkit
 import org.bukkit.entity.Player
-import org.bukkit.event.player.PlayerJoinEvent
-import studio.sculk.event.listen
 import studio.sculk.placeholder.PlaceholderRegistry
 import studio.sculk.presentation.Huds
 import studio.sculk.presentation.Update
@@ -53,8 +51,14 @@ val layout = hud {
     sidebar("<primary>Sculk", "Online: <server_online>", "World: <player_world>")
 }
 
-sculk.events.listen<PlayerJoinEvent> { event -> huds.show(event.player, layout) }
+huds.default(layout) // everyone online now, and every player who joins
 ```
+
+`huds.default(layout)` (`@SculkExperimental`) shows the layout to every player online and to each who
+joins, until the handle it returns closes; closing it also removes the HUDs it showed. A later default
+replaces it for players who join after. `huds.show(player, layout)` gives one player another layout,
+which they keep until they rejoin. From Java the method is `showByDefault`, as `default` is a Java
+keyword.
 
 Each `<namespace_name>` tag is a placeholder registered above; see [Placeholders](/guides/placeholders/).
 
@@ -269,3 +273,17 @@ boards.joined(alex.id)
 boards.open(steve.id, "Steve").nametag(NametagText(text("[VIP] "), empty()))
 assertEquals(listOf("Steve"), packets.received(alex.id).filterIsInstance<ScoreboardTeam>().single().entries)
 ```
+
+## Testing
+
+`FakeHud` (package `studio.sculk.presentation.testing`, `@SculkExperimental`) shows one layout to a
+player without a server, through the same render engine as `Huds`. `snapshot()` writes every surface
+as plain text for a golden test; `advance(ticks)` moves its clock for intervals and `showWhen`
+conditions, and `refresh()` renders again after a placeholder changed.
+
+```kotlin
+val fake = FakeHud(layout, player, placeholders)
+assertEquals("action bar: Balance: 10", fake.snapshot().lines().first())
+```
+
+No other player sees it, so nametags and below-name lines render once for everyone.

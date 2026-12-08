@@ -21,7 +21,7 @@ class AmountInputTest {
         button("Sell")
     }
 
-    private fun answer(typed: Any?) = DialogResponse(player, form, mapOf("price" to typed))
+    private fun answer(typed: Any?) = DialogResponse(player, form, mapOf("price" to typed), form.buttons.first())
 
     @Test
     fun `an amount typed compactly reads back exactly`() {
@@ -54,6 +54,6 @@ class AmountInputTest {
             text("price", "Price")
             button("Ok")
         }
-        assertThrows<IllegalArgumentException> { DialogResponse(player, other, emptyMap()).amount("price") }
+        assertThrows<IllegalArgumentException> { DialogResponse(player, other, emptyMap(), other.buttons.first()).amount("price") }
     }
 }

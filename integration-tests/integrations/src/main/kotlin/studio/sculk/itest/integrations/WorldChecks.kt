@@ -41,15 +41,15 @@ internal class WorldChecks(
 
     suspend fun craftEngine(source: CustomItemSource) {
         val loaded = CompletableDeferred<Unit>()
-        val listening = source.onLoad(sculk.scope.resources) { loaded.complete(Unit) }
+        val listening = source.onLoad(sculk.scope) { loaded.complete(Unit) }
         // CraftEngine loads its content after the server starts, on its own schedule.
         withTimeout(180_000) { loaded.await() }
         listening.close()
         val ids = source.ids()
         record("craftengine-items-appear-once-its-load-event-fired", source.isLoaded && ids.isNotEmpty()) { "loaded ${source.isLoaded}, ${ids.size} ids" }
 
-        val items = CustomItems()
-        items.register(sculk.scope.resources, source)
+        val items = CustomItems(sculk)
+        items.register(sculk.scope, source)
         val id = ids.firstOrNull { it.value() == "topaz" } ?: ids.first()
         val stack = items.create(ItemRef.of(id), 3).getOrThrow()
         record("craftengine-an-item-is-created-and-identified-by-its-own-id", items.identify(stack) == id && stack.amount == 3 && items.matches(stack, ItemRef.of(id))) {

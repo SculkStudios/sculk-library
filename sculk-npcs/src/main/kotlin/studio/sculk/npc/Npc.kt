@@ -38,8 +38,6 @@ public class Npc internal constructor(
 ) : SculkHandle {
     private val spawnedAt = location.clone()
     private val live = AtomicBoolean(true)
-    private val leftClicks = ClickGate(spec.clickCooldown.inWholeNanoseconds)
-    private val rightClicks = ClickGate(spec.clickCooldown.inWholeNanoseconds)
 
     // Set once while spawning; volatile because a closing scope may end the NPC from another thread meanwhile.
     @Volatile private var scope: ResourceScope? = null
@@ -132,8 +130,7 @@ public class Npc internal constructor(
 
     internal fun clicked(player: Player, button: NpcClick.Button) {
         val handler = (if (button == NpcClick.Button.LEFT) spec.onLeftClick else spec.onRightClick) ?: return
-        val gate = if (button == NpcClick.Button.LEFT) leftClicks else rightClicks
-        if (!isSpawned || !gate.pass(player.uniqueId, npcs.clock.monotonicNanos())) return
+        if (!isSpawned || !npcs.clicks.admits(player.uniqueId, NpcClickKey(id, button), spec.clickCooldown)) return
         val click = NpcClick(player, this, button, player.isSneaking)
         npcs.onPlayer(player) {
             try {
@@ -142,11 +139,6 @@ public class Npc internal constructor(
                 npcs.log.error("An NPC's $button-click handler failed for ${player.name}.", failure)
             }
         }
-    }
-
-    internal fun forget(player: UUID) {
-        leftClicks.forget(player)
-        rightClicks.forget(player)
     }
 
     /** Marks the NPC gone exactly once and stops everything that serves it; false when it already was. */

@@ -295,7 +295,7 @@ import studio.sculk.paper.teleportTo
 
 data class WarpPage(val page: Int = 0)
 
-fun warpMenu(warps: Warps, scope: SculkScope, settings: () -> Settings): MenuSpec<WarpPage> = menu(MenuLayout.chest(6)) {
+fun warpMenu(warps: Warps, scope: SculkScope, settings: () -> Settings): MenuSpec<WarpPage> = menu<WarpPage>(MenuLayout.chest(6)) {
     title { settings().menuTitle }
     render { state ->
         val shown = paginate(

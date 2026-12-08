@@ -23,6 +23,15 @@ public object PacketKeys {
     /** The key of a packet about entity [entityId]. */
     public fun entity(entityId: Int): Long = entityId.toLong()
 
+    /** The key of a block packet at [packed], a position as the protocol packs it: x, z and y in 26, 26 and 12 bits. */
+    public fun block(packed: Long): Long = chunk((packed shr 38).toInt() shr 4, (packed shl 26 shr 38).toInt() shr 4)
+
+    /** The key of a block packet about the chunk section [packed], as the protocol packs it: x, z and y in 22, 22 and 20 bits. */
+    public fun section(packed: Long): Long = chunk((packed shr 42).toInt(), (packed shl 22 shr 42).toInt())
+
+    /** No key: [PacketSink.interested] is not asked. Never the key of a real packet, as no chunk lies at x -2^31. */
+    public const val NONE: Long = Long.MIN_VALUE
+
     /** [packet]'s key, or null for a type that has none, such as a destroy naming many entities. */
     public fun of(packet: Packet): Long? = when (packet) {
         is BlockChange -> chunk(packet.position.chunkX, packet.position.chunkZ)

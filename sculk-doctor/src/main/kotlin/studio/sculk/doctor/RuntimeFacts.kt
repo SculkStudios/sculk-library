@@ -1,6 +1,7 @@
 package studio.sculk.doctor
 
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.command.CommandSpec
 import studio.sculk.runtime.PlatformInfo
 import studio.sculk.version.MinecraftVersion
 
@@ -23,6 +24,8 @@ public data class RuntimeFacts(
     val loggedWarnings: List<String> = emptyList(),
     /** What the plugin author declared the plugin needs. */
     val options: DoctorOptions = DoctorOptions(),
+    /** The commands the plugin registered through Sculk. */
+    val commands: List<CommandSpec> = emptyList(),
 )
 
 /** The server or proxy, as detected when the plugin attached. */

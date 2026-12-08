@@ -12,9 +12,10 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.paper.OwnerTasks
 import studio.sculk.paper.PaperProbes
+import studio.sculk.task.Answer
+import studio.sculk.task.AnswerOnce
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.logging.Level
 
 /**
@@ -26,7 +27,7 @@ import java.util.logging.Level
 public class SignPrompt internal constructor(
     lines: List<String>,
     public val maxLength: Int,
-    internal val answer: (Player, List<String>) -> Unit,
+    internal val answer: ((Player, List<String>) -> Unit)?,
     internal val cancel: ((Player) -> Unit)?,
 ) {
     /** The lines the sign shows when the editor opens, as plain text. */
@@ -68,7 +69,7 @@ public class SignPromptBuilder internal constructor() {
 
     /**
      * Runs on the player's thread with the four lines as the player left them, exactly once and never
-     * together with [onCancel].
+     * together with [onCancel]. Required by [Menus.sign]; [Menus.ask] returns the lines instead.
      */
     public fun onAnswer(action: (player: Player, lines: List<String>) -> Unit) {
         answer = action
@@ -79,7 +80,7 @@ public class SignPromptBuilder internal constructor() {
         cancel = action
     }
 
-    internal fun build(): SignPrompt = SignPrompt(lines, maxLength, requireNotNull(answer) { "a sign prompt needs onAnswer" }, cancel)
+    internal fun build(): SignPrompt = SignPrompt(lines, maxLength, answer, cancel)
 
     private companion object {
         const val DEFAULT_MAX_LENGTH = 64
@@ -139,18 +140,25 @@ internal object SignAdapters {
  * an edit of the prompt's sign answers it, and a quit, a newer prompt or the menus closing cancel it.
  */
 internal class SignPrompts(private val plugin: Plugin, private val tasks: OwnerTasks, private val adapter: SignAdapter) : Listener {
-    class Open(val player: Player, val prompt: SignPrompt, val at: Location) {
-        val settled = AtomicBoolean()
-    }
+    class Open(val player: Player, val prompt: SignPrompt, val at: Location, val asked: AnswerOnce<List<String>>)
 
     private val open = ConcurrentHashMap<UUID, Open>()
 
     val edits: Listener = adapter.listener(::edited)
 
-    /** Opens [prompt] for [player], cancelling one they had; on the player's thread. */
-    fun show(player: Player, prompt: SignPrompt) {
+    /** Opens [prompt] for [player], answering [asked] and cancelling one they had; on the player's thread. */
+    fun show(player: Player, prompt: SignPrompt, asked: AnswerOnce<List<String>>) {
         val at = adapter.open(player, prompt.lines)
-        open.put(player.uniqueId, Open(player, prompt, at))?.let { cancel(it, restore = true) }
+        open.put(player.uniqueId, Open(player, prompt, at, asked))?.let { cancel(it, restore = true, Answer.Reason.REPLACED) }
+    }
+
+    /** Closes [player]'s sign editor when it still asks [asked], whose caller gave up; on the player's thread. */
+    fun dismiss(player: Player, asked: AnswerOnce<List<String>>) {
+        val shown = open[player.uniqueId]?.takeIf { it.asked === asked } ?: return
+        if (!open.remove(player.uniqueId, shown)) return
+        // A close names no window the editor has, and the client closes whatever screen it shows.
+        player.closeInventory()
+        restore(player, shown.at)
     }
 
     /**
@@ -162,15 +170,15 @@ internal class SignPrompts(private val plugin: Plugin, private val tasks: OwnerT
         if (shown.at.blockX != x || shown.at.blockY != y || shown.at.blockZ != z) return false
         open.remove(player.uniqueId, shown)
         restore(player, shown.at)
-        if (!shown.settled.compareAndSet(false, true)) return true
         val answer = shown.prompt.clean(lines)
-        tasks.onEntity(player) { guarded(player, "sign prompt answer") { shown.prompt.answer(player, answer) } }
+        if (!shown.asked.answer(answer)) return true
+        shown.prompt.answer?.let { action -> tasks.onEntity(player) { guarded(player, "sign prompt answer") { action(player, answer) } } }
         return true
     }
 
     @EventHandler
     fun onQuit(event: PlayerQuitEvent) {
-        open.remove(event.player.uniqueId)?.let { cancel(it, restore = false) }
+        open.remove(event.player.uniqueId)?.let { cancel(it, restore = false, Answer.Reason.LEFT) }
     }
 
     /** Cancels every open prompt and closes its editor on the player's thread; [reserve] and [settled] count as for the views. */
@@ -180,20 +188,20 @@ internal class SignPrompts(private val plugin: Plugin, private val tasks: OwnerT
             reserve()
             tasks.onEntity(
                 shown.player,
-                refused = { cancel(shown, restore = false) },
+                refused = { cancel(shown, restore = false, Answer.Reason.SHUT_DOWN) },
                 settled = settled,
                 action = {
                     // A close names no window the editor has, and the client closes whatever screen it shows.
                     shown.player.closeInventory()
-                    cancel(shown, restore = true)
+                    cancel(shown, restore = true, Answer.Reason.SHUT_DOWN)
                 },
             )
         }
     }
 
-    private fun cancel(shown: Open, restore: Boolean) {
+    private fun cancel(shown: Open, restore: Boolean, reason: Answer.Reason) {
         if (restore) restore(shown.player, shown.at)
-        if (!shown.settled.compareAndSet(false, true)) return
+        if (!shown.asked.cancel(reason)) return
         shown.prompt.cancel?.let { cancel -> guarded(shown.player, "sign prompt cancel") { cancel(shown.player) } }
     }
 

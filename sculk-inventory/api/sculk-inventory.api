@@ -1,7 +1,10 @@
 public final class studio/sculk/inventory/MenuBuilder {
 	public final fun getAllowPlayerInventory ()Z
 	public final fun getText ()Lstudio/sculk/text/Text;
+	public final fun ingredient (CLstudio/sculk/item/ItemSpec;Lkotlin/jvm/functions/Function1;)V
+	public static synthetic fun ingredient$default (Lstudio/sculk/inventory/MenuBuilder;CLstudio/sculk/item/ItemSpec;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 	public final fun onClose (Lkotlin/jvm/functions/Function2;)V
+	public final fun pattern ([Ljava/lang/String;)V
 	public final fun placeholders (Lkotlin/jvm/functions/Function1;)V
 	public final fun render (Lkotlin/jvm/functions/Function2;)V
 	public final fun setAllowPlayerInventory (Z)V
@@ -17,6 +20,8 @@ public final class studio/sculk/inventory/MenuClick {
 	public final fun getPlayer ()Lorg/bukkit/entity/Player;
 	public final fun getSlot ()I
 	public final fun getState ()Ljava/lang/Object;
+	public final fun launch (Lkotlin/jvm/functions/Function2;)Lkotlinx/coroutines/Job;
+	public final fun open (Lstudio/sculk/inventory/MenuSpec;)V
 	public final fun open (Lstudio/sculk/inventory/MenuSpec;Ljava/lang/Object;)V
 	public final fun refresh ()V
 	public final fun update (Lkotlin/jvm/functions/Function1;)V
@@ -45,6 +50,7 @@ public final class studio/sculk/inventory/MenuRender {
 	public final fun border (Lstudio/sculk/item/ItemSpec;)V
 	public final fun fill (Lstudio/sculk/item/ItemSpec;)V
 	public final fun getLayout ()Lstudio/sculk/inventory/MenuLayout;
+	public final fun getSlots ()Lstudio/sculk/inventory/Slots;
 	public final fun pager (Lstudio/sculk/inventory/Page;IILstudio/sculk/item/ItemSpec;Lstudio/sculk/item/ItemSpec;Lkotlin/jvm/functions/Function2;)V
 	public final fun paginate (Ljava/util/List;Ljava/util/List;ILkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/inventory/Page;
 	public static synthetic fun paginate$default (Lstudio/sculk/inventory/MenuRender;Ljava/util/List;Ljava/util/List;ILkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lstudio/sculk/inventory/Page;
@@ -53,7 +59,9 @@ public final class studio/sculk/inventory/MenuRender {
 	public final fun scrollButtons (Lstudio/sculk/inventory/Scroll;IILstudio/sculk/item/ItemSpec;Lstudio/sculk/item/ItemSpec;ILkotlin/jvm/functions/Function2;)V
 	public static synthetic fun scrollButtons$default (Lstudio/sculk/inventory/MenuRender;Lstudio/sculk/inventory/Scroll;IILstudio/sculk/item/ItemSpec;Lstudio/sculk/item/ItemSpec;ILkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
 	public final fun slot (ILstudio/sculk/item/ItemSpec;Lkotlin/jvm/functions/Function1;)V
+	public final fun slot (Ljava/lang/Iterable;Lstudio/sculk/item/ItemSpec;Lkotlin/jvm/functions/Function1;)V
 	public static synthetic fun slot$default (Lstudio/sculk/inventory/MenuRender;ILstudio/sculk/item/ItemSpec;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public static synthetic fun slot$default (Lstudio/sculk/inventory/MenuRender;Ljava/lang/Iterable;Lstudio/sculk/item/ItemSpec;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 }
 
 public final class studio/sculk/inventory/MenuSession {
@@ -74,10 +82,14 @@ public final class studio/sculk/inventory/MenuSpec {
 
 public final class studio/sculk/inventory/MenuSpecKt {
 	public static final fun menu (Lstudio/sculk/inventory/MenuLayout;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/inventory/MenuSpec;
+	public static final fun statelessMenu (Lstudio/sculk/inventory/MenuLayout;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/inventory/MenuSpec;
 }
 
 public final class studio/sculk/inventory/Menus {
+	public final fun ask (Lorg/bukkit/entity/Player;Lstudio/sculk/inventory/SignPrompt;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun ask (Lorg/bukkit/entity/Player;Lstudio/sculk/inventory/TextPrompt;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getOpen ()Ljava/util/Collection;
+	public final fun open (Lorg/bukkit/entity/Player;Lstudio/sculk/inventory/MenuSpec;)Lstudio/sculk/inventory/MenuSession;
 	public final fun open (Lorg/bukkit/entity/Player;Lstudio/sculk/inventory/MenuSpec;Ljava/lang/Object;)Lstudio/sculk/inventory/MenuSession;
 	public final fun prompt (Lorg/bukkit/entity/Player;Lstudio/sculk/inventory/TextPrompt;)V
 	public final fun sign (Lorg/bukkit/entity/Player;Lstudio/sculk/inventory/SignPrompt;)Lstudio/sculk/SculkResult;
@@ -141,6 +153,15 @@ public final class studio/sculk/inventory/SignPromptBuilder {
 
 public final class studio/sculk/inventory/SignPromptsKt {
 	public static final fun signPrompt (Lkotlin/jvm/functions/Function1;)Lstudio/sculk/inventory/SignPrompt;
+}
+
+public final class studio/sculk/inventory/Slots {
+	public final fun column (I)Ljava/util/List;
+	public final fun getAll ()Ljava/util/List;
+	public final fun getBorder ()Ljava/util/List;
+	public final fun getInner ()Ljava/util/List;
+	public final fun marked (C)Ljava/util/List;
+	public final fun row (I)Ljava/util/List;
 }
 
 public final class studio/sculk/inventory/TabBuilder {
@@ -226,5 +247,31 @@ public final class studio/sculk/inventory/TradeMenuBuilder {
 	public final fun setText (Lstudio/sculk/text/Text;)V
 	public final fun trade (Lstudio/sculk/item/ItemSpec;[Lstudio/sculk/item/ItemSpec;ILkotlin/jvm/functions/Function1;)V
 	public static synthetic fun trade$default (Lstudio/sculk/inventory/TradeMenuBuilder;Lstudio/sculk/item/ItemSpec;[Lstudio/sculk/item/ItemSpec;ILkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+}
+
+public final class studio/sculk/inventory/testing/FakeMenu {
+	public fun <init> (Lstudio/sculk/inventory/MenuSpec;Ljava/lang/Object;Lorg/bukkit/entity/Player;)V
+	public final fun click (ILorg/bukkit/event/inventory/ClickType;)Z
+	public static synthetic fun click$default (Lstudio/sculk/inventory/testing/FakeMenu;ILorg/bukkit/event/inventory/ClickType;ILjava/lang/Object;)Z
+	public final fun close ()V
+	public final fun getButtons ()Ljava/util/List;
+	public final fun getItems ()Ljava/util/Map;
+	public final fun getOpened ()Lstudio/sculk/inventory/testing/FakeMenu$Opened;
+	public final fun getPlayer ()Lorg/bukkit/entity/Player;
+	public final fun getRefreshes ()I
+	public final fun getSpec ()Lstudio/sculk/inventory/MenuSpec;
+	public final fun getState ()Ljava/lang/Object;
+	public final fun getTitle ()Ljava/lang/String;
+	public final fun getTitleValues ()Ljava/util/Map;
+	public final fun isOpen ()Z
+	public final fun next (Lstudio/sculk/inventory/MenuSpec;)Lstudio/sculk/inventory/testing/FakeMenu;
+	public final fun snapshot ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/inventory/testing/FakeMenu$Opened {
+	public final fun getSpec ()Lstudio/sculk/inventory/MenuSpec;
+	public final fun getState ()Ljava/lang/Object;
+	public fun toString ()Ljava/lang/String;
 }
 

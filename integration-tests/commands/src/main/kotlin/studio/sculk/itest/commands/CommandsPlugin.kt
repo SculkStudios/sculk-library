@@ -8,6 +8,7 @@ import studio.sculk.command.CommandDispatcher
 import studio.sculk.command.CommandResult
 import studio.sculk.command.CommandSource
 import studio.sculk.command.CommandSpec
+import studio.sculk.command.LabelCase
 import studio.sculk.command.SenderKind
 import studio.sculk.command.command
 import studio.sculk.command.paper.commands
@@ -83,7 +84,20 @@ class CommandsPlugin : SculkPaperPlugin() {
         command("itest-context") {
             executes { record("global ${sculk.scope.execution.executor.owns(ExecutionContext.Global)}") }
         },
+        command("itest-send") {
+            val player = word("player").optional("self")
+            val item = word("item")
+            executes { record("send ${this[player]} ${this[item]}") }
+        },
+        command("itest-weather") {
+            val weather = enum<Weather>("weather")
+            executes { record("weather ${this[weather]}") }
+        },
     )
+
+    internal enum class Weather { CLEAR, RAIN }
+
+    private val clientScenarios = ClientScenarios(this)
 
     private val permissionScenarios = PermissionScenarios(this)
 
@@ -131,6 +145,13 @@ class CommandsPlugin : SculkPaperPlugin() {
         "itest-give Steve -s -n 7",
         "itest-give Steve --amount 99",
         "itest-give Steve --loud",
+        "itest-send diamond",
+        "itest-send Alex diamond",
+        "itest-send",
+        "itest-send Alex diamond extra",
+        "itest-weather RAIN",
+        "itest-weather clear",
+        "itest-weather snow",
     )
 
     override suspend fun start() {
@@ -138,6 +159,7 @@ class CommandsPlugin : SculkPaperPlugin() {
         commands.register(*specs.toTypedArray())
         commands.register(nativeOnly, profiles)
         commands.register(*permissionScenarios.specs.toTypedArray())
+        commands.register(*clientScenarios.specs.toTypedArray())
         permissionScenarios.register()
         sculk.scope.launch {
             delayTicks(20)
@@ -149,7 +171,7 @@ class CommandsPlugin : SculkPaperPlugin() {
                     "PASS"
                 }
             }
-            results.scenario("paper-and-interpreter-agree") { conformance() }
+            results.scenario("paper-and-interpreter-agree") { conformance(commands.labelCase) }
             results.scenario("native-world-argument") {
                 val world = server.worlds.first()
                 val outcome = runOnPaper("itest-world ${world.key.asString()}")
@@ -164,14 +186,24 @@ class CommandsPlugin : SculkPaperPlugin() {
                 val outcome = runOnPaper("itest-context")
                 passIf(outcome == "global true") { "recorded '$outcome'" }
             }
+
+            results.scenario("help-for-a-command-lists-its-forms-with-descriptions") {
+                val topic = server.helpMap.getHelpTopic("/itest-kit")
+                // The help map holds legacy text; its colour codes are not under test.
+                val text = topic?.getFullText(server.consoleSender).orEmpty().replace(Regex("§."), "")
+                passIf(topic != null && "/itest-kit list · List the kits" in text && "/itest-kit claim <kit> · Claim a kit" in text) {
+                    "the help topic is ${topic?.javaClass?.simpleName} with '$text'"
+                }
+            }
             permissionScenarios.run()
+            clientScenarios.run(commands)
             write()
             withGlobal { server.shutdown() }
         }
     }
 
-    private suspend fun conformance(): String {
-        val interpreter = CommandDispatcher().apply { specs.forEach(::register) }
+    private suspend fun conformance(labelCase: LabelCase): String {
+        val interpreter = CommandDispatcher(labelCase = labelCase).apply { specs.forEach(::register) }
         val mismatches = inputs.mapNotNull { input ->
             val paper = runOnPaper(input)
             val sculkOutcome = interpreter.execute(ConsoleSource, input)
