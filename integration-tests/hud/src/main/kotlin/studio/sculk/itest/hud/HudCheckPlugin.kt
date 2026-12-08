@@ -4,6 +4,8 @@ package studio.sculk.itest.hud
 
 import studio.sculk.paper.Sculk
 import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.format.NamedTextColor
+import net.kyori.adventure.text.format.Style
 import org.bukkit.Bukkit
 import org.bukkit.Material
 import org.bukkit.entity.Player
@@ -25,6 +27,7 @@ import studio.sculk.placeholder.Refresh
 import studio.sculk.presentation.Huds
 import studio.sculk.presentation.Books
 import studio.sculk.presentation.TabListEntries
+import studio.sculk.presentation.SidebarLine
 import studio.sculk.presentation.SidebarSection
 import studio.sculk.presentation.hud
 import studio.sculk.presentation.hudRules
@@ -154,6 +157,30 @@ class HudCheckPlugin : SculkPaperPlugin(), Listener {
                     }
                 } else {
                     results["sidebar-sections-stack-by-priority-around-the-layouts-lines"] = "SKIP: Folia has no scoreboards"
+                }
+                if (sidebar) {
+                    results.verdict("sidebar-numbers-show-fixed-text-and-styled-scores") {
+                        val stats = hud {
+                            sidebar(
+                                "Stats",
+                                listOf(SidebarLine("Kills", "<itest_coins>"), SidebarLine("Rank")),
+                                numberStyle = Style.style(NamedTextColor.GOLD),
+                            )
+                        }
+                        huds.show(player, stats).getOrThrow()
+                        val numbers = try {
+                            bot.await("SIDEBAR") { it.fields == listOf("Stats", "Kills|Rank") }
+                            bot.await("SIDEBARNUMBERS") { it.fields == listOf("STYLED:gold", "11|1") }
+                        } finally {
+                            // The checks after this one need the first layout back, whatever happened here.
+                            shown = huds.show(player, layout).getOrThrow()
+                        }
+                        bot.await("SIDEBAR") { it.fields == listOf("Sculk", "Coins 11|Static line") }
+                        bot.await("SIDEBARNUMBERS") { it.fields == listOf("BLANK", "|") }
+                        true to "the client drew ${numbers.fields}, then the blank numbers again"
+                    }
+                } else {
+                    results["sidebar-numbers-show-fixed-text-and-styled-scores"] = "SKIP: Folia has no scoreboards"
                 }
                 if (sidebar) {
                     results.verdict("nametag-yields-to-another-team") {

@@ -26,6 +26,7 @@ registerServerSuite(
         "surfaces-show",
         "a-change-redraws-what-used-it",
         "sidebar-sections-stack-by-priority-around-the-layouts-lines",
+        "sidebar-numbers-show-fixed-text-and-styled-scores",
         "sidebar-yields-to-another-board",
         "nametag-yields-to-another-team",
         "titles-render-placeholders",

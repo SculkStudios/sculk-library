@@ -3,6 +3,7 @@
 package studio.sculk.presentation
 
 import net.kyori.adventure.bossbar.BossBar
+import net.kyori.adventure.text.format.Style
 import org.bukkit.entity.Player
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
@@ -80,13 +81,47 @@ public sealed class Surface(public val update: Update, internal val showWhen: ((
      * It needs the player's scoreboard, which Folia does not offer (ADR-0023).
      */
     @SculkStable
-    public class Sidebar(
+    public class Sidebar private constructor(
         public val title: String,
         lines: List<String>,
-        update: Update = Update.OnChange,
-        showWhen: ((Player) -> Boolean)? = null,
+        numbers: List<String?>,
+        /** The style of the score numbers, counting down to 1 at the bottom line, or null for none. */
+        @property:SculkExperimental
+        public val numberStyle: Style?,
+        /** How the lines line up with each other. */
+        @property:SculkExperimental
+        public val align: SidebarAlign,
+        update: Update,
+        showWhen: ((Player) -> Boolean)?,
+        @Suppress("UNUSED_PARAMETER") primary: Unit,
     ) : Surface(update, showWhen) {
+        public constructor(
+            title: String,
+            lines: List<String>,
+            update: Update = Update.OnChange,
+            showWhen: ((Player) -> Boolean)? = null,
+        ) : this(title, lines, emptyList(), null, SidebarAlign.LEFT, update, showWhen, Unit)
+
+        /**
+         * A sidebar of [lines], each with the text at its right, if any, in place of its score number; a line
+         * without one shows its score number in [numberStyle], or nothing when that is null. Number formats need a
+         * 1.20.3 or later client; an older one shows every line's plain score number.
+         */
+        @SculkExperimental
+        public constructor(
+            title: String,
+            lines: List<SidebarLine>,
+            numberStyle: Style?,
+            align: SidebarAlign,
+            update: Update = Update.OnChange,
+            showWhen: ((Player) -> Boolean)? = null,
+        ) : this(title, lines.map { it.text }, lines.map { it.number }, numberStyle, align, update, showWhen, Unit)
+
         public val lines: List<String> = lines.toList()
+
+        /** The template at the right of each line, top first, or null where the line shows its score number. */
+        @SculkExperimental
+        public val numbers: List<String?> = numbers.toList()
 
         init {
             require(lines.size <= MAX_LINES) { "a sidebar shows at most $MAX_LINES lines, not ${lines.size}" }
@@ -122,6 +157,18 @@ public sealed class Surface(public val update: Update, internal val showWhen: ((
     public class BelowName(public val text: String, update: Update = Update.OnChange, showWhen: ((Player) -> Boolean)? = null) :
         Surface(update, showWhen)
 }
+
+/** One sidebar line: [text], and [number], a template shown at the line's right in place of its score number. */
+@SculkExperimental
+public data class SidebarLine(public val text: String, public val number: String? = null)
+
+/**
+ * How sidebar lines line up. The client draws every line from the left edge, so [CENTER] and [RIGHT] pad each
+ * line with spaces measured in the default font's widths; a line in another font, or with characters outside
+ * Latin-1, lines up only roughly.
+ */
+@SculkExperimental
+public enum class SidebarAlign { LEFT, CENTER, RIGHT }
 
 /**
  * What a player's HUD shows: at most one action bar, tab list, sidebar, nametag and below-name line,
@@ -210,6 +257,30 @@ public class HudBuilder internal constructor() {
     /** Adds the scoreboard sidebar, [lines] top first; see [Surface.Sidebar]. */
     public fun sidebar(title: String, vararg lines: String, update: Update = Update.OnChange, showWhen: ((Player) -> Boolean)? = null) {
         surface(Surface.Sidebar(title, lines.toList(), update, showWhen))
+    }
+
+    /**
+     * Adds the scoreboard sidebar, [lines] top first, each with the text at its right in place of its score
+     * number, and the score numbers of the others in [numberStyle], or none; see [Surface.Sidebar].
+     *
+     * ```kotlin
+     * sidebar(
+     *     "<primary>Sculk",
+     *     listOf(SidebarLine("Kills", "<value><player_kills>"), SidebarLine("Deaths", "<value><player_deaths>")),
+     *     align = SidebarAlign.CENTER,
+     * )
+     * ```
+     */
+    @SculkExperimental
+    public fun sidebar(
+        title: String,
+        lines: List<SidebarLine>,
+        numberStyle: Style? = null,
+        align: SidebarAlign = SidebarAlign.LEFT,
+        update: Update = Update.OnChange,
+        showWhen: ((Player) -> Boolean)? = null,
+    ) {
+        surface(Surface.Sidebar(title, lines, numberStyle, align, update, showWhen))
     }
 
     /** Adds what others see around this player's name; see [Surface.Nametag]. */

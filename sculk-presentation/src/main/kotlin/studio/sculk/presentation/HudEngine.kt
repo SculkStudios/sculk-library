@@ -4,6 +4,7 @@ package studio.sculk.presentation
 
 import net.kyori.adventure.bossbar.BossBar
 import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.format.Style
 import org.bukkit.entity.Player
 import studio.sculk.annotation.SculkExperimental
 import java.util.UUID
@@ -16,7 +17,13 @@ internal sealed interface Shown {
 
     data class TabList(val header: Component, val footer: Component) : Shown
 
-    data class Sidebar(val title: Component, val lines: List<Component>) : Shown
+    /** [numbers] holds the text at each line's right, or null where the line shows its score number in [numberStyle]. */
+    data class Sidebar(
+        val title: Component,
+        val lines: List<Component>,
+        val numbers: List<Component?> = lines.map { null },
+        val numberStyle: Style? = null,
+    ) : Shown
 
     data class Nametag(val prefix: Component, val suffix: Component) : Shown
 
@@ -181,7 +188,12 @@ internal class HudEngine(
 
             is Surface.TabList -> Shown.TabList(text(surface.header), text(surface.footer))
 
-            is Surface.Sidebar -> Shown.Sidebar(text(surface.title), SidebarSection.stack(surface.lines, state.sections).map(::text))
+            is Surface.Sidebar -> {
+                val own = surface.lines.mapIndexed { index, line -> SidebarLine(line, surface.numbers.getOrNull(index)) }
+                val stacked = SidebarSection.stack(own, state.sections)
+                val lines = SidebarWidths.align(stacked.map { text(it.text) }, surface.align)
+                Shown.Sidebar(text(surface.title), lines, stacked.map { line -> line.number?.let(::text) }, surface.numberStyle)
+            }
 
             is Surface.Nametag -> Shown.Nametag(text(surface.prefix), text(surface.suffix))
 

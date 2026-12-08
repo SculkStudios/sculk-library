@@ -573,7 +573,6 @@ private class PaperSink(private val tasks: OwnerTasks, private val player: Playe
             try {
                 val created = Bukkit.getScoreboardManager().newScoreboard
                 val made = created.registerNewObjective(OBJECTIVE, Criteria.DUMMY, latest?.title ?: Component.empty())
-                made.numberFormat(NumberFormat.blank())
                 made.setDisplaySlot(DisplaySlot.SIDEBAR)
                 latest?.let { fill(made, it) }
                 names.adopt(created)
@@ -588,6 +587,8 @@ private class PaperSink(private val tasks: OwnerTasks, private val player: Playe
 
     private fun fill(objective: Objective, shown: Shown.Sidebar) {
         if (objective.displayName() != shown.title) objective.displayName(shown.title)
+        val format = shown.numberStyle?.let(NumberFormat::styled) ?: NumberFormat.blank()
+        if (objective.numberFormat() != format) objective.numberFormat(format)
         for (index in 0 until Surface.Sidebar.MAX_LINES) {
             val score = objective.getScore("$ENTRY$index")
             val line = shown.lines.getOrNull(index)
@@ -597,6 +598,8 @@ private class PaperSink(private val tasks: OwnerTasks, private val player: Playe
             }
             if (!score.isScoreSet || score.score != shown.lines.size - index) score.score = shown.lines.size - index
             if (score.customName() != line) score.customName(line)
+            val number = shown.numbers.getOrNull(index)?.let(NumberFormat::fixed)
+            if (score.numberFormat() != number) score.numberFormat(number)
         }
     }
 
@@ -631,7 +634,11 @@ private class BoardSink(private val native: PaperSink, private val board: HudBoa
         board.hideSidebar()
         true
     } else {
-        board.sidebar(shown.title, shown.lines)
+        board.sidebar(
+            shown.title,
+            shown.lines.mapIndexed { index, line -> SidebarRow(line, shown.numbers.getOrNull(index)) },
+            shown.numberStyle,
+        )
     }
 
     override val perViewer: Boolean get() = true
