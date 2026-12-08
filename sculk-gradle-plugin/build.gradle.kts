@@ -55,6 +55,14 @@ gradlePlugin {
                 }
             }
         }
+        // A settings plugin, so it runs in an empty directory (ADR-0060).
+        register("sculkInit") {
+            id = "studio.sculk.init"
+            implementationClass = "studio.sculk.gradle.SculkInitPlugin"
+            displayName = "Sculk Studio project generator"
+            description = "Creates a new Paper, Folia or Velocity plugin project on Sculk Studio with sculkInit."
+            tags = listOf("minecraft", "paper", "folia", "velocity", "plugin", "template")
+        }
     }
 }
 

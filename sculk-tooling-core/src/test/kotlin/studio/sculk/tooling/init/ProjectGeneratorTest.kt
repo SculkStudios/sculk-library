@@ -41,7 +41,7 @@ class ProjectGeneratorTest {
         val snapshot = ProjectGenerator.generate(ProjectOptions("Hello", "com.example"), versions.copy(sculk = "6.0.0-SNAPSHOT"))
             .getOrThrow().files.getValue("settings.gradle.kts")
         assertTrue(snapshot.contains("forRepository { mavenLocal() }"), snapshot)
-        assertTrue(snapshot.contains("includeGroup(\"studio.sculk\")"), snapshot)
+        assertTrue(snapshot.contains("includeGroupAndSubgroups(\"studio.sculk\")"), snapshot)
     }
 
     @Test

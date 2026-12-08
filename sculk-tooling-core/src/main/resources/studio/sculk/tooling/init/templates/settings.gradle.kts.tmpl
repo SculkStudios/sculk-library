@@ -4,7 +4,7 @@ pluginManagement {
         // Sculk {{sculkVersion}} is a snapshot: it comes from your local Maven repository (./gradlew publishToMavenLocal in Sculk).
         exclusiveContent {
             forRepository { mavenLocal() }
-            filter { includeGroup("studio.sculk") }
+            filter { includeGroupAndSubgroups("studio.sculk") }
         }
 {{/if}}
         gradlePluginPortal()
@@ -22,7 +22,7 @@ dependencyResolutionManagement {
 {{#if snapshot}}
         exclusiveContent {
             forRepository { mavenLocal() }
-            filter { includeGroup("studio.sculk") }
+            filter { includeGroupAndSubgroups("studio.sculk") }
         }
 {{/if}}
         mavenCentral()
