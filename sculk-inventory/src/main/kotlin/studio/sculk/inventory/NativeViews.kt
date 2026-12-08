@@ -44,6 +44,7 @@ public class TextPrompt internal constructor(
     internal val check: (String) -> String?,
     internal val answer: ((Player, String) -> Unit)?,
     internal val cancel: ((Player) -> Unit)?,
+    internal val values: Map<String, Any?> = emptyMap(),
 )
 
 /** Builds a [TextPrompt]; see [textPrompt]. */
@@ -54,6 +55,10 @@ public class TextPromptBuilder internal constructor(private val title: String) {
 
     /** Renders the title and any problem [check] reports. */
     public var text: Text = Text.DEFAULT
+
+    /** Placeholders for the title, never parsed as markup. */
+    @SculkExperimental
+    public var values: Map<String, Any?> = emptyMap()
 
     private var check: (String) -> String? = { null }
     private var answer: ((Player, String) -> Unit)? = null
@@ -83,7 +88,7 @@ public class TextPromptBuilder internal constructor(private val title: String) {
         cancel = action
     }
 
-    internal fun build(): TextPrompt = TextPrompt(title, initial, text, check, answer, cancel)
+    internal fun build(): TextPrompt = TextPrompt(title, initial, text, check, answer, cancel, values.toMap())
 }
 
 /**
@@ -190,7 +195,7 @@ internal class NativeViews(private val plugin: Plugin, private val tasks: OwnerT
 
     /** Opens [prompt] for [player], answering [asked]; on the player's thread. */
     fun prompt(player: Player, prompt: TextPrompt, asked: AnswerOnce<String>) {
-        val view = MenuType.ANVIL.builder().title(prompt.text.render(prompt.title)).build(player)
+        val view = MenuType.ANVIL.builder().title(prompt.text.render(prompt.title, prompt.values)).build(player)
         // The rename field starts with the left item's name; the item never leaves the anvil.
         view.topInventory.setItem(LEFT, named(prompt.initial))
         show(player, Open.Prompt(player, view, prompt, asked))

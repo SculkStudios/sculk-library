@@ -14,6 +14,7 @@ import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
 import org.bukkit.event.inventory.InventoryClickEvent
 import org.bukkit.event.player.PlayerJoinEvent
+import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.inventory.ItemStack
 import org.bukkit.inventory.MerchantInventory
 import org.bukkit.plugin.java.JavaPlugin
@@ -21,10 +22,16 @@ import studio.sculk.ResourceScope
 import studio.sculk.SculkFailure
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.getOrThrow
+import studio.sculk.inventory.MenuInput
 import studio.sculk.inventory.MenuLayout
 import studio.sculk.inventory.MenuSession
+import studio.sculk.inventory.MenuSpec
 import studio.sculk.inventory.Menus
+import studio.sculk.inventory.Workstation
+import studio.sculk.inventory.confirm
+import studio.sculk.inventory.pickAmount
 import studio.sculk.inventory.menu
+import studio.sculk.inventory.openWorkstation
 import studio.sculk.inventory.signPrompt
 import studio.sculk.inventory.tabMenu
 import studio.sculk.inventory.textPrompt
@@ -82,6 +89,25 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
         onClose { state, player -> closed.complete("count ${state.count} owned ${Bukkit.isOwnedByCurrentRegion(player)}") }
     }
 
+    // Slots 11 to 13 take emeralds, 16 at most each; 15 shows the total and 26 banks what was put in.
+    private lateinit var deposit: MenuInput
+    private val banked = AtomicInteger()
+    private val bank = menu<Int>(MenuLayout.chest(3)) {
+        title("Deposit")
+        deposit = input(listOf(11, 12, 13), accepts = { it.type == Material.EMERALD }, max = 16) {
+            update { items(deposit).sumOf { stack -> stack.amount } }
+        }
+        render { total ->
+            slot(15, item(Material.PAPER) { name = "Total $total" })
+            slot(26, item(Material.GOLD_INGOT) { name = "Bank" }) {
+                banked.addAndGet(take(deposit).sumOf { it.amount })
+                update { 0 }
+            }
+            fill(item(Material.GRAY_STAINED_GLASS_PANE) { name = "Pane" })
+        }
+    }
+    private val leftWith = LinkedBlockingQueue<String>()
+
     private lateinit var sculk: PaperRuntime
 
     override fun onEnable() {
@@ -104,6 +130,12 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
         event.player.isInvulnerable = true
         event.player.inventory.setItem(0, item(Material.DIAMOND) { name = "Loot" }.create())
         joined.complete(event.player)
+    }
+
+    // Paper closes the view before the quit event and saves the player after it: what they hold here is kept.
+    @EventHandler(priority = EventPriority.MONITOR)
+    fun onQuit(event: PlayerQuitEvent) {
+        if (event.player.name == "SculkDepositor") leftWith.put("${count(event.player, Material.EMERALD)}")
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -330,12 +362,20 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
                 }
                 tabAndScrollChecks(player, bot)
                 signChecks(player, bot)
-                results.verdict("runtime-close-closes-menus") {
-                    menus.open(player, counter, Counter())
-                    bot.await("WINDOW")
+                inputChecks(player, bot)
+                navigationChecks(player, bot)
+                results.verdict("runtime-close-closes-menus-and-gives-input-items-back") {
+                    stockEmeralds(player)
+                    val session = menus.open(player, bank, 0)
+                    bot.await("WINDOW") { it.fields[2] == "Deposit" }
+                    bot.await("CONTENT")
+                    bot.click(54)
+                    bot.click(11)
+                    awaitTrue(10.seconds, describe = { "the deposit never arrived" }) { onPlayerThread(player) { session.items(deposit).isNotEmpty() } }
                     owner.close()
                     bot.await("CLOSED")
-                    true to "closed"
+                    val held = awaitHeld(player, 60)
+                    (held == 60 && dropped(player).isEmpty()) to "the player holds $held emeralds after the runtime closed"
                 }
             }
         } catch (failure: Throwable) {
@@ -507,6 +547,227 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
             (claimed.distinct() == claimed && papers.sorted() == claimed.sorted() && every && dropped.isEmpty() && shown == left.take(18)) to
                 "claimed $claimed, left $left, the player holds $held, $dropped dropped, menu $top"
         }
+    }
+
+    // Input slots with a real client: only accepted items go in, no click sequence makes or loses an item, and every
+    // way the menu ends gives what the inputs hold back.
+    private fun inputChecks(player: Player, bot: BotDriver) {
+        lateinit var session: MenuSession<Int>
+        var window = ""
+        results.verdict("input-slot-takes-only-what-it-accepts") {
+            stockEmeralds(player)
+            session = menus.open(player, bank, 0)
+            window = bot.await("WINDOW") { it.fields[2] == "Deposit" }.fields[0]
+            bot.await("CONTENT")
+            bot.click(54) // 40 emeralds from the first hotbar slot onto the cursor
+            bot.click(11) // 16 go in, the cap
+            bot.click(12, "RIGHT") // one more
+            bot.click(54) // the other 23 back
+            bot.click(55) // the dirt
+            bot.click(13) // refused
+            bot.click(55) // the dirt back
+            awaitTrue(10.seconds, describe = { "the inputs hold ${onPlayerThread(player) { session.items(deposit) }}" }) {
+                onPlayerThread(player) { session.items(deposit).map { it.amount } == listOf(16, 1) }
+            }
+            val shown = bot.awaitView(window, 15) { it[15] == "Total 17" }
+            val dirt = onPlayerThread(player) { count(player, Material.DIRT) }
+            (dirt == 10 && total(player, session) == 60) to "inputs ${onPlayerThread(player) { session.items(deposit) }}, dirt $dirt, shown $shown"
+        }
+        results.verdict("input-exploit-clicks-conserve-every-item") {
+            clicks.clear()
+            bot.burst(20, "CLICK", "56", "SHIFT") // shift-click spam from the hotbar into the inputs
+            bot.burst(20, "CLICK", "11", "SHIFT") // and out again
+            bot.burst(10, "CLICK", "12", "HOTBAR", "0") // number keys on an input
+            bot.burst(10, "CLICK", "13", "HOTBAR", "1") // with a refused item on the key
+            bot.burst(10, "CLICK", "13", "SWAP") // the offhand key
+            bot.burst(10, "CLICK", "11", "DOUBLE") // double-click collect on an input
+            bot.burst(10, "CLICK", "54", "DOUBLE") // and from the player's side
+            bot.burst(10, "CLICK", "11", "DROPALL")
+            bot.burst(10, "CLICK", "12", "MIDDLE")
+            repeat(9) { bot.await("BURST") }
+            bot.click(54)
+            bot.drag("LEFT", 11, 12, 13) // a drag over the inputs
+            bot.drag("RIGHT", 12, 15, 26) // and one reaching the buttons
+            bot.drag("LEFT", 13, 30, 31) // and one into the player's own inventory
+            bot.click(54)
+            Thread.sleep(1_000)
+            val (top, _, items) = snapshot(player)
+            val inputs = onPlayerThread(player) { session.items(deposit) }
+            val all = total(player, session)
+            val intact = top[15]?.startsWith("Total") == true && top[26] == "Bank" && top.count { it == "Pane" } == 22
+            val clean = inputs.all { it.type == Material.EMERALD && it.amount in 1..16 }
+            (all == 60 && intact && clean && items.isEmpty() && onPlayerThread(player) { count(player, Material.DIRT) } == 10) to
+                "emeralds $all, inputs $inputs, menu $top, dropped $items, ${clicks.size} clicks seen in window $window"
+        }
+        results.verdict("closing-during-clicks-gives-every-input-item-back") {
+            bot.burst(15, "CLICK", "56", "SHIFT")
+            bot.burst(15, "CLICK", "12", "LEFT")
+            bot.closeWindow()
+            repeat(2) { bot.await("BURST") }
+            awaitTrue(10.seconds, describe = { "the deposit menu never closed" }) { onPlayerThread(player) { !session.isOpen } }
+            Thread.sleep(500)
+            val held = awaitHeld(player, 60)
+            (held == 60 && onPlayerThread(player) { session.items(deposit) }.isEmpty() && dropped(player).isEmpty()) to
+                "the player holds $held emeralds, the inputs ${onPlayerThread(player) { session.items(deposit) }}"
+        }
+        results.verdict("a-bank-button-takes-the-input-items-once") {
+            stockEmeralds(player)
+            banked.set(0)
+            val banking = menus.open(player, bank, 0)
+            bot.await("WINDOW") { it.fields[2] == "Deposit" }
+            bot.await("CONTENT")
+            bot.click(54)
+            bot.click(11)
+            bot.click(12)
+            bot.click(54)
+            bot.burst(10, "CLICK", "26", "LEFT")
+            bot.await("BURST")
+            Thread.sleep(1_000)
+            val held = onPlayerThread(player) { count(player, Material.EMERALD) }
+            banking.close()
+            bot.await("CLOSED")
+            val after = awaitHeld(player, held)
+            (banked.get() == 32 && held == 28 && after == 28) to "banked ${banked.get()}, the player held $held then $after"
+        }
+        results.verdict("leaving-gives-input-items-back") {
+            val other = BotDriver("SculkDepositor", server.port)
+            other.await("JOINED", 60)
+            val depositor = checkNotNull(server.getPlayerExact("SculkDepositor")) { "SculkDepositor never joined" }
+            onPlayerThread(depositor) {
+                depositor.inventory.clear()
+                depositor.inventory.setItem(0, ItemStack(Material.EMERALD, 30))
+            }
+            val theirs = menus.open(depositor, bank, 0)
+            other.await("WINDOW") { it.fields[2] == "Deposit" }
+            other.await("CONTENT")
+            other.click(54)
+            other.click(11)
+            other.click(12)
+            awaitTrue(10.seconds, describe = { "the depositor's items never went in" }) {
+                onPlayerThread(depositor) { theirs.items(deposit).sumOf { it.amount } == 30 }
+            }
+            other.close()
+            val left = leftWith.poll(15, TimeUnit.SECONDS)
+            (left == "30") to "the depositor left holding $left emeralds"
+        }
+    }
+
+    // Pushed menus and the asking presets with a real client: back and forward reopen the right state, and a
+    // preset answers once however fast the client clicks.
+    private fun navigationChecks(player: Player, bot: BotDriver) {
+        resetInventory(player)
+        results.verdict("back-and-forward-reopen-the-pushed-menus") {
+            menus.open(player, levels, 1)
+            bot.await("WINDOW") { it.fields[2] == "Level 1" }
+            bot.click(0)
+            bot.await("WINDOW") { it.fields[2] == "Level 2" }
+            bot.click(0)
+            bot.await("WINDOW") { it.fields[2] == "Level 3" }
+            bot.click(8)
+            bot.await("WINDOW") { it.fields[2] == "Level 2" }
+            bot.click(8)
+            bot.await("WINDOW") { it.fields[2] == "Level 1" }
+            bot.click(7)
+            val forward = bot.await("WINDOW") { it.fields[2] == "Level 2" }
+            val state = onPlayerThread(player) { menus.open.singleOrNull()?.state }
+            menus.open.forEach { it.close() }
+            bot.await("CLOSED")
+            (state == 2) to "forward reached $forward with state $state"
+        }
+        results.verdict("a-confirm-preset-answers-once") {
+            val answer = sculk.scope.async { menus.confirm(player, "Sure?") }
+            bot.await("WINDOW") { it.fields[2] == "Sure?" }
+            bot.await("CONTENT")
+            bot.burst(10, "CLICK", "11", "LEFT")
+            bot.burst(10, "CLICK", "15", "LEFT")
+            repeat(2) { bot.await("BURST") }
+            val given = answer.asCompletableFuture().get(15, TimeUnit.SECONDS)
+            bot.await("CLOSED")
+            val (_, held, dropped) = snapshot(player)
+            (given == Answer.Given(true) && held == listOf("Loot") && dropped.isEmpty()) to "answered $given, the player holds $held"
+        }
+        results.verdict("a-ticking-menu-animates-its-frames") {
+            menus.open(player, spinner, 0)
+            bot.await("WINDOW") { it.fields[2] == "Spinner" }
+            bot.awaitSlot(0, "Frame 2")
+            bot.awaitSlot(0, "Frame 3")
+            bot.awaitSlot(0, "Frame 1")
+            menus.open.forEach { it.close() }
+            bot.await("CLOSED")
+            val stopped = !bot.sees("SLOT", 1_000)
+            stopped to "slots kept changing after the menu closed: ${!stopped}"
+        }
+        results.verdict("a-workstation-opens-without-its-block-and-hands-back-what-it-held") {
+            onPlayerThread(player) { player.inventory.clear() }
+            menus.openWorkstation(player, Workstation.CRAFTING, "<primary>Workbench for <name>", mapOf("name" to "<red>SculkBot"))
+            val window = bot.await("WINDOW") { it.fields[1] == "CRAFTING" }
+            onPlayerThread(player) { player.openInventory.topInventory.setItem(1, ItemStack(Material.DIAMOND, 2)) }
+            bot.closeWindow()
+            // A close the client sends is not echoed back, so the server's side is read until the grid is emptied.
+            var diamonds = 0
+            repeat(50) {
+                if (diamonds != 2) {
+                    Thread.sleep(100)
+                    diamonds = onPlayerThread(player) { player.inventory.all(Material.DIAMOND).values.sumOf { it.amount } }
+                }
+            }
+            (window.fields[2] == "Workbench for <red>SculkBot" && diamonds == 2) to "window $window, diamonds back $diamonds"
+        }
+        results.verdict("a-pick-amount-preset-answers-the-amount-shown") {
+            val answer = sculk.scope.async { menus.pickAmount(player, "Amount", 1..20, initial = 5) }
+            val window = bot.await("WINDOW") { it.fields[2] == "Amount" }.fields[0]
+            bot.await("CONTENT")
+            bot.click(16)
+            shows(player, bot, window, 13 to "15")
+            bot.click(11)
+            shows(player, bot, window, 13 to "14")
+            bot.click(22)
+            val given = answer.asCompletableFuture().get(15, TimeUnit.SECONDS)
+            bot.await("CLOSED")
+            (given == Answer.Given(14)) to "answered $given"
+        }
+    }
+
+    private val spinner = menu<Int>(MenuLayout.chest(1)) {
+        title("Spinner")
+        tickEvery(2)
+        render {
+            animate(0, (1..3).map { frame -> item(Material.PAPER) { name = "Frame $frame" } }, everyTicks = 4)
+        }
+    }
+
+    private val levels: MenuSpec<Int> = menu<Int>(MenuLayout.chest(1)) {
+        title("Level <level>") { mapOf("level" to it) }
+        render { level ->
+            slot(0, item(Material.BOOK) { name = "Deeper" }) { push(levels, level + 1) }
+            backButton(8, item(Material.ARROW) { name = "Back" })
+            forwardButton(7, item(Material.ARROW) { name = "Forward" })
+        }
+    }
+
+    private fun stockEmeralds(player: Player) = onPlayerThread(player) {
+        player.inventory.clear()
+        player.setItemOnCursor(null)
+        player.inventory.setItem(0, ItemStack(Material.EMERALD, 40))
+        player.inventory.setItem(1, ItemStack(Material.DIRT, 10))
+        player.inventory.setItem(2, ItemStack(Material.EMERALD, 20))
+    }
+
+    private fun count(player: Player, material: Material): Int =
+        (player.inventory.contents.toList() + player.itemOnCursor).filterNotNull().filter { it.type == material }.sumOf { it.amount }
+
+    // Every emerald the player owns: their inventory, their cursor and what the inputs hold for them.
+    private fun total(player: Player, session: MenuSession<Int>): Int =
+        onPlayerThread(player) { count(player, Material.EMERALD) + session.items(deposit).sumOf { it.amount } }
+
+    private fun dropped(player: Player): List<String> = onPlayerThread(player) {
+        player.getNearbyEntities(8.0, 8.0, 8.0).filterIsInstance<Item>().map { "${it.itemStack.type} x${it.itemStack.amount}" }
+    }
+
+    // The client's cursor goes back to its inventory when a window closes, which the server may see a moment later.
+    private fun awaitHeld(player: Player, expected: Int): Int {
+        runCatching { awaitTrue(5.seconds, describe = { "" }) { onPlayerThread(player) { count(player, Material.EMERALD) } == expected } }
+        return onPlayerThread(player) { count(player, Material.EMERALD) }
     }
 
     // A timeout names what the server saw, as the client's log alone cannot tell a lost click from a lost update.

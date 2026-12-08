@@ -37,6 +37,9 @@ public sealed interface Answer<out T> {
 
         /** This server cannot show it; the module's guide names what to check first. */
         UNSUPPORTED,
+
+        /** The player did not answer in the time the ask allowed. */
+        TIMED_OUT,
     }
 }
 
