@@ -1,0 +1,16 @@
+# Every Jazzer fuzz target: the project, then the test as `<class>.<method>`. The Fuzz workflow fuzzes each in turn.
+:sculk-text studio.sculk.text.AmountsFuzzTest.typed amounts read exactly and write back no larger, or fail as invalid
+:sculk-text studio.sculk.text.PlaceholderFuzzTest.player values print literally and never become actions
+:sculk-chat studio.sculk.chat.ChatMessageFuzzTest.styled player chat renders only text, never actions
+:sculk-chat studio.sculk.chat.ChatMessageFuzzTest.plain player chat prints as sent, less unsafe characters
+:sculk-commands studio.sculk.command.CommandInputFuzzTest.typed lines get an answer and executors see only values in bounds
+:sculk-network studio.sculk.network.FrameFuzzTest.unsigned bytes are never accepted and never throw
+:sculk-network studio.sculk.network.FrameFuzzTest.signed bodies decode and encode back, or are malformed
+:sculk-network studio.sculk.network.FrameFuzzTest.peer payloads decode to their type or to nothing
+:sculk-cache-valkey studio.sculk.cache.valkey.CacheEventFuzzTest.event messages decode exactly or not at all
+:sculk-cache-valkey studio.sculk.cache.valkey.CacheEventFuzzTest.stored values fail to decode only in ways the cache drops
+:sculk-config studio.sculk.config.ConfigFileFuzzTest.owner files load the same twice or fail as invalid config
+:sculk-connection studio.sculk.connection.SignedCookieFuzzTest.cookies this server did not sign are refused
+:sculk-connection studio.sculk.connection.SignedCookieFuzzTest.changed or moved signed cookies are refused
+:sculk-resourcepack-model studio.sculk.resourcepack.model.PackJsonFuzzTest.pack json reads and writes back the same, or fails as invalid
+:sculk-resourcepack-model studio.sculk.resourcepack.model.PackJsonFuzzTest.glyph manifests and ids read back the same, or fail as invalid

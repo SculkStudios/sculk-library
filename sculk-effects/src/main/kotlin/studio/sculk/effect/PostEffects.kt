@@ -1,6 +1,5 @@
 package studio.sculk.effect
 
-import net.kyori.adventure.key.InvalidKeyException
 import net.kyori.adventure.key.Key
 import org.bukkit.entity.Player
 import studio.sculk.SculkFailure
@@ -75,8 +74,5 @@ public interface PostEffects {
     public fun clear(player: Player)
 }
 
-internal fun keyOrNull(text: String): Key? = try {
-    Key.key(text.trim())
-} catch (invalid: InvalidKeyException) {
-    null
-}
+// Checked before Key.key, which reports some invalid keys with StringIndexOutOfBoundsException while building its message.
+internal fun keyOrNull(text: String): Key? = text.trim().takeIf(Key::parseable)?.let(Key::key)

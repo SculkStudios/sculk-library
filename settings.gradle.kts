@@ -208,4 +208,4 @@ include(
 )
 
 // Build tooling that is not itself a Gradle plugin.
-include(":tooling:compatibility", ":tooling:maven-descriptor")
+include(":tooling:compatibility", ":tooling:maven-descriptor", ":tooling:fuzz-support", ":tooling:lincheck-support")

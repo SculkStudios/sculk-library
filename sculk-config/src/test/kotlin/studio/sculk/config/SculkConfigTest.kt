@@ -95,6 +95,34 @@ class SculkConfigTest {
         assertTrue(text.indexOf("welcome-message") < text.indexOf("legacy-option"), text)
     }
 
+    // Regression, found by fuzzing: a file of only comments threw UnsupportedOperationException instead of loading.
+    @Test
+    fun `a file whose every line is commented out loads the defaults, fills in the keys and keeps the comments`() {
+        file.writeText("# welcome-message: Hi\n# max-players: 20\n")
+        assertEquals(Settings(), load().getOrThrow().value)
+        val text = file.readText()
+        assertTrue("# welcome-message: Hi" in text, text)
+        assertTrue("max-players: 100" in text, text)
+    }
+
+    // Regression, found by fuzzing: snakeyaml-engine threw ClassCastException on a comment in an unclosed anchored list.
+    @Test
+    fun `a comment the YAML reader cannot place is reported as invalid YAML instead of thrown`() {
+        file.writeText("worlds: &w [#\n\r")
+        val failure = load() as InvalidConfig
+        assertEquals("valid YAML", failure.expected)
+    }
+
+    // Regression, found by fuzzing: such a file was rewritten as `? key`, then its value at column 0, which no longer parsed.
+    @Test
+    fun `a file the YAML writer cannot write back readably is left untouched and still loads`() {
+        val original = "${"k".repeat(200)}:\n\n  value\n"
+        file.writeText(original)
+        assertEquals(Settings(), load().getOrThrow().value)
+        assertEquals(original, file.readText())
+        assertEquals(Settings(), load().getOrThrow().value)
+    }
+
     @Test
     fun `a wrong value names the file, the key, the line, what was expected and what was found`() {
         file.writeText("max-players: 900\n")

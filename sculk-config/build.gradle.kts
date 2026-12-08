@@ -2,6 +2,7 @@ plugins {
     id("sculk.library")
     id("sculk.serialization")
     id("sculk.publish")
+    id("sculk.fuzz")
 }
 
 description = "Sculk Studio configuration: typed YAML that keeps comments and unknown keys, explains errors and reloads transactionally."

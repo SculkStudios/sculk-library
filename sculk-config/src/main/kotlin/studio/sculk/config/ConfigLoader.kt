@@ -63,6 +63,7 @@ internal object ConfigLoader {
                 setVersion(tree, options.version, first = original == null)
                 val saved = decode(tree, serializer, options, DecodeContext(path.name, options.environment))
                 val text = YamlTree.print(tree)
+                if (!YamlTree.readable(text)) throw ConfigDecodingException(unwritable(path))
                 write(path, text)
                 Loaded(saved, text)
             }
@@ -148,14 +149,23 @@ internal object ConfigLoader {
         YamlTree.fillMissing(tree, YamlEncoding.encode(serializer, value) as MappingNode)
         setVersion(tree, options.version, first = false)
         val text = YamlTree.print(tree)
-        if (text != original) {
-            if (fileVersion < options.version) {
-                Files.copy(path, path.resolveSibling("${path.name}.v$fileVersion.bak"), StandardCopyOption.REPLACE_EXISTING)
-            }
-            write(path, text)
+        // A file the writer cannot write back readably is left as the operator wrote it; it still loads.
+        if (text == original || !YamlTree.readable(text)) return Loaded(value, original)
+        if (fileVersion < options.version) {
+            Files.copy(path, path.resolveSibling("${path.name}.v$fileVersion.bak"), StandardCopyOption.REPLACE_EXISTING)
         }
+        write(path, text)
         return Loaded(value, text)
     }
+
+    private fun unwritable(path: Path) = InvalidConfig(
+        path.name,
+        "",
+        null,
+        "a file that can be written back",
+        "a key or layout the YAML writer cannot reproduce",
+        "Shorten keys over 128 characters and remove blank lines between a key and its value.",
+    )
 
     /** Decodes [tree] and runs every check a load runs: annotations while decoding, then the validation rules. */
     private fun <T : Any> decode(tree: MappingNode, serializer: KSerializer<T>, options: ConfigOptions<T>, context: DecodeContext): T {
