@@ -1,3 +1,31 @@
+public final class studio/sculk/testkit/CommandRun {
+	public final fun endsAs (Lkotlin/reflect/KClass;)Lstudio/sculk/testkit/CommandRun;
+	public final fun fails (Ljava/lang/String;)Lstudio/sculk/testkit/CommandRun;
+	public static synthetic fun fails$default (Lstudio/sculk/testkit/CommandRun;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/testkit/CommandRun;
+	public final fun getInput ()Ljava/lang/String;
+	public final fun getMessages ()Ljava/util/List;
+	public final fun getReplies ()Ljava/util/List;
+	public final fun getResult ()Lstudio/sculk/command/CommandResult;
+	public final fun replies ([Ljava/lang/String;)Lstudio/sculk/testkit/CommandRun;
+	public final fun repliesWith (Ljava/lang/String;)Lstudio/sculk/testkit/CommandRun;
+	public final fun saysNothing ()Lstudio/sculk/testkit/CommandRun;
+	public final fun succeeds ()Lstudio/sculk/testkit/CommandRun;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/testkit/CommandTester {
+	public fun <init> ([Lstudio/sculk/command/CommandSpec;Lstudio/sculk/text/Text;Lstudio/sculk/command/CommandMessages;Lstudio/sculk/testkit/FakeClock;)V
+	public synthetic fun <init> ([Lstudio/sculk/command/CommandSpec;Lstudio/sculk/text/Text;Lstudio/sculk/command/CommandMessages;Lstudio/sculk/testkit/FakeClock;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getClock ()Lstudio/sculk/testkit/FakeClock;
+	public final fun getDispatcher ()Lstudio/sculk/command/CommandDispatcher;
+	public final fun run (Lstudio/sculk/testkit/FakeCommandSource;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun suggest (Lstudio/sculk/testkit/FakeCommandSource;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/testkit/CommandTesterKt {
+	public static final fun assertTreeSnapshot (Lstudio/sculk/command/CommandSpec;Ljava/nio/file/Path;)V
+}
+
 public abstract class studio/sculk/testkit/FakeAnswer {
 }
 
@@ -438,5 +466,15 @@ public final class studio/sculk/testkit/RecordingLog$Level : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/testkit/RecordingLog$Level;
 	public static fun values ()[Lstudio/sculk/testkit/RecordingLog$Level;
+}
+
+public final class studio/sculk/testkit/SuggestionCheck {
+	public final fun contains ([Ljava/lang/String;)Lstudio/sculk/testkit/SuggestionCheck;
+	public final fun exactly ([Ljava/lang/String;)Lstudio/sculk/testkit/SuggestionCheck;
+	public final fun excludes ([Ljava/lang/String;)Lstudio/sculk/testkit/SuggestionCheck;
+	public final fun getInput ()Ljava/lang/String;
+	public final fun getSuggestions ()Ljava/util/List;
+	public final fun getTexts ()Ljava/util/List;
+	public final fun withTooltip (Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/testkit/SuggestionCheck;
 }
 
