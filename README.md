@@ -70,7 +70,7 @@ Sculk is written for Kotlin. A Java plugin can attach the runtime, but the rest 
 
 | Platform | Versions | Java |
 | --- | --- | --- |
-| Paper | 1.21.4, 1.21.11, 26.1.2, 26.2, 26.3, 26.4 (RC) | 21 for 1.21.x, 25 for 26.x |
+| Paper | 1.21.4, 1.21.11, 26.1.2, 26.2, 26.3, 26.4 (alpha channel) | 21 for 1.21.x, 25 for 26.x |
 | Folia | 26.3 (no 26.4 build yet), 26.2 (beta), 26.1.2, 1.21.11, 1.21.8, 1.21.6, 1.21.5, 1.21.4 | as Paper |
 | Canvas | 26.3 (no 26.4 build yet), 26.2, 26.1.2, 1.21.11, 1.21.8 | 25 |
 | Velocity | 4.3 (tested on 4.3.2-SNAPSHOT, which 26.4 clients need) | 25 |
