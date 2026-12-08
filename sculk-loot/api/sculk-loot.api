@@ -1,0 +1,61 @@
+public abstract interface class studio/sculk/loot/Loot {
+	public abstract fun modify (Lstudio/sculk/ResourceScope;Lstudio/sculk/loot/LootRule;)Lstudio/sculk/SculkHandle;
+}
+
+public final class studio/sculk/loot/LootEntry {
+	public fun <init> (Lstudio/sculk/item/ItemSpec;DDLkotlin/ranges/IntRange;)V
+	public synthetic fun <init> (Lstudio/sculk/item/ItemSpec;DDLkotlin/ranges/IntRange;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun chanceAt (F)D
+	public final fun getAmount ()Lkotlin/ranges/IntRange;
+	public final fun getChance ()D
+	public final fun getItem ()Lstudio/sculk/item/ItemSpec;
+	public final fun getLuckBonus ()D
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/loot/LootMode : java/lang/Enum {
+	public static final field ADD Lstudio/sculk/loot/LootMode;
+	public static final field REPLACE Lstudio/sculk/loot/LootMode;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/loot/LootMode;
+	public static fun values ()[Lstudio/sculk/loot/LootMode;
+}
+
+public final class studio/sculk/loot/LootRoll {
+	public fun <init> (Lnet/kyori/adventure/key/Key;Ljava/util/UUID;Ljava/util/UUID;FZ)V
+	public final fun getFromPlugin ()Z
+	public final fun getKiller ()Ljava/util/UUID;
+	public final fun getLooter ()Ljava/util/UUID;
+	public final fun getLuck ()F
+	public final fun getTable ()Lnet/kyori/adventure/key/Key;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/loot/LootRule {
+	public fun <init> (Ljava/util/Set;Ljava/util/List;Lstudio/sculk/loot/LootMode;ZLkotlin/jvm/functions/Function1;)V
+	public synthetic fun <init> (Ljava/util/Set;Ljava/util/List;Lstudio/sculk/loot/LootMode;ZLkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getCondition ()Lkotlin/jvm/functions/Function1;
+	public final fun getEntries ()Ljava/util/List;
+	public final fun getIncludePluginRolls ()Z
+	public final fun getMode ()Lstudio/sculk/loot/LootMode;
+	public final fun getTables ()Ljava/util/Set;
+	public final fun pick (Lstudio/sculk/loot/LootRoll;Lkotlin/random/Random;)Ljava/util/List;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/loot/PaperLoot : studio/sculk/loot/Loot {
+	public fun <init> (Lorg/bukkit/plugin/Plugin;Lkotlin/random/Random;)V
+	public synthetic fun <init> (Lorg/bukkit/plugin/Plugin;Lkotlin/random/Random;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun modify (Lstudio/sculk/ResourceScope;Lstudio/sculk/loot/LootRule;)Lstudio/sculk/SculkHandle;
+}
+
+public final class studio/sculk/loot/testing/FakeLoot : studio/sculk/loot/Loot {
+	public fun <init> ()V
+	public fun <init> (Lkotlin/random/Random;)V
+	public synthetic fun <init> (Lkotlin/random/Random;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getActive ()Ljava/util/List;
+	public fun modify (Lstudio/sculk/ResourceScope;Lstudio/sculk/loot/LootRule;)Lstudio/sculk/SculkHandle;
+	public final fun roll (Lnet/kyori/adventure/key/Key;Ljava/util/List;FLjava/util/UUID;Ljava/util/UUID;Z)Ljava/util/List;
+	public static synthetic fun roll$default (Lstudio/sculk/loot/testing/FakeLoot;Lnet/kyori/adventure/key/Key;Ljava/util/List;FLjava/util/UUID;Ljava/util/UUID;ZILjava/lang/Object;)Ljava/util/List;
+}
+
