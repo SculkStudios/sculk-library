@@ -1,13 +1,11 @@
-import studio.sculk.gradle.registerResultsVerification
-import studio.sculk.gradle.registerServerRun
+import studio.sculk.gradle.registerServerSuite
 import studio.sculk.gradle.serverMatrix
 
 plugins {
-    id("sculk.test-plugin")
+    id("sculk.server-suite")
 }
 
 dependencies {
-    compileOnly(libs.paper.api.floor)
     implementation(project(":sculk-paper"))
     implementation(project(":sculk-connection-paper"))
     implementation(project(":integration-tests:bot-driver"))
@@ -16,21 +14,14 @@ dependencies {
 // Real clients go through gates, steps, cookies, links, transfers and a status ping (ADR-0055): on the
 // newest anchor with cookies at login and configuration-phase steps, on the oldest with neither.
 val matrix = serverMatrix()
-val runs = listOf(matrix.paperFloor, matrix.paperCurrent).mapIndexed { index, server ->
-    server.label to registerServerRun(
-        "connection${server.id}",
-        server,
-        tasks.shadowJar.flatMap { it.archiveFile },
-        port = 25891 + index,
-        client = true,
-    )
-}
-
-registerResultsVerification(
+registerServerSuite(
     "verifyConnection",
     "Drives real clients through login gates, steps, cookies, links, transfers and a status ping on the oldest and newest Paper anchors.",
-    runs,
+    listOf(matrix.paperFloor, matrix.paperCurrent),
+    runPrefix = "connection",
+    firstPort = 25891,
     resultsPath = "plugins/SculkConnection/results.properties",
+    client = true,
     required = listOf(
         "a-raw-status-ping-gets-the-rendered-motd",
         "a-denied-login-gets-the-gate-message",

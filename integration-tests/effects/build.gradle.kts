@@ -1,13 +1,11 @@
-import studio.sculk.gradle.registerResultsVerification
-import studio.sculk.gradle.registerServerRun
+import studio.sculk.gradle.registerServerSuite
 import studio.sculk.gradle.serverMatrix
 
 plugins {
-    id("sculk.test-plugin")
+    id("sculk.server-suite")
 }
 
 dependencies {
-    compileOnly(libs.paper.api.floor)
     implementation(project(":sculk-paper"))
     implementation(project(":sculk-effects"))
     implementation(project(":integration-tests:bot-driver"))
@@ -17,15 +15,14 @@ dependencies {
 // Folia and Canvas: ADR-0035. Post effects exist from 26.3 and waypoints from 1.21.11 here, so the
 // older anchors prove the UnsupportedCapability answer instead.
 val matrix = serverMatrix()
-val runs = (matrix.paper + matrix.folia + matrix.canvas).mapIndexed { index, server ->
-    server.label to registerServerRun("effects${server.id}", server, tasks.shadowJar.flatMap { it.archiveFile }, port = 25781 + index, client = true)
-}
-
-registerResultsVerification(
+registerServerSuite(
     "verifyEffects",
     "Shows particles, sounds, post effects and waypoints to two real clients on every Paper anchor, Folia and Canvas.",
-    runs,
+    matrix.paper + matrix.folia + matrix.canvas,
+    runPrefix = "effects",
+    firstPort = 25781,
     resultsPath = "plugins/SculkEffects/results.properties",
+    client = true,
     required = listOf(
         "a-shape-reaches-every-viewer-in-range",
         "chosen-viewers-alone-receive-it",

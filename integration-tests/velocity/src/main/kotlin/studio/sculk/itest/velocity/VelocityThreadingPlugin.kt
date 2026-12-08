@@ -6,7 +6,6 @@ import com.velocitypowered.api.plugin.PluginContainer
 import com.velocitypowered.api.plugin.annotation.DataDirectory
 import com.velocitypowered.api.proxy.ProxyServer
 import kotlinx.coroutines.future.await
-import kotlinx.coroutines.withTimeout
 import net.kyori.adventure.audience.Audience
 import net.kyori.adventure.text.Component
 import org.slf4j.Logger
@@ -32,13 +31,14 @@ import studio.sculk.execution.delayTicks
 import studio.sculk.execution.withAsync
 import studio.sculk.execution.withExecutionContext
 import studio.sculk.execution.withRegion
+import studio.sculk.itest.harness.Scenarios
+import studio.sculk.itest.harness.passIf
+import studio.sculk.itest.harness.scenario
 import studio.sculk.lifecycle.LifecyclePhase
 import studio.sculk.runtime.PlatformInfo
 import studio.sculk.velocity.SculkVelocityPlugin
-import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
@@ -51,7 +51,7 @@ class VelocityThreadingPlugin @Inject constructor(
     @DataDirectory dataDirectory: Path,
     container: PluginContainer,
 ) : SculkVelocityPlugin(proxy, logger, dataDirectory, container) {
-    private val results = ConcurrentHashMap<String, String>()
+    private val results = Scenarios()
     internal val recorded = ConcurrentLinkedQueue<String>()
     internal val proxyServer: ProxyServer get() = proxy
     internal val dataDirectoryPath: Path get() = dataDirectory
@@ -132,22 +132,22 @@ class VelocityThreadingPlugin @Inject constructor(
         permissionScenarios.register()
         sculk.scope.launch {
             scenario("platform-detected") {
-                check(sculk.platform.kind == PlatformInfo.Kind.VELOCITY && sculk.platform.minecraft == null) { "detected ${sculk.platform}" }
+                passIf(sculk.platform.kind == PlatformInfo.Kind.VELOCITY && sculk.platform.minecraft == null) { "detected ${sculk.platform}" }
             }
             scenario("proxy-work-runs-on-plugin-executor") {
                 val owned = withExecutionContext(ExecutionContext.Proxy) { sculk.scope.execution.executor.owns(ExecutionContext.Proxy) }
                 val threadName = withExecutionContext(ExecutionContext.Proxy) { Thread.currentThread().name }
-                check(owned && "nioEventLoop" !in threadName && "epoll" !in threadName.lowercase()) { "owned $owned on $threadName" }
+                passIf(owned && "nioEventLoop" !in threadName && "epoll" !in threadName.lowercase()) { "owned $owned on $threadName" }
             }
             scenario("ticks-are-wall-clock") {
                 val started = System.nanoTime()
                 delayTicks(4)
                 val elapsedMillis = (System.nanoTime() - started) / 1_000_000
-                check(elapsedMillis in 190..2_000) { "4 ticks took $elapsedMillis ms" }
+                passIf(elapsedMillis in 190..2_000) { "4 ticks took $elapsedMillis ms" }
             }
             scenario("async-work-runs") {
                 val ran = withAsync { true }
-                check(ran) { "async block did not return" }
+                passIf(ran) { "async block did not return" }
             }
             scenario("regions-are-refused-where-written") {
                 try {
@@ -160,7 +160,7 @@ class VelocityThreadingPlugin @Inject constructor(
             scenario("proxy-and-interpreter-agree") { conformance() }
             scenario("unknown-server-is-refused-on-the-proxy") {
                 val outcome = runOnProxy("vtest-server nowhere")
-                check(outcome == null) { "recorded '$outcome'" }
+                passIf(outcome == null) { "recorded '$outcome'" }
             }
             scenario("await-handlers-decide-after-suspending") {
                 val laterSaw = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -176,7 +176,7 @@ class VelocityThreadingPlugin @Inject constructor(
                 val denied = proxy.eventManager.fire(LoginCheck("griefer")).await()
                 delayTicks(4)
                 handles.forEach { it.close() }
-                check(!denied.result.isAllowed && !laterSaw.get() && observed.get()) {
+                passIf(!denied.result.isAllowed && !laterSaw.get() && observed.get()) {
                     "allowed ${denied.result.isAllowed}, later handler ran ${laterSaw.get()}, observed ${observed.get()}"
                 }
             }
@@ -186,12 +186,12 @@ class VelocityThreadingPlugin @Inject constructor(
                 val event = proxy.eventManager.fire(LoginCheck("anyone")).await()
                 val waitedMillis = (System.nanoTime() - started) / 1_000_000
                 handle.close()
-                check(event.result.isAllowed && waitedMillis in 150..5_000) { "allowed ${event.result.isAllowed} after $waitedMillis ms" }
+                passIf(event.result.isAllowed && waitedMillis in 150..5_000) { "allowed ${event.result.isAllowed} after $waitedMillis ms" }
             }
             scenario("ready-once-the-proxy-listens") {
                 var waited = 0
                 while (!sculk.lifecycle.hasReached(LifecyclePhase.READY) && waited++ < 400) delayTicks(1)
-                check(sculk.lifecycle.phase == LifecyclePhase.READY) { "phase ${sculk.lifecycle.phase} after ${waited * 50} ms" }
+                passIf(sculk.lifecycle.phase == LifecyclePhase.READY) { "phase ${sculk.lifecycle.phase} after ${waited * 50} ms" }
             }
             permissionScenarios.run()
             networkExample.run()
@@ -207,15 +207,8 @@ class VelocityThreadingPlugin @Inject constructor(
         write()
     }
 
-    internal suspend fun scenario(name: String, timeout: Duration = 30.seconds, block: suspend () -> String) {
-        results[name] = try {
-            withTimeout(timeout) { block() }
-        } catch (failure: Throwable) {
-            "FAIL: ${failure::class.simpleName}: ${failure.message}"
-        }
-    }
-
-    internal fun check(condition: Boolean, detail: () -> String): String = if (condition) "PASS" else "FAIL: ${detail()}"
+    // Proxy scenarios wait on real connections, so they fail sooner than the harness default.
+    internal suspend fun scenario(name: String, timeout: Duration = 30.seconds, block: suspend () -> String) = results.scenario(name, timeout, block)
 
     private suspend fun conformance(): String {
         val interpreter = CommandDispatcher().apply { specs.forEach(::register) }
@@ -263,10 +256,5 @@ class VelocityThreadingPlugin @Inject constructor(
         override fun hasPermission(permission: String): Boolean = true
     }
 
-    @Synchronized
-    private fun write() {
-        Files.createDirectories(dataDirectory)
-        val text = results.toSortedMap().entries.joinToString("\n", postfix = "\n") { (key, value) -> "$key=$value" }
-        Files.writeString(dataDirectory.resolve("results.properties"), text)
-    }
+    private fun write() = results.write(dataDirectory.resolve("results.properties"))
 }

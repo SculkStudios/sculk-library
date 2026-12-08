@@ -1,13 +1,11 @@
-import studio.sculk.gradle.registerResultsVerification
-import studio.sculk.gradle.registerServerRun
+import studio.sculk.gradle.registerServerSuite
 import studio.sculk.gradle.serverMatrix
 
 plugins {
-    id("sculk.test-plugin")
+    id("sculk.server-suite")
 }
 
 dependencies {
-    compileOnly(libs.paper.api.floor)
     implementation(project(":sculk-paper"))
     implementation(project(":sculk-scenes"))
     implementation(project(":integration-tests:bot-driver"))
@@ -15,15 +13,14 @@ dependencies {
 
 // Two real clients watch display entities on every Paper anchor, Folia and Canvas: ADR-0032.
 val matrix = serverMatrix()
-val runs = (matrix.paper + matrix.folia + matrix.canvas).mapIndexed { index, server ->
-    server.label to registerServerRun("scenes${server.id}", server, tasks.shadowJar.flatMap { it.archiveFile }, port = 25741 + index, client = true)
-}
-
-registerResultsVerification(
+registerServerSuite(
     "verifyScenes",
     "Shows scenes to two real clients on every Paper anchor, Folia and Canvas and checks the display entities they see.",
-    runs,
+    matrix.paper + matrix.folia + matrix.canvas,
+    runPrefix = "scenes",
+    firstPort = 25741,
     resultsPath = "plugins/SculkScenes/results.properties",
+    client = true,
     required = listOf(
         "a-scene-spawns-every-kind-of-display",
         "an-update-sends-only-what-changed",

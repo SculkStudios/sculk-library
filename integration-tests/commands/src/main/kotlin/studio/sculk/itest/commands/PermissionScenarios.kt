@@ -8,6 +8,8 @@ import org.bukkit.permissions.PermissionDefault as BukkitDefault
 import studio.sculk.command.CommandSpec
 import studio.sculk.command.command
 import studio.sculk.command.paper.PaperCommandSource
+import studio.sculk.itest.harness.passIf
+import studio.sculk.itest.harness.scenario
 import studio.sculk.paper.PaperPermissionSubject
 import studio.sculk.paper.Sculk
 import studio.sculk.permission.Permission
@@ -59,15 +61,15 @@ internal class PermissionScenarios(private val plugin: CommandsPlugin) {
     }
 
     suspend fun run() {
-        plugin.scenario("permissions-registered-with-defaults-and-children") { registered() }
-        plugin.scenario("permission-defaults-follow-operator-status") { defaults() }
-        plugin.scenario("granted-parent-passes-its-children") { children() }
-        plugin.scenario("console-holds-operator-defaults-but-not-nobody") { console() }
-        plugin.scenario("command-requirements-follow-the-descriptor") { requirements() }
-        plugin.scenario("contextual-requirements-follow-the-game-mode") { contextual() }
-        plugin.scenario("registration-ends-with-its-handle") { handleRemoval() }
-        plugin.scenario("permissions-removed-when-the-runtime-closes") { runtimeRemoval() }
-        plugin.scenario("duplicate-registration-is-refused-whole") { duplicates() }
+        plugin.results.scenario("permissions-registered-with-defaults-and-children") { registered() }
+        plugin.results.scenario("permission-defaults-follow-operator-status") { defaults() }
+        plugin.results.scenario("granted-parent-passes-its-children") { children() }
+        plugin.results.scenario("console-holds-operator-defaults-but-not-nobody") { console() }
+        plugin.results.scenario("command-requirements-follow-the-descriptor") { requirements() }
+        plugin.results.scenario("contextual-requirements-follow-the-game-mode") { contextual() }
+        plugin.results.scenario("registration-ends-with-its-handle") { handleRemoval() }
+        plugin.results.scenario("permissions-removed-when-the-runtime-closes") { runtimeRemoval() }
+        plugin.results.scenario("duplicate-registration-is-refused-whole") { duplicates() }
     }
 
     private fun registered(): String {
@@ -81,7 +83,7 @@ internal class PermissionScenarios(private val plugin: CommandsPlugin) {
         )
         val wrong = expected.filter { (node, default) -> manager.getPermission(node)?.default != default }
         val all = manager.getPermission("sculk.itest.*")
-        return plugin.check(
+        return passIf(
             wrong.isEmpty() && all?.children == mapOf("sculk.itest.manage" to true, "sculk.itest.secret" to true) &&
                 manager.getPermission("sculk.itest.use")?.description == "Use the test commands",
         ) { "wrong defaults ${wrong.keys}, children ${all?.children}" }
@@ -99,7 +101,7 @@ internal class PermissionScenarios(private val plugin: CommandsPlugin) {
             val sculk = descriptors.map { PaperPermissionSubject(player).hasPermission(it) }
             if (native == values && sculk == values) null else "operator=$operator: native $native, descriptor $sculk"
         }
-        return plugin.check(wrong.isEmpty()) { wrong.joinToString("; ") }
+        return passIf(wrong.isEmpty()) { wrong.joinToString("; ") }
     }
 
     private fun children(): String {
@@ -108,7 +110,7 @@ internal class PermissionScenarios(private val plugin: CommandsPlugin) {
         val granted = listOf(ItestPermissions.manage, ItestPermissions.secret).map { PaperPermissionSubject(player).hasPermission(it) }
         player.removeAttachment(attachment)
         val after = PaperPermissionSubject(player).hasPermission(ItestPermissions.secret)
-        return plugin.check(granted == listOf(true, true) && !after) { "with the parent $granted, without it secret=$after" }
+        return passIf(granted == listOf(true, true) && !after) { "with the parent $granted, without it secret=$after" }
     }
 
     private suspend fun console(): String {
@@ -117,7 +119,7 @@ internal class PermissionScenarios(private val plugin: CommandsPlugin) {
             .map { PaperPermissionSubject(console).hasPermission(it) }
         val manage = plugin.runOnPaper("itest-perm-manage")
         val secret = plugin.runOnPaper("itest-perm-secret")
-        return plugin.check(checks == listOf(true, true, false, false) && manage == "manage" && secret == null) {
+        return passIf(checks == listOf(true, true, false, false) && manage == "manage" && secret == null) {
             "console holds $checks, manage ran '$manage', secret ran '$secret'"
         }
     }
@@ -134,7 +136,7 @@ internal class PermissionScenarios(private val plugin: CommandsPlugin) {
             allows("itest-perm-raw", player),
             allows("itest-perm-secret", operator),
         )
-        return plugin.check(outcome == listOf(true, false, true, true, false)) {
+        return passIf(outcome == listOf(true, false, true, true, false)) {
             "use, manage (player), manage (operator), raw node, secret (operator): $outcome"
         }
     }
@@ -152,7 +154,7 @@ internal class PermissionScenarios(private val plugin: CommandsPlugin) {
             PermissionContext.WORLD to world.key.asString(),
             PermissionContext.GAME_MODE to "creative",
         )
-        return plugin.check(!inSurvival && inCreative && context == expectedContext && followed == listOf(true, false)) {
+        return passIf(!inSurvival && inCreative && context == expectedContext && followed == listOf(true, false)) {
             "survival $inSurvival, creative $inCreative, context $context, listening for game mode and world $followed"
         }
     }
@@ -167,7 +169,7 @@ internal class PermissionScenarios(private val plugin: CommandsPlugin) {
         val reRegistered = plugin.sculk.permissions.register(temporary)
         val again = server.pluginManager.getPermission(temporary.node) != null
         reRegistered.close()
-        return plugin.check(whileRegistered && !afterClose && again && server.pluginManager.getPermission(temporary.node) == null) {
+        return passIf(whileRegistered && !afterClose && again && server.pluginManager.getPermission(temporary.node) == null) {
             "while registered $whileRegistered, after close $afterClose, registered again $again"
         }
     }
@@ -183,7 +185,7 @@ internal class PermissionScenarios(private val plugin: CommandsPlugin) {
         val noDefault = manager.getDefaultPermissions(false).none { it.name == closing.node } &&
             manager.getDefaultPermissions(true).none { it.name == closing.node }
         val held = TestPlayer(operator = false, world).player.hasPermission(closing.node)
-        return plugin.check(registered && gone && noDefault && !held) {
+        return passIf(registered && gone && noDefault && !held) {
             "registered $registered, removed $gone, no default left $noDefault, still held $held"
         }
     }
@@ -197,6 +199,6 @@ internal class PermissionScenarios(private val plugin: CommandsPlugin) {
             true
         }
         val leftover = server.pluginManager.getPermission(fresh.node) != null
-        return plugin.check(refused && !leftover) { "refused $refused, left ${fresh.node} registered $leftover" }
+        return passIf(refused && !leftover) { "refused $refused, left ${fresh.node} registered $leftover" }
     }
 }

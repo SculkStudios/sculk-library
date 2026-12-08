@@ -6,6 +6,7 @@ import kotlinx.coroutines.future.await
 import studio.sculk.command.CommandSpec
 import studio.sculk.command.command
 import studio.sculk.execution.delayTicks
+import studio.sculk.itest.harness.passIf
 import studio.sculk.permission.Permission
 import studio.sculk.permission.PermissionDefault
 import studio.sculk.permission.PermissionGroup
@@ -67,7 +68,7 @@ internal class ProxyPermissionScenarios(private val plugin: VelocityThreadingPlu
         val held = descriptors.map { subject.hasPermission(it) }
         val raw = descriptors.map { subject.hasPermission(it.node) }
         val unregistered = subject.hasPermission("sculk.vtest.unknown")
-        return plugin.check(held == listOf(true, false, false, true) && raw == held && !unregistered) {
+        return passIf(held == listOf(true, false, false, true) && raw == held && !unregistered) {
             "descriptors $held, raw nodes $raw, unregistered node $unregistered"
         }
     }
@@ -81,7 +82,7 @@ internal class ProxyPermissionScenarios(private val plugin: VelocityThreadingPlu
         val denied = listOf(ProxyPermissions.manage, ProxyPermissions.secret).map { subject.hasPermission(it) }
         source.values["sculk.vtest.use"] = false
         val useDenied = subject.hasPermission(ProxyPermissions.use)
-        return plugin.check(granted == listOf(true, true) && denied == listOf(false, false) && !useDenied) {
+        return passIf(granted == listOf(true, true) && denied == listOf(false, false) && !useDenied) {
             "parent granted $granted, parent denied $denied, use denied by provider held $useDenied"
         }
     }
@@ -89,7 +90,7 @@ internal class ProxyPermissionScenarios(private val plugin: VelocityThreadingPlu
     private fun console(): String {
         val subject = permissions.subject(plugin.proxyServer.consoleCommandSource)
         val held = descriptors.map { subject.hasPermission(it) }
-        return plugin.check(held.all { it }) { "console holds $held" }
+        return passIf(held.all { it }) { "console holds $held" }
     }
 
     private suspend fun requirements(): String {
@@ -97,7 +98,7 @@ internal class ProxyPermissionScenarios(private val plugin: VelocityThreadingPlu
         val outcome = listOf("vtest-perm-use", "vtest-perm-manage", "vtest-perm-raw").map { run(source, it) }
         source.values["sculk.vtest.manage"] = true
         val granted = run(source, "vtest-perm-manage")
-        return plugin.check(outcome == listOf("use", null, "raw") && granted == "manage") {
+        return passIf(outcome == listOf("use", null, "raw") && granted == "manage") {
             "use, manage, raw node ran $outcome; manage once granted ran '$granted'"
         }
     }
@@ -111,7 +112,7 @@ internal class ProxyPermissionScenarios(private val plugin: VelocityThreadingPlu
         val afterClose = subject.hasPermission(temporary.node)
         val again = permissions.register(temporary)
         again.close()
-        return plugin.check(whileRegistered && !afterClose) { "raw node while registered $whileRegistered, after close $afterClose" }
+        return passIf(whileRegistered && !afterClose) { "raw node while registered $whileRegistered, after close $afterClose" }
     }
 
     private suspend fun run(source: CommandSource, input: String): String? {

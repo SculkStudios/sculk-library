@@ -22,6 +22,7 @@ import java.nio.file.Files
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
+import studio.sculk.itest.harness.Scenarios
 
 enum class Mode { SURVIVAL, HARD_CORE }
 
@@ -39,7 +40,7 @@ data class ShopSettings(
  * and stops the server.
  */
 class ConfigAdminCheckPlugin : JavaPlugin(), Listener {
-    private val results = sortedMapOf<String, String>()
+    private val results = Scenarios()
     private val joined = CompletableFuture<Player>()
     private val scope = ResourceScope.root("config-admin-check")
     private lateinit var settings: ConfigFile<ShopSettings>
@@ -74,12 +75,12 @@ class ConfigAdminCheckPlugin : JavaPlugin(), Listener {
         }
         scope.close()
         dataFolder.mkdirs()
-        File(dataFolder, "results.properties").writeText(results.entries.joinToString("\n", postfix = "\n") { (key, value) -> "$key=$value" })
+        results.write(File(dataFolder, "results.properties"))
         server.globalRegionScheduler.run(this) { server.shutdown() }
     }
 
     private fun dialogPath(bot: BotDriver, player: Player) {
-        verdict("editor-saves-changes") {
+        results.verdict("editor-saves-changes") {
             admin.open(player, settings).getOrThrow()
             val form = bot.await("DIALOG")
             check(form.fields[2] == "f0:text|f1:number_range|f2:boolean|f3:single_option") { "inputs ${form.fields[2]}" }
@@ -88,7 +89,7 @@ class ConfigAdminCheckPlugin : JavaPlugin(), Listener {
             val value = settings.value
             (said.fields[0] == "Saved 3 setting(s)." && value == ShopSettings("Shop", 45, false, Mode.HARD_CORE)) to "said '${said.fields[0]}', value $value"
         }
-        verdict("invalid-changes-are-refused") {
+        results.verdict("invalid-changes-are-refused") {
             admin.open(player, settings).getOrThrow()
             bot.await("DIALOG")
             bot.answerDialog("Save", "f0" to "", "f1" to 45, "f2" to false, "f3" to "hard-core")
@@ -98,7 +99,7 @@ class ConfigAdminCheckPlugin : JavaPlugin(), Listener {
     }
 
     private fun menuPath(bot: BotDriver, player: Player) {
-        verdict("editor-saves-changes") {
+        results.verdict("editor-saves-changes") {
             admin.open(player, settings).getOrThrow()
             bot.await("WINDOW")
             val slots = bot.await("CONTENT").slots()
@@ -107,19 +108,10 @@ class ConfigAdminCheckPlugin : JavaPlugin(), Listener {
             val said = bot.await("CHAT") { it.fields[0].startsWith("Saved") || it.fields[0].startsWith("Not saved") }
             (said.fields[0] == "Saved 1 setting(s)." && !settings.value.open) to "said '${said.fields[0]}', value ${settings.value}"
         }
-        verdict("invalid-changes-are-refused") {
+        results.verdict("invalid-changes-are-refused") {
             bot.click(0) // text cannot be edited from the menu: the operator is sent to the file
             val said = bot.await("CHAT") { it.fields[0].startsWith("Edit") }
             (said.fields[0] == "Edit title in shop.yml." && settings.value.title == "Shop") to "said '${said.fields[0]}'"
-        }
-    }
-
-    private fun verdict(name: String, block: () -> Pair<Boolean, String>) {
-        results[name] = try {
-            val (ok, detail) = block()
-            if (ok) "PASS" else "FAIL: $detail"
-        } catch (failure: Throwable) {
-            "FAIL: ${failure::class.simpleName}: ${failure.message}"
         }
     }
 }

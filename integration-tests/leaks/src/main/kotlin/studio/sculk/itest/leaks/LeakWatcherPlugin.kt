@@ -8,6 +8,7 @@ import org.bukkit.event.HandlerList
 import org.bukkit.plugin.java.JavaPlugin
 import studio.sculk.itest.bot.BotDriver
 import studio.sculk.itest.bot.BotEvent
+import studio.sculk.itest.harness.awaitTrue
 import java.io.File
 import java.lang.management.ManagementFactory
 import java.lang.ref.WeakReference
@@ -15,9 +16,11 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.util.Properties
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.ConcurrentSkipListMap
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
+import studio.sculk.itest.harness.Scenarios
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Proves that a plugin built on Sculk can be disabled without leaking. The subject plugin uses most
@@ -29,7 +32,7 @@ import kotlin.concurrent.thread
  * the paths that keep it. Writes `results.properties` and stops the server.
  */
 class LeakWatcherPlugin : JavaPlugin() {
-    private val results = ConcurrentSkipListMap<String, String>()
+    private val results = Scenarios(passDetail = true)
     private val baseline = HashSet<Long>()
 
     override fun onEnable() {
@@ -47,20 +50,20 @@ class LeakWatcherPlugin : JavaPlugin() {
                 bot.command("leaks dialog")
                 bot.command("leaks menu")
                 bot.await("WINDOW", 30)
-                verdict("the-subjects-servers-answer") {
+                results.verdict("the-subjects-servers-answer") {
                     val web = fetch("http://127.0.0.1:${exercised.getValue("web-port")}/hello")
                     val pack = fetch(exercised.getValue("pack-url"))
                     (web == 200 && pack == 200) to "web $web, pack $pack"
                 }
                 val loader = disable()
-                verdict("what-the-player-saw-is-taken-down") {
+                results.verdict("what-the-player-saw-is-taken-down") {
                     val closed = bot.sees("CLOSED", 10_000) { true }
                     // The removal may arrive before the close, so the events already passed over count too.
                     val removal: (BotEvent) -> Boolean = { it.fields[0] == bar && it.fields[1] == "REMOVE" }
                     val removed = bot.count("BOSSBAR", removal) > 0 || bot.sees("BOSSBAR", 5_000, removal)
                     (closed && removed) to "menu closed $closed, boss bar removed $removed"
                 }
-                verdict("the-subjects-servers-stop") {
+                results.verdict("the-subjects-servers-stop") {
                     val web = runCatching { fetch("http://127.0.0.1:${exercised.getValue("web-port")}/hello") }
                     val pack = runCatching { fetch(exercised.getValue("pack-url")) }
                     (web.isFailure && pack.isFailure) to "web ${web.getOrNull() ?: web.exceptionOrNull()}, pack ${pack.getOrNull() ?: pack.exceptionOrNull()}"
@@ -78,11 +81,8 @@ class LeakWatcherPlugin : JavaPlugin() {
 
     private fun awaitExercised(): Map<String, String> {
         val file = File(server.pluginsFolder, "$SUBJECT/exercised.properties")
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(180)
-        while (!file.isFile) {
-            check(System.nanoTime() < deadline) { "$SUBJECT never reported what it exercised" }
-            Thread.sleep(500)
-        }
+        awaitTrue(180.seconds, 500.milliseconds, describe = { "$SUBJECT never reported what it exercised" }) { file.isFile }
+        // The subject writes the file in one go but not atomically: let it finish.
         Thread.sleep(500)
         val properties = Properties().apply { file.reader().use(::load) }
         return properties.stringPropertyNames().associateWith(properties::getProperty)
@@ -159,21 +159,7 @@ class LeakWatcherPlugin : JavaPlugin() {
         }
     }
 
-    private fun verdict(name: String, block: () -> Pair<Boolean, String>) {
-        results[name] = try {
-            val (ok, detail) = block()
-            if (ok) "PASS ($detail)" else "FAIL: $detail"
-        } catch (failure: Exception) {
-            "FAIL: ${failure::class.simpleName}: ${failure.message}"
-        }
-    }
-
-    private fun write() {
-        dataFolder.mkdirs()
-        val properties = Properties()
-        results.forEach { (key, value) -> properties.setProperty(key, value) }
-        File(dataFolder, "results.properties").writer().use { properties.store(it, null) }
-    }
+    private fun write() = results.write(File(dataFolder, "results.properties"))
 
     internal companion object {
         const val SUBJECT = "SculkLeakSubject"

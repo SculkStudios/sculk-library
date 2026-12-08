@@ -128,8 +128,9 @@ internal class WorldChecks(
         edit.fill(pasted.bounds, Material.AIR.createBlockData()).getOrThrow()
     }
 
+    // Inline so that a detail may suspend; the same outcome passIf gives.
     private inline fun record(key: String, passed: Boolean, detail: () -> String) {
-        results[key] = if (passed) "PASS" else "FAIL ${detail()}"
+        results[key] = if (passed) "PASS" else "FAIL: ${detail()}"
     }
 
     private suspend fun types(box: Cuboid): List<Material> = withRegion(Location(world, box.minX.toDouble(), box.minY.toDouble(), box.minZ.toDouble())) {
