@@ -2,7 +2,7 @@
 
 One module, one capability. A module depends only on what it uses. Platform-neutral modules
 never reach Bukkit, Paper or Velocity; the architecture check enforces every rule in the last
-column.
+section.
 
 Names follow one rule. A module is named for what it holds, in the plural where it holds many
 (`sculk-items`, `sculk-dialogs`); its package is the singular area, `studio.sculk.item`,
@@ -12,114 +12,320 @@ Names follow one rule. A module is named for what it holds, in the plural where 
 holds `studio.sculk.pdc`).
 
 Every module below ships in 6.0; nothing is deferred to a later minor. The Status column says
-where the implementation stands on `dev` today: **done** (exists, tested, ABI dumped), **in
-progress** (exists, incomplete), **planned** (designed, no code yet). The milestone that builds each
-planned module is in `REBUILD.md`.
+where the implementation stands on `dev`: **done** (exists, tested, ABI dumped), **in progress**
+(exists, incomplete), **planned** (designed, no code yet). `done: experimental` means the module's
+API is `@SculkExperimental`. The notes under each table hold the detail and the test evidence; the
+milestone that builds each planned module is in `REBUILD.md`.
 
 ## Foundation
 
 | Module | Capability | Depends on | External | Neutral | Status |
 | --- | --- | --- | --- | --- | --- |
-| `sculk-core` | `SculkResult` and typed failures, `SculkHandle`, `ResourceScope`, lifecycle phases, `MinecraftVersion`, capability API, `Clock`, service registry, the integration loader every integration module goes through (a changed upstream is `IncompatibleIntegration`, never a thrown `LinkageError`), `Cooldowns` and volatile `Metadata` (`studio.sculk.state`), live snapshots of scopes, tasks and handlers, diagnostics model (the report and the Doctor's `Severity`, `Finding`, `DoctorCheck` and id scheme, ADR-0052), stability annotations | — | — | yes | done |
-| `sculk-coroutines` | Execution contexts (`Global`, `Region`, `Entity`, `Async`, `Proxy`), dispatcher contract, scope hierarchy, tasks (repeating, delayed, cron, debounce, throttle, batch), the development thread checker (`ThreadChecker`) | core | kotlinx-coroutines-core | yes | done |
-| `sculk-platform-api` | Runtime contract implemented by each platform: audiences, permissions, scheduling primitives, capability provider, lifecycle hooks, live inspection (`inspect()`), plugin messaging (`studio.sculk.messaging`), failure reporting with dedup, rate limits and redaction (`studio.sculk.failure`) | core, coroutines | — | yes | done |
-| `sculk-testkit` | Fakes for core, coroutines and platform-api interfaces, and for web, Discord, network, connection and packets (other modules ship theirs in their own `testing` package); fake ownership runtime that asserts required versus actual context; deterministic clock and scheduler; `assertClean()` leak audits and `RecordingFailureSink` | core, coroutines, platform-api | kotlinx-coroutines-test | yes | done |
-| `sculk-testkit-paper` | Fakes for the Paper interfaces Sculk's Paper modules use: a persistent data container | testkit | — (paper-api compileOnly) | yes | done |
+| `sculk-core` | `SculkResult` and typed failures, `SculkHandle`, `ResourceScope`, lifecycle phases, capabilities, `Clock`, services, the integration loader, cooldowns, metadata, the diagnostics model, stability annotations | — | — | yes | done |
+| `sculk-coroutines` | Execution contexts (`Global`, `Region`, `Entity`, `Async`, `Proxy`), dispatchers, scope hierarchy, tasks, the development thread checker | core | kotlinx-coroutines-core | yes | done |
+| `sculk-platform-api` | The runtime contract each platform implements: audiences, permissions, scheduling, capabilities, lifecycle, inspection, plugin messaging, failure reporting | core, coroutines | — | yes | done |
+| `sculk-testkit` | Fakes for core, coroutines and platform-api, and for web, Discord, network, connection and packets; a fake ownership runtime, clock and scheduler; leak audits | core, coroutines, platform-api | kotlinx-coroutines-test | yes | done |
+| `sculk-testkit-paper` | Fakes for the Paper interfaces Sculk's Paper modules use | testkit | — (paper-api compileOnly) | yes | done |
+
+- `sculk-core`: `MinecraftVersion`; the service registry; the integration loader every integration
+  module goes through, so a changed upstream is `IncompatibleIntegration`, never a thrown
+  `LinkageError`; `Cooldowns` and volatile `Metadata` (`studio.sculk.state`); live snapshots of scopes,
+  tasks and handlers; the report and the Doctor's `Severity`, `Finding`, `DoctorCheck` and id scheme
+  (ADR-0052).
+- `sculk-coroutines`: tasks are repeating, delayed, cron, debounce, throttle and batch; the thread
+  checker is `ThreadChecker`.
+- `sculk-platform-api`: live inspection is `inspect()`; plugin messaging is `studio.sculk.messaging`;
+  failure reporting with dedup, rate limits and redaction is `studio.sculk.failure`.
+- `sculk-testkit`: other modules ship their fakes in their own `testing` package. The fake runtime
+  asserts the required against the actual context; `assertClean()` audits leaks and
+  `RecordingFailureSink` captures failures.
+- `sculk-testkit-paper`: a persistent data container.
 
 ## Platforms
 
 | Module | Capability | Depends on | External | Status |
 | --- | --- | --- | --- | --- |
-| `sculk-paper` | `Sculk.attach`, `SculkPaperPlugin`, Paper and Folia runtime, capability adapters per anchor, bootstrap hook, event bridge, permission backend, `ClickCallbacks` for the neutral contract in `sculk-text`, per-player scopes and event nodes, self-clearing `EntityMetadata`, `publishService` through the `ServicesManager`. Folia needs no module of its own: Paper exposes the same region schedulers and ownership checks | platform-api, events, permissions, text | paper-api (compileOnly) | done |
+| `sculk-paper` | `Sculk.attach`, `SculkPaperPlugin`, the Paper and Folia runtime, capability adapters per anchor, the event bridge and permission backend | platform-api, events, permissions, text | paper-api (compileOnly) | done |
 | `sculk-canvas` | Canvas capability provider: regionized data, bounding-box and movement ownership checks, async world unload, tick manager | paper | canvas-api (compileOnly) | done |
 | `sculk-velocity` | Velocity runtime: lifecycle over Guice construction, proxy dispatcher, events, permission backend | platform-api, events, permissions | velocity-api (compileOnly) | done |
-| `sculk-velocity-runtime` | Optional provider plugin carrying Kotlin, kotlinx and Sculk once for every Velocity plugin on a proxy, because Velocity's class loaders share classes across plugins (`LICENSING.md`, Consumers) | velocity | — | planned |
+| `sculk-velocity-runtime` | Optional provider plugin carrying Kotlin, kotlinx and Sculk once for every Velocity plugin on a proxy | velocity | — | planned |
+
+- `sculk-paper`: also the bootstrap hook, `ClickCallbacks` for the neutral contract in `sculk-text`,
+  per-player scopes and event nodes, self-clearing `EntityMetadata`, and `publishService` through the
+  `ServicesManager`. Folia needs no module of its own: Paper exposes the same region schedulers and
+  ownership checks.
+- `sculk-velocity-runtime`: Velocity's class loaders share classes across plugins, so one copy serves
+  them all (`LICENSING.md`, Consumers).
 
 ## Author experience
 
 | Module | Capability | Depends on | External | Neutral | Status |
 | --- | --- | --- | --- | --- | --- |
-| `sculk-text` | Themes, semantic styles, trusted-template rendering, translations and plurals, glyph metrics, wrapping, centring | core | adventure, minimessage (compileOnly) | yes | done; translations on Adventure's `GlobalTranslator`, jar defaults with operator overrides and reload, CLDR 49 plural rules for every locale (ADR-0024) |
+| `sculk-text` | Themes, semantic styles, trusted-template rendering, translations and plurals, glyph metrics, wrapping, centring | core | adventure, minimessage (compileOnly) | yes | done |
 | `sculk-placeholders` | Typed placeholders as `TagResolver`s with refresh policy and change signals; global, audience, relational, contextual | text, coroutines | — | yes | done |
-| `sculk-config` | Typed YAML with comment and unknown-key preservation, new keys added with their comments, migrations with a dry-run plan, validation, transactional reload, environment placeholders, secrets, a file watcher owned by a scope | core, coroutines | kotlinx-serialization-core, snakeyaml-engine | yes | done |
-| `sculk-commands` | Immutable `CommandSpec`, DSL, neutral argument model (primitive types and validators), middleware, cooldowns, confirmation, flags, help and usage, server-free test runner that interprets the spec (ADR-0022) | text, coroutines, permissions | — (no Brigadier) | yes | done |
-| `sculk-commands-paper` | Compiles a spec through Paper's `io.papermc.paper.command.brigadier` API (`Commands`, `ArgumentTypes`, `LifecycleEvents.COMMANDS`); Paper argument catalogue: players, entity selectors, positions, registry resources | commands, paper | paper-api (compileOnly; brings Brigadier) | no | done |
-| `sculk-commands-velocity` | Compiles a spec into a `BrigadierCommand`; proxy catalogue (player, server); backend-only types sent as strings and validated on the proxy, since Velocity supports no custom argument types | commands, velocity | velocity-api (compileOnly; brings velocity-brigadier) | no | done |
-| `sculk-events` | `listen` (immediate), `observe` (suspending), `next` (one-shot, suspending), handler filters and expiry, event nodes bound to a scope, lifecycle-bound handles | coroutines, platform-api | — | yes | done |
-| `sculk-permissions` | Permission descriptors grouped per plugin, registration over each platform's native system (Bukkit registry on Paper, a per-plugin resolver on Velocity), context-aware checks, command requirements (ADR-0027) | core | — | yes | done |
-| `sculk-doctor` | Runtime Doctor: checks SD101–SD110 over facts read from the live server (Java, server version against the tested anchors, Folia support, other plugins' unrelocated Sculk and Kotlin, module versions, packet backend, integrations, unloaded jars, logged API warnings, the plugin's command trees), `/sculk doctor`, `doctor.json` and a startup summary, on the finding model in `sculk-core` the build-time Doctor shares; `FakeFactSource` in its `testing` package (ADR-0052) | commands, platform-api | — | yes | done |
-| `sculk-doctor-paper` | Fact source and `PaperRuntime.doctor()` for Paper, Folia and Canvas | doctor, paper | paper-api (compileOnly) | no | done: `/sculk doctor` run on Paper 1.21.4, 26.3, Folia 26.3 and Canvas 26.3 |
+| `sculk-config` | Typed YAML that keeps comments and unknown keys, with migrations, validation, transactional reload, environment placeholders and secrets | core, coroutines | kotlinx-serialization-core, snakeyaml-engine | yes | done |
+| `sculk-commands` | Immutable `CommandSpec`, DSL, neutral argument model, middleware, cooldowns, confirmation, flags, help and a server-free test runner (ADR-0022) | text, coroutines, permissions | — (no Brigadier) | yes | done |
+| `sculk-commands-paper` | Compiles a spec through Paper's Brigadier API, with Paper's argument catalogue | commands, paper | paper-api (compileOnly; brings Brigadier) | no | done |
+| `sculk-commands-velocity` | Compiles a spec into a `BrigadierCommand`, with the proxy catalogue | commands, velocity | velocity-api (compileOnly; brings velocity-brigadier) | no | done |
+| `sculk-events` | `listen` (immediate), `observe` (suspending), `next` (one-shot, suspending), filters, expiry, event nodes bound to a scope | coroutines, platform-api | — | yes | done |
+| `sculk-permissions` | Permission descriptors grouped per plugin, registered on each platform's native system, context-aware checks, command requirements (ADR-0027) | core | — | yes | done |
+| `sculk-doctor` | Runtime Doctor: checks SD101–SD110 over facts read from the live server, `/sculk doctor`, `doctor.json`, a startup summary (ADR-0052) | commands, platform-api | — | yes | done |
+| `sculk-doctor-paper` | Fact source and `PaperRuntime.doctor()` for Paper, Folia and Canvas | doctor, paper | paper-api (compileOnly) | no | done |
 | `sculk-doctor-velocity` | Fact source and `VelocityRuntime.doctor()` | doctor, velocity | velocity-api (compileOnly) | no | done |
-| `sculk-updates` | Opt-in update checks: `UpdateChecker.http` reads Modrinth (by type and loader), Hangar (latest release or a channel) or GitHub (latest release) without blocking a thread, with a timeout and a cached answer; `Updates.open` checks after startup and every few hours in the scope it is opened in, logs each new version once and lets a join handler `greet` permitted players through a template with unparsed values; `UpdateSettings` for the plugin's config, `-Dsculk.updates=false` for the whole server; `FakeUpdateChecker` in its `testing` package (ADR-0060) | text, permissions, platform-api | kotlinx-serialization-json | yes | done: tested against a loopback HTTP server and the fake runtime; experimental |
-| `sculk-connection` | Login gates and preloads with timeouts that fail closed and release what they loaded, configuration steps, typed per-plugin cookies capped at 5 KiB with an HMAC `CookieSigner` and expiry, validated transfer targets, server links (http/https only), client information, MOTD rendering with unparsed values and centring, favicons, proxy routing chains; the pipelines both platforms share; fakes in `sculk-testkit` (ADR-0055) | text, platform-api | — | yes | done |
-| `sculk-connection-paper` | `PaperConnections`: gates on `AsyncPlayerPreLoginEvent`, steps in the configuration phase (1.21.7+) or after join (1.21.4), login cookies (1.21.7+), spawn location, links, ping, client options; newer hooks in the adapters source set | connection, paper | paper-api (compileOnly) | no | done: real clients on Paper 1.21.4 and 26.3 |
-| `sculk-connection-velocity` | `VelocityConnections`: gates on `LoginEvent`, steps on the first configuration, initial and kick routing with fallback chains, cookies, links, transfers, ping | connection, velocity | velocity-api (compileOnly) | no | done: real client on Velocity 4.3.1 |
+| `sculk-updates` | Opt-in update checks against Modrinth, Hangar or GitHub, logged once per version and offered to permitted players (ADR-0060) | text, permissions, platform-api | kotlinx-serialization-json | yes | done: experimental |
+| `sculk-connection` | Login gates and preloads, configuration steps, signed cookies, transfers, server links, client information, MOTD and favicons, proxy routing (ADR-0055) | text, platform-api | — | yes | done |
+| `sculk-connection-paper` | `PaperConnections`: the connection pipelines on Paper | connection, paper | paper-api (compileOnly) | no | done |
+| `sculk-connection-velocity` | `VelocityConnections`: the connection pipelines on Velocity | connection, velocity | velocity-api (compileOnly) | no | done |
+
+- `sculk-text`: translations run on Adventure's `GlobalTranslator`, with jar defaults, operator
+  overrides and reload, and CLDR 49 plural rules for every locale (ADR-0024).
+- `sculk-config`: new keys are added with their comments; migrations have a dry-run plan; a file
+  watcher is owned by a scope.
+- `sculk-commands`: the argument model covers primitive types and validators; usage is generated
+  with help; the test runner interprets the spec without a server.
+- `sculk-commands-paper`: compiles through `io.papermc.paper.command.brigadier` (`Commands`,
+  `ArgumentTypes`, `LifecycleEvents.COMMANDS`); the catalogue covers players, entity selectors,
+  positions and registry resources.
+- `sculk-commands-velocity`: the catalogue covers players and servers. Velocity supports no custom
+  argument types, so backend-only types are sent as strings and validated on the proxy.
+- `sculk-permissions`: the Bukkit registry on Paper, a per-plugin resolver on Velocity.
+- `sculk-doctor`: the facts are Java, the server version against the tested anchors, Folia support,
+  other plugins' unrelocated Sculk and Kotlin, module versions, the packet backend, integrations,
+  unloaded jars, logged API warnings and the plugin's command trees. It uses the finding model in
+  `sculk-core` that the build-time Doctor shares; `FakeFactSource` is in its `testing` package.
+- `sculk-doctor-paper`: `/sculk doctor` is run on Paper 1.21.4, 26.3, Folia 26.3 and Canvas 26.3.
+- `sculk-updates`: `UpdateChecker.http` reads Modrinth (by type and loader), Hangar (latest release or
+  a channel) or GitHub (latest release) without blocking a thread, with a timeout and a cached answer.
+  `Updates.open` checks after startup and every few hours in the scope it is opened in, logs each new
+  version once and lets a join handler `greet` permitted players through a template with unparsed
+  values. `UpdateSettings` belongs in the plugin's config; `-Dsculk.updates=false` turns checks off for
+  the whole server. `FakeUpdateChecker` is in its `testing` package. Tested against a loopback HTTP
+  server and the fake runtime.
+- `sculk-connection`: gates and preloads have timeouts that fail closed and release what they loaded.
+  Cookies are typed per plugin, capped at 5 KiB, signed by an HMAC `CookieSigner` and expire. Transfer
+  targets are validated; server links are http or https only; MOTDs render unparsed values and centre.
+  The pipelines are shared by both platforms; the fakes are in `sculk-testkit`.
+- `sculk-connection-paper`: gates on `AsyncPlayerPreLoginEvent`, steps in the configuration phase
+  (1.21.7+) or after join (1.21.4), login cookies (1.21.7+), spawn location, links, ping and client
+  options; newer hooks are in the adapters source set. Tested with real clients on Paper 1.21.4 and 26.3.
+- `sculk-connection-velocity`: gates on `LoginEvent`, steps on the first configuration, initial and
+  kick routing with fallback chains, cookies, links, transfers and ping. Tested with a real client on
+  Velocity 4.3.1.
 
 ## Content
 
 | Module | Capability | Depends on | External | Status |
 | --- | --- | --- | --- | --- |
-| `sculk-items` | `ItemSpec` compiled to data components (native on every anchor; tooltip hiding and `unbreakable` through an adapter per ADR-0028); typed PDC codecs for every holder, including `@Serializable` values as bounded CBOR, item stacks and locations; custom-item provider SPI, plugin item sources with load readiness, blocks and furniture, and `ItemRef` for configuration (ADR-0040); `CustomItems(runtime)` per plugin; specs in configuration with lenient registry names (`ItemConfig`); map screens that draw a picture for everyone or per viewer (`MapScreens`, `FakeMapScreens`) | text, paper, registry, config | kotlinx-serialization-cbor | done |
-| `sculk-registry` | Registry keys, tags, key and value sets, bootstrap mutation, aliases from generated mappings, datapack discovery | core | — | done: lookups, tags, entry sets from configuration, bootstrap compose and entry changes (freeze on 1.21.4, compose from 1.21.11, ADR-0028), datapack discovery, and aliases for renamed and removed keys, checked against the real registries of every supported version; typed content specs (enchantments, damage types, jukebox songs, instruments, trims, banner patterns, paintings, mob variants, world clocks and timelines on 26.3, and sound variants on 26.4) and tag registration at bootstrap (ADR-0057) |
-| `sculk-recipes` | Recipe DSL for every vanilla type including brewing and transmute; data-driven `BrewingRecipe` on 26.3 and potion mixes before; exact ingredients a player could forge are refused | items, paper | — | done |
-| `sculk-loot` | Loot rules on `LootGenerateEvent`: add or replace a container's loot by table, luck and looter, on copies; `FakeLoot` in its `testing` package (ADR-0057) | items, paper | — | done: experimental |
-| `sculk-advancements` | Custom advancements registered as a bootstrap datapack (impossible criterion, icon from an `ItemSpec`, frame, toast, announce), grant and revoke; `FakeAdvancements` in its `testing` package (ADR-0057) | items, paper | — | done: experimental |
+| `sculk-items` | `ItemSpec` compiled to data components, typed PDC, custom-item sources, item specs in configuration, map screens | text, paper, registry, config | kotlinx-serialization-cbor | done |
+| `sculk-registry` | Registry keys, tags, key and value sets, bootstrap mutation and content, aliases from generated mappings, datapack discovery | core | — | done |
+| `sculk-recipes` | Recipe DSL for every vanilla type including brewing and transmute | items, paper | — | done |
+| `sculk-loot` | Loot rules on `LootGenerateEvent`: add or replace a container's loot by table, luck and looter (ADR-0057) | items, paper | — | done: experimental |
+| `sculk-advancements` | Custom advancements registered as a bootstrap datapack, granted and revoked (ADR-0057) | items, paper | — | done: experimental |
+
+- `sculk-items`: data components are native on every anchor; tooltip hiding and `unbreakable` go
+  through an adapter (ADR-0028). PDC codecs cover every holder, including `@Serializable` values as
+  bounded CBOR, item stacks and locations. The custom-item provider SPI, plugin item sources with load
+  readiness, blocks and furniture, and `ItemRef` for configuration are ADR-0040; `CustomItems(runtime)`
+  is one per plugin. `ItemConfig` reads specs from configuration with lenient registry names, and imports `XItemStack` and
+  `ItemStack.serialize` sections. Heads come from names, UUIDs, skin URLs or textures. Items can be given,
+  counted and taken, and stacks matched to specs. `MapScreens`
+  draws a picture for everyone or per viewer, with `FakeMapScreens`.
+- `sculk-registry`: lookups, tags, entry sets from configuration, bootstrap compose and entry changes
+  (freeze on 1.21.4, compose from 1.21.11, ADR-0028), datapack discovery, and aliases for renamed and
+  removed keys, checked against the real registries of every supported version. Typed content specs
+  for enchantments, damage types, jukebox songs, instruments, trims, banner patterns, paintings, mob
+  variants, world clocks and timelines (26.3) and sound variants (26.4), and tag registration at
+  bootstrap (ADR-0057).
+- `sculk-recipes`: brewing is a data-driven `BrewingRecipe` on 26.3 and a potion mix before it. Exact
+  ingredients a player could forge are refused.
+- `sculk-loot`: rules work on copies; `FakeLoot` is in its `testing` package.
+- `sculk-advancements`: an impossible criterion, an icon from an `ItemSpec`, frame, toast and announce;
+  `FakeAdvancements` is in its `testing` package.
 
 ## Interface
 
 | Module | Capability | Depends on | Status |
 | --- | --- | --- | --- |
-| `sculk-inventory` | State-driven menus with diff rendering, anvil prompts and trade menus, full interaction policy, pagination, entity-owned sessions | items, text, placeholders, paper | done: state-driven chest, hopper and dispenser menus with diff rendering, the locked interaction policy, pagination, tab menus and scroll menus over live lists, player-owned sessions, anvil text prompts, sign prompts (not on 1.21.4) and trade menus, input slots, back and forward navigation, confirm, pick-one and amount presets, menus described by a `MenuConfig` from configuration with actions bound in code, ticking, animated menus that redraw when a placeholder they show changes, and vanilla workstations opened without their block, tested with a real client. A crafter view was dropped: its only difference from a 3×3 menu is slot toggles, which no menu needs |
-| `sculk-dialogs` | `DialogSpec`, typed responses, registered and dynamic dialogs, explicit fallback | text, registry, items, paper | done: dynamic dialogs with text, toggle, number and choice inputs, checked typed answers on the player's thread, the explicit fallback, and dialogs registered at bootstrap and offered on the pause screen or quick actions key; dialog lists, server links, item bodies, base fields, link, copy and command buttons and a per-player back-stack; tested with a real client |
-| `sculk-presentation` | Render graph with update policies; sidebar, below-name, tab list, header and footer, action bar, boss bars, titles, nametags; conditions; animated text; rules choosing a layout by world, permission or condition, and per-player toggles kept in player data; scoreboard leases; the `HudBoards` seam for other scoreboard drawings. No packet dependency: on Folia, sidebar, below-name and nametag teams report `Unavailable` without `sculk-presentation-packets` (ADR-0023) | text, placeholders, items, paper | done: action bar, boss bars, tab header and footer, sidebar, nametags, below-name lines and titles, with recorded placeholder dependencies, diffed output and scoreboard leases, tested with a real client (ADR-0030); tab list entries (name, order, per-viewer listing), books and the `Toasts` interface, with fakes; per-viewer text is `sculk-presentation-packets` |
-| `sculk-presentation-packets` | Opt-in packet-backed sidebar, below-name and nametag teams for Folia, through whichever packet backend is installed | presentation, packets-api | done: `PacketBoards` behind `Huds` draws all three per viewer with names unique to each instance, yields like the native surfaces and cleans up on quit and scope end; `UnsupportedCapability` without a backend; tested with two real clients over PacketEvents on Paper 1.21.4, 26.3 and Folia 26.3 and over ProtocolLib on 1.21.4 and 26.3; nametag and below-name text per viewer through relational placeholders; a server-free constructor for tests over `FakePackets` (ADR-0039 amendment); `PacketToasts` and per-viewer tab list names (ADR-0056) |
-| `sculk-chat` | Chat over Paper's `AsyncChatEvent` and `ChatRenderer` with signatures kept: per-viewer formats, channels with read and speak permissions, recipient filters and focus, mentions, an ordered filter pipeline with anti-spam and link filters, mute and flag hooks, signed-message deletion, a cross-server relay hook, questions answered in chat (`ChatInputs`); `FakeChat` in its `testing` package (ADR-0054) | text, paper | done: proved with two real clients on Paper 1.21.4, 26.3 and Folia 26.3 |
-| `sculk-prompts` | Surface-adaptive questions: `Prompts.text`, `confirm` and `choose` on the first surface the server has (Bedrock form with `sculk-prompts-floodgate`, dialog, anvil, sign, menu, chat), one `Answer` and one validation rule for all; `FakePrompts` in its `testing` package | dialogs, inventory, chat, paper | done: experimental; checked with a real client through dialogs on the newer anchors and the anvil, menu and chat fallbacks on 1.21.4 |
-| `sculk-config-admin` | Opt-in operator editor generated from a config schema, dialog first with explicit fallback | config, dialogs, inventory, permissions, paper | done: a dialog editor built from `ConfigFile.fields`, a menu fallback, validated saves through `ConfigFile.update`, tested with a real client |
+| `sculk-inventory` | State-driven menus with diff rendering, prompts, trade menus, pagination, entity-owned sessions | items, text, placeholders, paper | done |
+| `sculk-dialogs` | `DialogSpec`, typed responses, registered and dynamic dialogs, explicit fallback | text, registry, items, paper | done |
+| `sculk-presentation` | Render graph with update policies over every native HUD surface, with conditions, animated text, rules, toggles and scoreboard leases | text, placeholders, items, paper | done |
+| `sculk-presentation-packets` | Opt-in packet-drawn sidebar, below-name and nametag teams for Folia, through whichever packet backend is installed | presentation, packets-api | done |
+| `sculk-chat` | Chat over Paper's `AsyncChatEvent` and `ChatRenderer` with signatures kept: formats, channels, filters, mentions, questions in chat (ADR-0054) | text, paper | done |
+| `sculk-prompts` | Asks for text, a yes or no, or a choice on the best surface the player has, with one answer type and one validation rule | dialogs, inventory, chat, paper | done: experimental |
+| `sculk-config-admin` | Opt-in operator editor generated from a config schema, dialog first with explicit fallback | config, dialogs, inventory, permissions, paper | done |
+
+- `sculk-inventory`: chest, hopper and dispenser menus with the locked interaction policy; tab menus
+  and scroll menus over live lists; player-owned sessions; anvil text prompts, sign prompts (not on
+  1.21.4) and trade menus; input slots; back and forward navigation; confirm, pick-one and amount
+  presets; menus described by a `MenuConfig` with actions bound in code; ticking and animated menus
+  that redraw when a placeholder they show changes; vanilla workstations opened without their block.
+  Tested with a real client. There is no crafter view: its only difference from a 3×3 menu is slot
+  toggles, which no menu needs.
+- `sculk-dialogs`: dynamic dialogs with text, toggle, number and choice inputs; typed answers checked
+  on the player's thread; the explicit fallback; dialogs registered at bootstrap and offered on the
+  pause screen or the quick actions key; dialog lists, server links, item bodies, base fields, link,
+  copy and command buttons, and a per-player back-stack. Tested with a real client.
+- `sculk-presentation`: action bar, boss bars, tab header and footer, sidebar, nametags, below-name
+  lines and titles, with recorded placeholder dependencies, diffed output and scoreboard leases, tested
+  with a real client (ADR-0030). Rules choose a layout by world, permission or condition; per-player
+  toggles are kept in player data; modules share a sidebar through prioritised sections. Tab list
+  entries (name, order, per-viewer listing), books and the `Toasts` interface have fakes. The
+  `HudBoards` seam lets other modules draw scoreboards. There is no packet dependency: on Folia,
+  sidebar, below-name and nametag teams report `Unavailable` without `sculk-presentation-packets`
+  (ADR-0023). Per-viewer text is `sculk-presentation-packets`.
+- `sculk-presentation-packets`: `PacketBoards` behind `Huds` draws all three surfaces per viewer with
+  names unique to each instance, yields like the native surfaces and cleans up on quit and scope end;
+  `UnsupportedCapability` without a backend. Nametag and below-name text per viewer through relational
+  placeholders. A server-free constructor for tests over `FakePackets` (ADR-0039 amendment).
+  `PacketToasts` and per-viewer tab list names (ADR-0056). Tested with two real clients over
+  PacketEvents on Paper 1.21.4, 26.3 and Folia 26.3, and over ProtocolLib on 1.21.4 and 26.3.
+- `sculk-chat`: per-viewer formats; channels with read and speak permissions; recipient filters and
+  focus; mentions; an ordered filter pipeline with anti-spam and link filters; mute and flag hooks;
+  signed-message deletion; a cross-server relay hook; questions answered in chat (`ChatInputs`).
+  `FakeChat` is in its `testing` package. Tested with two real clients on Paper 1.21.4, 26.3 and
+  Folia 26.3.
+- `sculk-prompts`: `Prompts.text`, `confirm` and `choose` use the first surface the server has: a
+  Bedrock form with `sculk-prompts-floodgate`, then a dialog, anvil, sign, menu or chat. `FakePrompts`
+  is in its `testing` package. Checked with a real client through dialogs on the newer anchors and the
+  anvil, menu and chat fallbacks on 1.21.4.
+- `sculk-config-admin`: a dialog editor built from `ConfigFile.fields`, a menu fallback, validated
+  saves through `ConfigFile.update`. Tested with a real client.
 
 ## Visuals and assets
 
 | Module | Capability | Depends on | Status |
 | --- | --- | --- | --- |
-| `sculk-npcs` | Player-shaped NPCs on Paper's Mannequin entity (1.21.9+): skins by UUID or textures, names, poses, equipment, click handlers on the player's thread, click action lists (messages, commands, sounds, delays, transfers, permission and item requirements) built in code or parsed from configuration, look-at on the NPC's own region, removal with a ResourceScope; UnsupportedCapability on 1.21.4 without drawings; the `NpcDrawings` seam and per-viewer names (`nameFor`) (ADR-0033, ADR-0047) | items, paper | done: mannequin NPCs tested with a real client on every anchor from 1.21.11, Folia and Canvas |
-| `sculk-npcs-packets` | Opt-in `PacketNpcs` for `Npcs`: player NPCs drawn with packets where mannequins are missing (or everywhere, by choice) and per-viewer names on mannequins, through whichever packet backend is installed (ADR-0047) | npcs, packets-api | done: tested with two real clients over PacketEvents on Paper 1.21.4, 26.3, Folia 26.3 and Canvas 26.3 and over ProtocolLib on 1.21.4; `UnsupportedCapability` without a backend |
-| `sculk-scenes` | Scenes over display entities: text, item and block nodes and interaction click boxes as immutable specs, diffed updates with client interpolation, animation by `sculk-effects` tracks with one write per linear segment, clicks delivered on the player's thread, fixed or following anchors, everyone or chosen viewers, per-viewer text as one entity per chosen viewer or, with a `ViewerTexts`, one shared entity for everyone (ADR-0032, ADR-0046) | items, placeholders, effects, paper | done |
-| `sculk-effects` | Animation engine (keyframes, easing, tracks), particle shapes and emitters under a per-player visual budget, Adventure sound cues, post effects (26.3) and entity waypoints (1.21.11+) behind adapters; positional waypoints are `sculk-effects-packets`; sounds and particles parsed from configuration text (ADR-0035) | paper, registry | done |
-| `sculk-scenes-packets` | Opt-in per-viewer scene text for everyone: one shared display whose text each client receives rendered for it, through whichever packet backend is installed; `UnsupportedCapability` without one; a server-free constructor for tests over `FakePackets` (ADR-0046) | scenes, packets-api | done: tested with two real clients over PacketEvents on Paper 1.21.4, 26.3, Folia and Canvas 26.3 and over ProtocolLib on 1.21.4 and 26.3 |
-| `sculk-effects-packets` | Opt-in waypoints at a place on chosen players' locator bars, sent per viewer within range and world, through whichever packet backend can send them (1.21.6+; ProtocolLib only from its 26.x development build) (ADR-0046) | effects, packets-api | done: tested with a real client over PacketEvents on Paper 26.3, Folia and Canvas 26.3 and over ProtocolLib's development build on 26.3; `UnsupportedCapability` on 1.21.4 |
-| `sculk-resourcepack-model` | The pack model, platform-neutral so the Gradle plugin and a server share it: typed item model definitions, model files, textures, atlases, fonts, glyphs and the shift font, equipment models, sounds and language files written through a JSON serializer at checked resource-id paths; `PackBuilder` with size caps, `PackMerger` with conflict reports, `PackRules` (PR001 to PR014, 1.21.4 to 26.4) and the generated `PackFormatTable`; compiled at Kotlin language level 2.3, the newest Gradle 9.7 reads (ADR-0059) | core | done: golden-JSON tests for every generator and rule; a built pack served, downloaded with a matching SHA-1 and reported loaded by the test client on Paper 1.21.4 and 26.3 (`integration-tests/resourcepacks`; the client does not render assets) |
-| `sculk-resourcepack` | Pack descriptors and stack management, hosting SPI, configuration-phase sending, glyph metrics feed, the pack model bridge (built and merged packs to `PackFiles`, `PackFiles.check`, bundled glyphs to `Glyphs`) | text, paper, resourcepack-model | done: per-player stacks with an explicit state machine and a suspend `await`, Allow, Hold and Kick policies, join packs in the configuration phase where the API has it (probed) and on join with a hold on 1.21.4, `pack.mcmeta` ranges from the server's `version.json`, reproducible zips, `PackHost` with an external host, bitmap and space fonts scanned into `GlyphWidths`, fakes in its `testing` package; tested with a real client on Paper 1.21.4 and 26.3 (ADR-0043) |
-| `sculk-resourcepack-ktor` | Embedded pack host | resourcepack, web-ktor | done: `EmbeddedPackHost` at content-addressed paths with a SHA-1 `ETag`, 304, a rate limit and a public URL for reverse proxies, 404 for anything else; tested over a real socket and on Paper 1.21.4 and 26.3 |
-| `sculk-resourcepack-velocity` | Proxy-level packs with ids distinct from the backends' | resourcepack, velocity | done: `VelocityPacks` run on Velocity 4.3.1 with a real client and two Paper 26.3 backends: a required proxy pack offered on first connect walks offered, accepted, downloaded, loaded; a backend pack loads beside it with no id clash and a backend's id is refused; the proxy pack stays applied across a server switch and a repeat offer sends nothing; removal pops a loaded pack, and an unanswered one once the client answers; a declined required pack kicks (Velocity's rule), a declined optional one does not; a pending pack ends `DISCONNECTED` when the player leaves |
+| `sculk-npcs` | Player-shaped NPCs on Paper's Mannequin entity (1.21.9+): skins, names, poses, equipment, clicks and click actions (ADR-0033, ADR-0047) | items, paper | done |
+| `sculk-npcs-packets` | Opt-in `PacketNpcs`: player NPCs drawn with packets where mannequins are missing, and per-viewer names (ADR-0047) | npcs, packets-api | done |
+| `sculk-scenes` | Scenes over display entities: text, item, block and click-box nodes, diffed updates, animation, clicks and per-viewer text (ADR-0032, ADR-0046) | items, placeholders, effects, paper | done |
+| `sculk-effects` | Animation engine, particle shapes and emitters, sound cues, post effects and entity waypoints (ADR-0035) | paper, registry | done |
+| `sculk-scenes-packets` | Opt-in per-viewer scene text for everyone from one shared display (ADR-0046) | scenes, packets-api | done |
+| `sculk-effects-packets` | Opt-in waypoints at a place on chosen players' locator bars (1.21.6+) (ADR-0046) | effects, packets-api | done |
+| `sculk-resourcepack-model` | The pack model, platform-neutral so the Gradle plugin and a server share it, with builder, merger and rules (ADR-0059) | core | done |
+| `sculk-resourcepack` | Pack descriptors and per-player stacks, hosting SPI, configuration-phase sending, glyph metrics, the pack model bridge (ADR-0043) | text, paper, resourcepack-model | done |
+| `sculk-resourcepack-ktor` | Embedded pack host | resourcepack, web-ktor | done |
+| `sculk-resourcepack-velocity` | Proxy-level packs with ids distinct from the backends' | resourcepack, velocity | done |
+
+- `sculk-npcs`: skins by UUID or textures; click handlers on the player's thread; click action lists
+  (messages, commands, sounds, delays, transfers, permission and item requirements) built in code or
+  parsed from configuration; look-at on the NPC's own region; removal with a `ResourceScope`;
+  `UnsupportedCapability` on 1.21.4 without drawings; the `NpcDrawings` seam and per-viewer names
+  (`nameFor`). Tested with a real client on every anchor from 1.21.11, Folia and Canvas.
+- `sculk-npcs-packets`: draws where mannequins are missing, or everywhere by choice, through whichever
+  packet backend is installed; `UnsupportedCapability` without one. Tested with two real clients over
+  PacketEvents on Paper 1.21.4, 26.3, Folia 26.3 and Canvas 26.3, and over ProtocolLib on 1.21.4.
+- `sculk-scenes`: nodes are immutable specs; updates use client interpolation; animation by
+  `sculk-effects` tracks writes once per linear segment; clicks arrive on the player's thread; anchors
+  are fixed or following; viewers are everyone or chosen players. Per-viewer text is one entity per
+  chosen viewer or, with a `ViewerTexts`, one shared entity for everyone. Scenes and their nodes can be
+  bound from configuration files, with stacked lines, pages and refreshing one node.
+- `sculk-effects`: keyframes, easing and tracks; particles under a per-player visual budget; Adventure
+  sound cues with a fixed range; post effects (26.3) and entity waypoints (1.21.11+) behind adapters;
+  hearts, spirals, text, bitmaps and images drawn in particles; sounds and particles parsed from
+  configuration text. Positional waypoints are `sculk-effects-packets`.
+- `sculk-scenes-packets`: each client receives the shared display's text rendered for it, through
+  whichever packet backend is installed; `UnsupportedCapability` without one; a server-free
+  constructor for tests over `FakePackets`. Tested with two real clients over PacketEvents on Paper
+  1.21.4, 26.3, Folia and Canvas 26.3, and over ProtocolLib on 1.21.4 and 26.3.
+- `sculk-effects-packets`: sent per viewer within range and world, through whichever packet backend can
+  send them (ProtocolLib only from its 26.x development build); `UnsupportedCapability` on 1.21.4.
+  Tested with a real client over PacketEvents on Paper 26.3, Folia and Canvas 26.3, and over
+  ProtocolLib's development build on 26.3.
+- `sculk-resourcepack-model`: typed item model definitions, model files, textures, atlases, fonts,
+  glyphs and the shift font, equipment models, sounds and language files, written through a JSON
+  serializer at checked resource-id paths. `PackBuilder` with size caps, `PackMerger` with conflict
+  reports, `PackRules` (PR001 to PR014, 1.21.4 to 26.4) and the generated `PackFormatTable`. Compiled at
+  Kotlin language level 2.3, the newest Gradle 9.7 reads. Golden-JSON tests cover every generator and
+  rule; a built pack is served, downloaded with a matching SHA-1 and reported loaded by the test client
+  on Paper 1.21.4 and 26.3 (`integration-tests/resourcepacks`; the client does not render assets).
+- `sculk-resourcepack`: per-player stacks with an explicit state machine and a suspend `await`; Allow,
+  Hold and Kick policies; join packs in the configuration phase where the API has it (probed) and on
+  join with a hold on 1.21.4; `pack.mcmeta` ranges from the server's `version.json`; reproducible zips;
+  `PackHost` with an external host; bitmap and space fonts scanned into `GlyphWidths`. The bridge turns
+  built and merged packs into `PackFiles`, checks them with `PackFiles.check` and feeds bundled glyphs to
+  `Glyphs`. Fakes are in its `testing` package. Tested with a real client on Paper 1.21.4 and 26.3.
+- `sculk-resourcepack-ktor`: `EmbeddedPackHost` serves content-addressed paths with a SHA-1 `ETag` and
+  304, a rate limit and a public URL for reverse proxies, and 404 for anything else. Tested over a real
+  socket and on Paper 1.21.4 and 26.3.
+- `sculk-resourcepack-velocity`: `VelocityPacks`, run on Velocity 4.3.1 with a real client and two Paper
+  26.3 backends. A required proxy pack offered on first connect walks offered, accepted, downloaded,
+  loaded. A backend pack loads beside it with no id clash, and a backend's id is refused.
+  The proxy pack stays applied across a server switch, and a repeat offer sends nothing. Removal pops a
+  loaded pack, and an unanswered one once the client answers. A declined required pack kicks
+  (Velocity's rule); a declined optional one does not. A pending pack ends `DISCONNECTED` when the
+  player leaves.
 
 ## World
 
 | Module | Capability | Depends on | Status |
 | --- | --- | --- | --- |
-| `sculk-world` | Game rules by registry key on every version (1.21.4 names translated), rule change events, world clocks and timelines on 26.3 (ADR-0034); region-partitioned block batches bounded per tick, reference-counted chunk tickets owned by a scope, worlds by key with the pre-26 names and both storage layouts, world and per-player borders, world weather, explosions on their region, and a player's own weather and view and simulation distance owned by a scope, block and entity ray tracing on the owning region, world creation and unloading with Folia's refusal and Canvas's async unload typed (ADR-0045); block states parsed from configuration text with crop, waterlog and facing helpers | coroutines, paper, registry | done |
-| `sculk-entity` | Spawn specs applied before the entity enters the world, lifecycle handles that follow an entity across chunk reloads and end with its scope, teleports that continue on the entity's owner at the destination, `walkTo` and Paper Goal API wrappers, attributes by registry key, equipment (ADR-0038) | items, paper | done |
+| `sculk-world` | Game rules, world clocks and timelines, block batches, chunk tickets, worlds by key, borders, weather, explosions, per-player views, ray tracing, world creation, block states (ADR-0034, ADR-0045) | coroutines, paper, registry | done |
+| `sculk-entity` | Spawn specs, lifecycle handles, teleports, pathing and goals, attributes, equipment, seats and steering (ADR-0038) | items, paper | done |
+
+- `sculk-world`: game rules by registry key on every version (1.21.4 names translated) with change
+  events; world clocks and timelines on 26.3. Block batches are partitioned by region and bounded per
+  tick; chunk tickets are reference-counted and owned by a scope. Worlds are found by key, with the
+  pre-26 names and both storage layouts. World and per-player borders; world weather; explosions on
+  their region; a player's own weather and view and simulation distance, owned by a scope. Block and
+  entity ray tracing on the owning region. World creation and unloading, with Folia's refusal and
+  Canvas's async unload typed. Block states parsed from configuration text, with crop, waterlog and
+  facing helpers.
+- `sculk-entity`: spawn specs are applied before the entity enters the world; handles follow an entity
+  across chunk reloads and end with its scope; teleports continue on the entity's owner at the
+  destination; `walkTo` and Paper Goal API wrappers, including a goal on any mob that its scope
+  removes; attributes by registry key; seats and rideables steered with the keys a player holds.
 
 ## Data and network
 
 | Module | Capability | Depends on | External | Neutral | Status |
 | --- | --- | --- | --- | --- | --- |
-| `sculk-data` | Suspend repositories, query DSL, transactions, migrations with history and checksums, dialects | core, coroutines | kotlinx-serialization-core, HikariCP | yes | done for 6.0 (ADR-0036): pool and bounded dispatcher, repositories from descriptors, generated keys, the query DSL compiled to prepared statements, transactions, additive migration, versioned scripts with history, checksums and an engine lock, and `FakeDatabase` modelling all of it but script SQL |
-| `sculk-data-sqlite` / `-mysql` / `-mariadb` / `-postgres` | Driver binding and dialect | data | driver (compileOnly) | yes | done for 6.0: dialects for repositories, generated keys, queries, limits, text order, transactions and both migrations, run against real SQLite, MySQL 8.4, MariaDB 11.8 and PostgreSQL 18 and compared with the fake by `verifyDatabases` |
-| `sculk-cache` | Cache contract, TTL, negative caching, stampede protection, invalidation | core, coroutines | — | yes | done: `Cache.open` in memory, loads shared per key and owned by the cache's scope, expiry after write and access on a `SculkClock`, remembered absences, invalidation that keeps a running load's result out (ADR-0037) |
-| `sculk-cache-caffeine` | Local backend | cache | Caffeine | yes | done: `Cache.openCaffeine`, passing the same contract tests as `Cache.open` |
-| `sculk-valkey` | One Valkey client a plugin configures once: `ValkeySettings` (password as a `Secret`, TLS, database, timeouts, queue limit) and `ValkeyConnection.open`, shared by the cache and network modules; no Lettuce type in its API but the internal `client` | coroutines | Lettuce (compileOnly) | yes | done: tested against a refused port; the Valkey suite exercises it |
-| `sculk-cache-valkey` | Shared backend with pub/sub invalidation | cache, valkey | Lettuce (compileOnly) | yes | done: `ValkeyCaches.open` and `cache(name, ...)`, a copy per server replicated through Valkey with pub/sub invalidation and a bootstrap for late servers; passes the shared contract tests against a real Valkey (ADR-0041) |
-| `sculk-network` | Typed messages, RPC, frame security, transport SPI, and the plugin-messaging transport over the platform-api messaging contract. Plugin messaging needs a connected player on the target server: with none, the transport reports no carrier as a capability and a send fails with `NoCarrier` rather than queueing silently | core, coroutines, platform-api | kotlinx-serialization-cbor | yes | done: `Network.open` with typed `MessageType` and `RequestType`, HMAC-signed versioned frames with size, age and replay checks, `PluginMessagingTransport` over `PaperRuntime.messaging` and `VelocityRuntime.messaging` with a proxy relay, `FakeNetwork` and `FakePluginNetwork` in the test kit, proved between real Paper and Velocity (ADR-0041) |
-| `sculk-network-valkey` | Valkey pub/sub transport, which reaches servers with no players online | network, valkey | Lettuce (compileOnly) | yes | done: `ValkeyTransport`, tested against a real Valkey |
+| `sculk-data` | Suspend repositories, query DSL, transactions, migrations with history and checksums, dialects (ADR-0036) | core, coroutines | kotlinx-serialization-core, HikariCP | yes | done |
+| `sculk-data-sqlite` / `-mysql` / `-mariadb` / `-postgres` | Driver binding and dialect | data | driver (compileOnly) | yes | done |
+| `sculk-cache` | Cache contract, TTL, negative caching, stampede protection, invalidation (ADR-0037) | core, coroutines | — | yes | done |
+| `sculk-cache-caffeine` | Local backend | cache | Caffeine | yes | done |
+| `sculk-valkey` | One Valkey client a plugin configures once, shared by the cache and network modules | coroutines | Lettuce (compileOnly) | yes | done |
+| `sculk-cache-valkey` | Shared backend with pub/sub invalidation (ADR-0041) | cache, valkey | Lettuce (compileOnly) | yes | done |
+| `sculk-network` | Typed messages, RPC, frame security, transport SPI, and the plugin-messaging transport (ADR-0041) | core, coroutines, platform-api | kotlinx-serialization-cbor | yes | done |
+| `sculk-network-valkey` | Valkey pub/sub transport, which reaches servers with no players online | network, valkey | Lettuce (compileOnly) | yes | done |
+
+- `sculk-data`: the pool and bounded dispatcher, repositories from descriptors, generated keys, the
+  query DSL compiled to prepared statements, transactions, additive migration, and versioned scripts
+  with history, checksums and an engine lock. `FakeDatabase` models all of it but script SQL.
+- `sculk-data-*`: dialects for repositories, generated keys, queries, limits, text order, transactions
+  and both migrations, run against real SQLite, MySQL 8.4, MariaDB 11.8 and PostgreSQL 18 and compared
+  with the fake by `verifyDatabases`.
+- `sculk-cache`: `Cache.open` in memory; loads are shared per key and owned by the cache's scope;
+  expiry after write and access on a `SculkClock`; remembered absences; invalidation keeps a running
+  load's result out.
+- `sculk-cache-caffeine`: `Cache.openCaffeine` passes the same contract tests as `Cache.open`.
+- `sculk-valkey`: `ValkeySettings` (password as a `Secret`, TLS, database, timeouts, queue limit) and
+  `ValkeyConnection.open`. No Lettuce type is in its API but the internal `client`. Tested against a
+  refused port; the Valkey suite exercises it.
+- `sculk-cache-valkey`: `ValkeyCaches.open` and `cache(name, ...)` keep a copy per server, replicated
+  through Valkey with pub/sub invalidation and a bootstrap for late servers. Passes the shared contract
+  tests against a real Valkey.
+- `sculk-network`: `Network.open` with typed `MessageType` and `RequestType`; HMAC-signed versioned
+  frames with size, age and replay checks; `PluginMessagingTransport` over `PaperRuntime.messaging` and
+  `VelocityRuntime.messaging` with a proxy relay. Plugin messaging needs a connected player on the
+  target server: with none, the transport reports no carrier as a capability and a send fails with
+  `NoCarrier` rather than queueing silently. `FakeNetwork` and `FakePluginNetwork` are in the test kit.
+  Proved between real Paper and Velocity servers.
+- `sculk-network-valkey`: `ValkeyTransport`, tested against a real Valkey.
 
 ## Packets
 
 | Module | Capability | Depends on | External | Status |
 | --- | --- | --- | --- | --- |
-| `sculk-packets-api` | Send, observe and guard a typed model of block, entity, command and interaction packets, and send scoreboard objective, score and team packets, player-list entries, equipment, head rotations and tracked waypoints; `canSend` says which types the server and backend can send; client blocks and virtual entities per viewer, owned by scopes; the backend found by name, `UnsupportedCapability` without one; `FakePackets` in testkit (ADR-0039). Neutral: no platform types | platform-api | — | done |
+| `sculk-packets-api` | Send, observe and guard a typed packet model; client blocks and virtual entities per viewer, owned by scopes (ADR-0039) | platform-api | — | done |
 | `sculk-packets-paper` | The Paper side both backends share: players, worlds, entity ids, real blocks, chunk sends. Not API | packets-api, paper | — | done |
 | `sculk-packets-packetevents` | Primary backend; decodes every modelled packet | packets-api, paper | PacketEvents 2.14.0 (compileOnly, GPL-3.0) | done |
 | `sculk-packets-protocollib` | Best-effort backend; decodes all but teleports, so virtual entities move by spawning again | packets-api, paper | ProtocolLib 5.4.0 (compileOnly, GPL-2.0-or-later, read from source headers) | done |
+
+- `sculk-packets-api`: the model covers block, entity, command and interaction packets, and sends
+  scoreboard objective, score and team packets, player-list entries, equipment, head rotations and
+  tracked waypoints. `canSend` says which types the server and backend can send. The backend is found
+  by name, with `UnsupportedCapability` without one. `FakePackets` is in the test kit. Neutral: no
+  platform types.
 
 ## Integrations
 
@@ -132,18 +338,32 @@ its fake in its own `testing` package, so `sculk-testkit` stays free of plugin A
 | Module | Upstream | Neutral | Status |
 | --- | --- | --- | --- |
 | `sculk-luckperms` | LuckPerms: live contexts, query options per context, offline users loaded without blocking a tick, node values, meta, prefix, suffix and groups, each user a `sculk-permissions` subject | yes | done |
-| `sculk-vault` | Economy through VaultUnlocked (UUID-based, `BigDecimal`, multi-currency, async where the provider offers it) as the primary target, with the legacy Vault `Economy` service as fallback; blocking providers run on the global context, so it is Folia-safe | no (Paper) | done |
+| `sculk-vault` | Economy through VaultUnlocked, with the legacy Vault `Economy` service as fallback; Folia-safe | no (Paper) | done |
 | `sculk-placeholderapi` | PlaceholderAPI both ways: Sculk placeholders as an expansion, and `%placeholders%` as inserted (never parsed) `<papi>` and `<papi_rel>` tags | no (Paper) | done |
 | `sculk-miniplaceholders` | MiniPlaceholders both ways, as tag resolvers | yes | done |
 | `sculk-floodgate` | Bedrock detection and context (device, input mode, UI profile, linked account) for UX adaptation | yes | done |
-| `sculk-prompts-floodgate` | `sculk-prompts` questions as Bedrock forms (Cumulus, through Floodgate) for Bedrock players: text, confirm and choose, found by `Prompts` when shaded | no (Paper) | done: experimental; forms built and answered in unit tests over Cumulus 1.1.2 and built against the installed Floodgate in `verifyIntegrations`; never shown to a real Bedrock client |
-| `sculk-nexo` | Nexo 1.30.2 items, blocks and furniture as a `CustomItemSource` (`nexo:` ids), loaded on `NexoItemsLoadedEvent`; compiled only, the plugin is paid | no (Paper) | done |
-| `sculk-oraxen` | Oraxen 1.221.0 items, blocks and furniture as a `CustomItemSource` (`oraxen:` ids), loaded on `OraxenItemsLoadedEvent`; compiled only, the plugin is paid | no (Paper) | done |
-| `sculk-itemsadder` | ItemsAdder items, blocks and furniture as a `CustomItemSource` under ItemsAdder's own namespaces, loaded on `ItemsAdderLoadDataEvent`; against the MIT API stub on Central, compiled only, the plugin is paid | no (Paper) | done |
-| `sculk-craftengine` | CraftEngine 26.11 items, blocks and furniture as a `CustomItemSource` under CraftEngine's own namespaces, loaded on `CraftEngineReloadEvent`; against `craft-engine-core` and `craft-engine-bukkit` (GPL-3.0, compileOnly) | no (Paper) | done |
+| `sculk-prompts-floodgate` | `sculk-prompts` questions as Bedrock forms (Cumulus, through Floodgate): text, confirm and choose | no (Paper) | done: experimental |
+| `sculk-nexo` | Nexo 1.30.2 items, blocks and furniture as a `CustomItemSource` (`nexo:` ids) | no (Paper) | done |
+| `sculk-oraxen` | Oraxen 1.221.0 items, blocks and furniture as a `CustomItemSource` (`oraxen:` ids) | no (Paper) | done |
+| `sculk-itemsadder` | ItemsAdder items, blocks and furniture as a `CustomItemSource` under ItemsAdder's own namespaces | no (Paper) | done |
+| `sculk-craftengine` | CraftEngine 26.11 items, blocks and furniture as a `CustomItemSource` under CraftEngine's own namespaces | no (Paper) | done |
 | `sculk-spark` | TPS, tick durations and CPU usage through `spark-api` | yes | done |
-| `sculk-worldedit` | WorldEdit 7.4.6 and FastAsyncWorldEdit 2.16.3 through the API both share: selections, schematic load and save, copy, paste with turns, fill; edits on `Async` under FastAsyncWorldEdit and on the owning region under WorldEdit, a Folia edit across regions refused | no (Paper) | done |
+| `sculk-worldedit` | WorldEdit 7.4.6 and FastAsyncWorldEdit 2.16.3: selections, schematics, copy, paste with turns, fill | no (Paper) | done |
 | `sculk-viaversion` | Client protocol version through `viaversion-api` | yes | done |
+
+- `sculk-vault`: VaultUnlocked is UUID-based, uses `BigDecimal`, supports several currencies and is
+  async where the provider offers it. Blocking providers run on the global context, which keeps it
+  Folia-safe.
+- `sculk-prompts-floodgate`: `Prompts` finds it when it is shaded. Forms are built and answered in unit
+  tests over Cumulus 1.1.2 and built against the installed Floodgate in `verifyIntegrations`; they have
+  not been shown to a real Bedrock client.
+- `sculk-nexo`, `sculk-oraxen`, `sculk-itemsadder`: loaded on `NexoItemsLoadedEvent`,
+  `OraxenItemsLoadedEvent` and `ItemsAdderLoadDataEvent`. The plugins are paid, so these are compiled
+  and unit-tested only; ItemsAdder compiles against the MIT API stub on Central.
+- `sculk-craftengine`: loaded on `CraftEngineReloadEvent`, against `craft-engine-core` and
+  `craft-engine-bukkit` (GPL-3.0, compileOnly).
+- `sculk-worldedit`: through the API both share. Edits run on `Async` under FastAsyncWorldEdit and on
+  the owning region under WorldEdit; a Folia edit across regions is refused.
 
 ## Standalone
 
@@ -151,10 +371,22 @@ Never reach Bukkit, Paper or Velocity. A bot or web service uses them directly.
 
 | Module | Capability | Depends on | External | Status |
 | --- | --- | --- | --- | --- |
-| `sculk-discord` | Backend-neutral Discord: message tree, Components V2, slash specs, typed interactions, collectors, webhooks | core, coroutines | kotlinx-serialization-json | done: sealed Components V2 and classic message tree, `componentsMessage { }` builder, limits validated to `SculkResult`, Markdown escaping, `IS_COMPONENTS_V2` JSON, webhooks over the JDK client with 429 and bucket handling, slash and context menu specs, typed interactions with modal radio and checkbox groups, button and modal collectors, `FakeDiscord` in the test kit (ADR-0044) |
-| `sculk-discord-jda` | JDA backend | discord | JDA (compileOnly) | done: `JdaBackend` (light client, no intents by default, obfuscated channels reported hidden) and `JdaMapping`, checked against `DiscordJson` offline |
-| `sculk-web` | Routes as data, lifecycle, auth helpers, health | core, coroutines | — | done: `WebServer.open` owned by a scope, typed path parameters, body, time and target limits, rate limits, bearer, shared-secret and HMAC webhook auth, `FileRoot` serving that cannot leave its root, SHA-1 entity tags with 304, a health endpoint, loopback by default, `FakeWebEngine` in the test kit (ADR-0042) |
-| `sculk-web-ktor` | Ktor CIO backend | web | Ktor 3.6.2 (compileOnly) | done: `KtorWebEngine`, tested over a real loopback socket |
+| `sculk-discord` | Backend-neutral Discord: message tree, Components V2, slash specs, typed interactions, collectors, webhooks (ADR-0044) | core, coroutines | kotlinx-serialization-json | done |
+| `sculk-discord-jda` | JDA backend | discord | JDA (compileOnly) | done |
+| `sculk-web` | Routes as data, lifecycle, auth helpers, health (ADR-0042) | core, coroutines | — | done |
+| `sculk-web-ktor` | Ktor CIO backend | web | Ktor 3.6.2 (compileOnly) | done |
+
+- `sculk-discord`: a sealed Components V2 and classic message tree with the `componentsMessage { }`
+  builder; limits validated to `SculkResult`; Markdown escaping; `IS_COMPONENTS_V2` JSON; webhooks over
+  the JDK client with 429 and bucket handling; slash and context menu specs; typed interactions with
+  modal radio and checkbox groups; button and modal collectors. `FakeDiscord` is in the test kit.
+- `sculk-discord-jda`: `JdaBackend` (a light client with no intents by default, which reports
+  obfuscated channels as hidden) and `JdaMapping`, checked against `DiscordJson` offline.
+- `sculk-web`: `WebServer.open` owned by a scope; typed path parameters; body, time and target limits;
+  rate limits; bearer, shared-secret and HMAC webhook auth; `FileRoot` serving that cannot leave its
+  root; SHA-1 entity tags with 304; a health endpoint; loopback by default. `FakeWebEngine` is in the
+  test kit.
+- `sculk-web-ktor`: `KtorWebEngine`, tested over a real loopback socket.
 
 ## Internals
 
@@ -169,13 +401,43 @@ Experimental in their entirety. Each exists only with an ADR and a benchmark tha
 
 | Module | Capability | Status |
 | --- | --- | --- |
-| `sculk-bom` | Version alignment, generated from the module list | done: an `api` constraint for every project that applies `sculk.publish` and for `sculk-paper-all`, imported by Maven and Gradle consumers in `verifyConsumers` (ADR-0048) |
-| `sculk-catalog` | Published Gradle version catalog | done: version `sculk`, `bom`, `paperAll` and a camel-case alias per module (`commandsPaper`), from the same list (ADR-0048); `[plugins] sculk` for the Gradle plugin (ADR-0049) |
-| `sculk-paper-all` | POM-only aggregate depending on every Paper-side module, for authors who want everything; contains no code | done: every module that runs on a plain Paper or Folia server with nothing else installed, chosen from each module's `compileOnly` dependencies; no Velocity, Canvas, test kit, integration, packet backend or driver binding (ADR-0048) |
-| `sculk-tooling-core` | What every build tool shares, with no Gradle or Maven API: plugin model and metadata writers, the Paper loader source, the provided-API list, the Sculk module table, the build-time Doctor checks on the finding model in `sculk-core`, the pack builder and typed assets, the Paper API index and compatibility analysis, the Sculk 5 migration table, the translation-bundle lint, the project generator's templates and renderer, and the Modrinth and Hangar upload requests (ADR-0060) | done: metadata, loader, module classification, the plugin layout both build plugins share, eight build-time checks with per-tool fixes (ADR-0049, ADR-0050, ADR-0051), pack validation and reproducible zips, the embedded Paper API index (ASM), Migrate rewrites; published, not in the BOM and not in the API reference: everything public is `@SculkInternal` but the enums the build plugins' DSL takes (`PluginFlavour`, `Packaging`, `LoadOrder`, `PackEmbedding`, `ReleaseChannel`), documented in the Gradle plugin and publishing guides |
-| `sculk-gradle-plugin` | `studio.sculk`: `sculk { }` DSL, metadata generation, library loading or shading, run tasks, Doctor, resource-pack build and typed assets, the compatibility report, Migrate | done: DSL, metadata for all three flavours, `sculkLibrary` and the generated Paper loader, Shadow relocation, `runServer`/`runFolia`/`runVelocity` with `-Dsculk.development=true` and opt-in JetBrains Runtime hot swap (`sculk { dev { hotswap } }`, no reload command), `sculkDoctor` (SD001 to SD008), `sculkResourcePack` and `generateSculkAssets`, `sculkCompatibility`, `sculkTranslations` (bundle lint in `check`), bStats shaded and relocated with a generated `SculkMetrics` (ADR-0061), `sculkMigrate`, `publishModrinth`/`publishHangar`/`sculkPublish`, and the `studio.sculk.init` settings plugin with `sculkInit` (ADR-0060); TestKit-proved on Gradle 9.7.0 and 9.9.1 with the configuration cache and Isolated Projects (ADR-0049, ADR-0051); not in the BOM |
+| `sculk-bom` | Version alignment, generated from the module list (ADR-0048) | done |
+| `sculk-catalog` | Published Gradle version catalog (ADR-0048) | done |
+| `sculk-paper-all` | POM-only aggregate depending on every Paper-side module, for authors who want everything; contains no code (ADR-0048) | done |
+| `sculk-tooling-core` | What every build tool shares, with no Gradle or Maven API (ADR-0060) | done |
+| `sculk-gradle-plugin` | `studio.sculk`: `sculk { }` DSL, metadata, library loading or shading, run tasks, Doctor, resource packs, the compatibility report, Migrate, publishing (ADR-0049, ADR-0051) | done |
 | `sculk-codegen-annotations`, `sculk-codegen-ksp` | Optional annotation frontends for commands and listeners | planned |
-| `sculk-maven-plugin` | Java Mojos over `sculk-tooling-core`: `sculk:metadata`, `sculk:doctor`, `sculk:relocations` (the `maven-shade-plugin` configuration to paste) | done: metadata for all three flavours, the generated Paper loader, scope-based library loading, the Doctor; descriptor from `tooling/maven-descriptor`; proved by real builds on Maven 3.9.16, 3.10.2 and 4.0.0-rc-7 (ADR-0050); not in the BOM; the generator has no Maven project template yet (`REBUILD.md`, M6) |
+| `sculk-maven-plugin` | Java Mojos over `sculk-tooling-core`: `sculk:metadata`, `sculk:doctor`, `sculk:relocations` (ADR-0050) | done |
+
+- `sculk-bom`: an `api` constraint for every project that applies `sculk.publish` and for
+  `sculk-paper-all`, imported by Maven and Gradle consumers in `verifyConsumers`.
+- `sculk-catalog`: version `sculk`, `bom`, `paperAll` and a camel-case alias per module
+  (`commandsPaper`), from the same list; `[plugins] sculk` for the Gradle plugin (ADR-0049).
+- `sculk-paper-all`: every module that runs on a plain Paper or Folia server with nothing else
+  installed, chosen from each module's `compileOnly` dependencies; no Velocity, Canvas, test kit,
+  integration, packet backend or driver binding.
+- `sculk-tooling-core`: plugin model and metadata writers, the Paper loader source, the provided-API
+  list, the Sculk module table, the build-time Doctor checks on the finding model in `sculk-core`, the
+  pack builder and typed assets, the Paper API index and compatibility analysis, the Sculk 5 migration
+  table, the translation-bundle lint, the project generator's templates and renderer, and the Modrinth
+  and Hangar upload requests. Eight build-time checks with per-tool fixes (ADR-0049, ADR-0050,
+  ADR-0051); the plugin layout both build plugins share; the embedded Paper API index is read with ASM.
+  Published, but not in the BOM and not in the API reference: everything public is `@SculkInternal`
+  except the enums the build plugins' DSL takes (`PluginFlavour`, `Packaging`, `LoadOrder`,
+  `PackEmbedding`, `ReleaseChannel`), documented in the Gradle plugin and publishing guides.
+- `sculk-gradle-plugin`: metadata for all three flavours; `sculkLibrary` and the generated Paper
+  loader; Shadow relocation; `runServer`, `runFolia` and `runVelocity` with `-Dsculk.development=true`
+  and opt-in JetBrains Runtime hot swap (`sculk { dev { hotswap } }`, no reload command); `sculkDoctor`
+  (SD001 to SD008); `sculkResourcePack` and `generateSculkAssets`; `sculkCompatibility`;
+  `sculkTranslations` (bundle lint in `check`); bStats shaded and relocated with a generated
+  `SculkMetrics` (ADR-0061); `sculkMigrate`; `publishModrinth`, `publishHangar` and `sculkPublish`; the
+  `studio.sculk.init` settings plugin with `sculkInit` (ADR-0060). TestKit-proved on Gradle 9.7.0 and
+  9.9.1 with the configuration cache and Isolated Projects. Not in the BOM.
+- `sculk-maven-plugin`: metadata for all three flavours, the generated Paper loader, scope-based
+  library loading, the Doctor; `sculk:relocations` prints the `maven-shade-plugin` configuration to
+  paste. Its descriptor comes from `tooling/maven-descriptor`. Proved by real builds on Maven 3.9.16,
+  3.10.2 and 4.0.0-rc-7. Not in the BOM; the generator has no Maven project template yet (`REBUILD.md`,
+  M6).
 
 Never published: `integration-tests/*` (server-side test plugins and the consumer builds in
 `integration-tests/consumers`), `tooling/compatibility` (the Paper API scanner), `tooling/maven-descriptor` (the

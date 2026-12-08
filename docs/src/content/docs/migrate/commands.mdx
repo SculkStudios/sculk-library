@@ -13,10 +13,9 @@ support:
 
 import { Aside } from '~/components/mdx';
 
-{/* Checked against: ACF 0.5.1-SNAPSHOT (aikar/commands wiki), Cloud 2.0.1 (cloud-paper, cloud-docs), Lamp 4.0.1 (README, v4 branch), CommandAPI 12.1.0 (docs, Kotlin DSL). Sculk side checked against dev at d2ea4e13: sculk-commands/api, sculk-commands-paper/api, examples/economy. */}
-
 This page moves commands from ACF, Cloud, Lamp or CommandAPI to [`sculk-commands`](/guides/commands/).
-Read that guide for the full API; here you only translate what you have.
+Read that guide for the full API; here you only translate what you have. The comparisons use ACF
+0.5.1-SNAPSHOT, Cloud 2.0.1, Lamp 4.0.1 and CommandAPI 12.1.0.
 
 ```kotlin title="build.gradle.kts"
 dependencies {
@@ -290,8 +289,9 @@ default. Only the last arguments of a chain can be optional. Flags come after th
 - **The client validates.** `sculk-commands-paper` compiles the spec into Paper's Brigadier tree, so
   arguments are checked and suggested on the client as for vanilla commands, and a branch the
   sender may not use is not shown.
-- **Register while the plugin enables.** On Paper, register in `start()`. Registering later is
-  refused, because the server has built its command tree. On Velocity, registering works at any time.
+- **Register while the plugin enables.** On Paper, register in `start()`. `register` is refused
+  later, because the server has built its command tree; the experimental `add` adds commands later by
+  reloading data packs, which Folia refuses. On Velocity, registering works at any time.
 - **No reflection and no annotation scan.** Commands are values, so a spec can be a constant, and the
   builder checks the tree as it is built: a word declared twice at one position, or a required
   argument after an optional one, throws at once.

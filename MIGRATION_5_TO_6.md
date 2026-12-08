@@ -4,8 +4,9 @@ Sculk 6 is a rewrite. There is no compatibility facade (ADR-0017). This guide ma
 5.2.0 symbol to its 6 replacement and records behaviour that changed on purpose. The `sculkMigrate`
 Gradle task does the mechanical part and lists the rest (see [Migrate](#migrate)).
 
-Status: skeleton. Module rows are completed as each 6 module lands (M2 to M5). The 5.2.0 surface
-is inventoried in `docs/research/a-sculk5-audit.md` §2.
+Status: incomplete. The module map, the core and platform symbols, the behaviour changes and `sculkMigrate`
+are written; the symbol tables for the other modules are a 6.0 release blocker (`REBUILD.md`). The 5.2.0
+surface is inventoried in `docs/research/a-sculk5-audit.md` §2.
 
 ## Modules
 
@@ -52,8 +53,8 @@ Filled per module. Format: 5 symbol → 6 symbol, with a before/after snippet wh
 | `keep(handle)` | Resources are scoped automatically; `scope.own(handle)` for externally created ones. |
 | `sculk.events.listen<T> { }` | `events.listen<T> { }` (immediate) and `events.observe<T> { }` (suspending). |
 
-Remaining sections (text, config, registry, items, commands, inventory, presentation, scenes, data,
-packets, discord, web) are written when those modules land.
+Not written yet: text, config, registry, items, commands, inventory, presentation, scenes, data,
+packets, discord and web.
 
 ## Behaviour changes
 
@@ -66,7 +67,7 @@ packets, discord, web) are written when those modules land.
 | Integrations | Reflection resolved per call for Vault and LuckPerms. | Handles resolved once at startup. |
 | Registry misses | Memoised forever. | Negative cache with expiry; providers can reload. |
 | Directory watching | No debounce; one save reloaded several times. | Debounced, transactional reload. |
-| Supported Minecraft | 1.21.x only. | 1.21.4 through 26.3; see `COMPATIBILITY.md`. |
+| Supported Minecraft | 1.21.x only. | 1.21.4 through 26.3, and the 26.4 release candidate; see `COMPATIBILITY.md`. |
 | Java | 21. | JVM 21 bytecode; Java 25 on 26.x servers. |
 | Adventure | 4.x only. | 4.20 to 5.2 across the matrix. |
 
