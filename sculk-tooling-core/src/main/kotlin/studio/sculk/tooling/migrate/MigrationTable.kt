@@ -76,7 +76,10 @@ public object MigrationTable {
             TypeMove("studio.sculk.paper.SculkPaperPlugin", "override fun setup() becomes override suspend fun start(); $GUIDE"),
         )
         put("studio.sculk.platform.ServiceRegistry", TypeMove("studio.sculk.service.ServiceRegistry", "it is no longer a SculkHandle"))
-        put("studio.sculk.integrations.CustomItems", TypeMove("studio.sculk.item.CustomItems", "one per plugin from CustomItems(runtime), not an object; $GUIDE"))
+        put(
+            "studio.sculk.integrations.CustomItems",
+            TypeMove("studio.sculk.item.CustomItems", "one per plugin from CustomItems(runtime), not an object; $GUIDE"),
+        )
         put("studio.sculk.items.ItemSpec", TypeMove("studio.sculk.item.ItemSpec"))
         listOf("Billboard", "PacketDirection", "PacketPriority").forEach {
             put("studio.sculk.packets.$it", TypeMove("studio.sculk.packet.$it"))
