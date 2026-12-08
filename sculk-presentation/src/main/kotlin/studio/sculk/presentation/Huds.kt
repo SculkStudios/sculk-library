@@ -8,12 +8,15 @@ import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
 import net.kyori.adventure.title.Title
 import org.bukkit.Bukkit
+import org.bukkit.NamespacedKey
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
+import org.bukkit.event.player.PlayerChangedWorldEvent
 import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerQuitEvent
+import org.bukkit.persistence.PersistentDataType
 import org.bukkit.plugin.Plugin
 import org.bukkit.scoreboard.Criteria
 import org.bukkit.scoreboard.DisplaySlot
@@ -96,11 +99,21 @@ public class Huds internal constructor(
     private val joining = AtomicReference<HudLayout?>()
     internal val names = NameBoards(tasks)
 
+    // The rules choosing each player's layout, replacing the joining default while set.
+    private val ruling = AtomicReference<HudRules?>()
+
+    // Players who turned their HUD off: read from their data on join, written there on the player's thread.
+    private val hidden = ConcurrentHashMap.newKeySet<UUID>()
+    private val hiddenKey = NamespacedKey(plugin, "hud_hidden")
+
+    @Volatile private var closed = false
+
     init {
         plugin.server.pluginManager.registerEvents(listener, plugin)
         placeholders?.onChange(::route)
         if (SCOREBOARDS) names.sweep()
         scope.onClose {
+            closed = true
             // One HUD that cannot be removed must not leave every later player's bars and boards behind.
             for (hud in huds.values.toList()) {
                 try {
@@ -144,13 +157,91 @@ public class Huds internal constructor(
     public fun default(layout: HudLayout): SculkResult<SculkHandle> {
         unsupported(layout)?.let { return it }
         joining.set(layout)
-        plugin.server.onlinePlayers.forEach { show(it, layout) }
+        plugin.server.onlinePlayers.filter { it.uniqueId !in hidden }.forEach { show(it, layout) }
         return SculkResult.success(
             SculkHandle.once {
                 joining.compareAndSet(layout, null)
                 huds.values.filter { it.layout === layout }.forEach(PlayerHud::close)
             },
         )
+    }
+
+    /**
+     * Shows each player the layout [rules] choose for them, from any thread, until the returned handle closes or
+     * this `Huds` does: on join, on a world change, and every [recheckTicks] ticks for permissions and conditions,
+     * which no event announces. A player no rule matches sees no HUD of these rules; a player who [hide]s theirs
+     * sees none. Rules replace any [default] while they apply. Closing the handle closes the HUDs the rules
+     * showed. Fails as [show] does for any rule's layout, showing nothing.
+     */
+    @SculkExperimental
+    public fun rules(rules: HudRules, recheckTicks: Long = DEFAULT_RECHECK_TICKS): SculkResult<SculkHandle> {
+        require(recheckTicks >= 1) { "rules are checked every tick at most, not every $recheckTicks" }
+        rules.rules.firstNotNullOfOrNull { unsupported(it.layout) }?.let { return it }
+        ruling.set(rules)
+        plugin.server.onlinePlayers.forEach { player -> tasks.onEntity(player) { apply(player) } }
+        recheck(rules, recheckTicks)
+        return SculkResult.success(
+            SculkHandle.once {
+                if (ruling.compareAndSet(rules, null)) {
+                    val layouts = rules.rules.map { it.layout }
+                    huds.values.filter { hud -> layouts.any { it === hud.layout } }.forEach(PlayerHud::close)
+                }
+            },
+        )
+    }
+
+    private fun recheck(rules: HudRules, every: Long) {
+        tasks.onGlobal(delayTicks = every) {
+            if (closed || ruling.get() !== rules) return@onGlobal
+            plugin.server.onlinePlayers.forEach { player -> tasks.onEntity(player) { apply(player) } }
+            recheck(rules, every)
+        }
+    }
+
+    // Player thread only: shows the layout the rules choose, leaving a HUD that is already it untouched.
+    private fun apply(player: Player) {
+        val rules = ruling.get() ?: return
+        if (closed || !player.isOnline) return
+        val current = huds[player.uniqueId]
+        val ruled = current?.takeIf { hud -> rules.rules.any { it.layout === hud.layout } }
+        val chosen = if (player.uniqueId in hidden) null else rules.layoutFor(player)
+        when {
+            chosen == null -> ruled?.close()
+            current?.layout !== chosen -> show(player, chosen)
+        }
+    }
+
+    /**
+     * Turns [player]'s HUD off, from any thread: it closes, and neither [rules] nor [default] show them one until
+     * [unhide]. Remembered in the player's data across rejoins and restarts. [show] still shows one when asked.
+     */
+    @SculkExperimental
+    public fun hide(player: Player) {
+        hidden += player.uniqueId
+        tasks.onEntity(player) {
+            player.persistentDataContainer.set(hiddenKey, PersistentDataType.BYTE, 1)
+            huds[player.uniqueId]?.close()
+        }
+    }
+
+    /** Turns [player]'s HUD back on, from any thread, showing what the rules or the default would show them. */
+    @SculkExperimental
+    public fun unhide(player: Player) {
+        hidden -= player.uniqueId
+        tasks.onEntity(player) {
+            player.persistentDataContainer.remove(hiddenKey)
+            welcome(player)
+        }
+    }
+
+    /** Whether [player] turned their HUD off with [hide]. */
+    @SculkExperimental
+    public fun isHidden(player: Player): Boolean = player.uniqueId in hidden
+
+    // Player thread only: what a player sees when they join or unhide.
+    private fun welcome(player: Player) {
+        if (player.uniqueId in hidden) return
+        if (ruling.get() != null) apply(player) else joining.get()?.let { show(player, it) }
     }
 
     private fun unsupported(layout: HudLayout): SculkFailure? {
@@ -218,15 +309,30 @@ public class Huds internal constructor(
     private inner class JoinAndQuit : Listener {
         @EventHandler
         fun onJoin(event: PlayerJoinEvent) {
-            joining.get()?.let { show(event.player, it) }
+            val player = event.player
+            if (player.persistentDataContainer.has(hiddenKey, PersistentDataType.BYTE)) {
+                hidden += player.uniqueId
+            } else {
+                hidden -=
+                    player.uniqueId
+            }
+            welcome(player)
+        }
+
+        @EventHandler
+        fun onWorld(event: PlayerChangedWorldEvent) {
+            apply(event.player)
         }
 
         @EventHandler
         fun onQuit(event: PlayerQuitEvent) {
+            hidden -= event.player.uniqueId
             huds[event.player.uniqueId]?.left()
         }
     }
 }
+
+private const val DEFAULT_RECHECK_TICKS = 100L
 
 // Decided by class, because probing with a write would itself be refused off the main thread on Paper.
 // Folia and Canvas are regionized; Folia throws on every scoreboard write, and Canvas restores them but
