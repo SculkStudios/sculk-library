@@ -310,6 +310,18 @@ public final class studio/sculk/item/ItemConfig {
 public abstract interface annotation class studio/sculk/item/ItemDsl : java/lang/annotation/Annotation {
 }
 
+public final class studio/sculk/item/ItemImport {
+	public static final field INSTANCE Lstudio/sculk/item/ItemImport;
+	public final fun read (Ljava/util/Map;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/item/ItemImport$Imported {
+	public fun <init> (Lstudio/sculk/item/ItemSpec;Ljava/util/List;)V
+	public final fun getDropped ()Ljava/util/List;
+	public final fun getSpec ()Lstudio/sculk/item/ItemSpec;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class studio/sculk/item/ItemRef {
 	public static final field Companion Lstudio/sculk/item/ItemRef$Companion;
 	public fun equals (Ljava/lang/Object;)Z
