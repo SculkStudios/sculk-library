@@ -1,55 +1,23 @@
 package studio.sculk.tooling.pack
 
 import studio.sculk.annotation.SculkInternal
+import studio.sculk.resourcepack.model.PackFormatTable
 import studio.sculk.tooling.JsonText
 import studio.sculk.tooling.MinecraftVersions
 
-/** A resource pack format, `46` or `97.1`; formats before 1.21.9 have minor 0. Ordered by major, then minor. */
-@SculkInternal
-public data class PackFormatNumber(val major: Int, val minor: Int = 0) : Comparable<PackFormatNumber> {
-    init {
-        require(major >= 1 && minor >= 0) { "A pack format is a positive major and a non-negative minor, not $major.$minor." }
-    }
-
-    /** Whether a client of this format reads `min_format` and `max_format` (snapshot 25w31a, before 1.21.9). */
-    public val hasRanges: Boolean get() = major >= FIRST_RANGED
-
-    override fun compareTo(other: PackFormatNumber): Int = compareValuesBy(this, other, PackFormatNumber::major, PackFormatNumber::minor)
-
-    override fun toString(): String = if (minor == 0) "$major" else "$major.$minor"
-
-    @SculkInternal
-    public companion object {
-        /** The first format whose `pack.mcmeta` declares `min_format` and `max_format`. */
-        public const val FIRST_RANGED: Int = 65
-
-        /** Parses `46` or `97.1`; anything else throws [IllegalArgumentException]. */
-        public fun parse(text: String): PackFormatNumber {
-            val parts = text.trim().split('.')
-            val major = parts[0].toIntOrNull()
-            val minor = if (parts.size == 2) parts[1].toIntOrNull() else 0
-            require(parts.size <= 2 && major != null && minor != null) { "A pack format is a number such as 46 or 97.1, not '$text'." }
-            return PackFormatNumber(major, minor)
-        }
-    }
-}
+/** A resource pack format, `46` or `97.1`: the pack model's, shared with `sculk-resourcepack` (ADR-0059). */
+public typealias PackFormatNumber = studio.sculk.resourcepack.model.PackFormatNumber
 
 /**
  * The resource pack format of each Paper anchor Sculk pins, read from `version.json` in the pinned server
- * jars (`gradle/servers.json`) on 2026-12-08. The runtime reads its server's format instead
- * (`PackFormat.ofServer`); the build has no server, so it uses this table, which a test keeps in step with
- * the pinned anchors.
+ * jars (`gradle/servers.json`) on 2026-12-08 and kept in the pack model's `PackFormatTable`. The runtime reads
+ * its server's format instead (`PackFormat.ofServer`); the build has no server, so it uses this table, which a
+ * test keeps in step with the pinned anchors.
  */
 @SculkInternal
 public object PackFormats {
-    /** Anchor to format, oldest first. */
-    public val ANCHORS: Map<String, PackFormatNumber> = linkedMapOf(
-        "1.21.4" to PackFormatNumber(46),
-        "1.21.11" to PackFormatNumber(75, 0),
-        "26.1.2" to PackFormatNumber(84, 0),
-        "26.2" to PackFormatNumber(88, 0),
-        "26.3" to PackFormatNumber(97, 1),
-    )
+    /** Anchor to format, oldest first, from the pack model's generated `PackFormatTable`. */
+    public val ANCHORS: Map<String, PackFormatNumber> = PackFormatTable.ANCHORS.associateTo(LinkedHashMap()) { it.version to it.format }
 
     /** The newest anchor's format. */
     public val NEWEST: PackFormatNumber get() = ANCHORS.values.last()
