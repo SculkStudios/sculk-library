@@ -5,6 +5,32 @@ package studio.sculk.itest.macro
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.paper.Sculk
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask
+import io.papermc.paper.event.player.AsyncChatEvent
+import jdk.jfr.Configuration
+import jdk.jfr.Recording
+import kotlinx.coroutines.isActive
+import org.bukkit.event.Event
+import org.bukkit.event.HandlerList
+import org.bukkit.event.player.PlayerInteractEntityEvent
+import org.bukkit.inventory.EquipmentSlot
+import studio.sculk.event.Expiry
+import studio.sculk.event.listen
+import studio.sculk.event.next
+import studio.sculk.execution.ExecutionContext
+import studio.sculk.execution.delayTicks
+import studio.sculk.npc.Npc
+import studio.sculk.npc.Npcs
+import studio.sculk.npc.npc
+import studio.sculk.npc.npcActions
+import studio.sculk.paper.ref
+import studio.sculk.presentation.SidebarSection
+import studio.sculk.presentation.hudRules
+import studio.sculk.state.Cooldowns
+import studio.sculk.state.MetaKey
+import studio.sculk.state.Metadata
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.time.Duration.Companion.seconds
 import org.bukkit.Difficulty
 import org.bukkit.GameRule
 import org.bukkit.Location
@@ -19,6 +45,7 @@ import studio.sculk.chat.ChatFilters
 import studio.sculk.chat.ChatFormat
 import studio.sculk.chat.FilterResult
 import studio.sculk.execution.SculkScope
+import studio.sculk.getOrNull
 import studio.sculk.getOrThrow
 import studio.sculk.inventory.MenuLayout
 import studio.sculk.inventory.Menus
@@ -60,7 +87,10 @@ class MacroPlugin :
     private val seconds = Integer.getInteger("sculk.itest.macro.seconds", 60).toLong()
     private val warmup = Integer.getInteger("sculk.itest.macro.warmup", 15).toLong()
     // A subset of hud, menus, scenes and chat attributes the cost to one surface.
-    private val features = System.getProperty("sculk.itest.macro.features", "hud,menus,scenes,chat").split(',').map(String::trim).toSet()
+    private val features = System.getProperty("sculk.itest.macro.features", ALL_FEATURES).split(',').map(String::trim).toSet()
+
+    // A directory: each window is then recorded with JFR's profile settings as <platform>-<window>.jfr.
+    private val recordings = System.getProperty("sculk.itest.macro.jfr")?.takeIf(String::isNotBlank)?.let(Path::of)
     private val folia = runCatching { Class.forName("io.papermc.paper.threadedregions.RegionizedServer") }.isSuccess
 
     override suspend fun start() {
@@ -110,8 +140,12 @@ class MacroPlugin :
             input.println("CHAT 0")
 
             results["load"] = "PASS: features $features: ${joined.size} HUDs redrawn every tick${if (load.sidebar) " (sidebar included)" else " (no sidebar)"}, " +
-                "${load.menus} menus changing 9 slots every tick, $SCENES scenes with per-viewer text for every viewer " +
-                "(${SCENES * joined.size} text displays), $CHAT_PER_SECOND chat messages a second through 3 filters; " +
+                "${load.menus} menus changing 9 slots every tick, ${load.tickingMenus} ticking menus animating 9 slots, " +
+                "$SCENES scenes with per-viewer text for every viewer " +
+                "(${SCENES * joined.size} text displays), $CHAT_PER_SECOND chat messages a second through 3 filters, " +
+                "${load.npcs} NPCs turning to players and clicked by each player every second, " +
+                "${load.pulses} filtered events a tick with cooldowns, metadata and a waiter per player; " +
+                "development checks ${if (sculk.developmentMode) "on" else "off"}; " +
                 "${seconds}s windows after ${warmup}s of warm-up, ${if (folia) "Folia" else "Paper"} on Java ${Runtime.version().feature()}"
             val added = busy.ticks.mean - baseline.ticks.mean
             val p95 = busy.ticks.percentile(95.0) - baseline.ticks.percentile(95.0)
@@ -149,9 +183,25 @@ class MacroPlugin :
         val gcCount = gcs.sumOf { it.collectionCount }
         val gcTime = gcs.sumOf { it.collectionTime }
         val wall = System.nanoTime()
+        // JFR's profile settings, sampling every millisecond and many more allocations: a tick of a few
+        // milliseconds would otherwise leave too few samples to rank Sculk's methods.
+        val settings = recordings?.let {
+            Configuration.getConfiguration("profile").settings + mapOf(
+                "jdk.ExecutionSample#period" to "1 ms",
+                "jdk.ObjectAllocationSample#throttle" to "10000/s",
+            )
+        }
+        val recording = settings?.let { Recording(it).apply { this.name = "macro-$name" } }
         ticks.start()
+        recording?.start()
         Thread.sleep(TimeUnit.SECONDS.toMillis(seconds))
+        recording?.stop()
         val sample = ticks.stop()
+        recording?.use { made ->
+            val dir = checkNotNull(recordings)
+            Files.createDirectories(dir)
+            made.dump(dir.resolve("${if (folia) "folia" else "paper"}-$name.jfr"))
+        }
         val elapsed = (System.nanoTime() - wall) / 1e9
         val window = Window(
             sample,
@@ -172,6 +222,10 @@ class MacroPlugin :
         private val tick = AtomicLong()
         val sidebar: Boolean
         val menus: Int
+        val tickingMenus: Int
+        var npcs: Int = 0
+            private set
+        val pulses: Int
 
         init {
             val placeholders = PlaceholderRegistry(owner.scope)
@@ -209,7 +263,23 @@ class MacroPlugin :
                     )
                 }
             }
-            if ("hud" in features) joined.forEach { huds.show(it, layout).getOrThrow() }
+            if ("hud" in features && "hudrules" in features) {
+                // The rules pick the layout; a condition and a permission are asked at every recheck.
+                val quiet = hud { actionBar("<muted>Quiet") }
+                huds.rules(
+                    hudRules {
+                        rule(quiet, priority = 10) { permission("macro.quiet") }
+                        rule(layout) { condition { it.isOnline } }
+                    },
+                    recheckTicks = 20,
+                ).getOrThrow()
+                if (sidebar) {
+                    huds.section(SidebarSection("event", listOf("<warning>Event <value><macro_seconds>s</value>"), priority = 1))
+                    huds.section(SidebarSection("staff", listOf("<muted>Staff only"), priority = -1, showWhen = { it.isOp }))
+                }
+            } else if ("hud" in features) {
+                joined.forEach { huds.show(it, layout).getOrThrow() }
+            }
 
             val menuHolders = Menus(owner)
             val pane = item(Material.GRAY_STAINED_GLASS_PANE) { name = "<muted>Shop" }
@@ -231,6 +301,17 @@ class MacroPlugin :
                 val session = menuHolders.open(player, shop, 0L)
                 tasks += player.scheduler.runAtFixedRate(this@MacroPlugin, { _ -> session.update { it + 1 } }, null, 2, 1) ?: error("$player left")
             }
+            // The other half watch a menu that ticks itself: nine animated slots, the rest unchanged.
+            val ticking = menu<Unit>(MenuLayout.chest(6)) {
+                title("<primary>Crates")
+                tickEvery(1)
+                render {
+                    for (slot in 0 until 54) if (slot < 9) animate(slot, frames, everyTicks = 1L + slot % 3) else slot(slot, pane) {}
+                }
+            }
+            val inTicking = if ("tickmenus" in features) joined.drop(joined.size / 2) else emptyList()
+            tickingMenus = inTicking.size
+            inTicking.forEach { menuHolders.open(it, ticking) }
 
             val scenes = Scenes(owner, placeholders)
             val ids = joined.map { it.uniqueId }
@@ -242,6 +323,9 @@ class MacroPlugin :
                 scenes.spawn(board, Anchor.at(spawn.clone().add(index * 3.0 - 6.0, 2.0, 4.0)), Visibility.only(ids)).getOrThrow()
             }
 
+            if ("npcs" in features) spawnNpcs(owner, joined, spawn)
+            pulses = if ("events" in features) events(owner, joined) else 0
+
             val format = ChatFormat { _, viewer ->
                 if (viewer?.hasPermission("macro.staff") == true) "<muted>[G]</muted> <sender>: <message>" else "<sender><muted>:</muted> <message>"
             }
@@ -251,6 +335,64 @@ class MacroPlugin :
                 chat.filter(ChatFilters.links())
                 chat.filter({ input -> if ("forbidden" in input.text) FilterResult.Block("Not that word.") else FilterResult.Allow })
             }
+        }
+
+        // NPCs that turn to the nearest player, each clicked by every player once a second through the
+        // server's own interact event, running an action list (a requirement and a message).
+        private fun spawnNpcs(owner: PaperRuntime, joined: List<Player>, spawn: Location) {
+            val npcs = Npcs(owner)
+            if (!npcs.isAvailable) return
+            val actions = npcActions {
+                requirePermission("macro.never", "<muted>Only staff may trade here, <player>.")
+                message("<primary>Welcome, <player>.")
+            }.handler(owner)
+            val spec = npc {
+                name("<primary>Trader")
+                lookAtPlayers(range = 16.0)
+                clickCooldown = 0.seconds
+                onClick(actions)
+            }
+            val spawned = CopyOnWriteArrayList<Npc>()
+            owner.scope.launch {
+                repeat(NPCS) { index ->
+                    npcs.spawn(spawn.clone().add(index * 2.0 - 4.0, 0.0, -4.0), spec).getOrNull()?.let(spawned::add)
+                }
+            }
+            this.npcs = NPCS
+            joined.forEachIndexed { index, player ->
+                tasks += player.scheduler.runAtFixedRate(this@MacroPlugin, { _ ->
+                    val target = spawned.getOrNull(index % NPCS)?.entity ?: return@runAtFixedRate
+                    server.pluginManager.callEvent(PlayerInteractEntityEvent(player, target, EquipmentSlot.HAND))
+                }, null, 20L + index % 20, 20) ?: error("$player left")
+            }
+        }
+
+        // One event per player per tick through filtered and expiring handlers with cooldowns and metadata,
+        // and per player a coroutine waiting for its own next event every second.
+        private fun events(owner: PaperRuntime, joined: List<Player>): Int {
+            val cooldowns = Cooldowns<java.util.UUID>(1.seconds)
+            val metadata = Metadata<java.util.UUID>()
+            val combo = MetaKey<Int>("combo", ttl = 5.seconds)
+            val events = owner.events
+            events.listen<MacroPulse>(filter = { it.player.name.length % 2 == 0 }) { pulse ->
+                if (cooldowns.tryUse(pulse.player.uniqueId)) metadata.set(pulse.player.uniqueId, combo, 0)
+            }
+            events.listen<MacroPulse>(expiry = Expiry(holds = { !owner.scope.isClosed })) { pulse ->
+                metadata.update(pulse.player.uniqueId, combo) { (it ?: 0) + 1 }
+            }
+            events.listen<AsyncChatEvent>(filter = { it.player.name.endsWith("7") }) { cooldowns.tryUse(it.player.uniqueId) }
+            joined.forEach { player ->
+                tasks += player.scheduler.runAtFixedRate(this@MacroPlugin, { _ ->
+                    server.pluginManager.callEvent(MacroPulse(player))
+                }, null, 1, 1) ?: error("$player left")
+                owner.scope.launch(owner.scope.execution.dispatcher(ExecutionContext.Entity(player.ref))) {
+                    while (isActive) {
+                        events.next<MacroPulse>(5.seconds) { it.player === player }
+                        delayTicks(20)
+                    }
+                }
+            }
+            return joined.size
         }
 
         fun close() {
@@ -274,6 +416,20 @@ class MacroPlugin :
 
     private companion object {
         const val SCENES = 5
+        const val NPCS = 5
         const val CHAT_PER_SECOND = 5
+        const val ALL_FEATURES = "hud,hudrules,menus,tickmenus,scenes,chat,npcs,events"
+    }
+}
+
+/** Fired for each player every tick of the busy window, for the event handlers under load. */
+class MacroPulse(val player: Player) : Event() {
+    override fun getHandlers(): HandlerList = HANDLERS
+
+    companion object {
+        private val HANDLERS = HandlerList()
+
+        @JvmStatic
+        fun getHandlerList(): HandlerList = HANDLERS
     }
 }
