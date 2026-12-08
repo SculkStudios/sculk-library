@@ -4,6 +4,7 @@ import studio.sculk.data.ColumnType
 import studio.sculk.data.Dialect
 import studio.sculk.data.DriverSupport
 import java.sql.Connection
+import java.sql.SQLException
 import kotlin.time.Duration
 
 /** MariaDB 10.5 or later, for `INSERT ... RETURNING`. */
@@ -51,4 +52,6 @@ internal object MariaDbDialect : Dialect {
         DriverSupport.getLock(connection, name, timeout)
 
     override fun unlockMigrations(connection: Connection, name: String) = DriverSupport.releaseLock(connection, name)
+
+    override fun isConflict(error: SQLException): Boolean = DriverSupport.isLockConflict(error) || super.isConflict(error)
 }

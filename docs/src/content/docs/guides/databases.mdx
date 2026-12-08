@@ -267,6 +267,47 @@ outcome.onFailure { logger.warning("Transfer failed: ${it.describe()}") }
 - A transaction inside another on the same database joins it.
 - It holds one connection until it ends. On SQLite that is the only one, so keep transactions short.
 
+### Isolation, read-only, timeout and retry
+
+```kotlin
+import studio.sculk.data.Isolation
+import studio.sculk.data.TransactionOptions
+import studio.sculk.data.TransactionRetry
+
+val spend = TransactionOptions(
+    isolation = Isolation.SERIALIZABLE,
+    timeout = 10.seconds,
+    retry = TransactionRetry(maxAttempts = 3),
+)
+val outcome = database.transaction(spend) {
+    val account = accounts.findById(player).getOrThrow() ?: return@transaction false
+    if (account.balance.amount < price) return@transaction false
+    accounts.update(id eq player, balance minus Coins(price)).getOrThrow() == 1
+}
+```
+
+| Option | Effect |
+| --- | --- |
+| `isolation` | `READ_COMMITTED`, `REPEATABLE_READ` or `SERIALIZABLE`; `null` keeps the engine's default. An engine without the level runs a stronger one: SQLite is always serializable. |
+| `readOnly` | Every write in the transaction fails with `DatabaseFailure.QueryFailed`. |
+| `timeout` | Bounds the whole call, retries and their waits included. The block is cancelled and rolled back, and the call fails with `SculkFailure.Timeout`. A statement already running is bounded by `queryTimeout` instead; a commit that started always finishes. |
+| `retry` | Runs the whole transaction again after a `DatabaseFailure.Conflict`, at most `maxAttempts` runs, with a random wait before each that doubles up to `maxBackoff`. |
+
+A conflict is a deadlock or a serialization failure: the engine rolled the transaction back so
+another could finish. Each engine names it its own way, so the dialect recognises it: SQLState
+`40001` and `40P01` everywhere, error codes 1213 (deadlock) and 1205 (lock wait timeout) on MySQL and
+MariaDB, and a busy or locked file on SQLite. No other failure is retried.
+
+<Aside type="caution">
+  Retrying is off unless you ask for it, because a retry runs the whole block again from the start.
+  Everything it did in the database was rolled back, but anything else it did, such as giving an
+  item, sending a message or changing a map in memory, happens once per run. Make the block safe to
+  run twice, and do those things after `transaction` returns.
+</Aside>
+
+A transaction inside another joins it and keeps the outer one's options; a conflict inside it fails
+the outer transaction, which retries only if the outer options say so.
+
 ## Migration
 
 When a repository opens a table that already exists, Sculk adds a column for each new property and
@@ -332,7 +373,8 @@ plugin when plugins share a database.
 | Failure | When |
 | --- | --- |
 | `DatabaseFailure.ConstraintViolated` | a key is taken, or another constraint is broken |
-| `DatabaseFailure.QueryFailed` | the engine refused a statement, a commit or a schema change |
+| `DatabaseFailure.Conflict` | a deadlock or serialization failure rolled the transaction back; running it again usually succeeds |
+| `DatabaseFailure.QueryFailed` | the engine refused a statement, a commit or a schema change, or a write in a read-only transaction |
 | `DatabaseFailure.MigrationRefused` | the history table disagrees with the scripts; nothing ran |
 | `DatabaseFailure.ConnectionFailed` | `open` could not connect |
 | `SculkFailure.Closed` | the database or its scope closed |

@@ -19,14 +19,18 @@ import studio.sculk.data.MigrationScript
 import studio.sculk.data.Repository
 import studio.sculk.data.Row
 import studio.sculk.data.RowException
+import studio.sculk.data.TransactionOptions
+import studio.sculk.data.TransactionRuns
 import studio.sculk.map
 import java.sql.SQLException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.TimeMark
 
 /**
  * A [Database] in memory, for tests of code that uses repositories, without a database server.
@@ -54,6 +58,7 @@ public class FakeDatabase(override val name: String = "fake") : Database {
     private val open = AtomicReference<FakeTransaction?>()
     private val migrations = Mutex()
     private val histories = HashMap<String, MutableList<HistoryRow>>()
+    private val retried = AtomicLong()
 
     override val isClosed: Boolean get() = closed.get()
 
@@ -88,23 +93,37 @@ public class FakeDatabase(override val name: String = "fake") : Database {
         }
     }
 
-    override suspend fun <R> transaction(block: suspend () -> R): SculkResult<R> {
+    override suspend fun <R> transaction(options: TransactionOptions, block: suspend () -> R): SculkResult<R> {
         currentCoroutineContext()[key]?.let { return join(it, block) }
+        return TransactionRuns.retrying(name, options, { retried.incrementAndGet() }) { deadline -> once(options, deadline, block) }
+    }
+
+    private suspend fun <R> once(options: TransactionOptions, deadline: TimeMark?, block: suspend () -> R): SculkResult<R> {
         if (isClosed) return SculkFailure.Closed("Database $name")
         return transactions.withLock {
-            val transaction = FakeTransaction(key, snapshot())
+            val transaction = FakeTransaction(key, snapshot(), options.readOnly)
             open.set(transaction)
             try {
-                run(transaction, block)
+                run(transaction, options, deadline, block)
             } finally {
                 open.set(null)
             }
         }
     }
 
-    private suspend fun <R> run(transaction: FakeTransaction, block: suspend () -> R): SculkResult<R> {
+    private suspend fun <R> run(
+        transaction: FakeTransaction,
+        options: TransactionOptions,
+        deadline: TimeMark?,
+        block: suspend () -> R,
+    ): SculkResult<R> {
         val value = try {
-            withContext(transaction) { block() }
+            val ran = TransactionRuns.bounded(deadline) { withContext(transaction) { block() } }
+            if (ran == null) {
+                restore(transaction.snapshot)
+                return TransactionRuns.timeout(name, options)
+            }
+            ran.value
         } catch (cancelled: CancellationException) {
             restore(transaction.snapshot)
             throw cancelled
@@ -133,9 +152,13 @@ public class FakeDatabase(override val name: String = "fake") : Database {
     internal suspend fun inTransaction(): Boolean = currentCoroutineContext()[key] != null
 
     /** Runs [block] as one repository operation, refusing it from outside an open transaction. */
-    internal suspend fun <R> access(operation: String, block: () -> R): SculkResult<R> {
-        if (isClosed) return SculkFailure.Closed("Database $name")
+    internal suspend fun <R> access(operation: String, write: Boolean = false, block: () -> R): SculkResult<R> {
+        if (isClosed) return SculkFailure.Closed("Database \$name")
         val inside = currentCoroutineContext()[key]
+        if (write && inside?.readOnly == true) {
+            val refused = SQLException("cannot $operation in a read-only transaction", READ_ONLY_TRANSACTION)
+            return DatabaseFailure.QueryFailed(name, operation, refused).also(inside::fail)
+        }
         val active = open.get()
         check(active == null || inside === active) {
             "FakeDatabase cannot model isolation: '$operation' ran outside the transaction that is open. " +
@@ -169,7 +192,12 @@ public class FakeDatabase(override val name: String = "fake") : Database {
         closed.set(true)
     }
 
-    override fun toString(): String = "FakeDatabase($name)"
+    override fun toString(): String = "FakeDatabase(\$name)"
+
+    private companion object {
+        // SQLState read_only_sql_transaction, as PostgreSQL, MySQL and MariaDB report it.
+        const val READ_ONLY_TRANSACTION = "25006"
+    }
 }
 
 /** One table's rows by key, in insertion order. */
@@ -199,7 +227,7 @@ internal class FakeTable(val entity: String) {
 
 private class FakeTransactionKey : CoroutineContext.Key<FakeTransaction>
 
-private class FakeTransaction(key: FakeTransactionKey, val snapshot: Map<FakeTable, LinkedHashMap<Any, Row>>) :
+private class FakeTransaction(key: FakeTransactionKey, val snapshot: Map<FakeTable, LinkedHashMap<Any, Row>>, val readOnly: Boolean) :
     AbstractCoroutineContextElement(key) {
     private val firstFailure = AtomicReference<SculkFailure?>()
 

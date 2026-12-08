@@ -23,6 +23,19 @@ public sealed class DatabaseFailure : SculkFailure() {
         override val message: String get() = "Could not $operation on database $database: ${cause.message ?: "a constraint was broken"}."
     }
 
+    /**
+     * The engine rolled the transaction back so another could finish: a deadlock or a serialization
+     * failure ([Dialect.isConflict]). Running the whole transaction again usually succeeds;
+     * [TransactionOptions.retry] does that for a block that is safe to run twice.
+     */
+    @SculkExperimental
+    public class Conflict(override val database: String, public val operation: String, override val cause: SQLException) :
+        DatabaseFailure() {
+        override val message: String
+            get() = "Could not $operation on database $database: ${cause.message ?: "it conflicted with another transaction"}."
+        override val hint: String get() = "Another transaction held what this one needed; run it again, or retry it with TransactionRetry."
+    }
+
     /** A statement, a commit or a schema change failed. */
     @SculkExperimental
     public class QueryFailed(override val database: String, public val operation: String, override val cause: Throwable) :
