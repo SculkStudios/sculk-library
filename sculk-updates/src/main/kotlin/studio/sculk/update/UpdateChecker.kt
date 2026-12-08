@@ -1,0 +1,135 @@
+package studio.sculk.update
+
+import kotlinx.coroutines.future.await
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import studio.sculk.SculkFailure
+import studio.sculk.SculkResult
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.time.SculkClock
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.toJavaDuration
+
+/** Asks a release source whether a newer version than the running one is published. */
+@SculkExperimental
+public interface UpdateChecker {
+    /** The version this server runs. */
+    public val current: String
+
+    /** The last answer, without asking again; null before the first successful check. */
+    public val last: UpdateStatus?
+
+    /**
+     * The newest answer: the cached one while it is younger than the cache time, otherwise the source's. Suspends
+     * without blocking a thread and gives up after the timeout.
+     */
+    public suspend fun check(): SculkResult<UpdateStatus>
+
+    @SculkExperimental
+    public companion object {
+        /**
+         * A checker that reads [source] over HTTP for a plugin running [current], caching an answer for [cacheFor]
+         * and giving up on a request after [timeout].
+         */
+        public fun http(
+            source: UpdateSource,
+            current: String,
+            cacheFor: Duration = 6.hours,
+            timeout: Duration = 10.seconds,
+            clock: SculkClock = SculkClock.SYSTEM,
+        ): UpdateChecker = HttpUpdateChecker(source, current, cacheFor, timeout, clock)
+    }
+}
+
+/** A check that could not finish: the source answered with an error or something unreadable. */
+@SculkExperimental
+public class UpdateCheckFailed(public val service: String, public val reason: String) : SculkFailure() {
+    override val message: String get() = "Could not check $service for updates: $reason."
+}
+
+internal class HttpUpdateChecker(
+    private val source: UpdateSource,
+    override val current: String,
+    private val cacheFor: Duration,
+    private val timeout: Duration,
+    private val clock: SculkClock,
+) : UpdateChecker {
+    private val mutex = Mutex()
+
+    @Volatile
+    private var cached: Pair<UpdateStatus, Long>? = null
+
+    override val last: UpdateStatus? get() = cached?.first
+
+    override suspend fun check(): SculkResult<UpdateStatus> = mutex.withLock {
+        cached?.let { (status, at) ->
+            if (clock.monotonicNanos() - at < cacheFor.inWholeNanoseconds) return@withLock SculkResult.success(status)
+        }
+        val result = withTimeoutOrNull(timeout) { fetch() }
+            ?: return@withLock SculkFailure.Timeout("Checking ${source.service} for updates", timeout)
+        if (result is SculkResult.Success) cached = result.value to clock.monotonicNanos()
+        result
+    }
+
+    private suspend fun fetch(): SculkResult<UpdateStatus> {
+        val request = HttpRequest.newBuilder(URI.create(source.endpoint))
+            .timeout(timeout.toJavaDuration())
+            .header("User-Agent", USER_AGENT)
+            .header("Accept", if (source is UpdateSource.GitHub) "application/vnd.github+json" else "application/json")
+            .GET()
+            .build()
+        val response = try {
+            CLIENT.sendAsync(request, HttpResponse.BodyHandlers.ofString()).await()
+        } catch (failure: java.io.IOException) {
+            return UpdateCheckFailed(source.service, failure.message ?: failure::class.java.simpleName)
+        }
+        if (response.statusCode() != OK) return UpdateCheckFailed(source.service, "HTTP ${response.statusCode()}")
+        val (latest, page) = parse(response.body()) ?: return UpdateCheckFailed(source.service, "no published version found")
+        val newer = PluginVersion.parse(latest) > PluginVersion.parse(current)
+        return SculkResult.success(if (newer) UpdateStatus.Available(current, latest, page) else UpdateStatus.UpToDate(current))
+    }
+
+    /** The newest version and its page, or null when the source lists none. */
+    private fun parse(body: String): Pair<String, String>? = when (source) {
+        is UpdateSource.Hangar -> body.trim().removeSurrounding("\"").takeIf { it.isNotEmpty() }?.let { it to source.page }
+
+        is UpdateSource.Modrinth -> (json(body) as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+            .filter { version -> version.string("version_type") in source.types }
+            .filter { version -> source.loaders.isEmpty() || version.strings("loaders").any { it in source.loaders } }
+            .maxByOrNull { version -> version.string("date_published").orEmpty() }
+            ?.string("version_number")
+            ?.let { it to source.page }
+
+        is UpdateSource.GitHub -> (json(body) as? JsonObject)?.let { release ->
+            release.string("tag_name")?.let { it to (release.string("html_url") ?: source.page) }
+        }
+    }
+
+    private fun json(body: String): JsonElement? = runCatching { Json.parseToJsonElement(body) }.getOrNull()
+
+    private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
+
+    private fun JsonObject.strings(key: String): List<String> =
+        (this[key] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+
+    private companion object {
+        const val OK = 200
+        const val USER_AGENT = "sculk-updates (+https://docs.sculk.studio)"
+
+        // One client for every checker: it owns a thread pool, and a check runs a few times a day.
+        val CLIENT: HttpClient = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).build()
+    }
+}

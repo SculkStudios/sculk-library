@@ -156,6 +156,7 @@ include(
     ":sculk-connection",
     ":sculk-connection-paper",
     ":sculk-connection-velocity",
+    ":sculk-updates",
 )
 
 // Published, generated from the modules above (ADR-0048); they carry no code.

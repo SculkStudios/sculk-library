@@ -1,0 +1,11 @@
+package {{package}}
+
+import studio.sculk.command.paper.commands
+import studio.sculk.paper.SculkPaperPlugin
+
+/** {{name}} on Paper: Sculk creates the runtime, then [start] registers the plugin's commands. */
+class {{className}} : SculkPaperPlugin() {
+    override suspend fun start() {
+        sculk.commands().register(Commands.hello)
+    }
+}

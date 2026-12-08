@@ -46,6 +46,9 @@ jobs:
       - name: Consume the BOM, the catalog and sculk-paper-all from Gradle and Maven
         run: ./gradlew :integration-tests:consumers:verifyConsumers
 
+      - name: Generate every sculkInit template and build each with its own wrapper
+        run: ./gradlew :integration-tests:consumers:verifyGeneratedProjects
+
       - name: Build Bukkit, Paper and Velocity plugins with the Gradle plugin on Gradle 9.7 and the wrapper's
         run: ./gradlew :sculk-gradle-plugin:functionalTest
 

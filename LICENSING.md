@@ -41,6 +41,12 @@ repository on 2026-12-07 and 2026-12-08):
 | `maven-plugin-plugin` 3.16.0 | Apache-2.0 | Not used to build | Only the functional test runs it, to compare its descriptor with Sculk's (ADR-0050). |
 | paperweight-userdev | LGPL-2.1 | Not used | Never a dependency of the plugin; authors who need it apply it themselves. |
 
+The project generator (`sculkInit`, ADR-0060) writes files from templates that are Sculk's own MIT source; the
+projects it writes belong to their authors and pull only the dependencies listed above and Paper or Velocity API.
+Modrinth and Hangar publishing uses the JDK's HTTP client and no library. Metrics are not a Sculk module: bStats
+(MIT, licence not re-read for this entry) is documented for authors to shade and relocate themselves, and is never
+a dependency of a Sculk artifact.
+
 The provided-API list above has an executable copy in `sculk-tooling-core` (`ProvidedApis`), which the
 Doctor's SD005 check reads; the two change together.
 
