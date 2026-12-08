@@ -103,6 +103,7 @@ include(
     ":sculk-recipes",
     ":sculk-inventory",
     ":sculk-dialogs",
+    ":sculk-chat",
     ":sculk-presentation",
     ":sculk-presentation-packets",
     ":sculk-scenes",

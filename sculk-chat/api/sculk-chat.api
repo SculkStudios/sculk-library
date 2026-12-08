@@ -1,0 +1,302 @@
+public final class studio/sculk/chat/AntiSpam {
+	public fun <init> ()V
+	public synthetic fun <init> (IJIJDIIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (IJIJDIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getCapsMinLetters ()I
+	public final fun getCapsRatio ()D
+	public final fun getFlood ()I
+	public final fun getMessages ()I
+	public final fun getRepeatWindow-UwyO8pc ()J
+	public final fun getRepeats ()I
+	public final fun getWindow-UwyO8pc ()J
+}
+
+public abstract interface class studio/sculk/chat/Chat {
+	public abstract fun addChannel (Lstudio/sculk/chat/ChatChannel;)Lstudio/sculk/SculkResult;
+	public abstract fun channel (Ljava/lang/String;)Lstudio/sculk/chat/ChatChannel;
+	public abstract fun delete (Lstudio/sculk/chat/ChatRecord;)Lstudio/sculk/SculkResult;
+	public abstract fun deleteRecent (Ljava/util/UUID;)I
+	public abstract fun filter (Lstudio/sculk/chat/ChatFilter;I)Lstudio/sculk/SculkHandle;
+	public static synthetic fun filter$default (Lstudio/sculk/chat/Chat;Lstudio/sculk/chat/ChatFilter;IILjava/lang/Object;)Lstudio/sculk/SculkHandle;
+	public abstract fun focus (Ljava/util/UUID;Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public abstract fun focused (Ljava/util/UUID;)Lstudio/sculk/chat/ChatChannel;
+	public abstract fun getChannels ()Ljava/util/List;
+	public abstract fun getDefaultChannel ()Lstudio/sculk/chat/ChatChannel;
+	public abstract fun getValues ()Lstudio/sculk/chat/ChatValueCache;
+	public abstract fun join (Ljava/util/UUID;Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public abstract fun leave (Ljava/util/UUID;Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public abstract fun memberships (Ljava/util/UUID;)Ljava/util/Set;
+	public abstract fun mute (Lstudio/sculk/chat/MuteCheck;)Lstudio/sculk/SculkHandle;
+	public abstract fun onFlag (Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkHandle;
+	public abstract fun prefetch (Lkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
+	public abstract fun receive (Lstudio/sculk/chat/RelayedChat;)Lstudio/sculk/SculkResult;
+	public abstract fun recent ()Ljava/util/List;
+	public abstract fun relay (Lstudio/sculk/chat/ChatRelay;)Lstudio/sculk/SculkHandle;
+	public abstract fun speak (Ljava/util/UUID;Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public static synthetic fun speak$default (Lstudio/sculk/chat/Chat;Ljava/util/UUID;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/chat/Chat$DefaultImpls {
+	public static synthetic fun filter$default (Lstudio/sculk/chat/Chat;Lstudio/sculk/chat/ChatFilter;IILjava/lang/Object;)Lstudio/sculk/SculkHandle;
+	public static synthetic fun speak$default (Lstudio/sculk/chat/Chat;Ljava/util/UUID;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/chat/ChatChannel {
+	public fun <init> (Ljava/lang/String;Lstudio/sculk/chat/ChatFormat;Lstudio/sculk/permission/Permission;Lstudio/sculk/permission/Permission;Lstudio/sculk/chat/Recipients;ZZLstudio/sculk/chat/ChatValues;)V
+	public synthetic fun <init> (Ljava/lang/String;Lstudio/sculk/chat/ChatFormat;Lstudio/sculk/permission/Permission;Lstudio/sculk/permission/Permission;Lstudio/sculk/chat/Recipients;ZZLstudio/sculk/chat/ChatValues;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAutoJoin ()Z
+	public final fun getCrossServer ()Z
+	public final fun getFormat ()Lstudio/sculk/chat/ChatFormat;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getRead ()Lstudio/sculk/permission/Permission;
+	public final fun getRecipients ()Lstudio/sculk/chat/Recipients;
+	public final fun getSpeak ()Lstudio/sculk/permission/Permission;
+	public final fun getValues ()Lstudio/sculk/chat/ChatValues;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/chat/ChatFilter {
+	public abstract fun check (Lstudio/sculk/chat/FilterInput;)Lstudio/sculk/chat/FilterResult;
+}
+
+public final class studio/sculk/chat/ChatFilters {
+	public static final field INSTANCE Lstudio/sculk/chat/ChatFilters;
+	public final fun antiSpam (Lstudio/sculk/chat/AntiSpam;Lstudio/sculk/time/SculkClock;)Lstudio/sculk/chat/ChatFilter;
+	public static synthetic fun antiSpam$default (Lstudio/sculk/chat/ChatFilters;Lstudio/sculk/chat/AntiSpam;Lstudio/sculk/time/SculkClock;ILjava/lang/Object;)Lstudio/sculk/chat/ChatFilter;
+	public final fun links (Ljava/util/Set;Z)Lstudio/sculk/chat/ChatFilter;
+	public static synthetic fun links$default (Lstudio/sculk/chat/ChatFilters;Ljava/util/Set;ZILjava/lang/Object;)Lstudio/sculk/chat/ChatFilter;
+	public final fun mask (Ljava/lang/String;Ljava/util/List;)Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/chat/ChatFormat {
+	public static final field Companion Lstudio/sculk/chat/ChatFormat$Companion;
+	public abstract fun template (Lstudio/sculk/chat/ChatPlayer;Lstudio/sculk/chat/ChatPlayer;)Ljava/lang/String;
+}
+
+public final class studio/sculk/chat/ChatFormat$Companion {
+	public final fun getDEFAULT ()Lstudio/sculk/chat/ChatFormat;
+	public final fun of (Ljava/lang/String;)Lstudio/sculk/chat/ChatFormat;
+}
+
+public abstract interface class studio/sculk/chat/ChatPlayer {
+	public abstract fun canSee (Ljava/util/UUID;)Z
+	public abstract fun getAudience ()Lnet/kyori/adventure/audience/Audience;
+	public abstract fun getDisplayName ()Lnet/kyori/adventure/text/Component;
+	public abstract fun getId ()Ljava/util/UUID;
+	public abstract fun getName ()Ljava/lang/String;
+	public abstract fun getPosition ()Lstudio/sculk/chat/ChatPosition;
+	public abstract fun hasPermission (Ljava/lang/String;)Z
+}
+
+public final class studio/sculk/chat/ChatPosition {
+	public fun <init> (Ljava/lang/String;DDD)V
+	public final fun distanceSquared (Lstudio/sculk/chat/ChatPosition;)Ljava/lang/Double;
+	public final fun getWorld ()Ljava/lang/String;
+	public final fun getX ()D
+	public final fun getY ()D
+	public final fun getZ ()D
+}
+
+public final class studio/sculk/chat/ChatRecord {
+	public final fun getChannel ()Ljava/lang/String;
+	public final fun getSender ()Ljava/util/UUID;
+	public final fun getSenderName ()Ljava/lang/String;
+	public final fun getSigned ()Z
+	public final fun getText ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/chat/ChatRelay {
+	public abstract fun publish (Lstudio/sculk/chat/RelayedChat;)V
+}
+
+public final class studio/sculk/chat/ChatSettings {
+	public static final field Companion Lstudio/sculk/chat/ChatSettings$Companion;
+	public static final field MAX_LENGTH I
+	public fun <init> ()V
+	public synthetic fun <init> (ILstudio/sculk/permission/Permission;Ljava/util/Set;Lstudio/sculk/chat/MentionSettings;Ljava/lang/String;ZIJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (ILstudio/sculk/permission/Permission;Ljava/util/Set;Lstudio/sculk/chat/MentionSettings;Ljava/lang/String;ZIJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAllowedTags ()Ljava/util/Set;
+	public final fun getBlocked ()Ljava/lang/String;
+	public final fun getFormatting ()Lstudio/sculk/permission/Permission;
+	public final fun getHistory ()I
+	public final fun getMaxLength ()I
+	public final fun getMentions ()Lstudio/sculk/chat/MentionSettings;
+	public final fun getSlowFilter-UwyO8pc ()J
+	public final fun getUnsignedWhenRewritten ()Z
+}
+
+public final class studio/sculk/chat/ChatSettings$Companion {
+}
+
+public final class studio/sculk/chat/ChatValueCache {
+	public final fun of (Ljava/util/UUID;)Ljava/util/Map;
+	public final fun put (Ljava/util/UUID;Ljava/util/Map;)V
+	public final fun remove (Ljava/util/UUID;)V
+	public final fun set (Ljava/util/UUID;Ljava/lang/String;Ljava/lang/Object;)V
+}
+
+public abstract interface class studio/sculk/chat/ChatValues {
+	public static final field Companion Lstudio/sculk/chat/ChatValues$Companion;
+	public abstract fun values (Lstudio/sculk/chat/ChatPlayer;Lstudio/sculk/chat/ChatPlayer;)Ljava/util/Map;
+}
+
+public final class studio/sculk/chat/ChatValues$Companion {
+	public final fun getNONE ()Lstudio/sculk/chat/ChatValues;
+}
+
+public final class studio/sculk/chat/FilterInput {
+	public fun <init> (Lstudio/sculk/chat/ChatPlayer;Lstudio/sculk/chat/ChatChannel;Ljava/lang/String;)V
+	public final fun getChannel ()Lstudio/sculk/chat/ChatChannel;
+	public final fun getSender ()Lstudio/sculk/chat/ChatPlayer;
+	public final fun getText ()Ljava/lang/String;
+}
+
+public abstract class studio/sculk/chat/FilterResult {
+}
+
+public final class studio/sculk/chat/FilterResult$Allow : studio/sculk/chat/FilterResult {
+	public static final field INSTANCE Lstudio/sculk/chat/FilterResult$Allow;
+}
+
+public final class studio/sculk/chat/FilterResult$Block : studio/sculk/chat/FilterResult {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun getReason ()Ljava/lang/String;
+}
+
+public final class studio/sculk/chat/FilterResult$Flag : studio/sculk/chat/FilterResult {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun getReason ()Ljava/lang/String;
+}
+
+public final class studio/sculk/chat/FilterResult$Rewrite : studio/sculk/chat/FilterResult {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun getReason ()Ljava/lang/String;
+	public final fun getText ()Ljava/lang/String;
+}
+
+public final class studio/sculk/chat/FlaggedMessage {
+	public fun <init> (Lstudio/sculk/chat/ChatPlayer;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Z)V
+	public final fun getChannel ()Ljava/lang/String;
+	public final fun getDelivered ()Z
+	public final fun getReasons ()Ljava/util/List;
+	public final fun getSender ()Lstudio/sculk/chat/ChatPlayer;
+	public final fun getText ()Ljava/lang/String;
+}
+
+public final class studio/sculk/chat/MentionSettings {
+	public fun <init> ()V
+	public synthetic fun <init> (ZLjava/lang/String;Lnet/kyori/adventure/sound/Sound;IIJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (ZLjava/lang/String;Lnet/kyori/adventure/sound/Sound;IIJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getEnabled ()Z
+	public final fun getHighlight ()Ljava/lang/String;
+	public final fun getMaxPerMessage ()I
+	public final fun getPerSender ()I
+	public final fun getSound ()Lnet/kyori/adventure/sound/Sound;
+	public final fun getWindow-UwyO8pc ()J
+}
+
+public abstract interface class studio/sculk/chat/MuteCheck {
+	public abstract fun muted (Lstudio/sculk/chat/ChatPlayer;)Ljava/lang/String;
+}
+
+public final class studio/sculk/chat/PaperChatKt {
+	public static final fun Chat (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/chat/ChatChannel;Ljava/util/List;Lstudio/sculk/chat/ChatSettings;Lstudio/sculk/text/Text;Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/chat/Chat;
+	public static synthetic fun Chat$default (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/chat/ChatChannel;Ljava/util/List;Lstudio/sculk/chat/ChatSettings;Lstudio/sculk/text/Text;Lstudio/sculk/execution/SculkScope;ILjava/lang/Object;)Lstudio/sculk/chat/Chat;
+	public static final fun getPlayer (Lstudio/sculk/chat/ChatPlayer;)Lorg/bukkit/entity/Player;
+}
+
+public final class studio/sculk/chat/PaperClickCallbacks : studio/sculk/text/ClickCallbacks {
+	public fun <init> (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/execution/SculkScope;)V
+	public synthetic fun <init> (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/execution/SculkScope;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun create (Lstudio/sculk/ResourceScope;Lstudio/sculk/text/CallbackOptions;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/text/CallbackClick;
+	public final fun getKeyed ()Z
+}
+
+public final class studio/sculk/chat/PlayerTag : java/lang/Enum {
+	public static final field COLOR Lstudio/sculk/chat/PlayerTag;
+	public static final field DECORATION Lstudio/sculk/chat/PlayerTag;
+	public static final field GRADIENT Lstudio/sculk/chat/PlayerTag;
+	public static final field RAINBOW Lstudio/sculk/chat/PlayerTag;
+	public static final field RESET Lstudio/sculk/chat/PlayerTag;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/chat/PlayerTag;
+	public static fun values ()[Lstudio/sculk/chat/PlayerTag;
+}
+
+public abstract interface class studio/sculk/chat/Recipients {
+	public static final field Companion Lstudio/sculk/chat/Recipients$Companion;
+	public abstract fun includes (Lstudio/sculk/chat/ChatPlayer;Lstudio/sculk/chat/ChatPlayer;)Z
+}
+
+public final class studio/sculk/chat/Recipients$Companion {
+	public final fun all ([Lstudio/sculk/chat/Recipients;)Lstudio/sculk/chat/Recipients;
+	public final fun getEVERYONE ()Lstudio/sculk/chat/Recipients;
+	public final fun getSAME_WORLD ()Lstudio/sculk/chat/Recipients;
+	public final fun permission (Lstudio/sculk/permission/Permission;)Lstudio/sculk/chat/Recipients;
+	public final fun range (D)Lstudio/sculk/chat/Recipients;
+}
+
+public final class studio/sculk/chat/RelayedChat {
+	public fun <init> (Ljava/lang/String;Ljava/util/UUID;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/UUID;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getChannel ()Ljava/lang/String;
+	public final fun getSender ()Ljava/util/UUID;
+	public final fun getSenderName ()Ljava/lang/String;
+	public final fun getServer ()Ljava/lang/String;
+	public final fun getText ()Ljava/lang/String;
+}
+
+public final class studio/sculk/chat/testing/FakeChat : studio/sculk/chat/Chat {
+	public fun <init> (Lstudio/sculk/chat/ChatChannel;Ljava/util/List;Lstudio/sculk/chat/ChatSettings;Lstudio/sculk/text/Text;Lstudio/sculk/time/SculkClock;)V
+	public synthetic fun <init> (Lstudio/sculk/chat/ChatChannel;Ljava/util/List;Lstudio/sculk/chat/ChatSettings;Lstudio/sculk/text/Text;Lstudio/sculk/time/SculkClock;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun addChannel (Lstudio/sculk/chat/ChatChannel;)Lstudio/sculk/SculkResult;
+	public final fun blockedNotice (Ljava/lang/String;)Lnet/kyori/adventure/text/Component;
+	public fun channel (Ljava/lang/String;)Lstudio/sculk/chat/ChatChannel;
+	public final fun chat (Ljava/util/UUID;Ljava/lang/String;)Lstudio/sculk/chat/testing/FakeDelivery;
+	public final fun connect (Lstudio/sculk/chat/testing/FakeChatPlayer;)V
+	public fun delete (Lstudio/sculk/chat/ChatRecord;)Lstudio/sculk/SculkResult;
+	public fun deleteRecent (Ljava/util/UUID;)I
+	public final fun disconnect (Ljava/util/UUID;)V
+	public fun filter (Lstudio/sculk/chat/ChatFilter;I)Lstudio/sculk/SculkHandle;
+	public fun focus (Ljava/util/UUID;Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public fun focused (Ljava/util/UUID;)Lstudio/sculk/chat/ChatChannel;
+	public fun getChannels ()Ljava/util/List;
+	public fun getDefaultChannel ()Lstudio/sculk/chat/ChatChannel;
+	public fun getValues ()Lstudio/sculk/chat/ChatValueCache;
+	public final fun getWarnings ()Ljava/util/List;
+	public fun join (Ljava/util/UUID;Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public fun leave (Ljava/util/UUID;Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public fun memberships (Ljava/util/UUID;)Ljava/util/Set;
+	public fun mute (Lstudio/sculk/chat/MuteCheck;)Lstudio/sculk/SculkHandle;
+	public fun onFlag (Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkHandle;
+	public fun prefetch (Lkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
+	public fun receive (Lstudio/sculk/chat/RelayedChat;)Lstudio/sculk/SculkResult;
+	public fun recent ()Ljava/util/List;
+	public fun relay (Lstudio/sculk/chat/ChatRelay;)Lstudio/sculk/SculkHandle;
+	public fun speak (Ljava/util/UUID;Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/chat/testing/FakeChatPlayer : studio/sculk/chat/ChatPlayer {
+	public fun <init> (Ljava/util/UUID;Ljava/lang/String;Ljava/util/Set;Lstudio/sculk/chat/ChatPosition;Ljava/util/Set;)V
+	public synthetic fun <init> (Ljava/util/UUID;Ljava/lang/String;Ljava/util/Set;Lstudio/sculk/chat/ChatPosition;Ljava/util/Set;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun canSee (Ljava/util/UUID;)Z
+	public fun getAudience ()Lnet/kyori/adventure/audience/Audience;
+	public fun getDisplayName ()Lnet/kyori/adventure/text/Component;
+	public final fun getHiddenFrom ()Ljava/util/Set;
+	public fun getId ()Ljava/util/UUID;
+	public fun getName ()Ljava/lang/String;
+	public final fun getPermissions ()Ljava/util/Set;
+	public fun getPosition ()Lstudio/sculk/chat/ChatPosition;
+	public fun hasPermission (Ljava/lang/String;)Z
+	public fun setPosition (Lstudio/sculk/chat/ChatPosition;)V
+}
+
+public final class studio/sculk/chat/testing/FakeDelivery {
+	public fun <init> (Ljava/lang/String;Ljava/util/Map;Ljava/util/Set;Z)V
+	public final fun getBlocked ()Ljava/lang/String;
+	public final fun getMentioned ()Ljava/util/Set;
+	public final fun getRewritten ()Z
+	public final fun getSeen ()Ljava/util/Map;
+}
+

@@ -16,7 +16,7 @@ import kotlin.time.Duration.Companion.seconds
 @OptIn(SculkExperimental::class)
 class CallbackRegistryTest {
     private var now = 0L
-    private val registry = CallbackRegistry({ now }) { id -> ClickEvent.runCommand("/cb $id") }
+    private val registry = CallbackRegistry({ now }) { id, _ -> ClickEvent.runCommand("/cb $id") }
     private val scope = ResourceScope.root("test")
     private val alex = UUID(0, 1)
     private val sam = UUID(0, 2)
