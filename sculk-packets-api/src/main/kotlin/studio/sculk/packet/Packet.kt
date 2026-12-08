@@ -327,9 +327,17 @@ public class PacketType<P : Packet> private constructor(
         public val TRACKED_WAYPOINT: PacketType<TrackedWaypoint> =
             PacketType("tracked_waypoint", PacketDirection.CLIENTBOUND, TrackedWaypoint::class.java, rewritable = false)
 
+        /** Sent only; [Packets.canSend] says whether the backend can build it. */
+        public val TOAST: PacketType<Toast> =
+            PacketType("toast", PacketDirection.CLIENTBOUND, Toast::class.java, rewritable = false)
+
+        /** Sent only; [Packets.canSend] says whether the backend can build it. */
+        public val PLAYER_LIST_NAME: PacketType<PlayerListName> =
+            PacketType("player_list_name", PacketDirection.CLIENTBOUND, PlayerListName::class.java, rewritable = false)
+
         /**
-         * Every type a backend may decode for observers and guards; the scoreboard, player-list, equipment, rotation and waypoint types
-         * are sent only.
+         * Every type a backend may decode for observers and guards; the scoreboard, player-list, equipment, rotation, waypoint, toast
+         * and list-name types are sent only.
          */
         public val ALL: List<PacketType<*>> = listOf(
             BLOCK_CHANGE,
