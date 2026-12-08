@@ -44,7 +44,8 @@ public class CommandDispatcher(
 
     private suspend fun run(source: CommandSource, input: String): CommandResult {
         val reader = CommandReader(input)
-        val label = reader.readWord().lowercase()
+        // Matched exactly, as Paper's dispatchCommand does; Velocity lowercases the label before its tree sees it.
+        val label = reader.readWord()
         val spec = byLabel[label]?.takeIf { it.root.requirement.test(source) } ?: return CommandResult.UnknownCommand(input)
         return when (val match = match(spec.root, reader, source, emptyMap())) {
             is Match.Complete -> match.executor.run(CommandContext(source, input, label, match.values, text, messages, clock))

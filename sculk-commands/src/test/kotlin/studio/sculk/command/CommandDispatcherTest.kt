@@ -97,10 +97,13 @@ class CommandDispatcherTest {
     }
 
     @Test
-    fun `the command name and its aliases match in any case, as server labels do`() = runTest {
+    fun `the command name and its aliases match exactly, as Paper's command tree does`() = runTest {
         register(command("economy", "eco") { literal("give") { executes {} } })
-        listOf("ECO give", "Economy give", "/eCo give").forEach { input ->
+        listOf("eco give", "economy give", "/eco give").forEach { input ->
             assertEquals(CommandResult.Success, dispatcher.execute(steve, input), input)
+        }
+        listOf("ECO give", "Economy give", "/eCo give").forEach { input ->
+            assertTrue(dispatcher.execute(steve, input) is CommandResult.UnknownCommand, input)
         }
     }
 
