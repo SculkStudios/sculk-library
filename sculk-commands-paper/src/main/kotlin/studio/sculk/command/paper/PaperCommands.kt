@@ -19,7 +19,11 @@ import io.papermc.paper.command.brigadier.MessageComponentSerializer
 import io.papermc.paper.command.brigadier.argument.ArgumentTypes
 import io.papermc.paper.command.brigadier.argument.CustomArgumentType
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents
+import org.bukkit.Bukkit
+import org.bukkit.command.PluginIdentifiableCommand
+import org.bukkit.help.IndexHelpTopic
 import studio.sculk.SculkFailure
+import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkStable
 import studio.sculk.command.ArgumentHandle
@@ -37,6 +41,7 @@ import studio.sculk.service.find
 import studio.sculk.service.register
 import studio.sculk.text.Text
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import studio.sculk.command.CommandContext as SculkContext
 
@@ -55,6 +60,7 @@ public class PaperCommands internal constructor(
     public val messages: CommandMessages,
 ) {
     private val specs = CopyOnWriteArrayList<CommandSpec>()
+    private val labels: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     @Volatile
     private var published = false
@@ -65,8 +71,29 @@ public class PaperCommands internal constructor(
         runtime.plugin.lifecycleManager.registerEventHandler(LifecycleEvents.COMMANDS) { event ->
             published = true
             val registrar = event.registrar()
-            specs.forEach { spec -> registrar.register(compile(spec), spec.description, spec.aliases) }
+            specs.forEach { spec -> labels += registrar.register(compile(spec), spec.description, spec.aliases) }
         }
+        runtime.scope.resources.own(SculkHandle.once(::unregister))
+    }
+
+    /**
+     * Paper drops a disabled plugin's lifecycle handlers but keeps the command nodes they registered
+     * until the next datapack reload, and each node's executor holds the plugin's classes. Removing
+     * them through the command map is the public way to take them out of the dispatcher.
+     */
+    private fun unregister() {
+        val server = Bukkit.getServer()
+        if (labels.isEmpty() || server.isStopping) return
+        val known = server.commandMap.knownCommands
+        // A label another plugin has registered since stays: only this plugin's own nodes go.
+        val own = labels.filter { (known[it] as? PluginIdentifiableCommand)?.plugin === runtime.plugin }
+        own.forEach(known::remove)
+        labels.clear()
+        // The help map is built once at startup and keeps each command, and so the plugin, in its topics.
+        val topics = own.mapTo(HashSet()) { "/$it" }
+        server.helpMap.helpTopics.removeIf { it.name in topics || (it is IndexHelpTopic && it.name == runtime.plugin.name) }
+        // Trees already sent are not resent, as PaperPermissions resends nothing while stopping: on Java 21 the
+        // first send starts Paper's command-builder thread, which would keep this plugin's protection domain.
     }
 
     /**
