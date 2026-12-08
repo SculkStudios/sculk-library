@@ -86,6 +86,25 @@ class PipelineTest {
     }
 
     @Test
+    fun `the first refusing preload decides without waiting for slower ones and their values are released`() = runBlocking {
+        val released = CopyOnWriteArrayList<String>()
+        login.preload(PreloadKey<String>("quick"), timeout = 100.milliseconds) {
+            delay(5.seconds)
+            "never"
+        }
+        login.preload(PreloadKey<String>("slow", { released += it }), onFailure = OnFailure.Allow, timeout = 5.seconds) {
+            Thread.sleep(600)
+            "slow value"
+        }
+        val started = System.nanoTime()
+        assertInstanceOf(LoginDecision.Deny::class.java, login.admit(connection()))
+        val tookMillis = (System.nanoTime() - started) / 1_000_000
+        assertTrue(tookMillis < 500, "refused after $tookMillis ms")
+        delay(900)
+        assertEquals(listOf("slow value"), released)
+    }
+
+    @Test
     fun `a failing preload with allow on failure lets the player in without the value`() = runBlocking {
         val cosmetics = PreloadKey<String>("cosmetics")
         login.preload(cosmetics, onFailure = OnFailure.Allow) { error("database down") }
