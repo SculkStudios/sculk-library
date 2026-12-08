@@ -459,12 +459,14 @@ public final class studio/sculk/effect/SoundCue$Companion {
 }
 
 public final class studio/sculk/effect/SoundCueBuilder {
-	public final fun after (ILnet/kyori/adventure/key/Key;Lnet/kyori/adventure/sound/Sound$Source;FF)V
-	public final fun after (ILnet/kyori/adventure/sound/Sound;)V
-	public static synthetic fun after$default (Lstudio/sculk/effect/SoundCueBuilder;ILnet/kyori/adventure/key/Key;Lnet/kyori/adventure/sound/Sound$Source;FFILjava/lang/Object;)V
-	public final fun at (ILnet/kyori/adventure/key/Key;Lnet/kyori/adventure/sound/Sound$Source;FF)V
-	public final fun at (ILnet/kyori/adventure/sound/Sound;)V
-	public static synthetic fun at$default (Lstudio/sculk/effect/SoundCueBuilder;ILnet/kyori/adventure/key/Key;Lnet/kyori/adventure/sound/Sound$Source;FFILjava/lang/Object;)V
+	public final fun after (ILnet/kyori/adventure/key/Key;Lnet/kyori/adventure/sound/Sound$Source;FFLjava/lang/Float;)V
+	public final fun after (ILnet/kyori/adventure/sound/Sound;Ljava/lang/Float;)V
+	public static synthetic fun after$default (Lstudio/sculk/effect/SoundCueBuilder;ILnet/kyori/adventure/key/Key;Lnet/kyori/adventure/sound/Sound$Source;FFLjava/lang/Float;ILjava/lang/Object;)V
+	public static synthetic fun after$default (Lstudio/sculk/effect/SoundCueBuilder;ILnet/kyori/adventure/sound/Sound;Ljava/lang/Float;ILjava/lang/Object;)V
+	public final fun at (ILnet/kyori/adventure/key/Key;Lnet/kyori/adventure/sound/Sound$Source;FFLjava/lang/Float;)V
+	public final fun at (ILnet/kyori/adventure/sound/Sound;Ljava/lang/Float;)V
+	public static synthetic fun at$default (Lstudio/sculk/effect/SoundCueBuilder;ILnet/kyori/adventure/key/Key;Lnet/kyori/adventure/sound/Sound$Source;FFLjava/lang/Float;ILjava/lang/Object;)V
+	public static synthetic fun at$default (Lstudio/sculk/effect/SoundCueBuilder;ILnet/kyori/adventure/sound/Sound;Ljava/lang/Float;ILjava/lang/Object;)V
 }
 
 public final class studio/sculk/effect/SoundCueKt {
@@ -474,13 +476,16 @@ public final class studio/sculk/effect/SoundCueKt {
 public final class studio/sculk/effect/SoundStep {
 	public static final field AUDIBLE_BLOCKS D
 	public static final field Companion Lstudio/sculk/effect/SoundStep$Companion;
-	public fun <init> (ILnet/kyori/adventure/sound/Sound;)V
+	public fun <init> (ILnet/kyori/adventure/sound/Sound;Ljava/lang/Float;)V
+	public synthetic fun <init> (ILnet/kyori/adventure/sound/Sound;Ljava/lang/Float;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()I
 	public final fun component2 ()Lnet/kyori/adventure/sound/Sound;
-	public final fun copy (ILnet/kyori/adventure/sound/Sound;)Lstudio/sculk/effect/SoundStep;
-	public static synthetic fun copy$default (Lstudio/sculk/effect/SoundStep;ILnet/kyori/adventure/sound/Sound;ILjava/lang/Object;)Lstudio/sculk/effect/SoundStep;
+	public final fun component3 ()Ljava/lang/Float;
+	public final fun copy (ILnet/kyori/adventure/sound/Sound;Ljava/lang/Float;)Lstudio/sculk/effect/SoundStep;
+	public static synthetic fun copy$default (Lstudio/sculk/effect/SoundStep;ILnet/kyori/adventure/sound/Sound;Ljava/lang/Float;ILjava/lang/Object;)Lstudio/sculk/effect/SoundStep;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAudibleRange ()D
+	public final fun getRange ()Ljava/lang/Float;
 	public final fun getSound ()Lnet/kyori/adventure/sound/Sound;
 	public final fun getTick ()I
 	public fun hashCode ()I

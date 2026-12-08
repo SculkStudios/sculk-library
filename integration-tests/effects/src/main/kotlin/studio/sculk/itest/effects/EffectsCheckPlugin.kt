@@ -256,6 +256,20 @@ class EffectsCheckPlugin : SculkPaperPlugin(), Listener {
                     "heard at ${mine.fields[4]}, OtherBot heard the chosen one too: $otherHeard"
             }
 
+            results.verdict("a-ranged-sound-carries-its-range") {
+                // Paper 26.4 sends the range itself; older servers send the volume that carries as far.
+                val inline = runCatching {
+                    org.bukkit.Sound::class.java.getMethod("create", Key::class.java, Float::class.javaObjectType)
+                }.isSuccess
+                val horn = soundCue { at(0, Key.key("sculk-itest:horn"), Sound.Source.AMBIENT, volume = 0.5f, range = 40f) }
+                effects.play(horn, Origin.at(home.clone().add(0.0, 0.0, 24.0)), Viewers.only(player))
+                val heard = bot.await("SOUND") { it.fields[0] == "sculk-itest:horn" }
+                val volume = heard.fields[2].toFloat()
+                val range = heard.fields.getOrElse(5) { "" }
+                val ok = if (inline) range == "40.0" && volume == 0.5f else range.isEmpty() && volume == 2.5f
+                ok to "inline $inline, heard ${heard.fields}"
+            }
+
             results.verdict("a-sound-following-an-entity-is-sent-as-the-entitys") {
                 val chime = SoundCue.of(Sound.sound(Key.key("block.amethyst_block.chime"), Sound.Source.PLAYER, 1f, 1f))
                 effects.play(chime, Origin.following(player), Viewers.only(player))

@@ -35,6 +35,7 @@ registerServerSuite(
         "a-cue-plays-its-sounds-in-order-on-time",
         "a-sound-at-a-place-reaches-its-listeners",
         "a-sound-following-an-entity-is-sent-as-the-entitys",
+        "a-ranged-sound-carries-its-range",
         "post-effects-or-unsupported-capability",
         "waypoints-or-unsupported-capability",
         "hiding-takes-a-player-off-the-locator-bar",
