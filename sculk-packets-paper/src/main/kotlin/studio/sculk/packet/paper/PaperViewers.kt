@@ -1,4 +1,4 @@
-package studio.sculk.packet.packetevents
+package studio.sculk.packet.paper
 
 import io.papermc.paper.event.packet.PlayerChunkLoadEvent
 import net.kyori.adventure.text.Component
@@ -14,9 +14,9 @@ import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerQuitEvent
 import studio.sculk.SculkHandle
+import studio.sculk.annotation.SculkInternal
 import studio.sculk.execution.EntityRef
 import studio.sculk.execution.ExecutionContext
-import studio.sculk.execution.SculkExecutor
 import studio.sculk.execution.WorldKey
 import studio.sculk.packet.BlockPosition
 import studio.sculk.packet.EntityPosition
@@ -29,17 +29,24 @@ import java.lang.invoke.MethodHandles
 import java.lang.invoke.MethodType
 import java.util.UUID
 
-/** The Paper half of a backend: players, worlds, entity ids, real blocks, chunk sends and departures. */
-internal class PaperViewers(private val runtime: PaperRuntime) {
-    fun player(viewer: UUID): Player? = Bukkit.getPlayer(viewer)
+/** The Paper half of every packet backend: players, worlds, entity ids, real blocks, chunk sends and departures. Not API. */
+@SculkInternal
+public class PaperViewers(private val runtime: PaperRuntime) {
+    /** The online player [viewer], or null. */
+    public fun player(viewer: UUID): Player? = Bukkit.getPlayer(viewer)
 
     // A field read of the player's current level; racy across a world change, which chunk sends then correct.
-    fun world(viewer: UUID): WorldKey? = player(viewer)?.world?.let(::keyOf)
 
-    fun entity(viewer: UUID): EntityRef? = player(viewer)?.ref
+    /** The world [viewer] is in, or null when offline. */
+    public fun world(viewer: UUID): WorldKey? = player(viewer)?.world?.let(::keyOf)
+
+    /** [viewer] as an entity reference, or null when offline. */
+    public fun entity(viewer: UUID): EntityRef? = player(viewer)?.ref
 
     // Read on the viewer's own thread. The attribute exists from 1.20.5; the fallback covers a server that strips it.
-    fun reach(viewer: UUID): ViewerReach? {
+
+    /** Where [viewer]'s eyes are and how far they reach, or null when offline. */
+    public fun reach(viewer: UUID): ViewerReach? {
         val player = player(viewer) ?: return null
         val eye = player.eyeLocation
         val range = player.getAttribute(Attribute.ENTITY_INTERACTION_RANGE)?.value
@@ -47,13 +54,15 @@ internal class PaperViewers(private val runtime: PaperRuntime) {
         return ViewerReach(keyOf(player.world), EntityPosition(eye.x, eye.y, eye.z), range)
     }
 
-    fun kick(viewer: UUID, reason: String) {
+    /** Disconnects [viewer] with [reason]. */
+    public fun kick(viewer: UUID, reason: String) {
         player(viewer)?.kick(Component.text(reason))
     }
 
+    /** An entity id the server will never hand out to a real entity in [world]. */
     // UnsafeValues is deprecated as unsupported, yet it is the only source of ids the server will never reuse.
     @Suppress("DEPRECATION")
-    fun nextEntityId(world: WorldKey): Int {
+    public fun nextEntityId(world: WorldKey): Int {
         val unsafe: Any = Bukkit.getUnsafe()
         val perWorld = PER_WORLD_ID
         return if (perWorld != null) {
@@ -63,34 +72,29 @@ internal class PaperViewers(private val runtime: PaperRuntime) {
         }
     }
 
-    fun worldOf(key: WorldKey): World {
+    /** The loaded world [key]; throws when it is not loaded. */
+    public fun worldOf(key: WorldKey): World {
         val namespaced = requireNotNull(NamespacedKey.fromString(key.value)) { "$key is not a namespaced key." }
         return requireNotNull(Bukkit.getWorld(namespaced)) { "No world $key is loaded." }
     }
 
     /** Sends the real blocks at [positions], read on each chunk's region; an unloaded chunk arrives whole when it loads. */
-    fun resendBlocks(viewer: UUID, world: WorldKey, positions: Collection<BlockPosition>) {
+    public fun resendBlocks(viewer: UUID, world: WorldKey, positions: Collection<BlockPosition>) {
         positions.groupBy { it.chunkX to it.chunkZ }.forEach { (chunk, here) ->
-            runtime.scope.execution.executor.schedule(
-                ExecutionContext.Region(world, chunk.first, chunk.second),
-                0,
-                object : SculkExecutor.Work {
-                    override fun run() {
-                        val bukkit = Bukkit.getWorld(requireNotNull(NamespacedKey.fromString(world.value))) ?: return
-                        val player = player(viewer) ?: return
-                        if (!bukkit.isChunkLoaded(chunk.first, chunk.second)) return
-                        here.forEach { at ->
-                            val block = bukkit.getBlockAt(at.x, at.y, at.z)
-                            player.sendBlockChange(block.location, block.blockData)
-                        }
-                    }
-                },
-            )
+            runtime.ownerTasks.on(ExecutionContext.Region(world, chunk.first, chunk.second), 1, refused = {}, settled = {}) {
+                val bukkit = Bukkit.getWorld(requireNotNull(NamespacedKey.fromString(world.value))) ?: return@on
+                val player = player(viewer) ?: return@on
+                if (!bukkit.isChunkLoaded(chunk.first, chunk.second)) return@on
+                here.forEach { at ->
+                    val block = bukkit.getBlockAt(at.x, at.y, at.z)
+                    player.sendBlockChange(block.location, block.blockData)
+                }
+            }
         }
     }
 
     /** Reports chunk sends and departures to [sink] until the handle closes. */
-    fun listen(sink: PacketSink): SculkHandle {
+    public fun listen(sink: PacketSink): SculkHandle {
         val listener = object : Listener {
             // Paper fires this right after queueing the chunk, so what is sent here arrives after it.
             @EventHandler(priority = EventPriority.MONITOR)

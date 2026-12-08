@@ -50,9 +50,11 @@ logger.info("Packets over ${packets.backend}")
 
 `Packets(sculk)` returns `UnsupportedCapability` when neither PacketEvents nor ProtocolLib is
 installed and enabled, naming why each was not used. Call it once the packet plugin has enabled:
-from `start` with the plugin in `softdepend` or `depend`. Everything it registers ends when the
-scope you pass (the plugin's by default) closes. `backends` takes provider class names to try in
-order; `PacketBackends.DEFAULT` is PacketEvents, then ProtocolLib.
+from `start` with the plugin in `softdepend` or `depend`. The first call that finds a backend makes
+the plugin's one packet engine; every later call, and every `find` in the packet modules
+(`PacketBoards`, `PacketSceneTexts`, `PacketNpcs`, `PositionalWaypoints`), shares it, and it closes
+with the runtime. A failure is not kept, so calling again later tries again. `backends` takes
+provider class names to try in order; `PacketBackends.DEFAULT` is PacketEvents, then ProtocolLib.
 
 Use packets only for what the platform cannot do: client-only entities, per-viewer metadata and
 reading or changing packets in flight. Paper already sends client blocks, equipment and per-player

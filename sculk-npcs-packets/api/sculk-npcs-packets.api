@@ -12,7 +12,7 @@ public final class studio/sculk/npc/packets/PacketNpcs : studio/sculk/npc/NpcDra
 }
 
 public final class studio/sculk/npc/packets/PacketNpcs$Companion {
-	public final fun find (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/execution/SculkScope;ZD)Lstudio/sculk/SculkResult;
-	public static synthetic fun find$default (Lstudio/sculk/npc/packets/PacketNpcs$Companion;Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/execution/SculkScope;ZDILjava/lang/Object;)Lstudio/sculk/SculkResult;
+	public final fun find (Lstudio/sculk/paper/PaperRuntime;ZD)Lstudio/sculk/SculkResult;
+	public static synthetic fun find$default (Lstudio/sculk/npc/packets/PacketNpcs$Companion;Lstudio/sculk/paper/PaperRuntime;ZDILjava/lang/Object;)Lstudio/sculk/SculkResult;
 }
 
