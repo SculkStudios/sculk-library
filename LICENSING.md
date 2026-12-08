@@ -138,7 +138,7 @@ Three supported ways to ship Sculk inside a plugin, in order of preference:
 | Dependency lockfiles | Not used. No dependency uses a dynamic version, so resolution is already fixed, and verification fails on any artifact whose checksum is not recorded, which also catches a changed transitive dependency. Lockfiles would add one file per project without catching anything more. |
 | CycloneDX SBOM | Since M7. Every published module carries `<artifact>-<version>-cyclonedx.json` (CycloneDX 1.6) of its runtime classpath, except the Gradle plugin, whose publications also go to the Plugin Portal, which refuses JSON classifiers; `./gradlew cyclonedxBom` writes the aggregate of all of them to `build/reports/cyclonedx/bom.json`. The SBOMs carry no serial number, build URL or generation time, so they rebuild byte for byte like the jars. |
 | Central bundle | Since M7. `sculk.release` gathers every published module into one Central Portal deployment (nmcp, `USER_MANAGED`); `verifyCentralBundle` checks it (every component, POM name, description, URL, licence, developer and SCM, jar, sources and javadoc, SBOM, matching `.md5` and `.sha1`, and an `.asc` beside every file for a release) and the upload depends on it. Rehearsed with a throwaway key; no upload has been made. |
-| Reproducible artifacts | Since M7. Archives have fixed timestamps and entry order; `writeReleaseChecksums` lists the SHA-256 of every file in the bundle except signatures, and `checkReleaseReproducible -Psculk.release.reference=<file>` compares it with a build of the same commit in another directory. The rehearsal workflow does that on two runners' paths. |
+| Reproducible artifacts | Since M7. Archives have fixed timestamps and entry order; `writeReleaseChecksums` lists the SHA-256 of every file in the bundle except signatures, and `checkReleaseReproducible -Psculk.release.reference=<file>` compares it with a build of the same commit in another directory. The `Release rehearsal` workflow builds twice in two directories of one runner and compares; a second runner image and a comparison with what Central serves are still to come. |
 | Signed releases | Signing is wired (`signingInMemoryKey`, ADR-0015) and proved with a throwaway key; the release key and its environment wait for the repository to be public (environments and required reviewers are ignored on a private Free-plan repository). |
 | GitHub build-provenance attestations | M7, blocked: attestations need the repository public on the Free, Pro and Team plans (`docs/research/n-m7-hardening-and-release.md` §4). |
 | Comparison of the published artifacts with a rebuild | M7, after the first upload |
@@ -153,3 +153,14 @@ from each repository on 2026-12-08:
 | --- | --- | --- | --- |
 | CycloneDX Gradle plugin 3.6.1 (`org.cyclonedx.bom`) | Apache-2.0 | SBOMs | Build classpath only. Brings `cyclonedx-core-java`, Jackson, `packageurl-java`, `json-schema-validator` and parts of Maven's resolver into the build (Apache-2.0 or MIT). |
 | nmcp 1.6.2 (`com.gradleup.nmcp`) | MIT | The Central Portal bundle and its upload | Build classpath only; resolves `nmcp-tasks` 1.6.2 (MIT) when its tasks run. vanniktech still writes the POMs and signs. |
+
+## CI actions and scanners
+
+What runs in GitHub Actions, and the terms that matter. None of it reaches an artifact. Read 2026-12-08.
+
+| Tool | Licence or terms | Notes |
+| --- | --- | --- |
+| `actions/checkout`, `actions/setup-java`, `actions/upload-artifact` | MIT | Pinned by commit SHA. |
+| `gradle/actions/setup-gradle` v6 | The action is MIT; its default "Enhanced Caching" is a proprietary component, free for public repositories and a "Free Preview" for private ones. `cache-provider: basic` is the MIT-only path. | CI uses the default while the repository is private. If it stays private past the preview, or the preview's terms change, set `cache-provider: basic` (less effective caching; how much is unmeasured). Once public, Enhanced Caching is free. |
+| gitleaks 8.30.1 | MIT | The binary, downloaded by SHA-256 in the `secrets` job. Not `gitleaks-action`: since v2 that action is no longer MIT and needs a licence key (free, by sign-up) for organisation repositories, which `SculkStudios` is. |
+| osv-scanner 2.7.1 | Apache-2.0 | The binary, downloaded by SHA-256, scans the aggregate SBOM in the build job. Needs no account or key. |
