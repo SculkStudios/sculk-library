@@ -34,7 +34,11 @@ internal object NewerApi {
     // Equippable gained these in Minecraft 1.21.5 and 1.21.6; the first anchor with them is 1.21.11.
     private val equipOnInteract by lazy { method(Equippable.Builder::class.java, "equipOnInteract", bool) }
     private val canBeSheared by lazy { method(Equippable.Builder::class.java, "canBeSheared", bool) }
-    private val shearSound by lazy { method(Equippable.Builder::class.java, "shearSound", Key::class.java) }
+
+    // A Key until 26.3, a Sound from 26.4 (ComponentSounds).
+    private val shearSound by lazy {
+        Equippable.Builder::class.java.methods.firstOrNull { it.name == "shearSound" && it.parameterCount == 1 }
+    }
     private val toolCreative by lazy { method(Tool.Builder::class.java, "canDestroyBlocksInCreative", bool) }
 
     val hasEquippableExtras: Boolean get() = equipOnInteract != null && canBeSheared != null && shearSound != null
@@ -65,7 +69,7 @@ internal object NewerApi {
     fun equippableExtras(builder: Equippable.Builder, equippable: studio.sculk.item.Equippable) {
         equipOnInteract?.invoke(builder, equippable.equipOnInteract)
         canBeSheared?.invoke(builder, equippable.canBeSheared)
-        equippable.shearSound?.let { shearSound?.invoke(builder, it) }
+        equippable.shearSound?.let { ComponentSounds.set(Equippable.Builder::class.java, builder, "shearSound", it) }
     }
 
     /** The newer fields of [equippable], or the defaults where this server lacks them. */
@@ -73,7 +77,7 @@ internal object NewerApi {
         val type = Equippable::class.java
         val interact = method(type, "equipOnInteract")?.invoke(equippable) as? Boolean ?: false
         val sheared = method(type, "canBeSheared")?.invoke(equippable) as? Boolean ?: false
-        val sound = method(type, "shearSound")?.invoke(equippable) as? Key
+        val sound = if (method(type, "shearSound") != null) ComponentSounds.get(type, equippable, "shearSound") else null
         return Triple(interact, sheared, sound)
     }
 
