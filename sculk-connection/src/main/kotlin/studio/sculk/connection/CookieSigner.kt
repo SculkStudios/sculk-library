@@ -3,7 +3,9 @@ package studio.sculk.connection
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.Secret
+import studio.sculk.SecretPolicy
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.map
 import studio.sculk.time.SculkClock
 import java.nio.ByteBuffer
 import java.security.MessageDigest
@@ -72,9 +74,6 @@ public class CookieSigner private constructor(private val key: ByteArray, privat
 
     @SculkExperimental
     public companion object {
-        /** The shortest secret accepted, in bytes of its UTF-8 form: 256 bits, the size of the MAC. */
-        public const val MIN_SECRET_BYTES: Int = 32
-
         private const val ALGORITHM = "HmacSHA256"
         private const val VERSION: Byte = 1
         private const val HEADER = 1 + Long.SIZE_BYTES
@@ -82,20 +81,10 @@ public class CookieSigner private constructor(private val key: ByteArray, privat
         private val DOMAIN = "sculk-cookie-v1".toByteArray(Charsets.US_ASCII)
 
         /**
-         * A signer for [secret], or [SculkFailure.InvalidInput] when it is shorter than [MIN_SECRET_BYTES].
-         * The secret usually comes from configuration; generate it once with a secure random source.
+         * A signer for [secret], or [SculkFailure.InvalidInput] when it fails [SecretPolicy] (under 32
+         * bytes). The secret usually comes from configuration; generate it once with a secure random source.
          */
-        public fun of(secret: Secret, clock: SculkClock = SculkClock.SYSTEM): SculkResult<CookieSigner> {
-            val bytes = secret.reveal().toByteArray(Charsets.UTF_8)
-            if (bytes.size < MIN_SECRET_BYTES) {
-                return SculkFailure.InvalidInput(
-                    "cookie signing secret",
-                    "at least $MIN_SECRET_BYTES bytes",
-                    "${bytes.size} bytes",
-                    hint = "Generate a long random secret, for example 48 random bytes as hex, and keep it in configuration.",
-                )
-            }
-            return SculkResult.success(CookieSigner(bytes, clock))
-        }
+        public fun of(secret: Secret, clock: SculkClock = SculkClock.SYSTEM): SculkResult<CookieSigner> =
+            SecretPolicy.check(secret, "cookie signing secret").map { CookieSigner(it.reveal().toByteArray(Charsets.UTF_8), clock) }
     }
 }

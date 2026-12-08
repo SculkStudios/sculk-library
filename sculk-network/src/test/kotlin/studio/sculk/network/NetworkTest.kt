@@ -47,7 +47,13 @@ class NetworkTest {
         runtime.start()
         runtimes += runtime
         return await(runtime) {
-            Network.open(runtime, PluginMessagingTransport(messaging), NetworkSettings(name, Secret(secret))).getOrThrow()
+            Network.open(
+                runtime.scope,
+                NetworkSettings(name, Secret(secret)),
+                PluginMessagingTransport(messaging),
+                runtime.log,
+                runtime.clock,
+            ).getOrThrow()
         }
     }
 
@@ -72,7 +78,14 @@ class NetworkTest {
         val runtime = FakeRuntime(name, if (name == Network.PROXY) FakeRuntime.velocity() else FakeRuntime.paper()).also { it.start() }
         runtimes += runtime
         return await(runtime) {
-            Network.open(runtime, bus.transport(), NetworkSettings(name, Secret(SECRET), identity = identity)).getOrThrow()
+            Network.open(
+                runtime.scope,
+                NetworkSettings(name, Secret(SECRET), identity = identity),
+                bus.transport(),
+                runtime.log,
+                runtime.clock,
+            )
+                .getOrThrow()
         }
     }
 
@@ -161,7 +174,7 @@ class NetworkTest {
         listOf(
             "not a frame".toByteArray(),
             tampered,
-            frame("another-secret-entirely", 2),
+            frame("another-secret-entirely-of-thirty-two-bytes", 2),
             genuine,
             genuine,
             frame(SECRET, 3, sentAt = clock.now().toEpochMilli() - 61_000),
@@ -183,7 +196,7 @@ class NetworkTest {
         runtimes += runtime
         val bus = Bus()
         val settings = NetworkSettings("lobby", Secret(SECRET), replayCapacity = 2)
-        val lobby = await(runtime) { Network.open(runtime, bus.transport(), settings).getOrThrow() }
+        val lobby = await(runtime) { Network.open(runtime.scope, settings, bus.transport(), runtime.log, runtime.clock).getOrThrow() }
         val heard = CopyOnWriteArrayList<String>()
         lobby.listen(ANNOUNCE, ExecutionContext.Async) { _, message -> heard += message.text }
         val codec = FrameCodec(Secret(SECRET))
@@ -436,6 +449,6 @@ class NetworkTest {
     }
 
     private companion object {
-        const val SECRET = "a-shared-secret-of-some-length"
+        const val SECRET = "a-shared-secret-of-at-least-thirty-two-bytes"
     }
 }

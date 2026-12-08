@@ -9,7 +9,9 @@ import kotlin.time.Duration.Companion.seconds
  * Bounds on one request. A body above [maxBodyBytes] gets 413 and is not read further; a request
  * whose body read and handler together take longer than [requestTimeout] gets 503 and its handler
  * is cancelled; a connection idle for [idleTimeout] is closed by the engine. A request target longer
- * than [maxTargetLength] characters gets 414.
+ * than [maxTargetLength] characters gets 414. At most [maxConcurrentRequests] requests read their
+ * body and run their handler at once, so buffered bodies stay bounded however many clients connect;
+ * one more gets 503 with `Retry-After` before its body is read.
  */
 @SculkExperimental
 public class WebLimits(
@@ -17,8 +19,10 @@ public class WebLimits(
     public val requestTimeout: Duration = 30.seconds,
     public val idleTimeout: Duration = 45.seconds,
     public val maxTargetLength: Int = 4096,
+    public val maxConcurrentRequests: Int = 64,
 ) {
     init {
+        require(maxConcurrentRequests >= 1) { "maxConcurrentRequests is at least 1, not $maxConcurrentRequests." }
         require(maxBodyBytes >= 0) { "maxBodyBytes is zero or more, not $maxBodyBytes." }
         require(requestTimeout.isPositive() && requestTimeout.isFinite()) { "requestTimeout is positive and finite, not $requestTimeout." }
         require(idleTimeout >= 1.seconds && idleTimeout.isFinite()) { "idleTimeout is at least a second and finite, not $idleTimeout." }

@@ -31,28 +31,21 @@ public final class studio/sculk/update/UpdateChecker$Companion {
 	public static synthetic fun http-ck1zr5g$default (Lstudio/sculk/update/UpdateChecker$Companion;Lstudio/sculk/update/UpdateSource;Ljava/lang/String;JJLstudio/sculk/time/SculkClock;ILjava/lang/Object;)Lstudio/sculk/update/UpdateChecker;
 }
 
-public final class studio/sculk/update/UpdateNotices {
+public final class studio/sculk/update/UpdateNotices : studio/sculk/SculkHandle {
+	public fun close ()V
 	public final fun getEnabled ()Z
 	public final fun getStatus ()Lstudio/sculk/update/UpdateStatus;
 	public final fun greet (Lnet/kyori/adventure/audience/Audience;Lstudio/sculk/permission/PermissionSubject;)V
-	public final fun stop ()V
 }
 
 public final class studio/sculk/update/UpdateSettings {
 	public static final field Companion Lstudio/sculk/update/UpdateSettings$Companion;
 	public fun <init> ()V
-	public fun <init> (ZZI)V
-	public synthetic fun <init> (ZZIILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Z
-	public final fun component2 ()Z
-	public final fun component3 ()I
-	public final fun copy (ZZI)Lstudio/sculk/update/UpdateSettings;
-	public static synthetic fun copy$default (Lstudio/sculk/update/UpdateSettings;ZZIILjava/lang/Object;)Lstudio/sculk/update/UpdateSettings;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getCheckEveryHours ()I
+	public synthetic fun <init> (ZZJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (ZZJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getCheckEvery-UwyO8pc ()J
 	public final fun getEnabled ()Z
 	public final fun getNotifyOnJoin ()Z
-	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -168,8 +161,8 @@ public final class studio/sculk/update/Updates {
 	public static final field DEFAULT_TEMPLATE Ljava/lang/String;
 	public static final field DISABLE_PROPERTY Ljava/lang/String;
 	public static final field INSTANCE Lstudio/sculk/update/Updates;
-	public final fun start-B8UsjHI (Lstudio/sculk/runtime/SculkRuntime;Lstudio/sculk/update/UpdateChecker;Lstudio/sculk/update/UpdateSettings;Ljava/lang/String;Lstudio/sculk/text/Text;Ljava/lang/String;J)Lstudio/sculk/update/UpdateNotices;
-	public static synthetic fun start-B8UsjHI$default (Lstudio/sculk/update/Updates;Lstudio/sculk/runtime/SculkRuntime;Lstudio/sculk/update/UpdateChecker;Lstudio/sculk/update/UpdateSettings;Ljava/lang/String;Lstudio/sculk/text/Text;Ljava/lang/String;JILjava/lang/Object;)Lstudio/sculk/update/UpdateNotices;
+	public final fun open-oluzAQE (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/update/UpdateSettings;Lstudio/sculk/update/UpdateChecker;Lstudio/sculk/runtime/SculkLog;Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/text/Text;Ljava/lang/String;J)Lstudio/sculk/update/UpdateNotices;
+	public static synthetic fun open-oluzAQE$default (Lstudio/sculk/update/Updates;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/update/UpdateSettings;Lstudio/sculk/update/UpdateChecker;Lstudio/sculk/runtime/SculkLog;Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/text/Text;Ljava/lang/String;JILjava/lang/Object;)Lstudio/sculk/update/UpdateNotices;
 }
 
 public final class studio/sculk/update/testing/FakeUpdateChecker : studio/sculk/update/UpdateChecker {

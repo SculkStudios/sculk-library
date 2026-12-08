@@ -1,4 +1,4 @@
-public abstract interface class studio/sculk/cache/Cache {
+public abstract interface class studio/sculk/cache/Cache : studio/sculk/SculkHandle {
 	public static final field Companion Lstudio/sculk/cache/Cache$Companion;
 	public abstract fun estimatedSize ()J
 	public abstract fun get (Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -10,8 +10,8 @@ public abstract interface class studio/sculk/cache/Cache {
 }
 
 public final class studio/sculk/cache/Cache$Companion {
-	public final fun local (Lkotlinx/coroutines/CoroutineScope;Lstudio/sculk/cache/CacheSettings;Lstudio/sculk/time/SculkClock;Lkotlin/coroutines/CoroutineContext;)Lstudio/sculk/cache/Cache;
-	public static synthetic fun local$default (Lstudio/sculk/cache/Cache$Companion;Lkotlinx/coroutines/CoroutineScope;Lstudio/sculk/cache/CacheSettings;Lstudio/sculk/time/SculkClock;Lkotlin/coroutines/CoroutineContext;ILjava/lang/Object;)Lstudio/sculk/cache/Cache;
+	public final fun open (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/cache/CacheSettings;Lstudio/sculk/time/SculkClock;Lkotlin/coroutines/CoroutineContext;)Lstudio/sculk/cache/Cache;
+	public static synthetic fun open$default (Lstudio/sculk/cache/Cache$Companion;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/cache/CacheSettings;Lstudio/sculk/time/SculkClock;Lkotlin/coroutines/CoroutineContext;ILjava/lang/Object;)Lstudio/sculk/cache/Cache;
 }
 
 public abstract interface class studio/sculk/cache/CacheLookup {
@@ -45,18 +45,10 @@ public final class studio/sculk/cache/CacheLookup$Present : studio/sculk/cache/C
 public final class studio/sculk/cache/CacheSettings {
 	public synthetic fun <init> (JLkotlin/time/Duration;Lkotlin/time/Duration;Lkotlin/time/Duration;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (JLkotlin/time/Duration;Lkotlin/time/Duration;Lkotlin/time/Duration;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()J
-	public final fun component2-FghU774 ()Lkotlin/time/Duration;
-	public final fun component3-FghU774 ()Lkotlin/time/Duration;
-	public final fun component4-FghU774 ()Lkotlin/time/Duration;
-	public final fun copy-PsnFbKw (JLkotlin/time/Duration;Lkotlin/time/Duration;Lkotlin/time/Duration;)Lstudio/sculk/cache/CacheSettings;
-	public static synthetic fun copy-PsnFbKw$default (Lstudio/sculk/cache/CacheSettings;JLkotlin/time/Duration;Lkotlin/time/Duration;Lkotlin/time/Duration;ILjava/lang/Object;)Lstudio/sculk/cache/CacheSettings;
-	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAbsentFor-FghU774 ()Lkotlin/time/Duration;
 	public final fun getExpireAfterAccess-FghU774 ()Lkotlin/time/Duration;
 	public final fun getExpireAfterWrite-FghU774 ()Lkotlin/time/Duration;
 	public final fun getMaximumSize ()J
-	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 

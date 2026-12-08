@@ -31,7 +31,8 @@ public abstract interface class studio/sculk/network/Network : studio/sculk/Scul
 public final class studio/sculk/network/Network$Companion {
 	public static final field BROADCAST Ljava/lang/String;
 	public static final field PROXY Ljava/lang/String;
-	public final fun open (Lstudio/sculk/runtime/SculkRuntime;Lstudio/sculk/network/NetworkTransport;Lstudio/sculk/network/NetworkSettings;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun open (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/network/NetworkSettings;Lstudio/sculk/network/NetworkTransport;Lstudio/sculk/runtime/SculkLog;Lstudio/sculk/time/SculkClock;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun open$default (Lstudio/sculk/network/Network$Companion;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/network/NetworkSettings;Lstudio/sculk/network/NetworkTransport;Lstudio/sculk/runtime/SculkLog;Lstudio/sculk/time/SculkClock;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class studio/sculk/network/Network$DefaultImpls {
@@ -84,7 +85,6 @@ public final class studio/sculk/network/NetworkSettings {
 	public static final field DEFAULT_MAX_PAYLOAD I
 	public static final field DEFAULT_REPLAY_CAPACITY I
 	public static final field MAX_PAYLOAD_LIMIT I
-	public static final field MIN_SECRET_LENGTH I
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;IJJLstudio/sculk/network/NodeIdentity;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;IJJLstudio/sculk/network/NodeIdentity;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getIdentity ()Lstudio/sculk/network/NodeIdentity;

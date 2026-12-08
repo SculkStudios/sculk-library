@@ -1,6 +1,7 @@
 package studio.sculk.resourcepack
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.future.await
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
@@ -20,6 +21,7 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toJavaDuration
@@ -98,7 +100,7 @@ public sealed class PackFailure : SculkFailure() {
 /**
  * Packs uploaded somewhere else, such as a CDN, under [baseUrl]: the pack named `name` downloads from
  * `baseUrl/name.zip`. [publish] computes the SHA-1 of the bytes it is given; the operator uploads the
- * same bytes. With [verify], [publish] downloads the URL (at most [maxBytes], within [timeout]) and
+ * same bytes. With [verify], [publish] downloads the URL (at most [maxBytes], within [operationTimeout]) and
  * fails with [PackFailure.HashMismatch] when it serves anything else, so a stale upload never reaches a
  * client as a failed download. Verifying follows [fetch]'s rules, [allowPrivateNetwork] included.
  */
@@ -107,7 +109,7 @@ public class ExternalPackHost(
     public val baseUrl: URI,
     public val verify: Boolean = false,
     public val maxBytes: Long = DEFAULT_MAX_BYTES,
-    public val timeout: Duration = 30.seconds,
+    public val operationTimeout: Duration = 30.seconds,
     public val allowPrivateNetwork: Boolean = false,
 ) : PackHost {
     init {
@@ -116,7 +118,9 @@ public class ExternalPackHost(
             "A pack base URL has a host and no query, not '$baseUrl'."
         }
         require(maxBytes > 0) { "maxBytes is positive, not $maxBytes." }
-        require(timeout.isPositive() && timeout.isFinite()) { "timeout is positive and finite, not $timeout." }
+        require(operationTimeout.isPositive() && operationTimeout.isFinite()) {
+            "operationTimeout is positive and finite, not $operationTimeout."
+        }
     }
 
     override val name: String get() = "External"
@@ -126,7 +130,7 @@ public class ExternalPackHost(
         val url = URI.create("${baseUrl.toString().trimEnd('/')}/$packName.zip")
         val sha1 = Sha1.of(bytes)
         if (verify) {
-            when (val served = fetch(url, maxBytes, timeout, allowPrivateNetwork)) {
+            when (val served = fetch(url, maxBytes, operationTimeout, allowPrivateNetwork)) {
                 is SculkFailure -> return served
                 is SculkResult.Success -> if (served.value.sha1 != sha1) return PackFailure.HashMismatch(url, sha1, served.value.sha1)
             }
@@ -142,27 +146,31 @@ public class ExternalPackHost(
         public const val DEFAULT_MAX_BYTES: Long = 250L * 1024 * 1024
 
         /**
-         * Downloads the pack at [url], at most [maxBytes] within [timeout], and describes it with the
+         * Downloads the pack at [url], at most [maxBytes] within [operationTimeout], and describes it with the
          * SHA-1 of what was served: for a pack someone else built and hosts. Does network I/O.
          *
          * Only `https` to public addresses unless [allowPrivateNetwork]: plain `http`, and a host that
          * resolves to a loopback, private, carrier-grade NAT, link-local or wildcard address, fail
          * with [PackFailure.Refused], each redirect (at most three) checked again, so a configured
-         * URL cannot reach into the server's own network. [timeout] bounds the whole fetch, redirects
+         * URL cannot reach into the server's own network. [operationTimeout] bounds the whole fetch, redirects
          * and body included; a malformed redirect fails with [PackFailure.Unreachable].
          */
         public suspend fun fetch(
             url: URI,
             maxBytes: Long = DEFAULT_MAX_BYTES,
-            timeout: Duration = 30.seconds,
+            operationTimeout: Duration = 30.seconds,
             allowPrivateNetwork: Boolean = false,
         ): SculkResult<HostedPack> {
-            val client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).connectTimeout(timeout.toJavaDuration()).build()
+            val client = HttpClient.newBuilder().followRedirects(
+                HttpClient.Redirect.NEVER,
+            ).connectTimeout(operationTimeout.toJavaDuration()).build()
             return try {
                 // One deadline for every redirect and the whole body, so a server that trickles bytes cannot hold the
                 // fetch open; timed on the I/O dispatcher, so it is wall time even under a test's virtual time.
-                withContext(Dispatchers.IO) { withTimeoutOrNull(timeout) { download(client, url, maxBytes, timeout, allowPrivateNetwork) } }
-                    ?: PackFailure.Unreachable(url, "no complete response within $timeout")
+                withContext(Dispatchers.IO) {
+                    withTimeoutOrNull(operationTimeout) { download(client, url, maxBytes, operationTimeout, allowPrivateNetwork) }
+                }
+                    ?: PackFailure.Unreachable(url, "no complete response within $operationTimeout")
             } catch (failure: IOException) {
                 PackFailure.Unreachable(url, failure.message ?: failure::class.simpleName.orEmpty(), failure)
             } catch (malformed: IllegalArgumentException) {
@@ -176,7 +184,7 @@ public class ExternalPackHost(
             client: HttpClient,
             url: URI,
             maxBytes: Long,
-            timeout: Duration,
+            operationTimeout: Duration,
             allowPrivateNetwork: Boolean,
         ): SculkResult<HostedPack> {
             var target = url
@@ -184,7 +192,7 @@ public class ExternalPackHost(
             var redirects = 0
             while (true) {
                 refusal(target, allowPrivateNetwork)?.let { return it }
-                val request = HttpRequest.newBuilder(target).timeout(timeout.toJavaDuration()).GET().build()
+                val request = HttpRequest.newBuilder(target).timeout(operationTimeout.toJavaDuration()).GET().build()
                 response = client.sendAsync(request, HttpResponse.BodyHandlers.ofInputStream()).await()
                 val location = response.headers().firstValue("Location").orElse(null)
                 if (response.statusCode() !in REDIRECTS || location == null) break
@@ -219,12 +227,13 @@ public class ExternalPackHost(
 
         // Resolves the host; the connection resolves it again, so this bounds mistakes in
         // configuration rather than an attacker who controls DNS.
-        private fun refusal(url: URI, allowPrivateNetwork: Boolean): PackFailure.Refused? {
+        private suspend fun refusal(url: URI, allowPrivateNetwork: Boolean): PackFailure.Refused? {
             if (allowPrivateNetwork) return null
             if (url.scheme != "https") return PackFailure.Refused(url, "not https")
             val host = url.host ?: return PackFailure.Refused(url, "no host")
             val addresses = try {
-                InetAddress.getAllByName(host).toList()
+                // A lookup ignores interrupts; awaiting it rather than running it lets the fetch's deadline give up on a hung resolver.
+                CompletableFuture.supplyAsync({ InetAddress.getAllByName(host).toList() }, Dispatchers.IO.asExecutor()).await()
             } catch (unknown: UnknownHostException) {
                 return PackFailure.Refused(url, "the host does not resolve")
             }

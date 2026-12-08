@@ -1,7 +1,9 @@
+// The suite reads the connection's Lettuce client to check the limits it applied.
+@file:OptIn(SculkInternal::class)
+
 package studio.sculk.valkey
 
 import io.lettuce.core.ClientOptions
-import io.lettuce.core.RedisClient
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.serialization.Serializable
 import org.junit.jupiter.api.AfterEach
@@ -9,6 +11,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import studio.sculk.annotation.SculkInternal
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.Secret
@@ -35,7 +38,8 @@ data class Pong(val sent: Long, val by: String)
 
 /** Nodes with nobody online talk through a real Valkey, as plugin messaging cannot. */
 class ValkeyTransportTest {
-    private val client: RedisClient = Valkey.client()
+    private val connection = Valkey.connection()
+    private val valkey = connection.second
     private val prefix = "net-${System.nanoTime()}"
     private val runtimes = CopyOnWriteArrayList<FakeRuntime>()
     private val shout = MessageType("test:shout", Shout.serializer())
@@ -47,7 +51,12 @@ class ValkeyTransportTest {
         val runtime = FakeRuntime(name, if (name == Network.PROXY) FakeRuntime.velocity() else FakeRuntime.paper()).also { it.start() }
         runtimes += runtime
         return await(runtime) {
-            Network.open(runtime, ValkeyTransport(client, prefix), NetworkSettings(name, Secret("a-shared-secret-of-some-length")))
+            Network.open(
+                runtime.scope,
+                NetworkSettings(name, Secret("a-shared-secret-of-at-least-thirty-two-bytes")),
+                ValkeyTransport(valkey, prefix),
+                runtime.log,
+            )
         }
     }
 
@@ -72,7 +81,7 @@ class ValkeyTransportTest {
     @AfterEach
     fun close() {
         runtimes.forEach { it.close() }
-        client.shutdown()
+        connection.first.close()
     }
 
     @Test
@@ -111,26 +120,28 @@ class ValkeyTransportTest {
     }
 
     @Test
-    fun `opening bounds a client left at Lettuce's defaults and keeps limits the plugin set`() {
+    fun `a transport uses the limits of the connection it was given`() {
         node("lobby")
-        val own = Valkey.client().apply {
-            options = ClientOptions.builder().requestQueueSize(50).build()
-        }
+        val (ownScope, own) = Valkey.connection(Valkey.settings(requestQueueSize = 50))
 
         val runtime = FakeRuntime("survival", FakeRuntime.paper()).also { it.start() }
         runtimes += runtime
         await(runtime) {
-            Network.open(runtime, ValkeyTransport(own, "$prefix-own"), NetworkSettings("survival", Secret("a-shared-secret-of-some-length")))
+            Network.open(
+                runtime.scope,
+                NetworkSettings("survival", Secret("a-shared-secret-of-at-least-thirty-two-bytes")),
+                ValkeyTransport(own, "$prefix-own"),
+                runtime.log,
+            )
                 .getOrThrow()
         }
 
-        assertEquals(10_000, client.options.requestQueueSize)
-        assertEquals(ClientOptions.DisconnectedBehavior.REJECT_COMMANDS, client.options.disconnectedBehavior)
-        assertTrue(client.options.timeoutOptions.isTimeoutCommands)
-        assertEquals(50, own.options.requestQueueSize)
-        assertTrue(own.options.timeoutOptions.isTimeoutCommands)
+        assertEquals(10_000, valkey.client.options.requestQueueSize)
+        assertEquals(ClientOptions.DisconnectedBehavior.REJECT_COMMANDS, valkey.client.options.disconnectedBehavior)
+        assertEquals(50, own.client.options.requestQueueSize)
+        assertTrue(own.client.options.timeoutOptions.isTimeoutCommands)
         runtime.close()
-        own.shutdown()
+        ownScope.close()
     }
 
     @Test

@@ -5,15 +5,14 @@ import kotlinx.benchmark.Scope
 import kotlinx.benchmark.Setup
 import kotlinx.benchmark.State
 import kotlinx.benchmark.TearDown
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import studio.sculk.SculkResult
 import studio.sculk.cache.Cache
 import studio.sculk.cache.CacheLookup
 import studio.sculk.cache.CacheSettings
-import studio.sculk.cache.caffeine.caffeine
+import studio.sculk.cache.caffeine.openCaffeine
+import studio.sculk.execution.SculkScope
+import studio.sculk.testkit.FakeExecutor
 import java.util.UUID
 import kotlin.time.Duration.Companion.minutes
 
@@ -24,10 +23,10 @@ import kotlin.time.Duration.Companion.minutes
  */
 @State(Scope.Benchmark)
 class CacheBenchmark {
-    private val scope = CoroutineScope(SupervisorJob())
+    private val scope = SculkScope.root("bench", FakeExecutor()) { throw it }
     private val settings = CacheSettings(maximumSize = 10_000, expireAfterAccess = 10.minutes)
-    private val local = Cache.local<UUID, String>(scope, settings)
-    private val caffeine = Cache.caffeine<UUID, String>(scope, settings)
+    private val local = Cache.open<UUID, String>(scope, settings)
+    private val caffeine = Cache.openCaffeine<UUID, String>(scope, settings)
     private val keys = List(1_000) { UUID(0, it.toLong()) }
     private var next = 0
 
@@ -40,7 +39,7 @@ class CacheBenchmark {
     }
 
     @TearDown
-    fun tearDown() = scope.cancel()
+    fun tearDown() = scope.close()
 
     @Benchmark
     fun localPresent(): CacheLookup<String> = local.getIfPresent(key())

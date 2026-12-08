@@ -36,7 +36,7 @@ class MySqlTest {
     fun `connections time out connecting and on a silent socket unless the config says otherwise`() {
         val defaults = MySql.prepare(MySql.server("db", "game", "sculk", Secret("p")).getOrThrow())
         val chosen = MySql.prepare(
-            MySql.server("db", "game", "sculk", Secret("p")).getOrThrow().copy(properties = mapOf("socketTimeout" to "1")),
+            MySql.server("db", "game", "sculk", Secret("p")).getOrThrow().with { properties = mapOf("socketTimeout" to "1") },
         )
 
         assertEquals("10000", defaults.properties["connectTimeout"])

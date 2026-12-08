@@ -21,6 +21,7 @@ import java.net.URLEncoder
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.ceil
+import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -34,12 +35,16 @@ public class WebhookSettings(
      * interactive buttons and selects; any webhook may send layout, text, media and link buttons.
      */
     public val applicationOwned: Boolean = false,
-    /** Retries after a 429 or a 5xx before giving up. */
+    /**
+     * Retries after a 429, or after a 5xx to an edit or a delete, before giving up. A 5xx to a send is
+     * never retried: Discord may have stored the message before failing, and a retry would post it
+     * twice. Retries after a 5xx back off exponentially from one second with random jitter.
+     */
     public val maxRetries: Int = 3,
     /** The longest rate-limit wait accepted; a longer one fails with [DiscordFailure.RateLimited] at once. */
     public val maxRetryWait: Duration = 30.seconds,
     /** The limit on one HTTP exchange. */
-    public val timeout: Duration = 15.seconds,
+    public val requestTimeout: Duration = 15.seconds,
     /** Discord's API root. Only a test or a trusted proxy changes it; the token is sent there. */
     public val apiBase: URI = URI.create("https://discord.com/api/v10"),
     /** Sends that may wait behind the one in flight; past it, [overflow] decides. */
@@ -50,7 +55,7 @@ public class WebhookSettings(
     init {
         require(maxRetries >= 0) { "maxRetries must not be negative." }
         require(maxQueued >= 0) { "maxQueued must not be negative." }
-        require(maxRetryWait >= Duration.ZERO && timeout > Duration.ZERO) { "Waits and timeouts must be positive." }
+        require(maxRetryWait >= Duration.ZERO && requestTimeout > Duration.ZERO) { "Waits and timeouts must be positive." }
     }
 }
 
@@ -227,8 +232,8 @@ public class DiscordWebhook private constructor(
                 if (wait.isPositive()) delay(wait)
             }
             val response = try {
-                withTimeoutOrNull(settings.timeout) { http.send(request) }
-                    ?: return DiscordFailure.Unreachable("no answer within ${settings.timeout}")
+                withTimeoutOrNull(settings.requestTimeout) { http.send(request) }
+                    ?: return DiscordFailure.Unreachable("no answer within ${settings.requestTimeout}")
             } catch (error: IOException) {
                 return DiscordFailure.Unreachable(redact(error.message ?: error::class.simpleName.orEmpty()))
             }
@@ -247,8 +252,13 @@ public class DiscordWebhook private constructor(
                 }
 
                 response.status >= 500 -> {
+                    if (request.method == "POST") {
+                        return DiscordFailure.Unreachable(
+                            "Discord answered ${response.status}; the message may have been posted, so the send was not retried",
+                        )
+                    }
                     if (attempt >= settings.maxRetries) return DiscordFailure.Unreachable("Discord answered ${response.status}")
-                    delay(RETRY_BASE * (1 shl attempt))
+                    delay(backoff(attempt))
                     attempt++
                 }
 
@@ -256,6 +266,9 @@ public class DiscordWebhook private constructor(
             }
         }
     }
+
+    // Jittered, so servers that saw the same outage do not retry in step.
+    private fun backoff(attempt: Int): Duration = RETRY_BASE * (1 shl attempt) * Random.nextDouble(JITTER_FLOOR, 1.0)
 
     /** Sleeps out a bucket Discord reports as empty, before the next request rather than after a 429. */
     private fun remember(response: DiscordHttpResponse) {
@@ -340,6 +353,7 @@ public class DiscordWebhook private constructor(
         private const val UNKNOWN_WEBHOOK = 10015
         private const val MAX_ERRORS_SHOWN = 5
         private val RETRY_BASE = 1000.milliseconds
+        private const val JITTER_FLOOR = 0.5
         private val JSON = Json { ignoreUnknownKeys = true }
         private val URL = Regex(
             "https://(?:(?:ptb|canary)\\.)?discord(?:app)?\\.com/api(?:/v\\d{1,2})?/webhooks/(\\d{1,20})/([A-Za-z0-9_-]{1,128})/?(?:\\?.*)?",

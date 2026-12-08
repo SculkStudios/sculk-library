@@ -26,6 +26,20 @@ and the compatibility report can be generated rather than written.
 Planned for M6, with the docs manifest generator; none of these annotations exists yet. They will
 be informational for the compiler.
 
+## Ownership
+
+Two shapes, and no others in public API:
+
+- A platform-bound service (menus, dialogs, NPCs, worlds, integrations such as LuckPerms or Vault) is
+  reached through the runtime, `X(runtime)`, cached per runtime. It lives as long as the runtime.
+- A resource a plugin opens (database pool, cache, Valkey connection, network node, web server,
+  Discord bot, pack host, update checks) comes from `X.open(scope: SculkScope, settings, ...)`: the
+  owning scope first, then the settings, then collaborators such as an engine, a transport or a log.
+  It returns a `SculkHandle` the scope owns: it closes with the scope at the latest and may be
+  closed earlier. A collaborator passed to `open`, such as a `NetworkTransport`, belongs to the
+  handle `open` returns. Neutral modules take a `SculkScope`, never a platform runtime, a bare
+  `CoroutineScope` or a `ResourceScope`.
+
 ## Binary compatibility
 
 `.api` dumps are committed for every published module. CI fails when the public surface changes

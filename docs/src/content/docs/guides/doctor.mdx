@@ -157,8 +157,9 @@ module, or the backend's plugin is not enabled. Add `sculk-packets-packetevents`
 ### SD107
 
 `integrations`, warning, or error for a required integration. An integration module is present but its
-plugin is not installed or not enabled, or is older than the version Sculk tested, or a required integration
-module is missing from the jar.
+plugin is not installed or not enabled, or lies outside the tested range (older than the version Sculk tested,
+or a newer major version, where upstreams make breaking changes), or a required integration module is missing
+from the jar. Paid plugins the suites cannot run are compared with the version their module compiles against.
 
 ### SD108
 

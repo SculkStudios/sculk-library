@@ -22,10 +22,11 @@ import kotlin.time.Duration.Companion.seconds
  * `connectTimeout` and `socketTimeout`; a [queryTimeout] above the socket timeout needs a longer one.
  *
  * Throws [IllegalArgumentException] for a value HikariCP would refuse. [toString] shows the URL
- * without its query and never the password.
+ * without its query and never the password. [with] changes some values of a config, such as one a
+ * driver's `server` factory built.
  */
 @SculkExperimental
-public data class DatabaseConfig(
+public class DatabaseConfig(
     public val driver: DatabaseDriver,
     public val url: String,
     public val username: String? = null,
@@ -46,6 +47,42 @@ public data class DatabaseConfig(
         require(idleTimeout >= 10.seconds) { "idleTimeout must be at least 10s, but was $idleTimeout." }
         require(maxLifetime >= 30.seconds) { "maxLifetime must be at least 30s, but was $maxLifetime." }
         require(queryTimeout >= 1.seconds) { "queryTimeout must be at least 1s, but was $queryTimeout." }
+    }
+
+    /**
+     * This config with what [change] sets on a [Builder] that starts from its values. Throws
+     * [IllegalArgumentException] as the constructor does.
+     */
+    public fun with(change: Builder.() -> Unit): DatabaseConfig = Builder(this).apply(change).build()
+
+    /** The values of a [DatabaseConfig], for [with]. Each starts as the config's own. */
+    @SculkExperimental
+    public class Builder internal constructor(config: DatabaseConfig) {
+        public var driver: DatabaseDriver = config.driver
+        public var url: String = config.url
+        public var username: String? = config.username
+        public var password: Secret? = config.password
+        public var name: String = config.name
+        public var maximumPoolSize: Int = config.maximumPoolSize
+        public var connectionTimeout: Duration = config.connectionTimeout
+        public var idleTimeout: Duration = config.idleTimeout
+        public var maxLifetime: Duration = config.maxLifetime
+        public var properties: Map<String, String> = config.properties
+        public var queryTimeout: Duration = config.queryTimeout
+
+        internal fun build(): DatabaseConfig = DatabaseConfig(
+            driver,
+            url,
+            username,
+            password,
+            name,
+            maximumPoolSize,
+            connectionTimeout,
+            idleTimeout,
+            maxLifetime,
+            properties,
+            queryTimeout,
+        )
     }
 
     override fun toString(): String = "DatabaseConfig(name=$name, url=${redact(url)}, username=$username, " +

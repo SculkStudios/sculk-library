@@ -7,6 +7,8 @@ import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.integration.IntegrationLoader
+import studio.sculk.paper.PaperIntegrationHost
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.placeholder.PlaceholderRegistry
 
@@ -84,20 +86,12 @@ public enum class ExportEscaping {
  * module, as the guide explains.
  */
 @SculkExperimental
-public fun placeholderApi(runtime: PaperRuntime): SculkResult<PlaceholderApiBridge> {
-    val loader = PlaceholderApiBridge::class.java.classLoader
-    if (!present("me.clip.placeholderapi.PlaceholderAPI", loader)) return SculkFailure.MissingIntegration("PlaceholderAPI")
-    val bridge = Class.forName("${PlaceholderApiBridge::class.java.packageName}.PlaceholderApiAdapter", true, loader)
-        .getDeclaredConstructor(PaperRuntime::class.java)
-        .newInstance(runtime)
-    return SculkResult.success(bridge as PlaceholderApiBridge)
-}
-
-private fun present(name: String, loader: ClassLoader): Boolean = try {
-    Class.forName(name, false, loader)
-    true
-} catch (missing: ClassNotFoundException) {
-    false
-} catch (missing: LinkageError) {
-    false
-}
+public fun placeholderApi(runtime: PaperRuntime): SculkResult<PlaceholderApiBridge> = IntegrationLoader.load(
+    integration = "PlaceholderAPI",
+    probe = "me.clip.placeholderapi.PlaceholderAPI",
+    anchor = PlaceholderApiBridge::class.java,
+    adapter = "PlaceholderApiAdapter",
+    type = PlaceholderApiBridge::class.java,
+    host = PaperIntegrationHost,
+    arguments = listOf(PaperRuntime::class.java to runtime),
+)

@@ -16,7 +16,7 @@ import kotlin.time.Duration
  * [IllegalArgumentException].
  */
 @SculkExperimental
-public data class CacheSettings(
+public class CacheSettings(
     public val maximumSize: Long,
     public val expireAfterWrite: Duration? = null,
     public val expireAfterAccess: Duration? = null,
@@ -28,6 +28,9 @@ public data class CacheSettings(
         requirePositive("expireAfterAccess", expireAfterAccess)
         requirePositive("absentFor", absentFor)
     }
+
+    override fun toString(): String =
+        "CacheSettings(maximumSize=$maximumSize, expireAfterWrite=$expireAfterWrite, expireAfterAccess=$expireAfterAccess, absentFor=$absentFor)"
 
     private fun requirePositive(name: String, duration: Duration?) {
         require(duration == null || (duration.isPositive() && duration.isFinite())) {

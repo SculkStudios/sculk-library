@@ -13,11 +13,11 @@ import kotlinx.serialization.json.contentOrNull
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.http.BoundedBody
 import studio.sculk.time.SculkClock
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
-import java.net.http.HttpResponse
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
@@ -42,15 +42,15 @@ public interface UpdateChecker {
     public companion object {
         /**
          * A checker that reads [source] over HTTP for a plugin running [current], caching an answer for [cacheFor]
-         * and giving up on a request after [timeout].
+         * and giving up on a request after [requestTimeout].
          */
         public fun http(
             source: UpdateSource,
             current: String,
             cacheFor: Duration = 6.hours,
-            timeout: Duration = 10.seconds,
+            requestTimeout: Duration = 10.seconds,
             clock: SculkClock = SculkClock.SYSTEM,
-        ): UpdateChecker = HttpUpdateChecker(source, current, cacheFor, timeout, clock)
+        ): UpdateChecker = HttpUpdateChecker(source, current, cacheFor, requestTimeout, clock)
     }
 }
 
@@ -92,7 +92,7 @@ internal class HttpUpdateChecker(
             .GET()
             .build()
         val response = try {
-            CLIENT.sendAsync(request, HttpResponse.BodyHandlers.ofString()).await()
+            CLIENT.sendAsync(request, BoundedBody.text(MAX_BODY_BYTES)).await()
         } catch (failure: java.io.IOException) {
             return UpdateCheckFailed(source.service, failure.message ?: failure::class.java.simpleName)
         }
@@ -129,7 +129,13 @@ internal class HttpUpdateChecker(
         const val OK = 200
         const val USER_AGENT = "sculk-updates (+https://docs.sculk.studio)"
 
+        // A release listing is a few hundred kilobytes at most; a source answering more is broken or hostile.
+        const val MAX_BODY_BYTES = 4L * 1024 * 1024
+
         // One client for every checker: it owns a thread pool, and a check runs a few times a day.
-        val CLIENT: HttpClient = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).build()
+        val CLIENT: HttpClient = HttpClient.newBuilder()
+            .connectTimeout(java.time.Duration.ofSeconds(10))
+            .followRedirects(HttpClient.Redirect.NORMAL)
+            .build()
     }
 }

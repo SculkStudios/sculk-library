@@ -97,7 +97,7 @@ when the operator has installed the upstream plugin or library.
 | MariaDB Connector/J | LGPL-2.1 | `sculk-data-mariadb` | Loaded from the server or the consumer's `libraries` entry. |
 | PostgreSQL JDBC | BSD-2-Clause | `sculk-data-postgres` | Loaded from the server or the consumer's `libraries` entry. |
 | MySQL Connector/J | GPL-2.0 with Universal FOSS Exception | `sculk-data-mysql` | Paper ships it as a server runtime library, so nothing needs bundling. |
-| Lettuce 7.9.0 | MIT (Netty 4.2 and Reactor required, both Apache-2.0) | `sculk-cache-valkey`, `sculk-network-valkey` | `compileOnly`, never shaded, because an unrelocated Netty is silently replaced by the server's copy; Paper plugins list it under `libraries`. Stay on 7.x until 8.0 is released. |
+| Lettuce 7.9.0 | MIT (Netty 4.2 and Reactor required, both Apache-2.0) | `sculk-valkey`, `sculk-cache-valkey`, `sculk-network-valkey` | `compileOnly`, never shaded, because an unrelocated Netty is silently replaced by the server's copy; Paper plugins list it under `libraries`. Stay on 7.x until 8.0 is released. |
 
 Adapter source is MIT. The commonly held positions on compiling against a GPL API without
 distributing it range from "a combined work when linked at runtime" to "separate works, combined

@@ -44,7 +44,11 @@ val generateTestedAnchors = tasks.register("generateTestedAnchors") {
             "ViaVersion" to matrix.client.viaVersion,
             "packetevents" to libs.versions.packetevents.get(),
             "ProtocolLib" to libs.versions.protocollib.get(),
-        )
+            // Paid plugins the suites cannot run: the version each integration is compiled against.
+            "Nexo" to libs.versions.nexo.get(),
+            "Oraxen" to libs.versions.oraxen.get(),
+            "ItemsAdder" to libs.versions.itemsadder.api.get().substringBefore('-'),
+        ).filter { (name, _) -> matrix.plugins.none { it.name.equals(name, ignoreCase = true) } }
     val values = mapOf(
         "sculk.version" to project.version.toString(),
         "paper" to matrix.paper.joinToString(",", transform = ::anchor),

@@ -1,14 +1,14 @@
 public final class studio/sculk/web/ktor/KtorWebEngine : studio/sculk/web/WebEngine {
 	public static final field Companion Lstudio/sculk/web/ktor/KtorWebEngine$Companion;
-	public static final field DEFAULT_STOP_TIMEOUT J
 	public fun <init> ()V
-	public fun <init> (J)V
 	public synthetic fun <init> (JILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun getName ()Ljava/lang/String;
-	public final fun getStopTimeoutMillis ()J
+	public final fun getStopTimeout-UwyO8pc ()J
 	public fun start (Lstudio/sculk/web/WebSettings;Lstudio/sculk/web/WebDispatcher;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class studio/sculk/web/ktor/KtorWebEngine$Companion {
+	public final fun getDEFAULT_STOP_TIMEOUT-UwyO8pc ()J
 }
 

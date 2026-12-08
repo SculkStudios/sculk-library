@@ -35,7 +35,9 @@ import kotlin.time.Duration.Companion.minutes
  * headers count only from [trustedProxies], so rate limits apply to the real client.
  *
  * [rateLimit] applies per client address to every request; a client that downloads its pack once per
- * join needs few. At most [maxPacks] packs are published at once.
+ * join needs few. At most [maxPacks] packs are published at once, holding at most [maxTotalBytes]
+ * between them, since every pack is held in memory; a publish past either fails with
+ * `SculkFailure.InvalidInput` and leaves what was published.
  *
  * At most [maxDownloads] pack downloads are in flight at once, and at most [maxDownloadsPerClient]
  * from one client address; a download over the first gets 503 and over the second 429, both with
@@ -50,6 +52,7 @@ public class PackHostSettings(
     public val trustedProxies: Set<String> = emptySet(),
     public val rateLimit: RateLimit? = RateLimit(DEFAULT_REQUESTS, 1.minutes),
     public val maxPacks: Int = DEFAULT_MAX_PACKS,
+    public val maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
     public val maxDownloads: Int = DEFAULT_MAX_DOWNLOADS,
     public val maxDownloadsPerClient: Int = DEFAULT_MAX_DOWNLOADS_PER_CLIENT,
 ) {
@@ -60,6 +63,7 @@ public class PackHostSettings(
             }
         }
         require(maxPacks >= 1) { "maxPacks is at least 1, not $maxPacks." }
+        require(maxTotalBytes >= 1) { "maxTotalBytes is at least 1, not $maxTotalBytes." }
         require(maxDownloads >= 1) { "maxDownloads is at least 1, not $maxDownloads." }
         require(maxDownloadsPerClient >= 1) { "maxDownloadsPerClient is at least 1, not $maxDownloadsPerClient." }
     }
@@ -70,6 +74,9 @@ public class PackHostSettings(
     public companion object {
         public const val DEFAULT_REQUESTS: Int = 30
         public const val DEFAULT_MAX_PACKS: Int = 16
+
+        /** 512 MiB: two full-size packs, or many ordinary ones. */
+        public const val DEFAULT_MAX_TOTAL_BYTES: Long = 512L * 1024 * 1024
         public const val DEFAULT_MAX_DOWNLOADS: Int = 64
         public const val DEFAULT_MAX_DOWNLOADS_PER_CLIENT: Int = 4
     }
@@ -120,6 +127,17 @@ public class EmbeddedPackHost private constructor(private val settings: PackHost
                     "pack host",
                     "at most ${settings.maxPacks} packs",
                     "pack ${settings.maxPacks + 1}, '$packName'",
+                )
+            }
+            // Distinct builds only: packs with the same SHA-1 share one stored copy.
+            val kept = byName.filterKeys { it != packName }.values.associateBy { it.hosted.sha1.hex }
+            val held = kept.values.sumOf { it.hosted.size } + if (sha1.hex in kept) 0 else hosted.size
+            if (held > settings.maxTotalBytes) {
+                return SculkFailure.InvalidInput(
+                    "pack host",
+                    "at most ${settings.maxTotalBytes} bytes of packs in memory",
+                    "$held bytes with '$packName'",
+                    "Unpublish packs no longer offered, or raise maxTotalBytes if the server has the memory.",
                 )
             }
             byName.put(packName, served)?.let { old ->
@@ -229,10 +247,11 @@ public class EmbeddedPackHost private constructor(private val settings: PackHost
         private val LIMITS = WebLimits(maxBodyBytes = 0, requestTimeout = 10.minutes)
 
         /**
-         * Starts a host with [settings] on [engine], owned by [scope]. Fails with the engine's
+         * Starts a host with [settings] on [engine], owned by [scope]: it stops when the scope closes at the latest,
+         * or earlier with [close]. Fails with the engine's
          * `WebFailure.PortInUse` or `WebFailure.CannotBind`. Call it off every game thread.
          */
-        public suspend fun start(
+        public suspend fun open(
             scope: SculkScope,
             settings: PackHostSettings,
             engine: WebEngine = KtorWebEngine(),
@@ -247,7 +266,7 @@ public class EmbeddedPackHost private constructor(private val settings: PackHost
                 rateLimit = settings.rateLimit,
                 health = null,
             )
-            return when (val started = WebServer.start(scope, engine, web, host.routes())) {
+            return when (val started = WebServer.open(scope, web, host.routes(), engine)) {
                 is SculkFailure -> started
 
                 is SculkResult.Success -> {
