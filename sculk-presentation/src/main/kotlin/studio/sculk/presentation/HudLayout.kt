@@ -1,7 +1,10 @@
+@file:OptIn(SculkExperimental::class)
+
 package studio.sculk.presentation
 
 import net.kyori.adventure.bossbar.BossBar
 import org.bukkit.entity.Player
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 
 /**
@@ -135,7 +138,12 @@ public sealed class Surface(public val update: Update, internal val showWhen: ((
  * ```
  */
 @SculkStable
-public class HudLayout internal constructor(surfaces: List<Surface>) {
+public class HudLayout internal constructor(
+    surfaces: List<Surface>,
+    /** The animations a template shows as `<name>`, by name. */
+    @property:SculkExperimental
+    public val animations: Map<String, HudAnimation> = emptyMap(),
+) {
     public val surfaces: List<Surface> = surfaces.toList()
 
     init {
@@ -157,6 +165,19 @@ public class HudLayout internal constructor(surfaces: List<Surface>) {
 @SculkStable
 public class HudBuilder internal constructor() {
     private val surfaces = mutableListOf<Surface>()
+    private val animations = linkedMapOf<String, HudAnimation>()
+
+    /**
+     * Shows [frames] in turn wherever a template of this HUD has `<name>`, each for [everyTicks] ticks:
+     * a spinner, a scrolling title or a colour cycle. Throws [IllegalArgumentException] for a name that
+     * is not lower-case letters, digits and underscores, or one already declared.
+     */
+    @SculkExperimental
+    public fun animation(name: String, everyTicks: Long, vararg frames: String) {
+        require(ANIMATION_NAME.matches(name)) { "an animation name is lower-case letters, digits and underscores, not '$name'" }
+        require(name !in animations) { "the animation '$name' is declared twice" }
+        animations[name] = HudAnimation(frames.toList(), everyTicks)
+    }
 
     /** Adds [surface] as built. */
     public fun surface(surface: Surface) {
@@ -206,7 +227,11 @@ public class HudBuilder internal constructor() {
         surface(Surface.BelowName(text, update, showWhen))
     }
 
-    internal fun build(): HudLayout = HudLayout(surfaces)
+    internal fun build(): HudLayout = HudLayout(surfaces, animations.toMap())
+
+    private companion object {
+        val ANIMATION_NAME = Regex("[a-z0-9_]{1,32}")
+    }
 }
 
 /** Declares a [HudLayout]. */

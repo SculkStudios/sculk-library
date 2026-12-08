@@ -75,6 +75,7 @@ internal class HudEngine(
         var nextDue = 0L
         var lastSend = Long.MIN_VALUE / 2
         var shownBefore: Boolean? = null
+        var nextFrame = Long.MAX_VALUE
 
         // Each template's last render, and the tags marked since the last draw; null redraws every template.
         // A sidebar line whose tags did not change keeps its render: MiniMessage costs microseconds a line.
@@ -83,6 +84,7 @@ internal class HudEngine(
     }
 
     private val states = layout.surfaces.map { State(it) }
+    private val animations = layout.animations
 
     // The surfaces that redraw on a change to each tag, kept as tags are recorded; Manual surfaces never join.
     private val byTag = HashMap<String, MutableList<State>>()
@@ -115,7 +117,8 @@ internal class HudEngine(
             val visible = surface.showWhen?.invoke(player) ?: true
             val flipped = state.shownBefore != visible
             val interval = (surface.update as? Update.Every)?.ticks
-            val timed = interval != null && now >= state.nextDue
+            val framed = now >= state.nextFrame
+            val timed = (interval != null && now >= state.nextDue) || framed
             val fading = surface is Surface.ActionBar && visible && now - state.lastSend >= ACTION_BAR_RESEND
             if (state.dirty || timed || flipped || fading || (state.sent == null && visible)) {
                 // A Manual action bar is resent as it was, so the fade never re-renders its placeholders.
@@ -128,9 +131,12 @@ internal class HudEngine(
                     else -> draw(state, now, force = fading)
                 }
                 state.shownBefore = visible
-                if (interval != null && timed) state.nextDue = now + interval
+                if (interval != null && now >= state.nextDue) state.nextDue = now + interval
             }
             interval?.let { due(state.nextDue) }
+            // The animations this surface last showed decide when its next frame is due.
+            state.nextFrame = state.tags.mapNotNull { animations[it]?.nextFrame(now) }.minOrNull() ?: Long.MAX_VALUE
+            if (state.nextFrame != Long.MAX_VALUE && visible) due(state.nextFrame)
             if (surface.showWhen != null) due(now + CONDITION_CHECK)
             if (surface is Surface.ActionBar && visible) due(state.lastSend + ACTION_BAR_RESEND)
             if (state.dirty) due(now + YIELD_RETRY)
