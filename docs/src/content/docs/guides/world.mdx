@@ -9,6 +9,7 @@ support:
   folia: { level: partial, note: 'batches split by region; no world creation or unloading, no clocks in Folia 26.3 yet' }
   canvas: { level: partial, note: 'batches split by region, unloading through Canvas async unload; no clocks in Canvas 26.3 yet' }
   velocity: { level: n/a, note: 'not applicable on a proxy' }
+compiled: true
 ---
 
 import { Aside } from '~/components/mdx';
@@ -87,7 +88,7 @@ rules:
 ```
 
 ```kotlin
-for ((name, value) in config.rules) {
+for ((name, value) in settings.rules) {
     val rule = WorldRules.resolve(name).getOrElse { failure -> logger.warning(failure.describe()); continue }
     WorldRules.setText(world, rule, value).onFailure { logger.warning(it.describe()) }
 }
@@ -272,7 +273,8 @@ Address worlds by key (`minecraft:overworld`, `myplugin:arena`), which stays the
 move. For configuration, `WorldKeys.resolve` also accepts the world's name and the old folder names:
 
 ```kotlin
-val world = WorldKeys.resolve(config.world).getOrElse { failure -> logger.warning(failure.describe()); return }
+val world = WorldKeys.resolve(settings.world).getOrElse { failure -> logger.warning(failure.describe()); return }
+logger.info("Arenas are built in ${world.name}")
 ```
 
 It tries the key, then the Bukkit name, then a bare key such as `the_nether`, then `world_nether` and
@@ -335,6 +337,7 @@ a new distance from the next tick and forgets all of these when the player leave
 ```kotlin
 val lobbySky = PlayerViews.weather(player, WeatherType.CLEAR, lobby.scope).getOrThrow()
 val builder = PlayerViews.distances(player, view = 24, simulation = null, scope).getOrThrow()
+builder.close()   // their world's distances return
 ```
 
 Minecraft has no thunder for a single player. Fishing hooks and statistics have no wrapper: Paper's
@@ -355,7 +358,7 @@ when (val hit = RayTraces.fromEyes(player, 50.0).getOrThrow()) {
     RayResult.Miss -> logger.info("Nothing within 50 blocks")
 }
 
-RayTraces.trace(start, direction, 30.0, RayOptions(targets = RayTargets.BLOCKS, fluids = FluidCollisionMode.ALWAYS))
+RayTraces.trace(origin, direction, 30.0, RayOptions(targets = RayTargets.BLOCKS, fluids = FluidCollisionMode.ALWAYS))
 ```
 
 `trace` loads the chunks along the ray and traces on the thread that owns its start. `fromEyes`

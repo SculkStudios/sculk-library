@@ -7,6 +7,7 @@ support:
   folia: { level: full }
   canvas: { level: full }
   velocity: { level: n/a, note: "not applicable on a proxy" }
+compiled: true
 ---
 
 `sculk-registry` (package `studio.sculk.registry`) reads and changes the server's registries the
@@ -107,7 +108,7 @@ breakable: ["#minecraft:logs", "stone", "!minecraft:oak_log"]
 ```
 
 ```kotlin
-val set = RegistryEntrySet.parse(RegistryKey.BLOCK, config.breakable).getOrThrow()
+val set = RegistryEntrySet.parse(RegistryKey.BLOCK, settings.breakable).getOrThrow()
 val blocks: Set<BlockType> = set.resolve().getOrThrow()
 ```
 
