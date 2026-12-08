@@ -232,6 +232,20 @@ public final class studio/sculk/item/Food {
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class studio/sculk/item/HeadResolver {
+	public abstract fun resolve (Lstudio/sculk/item/Profile;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/item/Heads {
+	public static final field INSTANCE Lstudio/sculk/item/Heads;
+	public final fun parse (Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public final fun write (Lstudio/sculk/item/Profile;)Ljava/lang/String;
+}
+
+public final class studio/sculk/item/HeadsKt {
+	public static final fun HeadResolver (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/item/HeadResolver;
+}
+
 public final class studio/sculk/item/ItemAttribute {
 	public fun <init> (Lnet/kyori/adventure/key/Key;DLorg/bukkit/attribute/AttributeModifier$Operation;Lorg/bukkit/inventory/EquipmentSlotGroup;Lnet/kyori/adventure/key/Key;)V
 	public synthetic fun <init> (Lnet/kyori/adventure/key/Key;DLorg/bukkit/attribute/AttributeModifier$Operation;Lorg/bukkit/inventory/EquipmentSlotGroup;Lnet/kyori/adventure/key/Key;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -796,6 +810,14 @@ public final class studio/sculk/item/testing/FakeCustomItemSource : studio/sculk
 	public fun isLoaded ()Z
 	public final fun load ()V
 	public fun onLoad (Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function0;)Lstudio/sculk/SculkHandle;
+}
+
+public final class studio/sculk/item/testing/FakeHeadResolver : studio/sculk/item/HeadResolver {
+	public fun <init> ()V
+	public fun <init> (Ljava/util/Collection;)V
+	public synthetic fun <init> (Ljava/util/Collection;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAsked ()Ljava/util/List;
+	public fun resolve (Lstudio/sculk/item/Profile;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class studio/sculk/pdc/PdcCodec {
