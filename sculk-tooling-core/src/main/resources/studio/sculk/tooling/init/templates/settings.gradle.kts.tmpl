@@ -1,0 +1,44 @@
+pluginManagement {
+    repositories {
+{{#if snapshot}}
+        // Sculk {{sculkVersion}} is a snapshot: it comes from your local Maven repository (./gradlew publishToMavenLocal in Sculk).
+        exclusiveContent {
+            forRepository { mavenLocal() }
+            filter { includeGroup("studio.sculk") }
+        }
+{{/if}}
+        gradlePluginPortal()
+    }
+}
+
+plugins {
+    // Downloads the Java version a project asks for when this machine does not have it.
+    id("org.gradle.toolchains.foojay-resolver-convention") version "{{foojayVersion}}"
+}
+
+dependencyResolutionManagement {
+    repositoriesMode = RepositoriesMode.FAIL_ON_PROJECT_REPOS
+    repositories {
+{{#if snapshot}}
+        exclusiveContent {
+            forRepository { mavenLocal() }
+            filter { includeGroup("studio.sculk") }
+        }
+{{/if}}
+        mavenCentral()
+        maven("https://repo.papermc.io/repository/maven-public/") {
+            content {
+                includeGroupAndSubgroups("io.papermc")
+                includeGroup("com.velocitypowered")
+                includeGroup("net.md-5")
+                includeGroup("com.mojang")
+            }
+        }
+    }
+}
+
+rootProject.name = "{{id}}"
+{{#if multi}}
+
+include("paper", "velocity")
+{{/if}}

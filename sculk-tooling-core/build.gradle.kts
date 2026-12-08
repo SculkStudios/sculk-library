@@ -64,8 +64,31 @@ val bundlePaperApiIndex = tasks.register<Sync>("bundlePaperApiIndex") {
     rename { "paper-api-index.tsv" }
 }
 
+// The versions a generated project pins (ADR-0060): the ones this build compiles and tests Sculk with.
+val generateInitVersions = tasks.register("generateInitVersions") {
+    description = "Writes the versions the project generator pins into a resource."
+    val values = mapOf(
+        "sculk" to project.version.toString(),
+        "kotlin" to libs.versions.kotlin.get(),
+        "paperApi" to libs.versions.paper.floor.get(),
+        "velocityApi" to libs.versions.velocity.get(),
+        "junit" to libs.versions.junit.get(),
+        // The foojay resolver this repository's settings.gradle.kts applies.
+        "foojay" to "1.0.0",
+    )
+    val output = layout.buildDirectory.dir("generated/sculk-init-versions")
+    inputs.property("values", values)
+    outputs.dir(output)
+    doLast {
+        val file = output.get().file("studio/sculk/tooling/init/versions.properties").asFile
+        file.parentFile.mkdirs()
+        file.writeText(values.entries.joinToString("\n", postfix = "\n") { (key, value) -> "$key=$value" })
+    }
+}
+
 sourceSets.main {
     resources.srcDir(generateModuleTable)
+    resources.srcDir(generateInitVersions)
     resources.srcDir(files(layout.buildDirectory.dir("generated/sculk-paper-api-index")).builtBy(bundlePaperApiIndex))
 }
 

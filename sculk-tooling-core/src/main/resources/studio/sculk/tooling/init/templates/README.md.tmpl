@@ -1,0 +1,47 @@
+# {{name}}
+
+A {{platform}} plugin built on [Sculk Studio](https://docs.sculk.studio) {{sculkVersion}}.
+
+{{#if snapshot}}
+Sculk {{sculkVersion}} is a snapshot, read from your local Maven repository: run `./gradlew publishToMavenLocal`
+in a Sculk checkout first. A CI machine cannot build this project until it moves to a Sculk release.
+
+{{/if}}
+## Build
+
+```
+./gradlew build
+```
+
+{{#if multi}}
+The plugin jars are `paper/build/libs/paper-1.0.0.jar` and `velocity/build/libs/velocity-1.0.0.jar`.
+{{/if}}
+{{#unless multi}}
+The plugin jar is `build/libs/{{id}}-1.0.0.jar`.
+{{/unless}}
+`./gradlew build` also runs the tests and `sculkDoctor`, which fails the build on problems that would stop
+the plugin loading.
+
+## Run
+
+{{#if paper}}
+{{#if multi}}
+- `./gradlew :paper:runServer` starts Paper with the plugin.
+{{/if}}
+{{#unless multi}}
+- `./gradlew runServer` starts Paper with the plugin.
+{{/unless}}
+{{/if}}
+{{#if folia}}
+- `./gradlew runFolia` starts Folia with the plugin.
+{{/if}}
+{{#if velocity}}
+{{#if multi}}
+- `./gradlew :velocity:runVelocity` starts Velocity with the plugin.
+{{/if}}
+{{#unless multi}}
+- `./gradlew runVelocity` starts Velocity with the plugin.
+{{/unless}}
+{{/if}}
+
+Then run `/hello` in game or in the console.

@@ -1,0 +1,45 @@
+import studio.sculk.tooling.PluginFlavour
+
+plugins {
+{{#if multi}}
+    kotlin("jvm")
+    id("studio.sculk")
+{{/if}}
+{{#unless multi}}
+    kotlin("jvm") version "{{kotlinVersion}}"
+    id("studio.sculk") version "{{sculkVersion}}"
+{{/unless}}
+}
+
+group = "{{group}}"
+version = "1.0.0"
+
+kotlin {
+    // Paper 1.21.4, the oldest version Sculk supports, runs on Java 21.
+    jvmToolchain(21)
+}
+
+dependencies {
+    compileOnly("io.papermc.paper:paper-api:{{paperApi}}")
+{{#if tests}}
+    testImplementation("studio.sculk:sculk-testkit")
+    testImplementation(platform("org.junit:junit-bom:{{junitVersion}}"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+{{/if}}
+}
+
+// The plugin's {{metadataFile}} is generated from this block; ./gradlew runServer starts Paper with the plugin.
+sculk {
+    flavour = PluginFlavour.{{paperFlavour}}
+    pluginName = "{{name}}"
+    mainClass = "{{paperPackage}}.{{className}}"
+    foliaSupported = {{folia}}
+    modules({{paperModules}})
+}
+{{#if tests}}
+
+tasks.test {
+    useJUnitPlatform()
+}
+{{/if}}
