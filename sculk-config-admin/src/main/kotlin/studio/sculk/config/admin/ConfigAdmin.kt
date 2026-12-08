@@ -62,7 +62,9 @@ public class ConfigAdmin(
     private fun form(file: ConfigFile<*>, fields: List<ConfigField>, title: String) = dialog("<primary>$title") {
         val fromEnvironment = fields.filter { it.fromEnvironment }.joinToString { it.path }
         if (fromEnvironment.isNotEmpty()) body("<muted>Set from the environment, edit in the file: $fromEnvironment")
-        fields.forEachIndexed { index, field -> if (!field.fromEnvironment) input(input(field, key(index))) }
+        val tooLong = fields.filter { !it.fromEnvironment && !inDialog(it) }.joinToString { it.path }
+        if (tooLong.isNotEmpty()) body("<muted>Too long to edit here, edit in the file: $tooLong")
+        fields.forEachIndexed { index, field -> if (inDialog(field)) input(input(field, key(index))) }
         button("Save") { answer -> save(answer.player, file, changes(fields, answer)) }
         button("Cancel")
         fallback { player -> menus.open(player, fallbackMenu(file, title), 0) }
@@ -91,18 +93,24 @@ public class ConfigAdmin(
                         initial = field.current.toFloatOrNull()?.coerceIn(bounds.start, bounds.endInclusive),
                     )
                 } else {
-                    DialogInput.Text(key, label, field.current, maxLength = TEXT_LIMIT)
+                    textInput(key, label, field.current)
                 }
             }
 
-            ConfigField.Kind.TEXT -> DialogInput.Text(key, label, if (field.secret) "" else field.current, maxLength = TEXT_LIMIT)
+            ConfigField.Kind.TEXT -> textInput(key, label, if (field.secret) "" else field.current)
         }
     }
+
+    private fun textInput(key: String, label: String, initial: String): DialogInput =
+        DialogInput.Text(key, label, initial, maxLength = checkNotNull(textLimit(initial)) { "$key is too long for a dialog." })
+
+    /** Whether the dialog edits [field]; one it cannot hold is left to the file rather than refused. */
+    private fun inDialog(field: ConfigField): Boolean = !field.fromEnvironment && textLimit(field.current) != null
 
     /** Only what differs from the file, so an untouched secret or slider never rewrites a value. */
     private fun changes(fields: List<ConfigField>, answer: DialogResponse): Map<String, String> = buildMap {
         fields.forEachIndexed { index, field ->
-            if (field.fromEnvironment) return@forEachIndexed
+            if (!inDialog(field)) return@forEachIndexed
             val key = key(index)
             val value = when (field.kind) {
                 ConfigField.Kind.TOGGLE -> answer.toggle(key)?.toString()
@@ -218,7 +226,6 @@ public class ConfigAdmin(
     private fun key(index: Int): String = "f$index"
 
     private companion object {
-        const val TEXT_LIMIT = 256
         const val PREVIOUS_SLOT = 45
         const val NEXT_SLOT = 53
         val PAGE_SLOTS = (0 until 45).toList()
@@ -250,6 +257,18 @@ internal fun decimalStep(current: String, range: ClosedFloatingPointRange<Double
     val next = (current.toBigDecimalOrNull() ?: start).add(change).max(start).min(BigDecimal.valueOf(range.endInclusive))
     return next.stripTrailingZeros().toPlainString()
 }
+
+/**
+ * The longest text a dialog input for a setting now [current] accepts: room to grow by [TEXT_ROOM]
+ * characters, within the client's limit; null when [current] alone exceeds that limit.
+ */
+internal fun textLimit(current: String): Int? =
+    if (current.length > DIALOG_TEXT_MAX) null else minOf(DIALOG_TEXT_MAX, maxOf(TEXT_ROOM, current.length + TEXT_ROOM))
+
+private const val TEXT_ROOM = 256
+
+// The client's own cap on a dialog text input.
+private const val DIALOG_TEXT_MAX = 32_767
 
 private const val DECIMAL_STEPS = 100.0
 
