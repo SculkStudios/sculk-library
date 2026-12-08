@@ -5,6 +5,8 @@ import org.gradle.api.GradleException
 import org.gradle.api.Project
 import org.gradle.api.file.RegularFile
 import org.gradle.api.provider.Provider
+import org.gradle.api.services.BuildService
+import org.gradle.api.services.BuildServiceParameters
 import org.gradle.api.tasks.TaskProvider
 import org.gradle.jvm.toolchain.JavaLanguageVersion
 import org.gradle.jvm.toolchain.JavaToolchainService
@@ -179,6 +181,57 @@ class ServerMatrix(
 fun Project.serverMatrix(): ServerMatrix = ServerMatrix.of(this)
 
 /**
+ * Held by every task that runs a real server, so a build never runs more of them at once than
+ * `-Psculk.itest.parallel` allows (1 by default), whichever suites, `--parallel` or the configuration
+ * cache ask for: each server takes gigabytes, its test clients more.
+ */
+abstract class ServerRunLimit : BuildService<BuildServiceParameters.None> {
+    companion object {
+        const val PARALLEL_PROPERTY: String = "sculk.itest.parallel"
+    }
+}
+
+/** The one [ServerRunLimit] of this build; every task that starts a server declares `usesService` with it. */
+fun Project.serverRunLimit(): Provider<ServerRunLimit> =
+    gradle.sharedServices.registerIfAbsent("sculkServerRuns", ServerRunLimit::class.java) {
+        maxParallelUsages.set(providers.gradleProperty(ServerRunLimit.PARALLEL_PROPERTY).map(String::toInt).orElse(1))
+    }
+
+/**
+ * `server.properties` for a test server on [port]: offline but bound to loopback, so nothing on the
+ * network can join it, on a flat world without structures. [peaceful] keeps hostile mobs away from idle
+ * test clients; a suite that spawns monsters itself turns it off. Keys an anchor no longer has are ignored.
+ */
+fun testServerProperties(port: Int, peaceful: Boolean = true): String =
+    "online-mode=false\nserver-ip=127.0.0.1\nserver-port=$port\nlevel-type=minecraft\\:flat\ngenerate-structures=false\n" +
+        "spawn-protection=0\ndifficulty=${if (peaceful) "peaceful" else "easy"}\nspawn-monsters=false\nspawn-animals=false\n" +
+        "spawn-npcs=false\n" +
+        // 26.3 turns the whitelist on by default, which would keep the test client out.
+        "white-list=false\nenforce-whitelist=false\n"
+
+/**
+ * A `bukkit.yml` with no natural spawning: 26.x moved the spawn switches out of `server.properties`, and
+ * Bukkit's caps hold on every anchor. The server fills in every other key and keeps these.
+ */
+const val NO_NATURAL_SPAWNING: String =
+    "spawn-limits:\n  monsters: 0\n  animals: 0\n  water-animals: 0\n  water-ambient: 0\n  water-underground-creature: 0\n" +
+        "  axolotls: 0\n  ambient: 0\n"
+
+/**
+ * Prepares a reused server directory for a deterministic run: the worlds are deleted, so every run
+ * starts from a fresh flat world with no player, entity or block a previous run left, and the server
+ * files are rewritten. The server's caches and libraries are kept, as they are slow to rebuild.
+ */
+fun prepareTestServerDirectory(dir: File, port: Int, peaceful: Boolean = true, mobSpawning: Boolean = false) {
+    dir.mkdirs()
+    listOf("world", "world_nether", "world_the_end").forEach { dir.resolve(it).deleteRecursively() }
+    dir.resolve("eula.txt").writeText("eula=true\n")
+    dir.resolve("server.properties").writeText(testServerProperties(port, peaceful))
+    val bukkit = dir.resolve("bukkit.yml")
+    if (mobSpawning) bukkit.delete() else bukkit.writeText(NO_NATURAL_SPAWNING)
+}
+
+/**
  * Registers a task that runs [server] with [pluginJar] in [runDirectory] and stops when the plugin
  * shuts the server down. [gridExponent] configures Folia's and Canvas's region size;
  * [systemProperties] reach the plugin through `System.getProperty`.
@@ -196,6 +249,10 @@ fun Project.registerServerRun(
     client: Boolean = false,
     /** Third-party plugins from `gradle/servers.json` to install, by name, each checked against its SHA-256. */
     pinnedPlugins: List<String> = emptyList(),
+    /** Off for a suite that needs the hostile mobs it spawns itself: peaceful removes them. */
+    peaceful: Boolean = true,
+    /** On for a suite that needs the server to spawn mobs naturally. */
+    mobSpawning: Boolean = false,
 ): TaskProvider<RunServer> {
     val runDirectory = layout.buildDirectory.dir("servers/${taskName.removePrefix("run")}")
     val download = server.jarUrl?.let { url -> registerVerifiedDownload("${server.id}b${server.build}", url, server.sha256) }
@@ -211,6 +268,7 @@ fun Project.registerServerRun(
         registerVerifiedDownload(id, plugin.url, plugin.sha256) to layout.buildDirectory.file("server-jars/$id.jar")
     }
     val toolchains = extensions.getByType<JavaToolchainService>()
+    val limit = serverRunLimit()
     return tasks.register<RunServer>(taskName) {
         group = "sculk integration"
         description = "Runs ${server.platform.label} ${server.version} build ${server.build} on Java ${server.java}" +
@@ -242,27 +300,17 @@ fun Project.registerServerRun(
         gridExponent?.let { jvmArgs("-Dsculk.itest.gridExponent=$it") }
         standardInput = InputStream.nullInputStream()
         timeout.set(Duration.ofMinutes(10))
+        usesService(limit)
         doFirst {
-            val dir = runDirectory.get().asFile.apply { mkdirs() }
+            val dir = runDirectory.get().asFile
             // The run directory is reused: a server that dies before its plugin writes must not be
-            // verified against the previous run's files.
+            // verified against the previous run's files, nor its bot logs mixed with this run's.
             dir.resolve("plugins").listFiles().orEmpty().filter(File::isDirectory).forEach { plugin ->
                 plugin.resolve("results.properties").delete()
                 plugin.resolve("registry-keys.txt").delete()
             }
-            // Test clients must join as new players: a client saved dead or far away on a previous run
-            // rejoins that way. Player data moved from world/playerdata to world/players in 26.1. The
-            // overworld's saved entities go too, as items a previous run dropped would lie around the client.
-            if (client) {
-                listOf("world/playerdata", "world/players", "world/entities", "world/dimensions/minecraft/overworld/entities")
-                    .forEach { dir.resolve(it).deleteRecursively() }
-            }
-            dir.resolve("eula.txt").writeText("eula=true\n")
-            dir.resolve("server.properties").writeText(
-                "online-mode=false\nserver-port=$port\nlevel-type=minecraft\\:flat\ngenerate-structures=false\nspawn-protection=0\n" +
-                    // 26.3 turns the whitelist on by default, which would keep the test client out.
-                    "white-list=false\nenforce-whitelist=false\n",
-            )
+            dir.listFiles { file -> file.name.startsWith("bot-") && file.name.endsWith(".log") }.orEmpty().forEach { it.delete() }
+            prepareTestServerDirectory(dir, port, peaceful, mobSpawning)
             // A minimal file: the server fills in every other key and keeps this one.
             gridExponent?.let { exponent ->
                 dir.resolve("config").mkdirs()
