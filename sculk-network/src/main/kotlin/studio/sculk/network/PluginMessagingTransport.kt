@@ -14,6 +14,10 @@ import studio.sculk.messaging.PluginMessaging
  * backend. Without one, [carrier] is unavailable and a send fails with [NetworkFailure.NoCarrier];
  * nothing waits for a player to arrive. `sculk-network-valkey` reaches servers with nobody online.
  *
+ * A send is at most once and unordered: a frame lost with the player that carried it is not
+ * retried, and two frames may take different players' connections and arrive swapped. Move state
+ * with [Network.request] and an idempotency key, never with a message.
+ *
  * A backend has one peer, the proxy, so it sends everything there; the proxy delivers frames
  * addressed to it and relays the rest, broadcasts included, to the backends they name. The proxy
  * never forwards a frame a client sent on [channel]; a backend cannot tell such a frame from the

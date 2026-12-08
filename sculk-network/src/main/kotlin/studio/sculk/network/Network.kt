@@ -30,7 +30,15 @@ public interface Network : SculkHandle {
     /** Whether a frame to [node] could leave now, and what carries it; see [NetworkTransport.carrier]. */
     public fun carrier(node: String): Capability<Carrier>
 
-    /** Sends [message] to [to]. Success means the frame left this node, not that a handler ran. */
+    /**
+     * Sends [message] to [to]. Success means the frame left this node, not that a handler ran.
+     *
+     * Delivery is at most once: a frame is never retried, and one lost on the way, such as when the
+     * player carrying a plugin message leaves, is gone without a word. Frames from one node may also
+     * arrive out of order, since plugin messages ride on whichever player's connection is at hand. So
+     * a message is for news that may be missed, never for moving state: a transfer of money, items or
+     * a player's data goes through [request] with an idempotency key, which says whether it landed.
+     */
     public suspend fun <T : Any> send(to: String, type: MessageType<T>, message: T): SculkResult<Unit>
 
     /** Sends [message] to every node the transport reaches, never back to this one. */
@@ -61,7 +69,9 @@ public interface Network : SculkHandle {
 
     /**
      * Runs [handler] in [context] for each [type] message that arrives, with the sender's node name.
-     * One handler per type: a second throws [IllegalStateException]. A context the platform does not
+     * Messages from one sender run one at a time, in the order they arrived; messages from different
+     * senders may run at once. At most 1024 wait per sender; past that, new ones are dropped, counted
+     * in [NetworkStats.unhandled] and logged. One handler per type: a second throws [IllegalStateException]. A context the platform does not
      * support throws [IllegalArgumentException]. A handler that throws is logged and the next
      * message still runs. Closing the returned handle removes the handler.
      */

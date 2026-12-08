@@ -342,6 +342,28 @@ class NetworkTest {
     }
 
     @Test
+    fun `messages from one sender reach an async listener one at a time in the order they arrived`() {
+        val proxy = node(Network.PROXY, wires.proxy)
+        val lobby = node("lobby", wires.server("lobby"))
+        wires.connect("Steve", "lobby")
+        val heard = CopyOnWriteArrayList<Int>()
+        val running = java.util.concurrent.atomic.AtomicInteger()
+        val overlapped = java.util.concurrent.atomic.AtomicBoolean()
+        lobby.listen(ANNOUNCE, ExecutionContext.Async) { _, message ->
+            if (running.incrementAndGet() > 1) overlapped.set(true)
+            delay((0L..3L).random())
+            heard += message.priority
+            running.decrementAndGet()
+        }
+
+        await(runtimeOf(proxy)) { (1..40).forEach { proxy.send("lobby", ANNOUNCE, Announcement("step", it)).getOrThrow() } }
+        tickUntil { heard.size == 40 }
+
+        assertEquals((1..40).toList(), heard.toList())
+        assertFalse(overlapped.get())
+    }
+
+    @Test
     fun `a handler runs in the context it declared`() {
         val proxy = node(Network.PROXY, wires.proxy)
         val lobby = node("lobby", wires.server("lobby"))
