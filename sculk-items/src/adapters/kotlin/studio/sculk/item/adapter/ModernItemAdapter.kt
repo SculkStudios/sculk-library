@@ -16,8 +16,8 @@ internal class ModernItemAdapter : ItemAdapter {
         stack.setData(DataComponentTypes.UNBREAKABLE)
     }
 
-    override fun hide(stack: ItemStack, tooltip: Boolean, parts: Set<TooltipPart>) {
-        val hidden: Set<DataComponentType> = parts.mapTo(LinkedHashSet()) { part ->
+    override fun hide(stack: ItemStack, tooltip: Boolean, parts: Set<TooltipPart>, components: Set<DataComponentType>) {
+        val hidden: MutableSet<DataComponentType> = parts.mapTo(LinkedHashSet()) { part ->
             when (part) {
                 TooltipPart.ENCHANTMENTS -> DataComponentTypes.ENCHANTMENTS
                 TooltipPart.ATTRIBUTES -> DataComponentTypes.ATTRIBUTE_MODIFIERS
@@ -25,9 +25,13 @@ internal class ModernItemAdapter : ItemAdapter {
                 TooltipPart.DYED_COLOR -> DataComponentTypes.DYED_COLOR
             }
         }
+        hidden += components
+        // A stack a spec was read from may already hide some; the spec adds to them.
+        val current = stack.getData(DataComponentTypes.TOOLTIP_DISPLAY)
+        current?.let { hidden += it.hiddenComponents() }
         stack.setData(
             DataComponentTypes.TOOLTIP_DISPLAY,
-            TooltipDisplay.tooltipDisplay().hideTooltip(tooltip).hiddenComponents(hidden).build(),
+            TooltipDisplay.tooltipDisplay().hideTooltip(tooltip || current?.hideTooltip() == true).hiddenComponents(hidden).build(),
         )
     }
 }

@@ -59,6 +59,66 @@ public final class studio/sculk/item/BlocksAttacks$ItemDamage {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class studio/sculk/item/Consumable {
+	public fun <init> ()V
+	public synthetic fun <init> (JLstudio/sculk/item/UseAnimation;Lnet/kyori/adventure/key/Key;ZLjava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLstudio/sculk/item/UseAnimation;Lnet/kyori/adventure/key/Key;ZLjava/util/List;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAnimation ()Lstudio/sculk/item/UseAnimation;
+	public final fun getDuration-UwyO8pc ()J
+	public final fun getEffects ()Ljava/util/List;
+	public final fun getParticles ()Z
+	public final fun getSound ()Lnet/kyori/adventure/key/Key;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/item/ConsumeEffect {
+}
+
+public final class studio/sculk/item/ConsumeEffect$ApplyEffects : studio/sculk/item/ConsumeEffect {
+	public fun <init> (Ljava/util/List;F)V
+	public synthetic fun <init> (Ljava/util/List;FILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEffects ()Ljava/util/List;
+	public final fun getProbability ()F
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/item/ConsumeEffect$ClearEffects : studio/sculk/item/ConsumeEffect {
+	public static final field INSTANCE Lstudio/sculk/item/ConsumeEffect$ClearEffects;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/item/ConsumeEffect$PlaySound : studio/sculk/item/ConsumeEffect {
+	public fun <init> (Lnet/kyori/adventure/key/Key;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getSound ()Lnet/kyori/adventure/key/Key;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/item/ConsumeEffect$RemoveEffects : studio/sculk/item/ConsumeEffect {
+	public fun <init> (Ljava/util/Set;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getTypes ()Ljava/util/Set;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/item/ConsumeEffect$TeleportRandomly : studio/sculk/item/ConsumeEffect {
+	public fun <init> ()V
+	public fun <init> (F)V
+	public synthetic fun <init> (FILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDiameter ()F
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class studio/sculk/item/CustomBlocks {
 	public abstract fun identify (Lorg/bukkit/block/Block;)Lnet/kyori/adventure/key/Key;
 	public abstract fun ids ()Ljava/util/Set;
@@ -116,6 +176,112 @@ public final class studio/sculk/item/CustomModel {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class studio/sculk/item/DeathProtection {
+	public fun <init> ()V
+	public fun <init> (Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEffects ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/item/Equippable {
+	public static final field Companion Lstudio/sculk/item/Equippable$Companion;
+	public fun <init> (Lorg/bukkit/inventory/EquipmentSlot;Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;Ljava/util/Set;ZZZZZLnet/kyori/adventure/key/Key;)V
+	public synthetic fun <init> (Lorg/bukkit/inventory/EquipmentSlot;Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;Ljava/util/Set;ZZZZZLnet/kyori/adventure/key/Key;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAllowedEntities ()Ljava/util/Set;
+	public final fun getAssetId ()Lnet/kyori/adventure/key/Key;
+	public final fun getCameraOverlay ()Lnet/kyori/adventure/key/Key;
+	public final fun getCanBeSheared ()Z
+	public final fun getDamageOnHurt ()Z
+	public final fun getDispensable ()Z
+	public final fun getEquipOnInteract ()Z
+	public final fun getEquipSound ()Lnet/kyori/adventure/key/Key;
+	public final fun getShearSound ()Lnet/kyori/adventure/key/Key;
+	public final fun getSlot ()Lorg/bukkit/inventory/EquipmentSlot;
+	public final fun getSwappable ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/item/Equippable$Companion {
+	public final fun getCHAINMAIL ()Lnet/kyori/adventure/key/Key;
+	public final fun getDIAMOND ()Lnet/kyori/adventure/key/Key;
+	public final fun getELYTRA ()Lnet/kyori/adventure/key/Key;
+	public final fun getGOLD ()Lnet/kyori/adventure/key/Key;
+	public final fun getIRON ()Lnet/kyori/adventure/key/Key;
+	public final fun getLEATHER ()Lnet/kyori/adventure/key/Key;
+	public final fun getNETHERITE ()Lnet/kyori/adventure/key/Key;
+	public final fun getPUMPKIN_OVERLAY ()Lnet/kyori/adventure/key/Key;
+	public final fun getTURTLE_SCUTE ()Lnet/kyori/adventure/key/Key;
+}
+
+public final class studio/sculk/item/Food {
+	public fun <init> (IFZ)V
+	public synthetic fun <init> (IFZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCanAlwaysEat ()Z
+	public final fun getNutrition ()I
+	public final fun getSaturation ()F
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/item/ItemAttribute {
+	public fun <init> (Lnet/kyori/adventure/key/Key;DLorg/bukkit/attribute/AttributeModifier$Operation;Lorg/bukkit/inventory/EquipmentSlotGroup;Lnet/kyori/adventure/key/Key;)V
+	public synthetic fun <init> (Lnet/kyori/adventure/key/Key;DLorg/bukkit/attribute/AttributeModifier$Operation;Lorg/bukkit/inventory/EquipmentSlotGroup;Lnet/kyori/adventure/key/Key;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAmount ()D
+	public final fun getAttribute ()Lnet/kyori/adventure/key/Key;
+	public final fun getId ()Lnet/kyori/adventure/key/Key;
+	public final fun getOperation ()Lorg/bukkit/attribute/AttributeModifier$Operation;
+	public final fun getSlot ()Lorg/bukkit/inventory/EquipmentSlotGroup;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/item/ItemComponents {
+	public static final field Companion Lstudio/sculk/item/ItemComponents$Companion;
+	public final fun get (Lio/papermc/paper/datacomponent/DataComponentType$Valued;)Ljava/lang/Object;
+	public final fun getAmount ()I
+	public final fun getAttributes ()Ljava/util/List;
+	public final fun getBundle ()Ljava/util/List;
+	public final fun getChargedProjectiles ()Ljava/util/List;
+	public final fun getConsumable ()Lstudio/sculk/item/Consumable;
+	public final fun getContainer ()Ljava/util/List;
+	public final fun getCustomName ()Lnet/kyori/adventure/text/Component;
+	public final fun getDamageResistant ()Lnet/kyori/adventure/key/Key;
+	public final fun getDeathProtection ()Lstudio/sculk/item/DeathProtection;
+	public final fun getEnchantable ()Ljava/lang/Integer;
+	public final fun getEquippable ()Lstudio/sculk/item/Equippable;
+	public final fun getFood ()Lstudio/sculk/item/Food;
+	public final fun getGlider ()Z
+	public final fun getLore ()Ljava/util/List;
+	public final fun getMapColor ()Lorg/bukkit/Color;
+	public final fun getName ()Lnet/kyori/adventure/text/Component;
+	public final fun getPotion ()Lstudio/sculk/item/Potion;
+	public final fun getProfile ()Lstudio/sculk/item/Profile;
+	public final fun getRepairable ()Lstudio/sculk/item/KeySet;
+	public final fun getTool ()Lstudio/sculk/item/Tool;
+	public final fun getTooltipStyle ()Lnet/kyori/adventure/key/Key;
+	public final fun getType ()Lorg/bukkit/Material;
+	public final fun getTypes ()Ljava/util/Set;
+	public final fun getUnbreakable ()Z
+	public final fun getUseCooldown ()Lstudio/sculk/item/UseCooldown;
+	public final fun getUseRemainder ()Lorg/bukkit/inventory/ItemStack;
+	public final fun getWritableBook ()Lstudio/sculk/item/WritableBook;
+	public final fun getWrittenBook ()Lstudio/sculk/item/WrittenBook;
+	public final fun has (Lio/papermc/paper/datacomponent/DataComponentType;)Z
+	public final fun isOverridden (Lio/papermc/paper/datacomponent/DataComponentType;)Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/item/ItemComponents$Companion {
+	public final fun of (Lorg/bukkit/inventory/ItemStack;)Lstudio/sculk/item/ItemComponents;
+}
+
 public abstract interface annotation class studio/sculk/item/ItemDsl : java/lang/annotation/Annotation {
 }
 
@@ -135,49 +301,86 @@ public final class studio/sculk/item/ItemRef$Companion {
 
 public final class studio/sculk/item/ItemSpec {
 	public static final field Companion Lstudio/sculk/item/ItemSpec$Companion;
+	public static final field MAX_BUNDLE I
+	public static final field MAX_CONTAINER I
 	public static final field MAX_ENCHANTMENT_LEVEL I
 	public static final field MAX_LORE I
+	public static final field MAX_NESTED I
+	public static final field MAX_PROJECTILES I
 	public static final field MAX_STACK I
+	public static final field MAX_TEXT I
 	public final fun check ()Lstudio/sculk/SculkResult;
 	public final fun create (Lstudio/sculk/text/Text;Lnet/kyori/adventure/text/minimessage/tag/resolver/TagResolver;)Lorg/bukkit/inventory/ItemStack;
 	public static synthetic fun create$default (Lstudio/sculk/item/ItemSpec;Lstudio/sculk/text/Text;Lnet/kyori/adventure/text/minimessage/tag/resolver/TagResolver;ILjava/lang/Object;)Lorg/bukkit/inventory/ItemStack;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAmount ()I
 	public final fun getAttackRange ()Lstudio/sculk/item/AttackRange;
+	public final fun getAttributes ()Ljava/util/List;
 	public final fun getBlocksAttacks ()Lstudio/sculk/item/BlocksAttacks;
+	public final fun getBundle ()Ljava/util/List;
+	public final fun getChargedProjectiles ()Ljava/util/List;
+	public final fun getComponents ()Ljava/util/List;
+	public final fun getConsumable ()Lstudio/sculk/item/Consumable;
+	public final fun getContainer ()Ljava/util/List;
 	public final fun getCustomModel ()Lstudio/sculk/item/CustomModel;
+	public final fun getCustomName ()Ljava/lang/String;
 	public final fun getDamage ()Ljava/lang/Integer;
+	public final fun getDamageResistant ()Lnet/kyori/adventure/key/Key;
 	public final fun getData ()Ljava/util/List;
+	public final fun getDeathProtection ()Lstudio/sculk/item/DeathProtection;
 	public final fun getDyedColor ()Lorg/bukkit/Color;
+	public final fun getEnchantable ()Ljava/lang/Integer;
 	public final fun getEnchantments ()Ljava/util/Map;
+	public final fun getEquippable ()Lstudio/sculk/item/Equippable;
+	public final fun getFood ()Lstudio/sculk/item/Food;
+	public final fun getGlider ()Z
 	public final fun getGlint ()Ljava/lang/Boolean;
 	public final fun getHidden ()Ljava/util/Set;
+	public final fun getHiddenComponents ()Ljava/util/Set;
 	public final fun getHideTooltip ()Z
 	public final fun getId ()Lnet/kyori/adventure/key/Key;
 	public final fun getKineticWeapon ()Lstudio/sculk/item/KineticWeapon;
 	public final fun getLore ()Ljava/util/List;
+	public final fun getMapColor ()Lorg/bukkit/Color;
 	public final fun getMaxDamage ()Ljava/lang/Integer;
 	public final fun getMaxStackSize ()Ljava/lang/Integer;
 	public final fun getMinimumAttackCharge ()Ljava/lang/Float;
 	public final fun getModel ()Lnet/kyori/adventure/key/Key;
 	public final fun getName ()Ljava/lang/String;
 	public final fun getPiercingWeapon ()Lstudio/sculk/item/PiercingWeapon;
+	public final fun getPotion ()Lstudio/sculk/item/Potion;
+	public final fun getProfile ()Lstudio/sculk/item/Profile;
 	public final fun getRarity ()Lorg/bukkit/inventory/ItemRarity;
+	public final fun getRepairable ()Lstudio/sculk/item/KeySet;
 	public final fun getSwingAnimation ()Lstudio/sculk/item/SwingAnimation;
+	public final fun getTool ()Lstudio/sculk/item/Tool;
+	public final fun getTooltipStyle ()Lnet/kyori/adventure/key/Key;
 	public final fun getType ()Lorg/bukkit/Material;
 	public final fun getUnbreakable ()Z
+	public final fun getUseCooldown ()Lstudio/sculk/item/UseCooldown;
 	public final fun getUseEffects ()Lstudio/sculk/item/UseEffects;
+	public final fun getUseRemainder ()Lstudio/sculk/item/ItemSpec;
 	public final fun getValues ()Ljava/util/Map;
 	public final fun getWeapon ()Lstudio/sculk/item/Weapon;
+	public final fun getWritableBook ()Lstudio/sculk/item/WritableBook;
+	public final fun getWrittenBook ()Lstudio/sculk/item/WrittenBook;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 	public final fun with (Lkotlin/jvm/functions/Function1;)Lstudio/sculk/item/ItemSpec;
 }
 
 public final class studio/sculk/item/ItemSpec$Companion {
+	public final fun from (Lorg/bukkit/inventory/ItemStack;)Lstudio/sculk/SculkResult;
 }
 
 public final class studio/sculk/item/ItemSpecBuilder {
+	public final fun attribute (Lnet/kyori/adventure/key/Key;DLorg/bukkit/attribute/AttributeModifier$Operation;Lorg/bukkit/inventory/EquipmentSlotGroup;Lnet/kyori/adventure/key/Key;)V
+	public static synthetic fun attribute$default (Lstudio/sculk/item/ItemSpecBuilder;Lnet/kyori/adventure/key/Key;DLorg/bukkit/attribute/AttributeModifier$Operation;Lorg/bukkit/inventory/EquipmentSlotGroup;Lnet/kyori/adventure/key/Key;ILjava/lang/Object;)V
+	public final fun bundle ([Lstudio/sculk/item/ItemSpec;)V
+	public final fun chargedProjectiles ([Lstudio/sculk/item/ItemSpec;)V
+	public final fun component (Lio/papermc/paper/datacomponent/DataComponentType$NonValued;)V
+	public final fun component (Lio/papermc/paper/datacomponent/DataComponentType$Valued;Ljava/lang/Object;)V
+	public final fun container ([Lstudio/sculk/item/ItemSpec;)V
 	public final fun data (Lstudio/sculk/pdc/PdcKey;Ljava/lang/Object;)V
 	public final fun enchant (Lnet/kyori/adventure/key/Key;I)V
 	public final fun enchant (Lorg/bukkit/enchantments/Enchantment;I)V
@@ -186,50 +389,89 @@ public final class studio/sculk/item/ItemSpecBuilder {
 	public final fun getAmount ()I
 	public final fun getAttackRange ()Lstudio/sculk/item/AttackRange;
 	public final fun getBlocksAttacks ()Lstudio/sculk/item/BlocksAttacks;
+	public final fun getConsumable ()Lstudio/sculk/item/Consumable;
 	public final fun getCustomModel ()Lstudio/sculk/item/CustomModel;
+	public final fun getCustomName ()Ljava/lang/String;
 	public final fun getDamage ()Ljava/lang/Integer;
+	public final fun getDamageResistant ()Lnet/kyori/adventure/key/Key;
+	public final fun getDeathProtection ()Lstudio/sculk/item/DeathProtection;
 	public final fun getDyedColor ()Lorg/bukkit/Color;
+	public final fun getEnchantable ()Ljava/lang/Integer;
+	public final fun getEquippable ()Lstudio/sculk/item/Equippable;
+	public final fun getFood ()Lstudio/sculk/item/Food;
+	public final fun getGlider ()Z
 	public final fun getGlint ()Ljava/lang/Boolean;
 	public final fun getHideTooltip ()Z
 	public final fun getId ()Lnet/kyori/adventure/key/Key;
 	public final fun getKineticWeapon ()Lstudio/sculk/item/KineticWeapon;
+	public final fun getMapColor ()Lorg/bukkit/Color;
 	public final fun getMaxDamage ()Ljava/lang/Integer;
 	public final fun getMaxStackSize ()Ljava/lang/Integer;
 	public final fun getMinimumAttackCharge ()Ljava/lang/Float;
 	public final fun getModel ()Lnet/kyori/adventure/key/Key;
 	public final fun getName ()Ljava/lang/String;
 	public final fun getPiercingWeapon ()Lstudio/sculk/item/PiercingWeapon;
+	public final fun getPotion ()Lstudio/sculk/item/Potion;
+	public final fun getProfile ()Lstudio/sculk/item/Profile;
 	public final fun getRarity ()Lorg/bukkit/inventory/ItemRarity;
+	public final fun getRepairable ()Lstudio/sculk/item/KeySet;
 	public final fun getSwingAnimation ()Lstudio/sculk/item/SwingAnimation;
+	public final fun getTool ()Lstudio/sculk/item/Tool;
+	public final fun getTooltipStyle ()Lnet/kyori/adventure/key/Key;
 	public final fun getType ()Lorg/bukkit/Material;
 	public final fun getUnbreakable ()Z
+	public final fun getUseCooldown ()Lstudio/sculk/item/UseCooldown;
 	public final fun getUseEffects ()Lstudio/sculk/item/UseEffects;
+	public final fun getUseRemainder ()Lstudio/sculk/item/ItemSpec;
 	public final fun getWeapon ()Lstudio/sculk/item/Weapon;
+	public final fun getWritableBook ()Lstudio/sculk/item/WritableBook;
+	public final fun getWrittenBook ()Lstudio/sculk/item/WrittenBook;
+	public final fun hide ([Lio/papermc/paper/datacomponent/DataComponentType;)V
+	public final fun hide ([Lnet/kyori/adventure/key/Key;)V
 	public final fun hide ([Lstudio/sculk/item/TooltipPart;)V
 	public final fun lore (Ljava/util/List;)V
 	public final fun lore ([Ljava/lang/String;)V
+	public final fun remove (Lio/papermc/paper/datacomponent/DataComponentType;)V
 	public final fun setAmount (I)V
 	public final fun setAttackRange (Lstudio/sculk/item/AttackRange;)V
 	public final fun setBlocksAttacks (Lstudio/sculk/item/BlocksAttacks;)V
+	public final fun setConsumable (Lstudio/sculk/item/Consumable;)V
 	public final fun setCustomModel (Lstudio/sculk/item/CustomModel;)V
+	public final fun setCustomName (Ljava/lang/String;)V
 	public final fun setDamage (Ljava/lang/Integer;)V
+	public final fun setDamageResistant (Lnet/kyori/adventure/key/Key;)V
+	public final fun setDeathProtection (Lstudio/sculk/item/DeathProtection;)V
 	public final fun setDyedColor (Lorg/bukkit/Color;)V
+	public final fun setEnchantable (Ljava/lang/Integer;)V
+	public final fun setEquippable (Lstudio/sculk/item/Equippable;)V
+	public final fun setFood (Lstudio/sculk/item/Food;)V
+	public final fun setGlider (Z)V
 	public final fun setGlint (Ljava/lang/Boolean;)V
 	public final fun setHideTooltip (Z)V
 	public final fun setId (Lnet/kyori/adventure/key/Key;)V
 	public final fun setKineticWeapon (Lstudio/sculk/item/KineticWeapon;)V
+	public final fun setMapColor (Lorg/bukkit/Color;)V
 	public final fun setMaxDamage (Ljava/lang/Integer;)V
 	public final fun setMaxStackSize (Ljava/lang/Integer;)V
 	public final fun setMinimumAttackCharge (Ljava/lang/Float;)V
 	public final fun setModel (Lnet/kyori/adventure/key/Key;)V
 	public final fun setName (Ljava/lang/String;)V
 	public final fun setPiercingWeapon (Lstudio/sculk/item/PiercingWeapon;)V
+	public final fun setPotion (Lstudio/sculk/item/Potion;)V
+	public final fun setProfile (Lstudio/sculk/item/Profile;)V
 	public final fun setRarity (Lorg/bukkit/inventory/ItemRarity;)V
+	public final fun setRepairable (Lstudio/sculk/item/KeySet;)V
 	public final fun setSwingAnimation (Lstudio/sculk/item/SwingAnimation;)V
+	public final fun setTool (Lstudio/sculk/item/Tool;)V
+	public final fun setTooltipStyle (Lnet/kyori/adventure/key/Key;)V
 	public final fun setType (Lorg/bukkit/Material;)V
 	public final fun setUnbreakable (Z)V
+	public final fun setUseCooldown (Lstudio/sculk/item/UseCooldown;)V
 	public final fun setUseEffects (Lstudio/sculk/item/UseEffects;)V
+	public final fun setUseRemainder (Lstudio/sculk/item/ItemSpec;)V
 	public final fun setWeapon (Lstudio/sculk/item/Weapon;)V
+	public final fun setWritableBook (Lstudio/sculk/item/WritableBook;)V
+	public final fun setWrittenBook (Lstudio/sculk/item/WrittenBook;)V
 	public final fun value (Ljava/lang/String;Ljava/lang/Object;)V
 }
 
@@ -243,6 +485,21 @@ public final class studio/sculk/item/ItemsNotLoaded : studio/sculk/SculkFailure 
 	public fun getHint ()Ljava/lang/String;
 	public fun getMessage ()Ljava/lang/String;
 	public final fun getPlugin ()Ljava/lang/String;
+}
+
+public final class studio/sculk/item/KeySet {
+	public static final field Companion Lstudio/sculk/item/KeySet$Companion;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getKeys ()Ljava/util/Set;
+	public final fun getTag ()Lnet/kyori/adventure/key/Key;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/item/KeySet$Companion {
+	public final fun of (Ljava/util/Set;)Lstudio/sculk/item/KeySet;
+	public final fun of ([Lnet/kyori/adventure/key/Key;)Lstudio/sculk/item/KeySet;
+	public final fun tag (Lnet/kyori/adventure/key/Key;)Lstudio/sculk/item/KeySet;
 }
 
 public final class studio/sculk/item/KineticWeapon {
@@ -287,6 +544,89 @@ public final class studio/sculk/item/PiercingWeapon {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class studio/sculk/item/Potion {
+	public fun <init> ()V
+	public fun <init> (Lnet/kyori/adventure/key/Key;Lorg/bukkit/Color;Ljava/util/List;Ljava/lang/String;)V
+	public synthetic fun <init> (Lnet/kyori/adventure/key/Key;Lorg/bukkit/Color;Ljava/util/List;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBase ()Lnet/kyori/adventure/key/Key;
+	public final fun getColor ()Lorg/bukkit/Color;
+	public final fun getCustomName ()Ljava/lang/String;
+	public final fun getEffects ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/item/Profile {
+	public static final field Companion Lstudio/sculk/item/Profile$Companion;
+	public static final field MAX_NAME I
+	public static final field MAX_SIGNATURE I
+	public static final field MAX_TEXTURE I
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/util/UUID;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/UUID;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getName ()Ljava/lang/String;
+	public final fun getSignature ()Ljava/lang/String;
+	public final fun getTexture ()Ljava/lang/String;
+	public final fun getUuid ()Ljava/util/UUID;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/item/Profile$Companion {
+}
+
+public abstract class studio/sculk/item/RawComponent {
+	public abstract fun getType ()Lio/papermc/paper/datacomponent/DataComponentType;
+}
+
+public final class studio/sculk/item/RawComponent$Flag : studio/sculk/item/RawComponent {
+	public fun <init> (Lio/papermc/paper/datacomponent/DataComponentType$NonValued;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getType ()Lio/papermc/paper/datacomponent/DataComponentType$NonValued;
+	public synthetic fun getType ()Lio/papermc/paper/datacomponent/DataComponentType;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/item/RawComponent$Removed : studio/sculk/item/RawComponent {
+	public fun <init> (Lio/papermc/paper/datacomponent/DataComponentType;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getType ()Lio/papermc/paper/datacomponent/DataComponentType;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/item/RawComponent$Valued : studio/sculk/item/RawComponent {
+	public fun <init> (Lio/papermc/paper/datacomponent/DataComponentType$Valued;Ljava/lang/Object;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getType ()Lio/papermc/paper/datacomponent/DataComponentType$Valued;
+	public synthetic fun getType ()Lio/papermc/paper/datacomponent/DataComponentType;
+	public final fun getValue ()Ljava/lang/Object;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/item/StatusEffect {
+	public static final field Companion Lstudio/sculk/item/StatusEffect$Companion;
+	public static final field MAX_AMPLIFIER I
+	public synthetic fun <init> (Lnet/kyori/adventure/key/Key;JIZZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lnet/kyori/adventure/key/Key;JIZZZLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAmbient ()Z
+	public final fun getAmplifier ()I
+	public final fun getDuration-UwyO8pc ()J
+	public final fun getIcon ()Z
+	public final fun getParticles ()Z
+	public final fun getType ()Lnet/kyori/adventure/key/Key;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/item/StatusEffect$Companion {
+}
+
 public final class studio/sculk/item/SwingAnimation {
 	public fun <init> ()V
 	public fun <init> (Lstudio/sculk/item/SwingAnimation$Style;I)V
@@ -307,6 +647,30 @@ public final class studio/sculk/item/SwingAnimation$Style : java/lang/Enum {
 	public static fun values ()[Lstudio/sculk/item/SwingAnimation$Style;
 }
 
+public final class studio/sculk/item/Tool {
+	public fun <init> ()V
+	public fun <init> (Ljava/util/List;FIZ)V
+	public synthetic fun <init> (Ljava/util/List;FIZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCanDestroyBlocksInCreative ()Z
+	public final fun getDamagePerBlock ()I
+	public final fun getDefaultMiningSpeed ()F
+	public final fun getRules ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/item/Tool$Rule {
+	public fun <init> (Lstudio/sculk/item/KeySet;Ljava/lang/Float;Ljava/lang/Boolean;)V
+	public synthetic fun <init> (Lstudio/sculk/item/KeySet;Ljava/lang/Float;Ljava/lang/Boolean;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBlocks ()Lstudio/sculk/item/KeySet;
+	public final fun getCorrectForDrops ()Ljava/lang/Boolean;
+	public final fun getSpeed ()Ljava/lang/Float;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class studio/sculk/item/TooltipPart : java/lang/Enum {
 	public static final field ATTRIBUTES Lstudio/sculk/item/TooltipPart;
 	public static final field DYED_COLOR Lstudio/sculk/item/TooltipPart;
@@ -315,6 +679,34 @@ public final class studio/sculk/item/TooltipPart : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/item/TooltipPart;
 	public static fun values ()[Lstudio/sculk/item/TooltipPart;
+}
+
+public final class studio/sculk/item/UseAnimation : java/lang/Enum {
+	public static final field BLOCK Lstudio/sculk/item/UseAnimation;
+	public static final field BOW Lstudio/sculk/item/UseAnimation;
+	public static final field BRUSH Lstudio/sculk/item/UseAnimation;
+	public static final field BUNDLE Lstudio/sculk/item/UseAnimation;
+	public static final field CROSSBOW Lstudio/sculk/item/UseAnimation;
+	public static final field DRINK Lstudio/sculk/item/UseAnimation;
+	public static final field EAT Lstudio/sculk/item/UseAnimation;
+	public static final field NONE Lstudio/sculk/item/UseAnimation;
+	public static final field SPEAR Lstudio/sculk/item/UseAnimation;
+	public static final field SPYGLASS Lstudio/sculk/item/UseAnimation;
+	public static final field TOOT_HORN Lstudio/sculk/item/UseAnimation;
+	public static final field TRIDENT Lstudio/sculk/item/UseAnimation;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/item/UseAnimation;
+	public static fun values ()[Lstudio/sculk/item/UseAnimation;
+}
+
+public final class studio/sculk/item/UseCooldown {
+	public synthetic fun <init> (JLnet/kyori/adventure/key/Key;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLnet/kyori/adventure/key/Key;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDuration-UwyO8pc ()J
+	public final fun getGroup ()Lnet/kyori/adventure/key/Key;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class studio/sculk/item/UseEffects {
@@ -338,6 +730,39 @@ public final class studio/sculk/item/Weapon {
 	public final fun getDisablesBlockingFor-UwyO8pc ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/item/WritableBook {
+	public static final field Companion Lstudio/sculk/item/WritableBook$Companion;
+	public static final field MAX_PAGE I
+	public fun <init> (Ljava/util/List;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPages ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/item/WritableBook$Companion {
+}
+
+public final class studio/sculk/item/WrittenBook {
+	public static final field Companion Lstudio/sculk/item/WrittenBook$Companion;
+	public static final field MAX_BOOK_JSON I
+	public static final field MAX_PAGES I
+	public static final field MAX_PAGE_JSON I
+	public static final field MAX_TITLE I
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;I)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAuthor ()Ljava/lang/String;
+	public final fun getGeneration ()I
+	public final fun getPages ()Ljava/util/List;
+	public final fun getTitle ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/item/WrittenBook$Companion {
 }
 
 public final class studio/sculk/item/testing/FakeCustomItemSource : studio/sculk/item/CustomItemSource {

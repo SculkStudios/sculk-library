@@ -159,6 +159,7 @@ class ItemsCheckPlugin : JavaPlugin() {
                 "identified $identified, stone $plainStone, unknown $unknown, after close $gone"
         }
         checkCombat()
+        ComponentChecks(server, ::verdict).run()
         verdict("check-rejects-what-the-server-lacks") {
             val badEnchant = item(Material.STONE) { enchant(Key.key("sculk-itest:nope"), 1) }.check()
             val notAnItem = item(Material.WATER).check()
