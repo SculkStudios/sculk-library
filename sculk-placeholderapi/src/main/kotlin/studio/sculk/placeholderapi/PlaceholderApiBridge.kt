@@ -38,10 +38,19 @@ public interface PlaceholderApiBridge {
      * colour codes. An audience placeholder answers only for an online player; anything a
      * placeholder cannot answer is left for PlaceholderAPI to show as written.
      *
+     * Many plugins parse what PlaceholderAPI returns as MiniMessage, so with [ExportEscaping.MINIMESSAGE],
+     * the default, tags in a value are escaped and a player's `<click:run_command:'/op Eve'>` nickname
+     * shows as written there. Choose [ExportEscaping.NONE] only for a namespace whose values no player
+     * writes and whose readers never parse MiniMessage.
+     *
      * The expansion lasts until the handle or the runtime's scope closes. Exporting a namespace
      * another expansion already holds fails with [SculkFailure.InvalidInput].
      */
-    public fun export(registry: PlaceholderRegistry, namespace: String): SculkResult<SculkHandle>
+    public fun export(
+        registry: PlaceholderRegistry,
+        namespace: String,
+        escaping: ExportEscaping = ExportEscaping.MINIMESSAGE,
+    ): SculkResult<SculkHandle>
 
     /** [TAG] for [player], or for no player when null: `<papi:'server_online'>`. */
     public fun resolver(player: OfflinePlayer?): TagResolver
@@ -57,6 +66,16 @@ public interface PlaceholderApiBridge {
         /** The tag reading one relational placeholder, named without `%rel_` and `%`. */
         public const val RELATIONAL_TAG: String = "papi_rel"
     }
+}
+
+/** How [PlaceholderApiBridge.export] protects what it hands to PlaceholderAPI. */
+@SculkExperimental
+public enum class ExportEscaping {
+    /** Tags in a value are escaped (`\<red>`), so a plugin parsing the result as MiniMessage shows them as text. */
+    MINIMESSAGE,
+
+    /** A value is handed over as rendered, `§` colour codes and all, with nothing escaped. */
+    NONE,
 }
 
 /**

@@ -134,6 +134,10 @@ A value is inserted as text and its `§` colour codes kept; it is never parsed a
 player's name cannot inject tags. `<papi_rel:'name'>` reads a relational placeholder through
 `resolver(viewer, target)`.
 
+Many plugins parse what PlaceholderAPI returns as MiniMessage, so `export` escapes the tags in each
+value by default: a nickname of `<click:run_command:'/op Eve'>Eve` reaches them as text, not a click.
+Pass `ExportEscaping.NONE` only for a namespace whose values no player writes and whose readers never
+parse MiniMessage: with escaping on, a plugin that shows the raw string shows the backslashes too.
 
 ## MiniPlaceholders
 
