@@ -3,15 +3,19 @@ package studio.sculk.discord
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withTimeoutOrNull
+import studio.sculk.FailureReporter
 import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.execution.SculkScope
+import studio.sculk.flatMap
+import studio.sculk.getOrElse
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 
 /**
@@ -66,9 +70,10 @@ public class ChannelInfo(public val id: Snowflake, public val name: String?, pub
  * [DiscordBackend]. It belongs to the scope it was opened in and logs out when that scope closes.
  *
  * Handlers run on an I/O thread, never a game thread, with the scope's execution in their context,
- * so `withGlobal`, `withRegion` and `withEntity` reach the world. A handler that throws reports to
- * the scope's failure handler, the plugin log, and the user sees Discord's "interaction failed".
- * An interaction nobody handles is left unanswered.
+ * so `withGlobal`, `withRegion` and `withEntity` reach the world. A handler that throws is reported
+ * to the bot's `onFailure` as [SculkFailure.OperationFailed], by default the plugin log, and the user
+ * sees Discord's "interaction failed". An interaction nobody handles is left unanswered. A call that
+ * returns a result after the bot closed fails with [SculkFailure.Closed].
  *
  * Handlers run for whoever used the command or component: check `Interaction.requirePermissions`
  * or `requireRoles` before a handler acts for staff.
@@ -148,10 +153,11 @@ public interface DiscordBot : SculkHandle {
             backend: DiscordBackend,
             maxConcurrentHandlers: Int = DEFAULT_MAX_CONCURRENT_HANDLERS,
             busy: DiscordMessage = BUSY,
+            onFailure: FailureReporter = scope.failures,
         ): SculkResult<DiscordBot> {
             check(!scope.isClosed) { "Scope '${scope.name}' is closed; a bot opened in it would never log out." }
             require(maxConcurrentHandlers >= 1) { "maxConcurrentHandlers is at least 1, not $maxConcurrentHandlers." }
-            val bot = RunningBot(scope, backend.name, maxConcurrentHandlers, busy)
+            val bot = RunningBot(scope, backend.name, maxConcurrentHandlers, busy, onFailure)
             return when (val connected = backend.connect(bot::dispatch)) {
                 is SculkFailure -> connected
 
@@ -187,6 +193,7 @@ private class RunningBot(
     private val backendName: String,
     private val maxConcurrentHandlers: Int,
     private val busy: DiscordMessage,
+    private val onFailure: FailureReporter,
 ) : DiscordBot {
     private val running = AtomicInteger()
 
@@ -218,6 +225,9 @@ private class RunningBot(
         this.connection = connection
     }
 
+    private fun connected(): SculkResult<DiscordConnection> =
+        if (isClosed) SculkFailure.Closed("The Discord bot") else SculkResult.success(live())
+
     private fun live(): DiscordConnection {
         check(!isClosed) { "The Discord bot is closed." }
         return checkNotNull(connection) { "The Discord bot has not connected yet." }
@@ -228,22 +238,22 @@ private class RunningBot(
     override suspend fun send(channelId: Snowflake, message: DiscordMessage): SculkResult<SentMessage> =
         when (val valid = message.validate()) {
             is SculkFailure -> valid
-            is SculkResult.Success -> live().send(channelId, message)
+            is SculkResult.Success -> connected().flatMap { it.send(channelId, message) }
         }
 
     override suspend fun edit(channelId: Snowflake, messageId: Snowflake, message: DiscordMessage): SculkResult<SentMessage> =
         when (val valid = message.validate()) {
             is SculkFailure -> valid
-            is SculkResult.Success -> live().edit(channelId, messageId, message)
+            is SculkResult.Success -> connected().flatMap { it.edit(channelId, messageId, message) }
         }
 
     override suspend fun registerCommands(commands: List<CommandSpec>, guildId: Snowflake?): SculkResult<Unit> =
         when (val valid = CommandSet(commands).validate()) {
             is SculkFailure -> valid
-            is SculkResult.Success -> live().registerCommands(valid.value, guildId)
+            is SculkResult.Success -> connected().flatMap { it.registerCommands(valid.value, guildId) }
         }
 
-    override suspend fun channel(id: Snowflake): SculkResult<ChannelInfo> = live().channel(id)
+    override suspend fun channel(id: Snowflake): SculkResult<ChannelInfo> = connected().flatMap { it.channel(id) }
 
     override fun onCommand(name: String, handler: suspend (CommandInteraction) -> Unit): SculkHandle = register(commands, name, handler)
 
@@ -275,14 +285,14 @@ private class RunningBot(
     ): SculkResult<ModalSubmitInteraction> = await(Wait(ModalSubmitInteraction::class.java, customId, filter), timeout)
 
     private suspend fun <T : Interaction> await(wait: Wait<T>, timeout: Duration): SculkResult<T> {
-        live()
+        connected().getOrElse { return it }
         waits += wait
         try {
-            if (isClosed) return DiscordFailure.Unreachable("the bot stopped")
+            if (isClosed) return SculkFailure.Closed("The Discord bot")
             val outcome = withTimeoutOrNull(timeout) { wait.result.await() }
             return when {
                 outcome != null -> SculkResult.success(outcome)
-                wait.result.isCompleted -> DiscordFailure.Unreachable("the bot stopped")
+                wait.result.isCompleted -> SculkFailure.Closed("The Discord bot")
                 else -> SculkFailure.Timeout("Waiting for '${wait.customId}'", timeout)
             }
         } finally {
@@ -315,6 +325,10 @@ private class RunningBot(
             scope.launch(Dispatchers.IO) {
                 try {
                     run()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    onFailure.report(SculkFailure.OperationFailed("handle a Discord interaction", error))
                 } finally {
                     running.decrementAndGet()
                 }

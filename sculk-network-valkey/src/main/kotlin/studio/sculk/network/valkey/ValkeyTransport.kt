@@ -102,6 +102,7 @@ public class ValkeyTransport(
 
     override suspend fun open(local: String, inbound: TransportInbound): SculkResult<SculkHandle> {
         check(publisher == null) { "This transport is already open." }
+        if (valkey.isClosed) return SculkFailure.Closed("The Valkey connection")
         var subscriber: StatefulRedisPubSubConnection<String, ByteArray>? = null
         var opened: StatefulRedisConnection<String, ByteArray>? = null
         return try {

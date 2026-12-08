@@ -32,7 +32,7 @@ import kotlin.coroutines.cancellation.CancellationException
  * A [Database] in memory, for tests of code that uses repositories, without a database server.
  * Entities map, encode and decode exactly as on a real engine and fail the same way: a taken key is
  * [DatabaseFailure.ConstraintViolated], a text key over 255 characters is
- * [SculkFailure.InvalidInput], a closed database is [DatabaseFailure.Closed]. Transactions commit or
+ * [SculkFailure.InvalidInput], a closed database is [SculkFailure.Closed]. Transactions commit or
  * roll back as [Database.transaction] describes, one at a time.
  *
  * Queries match, sort and page as on the engines: text by code point, nulls first ascending, `ne`
@@ -63,7 +63,7 @@ public class FakeDatabase(override val name: String = "fake") : Database {
         table: String,
     ): SculkResult<Repository<T, K>> {
         val schema = EntitySchema.of(entity, id, table)
-        if (isClosed) return DatabaseFailure.Closed(name)
+        if (isClosed) return SculkFailure.Closed("Database $name")
         val stored = tables.computeIfAbsent(table.lowercase()) { FakeTable(entity.descriptor.serialName) }
         check(stored.entity == entity.descriptor.serialName) {
             "FakeDatabase cannot model ${entity.descriptor.serialName} and ${stored.entity} sharing table $table; " +
@@ -76,7 +76,7 @@ public class FakeDatabase(override val name: String = "fake") : Database {
         check(currentCoroutineContext()[key] == null) { "migrate commits each script itself, so it cannot run inside a transaction." }
         MigrationPlan.checkScripts(scripts)
         MigrationPlan.schema(history)
-        if (isClosed) return DatabaseFailure.Closed(name)
+        if (isClosed) return SculkFailure.Closed("Database $name")
         return migrations.withLock {
             val recorded = histories.getOrPut(history.lowercase()) { mutableListOf() }
             MigrationPlan.pending(name, history, scripts, recorded).map { pending ->
@@ -90,7 +90,7 @@ public class FakeDatabase(override val name: String = "fake") : Database {
 
     override suspend fun <R> transaction(block: suspend () -> R): SculkResult<R> {
         currentCoroutineContext()[key]?.let { return join(it, block) }
-        if (isClosed) return DatabaseFailure.Closed(name)
+        if (isClosed) return SculkFailure.Closed("Database $name")
         return transactions.withLock {
             val transaction = FakeTransaction(key, snapshot())
             open.set(transaction)
@@ -134,7 +134,7 @@ public class FakeDatabase(override val name: String = "fake") : Database {
 
     /** Runs [block] as one repository operation, refusing it from outside an open transaction. */
     internal suspend fun <R> access(operation: String, block: () -> R): SculkResult<R> {
-        if (isClosed) return DatabaseFailure.Closed(name)
+        if (isClosed) return SculkFailure.Closed("Database $name")
         val inside = currentCoroutineContext()[key]
         val active = open.get()
         check(active == null || inside === active) {

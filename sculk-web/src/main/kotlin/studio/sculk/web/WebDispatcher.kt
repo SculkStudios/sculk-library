@@ -3,6 +3,8 @@ package studio.sculk.web
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import studio.sculk.FailureReporter
+import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
@@ -27,7 +29,7 @@ import kotlin.time.Duration.Companion.seconds
 public class WebDispatcher internal constructor(
     private val settings: WebSettings,
     routes: Routes,
-    private val report: (Throwable) -> Unit,
+    private val report: FailureReporter,
     private val execution: SculkExecution,
 ) {
     private val routes: List<Route> = routes.all.sortedWith { a, b -> compareShapes(a.segments, b.segments) }
@@ -136,7 +138,7 @@ public class WebDispatcher internal constructor(
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (error: Exception) {
-        report(IllegalStateException("The handler of $route failed for $request.", error))
+        report.report(SculkFailure.OperationFailed("answer $request with the handler of $route", error))
         problem(500, "Internal Server Error")
     }
 
@@ -165,7 +167,7 @@ public class WebDispatcher internal constructor(
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (error: Exception) {
-        report(IllegalStateException("The health check '$name' failed.", error))
+        report.report(SculkFailure.OperationFailed("run the health check '$name'", error))
         false
     }
 

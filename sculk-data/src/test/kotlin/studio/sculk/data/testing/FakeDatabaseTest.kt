@@ -146,7 +146,7 @@ class FakeDatabaseTest {
 
         database.close()
 
-        assertInstanceOf(DatabaseFailure.Closed::class.java, ledger.count())
-        assertInstanceOf(DatabaseFailure.Closed::class.java, database.transaction { })
+        assertInstanceOf(SculkFailure.Closed::class.java, ledger.count())
+        assertInstanceOf(SculkFailure.Closed::class.java, database.transaction { })
     }
 }

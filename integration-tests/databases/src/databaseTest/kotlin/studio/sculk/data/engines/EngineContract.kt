@@ -57,7 +57,7 @@ abstract class EngineContract {
     @BeforeAll
     fun open() = real {
         config = start()
-        database = Database.open(scope, config) { warnings += it }.getOrThrow()
+        database = Database.open(scope, config) { warnings += it.describe() }.getOrThrow()
     }
 
     @AfterAll
@@ -476,7 +476,7 @@ abstract class EngineContract {
     fun `two servers migrating one database at once apply each script exactly once`() = real {
         val history = table("history")
         val players = table("rplayers")
-        val other = Database.open(scope, config) {}.getOrThrow()
+        val other = Database.open(scope, config).getOrThrow()
         try {
             val reports = listOf(async { database.migrate(scripts(players), history) }, async { other.migrate(scripts(players), history) })
                 .map { it.await().getOrThrow() }

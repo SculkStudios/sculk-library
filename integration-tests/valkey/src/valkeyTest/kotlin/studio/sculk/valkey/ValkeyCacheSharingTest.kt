@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import studio.sculk.annotation.SculkInternal
+import studio.sculk.SculkFailureException
 import studio.sculk.SculkResult
 import studio.sculk.cache.Cache
 import studio.sculk.cache.CacheLookup
@@ -36,7 +37,7 @@ class ValkeyCacheSharingTest {
 
     private fun server(): ValkeyCaches = runBlocking {
         val scope = SculkScope.root("server", FakeExecutor()) { failures += it }.also(scopes::add)
-        ValkeyCaches.open(scope, valkey, Valkey.signing, prefix) { failures += it }.getOrThrow()
+        ValkeyCaches.open(scope, valkey, Valkey.signing, prefix) { failures += SculkFailureException(it) }.getOrThrow()
     }
 
     private fun ValkeyCaches.profiles(): Cache<String, String> = cache("profiles", settings, String.serializer(), String.serializer())

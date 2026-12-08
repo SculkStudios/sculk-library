@@ -180,7 +180,14 @@ public class FakeNetwork(
                 }
             }
             return when (reply) {
-                null -> if (isOpen) SculkFailure.Timeout("A ${type.id} request to $to", limit) else NetworkFailure.Closed(node)
+                null -> if (isOpen) {
+                    SculkFailure.Timeout(
+                        "A ${type.id} request to $to",
+                        limit,
+                    )
+                } else {
+                    SculkFailure.Closed("The network of $node")
+                }
 
                 Reply.NoResponder -> NetworkFailure.NoResponder(to, type.id)
 
@@ -236,7 +243,7 @@ public class FakeNetwork(
         }
 
         private fun <T> encode(type: String, serializer: KSerializer<T>, value: T): SculkResult<ByteArray> {
-            if (!isOpen) return NetworkFailure.Closed(node)
+            if (!isOpen) return SculkFailure.Closed("The network of $node")
             val bytes = cbor.encodeToByteArray(serializer, value)
             if (bytes.size > maxPayload) {
                 oversized.incrementAndGet()

@@ -62,7 +62,7 @@ internal class StoreBackedCache<K : Any, V : Any>(
     }
 
     override suspend fun get(key: K, load: suspend (K) -> SculkResult<V?>): SculkResult<V?> {
-        check(loads.isActive) { "This cache's scope has closed, so nothing can load." }
+        if (!loads.isActive) return closed()
         while (true) {
             found(store.read(key))?.let { return it }
             val caller = currentCoroutineContext()
@@ -82,7 +82,7 @@ internal class StoreBackedCache<K : Any, V : Any>(
                 return flight.result.await()
             } catch (cancelled: CancellationException) {
                 currentCoroutineContext().ensureActive()
-                if (!loads.isActive) throw cancelled
+                if (!loads.isActive) return closed()
                 // A context that cancels this caller's own load would cancel every retry too: fail, never spin.
                 if (startedHere) return SculkFailure.OperationFailed("load a cache entry", cancelled)
                 // The load's own context cancelled it while this caller still waits: load again here.
@@ -137,7 +137,10 @@ internal class StoreBackedCache<K : Any, V : Any>(
         loads.cancel()
     }
 
+    private fun closed(): SculkFailure = SculkFailure.Closed("The cache")
+
     override fun put(key: K, value: V) {
+        if (!loads.isActive) return
         flights.compute(key) { _, _ ->
             store.write(key, value)
             null

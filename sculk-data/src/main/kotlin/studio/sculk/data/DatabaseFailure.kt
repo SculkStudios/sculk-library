@@ -45,10 +45,13 @@ public sealed class DatabaseFailure : SculkFailure() {
         override val message: String get() = "Database $database was not migrated: $reason."
     }
 
-    /** The database was closed, on its own or with its scope. */
+    /**
+     * A repository's table differs from its entity in a way the additive migrator does not change on
+     * its own, such as a renamed property or a changed type, described by [detail]. Reported to the
+     * database's `onFailure`; the repository opens anyway.
+     */
     @SculkExperimental
-    public class Closed(override val database: String) : DatabaseFailure() {
-        override val message: String get() = "Database $database is closed."
-        override val hint: String get() = "It closes with the scope it was opened in; open it again in a scope that is still running."
+    public class SchemaDrift(override val database: String, public val detail: String) : DatabaseFailure() {
+        override val message: String get() = "Database $database: $detail"
     }
 }

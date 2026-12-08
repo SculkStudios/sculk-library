@@ -31,8 +31,8 @@ public abstract interface class studio/sculk/network/Network : studio/sculk/Scul
 public final class studio/sculk/network/Network$Companion {
 	public static final field BROADCAST Ljava/lang/String;
 	public static final field PROXY Ljava/lang/String;
-	public final fun open (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/network/NetworkSettings;Lstudio/sculk/network/NetworkTransport;Lstudio/sculk/runtime/SculkLog;Lstudio/sculk/time/SculkClock;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun open$default (Lstudio/sculk/network/Network$Companion;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/network/NetworkSettings;Lstudio/sculk/network/NetworkTransport;Lstudio/sculk/runtime/SculkLog;Lstudio/sculk/time/SculkClock;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun open (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/network/NetworkSettings;Lstudio/sculk/network/NetworkTransport;Lstudio/sculk/time/SculkClock;Lstudio/sculk/FailureReporter;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun open$default (Lstudio/sculk/network/Network$Companion;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/network/NetworkSettings;Lstudio/sculk/network/NetworkTransport;Lstudio/sculk/time/SculkClock;Lstudio/sculk/FailureReporter;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class studio/sculk/network/Network$DefaultImpls {
@@ -42,10 +42,13 @@ public final class studio/sculk/network/Network$DefaultImpls {
 public abstract class studio/sculk/network/NetworkFailure : studio/sculk/SculkFailure {
 }
 
-public final class studio/sculk/network/NetworkFailure$Closed : studio/sculk/network/NetworkFailure {
-	public fun <init> (Ljava/lang/String;)V
+public final class studio/sculk/network/NetworkFailure$Dropped : studio/sculk/network/NetworkFailure {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getHint ()Ljava/lang/String;
 	public fun getMessage ()Ljava/lang/String;
 	public final fun getNode ()Ljava/lang/String;
+	public final fun getWhat ()Ljava/lang/String;
 }
 
 public final class studio/sculk/network/NetworkFailure$NoCarrier : studio/sculk/network/NetworkFailure {

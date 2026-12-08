@@ -117,7 +117,7 @@ public class EmbeddedPackHost private constructor(private val settings: PackHost
 
     override suspend fun publish(packName: String, bytes: ByteArray): SculkResult<HostedPack> {
         HostedPack.requireName(packName)
-        check(server?.isClosed == false) { "The pack host is closed; publishing to it would serve nothing." }
+        if (server?.isClosed != false) return SculkFailure.Closed("The embedded pack host")
         val sha1 = Sha1.of(bytes)
         val hosted = HostedPack(packName, URI.create("${publicUrl.toString().trimEnd('/')}/packs/$sha1.zip"), sha1, bytes.size.toLong())
         val served = Served(hosted, WebBody.Bytes.of(bytes))
