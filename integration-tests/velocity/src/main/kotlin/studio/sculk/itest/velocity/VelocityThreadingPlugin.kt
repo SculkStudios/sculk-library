@@ -17,6 +17,7 @@ import studio.sculk.command.CommandSource
 import studio.sculk.command.CommandSpec
 import studio.sculk.command.SenderKind
 import studio.sculk.command.command
+import studio.sculk.connection.velocity.VelocityConnections
 import studio.sculk.command.velocity.commands
 import studio.sculk.command.velocity.server
 import studio.sculk.doctor.velocity.doctor
@@ -57,6 +58,9 @@ class VelocityThreadingPlugin @Inject constructor(
     private val permissionScenarios = ProxyPermissionScenarios(this)
     private val networkExample = NetworkExampleScenarios(this)
     private val network = NetworkScenarios(this)
+
+    // Created in start, before any player connects, so its listeners see every login.
+    internal lateinit var connections: VelocityConnections
 
     private val specs: List<CommandSpec> = listOf(
         command("vtest-pay") {
@@ -113,6 +117,7 @@ class VelocityThreadingPlugin @Inject constructor(
     )
 
     override suspend fun start() {
+        connections = VelocityConnections(sculk)
         val commands = sculk.commands()
         commands.register(*specs.toTypedArray())
         val doctor = sculk.doctor(dataDirectory = dataDirectory)

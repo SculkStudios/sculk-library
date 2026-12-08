@@ -106,6 +106,7 @@ internal class NetworkScenarios(private val plugin: VelocityThreadingPlugin) {
         try {
             messaging(network)
             ProxyPackScenarios(plugin).run(network)
+            ProxyConnectionScenarios(plugin, plugin.connections).run()
         } finally {
             network.close()
         }
