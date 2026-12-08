@@ -1,0 +1,174 @@
+---
+title: Coming from XSeries
+description: "XMaterial, XSound, XPotion, XItemStack and XParticle, each with the Sculk call that replaces it, and how to move existing configuration files over."
+compiled: true
+---
+
+XSeries exists because Bukkit's enums changed names across versions. Sculk solves the same problem
+from the other end: names are read through one resolver built from the real registries of every
+supported Paper version, so `DIAMOND_SWORD`, `diamond sword`, `minecraft:diamond_sword` and a
+pre-1.13 name all find the item, and a typo fails with the names it was probably meant to be. The
+tables the resolver uses are generated from every anchor's server and checked by the build, so they
+cannot fall behind a Minecraft update.
+
+## Materials and registry names
+
+| XSeries | Sculk | Notes |
+| --- | --- | --- |
+| `XMaterial.matchXMaterial("DIAMOND_SWORD")` | `Registries.parse(RegistryKey.ITEM, "DIAMOND_SWORD")` | a `SculkResult` of the entry; `UnknownEntry` lists suggestions |
+| `XMaterial.DIAMOND_SWORD.parseMaterial()` | `Material.DIAMOND_SWORD` | Sculk supports 1.21.4 and later, where the enum is stable |
+| `XMaterial.supports(20)` | `Availability.of(registry, key)` | which supported versions have an entry |
+| `XEnchantment.matchXEnchantment("DAMAGE_ALL")` | `Registries.parse(RegistryKey.ENCHANTMENT, "DAMAGE_ALL")` | Bukkit's old constants resolve |
+| `XEntityType`, `XBiome`, `XAttribute` | `Registries.parse(RegistryKey.ENTITY_TYPE, ...)` and so on | any registry |
+| tab completion over `XMaterial.values()` | `Registries.suggest(registry, prefix)` | |
+| `XBlock.isCrop`, `XBlock.setAge` | `block.ageOrNull`, `withAge`, `isRipe`, `ripened()` | `Blocks.parse("wheat[age=7]")` reads a state |
+
+```kotlin
+@file:OptIn(SculkExperimental::class)
+
+import io.papermc.paper.registry.RegistryKey
+import org.bukkit.enchantments.Enchantment
+import org.bukkit.command.CommandSender
+import studio.sculk.SculkFailure
+import studio.sculk.SculkResult
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.registry.Registries
+
+fun enchantmentFromConfig(name: String, sender: CommandSender): Enchantment? = when (val parsed = Registries.parse(RegistryKey.ENCHANTMENT, name)) {
+    is SculkResult.Success -> parsed.value
+    is SculkFailure -> {
+        sender.sendMessage(parsed.describe()) // "... Did you mean minecraft:sharpness?"
+        null
+    }
+}
+```
+
+## Items in configuration
+
+| XSeries | Sculk | Notes |
+| --- | --- | --- |
+| `XItemStack.deserialize(section)` | `ItemConfig.read(map)`, or an `@Contextual ItemSpec` config property | strict: an unknown key fails with the key it meant |
+| `XItemStack.serialize(item, section)` | `ItemConfig.write(spec)` | |
+| one-off migration of old files | `ItemImport.read(map)` | lenient, and lists every key it could not carry over |
+| `XSkull.of(...).profile(...)` | `Heads.parse(text)`, then `HeadResolver(sculk).resolve(profile)` | the lookup runs off the tick thread and is cached |
+
+XItemStack's keys load as they are, `&` colour codes included:
+
+```yaml
+reward:
+  material: DIAMOND_SWORD
+  name: "&bSculk Blade"
+  lore: "&7Hums when the Warden is near."
+  enchants: { DAMAGE_ALL: 5, DURABILITY: 3 }
+  flags: [HIDE_ENCHANTS]
+  glow: true
+  custom-model-data: 7
+```
+
+```kotlin
+@file:OptIn(SculkExperimental::class)
+
+import kotlinx.serialization.Contextual
+import kotlinx.serialization.Serializable
+import org.bukkit.Material
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.config.SculkConfig
+import studio.sculk.getOrThrow
+import studio.sculk.item.ItemConfig
+import studio.sculk.item.ItemSpec
+import studio.sculk.item.item
+
+@Serializable
+data class ShopConfig(@Contextual val reward: ItemSpec = item(Material.DIAMOND) { name = "<aqua>Prize" })
+
+fun loadShop(): ShopConfig =
+    SculkConfig.load<ShopConfig>(dataPath.resolve("shop.yml")) { serializers = ItemConfig.serializers }.getOrThrow().value
+```
+
+To move a file of items written by XItemStack or by Bukkit's `ItemStack.serialize()` once, and tell
+the operator what needs redoing by hand:
+
+```kotlin
+@file:OptIn(SculkExperimental::class)
+
+import org.slf4j.Logger
+import studio.sculk.SculkFailure
+import studio.sculk.SculkResult
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.item.ItemConfig
+import studio.sculk.getOrNull
+import studio.sculk.item.ItemImport
+
+fun migrate(old: Map<String, Any?>, log: Logger): Map<String, Any?>? = when (val imported = ItemImport.read(old)) {
+    is SculkResult.Success -> {
+        imported.value.dropped.forEach { log.warn("Not migrated: {}", it) }
+        ItemConfig.write(imported.value.spec).getOrNull()
+    }
+
+    is SculkFailure -> {
+        log.error(imported.describe())
+        null
+    }
+}
+```
+
+## Sounds
+
+| XSeries | Sculk | Notes |
+| --- | --- | --- |
+| `XSound.matchXSound("ENTITY_PLAYER_LEVELUP")` | `Registries.parse(RegistryKey.SOUND_EVENT, ...)` | |
+| `XSound.parse("ENTITY_PLAYER_LEVELUP, 1, 1.2")` | `SoundCue.parse("entity.player.levelup 1 1.2")` | XSound's comma form reads too |
+| `XSound.play(player, "...")` | `Effects(sculk).play(cue, player)` | |
+| a list of sounds with delays | one `SoundCue`: `+4` plays four ticks after the sound before | `cue.toLines()` writes it back |
+
+```kotlin
+@file:OptIn(SculkExperimental::class)
+
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.effect.Effects
+import studio.sculk.effect.SoundCue
+import studio.sculk.getOrThrow
+
+fun playReward(lines: List<String>) {
+    val cue = SoundCue.parse(lines).getOrThrow() // ["ENTITY_PLAYER_LEVELUP, 1, 1.2", "block.note_block.chime player 1 1.5 +4"]
+    Effects(sculk).play(cue, player)
+}
+```
+
+## Potion effects and particles
+
+| XSeries | Sculk | Notes |
+| --- | --- | --- |
+| `XPotion.parseEffect("SPEED, 30, 2")` | `StatusEffects.parse("speed 30s 2")` | XPotion's form reads too: bare durations are seconds, levels count from 1 |
+| `effect.apply(player)` | `player.give(effect)` | on the player's thread |
+| `XParticle` shapes | `Shape.circle`, `helix`, `spiral`, `heart`, `text`, `image` and an `emitter` | drawn under a per-player particle budget |
+| `ParticleDisplay` from config | `ParticleSpec.parse("dust #ff0000 1.5")` | data, `count=`, `spread=`, `speed=` |
+
+```kotlin
+@file:OptIn(SculkExperimental::class)
+
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.effect.Effects
+import studio.sculk.effect.Origin
+import studio.sculk.effect.ParticleSpec
+import studio.sculk.effect.Shape
+import studio.sculk.effect.emitter
+import studio.sculk.getOrThrow
+import studio.sculk.item.StatusEffects
+import studio.sculk.item.give
+
+fun celebrate() {
+    StatusEffects.parse("INCREASE_DAMAGE, 30, 2").getOrThrow().let { player.give(it) }
+    val hearts = emitter(Shape.heart(1.5), ParticleSpec.parse("dust #ff4466 1.2").getOrThrow()) { durationTicks = 60 }
+    Effects(sculk).emit(hearts, Origin.at(player.location.add(0.0, 2.5, 0.0)))
+}
+```
+
+## Things Sculk does not copy
+
+- **Pre-1.21.4 servers.** XSeries reaches back to 1.8; Sculk supports Paper 1.21.4 and later, so
+  there is no numeric-ID or data-value layer.
+- **`custom_data` NBT.** Paper exposes no `minecraft:custom_data` component on any supported
+  version. Store your own data with Sculk's typed persistent data (`ItemSpec.data`), which Paper keeps
+  inside `custom_data` under `PublicBukkitValues`; see [Persistent data](/guides/items/#persistent-data).
+- **Reflection into NMS.** Everything above uses Paper API only.
