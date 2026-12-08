@@ -18,6 +18,7 @@ import studio.sculk.discord.ContainerChild
 import studio.sculk.discord.DiscordBackend
 import studio.sculk.discord.DiscordConnection
 import studio.sculk.discord.DiscordFailure
+import studio.sculk.discord.DiscordMember
 import studio.sculk.discord.DiscordMessage
 import studio.sculk.discord.DiscordUser
 import studio.sculk.discord.InteractionResponder
@@ -47,7 +48,8 @@ import kotlin.time.Duration.Companion.seconds
  * registered, pressing a button or using a select that no message delivered through it carries,
  * submitting a modal the bot never opened, and acting before the bot connects. Channels exist only
  * once added with [addChannel]; one added as hidden behaves as an obfuscated channel does. It does
- * not model the 3-second and 15-minute answer deadlines or rate limits.
+ * not model the 3-second and 15-minute answer deadlines or rate limits. An interaction carries the
+ * [DiscordMember] given to it, or none, as in a DM.
  *
  * ```kotlin
  * val discord = FakeDiscord()
@@ -102,11 +104,12 @@ public class FakeDiscord(public val selfId: Snowflake = Snowflake(SELF)) : Disco
         user: DiscordUser = USER,
         channelId: Snowflake? = null,
         guildId: Snowflake? = null,
+        member: DiscordMember? = null,
     ): FakeInteraction {
         val registered = commandSets.values.flatMap { it.commands }.filterIsInstance<SlashCommand>().any { it.name == command }
         require(registered) { "No slash command '/$command' is registered; register it before a user can run it." }
         val responder = Responder()
-        deliver(CommandInteraction(next(), user, guildId, channelId, LOCALE, responder, command, subcommands, options))
+        deliver(CommandInteraction(next(), user, guildId, channelId, LOCALE, responder, command, subcommands, options, member))
         return responder.handle
     }
 
@@ -116,10 +119,11 @@ public class FakeDiscord(public val selfId: Snowflake = Snowflake(SELF)) : Disco
         messageId: Snowflake = lastMessageId(),
         user: DiscordUser = USER,
         channelId: Snowflake? = null,
+        member: DiscordMember? = null,
     ): FakeInteraction {
         require(customId in deliveredButtons()) { "No message delivered through this fake has a button '$customId'." }
         val responder = Responder()
-        deliver(ButtonInteraction(next(), user, null, channelId, LOCALE, responder, customId, messageId))
+        deliver(ButtonInteraction(next(), user, null, channelId, LOCALE, responder, customId, messageId, member))
         return responder.handle
     }
 
@@ -129,10 +133,11 @@ public class FakeDiscord(public val selfId: Snowflake = Snowflake(SELF)) : Disco
         values: List<String>,
         messageId: Snowflake = lastMessageId(),
         user: DiscordUser = USER,
+        member: DiscordMember? = null,
     ): FakeInteraction {
         require(customId in deliveredSelects()) { "No message delivered through this fake has a select '$customId'." }
         val responder = Responder()
-        deliver(SelectInteraction(next(), user, null, null, LOCALE, responder, customId, messageId, values))
+        deliver(SelectInteraction(next(), user, null, null, LOCALE, responder, customId, messageId, values, member))
         return responder.handle
     }
 
@@ -142,11 +147,12 @@ public class FakeDiscord(public val selfId: Snowflake = Snowflake(SELF)) : Disco
         values: Map<String, ModalValue>,
         messageId: Snowflake? = null,
         user: DiscordUser = USER,
+        member: DiscordMember? = null,
     ): FakeInteraction {
         val modal = openModals.lastOrNull { it.customId == customId }
         require(modal != null) { "The bot never opened a modal '$customId'." }
         val responder = Responder()
-        deliver(ModalSubmitInteraction(next(), user, null, null, LOCALE, responder, customId, values, messageId))
+        deliver(ModalSubmitInteraction(next(), user, null, null, LOCALE, responder, customId, values, messageId, member))
         return responder.handle
     }
 

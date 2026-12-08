@@ -8,6 +8,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -63,7 +64,7 @@ class BotTest {
         val handled = CopyOnWriteArrayList<String>()
         bot.onButton("ban") { handled += it.customId }
         bot.send(staff, confirm(id)).getOrThrow()
-        val waiting = async(start = CoroutineStart.UNDISPATCHED) { bot.awaitButton(id, 1.minutes) }
+        val waiting = async(start = CoroutineStart.UNDISPATCHED) { bot.awaitButton(id, 1.minutes) { true } }
         discord.pressButton(id)
         val press = waiting.await().getOrThrow()
         assertEquals(id, press.customId)
@@ -77,7 +78,7 @@ class BotTest {
         discord.addChannel(staff, "staff")
         val id = InteractionIds.unique("ban")
         bot.send(staff, confirm(id)).getOrThrow()
-        val result = bot.awaitButton(id, 1.minutes)
+        val result = bot.awaitButton(id, 1.minutes) { true }
         assertInstanceOf(SculkFailure.Timeout::class.java, result)
         bot.onButton("ban") { it.reply(ClassicMessage("Too late.")) }
         assertInstanceOf(FakeAnswer.Reply::class.java, discord.pressButton(id).awaitAnswer())
@@ -98,6 +99,64 @@ class BotTest {
             discord.pressButton(id, user = DiscordUser(Snowflake(5), "owner"))
             assertEquals(Snowflake(5), waiting.await().getOrThrow().user.id)
         }
+    }
+
+    @Test
+    fun `a staff button refuses a member without the permission and anyone outside a guild`() = runTest {
+        val bot = bot()
+        discord.addChannel(staff, "staff")
+        bot.send(staff, confirm("ban:steve")).getOrThrow()
+        val banned = CopyOnWriteArrayList<Snowflake>()
+        bot.onButton("ban") { press ->
+            if (!press.requirePermissions(DiscordPermissions.BAN_MEMBERS)) return@onButton
+            banned += press.user.id
+            press.reply(ClassicMessage("Banned."))
+        }
+        val moderator = DiscordMember(emptySet(), DiscordPermissions.BAN_MEMBERS and DiscordPermissions.KICK_MEMBERS)
+        val member = DiscordMember(setOf(Snowflake(7)), DiscordPermissions.SEND_MESSAGES)
+
+        withContext(Dispatchers.IO) {
+            val refused = discord.pressButton("ban:steve", user = DiscordUser(Snowflake(2), "eve"), member = member).awaitAnswer()
+            val outside = discord.pressButton("ban:steve", user = DiscordUser(Snowflake(3), "dm")).awaitAnswer()
+            discord.pressButton("ban:steve", user = DiscordUser(Snowflake(4), "mod"), member = moderator).awaitAnswer()
+
+            assertTrue((refused as FakeAnswer.Reply).ephemeral)
+            assertTrue((outside as FakeAnswer.Reply).ephemeral)
+        }
+        assertEquals(listOf(Snowflake(4)), banned.toList())
+    }
+
+    @Test
+    fun `an administrator holds every permission and only an administrator meets administrators only`() {
+        val admin = DiscordMember(emptySet(), DiscordPermissions.ADMINISTRATOR)
+        val manager = DiscordMember(setOf(Snowflake(9)), DiscordPermissions.MANAGE_GUILD)
+
+        assertTrue(admin.has(DiscordPermissions.BAN_MEMBERS and DiscordPermissions.MANAGE_ROLES))
+        assertTrue(admin.has(DiscordPermissions.ADMINISTRATORS_ONLY))
+        assertTrue(manager.has(DiscordPermissions.MANAGE_GUILD))
+        assertFalse(manager.has(DiscordPermissions.ADMINISTRATORS_ONLY))
+        assertFalse(manager.has(DiscordPermissions.MANAGE_GUILD and DiscordPermissions.BAN_MEMBERS))
+    }
+
+    @Test
+    fun `requireRoles accepts a member holding any of the roles`() = runTest {
+        val bot = bot()
+        bot.registerCommands(listOf(SlashCommand("purge", "Purge messages"))).getOrThrow()
+        val ran = CopyOnWriteArrayList<Snowflake>()
+        bot.onCommand("purge") { command ->
+            if (!command.requireRoles(anyOf = setOf(Snowflake(20), Snowflake(21)))) return@onCommand
+            ran += command.user.id
+            command.reply(ClassicMessage("Purged."))
+        }
+        withContext(Dispatchers.IO) {
+            discord.runCommand("purge", member = DiscordMember(setOf(Snowflake(5)), DiscordPermissions.SEND_MESSAGES)).awaitAnswer()
+            discord.runCommand(
+                "purge",
+                user = DiscordUser(Snowflake(8), "helper"),
+                member = DiscordMember(setOf(Snowflake(21)), DiscordPermissions.SEND_MESSAGES),
+            ).awaitAnswer()
+        }
+        assertEquals(listOf(Snowflake(8)), ran.toList())
     }
 
     @Test
@@ -208,7 +267,7 @@ class BotTest {
         val bot = bot()
         discord.addChannel(staff, "staff")
         bot.send(staff, confirm("c:1")).getOrThrow()
-        val waiting = async(start = CoroutineStart.UNDISPATCHED) { bot.awaitButton("c:1", 1.minutes) }
+        val waiting = async(start = CoroutineStart.UNDISPATCHED) { bot.awaitButton("c:1", 1.minutes) { true } }
         scope.close()
         assertInstanceOf(DiscordFailure.Unreachable::class.java, waiting.await())
         assertTrue(bot.isClosed)
