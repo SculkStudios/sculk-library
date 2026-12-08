@@ -2,6 +2,8 @@ public abstract class studio/sculk/gradle/BuildSculkResourcePack : org/gradle/ap
 	public fun <init> ()V
 	public final fun build ()V
 	public abstract fun getEmbedding ()Lorg/gradle/api/provider/Property;
+	public abstract fun getGlyphFont ()Lorg/gradle/api/provider/Property;
+	public abstract fun getGlyphs ()Lorg/gradle/api/provider/ListProperty;
 	public abstract fun getJarResources ()Lorg/gradle/api/file/DirectoryProperty;
 	public abstract fun getMaxFileSize ()Lorg/gradle/api/provider/Property;
 	public abstract fun getMaxFormat ()Lorg/gradle/api/provider/Property;
@@ -10,6 +12,7 @@ public abstract class studio/sculk/gradle/BuildSculkResourcePack : org/gradle/ap
 	public abstract fun getPackName ()Lorg/gradle/api/provider/Property;
 	public abstract fun getReport ()Lorg/gradle/api/file/RegularFileProperty;
 	public abstract fun getSha1File ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getShiftFont ()Lorg/gradle/api/provider/Property;
 	public abstract fun getSourceFiles ()Lorg/gradle/api/file/ConfigurableFileCollection;
 	public abstract fun getSourceRoot ()Lorg/gradle/api/file/DirectoryProperty;
 	public abstract fun getUrl ()Lorg/gradle/api/provider/Property;
@@ -27,7 +30,10 @@ public abstract class studio/sculk/gradle/GenerateSculkAssets : org/gradle/api/D
 	public final fun generate ()V
 	public abstract fun getAssetsClass ()Lorg/gradle/api/provider/Property;
 	public abstract fun getEnabledByAuthor ()Lorg/gradle/api/provider/Property;
+	public abstract fun getGlyphFont ()Lorg/gradle/api/provider/Property;
+	public abstract fun getGlyphs ()Lorg/gradle/api/provider/ListProperty;
 	public abstract fun getOutputDirectory ()Lorg/gradle/api/file/DirectoryProperty;
+	public abstract fun getShiftFont ()Lorg/gradle/api/provider/Property;
 	public abstract fun getSourceFiles ()Lorg/gradle/api/file/ConfigurableFileCollection;
 	public abstract fun getSourceRoot ()Lorg/gradle/api/file/DirectoryProperty;
 }
@@ -77,13 +83,18 @@ public abstract class studio/sculk/gradle/ResourcePackSpec {
 	public abstract fun getAssetsClass ()Lorg/gradle/api/provider/Property;
 	public abstract fun getDescription ()Lorg/gradle/api/provider/Property;
 	public abstract fun getEmbedding ()Lorg/gradle/api/provider/Property;
+	public abstract fun getGlyphDeclarations ()Lorg/gradle/api/provider/ListProperty;
+	public abstract fun getGlyphFont ()Lorg/gradle/api/provider/Property;
 	public abstract fun getMaxFileSize ()Lorg/gradle/api/provider/Property;
 	public abstract fun getMaxFormat ()Lorg/gradle/api/provider/Property;
 	public abstract fun getMinFormat ()Lorg/gradle/api/provider/Property;
 	public abstract fun getPackName ()Lorg/gradle/api/provider/Property;
+	public abstract fun getShiftFont ()Lorg/gradle/api/provider/Property;
 	public abstract fun getSource ()Lorg/gradle/api/file/DirectoryProperty;
 	public abstract fun getTypedAssets ()Lorg/gradle/api/provider/Property;
 	public abstract fun getUrl ()Lorg/gradle/api/provider/Property;
+	public final fun glyph (Ljava/lang/String;Ljava/lang/String;I)V
+	public final fun glyph (Ljava/lang/String;Ljava/lang/String;II)V
 }
 
 public abstract class studio/sculk/gradle/SculkCompatibility : org/gradle/api/DefaultTask {

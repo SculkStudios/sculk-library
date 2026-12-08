@@ -13,6 +13,7 @@ import studio.sculk.annotation.SculkStable
 import studio.sculk.tooling.LoadOrder
 import studio.sculk.tooling.Packaging
 import studio.sculk.tooling.PluginFlavour
+import studio.sculk.tooling.pack.GlyphDeclaration
 import studio.sculk.tooling.pack.PackEmbedding
 import javax.inject.Inject
 
@@ -133,8 +134,9 @@ public abstract class SculkExtension @Inject constructor(objects: ObjectFactory)
 /**
  * The plugin's resource pack: `sculkResourcePack` validates [source], zips it reproducibly, computes its SHA-1 and
  * puts it, or its SHA-1 and [url], into the jar for `sculk-resourcepack`'s `BundledPack`; `generateSculkAssets`
- * writes [assetsClass], constants for the pack's sounds, fonts, glyphs and item models. Nothing runs while
- * [source] is empty or missing.
+ * writes [assetsClass], constants for the pack's sounds, fonts, glyphs and item models. Declared [glyph]s and the
+ * [shiftFont] are added to the source through the pack model's builder, and the pack is checked against the
+ * version rules for its formats. Nothing runs while [source] is empty or missing.
  */
 @SculkStable
 public abstract class ResourcePackSpec {
@@ -170,6 +172,30 @@ public abstract class ResourcePackSpec {
 
     /** The fully qualified name of the generated assets object. Defaults to `Assets` in the main class's package. */
     public abstract val assetsClass: Property<String>
+
+    /** The glyphs declared with [glyph], one encoded declaration each; add to it only through [glyph]. */
+    public abstract val glyphDeclarations: ListProperty<String>
+
+    /** The font declared glyphs are drawn in, `namespace:path`. Defaults to `<packName>:glyphs`. */
+    public abstract val glyphFont: Property<String>
+
+    /** Whether the pack carries the shift font `<shift:N>` draws with (`sculk:shift`). Defaults to false. */
+    public abstract val shiftFont: Property<Boolean>
+
+    /**
+     * Declares the glyph [name], drawn by `<glyph:name>` once the plugin installs `BundledPack.glyphs()` with
+     * `Text.withGlyphs`: the whole PNG [texture] (`namespace:path.png` under `textures/`, in the pack source) as one
+     * character of [glyphFont], [height] pixels tall and [ascent] above the baseline. The build assigns its
+     * character, measures its advance, writes the font and adds `Assets.GlyphTags`.
+     */
+    public fun glyph(name: String, texture: String, ascent: Int, height: Int) {
+        glyphDeclarations.add(GlyphDeclaration(name, texture, ascent, height).encode())
+    }
+
+    /** Declares the glyph [name], 8 pixels tall; see the four-argument overload. */
+    public fun glyph(name: String, texture: String, ascent: Int) {
+        glyph(name, texture, ascent, GlyphDeclaration.DEFAULT_HEIGHT)
+    }
 }
 
 /** What the compatibility report and the Doctor leave out, for Paper API the plugin guards itself. */

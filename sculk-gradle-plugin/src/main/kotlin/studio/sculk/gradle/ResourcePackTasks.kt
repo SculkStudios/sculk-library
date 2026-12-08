@@ -5,6 +5,7 @@ import org.gradle.api.GradleException
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.IgnoreEmptyDirectories
@@ -20,8 +21,11 @@ import org.gradle.api.tasks.SkipWhenEmpty
 import org.gradle.api.tasks.TaskAction
 import studio.sculk.annotation.SculkStable
 import studio.sculk.tooling.doctor.Severity
+import studio.sculk.tooling.pack.DeclaredPack
+import studio.sculk.tooling.pack.GlyphDeclaration
 import studio.sculk.tooling.pack.PackAssets
 import studio.sculk.tooling.pack.PackBuild
+import studio.sculk.tooling.pack.PackDeclarations
 import studio.sculk.tooling.pack.PackEmbedding
 import studio.sculk.tooling.pack.PackFormatNumber
 import studio.sculk.tooling.pack.PackSettings
@@ -60,6 +64,13 @@ public abstract class BuildSculkResourcePack : DefaultTask() {
     @get:Input @get:Optional
     public abstract val url: Property<String>
 
+    /** Encoded glyph declarations (`ResourcePackSpec.glyph`). */
+    @get:Input public abstract val glyphs: ListProperty<String>
+
+    @get:Input public abstract val glyphFont: Property<String>
+
+    @get:Input public abstract val shiftFont: Property<Boolean>
+
     /** The pack zip. */
     @get:OutputFile public abstract val zipFile: RegularFileProperty
 
@@ -86,17 +97,19 @@ public abstract class BuildSculkResourcePack : DefaultTask() {
         if (settings.minFormat > settings.maxFormat) {
             throw GradleException("sculk { resourcePack }: minFormat ${settings.minFormat} is newer than maxFormat ${settings.maxFormat}.")
         }
-        val built = PackBuild.build(PackBuild.read(sourceRoot.get().asFile), packDescription.get(), settings)
+        val declared = declaredPack(PackBuild.read(sourceRoot.get().asFile), glyphFont.get(), glyphs.get(), shiftFont.get())
+        val built = PackBuild.build(declared.files, packDescription.get(), settings)
+        val problems = declared.problems + built.problems
         val text = buildString {
             append(
                 "Sculk resource pack '$name': ${built.zip.size} bytes, SHA-1 ${built.sha1}, formats ${settings.minFormat} to ${settings.maxFormat}\n",
             )
-            built.problems.forEach { append("  $it\n") }
-            if (built.problems.isEmpty()) append("  no problems\n")
+            problems.forEach { append("  $it\n") }
+            if (problems.isEmpty()) append("  no problems\n")
         }
         report.get().asFile.apply { parentFile.mkdirs() }.writeText(text)
-        if (built.problems.any { it.severity == Severity.ERROR }) throw GradleException(text)
-        if (built.problems.isNotEmpty()) logger.warn(text) else logger.info(text)
+        if (problems.any { it.severity == Severity.ERROR }) throw GradleException(text)
+        if (problems.isNotEmpty()) logger.warn(text) else logger.info(text)
 
         zipFile.get().asFile.apply { parentFile.mkdirs() }.writeBytes(built.zip)
         sha1File.get().asFile.apply { parentFile.mkdirs() }.writeText(built.sha1 + "\n")
@@ -122,7 +135,19 @@ public abstract class BuildSculkResourcePack : DefaultTask() {
 
             PackEmbedding.NONE -> Unit
         }
+        val manifest = declared.glyphs
+        if (manifest != null && embedding.get() != PackEmbedding.NONE) {
+            packs.resolve("$name.glyphs.json").writeText(manifest.toJsonValue().toJson() + "\n")
+        }
     }
+}
+
+/** The pack source with the glyphs and shift font the build script declared, or a build failure for a bad declaration. */
+internal fun declaredPack(source: Map<String, ByteArray>, glyphFont: String, glyphs: List<String>, shiftFont: Boolean): DeclaredPack {
+    val declarations = glyphs.map { line ->
+        GlyphDeclaration.decode(line) ?: throw GradleException("sculk { resourcePack { glyph } }: unreadable declaration '$line'.")
+    }
+    return PackDeclarations.apply(source, glyphFont, declarations, shiftFont)
 }
 
 /** Writes typed assets: a Kotlin object of constants for the sounds, fonts, glyphs and item models a pack defines. */
@@ -146,6 +171,13 @@ public abstract class GenerateSculkAssets : DefaultTask() {
     /** Whether to write the object; when false the output stays empty, so nothing stale is compiled. */
     @get:Input public abstract val enabledByAuthor: Property<Boolean>
 
+    /** Encoded glyph declarations (`ResourcePackSpec.glyph`). */
+    @get:Input public abstract val glyphs: ListProperty<String>
+
+    @get:Input public abstract val glyphFont: Property<String>
+
+    @get:Input public abstract val shiftFont: Property<Boolean>
+
     @get:OutputDirectory public abstract val outputDirectory: DirectoryProperty
 
     @TaskAction
@@ -160,7 +192,8 @@ public abstract class GenerateSculkAssets : DefaultTask() {
         if (!IDENTIFIER.matches(simpleName) || (packageName.isNotEmpty() && !packageName.split('.').all(IDENTIFIER::matches))) {
             throw GradleException("sculk { resourcePack { assetsClass } } is a fully qualified class name, not '$qualified'.")
         }
-        val source = PackAssets.kotlinSource(packageName, simpleName, PackAssets.collect(PackBuild.read(sourceRoot.get().asFile)))
+        val declared = declaredPack(PackBuild.read(sourceRoot.get().asFile), glyphFont.get(), glyphs.get(), shiftFont.get())
+        val source = PackAssets.kotlinSource(packageName, simpleName, PackAssets.collect(declared.files, declared.glyphs))
         val file = directory.resolve(packageName.replace('.', '/')).resolve("$simpleName.kt")
         file.parentFile.mkdirs()
         file.writeText(source)
