@@ -42,11 +42,11 @@ checks capabilities once at startup; a call whose capability is missing fails wi
 `SculkFailure.UnsupportedCapability` instead of throwing deep inside the server.
 
 **Development mode.** A runtime flag for extra checks while developing, set by the `sculk.development` system property
-or the `developmentMode` argument. Few checks use it yet.
+or the `developmentMode` argument. It turns on the thread checker and records call sites for diagnostics.
 
 ## Threads
 
-**Execution context.** What a piece of work must own to run. `Global` (time, weather, game rules, the world list), `Region`
+**Execution context.** What a piece of work must own to run. `Global` (time, weather, game rules, console commands, the world border), `Region`
 (a chunk and its blocks), `Entity` (one entity, wherever it moves), `Async` (no game state) and, on
 Velocity, `Proxy`. `withGlobal`, `withRegion`, `withEntity` and `withAsync` run a block in one. See
 [Threading](/concepts/execution/).
@@ -57,7 +57,7 @@ so code written for regions runs unchanged.
 **Region shift.** How wide a region section is, as a power of two in chunks. It decides which chunks are guaranteed
 to share a thread. `sculk.regionShift` reports the server's value.
 
-**Entity reference.** An `EntityRef`: a handle to an entity that is safe to keep, unlike the entity itself. `entity.ref`
+**Entity reference.** An `EntityRef`: a reference to an entity that is safe to keep, unlike the entity itself. `entity.ref`
 makes one.
 
 **Gone.** `EntityResult.Gone`, what `withEntity` returns instead of running when the entity was removed or the
@@ -75,8 +75,8 @@ the network or parse what a player typed return one instead of throwing. See
 **Failure.** A `SculkFailure`, the failed side of a result. It has a `message` for the server owner and often a
 `hint` saying what to do; `describe()` joins them.
 
-**Spec.** A description of something, built without a server and compared by value: `CommandSpec`,
-`MenuSpec`, `ItemSpec`, `HudLayout`, `DialogSpec`. A spec becomes real when it is registered, opened,
+**Spec.** An immutable description of something, built without a server: `CommandSpec`, `MenuSpec`,
+`ItemSpec`, `HudLayout`, `DialogSpec`. Item specs compare by value; the others by identity. A spec becomes real when it is registered, opened,
 shown or `create()`d.
 
 **Template.** A MiniMessage string you wrote, such as `"<success>Saved <name>."`. Templates are trusted; values
@@ -86,8 +86,8 @@ enter them only through placeholders, never by joining strings.
 are inserted as plain text. A `PlaceholderRegistry` holds placeholders other code can use, such as
 `<economy_balance>`, keyed `namespace:name` and written as the tag `namespace_name`.
 
-**Theme.** The colours behind the tags `<primary>`, `<success>`, `<warning>`, `<danger>`, `<muted>` and
-`<value>`. Change it once and every message follows.
+**Theme.** The colours behind the tags `<primary>`, `<secondary>`, `<success>`, `<warning>`, `<danger>`,
+`<muted>` and `<value>`. Change it once and every message follows.
 
 ## Building and testing
 

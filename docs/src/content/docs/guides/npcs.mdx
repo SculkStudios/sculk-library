@@ -298,12 +298,9 @@ when (val result = npcs.spawn(spawnPoint, guide)) {
 ```
 
 <Aside>
-  Sculk's `integration-tests/npcs` suite spawns NPCs next to a real client on every supported Paper
-  version, Folia and Canvas. It checks the skin, name and line the client sees, right and left
-  clicks on the player's thread, the head following the player, and removal when the scope
-  closes. On 1.21.4 it checks the failure instead. With PacketEvents on Paper 1.21.4 and 26.3,
-  Folia and Canvas, and with ProtocolLib on 1.21.4, two clients check packet NPCs the same way, each
-  see their own name on packet NPCs and on mannequins, and lose and regain NPCs with range.
+  Mannequin NPCs are checked with a real client in CI on every supported Paper version from 1.21.11,
+  Folia and Canvas. Packet NPCs are checked with two clients over PacketEvents on Paper 1.21.4 and
+  26.3, Folia and Canvas, and over ProtocolLib on 1.21.4.
 </Aside>
 
 ## Testing

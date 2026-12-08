@@ -3,7 +3,7 @@ title: Contributing
 description: "How to contribute to Sculk 6, where its design records live, and how this site is built."
 ---
 
-Sculk 6 is rebuilt milestone by milestone, so the most useful contributions right now are bug
+Sculk 6 is rebuilt milestone by milestone, so the most useful contributions are bug
 reports against the architecture documents, research corrections and work on the current
 milestone. The full guide is [`CONTRIBUTING.md`](https://github.com/SculkStudios/sculk-library/blob/dev/CONTRIBUTING.md).
 
@@ -49,7 +49,7 @@ bun run dev    # local preview
 bun run build  # what CI builds
 ```
 
-The roadmap page is generated from `MODULES.md` at build time. Code examples on these pages are
-written by hand against the current API and are not compiled yet. A pipeline that compiles them, or
-imports them from compiled sources, is not built; until it is, 6.0 cannot ship, since a documentation
-snippet that fails to compile is a release blocker (`REBUILD.md`).
+The roadmap page is generated from `MODULES.md` at build time. Code examples on pages marked
+`compiled: true` compile in `./gradlew build` through `:tooling:docs-snippets`; the guides, concepts
+and most migration pages are not compiled yet. A documentation snippet that fails to compile is a 6.0
+release blocker (`REBUILD.md`).

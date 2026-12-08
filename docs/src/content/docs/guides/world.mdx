@@ -14,10 +14,13 @@ support:
 import { Aside } from '~/components/mdx';
 
 `sculk-world` (package `studio.sculk.world`) reads and sets game rules the same way on every
-supported Paper version, although Minecraft renamed every rule at 1.21.11, and gives you world
-clocks and timelines where the server has them. It also edits blocks in batches that respect Folia's
-regions, keeps chunks loaded, finds worlds by key, sets borders for a world or one player, traces
-rays, and creates and unloads worlds where the server allows it.
+supported Paper version, although Minecraft renamed every rule at 1.21.11. Beside rules it covers:
+
+- world clocks and timelines, where the server has them;
+- block edits in batches that respect Folia's regions, and block states read from configuration;
+- chunks kept loaded by a scope, and worlds found by key;
+- borders, weather and view distance for a world or for one player, and explosions;
+- ray tracing, and creating and unloading worlds where the server allows it.
 
 ```kotlin title="build.gradle.kts"
 dependencies {
@@ -388,6 +391,5 @@ lets you refuse creation or cancel unloads to test the failure paths. It records
 (`blockEntityAt`) and emitted game events (`emitted`), and `receive(...)` plays a vibration to your
 `onVibration` handlers.
 
-Sculk's own `integration-tests/world` suite runs all of this on every supported Paper version,
-Folia and Canvas, with a real client for player borders and a sign written in a batch, a real sculk
-sensor for game events, and checks each 1.21.4 translation against Paper's own constants.
+All of this is checked in CI on every supported Paper version, Folia and Canvas, and each 1.21.4
+game rule translation against Paper's own constants.

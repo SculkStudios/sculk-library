@@ -5,7 +5,7 @@ module: sculk-scenes
 since: '6.0'
 runs: entity
 support:
-  paper: { level: full, note: '1.21.4 to 26.3, every display option' }
+  paper: { level: full, note: '1.21.4 to 26.3 and the 26.4 release candidate, every display option' }
   folia: { level: full, note: "on each display's region" }
   canvas: { level: full, note: "on each display's region" }
   velocity: { level: n/a, note: 'not applicable on a proxy' }
@@ -334,10 +334,6 @@ It has no world, so it cannot say whether anything spawned: `isSpawned` throws.
   cannot tell two worlds' displays with one id apart, and draws neither.
 
 <Aside>
-  Sculk's `integration-tests/scenes` suite shows scenes to two real clients on every supported Paper
-  version, Folia and Canvas: it spawns every kind of display, updates one, shows a scene to one
-  player and then the other, gives each player their own text, animates a node, hits and uses a click
-  box, waits for a chunk to load and unload, follows a player across a far teleport and closes the
-  scope, checking what each client receives. `integration-tests/packets` checks per-viewer text for
-  everyone over PacketEvents and ProtocolLib.
+  Scenes are checked with two real clients in CI on every supported Paper version, Folia and
+  Canvas, and per-viewer text for everyone over PacketEvents and ProtocolLib.
 </Aside>

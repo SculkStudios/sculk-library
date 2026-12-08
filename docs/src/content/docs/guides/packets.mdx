@@ -176,7 +176,7 @@ and then `INTERACT`; an attack is always a click of its own.
 
 | | PacketEvents 2.14.0 | ProtocolLib |
 | --- | --- | --- |
-| Versions | every Paper anchor, Folia and Canvas | 5.4.0 on 1.21.4; the development build on 26.x |
+| Versions | every stable Paper anchor (not the 26.4 release candidate), Folia and Canvas | 5.4.0 on 1.21.4; the development build on 26.x |
 | Decodes | every type | all but `TELEPORT_ENTITY`; on 26.x interactions but not attacks |
 | Moving a virtual entity | teleport | spawning it again |
 | Waypoints | from 1.21.6 | the 26.x development build only, read by the server's own codec |
@@ -223,11 +223,7 @@ chunk sends with `chunkSent` and read restored blocks from `restored`. Its backe
 that a real backend would refuse a type; check `canSend` against a real server for that.
 
 <Aside>
-  Sculk's `integration-tests/packets` suite runs with two real clients over PacketEvents on every
-  supported Paper version, Folia and Canvas, and over ProtocolLib on 1.21.4 and 26.3: it sends and
-  cancels block changes, orders guards, rewrites a real entity's metadata and a command, contains a
-  failing guard, keeps client blocks over server updates, shows, updates, moves, clicks, resends
-  and destroys virtual entities, gives each client its own text on one shared scene display, and
-  sends a waypoint at a place where the server has waypoints, checking every packet each client
-  receives.
+  Everything on this page is checked packet by packet with two real clients in CI, over
+  PacketEvents on every stable Paper version, Folia and Canvas, and over ProtocolLib on 1.21.4
+  and 26.3.
 </Aside>

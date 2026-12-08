@@ -1,11 +1,9 @@
 ---
 title: Migrating to Sculk
-description: "How to move a plugin from ACF, Cloud, Lamp, CommandAPI, InvUI, IF, triumph-gui, FastBoard, Configurate and FoliaLib to Sculk one feature at a time."
+description: "How to move a plugin from ACF, Cloud, Lamp, CommandAPI, InvUI, IF, triumph-gui, FastBoard, Configurate, FoliaLib and XSeries to Sculk one feature at a time."
 ---
 
 import { Aside } from '~/components/mdx';
-
-{/* Library versions checked are listed on each page: ACF 0.5.1-SNAPSHOT, Cloud 2.0.1, Lamp 4.0.1, CommandAPI 12.1.0, InvUI 2.5.1, IF 0.12.2, triumph-gui (README), FastBoard 2.2.2, Configurate 4.2.0, FoliaLib 0.5.2. Sculk side: dev at d2ea4e13. */}
 
 These guides show how to replace the libraries a Paper plugin usually carries with the matching
 Sculk module. Each page has the same parts: the common tasks as "before" and "after" code, a table
@@ -58,9 +56,9 @@ not from one module.
 - **Locked menus.** Nothing enters or leaves a menu except through its handlers.
 - **Everything has an owner.** What Sculk creates belongs to a scope and closes with the plugin, so
   there are no listeners, boards or menus to remove in `onDisable`.
-- **Declared as data.** Commands, menus, HUD layouts and item specs are values, so they can be
-  constants, compared in a test, and built without a server. Every interface a consumer calls ships a
-  fake in [`sculk-testkit`](/concepts/testing/).
+- **Declared as data.** Commands, menus, HUD layouts and item specs are immutable values, so they can
+  be constants and are built without a server. Every interface a consumer calls ships a fake, in
+  [`sculk-testkit`](/concepts/testing/) or in the `testing` package of the module that defines it.
 
 ## What the guides do not claim
 

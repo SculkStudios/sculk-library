@@ -5,7 +5,7 @@ module: sculk-effects
 since: '6.0'
 support:
   paper: { level: partial, note: 'particles and sounds on every version; waypoints from 1.21.11, post effects on 26.3' }
-  folia: { level: partial, note: "on each origin's region; post effects, but no waypoints: Folia turns the locator bar off" }
+  folia: { level: partial, note: "on each origin's region; post effects, but no entity waypoints: Folia's waypoint manager tracks nothing; waypoints at a place through sculk-effects-packets" }
   canvas: { level: full, note: "on each origin's region; post effects and waypoints in the pinned 26.3 build" }
   velocity: { level: n/a, note: 'not applicable on a proxy' }
 ---
@@ -341,10 +341,6 @@ It has no world or clock, so `isRunning` and `remainingBudget` throw; test frame
 `EmitterSpec.pointsAt` and what clients see on a server.
 
 <Aside>
-  Sculk's `integration-tests/effects` suite runs on every supported Paper version, Folia and Canvas
-  with two real clients: it draws shapes to everyone and to one player, follows tracks and a player
-  across a far teleport, thins a large frame under a small budget, sends block and item particles,
-  plays a timed cue and a placed sound, shows and removes a post effect and a waypoint where the
-  server has them, hides a player from the locator bar, and closes the scope, checking every packet
-  each client receives.
+  Shapes, tracks, budgets, cues, post effects and waypoints are checked packet by packet with two
+  real clients in CI on every supported Paper version, Folia and Canvas.
 </Aside>

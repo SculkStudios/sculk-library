@@ -13,11 +13,10 @@ support:
 
 import { Aside } from '~/components/mdx';
 
-{/* Checked against: FoliaLib 0.5.2 (README and API reference as indexed by Context7: PlatformScheduler runAsync, runAtEntity, runLater, runTimer), Paper's BukkitScheduler. Sculk side checked against dev at d2ea4e13: THREADING.md, sculk-coroutines/api, sculk-paper/api, docs concepts/execution and concepts/tasks. */}
-
 This page moves scheduled work from `BukkitScheduler` or FoliaLib to Sculk's
 [execution contexts](/concepts/execution/). The contract is in
-[`THREADING.md`](https://github.com/SculkStudios/sculk-library/blob/dev/THREADING.md).
+[`THREADING.md`](https://github.com/SculkStudios/sculk-library/blob/dev/THREADING.md). The comparisons
+use FoliaLib 0.5.2.
 
 No extra dependency beyond your platform module: `withAsync`, `withGlobal` and `repeating` are in
 `sculk-coroutines`, and `withEntity`, `withRegion` and `teleportTo` for Bukkit types are in
@@ -237,8 +236,9 @@ destination, so enter the entity again to keep working on it.
 ## Not covered
 
 - **A synchronous teleport.** Only `teleportTo`, which calls `teleportAsync`, is exposed.
-- **Per-player, per-world and per-session scopes with a thread checker.** `THREADING.md` describes
-  them and the [roadmap](/reference/roadmap/) lists them as planned.
+- **Per-world and per-entity scopes.** `THREADING.md` describes them; Sculk has none. Per-player
+  session scopes are `PlayerScopes` ([events](/guides/events/)), and the development thread checker is
+  in [execution contexts](/concepts/execution/).
 - **A `Location`-based delayed task as one call.** Use `withRegion(location)` after a `delayTicks`
   in a coroutine, or `delayed(context = ExecutionContext.Region(...))`.
 - **`runTaskAsynchronously` on more than 16 threads** or a custom pool. Use your own executor

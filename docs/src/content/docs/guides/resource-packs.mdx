@@ -65,16 +65,21 @@ override suspend fun start() {
 }
 ```
 
-`publish` returns the URL and the SHA-1 the client checks. A pack name is 1 to 64 of `a-z`, `0-9`,
-`_`, `-` and `.`, and publishing the same name again replaces the pack. A pack is served at
-`/packs/<sha1>.zip`, so a new build always gets a new URL and no cache can hand out an old one. The
-response carries the SHA-1 as its `ETag` and a one-day `Cache-Control`, a client that already has it
-gets `304`, every other path is `404`, and each address may make 30 requests a minute unless
-the `WebSettings` set their own `rateLimit`. Packs are held in memory, at most 16 names (`maxPacks`) and 512 MiB in all
-(`maxTotalBytes`) by default; a publish past either fails with `InvalidInput`.
-`host.unpublish(name)` stops serving one and `host.published` lists them. The host stops when the
-scope it was opened in closes, or with `host.close()`. `open` returns a failure instead of a host when
-the port is taken or cannot be bound, and must be called off the game threads.
+`publish` returns the URL and the SHA-1 the client checks.
+
+- A pack name is 1 to 64 of `a-z`, `0-9`, `_`, `-` and `.`. Publishing the same name again replaces
+  the pack.
+- A pack is served at `/packs/<sha1>.zip`, so a new build always gets a new URL and no cache can hand
+  out an old one. The response carries the SHA-1 as its `ETag` and a one-day `Cache-Control`; a client
+  that already has it gets `304`.
+- Every other path is `404`. Each address may make 30 requests a minute unless the `WebSettings` set
+  their own `rateLimit`.
+- Packs are held in memory: by default at most 16 names (`maxPacks`) and 512 MiB in all
+  (`maxTotalBytes`). A publish past either fails with `InvalidInput`.
+- `host.unpublish(name)` stops serving one pack and `host.published` lists them. The host stops when
+  the scope it was opened in closes, or with `host.close()`.
+- `open` returns a failure instead of a host when the port is taken or cannot be bound, and must be
+  called off the game threads.
 
 Where it listens is the `WebSettings` every `sculk-web` server takes, so the same config section
 serves both; the host takes no request bodies and has no health endpoint whatever they say. Behind a
@@ -246,8 +251,8 @@ val files = merged.requireNoConflicts().getOrThrow().toPackFiles(meta)
 
 A file inside an overlay is judged by the overlay's formats, so an old feature can stay for old
 clients in an overlay that ends before it was removed. The Gradle plugin runs the same rules and
-fails the build on an error. `PackFormatTable` gives the format of any version from 1.21.4 off-server;
-26.4 (104.0) is in it but not yet an anchor.
+fails the build on an error. `PackFormatTable` gives the format of any version from 1.21.4 off-server,
+including the 26.4 release candidate (104.0).
 
 ## Centre and wrap text with your fonts
 

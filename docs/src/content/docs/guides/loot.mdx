@@ -57,8 +57,7 @@ each on what the earlier ones left.
   copy and hands it back, and every added item is a new stack from its spec, so two containers never
   share one.
 - **No duplicates.** A container rolls its table once, when it is first opened, and keeps the
-  result; opening it again adds nothing. Sculk's `integration-tests/registry` suite has a real
-  client open a dungeon chest twice and see the added item exactly once.
+  result; opening it again adds nothing.
 - **Plugin rolls are left alone.** A roll another plugin makes (`LootTable.fillInventory`) is not
   changed unless the rule sets `includePluginRolls`, so a crate plugin filling from a vanilla table
   does not hand out your items too.
