@@ -145,7 +145,8 @@ public abstract class SculkPublishTask : DefaultTask() {
     @get:Input public abstract val gameVersions: ListProperty<String>
 
     /** The changelog file, if any. */
-    @get:InputFile @get:Optional
+    @get:InputFile
+    @get:Optional
     @get:PathSensitive(PathSensitivity.NONE)
     public abstract val changelog: RegularFileProperty
 
