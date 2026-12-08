@@ -1,5 +1,6 @@
 package studio.sculk.command
 
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.time.SculkClock
 import java.util.concurrent.ConcurrentHashMap
@@ -10,7 +11,8 @@ import kotlin.time.DurationUnit
 
 /**
  * Behaviour around an executor: checks that may stop it, state that spans runs. Middleware runs
- * outermost first, in the executor's context, and calls [proceed] at most once to continue.
+ * outermost first, in the executor's context, and calls [proceed] at most once to continue; a second
+ * call throws [IllegalStateException], so a buggy middleware cannot run the executor twice.
  */
 @SculkStable
 public fun interface CommandMiddleware {
@@ -18,58 +20,80 @@ public fun interface CommandMiddleware {
 }
 
 /**
- * Lets each sender run the command once per [duration], counted from the end of a run; while a run
- * is still going, the same sender is refused too. Runs that stop with [CommandContext.fail], an
- * error or cancellation do not start it. Senders are told apart by unique id, and senders without
- * one, such as the console or a command block, by kind and name, so command blocks that share a
- * name share a cooldown.
+ * Lets each sender run the command once per [duration], counted from the moment a run starts, so a
+ * run that fails, throws or is cancelled after a side effect still holds the sender off; a second run
+ * while one is still going is refused as well, unless it outlasts [duration]. Senders are told apart
+ * by unique id, and senders without one, such as the console or a command block, by kind and name, so
+ * command blocks that share a name share a cooldown.
+ *
+ * Anti-spam, not entitlement: with the default store the windows live in this server's memory, are
+ * lost on restart and are not shared with other servers. A once-a-day reward or anything worth
+ * duplicating is recorded in the plugin's own data, or in a [CooldownStore] that persists.
  */
 @SculkStable
-public class Cooldown(
+@OptIn(SculkExperimental::class)
+public class Cooldown @SculkExperimental constructor(
     public val duration: Duration,
-    private val clock: SculkClock = SculkClock.SYSTEM,
+    private val store: CooldownStore,
     private val messages: CommandMessages = CommandMessages.DEFAULT,
 ) : CommandMiddleware {
-    private val windows = ConcurrentHashMap<String, Window>()
-    private val sweeper: Sweeper
+    public constructor(
+        duration: Duration,
+        clock: SculkClock = SculkClock.SYSTEM,
+        messages: CommandMessages = CommandMessages.DEFAULT,
+    ) : this(duration, MemoryCooldownStore(clock), messages)
 
     init {
         require(duration.isPositive() && duration.isFinite()) { "A cooldown must be positive and finite, but was $duration." }
-        sweeper = Sweeper(duration.inWholeNanoseconds, clock.monotonicNanos())
     }
 
-    /** Senders currently held: running, or cooling down and not yet swept. */
-    internal val trackedSenders: Int get() = windows.size
+    /** Senders currently held: cooling down and not yet swept. */
+    internal val trackedSenders: Int get() = (store as? MemoryCooldownStore)?.size ?: 0
 
     override suspend fun intercept(context: CommandContext, proceed: suspend () -> Unit) {
-        val key = senderKey(context.source)
-        val now = clock.monotonicNanos()
-        sweeper.sweep(windows, now) { !it.running && now - it.until >= 0 }
-        val reservation = Window(now + duration.inWholeNanoseconds, running = true)
-        var holding: Window? = null
-        // Reserved before proceed() suspends, so a second run during a suspending body sees it.
-        windows.compute(key) { _, current ->
-            if (current != null && (current.running || now - current.until < 0)) current.also { holding = it } else reservation
-        }
-        holding?.let { current ->
-            context.reply(messages.cooldown, "remaining" to readable((current.until - now).nanoseconds))
+        val remaining = store.start(senderKey(context.source), duration)
+        if (remaining != null) {
+            context.reply(messages.cooldown, "remaining" to readable(remaining))
             return
         }
-        var completed = false
-        try {
-            proceed()
-            completed = true
-        } finally {
-            if (completed) {
-                windows.replace(key, reservation, Window(clock.monotonicNanos() + duration.inWholeNanoseconds, running = false))
-            } else {
-                windows.remove(key, reservation)
-            }
-        }
+        proceed()
+    }
+}
+
+/**
+ * Where [Cooldown] keeps its windows. The default keeps them in memory; a store that persists or is
+ * shared between servers makes a cooldown hold across restarts and the network. Implementations are
+ * thread-safe and [start] is atomic per key.
+ */
+@SculkExperimental
+public interface CooldownStore {
+    /** Starts a window of [duration] for [key] unless one is running; null when it started, otherwise the time left on the running one. */
+    public suspend fun start(key: String, duration: Duration): Duration?
+}
+
+/** Windows in this server's memory, on [clock]'s monotonic time; expired ones are swept as new runs arrive. */
+@OptIn(SculkExperimental::class)
+internal class MemoryCooldownStore(private val clock: SculkClock) : CooldownStore {
+    private val windows = ConcurrentHashMap<String, Long>()
+    private val lastSweep = AtomicLong(clock.monotonicNanos())
+
+    val size: Int get() = windows.size
+
+    override suspend fun start(key: String, duration: Duration): Duration? {
+        val now = clock.monotonicNanos()
+        sweep(now, duration.inWholeNanoseconds)
+        val until = now + duration.inWholeNanoseconds
+        var holding: Long? = null
+        windows.compute(key) { _, current -> if (current != null && now - current < 0) current.also { holding = it } else until }
+        return holding?.let { (it - now).nanoseconds }
     }
 
-    // Compared by identity: two runs can reserve at the same instant with the same deadline.
-    private class Window(val until: Long, val running: Boolean)
+    // At most once per window length, so senders who never come back do not stay in memory.
+    private fun sweep(now: Long, period: Long) {
+        val last = lastSweep.get()
+        if (now - last < period || !lastSweep.compareAndSet(last, now)) return
+        windows.values.removeIf { now - it >= 0 }
+    }
 }
 
 /**

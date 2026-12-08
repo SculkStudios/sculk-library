@@ -31,6 +31,8 @@ registerResultsVerification(
         "per-viewer-text-reaches-each-viewer-alone",
         "an-animation-hands-each-linear-segment-to-the-client",
         "clicks-on-an-interaction-run-on-the-players-thread-once-each",
+        "a-click-flood-from-both-hands-runs-a-handler-once-per-cooldown",
+        "a-player-the-scene-is-hidden-from-cannot-click-it",
         "it-waits-for-its-chunk-to-load",
         "it-comes-back-after-its-chunk-unloads",
         "it-follows-across-a-far-teleport",

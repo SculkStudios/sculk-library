@@ -197,7 +197,7 @@ public fun <T : LivingEntity> EntitySpecBuilder<T>.attribute(attribute: Attribut
     attributes[attribute] = base
 }
 
-/** Puts [item] in [slot], with Minecraft's default drop chance for a mob. */
+/** Puts [item] in [slot], never dropped by a mob nor taken off an armour stand. */
 @SculkExperimental
 public fun <T : LivingEntity> EntitySpecBuilder<T>.equip(slot: EquipmentSlot, item: ItemSpec) {
     equipment[slot] = EquipmentItem(item)

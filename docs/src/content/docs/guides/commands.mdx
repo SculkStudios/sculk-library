@@ -138,8 +138,13 @@ yet written. Declare flags after the arguments and before the executor.
 `sculk-commands-paper` adds Paper's own argument types: `onlinePlayer`, `onlinePlayers`,
 `playerProfiles`, `entity`, `entities`, `blockPosition`, `position`, `world`, `gameMode`,
 `itemStack`, `blockState`, `namedColor`, `textComponent`, `ticks` and `registryEntry`. Selectors such
-as `@p` resolve against the sender, on the thread the command runs on. `sculk-commands-velocity`
-adds `proxyPlayer` and `server`.
+as `@p` resolve against the sender, on the thread the command runs on; a name `playerProfiles`
+reads may need a lookup with Mojang, so names resolve on Async before the executor starts.
+`textComponent` removes click events, hover events and insertions, since anyone who may run the
+command could otherwise hand others a link that runs a command as them; `interactiveTextComponent`
+keeps them, for staff-only commands. `sculk-commands-velocity` adds `proxyPlayer` and `server`;
+`proxyPlayer(name) { sender, player -> ... }` hides players, such as vanished staff, from
+suggestions and input.
 
 <Aside>
 Velocity supports no custom argument types, so on a proxy everything but booleans, numbers and
@@ -154,15 +159,21 @@ string of that shape and parse it with the same rules everywhere.
 ## Middleware, cooldowns and confirmation
 
 Middleware wraps every executor in its block and the blocks inside it, outermost first. A
-middleware that does not call `proceed` stops the command. `cooldown` and `confirm` are built in;
-the console and command blocks share one cooldown.
+middleware that does not call `proceed` stops the command, and one that calls it twice fails the
+command after one run. `cooldown` and `confirm` are built in; the console and command blocks share
+one cooldown.
 
 ```kotlin
-private val daily = command("daily") {
-    cooldown(20.hours)
-    player { reply("<success>Here are your daily coins.") }
+private val heal = command("heal") {
+    cooldown(30.seconds)
+    player { reply("<success>Healed.") }
 }
 ```
+
+A cooldown starts when a run starts, failed runs included, and is anti-spam rather than an
+entitlement: its windows live in the server's memory, so a restart or another server forgets them.
+For a daily reward, record the claim in your own data, or give `Cooldown` a `CooldownStore` that
+persists.
 
 Your own middleware is a `CommandMiddleware` installed with `use(middleware)`; its `intercept`
 receives the context and `proceed`. `requires { source -> … }` adds a condition beside the

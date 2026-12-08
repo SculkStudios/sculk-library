@@ -51,6 +51,11 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
     private val middleware = mutableListOf<CommandMiddleware>()
     private val branches = mutableListOf<Pair<Draft, CommandBuilder>>()
 
+    // An after() block continues an argument another block owns; its requirement belongs on the
+    // nodes it attaches there, never on the shared argument, which its sibling blocks also continue.
+    private val continuesArgument = scope.argument != null
+    private val attachedHere = mutableListOf<Draft>()
+
     /** Shown in help. */
     public var description: String? = null
 
@@ -94,7 +99,8 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
 
     /**
      * Continues the command after [argument], which must be declared in this block: words and
-     * arguments in [block] follow it, as in `/eco <player> give <amount>`.
+     * arguments in [block] follow it, as in `/eco <player> give <amount>`. A permission or requires
+     * set in [block] guards what [block] declares, never [argument] itself or other blocks after it.
      */
     public fun after(argument: ArgumentHandle<*>, block: CommandBuilder.() -> Unit) {
         val node = scope.find(argument.declaration)
@@ -301,6 +307,7 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
         }
         parent.children += node
         node.parent = parent
+        if (parent === scope) attachedHere += node
     }
 
     private fun checkName(name: String) {
@@ -317,7 +324,16 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
     }
 
     private fun applyRequirements() {
-        scope.requirement = Requirement(permissionCheck, condition)
+        val own = if (permissionCheck == null && condition == null) Requirement.NONE else Requirement(permissionCheck, condition)
+        if (continuesArgument) {
+            check(own === Requirement.NONE || scope.executor?.builder !== this) {
+                "An after(<${scope.name}>) block with a permission or requires cannot run an executor at <${scope.name}> itself; " +
+                    "declare that executor where <${scope.name}> is declared."
+            }
+            attachedHere.forEach { it.requirement = it.requirement.and(own) }
+        } else {
+            scope.requirement = own.and(scope.requirement)
+        }
         branches.forEach { (_, builder) -> builder.applyRequirements() }
     }
 

@@ -366,10 +366,16 @@ public final class studio/sculk/command/Confirmation : studio/sculk/command/Comm
 }
 
 public final class studio/sculk/command/Cooldown : studio/sculk/command/CommandMiddleware {
+	public synthetic fun <init> (JLstudio/sculk/command/CooldownStore;Lstudio/sculk/command/CommandMessages;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLstudio/sculk/command/CooldownStore;Lstudio/sculk/command/CommandMessages;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (JLstudio/sculk/time/SculkClock;Lstudio/sculk/command/CommandMessages;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (JLstudio/sculk/time/SculkClock;Lstudio/sculk/command/CommandMessages;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getDuration-UwyO8pc ()J
 	public fun intercept (Lstudio/sculk/command/CommandContext;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class studio/sculk/command/CooldownStore {
+	public abstract fun start-8WdPyJ0 (Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class studio/sculk/command/FlagDefinition {
@@ -400,6 +406,7 @@ public final class studio/sculk/command/FlagsArgument : studio/sculk/command/Arg
 public final class studio/sculk/command/Requirement {
 	public static final field Companion Lstudio/sculk/command/Requirement$Companion;
 	public final fun getCheck ()Lstudio/sculk/permission/PermissionCheck;
+	public final fun getChecks ()Ljava/util/List;
 	public final fun getPermission ()Ljava/lang/String;
 	public final fun test (Lstudio/sculk/command/CommandSource;)Z
 }
@@ -412,6 +419,7 @@ public final class studio/sculk/command/SenderKind : java/lang/Enum {
 	public static final field BLOCK Lstudio/sculk/command/SenderKind;
 	public static final field CONSOLE Lstudio/sculk/command/SenderKind;
 	public static final field ENTITY Lstudio/sculk/command/SenderKind;
+	public static final field OTHER Lstudio/sculk/command/SenderKind;
 	public static final field PLAYER Lstudio/sculk/command/SenderKind;
 	public static final field REMOTE Lstudio/sculk/command/SenderKind;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;

@@ -7,6 +7,7 @@ import org.bukkit.command.ConsoleCommandSender
 import org.bukkit.command.RemoteConsoleCommandSender
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Player
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.command.CommandContext
 import studio.sculk.command.CommandSource
@@ -30,6 +31,7 @@ public class PaperCommandSource(public val stack: CommandSourceStack) : CommandS
 
     override val name: String get() = entity?.name ?: stack.sender.name
 
+    @OptIn(SculkExperimental::class)
     override val kind: SenderKind
         get() = when {
             entity is Player -> SenderKind.PLAYER
@@ -37,7 +39,7 @@ public class PaperCommandSource(public val stack: CommandSourceStack) : CommandS
             stack.sender is ConsoleCommandSender -> SenderKind.CONSOLE
             stack.sender is RemoteConsoleCommandSender -> SenderKind.REMOTE
             stack.sender is BlockCommandSender -> SenderKind.BLOCK
-            else -> SenderKind.CONSOLE
+            else -> SenderKind.OTHER
         }
 
     override val uniqueId: UUID? get() = entity?.uniqueId

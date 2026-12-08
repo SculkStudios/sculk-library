@@ -12,6 +12,7 @@ import studio.sculk.command.CommandSpec
 import studio.sculk.command.SenderKind
 import studio.sculk.command.command
 import studio.sculk.command.paper.commands
+import studio.sculk.command.paper.playerProfiles
 import studio.sculk.command.paper.world
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.delayTicks
@@ -91,6 +92,14 @@ class CommandsPlugin : SculkPaperPlugin() {
         executes { record("world ${this[world].name}") }
     }
 
+    private val profiles = command("itest-profiles") {
+        val players = playerProfiles("players")
+        executes {
+            val global = sculk.scope.execution.executor.owns(ExecutionContext.Global)
+            record("profiles ${this[players].map { it.name }} global=$global")
+        }
+    }
+
     /** Inputs both paths must agree on, valid and invalid. */
     private val inputs = listOf(
         "itest-pay Alex 12.5",
@@ -125,7 +134,7 @@ class CommandsPlugin : SculkPaperPlugin() {
     override suspend fun start() {
         val commands = sculk.commands()
         commands.register(*specs.toTypedArray())
-        commands.register(nativeOnly)
+        commands.register(nativeOnly, profiles)
         commands.register(*permissionScenarios.specs.toTypedArray())
         permissionScenarios.register()
         sculk.scope.launch {
@@ -143,6 +152,11 @@ class CommandsPlugin : SculkPaperPlugin() {
                 val world = server.worlds.first()
                 val outcome = runOnPaper("itest-world ${world.key.asString()}")
                 check(outcome == "world ${world.name}") { "recorded '$outcome'" }
+            }
+            // Offline mode makes a name's profile without a lookup, so this checks the hop to Async and back, not Mojang.
+            scenario("written-profile-names-resolve-off-thread-and-run-on-the-senders-thread") {
+                val outcome = runOnPaper("itest-profiles Notch", ticks = 20)
+                check(outcome == "profiles [Notch] global=true") { "recorded '$outcome'" }
             }
             scenario("console-commands-start-on-global") {
                 val outcome = runOnPaper("itest-context")
@@ -171,7 +185,7 @@ class CommandsPlugin : SculkPaperPlugin() {
      * or null. Paper 26 throws syntax errors out of dispatchCommand where 1.21 only reports them to
      * the sender; both mean the executor did not run.
      */
-    internal suspend fun runOnPaper(input: String): String? {
+    internal suspend fun runOnPaper(input: String, ticks: Long = 2): String? {
         recorded.clear()
         withGlobal {
             try {
@@ -180,7 +194,7 @@ class CommandsPlugin : SculkPaperPlugin() {
                 false
             }
         }
-        withGlobal { delayTicks(2) }
+        withGlobal { delayTicks(ticks) }
         return recorded.poll().also { recorded.clear() }
     }
 
