@@ -18,7 +18,9 @@ import java.nio.file.Path
  * server. For MySQL servers use `sculk-data-mysql`.
  *
  * Unless the config sets them, connections time out after ten seconds connecting and five minutes
- * waiting on the socket (`connectTimeout`, `socketTimeout`, in milliseconds).
+ * waiting on the socket (`connectTimeout`, `socketTimeout`, in milliseconds). Connector/J 4 requires a
+ * verified TLS connection by default (`sslMode=verify-full`); a server without TLS needs an `sslMode`
+ * property in the config.
  */
 @SculkExperimental
 public object MariaDb : DatabaseDriver {

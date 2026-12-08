@@ -185,6 +185,16 @@ verified. Translation builds on `TranslationStore`, `MiniMessageTranslationStore
 `GlobalTranslator`, which exist from Adventure 4.20.0 and survive unchanged into 5.2.0, never on
 `TranslationRegistry` (ADR-0024).
 
+## Kotlin
+
+Sculk is compiled with Kotlin 2.5.0 and sets no `-language-version`, so its jars carry 2.5 metadata. A
+compiler reads metadata one version ahead, which makes **Kotlin 2.4 the oldest a plugin can compile
+against Sculk with**. `verifyConsumers` proves it: a consumer on Kotlin 2.4.21 with warnings as errors
+compiles against the published artifacts, calling inline and reified Sculk functions and matching
+exhaustively over `SculkResult`. The floor moves up by one each time Sculk's compiler does. The modules
+Gradle loads (`sculk-gradle-plugin`, `sculk-tooling-core`, `sculk-resourcepack-model`) are compiled at
+language and API level 2.3 for Gradle 9.7's embedded Kotlin (ADR-0049).
+
 ## Java
 
 Every published artifact is JVM 21 bytecode. Paper 1.21.x runs on Java 21; Paper 26.x and
