@@ -25,7 +25,10 @@ import studio.sculk.getOrThrow
 import studio.sculk.inventory.MenuInput
 import studio.sculk.inventory.MenuLayout
 import studio.sculk.inventory.MenuSession
+import studio.sculk.inventory.MenuSpec
 import studio.sculk.inventory.Menus
+import studio.sculk.inventory.confirm
+import studio.sculk.inventory.pickAmount
 import studio.sculk.inventory.menu
 import studio.sculk.inventory.signPrompt
 import studio.sculk.inventory.tabMenu
@@ -358,6 +361,7 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
                 tabAndScrollChecks(player, bot)
                 signChecks(player, bot)
                 inputChecks(player, bot)
+                navigationChecks(player, bot)
                 results.verdict("runtime-close-closes-menus-and-gives-input-items-back") {
                     stockEmeralds(player)
                     val session = menus.open(player, bank, 0)
@@ -643,6 +647,64 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
             other.close()
             val left = leftWith.poll(15, TimeUnit.SECONDS)
             (left == "30") to "the depositor left holding $left emeralds"
+        }
+    }
+
+    // Pushed menus and the asking presets with a real client: back and forward reopen the right state, and a
+    // preset answers once however fast the client clicks.
+    private fun navigationChecks(player: Player, bot: BotDriver) {
+        resetInventory(player)
+        results.verdict("back-and-forward-reopen-the-pushed-menus") {
+            menus.open(player, levels, 1)
+            bot.await("WINDOW") { it.fields[2] == "Level 1" }
+            bot.click(0)
+            bot.await("WINDOW") { it.fields[2] == "Level 2" }
+            bot.click(0)
+            bot.await("WINDOW") { it.fields[2] == "Level 3" }
+            bot.click(8)
+            bot.await("WINDOW") { it.fields[2] == "Level 2" }
+            bot.click(8)
+            bot.await("WINDOW") { it.fields[2] == "Level 1" }
+            bot.click(7)
+            val forward = bot.await("WINDOW") { it.fields[2] == "Level 2" }
+            val state = onPlayerThread(player) { menus.open.singleOrNull()?.state }
+            menus.open.forEach { it.close() }
+            bot.await("CLOSED")
+            (state == 2) to "forward reached $forward with state $state"
+        }
+        results.verdict("a-confirm-preset-answers-once") {
+            val answer = sculk.scope.async { menus.confirm(player, "Sure?") }
+            bot.await("WINDOW") { it.fields[2] == "Sure?" }
+            bot.await("CONTENT")
+            bot.burst(10, "CLICK", "11", "LEFT")
+            bot.burst(10, "CLICK", "15", "LEFT")
+            repeat(2) { bot.await("BURST") }
+            val given = answer.asCompletableFuture().get(15, TimeUnit.SECONDS)
+            bot.await("CLOSED")
+            val (_, held, dropped) = snapshot(player)
+            (given == Answer.Given(true) && held == listOf("Loot") && dropped.isEmpty()) to "answered $given, the player holds $held"
+        }
+        results.verdict("a-pick-amount-preset-answers-the-amount-shown") {
+            val answer = sculk.scope.async { menus.pickAmount(player, "Amount", 1..20, initial = 5) }
+            val window = bot.await("WINDOW") { it.fields[2] == "Amount" }.fields[0]
+            bot.await("CONTENT")
+            bot.click(16)
+            shows(player, bot, window, 13 to "15")
+            bot.click(11)
+            shows(player, bot, window, 13 to "14")
+            bot.click(22)
+            val given = answer.asCompletableFuture().get(15, TimeUnit.SECONDS)
+            bot.await("CLOSED")
+            (given == Answer.Given(14)) to "answered $given"
+        }
+    }
+
+    private val levels: MenuSpec<Int> = menu<Int>(MenuLayout.chest(1)) {
+        title("Level <level>") { mapOf("level" to it) }
+        render { level ->
+            slot(0, item(Material.BOOK) { name = "Deeper" }) { push(levels, level + 1) }
+            backButton(8, item(Material.ARROW) { name = "Back" })
+            forwardButton(7, item(Material.ARROW) { name = "Forward" })
         }
     }
 

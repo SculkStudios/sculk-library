@@ -238,8 +238,10 @@ public class Menus internal constructor(
      * Opens [menu] at [state] for [player], from any thread; it shows on the player's next tick at the latest.
      * Called from a menu click handler, it waits for that tick, as an inventory never opens inside a click.
      */
-    public fun <S : Any> open(player: Player, menu: MenuSpec<S>, state: S): MenuSession<S> {
-        val session = MenuSession(this, player, menu, state)
+    public fun <S : Any> open(player: Player, menu: MenuSpec<S>, state: S): MenuSession<S> = open(player, menu, state, MenuHistory.NONE)
+
+    internal fun <S : Any> open(player: Player, menu: MenuSpec<S>, state: S, history: MenuHistory): MenuSession<S> {
+        val session = MenuSession(this, player, menu, state, history)
         session.onPlayer(later = ClickDispatch.active) { session.show() }
         return session
     }
@@ -310,7 +312,7 @@ public class Menus internal constructor(
 
         @EventHandler(priority = EventPriority.MONITOR)
         fun onClose(event: InventoryCloseEvent) {
-            event.inventory.session()?.closed(event.inventory)
+            event.inventory.session()?.closed(event.inventory, event.reason)
         }
 
         @EventHandler(priority = EventPriority.MONITOR)
@@ -352,7 +354,15 @@ public class MenuSession<S : Any> internal constructor(
     public val player: Player,
     private val menu: MenuSpec<S>,
     initial: S,
+    private val history: MenuHistory = MenuHistory.NONE,
 ) {
+    // Runs once when the session ends, with why: the presets settle their answer from it.
+    internal var onEnd: ((Answer.Reason) -> Unit)? = null
+
+    private val navigation = object : MenuNavigation {
+        override fun <T : Any> openNext(next: MenuSpec<T>, state: T, history: MenuHistory) = this@MenuSession.openNext(next, state, history)
+    }
+
     @Volatile private var current: S = initial
 
     @Volatile public var isOpen: Boolean = false
@@ -392,7 +402,27 @@ public class MenuSession<S : Any> internal constructor(
         override fun items(input: MenuInput): List<ItemStack> = this@MenuSession.items(input)
 
         override fun take(input: MenuInput): List<ItemStack> = this@MenuSession.take(input)
+
+        override fun <T : Any> push(menu: MenuSpec<T>, state: T) = openNext(menu, state, history.pushed(here()))
+
+        override fun back(): Boolean {
+            val previous = history.back.lastOrNull() ?: return false
+            previous.reopen(navigation, history.wentBack(here()))
+            return true
+        }
+
+        override fun forward(): Boolean {
+            val next = history.forward.lastOrNull() ?: return false
+            next.reopen(navigation, history.wentForward(here()))
+            return true
+        }
+
+        override val canGoBack: Boolean get() = history.back.isNotEmpty()
+
+        override val canGoForward: Boolean get() = history.forward.isNotEmpty()
     }
+
+    private fun here(): Visit<S> = Visit(menu, current)
 
     // Player thread only: what each input slot holds. The inventory only displays it; every move is Sculk's.
     private val held = HashMap<Int, ItemStack>()
@@ -464,10 +494,10 @@ public class MenuSession<S : Any> internal constructor(
         onPlayer(later = true) { if (isOpen) player.closeInventory() }
     }
 
-    internal fun <T : Any> openNext(next: MenuSpec<T>, state: T) {
+    internal fun <T : Any> openNext(next: MenuSpec<T>, state: T, history: MenuHistory = MenuHistory.NONE) {
         leaving = true
         onPlayer(later = true) {
-            val opened = menus.open(player, next, state)
+            val opened = menus.open(player, next, state, history)
             // Refused by another plugin: this menu is still on screen and must keep working.
             if (!opened.isOpen && isOpen) leaving = false
         }
@@ -492,7 +522,7 @@ public class MenuSession<S : Any> internal constructor(
         rendered = emptyMap()
         // A new window: a click the client sent to the old one never reaches this one, so nothing here is fresh.
         keys = emptyMap()
-        draw(menu.draw(current, player), resolver)
+        draw(menu.draw(current, player, history), resolver)
         held.forEach { (slot, item) -> holder.contents.setItem(slot, item.clone()) }
         fresh.clear()
         // Registered before the window opens: the client can see it before this returns, and a scope
@@ -506,6 +536,7 @@ public class MenuSession<S : Any> internal constructor(
             view == null && first -> {
                 isOpen = false
                 menus.ended(this)
+                onEnd?.invoke(Answer.Reason.CLOSED)
             }
 
             // Another plugin refused the reopen: the session ends, and the old window, which no longer
@@ -526,7 +557,7 @@ public class MenuSession<S : Any> internal constructor(
     // Draws at once, so a second click in this tick finds the new render's handlers; Paper cannot
     // retitle an open inventory, so a new title reopens the view after this tick's click.
     private fun repaint(rebuild: Boolean = false) {
-        draw(menu.draw(current, player), resolver(), rebuild)
+        draw(menu.draw(current, player, history), resolver(), rebuild)
         if (menu.title(current) == title || retitling) return
         retitling = true
         onPlayer(later = true) {
@@ -671,11 +702,19 @@ public class MenuSession<S : Any> internal constructor(
         }
     }
 
-    internal fun closed(inventory: Inventory) {
+    internal fun closed(inventory: Inventory, reason: InventoryCloseEvent.Reason = InventoryCloseEvent.Reason.PLUGIN) {
         if (inventory !== holder?.contents || !isOpen) return
         isOpen = false
         menus.ended(this)
         giveBack(inventory)
+        onEnd?.invoke(
+            when {
+                menus.shutDown -> Answer.Reason.SHUT_DOWN
+                reason == InventoryCloseEvent.Reason.DISCONNECT -> Answer.Reason.LEFT
+                reason == InventoryCloseEvent.Reason.OPEN_NEW -> Answer.Reason.REPLACED
+                else -> Answer.Reason.CLOSED
+            },
+        )
         try {
             menu.onClose?.invoke(current, player)
         } catch (failure: Exception) {
@@ -693,6 +732,7 @@ public class MenuSession<S : Any> internal constructor(
             refused = {
                 holder?.contents?.clear()
                 giveBack(null)
+                onEnd?.invoke(Answer.Reason.SHUT_DOWN)
             },
             settled = settled,
             action = { if (isOpen) player.closeInventory() },

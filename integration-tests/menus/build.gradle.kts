@@ -45,6 +45,9 @@ registerServerSuite(
         "closing-during-clicks-gives-every-input-item-back",
         "a-bank-button-takes-the-input-items-once",
         "leaving-gives-input-items-back",
+        "back-and-forward-reopen-the-pushed-menus",
+        "a-confirm-preset-answers-once",
+        "a-pick-amount-preset-answers-the-amount-shown",
         "runtime-close-closes-menus-and-gives-input-items-back",
     ),
 )

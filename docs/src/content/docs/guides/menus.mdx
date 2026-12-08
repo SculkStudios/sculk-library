@@ -191,6 +191,51 @@ val shop = menu<Int>(MenuLayout.chest(4)) {
 item into a list of slots. A pattern that does not fit the layout, or an ingredient whose symbol it
 lacks, throws when the menu is declared.
 
+## Back and forward
+
+`push(menu, state)` (`@SculkExperimental`) opens another menu from a click and remembers this one at
+its current state; `back()` in the pushed menu reopens it exactly as it was left, and `forward()` returns
+to the menu `back` left. `backButton(slot, icon)` and `forwardButton(slot, icon)` draw those buttons
+only while there is somewhere to go, and `canGoBack` and `canGoForward` say so in a handler:
+
+```kotlin
+val category: MenuSpec<Category> = menu<Category>(MenuLayout.chest(6)) {
+    title("<primary><name>") { mapOf("name" to it.name) }
+    render { shown ->
+        paginate(slots.row(1) + slots.row(2), shown.children, 0, { it.icon }) { child -> push(category, child) }
+        backButton(45, item(Material.ARROW) { name = "<primary>Back" })
+    }
+}
+```
+
+The history travels with the menus a push chain opens and holds the last 32 steps. Closing the menu,
+or opening one with `open`, forgets it.
+
+## Asking in a menu
+
+Three presets ask and suspend until the player answers, as `menus.ask` does for prompts, returning an
+`Answer`: `Given(value)`, or `Cancelled` with `CLOSED`, `REPLACED`, `LEFT` or `SHUT_DOWN`. A button
+answers once however fast it is clicked, and cancelling the caller closes the menu.
+
+```kotlin
+slot(53, item(Material.BARRIER) { name = "<danger>Delete" }) {
+    launch {
+        val sure = menus.confirm(player, "<danger>Delete <home>?", mapOf("home" to home.name)) { info = home.icon }
+        if (sure.getOrNull() != true) return@launch
+        homes.delete(home)
+        val kit = menus.pickOne(player, "<primary>Pick a starter kit", kits, { it.icon }).getOrNull() ?: return@launch
+        val amount = menus.pickAmount(player, "<primary>How many?", 1..64, initial = 1).getOrNull() ?: return@launch
+        kits.give(player, kit, amount)
+    }
+}
+```
+
+`confirm` shows yes and no buttons with an optional `info` item between them; `pickOne` pages through
+the options with arrows on the last row; `pickAmount` moves within the range by up to three steps
+(1, 10 and 64 by default) and answers the amount shown when the player clicks done. Each takes a
+block to change its items and theme. For a question that should use a dialog where the server has
+one, use `Prompts` instead (see [dialogs](/guides/dialogs/)).
+
 ## Menus without state
 
 `menu(layout) { }` without a state type (`@SculkExperimental`) declares a menu whose buttons only act,
@@ -366,7 +411,8 @@ player's thread. The menus of a `Menus` close with the scope it was created with
 
 `FakeMenu` (package `studio.sculk.inventory.testing`, `@SculkExperimental`) opens one menu at a state
 without a server. `click(slot)` runs the slot's handler as the player clicking would, `state`, `items`
-and `buttons` show the result, and `next(menu)` follows a handler that opened another menu.
+and `buttons` show the result, and `next(menu)` follows a handler that opened another menu, pushed
+one or went back or forward, carrying the history so back buttons show as on a server.
 `snapshot()` draws the menu as text for a golden test: the title, a letter per item and row, and
 what each letter shows.
 
