@@ -1,3 +1,5 @@
+@file:OptIn(SculkExperimental::class)
+
 package studio.sculk.inventory
 
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
@@ -43,27 +45,41 @@ public class MenuClick<S : Any> internal constructor(
     public val state: S,
     public val slot: Int,
     public val click: ClickType,
-    private val session: MenuSession<S>,
+    internal val control: MenuControl<S>,
 ) {
     /** Replaces the state with [transform] of it and redraws what changed. */
     public fun update(transform: (S) -> S) {
-        session.update(transform)
+        control.update(transform)
     }
 
     /** Draws the menu again from the same state, rebuilding every item, for when something the render reads outside the state changed. */
     public fun refresh() {
-        session.refresh()
+        control.refresh()
     }
 
     /** Closes the menu after this click, as Paper requires inventories never close inside a click. */
     public fun close() {
-        session.close()
+        control.close()
     }
 
     /** Replaces this menu with [menu] at [state] after this click. */
     public fun <T : Any> open(menu: MenuSpec<T>, state: T) {
-        session.openNext(menu, state)
+        control.open(menu, state)
     }
+}
+
+/** What a click handler can ask of its session; a tab's handlers get one scoped to that tab's state. */
+internal interface MenuControl<S : Any> {
+    fun update(transform: (S) -> S)
+
+    fun refresh()
+
+    /** Draws the current state again, writing only slots whose item changed. */
+    fun redraw()
+
+    fun close()
+
+    fun <T : Any> open(menu: MenuSpec<T>, state: T)
 }
 
 /** A page of a list, see [MenuRender.paginate]. */
@@ -91,9 +107,16 @@ public annotation class MenuDsl
 /** One render of a menu: what each slot shows and does for one state. */
 @SculkStable
 @MenuDsl
-public class MenuRender<S : Any> internal constructor(public val layout: MenuLayout) {
+public class MenuRender<S : Any> internal constructor(public val layout: MenuLayout, internal val viewer: Player? = null) {
     internal val icons = linkedMapOf<Int, ItemSpec>()
     internal val handlers = hashMapOf<Int, MenuClick<S>.() -> Unit>()
+
+    // What a slot stands for, such as a scrolled entry or a tab's content: a click on a slot whose key a
+    // redraw changed in this tick runs nothing, as the client sent it before it could see the change.
+    internal val keys = hashMapOf<Int, Any>()
+
+    // Slots an enclosing menu draws, such as a tab bar: refused to slot, skipped by fill and border.
+    internal var reserved: Set<Int> = emptySet()
 
     // Set once the session has drawn this render and kept its maps; a handler captured here must not change them.
     internal var drawn = false
@@ -108,13 +131,20 @@ public class MenuRender<S : Any> internal constructor(public val layout: MenuLay
     public fun slot(slot: Int, item: ItemSpec, onClick: (MenuClick<S>.() -> Unit)? = null) {
         check(!drawn) { "this render is already drawn; change what the menu shows with update or refresh" }
         require(slot in 0 until layout.size) { "slot $slot is outside $layout" }
+        require(slot !in reserved) { "slot $slot holds a tab button" }
         icons[slot] = item
+        keys.remove(slot)
         if (onClick != null) handlers[slot] = onClick else handlers.remove(slot)
+    }
+
+    internal fun keyed(slot: Int, item: ItemSpec, key: Any, onClick: (MenuClick<S>.() -> Unit)?) {
+        slot(slot, item, onClick)
+        keys[slot] = key
     }
 
     /** Shows [item] in every slot nothing else fills, whenever it is called. */
     public fun fill(item: ItemSpec) {
-        (0 until layout.size).filter { it !in icons }.forEach { slot(it, item) }
+        (0 until layout.size).filter { it !in icons && it !in reserved }.forEach { slot(it, item) }
     }
 
     /** Shows [item] around the edge of a chest menu where nothing else is. */
@@ -123,7 +153,7 @@ public class MenuRender<S : Any> internal constructor(public val layout: MenuLay
         (0 until layout.size).filter { slot ->
             val row = slot / layout.columns
             val column = slot % layout.columns
-            (row == 0 || row == rows - 1 || column == 0 || column == layout.columns - 1) && slot !in icons
+            (row == 0 || row == rows - 1 || column == 0 || column == layout.columns - 1) && slot !in icons && slot !in reserved
         }.forEach { slot(it, item) }
     }
 
@@ -167,6 +197,136 @@ public class MenuRender<S : Any> internal constructor(public val layout: MenuLay
         if (page.hasPrevious) slot(previousSlot, previousIcon) { turn(page.number - 1) }
         if (page.hasNext) slot(nextSlot, nextIcon) { turn(page.number + 1) }
     }
+
+    /**
+     * Shows [entries] in the rectangle of [rows] and [columns], scrolled [offset] lines along [direction], and
+     * returns the scroll shown, clamped so a list that shrank shows its last lines. Vertical scrolling lays
+     * entries out row by row and moves a row per line; horizontal lays them out column by column and moves a
+     * column per line.
+     *
+     * [entries] is read on the player's thread at every draw and again at every click: a click runs [onClick]
+     * with the entry its slot holds now, and only while that entry has the [key] and icon the player was shown;
+     * otherwise it runs nothing and the menu redraws, so a list that changed never hands out a stale entry. A
+     * click in the tick a redraw changed the slot's entry runs nothing either.
+     */
+    @SculkExperimental
+    public fun <T> scroll(
+        rows: IntRange,
+        columns: IntRange,
+        entries: () -> List<T>,
+        offset: Int,
+        icon: (T) -> ItemSpec,
+        direction: ScrollDirection = ScrollDirection.VERTICAL,
+        key: (T) -> Any? = { it },
+        onClick: (MenuClick<S>.(T) -> Unit)? = null,
+    ): Scroll {
+        require(!rows.isEmpty() && !columns.isEmpty()) { "a scroll area needs at least one row and one column" }
+        at(rows.first, columns.first)
+        at(rows.last, columns.last)
+        val area = ScrollArea(rows, columns, direction)
+        val shown = entries()
+        val scroll = area.scroll(shown.size, offset)
+        area.cells(scroll.offset, shown.size).forEach { (cell, index) ->
+            val entry = shown[index]
+            val item = icon(entry)
+            val entryKey = key(entry)
+            val handler: (MenuClick<S>.() -> Unit)? = onClick?.let { handle ->
+                {
+                    // The list may have changed since this slot was drawn: only the entry it still shows is handed out.
+                    val now = entries().getOrNull(index)
+                    if (now != null && key(now) == entryKey && icon(now) == item) handle(now) else control.redraw()
+                }
+            }
+            keyed(at(cell.first, cell.second), item, ScrollKey(entryKey), handler)
+        }
+        return scroll
+    }
+
+    /**
+     * Shows [backIcon] in [backSlot] while [scroll] can move back and [forwardIcon] in [forwardSlot] while it can
+     * move forward; a click runs [turn] with the offset [step] lines along, kept within the list. Vanilla clients
+     * send no mouse wheel to an open inventory, so buttons are the way to scroll.
+     *
+     * ```kotlin
+     * scrollButtons(scroll, backSlot = 8, forwardSlot = 53, upArrow, downArrow) { offset -> update { it.copy(offset = offset) } }
+     * ```
+     */
+    @SculkExperimental
+    public fun scrollButtons(
+        scroll: Scroll,
+        backSlot: Int,
+        forwardSlot: Int,
+        backIcon: ItemSpec,
+        forwardIcon: ItemSpec,
+        step: Int = 1,
+        turn: MenuClick<S>.(offset: Int) -> Unit,
+    ) {
+        require(step > 0) { "a scroll step is at least one line, not $step" }
+        if (scroll.canScrollBack) slot(backSlot, backIcon) { turn(maxOf(0, scroll.offset - step)) }
+        if (scroll.canScrollForward) slot(forwardSlot, forwardIcon) { turn(minOf(scroll.max, scroll.offset + step)) }
+    }
+}
+
+/** Which way a [MenuRender.scroll] area moves. */
+@SculkExperimental
+public enum class ScrollDirection {
+    /** Entries fill rows left to right; a line is a row. */
+    VERTICAL,
+
+    /** Entries fill columns top to bottom; a line is a column. */
+    HORIZONTAL,
+}
+
+/** The position a [MenuRender.scroll] area shows. */
+@SculkExperimental
+public class Scroll(
+    /** How many lines are scrolled past, from zero. */
+    public val offset: Int,
+    /** The largest offset, at which the last line shows; zero when everything fits. */
+    public val max: Int,
+) {
+    /** Whether lines come before the ones shown. */
+    public val canScrollBack: Boolean get() = offset > 0
+
+    /** Whether lines come after the ones shown. */
+    public val canScrollForward: Boolean get() = offset < max
+
+    override fun toString(): String = "Scroll($offset of $max)"
+}
+
+/** The key of a scrolled slot, kept apart from the keys other helpers give. */
+internal data class ScrollKey(val key: Any?)
+
+/** A scroll area's geometry: which entry each cell holds at an offset. */
+internal class ScrollArea(private val rows: IntRange, private val columns: IntRange, private val direction: ScrollDirection) {
+    private val height = rows.last - rows.first + 1
+    private val width = columns.last - columns.first + 1
+
+    // Entries per line, and lines the area shows at once.
+    private val across = if (direction == ScrollDirection.VERTICAL) width else height
+    private val visible = if (direction == ScrollDirection.VERTICAL) height else width
+
+    fun scroll(size: Int, offset: Int): Scroll {
+        val lines = (size + across - 1) / across
+        val max = maxOf(0, lines - visible)
+        return Scroll(offset.coerceIn(0, max), max)
+    }
+
+    /** Each cell, as (row, column), that shows an entry at [offset], with that entry's index. */
+    fun cells(offset: Int, size: Int): List<Pair<Pair<Int, Int>, Int>> = buildList {
+        for (line in 0 until visible) {
+            for (position in 0 until across) {
+                val index = (offset + line) * across + position
+                if (index >= size) return@buildList
+                val cell = if (direction == ScrollDirection.VERTICAL) {
+                    rows.first + line to columns.first + position
+                } else {
+                    rows.first + position to columns.first + line
+                }
+                add(cell to index)
+            }
+        }
+    }
 }
 
 /**
@@ -200,7 +360,7 @@ public class MenuSpec<S : Any> internal constructor(
     public val allowPlayerInventory: Boolean,
     internal val onClose: ((S, Player) -> Unit)?,
 ) {
-    internal fun draw(state: S): MenuRender<S> = MenuRender<S>(layout).apply { render(state) }
+    internal fun draw(state: S, viewer: Player? = null): MenuRender<S> = MenuRender<S>(layout, viewer).apply { render(state) }
 }
 
 /** Builds a [MenuSpec]; see [menu]. */

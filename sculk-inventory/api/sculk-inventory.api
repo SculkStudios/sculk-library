@@ -48,6 +48,10 @@ public final class studio/sculk/inventory/MenuRender {
 	public final fun pager (Lstudio/sculk/inventory/Page;IILstudio/sculk/item/ItemSpec;Lstudio/sculk/item/ItemSpec;Lkotlin/jvm/functions/Function2;)V
 	public final fun paginate (Ljava/util/List;Ljava/util/List;ILkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/inventory/Page;
 	public static synthetic fun paginate$default (Lstudio/sculk/inventory/MenuRender;Ljava/util/List;Ljava/util/List;ILkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lstudio/sculk/inventory/Page;
+	public final fun scroll (Lkotlin/ranges/IntRange;Lkotlin/ranges/IntRange;Lkotlin/jvm/functions/Function0;ILkotlin/jvm/functions/Function1;Lstudio/sculk/inventory/ScrollDirection;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/inventory/Scroll;
+	public static synthetic fun scroll$default (Lstudio/sculk/inventory/MenuRender;Lkotlin/ranges/IntRange;Lkotlin/ranges/IntRange;Lkotlin/jvm/functions/Function0;ILkotlin/jvm/functions/Function1;Lstudio/sculk/inventory/ScrollDirection;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lstudio/sculk/inventory/Scroll;
+	public final fun scrollButtons (Lstudio/sculk/inventory/Scroll;IILstudio/sculk/item/ItemSpec;Lstudio/sculk/item/ItemSpec;ILkotlin/jvm/functions/Function2;)V
+	public static synthetic fun scrollButtons$default (Lstudio/sculk/inventory/MenuRender;Lstudio/sculk/inventory/Scroll;IILstudio/sculk/item/ItemSpec;Lstudio/sculk/item/ItemSpec;ILkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
 	public final fun slot (ILstudio/sculk/item/ItemSpec;Lkotlin/jvm/functions/Function1;)V
 	public static synthetic fun slot$default (Lstudio/sculk/inventory/MenuRender;ILstudio/sculk/item/ItemSpec;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 }
@@ -57,6 +61,7 @@ public final class studio/sculk/inventory/MenuSession {
 	public final fun getPlayer ()Lorg/bukkit/entity/Player;
 	public final fun getState ()Ljava/lang/Object;
 	public final fun isOpen ()Z
+	public final fun redraw ()V
 	public final fun refresh ()V
 	public fun toString ()Ljava/lang/String;
 	public final fun update (Lkotlin/jvm/functions/Function1;)V
@@ -94,6 +99,23 @@ public final class studio/sculk/inventory/Page {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class studio/sculk/inventory/Scroll {
+	public fun <init> (II)V
+	public final fun getCanScrollBack ()Z
+	public final fun getCanScrollForward ()Z
+	public final fun getMax ()I
+	public final fun getOffset ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/inventory/ScrollDirection : java/lang/Enum {
+	public static final field HORIZONTAL Lstudio/sculk/inventory/ScrollDirection;
+	public static final field VERTICAL Lstudio/sculk/inventory/ScrollDirection;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/inventory/ScrollDirection;
+	public static fun values ()[Lstudio/sculk/inventory/ScrollDirection;
+}
+
 public final class studio/sculk/inventory/SignPrompt {
 	public static final field Companion Lstudio/sculk/inventory/SignPrompt$Companion;
 	public static final field LINES I
@@ -116,6 +138,57 @@ public final class studio/sculk/inventory/SignPromptBuilder {
 
 public final class studio/sculk/inventory/SignPromptsKt {
 	public static final fun signPrompt (Lkotlin/jvm/functions/Function1;)Lstudio/sculk/inventory/SignPrompt;
+}
+
+public final class studio/sculk/inventory/TabBuilder {
+	public final fun enabledFor (Lkotlin/jvm/functions/Function1;)V
+	public final fun getDisabledIcon ()Lstudio/sculk/item/ItemSpec;
+	public final fun getIcon ()Lstudio/sculk/item/ItemSpec;
+	public final fun getSelectedIcon ()Lstudio/sculk/item/ItemSpec;
+	public final fun permission (Ljava/lang/String;)V
+	public final fun render (Lkotlin/jvm/functions/Function2;)V
+	public final fun setDisabledIcon (Lstudio/sculk/item/ItemSpec;)V
+	public final fun setIcon (Lstudio/sculk/item/ItemSpec;)V
+	public final fun setSelectedIcon (Lstudio/sculk/item/ItemSpec;)V
+	public final fun visibleTo (Lkotlin/jvm/functions/Function1;)V
+}
+
+public final class studio/sculk/inventory/TabMenu {
+	public final fun getIds ()Ljava/util/List;
+	public final fun getMenu ()Lstudio/sculk/inventory/MenuSpec;
+	public final fun start (Ljava/lang/String;)Lstudio/sculk/inventory/TabState;
+	public static synthetic fun start$default (Lstudio/sculk/inventory/TabMenu;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/inventory/TabState;
+}
+
+public final class studio/sculk/inventory/TabMenuBuilder {
+	public final fun buttons (Ljava/util/List;)V
+	public final fun getAllowPlayerInventory ()Z
+	public final fun getButtonFill ()Lstudio/sculk/item/ItemSpec;
+	public final fun getText ()Lstudio/sculk/text/Text;
+	public final fun onClose (Lkotlin/jvm/functions/Function2;)V
+	public final fun onTabChange (Lkotlin/jvm/functions/Function3;)V
+	public final fun placeholders (Lkotlin/jvm/functions/Function1;)V
+	public final fun setAllowPlayerInventory (Z)V
+	public final fun setButtonFill (Lstudio/sculk/item/ItemSpec;)V
+	public final fun setText (Lstudio/sculk/text/Text;)V
+	public final fun tab (Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;)V
+	public final fun title (Ljava/lang/String;)V
+	public final fun title (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
+}
+
+public final class studio/sculk/inventory/TabMenusKt {
+	public static final fun tabMenu (Lstudio/sculk/inventory/MenuLayout;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/inventory/TabMenu;
+}
+
+public final class studio/sculk/inventory/TabState {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getSelected ()Ljava/lang/String;
+	public final fun getTabs ()Ljava/util/Set;
+	public fun hashCode ()I
+	public final fun select (Ljava/lang/String;)Lstudio/sculk/inventory/TabState;
+	public final fun state (Ljava/lang/String;)Ljava/lang/Object;
+	public fun toString ()Ljava/lang/String;
+	public final fun update (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/inventory/TabState;
 }
 
 public final class studio/sculk/inventory/TextPrompt {

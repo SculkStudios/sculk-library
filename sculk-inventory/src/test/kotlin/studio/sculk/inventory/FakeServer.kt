@@ -47,6 +47,9 @@ internal class FakeServer : AutoCloseable {
     @Volatile var refusing = false
 
     val logged = mutableListOf<String>()
+
+    /** Every inventory the server created, in order, to count what a menu wrote. */
+    val inventories = mutableListOf<FakeInventory>()
     private val tasks = ArrayList<Task>()
 
     val plugin: Plugin = fake(Plugin::class.java) { method, _ ->
@@ -140,6 +143,7 @@ internal class FakeServer : AutoCloseable {
         val own = FakeInventory(null, 36)
         private val crafting = FakeInventory(null, 5)
         var openRefused = false
+        val permissions = mutableSetOf<String>()
         var online = true
             private set
 
@@ -147,6 +151,7 @@ internal class FakeServer : AutoCloseable {
             when (method.name) {
                 "getUniqueId" -> id
                 "getName" -> name
+                "hasPermission" -> args[0] in permissions
                 "getScheduler" -> scheduler
                 "getOpenInventory" -> view
                 "getInventory" -> own.inventory
@@ -284,7 +289,7 @@ internal class FakeServer : AutoCloseable {
                     "createInventory" -> {
                         val holder = args[0] as InventoryHolder?
                         // Paper's InventoryType needs the server's registries, so only chest menus are modelled.
-                        FakeInventory(holder, args[1] as Int).inventory
+                        FakeInventory(holder, args[1] as Int).also { now().inventories += it }.inventory
                     }
 
                     else -> null
