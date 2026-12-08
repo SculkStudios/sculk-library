@@ -175,6 +175,7 @@ include(
     ":examples:staff",
     ":examples:shop",
     ":examples:network",
+    ":integration-tests:authoring",
     ":integration-tests:bot",
     ":integration-tests:bot-driver",
     ":integration-tests:boot",
