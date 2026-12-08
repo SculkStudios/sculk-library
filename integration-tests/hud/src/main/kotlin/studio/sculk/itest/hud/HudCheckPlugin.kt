@@ -9,6 +9,7 @@ import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.scoreboard.Criteria
 import org.bukkit.scoreboard.DisplaySlot
 import org.bukkit.scoreboard.Scoreboard
+import studio.sculk.ResourceScope
 import studio.sculk.SculkFailure
 import studio.sculk.getOrThrow
 import studio.sculk.itest.bot.BotDriver
@@ -33,6 +34,11 @@ class HudCheckPlugin : SculkPaperPlugin(), Listener {
 
     @Volatile private var coins = 10
 
+    // What the shutdown checks need, set once the HUD they take down is showing; stop() finishes the run.
+    @Volatile private var teardown: Teardown? = null
+
+    private class Teardown(val bot: BotDriver, val scope: ResourceScope, val sidebar: Boolean)
+
     override suspend fun start() {
         val placeholders = PlaceholderRegistry(sculk.scope)
         val coinsTag = placeholders.global("itest:coins", Refresh.UntilInvalidated) { coins }
@@ -41,14 +47,46 @@ class HudCheckPlugin : SculkPaperPlugin(), Listener {
         server.globalRegionScheduler.runDelayed(this, { thread(name = "hud-check") { check(huds, coinsTag::invalidate) } }, 20)
     }
 
+    // Runs inside onDisable at shutdown, with the plugin already disabled: Folia and Canvas refuse its tasks, so this is
+    // the teardown a server stop gives a HUD. The results are written here, while the client is still connected.
+    override fun stop() {
+        val state = teardown ?: return
+        try {
+            state.scope.close()
+            verdict("shutdown-removes-the-hud") {
+                state.bot.await("BOSSBAR", 10) { it.fields[1] == "REMOVE" }
+                true to "removed"
+            }
+            if (state.sidebar) {
+                verdict("shutdown-leaves-no-name-teams-on-the-main-board") {
+                    val main = Bukkit.getScoreboardManager().mainScoreboard
+                    val left = main.teams.map { it.name }.filter { it.startsWith("sculk_name_") } + listOfNotNull(main.getObjective("sculk_below")?.name)
+                    left.isEmpty() to "left $left, which the server saves"
+                }
+            } else {
+                results["shutdown-leaves-no-name-teams-on-the-main-board"] = "SKIP: Folia has no scoreboards"
+            }
+        } finally {
+            write()
+            state.bot.close()
+        }
+    }
+
     @EventHandler
     fun onJoin(event: PlayerJoinEvent) {
         joined.complete(event.player)
     }
 
     private fun check(huds: Huds, changed: () -> Unit) {
+        val bot = try {
+            BotDriver("SculkBot", server.port)
+        } catch (failure: Throwable) {
+            results["surfaces-show"] = "FAIL: ${failure::class.simpleName}: ${failure.message}"
+            finish(null)
+            return
+        }
         try {
-            BotDriver("SculkBot", server.port).use { bot ->
+            bot.let { bot ->
                 bot.await("JOINED", 60)
                 val player = joined.get(30, TimeUnit.SECONDS)
                 val sidebar = huds.sidebarAvailable
@@ -140,13 +178,62 @@ class HudCheckPlugin : SculkPaperPlugin(), Listener {
                     }
                     true to "removed"
                 }
+                if (sidebar) {
+                    verdict("a-new-huds-sweeps-stale-name-teams") {
+                        onGlobal {
+                            val main = Bukkit.getScoreboardManager().mainScoreboard
+                            main.registerNewTeam("sculk_name_GhostOfARestart").addEntry("GhostOfARestart")
+                            main.registerNewTeam("sculk_other").addEntry("Someone")
+                        }
+                        Huds(this, sculk.scope.resources.child("sweep"), null)
+                        val left = onGlobal {
+                            val main = Bukkit.getScoreboardManager().mainScoreboard
+                            listOf("sculk_name_GhostOfARestart", "sculk_other").filter { main.getTeam(it) != null }
+                        }
+                        onGlobal { Bukkit.getScoreboardManager().mainScoreboard.getTeam("sculk_other")?.unregister() }
+                        (left == listOf("sculk_other")) to "teams left after the sweep: $left"
+                    }
+                } else {
+                    results["a-new-huds-sweeps-stale-name-teams"] = "SKIP: Folia has no scoreboards"
+                }
+                // A HUD left showing for the server stop to take down, in stop().
+                val scope = sculk.scope.resources.child("shutdown")
+                val last = Huds(this, scope, null)
+                last.show(
+                    player,
+                    hud {
+                        bar("shutdown", "Shutdown", progress = { 1f })
+                        if (sidebar) {
+                            sidebar("Shutdown", "Line")
+                            nametag(prefix = "[S]")
+                            belowName("Below")
+                        }
+                    },
+                ).getOrThrow()
+                bot.await("BOSSBAR") { it.fields[1] == "ADD" && it.fields[2] == "Shutdown" }
+                if (sidebar) bot.awaitState("NAMETAG", "SculkBot") { it.fields[1] == "[S]" }
+                teardown = Teardown(bot, scope, sidebar)
             }
         } catch (failure: Throwable) {
             results.putIfAbsent("surfaces-show", "FAIL: ${failure::class.simpleName}: ${failure.message}")
         }
-        dataFolder.mkdirs()
-        File(dataFolder, "results.properties").writeText(results.entries.joinToString("\n", postfix = "\n") { (key, value) -> "$key=$value" })
+        finish(bot)
+    }
+
+    // Without a HUD left for the stop, the results are complete now; otherwise stop() completes and writes them.
+    private fun finish(bot: BotDriver?) {
+        if (teardown == null) {
+            results["shutdown-removes-the-hud"] = "FAIL: the check never left a HUD showing"
+            write()
+            bot?.close()
+        }
         server.globalRegionScheduler.run(this) { server.shutdown() }
+    }
+
+    private fun write() {
+        dataFolder.mkdirs()
+        val lines = synchronized(results) { results.entries.joinToString("\n", postfix = "\n") { (key, value) -> "$key=$value" } }
+        File(dataFolder, "results.properties").writeText(lines)
     }
 
     // Another plugin's board with its own sidebar; Canvas wants scoreboard writes on the global tick.

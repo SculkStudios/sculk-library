@@ -16,6 +16,7 @@ import org.bukkit.event.EventHandler
 import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerQuitEvent
+import org.bukkit.plugin.IllegalPluginAccessException
 import org.bukkit.plugin.Plugin
 import org.bukkit.scoreboard.Criteria
 import org.bukkit.scoreboard.DisplaySlot
@@ -34,6 +35,7 @@ import java.util.IdentityHashMap
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.logging.Level
 
 /**
  * Shows [HudLayout]s, one per player, and redraws each surface only when a placeholder it used
@@ -76,8 +78,16 @@ public class Huds(
     init {
         plugin.server.pluginManager.registerEvents(listener, plugin)
         placeholders?.onChange(::route)
+        if (SCOREBOARDS) names.sweep()
         scope.onClose {
-            huds.values.toList().forEach { it.close() }
+            // One HUD that cannot be removed must not leave every later player's bars and boards behind.
+            for (hud in huds.values.toList()) {
+                try {
+                    hud.close()
+                } catch (failure: RuntimeException) {
+                    plugin.logger.log(Level.WARNING, "Could not remove ${hud.player.name}'s HUD", failure)
+                }
+            }
             HandlerList.unregisterAll(listener)
         }
     }
@@ -130,12 +140,12 @@ public class Huds(
             val resolver = TagResolver.resolver(values, placeholders?.resolver(player) ?: TagResolver.empty())
             player.showTitle(Title.title(text.render(title, resolver), text.render(subtitle, resolver), times))
         }
-        if (Bukkit.isOwnedByCurrentRegion(player)) show() else player.scheduler.run(plugin, { show() }, null)
+        onOwner(plugin, player, show)
     }
 
     /** Clears [player]'s title, from any thread. */
     public fun clearTitle(player: Player) {
-        if (Bukkit.isOwnedByCurrentRegion(player)) player.clearTitle() else player.scheduler.run(plugin, { player.clearTitle() }, null)
+        onOwner(plugin, player, { player.clearTitle() })
     }
 
     /** The HUD [player] has from this `Huds`, if any. */
@@ -213,8 +223,15 @@ public class PlayerHud internal constructor(
         if (!isOpen) return
         isOpen = false
         huds.ended(this)
-        onPlayer {
+        // Refused only while the plugin disables outside a shutdown: nothing of the HUD runs on the player's
+        // thread again then, and bars left up would stay until the player relogs.
+        onOwner(plugin, player, ::remove, refused = ::remove)
+    }
+
+    private fun remove() {
+        try {
             engine.close()
+        } finally {
             sink.release()
         }
     }
@@ -261,7 +278,12 @@ public class PlayerHud internal constructor(
         pending?.let { if (it <= tick) return }
         pending = tick
         val delay = (tick - now()).coerceAtLeast(1)
-        player.scheduler.runDelayed(plugin, { _ -> run(tick) }, null, delay)
+        try {
+            player.scheduler.runDelayed(plugin, { _ -> run(tick) }, null, delay)
+        } catch (_: IllegalPluginAccessException) {
+            // The plugin is disabling, and its scope closes every HUD.
+            pending = null
+        }
     }
 
     private fun run(tick: Long) {
@@ -273,7 +295,7 @@ public class PlayerHud internal constructor(
     private fun now(): Long = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start) / MILLIS_PER_TICK
 
     private fun onPlayer(action: () -> Unit) {
-        if (Bukkit.isOwnedByCurrentRegion(player)) action() else player.scheduler.run(plugin, { action() }, null)
+        onOwner(plugin, player, action)
     }
 
     /** Records which tags a render resolved, so a change to one marks this surface. */
@@ -415,11 +437,11 @@ private class PaperSink(private val plugin: Plugin, private val player: Player, 
     }
 
     private fun writes(action: () -> Unit) {
-        if (REGIONIZED) Bukkit.getGlobalRegionScheduler().run(plugin) { action() } else action()
+        if (REGIONIZED) onGlobal(plugin, action) else action()
     }
 
     private fun onPlayer(action: () -> Unit) {
-        if (Bukkit.isOwnedByCurrentRegion(player)) action() else player.scheduler.run(plugin, { action() }, null)
+        onOwner(plugin, player, action)
     }
 
     private companion object {
@@ -511,6 +533,26 @@ internal class NameBoards(private val plugin: Plugin) {
         belowName(entry, null)
     }
 
+    /**
+     * Removes from the main board the teams and below-name scores a previous run left for players who
+     * are not online, which the server saved with the board. A live HUD's player is always online, so
+     * another `Huds` loses nothing.
+     */
+    fun sweep() {
+        onGlobal(plugin, {
+            val main = Bukkit.getScoreboardManager().mainScoreboard
+            for (team in main.teams.toList()) {
+                if (team.name.startsWith(TEAM) && Bukkit.getPlayerExact(team.name.removePrefix(TEAM)) == null) team.unregister()
+            }
+            val objective = main.getObjective(OBJECTIVE) ?: return@onGlobal
+            for (entry in main.entries.toList()) {
+                val score = objective.getScore(entry)
+                if (score.isScoreSet && Bukkit.getPlayerExact(entry) == null) score.resetScore()
+            }
+            if (main.entries.none { objective.getScore(it).isScoreSet }) objective.unregister()
+        })
+    }
+
     /** Copies everything onto [board], a board Sculk just made; called inside writes. */
     fun adopt(board: Scoreboard) {
         boards += board
@@ -557,7 +599,7 @@ internal class NameBoards(private val plugin: Plugin) {
     }
 
     private fun writes(action: () -> Unit) {
-        if (REGIONIZED) Bukkit.getGlobalRegionScheduler().run(plugin) { action() } else action()
+        if (REGIONIZED) onGlobal(plugin, action) else action()
     }
 
     private companion object {

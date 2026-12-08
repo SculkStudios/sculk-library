@@ -86,6 +86,13 @@ public interface PacketSink {
     /** Whether anything handles [type]; a backend decodes nothing else. Cheap and thread-safe. */
     public fun wants(type: PacketType<*>): Boolean
 
+    /**
+     * Whether anything handles a [type] packet to or from [viewer] about [key], as [PacketKeys] reads it from
+     * the packet before the rest is decoded. A backend that can read the key cheaply skips decoding a packet
+     * this answers false for, which most metadata and block packets are. Cheap and thread-safe.
+     */
+    public fun interested(type: PacketType<*>, viewer: UUID, key: Long): Boolean
+
     /** [packet] travelling to or from [viewer]; what the backend must do with it. */
     public fun received(viewer: UUID, packet: Packet): PacketVerdict
 

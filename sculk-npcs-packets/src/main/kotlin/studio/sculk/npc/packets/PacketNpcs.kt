@@ -8,9 +8,11 @@ import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
+import org.bukkit.event.player.PlayerChangedWorldEvent
 import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.event.player.PlayerRespawnEvent
+import org.bukkit.event.player.PlayerTeleportEvent
 import org.bukkit.inventory.MainHand
 import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
@@ -205,6 +207,17 @@ public class PacketNpcs(
             engine.left(viewer)
         }
 
+        // Range is checked every few ticks; a jump is checked at the next one, so nothing pops in late.
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        fun onTeleport(event: PlayerTeleportEvent) {
+            engine.recheck(event.player.uniqueId)
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR)
+        fun onWorldChange(event: PlayerChangedWorldEvent) {
+            engine.recheck(event.player.uniqueId)
+        }
+
         // A respawn gives the client a new level and its chunks again; everything is drawn afresh.
         @EventHandler(priority = EventPriority.MONITOR)
         fun onRespawn(event: PlayerRespawnEvent) {
@@ -220,7 +233,7 @@ public class PacketNpcs(
         public const val MIN_RANGE: Double = 8.0
         public const val MAX_RANGE: Double = 128.0
 
-        // Ticks between a player's view checks; look-at runs on multiples of it.
+        // Ticks between a player's ticks, which turn heads; look-at runs on multiples of it, range checks less often.
         private const val PERIOD = 1L
 
         /**

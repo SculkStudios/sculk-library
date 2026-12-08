@@ -31,6 +31,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ThreadLocalRandom
 import kotlin.math.atan2
+import kotlin.math.floor
 import kotlin.math.sqrt
 
 /** What the engine needs from the server, so it runs over `FakePackets` in tests. */
@@ -75,6 +76,12 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
     private val profileNames: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val mannequins = ConcurrentHashMap<Int, MannequinNames>()
 
+    // Drawn NPCs by world and 64-block cell, and what each viewer is shown, so a viewer's tick reads only the NPCs near
+    // them and their own, never every NPC on the server.
+    private val cells = ConcurrentHashMap<Cell, MutableSet<DrawnBody>>()
+    private val seen = ConcurrentHashMap<UUID, MutableSet<DrawnBody>>()
+    private val due: MutableSet<UUID> = ConcurrentHashMap.newKeySet()
+
     @Volatile private var metadataGuard: PacketHandle? = null
 
     @Volatile private var closed = false
@@ -111,6 +118,9 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
             host.click(click.viewer, body.id, button)
         }
         drawn[body.id] = npc
+        cells.compute(Cell.of(body.world, body.position.x, body.position.z)) { _, here ->
+            (here ?: ConcurrentHashMap.newKeySet()).also { it += npc }
+        }
         return npc
     }
 
@@ -124,22 +134,51 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
     }
 
     /**
-     * [viewer]'s tick, on their own thread: shows what came within range, hides what left it, and
-     * turns heads. [names] renders an NPC's name for this viewer, on this thread.
+     * [viewer]'s tick, on their own thread: turns heads every tick and, every [VIEW_EVERY] ticks or
+     * when [recheck] asked, shows what came within range and hides what left it. [names] renders an
+     * NPC's name for this viewer, on this thread.
      */
     fun tick(viewer: UUID, world: WorldKey, x: Double, y: Double, z: Double, tick: Long, names: (UUID) -> Component?) {
-        for (npc in drawn.values) npc.tick(viewer, world, x, y, z, tick, names)
+        val shown = seen[viewer]
+        if (tick % VIEW_EVERY != 0L && !due.remove(viewer)) {
+            shown?.forEach { it.look(viewer, x, y, z, tick) }
+            return
+        }
+        val near = HashSet<DrawnBody>()
+        shown?.let(near::addAll)
+        val reach = range + HYSTERESIS
+        val (minX, maxX) = Cell.span(x, reach)
+        val (minZ, maxZ) = Cell.span(z, reach)
+        for (cellX in minX..maxX) {
+            for (cellZ in minZ..maxZ) cells[Cell(world, cellX, cellZ)]?.let(near::addAll)
+        }
+        for (npc in near) npc.tick(viewer, world, x, y, z, tick, names)
+    }
+
+    /** Decides what [viewer] sees at their next tick rather than at the next check: after a teleport or a world change. */
+    fun recheck(viewer: UUID) {
+        due += viewer
     }
 
     /** Draws everything again for [viewer] at their next tick, after a respawn that replaced what their client had. */
     fun resync(viewer: UUID) {
-        drawn.values.forEach { it.hide(viewer) }
+        seen[viewer]?.toList()?.forEach { it.hide(viewer) }
+        recheck(viewer)
     }
 
     /** [viewer] left; their client forgot everything. */
     fun left(viewer: UUID) {
-        drawn.values.forEach { it.forget(viewer) }
+        seen.remove(viewer)?.forEach { it.forget(viewer) }
+        due.remove(viewer)
         mannequins.values.forEach { it.forget(viewer) }
+    }
+
+    private fun shownTo(viewer: UUID, npc: DrawnBody) {
+        seen.compute(viewer) { _, here -> (here ?: ConcurrentHashMap.newKeySet()).also { it += npc } }
+    }
+
+    private fun hiddenFrom(viewer: UUID, npc: DrawnBody) {
+        seen.computeIfPresent(viewer) { _, here -> here.also { it -= npc }.ifEmpty { null } }
     }
 
     fun nameMannequin(id: UUID, entityId: Int, world: WorldKey, shared: Component?): MannequinNames {
@@ -155,11 +194,12 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
         if (metadataGuard != null) return
         synchronized(this) {
             if (metadataGuard != null) return
-            metadataGuard = packets.guard(PacketType.ENTITY_METADATA, PacketPriority.HIGHEST, GuardFailure.PASS) { event ->
-                val names = mannequins[event.packet.entityId] ?: return@guard
-                if (!event.packet.values.has(EntityField.CUSTOM_NAME)) return@guard
+            val named = { _: UUID, entityId: Int -> mannequins.containsKey(entityId) }
+            metadataGuard = packets.guardEntities(PacketType.ENTITY_METADATA, named, PacketPriority.HIGHEST, GuardFailure.PASS) { event ->
+                val names = mannequins[event.packet.entityId] ?: return@guardEntities
+                if (!event.packet.values.has(EntityField.CUSTOM_NAME)) return@guardEntities
                 // From 26.2 entity ids count per world, so an id alone may be another world's entity.
-                if (host.world(event.viewer) != names.world) return@guard
+                if (host.world(event.viewer) != names.world) return@guardEntities
                 event.packet =
                     EntityMetadata(event.packet.entityId, event.packet.values.with(EntityField.CUSTOM_NAME, names.nameFor(event.viewer)))
             }
@@ -213,6 +253,7 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
             synchronized(lock) {
                 if (ended || viewer in shown) return
                 shown[viewer] = Named(name)
+                shownTo(viewer, this)
                 packets.send(viewer, PlayerInfoAdd(entity.uuid, profileName, textures, listed = false), silently = true)
                 packets.send(viewer, team(ScoreboardTeam.Action.CREATE, name), silently = true)
                 entity.show(viewer)
@@ -224,6 +265,7 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
         internal fun hide(viewer: UUID) {
             synchronized(lock) {
                 if (shown.remove(viewer) == null) return
+                hiddenFrom(viewer, this)
                 following.remove(viewer)
                 description?.hide(viewer)
                 entity.hide(viewer)
@@ -241,7 +283,7 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
             collides = body.collidable,
         )
 
-        private fun look(viewer: UUID, x: Double, y: Double, z: Double, tick: Long) {
+        internal fun look(viewer: UUID, x: Double, y: Double, z: Double, tick: Long) {
             val look = body.look ?: return
             if (tick % look.everyTicks != 0L) return
             val at = body.position
@@ -292,7 +334,7 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
 
         internal fun forget(viewer: UUID) {
             synchronized(lock) {
-                shown.remove(viewer)
+                if (shown.remove(viewer) != null) hiddenFrom(viewer, this)
                 following.remove(viewer)
                 names.remove(viewer)
             }
@@ -307,6 +349,9 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
             entity.close()
             description?.close()
             drawn.remove(body.id, this)
+            cells.computeIfPresent(Cell.of(body.world, body.position.x, body.position.z)) { _, here ->
+                here.also { it -= this }.ifEmpty { null }
+            }
             profileNames.remove(profileName)
         }
     }
@@ -352,6 +397,20 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
         }
     }
 
+    /** A square of 64 blocks a side of one world. */
+    private data class Cell(val world: WorldKey, val x: Int, val z: Int) {
+        companion object {
+            fun of(world: WorldKey, x: Double, z: Double) = Cell(world, index(x), index(z))
+
+            /** The cells a coordinate [at] reaches within [reach] blocks, lowest and highest. */
+            fun span(at: Double, reach: Double): Pair<Int, Int> = index(at - reach) to index(at + reach)
+
+            private fun index(at: Double): Int = Math.floorDiv(floor(at).toInt(), SIZE)
+
+            private const val SIZE = 64
+        }
+    }
+
     /** A rendered name, null for none; boxed so a map can hold "rendered as nothing". */
     class Named(val name: Component?)
 
@@ -361,6 +420,9 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
 
         /** Blocks beyond the range before a viewer loses an NPC, so one standing at the edge does not flicker. */
         const val HYSTERESIS = 4.0
+
+        /** Ticks between a viewer's checks of what is in range; heads still turn every tick. */
+        const val VIEW_EVERY = 5L
 
         // A text display's text grows upwards from it; this puts the line just under a player's nametag.
         private const val DESCRIPTION_LIFT = 0.2

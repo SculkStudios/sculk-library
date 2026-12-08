@@ -173,6 +173,7 @@ public final class studio/sculk/testkit/FakePackets : studio/sculk/packet/Packet
 	public fun getBackend ()Ljava/lang/String;
 	public fun getTypes ()Ljava/util/Set;
 	public fun guard (Lstudio/sculk/packet/PacketType;Lstudio/sculk/packet/PacketPriority;Lstudio/sculk/packet/GuardFailure;ILkotlin/jvm/functions/Function1;)Lstudio/sculk/packet/PacketHandle;
+	public fun guardEntities (Lstudio/sculk/packet/PacketType;Lkotlin/jvm/functions/Function2;Lstudio/sculk/packet/PacketPriority;Lstudio/sculk/packet/GuardFailure;ILkotlin/jvm/functions/Function1;)Lstudio/sculk/packet/PacketHandle;
 	public final fun join-bxMww6M (Lstudio/sculk/execution/EntityRef;Ljava/lang/String;Ljava/lang/Integer;)V
 	public static synthetic fun join-bxMww6M$default (Lstudio/sculk/testkit/FakePackets;Lstudio/sculk/execution/EntityRef;Ljava/lang/String;Ljava/lang/Integer;ILjava/lang/Object;)V
 	public final fun kickReason (Ljava/util/UUID;)Ljava/lang/String;
