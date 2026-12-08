@@ -32,7 +32,7 @@ import studio.sculk.presentation.hud
 
 // in start():
 val placeholders = PlaceholderRegistry(sculk.scope)
-val huds = Huds(this, sculk.scope.resources, placeholders)
+val huds = Huds(sculk, placeholders) // the same Huds on every call; it ends with the runtime
 
 val layout = hud {
     actionBar("<muted>Balance: <value><economy_balance>")
@@ -143,7 +143,7 @@ the `tabList` surface, while `TabListEntries` changes the entries under them. Ev
 from any thread and runs on the thread that owns the player it changes.
 
 ```kotlin
-val entries = PaperTabListEntries(this)
+val entries = TabListEntries(sculk)
 entries.name(player, Text().render("<gold>VIP</gold> <name>", "name" to player.name)) // everyone sees it
 entries.order(player, 10)                     // higher sorts first
 entries.listed(viewer, player, false)         // gone from viewer's list only
@@ -152,15 +152,15 @@ entries.listed(viewer, player, false)         // gone from viewer's list only
 Name and order are the player's own list name and order, the same on every anchor from 1.21.4.
 Unlisting lasts while both players are online. A name for one viewer only needs packets:
 `PacketTabListEntries(this, packets)` from `sculk-presentation-packets` adds
-`name(viewer, target, name)`; `PaperTabListEntries` returns `UnsupportedCapability` for it. The
+`name(viewer, target, name)`; `TabListEntries(sculk)` returns `UnsupportedCapability` for it. The
 server sends everyone a player's list name again when it changes, which replaces a per-viewer one.
 
-`PaperBooks` opens a written book without giving it. Pages are templates; values enter as
+`Books(sculk)` opens a written book without giving it. Pages are templates; values enter as
 unparsed placeholders, and a book over the written book limits (100 pages, 32 767 characters a page
 as JSON, a 32-character title) is refused as `InvalidInput` before anything is sent:
 
 ```kotlin
-PaperBooks(this).open(player, "Rules", listOf("<primary>Welcome, <name>", "Be kind."), mapOf("name" to player.name))
+Books(sculk).open(player, "Rules", listOf("<primary>Welcome, <name>", "Be kind."), mapOf("name" to player.name))
 ```
 
 Paper has no toast API. `PacketToasts(packets)` from `sculk-presentation-packets` shows one as an
@@ -203,15 +203,15 @@ import studio.sculk.presentation.packets.PacketBoards
 
 // in start(), with the packet plugin as a dependency so it has enabled:
 val huds = PacketBoards.find(this, sculk).fold(
-    { boards -> Huds(this, sculk.scope.resources, placeholders, Text(), boards) },
+    { boards -> Huds(sculk, placeholders, null, boards) },
     { failure ->
         logger.warning(failure.message)
-        Huds(this, sculk.scope.resources, placeholders)
+        Huds(sculk, placeholders)
     },
 )
 ```
 
-`PacketBoards` and the `Huds` constructor that takes boards are `@SculkExperimental`.
+`PacketBoards` is `@SculkExperimental`. The first `Huds(sculk, …)` call decides the boards; a later call naming other boards throws.
 `PacketBoards.find` answers `UnsupportedCapability` when no packet backend is installed; the
 fallback above keeps the native surfaces, which on Folia means a HUD without them. With a `Packets`
 you already have, `PacketBoards(this, packets, sculk.scope.resources)` does the same.

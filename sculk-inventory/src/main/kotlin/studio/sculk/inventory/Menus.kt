@@ -24,6 +24,7 @@ import studio.sculk.annotation.SculkStable
 import studio.sculk.item.ItemSpec
 import studio.sculk.paper.OwnerTasks
 import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.service
 import studio.sculk.text.Text
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -31,20 +32,22 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.logging.Level
 
 /**
- * Opens [MenuSpec]s for players and enforces their interaction policy. One per plugin; everything
- * it opened closes with [scope].
+ * The [Menus] of [runtime]'s plugin: made on the first call, the same instance on every later one,
+ * and closed with the runtime, which closes every menu it opened.
+ */
+@SculkStable
+public fun Menus(runtime: PaperRuntime): Menus =
+    runtime.service(Menus::class) { Menus(runtime.plugin, runtime.ownerTasks, runtime.scope.resources) }
+
+/**
+ * Opens [MenuSpec]s for players and enforces their interaction policy. One per plugin, from
+ * `Menus(runtime)`; everything it opened closes with the runtime.
  *
  * Thread-safe. A session belongs to its player: on Folia and Canvas it draws, takes clicks and runs
  * handlers on the player's region thread, and calls from any other thread hop there.
  */
 @SculkStable
 public class Menus internal constructor(internal val plugin: Plugin, internal val tasks: OwnerTasks, scope: ResourceScope) {
-    /** Menus for [runtime]'s plugin; everything they open closes with [scope]. */
-    public constructor(
-        runtime: PaperRuntime,
-        scope: ResourceScope = runtime.scope.resources,
-    ) : this(runtime.plugin, runtime.ownerTasks, scope)
-
     private val sessions = ConcurrentHashMap.newKeySet<MenuSession<*>>()
     private val listener = MenuListener()
 

@@ -26,7 +26,7 @@ import studio.sculk.dialog.Dialogs
 import studio.sculk.inventory.Menus
 
 // in start():
-val admin = ConfigAdmin(this, Dialogs(this), Menus(this, sculk.scope.resources))
+val admin = ConfigAdmin(sculk, Dialogs(sculk), Menus(sculk))
 
 // behind your own permission, for example in a command:
 admin.open(player, settings)

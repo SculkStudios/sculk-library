@@ -11,6 +11,7 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.execution.SculkScope
 import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.service
 import studio.sculk.text.CallbackClick
 import studio.sculk.text.CallbackOptions
 import studio.sculk.text.CallbackRegistry
@@ -32,8 +33,9 @@ public interface CustomClickAdapter {
 }
 
 /**
- * [ClickCallbacks] on Paper, Folia and Canvas for the plugin [runtime] belongs to. Callbacks run on
- * the clicking player's own thread and end with their scope, with [scope], or when the plugin disables.
+ * The [ClickCallbacks] of [runtime]'s plugin on Paper, Folia and Canvas: made on the first call, the
+ * same instance on every later one. Callbacks run on the clicking player's own thread and end with
+ * their scope or when the runtime closes.
  *
  * From Paper 1.21.7 a callback click is a keyed custom click that this object's own listener routes,
  * so nothing of the plugin stays referenced by Paper once its callbacks end. On 1.21.4, which has no
@@ -43,7 +45,10 @@ public interface CustomClickAdapter {
  * callback's player, permission, uses and lifetime before anything runs.
  */
 @SculkExperimental
-public class PaperClickCallbacks(runtime: PaperRuntime, scope: SculkScope = runtime.scope) : ClickCallbacks {
+public fun ClickCallbacks(runtime: PaperRuntime): ClickCallbacks =
+    runtime.service(PaperClickCallbacks::class) { PaperClickCallbacks(runtime, runtime.scope) }
+
+internal class PaperClickCallbacks(runtime: PaperRuntime, scope: SculkScope) : ClickCallbacks {
     private val plugin = runtime.plugin
     private val tasks = runtime.ownerTasks
     private val adapter = CustomClicks.adapter
@@ -60,9 +65,6 @@ public class PaperClickCallbacks(runtime: PaperRuntime, scope: SculkScope = runt
         }
         owner.resources.onClose { registry.clear() }
     }
-
-    /** Whether callback clicks route through keyed custom clicks (1.21.7+) rather than Adventure's callback command. */
-    public val keyed: Boolean get() = adapter != null
 
     override fun create(scope: ResourceScope, options: CallbackOptions, action: (ClickContext) -> Unit): CallbackClick =
         registry.create(scope, options, action)

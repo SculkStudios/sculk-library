@@ -41,7 +41,7 @@ val setup = dialog("<primary>Shop setup") {
     fallback { player -> player.sendMessage(Component.text("Use /shop setup <name> <price> instead.")) }
 }
 
-val dialogs = Dialogs(this)
+val dialogs = Dialogs(sculk) // the same Dialogs on every call
 dialogs.show(player, setup)
 ```
 

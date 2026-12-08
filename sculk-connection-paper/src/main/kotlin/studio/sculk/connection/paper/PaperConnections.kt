@@ -61,6 +61,7 @@ import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkScope
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.paper.ref
+import studio.sculk.paper.service
 import java.io.ByteArrayInputStream
 import java.util.Locale
 import java.util.UUID
@@ -500,13 +501,18 @@ public class PaperConnections internal constructor(
     }
 }
 
-/** Connection services for [runtime]'s plugin until [scope] closes; see [PaperConnections]. */
+/**
+ * The connection services of [runtime]'s plugin: made on the first call, the same instance on every
+ * later one, and closed with the runtime; see [PaperConnections].
+ */
 @SculkExperimental
-public fun PaperConnections(runtime: PaperRuntime, scope: SculkScope = runtime.scope): PaperConnections = PaperConnections(
-    runtime,
-    scope.child("connections"),
-    ConnectionAdapters.loginCookies(),
-    ConnectionAdapters.configuration(),
-    ConnectionAdapters.spawn(),
-    ConnectionAdapters.links(),
-)
+public fun PaperConnections(runtime: PaperRuntime): PaperConnections = runtime.service(PaperConnections::class) {
+    PaperConnections(
+        runtime,
+        runtime.scope.child("connections"),
+        ConnectionAdapters.loginCookies(),
+        ConnectionAdapters.configuration(),
+        ConnectionAdapters.spawn(),
+        ConnectionAdapters.links(),
+    )
+}

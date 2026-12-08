@@ -2,6 +2,7 @@
 
 package studio.sculk.itest.npcs
 
+import studio.sculk.paper.Sculk
 import kotlinx.coroutines.future.asCompletableFuture
 import org.bukkit.Bukkit
 import org.bukkit.Location
@@ -97,7 +98,7 @@ class NpcsCheckPlugin : SculkPaperPlugin(), Listener {
     }
 
     private fun checkPacketNpcs(drawings: PacketNpcs, naming: PacketNpcs?, bot: BotDriver, other: BotDriver, player: Player, otherPlayer: Player) {
-        val npcs = Npcs(sculk, drawings = drawings)
+        val npcs = Npcs(Sculk.attach(this).also { sculk.scope.resources.onClose(it::close) }, drawings = drawings)
         val base = onEntity(player) { player.location }
         // Both bots stand together, so both see what is drawn near them.
         onSculk { otherPlayer.teleportTo(base.clone().add(-1.0, 0.0, 0.0)) }
@@ -211,7 +212,7 @@ class NpcsCheckPlugin : SculkPaperPlugin(), Listener {
             results["each-viewer-sees-their-own-name-on-a-mannequin"] = "SKIP: no mannequins before Minecraft 1.21.9"
         } else {
             results.verdict("each-viewer-sees-their-own-name-on-a-mannequin") {
-                val mannequins = Npcs(sculk, drawings = naming)
+                val mannequins = Npcs(Sculk.attach(this).also { sculk.scope.resources.onClose(it::close) }, drawings = naming)
                 val namedAt = base.clone().add(0.0, 0.0, -3.0)
                 val named = onSculk {
                     mannequins.spawn(namedAt, npc { nameFor { viewer -> NpcText("Hi <who>", mapOf("who" to viewer.name)) } }, scope)

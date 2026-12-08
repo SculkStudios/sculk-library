@@ -31,6 +31,8 @@ import studio.sculk.execution.WorldKey
 import studio.sculk.paper.PaperCapabilities
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.paper.ref
+import studio.sculk.paper.requireSameOption
+import studio.sculk.paper.service
 import studio.sculk.paper.withEntity
 import studio.sculk.paper.withRegion
 import studio.sculk.runtime.SculkLog
@@ -40,6 +42,20 @@ import studio.sculk.time.SculkClock
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * The [Npcs] of [runtime]'s plugin: made on the first call, the same instance on every later one, and
+ * closed with the runtime. Names and descriptions render with [text], `Text()` unless the first call
+ * gave one, and [drawings] draws what mannequins cannot; a later call naming a different [text] or
+ * [drawings] throws [IllegalStateException].
+ */
+@SculkExperimental
+public fun Npcs(runtime: PaperRuntime, text: Text? = null, drawings: NpcDrawings? = null): Npcs {
+    val npcs = runtime.service(Npcs::class) { Npcs(runtime, runtime.plugin, text ?: Text(), drawings, MannequinAdapters::load) }
+    requireSameOption("Npcs", "text", text, npcs.text)
+    requireSameOption("Npcs", "drawings", drawings, npcs.drawings)
+    return npcs
+}
 
 /**
  * Spawns [NpcSpec]s as Paper mannequins (ADR-0033). One per plugin; every NPC it spawned is removed
@@ -59,17 +75,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 public class Npcs internal constructor(
     private val runtime: SculkRuntime,
     internal val plugin: Plugin,
-    private val text: Text,
-    private val drawings: NpcDrawings? = null,
+    internal val text: Text,
+    internal val drawings: NpcDrawings? = null,
     adapters: () -> MannequinAdapter,
 ) {
-    /**
-     * NPCs for the plugin [runtime] belongs to; names and descriptions are rendered with [text], and
-     * [drawings] draws what mannequins cannot.
-     */
-    public constructor(runtime: PaperRuntime, text: Text = Text(), drawings: NpcDrawings? = null) :
-        this(runtime, runtime.plugin, text, drawings, MannequinAdapters::load)
-
     private val npcs = ConcurrentHashMap<UUID, Npc>()
     private val tickets = ChunkTickets()
     private val listener = NpcListener()

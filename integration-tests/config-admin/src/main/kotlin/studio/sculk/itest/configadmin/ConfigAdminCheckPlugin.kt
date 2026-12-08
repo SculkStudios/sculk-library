@@ -44,7 +44,7 @@ data class ShopSettings(
 class ConfigAdminCheckPlugin : JavaPlugin(), Listener {
     private val results = Scenarios()
     private val joined = CompletableFuture<Player>()
-    private val scope = ResourceScope.root("config-admin-check")
+    private lateinit var owner: PaperRuntime
     private lateinit var settings: ConfigFile<ShopSettings>
     private lateinit var dialogs: Dialogs
     private lateinit var admin: ConfigAdmin
@@ -57,12 +57,14 @@ class ConfigAdminCheckPlugin : JavaPlugin(), Listener {
         Files.deleteIfExists(file)
         settings = SculkConfig.load<ShopSettings>(file).getOrThrow()
         dialogs = Dialogs(sculk)
-        admin = ConfigAdmin(sculk, dialogs, Menus(sculk, scope))
+        owner = Sculk.attach(this)
+        admin = ConfigAdmin(sculk, dialogs, Menus(owner))
         server.pluginManager.registerEvents(this, this)
         server.globalRegionScheduler.runDelayed(this, { thread(name = "config-admin-check") { check() } }, 20)
     }
 
     override fun onDisable() {
+        owner.close()
         sculk.close()
     }
 
@@ -81,7 +83,7 @@ class ConfigAdminCheckPlugin : JavaPlugin(), Listener {
         } catch (failure: Throwable) {
             results.putIfAbsent("editor-saves-changes", "FAIL: ${failure::class.simpleName}: ${failure.message}")
         }
-        scope.close()
+        owner.close()
         dataFolder.mkdirs()
         results.write(File(dataFolder, "results.properties"))
         server.globalRegionScheduler.run(this) { server.shutdown() }

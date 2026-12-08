@@ -57,6 +57,9 @@ Folia off every region thread. Never call a database or touch the world there: l
 
 ## Channels
 
+`Chat(sculk, …)` makes the plugin's chat on the first call and returns the same one after that, so
+configure it once, in `start()`; a later call that names an option throws.
+
 ```kotlin
 val staff = Permission("chat.staff")
 val chat = Chat(
@@ -137,10 +140,10 @@ code works on Adventure 4 (Paper 1.21.x) and 5 (26.2 and later).
 ## Click callbacks
 
 ```kotlin
-import studio.sculk.chat.PaperClickCallbacks
+import studio.sculk.chat.ClickCallbacks
 import studio.sculk.text.CallbackOptions
 
-val clicks = PaperClickCallbacks(sculk)
+val clicks = ClickCallbacks(sculk)
 val accept = clicks.create(session.scope, CallbackOptions(uses = 1, player = target.uniqueId, lifetime = 2.minutes)) { click ->
     trades.accept(click.player)
 }

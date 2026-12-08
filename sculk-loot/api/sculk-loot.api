@@ -43,10 +43,9 @@ public final class studio/sculk/loot/LootRule {
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class studio/sculk/loot/PaperLoot : studio/sculk/loot/Loot {
-	public fun <init> (Lorg/bukkit/plugin/Plugin;Lkotlin/random/Random;)V
-	public synthetic fun <init> (Lorg/bukkit/plugin/Plugin;Lkotlin/random/Random;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun modify (Lstudio/sculk/ResourceScope;Lstudio/sculk/loot/LootRule;)Lstudio/sculk/SculkHandle;
+public final class studio/sculk/loot/PaperLootKt {
+	public static final fun Loot (Lstudio/sculk/paper/PaperRuntime;Lkotlin/random/Random;)Lstudio/sculk/loot/Loot;
+	public static synthetic fun Loot$default (Lstudio/sculk/paper/PaperRuntime;Lkotlin/random/Random;ILjava/lang/Object;)Lstudio/sculk/loot/Loot;
 }
 
 public final class studio/sculk/loot/testing/FakeLoot : studio/sculk/loot/Loot {

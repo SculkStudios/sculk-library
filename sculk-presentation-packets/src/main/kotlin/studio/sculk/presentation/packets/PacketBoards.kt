@@ -25,7 +25,7 @@ import java.util.concurrent.ThreadLocalRandom
 
 /**
  * Sidebars, nametags and below-name lines drawn with packets, for a `Huds` on any server, Folia
- * included (ADR-0023). Hand it to `Huds(plugin, scope, placeholders, text, boards)`: the HUD renders
+ * included (ADR-0023). Hand it to `Huds(runtime, placeholders, text, boards)`: the HUD renders
  * the same templates and placeholders and sends only what changed, but the server's scoreboards are
  * never touched. Every player's sidebar is their own objective; each nametag is a team, and each
  * below-name line a score, sent to every player. Names are unique to this instance, so they never

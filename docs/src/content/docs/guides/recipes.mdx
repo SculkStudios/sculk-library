@@ -35,7 +35,7 @@ val bladeRecipe = shaped(NamespacedKey(this, "sculk_blade"), blade) {
     key('S', Ingredient.of(Material.STICK))
 }
 
-Recipes(server).register(sculk.scope.resources, bladeRecipe)
+Recipes(sculk).register(sculk.scope.resources, bladeRecipe)
 ```
 
 Register in the global context, as a plugin's start does: on Paper the main thread, on Folia and

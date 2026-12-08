@@ -2,6 +2,8 @@
 
 package studio.sculk.itest.macro
 
+import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.Sculk
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask
 import org.bukkit.Difficulty
 import org.bukkit.GameRule
@@ -99,11 +101,12 @@ class MacroPlugin :
             val ticks: TickTimes = if (folia) FoliaTickTimes(this, spawn) else PaperTickTimes(this)
 
             val baseline = measure("baseline", ticks)
-            val scope = sculk.scope.child("macro-load")
-            val load = Load(scope, joined, spawn)
+            // A runtime of its own, so closing it ends every HUD, menu, scene and chat listener of the busy window.
+            val owner = Sculk.attach(this).also { sculk.scope.resources.onClose(it::close) }
+            val load = Load(owner, joined, spawn)
             val busy = measure("sculk", ticks)
             load.close()
-            scope.close()
+            owner.close()
             input.println("CHAT 0")
 
             results["load"] = "PASS: features $features: ${joined.size} HUDs redrawn every tick${if (load.sidebar) " (sidebar included)" else " (no sidebar)"}, " +
@@ -163,15 +166,15 @@ class MacroPlugin :
         return window
     }
 
-    /** Everything Sculk runs during the busy window, all owned by [scope]. */
-    private inner class Load(private val scope: SculkScope, joined: List<Player>, spawn: Location) {
+    /** Everything Sculk runs during the busy window, all owned by [owner]. */
+    private inner class Load(private val owner: PaperRuntime, joined: List<Player>, spawn: Location) {
         private val tasks = CopyOnWriteArrayList<ScheduledTask>()
         private val tick = AtomicLong()
         val sidebar: Boolean
         val menus: Int
 
         init {
-            val placeholders = PlaceholderRegistry(scope)
+            val placeholders = PlaceholderRegistry(owner.scope)
             val tickTag = placeholders.global("macro:tick", Refresh.UntilInvalidated) { tick.get() }
             val secondsTag = placeholders.global("macro:seconds", Refresh.UntilInvalidated) { tick.get() / 20 }
             val coins = placeholders.audience("macro:coins", Refresh.UntilInvalidated) { (audience as? Player)?.name?.length?.times(tick.get() / 20) }
@@ -186,7 +189,7 @@ class MacroPlugin :
                 }
             }, 1, 1)
 
-            val huds = Huds(this@MacroPlugin, scope.resources, placeholders)
+            val huds = Huds(owner, placeholders)
             sidebar = "hud" in features && huds.sidebarAvailable
             val layout = hud {
                 actionBar("<primary>Coins <value><macro_coins></value>")
@@ -208,7 +211,7 @@ class MacroPlugin :
             }
             if ("hud" in features) joined.forEach { huds.show(it, layout).getOrThrow() }
 
-            val menuHolders = Menus(this@MacroPlugin, scope.resources)
+            val menuHolders = Menus(owner)
             val pane = item(Material.GRAY_STAINED_GLASS_PANE) { name = "<muted>Shop" }
             val frames = listOf(Material.EMERALD, Material.DIAMOND, Material.GOLD_INGOT, Material.IRON_INGOT).map { type ->
                 item(type) {
@@ -229,7 +232,7 @@ class MacroPlugin :
                 tasks += player.scheduler.runAtFixedRate(this@MacroPlugin, { _ -> session.update { it + 1 } }, null, 2, 1) ?: error("$player left")
             }
 
-            val scenes = Scenes(this@MacroPlugin, scope, placeholders)
+            val scenes = Scenes(owner, placeholders)
             val ids = joined.map { it.uniqueId }
             val board = scene {
                 text("title", "<primary>Leaderboard <muted>· <macro_seconds>s") { transform = Transform(translation = Vec3(0f, 0.6f, 0f)) }
@@ -243,7 +246,7 @@ class MacroPlugin :
                 if (viewer?.hasPermission("macro.staff") == true) "<muted>[G]</muted> <sender>: <message>" else "<sender><muted>:</muted> <message>"
             }
             if ("chat" in features) {
-                val chat = Chat(sculk, defaultChannel = ChatChannel("global", format), scope = scope)
+                val chat = Chat(owner, defaultChannel = ChatChannel("global", format))
                 chat.filter(ChatFilters.antiSpam())
                 chat.filter(ChatFilters.links())
                 chat.filter({ input -> if ("forbidden" in input.text) FilterResult.Block("Not that word.") else FilterResult.Allow })

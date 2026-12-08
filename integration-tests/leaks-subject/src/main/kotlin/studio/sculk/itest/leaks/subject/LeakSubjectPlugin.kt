@@ -129,7 +129,7 @@ class LeakSubjectPlugin : SculkPaperPlugin() {
 
         val menus = Menus(sculk)
         val dialogs = Dialogs(sculk, text)
-        val huds = Huds(sculk, sculk.scope.resources, placeholders, text)
+        val huds = Huds(sculk, placeholders, text)
         val layout = hud {
             tabList(header = "<primary>Leaks", footer = "<muted>Online: <leaks_online>")
             bar("leaks", "<warning>Leak subject for <leaks_name>", progress = { 0.5f })
@@ -228,7 +228,7 @@ class LeakSubjectPlugin : SculkPaperPlugin() {
         val world = server.worlds.first()
         val spawn = world.spawnLocation.clone().add(0.0, 2.0, 0.0)
         exercise("scene") {
-            val scenes = Scenes(sculk, sculk.scope, placeholders)
+            val scenes = Scenes(sculk, placeholders)
             // In the chunks the subject's ticket keeps loaded, so the display entities exist at once.
             val ticketed = org.bukkit.Location(world, 650.0, 100.0, 650.0)
             val shown = scenes.spawn(scene { text("hello", "Online <leaks_online>") }, Anchor.at(ticketed)).getOrThrow()
@@ -237,7 +237,7 @@ class LeakSubjectPlugin : SculkPaperPlugin() {
             "spawned ${shown.isSpawned}"
         }
         exercise("effects") {
-            val effects = Effects(sculk, sculk.scope)
+            val effects = Effects(sculk)
             effects.emit(emitter(Shape.circle(1.0, density = 2.0), ParticleSpec.dust(org.bukkit.Color.AQUA)) { durationTicks = 72_000 }, Origin.at(spawn))
             "emitting"
         }
