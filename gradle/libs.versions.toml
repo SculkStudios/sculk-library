@@ -16,6 +16,9 @@ license-report = "3.1.5"
 kotlinx-benchmark = "0.5.0"
 run-paper = "3.1.0"
 plugin-publish = "2.2.1"
+# Release tooling, build-time only (LICENSING.md): CycloneDX SBOMs and one atomic Central Portal bundle.
+cyclonedx = "3.6.1"
+nmcp = "1.6.2"
 # sculk-maven-plugin compiles against Maven 3.9's API, the oldest line it supports (ADR-0050); Maven provides it at run time.
 maven-api = "3.9.16"
 maven-plugin-tools = "3.16.0"
@@ -139,3 +142,5 @@ maven-artifact = { module = "org.apache.maven:maven-artifact", version.ref = "ma
 maven-plugin-annotations = { module = "org.apache.maven.plugin-tools:maven-plugin-annotations", version.ref = "maven-plugin-tools" }
 
 gradle-plugin-publish = { module = "com.gradle.publish:plugin-publish-plugin", version.ref = "plugin-publish" }
+gradle-cyclonedx = { module = "org.cyclonedx:cyclonedx-gradle-plugin", version.ref = "cyclonedx" }
+gradle-nmcp = { module = "com.gradleup.nmcp:nmcp", version.ref = "nmcp" }
