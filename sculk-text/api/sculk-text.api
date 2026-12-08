@@ -129,6 +129,12 @@ public final class studio/sculk/text/Glyphs$Companion {
 	public static synthetic fun of$default (Lstudio/sculk/text/Glyphs$Companion;Ljava/util/Collection;Ljava/lang/String;Lnet/kyori/adventure/text/Component;ILjava/lang/Object;)Lstudio/sculk/text/Glyphs;
 }
 
+public final class studio/sculk/text/LegacyText {
+	public static final field INSTANCE Lstudio/sculk/text/LegacyText;
+	public final fun isLegacy (Ljava/lang/String;)Z
+	public final fun toTemplate (Ljava/lang/String;)Ljava/lang/String;
+}
+
 public final class studio/sculk/text/MessagesKt {
 	public static final fun mm (Ljava/lang/String;[Lkotlin/Pair;)Lnet/kyori/adventure/text/Component;
 	public static final fun send (Lnet/kyori/adventure/audience/Audience;Ljava/lang/String;[Lkotlin/Pair;)V
