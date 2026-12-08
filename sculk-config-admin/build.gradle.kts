@@ -1,5 +1,6 @@
 plugins {
     id("sculk.library")
+    id("sculk.serialization")
     id("sculk.publish")
 }
 
