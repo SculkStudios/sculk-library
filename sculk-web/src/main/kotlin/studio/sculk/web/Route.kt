@@ -22,7 +22,7 @@ public class Route(
     public val pattern: String,
     public val params: List<PathParam<*>> = emptyList(),
     public val auth: WebAuth? = null,
-    public val rateLimit: RateLimit? = null,
+    public val rateLimit: RequestLimit? = null,
     public val maxBodyBytes: Long? = null,
     public val handler: suspend (request: WebRequest) -> WebResponse,
 ) {
@@ -142,7 +142,7 @@ public class Routes private constructor(public val all: List<Route>) {
             pattern: String,
             vararg params: PathParam<*>,
             auth: WebAuth? = null,
-            rateLimit: RateLimit? = null,
+            rateLimit: RequestLimit? = null,
             handler: suspend (request: WebRequest) -> WebResponse,
         ) {
             routes += Route(HttpMethod.GET, pattern, params.toList(), auth, rateLimit, null, handler)
@@ -152,7 +152,7 @@ public class Routes private constructor(public val all: List<Route>) {
             pattern: String,
             vararg params: PathParam<*>,
             auth: WebAuth? = null,
-            rateLimit: RateLimit? = null,
+            rateLimit: RequestLimit? = null,
             maxBodyBytes: Long? = null,
             handler: suspend (request: WebRequest) -> WebResponse,
         ) {
@@ -163,7 +163,7 @@ public class Routes private constructor(public val all: List<Route>) {
             pattern: String,
             vararg params: PathParam<*>,
             auth: WebAuth? = null,
-            rateLimit: RateLimit? = null,
+            rateLimit: RequestLimit? = null,
             maxBodyBytes: Long? = null,
             handler: suspend (request: WebRequest) -> WebResponse,
         ) {
@@ -174,7 +174,7 @@ public class Routes private constructor(public val all: List<Route>) {
             pattern: String,
             vararg params: PathParam<*>,
             auth: WebAuth? = null,
-            rateLimit: RateLimit? = null,
+            rateLimit: RequestLimit? = null,
             handler: suspend (request: WebRequest) -> WebResponse,
         ) {
             routes += Route(HttpMethod.DELETE, pattern, params.toList(), auth, rateLimit, null, handler)
@@ -184,11 +184,11 @@ public class Routes private constructor(public val all: List<Route>) {
          * Serves the regular files under [root] at `[prefix]/<path>`: never a directory, never a
          * listing, never a path that leaves [root] (see [SafePath] and [FileRoot]). Anything else is 404.
          */
-        public fun files(prefix: String, root: FileRoot, auth: WebAuth? = null, rateLimit: RateLimit? = null) {
+        public fun files(prefix: String, root: FileRoot, auth: WebAuth? = null, rateLimit: RequestLimit? = null) {
             require(prefix.startsWith('/') && !prefix.endsWith('/')) { "A file prefix starts and does not end with '/', not '$prefix'." }
             val path = PathParam.path("path")
             routes += Route(HttpMethod.GET, "$prefix/{path...}", listOf(path), auth, rateLimit, null) { request ->
-                val file = root.resolve(request.param(path))
+                val file = root.find(request.param(path))
                 if (file == null) WebResponse.text("Not Found", 404) else WebResponse.file(file)
             }
         }

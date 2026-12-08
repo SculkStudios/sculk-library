@@ -38,9 +38,9 @@ import studio.sculk.discord.ButtonStyle
 import studio.sculk.discord.Checkbox
 import studio.sculk.discord.CheckboxGroup
 import studio.sculk.discord.ClassicMessage
-import studio.sculk.discord.CommandContext
+import studio.sculk.discord.InteractionContext
 import studio.sculk.discord.CommandOption
-import studio.sculk.discord.CommandSpec
+import studio.sculk.discord.DiscordCommandSpec
 import studio.sculk.discord.ComponentsMessage
 import studio.sculk.discord.Container
 import studio.sculk.discord.ContainerChild
@@ -141,7 +141,7 @@ public object JdaMapping {
         )
         .build()
 
-    public fun command(spec: CommandSpec): CommandData {
+    public fun command(spec: DiscordCommandSpec): CommandData {
         val data: CommandData = when (spec) {
             is SlashCommand -> Commands.slash(spec.name, spec.description).also { slash ->
                 val nested = spec.options.filter { it is CommandOption.Subcommand || it is CommandOption.SubcommandGroup }
@@ -183,10 +183,10 @@ public object JdaMapping {
     private fun locales(map: Map<String, String>): Map<DiscordLocale, String> =
         map.mapKeys { DiscordLocale.from(it.key) }.filterKeys { it != DiscordLocale.UNKNOWN }
 
-    private fun context(context: CommandContext): InteractionContextType = when (context) {
-        CommandContext.GUILD -> InteractionContextType.GUILD
-        CommandContext.BOT_DM -> InteractionContextType.BOT_DM
-        CommandContext.PRIVATE_CHANNEL -> InteractionContextType.PRIVATE_CHANNEL
+    private fun context(context: InteractionContext): InteractionContextType = when (context) {
+        InteractionContext.GUILD -> InteractionContextType.GUILD
+        InteractionContext.BOT_DM -> InteractionContextType.BOT_DM
+        InteractionContext.PRIVATE_CHANNEL -> InteractionContextType.PRIVATE_CHANNEL
     }
 
     private fun installType(type: InstallType): IntegrationType = when (type) {

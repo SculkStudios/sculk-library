@@ -79,7 +79,7 @@ public class PdcCodec<T : Any> internal constructor(internal val type: Persisten
 
         /**
          * A position and facing with its world's key, in a nested container. Reading never looks the
-         * world up, so a location in a world that is not loaded still reads; [StoredLocation.resolve]
+         * world up, so a location in a world that is not loaded still reads; [StoredLocation.toLocationOrNull]
          * answers whether the world is there.
          */
         @SculkExperimental

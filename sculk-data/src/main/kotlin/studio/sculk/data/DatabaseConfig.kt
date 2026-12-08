@@ -1,98 +1,169 @@
 package studio.sculk.data
 
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import studio.sculk.SculkFailure
+import studio.sculk.SculkResult
 import studio.sculk.Secret
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.flatMap
+import java.nio.file.InvalidPathException
+import java.nio.file.Path
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
+/** An engine a [DatabaseConfig] file can name, with the port its server listens on by default. */
+@SculkExperimental
+@Serializable
+public enum class DatabaseEngine(public val defaultPort: Int?) {
+    @SerialName("sqlite")
+    SQLITE(null),
+
+    @SerialName("mysql")
+    MYSQL(3306),
+
+    @SerialName("mariadb")
+    MARIADB(3306),
+
+    @SerialName("postgresql")
+    POSTGRESQL(5432),
+    ;
+
+    /** Holds the serializer the serialization plugin generates. */
+    @SculkExperimental
+    public companion object
+}
+
 /**
- * How to reach a database and how many connections to keep. The defaults are HikariCP's.
+ * The database section of a configuration file, for server owners to edit: which [engine], where it
+ * is, and the pool. [toSettings] turns it into a [DatabaseSettings] with the driver the plugin ships.
  *
- * [maximumPoolSize] connections are kept open and at most that many statements run at once, each on
- * its own thread. [maxLifetime] must be shorter than any idle limit the server or the network
- * enforces, such as MySQL's `wait_timeout`. [properties] go to the driver for every connection; they
- * never carry credentials, which belong in [username] and [password].
- *
- * A repository statement that runs longer than [queryTimeout] is cancelled and fails, so a lock that
- * is never released or a database that stops answering cannot hold a connection for good. Migration
- * scripts are not bounded by it. The MySQL, MariaDB and PostgreSQL drivers also give every connection
- * a ten-second connect timeout and a five-minute socket timeout unless [properties] set
- * `connectTimeout` and `socketTimeout`; a [queryTimeout] above the socket timeout needs a longer one.
- *
- * Throws [IllegalArgumentException] for a value HikariCP would refuse. [toString] shows the URL
- * without its query and never the password. [with] changes some values of a config, such as one a
- * driver's `server` factory built.
+ * SQLite reads [file], relative to the plugin's data folder; the server engines read [host], [port]
+ * (the engine's default when null), [database], [username] and [password]. [password] is a [Secret]:
+ * `sculk-config` reads it from the file and never echoes it in an error, and it prints as redacted.
+ * Durations read as `30s`, `10m` or `1h 30m`.
  */
 @SculkExperimental
+@Serializable
 public class DatabaseConfig(
-    public val driver: DatabaseDriver,
-    public val url: String,
-    public val username: String? = null,
-    public val password: Secret? = null,
-    public val name: String = "sculk",
-    public val maximumPoolSize: Int = 10,
-    public val connectionTimeout: Duration = 30.seconds,
-    public val idleTimeout: Duration = 10.minutes,
-    public val maxLifetime: Duration = 30.minutes,
-    public val properties: Map<String, String> = emptyMap(),
-    public val queryTimeout: Duration = 1.minutes,
+    public val engine: DatabaseEngine = DatabaseEngine.SQLITE,
+    public val file: String = "data.db",
+    public val host: String = "localhost",
+    public val port: Int? = null,
+    public val database: String = "minecraft",
+    public val username: String = "minecraft",
+    @Serializable(with = SecretText::class)
+    public val password: Secret = Secret(""),
+    public val pool: PoolConfig = PoolConfig(),
 ) {
-    init {
-        require(url.startsWith("jdbc:")) { "A database URL starts with jdbc:, but this one does not." }
-        require(name.isNotBlank()) { "A database needs a name for its pool and its failures." }
-        require(maximumPoolSize >= 1) { "maximumPoolSize must be at least 1, but was $maximumPoolSize." }
-        require(connectionTimeout >= 250.milliseconds) { "connectionTimeout must be at least 250ms, but was $connectionTimeout." }
-        require(idleTimeout >= 10.seconds) { "idleTimeout must be at least 10s, but was $idleTimeout." }
-        require(maxLifetime >= 30.seconds) { "maxLifetime must be at least 30s, but was $maxLifetime." }
-        require(queryTimeout >= 1.seconds) { "queryTimeout must be at least 1s, but was $queryTimeout." }
+    /**
+     * The settings for this config, from the first of [drivers] for [engine], with [pool] applied and
+     * named [name]. Fails with [SculkFailure.MissingIntegration] when no driver serves [engine], and
+     * with [SculkFailure.InvalidInput] for a host, port, database or pool value the engine or the pool
+     * would refuse, or a [file] that is not inside [dataFolder].
+     */
+    public fun toSettings(
+        dataFolder: Path,
+        vararg drivers: DatabaseDriver,
+        name: String = engine.name.lowercase(),
+    ): SculkResult<DatabaseSettings> {
+        val driver = drivers.firstOrNull { it.engine == engine } ?: return SculkFailure.MissingIntegration(
+            "the ${engine.name.lowercase()} driver module",
+            hint = "This plugin was built without ${engine.name.lowercase()} support; pick one of " +
+                "${drivers.mapNotNull { it.engine?.name?.lowercase() }} as the engine.",
+        )
+        return driver.configure(this, dataFolder).flatMap { settings -> pool.applyTo(settings, name) }
     }
 
     /**
-     * This config with what [change] sets on a [Builder] that starts from its values. Throws
-     * [IllegalArgumentException] as the constructor does.
+     * [file] resolved inside [dataFolder]. Fails with [SculkFailure.InvalidInput] for a path that is
+     * not one, or that leads out of [dataFolder], such as `../other/data.db` or an absolute path.
      */
-    public fun with(change: Builder.() -> Unit): DatabaseConfig = Builder(this).apply(change).build()
-
-    /** The values of a [DatabaseConfig], for [with]. Each starts as the config's own. */
-    @SculkExperimental
-    public class Builder internal constructor(config: DatabaseConfig) {
-        public var driver: DatabaseDriver = config.driver
-        public var url: String = config.url
-        public var username: String? = config.username
-        public var password: Secret? = config.password
-        public var name: String = config.name
-        public var maximumPoolSize: Int = config.maximumPoolSize
-        public var connectionTimeout: Duration = config.connectionTimeout
-        public var idleTimeout: Duration = config.idleTimeout
-        public var maxLifetime: Duration = config.maxLifetime
-        public var properties: Map<String, String> = config.properties
-        public var queryTimeout: Duration = config.queryTimeout
-
-        internal fun build(): DatabaseConfig = DatabaseConfig(
-            driver,
-            url,
-            username,
-            password,
-            name,
-            maximumPoolSize,
-            connectionTimeout,
-            idleTimeout,
-            maxLifetime,
-            properties,
-            queryTimeout,
-        )
+    public fun fileIn(dataFolder: Path): SculkResult<Path> {
+        val folder = dataFolder.toAbsolutePath().normalize()
+        val resolved = try {
+            folder.resolve(file).normalize()
+        } catch (_: InvalidPathException) {
+            null
+        }
+        // A config file is edited by hand; a path out of the data folder could point a plugin at another's data.
+        if (file.isBlank() || resolved == null || !resolved.startsWith(folder) || resolved == folder) {
+            return SculkFailure.InvalidInput("database.file", "a file name inside the plugin's folder, such as data.db", "'$file'")
+        }
+        return SculkResult.success(resolved)
     }
 
-    override fun toString(): String = "DatabaseConfig(name=$name, url=${redact(url)}, username=$username, " +
-        "maximumPoolSize=$maximumPoolSize, connectionTimeout=$connectionTimeout, idleTimeout=$idleTimeout, " +
-        "maxLifetime=$maxLifetime, queryTimeout=$queryTimeout, properties=${properties.keys})"
+    override fun toString(): String =
+        "DatabaseConfig(engine=$engine, file=$file, host=$host, port=$port, database=$database, username=$username, " +
+            "password=$password, pool=$pool)"
 
-    private companion object {
-        // A JDBC URL may carry credentials in its query or as user:password@ before the host.
-        private val USER_INFO = Regex("//[^/@?]*@")
+    /** Holds the serializer the serialization plugin generates. */
+    @SculkExperimental
+    public companion object
+}
 
-        fun redact(url: String): String = url.substringBefore('?').replace(USER_INFO, "//")
+/** The pool part of [DatabaseConfig]; each value is the [DatabaseSettings] value of the same name. SQLite always uses one connection. */
+@SculkExperimental
+@Serializable
+public class PoolConfig(
+    public val size: Int = 10,
+    @Serializable(with = ReadableDuration::class)
+    public val connectionTimeout: Duration = 30.seconds,
+    @Serializable(with = ReadableDuration::class)
+    public val idleTimeout: Duration = 10.minutes,
+    @Serializable(with = ReadableDuration::class)
+    public val maxLifetime: Duration = 30.minutes,
+    @Serializable(with = ReadableDuration::class)
+    public val queryTimeout: Duration = 1.minutes,
+) {
+    internal fun applyTo(settings: DatabaseSettings, name: String): SculkResult<DatabaseSettings> = try {
+        SculkResult.success(
+            settings.with {
+                this.name = name
+                maximumPoolSize = size
+                connectionTimeout = this@PoolConfig.connectionTimeout
+                idleTimeout = this@PoolConfig.idleTimeout
+                maxLifetime = this@PoolConfig.maxLifetime
+                queryTimeout = this@PoolConfig.queryTimeout
+            },
+        )
+    } catch (refused: IllegalArgumentException) {
+        SculkFailure.InvalidInput("database.pool", refused.message ?: "a value the pool accepts", toString())
+    }
+
+    override fun toString(): String = "PoolConfig(size=$size, connectionTimeout=$connectionTimeout, idleTimeout=$idleTimeout, " +
+        "maxLifetime=$maxLifetime, queryTimeout=$queryTimeout)"
+
+    /** Holds the serializer the serialization plugin generates. */
+    @SculkExperimental
+    public companion object
+}
+
+// sculk-config recognises this serial name and never echoes the value in an error.
+internal object SecretText : KSerializer<Secret> {
+    override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("studio.sculk.Secret", PrimitiveKind.STRING)
+
+    override fun serialize(encoder: Encoder, value: Secret) = encoder.encodeString(value.reveal())
+
+    override fun deserialize(decoder: Decoder): Secret = Secret(decoder.decodeString())
+}
+
+// Server owners edit these files: `30s` reads better than ISO-8601's `PT30S`, which is still accepted.
+internal object ReadableDuration : KSerializer<Duration> {
+    override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("studio.sculk.data.ReadableDuration", PrimitiveKind.STRING)
+
+    override fun serialize(encoder: Encoder, value: Duration) = encoder.encodeString(value.toString())
+
+    override fun deserialize(decoder: Decoder): Duration {
+        val text = decoder.decodeString()
+        return Duration.parseOrNull(text) ?: throw SerializationException("'$text' is not a duration such as 30s or 1h 30m.")
     }
 }

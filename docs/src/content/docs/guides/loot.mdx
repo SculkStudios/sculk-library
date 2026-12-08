@@ -30,7 +30,7 @@ import studio.sculk.loot.Loot
 val loot = Loot(sculk)
 val gem = item(Material.EMERALD) { name = "Sculk Gem" }
 
-loot.modify(scope, LootRule(
+loot.register(LootRule(
     tables = setOf(LootTables.SIMPLE_DUNGEON.key, LootTables.ABANDONED_MINESHAFT.key),
     entries = listOf(
         LootEntry(gem, chance = 0.25, luckBonus = 0.05),
@@ -48,8 +48,9 @@ roll (table, looter, killer, luck) and decides whether the rule applies:
 LootRule(setOf(LootTables.END_CITY_TREASURE.key), listOf(LootEntry(gem)), condition = { it.looter in vips })
 ```
 
-Closing the scope or the returned handle removes the rule. Rules run in the order they were added,
-each on what the earlier ones left.
+The rule belongs to the plugin's scope unless you pass `scope = ...`; closing that scope or the
+returned handle removes it. Rules run in the order they were added, each on what the earlier ones
+left.
 
 ## Safe by default
 
@@ -81,6 +82,6 @@ tables, or changes to vanilla ones that should apply to every roll, ship as JSON
 
 ```kotlin
 val loot = FakeLoot(Random(7))
-loot.modify(scope, rule)
+loot.register(rule)
 val items = loot.roll(LootTables.SIMPLE_DUNGEON.key, loot = emptyList(), luck = 2f)
 ```

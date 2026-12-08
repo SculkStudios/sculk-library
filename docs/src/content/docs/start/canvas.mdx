@@ -92,7 +92,7 @@ suspend fun countPerRegion(sculk: PaperRuntime, somewhere: Location) {
     val capability = sculk.capabilities[CanvasSupport.REGION_DATA]
     if (capability !is Capability.Native) return
 
-    val visits = capability.service.create(
+    val visits = capability.service.register(
         create = { _ -> AtomicInteger() },
         merge = { from, into, _ -> into.addAndGet(from.get()) },
         split = { _, _ -> },

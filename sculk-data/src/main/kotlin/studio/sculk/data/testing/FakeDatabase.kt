@@ -60,7 +60,7 @@ public class FakeDatabase(override val name: String = "fake") : Database {
      * Faults to inject. Operations are named `begin a transaction`, `read from <table>`,
      * `count <table>`, `insert into <table>`, `upsert into <table>`, `update <table>` and
      * `delete from <table>`. [Faults.Kind.FAIL] returns the failure given; [Faults.Kind.TIME_OUT]
-     * returns the [SculkFailure.Timeout] a statement past `DatabaseConfig.queryTimeout` gives, at once.
+     * returns the [SculkFailure.Timeout] a statement past `DatabaseSettings.queryTimeout` gives, at once.
      * Inside a transaction either fails the transaction, as a failed statement does. A database never
      * loses a statement silently, so it refuses [Faults.Kind.DROP].
      */
@@ -222,7 +222,7 @@ public class FakeDatabase(override val name: String = "fake") : Database {
         return fault.failure ?: SculkFailure.Timeout(
             "'$operation' on database $name",
             INJECTED_TIMEOUT,
-            hint = "Injected by FakeDatabase.faults, as a statement past DatabaseConfig.queryTimeout fails.",
+            hint = "Injected by FakeDatabase.faults, as a statement past DatabaseSettings.queryTimeout fails.",
         )
     }
 
@@ -251,7 +251,7 @@ public class FakeDatabase(override val name: String = "fake") : Database {
     private companion object {
         val INJECTABLE = setOf(Faults.Kind.FAIL, Faults.Kind.TIME_OUT)
 
-        // DatabaseConfig's default queryTimeout.
+        // DatabaseSettings's default queryTimeout.
         val INJECTED_TIMEOUT = 1.minutes
 
         // SQLState read_only_sql_transaction, as PostgreSQL, MySQL and MariaDB report it.

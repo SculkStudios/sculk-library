@@ -31,7 +31,7 @@ class TextGuideTest {
             overrides = dataPath.resolve("lang"),
             defaultLocale = Locale.ENGLISH,
         ).getOrThrow()
-        messages.register(scope, Key.key("myplugin", "messages"))
+        messages.register(Key.key("myplugin", "messages"), scope)
         try {
             assertEquals("Welcome to the shop!", Component.translatable("shop.welcome").plain(Locale.ENGLISH))
             assertEquals("Welkom in de winkel!", Component.translatable("shop.welcome").plain(Locale.of("nl", "BE")))

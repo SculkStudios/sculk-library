@@ -41,6 +41,7 @@ import studio.sculk.packet.PacketBlock
 import studio.sculk.packet.PacketPriority
 import studio.sculk.packet.PacketType
 import studio.sculk.packet.Packets
+import studio.sculk.packet.packets
 import studio.sculk.packet.ProfileTextures
 import studio.sculk.paper.SculkPaperPlugin
 import studio.sculk.placeholder.PlaceholderRegistry
@@ -114,7 +115,7 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
         val expected = System.getProperty("sculk.itest.packets.backend", "PacketEvents")
         val scope = sculk.scope.child("packets-check")
         try {
-            val found = Packets(sculk)
+            val found = packets(sculk)
             results.verdict("the-backend-is-found-by-name") {
                 (found is SculkResult.Success && found.value.backend.startsWith(expected)) to "expected $expected, got $found"
             }

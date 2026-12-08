@@ -145,7 +145,7 @@ import studio.sculk.paper.ClickCallbacks
 import studio.sculk.text.CallbackOptions
 
 val clicks = ClickCallbacks(sculk)
-val accept = clicks.create(session.scope, CallbackOptions(uses = 1, player = target.uniqueId, lifetime = 2.minutes)) { click ->
+val accept = clicks.register(CallbackOptions(uses = 1, player = target.uniqueId, lifetime = 2.minutes), session.scope) { click ->
     trades.accept(click.player)
 }
 target.sendMessage(Component.text("[Accept]").onClick(accept.action))

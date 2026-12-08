@@ -30,7 +30,7 @@ public class SafePath private constructor(public val segments: List<String>) {
         private const val FORBIDDEN = "/\\:<>\"|?*"
 
         /** [path] split on `/`, or null when any segment breaks a rule. */
-        public fun parse(path: String): SafePath? = of(path.split('/'))
+        public fun parseOrNull(path: String): SafePath? = of(path.split('/'))
 
         /** These [segments], or null when any breaks a rule. */
         public fun of(segments: List<String>): SafePath? {
@@ -47,7 +47,7 @@ public class SafePath private constructor(public val segments: List<String>) {
 }
 
 /**
- * A directory whose regular files may be served. [resolve] gives a file only when its real path,
+ * A directory whose regular files may be served. [find] gives a file only when its real path,
  * after every link is followed, is still inside the directory and names the same segments as the
  * request, differing at most in case; a directory, a missing file, a link to another name, a
  * Windows short name such as `ENV~1` for `.env`, or anything else gives null, so nothing is ever
@@ -56,7 +56,7 @@ public class SafePath private constructor(public val segments: List<String>) {
 @SculkExperimental
 public class FileRoot private constructor(public val directory: Path) {
     /** The regular file at [path] under this root, or null. Reads the file system; call it off any game thread. */
-    public fun resolve(path: SafePath): Path? {
+    public fun find(path: SafePath): Path? {
         var candidate = directory
         for (segment in path.segments) candidate = candidate.resolve(segment)
         if (!Files.isRegularFile(candidate)) return null

@@ -33,7 +33,7 @@ public enum class Isolation {
  * transaction with [DatabaseFailure.QueryFailed]. [timeout] bounds the whole call, retries and
  * the waits between them included; the block is cancelled and rolled back when it runs out, and
  * the call fails with [SculkFailure.Timeout]. A statement already running is not cut short by it:
- * [DatabaseConfig.queryTimeout] bounds each statement. A commit that started always finishes and is
+ * [DatabaseSettings.queryTimeout] bounds each statement. A commit that started always finishes and is
  * reported. [retry] runs the whole transaction again after a [DatabaseFailure.Conflict].
  *
  * Throws [IllegalArgumentException] for a [timeout] that is not positive and finite.

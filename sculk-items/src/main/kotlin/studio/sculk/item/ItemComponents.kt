@@ -24,7 +24,7 @@ import io.papermc.paper.datacomponent.item.consumable.ConsumeEffect as PaperCons
  * API, for menus, diffs, tests and stacks from other plugins. A snapshot taken by [of]: later changes
  * to the stack do not show. Values the server fills from the material's defaults read like set ones;
  * [isOverridden] tells them apart. A value Sculk's types cannot hold (a profile name Minecraft would
- * not accept, a book above Sculk's limits) reads as null; [get] still returns Paper's value.
+ * not accept, a book above Sculk's limits) reads as null; [find] still returns Paper's value.
  */
 @SculkExperimental
 public class ItemComponents private constructor(private val stack: ItemStack) {
@@ -37,7 +37,7 @@ public class ItemComponents private constructor(private val stack: ItemStack) {
     public fun has(type: DataComponentType): Boolean = stack.hasData(type)
 
     /** Paper's value of [type], or null when the stack does not have it. */
-    public fun <T : Any> get(type: DataComponentType.Valued<T>): T? = stack.getData(type)
+    public fun <T : Any> find(type: DataComponentType.Valued<T>): T? = stack.getData(type)
 
     /** Whether the stack sets or removes [type] itself rather than taking its material's default. */
     public fun isOverridden(type: DataComponentType): Boolean = stack.isDataOverridden(type)

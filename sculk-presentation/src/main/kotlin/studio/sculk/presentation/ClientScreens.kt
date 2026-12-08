@@ -74,10 +74,11 @@ internal class PaperTabListEntries(private val tasks: OwnerTasks) : TabListEntri
 @SculkExperimental
 public interface Books {
     /**
-     * Opens [book] for [player] on their thread. Fails with [SculkFailure.InvalidInput] when the
-     * rendered book breaks one of [WrittenBook]'s limits, so a book built from values cannot kick its reader.
+     * Shows [player] the book [title] with [pages] rendered against [values], on their thread; the
+     * player holds no item. Fails with [SculkFailure.InvalidInput] when the rendered book breaks one of
+     * [WrittenBook]'s limits, so a book built from values cannot kick its reader.
      */
-    public fun open(player: Player, title: String, pages: List<String>, values: Map<String, Any?> = emptyMap()): SculkResult<Unit>
+    public fun show(player: Player, title: String, pages: List<String>, values: Map<String, Any?> = emptyMap()): SculkResult<Unit>
 }
 
 /**
@@ -93,7 +94,7 @@ public fun Books(runtime: PaperRuntime, text: Text? = null): Books {
 }
 
 internal class PaperBooks(private val tasks: OwnerTasks, internal val text: Text) : Books {
-    override fun open(player: Player, title: String, pages: List<String>, values: Map<String, Any?>): SculkResult<Unit> {
+    override fun show(player: Player, title: String, pages: List<String>, values: Map<String, Any?>): SculkResult<Unit> {
         val book = book(text, title, pages, values).getOrElse { return it }
         val spec = item(Material.WRITTEN_BOOK) { writtenBook = book }
         tasks.onEntity(player) { player.openBook(spec.create(text)) }

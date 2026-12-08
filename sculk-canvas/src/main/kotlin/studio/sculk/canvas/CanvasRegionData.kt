@@ -32,7 +32,7 @@ public class CanvasRegionData internal constructor(
      * `from` are `tickOffset` ticks behind the clock of `into`. [split] distributes `from` over the
      * new regions, looking each one up by chunk through [RegionTarget].
      */
-    public fun <T : Any> create(
+    public fun <T : Any> register(
         create: (world: World) -> T,
         merge: (from: T, into: T, tickOffset: Long) -> Unit,
         split: (from: T, target: RegionTarget<T>) -> Unit,

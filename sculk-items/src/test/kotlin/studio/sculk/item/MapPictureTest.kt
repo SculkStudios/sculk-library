@@ -48,7 +48,7 @@ class MapPictureTest {
         val scope = ResourceScope.root("maps")
         val screens = FakeMapScreens()
         val world = Proxy.newProxyInstance(World::class.java.classLoader, arrayOf(World::class.java)) { _, _, _ -> null } as World
-        val screen = screens.create(world, MapPicture.filled(red), scope).getOrThrow()
+        val screen = screens.draw(world, MapPicture.filled(red), scope).getOrThrow()
         val alex = UUID.randomUUID()
         val sam = UUID.randomUUID()
         screen.show(alex, MapPicture.filled(blue))
@@ -56,7 +56,7 @@ class MapPictureTest {
         assertEquals(MapPicture.filled(red), screen.pictureFor(sam))
         screens.leave(alex)
         assertEquals(MapPicture.filled(red), screen.pictureFor(alex))
-        assertNotEquals(screens.create(world, MapPicture.filled(red), scope).getOrThrow().mapId, screen.mapId)
+        assertNotEquals(screens.draw(world, MapPicture.filled(red), scope).getOrThrow().mapId, screen.mapId)
         scope.close()
         assertFalse(screen.isOpen)
         assertThrows<UnsupportedOperationException> { screen.item() }

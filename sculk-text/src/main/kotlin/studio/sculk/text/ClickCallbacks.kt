@@ -88,11 +88,18 @@ public interface CallbackClick : SculkHandle {
  */
 @SculkExperimental
 public interface ClickCallbacks {
+    /** Where callbacks belong unless [register] names another scope: the plugin's own. */
+    public val scope: ResourceScope
+
     /**
      * A click that runs [action] for whoever presses it, as [options] allow, on that player's own
-     * thread on Paper, Folia and Canvas. Thread-safe.
+     * thread on Paper, Folia and Canvas, until [scope] closes. Thread-safe.
      */
-    public fun create(scope: ResourceScope, options: CallbackOptions = CallbackOptions(), action: (ClickContext) -> Unit): CallbackClick
+    public fun register(
+        options: CallbackOptions = CallbackOptions(),
+        scope: ResourceScope = this.scope,
+        action: (ClickContext) -> Unit,
+    ): CallbackClick
 }
 
 /**

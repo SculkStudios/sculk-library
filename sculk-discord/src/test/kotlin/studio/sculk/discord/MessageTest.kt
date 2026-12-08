@@ -190,8 +190,8 @@ class MessageTest {
     @Test
     fun `snowflakes print unsigned and parse only decimal ids`() {
         assertEquals("18446744073709551615", Snowflake(-1).toString())
-        assertEquals(Snowflake(-1), Snowflake.parse("18446744073709551615"))
-        assertEquals(null, Snowflake.parse("12a"))
-        assertEquals(null, Snowflake.parse("-1"))
+        assertEquals(Snowflake(-1), Snowflake.parseOrNull("18446744073709551615"))
+        assertEquals(null, Snowflake.parseOrNull("12a"))
+        assertEquals(null, Snowflake.parseOrNull("-1"))
     }
 }

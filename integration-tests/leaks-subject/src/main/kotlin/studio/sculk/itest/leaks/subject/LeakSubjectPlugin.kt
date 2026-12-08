@@ -48,8 +48,10 @@ import studio.sculk.network.PluginMessagingTransport
 import studio.sculk.npc.Npcs
 import studio.sculk.npc.npc
 import studio.sculk.npc.packets.PacketNpcs
+import studio.sculk.npc.packets.packetNpcs
 import studio.sculk.packet.PacketType
 import studio.sculk.packet.Packets
+import studio.sculk.packet.packets
 import studio.sculk.paper.SculkPaperPlugin
 import studio.sculk.permission.PermissionDefault
 import studio.sculk.permission.PermissionGroup
@@ -122,7 +124,7 @@ class LeakSubjectPlugin : SculkPaperPlugin() {
         }
         exercise("translations") {
             val files = TranslationFiles.load(javaClass.classLoader, "lang", dataPath.resolve("lang"), Locale.ENGLISH, text).getOrThrow()
-            files.register(sculk.scope.resources, Key.key("sculkleaks", "messages"))
+            files.register(Key.key("sculkleaks", "messages"), sculk.scope.resources)
             "registered ${files.translations}"
         }
         sculk.permissions.register(SubjectPermissions)
@@ -244,13 +246,13 @@ class LeakSubjectPlugin : SculkPaperPlugin() {
             "emitting"
         }
         exercise("packets") {
-            val packets = Packets(sculk).getOrThrow()
+            val packets = packets(sculk).getOrThrow()
             packets.observe(PacketType.BLOCK_CHANGE) { }
             packets.guard(PacketType.BLOCK_CHANGE) { }
             "on ${packets.backend}"
         }
         exercise("npcs") {
-            val drawn = PacketNpcs.find(sculk, replacesMannequins = true)
+            val drawn = packetNpcs(sculk, replacesMannequins = true)
             val npcs = when (drawn) {
                 is SculkResult.Success -> Npcs(sculk, drawings = drawn.value)
                 is SculkFailure -> Npcs(sculk)

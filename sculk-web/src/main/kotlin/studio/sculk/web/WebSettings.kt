@@ -73,7 +73,7 @@ public class WebSettings(
     public val basePath: String = "",
     public val trustedProxies: Set<String> = emptySet(),
     public val limits: WebLimits = WebLimits(),
-    public val rateLimit: RateLimit? = null,
+    public val rateLimit: RequestLimit? = null,
     public val health: WebHealth? = WebHealth(),
     public val clock: SculkClock = SculkClock.SYSTEM,
 ) {

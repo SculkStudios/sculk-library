@@ -49,7 +49,7 @@ internal class WorldChecks(
         record("craftengine-items-appear-once-its-load-event-fired", source.isLoaded && ids.isNotEmpty()) { "loaded ${source.isLoaded}, ${ids.size} ids" }
 
         val items = CustomItems(sculk)
-        items.register(sculk.scope, source)
+        items.register(source)
         val id = ids.firstOrNull { it.value() == "topaz" } ?: ids.first()
         val stack = items.create(ItemRef.of(id), 3).getOrThrow()
         record("craftengine-an-item-is-created-and-identified-by-its-own-id", items.identify(stack) == id && stack.amount == 3 && items.matches(stack, ItemRef.of(id))) {

@@ -39,8 +39,8 @@ public final class studio/sculk/command/velocity/VelocityCommandsKt {
 	public static final fun getPlayer (Lstudio/sculk/command/PlayerContext;)Lcom/velocitypowered/api/proxy/Player;
 	public static final fun getPlayerOrNull (Lstudio/sculk/command/CommandContext;)Lcom/velocitypowered/api/proxy/Player;
 	public static final fun getVelocitySource (Lstudio/sculk/command/CommandContext;)Lcom/velocitypowered/api/command/CommandSource;
-	public static final fun proxyPlayer (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
-	public static final fun proxyPlayer (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/command/ArgumentHandle;
-	public static final fun server (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
+	public static final fun proxyPlayer (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
+	public static final fun proxyPlayer (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/command/ArgumentRef;
+	public static final fun server (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
 }
 

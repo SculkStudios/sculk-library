@@ -487,7 +487,7 @@ internal class ComponentChecks(private val server: Server, private val verdict: 
                 read.writtenBook == everything.writtenBook && read.tooltipStyle == everything.tooltipStyle && read.glider &&
                 read.unbreakable && read.useRemainder?.type == Material.BOWL &&
                 read.customName?.let(plain::serialize) == "Renamed" && read.lore.map(plain::serialize) == listOf("Holds every component") &&
-                read.get(DataComponentTypes.REPAIR_COST) == 3 && read.isOverridden(DataComponentTypes.FOOD)
+                read.find(DataComponentTypes.REPAIR_COST) == 3 && read.isOverridden(DataComponentTypes.FOOD)
             ok to "food ${read.food}, tool ${read.tool}, attributes ${read.attributes}, profile ${read.profile}, potion ${read.potion}"
         }
         verdict("spec-from-configuration-with-a-newer-field") {

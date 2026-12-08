@@ -30,9 +30,9 @@ object RecordingSqlite : DatabaseDriver {
 
     override val library: String get() = "recording SQLite"
 
-    override fun prepare(config: DatabaseConfig): DatabaseConfig = Sqlite.prepare(config)
+    override fun prepare(config: DatabaseSettings): DatabaseSettings = Sqlite.prepare(config)
 
-    fun file(path: Path): DatabaseConfig = Sqlite.file(path).with {
+    fun file(path: Path): DatabaseSettings = Sqlite.file(path).with {
         driver = RecordingSqlite
         url = "jdbc:recording:${path.toAbsolutePath()}"
     }

@@ -77,51 +77,51 @@ The snippets below run inside such a `start()` or another coroutine, with `datab
   to `onFailure`, which defaults to `scope.failures`: the plugin's log. Pass your own
   `FailureReporter` to route it elsewhere.
 
-For a server, the driver module builds the config. Host, port and database are checked, so a value
-from a config file cannot add driver options to the URL:
+For a server, the driver module builds the settings. Host, port and database are checked, so a value
+from a configuration file cannot add driver options to the URL:
 
 ```kotlin
 import studio.sculk.Secret
 import studio.sculk.data.postgres.Postgres
 
-val config = Postgres.server(
-    host = settings.host,
-    database = settings.database,
-    username = settings.user,
-    password = Secret(settings.password),
+val settings = Postgres.server(
+    host = config.host,
+    database = config.database,
+    username = config.user,
+    password = Secret(config.password),
     maximumPoolSize = 4,
 ).getOrThrow()
 ```
 
-`DatabaseConfig` holds the rest: pool size, `connectionTimeout` (30 s), `idleTimeout` (10 min),
+`DatabaseSettings` holds the rest: pool size, `connectionTimeout` (30 s), `idleTimeout` (10 min),
 `maxLifetime` (30 min) and driver `properties`. Keep `maxLifetime` shorter than the server's idle
-limit, such as MySQL's `wait_timeout`. Printing a config never shows the password. Change a value
+limit, such as MySQL's `wait_timeout`. Printing settings never shows the password. Change a value
 the factory did not take with `with`:
 
 ```kotlin
-val config = MySql.server("db.example.com", "minecraft", "sculk", password).getOrThrow()
+val settings = MySql.server("db.example.com", "minecraft", "sculk", password).getOrThrow()
     .with { queryTimeout = 10.seconds }
 ```
 
 SQLite always gets one connection, because it has one writer. Every SQLite connection uses a
-write-ahead log, `synchronous=NORMAL`, foreign keys and a five-second busy timeout unless your
-config's `properties` say otherwise.
+write-ahead log, `synchronous=NORMAL`, foreign keys and a five-second busy timeout unless the
+settings' `properties` say otherwise.
 
 ### From a config file
 
-`DatabaseSettings` is a `@Serializable` section for server owners to edit. Put it in your
-`sculk-config` file and turn it into a config with the drivers your plugin ships:
+`DatabaseConfig` is a `@Serializable` section for server owners to edit. Put it in your
+`sculk-config` file and turn it into settings with the drivers your plugin ships:
 
 ```kotlin
-import studio.sculk.data.DatabaseSettings
+import studio.sculk.data.DatabaseConfig
 import studio.sculk.data.mysql.MySql
 import studio.sculk.data.sqlite.Sqlite
 
 @Serializable
-data class PluginConfig(val database: DatabaseSettings = DatabaseSettings())
+data class PluginConfig(val database: DatabaseConfig = DatabaseConfig())
 
-val settings = SculkConfig.load<PluginConfig>(dataPath.resolve("config.yml")).getOrThrow().value
-val config = settings.database.toConfig(dataPath, Sqlite, MySql).getOrThrow()
+val config = SculkConfig.load<PluginConfig>(dataPath.resolve("config.yml")).getOrThrow().value
+val settings = config.database.toSettings(dataPath, Sqlite, MySql).getOrThrow()
 ```
 
 ```yaml title="config.yml"
@@ -141,8 +141,8 @@ database:
     query-timeout: 1m
 ```
 
-- The password is a `Secret`: an error reading the file never shows it, and printing the settings or
-  the config shows it redacted.
+- The password is a `Secret`: an error reading the file never shows it, and printing the config or
+  the settings shows it redacted.
 - An engine none of the drivers serves fails with `MissingIntegration`. A host, port or database name
   the engine refuses, a pool value the pool refuses, or a `file` that leads out of the plugin's
   folder fails with `InvalidInput`.

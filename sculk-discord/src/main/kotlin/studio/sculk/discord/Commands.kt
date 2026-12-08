@@ -33,7 +33,7 @@ public value class DiscordPermissions(public val bits: Long) {
 
 /** Where a command may be used. */
 @SculkExperimental
-public enum class CommandContext(internal val wire: Int) {
+public enum class InteractionContext(internal val wire: Int) {
     GUILD(0),
     BOT_DM(1),
     PRIVATE_CHANNEL(2),
@@ -48,12 +48,12 @@ public enum class InstallType(internal val wire: Int) {
 
 /** A command a bot registers: a [SlashCommand] or a [ContextMenuCommand]. */
 @SculkExperimental
-public sealed interface CommandSpec {
+public sealed interface DiscordCommandSpec {
     public val name: String
 
     /** Who sees the command by default; null for everyone. Server admins can change it. */
     public val defaultPermissions: DiscordPermissions?
-    public val contexts: Set<CommandContext>
+    public val contexts: Set<InteractionContext>
     public val installTypes: Set<InstallType>
     public val nsfw: Boolean
 }
@@ -68,15 +68,15 @@ public class SlashCommand(
     public val description: String,
     options: List<CommandOption> = emptyList(),
     override val defaultPermissions: DiscordPermissions? = null,
-    contexts: Set<CommandContext> = setOf(CommandContext.GUILD),
+    contexts: Set<InteractionContext> = setOf(InteractionContext.GUILD),
     installTypes: Set<InstallType> = setOf(InstallType.GUILD_INSTALL),
     override val nsfw: Boolean = false,
     /** Names by Discord locale, such as `de` or `pt-BR`. */
     nameLocalizations: Map<String, String> = emptyMap(),
     descriptionLocalizations: Map<String, String> = emptyMap(),
-) : CommandSpec {
+) : DiscordCommandSpec {
     public val options: List<CommandOption> = options.toList()
-    override val contexts: Set<CommandContext> = contexts.toSet()
+    override val contexts: Set<InteractionContext> = contexts.toSet()
     override val installTypes: Set<InstallType> = installTypes.toSet()
     public val nameLocalizations: Map<String, String> = nameLocalizations.toMap()
     public val descriptionLocalizations: Map<String, String> = descriptionLocalizations.toMap()
@@ -88,11 +88,11 @@ public class ContextMenuCommand(
     public val target: Target,
     override val name: String,
     override val defaultPermissions: DiscordPermissions? = null,
-    contexts: Set<CommandContext> = setOf(CommandContext.GUILD),
+    contexts: Set<InteractionContext> = setOf(InteractionContext.GUILD),
     installTypes: Set<InstallType> = setOf(InstallType.GUILD_INSTALL),
     override val nsfw: Boolean = false,
-) : CommandSpec {
-    override val contexts: Set<CommandContext> = contexts.toSet()
+) : DiscordCommandSpec {
+    override val contexts: Set<InteractionContext> = contexts.toSet()
     override val installTypes: Set<InstallType> = installTypes.toSet()
 
     @SculkExperimental
@@ -190,8 +190,8 @@ public class Choice<out T : Any>(public val name: String, public val value: T)
 
 /** Every command a bot registers in one place (globally, or in one guild), checked together. */
 @SculkExperimental
-public class CommandSet(commands: List<CommandSpec>) {
-    public val commands: List<CommandSpec> = commands.toList()
+public class CommandSet(commands: List<DiscordCommandSpec>) {
+    public val commands: List<DiscordCommandSpec> = commands.toList()
 
     /** Every problem Discord would reject these commands for, or the set itself when there is none. */
     public fun validate(): SculkResult<CommandSet> {

@@ -35,11 +35,12 @@ val bladeRecipe = shaped(NamespacedKey(this, "sculk_blade"), blade) {
     key('S', Ingredient.of(Material.STICK))
 }
 
-Recipes(sculk).register(sculk.scope.resources, bladeRecipe)
+Recipes(sculk).register(bladeRecipe)
 ```
 
 Register in the global context, as a plugin's start does: on Paper the main thread, on Folia and
-Canvas the global region. Players see the recipes at once, and closing the scope removes them.
+Canvas the global region. Players see the recipes at once, and closing the plugin's scope removes
+them; pass `scope = ...` to tie them to a shorter one.
 `register` is all or nothing: a taken key, a missing tag or trim pattern, or a recipe the server
 refuses throws, and none of the recipes passed stays registered.
 

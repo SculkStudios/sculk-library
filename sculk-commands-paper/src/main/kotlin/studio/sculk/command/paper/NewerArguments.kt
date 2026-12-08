@@ -8,7 +8,7 @@ import org.bukkit.block.Block
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.annotation.SculkStable
-import studio.sculk.command.ArgumentHandle
+import studio.sculk.command.ArgumentRef
 import studio.sculk.command.CommandBuilder
 import studio.sculk.paper.PaperProbes
 import com.mojang.brigadier.arguments.ArgumentType as BrigadierType
@@ -69,7 +69,7 @@ public fun interface BlockPredicate {
 
 /** Block X and Z, absolute or relative to the sender (`~ ~5`). Needs [PaperArgumentFeature.COLUMNS]. */
 @SculkExperimental
-public fun CommandBuilder.blockColumn(name: String): ArgumentHandle<BlockColumn> =
+public fun CommandBuilder.blockColumn(name: String): ArgumentRef<BlockColumn> =
     argument(name, NewerArgumentTypes.require(PaperArgumentFeature.COLUMNS).blockColumn().toPaper("block X and Z coordinates"))
 
 /**
@@ -77,27 +77,27 @@ public fun CommandBuilder.blockColumn(name: String): ArgumentHandle<BlockColumn>
  * block. Needs [PaperArgumentFeature.COLUMNS].
  */
 @SculkExperimental
-public fun CommandBuilder.column(name: String, centerIntegers: Boolean = false): ArgumentHandle<Column> =
+public fun CommandBuilder.column(name: String, centerIntegers: Boolean = false): ArgumentRef<Column> =
     argument(name, NewerArgumentTypes.require(PaperArgumentFeature.COLUMNS).column(centerIntegers).toPaper("X and Z coordinates"))
 
 /** A yaw in degrees, absolute or relative to the sender (`~90`). Needs [PaperArgumentFeature.ANGLE]. */
 @SculkExperimental
-public fun CommandBuilder.angle(name: String): ArgumentHandle<Float> =
+public fun CommandBuilder.angle(name: String): ArgumentRef<Float> =
     argument(name, NewerArgumentTypes.require(PaperArgumentFeature.ANGLE).angle().toPaper("an angle such as 90 or ~-45"))
 
 /** A set of axes written as letters, such as `xz`, as `/execute align` reads it. Needs [PaperArgumentFeature.AXES]. */
 @SculkExperimental
-public fun CommandBuilder.axes(name: String): ArgumentHandle<Set<Axis>> =
+public fun CommandBuilder.axes(name: String): ArgumentRef<Set<Axis>> =
     argument(name, NewerArgumentTypes.require(PaperArgumentFeature.AXES).axes().toPaper("axes such as xz"))
 
 /** A colour written as six hex digits, such as `ff8800`. Needs [PaperArgumentFeature.HEX_COLOR]. */
 @SculkExperimental
-public fun CommandBuilder.hexColor(name: String): ArgumentHandle<TextColor> =
+public fun CommandBuilder.hexColor(name: String): ArgumentRef<TextColor> =
     argument(name, NewerArgumentTypes.require(PaperArgumentFeature.HEX_COLOR).hexColor().toPaper("a hex colour such as ff8800"))
 
 /** A test for blocks in the world, as `/execute if block` reads it. Needs [PaperArgumentFeature.BLOCK_PREDICATE]. */
 @SculkExperimental
-public fun CommandBuilder.blockPredicate(name: String): ArgumentHandle<BlockPredicate> =
+public fun CommandBuilder.blockPredicate(name: String): ArgumentRef<BlockPredicate> =
     argument(name, NewerArgumentTypes.require(PaperArgumentFeature.BLOCK_PREDICATE).blockPredicate().toPaper("a block test"))
 
 /** One newer native type and how its parsed value becomes what the executor reads. Not API. */

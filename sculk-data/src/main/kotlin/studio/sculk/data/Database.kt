@@ -14,8 +14,8 @@ import java.sql.Connection
  *
  * Every function suspends from any context, runs its JDBC on the database's own threads and resumes
  * in the caller's context; no tick thread ever waits for a connection or a statement. At most
- * [DatabaseConfig.maximumPoolSize] statements run at once, and a caller waits without blocking a
- * thread for a free connection, up to [DatabaseConfig.connectionTimeout].
+ * [DatabaseSettings.maximumPoolSize] statements run at once, and a caller waits without blocking a
+ * thread for a free connection, up to [DatabaseSettings.connectionTimeout].
  *
  * Closing it, directly or with the scope it was opened in, closes the pool and waits up to five
  * seconds for it to shut down, so a scope closing on a tick thread never waits longer; a pool still
@@ -24,7 +24,7 @@ import java.sql.Connection
  */
 @SculkExperimental
 public interface Database : SculkHandle {
-    /** The name failures and diagnostics use, from [DatabaseConfig.name]. */
+    /** The name failures and diagnostics use, from [DatabaseSettings.name]. */
     public val name: String
 
     public val isClosed: Boolean
@@ -89,7 +89,7 @@ public interface Database : SculkHandle {
      * without a savepoint, `setAutoCommit`, `setReadOnly`, `setTransactionIsolation`, `setSchema` and
      * the like) and `unwrap` throw [java.sql.SQLException], and it and every statement and result set
      * made from it refuse every call once the block returns, so keeping one past the block cannot reach
-     * the pooled connection. Each statement made from it starts with [DatabaseConfig.queryTimeout].
+     * the pooled connection. Each statement made from it starts with [DatabaseSettings.queryTimeout].
      * Values go in as parameters of a prepared statement, never into the SQL text.
      *
      * An [java.sql.SQLException] from the block becomes the failure its dialect names, as for
@@ -121,7 +121,7 @@ public interface Database : SculkHandle {
     @SculkExperimental
     public companion object {
         /**
-         * Opens a pool for [config] owned by [scope], and checks it can connect: the database closes
+         * Opens a pool for [settings] owned by [scope], and checks it can connect: the database closes
          * with the scope at the latest, and may be closed earlier. [onFailure] receives every schema
          * change a repository could not make, such as a rename or a type change, as
          * [DatabaseFailure.SchemaDrift], and a pool still closing after five seconds as a
@@ -133,11 +133,11 @@ public interface Database : SculkHandle {
          */
         public suspend fun open(
             scope: SculkScope,
-            config: DatabaseConfig,
+            settings: DatabaseSettings,
             onFailure: FailureReporter = scope.failures,
         ): SculkResult<Database> {
             check(!scope.isClosed) { "Scope '${scope.name}' is closed; a database opened in it would never close." }
-            return JdbcDatabase.open(config, scope.resources, onFailure)
+            return JdbcDatabase.open(settings, scope.resources, onFailure)
         }
     }
 }
