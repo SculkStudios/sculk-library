@@ -30,8 +30,21 @@ configurations.compileClasspath {
     attributes { attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 25) }
 }
 
+// Canvas's API declares itself a Paper API, so Gradle will not resolve both; its own classes are taken out of the jar.
+val canvasApi by configurations.creating {
+    isTransitive = false
+    attributes { attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 25) }
+}
+val canvasClasses = tasks.register<Sync>("canvasClasses") {
+    from({ canvasApi.map { zipTree(it) } })
+    include("io/canvasmc/**")
+    into(layout.buildDirectory.dir("canvas-classes"))
+}
+
 dependencies {
     compileOnly(libs.paper.api.floor)
+    canvasApi(libs.canvas.api)
+    compileOnly(files(canvasClasses))
     implementation(libs.serialization.core)
     implementation(platform(libs.junit.bom))
     implementation(libs.junit.jupiter)
@@ -44,9 +57,10 @@ dependencies {
  *
  * A Kotlin block of a page sees the page's prelude, `src/main/kotlin/docs/pages/<page>/`: its imports and `@file:`
  * annotations are copied into the block, and its declarations, in package `docs.pages.<page>`, are star-imported, so a
- * page states what its examples assume once and each example shows only its point. A block that holds statements is
- * wrapped in a suspending extension of `SculkPaperPlugin`, as if written in the plugin; a block of `override` members
- * is wrapped in a plugin class. Blocks sharing `group=<name>` are the files of one project built up step by step: each
+ * page states what its examples assume once and each example shows only its point. A block of statements, or of plain
+ * `val`s, is the body of a suspending function in a `SculkPaperPlugin` subclass, as if written in the plugin; a block of
+ * `override` members is that subclass's body. A prelude's `typealias SnippetHost`, or `host=<Class>` on a fence, names
+ * another plugin class with a no-argument constructor, as Velocity examples need. Blocks sharing `group=<name>` are the files of one project built up step by step: each
  * step compiles with the newest version, up to that step, of every file the group names with `title="..."`.
  */
 @CacheableTask
@@ -79,6 +93,7 @@ abstract class ExtractDocSnippets : DefaultTask() {
         val title: String?,
         val section: String,
         val java: Boolean,
+        val host: String?,
     )
 
     @TaskAction
@@ -152,7 +167,8 @@ abstract class ExtractDocSnippets : DefaultTask() {
             if (Regex("\\b(nocompile|foreign)\\b").containsMatchIn(meta) || Regex("title=\"[^\"]*\\.kts\"").containsMatchIn(meta)) continue
             val group = Regex("\\bgroup=([\\w-]+)").find(meta)?.groupValues?.get(1)
             val title = Regex("\\btitle=\"([^\"]+)\"").find(meta)?.groupValues?.get(1)
-            found += Block(page, start + 1, body, group, title, section, java = lang == "java")
+            val host = Regex("\\bhost=(\\w+)").find(meta)?.groupValues?.get(1)
+            found += Block(page, start + 1, body, group, title, section, java = lang == "java", host = host)
         }
         return found
     }
@@ -176,7 +192,11 @@ abstract class ExtractDocSnippets : DefaultTask() {
         val imports = own + prelude
         val body = block.code.filterNot { it.startsWith("import ") || it.startsWith("@file:") || it.startsWith("package ") }
         val topLevel = body.filter { it.isNotBlank() && !it.first().isWhitespace() && it.first() != '}' && it.first() != ')' }
-        val isFile = topLevel.all { declaration.containsMatchIn(it) }
+        // Plain vals with no function or class are steps of a body, which may suspend or return, not a file; a val that
+        // names itself, such as a menu pushing itself, can only be a property.
+        val code = topLevel.filterNot { it.startsWith("//") || it.startsWith("/*") || it.startsWith("*") }
+        val locals = code.isNotEmpty() && code.all { it.startsWith("val ") || it.startsWith("var ") } && !refersToItself(body)
+        val isFile = topLevel.all { declaration.containsMatchIn(it) } && !locals
         val isMembers = topLevel.any { it.startsWith("override ") }
         val source = buildString {
             append("// ${block.page}.mdx:${block.line}\n")
@@ -188,18 +208,21 @@ abstract class ExtractDocSnippets : DefaultTask() {
             append("import docs.given.*\n")
             append("import ${pageContext(block.page)}.*\n")
             append('\n')
+            // Fragments are written inside the plugin, so they see its protected members as its own code does. A fence or a
+            // page whose examples run elsewhere, such as on Velocity, names another plugin class with a no-argument constructor.
+            val host = block.host ?: if (declaresHost(block.page)) "SnippetHost" else "studio.sculk.paper.SculkPaperPlugin"
             when {
                 isFile -> body.forEach { append(it).append('\n') }
                 isMembers -> {
-                    append("private abstract class Snippet : studio.sculk.paper.SculkPaperPlugin() {\n")
+                    append("private abstract class Snippet : $host() {\n")
                     body.forEach { append("    ").append(it).append('\n') }
                     append("}\n")
                 }
                 else -> {
-                    // A page whose examples run elsewhere, such as on Velocity, names the receiver in its prelude.
-                    val host = if (declaresHost(block.page)) "SnippetHost" else "studio.sculk.paper.SculkPaperPlugin"
-                    append("private suspend fun $host.snippet() {\n")
-                    body.forEach { append("    ").append(it).append('\n') }
+                    append("private abstract class Snippet : $host() {\n")
+                    append("    suspend fun snippet() {\n")
+                    body.forEach { append("        ").append(it).append('\n') }
+                    append("    }\n")
                     append("}\n")
                 }
             }
@@ -212,7 +235,18 @@ abstract class ExtractDocSnippets : DefaultTask() {
     private fun preludeFiles(page: String): List<File> =
         preludes.get().asFile.resolve(identifier(page)).listFiles().orEmpty().filter { it.extension == "kt" }.sortedBy { it.name }
 
-    private fun declaresHost(page: String): Boolean = preludeFiles(page).any { file -> file.readLines().any { it.startsWith("typealias SnippetHost") } }
+    private fun refersToItself(body: List<String>): Boolean {
+        val starts = body.indices.filter { Regex("^va[lr] ").containsMatchIn(body[it]) } + body.size
+        return starts.zipWithNext().any { (from, to) ->
+            val name = Regex("^va[lr] (\\w+)").find(body[from])?.groupValues?.get(1) ?: return@any false
+            val initializer = (listOf(body[from].substringAfter(name)) + body.subList(from + 1, to)).joinToString("\n")
+            Regex("\\b$name\\b").containsMatchIn(initializer)
+        }
+    }
+
+    private val hostAlias =Regex("^(internal )?typealias SnippetHost ")
+
+    private fun declaresHost(page: String): Boolean = preludeFiles(page).any { file -> file.readLines().any(hostAlias::containsMatchIn) }
 
     /** The import and `@file:` lines of the page's prelude, in the order its files give them. */
     private fun preludeHeader(page: String): List<String> = headers.getOrPut(page) {
