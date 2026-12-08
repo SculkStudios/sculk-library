@@ -33,7 +33,7 @@ class NpcConfigTest {
             main-hand: { material: compass, glint: true }
             head: { material: "minecraft:golden_helmet", model: "myplugin:crown" }
           look-range: 8
-          click-cooldown-millis: 500
+          click-cooldown: 500ms
           right-click: open-guide
     """.trimIndent()
 
