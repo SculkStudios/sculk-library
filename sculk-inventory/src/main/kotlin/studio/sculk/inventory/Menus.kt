@@ -287,8 +287,7 @@ public class MenuSession<S : Any> internal constructor(
     public fun refresh() {
         onPlayer(later = false) {
             if (!isOpen) return@onPlayer
-            rendered = emptyMap()
-            repaint()
+            repaint(rebuild = true)
         }
     }
 
@@ -366,8 +365,8 @@ public class MenuSession<S : Any> internal constructor(
 
     // Draws at once, so a second click in this tick finds the new render's handlers; Paper cannot
     // retitle an open inventory, so a new title reopens the view after this tick's click.
-    private fun repaint() {
-        draw(menu.draw(current, player), resolver())
+    private fun repaint(rebuild: Boolean = false) {
+        draw(menu.draw(current, player), resolver(), rebuild)
         if (menu.title(current) == title || retitling) return
         retitling = true
         onPlayer(later = true) {
@@ -377,9 +376,11 @@ public class MenuSession<S : Any> internal constructor(
         }
     }
 
-    private fun draw(render: MenuRender<S>, resolver: TagResolver) {
+    // A rebuild writes every drawn slot again, and still empties the slots the new render no longer draws.
+    private fun draw(render: MenuRender<S>, resolver: TagResolver, rebuild: Boolean = false) {
         val inventory = holder?.contents ?: return
-        diff(rendered, render.icons).forEach { (slot, item) -> inventory.setItem(slot, item?.let { menus.icon(it, menu.text, resolver) }) }
+        val writes = if (rebuild) diff(rendered, render.icons) + render.icons else diff(rendered, render.icons)
+        writes.forEach { (slot, item) -> inventory.setItem(slot, item?.let { menus.icon(it, menu.text, resolver) }) }
         // Kept without a copy: a drawn render refuses further slots, so these maps never change again.
         render.drawn = true
         rendered = render.icons
