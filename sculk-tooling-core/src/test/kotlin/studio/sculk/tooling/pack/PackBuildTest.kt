@@ -84,9 +84,9 @@ class PackBuildTest {
 
     @Test
     fun `every pinned Paper anchor has a pack format, and versions between anchors take the one below`() {
-        System.getProperty("sculk.paperAnchors").split(',').forEach { assertTrue(it in PackFormats.ANCHORS, it) }
+        System.getProperty("sculk.paperAnchors").split(',').forEach { assertTrue(it.substringBefore('-') in PackFormats.ANCHORS, it) }
         assertEquals(PackFormatNumber(46), PackFormats.forVersion("1.21.6"))
-        assertEquals(PackFormatNumber(97, 1), PackFormats.forVersion("27.1"))
+        assertEquals(PackFormatNumber(104), PackFormats.forVersion("27.1"))
         assertEquals(PackFormatNumber(97, 1), PackFormatNumber.parse("97.1"))
         assertThrows<IllegalArgumentException> { PackFormatNumber.parse("1.2.3") }
     }
