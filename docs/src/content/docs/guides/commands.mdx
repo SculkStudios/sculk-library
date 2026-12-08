@@ -64,9 +64,10 @@ the node, or a contextual check that hides the command outside some worlds or ga
 
 `literal` branches from the word of the block it is written in, and its aliases lead to the same
 branch; help shows only the main word. Every word and alias is declared in lower case, and a word or
-alias given twice throws at once. The command's own name and aliases match whatever case the sender
-types, as server command labels do, so `/ECO give` runs; words after them match exactly, as
-Brigadier's literals do, so `/eco GIVE` is an unknown command. `help()` adds a `help` word that
+alias given twice throws at once. Every word matches exactly, as Brigadier's literals do, so on Paper,
+Folia and Canvas both `/ECO give` and `/eco GIVE` are unknown commands. Velocity lowercases the
+command's own name before it dispatches, so on a proxy `/ECO give` runs and `/eco GIVE` does not.
+`CommandDispatcher` matches exactly, as Paper does. `help()` adds a `help` word that
 lists every form the sender may use, generated from the tree.
 
 ```kotlin
