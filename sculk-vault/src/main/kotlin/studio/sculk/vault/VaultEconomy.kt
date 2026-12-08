@@ -5,6 +5,8 @@ import kotlinx.coroutines.future.await
 import kotlinx.coroutines.withContext
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
+import studio.sculk.integration.IntegrationHost
+import studio.sculk.integration.IntegrationLoader
 import java.math.BigDecimal
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
@@ -50,29 +52,28 @@ internal interface EconomyBackend {
 
 /** Probes for each API and loads its backend by name, so neither links where its classes are absent. */
 internal object Backends {
-    fun unlocked(plugin: String): EconomyBackend? = load("net.milkbowl.vault2.economy.Economy", "VaultUnlockedBackend", plugin)
+    private val PLUGINS = listOf("VaultUnlocked", "Vault")
 
-    fun legacy(): EconomyBackend? = load("net.milkbowl.vault.economy.Economy", "LegacyVaultBackend", null)
+    fun unlocked(plugin: String, host: IntegrationHost? = null): SculkResult<EconomyBackend> = IntegrationLoader.load(
+        integration = EconomyApi.VAULT_UNLOCKED.label,
+        probe = "net.milkbowl.vault2.economy.Economy",
+        anchor = Backends::class.java,
+        adapter = "VaultUnlockedBackend",
+        type = EconomyBackend::class.java,
+        plugins = PLUGINS,
+        host = host,
+        arguments = listOf(String::class.java to plugin),
+    )
 
-    private fun load(probe: String, adapter: String, plugin: String?): EconomyBackend? {
-        val loader = Backends::class.java.classLoader
-        try {
-            Class.forName(probe, false, loader)
-        } catch (missing: ClassNotFoundException) {
-            return null
-        } catch (missing: LinkageError) {
-            return null
-        }
-        val type = Class.forName("${Backends::class.java.packageName}.$adapter", true, loader)
-        val instance = if (plugin !=
-            null
-        ) {
-            type.getDeclaredConstructor(String::class.java).newInstance(plugin)
-        } else {
-            type.getDeclaredConstructor().newInstance()
-        }
-        return instance as EconomyBackend
-    }
+    fun legacy(host: IntegrationHost? = null): SculkResult<EconomyBackend> = IntegrationLoader.load(
+        integration = EconomyApi.VAULT.label,
+        probe = "net.milkbowl.vault.economy.Economy",
+        anchor = Backends::class.java,
+        adapter = "LegacyVaultBackend",
+        type = EconomyBackend::class.java,
+        plugins = PLUGINS,
+        host = host,
+    )
 }
 
 internal class VaultEconomy(private val blocking: CoroutineContext, private val backends: List<EconomyBackend>) : Economy {

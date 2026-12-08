@@ -3,7 +3,9 @@ package studio.sculk.craftengine
 import net.kyori.adventure.key.Key
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.integration.IntegrationLoader
 import studio.sculk.item.CustomItemSource
+import studio.sculk.paper.PaperIntegrationHost
 import studio.sculk.paper.PaperRuntime
 
 /**
@@ -16,11 +18,14 @@ import studio.sculk.paper.PaperRuntime
  * CraftEngine under `softdepend` and shade this module, never CraftEngine itself: it is GPL-3.0.
  */
 @SculkExperimental
-public fun craftEngineItems(runtime: PaperRuntime): SculkResult<CustomItemSource> = Upstream.load(
-    runtime,
+public fun craftEngineItems(runtime: PaperRuntime): SculkResult<CustomItemSource> = IntegrationLoader.load(
     integration = "CraftEngine",
     probe = "net.momirealms.craftengine.bukkit.api.CraftEngineItems",
+    anchor = CraftEngineIds::class.java,
     adapter = "CraftEngineAdapter",
+    type = CustomItemSource::class.java,
+    host = PaperIntegrationHost,
+    arguments = listOf(PaperRuntime::class.java to runtime),
 )
 
 /** Converts between CraftEngine's ids, already namespaced, and keys. A vanilla key is never CraftEngine's. */

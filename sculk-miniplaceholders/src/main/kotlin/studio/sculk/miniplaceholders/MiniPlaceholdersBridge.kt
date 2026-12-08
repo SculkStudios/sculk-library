@@ -5,6 +5,7 @@ import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.integration.IntegrationLoader
 import studio.sculk.placeholder.PlaceholderRegistry
 
 /**
@@ -59,9 +60,11 @@ public interface MiniPlaceholdersBridge {
  * they are, markup and click events included; trust only expansions whose values no player writes.
  */
 @SculkExperimental
-public fun miniPlaceholders(trustedExpansions: Set<String> = emptySet()): SculkResult<MiniPlaceholdersBridge> = Upstream.load(
+public fun miniPlaceholders(trustedExpansions: Set<String> = emptySet()): SculkResult<MiniPlaceholdersBridge> = IntegrationLoader.load(
     integration = "MiniPlaceholders",
     probe = "io.github.miniplaceholders.api.MiniPlaceholders",
+    anchor = MiniPlaceholdersBridge::class.java,
     adapter = "MiniPlaceholdersAdapter",
-    trusted = trustedExpansions.toSet(),
+    type = MiniPlaceholdersBridge::class.java,
+    arguments = listOf(Set::class.java to trustedExpansions.toSet()),
 )

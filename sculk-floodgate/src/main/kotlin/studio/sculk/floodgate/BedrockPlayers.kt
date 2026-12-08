@@ -2,6 +2,7 @@ package studio.sculk.floodgate
 
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.integration.IntegrationLoader
 import java.util.UUID
 
 /**
@@ -91,10 +92,12 @@ public enum class BedrockUi { CLASSIC, POCKET }
  * as the guide explains.
  */
 @SculkExperimental
-public fun bedrockPlayers(): SculkResult<BedrockPlayers> = Upstream.load(
+public fun bedrockPlayers(): SculkResult<BedrockPlayers> = IntegrationLoader.load(
     integration = "Floodgate",
     probe = "org.geysermc.floodgate.api.FloodgateApi",
+    anchor = BedrockPlayers::class.java,
     adapter = "FloodgateAdapter",
+    type = BedrockPlayers::class.java,
 )
 
 /** Floodgate's device names mapped to [BedrockDevice]; a name it adds later reads as [BedrockDevice.UNKNOWN]. */

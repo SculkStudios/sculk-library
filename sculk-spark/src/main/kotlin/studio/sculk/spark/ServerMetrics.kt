@@ -2,6 +2,7 @@ package studio.sculk.spark
 
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.integration.IntegrationLoader
 
 /**
  * Server health as spark measures it (ADR-0040): ticks per second, tick durations and CPU usage, for
@@ -54,8 +55,10 @@ public enum class CpuWindow { SECONDS_10, MINUTES_1, MINUTES_15 }
  * Canvas or Velocity. Otherwise a `SculkFailure.MissingIntegration`.
  */
 @SculkExperimental
-public fun serverMetrics(): SculkResult<ServerMetrics> = Upstream.load(
+public fun serverMetrics(): SculkResult<ServerMetrics> = IntegrationLoader.load(
     integration = "spark",
     probe = "me.lucko.spark.api.SparkProvider",
+    anchor = ServerMetrics::class.java,
     adapter = "SparkAdapter",
+    type = ServerMetrics::class.java,
 )

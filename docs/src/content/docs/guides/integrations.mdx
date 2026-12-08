@@ -16,7 +16,10 @@ import { Aside } from '~/components/mdx';
 Each integration is a small module of its own. It compiles against the plugin's API, never ships
 it, and does nothing unless the server has that plugin. Its entry point returns a `SculkResult`:
 the integration when the plugin is installed and enabled, `SculkFailure.MissingIntegration` when it
-is not.
+is not, and `SculkFailure.IncompatibleIntegration` when it is installed but its API no longer links
+against the module (a renamed class or a removed method in a newer major). That failure carries the
+installed version; `/sculk doctor` (SD107) shows the range each integration was tested with. No entry
+point throws for any of these.
 
 | Module | Plugin | Entry point |
 | --- | --- | --- |

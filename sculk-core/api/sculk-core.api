@@ -24,6 +24,16 @@ public abstract class studio/sculk/SculkFailure : studio/sculk/SculkResult {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class studio/sculk/SculkFailure$IncompatibleIntegration : studio/sculk/SculkFailure {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getCause ()Ljava/lang/Throwable;
+	public final fun getFound ()Ljava/lang/String;
+	public fun getHint ()Ljava/lang/String;
+	public final fun getIntegration ()Ljava/lang/String;
+	public fun getMessage ()Ljava/lang/String;
+}
+
 public final class studio/sculk/SculkFailure$InvalidInput : studio/sculk/SculkFailure {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V

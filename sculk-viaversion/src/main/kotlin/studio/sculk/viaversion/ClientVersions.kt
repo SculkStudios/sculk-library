@@ -2,6 +2,7 @@ package studio.sculk.viaversion
 
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.integration.IntegrationLoader
 import java.util.UUID
 
 /**
@@ -46,8 +47,10 @@ public class ClientProtocol(public val number: Int, public val name: String) : C
  * as the guide explains.
  */
 @SculkExperimental
-public fun clientVersions(): SculkResult<ClientVersions> = Upstream.load(
+public fun clientVersions(): SculkResult<ClientVersions> = IntegrationLoader.load(
     integration = "ViaVersion",
     probe = "com.viaversion.viaversion.api.Via",
+    anchor = ClientVersions::class.java,
     adapter = "ViaVersionAdapter",
+    type = ClientVersions::class.java,
 )

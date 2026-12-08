@@ -23,8 +23,8 @@ class VaultEconomyTest {
 
     @Test
     fun `without the Vault plugin neither API loads`() {
-        assertNull(Backends.unlocked("Test"))
-        assertNull(Backends.legacy())
+        assertInstanceOf(SculkFailure.MissingIntegration::class.java, Backends.unlocked("Test"))
+        assertInstanceOf(SculkFailure.MissingIntegration::class.java, Backends.legacy())
     }
 
     @Test
