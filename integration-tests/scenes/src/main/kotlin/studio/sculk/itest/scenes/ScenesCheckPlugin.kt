@@ -6,6 +6,7 @@ import org.bukkit.Bukkit
 import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.entity.Display
+import org.bukkit.entity.Interaction
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
@@ -201,6 +202,49 @@ class ScenesCheckPlugin : SculkPaperPlugin(), Listener {
             kiosk.close()
             (hit == "ATTACK button SculkBot owned=true" && use == "INTERACT button SculkBot owned=true" && twice == null) to
                 "hit: $hit, use: $use, then: $twice"
+        }
+
+        verdict("a-click-flood-from-both-hands-runs-a-handler-once-per-cooldown") {
+            val clicks = LinkedBlockingQueue<String>()
+            val kiosk = scenes.spawn(
+                scene { interaction("button", width = 1.5f, height = 2f) },
+                Anchor.at(home.clone().add(0.0, 0.0, 1.5)),
+                Visibility.only(player),
+            ).getOrThrow()
+            kiosk.onClick("button") { click -> clicks += "${click.action} ${click.hand}" }
+            val box = bot.await("ENTITY") { it.fields[1] == "INTERACTION" }.fields[0]
+            bot.burst(10, "INTERACT", box, "MAIN_HAND")
+            bot.burst(10, "INTERACT", box, "OFF_HAND")
+            bot.burst(10, "ATTACK", box)
+            bot.await("BURST")
+            bot.await("BURST")
+            bot.await("BURST")
+            Thread.sleep(1_500)
+            val flooded = clicks.toList()
+            clicks.clear()
+            // A macro at three clicks a second stays outside the cooldown, so each of its clicks is heard.
+            bot.burstAt(3, 3, "INTERACT", box, "MAIN_HAND")
+            bot.await("BURST")
+            Thread.sleep(1_000)
+            val paced = clicks.toList()
+            kiosk.close()
+            (flooded.count { it.startsWith("INTERACT") } == 1 && flooded.count { it.startsWith("ATTACK") } == 1 && paced.size == 3) to
+                "the flood ran $flooded, the paced clicks ran $paced"
+        }
+
+        verdict("a-player-the-scene-is-hidden-from-cannot-click-it") {
+            val clicks = LinkedBlockingQueue<String>()
+            val at = home.clone().add(0.0, 0.0, -1.5)
+            val kiosk = scenes.spawn(scene { interaction("button", width = 1.5f, height = 2f) }, Anchor.at(at), Visibility.only(otherPlayer)).getOrThrow()
+            kiosk.onClick("button") { click -> clicks += "${click.action} ${click.player.name}" }
+            check(waitFor(10_000) { onRegion(at) { at.getNearbyEntities(2.0, 3.0, 2.0).any { it is Interaction } } }) { "the interaction never spawned" }
+            val box = onRegion(at) { at.getNearbyEntities(2.0, 3.0, 2.0).first { it is Interaction }.entityId }
+            bot.attack(box)
+            bot.interact(box)
+            bot.interact(box, "OFF_HAND")
+            val seen = clicks.poll(2, TimeUnit.SECONDS)
+            kiosk.close()
+            (seen == null) to "the hidden player's click ran: $seen"
         }
 
         val distant = home.clone().add(0.0, 0.0, 3000.0).apply { y = 300.0 }
