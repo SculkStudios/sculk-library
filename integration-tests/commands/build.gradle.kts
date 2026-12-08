@@ -7,6 +7,7 @@ plugins {
 
 dependencies {
     implementation(project(":sculk-commands-paper"))
+    implementation(project(":integration-tests:bot-driver"))
 }
 
 registerServerSuite(
@@ -16,5 +17,18 @@ registerServerSuite(
     runPrefix = "commands",
     firstPort = 25621,
     resultsPath = "plugins/SculkCommands/results.properties",
-    required = listOf("paper-and-interpreter-agree", "written-profile-names-resolve-off-thread-and-run-on-the-senders-thread"),
+    client = true,
+    required = listOf(
+        "paper-and-interpreter-agree",
+        "written-profile-names-resolve-off-thread-and-run-on-the-senders-thread",
+        "help-for-a-command-lists-its-forms-with-descriptions",
+        "a-suspending-provider-reaches-the-client-with-its-tooltips",
+        "a-case-sensitive-choice-reaches-the-client-as-literals-it-checks",
+        "a-refused-value-is-explained-while-it-is-typed",
+        "a-refused-value-is-marked-where-it-starts",
+        "help-pages-reach-the-client",
+        "a-misspelt-command-name-is-corrected",
+        "a-player-body-gets-the-player-without-a-cast",
+        "a-command-added-at-run-time-reaches-the-client",
+    ),
 )
