@@ -5,7 +5,7 @@ module: sculk-inventory
 since: '6.0'
 runs: entity
 support:
-  paper: { level: full, note: '1.21.4 to 26.3' }
+  paper: { level: full, note: '1.21.4 to 26.3 and the 26.4 release candidate' }
   folia: { level: full, note: "on the player's region" }
   canvas: { level: full }
   velocity: { level: n/a, note: 'not applicable on a proxy' }
@@ -486,20 +486,10 @@ on the player's region thread; on Paper that is the main thread. `menus.open(...
 player's thread. The menus of a `Menus` close with the scope it was created with.
 
 <Aside>
-  Sculk's `integration-tests/menus` suite joins every supported Paper version, Folia and Canvas with
-  a real client, clicks, shift-clicks and swaps into a menu, and checks that handlers run on the
-  player's thread and that no item gets in. It also answers and cancels an anvil prompt, makes
-  one trade go through and another be refused, and plays an exploit client: double-clicks, swaps,
-  drops, drags, stale and foreign raw clicks, click floods, and buying a refused offer by paying
-  for it while an allowed one is selected. It switches tabs and scrolls rows and checks what the
-  client is shown, clicks an entry that changed on the server and gets nothing stale, and floods tab
-  switches, scrolls and claims without an item leaving or an entry being handed out twice, on Paper
-  26.3, Paper 1.21.4 and Folia 26.3. A sign prompt is answered with capped lines, and
-  cancelled by a second client leaving mid-prompt, on Paper 26.3 and Folia 26.3, and refused on 1.21.4.
-  Input slots take only what they accept through clicks, right clicks and drags, then survive
-  shift-click floods from both sides, number keys, offhand swaps, double-click collecting, drops,
-  middle clicks and drags reaching the buttons with every item accounted for; closing mid-flood, a
-  second client leaving and the runtime closing each give the items back.
+  A real client clicks these menus in CI on every supported Paper version, Folia and Canvas. The
+  suite covers handler threading, item theft through shift-clicks, swaps, drags, drops and
+  double-click floods, tab and scroll updates, input slots, and anvil, sign and trade prompts. The
+  list of what it asserts is in `integration-tests/menus`.
 </Aside>
 
 ## Testing

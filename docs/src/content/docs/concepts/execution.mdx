@@ -16,8 +16,8 @@ everything; on Folia and Canvas each region of the world and the global state ti
 threads. One program written against execution contexts is correct on all of them.
 
 The authoritative contract is [`THREADING.md`](https://github.com/SculkStudios/sculk-library/blob/dev/THREADING.md).
-This page summarises it and shows the API that exists today, in `sculk-coroutines` (package
-`studio.sculk.execution`) and `sculk-paper` (package `studio.sculk.paper`).
+This page summarises it. The API is in `sculk-coroutines` (package `studio.sculk.execution`) and
+`sculk-paper` (package `studio.sculk.paper`).
 
 ## The contexts
 
@@ -142,7 +142,7 @@ coroutine dispatchers or checking ownership directly, are on [batches and dispat
 ## The rules
 
 From [`THREADING.md`](https://github.com/SculkStudios/sculk-library/blob/dev/THREADING.md#rules),
-the ones that apply to the modules that exist today:
+the ones that apply to every module:
 
 1. **Ownership checks are the only correctness oracle.** "Eight chunks away" is not a contract.
 2. **Delays are normalised at the Sculk boundary.** A delay of zero or less means the next tick,

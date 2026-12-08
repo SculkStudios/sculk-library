@@ -18,7 +18,7 @@ reverse order of creation.
 
 | Phase | Meaning |
 | --- | --- |
-| `BOOTSTRAP` | Paper plugins only, before the server loads. Reserved; no runtime enters it today. |
+| `BOOTSTRAP` | Paper plugins only, before the server loads. Reserved; no runtime enters it. |
 | `CONFIGURE` | Configuration is read and validated. |
 | `LOAD` | Services are created; nothing is registered with the server yet. |
 | `START` | Commands, listeners and tasks are registered. |
@@ -137,9 +137,9 @@ class Round(plugin: SculkScope, id: Int) {
 }
 ```
 
-Scopes that close themselves when a player disconnects, an entity is removed or a world unloads
-are part of the design in `THREADING.md` and arrive with the modules that own those lifetimes. Today
-you create child scopes and close them yourself.
+On Paper, `PlayerScopes` gives each online player a scope that closes when they quit (see
+[events](/guides/events/)). There is no scope that closes when an entity is removed or a world
+unloads; create a child scope for that and close it yourself.
 
 ## SculkHandle
 

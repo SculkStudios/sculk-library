@@ -86,7 +86,7 @@ disappears between two of them without an entry in it.
 
 Two more tables ship beside it, both generated and never edited by hand. `legacy-names.txt` maps
 the old Bukkit constant names configurations still hold (`INCREASE_DAMAGE`, `DAMAGE_ALL`,
-`GENERIC_MAX_HEALTH`, `REDSTONE`) to today's keys; it is read out of `FieldRename`, the table every
+`GENERIC_MAX_HEALTH`, `REDSTONE`) to the current keys; it is read out of `FieldRename`, the table every
 Paper server uses to run plugins built against old constants. `availability.txt` lists each key
 that some supported version lacks, with the first and last version that has it. The boot suite
 writes both from every Paper anchor, and `verifyBoot` fails when the committed copies differ or a
@@ -268,8 +268,5 @@ It works for every registry Paper's `LifecycleEvents.TAGS` covers (blocks, items
 fluids, game events, enchantments and others), and returns `UnsupportedCapability` for one it does
 not.
 
-Sculk's own `integration-tests/registry` suite does all of this on every supported Paper version,
-Folia and Canvas: it enchants a sword with a custom enchantment and reads it back, kills a real
-client with a custom damage type and checks its death message, plays a custom song in a jukebox,
-puts a custom instrument on a horn and a custom trim on armour where the server has the registry,
-and asserts the refusal where it does not.
+All of this is checked in CI on every supported Paper version, Folia and Canvas, with a real client
+for the damage type's death message.

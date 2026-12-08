@@ -5,7 +5,7 @@ module: sculk-inventory
 since: '6.0'
 runs: entity
 support:
-  paper: { level: full, note: '1.21.4 to 26.3' }
+  paper: { level: full, note: '1.21.4 to 26.3 and the 26.4 release candidate' }
   folia: { level: full, note: "on the player's region" }
   canvas: { level: full }
   velocity: { level: n/a, note: 'not applicable on a proxy' }
@@ -13,10 +13,9 @@ support:
 
 import { Aside } from '~/components/mdx';
 
-{/* Checked against: InvUI 2.5.1 (README and Javadoc as indexed by Context7; the 1.x API differs), Inventory Framework "IF" by stefvanschie 0.12.2 (wiki: GUI, Shop, Gui Item), triumph-gui (README, paginated GUI). Sculk side checked against dev at d2ea4e13: sculk-inventory/api, MenuSpec.kt, examples/shop. */}
-
 This page moves menus from InvUI, IF or triumph-gui to [`sculk-inventory`](/guides/menus/). Read that
-guide for the full API.
+guide for the full API. The comparisons use InvUI 2.5.1 (the 1.x API differs), IF 0.12.2 and
+triumph-gui's paginated GUI.
 
 "IF" here is stefvanschie's Inventory Framework (`com.github.stefvanschie.inventoryframework`), whose
 GUIs are built from panes. DevNatan's Inventory Framework (`me.devnatan`) is a different library

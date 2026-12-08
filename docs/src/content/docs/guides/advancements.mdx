@@ -96,9 +96,8 @@ it during bootstrap, the safest of the ways Paper offers:
 Sculk writes the background in the form each version reads: a texture path on 1.21.4 and an asset id
 from 1.21.5.
 
-Sculk's own `integration-tests/registry` suite registers a root advancement on every supported Paper
-version, Folia and Canvas, grants it to a real client, which receives it, its progress and the chat
-announcement, then revokes it and checks the client loses it and the server reports it not done.
+Granting and revoking are checked with a real client on every supported Paper version, Folia and
+Canvas: the client receives the advancement, its progress and the announcement, and loses it again.
 
 ## Testing
 

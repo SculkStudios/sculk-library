@@ -5,7 +5,7 @@ module: sculk-presentation
 since: '6.0'
 runs: entity
 support:
-  paper: { level: full, note: '1.21.4 to 26.3, every surface' }
+  paper: { level: full, note: '1.21.4 to 26.3 and the 26.4 release candidate, every surface' }
   folia: { level: partial, note: 'sidebar, nametags and below-name lines only with sculk-presentation-packets and a packet backend' }
   canvas: { level: full, note: 'every surface' }
   velocity: { level: n/a, note: 'not applicable on a proxy' }
@@ -245,9 +245,8 @@ line on Folia returns an `UnsupportedCapability` failure, unless the `Huds` draw
 (below). The action bar, boss bars, tab list and titles work everywhere.
 
 <Aside>
-  Sculk's `integration-tests/hud` suite shows a HUD to a real client on every supported Paper
-  version, Folia and Canvas, changes a placeholder, hands the player another plugin's board and
-  team, shows a title and closes it, checking what the client receives each time.
+  A real client checks these surfaces in CI on every supported Paper version, Folia and Canvas,
+  including a hand-over to another plugin's board and team.
 </Aside>
 
 ## Tab list entries, books and toasts
@@ -290,10 +289,8 @@ PacketToasts(packets).show(player, "Quest <quest> done", item(Material.DIAMOND),
 what each would have shown and refuse what the real ones refuse.
 
 <Aside>
-  `integration-tests/hud` checks list names, order, per-viewer unlisting and an opened book with
-  real clients on Paper 1.21.4, 26.3 and Folia 26.3. `integration-tests/packets` checks that a toast
-  reaches only its player and leaves no advancement on the server, and that a per-viewer name reaches
-  only its viewer, over PacketEvents on Paper 1.21.4 and 26.3; over ProtocolLib both are refused.
+  A packet toast reaches only its player and leaves no advancement on the server, and a per-viewer
+  tab list name reaches only its viewer. Both need PacketEvents; over ProtocolLib they are refused.
 </Aside>
 
 ## Packet-backed surfaces
@@ -347,13 +344,8 @@ from every client, and everything goes when the `PacketBoards`'s scope closes.
 </Aside>
 
 <Aside>
-  `integration-tests/packets` shows a packet-drawn HUD to one real client and checks with a second
-  that only its player gets the sidebar, both get the nametag and below-name line, a placeholder
-  change redraws them and closing removes them: over PacketEvents on Paper 1.21.4, 26.3 and Folia
-  26.3, and over ProtocolLib on Paper 1.21.4 and 26.3. Each client seeing its own relational
-  nametag text is checked over PacketEvents on Paper 26.3 and Folia 26.3. The same suite checks sidebar
-  sections, fixed and styled sidebar numbers, and a fixed tab layout with a skin and latency that only
-  its viewer sees.
+  Packet-drawn HUDs are checked with two real clients over PacketEvents on Paper 1.21.4, 26.3 and
+  Folia 26.3, and over ProtocolLib on Paper 1.21.4 and 26.3.
 </Aside>
 
 ### A fixed tab layout

@@ -1,13 +1,13 @@
 ---
 title: Using Sculk from Java
-description: "What a Java plugin can use from Sculk today, what needs Kotlin, and how to mix the two in one project."
+description: "What a Java plugin can use from Sculk, what needs Kotlin, and how to mix the two in one project."
 compiled: true
 ---
 
 import { Aside } from '~/components/mdx';
 
 Sculk is written for Kotlin, and most of it is only usable from Kotlin. This page says exactly where the
-line is today, so you can decide before you start.
+line is, so you can decide before you start.
 
 ## What works from Java
 
@@ -74,7 +74,7 @@ descriptors through `sculk.getPermissions()`, `sculk.getLog()`, and reading a `S
 | Menus, HUDs, items, dialogs | Built with Kotlin builder lambdas (`menu(layout) { render { } }`). Callable from Java in principle, but unreadable and not documented that way. |
 | `sculk-testkit` | Tests are coroutine tests (`runTest`) against suspend APIs. |
 
-There is no Java-friendly layer today: no `@JvmStatic` or `@JvmOverloads` on the entry points, and no
+There is no Java-friendly layer: no `@JvmStatic` or `@JvmOverloads` on the entry points, and no
 `CompletableFuture` versions of the suspend functions.
 
 ## Mixing Java and Kotlin in one plugin
