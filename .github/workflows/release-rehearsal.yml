@@ -1,0 +1,81 @@
+name: Release rehearsal
+
+# Builds the whole Central bundle twice, in two directories, signs it with a key made for this run and
+# thrown away, checks it the way the Portal would and fails if any jar, POM, module file or SBOM differs
+# between the two builds. Uploads nothing to Central. Two full assembles cost 40 to 50 runner minutes, so
+# it runs on demand before a release candidate, never on a push.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to stage (never a SNAPSHOT)
+        default: 6.0.0-rehearsal
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  rehearse:
+    name: Two builds, one bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      STAGED_VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: first
+
+      # A second path, so an absolute path written into any artifact shows up as a difference.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: rebuild/second
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: |
+            21
+            25
+
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: true
+
+      - name: Make a throwaway signing key
+        run: |
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          mkdir -m 700 "$GNUPGHOME"
+          gpg --batch --pinentry-mode loopback --passphrase rehearsal \
+            --quick-gen-key "Sculk release rehearsal <rehearsal@invalid>" rsa3072 sign 1d
+          {
+            echo "ORG_GRADLE_PROJECT_signingInMemoryKey<<KEY"
+            gpg --batch --pinentry-mode loopback --passphrase rehearsal --armor --export-secret-keys
+            echo "KEY"
+            echo "ORG_GRADLE_PROJECT_signingInMemoryKeyPassword=rehearsal"
+          } >> "$GITHUB_ENV"
+
+      - name: First build, signed and checked
+        working-directory: first
+        run: >-
+          ./gradlew --no-build-cache -Pkotlin.incremental=false -Pversion="$STAGED_VERSION"
+          verifyCentralBundle writeReleaseChecksums cyclonedxBom
+
+      - name: Second build in another directory, compared with the first
+        working-directory: rebuild/second
+        run: >-
+          ./gradlew --no-build-cache -Pkotlin.incremental=false -Pversion="$STAGED_VERSION"
+          verifyCentralBundle checkReleaseReproducible
+          -Psculk.release.reference="$GITHUB_WORKSPACE/first/build/release/checksums.txt"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: success() || failure()
+        with:
+          name: release-rehearsal
+          retention-days: 7
+          path: |
+            first/build/release/checksums.txt
+            first/build/reports/central-bundle.txt
+            first/build/reports/cyclonedx/bom.json
+            rebuild/second/build/release/checksums.txt
