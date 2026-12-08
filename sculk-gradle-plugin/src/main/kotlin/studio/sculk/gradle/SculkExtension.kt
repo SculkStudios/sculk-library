@@ -90,6 +90,9 @@ public abstract class SculkExtension @Inject constructor(objects: ObjectFactory)
     /** What `sculkCompatibility` and the Doctor's SD007 and SD008 leave out. */
     public val compatibility: CompatibilitySpec = objects.newInstance(CompatibilitySpec::class.java)
 
+    /** The translation bundles `sculkTranslations` checks. */
+    public val translations: TranslationsSpec = objects.newInstance(TranslationsSpec::class.java)
+
     /** Uses the Sculk module [name], written with or without the `sculk-` prefix: `"commands-paper"`. */
     public fun module(name: String) {
         modules.add(if (name.startsWith("sculk-")) name else "sculk-$name")
@@ -128,6 +131,11 @@ public abstract class SculkExtension @Inject constructor(objects: ObjectFactory)
     /** Configures the compatibility report. */
     public fun compatibility(action: Action<CompatibilitySpec>) {
         action.execute(compatibility)
+    }
+
+    /** Configures the translation check. */
+    public fun translations(action: Action<TranslationsSpec>) {
+        action.execute(translations)
     }
 }
 
@@ -207,6 +215,27 @@ public abstract class CompatibilitySpec {
     /** Leaves [symbol] out: a class, a package ending in `.`, or `Class#member`. */
     public fun ignore(symbol: String) {
         ignored.add(symbol)
+    }
+}
+
+/**
+ * The plugin's translation bundles, `messages_<language>[_<COUNTRY>].properties` in [directory], as `sculk-text`'s
+ * `TranslationFiles.load` reads them from the jar; `sculkTranslations` checks every locale against [defaultLocale].
+ */
+@SculkStable
+public abstract class TranslationsSpec {
+    /** The directory holding the bundles. Defaults to `src/main/resources/lang`. */
+    public abstract val directory: DirectoryProperty
+
+    /** The locale the plugin passes to `TranslationFiles.load`, as `en` or `en_US`. Defaults to `en`. */
+    public abstract val defaultLocale: Property<String>
+
+    /** The plugin's own theme styles, which translations may use freely; `Theme.DEFAULT`'s styles always are. */
+    public abstract val styles: SetProperty<String>
+
+    /** Lets translations use the theme style [name] where the default text does not. */
+    public fun style(name: String) {
+        styles.add(name)
     }
 }
 

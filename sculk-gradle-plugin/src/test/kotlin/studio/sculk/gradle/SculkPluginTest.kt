@@ -24,7 +24,7 @@ class SculkPluginTest {
     @Test
     fun `applying the plugin registers metadata, loader, Doctor and run tasks`() {
         val project = project()
-        listOf("generateSculkMetadata", "generateSculkLoader", "sculkDoctor", "sculkAgentFiles", "shadowJar")
+        listOf("generateSculkMetadata", "generateSculkLoader", "sculkDoctor", "sculkTranslations", "sculkAgentFiles", "shadowJar")
             .plus(listOf("runServer", "runFolia", "runVelocity"))
             .forEach { assertNotNull(project.tasks.findByName(it), it) }
         assertNotNull(project.configurations.findByName("sculkLibrary"))
