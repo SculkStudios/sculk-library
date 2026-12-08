@@ -40,35 +40,47 @@ public final class studio/sculk/scene/BlockNodeBuilder : studio/sculk/scene/Disp
 public abstract class studio/sculk/scene/DisplayBuilder {
 	public final fun getBillboard ()Lorg/bukkit/entity/Display$Billboard;
 	public final fun getBrightness ()Lorg/bukkit/entity/Display$Brightness;
+	public final fun getGlowColor ()Lorg/bukkit/Color;
 	public final fun getInterpolationDelayTicks ()I
 	public final fun getInterpolationTicks ()I
+	public final fun getShadowRadius ()F
+	public final fun getShadowStrength ()F
 	public final fun getTransform ()Lstudio/sculk/scene/Transform;
 	public final fun getViewRange ()F
 	public final fun setBillboard (Lorg/bukkit/entity/Display$Billboard;)V
 	public final fun setBrightness (Lorg/bukkit/entity/Display$Brightness;)V
+	public final fun setGlowColor (Lorg/bukkit/Color;)V
 	public final fun setInterpolationDelayTicks (I)V
 	public final fun setInterpolationTicks (I)V
+	public final fun setShadowRadius (F)V
+	public final fun setShadowStrength (F)V
 	public final fun setTransform (Lstudio/sculk/scene/Transform;)V
 	public final fun setViewRange (F)V
 }
 
 public final class studio/sculk/scene/DisplayOptions {
 	public fun <init> ()V
-	public fun <init> (Lstudio/sculk/scene/Transform;Lorg/bukkit/entity/Display$Billboard;Lorg/bukkit/entity/Display$Brightness;FII)V
-	public synthetic fun <init> (Lstudio/sculk/scene/Transform;Lorg/bukkit/entity/Display$Billboard;Lorg/bukkit/entity/Display$Brightness;FIIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lstudio/sculk/scene/Transform;Lorg/bukkit/entity/Display$Billboard;Lorg/bukkit/entity/Display$Brightness;FIIFFLorg/bukkit/Color;)V
+	public synthetic fun <init> (Lstudio/sculk/scene/Transform;Lorg/bukkit/entity/Display$Billboard;Lorg/bukkit/entity/Display$Brightness;FIIFFLorg/bukkit/Color;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Lstudio/sculk/scene/Transform;
 	public final fun component2 ()Lorg/bukkit/entity/Display$Billboard;
 	public final fun component3 ()Lorg/bukkit/entity/Display$Brightness;
 	public final fun component4 ()F
 	public final fun component5 ()I
 	public final fun component6 ()I
-	public final fun copy (Lstudio/sculk/scene/Transform;Lorg/bukkit/entity/Display$Billboard;Lorg/bukkit/entity/Display$Brightness;FII)Lstudio/sculk/scene/DisplayOptions;
-	public static synthetic fun copy$default (Lstudio/sculk/scene/DisplayOptions;Lstudio/sculk/scene/Transform;Lorg/bukkit/entity/Display$Billboard;Lorg/bukkit/entity/Display$Brightness;FIIILjava/lang/Object;)Lstudio/sculk/scene/DisplayOptions;
+	public final fun component7 ()F
+	public final fun component8 ()F
+	public final fun component9 ()Lorg/bukkit/Color;
+	public final fun copy (Lstudio/sculk/scene/Transform;Lorg/bukkit/entity/Display$Billboard;Lorg/bukkit/entity/Display$Brightness;FIIFFLorg/bukkit/Color;)Lstudio/sculk/scene/DisplayOptions;
+	public static synthetic fun copy$default (Lstudio/sculk/scene/DisplayOptions;Lstudio/sculk/scene/Transform;Lorg/bukkit/entity/Display$Billboard;Lorg/bukkit/entity/Display$Brightness;FIIFFLorg/bukkit/Color;ILjava/lang/Object;)Lstudio/sculk/scene/DisplayOptions;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBillboard ()Lorg/bukkit/entity/Display$Billboard;
 	public final fun getBrightness ()Lorg/bukkit/entity/Display$Brightness;
+	public final fun getGlowColor ()Lorg/bukkit/Color;
 	public final fun getInterpolationDelayTicks ()I
 	public final fun getInterpolationTicks ()I
+	public final fun getShadowRadius ()F
+	public final fun getShadowStrength ()F
 	public final fun getTransform ()Lstudio/sculk/scene/Transform;
 	public final fun getViewRange ()F
 	public fun hashCode ()I

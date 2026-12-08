@@ -86,7 +86,10 @@ internal object SceneDiff {
         val before = old.display
         val after = new.display
         if (before.transform != after.transform) parts += Part.TRANSFORM
-        if (before.billboard != after.billboard || before.brightness != after.brightness || before.viewRange != after.viewRange) {
+        if (before.billboard != after.billboard || before.brightness != after.brightness || before.viewRange != after.viewRange ||
+            before.shadowRadius != after.shadowRadius || before.shadowStrength != after.shadowStrength ||
+            before.glowColor != after.glowColor
+        ) {
             parts += Part.LOOK
         }
         if (before.interpolationTicks != after.interpolationTicks || before.interpolationDelayTicks != after.interpolationDelayTicks) {
