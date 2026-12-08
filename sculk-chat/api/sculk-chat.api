@@ -55,6 +55,13 @@ public final class studio/sculk/chat/ChatChannel {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class studio/sculk/chat/ChatChoice {
+	public fun <init> (Lnet/kyori/adventure/text/Component;Ljava/lang/String;)V
+	public final fun getLabel ()Lnet/kyori/adventure/text/Component;
+	public final fun getValue ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class studio/sculk/chat/ChatFilter {
 	public abstract fun check (Lstudio/sculk/chat/FilterInput;)Lstudio/sculk/chat/FilterResult;
 }
@@ -78,6 +85,17 @@ public final class studio/sculk/chat/ChatFormat$Companion {
 	public final fun of (Ljava/lang/String;)Lstudio/sculk/chat/ChatFormat;
 }
 
+public final class studio/sculk/chat/ChatInputs {
+	public final fun ask (Lorg/bukkit/entity/Player;Lstudio/sculk/chat/ChatPrompt;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun isAsking (Lorg/bukkit/entity/Player;)Z
+}
+
+public final class studio/sculk/chat/ChatInputsKt {
+	public static final fun ChatInputs (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/chat/ChatInputs;
+	public static final fun chatPrompt (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/chat/ChatPrompt;
+	public static synthetic fun chatPrompt$default (Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/chat/ChatPrompt;
+}
+
 public abstract interface class studio/sculk/chat/ChatPlayer {
 	public abstract fun canSee (Ljava/util/UUID;)Z
 	public abstract fun getAudience ()Lnet/kyori/adventure/audience/Audience;
@@ -95,6 +113,46 @@ public final class studio/sculk/chat/ChatPosition {
 	public final fun getX ()D
 	public final fun getY ()D
 	public final fun getZ ()D
+}
+
+public final class studio/sculk/chat/ChatPrompt {
+	public final fun getCancelWord ()Ljava/lang/String;
+	public final fun getChoices ()Ljava/util/List;
+	public final fun getHideChat ()Z
+	public final fun getHint ()Ljava/lang/String;
+	public final fun getMaxLength ()I
+	public final fun getPerPage ()I
+	public final fun getQuestion ()Ljava/lang/String;
+	public final fun getRefused ()Ljava/lang/String;
+	public final fun getTimeout-UwyO8pc ()J
+}
+
+public final class studio/sculk/chat/ChatPromptBuilder {
+	public final fun check (Lkotlin/jvm/functions/Function1;)V
+	public final fun choice (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun choice (Lnet/kyori/adventure/text/Component;Ljava/lang/String;)V
+	public final fun getCancelWord ()Ljava/lang/String;
+	public final fun getHideChat ()Z
+	public final fun getHint ()Ljava/lang/String;
+	public final fun getLabels ()Lstudio/sculk/text/ChatPageLabels;
+	public final fun getMaxLength ()I
+	public final fun getPerPage ()I
+	public final fun getRefused ()Ljava/lang/String;
+	public final fun getText ()Lstudio/sculk/text/Text;
+	public final fun getTimeout-UwyO8pc ()J
+	public final fun getValues ()Ljava/util/Map;
+	public final fun getWidths ()Lstudio/sculk/text/GlyphWidths;
+	public final fun setCancelWord (Ljava/lang/String;)V
+	public final fun setHideChat (Z)V
+	public final fun setHint (Ljava/lang/String;)V
+	public final fun setLabels (Lstudio/sculk/text/ChatPageLabels;)V
+	public final fun setMaxLength (I)V
+	public final fun setPerPage (I)V
+	public final fun setRefused (Ljava/lang/String;)V
+	public final fun setText (Lstudio/sculk/text/Text;)V
+	public final fun setTimeout-LRDsOJo (J)V
+	public final fun setValues (Ljava/util/Map;)V
+	public final fun setWidths (Lstudio/sculk/text/GlyphWidths;)V
 }
 
 public final class studio/sculk/chat/ChatRecord {

@@ -70,7 +70,7 @@ public class AmountMenu internal constructor() {
 
 /**
  * Asks [player] a yes or no question in a small chest menu titled [title], with [values] as placeholders in the
- * title that are never parsed as markup, from a coroutine on any thread. Returns true for the yes button,
+ * title and item names that are never parsed as markup, from a coroutine on any thread. Returns true for the yes button,
  * false for the no button, and [Answer.Cancelled] when the player closes the menu ([Answer.Reason.CLOSED]),
  * another menu replaces it ([Answer.Reason.REPLACED]), they leave ([Answer.Reason.LEFT]) or the runtime closes
  * ([Answer.Reason.SHUT_DOWN]). Cancelling the caller closes the menu. A button answers once however fast it
@@ -93,6 +93,7 @@ public suspend fun Menus.confirm(
         menu(MenuLayout.chest(3)) {
             text = look.text
             title(title) { values }
+            itemValues(look.text, values)
             render {
                 slot(11, look.yes) { if (asked.answer(true)) close() }
                 look.info?.let { slot(13, it) }
@@ -104,7 +105,8 @@ public suspend fun Menus.confirm(
 
 /**
  * Asks [player] to pick one of [options], each shown as [icon] of it, in a chest menu of pages titled [title],
- * as [confirm] asks. Returns the option clicked, or [Answer.Cancelled] for the same reasons. Throws
+ * as [confirm] asks, with [values] in the title and item names. Returns the option clicked, or [Answer.Cancelled]
+ * for the same reasons. Throws
  * [IllegalArgumentException] for no options or a [PickMenu.rows] outside 2 to 6.
  *
  * ```kotlin
@@ -128,6 +130,7 @@ public suspend fun <T> Menus.pickOne(
         menu<Int>(MenuLayout.chest(look.rows)) {
             text = look.text
             title(title) { values }
+            itemValues(look.text, values)
             render { page ->
                 val content = (0 until (look.rows - 1) * 9).toList()
                 val current = paginate(content, shown, page, icon) { option -> if (asked.answer(option)) close() }
@@ -176,6 +179,13 @@ public suspend fun Menus.pickAmount(
             }
         }
     }
+}
+
+// The same values fill item names, so an option's label can be a component placeholder.
+private fun MenuBuilder<*>.itemValues(text: Text, values: Map<String, Any?>) {
+    if (values.isEmpty()) return
+    val resolver = text.placeholders(values)
+    placeholders { resolver }
 }
 
 /**
