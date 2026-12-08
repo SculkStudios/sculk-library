@@ -18,9 +18,10 @@ import java.util.UUID
 public interface ViewerTexts {
     /**
      * Starts drawing the text of text display [entityId] in world [world] per viewer. Every client the
-     * server sends the entity to gets [render] of its viewer instead of the entity's own text; [render]
-     * may be called on any thread, a network thread included, must be quick and must not touch the
-     * world. Closing the returned handle stops it; the entity's own text shows again.
+     * server sends the entity to gets [render] of its viewer instead of the entity's own text. An
+     * implementation calls [render] on the viewer's own thread, never a network thread, so a slow
+     * placeholder stalls no connection; until it returns, the client sees the entity's own text.
+     * Closing the returned handle stops it; the entity's own text shows again.
      */
     public fun attach(world: UUID, entityId: Int, render: (UUID) -> Component): ViewerText
 }
