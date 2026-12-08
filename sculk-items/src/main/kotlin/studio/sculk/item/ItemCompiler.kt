@@ -172,6 +172,13 @@ internal object ItemCompiler {
             }
             stack.setData(DataComponentTypes.ENCHANTMENTS, enchantments.build())
         }
+        if (spec.storedEnchantments.isNotEmpty()) {
+            val stored = ItemEnchantments.itemEnchantments()
+            spec.storedEnchantments.forEach { (key, level) ->
+                stored.add(requireNotNull(enchantment(key)) { "no enchantment $key is registered" }, level)
+            }
+            stack.setData(DataComponentTypes.STORED_ENCHANTMENTS, stored.build())
+        }
         spec.glint?.let { stack.setData(DataComponentTypes.ENCHANTMENT_GLINT_OVERRIDE, it) }
         spec.model?.let { stack.setData(DataComponentTypes.ITEM_MODEL, it) }
         spec.customModel?.let { model ->

@@ -8,6 +8,9 @@ description = "Sculk Studio items: item specs compiled to data components on eve
 
 dependencies {
     api(project(":sculk-text"))
+    // Item names in configuration resolve through the registry names; specs read from config files.
+    api(project(":sculk-registry"))
+    api(project(":sculk-config"))
     api(libs.serialization.cbor)
     // Custom items are a per-plugin service of the runtime.
     api(project(":sculk-paper"))
