@@ -45,7 +45,7 @@ public interface PositionalWaypoints {
     @SculkExperimental
     public companion object {
         /** How often each viewer's distance to their waypoints is checked. */
-        public const val CHECK_TICKS: Long = 10
+        public const val CHECK_TICKS: Int = 10
     }
 }
 

@@ -14,7 +14,7 @@ import studio.sculk.text.Text
  * [everyTicks] ticks each. A surface that uses its tag redraws at each frame without an `Update.Every`.
  */
 @SculkExperimental
-public class HudAnimation(public val frames: List<String>, public val everyTicks: Long) {
+public class HudAnimation(public val frames: List<String>, public val everyTicks: Int) {
     init {
         require(frames.isNotEmpty()) { "an animation needs at least one frame" }
         require(everyTicks >= 1) { "a frame lasts at least one tick, not $everyTicks" }

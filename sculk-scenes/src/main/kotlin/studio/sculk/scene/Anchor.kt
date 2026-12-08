@@ -30,7 +30,7 @@ public sealed class Anchor {
      * mob dies, a player quits or the entity's chunk unloads.
      */
     @SculkExperimental
-    public class Following internal constructor(public val entity: Entity, public val offset: Vec3, public val periodTicks: Long) :
+    public class Following internal constructor(public val entity: Entity, public val offset: Vec3, public val periodTicks: Int) :
         Anchor() {
         override fun toString(): String = "Following(${entity.uniqueId}, $offset, every $periodTicks ticks)"
     }
@@ -44,7 +44,7 @@ public sealed class Anchor {
         }
 
         /** Follows [entity] at [offset], checking where it is every [periodTicks], at least one. */
-        public fun following(entity: Entity, offset: Vec3 = Vec3.ZERO, periodTicks: Long = 1): Following {
+        public fun following(entity: Entity, offset: Vec3 = Vec3.ZERO, periodTicks: Int = 1): Following {
             require(periodTicks >= 1) { "a scene follows at least once a tick apart, not every $periodTicks ticks" }
             return Following(entity, offset, periodTicks)
         }

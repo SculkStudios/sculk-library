@@ -166,7 +166,7 @@ public class Huds internal constructor(
      * showed. Fails as [show] does for any rule's layout, showing nothing.
      */
     @SculkExperimental
-    public fun rules(rules: HudRules, recheckTicks: Long = DEFAULT_RECHECK_TICKS): SculkResult<SculkHandle> {
+    public fun rules(rules: HudRules, recheckTicks: Int = DEFAULT_RECHECK_TICKS): SculkResult<SculkHandle> {
         require(recheckTicks >= 1) { "rules are checked every tick at most, not every $recheckTicks" }
         rules.rules.firstNotNullOfOrNull { unsupported(it.layout) }?.let { return it }
         ruling.set(rules)
@@ -182,7 +182,7 @@ public class Huds internal constructor(
         )
     }
 
-    private fun recheck(rules: HudRules, every: Long) {
+    private fun recheck(rules: HudRules, every: Int) {
         tasks.onGlobal(delayTicks = every) {
             if (closed || ruling.get() !== rules) return@onGlobal
             plugin.server.onlinePlayers.forEach { player -> tasks.onEntity(player) { apply(player) } }
@@ -348,7 +348,7 @@ public class Huds internal constructor(
     }
 }
 
-private const val DEFAULT_RECHECK_TICKS = 100L
+private const val DEFAULT_RECHECK_TICKS = 100
 
 // Decided by class, because probing with a write would itself be refused off the main thread on Paper.
 // Folia and Canvas are regionized; Folia throws on every scoreboard write, and Canvas restores them but

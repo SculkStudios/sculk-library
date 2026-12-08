@@ -24,7 +24,7 @@ import studio.sculk.paper.PaperRuntime
 import studio.sculk.task.repeating
 
 fun startAutosave(sculk: PaperRuntime) {
-    sculk.scope.repeating(periodTicks = 20L * 60 * 5, context = ExecutionContext.Global, initialDelayTicks = 20) {
+    sculk.scope.repeating(periodTicks = 20 * 60 * 5, context = ExecutionContext.Global, initialDelayTicks = 20) {
         sculk.plugin.server.dispatchCommand(sculk.plugin.server.consoleSender, "save-all")
     }
 }
@@ -43,7 +43,7 @@ import studio.sculk.execution.SculkScope
 import studio.sculk.task.delayed
 
 fun remindLater(scope: SculkScope) {
-    scope.delayed(delayTicks = 20L * 30, context = ExecutionContext.Async) {
+    scope.delayed(delayTicks = 20 * 30, context = ExecutionContext.Async) {
         // runs once, 30 seconds from now, off the game threads
     }
 }

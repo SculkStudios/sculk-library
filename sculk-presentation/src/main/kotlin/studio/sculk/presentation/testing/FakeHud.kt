@@ -73,7 +73,7 @@ public class FakeHud(
     }
 
     /** Moves the clock on by [ticks], redrawing what an interval or a condition asks for on the way. */
-    public fun advance(ticks: Long) {
+    public fun advance(ticks: Int) {
         require(ticks >= 0) { "the clock only moves forward" }
         val until = now + ticks
         while (now < until) {

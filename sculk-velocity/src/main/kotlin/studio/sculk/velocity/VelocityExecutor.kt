@@ -38,7 +38,7 @@ public class VelocityExecutor(private val proxy: ProxyServer, private val contai
 
     override fun owns(context: ExecutionContext): Boolean = supports(context) && running.get()
 
-    override fun schedule(context: ExecutionContext, delayTicks: Long, work: SculkExecutor.Work): SculkHandle {
+    override fun schedule(context: ExecutionContext, delayTicks: Int, work: SculkExecutor.Work): SculkHandle {
         accept(context)
         return submit(work, repeating = false, context) { task ->
             if (delayTicks <= 0) {
@@ -55,7 +55,7 @@ public class VelocityExecutor(private val proxy: ProxyServer, private val contai
         }
     }
 
-    override fun scheduleRepeating(context: ExecutionContext, delayTicks: Long, periodTicks: Long, work: SculkExecutor.Work): SculkHandle {
+    override fun scheduleRepeating(context: ExecutionContext, delayTicks: Int, periodTicks: Int, work: SculkExecutor.Work): SculkHandle {
         accept(context)
         return submit(work, repeating = true, context) { task ->
             val scheduled = proxy.scheduler.buildTask(container, Runnable { mark(task) })
@@ -91,7 +91,7 @@ public class VelocityExecutor(private val proxy: ProxyServer, private val contai
         }
     }
 
-    private fun millis(ticks: Long): Long = ticks.coerceAtLeast(0) * SculkExecutor.MILLIS_PER_TICK
+    private fun millis(ticks: Int): Long = ticks.coerceAtLeast(0) * SculkExecutor.MILLIS_PER_TICK
 
     /** Retires every pending task and refuses new ones. Called when the runtime closes. */
     public fun shutdown() {

@@ -23,7 +23,7 @@ public sealed class Update {
 
     /** Every [ticks] ticks, and on placeholder changes too. */
     @SculkStable
-    public class Every(public val ticks: Long) : Update() {
+    public class Every(public val ticks: Int) : Update() {
         init {
             require(ticks > 0) { "an update interval is at least one tick" }
         }
@@ -219,7 +219,7 @@ public class HudBuilder internal constructor() {
      * is not lower-case letters, digits and underscores, or one already declared.
      */
     @SculkExperimental
-    public fun animation(name: String, everyTicks: Long, vararg frames: String) {
+    public fun animation(name: String, everyTicks: Int, vararg frames: String) {
         require(ANIMATION_NAME.matches(name)) { "an animation name is lower-case letters, digits and underscores, not '$name'" }
         require(name !in animations) { "the animation '$name' is declared twice" }
         animations[name] = HudAnimation(frames.toList(), everyTicks)

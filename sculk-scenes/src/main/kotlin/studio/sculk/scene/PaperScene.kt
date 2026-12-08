@@ -519,7 +519,7 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
             val move = plan.next(tick) ?: return
             send(Command.Animate(animation, move))
             val wait = maxOf(move.ticks, 1)
-            delayTicks(wait.toLong())
+            delayTicks(wait)
             tick += wait
         }
     }

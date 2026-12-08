@@ -23,10 +23,10 @@ public final class studio/sculk/npc/LookAt {
 	public static final field MAX_RANGE D
 	public static final field MAX_TICKS J
 	public fun <init> ()V
-	public fun <init> (DJ)V
-	public synthetic fun <init> (DJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (DI)V
+	public synthetic fun <init> (DIILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getEveryTicks ()J
+	public final fun getEveryTicks ()I
 	public final fun getRange ()D
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -88,8 +88,8 @@ public final class studio/sculk/npc/NpcBuilder {
 	public final fun getSilent ()Z
 	public final fun getSkin ()Lstudio/sculk/npc/Skin;
 	public final fun hideDescription ()V
-	public final fun lookAtPlayers (DJ)V
-	public static synthetic fun lookAtPlayers$default (Lstudio/sculk/npc/NpcBuilder;DJILjava/lang/Object;)V
+	public final fun lookAtPlayers (DI)V
+	public static synthetic fun lookAtPlayers$default (Lstudio/sculk/npc/NpcBuilder;DIILjava/lang/Object;)V
 	public final fun name (Ljava/lang/String;[Lkotlin/Pair;)V
 	public final fun nameFor (Lkotlin/jvm/functions/Function1;)V
 	public final fun onClick (Lkotlin/jvm/functions/Function1;)V
@@ -331,12 +331,12 @@ public final class studio/sculk/npc/NpcStep$ConsoleCommand : studio/sculk/npc/Np
 }
 
 public final class studio/sculk/npc/NpcStep$Delay : studio/sculk/npc/NpcStep {
-	public fun <init> (J)V
-	public final fun component1 ()J
-	public final fun copy (J)Lstudio/sculk/npc/NpcStep$Delay;
-	public static synthetic fun copy$default (Lstudio/sculk/npc/NpcStep$Delay;JILjava/lang/Object;)Lstudio/sculk/npc/NpcStep$Delay;
+	public fun <init> (I)V
+	public final fun component1 ()I
+	public final fun copy (I)Lstudio/sculk/npc/NpcStep$Delay;
+	public static synthetic fun copy$default (Lstudio/sculk/npc/NpcStep$Delay;IILjava/lang/Object;)Lstudio/sculk/npc/NpcStep$Delay;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getTicks ()J
+	public final fun getTicks ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -490,8 +490,8 @@ public final class studio/sculk/npc/testing/FakeNpcActions {
 	public final fun getItems ()Ljava/util/Map;
 	public final fun getName ()Ljava/lang/String;
 	public final fun getTranscript ()Ljava/util/List;
-	public final fun tick (J)V
-	public static synthetic fun tick$default (Lstudio/sculk/npc/testing/FakeNpcActions;JILjava/lang/Object;)V
+	public final fun tick (I)V
+	public static synthetic fun tick$default (Lstudio/sculk/npc/testing/FakeNpcActions;IILjava/lang/Object;)V
 }
 
 public final class studio/sculk/npc/testing/FakeNpcDrawing : studio/sculk/npc/NpcDrawing {

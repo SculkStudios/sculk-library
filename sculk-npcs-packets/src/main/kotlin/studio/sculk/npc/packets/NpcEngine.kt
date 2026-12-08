@@ -47,7 +47,7 @@ internal interface NpcHost {
 }
 
 /** Head tracking for a drawn NPC, per viewer. */
-internal data class Look(val range: Double, val everyTicks: Long)
+internal data class Look(val range: Double, val everyTicks: Int)
 
 /** An NPC as the engine draws it, with nothing of the server in it. */
 internal data class NpcBody(

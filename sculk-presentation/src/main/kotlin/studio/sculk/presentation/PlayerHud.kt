@@ -137,7 +137,7 @@ public class PlayerHud internal constructor(
         if (!isOpen) return
         pending?.let { if (it <= tick) return }
         pending = tick
-        val delay = (tick - now()).coerceAtLeast(1)
+        val delay = (tick - now()).coerceIn(1, Int.MAX_VALUE.toLong()).toInt()
         // Refused only while the plugin disables, when its scope closes every HUD.
         huds.tasks.onEntity(player, delayTicks = delay, refused = { pending = null }) { run(tick) }
     }

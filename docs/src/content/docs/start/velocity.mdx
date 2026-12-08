@@ -87,7 +87,7 @@ class MyProxyPlugin @Inject constructor(
     container: PluginContainer,
 ) : SculkVelocityPlugin(proxy, logger, dataDirectory, container) {
     override suspend fun start() {
-        sculk.scope.repeating(periodTicks = 20L * 60, context = ExecutionContext.Proxy) {
+        sculk.scope.repeating(periodTicks = 20 * 60, context = ExecutionContext.Proxy) {
             logger.info("${proxy.playerCount} players online.")
         }
     }

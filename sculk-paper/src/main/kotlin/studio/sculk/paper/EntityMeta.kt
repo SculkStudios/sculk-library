@@ -66,6 +66,6 @@ public class EntityMeta internal constructor(runtime: PaperRuntime, events: Scul
     public val ownerCount: Int get() = values.ownerCount
 
     private companion object {
-        const val SWEEP_TICKS = 1_200L
+        const val SWEEP_TICKS = 1_200
     }
 }

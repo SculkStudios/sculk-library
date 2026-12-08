@@ -65,10 +65,10 @@ public class FakeMenu<S : Any>(public val spec: MenuSpec<S>, state: S, public va
      * Lets [ticks] pass: a menu that ticks draws again with its render's ticks advanced, as on a server, at every
      * interval it crosses. Throws [IllegalArgumentException] for fewer than one tick.
      */
-    public fun tick(ticks: Long = 1) {
+    public fun tick(ticks: Int = 1) {
         require(ticks >= 1) { "tick at least once, not $ticks" }
         val every = spec.tickEvery
-        if (every == 0L) {
+        if (every == 0) {
             this.ticks += ticks
             return
         }

@@ -30,7 +30,7 @@ internal class PaperEmitter(
             val duration = spec.durationTicks
             while (duration == null || tick < duration) {
                 effects.locate(origin)?.let { at -> draw(at, tick) }
-                delayTicks(spec.periodTicks.toLong())
+                delayTicks(spec.periodTicks)
                 tick += spec.periodTicks
             }
         }
@@ -97,7 +97,7 @@ internal class PaperPlayback(private val effects: PaperEffects, override val cue
         job = effects.scope.launch(context) {
             var now = 0
             for (step in cue.steps) {
-                if (step.tick > now) delayTicks((step.tick - now).toLong())
+                if (step.tick > now) delayTicks(step.tick - now)
                 now = step.tick
                 play(step)
             }

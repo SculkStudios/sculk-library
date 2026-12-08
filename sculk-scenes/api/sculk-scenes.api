@@ -9,14 +9,14 @@ public final class studio/sculk/scene/Anchor$At : studio/sculk/scene/Anchor {
 
 public final class studio/sculk/scene/Anchor$Companion {
 	public final fun at (Lorg/bukkit/Location;)Lstudio/sculk/scene/Anchor$At;
-	public final fun following (Lorg/bukkit/entity/Entity;Lstudio/sculk/scene/Vec3;J)Lstudio/sculk/scene/Anchor$Following;
-	public static synthetic fun following$default (Lstudio/sculk/scene/Anchor$Companion;Lorg/bukkit/entity/Entity;Lstudio/sculk/scene/Vec3;JILjava/lang/Object;)Lstudio/sculk/scene/Anchor$Following;
+	public final fun following (Lorg/bukkit/entity/Entity;Lstudio/sculk/scene/Vec3;I)Lstudio/sculk/scene/Anchor$Following;
+	public static synthetic fun following$default (Lstudio/sculk/scene/Anchor$Companion;Lorg/bukkit/entity/Entity;Lstudio/sculk/scene/Vec3;IILjava/lang/Object;)Lstudio/sculk/scene/Anchor$Following;
 }
 
 public final class studio/sculk/scene/Anchor$Following : studio/sculk/scene/Anchor {
 	public final fun getEntity ()Lorg/bukkit/entity/Entity;
 	public final fun getOffset ()Lstudio/sculk/scene/Vec3;
-	public final fun getPeriodTicks ()J
+	public final fun getPeriodTicks ()I
 	public fun toString ()Ljava/lang/String;
 }
 

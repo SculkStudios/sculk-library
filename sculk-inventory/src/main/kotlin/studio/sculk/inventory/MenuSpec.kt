@@ -294,7 +294,7 @@ public class MenuRender<S : Any> internal constructor(
      * [MenuBuilder.tickEvery] so they do. [onClick] runs whichever frame is shown.
      */
     @SculkExperimental
-    public fun animate(slot: Int, frames: List<ItemSpec>, everyTicks: Long = 1, onClick: (MenuClick<S>.() -> Unit)? = null) {
+    public fun animate(slot: Int, frames: List<ItemSpec>, everyTicks: Int = 1, onClick: (MenuClick<S>.() -> Unit)? = null) {
         require(frames.isNotEmpty()) { "an animation needs at least one frame" }
         require(everyTicks >= 1) { "a frame lasts at least one tick, not $everyTicks" }
         slot(slot, frames[((ticks / everyTicks) % frames.size).toInt()], onClick)
@@ -522,7 +522,7 @@ public class MenuSpec<S : Any> internal constructor(
     private val ingredients: Map<Char, Ingredient<S>> = emptyMap(),
     internal val inputs: List<MenuInput> = emptyList(),
     internal val inputChanges: Map<MenuInput, MenuClick<S>.() -> Unit> = emptyMap(),
-    internal val tickEvery: Long = 0,
+    internal val tickEvery: Int = 0,
     internal val watching: PlaceholderRegistry? = null,
 ) {
     /** Each input slot's input. */
@@ -554,7 +554,7 @@ public class MenuBuilder<S : Any> internal constructor(private val layout: MenuL
     private val ingredients = linkedMapOf<Char, Ingredient<S>>()
     private val inputs = mutableListOf<MenuInput>()
     private val inputChanges = linkedMapOf<MenuInput, MenuClick<S>.() -> Unit>()
-    private var tickEvery = 0L
+    private var tickEvery = 0
     private var watching: PlaceholderRegistry? = null
 
     /** Renders titles and item names; set it to use a theme. */
@@ -614,7 +614,7 @@ public class MenuBuilder<S : Any> internal constructor(private val layout: MenuL
      * item changed are written.
      */
     @SculkExperimental
-    public fun tickEvery(ticks: Long) {
+    public fun tickEvery(ticks: Int) {
         require(ticks in 1..MAX_TICK_INTERVAL) { "a menu ticks every 1 to $MAX_TICK_INTERVAL ticks, not $ticks" }
         tickEvery = ticks
     }

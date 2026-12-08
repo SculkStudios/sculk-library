@@ -304,7 +304,7 @@ class ExecutionTest {
     }
 
     private class ThrowingForRegions(private val inner: FakeExecutor, private val thrown: RuntimeException) : SculkExecutor by inner {
-        override fun schedule(context: ExecutionContext, delayTicks: Long, work: SculkExecutor.Work): SculkHandle =
+        override fun schedule(context: ExecutionContext, delayTicks: Int, work: SculkExecutor.Work): SculkHandle =
             if (context is ExecutionContext.Region) throw thrown else inner.schedule(context, delayTicks, work)
     }
 }
