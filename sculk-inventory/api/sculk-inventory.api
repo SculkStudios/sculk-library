@@ -418,6 +418,25 @@ public final class studio/sculk/inventory/TradeMenuBuilder {
 	public static synthetic fun trade$default (Lstudio/sculk/inventory/TradeMenuBuilder;Lstudio/sculk/item/ItemSpec;[Lstudio/sculk/item/ItemSpec;ILkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 }
 
+public final class studio/sculk/inventory/Workstation : java/lang/Enum {
+	public static final field ANVIL Lstudio/sculk/inventory/Workstation;
+	public static final field CARTOGRAPHY_TABLE Lstudio/sculk/inventory/Workstation;
+	public static final field CRAFTING Lstudio/sculk/inventory/Workstation;
+	public static final field ENCHANTING Lstudio/sculk/inventory/Workstation;
+	public static final field GRINDSTONE Lstudio/sculk/inventory/Workstation;
+	public static final field LOOM Lstudio/sculk/inventory/Workstation;
+	public static final field SMITHING Lstudio/sculk/inventory/Workstation;
+	public static final field STONECUTTER Lstudio/sculk/inventory/Workstation;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/inventory/Workstation;
+	public static fun values ()[Lstudio/sculk/inventory/Workstation;
+}
+
+public final class studio/sculk/inventory/WorkstationsKt {
+	public static final fun openWorkstation (Lstudio/sculk/inventory/Menus;Lorg/bukkit/entity/Player;Lstudio/sculk/inventory/Workstation;Ljava/lang/String;Ljava/util/Map;)V
+	public static synthetic fun openWorkstation$default (Lstudio/sculk/inventory/Menus;Lorg/bukkit/entity/Player;Lstudio/sculk/inventory/Workstation;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)V
+}
+
 public final class studio/sculk/inventory/testing/FakeMenu {
 	public fun <init> (Lstudio/sculk/inventory/MenuSpec;Ljava/lang/Object;Lorg/bukkit/entity/Player;)V
 	public final fun click (ILorg/bukkit/event/inventory/ClickType;)Z

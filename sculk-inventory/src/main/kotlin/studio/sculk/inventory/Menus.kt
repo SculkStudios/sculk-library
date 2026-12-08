@@ -235,7 +235,7 @@ public class Menus internal constructor(
 
     // Paper forbids changing a player's open inventory inside an inventory event, so these always wait a
     // tick; once the scope has closed nothing opens, as the listeners that lock the view are gone.
-    private fun nextTick(player: Player, action: () -> Unit) {
+    internal fun nextTick(player: Player, action: () -> Unit) {
         tasks.onEntity(player, delayTicks = 1) { if (!shutDown) action() }
     }
 
