@@ -95,6 +95,12 @@ public interface Dialect {
      */
     public fun ordered(column: String, type: ColumnType): String = column
 
+    /**
+     * The clause appended to a select so it locks the rows it returns until the transaction ends;
+     * null when the engine has no row locks, as SQLite, whose transactions already run one at a time.
+     */
+    public val forUpdate: String? get() = "FOR UPDATE"
+
     /** [expression] in an `ORDER BY`, with nulls first when ascending and last when descending. */
     public fun order(expression: String, descending: Boolean): String = if (descending) "$expression DESC" else "$expression ASC"
 

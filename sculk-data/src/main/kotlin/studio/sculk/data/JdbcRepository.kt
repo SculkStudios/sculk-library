@@ -100,6 +100,7 @@ internal class JdbcRepository<T : Any, K : Any>(
     }
 
     override suspend fun select(query: Query): SculkResult<List<T>> {
+        check(!query.locking || database.inTransaction()) { LOCK_OUTSIDE_TRANSACTION }
         val sql = compiler.select(query)
         return database.withConnection("read from $table") { connection ->
             connection.prepareStatement(sql.text).use { statement ->
@@ -188,6 +189,9 @@ internal class JdbcRepository<T : Any, K : Any>(
         const val BATCH = 500
     }
 }
+
+internal const val LOCK_OUTSIDE_TRANSACTION =
+    "forUpdate locks rows until the transaction ends, so it needs Database.transaction; outside one it would protect nothing."
 
 /** A text key no engine can be trusted to store, or null when [key] is fine. */
 internal fun textKeyFailure(schema: EntitySchema<*>, key: Any?): SculkFailure? {

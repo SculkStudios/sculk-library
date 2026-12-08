@@ -23,7 +23,10 @@ public interface Repository<T : Any, K : Any> {
     /** Adds [entity]. Fails with [DatabaseFailure.ConstraintViolated] when its key is taken. */
     public suspend fun insert(entity: T): SculkResult<Unit>
 
-    /** Adds [entity], or replaces every column of the row with its key. */
+    /**
+     * Adds [entity], or replaces every column of the row with its key. Writing back an entity read
+     * earlier undoes every change made to the row since; change single columns with [update].
+     */
     public suspend fun upsert(entity: T): SculkResult<Unit>
 
     /** [insert] for every entity in one batch: all are added, or none. */
@@ -76,8 +79,11 @@ public interface Repository<T : Any, K : Any> {
 
     /**
      * Sets [assignments] on every row matching [where] and returns how many rows matched, changed or
-     * not. Throws as [select] does, and for no assignments, a property set twice, the key, or null
-     * for a property that is not nullable.
+     * not. The condition and the change are one statement, so a guard in [where] holds when the row
+     * changes: `update((id eq player) and (balance ge price), balance minus price)` returns 0 when the
+     * balance no longer covers the price, however many spends race (see [Database.transaction]).
+     * Columns not assigned are left as they are. Throws as [select] does, and for no assignments, a
+     * property set twice, the key, or null for a property that is not nullable.
      */
     public suspend fun update(where: Condition, vararg assignments: Assignment): SculkResult<Int>
 

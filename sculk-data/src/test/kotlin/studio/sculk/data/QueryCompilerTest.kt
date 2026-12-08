@@ -79,6 +79,28 @@ class QueryCompilerTest {
     }
 
     @Test
+    fun `plus and minus change the column in the engine instead of writing a value read earlier`() {
+        val update = compiler.update((group ge 60), listOf(group minus 60, field<Float>("weight") plus 1.5f))
+
+        assertEquals("""UPDATE "order" SET "group" = "group" - ?, "weight" = "weight" + ? WHERE "group" >= ?""", update.text)
+        assertEquals(listOf(60, 1.5f, 60), update.values())
+    }
+
+    @Test
+    fun `plus and minus refuse text, booleans and a null delta`() {
+        assertThrows<IllegalArgumentException> { note plus "x" }
+        assertThrows<IllegalArgumentException> { field<Boolean>("flag") minus true }
+        assertThrows<IllegalArgumentException> { field<Int?>("group") plus null }
+    }
+
+    @Test
+    fun `a locking query ends in the dialect's row lock`() {
+        val sql = compiler.select(Query.where(group eq 1).limit(1).forUpdate())
+
+        assertEquals("""SELECT "key", "group", "note", "weight", "rank" FROM "order" WHERE "group" = ? LIMIT ? FOR UPDATE""", sql.text)
+    }
+
+    @Test
     fun `properties the entity lacks or values of another type are refused before any SQL`() {
         assertThrows<IllegalArgumentException> { compiler.count(field<Int>("missing") eq 1) }
         assertThrows<IllegalArgumentException> { compiler.count(field<String>("group") eq "1") }
