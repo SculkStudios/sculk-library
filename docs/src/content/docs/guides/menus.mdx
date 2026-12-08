@@ -204,6 +204,32 @@ read on the thread that owns its region, so it works on Folia.
 Paper 1.21.4 has no client-only sign editor, so there `sign` returns an `UnsupportedCapability`
 failure; ask with `textPrompt` instead.
 
+## Asking from a coroutine
+
+`menus.ask(player, prompt)` (`@SculkExperimental`) opens a text or sign prompt and suspends until it
+ends, so the answer comes back where the code continues instead of in a callback. It returns an
+`Answer`: `Answer.Given(value)`, or `Answer.Cancelled(reason)` with `CLOSED`, `REPLACED`, `LEFT`,
+`SHUT_DOWN` or, for a sign on Paper 1.21.4, `UNSUPPORTED`. A prompt asked this way needs no
+`onAnswer`. Cancelling the coroutine closes the prompt, and no answer arrives later.
+
+Click handlers start such work with `launch`, which runs on the player's thread in a coroutine scope
+of the player's own. Closing the menu does not end it, so it can ask and then open the menu again;
+the player leaving or the runtime closing cancels it:
+
+```kotlin
+slot(15, item(Material.NAME_TAG) { name = "Rename" }) {
+    launch {
+        val answer = menus.ask(player, textPrompt("<primary>Name your shop") { initial = state.name })
+        val name = answer.getOrNull() ?: return@launch
+        val saved = shops.rename(player, name) // suspends, for example on a database
+        menus.open(player, shopMenu, saved)
+    }
+}
+```
+
+`update { }` and `close()` reach the session from inside `launch`, and do nothing once it has
+closed. A `CancellationException` is never caught for you: let it propagate.
+
 ## Trading
 
 `tradeMenu` opens a villager's trading screen with your own offers. Vanilla moves the items; each

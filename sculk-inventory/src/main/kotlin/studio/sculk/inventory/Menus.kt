@@ -1,5 +1,9 @@
+@file:OptIn(SculkExperimental::class)
+
 package studio.sculk.inventory
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
 import org.bukkit.Bukkit
 import org.bukkit.entity.Player
@@ -12,21 +16,27 @@ import org.bukkit.event.inventory.InventoryClickEvent
 import org.bukkit.event.inventory.InventoryCloseEvent
 import org.bukkit.event.inventory.InventoryDragEvent
 import org.bukkit.event.inventory.InventoryType
+import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.inventory.Inventory
 import org.bukkit.inventory.InventoryHolder
 import org.bukkit.inventory.ItemStack
 import org.bukkit.plugin.Plugin
-import studio.sculk.ResourceScope
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
+import studio.sculk.execution.ExecutionContext
+import studio.sculk.execution.SculkScope
 import studio.sculk.execution.WrongContextException
 import studio.sculk.item.ItemSpec
 import studio.sculk.paper.OwnerTasks
 import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.ref
 import studio.sculk.paper.service
+import studio.sculk.task.Answer
+import studio.sculk.task.AnswerOnce
 import studio.sculk.text.Text
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -38,7 +48,7 @@ import java.util.logging.Level
  */
 @SculkStable
 public fun Menus(runtime: PaperRuntime): Menus =
-    runtime.service(Menus::class) { Menus(runtime.plugin, runtime.ownerTasks, runtime.scope.resources, runtime.developmentMode) }
+    runtime.service(Menus::class) { Menus(runtime.plugin, runtime.ownerTasks, runtime.scope, runtime.developmentMode) }
 
 /**
  * Opens [MenuSpec]s for players and enforces their interaction policy. One per plugin, from
@@ -51,7 +61,7 @@ public fun Menus(runtime: PaperRuntime): Menus =
 public class Menus internal constructor(
     internal val plugin: Plugin,
     internal val tasks: OwnerTasks,
-    scope: ResourceScope,
+    private val scope: SculkScope,
     private val development: Boolean = false,
 ) {
     /**
@@ -87,7 +97,24 @@ public class Menus internal constructor(
             plugin.server.pluginManager.registerEvents(it, plugin)
             plugin.server.pluginManager.registerEvents(it.edits, plugin)
         }
-        scope.onClose(::closeAll)
+        scope.resources.onClose(::closeAll)
+    }
+
+    // Coroutines click handlers launch, per player: they outlive a menu that closes, so one can ask
+    // through a prompt and reopen the menu, and end when the player leaves or the runtime closes.
+    private val players = ConcurrentHashMap<UUID, SculkScope>()
+
+    /**
+     * Starts [block] on [player]'s thread in their coroutine scope of this `Menus`; see [MenuClick.launch].
+     * Throws [IllegalStateException] once the runtime has closed.
+     */
+    internal fun launch(player: Player, block: suspend CoroutineScope.() -> Unit): Job {
+        val owner = players.computeIfAbsent(player.uniqueId) { scope.child("menus-${player.name}") }
+        return owner.launch(owner.execution.dispatcher(ExecutionContext.Entity(player.ref)), block = block)
+    }
+
+    private fun left(player: Player) {
+        players.remove(player.uniqueId)?.close()
     }
 
     // The listeners cancel every click on a view this instance opened, so they stay registered until each
@@ -119,22 +146,73 @@ public class Menus internal constructor(
 
     /**
      * Opens [prompt] in an anvil for [player] on their next tick, in place of what they have open. Safe to
-     * call from a menu click handler: the open never happens inside the click event.
+     * call from a menu click handler: the open never happens inside the click event. Throws
+     * [IllegalArgumentException] when [prompt] has no `onAnswer`; [ask] returns the answer instead.
      */
     public fun prompt(player: Player, prompt: TextPrompt) {
-        nextTick(player) { views.prompt(player, prompt) }
+        requireNotNull(prompt.answer) { "a prompt opened with prompt() needs onAnswer; ask() returns the answer instead" }
+        nextTick(player) { views.prompt(player, prompt, AnswerOnce()) }
     }
 
     /**
      * Opens [prompt] on a sign only [player] sees, on their next tick, in place of a sign prompt they had,
      * which is cancelled. The real block under the sign is shown again once the prompt ends. Fails with
-     * [SculkFailure.UnsupportedCapability] on Paper 1.21.4, which has no client-only sign editor.
+     * [SculkFailure.UnsupportedCapability] on Paper 1.21.4, which has no client-only sign editor. Throws
+     * [IllegalArgumentException] when [prompt] has no `onAnswer`; [ask] returns the lines instead.
      */
     @SculkExperimental
     public fun sign(player: Player, prompt: SignPrompt): SculkResult<Unit> {
+        requireNotNull(prompt.answer) { "a sign prompt opened with sign() needs onAnswer; ask() returns the answer instead" }
         val prompts = signs ?: return SculkFailure.UnsupportedCapability("Sign prompts", "Paper 1.21.4 has no client-only sign editor")
-        nextTick(player) { prompts.show(player, prompt) }
+        nextTick(player) { prompts.show(player, prompt, AnswerOnce()) }
         return SculkResult.ok()
+    }
+
+    /**
+     * Asks [player] for one line of text in an anvil, as [prompt] does, from a coroutine on any thread, and
+     * returns what they answered. The anvil opens on their next tick. The ask ends with
+     * [Answer.Cancelled] when they close it ([Answer.Reason.CLOSED]), another prompt or view replaces it
+     * ([Answer.Reason.REPLACED]), they leave ([Answer.Reason.LEFT]) or the runtime closes
+     * ([Answer.Reason.SHUT_DOWN]). Cancelling the caller closes the anvil. [TextPromptBuilder.onAnswer]
+     * and [TextPromptBuilder.onCancel], when given, still run as for [prompt].
+     */
+    @SculkExperimental
+    public suspend fun ask(player: Player, prompt: TextPrompt): Answer<String> {
+        val asked = AnswerOnce<String>()
+        whenOpened(player, asked) { views.prompt(player, prompt, asked) }
+        return asked.await { tasks.onEntity(player) { views.dismiss(player, asked) } }
+    }
+
+    /**
+     * Asks [player] for the lines of a sign, as [sign] does, from a coroutine on any thread, and returns
+     * the four cleaned lines. Ends with [Answer.Cancelled] as the anvil [ask] does, and at once with
+     * [Answer.Reason.UNSUPPORTED] on Paper 1.21.4, which has no client-only sign editor.
+     */
+    @SculkExperimental
+    public suspend fun ask(player: Player, prompt: SignPrompt): Answer<List<String>> {
+        val prompts = signs ?: return Answer.Cancelled(Answer.Reason.UNSUPPORTED)
+        val asked = AnswerOnce<List<String>>()
+        whenOpened(player, asked) { prompts.show(player, prompt, asked) }
+        return asked.await { tasks.onEntity(player) { prompts.dismiss(player, asked) } }
+    }
+
+    // Opens on the player's next tick, as every view does; the ask ends at once when it never opens.
+    private fun whenOpened(player: Player, asked: AnswerOnce<*>, open: () -> Unit) {
+        // Written and read on the player's thread: settled runs after the work, or instead of it once the player left.
+        var opened = false
+        tasks.onEntity(
+            player,
+            delayTicks = 1,
+            refused = { asked.cancel(Answer.Reason.SHUT_DOWN) },
+            settled = { if (!opened) asked.cancel(Answer.Reason.LEFT) },
+        ) {
+            if (shutDown) {
+                asked.cancel(Answer.Reason.SHUT_DOWN)
+            } else {
+                open()
+                opened = true
+            }
+        }
     }
 
     /** Opens [menu]'s trading screen for [player] on their next tick, in place of what they have open. */
@@ -219,6 +297,11 @@ public class Menus internal constructor(
         fun onClose(event: InventoryCloseEvent) {
             event.inventory.session()?.closed(event.inventory)
         }
+
+        @EventHandler(priority = EventPriority.MONITOR)
+        fun onQuit(event: PlayerQuitEvent) {
+            left(event.player)
+        }
     }
 }
 
@@ -288,6 +371,8 @@ public class MenuSession<S : Any> internal constructor(
         override fun close() = this@MenuSession.close()
 
         override fun <T : Any> open(menu: MenuSpec<T>, state: T) = openNext(menu, state)
+
+        override fun launch(block: suspend CoroutineScope.() -> Unit): Job = menus.launch(player, block)
     }
 
     // Set the moment a close or a next menu is asked for: the view stays up until the next tick, and a

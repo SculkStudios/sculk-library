@@ -2,6 +2,8 @@
 
 package studio.sculk.inventory
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
 import org.bukkit.entity.Player
 import org.bukkit.event.inventory.ClickType
@@ -66,6 +68,17 @@ public class MenuClick<S : Any> internal constructor(
     public fun <T : Any> open(menu: MenuSpec<T>, state: T) {
         control.open(menu, state)
     }
+
+    /**
+     * Starts [block] on the player's own thread, for work that suspends, such as loading from a database
+     * or asking through a prompt: `launch { val gold = bank.balance(player); update { it.copy(gold = gold) } }`.
+     * It starts at once, on the player's thread, and runs in the player's coroutine scope of their `Menus`: closing
+     * this menu does not end it, so it may ask through `Menus.ask` and open the menu again; the player
+     * leaving or the runtime closing cancels it. [update] and [close] reach this session from there, and do
+     * nothing once it has closed. A failure is reported like any failed coroutine of the plugin.
+     */
+    @SculkExperimental
+    public fun launch(block: suspend CoroutineScope.() -> Unit): Job = control.launch(block)
 }
 
 /** What a click handler can ask of its session; a tab's handlers get one scoped to that tab's state. */
@@ -80,6 +93,8 @@ internal interface MenuControl<S : Any> {
     fun close()
 
     fun <T : Any> open(menu: MenuSpec<T>, state: T)
+
+    fun launch(block: suspend CoroutineScope.() -> Unit): Job
 }
 
 /** A page of a list, see [MenuRender.paginate]. */

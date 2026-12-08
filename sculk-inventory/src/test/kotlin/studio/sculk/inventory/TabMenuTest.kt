@@ -17,14 +17,13 @@ import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
-import studio.sculk.ResourceScope
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.item.item
 
 /** Tab menus driven through the real listeners by a [FakeServer]. */
 class TabMenuTest {
     private val server = FakeServer.start()
-    private val scope = ResourceScope.root("tabs-test")
+    private val scope = server.scope("tabs-test")
     private val resolvers = mutableListOf<TagResolver>()
     private val menus = Menus(server.plugin, server.tasks, scope).apply {
         icon = { _, _, resolver ->

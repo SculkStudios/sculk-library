@@ -14,6 +14,7 @@ import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
+import studio.sculk.task.Answer
 import studio.sculk.text.Text
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -100,8 +101,8 @@ internal object RegisteredDialogs {
      * the latest showing Sculk made to that player, of it or of a list that opens it, once; one with
      * placements for anyone.
      */
-    fun admits(showings: DialogShowings, player: UUID, key: Key, entry: Registered): Admission? {
-        val shown = showings.answerRegistered(player, key)
+    fun admits(showings: DialogShowings, player: UUID, key: Key, entry: Registered, press: DialogPress): Admission? {
+        val shown = showings.answerRegistered(player, key, press)
         return if (shown != null || entry.placements.isNotEmpty()) Admission(shown) else null
     }
 
@@ -126,25 +127,25 @@ internal object RegisteredDialogs {
         val quits = object : Listener {
             @EventHandler
             fun onQuit(event: PlayerQuitEvent) {
-                showings.forget(event.player.uniqueId)
+                showings.forget(event.player.uniqueId, Answer.Reason.LEFT)
                 trails.forget(event.player.uniqueId)
             }
         }
         plugin.server.pluginManager.registerEvents(quits, plugin)
         val clicks = adapter.listen(plugin, { entries[it]?.spec }) { player, key, press ->
             val entry = entries[key] ?: return@listen
-            val admission = admits(showings, player.uniqueId, key, entry) ?: return@listen
-            val spec = entry.spec.pressed(press.entry) ?: return@listen
-            val button = spec.buttons.getOrNull(press.button) ?: return@listen
+            // A press naming a button the dialog lacks never uses up the showing.
+            val pressed = entry.spec.pressed(press) ?: return@listen
+            val admission = admits(showings, player.uniqueId, key, entry, press) ?: return@listen
             if (!player.isOnline || !plugin.isEnabled) return@listen
             onPlayer(player) {
                 val allowed = try {
                     entry.canPress?.invoke(player) != false
                 } catch (failure: Exception) {
-                    plugin.logger.log(Level.SEVERE, "A dialog press check for '${button.label}' failed for ${player.name}", failure)
+                    plugin.logger.log(Level.SEVERE, "A dialog press check for '${pressed.button.label}' failed for ${player.name}", failure)
                     false
                 }
-                if (allowed) act.run(player, admission.showing, spec, button, press.values)
+                if (allowed) act.run(player, admission.showing, pressed.spec, pressed.button, press.values)
             }
         }
         return AutoCloseable {

@@ -1,5 +1,7 @@
 package studio.sculk.inventory
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
 import org.bukkit.Material
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
@@ -12,14 +14,14 @@ import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
-import studio.sculk.ResourceScope
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.execution.WrongContextException
 import studio.sculk.item.item
 
 /** Menus driven through the real listeners by a [FakeServer]: what a click can and cannot make happen. */
 class MenuSessionTest {
     private val server = FakeServer.start()
-    private val scope = ResourceScope.root("menus-test")
+    private val scope = server.scope("menus-test")
     private val menus = Menus(server.plugin, server.tasks, scope).apply { icon = { _, _, _ -> null } }
     private val steve = server.player("Steve")
     private val gem = item(Material.EMERALD)
@@ -92,6 +94,34 @@ class MenuSessionTest {
     }
 
     @Test
+    @OptIn(SculkExperimental::class)
+    fun `work a click launches runs on the player's thread, outlives the menu closing and ends when the player leaves`() {
+        val waiting = CompletableDeferred<Unit>()
+        var job: Job? = null
+        var ranOwned = false
+        val menu = menu<Int>(MenuLayout.chest(1)) {
+            render {
+                slot(0, gem) {
+                    job = launch {
+                        ranOwned = server.owned
+                        waiting.await()
+                    }
+                }
+            }
+        }
+        menus.open(steve.player, menu, 0)
+        steve.click(0)
+        server.tick()
+        val launched = checkNotNull(job)
+        assertTrue(ranOwned)
+        steve.player.closeInventory()
+        server.tick()
+        assertTrue(launched.isActive, "closing the menu leaves the work running, so it can ask and reopen")
+        steve.quit()
+        assertTrue(launched.isCancelled)
+    }
+
+    @Test
     fun `a disabling plugin whose tasks are refused still empties every menu and lets the rest close`() {
         val alex = server.player("Alex")
         menus.open(steve.player, claimMenu(mutableListOf()), 0)
@@ -103,6 +133,13 @@ class MenuSessionTest {
         inventories.forEach { inventory -> assertTrue((0 until inventory.size).all { inventory.getItem(it) == null }) }
         assertEquals(1, server.logged.count { it.startsWith("WARNING") && it.contains("could not reach") }, "${server.logged}")
         assertTrue(InventoryClickEvent.getHandlerList().registeredListeners.none { it.plugin === server.plugin })
+    }
+
+    @Test
+    @OptIn(SculkExperimental::class)
+    fun `a prompt opened without asking needs onAnswer, which ask returns instead`() {
+        assertThrows<IllegalArgumentException> { menus.prompt(steve.player, textPrompt("Name") {}) }
+        assertThrows<IllegalArgumentException> { menus.sign(steve.player, signPrompt {}) }
     }
 
     @Test

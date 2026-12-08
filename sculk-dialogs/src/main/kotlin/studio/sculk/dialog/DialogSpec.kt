@@ -108,7 +108,12 @@ public class DialogResponse internal constructor(
     public val player: Player,
     private val spec: DialogSpec,
     private val values: Map<String, Any?>,
+    button: DialogButton,
 ) {
+    /** The button the player pressed. */
+    @SculkExperimental
+    public val button: DialogButton = button
+
     /**
      * What the player typed in the text input [key], plain text and never markup; null when it is
      * missing or longer than the input allows. Throws when the dialog has no text input [key].
@@ -307,6 +312,16 @@ public class DialogSpec internal constructor(
 
     /** The spec a press names: this one, or inline entry [entry] of a list; null when there is no such entry. */
     internal fun pressed(entry: Int?): DialogSpec? = if (entry == null) this else (entries.getOrNull(entry) as? DialogEntry.Inline)?.spec
+
+    /** What [press] pressed in this dialog, or null when the client named a list entry or button it does not have. */
+    internal fun pressed(press: DialogPress): Pressed? {
+        val spec = pressed(press.entry) ?: return null
+        val button = spec.buttons.getOrNull(press.button) ?: return null
+        return Pressed(spec, button)
+    }
+
+    /** A button of [spec], the dialog itself or the list entry it belongs to. */
+    internal class Pressed(val spec: DialogSpec, val button: DialogButton)
 
     /** The registered dialogs this one lets the client open without the server: its registered entries. */
     internal val registeredEntries: Set<Key>
