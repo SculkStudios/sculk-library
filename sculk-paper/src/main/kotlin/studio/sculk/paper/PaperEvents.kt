@@ -14,7 +14,6 @@ import org.bukkit.event.player.PlayerEvent
 import org.bukkit.event.vehicle.VehicleEvent
 import org.bukkit.plugin.EventExecutor
 import studio.sculk.SculkHandle
-import studio.sculk.annotation.SculkStable
 import studio.sculk.event.EventPriority
 import studio.sculk.event.SculkEvents
 import studio.sculk.execution.ExecutionContext
@@ -30,8 +29,7 @@ import org.bukkit.event.EventPriority as BukkitPriority
  * that owns a handler list and refuses abstract ones. On Folia and Canvas, events fire in parallel
  * across regions, so state shared between handlers must be thread-safe.
  */
-@SculkStable
-public class PaperEvents internal constructor(private val runtime: PaperRuntime) : SculkEvents {
+internal class PaperEvents(private val runtime: PaperRuntime) : SculkEvents {
     override fun <E : Any> listen(type: KClass<E>, priority: EventPriority, includeCancelled: Boolean, handler: (E) -> Unit): SculkHandle =
         register(type, priority.bukkit, includeCancelled) { event -> handler(event) }
 

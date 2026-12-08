@@ -1,4 +1,4 @@
-package studio.sculk.chat.adapter
+package studio.sculk.paper.adapter
 
 import io.papermc.paper.connection.PlayerGameConnection
 import io.papermc.paper.event.player.PlayerCustomClickEvent
@@ -10,7 +10,7 @@ import org.bukkit.event.EventHandler
 import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
 import org.bukkit.plugin.Plugin
-import studio.sculk.chat.CustomClickAdapter
+import studio.sculk.paper.CustomClickAdapter
 
 /** Paper 1.21.7 and later. Instantiated by name only, after a probe found custom clicks. */
 internal class PaperCustomClicks : CustomClickAdapter {

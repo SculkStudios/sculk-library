@@ -2,9 +2,9 @@ package studio.sculk.item.testing
 
 import net.kyori.adventure.key.Key
 import org.bukkit.inventory.ItemStack
-import studio.sculk.ResourceScope
 import studio.sculk.SculkHandle
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.execution.SculkScope
 import studio.sculk.item.CustomBlocks
 import studio.sculk.item.CustomFurniture
 import studio.sculk.item.CustomItemSource
@@ -58,7 +58,7 @@ public class FakeCustomItemSource(
 
     override fun ids(): Set<Key> = if (isLoaded) defined.toSet() else emptySet()
 
-    override fun onLoad(scope: ResourceScope, action: () -> Unit): SculkHandle = signal.onLoad(scope, action)
+    override fun onLoad(scope: SculkScope, action: () -> Unit): SculkHandle = signal.onLoad(scope, action)
 
     override fun create(id: Key, amount: Int): ItemStack? {
         asked += id

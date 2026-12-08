@@ -4,12 +4,12 @@ import net.kyori.adventure.key.Key
 import org.bukkit.Location
 import org.bukkit.block.Block
 import org.bukkit.entity.Entity
-import studio.sculk.ResourceScope
 import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkInternal
+import studio.sculk.execution.SculkScope
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -43,7 +43,7 @@ public interface CustomItemSource : CustomItemProvider {
      * reload, until the handle or [scope] closes. Runs on the thread the plugin fires its load event
      * on, usually the global region.
      */
-    public fun onLoad(scope: ResourceScope, action: () -> Unit): SculkHandle
+    public fun onLoad(scope: SculkScope, action: () -> Unit): SculkHandle
 
     /** The plugin's custom blocks, or null when it has none. */
     public val blocks: CustomBlocks?
@@ -124,10 +124,10 @@ public class ItemLoadSignal {
     }
 
     /** See [CustomItemSource.onLoad]. */
-    public fun onLoad(scope: ResourceScope, action: () -> Unit): SculkHandle {
+    public fun onLoad(scope: SculkScope, action: () -> Unit): SculkHandle {
         listeners += action
         val removal = SculkHandle.once { listeners.remove(action) }
-        val owned = scope.onClose(removal::close)
+        val owned = scope.resources.onClose(removal::close)
         // A load between the add and this read runs the action twice; never not at all.
         if (isLoaded) action()
         return SculkHandle.once {

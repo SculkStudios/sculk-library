@@ -1,3 +1,5 @@
+@file:OptIn(SculkExperimental::class)
+
 package studio.sculk.inventory
 
 import io.papermc.paper.event.player.PlayerPurchaseEvent
@@ -10,14 +12,15 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import studio.sculk.ResourceScope
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.item.item
+import studio.sculk.task.Answer
+import studio.sculk.task.AnswerOnce
 
 /** Anvil prompts and trade menus driven through the real listeners by a [FakeServer]. */
 class NativeViewsTest {
     private val server = FakeServer.start()
-    private val scope = ResourceScope.root("views-test")
+    private val scope = server.scope("views-test")
     private val menus = Menus(server.plugin, server.tasks, scope)
     private val views = server.listenersOf<NativeViews>()
     private val steve = server.player("Steve")
@@ -67,7 +70,6 @@ class NativeViewsTest {
     }
 
     @Test
-    @OptIn(SculkExperimental::class)
     fun `a completed trade is reported once with its offer, and a refused one never`() {
         val traded = mutableListOf<Trade>()
         val shop = tradeMenu("Shop") {
@@ -90,7 +92,7 @@ class NativeViewsTest {
         }
         val top = FakeServer.FakeInventory(null, 3, AnvilInventory::class.java).inventory
         val anvil = steve.view(AnvilView::class.java, top, mapOf("getRenameText" to "Daisy"))
-        views.show(steve.player, NativeViews.Open.Prompt(steve.player, anvil, prompt))
+        views.show(steve.player, NativeViews.Open.Prompt(steve.player, anvil, prompt, AnswerOnce()))
         assertTrue(steve.click(NativeViews.RESULT).isCancelled)
         steve.quit()
         server.tick()
@@ -105,9 +107,55 @@ class NativeViewsTest {
             onCancel { outcomes += "cancel" }
         }
         val top = FakeServer.FakeInventory(null, 3, AnvilInventory::class.java).inventory
-        views.show(steve.player, NativeViews.Open.Prompt(steve.player, steve.view(AnvilView::class.java, top), prompt))
+        views.show(steve.player, NativeViews.Open.Prompt(steve.player, steve.view(AnvilView::class.java, top), prompt, AnswerOnce()))
         steve.quit()
         server.tick()
         assertEquals(listOf("cancel"), outcomes)
+    }
+
+    private fun asked(renamed: String? = null): AnswerOnce<String> {
+        val asked = AnswerOnce<String>()
+        val top = FakeServer.FakeInventory(null, 3, AnvilInventory::class.java).inventory
+        val answers = renamed?.let { mapOf("getRenameText" to it) } ?: emptyMap()
+        val anvil = steve.view(AnvilView::class.java, top, answers)
+        views.show(steve.player, NativeViews.Open.Prompt(steve.player, anvil, textPrompt("Name") {}, asked))
+        return asked
+    }
+
+    @Test
+    fun `an asked prompt ends with the text the player took`() {
+        val asked = asked(renamed = "Daisy")
+        steve.click(NativeViews.RESULT)
+        steve.click(NativeViews.RESULT)
+        assertEquals(Answer.Given("Daisy"), asked.settled)
+    }
+
+    @Test
+    fun `an asked prompt ends with why it was not answered`() {
+        val closed = asked()
+        steve.player.closeInventory()
+        assertEquals(Answer.Cancelled(Answer.Reason.CLOSED), closed.settled)
+
+        val replaced = asked()
+        val replacing = asked()
+        assertEquals(Answer.Cancelled(Answer.Reason.REPLACED), replaced.settled)
+
+        scope.close()
+        assertEquals(Answer.Cancelled(Answer.Reason.SHUT_DOWN), replacing.settled)
+    }
+
+    @Test
+    fun `an asked prompt whose player leaves ends as left`() {
+        val asked = asked()
+        steve.quit()
+        assertEquals(Answer.Cancelled(Answer.Reason.LEFT), asked.settled)
+    }
+
+    @Test
+    fun `a caller that gives up closes the anvil it was asking with`() {
+        val asked = asked()
+        asked.cancel(Answer.Reason.CLOSED)
+        views.dismiss(steve.player, asked)
+        assertFalse(steve.view.topInventory is AnvilInventory, "the anvil is closed")
     }
 }

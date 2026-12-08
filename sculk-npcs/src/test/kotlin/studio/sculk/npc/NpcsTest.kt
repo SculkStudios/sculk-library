@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import studio.sculk.SculkFailure
 import studio.sculk.capability.Capability
+import studio.sculk.npc.testing.FakeNpcDrawings
 import studio.sculk.paper.PaperCapabilities
 import studio.sculk.testkit.FakeRuntime
 import studio.sculk.text.Text
@@ -56,26 +57,6 @@ class NpcsTest {
         assertTrue(npcs.spawned.isEmpty())
     }
 
-    private class RecordingDrawings(override val replacesMannequins: Boolean) : NpcDrawings {
-        val drawn = mutableListOf<DrawnNpc>()
-        var closed = 0
-
-        override fun draw(npc: DrawnNpc): NpcDrawing {
-            drawn += npc
-            return object : NpcDrawing {
-                override fun skin(value: String, signature: String?) {}
-
-                override fun refreshNames() {}
-
-                override fun close() {
-                    closed++
-                }
-            }
-        }
-
-        override fun nameMannequin(npc: DrawnNpc, entity: org.bukkit.entity.LivingEntity): NpcDrawing = error("no mannequin here")
-    }
-
     // Answers every call with nothing, so registering a listener succeeds without a server.
     private fun <T> quiet(type: Class<T>): T = type.cast(
         Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { _, method, _ ->
@@ -91,7 +72,7 @@ class NpcsTest {
     fun `with drawings a server without mannequins draws the NPC, rendered, and closing its scope ends the drawing`() {
         val runtime = FakeRuntime { resolve(PaperCapabilities.MANNEQUINS, Capability.Unavailable("added in Minecraft 1.21.9")) }
         runtime.start()
-        val drawings = RecordingDrawings(replacesMannequins = false)
+        val drawings = FakeNpcDrawings()
         val npcs = Npcs(runtime, quiet(Plugin::class.java), Text.DEFAULT, drawings) { error("no mannequin adapter on this server") }
         assertTrue(npcs.isAvailable)
         val scope = runtime.scope.resources.child("drawn")
@@ -109,7 +90,7 @@ class NpcsTest {
         assertEquals(90f, drawn.location.yaw)
         scope.close()
         assertFalse(npc.isSpawned)
-        assertEquals(1, drawings.closed)
+        assertTrue(drawings.drawings.single().isClosed)
         assertTrue(npcs.spawned.isEmpty())
         runtime.close()
     }

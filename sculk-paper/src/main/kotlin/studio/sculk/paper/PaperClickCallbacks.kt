@@ -1,4 +1,6 @@
-package studio.sculk.chat
+@file:OptIn(SculkExperimental::class)
+
+package studio.sculk.paper
 
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.event.ClickCallback
@@ -10,9 +12,6 @@ import studio.sculk.ResourceScope
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.execution.SculkScope
-import studio.sculk.paper.PaperProbes
-import studio.sculk.paper.PaperRuntime
-import studio.sculk.paper.service
 import studio.sculk.text.CallbackClick
 import studio.sculk.text.CallbackOptions
 import studio.sculk.text.CallbackRegistry
@@ -107,7 +106,7 @@ internal class PaperClickCallbacks(runtime: PaperRuntime, scope: SculkScope) : C
 }
 
 internal object CustomClicks {
-    private const val ADAPTER = "studio.sculk.chat.adapter.PaperCustomClicks"
+    private const val ADAPTER = "studio.sculk.paper.adapter.PaperCustomClicks"
 
     // Probed once: custom clicks exist from Paper 1.21.7, and the adapter is compiled against the newest anchor.
     val adapter: CustomClickAdapter? by lazy {

@@ -142,12 +142,11 @@ class MenuLogicTest {
     }
 
     @Test
-    fun `a trade takes one or two ingredients, a menu needs a trade and a prompt needs an answer`() {
+    fun `a trade takes one or two ingredients and a menu needs a trade`() {
         assertThrows<IllegalArgumentException> { tradeMenu("Shop") { trade(gem) } }
         assertThrows<IllegalArgumentException> { tradeMenu("Shop") { trade(gem, pane, pane, pane) } }
         assertThrows<IllegalArgumentException> { tradeMenu("Shop") { trade(gem, pane, maxUses = 0) } }
         assertThrows<IllegalArgumentException> { tradeMenu("Shop") {} }
-        assertThrows<IllegalArgumentException> { textPrompt("Name") { initial = "x" } }
         assertEquals(2, tradeMenu("Shop") { trade(gem, pane, pane) }.trades.single().ingredients.size)
     }
 }
