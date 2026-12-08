@@ -116,7 +116,7 @@ class LeakSubjectPlugin : SculkPaperPlugin() {
         val settings = SculkConfig.load<SubjectSettings>(dataPath.resolve("config.yml")).getOrThrow()
         sculk.scope.resources.own(settings)
         exercise("config-watch") {
-            val watch = settings.watch { failure -> logger.warning("config reload failed: $failure") }.getOrThrow()
+            val watch = settings.watch(sculk.scope) { failure -> logger.warning("config reload failed: $failure") }.getOrThrow()
             sculk.scope.resources.own(watch)
             "watching ${settings.value}"
         }

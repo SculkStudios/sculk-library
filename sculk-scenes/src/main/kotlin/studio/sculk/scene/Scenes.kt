@@ -5,7 +5,6 @@ import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.effect.Track
-import studio.sculk.execution.SculkScope
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.paper.requireSameOption
 import studio.sculk.paper.service
