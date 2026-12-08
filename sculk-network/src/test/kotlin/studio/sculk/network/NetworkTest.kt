@@ -2,6 +2,7 @@ package studio.sculk.network
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -266,6 +267,55 @@ class NetworkTest {
         val remote = assertInstanceOf(NetworkFailure.Remote::class.java, failed)
         assertTrue("Herobrine" in remote.reason, remote.reason)
         assertInstanceOf(SculkFailure.Timeout::class.java, timedOut)
+    }
+
+    @Test
+    fun `a responder past the requester's deadline runs to the end instead of being cut off`() {
+        val proxy = node(Network.PROXY, wires.proxy)
+        val lobby = node("lobby", wires.server("lobby"))
+        wires.connect("Steve", "lobby")
+        val finished = CopyOnWriteArrayList<String>()
+        lobby.respond(BALANCE, ExecutionContext.Async) { _, query ->
+            delay(300)
+            finished += query.player
+            SculkResult.success(Balance(query.player, 1))
+        }
+
+        val timedOut = await(runtimeOf(proxy)) { proxy.request("lobby", BALANCE, BalanceQuery("Steve"), timeout = 50.milliseconds) }
+        tickUntil { finished.isNotEmpty() }
+
+        assertInstanceOf(SculkFailure.Timeout::class.java, timedOut)
+        assertEquals(listOf("Steve"), finished.toList())
+    }
+
+    @Test
+    fun `a retry with the same idempotency key gets the first answer and never runs the handler twice`() {
+        val proxy = node(Network.PROXY, wires.proxy)
+        val lobby = node("lobby", wires.server("lobby"))
+        wires.connect("Steve", "lobby")
+        val runs = java.util.concurrent.atomic.AtomicInteger()
+        lobby.respond(BALANCE, ExecutionContext.Async) { _, query ->
+            val run = runs.incrementAndGet()
+            delay(300)
+            SculkResult.success(Balance(query.player, run.toLong()))
+        }
+
+        val first = await(runtimeOf(proxy)) {
+            proxy.request("lobby", BALANCE, BalanceQuery("Steve"), timeout = 50.milliseconds, idempotencyKey = "transfer-1")
+        }
+        val retried = await(runtimeOf(proxy)) {
+            proxy.request("lobby", BALANCE, BalanceQuery("Steve"), timeout = 2.seconds, idempotencyKey = "transfer-1")
+        }
+        val again = await(runtimeOf(proxy)) { proxy.request("lobby", BALANCE, BalanceQuery("Steve"), idempotencyKey = "transfer-1") }
+        val other = await(runtimeOf(proxy)) {
+            proxy.request("lobby", BALANCE, BalanceQuery("Steve"), timeout = 2.seconds, idempotencyKey = "transfer-2")
+        }
+
+        assertInstanceOf(SculkFailure.Timeout::class.java, first)
+        assertEquals(SculkResult.success(Balance("Steve", 1)), retried)
+        assertEquals(SculkResult.success(Balance("Steve", 1)), again)
+        assertEquals(SculkResult.success(Balance("Steve", 2)), other)
+        assertEquals(2, runs.get())
     }
 
     @Test

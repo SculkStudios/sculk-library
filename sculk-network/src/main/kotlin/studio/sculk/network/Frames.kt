@@ -14,6 +14,9 @@ internal enum class FrameKind(val code: Byte) {
     REQUEST(1),
     RESPONSE(2),
     FAILURE(3),
+
+    /** A request whose payload starts with an idempotency key: a length byte and that many UTF-8 bytes. */
+    IDEMPOTENT_REQUEST(4),
     ;
 
     companion object {
