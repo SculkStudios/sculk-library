@@ -25,6 +25,9 @@ import studio.sculk.getOrThrow
 import studio.sculk.item.item
 import studio.sculk.itest.bot.BotDriver
 import studio.sculk.itest.bot.BotEvent
+import studio.sculk.itest.harness.Scenarios
+import studio.sculk.itest.harness.SkipScenario
+import studio.sculk.itest.harness.awaitValue
 import studio.sculk.packet.Billboard
 import studio.sculk.packet.BlockChange
 import studio.sculk.packet.BlockPosition
@@ -64,6 +67,8 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 import kotlin.math.abs
 import kotlin.math.floor
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Sends, observes and guards packets over the backend the run installs, and checks what two test
@@ -74,7 +79,7 @@ import kotlin.math.floor
  * `results.properties` and stops the server.
  */
 class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
-    private val results = sortedMapOf<String, String>()
+    private val results = Scenarios()
     private val joined = ConcurrentHashMap<String, CompletableFuture<Player>>()
     private val commands = LinkedBlockingQueue<String>()
 
@@ -103,7 +108,7 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
         val scope = sculk.scope.child("packets-check")
         try {
             val found = Packets(sculk, scope)
-            verdict("the-backend-is-found-by-name") {
+            results.verdict("the-backend-is-found-by-name") {
                 (found is SculkResult.Success && found.value.backend.startsWith(expected)) to "expected $expected, got $found"
             }
             val packets = found.getOrThrow()
@@ -125,7 +130,7 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
             logger.log(java.util.logging.Level.SEVERE, "The packets check stopped early", failure)
         }
         dataFolder.mkdirs()
-        File(dataFolder, "results.properties").writeText(results.entries.joinToString("\n", postfix = "\n") { (key, value) -> "$key=$value" })
+        results.write(File(dataFolder, "results.properties"))
         server.globalRegionScheduler.run(this) { server.shutdown() }
     }
 
@@ -159,9 +164,9 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
 
         // ADR-0056: a toast is a hidden advancement completed and removed in one flush, so nothing is left on the server.
         private fun screens() {
-            verdict("a-toast-reaches-its-player-and-leaves-no-advancement") {
+            results.verdict("a-toast-reaches-its-player-and-leaves-no-advancement") {
                 val toasts = PacketToasts(packets)
-                if (!toasts.isAvailable) throw Skip("${packets.backend} cannot send toasts")
+                if (!toasts.isAvailable) throw SkipScenario("${packets.backend} cannot send toasts")
                 toasts.show(player, "Quest <quest>", item(Material.DIAMOND), ToastKind.GOAL, mapOf("quest" to "<red>done")).getOrThrow()
                 val added = bot.await("ADVANCEMENT") { it.fields[0].startsWith("sculk:toast/") }
                 val removed = bot.await("ADVANCEMENTGONE") { it.fields[0] == added.fields[0] }
@@ -173,8 +178,8 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
                     !leaked && !onServer
                 ok to "SculkBot saw $added then $removed; OtherBot saw one: $leaked; the server has it: $onServer"
             }
-            verdict("a-per-viewer-tab-name-reaches-only-that-viewer") {
-                if (!packets.canSend(PacketType.PLAYER_LIST_NAME)) throw Skip("${packets.backend} cannot send list names")
+            results.verdict("a-per-viewer-tab-name-reaches-only-that-viewer") {
+                if (!packets.canSend(PacketType.PLAYER_LIST_NAME)) throw SkipScenario("${packets.backend} cannot send list names")
                 val entries = PacketTabListEntries(this@PacketsCheckPlugin, packets)
                 val target = requireNotNull(server.getPlayerExact("OtherBot"))
                 entries.name(player, target, Component.text("Rival")).getOrThrow()
@@ -201,7 +206,7 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
             var shown: Scene? = null
             var id = ""
 
-            verdict("per-viewer-scene-text-for-everyone-is-one-entity-with-each-clients-own-text") {
+            results.verdict("per-viewer-scene-text-for-everyone-is-one-entity-with-each-clients-own-text") {
                 shown = scenes.spawn(spec, Anchor.at(home.clone().add(0.0, 2.0, -3.0)), Visibility.Everyone).getOrThrow()
                 val mine = bot.await("ENTITYDATA") { event -> event.fields.any { it == "23=text:Hello SculkBot" } }
                 val theirs = other.await("ENTITYDATA") { event -> event.fields.any { it == "23=text:Hello OtherBot" } }
@@ -209,7 +214,7 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
                 (mine.fields[0] == theirs.fields[0]) to "SculkBot's text is on entity ${mine.fields[0]}, OtherBot's on ${theirs.fields[0]}"
             }
 
-            verdict("a-placeholder-change-rewrites-each-clients-scene-text") {
+            results.verdict("a-placeholder-change-rewrites-each-clients-scene-text") {
                 suffix.set("!")
                 nameTag.invalidate()
                 bot.await("ENTITYDATA") { event -> event.fields[0] == id && "23=text:Hello SculkBot!" in event.fields }
@@ -219,18 +224,18 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
                 true to "rewritten"
             }
 
-            verdict("a-slow-scene-text-placeholder-never-runs-on-a-network-thread") {
+            results.verdict("a-slow-scene-text-placeholder-never-runs-on-a-network-thread") {
                 val network = renderedOn.filter { it.contains("netty", ignoreCase = true) || it.contains("epoll", ignoreCase = true) }
                 (renderedOn.isNotEmpty() && network.isEmpty()) to "rendered on $renderedOn"
             }
         }
 
         private fun waypoints() {
-            verdict("a-positional-waypoint-reaches-its-viewer-in-range-and-leaves-on-close") {
+            results.verdict("a-positional-waypoint-reaches-its-viewer-in-range-and-leaves-on-close") {
                 val waypoints = PositionalWaypoints(packets, scope)
                 val placed = waypoints.show(home.clone().add(40.0, 0.0, 0.0), WaypointSpec(), emptyList())
                 if (placed is SculkFailure && !server.minecraftVersion.startsWith("2")) {
-                    throw Skip("Minecraft ${server.minecraftVersion} has no waypoints: ${placed.describe()}")
+                    throw SkipScenario("Minecraft ${server.minecraftVersion} has no waypoints: ${placed.describe()}")
                 }
                 placed.getOrThrow().close()
                 val spot = home.clone().add(40.0, 0.0, 0.0)
@@ -265,7 +270,7 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
             }
             var shown: PlayerHud? = null
 
-            verdict("packet-boards-show-the-sidebar-to-its-player-and-each-viewer-their-own-nametag") {
+            results.verdict("packet-boards-show-the-sidebar-to-its-player-and-each-viewer-their-own-nametag") {
                 check(huds.sidebarAvailable) { "a Huds with packet boards says it cannot draw a sidebar" }
                 shown = huds.show(player, layout).getOrThrow()
                 bot.await("SIDEBAR") { it.fields == listOf("Sculk", "Coins 10|Static line") }
@@ -277,7 +282,7 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
                 (!leaked) to "OtherBot saw SculkBot's sidebar"
             }
 
-            verdict("a-placeholder-change-redraws-the-packet-boards") {
+            results.verdict("a-placeholder-change-redraws-the-packet-boards") {
                 coins.set(11)
                 coinsTag.invalidate()
                 bot.await("SIDEBAR") { it.fields == listOf("Sculk", "Coins 11|Static line") }
@@ -286,7 +291,7 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
                 true to "redrawn"
             }
 
-            verdict("a-relational-change-redraws-the-nametag-only-for-the-viewers-it-changed-for") {
+            results.verdict("a-relational-change-redraws-the-nametag-only-for-the-viewers-it-changed-for") {
                 // The coins change also redrew SculkBot's own nametag; only what follows counts.
                 bot.awaitState("NAMETAG", "SculkBot") { it.fields == listOf("SculkBot", "[11]", "self") }
                 bot.skipPending()
@@ -297,7 +302,7 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
                 (!mine) to "SculkBot's own nametag was sent again though it did not change"
             }
 
-            verdict("closing-the-hud-removes-the-packet-boards-from-every-client") {
+            results.verdict("closing-the-hud-removes-the-packet-boards-from-every-client") {
                 requireNotNull(shown) { "no HUD was shown" }.close()
                 bot.await("SIDEBAR") { it.fields[0].isEmpty() }
                 bot.awaitState("NAMETAG", "SculkBot") { it.fields == listOf("SculkBot", "", "") }
@@ -308,7 +313,7 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
         }
 
         private fun blocks() {
-            verdict("a-sent-block-change-reaches-the-client") {
+            results.verdict("a-sent-block-change-reaches-the-client") {
                 val reference = at(0)
                 onPlayer(player) { player.sendBlockChange(location(reference), server.createBlockData(Material.GOLD_BLOCK)) }
                 goldId = block(bot, reference).fields[3]
@@ -321,7 +326,7 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
         }
 
         private fun guards() {
-            verdict("a-guard-cancels-an-outbound-packet-for-one-viewer") {
+            results.verdict("a-guard-cancels-an-outbound-packet-for-one-viewer") {
                 val target = at(2)
                 val guard = packets.guard(PacketType.BLOCK_CHANGE) { if (it.viewer == me && it.packet.position == target) it.cancelled = true }
                 setReal(target, Material.DIAMOND_BLOCK)
@@ -332,7 +337,7 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
                 (!mine) to "SculkBot still saw the update; OtherBot saw ${theirs.fields}"
             }
 
-            verdict("guards-run-in-priority-order-and-observers-see-the-outcome") {
+            results.verdict("guards-run-in-priority-order-and-observers-see-the-outcome") {
                 val target = at(3)
                 val seen = CopyOnWriteArrayList<String>()
                 val handles = listOf(
@@ -354,7 +359,7 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
                 (seen == order && got == goldId) to "handlers ran $seen, the client got $got"
             }
 
-            verdict("a-guard-rewrites-a-real-entitys-metadata-for-one-viewer") {
+            results.verdict("a-guard-rewrites-a-real-entitys-metadata-for-one-viewer") {
                 val spot = home.clone().add(-2.0, 0.0, 3.0)
                 val stand = onRegion(spot) { spot.world.spawn(spot, ArmorStand::class.java) { it.setGravity(false) } }
                 // Folia checks even the id on the owning region.
@@ -374,7 +379,7 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
                 ("2=name:Secret" in mine.fields && "2=name:Public" in theirs.fields) to "SculkBot got ${mine.fields}, OtherBot ${theirs.fields}"
             }
 
-            verdict("a-failing-guard-is-contained-and-detached") {
+            results.verdict("a-failing-guard-is-contained-and-detached") {
                 val target = at(4)
                 val guard = packets.guard(PacketType.BLOCK_CHANGE, maxFailures = 2) { if (it.packet.position == target) error("deliberately broken") }
                 repeat(3) { packets.send(me, BlockChange(target, if (it % 2 == 0) gold else stone)).getOrThrow() }
@@ -388,7 +393,7 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
         }
 
         private fun commands() {
-            verdict("an-inbound-command-is-rewritten-or-cancelled") {
+            results.verdict("an-inbound-command-is-rewritten-or-cancelled") {
                 val guard = packets.guard(PacketType.CHAT_COMMAND) { event ->
                     if (event.viewer != me) return@guard
                     when (event.packet.command) {
@@ -408,7 +413,7 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
         }
 
         private fun clientBlocks() {
-            verdict("a-client-block-survives-a-server-update") {
+            results.verdict("a-client-block-survives-a-server-update") {
                 val blocks = packets.blocks(scope)
                 val target = at(5)
                 blocks.set(me, world, target, gold)
@@ -431,13 +436,13 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
             val stand = entities.spawn("minecraft:armor_stand", world, start, viewers = listOf(me))
             val id = "${stand.entityId}"
 
-            verdict("a-virtual-entity-reaches-only-its-viewers") {
+            results.verdict("a-virtual-entity-reaches-only-its-viewers") {
                 val mine = bot.await("ENTITY") { it.fields[0] == id }
                 val leaked = other.sees("ENTITY", 1_500) { it.fields[0] == id }
                 (mine.fields[1] == "ARMOR_STAND" && !leaked) to "SculkBot saw ${mine.fields}, OtherBot saw it: $leaked"
             }
 
-            verdict("virtual-entity-updates-and-moves-reach-the-client") {
+            results.verdict("virtual-entity-updates-and-moves-reach-the-client") {
                 stand.update(
                     EntityValues.of {
                         set(EntityField.CUSTOM_NAME, Component.text("Hello"))
@@ -451,7 +456,7 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
                 ("2=name:Hello" in data.fields && "3=bool:true" in data.fields && moved) to "data ${data.fields}, moved to ${to.x}: $moved"
             }
 
-            verdict("a-virtual-text-display-shows-its-text") {
+            results.verdict("a-virtual-text-display-shows-its-text") {
                 val values = EntityValues.of {
                     set(EntityField.TEXT, Component.text("Sculk"))
                     set(EntityField.BILLBOARD, Billboard.CENTER)
@@ -462,7 +467,7 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
                 ("23=text:Sculk" in data.fields && "15=byte:3" in data.fields) to "the client got ${data.fields}"
             }
 
-            verdict("clicking-a-virtual-entity-runs-on-the-players-thread") {
+            results.verdict("clicking-a-virtual-entity-runs-on-the-players-thread") {
                 val clicked = CompletableFuture<String>()
                 stand.onClick { click -> clicked.complete("${click.action} owned=${server.isOwnedByCurrentRegion(player)}") }
                 bot.interact(stand.entityId)
@@ -471,7 +476,7 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
                 (outcome == "INTERACT_AT owned=true") to outcome
             }
 
-            verdict("virtual-entities-and-client-blocks-return-after-a-far-teleport") {
+            results.verdict("virtual-entities-and-client-blocks-return-after-a-far-teleport") {
                 val blocks = packets.blocks(scope)
                 // Above the entity, so both return with one chunk.
                 val target = BlockPosition(floor(stand.position.x).toInt(), home.blockY + 3, floor(stand.position.z).toInt())
@@ -488,7 +493,7 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
                 (entity && again == goldId) to "the entity came back: $entity, the block as $again"
             }
 
-            verdict("hiding-and-closing-destroy-on-the-client") {
+            results.verdict("hiding-and-closing-destroy-on-the-client") {
                 stand.show(otherId())
                 other.await("ENTITY") { it.fields[0] == id }
                 stand.hide(me)
@@ -529,22 +534,18 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
     }
 
     // Paper 26.1.2 replaces a player's entity just after joining, retiring tasks on the first one.
-    private fun settled(name: String): Player {
-        repeat(20) {
-            val player = server.getPlayerExact(name)
-            if (player != null) {
-                val ready = runCatching {
+    private fun settled(name: String): Player = checkNotNull(
+        awaitValue(60.seconds, 250.milliseconds) {
+            server.getPlayerExact(name)?.takeIf { player ->
+                runCatching {
                     onPlayer(player) {
                         player.isInvulnerable = true
                         player.isCollidable = false
                     }
-                }
-                if (ready.isSuccess) return player
+                }.isSuccess
             }
-            Thread.sleep(250)
-        }
-        error("$name never settled in the world")
-    }
+        },
+    ) { "$name never settled in the world" }
 
     private fun <T> onPlayer(player: Player, action: () -> T): T {
         val result = CompletableFuture<T>()
@@ -560,20 +561,6 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
         Bukkit.getRegionScheduler().run(this, location) { runCatching(action).fold(result::complete, result::completeExceptionally) }
         return result.get(10, TimeUnit.SECONDS)
     }
-
-    private fun verdict(name: String, block: () -> Pair<Boolean, String>) {
-        results[name] = try {
-            val (ok, detail) = block()
-            if (ok) "PASS" else "FAIL: $detail"
-        } catch (skip: Skip) {
-            "SKIP: ${skip.message}"
-        } catch (failure: Throwable) {
-            "FAIL: ${failure::class.simpleName}: ${failure.message}"
-        }
-    }
-
-    /** A check that cannot be made on this server, which is not a failure of the code under test. */
-    private class Skip(message: String) : Exception(message)
 }
 
 // Long enough that a render on a network thread would visibly stall it.

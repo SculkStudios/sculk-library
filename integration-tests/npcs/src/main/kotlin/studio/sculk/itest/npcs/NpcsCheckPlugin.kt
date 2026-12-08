@@ -20,6 +20,7 @@ import studio.sculk.getOrThrow
 import studio.sculk.item.item
 import studio.sculk.itest.bot.BotDriver
 import studio.sculk.itest.bot.BotEvent
+import studio.sculk.itest.harness.Scenarios
 import studio.sculk.npc.Npc
 import studio.sculk.npc.NpcPose
 import studio.sculk.npc.NpcSlot
@@ -48,7 +49,7 @@ import kotlin.time.Duration.Companion.seconds
  * `results.properties` and stops the server.
  */
 class NpcsCheckPlugin : SculkPaperPlugin(), Listener {
-    private val results = sortedMapOf<String, String>()
+    private val results = Scenarios()
     private val joined = CompletableFuture<Player>()
     private val otherJoined = CompletableFuture<Player>()
     private val rightClicks = LinkedBlockingQueue<String>()
@@ -90,7 +91,7 @@ class NpcsCheckPlugin : SculkPaperPlugin(), Listener {
                 results.putIfAbsent("packet-npcs-are-found", "FAIL: ${failure::class.simpleName}: ${failure.message}")
             }
             dataFolder.mkdirs()
-            File(dataFolder, "results.properties").writeText(results.entries.joinToString("\n", postfix = "\n") { (key, value) -> "$key=$value" })
+            results.write(File(dataFolder, "results.properties"))
             server.globalRegionScheduler.run(this) { server.shutdown() }
         }
     }
@@ -103,7 +104,7 @@ class NpcsCheckPlugin : SculkPaperPlugin(), Listener {
         val scope = sculk.scope.resources.child("packet-npcs-check")
         val guideAt = base.clone().add(3.0, 0.0, 0.0).apply { yaw = 90f }
         lateinit var guide: Npc
-        verdict("packet-npcs-are-found") {
+        results.verdict("packet-npcs-are-found") {
             guide = onSculk {
                 npcs.spawn(
                     guideAt,
@@ -126,7 +127,7 @@ class NpcsCheckPlugin : SculkPaperPlugin(), Listener {
         lateinit var guideId: String
         lateinit var guideUuid: String
         lateinit var profile: String
-        verdict("a-packet-npc-shows-its-skin-name-pose-and-equipment") {
+        results.verdict("a-packet-npc-shows-its-skin-name-pose-and-equipment") {
             val added = bot.await("PLAYER") { near(it, guideAt) }
             guideId = added.fields[0]
             guideUuid = added.fields[1]
@@ -148,14 +149,14 @@ class NpcsCheckPlugin : SculkPaperPlugin(), Listener {
             )
             seen.all { it } to "textures, skin parts, left arm, emerald, tag shown without collision, description: $seen; $data $equipment $rules"
         }
-        verdict("a-packet-npc-stays-out-of-the-tab-list") {
+        results.verdict("a-packet-npc-stays-out-of-the-tab-list") {
             val info = bot.awaitState("PLAYERINFO", guideUuid) { true }
             val name = info.fields[1]
             // A profile name of colour codes prints nothing, so the nametag shows only the team prefix.
             val invisible = name.length == 16 && name.chunked(2).all { it[0] == '§' }
             (info.fields[2] == "false" && invisible && Bukkit.getPlayerExact(name) == null) to "listed ${info.fields[2]}, name '$name'"
         }
-        verdict("packet-npc-clicks-run-on-the-players-thread") {
+        results.verdict("packet-npc-clicks-run-on-the-players-thread") {
             val id = guideId.toInt()
             bot.interact(id)
             val right = rightClicks.poll(10, TimeUnit.SECONDS)
@@ -166,7 +167,7 @@ class NpcsCheckPlugin : SculkPaperPlugin(), Listener {
             (right == "RIGHT owned=true" && again == null && left == "LEFT owned=true") to
                 "right $right, again within the cooldown $again, left $left"
         }
-        verdict("a-packet-npc-looks-at-the-player") {
+        results.verdict("a-packet-npc-looks-at-the-player") {
             // South of the player and facing away from them; turning round means facing north.
             val watcherAt = base.clone().add(0.0, 0.0, 3.0).apply {
                 yaw = 0f
@@ -182,7 +183,7 @@ class NpcsCheckPlugin : SculkPaperPlugin(), Listener {
             onSculk { player.teleportTo(base) }
             (!watcher.isSpawned) to "spawned ${watcher.isSpawned}"
         }
-        verdict("a-packet-npc-leaves-and-returns-with-range") {
+        results.verdict("a-packet-npc-leaves-and-returns-with-range") {
             onSculk { player.teleportTo(base.clone().add(200.0, 0.0, 0.0)) }
             bot.awaitState("PLAYERGONE", guideId) { true }
             bot.awaitState("PLAYERINFOGONE", guideUuid) { true }
@@ -195,7 +196,7 @@ class NpcsCheckPlugin : SculkPaperPlugin(), Listener {
             val otherLost = other.sees("PLAYERINFOGONE", 500) { it.fields[0] == guideUuid }
             (info.fields[1] == profile && !otherLost) to "profile ${info.fields[1]} vs $profile, other lost it $otherLost"
         }
-        verdict("each-viewer-sees-their-own-name-on-a-packet-npc") {
+        results.verdict("each-viewer-sees-their-own-name-on-a-packet-npc") {
             val namedAt = base.clone().add(-3.0, 0.0, 0.0)
             onSculk { npcs.spawn(namedAt, npc { nameFor { viewer -> NpcText("Hi <who>", mapOf("who" to viewer.name)) } }, scope) }.getOrThrow()
             val mine = bot.await("PLAYER") { near(it, namedAt) }
@@ -209,7 +210,7 @@ class NpcsCheckPlugin : SculkPaperPlugin(), Listener {
         if (naming == null) {
             results["each-viewer-sees-their-own-name-on-a-mannequin"] = "SKIP: no mannequins before Minecraft 1.21.9"
         } else {
-            verdict("each-viewer-sees-their-own-name-on-a-mannequin") {
+            results.verdict("each-viewer-sees-their-own-name-on-a-mannequin") {
                 val mannequins = Npcs(sculk, drawings = naming)
                 val namedAt = base.clone().add(0.0, 0.0, -3.0)
                 val named = onSculk {
@@ -222,7 +223,7 @@ class NpcsCheckPlugin : SculkPaperPlugin(), Listener {
                 (named.entity != null) to "mannequin ${named.entity}"
             }
         }
-        verdict("packet-npcs-despawn-when-their-scope-closes") {
+        results.verdict("packet-npcs-despawn-when-their-scope-closes") {
             scope.close()
             bot.awaitState("PLAYERGONE", guideId) { true }
             bot.awaitState("PLAYERINFOGONE", guideUuid) { true }
@@ -245,12 +246,12 @@ class NpcsCheckPlugin : SculkPaperPlugin(), Listener {
             results.putIfAbsent("capability-matches-the-server", "FAIL: ${failure::class.simpleName}: ${failure.message}")
         }
         dataFolder.mkdirs()
-        File(dataFolder, "results.properties").writeText(results.entries.joinToString("\n", postfix = "\n") { (key, value) -> "$key=$value" })
+        results.write(File(dataFolder, "results.properties"))
         server.globalRegionScheduler.run(this) { server.shutdown() }
     }
 
     private fun checkUnsupported(npcs: Npcs, player: Player) {
-        verdict("capability-matches-the-server") {
+        results.verdict("capability-matches-the-server") {
             val at = onEntity(player) { player.location }
             val result = onSculk { npcs.spawn(at, npc { name("Guide") }) }
             val failure = result as? SculkFailure.UnsupportedCapability
@@ -277,11 +278,11 @@ class NpcsCheckPlugin : SculkPaperPlugin(), Listener {
         }
         lateinit var guide: Npc
         lateinit var guideId: String
-        verdict("capability-matches-the-server") {
+        results.verdict("capability-matches-the-server") {
             guide = onSculk { npcs.spawn(guideAt, guideSpec, scope) }.getOrThrow()
             (npcs.isAvailable && guide.isSpawned) to "spawned $guide"
         }
-        verdict("spawns-with-skin-and-name") {
+        results.verdict("spawns-with-skin-and-name") {
             // The client reports only mannequins, so seeing it at all proves the entity type.
             guideId = bot.await("MANNEQUIN") { it.fields[1] == guide.id.toString() }.fields[0]
             bot.awaitState("MANNEQUINNAME", guideId) { it.fields[1] == "Guide <red>Ada" }
@@ -298,7 +299,7 @@ class NpcsCheckPlugin : SculkPaperPlugin(), Listener {
             }
             (seen == listOf(false, true, true, true)) to "persistent, invulnerable, emerald, ticket: $seen"
         }
-        verdict("clicks-run-on-the-players-thread") {
+        results.verdict("clicks-run-on-the-players-thread") {
             val id = guideId.toInt()
             bot.interact(id)
             val right = rightClicks.poll(10, TimeUnit.SECONDS)
@@ -309,7 +310,7 @@ class NpcsCheckPlugin : SculkPaperPlugin(), Listener {
             (right == "RIGHT owned=true" && again == null && left == "LEFT owned=true") to
                 "right $right, again within the cooldown $again, left $left"
         }
-        verdict("looks-at-the-nearest-player") {
+        results.verdict("looks-at-the-nearest-player") {
             // South of the player and facing away from them; turning round means facing north.
             val watcherAt = base.clone().add(0.0, 0.0, 3.0).apply {
                 yaw = 0f
@@ -336,7 +337,7 @@ class NpcsCheckPlugin : SculkPaperPlugin(), Listener {
             val ticket = !sameChunk(watcherAt, guideAt) && !ticketReleased(watcherAt)
             (!watcher.isSpawned && !ticket) to "spawned ${watcher.isSpawned}, ticket kept $ticket"
         }
-        verdict("despawns-when-its-scope-closes") {
+        results.verdict("despawns-when-its-scope-closes") {
             scope.close()
             bot.awaitState("MANNEQUINGONE", guideId) { true }
             val released = ticketReleased(guideAt)
@@ -366,15 +367,6 @@ class NpcsCheckPlugin : SculkPaperPlugin(), Listener {
         onSculk { withEntity(entity) { block() }.getOrNull() } ?: error("$entity was removed")
 
     private fun <T> onRegion(location: Location, block: () -> T): T = onSculk { withRegion(location) { block() } }
-
-    private fun verdict(name: String, block: () -> Pair<Boolean, String>) {
-        results[name] = try {
-            val (ok, detail) = block()
-            if (ok) "PASS" else "FAIL: $detail"
-        } catch (failure: Throwable) {
-            "FAIL: ${failure::class.simpleName}: ${failure.message}"
-        }
-    }
 
     private companion object {
         val SPAWNED = listOf(

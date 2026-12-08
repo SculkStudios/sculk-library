@@ -36,6 +36,8 @@ import studio.sculk.execution.SculkScope
 import studio.sculk.getOrThrow
 import studio.sculk.itest.bot.BotDriver
 import studio.sculk.itest.bot.BotEvent
+import studio.sculk.itest.harness.Scenarios
+import studio.sculk.itest.harness.awaitValue
 import studio.sculk.paper.SculkPaperPlugin
 import studio.sculk.runtime.PlatformInfo
 import java.io.File
@@ -45,6 +47,8 @@ import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlin.math.abs
 import kotlin.math.sqrt
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Shows effects to two test clients and checks what each one receives: a shape for everyone in
@@ -53,7 +57,7 @@ import kotlin.math.sqrt
  * server has them, and closing the scope. Writes `results.properties` and stops the server.
  */
 class EffectsCheckPlugin : SculkPaperPlugin(), Listener {
-    private val results = sortedMapOf<String, String>()
+    private val results = Scenarios()
     private val joined = ConcurrentHashMap<String, CompletableFuture<Player>>()
 
     override suspend fun start() {
@@ -90,7 +94,7 @@ class EffectsCheckPlugin : SculkPaperPlugin(), Listener {
             results.putIfAbsent("a-shape-reaches-every-viewer-in-range", "FAIL: ${failure::class.simpleName}: ${failure.message}")
         }
         dataFolder.mkdirs()
-        File(dataFolder, "results.properties").writeText(results.entries.joinToString("\n", postfix = "\n") { (key, value) -> "$key=$value" })
+        results.write(File(dataFolder, "results.properties"))
         server.globalRegionScheduler.run(this) { server.shutdown() }
     }
 
@@ -116,7 +120,7 @@ class EffectsCheckPlugin : SculkPaperPlugin(), Listener {
         }
 
         private fun shapes() {
-            verdict("a-shape-reaches-every-viewer-in-range") {
+            results.verdict("a-shape-reaches-every-viewer-in-range") {
                 val center = home.clone().add(0.0, 1.5, 3.0)
                 val ring = Shape.circle(1.5, density = 4.0)
                 effects.emit(emitter(ring, ParticleSpec.dust(Color.fromRGB(0xFF0000))) { durationTicks = 1 }, Origin.at(center))
@@ -127,7 +131,7 @@ class EffectsCheckPlugin : SculkPaperPlugin(), Listener {
                     "SculkBot got ${mine.size}, OtherBot ${theirs.size} of ${ring.size}, all on the ring: $onRing"
             }
 
-            verdict("chosen-viewers-alone-receive-it") {
+            results.verdict("chosen-viewers-alone-receive-it") {
                 val spec = emitter(Shape.circle(1.0), ParticleSpec.dust(Color.fromRGB(0x00FF00))) { durationTicks = 1 }
                 effects.emit(spec, Origin.at(home.clone().add(0.0, 1.5, 3.0)), Viewers.only(player))
                 val mine = particles(bot, "dust:00ff00")
@@ -137,7 +141,7 @@ class EffectsCheckPlugin : SculkPaperPlugin(), Listener {
         }
 
         private fun motion() {
-            verdict("frames-follow-their-tracks") {
+            results.verdict("frames-follow-their-tracks") {
                 val start = home.clone().add(0.0, 1.5, 3.0)
                 val slide = emitter(Shape.POINT, ParticleSpec.dust(Color.fromRGB(0x0000FF))) {
                     periodTicks = 2
@@ -153,7 +157,7 @@ class EffectsCheckPlugin : SculkPaperPlugin(), Listener {
                 (seen.size == 11 && ordered && abs(seen.first()) < 0.01 && abs(seen.last() - 4.0) < 0.01) to "offsets along z: $seen"
             }
 
-            verdict("an-emitter-follows-its-entity-across-a-teleport") {
+            results.verdict("an-emitter-follows-its-entity-across-a-teleport") {
                 val badge = emitter(Shape.POINT, ParticleSpec.dust(Color.fromRGB(0xFFFF00))) { periodTicks = 2 }
                 val running = effects.emit(badge, Origin.following(player, Vec3d(0.0, 2.0, 0.0)), Viewers.only(player))
                 val atHome = bot.await("PARTICLE") { colour(it) == "dust:ffff00" }
@@ -171,7 +175,7 @@ class EffectsCheckPlugin : SculkPaperPlugin(), Listener {
         }
 
         private fun budget() {
-            verdict("the-budget-thins-a-frame-without-silencing-it") {
+            results.verdict("the-budget-thins-a-frame-without-silencing-it") {
                 val ring = Shape.circle(4.0, density = 8.0)
                 val spec = emitter(ring, ParticleSpec.dust(Color.fromRGB(0xFF00FF))) { durationTicks = 20 }
                 val center = home.clone().add(0.0, 1.5, 0.0)
@@ -184,7 +188,7 @@ class EffectsCheckPlugin : SculkPaperPlugin(), Listener {
         }
 
         private fun data() {
-            verdict("particle-data-reaches-the-client") {
+            results.verdict("particle-data-reaches-the-client") {
                 val at = Origin.at(home.clone().add(0.0, 1.5, 2.0))
                 val stone = server.createBlockData(Material.STONE)
                 effects.emit(emitter(Shape.POINT, ParticleSpec.block(stone)) { durationTicks = 1 }, at, Viewers.only(player))
@@ -198,7 +202,7 @@ class EffectsCheckPlugin : SculkPaperPlugin(), Listener {
                     "block particle carried '$blockData', item particle '$itemData'"
             }
 
-            verdict("typed-sculk-particles-reach-the-client") {
+            results.verdict("typed-sculk-particles-reach-the-client") {
                 val spot = home.clone().add(0.0, 1.5, 2.0)
                 val at = Origin.at(spot)
                 val shown = listOf(
@@ -215,7 +219,7 @@ class EffectsCheckPlugin : SculkPaperPlugin(), Listener {
         }
 
         private fun sounds() {
-            verdict("a-cue-plays-its-sounds-in-order-on-time") {
+            results.verdict("a-cue-plays-its-sounds-in-order-on-time") {
                 val harp = Key.key("block.note_block.harp")
                 val cue = soundCue {
                     at(0, harp, Sound.Source.RECORD, pitch = 0.5f)
@@ -231,7 +235,7 @@ class EffectsCheckPlugin : SculkPaperPlugin(), Listener {
                 (pitches == listOf(0.5f, 1f, 2f) && took >= 800) to "pitches $pitches over $took ms"
             }
 
-            verdict("a-sound-at-a-place-reaches-its-listeners") {
+            results.verdict("a-sound-at-a-place-reaches-its-listeners") {
                 val place = home.clone().add(1.0, 0.0, 3.0)
                 val bell = SoundCue.of(Sound.sound(Key.key("block.bell.use"), Sound.Source.BLOCK, 1f, 1f))
                 effects.play(bell, Origin.at(place))
@@ -245,7 +249,7 @@ class EffectsCheckPlugin : SculkPaperPlugin(), Listener {
                     "heard at ${mine.fields[4]}, OtherBot heard the chosen one too: $otherHeard"
             }
 
-            verdict("a-sound-following-an-entity-is-sent-as-the-entitys") {
+            results.verdict("a-sound-following-an-entity-is-sent-as-the-entitys") {
                 val chime = SoundCue.of(Sound.sound(Key.key("block.amethyst_block.chime"), Sound.Source.PLAYER, 1f, 1f))
                 effects.play(chime, Origin.following(player), Viewers.only(player))
                 val heard = bot.await("SOUND") { it.fields[0] == "block.amethyst_block.chime" }
@@ -254,7 +258,7 @@ class EffectsCheckPlugin : SculkPaperPlugin(), Listener {
         }
 
         private fun postEffects() {
-            verdict("post-effects-or-unsupported-capability") {
+            results.verdict("post-effects-or-unsupported-capability") {
                 val native = classExists("io.papermc.paper.entity.PlayerPostEffects")
                 val shown = effects.postEffects.show(player, PostEffect.INVERT)
                 if (!native) {
@@ -273,7 +277,7 @@ class EffectsCheckPlugin : SculkPaperPlugin(), Listener {
             // Folia has the API but its waypoint manager tracks nothing; Canvas restores it.
             val native = methodExists("org.bukkit.entity.LivingEntity", "setWaypointColor") && sculk.platform.kind != PlatformInfo.Kind.FOLIA
 
-            verdict("waypoints-or-unsupported-capability") {
+            results.verdict("waypoints-or-unsupported-capability") {
                 val place = home.clone().add(6.0, 0.0, 6.0)
                 val stand = onRegion(place) { checkNotNull(place.world).spawn(place, ArmorStand::class.java) { it.setGravity(false) } }
                 try {
@@ -293,7 +297,7 @@ class EffectsCheckPlugin : SculkPaperPlugin(), Listener {
                 }
             }
 
-            verdict("hiding-takes-a-player-off-the-locator-bar") {
+            results.verdict("hiding-takes-a-player-off-the-locator-bar") {
                 val hidden = effects.waypoints.hide(otherPlayer)
                 if (!native) {
                     return@verdict (hidden is SculkFailure.UnsupportedCapability) to "this server has no waypoints, and got $hidden"
@@ -308,7 +312,7 @@ class EffectsCheckPlugin : SculkPaperPlugin(), Listener {
         }
 
         private fun closing() {
-            verdict("closing-the-scope-stops-everything") {
+            results.verdict("closing-the-scope-stops-everything") {
                 val endless = effects.emit(
                     emitter(Shape.circle(1.0), ParticleSpec.dust(Color.fromRGB(0x00FFFF))) { periodTicks = 2 },
                     Origin.at(home.clone().add(0.0, 1.5, 3.0)),
@@ -363,25 +367,21 @@ class EffectsCheckPlugin : SculkPaperPlugin(), Listener {
 
     /**
      * The player [name] once their entity accepts tasks, made a test client that never dies or gets
-     * shoved by the superflat's slimes. Paper 26.1.2 replaces a player's entity just after joining,
+     * shoved by another entity. Paper 26.1.2 replaces a player's entity just after joining,
      * retiring tasks scheduled on the first one, so the lookup is retried.
      */
-    private fun settled(name: String): Player {
-        repeat(20) {
-            val player = server.getPlayerExact(name)
-            if (player != null) {
-                val ready = runCatching {
+    private fun settled(name: String): Player = checkNotNull(
+        awaitValue(60.seconds, 250.milliseconds) {
+            server.getPlayerExact(name)?.takeIf { player ->
+                runCatching {
                     onPlayer(player) {
                         player.isInvulnerable = true
                         player.isCollidable = false
                     }
-                }
-                if (ready.isSuccess) return player
+                }.isSuccess
             }
-            Thread.sleep(250)
-        }
-        error("$name never settled in the world")
-    }
+        },
+    ) { "$name never settled in the world" }
 
     private fun <T> onPlayer(player: Player, action: () -> T): T {
         val result = CompletableFuture<T>()
@@ -403,14 +403,5 @@ class EffectsCheckPlugin : SculkPaperPlugin(), Listener {
         val result = CompletableFuture<T>()
         Bukkit.getRegionScheduler().run(this, location) { result.complete(action()) }
         return result.get(10, TimeUnit.SECONDS)
-    }
-
-    private fun verdict(name: String, block: () -> Pair<Boolean, String>) {
-        results[name] = try {
-            val (ok, detail) = block()
-            if (ok) "PASS" else "FAIL: $detail"
-        } catch (failure: Throwable) {
-            "FAIL: ${failure::class.simpleName}: ${failure.message}"
-        }
     }
 }

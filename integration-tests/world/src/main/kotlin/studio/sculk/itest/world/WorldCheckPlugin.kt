@@ -17,6 +17,8 @@ import studio.sculk.execution.delayTicks
 import studio.sculk.execution.withAsync
 import studio.sculk.getOrNull
 import studio.sculk.getOrThrow
+import studio.sculk.itest.harness.Scenarios
+import studio.sculk.itest.harness.suspendingVerdict
 import studio.sculk.paper.SculkPaperPlugin
 import studio.sculk.world.ClockKey
 import studio.sculk.world.GameRuleChange
@@ -26,8 +28,6 @@ import studio.sculk.world.WorldRules
 import studio.sculk.world.WorldTime
 import java.io.File
 import java.util.concurrent.ConcurrentLinkedQueue
-import java.util.concurrent.ConcurrentSkipListMap
-import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Reads and sets game rules through their registry keys, checks each against Paper's own legacy
@@ -35,7 +35,7 @@ import kotlin.coroutines.cancellation.CancellationException
  * `results.properties` and stops the server.
  */
 class WorldCheckPlugin : SculkPaperPlugin() {
-    private val results = ConcurrentSkipListMap<String, String>()
+    private val results = Scenarios(passDetail = true)
     private val observed = ConcurrentLinkedQueue<GameRuleChange<Boolean>>()
     private val joined = CompletableDeferred<Player>()
 
@@ -48,9 +48,7 @@ class WorldCheckPlugin : SculkPaperPlugin() {
                 check(server.worlds.first(), legacy = server.minecraftVersion == "1.21.4")
                 WorldFeatureChecks(sculk, server, joined, ::verdict).run()
             } finally {
-                dataFolder.mkdirs()
-                val lines = results.entries.joinToString("\n", postfix = "\n") { (key, value) -> "$key=$value" }
-                File(dataFolder, "results.properties").writeText(lines)
+                results.write(File(dataFolder, "results.properties"))
                 server.shutdown()
             }
         }
@@ -234,14 +232,5 @@ class WorldCheckPlugin : SculkPaperPlugin() {
         }
     }
 
-    private suspend fun verdict(name: String, block: suspend () -> Pair<Boolean, String>) {
-        results[name] = try {
-            val (ok, detail) = block()
-            if (ok) "PASS ($detail)" else "FAIL: $detail"
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Throwable) {
-            "FAIL: ${failure::class.simpleName}: ${failure.message}"
-        }
-    }
+    private suspend fun verdict(name: String, block: suspend () -> Pair<Boolean, String>) = results.suspendingVerdict(name, block = block)
 }

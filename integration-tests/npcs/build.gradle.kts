@@ -5,11 +5,10 @@ import studio.sculk.gradle.serverMatrix
 import studio.sculk.gradle.verifiedJar
 
 plugins {
-    id("sculk.test-plugin")
+    id("sculk.server-suite")
 }
 
 dependencies {
-    compileOnly(libs.paper.api.floor)
     implementation(project(":sculk-paper"))
     implementation(project(":sculk-npcs"))
     implementation(project(":sculk-npcs-packets"))

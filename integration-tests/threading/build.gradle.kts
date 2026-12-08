@@ -12,6 +12,7 @@ dependencies {
     compileOnly(libs.canvas.api)
     implementation(project(":sculk-paper"))
     implementation(project(":sculk-canvas"))
+    implementation(project(":integration-tests:harness"))
 }
 
 configurations.compileClasspath {

@@ -42,6 +42,8 @@ import studio.sculk.item.item
 import studio.sculk.itest.bot.BotDriver
 import studio.sculk.itest.bot.BotEvent
 import studio.sculk.itest.bot.slots
+import studio.sculk.itest.harness.Scenarios
+import studio.sculk.itest.harness.awaitValue
 import studio.sculk.loot.LootEntry
 import studio.sculk.loot.LootRule
 import studio.sculk.loot.PaperLoot
@@ -74,6 +76,8 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 internal val ECHO: Key = Key.key("sculk-itest:echo")
 internal val LIFESTEAL: Key = Key.key("sculk-itest:lifesteal")
@@ -146,7 +150,7 @@ class RegistryCheckBootstrap : PluginBootstrap {
 class RegistryCheckPlugin :
     JavaPlugin(),
     Listener {
-    private val results = sortedMapOf<String, String>()
+    private val results = Scenarios()
     private val joined = CompletableFuture<Player>()
     private val death = CompletableFuture<Component?>()
 
@@ -169,25 +173,25 @@ class RegistryCheckPlugin :
     }
 
     private fun check() {
-        verdict("composed-enchantment") {
+        results.verdict("composed-enchantment") {
             val echo = Registries.get(RegistryKey.ENCHANTMENT, ECHO).getOrNull()
             (echo?.maxLevel == 3) to "echo $echo, max level ${echo?.maxLevel}"
         }
-        verdict("modified-entry") {
+        results.verdict("modified-entry") {
             val sharpness = Registries.get(RegistryKey.ENCHANTMENT, Key.key("minecraft:sharpness")).getOrThrow()
             (sharpness.maxLevel == 10) to "sharpness max level ${sharpness.maxLevel}"
         }
-        verdict("datapack-tag") {
+        results.verdict("datapack-tag") {
             val tagged = Registries.tag(RegistryKey.BLOCK, Key.key("sculk-itest:tested")).getOrNull()?.map { it.key().asString() }?.toSet()
             (tagged == setOf("minecraft:stone", "minecraft:granite")) to "tag holds $tagged"
         }
-        verdict("missing-entries-are-reported") {
+        results.verdict("missing-entries-are-reported") {
             val entry = Registries.get(RegistryKey.ENCHANTMENT, Key.key("sculk-itest:nope"))
             val tag = Registries.tag(RegistryKey.BLOCK, Key.key("sculk-itest:nope"))
             val hinted = (entry as? SculkFailure)?.hint?.contains("PluginBootstrap") == true
             (entry is SculkFailure && tag is SculkFailure && hinted) to "entry $entry, tag $tag"
         }
-        verdict("renamed-keys-resolve-on-every-version") {
+        results.verdict("renamed-keys-resolve-on-every-version") {
             // chain became iron_chain inside the supported range; either name finds the item on every server.
             val old = Registries.get(RegistryKey.ITEM, Key.key("minecraft:chain")).getOrNull()?.key()?.asString()
             val new = Registries.get(RegistryKey.ITEM, Key.key("minecraft:iron_chain")).getOrNull()?.key()?.asString()
@@ -196,17 +200,17 @@ class RegistryCheckPlugin :
             val split = if (modern) potion is SculkFailure.InvalidInput && potion.hint?.contains("split") == true else potion.getOrNull() != null
             (old != null && old == new && split) to "chain finds $old, iron_chain finds $new, potion gives $potion"
         }
-        verdict("entry-set") {
+        results.verdict("entry-set") {
             val set = RegistryEntrySet.parse(RegistryKey.BLOCK, listOf("#sculk-itest:tested", "minecraft:dirt", "!minecraft:granite")).getOrThrow()
             val resolved = set.resolve().getOrThrow().map { it.key().asString() }.toSet()
             val typo = RegistryEntrySet.parse(RegistryKey.BLOCK, listOf("minecraft:stoen")).getOrThrow().resolve()
             (resolved == setOf("minecraft:stone", "minecraft:dirt") && typo is SculkFailure) to "resolved $resolved, typo $typo"
         }
-        verdict("blocks-resolve-to-materials") {
+        results.verdict("blocks-resolve-to-materials") {
             val stone = Registries.get(RegistryKey.BLOCK, Key.key("minecraft:stone")).getOrNull()
             (stone != null && Material.STONE.isBlock) to "stone block type $stone"
         }
-        verdict("a-custom-enchantment-is-applied-and-read-back") {
+        results.verdict("a-custom-enchantment-is-applied-and-read-back") {
             val lifesteal = Registries.get(RegistryKey.ENCHANTMENT, LIFESTEAL).getOrThrow()
             val sharpness = Registries.get(RegistryKey.ENCHANTMENT, Key.key("minecraft:sharpness")).getOrThrow()
             val sword = ItemStack.of(Material.DIAMOND_SWORD).apply { addEnchantment(lifesteal, 2) }
@@ -215,22 +219,22 @@ class RegistryCheckPlugin :
             (BOOTSTRAPPED["enchantment"] is SculkResult.Success<*> && level == 2 && fits && lifesteal.conflictsWith(sharpness)) to
                 "bootstrap ${BOOTSTRAPPED["enchantment"]}, level $level, fits swords only $fits, conflicts ${lifesteal.conflictsWith(sharpness)}"
         }
-        verdict("vanilla-namespaces-are-refused") {
+        results.verdict("vanilla-namespaces-are-refused") {
             (BOOTSTRAPPED["vanilla-namespace"] is SculkFailure.InvalidInput) to "${BOOTSTRAPPED["vanilla-namespace"]}"
         }
-        verdict("tags-hold-custom-entries") {
+        results.verdict("tags-hold-custom-entries") {
             val custom = Registries.isTagged(RegistryKey.ENCHANTMENT, CUSTOM_TAG, LIFESTEAL).getOrNull()
             val table = Registries.isTagged(RegistryKey.ENCHANTMENT, Key.key("minecraft:in_enchanting_table"), LIFESTEAL).getOrNull()
             val blades = Registries.tag(RegistryKey.ITEM, Key.key("sculk-itest:blades")).getOrNull()?.map { it.key().value() }?.toSet().orEmpty()
             val ok = custom == true && table == true && "diamond_sword" in blades && "iron_sword" in blades
             ok to "custom $custom, enchanting table $table, blades $blades, bootstrap ${BOOTSTRAPPED["enchantment-tags"]} ${BOOTSTRAPPED["item-tags"]}"
         }
-        verdict("banner-patterns-and-paintings-register") {
+        results.verdict("banner-patterns-and-paintings-register") {
             val banner = Registries.get(RegistryKey.BANNER_PATTERN, TRIM).getOrNull()
             val painting = Registries.get(RegistryKey.PAINTING_VARIANT, TRIM).getOrNull()
             (banner != null && painting?.blockWidth == 2) to "banner $banner, painting $painting"
         }
-        verdict("an-instrument-is-on-a-horn-or-unsupported") {
+        results.verdict("an-instrument-is-on-a-horn-or-unsupported") {
             when (val registered = BOOTSTRAPPED["instrument"]) {
                 is SculkFailure.UnsupportedCapability -> true to "unsupported"
                 is SculkResult.Success<*> -> {
@@ -243,7 +247,7 @@ class RegistryCheckPlugin :
                 else -> false to "$registered"
             }
         }
-        verdict("a-trim-is-applied-or-unsupported") {
+        results.verdict("a-trim-is-applied-or-unsupported") {
             val material = BOOTSTRAPPED["trim-material"]
             val pattern = BOOTSTRAPPED["trim-pattern"]
             if (material is SculkFailure.UnsupportedCapability && pattern is SculkFailure.UnsupportedCapability) {
@@ -277,11 +281,11 @@ class RegistryCheckPlugin :
             results.putIfAbsent("loot-is-injected-once-into-a-generated-chest", "FAIL: ${failure::class.simpleName}: ${failure.message}")
         }
         dataFolder.mkdirs()
-        File(dataFolder, "results.properties").writeText(results.entries.joinToString("\n", postfix = "\n") { (key, value) -> "$key=$value" })
+        results.write(File(dataFolder, "results.properties"))
         server.globalRegionScheduler.run(this) { server.shutdown() }
     }
 
-    private fun jukebox(at: Location) = verdict("a-jukebox-plays-a-custom-song-or-unsupported") {
+    private fun jukebox(at: Location) = results.verdict("a-jukebox-plays-a-custom-song-or-unsupported") {
         when (val registered = BOOTSTRAPPED["jukebox-song"]) {
             is SculkFailure.UnsupportedCapability -> true to "unsupported"
             is SculkResult.Success<*> -> onRegion(at) {
@@ -301,7 +305,7 @@ class RegistryCheckPlugin :
         }
     }
 
-    private fun loot(bot: BotDriver, player: Player, at: Location) = verdict("loot-is-injected-once-into-a-generated-chest") {
+    private fun loot(bot: BotDriver, player: Player, at: Location) = results.verdict("loot-is-injected-once-into-a-generated-chest") {
         val scope = ResourceScope.root("loot-check")
         val gem = item(Material.EMERALD) { name = "Sculk Gem" }
         PaperLoot(this).modify(scope, LootRule(setOf(LootTables.SIMPLE_DUNGEON.key), listOf(LootEntry(gem))))
@@ -326,7 +330,7 @@ class RegistryCheckPlugin :
     private fun advancement(bot: BotDriver, player: Player) {
         val advancements = PaperAdvancements(server)
         val root = ROOT.asString()
-        verdict("an-advancement-is-granted-and-seen-by-the-client") {
+        results.verdict("an-advancement-is-granted-and-seen-by-the-client") {
             val granted = onPlayer(player) { advancements.grant(player.uniqueId, ROOT).getOrThrow() }
             // The plain serializer flattens the translatable announcement to its key.
             val done = eventually(bot, "ADVANCEMENTPROGRESS") { it.fields[0] == root && it.fields[1] == "1/1" }
@@ -335,7 +339,7 @@ class RegistryCheckPlugin :
             (granted && done && announced && sent && BOOTSTRAPPED["advancements"] is SculkResult.Success<*>) to
                 "granted $granted, client done $done, announced $announced, sent $sent, ${advancementEvents(bot)}"
         }
-        verdict("a-revoked-advancement-leaves-nothing-behind") {
+        results.verdict("a-revoked-advancement-leaves-nothing-behind") {
             val revoked = onPlayer(player) { advancements.revoke(player.uniqueId, ROOT).getOrThrow() }
             // A root nobody has done is invisible, so the client loses it rather than seeing 0/1.
             val undone = eventually(bot, "ADVANCEMENTGONE") { it.fields[0] == root }
@@ -365,7 +369,7 @@ class RegistryCheckPlugin :
         return shown.takeLast(6).toString()
     }
 
-    private fun damage(bot: BotDriver, player: Player) = verdict("a-custom-damage-type-kills-with-its-death-message") {
+    private fun damage(bot: BotDriver, player: Player) = results.verdict("a-custom-damage-type-kills-with-its-death-message") {
         val bleed = Registries.get(RegistryKey.DAMAGE_TYPE, BLEED).getOrThrow()
         bot.skipPending()
         onPlayer(player) {
@@ -378,14 +382,11 @@ class RegistryCheckPlugin :
     }
 
     /** The player [name] once their entity accepts tasks, made invulnerable so the superflat cannot kill it mid-test. */
-    private fun settled(name: String): Player {
-        repeat(20) {
-            val player = server.getPlayerExact(name)
-            if (player != null && runCatching { onPlayer(player) { player.isInvulnerable = true } }.isSuccess) return player
-            Thread.sleep(250)
-        }
-        error("$name never settled in the world")
-    }
+    private fun settled(name: String): Player = checkNotNull(
+        awaitValue(60.seconds, 250.milliseconds) {
+            server.getPlayerExact(name)?.takeIf { player -> runCatching { onPlayer(player) { player.isInvulnerable = true } }.isSuccess }
+        },
+    ) { "$name never settled in the world" }
 
     private fun <T> onPlayer(player: Player, action: () -> T): T {
         val result = CompletableFuture<T>()
@@ -401,15 +402,5 @@ class RegistryCheckPlugin :
         val result = CompletableFuture<T>()
         server.regionScheduler.run(this, location) { runCatching(action).fold(result::complete, result::completeExceptionally) }
         return result.get(10, TimeUnit.SECONDS)
-    }
-
-    private fun verdict(name: String, block: () -> Pair<Boolean, String>) {
-        val outcome = try {
-            val (ok, detail) = block()
-            if (ok) "PASS" else "FAIL: $detail"
-        } catch (failure: Throwable) {
-            "FAIL: ${failure::class.simpleName}: ${failure.message}"
-        }
-        synchronized(results) { results[name] = outcome }
     }
 }

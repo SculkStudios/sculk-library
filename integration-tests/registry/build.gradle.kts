@@ -1,13 +1,11 @@
-import studio.sculk.gradle.registerResultsVerification
-import studio.sculk.gradle.registerServerRun
+import studio.sculk.gradle.registerServerSuite
 import studio.sculk.gradle.serverMatrix
 
 plugins {
-    id("sculk.test-plugin")
+    id("sculk.server-suite")
 }
 
 dependencies {
-    compileOnly(libs.paper.api.floor)
     implementation(project(":sculk-registry"))
     implementation(project(":sculk-loot"))
     implementation(project(":sculk-advancements"))
@@ -18,15 +16,14 @@ dependencies {
 // anchor, so every Paper anchor runs, with Folia and Canvas; a real client sees advancements, loot
 // and death messages.
 val matrix = serverMatrix()
-val runs = (matrix.paper + matrix.folia + matrix.canvas).mapIndexed { index, server ->
-    server.label to registerServerRun("registry${server.id}", server, tasks.shadowJar.flatMap { it.archiveFile }, port = 25671 + index, client = true)
-}
-
-registerResultsVerification(
+registerServerSuite(
     "verifyRegistry",
     "Adds registry content, tags and advancements at bootstrap on every Paper anchor, Folia and Canvas and checks them with a real client.",
-    runs,
+    matrix.paper + matrix.folia + matrix.canvas,
+    runPrefix = "registry",
+    firstPort = 25671,
     resultsPath = "plugins/SculkRegistry/results.properties",
+    client = true,
     required = listOf(
         "composed-enchantment",
         "modified-entry",

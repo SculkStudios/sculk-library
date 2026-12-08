@@ -18,6 +18,7 @@ import studio.sculk.chat.PaperClickCallbacks
 import studio.sculk.execution.SculkScope
 import studio.sculk.itest.bot.BotDriver
 import studio.sculk.itest.bot.BotEvent
+import studio.sculk.itest.harness.Scenarios
 import studio.sculk.paper.SculkPaperPlugin
 import studio.sculk.permission.Permission
 import studio.sculk.text.CallbackOptions
@@ -35,7 +36,7 @@ import kotlin.concurrent.thread
  * right and the wrong player. Writes `results.properties` and stops the server.
  */
 class ChatCheckPlugin : SculkPaperPlugin(), Listener {
-    private val results = sortedMapOf<String, String>()
+    private val results = Scenarios()
     private val joined = ConcurrentHashMap<String, CompletableFuture<Player>>()
     private val staff = Permission("itest.staff")
 
@@ -77,18 +78,18 @@ class ChatCheckPlugin : SculkPaperPlugin(), Listener {
             results.putIfAbsent("each-viewer-sees-their-own-format-in-player-chat", "FAIL: ${failure::class.simpleName}: ${failure.message}")
         }
         dataFolder.mkdirs()
-        File(dataFolder, "results.properties").writeText(results.entries.joinToString("\n", postfix = "\n") { (key, value) -> "$key=$value" })
+        results.write(File(dataFolder, "results.properties"))
         server.globalRegionScheduler.run(this) { server.shutdown() }
     }
 
     private fun checks(chat: Chat, clicks: PaperClickCallbacks, scope: SculkScope, bot: BotDriver, viewer: BotDriver, player: Player, other: Player) {
-        verdict("each-viewer-sees-their-own-format-in-player-chat") {
+        results.verdict("each-viewer-sees-their-own-format-in-player-chat") {
             bot.chat("hello format")
             val own = bot.await("PLAYERCHAT") { "hello format" in it.fields[0] }
             val seen = viewer.await("PLAYERCHAT") { "hello format" in it.fields[0] }
             (own.fields[0] == "[S] SculkBot: hello format" && seen.fields[0] == "SculkBot: hello format") to "sender saw $own, viewer saw $seen"
         }
-        verdict("a-channel-reaches-only-its-readers") {
+        results.verdict("a-channel-reaches-only-its-readers") {
             check(chat.join(other.uniqueId, "staff") is SculkFailure.InvalidInput) { "a player without the permission joined" }
             check(chat.focus(player.uniqueId, "staff") is studio.sculk.SculkResult.Success) { "the staff member could not focus staff" }
             bot.chat("staff only")
@@ -97,7 +98,7 @@ class ChatCheckPlugin : SculkPaperPlugin(), Listener {
             chat.focus(player.uniqueId, "global")
             (own.fields[0] == "[Staff] SculkBot: staff only" && !leaked) to "sender saw $own, leaked to viewer: $leaked"
         }
-        verdict("a-mention-is-highlighted-and-heard-by-the-mentioned-player-alone") {
+        results.verdict("a-mention-is-highlighted-and-heard-by-the-mentioned-player-alone") {
             bot.chat("hi @viewer")
             val own = bot.await("PLAYERCHAT") { "hi @viewer" in it.fields[0] }
             val seen = viewer.await("PLAYERCHAT") { "hi @viewer" in it.fields[0] }
@@ -105,13 +106,13 @@ class ChatCheckPlugin : SculkPaperPlugin(), Listener {
             val ok = seen.fields[0] == "SculkBot: hi @viewer" && seen.fields.getOrElse(1) { "" } == "@viewer" && own.fields.getOrElse(1) { "" }.isEmpty()
             ok to "viewer saw $seen and heard $heard, sender saw $own"
         }
-        verdict("a-blocking-filter-stops-the-message-and-tells-the-sender") {
+        results.verdict("a-blocking-filter-stops-the-message-and-tells-the-sender") {
             bot.chat("this is forbidden")
             val told = bot.await("CHAT") { it.fields[0] == "Not that word." }
             val leaked = viewer.sees("PLAYERCHAT", 2_000) { "forbidden" in it.fields[0] }
             !leaked to "sender was told $told, leaked to viewer: $leaked"
         }
-        verdict("an-injection-attempt-renders-as-literal-text") {
+        results.verdict("an-injection-attempt-renders-as-literal-text") {
             val attempt = "<click:run_command:/op SculkBot>free</click> &cred <hover:show_text:x>h"
             viewer.skipPending()
             bot.chat(attempt)
@@ -120,7 +121,7 @@ class ChatCheckPlugin : SculkPaperPlugin(), Listener {
             (seen.fields[0] == "SculkBot: $attempt" && !clickable && !other.isOp) to "viewer saw $seen, clickable: $clickable"
         }
         val ran = LinkedBlockingQueue<String>()
-        verdict("a-callback-click-runs-once-for-its-player") {
+        results.verdict("a-callback-click-runs-once-for-its-player") {
             val click = clicks.create(scope.resources, CallbackOptions(uses = 1, player = player.uniqueId)) { context ->
                 ran.put("${context.player} owned=${Bukkit.isOwnedByCurrentRegion(context.audience as Player)}")
             }
@@ -133,7 +134,7 @@ class ChatCheckPlugin : SculkPaperPlugin(), Listener {
             val second = ran.poll(2, TimeUnit.SECONDS)
             (first == "${player.uniqueId} owned=true" && second == null && !click.isActive) to "first $first, second $second, via $shown (keyed ${clicks.keyed})"
         }
-        verdict("a-forged-press-for-another-player-runs-nothing") {
+        results.verdict("a-forged-press-for-another-player-runs-nothing") {
             ran.clear()
             val click = clicks.create(scope.resources, CallbackOptions(uses = 1, player = other.uniqueId)) { context -> ran.put("${context.player}") }
             viewer.skipPending()
@@ -145,7 +146,7 @@ class ChatCheckPlugin : SculkPaperPlugin(), Listener {
             val real = ran.poll(10, TimeUnit.SECONDS)
             (forged == null && real == "${other.uniqueId}") to "forged ran $forged, the owner's press ran $real"
         }
-        verdict("an-unsigned-message-refuses-deletion") {
+        results.verdict("an-unsigned-message-refuses-deletion") {
             val record = chat.recent().last()
             val deleted = chat.delete(record)
             (!record.signed && deleted is SculkFailure.UnsupportedCapability) to "record $record, delete gave $deleted"
@@ -171,14 +172,5 @@ class ChatCheckPlugin : SculkPaperPlugin(), Listener {
 
     private companion object {
         const val HUMAN_DELAY_MILLIS = 250L
-    }
-
-    private fun verdict(name: String, block: () -> Pair<Boolean, String>) {
-        results[name] = try {
-            val (ok, detail) = block()
-            if (ok) "PASS" else "FAIL: $detail"
-        } catch (failure: Throwable) {
-            "FAIL: ${failure::class.simpleName}: ${failure.message}"
-        }
     }
 }

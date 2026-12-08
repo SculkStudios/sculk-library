@@ -5,11 +5,10 @@ import studio.sculk.gradle.serverMatrix
 import studio.sculk.gradle.verifiedJar
 
 plugins {
-    id("sculk.test-plugin")
+    id("sculk.server-suite")
 }
 
 dependencies {
-    compileOnly(libs.paper.api.floor)
     implementation(project(":integration-tests:bot-driver"))
 }
 

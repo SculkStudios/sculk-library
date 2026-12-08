@@ -4,11 +4,10 @@ import studio.sculk.gradle.registerResultsVerification
 import studio.sculk.gradle.registerServerRun
 
 plugins {
-    id("sculk.test-plugin")
+    id("sculk.server-suite")
 }
 
 dependencies {
-    compileOnly(libs.paper.api.floor)
     implementation(project(":sculk-core"))
 }
 

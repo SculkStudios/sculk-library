@@ -6,6 +6,8 @@ import net.kyori.adventure.key.Key
 import org.bukkit.Keyed
 import org.bukkit.plugin.java.JavaPlugin
 import studio.sculk.getOrNull
+import studio.sculk.itest.harness.Scenarios
+import studio.sculk.itest.harness.passIf
 import studio.sculk.version.MinecraftVersion
 import java.io.File
 
@@ -26,14 +28,13 @@ class SculkBootPlugin : JavaPlugin() {
         val expectedJava = System.getProperty("sculk.itest.java")
         val parsed = MinecraftVersion.parse(raw).getOrNull()?.toString()
         val java = Runtime.version().feature().toString()
-        val results = sortedMapOf(
-            "minecraft-version" to verdict(raw == expectedMinecraft) { "server reports $raw, expected $expectedMinecraft" },
-            "parsed-version" to verdict(parsed == expectedMinecraft) { "MinecraftVersion parsed '$parsed' from '$raw'" },
-            "java-version" to verdict(java == expectedJava) { "running on Java $java, expected $expectedJava" },
-        )
+        val results = Scenarios()
+        results["minecraft-version"] = passIf(raw == expectedMinecraft) { "server reports $raw, expected $expectedMinecraft" }
+        results["parsed-version"] = passIf(parsed == expectedMinecraft) { "MinecraftVersion parsed '$parsed' from '$raw'" }
+        results["java-version"] = passIf(java == expectedJava) { "running on Java $java, expected $expectedJava" }
         dataFolder.mkdirs()
         File(dataFolder, "registry-keys.txt").writeText(registryKeys())
-        File(dataFolder, "results.properties").writeText(results.entries.joinToString("\n", postfix = "\n") { (key, value) -> "$key=$value" })
+        results.write(File(dataFolder, "results.properties"))
         server.shutdown()
     }
 
@@ -61,6 +62,4 @@ class SculkBootPlugin : JavaPlugin() {
             RegistryKey.MAP_DECORATION_TYPE,
         )
     }
-
-    private fun verdict(ok: Boolean, detail: () -> String): String = if (ok) "PASS" else "FAIL: ${detail()}"
 }

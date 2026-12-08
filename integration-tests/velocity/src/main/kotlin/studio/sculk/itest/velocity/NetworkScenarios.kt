@@ -11,6 +11,7 @@ import studio.sculk.execution.delayTicks
 import studio.sculk.execution.withAsync
 import studio.sculk.getOrThrow
 import studio.sculk.itest.bot.BotDriver
+import studio.sculk.itest.harness.passIf
 import studio.sculk.network.MessageType
 import studio.sculk.network.Network
 import studio.sculk.network.NetworkFailure
@@ -107,12 +108,12 @@ internal class NetworkScenarios(private val plugin: VelocityThreadingPlugin) {
                 reachable = withTimeoutOrNull(5.seconds) { runCatching { lobby.ping().await() }.isSuccess } ?: false
                 if (!reachable) delayTicks(20)
             }
-            plugin.check(reachable) { "lobby did not answer a ping within four minutes" }
+            passIf(reachable) { "lobby did not answer a ping within four minutes" }
         }
         plugin.scenario("network-without-a-player-has-no-carrier") {
             val carrier = network.carrier("lobby")
             val sent = network.send("lobby", PROBE, Probe(0))
-            plugin.check(!carrier.isAvailable && sent is NetworkFailure.NoCarrier) { "carrier $carrier, send $sent" }
+            passIf(!carrier.isAvailable && sent is NetworkFailure.NoCarrier) { "carrier $carrier, send $sent" }
         }
         try {
             messaging(network)
@@ -132,16 +133,16 @@ internal class NetworkScenarios(private val plugin: VelocityThreadingPlugin) {
                 withAsync { bot.await("JOINED", 90) }
                 var waited = 0
                 while (!network.carrier("lobby").isAvailable && waited++ < 200) delayTicks(1)
-                plugin.check(network.carrier("lobby").isAvailable) { "carrier ${network.carrier("lobby")}" }
+                passIf(network.carrier("lobby").isAvailable) { "carrier ${network.carrier("lobby")}" }
             }
             plugin.scenario("network-request-crosses-plugin-messaging") {
                 val reply = network.request("lobby", ECHO, EchoRequest("hello"), timeout = 10.seconds)
-                plugin.check(reply == SculkResult.success(EchoReply("hello, from lobby to proxy", listOf("NetBot")))) { "reply $reply" }
+                passIf(reply == SculkResult.success(EchoReply("hello, from lobby to proxy", listOf("NetBot")))) { "reply $reply" }
             }
             plugin.scenario("network-messages-and-requests-cross-both-ways") {
                 val sent = network.send("lobby", PROBE, Probe(41))
                 val result = withTimeoutOrNull(15.seconds) { probes.await() }
-                plugin.check(sent == SculkResult.ok() && result == ProbeResult(41, 42, ranOnGlobal = true)) { "sent $sent, probe result $result" }
+                passIf(sent == SculkResult.ok() && result == ProbeResult(41, 42, ranOnGlobal = true)) { "sent $sent, probe result $result" }
             }
             plugin.scenario("network-client-frames-reach-no-handler") {
                 val before = network.stats()
@@ -149,7 +150,7 @@ internal class NetworkScenarios(private val plugin: VelocityThreadingPlugin) {
                 delayTicks(20)
                 val after = network.stats()
                 val backend = network.request("lobby", STATS, StatsQuery(), timeout = 10.seconds).getOrThrow()
-                plugin.check(after.received == before.received && after.rejectedAuthentication == 0L && backend.rejectedAuthentication == 0L) {
+                passIf(after.received == before.received && after.rejectedAuthentication == 0L && backend.rejectedAuthentication == 0L) {
                     "proxy before $before after $after, backend $backend"
                 }
             }

@@ -1,13 +1,11 @@
-import studio.sculk.gradle.registerResultsVerification
-import studio.sculk.gradle.registerServerRun
+import studio.sculk.gradle.registerServerSuite
 import studio.sculk.gradle.serverMatrix
 
 plugins {
-    id("sculk.test-plugin")
+    id("sculk.server-suite")
 }
 
 dependencies {
-    compileOnly(libs.paper.api.floor)
     implementation(project(":sculk-world"))
     implementation(project(":integration-tests:bot-driver"))
 }
@@ -16,15 +14,14 @@ dependencies {
 // changes in 26.1, so every Paper anchor runs, with Folia and Canvas for region batches and their
 // refusals (ADR-0034, ADR-0045). A real client sees player borders.
 val matrix = serverMatrix()
-val runs = (matrix.paper + matrix.folia + matrix.canvas).mapIndexed { index, server ->
-    server.label to registerServerRun("world${server.id}", server, tasks.shadowJar.flatMap { it.archiveFile }, port = 25771 + index, client = true)
-}
-
-registerResultsVerification(
+registerServerSuite(
     "verifyWorld",
     "Game rules, clocks, chunk tickets, region batches, world keys and storage, borders, ray tracing and world lifecycle on every Paper anchor, Folia and Canvas.",
-    runs,
+    matrix.paper + matrix.folia + matrix.canvas,
+    runPrefix = "world",
+    firstPort = 25771,
     resultsPath = "plugins/SculkWorld/results.properties",
+    client = true,
     required = listOf(
         "vanilla-rules-read-on-every-version",
         "renamed-rules-reach-papers-own-constants",
