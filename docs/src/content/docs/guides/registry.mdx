@@ -1,6 +1,7 @@
 ---
 title: Registries
 description: "Look up registry entries and tags with types, read entry sets from config, and ship datapacks inside your plugin jar."
+runs: any
 support:
   paper: { level: full, note: "bootstrap changes freeze on 1.21.4, compose from 1.21.11" }
   folia: { level: full }
@@ -61,7 +62,9 @@ val blocks: Set<BlockType> = set.resolve().getOrThrow()
 
 `parse` checks the text without a server. `resolve` reads the registries and fails listing every
 entry and tag the server does not have, so a typo is an error at load instead of a rule that never
-matches. Resolve once and keep the set; registries do not change after the server starts.
+matches. Entries do not change after bootstrap, but tags do: a datapack reload can change what a tag holds,
+so resolve a set with `#tag` entries again after one (Paper fires `ServerResourcesReloadedEvent`);
+a set of plain entries can be kept.
 
 ## Change registries at bootstrap
 
@@ -71,8 +74,12 @@ Registries change only while the server bootstraps, so these calls go in your pl
 ```kotlin
 import io.papermc.paper.plugin.bootstrap.BootstrapContext
 import io.papermc.paper.plugin.bootstrap.PluginBootstrap
+import io.papermc.paper.registry.RegistryKey
+import io.papermc.paper.registry.TypedKey
 import io.papermc.paper.registry.event.RegistryEvents
 import io.papermc.paper.registry.keys.EnchantmentKeys
+import net.kyori.adventure.key.Key
+import net.kyori.adventure.text.Component
 import studio.sculk.registry.composeRegistry
 import studio.sculk.registry.discoverDatapack
 import studio.sculk.registry.modifyEntries
@@ -96,9 +103,9 @@ class ShopBootstrap : PluginBootstrap {
 ```
 
 `composeRegistry` adds entries at the point Paper calls freezing on 1.21.4 and composing from
-1.21.11. Which registries accept entries depends on the version: enchantments everywhere, dialogs,
-variants and jukebox songs from 1.21.11, trims from 26.2 and pot patterns, timelines and world clocks
-from 26.3. The `RegistryEvents` field exists only where the registry does, so code for a newer
+1.21.11. Which registries accept entries depends on the version: enchantments, painting variants, banner
+patterns and damage types on every version; dialogs, mob variants, jukebox songs and instruments
+from 1.21.11; trims from 26.2; decorated pot patterns from 26.3. The `RegistryEvents` field exists only where the registry does, so code for a newer
 registry belongs behind a [capability](/concepts/capabilities/) check.
 
 `discoverDatapack` finds the pack through its `pack.mcmeta`, so it works in jars without directory

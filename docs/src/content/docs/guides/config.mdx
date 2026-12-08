@@ -1,20 +1,15 @@
 ---
 title: Configs
 description: "Typed YAML configs that keep operators' comments, explain mistakes precisely and reload all at once or not at all."
+module: sculk-config
+since: '6.0'
+runs: any
 support:
   paper: { level: full }
   folia: { level: full }
   canvas: { level: full }
   velocity: { level: full, note: "as on the servers" }
 ---
-
-import { Aside } from '~/components/mdx';
-
-<Aside type="caution" title="API settling">
-  `sculk-config` exists and is tested, but parts of its API are changing right now: validation on
-  save, escaping of environment placeholders and the validation helpers are being revised. This
-  page describes the concepts; for exact signatures, see the KDoc.
-</Aside>
 
 `sculk-config` (package `studio.sculk.config`) reads a YAML file into a Kotlin data class with
 kotlinx.serialization. It depends only on `sculk-core` and runs anywhere, including on a proxy.
@@ -76,12 +71,32 @@ A bad value produces a message a server owner can act on without reading code, s
 - **kebab-case keys.** `maxPlayers` is written `max-players`. Sealed hierarchies are selected with a
   `type:` key; enums accept any case.
 - **Reloads transactionally.** `ConfigFile.value` is always a complete, valid configuration. A
-  reload that fails to parse, migrate or validate leaves it untouched and returns why. A file
-  watcher can reload on change, ignoring Sculk's own writes.
-- **Migrations.** A schema version and migration steps (rename, remove, set) upgrade old files
-  while keeping comments.
-- **Validation.** Annotations such as `@Range`, `@DecimalRange` and `@NotBlank`, plus custom rules;
-  every violation fails the load.
+  reload that fails to parse, migrate or validate leaves it untouched and returns why. `watch`
+  reloads when the file changes, ignoring Sculk's own writes, and `onChange` runs a listener after
+  every successful reload or save.
+- **Saves without overwriting the operator.** `save(value)` and `update(changes)` run every check a
+  load runs, keep comments, order and unknown keys, and write atomically. If the file changed on
+  disk since it was last read, they fail with `ConfigConflict` and write nothing. `reload`, `save`
+  and `update` block on file I/O, so never call them on a tick thread.
+- **Migrations.** `version` and `migration(from) { rename; remove; set }` upgrade old files while
+  keeping comments; the original is backed up first.
+- **Validation.** Annotations such as `@Range`, `@DecimalRange` and `@NotBlank`, plus custom rules
+  declared with `validate { ensure(...) }`; every violation fails the load, a reload and a save.
 - **Environment placeholders.** `${NAME}` and `${NAME:-default}` resolve from the environment on
-  load and are never written back on save.
-- **Secrets.** A `Secret`-typed value is never echoed in an error message.
+  load and are never written back on save. `$${NAME}` is the literal text, which is how saved text
+  that contains `${` reads back unchanged.
+- **Unknown keys.** `onUnknownKey` reports a key the file has and the type does not, such as a typo.
+- **Secrets.** A value typed `ConfigSecret` (a `Secret`) is never echoed in an error message.
+
+The options are set in the trailing block of `load`:
+
+```kotlin
+SculkConfig.load<Settings>(path) {
+    version = 2
+    migration(from = 1) { rename("welcome", "welcome-message") }
+    validate { settings -> ensure(settings.maxPlayers % 10 == 0, "max-players", "a multiple of 10") { settings.maxPlayers } }
+    onUnknownKey = { key, line -> logger.warning("Unknown key $key at line $line.") }
+}
+```
+
+Operators can edit a loaded file in game with [`sculk-config-admin`](/guides/config-admin/).

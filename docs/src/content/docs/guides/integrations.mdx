@@ -5,7 +5,7 @@ module: sculk-luckperms, sculk-vault, sculk-placeholderapi, sculk-miniplaceholde
 since: '6.0'
 runs: any
 support:
-  paper: { level: full, note: 'tested with each free plugin on 1.21.4 and 26.3; Nexo, Oraxen and ItemsAdder with fakes only' }
+  paper: { level: full, note: 'tested with each free plugin on 1.21.4 and 26.3 (WorldEdit on 26.3, FastAsyncWorldEdit on 1.21.4); Nexo, Oraxen and ItemsAdder with fakes only' }
   folia: { level: full, note: 'tested with each plugin on 26.3; spark only once its bundled copy is enabled' }
   canvas: { level: partial, note: 'same code as Folia; not in the integration suite' }
   velocity: { level: partial, note: 'LuckPerms, MiniPlaceholders, Floodgate, ViaVersion and spark modules are platform-neutral; untested on a proxy' }
@@ -150,9 +150,10 @@ profile and whether the account is linked to a Java account.
 
 ## ViaVersion
 
-`clientVersions().getOrThrow().protocol(player)` is the protocol a connected player speaks, which
-can be older or newer than the server's (`server`). A `ClientProtocol` compares by protocol number,
-so `protocol.isOlderThan(versions.server)` gates features the client cannot show.
+`clientVersions().getOrThrow().protocol(uuid)` returns the protocol a connected player's client
+speaks, which can be older or newer than the server's (`server`); a player ViaVersion does not
+track fails with `InvalidInput`. A `ClientProtocol` compares by protocol number, so
+`protocol.isOlderThan(versions.server)` gates features the client cannot show.
 
 ## spark
 
