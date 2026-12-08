@@ -7,6 +7,7 @@ import studio.sculk.annotation.SculkInternal
 import studio.sculk.annotation.SculkStable
 import studio.sculk.capability.Capabilities
 import studio.sculk.diagnostics.DiagnosticReport
+import studio.sculk.diagnostics.HandlerSnapshot
 import studio.sculk.event.SculkEvents
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkExecutor
@@ -32,11 +33,13 @@ public class PaperRuntime internal constructor(
     private val extensions: List<PaperPlatformExtension>,
     private val extensionContext: PaperPlatformExtension.Context,
 ) : AbstractSculkRuntime(plugin.name, platform, executor, log, developmentMode) {
+    private val eventsDelegate = lazy { PaperEvents(this) }
+
     /** Region sections are `2^regionShift` chunks wide; Folia's and Canvas's `grid-exponent`. */
     public val regionShift: Int get() = executor.regionShift
 
     /** Paper events through Sculk's listen and observe handlers, owned by the plugin scope. */
-    public val events: SculkEvents by lazy { PaperEvents(this) }
+    public val events: SculkEvents by eventsDelegate
 
     /** Permission descriptors registered with Bukkit, removed when the plugin scope closes. */
     public val permissions: PaperPermissions by lazy { PaperPermissions(this) }
@@ -56,6 +59,9 @@ public class PaperRuntime internal constructor(
             cleanup = executor::scheduleUntracked,
         )
     }
+
+    @SculkExperimental
+    override fun handlers(): List<HandlerSnapshot> = if (eventsDelegate.isInitialized()) events.handlers() else emptyList()
 
     internal fun begin() {
         lifecycle.advance(LifecyclePhase.CONFIGURE)
@@ -80,7 +86,7 @@ public class PaperRuntime internal constructor(
     override fun DiagnosticReport.Builder.platformSections() {
         section("Paper") {
             entry("Region shift", "$regionShift (${1 shl regionShift} chunks)")
-            entry("Live tasks", executor.liveTasks)
+            entry("Live tasks", executor.liveTaskCount)
             entry("Extensions", extensions.joinToString { it.id }.ifEmpty { "none" })
         }
     }
@@ -111,7 +117,12 @@ public object Sculk {
         val detected = PaperPlatformDetector.detect(log)
         val context = PaperPlatformExtension.Context(plugin, detected.info, log, developmentMode)
         val executor =
-            PaperExecutor(plugin, detected.info.kind.name.lowercase().replaceFirstChar(Char::uppercaseChar), detected.regionShift)
+            PaperExecutor(
+                plugin,
+                detected.info.kind.name.lowercase().replaceFirstChar(Char::uppercaseChar),
+                detected.regionShift,
+                recordSites = developmentMode,
+            )
         return PaperRuntime(plugin, detected.info, executor, log, developmentMode, extensions, context).also(PaperRuntime::begin)
     }
 

@@ -5,9 +5,13 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.capability.Capabilities
 import studio.sculk.diagnostics.DiagnosticReport
+import studio.sculk.diagnostics.HandlerSnapshot
+import studio.sculk.diagnostics.RuntimeSnapshot
+import studio.sculk.diagnostics.ScopeSnapshot
 import studio.sculk.execution.SculkExecutor
 import studio.sculk.execution.SculkScope
 import studio.sculk.execution.ThreadChecker
+import studio.sculk.execution.ThreadViolation
 import studio.sculk.lifecycle.Lifecycle
 import studio.sculk.lifecycle.LifecyclePhase
 import studio.sculk.service.ServiceRegistry
@@ -70,6 +74,18 @@ public abstract class AbstractSculkRuntime(
         }
     }
 
+    /** The event handlers the platform's events hold, for [inspect]. */
+    @SculkExperimental
+    protected open fun handlers(): List<HandlerSnapshot> = emptyList()
+
+    @SculkExperimental
+    final override fun inspect(): RuntimeSnapshot = RuntimeSnapshot(
+        scope.snapshot(),
+        scope.execution.executor.liveTasks(),
+        handlers(),
+        threads.violations.map(ThreadViolation::describe),
+    )
+
     /** Sections platforms add to the shared report. */
     protected open fun DiagnosticReport.Builder.platformSections() {}
 
@@ -88,8 +104,22 @@ public abstract class AbstractSculkRuntime(
                 entry("Development checks", if (developmentMode) "on" else "off")
             }
             section("Modules") { modules.forEach { entry(it, "installed") } }
+            liveSection()
             section("Capabilities") { capabilities.all().forEach { (key, capability) -> entry(key.id, capability.level) } }
             platformSections()
+        }
+    }
+
+    @OptIn(SculkExperimental::class)
+    private fun DiagnosticReport.Builder.liveSection() {
+        val live = inspect()
+        val scopes = live.scopes.all().filterNot(ScopeSnapshot::closed)
+        section("Live") {
+            entry("Scopes", scopes.size)
+            entry("Coroutines", scopes.sumOf(ScopeSnapshot::coroutines))
+            entry("Tasks", live.tasks.size)
+            entry("Event handlers", live.handlers.size)
+            entry("Thread violations", live.violations.size)
         }
     }
 

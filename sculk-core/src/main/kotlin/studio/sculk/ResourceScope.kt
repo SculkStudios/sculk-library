@@ -2,6 +2,7 @@ package studio.sculk
 
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
+import studio.sculk.diagnostics.ScopeSnapshot
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -77,6 +78,20 @@ public class ResourceScope private constructor(public val name: String, private 
 
     /** A scope closed with this one, or earlier on its own. */
     public fun child(name: String): ResourceScope = own(ResourceScope("${this.name}/$name", this))
+
+    /** The child scopes still open, oldest first. */
+    @SculkExperimental
+    public val children: List<ResourceScope> get() = synchronized(lock) { resources.filterIsInstance<ResourceScope>() }
+
+    /**
+     * This scope and its children as they are now: owned resources other than child scopes, and each
+     * child in turn. Coroutines are counted by `SculkScope.snapshot`; a plain scope has none.
+     */
+    @SculkExperimental
+    public fun snapshot(): ScopeSnapshot {
+        val (owned, scopes) = synchronized(lock) { resources.size to resources.filterIsInstance<ResourceScope>() }
+        return ScopeSnapshot(name, isClosed, owned - scopes.size, 0, scopes.map(ResourceScope::snapshot))
+    }
 
     /**
      * Runs the [onClosing] actions, then closes every owned resource, newest first. Everything runs

@@ -7,6 +7,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import studio.sculk.SculkHandle
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
+import studio.sculk.diagnostics.HandlerSnapshot
 import studio.sculk.execution.SculkScope
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeoutException
@@ -58,6 +59,15 @@ public class LocalEventBus(
         require(timeoutMillis > 0) { "An await handler needs a positive timeout, but was $timeoutMillis ms." }
         @Suppress("UNCHECKED_CAST")
         return add(Handler.Awaited(type, priority, sequence.getAndIncrement(), timeoutMillis, handler as suspend (Any) -> Unit))
+    }
+
+    override fun handlers(): List<HandlerSnapshot> = handlers.map { handler ->
+        val kind = when (handler) {
+            is Handler.Immediate -> "listen"
+            is Handler.Awaited -> "await"
+            is Handler.Observer -> "observe"
+        }
+        HandlerSnapshot(handler.type.qualifiedName ?: handler.type.toString(), kind, handler.priority.name, null)
     }
 
     private fun add(handler: Handler): SculkHandle {

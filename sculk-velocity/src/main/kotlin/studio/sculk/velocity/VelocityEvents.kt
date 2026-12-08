@@ -1,4 +1,4 @@
-@file:OptIn(SculkExperimental::class)
+@file:OptIn(SculkExperimental::class, SculkInternal::class)
 
 package studio.sculk.velocity
 
@@ -8,11 +8,15 @@ import com.velocitypowered.api.event.ResultedEvent
 import kotlinx.coroutines.withTimeoutOrNull
 import studio.sculk.SculkHandle
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.annotation.SculkInternal
 import studio.sculk.annotation.SculkStable
+import studio.sculk.diagnostics.HandlerSnapshot
 import studio.sculk.event.AwaitableEvents
 import studio.sculk.event.EventPriority
 import studio.sculk.event.SculkEvents
+import studio.sculk.execution.CallSites
 import studio.sculk.execution.SculkScope
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeoutException
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.reflect.KClass
@@ -37,21 +41,21 @@ public class VelocityEvents internal constructor(private val runtime: VelocityRu
     }
 
     override fun <E : Any> listen(type: KClass<E>, priority: EventPriority, includeCancelled: Boolean, handler: (E) -> Unit): SculkHandle =
-        register(type, priority.velocity) { event ->
+        register(type, priority.velocity, "listen", priority.name) { event ->
             if (includeCancelled || !event.isDenied) report(type) { handler(event) }
             null
         }
 
     /** Observers run after every other handler and are not waited for; they start on the plugin executor. */
     override fun <E : Any> observe(type: KClass<E>, includeCancelled: Boolean, handler: suspend (E) -> Unit): SculkHandle =
-        register(type, Short.MIN_VALUE) { event ->
+        register(type, Short.MIN_VALUE, "observe", EventPriority.MONITOR.name) { event ->
             if (includeCancelled || !event.isDenied) launchThenResume(runtime.scope, resume = {}) { report(type) { handler(event) } }
             null
         }
 
     override fun <E : Any> await(type: KClass<E>, priority: EventPriority, timeoutMillis: Long, handler: suspend (E) -> Unit): SculkHandle {
         require(timeoutMillis > 0) { "An await handler needs a positive timeout, but was $timeoutMillis ms." }
-        return register(type, priority.velocity) { event ->
+        return register(type, priority.velocity, "await", priority.name) { event ->
             if (event.isDenied) return@register null
             EventTask.withContinuation { continuation ->
                 launchThenResume(runtime.scope, continuation::resume) {
@@ -66,7 +70,17 @@ public class VelocityEvents internal constructor(private val runtime: VelocityRu
         }
     }
 
-    private fun <E : Any> register(type: KClass<E>, priority: Short, task: (E) -> EventTask?): SculkHandle {
+    private val live = ConcurrentHashMap.newKeySet<HandlerSnapshot>()
+
+    override fun handlers(): List<HandlerSnapshot> = live.toList()
+
+    private fun <E : Any> register(
+        type: KClass<E>,
+        priority: Short,
+        kind: String,
+        priorityName: String,
+        task: (E) -> EventTask?,
+    ): SculkHandle {
         val handler = object : EventHandler<E> {
             override fun execute(event: E) {
                 task(event)
@@ -74,8 +88,19 @@ public class VelocityEvents internal constructor(private val runtime: VelocityRu
 
             override fun executeAsync(event: E): EventTask? = task(event)
         }
+        val snapshot =
+            HandlerSnapshot(
+                type.qualifiedName ?: type.java.name,
+                kind,
+                priorityName,
+                if (runtime.developmentMode) CallSites.caller() else null,
+            )
         runtime.proxy.eventManager.register(plugin, type.java, priority, handler)
-        return runtime.scope.resources.ownedHandle { runtime.proxy.eventManager.unregister(plugin, handler) }
+        live += snapshot
+        return runtime.scope.resources.ownedHandle {
+            live -= snapshot
+            runtime.proxy.eventManager.unregister(plugin, handler)
+        }
     }
 
     private inline fun report(type: KClass<*>, action: () -> Unit) {

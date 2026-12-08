@@ -22,7 +22,9 @@ class ThreadCheckerTest {
     fun `a guarded call from the wrong thread names the operation, the call site and the fix`() {
         val runtime = FakeRuntime(platform = FakeRuntime.folia())
         val failure = runtime.executor.run {
-            withAsync { assertThrows<WrongContextException> { runtime.threads.require(ExecutionContext.Entity(player), "heal the player") } }
+            withAsync {
+                assertThrows<WrongContextException> { runtime.threads.require(ExecutionContext.Entity(player), "heal the player") }
+            }
         }
         val message = checkNotNull(failure.message)
         assertTrue(message.startsWith("heal the player needs Entity(Player Steve)"), message)

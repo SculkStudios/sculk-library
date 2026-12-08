@@ -194,7 +194,7 @@ mistakes surface on Folia and Canvas, where the same guard asks the real owner.
 | Synchronous teleport | not exposed; reflection-free scan of plugin bytecode in the Gradle Doctor | planned |
 | Command dispatch from the wrong owner | command dispatcher guard | planned |
 | Blocking calls on a tick runner or packet thread | `BlockHound`-style stack sampling of IO entry points in development runs only | planned |
-| Coroutines or tasks outliving their scope at shutdown | scope close audit | planned |
+| Coroutines or tasks outliving their scope at shutdown | `FakeRuntime.assertClean()` and `leakAudit()` in tests; `runtime.inspect()` and `/<plugin> doctor live` on a server | built |
 | Region-data callbacks that block or exceed budget | Canvas façade timer | built |
 
 The test kit provides the same checks without a server: `FakeRuntime` runs with development mode on,

@@ -5,6 +5,7 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.capability.Capabilities
 import studio.sculk.diagnostics.DiagnosticReport
+import studio.sculk.diagnostics.RuntimeSnapshot
 import studio.sculk.execution.SculkScope
 import studio.sculk.execution.ThreadChecker
 import studio.sculk.lifecycle.Lifecycle
@@ -58,6 +59,14 @@ public interface SculkRuntime : SculkHandle {
 
     /** Installs [module] once; installing a module twice is a wiring bug and throws. */
     public fun install(module: SculkModule)
+
+    /**
+     * What is alive in this runtime now: every open scope with its coroutines, every pending task, every
+     * event handler and the development thread checker's recent violations. In development mode tasks
+     * and handlers say where they were made. For a debug command, `/<plugin> doctor live` or a leak test.
+     */
+    @SculkExperimental
+    public fun inspect(): RuntimeSnapshot
 
     /** What the runtime knows about itself, for support requests. Never sent anywhere automatically. */
     public fun diagnostics(): DiagnosticReport
