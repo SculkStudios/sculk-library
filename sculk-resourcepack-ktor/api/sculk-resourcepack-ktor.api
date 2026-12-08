@@ -11,8 +11,8 @@ public final class studio/sculk/resourcepack/ktor/EmbeddedPackHost : studio/scul
 }
 
 public final class studio/sculk/resourcepack/ktor/EmbeddedPackHost$Companion {
-	public final fun start (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/resourcepack/ktor/PackHostSettings;Lstudio/sculk/web/WebEngine;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun start$default (Lstudio/sculk/resourcepack/ktor/EmbeddedPackHost$Companion;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/resourcepack/ktor/PackHostSettings;Lstudio/sculk/web/WebEngine;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun open (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/resourcepack/ktor/PackHostSettings;Lstudio/sculk/web/WebEngine;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun open$default (Lstudio/sculk/resourcepack/ktor/EmbeddedPackHost$Companion;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/resourcepack/ktor/PackHostSettings;Lstudio/sculk/web/WebEngine;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class studio/sculk/resourcepack/ktor/PackHostSettings {

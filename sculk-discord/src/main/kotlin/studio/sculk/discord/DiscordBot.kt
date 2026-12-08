@@ -63,7 +63,7 @@ public class ChannelInfo(public val id: Snowflake, public val name: String?, pub
 
 /**
  * A Discord bot: sending, commands, and interaction handlers and collectors, over a
- * [DiscordBackend]. It belongs to the scope it started in and logs out when that scope closes.
+ * [DiscordBackend]. It belongs to the scope it was opened in and logs out when that scope closes.
  *
  * Handlers run on an I/O thread, never a game thread, with the scope's execution in their context,
  * so `withGlobal`, `withRegion` and `withEntity` reach the world. A handler that throws reports to
@@ -135,20 +135,21 @@ public interface DiscordBot : SculkHandle {
         public const val DEFAULT_MAX_CONCURRENT_HANDLERS: Int = 64
 
         /**
-         * Connects [backend] and returns the bot, owned by [scope]. A closed [scope] is a bug and
+         * Connects [backend] and returns the bot, owned by [scope]: it logs out when the scope closes at the latest,
+         * or earlier with [close]. A closed [scope] is a bug and
          * throws [IllegalStateException].
          *
          * At most [maxConcurrentHandlers] handlers run at once, since every interaction is a user's
          * click and handlers usually reach a database. An interaction arriving while all are busy is
          * answered with [busy], visible only to its user, and runs no handler.
          */
-        public suspend fun start(
+        public suspend fun open(
             scope: SculkScope,
             backend: DiscordBackend,
             maxConcurrentHandlers: Int = DEFAULT_MAX_CONCURRENT_HANDLERS,
             busy: DiscordMessage = BUSY,
         ): SculkResult<DiscordBot> {
-            check(!scope.isClosed) { "Scope '${scope.name}' is closed; a bot started in it would never log out." }
+            check(!scope.isClosed) { "Scope '${scope.name}' is closed; a bot opened in it would never log out." }
             require(maxConcurrentHandlers >= 1) { "maxConcurrentHandlers is at least 1, not $maxConcurrentHandlers." }
             val bot = RunningBot(scope, backend.name, maxConcurrentHandlers, busy)
             return when (val connected = backend.connect(bot::dispatch)) {

@@ -133,6 +133,10 @@ internal class StoreBackedCache<K : Any, V : Any>(
 
     override fun getIfPresent(key: K): CacheLookup<V> = store.read(key)
 
+    override fun close() {
+        loads.cancel()
+    }
+
     override fun put(key: K, value: V) {
         flights.compute(key) { _, _ ->
             store.write(key, value)

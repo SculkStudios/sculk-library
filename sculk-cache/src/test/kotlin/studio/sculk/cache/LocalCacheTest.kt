@@ -1,6 +1,5 @@
 package studio.sculk.cache
 
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
@@ -16,15 +15,15 @@ import kotlin.time.Duration.Companion.seconds
 
 class LocalCacheTest : CacheContract() {
     override fun <K : Any, V : Any> create(
-        scope: CoroutineScope,
+        scope: SculkScope,
         settings: CacheSettings,
         clock: SculkClock,
         loadContext: CoroutineContext?,
-    ): Cache<K, V> = Cache.local(scope, settings, clock, loadContext)
+    ): Cache<K, V> = Cache.open(scope, settings, clock, loadContext)
 
     @Test
     fun `a full local cache evicts the entry read least recently`() = runTest {
-        val cache = Cache.local<String, Int>(backgroundScope, CacheSettings(maximumSize = 2))
+        val cache = Cache.open<String, Int>(SculkScope.root("plugin", FakeExecutor()) { throw it }, CacheSettings(maximumSize = 2))
         cache.put("a", 1)
         cache.put("b", 2)
         cache.getIfPresent("a")
@@ -37,12 +36,24 @@ class LocalCacheTest : CacheContract() {
     @Test
     fun `a cache in a plugin scope empties and refuses loads once the plugin scope closes`() = runTest {
         val plugin = SculkScope.root("plugin", FakeExecutor()) { throw it }
-        val cache = Cache.local<String, Int>(plugin, CacheSettings(maximumSize = 10))
+        val cache = Cache.open<String, Int>(plugin, CacheSettings(maximumSize = 10))
         cache.put("a", 1)
         plugin.close()
         assertEquals(CacheLookup.Missing, cache.getIfPresent("a"))
         val refused = runCatching { cache.get("a") { SculkResult.success(1) } }.exceptionOrNull()
         assertInstanceOf(IllegalStateException::class.java, refused)
+    }
+
+    @Test
+    fun `closing a cache before its scope empties it, refuses loads and leaves the scope open`() = runTest {
+        val plugin = SculkScope.root("plugin", FakeExecutor()) { throw it }
+        val cache = Cache.open<String, Int>(plugin, CacheSettings(maximumSize = 10))
+        cache.put("a", 1)
+        cache.close()
+        assertEquals(CacheLookup.Missing, cache.getIfPresent("a"))
+        assertInstanceOf(IllegalStateException::class.java, runCatching { cache.get("a") { SculkResult.success(1) } }.exceptionOrNull())
+        assertEquals(false, plugin.isClosed)
+        plugin.close()
     }
 
     @Test

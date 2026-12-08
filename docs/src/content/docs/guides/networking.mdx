@@ -59,12 +59,12 @@ backend as it is named in `velocity.toml`, so the proxy can route to it.
 
 ```kotlin title="On Velocity"
 val secret = Secret(Files.readString(dataDirectory.resolve("network.secret")).trim())
-val network = Network.open(sculk, PluginMessagingTransport(sculk.messaging), NetworkSettings(Network.PROXY, secret))
+val network = Network.open(sculk.scope, NetworkSettings(Network.PROXY, secret), PluginMessagingTransport(sculk.messaging), sculk.log)
     .getOrElse { return logger.error(it.describe()) }
 ```
 
 ```kotlin title="On Paper"
-val network = Network.open(sculk, PluginMessagingTransport(sculk.messaging), NetworkSettings("lobby", secret))
+val network = Network.open(sculk.scope, NetworkSettings("lobby", secret), PluginMessagingTransport(sculk.messaging), sculk.log)
     .getOrElse { return logger.error(it.describe()) }
 ```
 
@@ -73,7 +73,7 @@ follows (`SecretPolicy`). Generate a dedicated random one, for example with `ope
 network secret sits in plugin config files, which get pasted into support channels and backed up in
 places the proxy's secret never goes, and anyone who learns the forwarding secret can connect to a
 backend directly and log in as any UUID, an operator's included. Keep it out of your plugin jar and
-out of any file players can read. The network closes with your plugin.
+out of any file players can read. The network belongs to the scope you pass: it closes with it at the latest, and `network.close()` closes it earlier.
 
 Every node that holds the shared secret can sign a frame in any node's name. Over plugin messaging the
 proxy drops a frame whose sender is not the backend it came from, but over Valkey nothing does, so a
@@ -168,7 +168,7 @@ online can talk, and the transport carries frames up to 1 MiB. A payload is stil
 
 ```kotlin
 val client = RedisClient.create("redis://127.0.0.1:6379")
-val network = Network.open(sculk, ValkeyTransport(client), NetworkSettings("lobby", secret))
+val network = Network.open(sculk.scope, NetworkSettings("lobby", secret), ValkeyTransport(client), sculk.log)
 ```
 
 Close the `RedisClient` when your plugin disables. A send to a node that is not subscribed fails with
@@ -225,8 +225,8 @@ connect and disconnect, so you can test both sides of a conversation in one test
 
 ```kotlin
 val wires = FakePluginNetwork()
-val proxy = Network.open(proxyRuntime, PluginMessagingTransport(wires.proxy), NetworkSettings(Network.PROXY, secret)).getOrThrow()
-val lobby = Network.open(lobbyRuntime, PluginMessagingTransport(wires.server("lobby")), NetworkSettings("lobby", secret)).getOrThrow()
+val proxy = Network.open(proxyRuntime.scope, NetworkSettings(Network.PROXY, secret), PluginMessagingTransport(wires.proxy), proxyRuntime.log).getOrThrow()
+val lobby = Network.open(lobbyRuntime.scope, NetworkSettings("lobby", secret), PluginMessagingTransport(wires.server("lobby")), lobbyRuntime.log).getOrThrow()
 
 wires.connect("Steve", "lobby") // without this there is no carrier, as on a real network
 ```

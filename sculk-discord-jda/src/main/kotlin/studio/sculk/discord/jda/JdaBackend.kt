@@ -65,7 +65,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Duration as KotlinDuration
 
 /**
- * Discord through JDA 6.7. The bot logs in on [studio.sculk.discord.DiscordBot.start] and out when
+ * Discord through JDA 6.7. The bot logs in on [studio.sculk.discord.DiscordBot.open] and out when
  * its scope closes. JDA is not bundled; load `net.dv8tion:JDA` through Paper's `libraries`.
  *
  * [intents] default to none beyond the `GUILDS` intent JDA always opens, which finds channels by id and needs no approval: slash

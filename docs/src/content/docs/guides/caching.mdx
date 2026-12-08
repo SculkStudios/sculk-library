@@ -39,7 +39,7 @@ import studio.sculk.execution.ExecutionContext
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
-val profiles = Cache.local<UUID, Profile>(
+val profiles = Cache.open<UUID, Profile>(
     scope = sculk.scope,
     settings = CacheSettings(
         maximumSize = 5_000,
@@ -55,8 +55,9 @@ val profiles = Cache.local<UUID, Profile>(
   has not been read for that long. Set either, both (whichever comes first wins) or neither.
 - `absentFor` is how long the cache remembers that a key has no value. Leave it out and every lookup
   of a missing key loads again.
-- The cache belongs to `scope`. When the scope closes, at plugin disable, loads still running are
-  cancelled, the cache empties, and `get` throws `IllegalStateException`.
+- The cache belongs to `scope`. When the scope closes, at plugin disable, or when you call
+  `profiles.close()` earlier, loads still running are cancelled, the cache empties, and `get` throws
+  `IllegalStateException`.
 
 ## Read through the cache
 
@@ -123,18 +124,18 @@ inside it. A load must not `get` its own key from the same cache, because it wou
 
 ## Local or Caffeine
 
-`Cache.local` keeps entries in a map and evicts the one read least recently. It is enough for most
+`Cache.open` keeps entries in a map and evicts the one read least recently. It is enough for most
 plugins and has no dependencies.
 
-`Cache.caffeine` from `sculk-cache-caffeine` takes the same arguments and keeps the same promises.
+`Cache.openCaffeine` from `sculk-cache-caffeine` takes the same arguments and keeps the same promises.
 [Caffeine](https://github.com/ben-manes/caffeine) (Apache-2.0) evicts by how often as well as how
 recently an entry was used, which keeps more hits in a large cache whose keys are not equally
 popular. It may evict the newest entry when that one is unlikely to be read again.
 
 ```kotlin
-import studio.sculk.cache.caffeine.caffeine
+import studio.sculk.cache.caffeine.openCaffeine
 
-val prices = Cache.caffeine<String, Price>(sculk.scope, CacheSettings(maximumSize = 50_000, expireAfterAccess = 5.minutes))
+val prices = Cache.openCaffeine<String, Price>(sculk.scope, CacheSettings(maximumSize = 50_000, expireAfterAccess = 5.minutes))
 ```
 
 Both keep entries in one server's memory.
@@ -158,10 +159,10 @@ import kotlinx.serialization.builtins.serializer
 import studio.sculk.cache.valkey.CacheSigning
 import studio.sculk.cache.valkey.ValkeyCaches
 
-// connect suspends: call it from a coroutine in your scope.
+// open suspends: call it from a coroutine in your scope.
 val client = RedisClient.create("redis://127.0.0.1:6379")
 val signing = CacheSigning.of(config.cacheSecret).getOrElse { return logger.error(it.describe()) } // a Secret of 32 bytes or more
-val caches = ValkeyCaches.connect(sculk.scope, client, signing).getOrElse { return logger.error(it.describe()) }
+val caches = ValkeyCaches.open(sculk.scope, client, signing).getOrElse { return logger.error(it.describe()) }
 val profiles = caches.cache("profiles", CacheSettings(maximumSize = 10_000, expireAfterWrite = 10.minutes), String.serializer(), Profile.serializer())
 ```
 
@@ -176,7 +177,7 @@ nothing but your own servers can reach; signed and unsigned servers cannot share
 Keys and values are encoded with CBOR from their serializers; pass a `ValkeyCodec` instead to choose
 the encoding. Every server sharing a cache uses the same name, settings and types, and a name is
 open once at a time (1 to 64 letters, digits, `_`, `.` or `-`). Valkey keys sit under the `prefix`
-you give `connect` (`sculk:cache` by default); change it when several networks share one Valkey.
+you give `open` (`sculk:cache` by default); change it when several networks share one Valkey.
 Remembered absences stay on the server that found them. Entries expire in
 Valkey after `expireAfterWrite` (or `expireAfterAccess` when only that is set), and
 `maximumSize` bounds each server's copy; Valkey's `maxmemory` bounds the shared one.
@@ -184,12 +185,12 @@ Valkey after `expireAfterWrite` (or `expireAfterAccess` when only that is set), 
 Changes travel asynchronously and in no global order: a value written on one server and invalidated
 on another at the same moment may survive on a third until it expires. Use it for values that are
 expensive to load and safe to be briefly stale, not as a lock or a source of truth. Keep server clocks
-in step, because entries carry the time they were written. `onFailure` in `connect` hears about writes
+in step, because entries carry the time they were written. `onFailure` in `open` hears about writes
 and messages that failed; a failed write never fails a read.
 
 Lettuce is not bundled, for the reason given in the [networking guide](/guides/networking/#valkey-reaches-every-server):
 list `io.lettuce:lettuce-core:7.9.0.RELEASE` under `libraries` in your plugin.yml. The caches close
-with the scope you connected them in; close the `RedisClient` yourself when your plugin disables.
+with the scope you opened them in; close the `RedisClient` yourself when your plugin disables.
 
 ## Test with a fake clock
 
@@ -199,7 +200,8 @@ Pass a `FakeClock` from `sculk-testkit`, and time in the cache moves only when y
 @Test
 fun `a profile is loaded again after ten minutes`() = runTest {
     val clock = FakeClock()
-    val cache = Cache.local<UUID, Profile>(backgroundScope, CacheSettings(maximumSize = 10, expireAfterWrite = 10.minutes), clock)
+    val scope = SculkScope.root("test", FakeExecutor()) { throw it }
+    val cache = Cache.open<UUID, Profile>(scope, CacheSettings(maximumSize = 10, expireAfterWrite = 10.minutes), clock)
     cache.put(id, profile)
     clock.advance(Duration.ofMinutes(10))
     assertEquals(CacheLookup.Missing, cache.getIfPresent(id))

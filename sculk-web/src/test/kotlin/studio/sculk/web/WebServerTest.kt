@@ -40,7 +40,7 @@ class WebServerTest {
     private val engine = FakeWebEngine()
 
     private suspend fun start(settings: WebSettings = WebSettings(port = 0), block: Routes.Builder.() -> Unit): WebServer =
-        WebServer.start(scope, engine, settings, Routes.build(block)).getOrThrow()
+        WebServer.open(scope, settings, Routes.build(block), engine).getOrThrow()
 
     private fun safe(path: String): SafePath = checkNotNull(SafePath.parse(path)) { "$path is not a safe path" }
 
@@ -335,11 +335,11 @@ class WebServerTest {
         assertEquals("127.0.0.1", seen.last())
 
         val proxied = FakeWebEngine()
-        WebServer.start(
+        WebServer.open(
             scope,
-            proxied,
             WebSettings(port = 0, trustedProxies = setOf("127.0.0.1", "10.0.0.2")),
             Routes.build(routes),
+            proxied,
         ).getOrThrow()
         proxied.get("/ip", listOf("X-Forwarded-For" to "6.6.6.6, 203.0.113.5, 10.0.0.2"))
         assertEquals("203.0.113.5", seen.last())
@@ -436,12 +436,12 @@ class WebServerTest {
     @Test
     fun `a port in use fails with a hint and the server stops with its scope`() = runTest {
         val busy = FakeWebEngine(occupiedPorts = setOf(8080))
-        val failure = WebServer.start(scope, busy, WebSettings(port = 8080), Routes.NONE)
+        val failure = WebServer.open(scope, WebSettings(port = 8080), Routes.NONE, busy)
         assertInstanceOf(WebFailure.PortInUse::class.java, failure)
         assertTrue((failure as SculkFailure).hint.orEmpty().contains("port"))
 
         val child = scope.child("feature")
-        val server = WebServer.start(child, engine, WebSettings(port = 0), Routes.NONE).getOrThrow()
+        val server = WebServer.open(child, WebSettings(port = 0), Routes.NONE, engine).getOrThrow()
         assertEquals("http://127.0.0.1:${server.port}", server.url)
         assertTrue(engine.isRunning)
         child.close()

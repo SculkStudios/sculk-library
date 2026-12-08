@@ -69,7 +69,7 @@ class KtorWebEngineTest {
             get("/boom") { throw IllegalStateException("internal detail that must not leak") }
             if (files != null) files("/files", files)
         }
-        return WebServer.start(scope, KtorWebEngine(), settings, routes).getOrThrow()
+        return WebServer.open(scope, settings, routes, KtorWebEngine()).getOrThrow()
     }
 
     private fun get(server: WebServer, path: String, vararg headers: String): HttpResponse<String> {
@@ -208,16 +208,16 @@ class KtorWebEngineTest {
     @Test
     fun `a port in use fails with a hint and a closed server frees its port at once`() = runTest {
         ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")).use { taken ->
-            val failure = WebServer.start(scope, KtorWebEngine(), WebSettings(port = taken.localPort), Routes.NONE)
+            val failure = WebServer.open(scope, WebSettings(port = taken.localPort), Routes.NONE, KtorWebEngine())
             assertInstanceOf(WebFailure.PortInUse::class.java, failure)
         }
         val child = scope.child("first")
-        val first = WebServer.start(child, KtorWebEngine(), WebSettings(port = 0), Routes.NONE).getOrThrow()
+        val first = WebServer.open(child, WebSettings(port = 0), Routes.NONE, KtorWebEngine()).getOrThrow()
         val port = first.port
         assertEquals(200, get(first, "/health").statusCode())
         child.close()
         assertTrue(first.isClosed)
-        val again = WebServer.start(scope, KtorWebEngine(), WebSettings(port = port), Routes.NONE).getOrThrow()
+        val again = WebServer.open(scope, WebSettings(port = port), Routes.NONE, KtorWebEngine()).getOrThrow()
         assertEquals(port, again.port)
     }
 

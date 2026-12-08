@@ -31,11 +31,11 @@ public final class studio/sculk/update/UpdateChecker$Companion {
 	public static synthetic fun http-ck1zr5g$default (Lstudio/sculk/update/UpdateChecker$Companion;Lstudio/sculk/update/UpdateSource;Ljava/lang/String;JJLstudio/sculk/time/SculkClock;ILjava/lang/Object;)Lstudio/sculk/update/UpdateChecker;
 }
 
-public final class studio/sculk/update/UpdateNotices {
+public final class studio/sculk/update/UpdateNotices : studio/sculk/SculkHandle {
+	public fun close ()V
 	public final fun getEnabled ()Z
 	public final fun getStatus ()Lstudio/sculk/update/UpdateStatus;
 	public final fun greet (Lnet/kyori/adventure/audience/Audience;Lstudio/sculk/permission/PermissionSubject;)V
-	public final fun stop ()V
 }
 
 public final class studio/sculk/update/UpdateSettings {
@@ -168,8 +168,8 @@ public final class studio/sculk/update/Updates {
 	public static final field DEFAULT_TEMPLATE Ljava/lang/String;
 	public static final field DISABLE_PROPERTY Ljava/lang/String;
 	public static final field INSTANCE Lstudio/sculk/update/Updates;
-	public final fun start-B8UsjHI (Lstudio/sculk/runtime/SculkRuntime;Lstudio/sculk/update/UpdateChecker;Lstudio/sculk/update/UpdateSettings;Ljava/lang/String;Lstudio/sculk/text/Text;Ljava/lang/String;J)Lstudio/sculk/update/UpdateNotices;
-	public static synthetic fun start-B8UsjHI$default (Lstudio/sculk/update/Updates;Lstudio/sculk/runtime/SculkRuntime;Lstudio/sculk/update/UpdateChecker;Lstudio/sculk/update/UpdateSettings;Ljava/lang/String;Lstudio/sculk/text/Text;Ljava/lang/String;JILjava/lang/Object;)Lstudio/sculk/update/UpdateNotices;
+	public final fun open-oluzAQE (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/update/UpdateSettings;Lstudio/sculk/update/UpdateChecker;Lstudio/sculk/runtime/SculkLog;Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/text/Text;Ljava/lang/String;J)Lstudio/sculk/update/UpdateNotices;
+	public static synthetic fun open-oluzAQE$default (Lstudio/sculk/update/Updates;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/update/UpdateSettings;Lstudio/sculk/update/UpdateChecker;Lstudio/sculk/runtime/SculkLog;Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/text/Text;Ljava/lang/String;JILjava/lang/Object;)Lstudio/sculk/update/UpdateNotices;
 }
 
 public final class studio/sculk/update/testing/FakeUpdateChecker : studio/sculk/update/UpdateChecker {

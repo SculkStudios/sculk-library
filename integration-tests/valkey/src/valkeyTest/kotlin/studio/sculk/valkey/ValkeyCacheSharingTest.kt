@@ -2,9 +2,6 @@ package studio.sculk.valkey
 
 import io.lettuce.core.ClientOptions
 import io.lettuce.core.RedisClient
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -18,7 +15,9 @@ import studio.sculk.cache.Cache
 import studio.sculk.cache.CacheLookup
 import studio.sculk.cache.CacheSettings
 import studio.sculk.cache.valkey.ValkeyCaches
+import studio.sculk.execution.SculkScope
 import studio.sculk.getOrThrow
+import studio.sculk.testkit.FakeExecutor
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -27,13 +26,13 @@ import kotlin.time.Duration.Companion.seconds
 class ValkeyCacheSharingTest {
     private val client: RedisClient = Valkey.client()
     private val prefix = "sharing-${System.nanoTime()}"
-    private val scopes = CopyOnWriteArrayList<CoroutineScope>()
+    private val scopes = CopyOnWriteArrayList<SculkScope>()
     private val failures = CopyOnWriteArrayList<Throwable>()
     private val settings = CacheSettings(maximumSize = 100, expireAfterWrite = 10.minutes)
 
     private fun server(): ValkeyCaches = runBlocking {
-        val scope = CoroutineScope(SupervisorJob()).also(scopes::add)
-        ValkeyCaches.connect(scope, client, Valkey.signing, prefix) { failures += it }.getOrThrow()
+        val scope = SculkScope.root("server", FakeExecutor()) { failures += it }.also(scopes::add)
+        ValkeyCaches.open(scope, client, Valkey.signing, prefix) { failures += it }.getOrThrow()
     }
 
     private fun ValkeyCaches.profiles(): Cache<String, String> = cache("profiles", settings, String.serializer(), String.serializer())
@@ -45,7 +44,7 @@ class ValkeyCacheSharingTest {
 
     @AfterEach
     fun close() {
-        scopes.forEach { it.cancel() }
+        scopes.forEach { it.close() }
         client.shutdown()
         assertEquals(emptyList<Throwable>(), failures.toList())
     }
