@@ -46,8 +46,10 @@ every other plugin's loader, so two plugins that shade Kotlin without relocating
 planned `sculk-velocity-runtime` provider plugin will carry Kotlin, kotlinx and Sculk once per
 proxy; it does not exist yet.
 
-The plugin descriptor is a `velocity-plugin.json` in `src/main/resources` (or generate one with
-Velocity's `@Plugin` annotation processor):
+The [Gradle plugin](/start/gradle-plugin/) with `flavour = PluginFlavour.VELOCITY` writes the
+descriptor, shades and relocates Sculk for you and adds a `runVelocity` task. Otherwise the plugin
+descriptor is a `velocity-plugin.json` in `src/main/resources` (or generate one with Velocity's
+`@Plugin` annotation processor):
 
 ```json
 {
@@ -96,9 +98,11 @@ class MyProxyPlugin @Inject constructor(
 ```
 
 `start` runs during `ProxyInitializeEvent`, synchronously until its first suspension, then on the
-plugin executor. A failure in `start` is logged through the runtime; Velocity has no way to
-disable the plugin. `stop` runs during `ProxyShutdownEvent`, before the runtime closes and while
-Velocity's executors still accept work. It must not suspend.
+plugin executor. If `start` fails, the failure is logged once, `stop` runs and the runtime closes,
+which removes everything the plugin registered through Sculk. Velocity cannot disable a plugin, so
+it stays loaded but inactive until the proxy restarts. `stop` also runs during
+`ProxyShutdownEvent`, before the runtime closes and while Velocity's executors still accept work.
+It must not suspend.
 
 ## Attach to your own plugin class
 
@@ -168,6 +172,21 @@ override suspend fun start() {
     }
 }
 ```
+
+## Velocity modules
+
+| Module | What it adds |
+| --- | --- |
+| `sculk-velocity` | The runtime above, plus `sculk.events` (`listen`, `observe` and `await` over Velocity events), `sculk.permissions` and `sculk.messaging` |
+| `sculk-commands-velocity` | `sculk.commands().register(spec)` compiles a command spec into a `BrigadierCommand` |
+| `sculk-resourcepack-velocity` | `VelocityPacks(sculk)`: resource packs the proxy offers itself; see [resource packs](/guides/resource-packs/) |
+| `sculk-network` | Typed messages and requests between the proxy and its Paper servers over `sculk.messaging`; see [networking](/guides/networking/) |
+
+`sculk.messaging` (plugin messaging) and `VelocityPacks` are experimental. Plugin messaging can only
+reach a backend through a player connected to it: with nobody connected there is no carrier, and a
+send reports that instead of queueing. On an open channel the proxy consumes every message and
+forwards none, so a client can never push a frame to a backend. Add each module you use as a
+dependency beside `sculk-velocity`, with no version when you import the `sculk-bom` platform.
 
 ## A complete example
 

@@ -1,9 +1,15 @@
 ---
 title: Placeholders
 description: "Placeholders as MiniMessage tags, global, per player or between two players, refreshed when their value changes."
+module: sculk-placeholders
+since: '6.0'
+runs: any
+support:
+  paper: { level: full }
+  folia: { level: full }
+  canvas: { level: full }
+  velocity: { level: full, note: "the PlaceholderAPI bridge is Paper only" }
 ---
-
-import { Aside } from '~/components/mdx';
 
 `sculk-placeholders` (package `studio.sculk.placeholder`) gives a plugin its own placeholders as
 MiniMessage tags: `shop:balance` is written `<shop_balance>` in any template rendered with
@@ -195,9 +201,21 @@ fun `a sidebar learns which players' lines changed`() {
 
 ## PlaceholderAPI and MiniPlaceholders
 
-<Aside>
-  The bridges are separate, planned modules: `sculk-placeholderapi` and `sculk-miniplaceholders`.
-  Each walks `registered` and maps every placeholder onto the other system by kind, calling
-  `value(...)` and `render(...)`. Output from another plugin's placeholders enters Sculk as a value,
-  never as markup.
-</Aside>
+Two optional modules connect a registry to the placeholder plugins a server already runs, in both
+directions. Each is used only when its plugin is installed; otherwise its entry point returns
+`SculkFailure.MissingIntegration`.
+
+| Module | Entry point | Sculk to the plugin | The plugin to Sculk |
+| --- | --- | --- | --- |
+| `sculk-placeholderapi` (Paper) | `placeholderApi(sculk)` | `export(registry, "shop")` makes `shop:balance` available as `%shop_balance%` | `<papi:'luckperms_primary_group_name'>` and `<papi_rel:'name'>` through `resolver(player)` and `resolver(viewer, target)` |
+| `sculk-miniplaceholders` | `miniPlaceholders()` | `export(registry, "shop")` makes `shop:balance` available as `<shop_balance>` | every expansion's tags through `resolver()`, `resolver(audience)` and `resolver(viewer, target)` |
+
+```kotlin
+val papi = placeholderApi(sculk).getOrThrow()
+papi.export(placeholders, "shop").getOrThrow()
+val line = text.render("<primary>Rank: <papi:'luckperms_primary_group_name'>", papi.resolver(player))
+```
+
+Output from another plugin's placeholders enters Sculk as a value, never as markup. Both bridges
+are experimental. [Integrations](/guides/integrations/) covers installing them, shading and the
+details of each.

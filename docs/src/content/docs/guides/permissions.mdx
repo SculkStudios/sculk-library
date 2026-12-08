@@ -1,6 +1,9 @@
 ---
 title: Permissions
 description: "Declare permissions once in code, with defaults and children, and register them with each platform."
+module: sculk-permissions
+since: '6.0'
+runs: any
 support:
   paper: { level: full, note: "on Paper's permission system" }
   folia: { level: full, note: "on Paper's permission system" }
@@ -145,6 +148,15 @@ descriptor's default decides. The console is the only operator on a proxy, so `O
 no player and `NON_OPERATORS` for every player. Registrations apply to this plugin's command
 requirements and to subjects from `sculk.permissions.subject(source)`; other plugins and Velocity's
 own `hasPermission` do not see them.
+
+## LuckPerms
+
+Checks need no LuckPerms code: it answers through the platform. To read a user's groups, meta,
+prefix or suffix, or to check someone who is offline, add
+[`sculk-luckperms`](/guides/integrations/#luckperms). `luckPerms()` returns a bridge whose
+`user(id)` suspends while LuckPerms loads the user, and a `LuckPermsUser` is itself a
+`PermissionSubject`, so a descriptor or a contextual check works on it directly. It is experimental
+and used only when LuckPerms is installed.
 
 ## Testing
 

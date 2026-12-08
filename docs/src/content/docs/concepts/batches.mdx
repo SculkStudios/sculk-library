@@ -39,9 +39,9 @@ The platform-neutral form takes a function returning `ExecutionContext.Region`:
 | Every item runs on a thread owning its location | That the region owning a group at run time owned it at submission |
 
 Nothing is atomic across groups. On Paper every location in a world forms one group on the main
-thread. Loading chunks before a batch and splitting a group whose ownership changed are planned
-for `sculk-world` and do not exist yet: load the chunks you touch first, as you would without
-Sculk.
+thread. `regionBatch` does not load chunks: load the chunks you touch first, or use
+[`sculk-world`](/guides/world/), whose block batches load and hold their chunks and bound the
+writes per tick.
 
 ## Dispatchers and ownership checks
 

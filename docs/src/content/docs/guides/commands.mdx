@@ -1,6 +1,8 @@
 ---
 title: Commands
 description: "Declare a command once with typed arguments, and Sculk compiles it into the Brigadier tree of Paper, Folia, Canvas and Velocity."
+module: sculk-commands, sculk-commands-paper, sculk-commands-velocity
+since: '6.0'
 runs: sender
 support:
   paper: { level: full, note: "through sculk-commands-paper" }
@@ -161,6 +163,11 @@ private val daily = command("daily") {
     player { reply("<success>Here are your daily coins.") }
 }
 ```
+
+Your own middleware is a `CommandMiddleware` installed with `use(middleware)`; its `intercept`
+receives the context and `proceed`. `requires { source -> … }` adds a condition beside the
+permission, and a sender who fails it never sees the branch. `argument.suggests(provider)` replaces
+an argument's completions with a `SuggestionProvider`.
 
 ## Registering
 

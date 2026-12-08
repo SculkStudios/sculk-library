@@ -153,15 +153,21 @@ dependencies {
 ```
 
 ```kotlin
+import io.lettuce.core.RedisClient
+import kotlinx.serialization.builtins.serializer
 import studio.sculk.cache.valkey.ValkeyCaches
 
+// connect suspends: call it from a coroutine in your scope.
 val client = RedisClient.create("redis://127.0.0.1:6379")
 val caches = ValkeyCaches.connect(sculk.scope, client).getOrElse { return logger.error(it.describe()) }
 val profiles = caches.cache("profiles", CacheSettings(maximumSize = 10_000, expireAfterWrite = 10.minutes), String.serializer(), Profile.serializer())
 ```
 
 Keys and values are encoded with CBOR from their serializers; pass a `ValkeyCodec` instead to choose
-the encoding. Every server sharing a cache uses the same name, settings and types. Entries expire in
+the encoding. Every server sharing a cache uses the same name, settings and types, and a name is
+open once at a time (1 to 64 letters, digits, `_`, `.` or `-`). Valkey keys sit under the `prefix`
+you give `connect` (`sculk:cache` by default); change it when several networks share one Valkey.
+Remembered absences stay on the server that found them. Entries expire in
 Valkey after `expireAfterWrite` (or `expireAfterAccess` when only that is set), and
 `maximumSize` bounds each server's copy; Valkey's `maxmemory` bounds the shared one.
 

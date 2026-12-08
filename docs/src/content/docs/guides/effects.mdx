@@ -244,11 +244,17 @@ camp.close()
 - A viewer gets the waypoint while they are online, in its world and within `range` of it. Their
   position is checked on their own thread every 10 ticks, so walking into range, changing world and
   rejoining take effect within half a second. Other players never see it.
-- It needs Minecraft 1.21.6 or later, and PacketEvents or ProtocolLib's 26.x development build.
-  Elsewhere, `find` and `show` return `UnsupportedCapability`. It does not use the server's waypoint
-  manager, so the packets reach clients on Folia 26.3 too. Whether a client shows the bar still
-  follows the world's `locatorBar` game rule.
+- It needs Minecraft 1.21.6 or later, and PacketEvents or ProtocolLib's 26.x development build;
+  ProtocolLib 5.4.0 cannot send waypoints. Elsewhere `find` returns `UnsupportedCapability`, and
+  `isAvailable` on a `PositionalWaypoints` you built yourself is false and `show` returns the same.
+  It does not use the server's waypoint manager, so the packets reach clients on Folia 26.3 too.
+  Whether a client shows the bar still follows the world's `locatorBar` game rule.
+- `viewers` is empty by default; `show(uuid)` and `hide(uuid)` change it later, including for players
+  who are offline. The waypoint points at the block of the location, `move` can change the world,
+  `shown` lists the open ones and `range` defaults to the largest Minecraft allows.
 - Everything is removed from every client when the handle or the scope closes.
+- `PositionalWaypoints(packets, scope)` builds one over `FakePackets` for tests; `scope` must run on
+  a Paper runtime, which it reads players' positions on. The module is `@SculkExperimental`.
 
 ## Threads and cleanup
 

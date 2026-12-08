@@ -155,12 +155,13 @@ bot.registerCommands(
 bot.onCommand("balance") { interaction ->
     val name = interaction.text("player") ?: return@onCommand
     val coins = withGlobal { economy.balance(name) }
-    interaction.reply(ClassicMessage(DiscordMarkdown.render("<name> has <coins> coins", "name" to name, "coins" to coins)), ephemeral = true)
+    interaction.reply(ClassicMessage(DiscordMarkdown.render("<name> has <coins> coins", "name" to name, "coins" to coins).source), ephemeral = true)
 }
 ```
 
 - The bot belongs to the scope and logs out when it closes. A bad token fails `start` with a hint.
-- No intents are requested: commands, buttons, selects and modals arrive without any. Pass
+- No intents beyond `GUILDS`, which JDA always opens and which needs no approval: commands, buttons,
+  selects and modals arrive without any. Pass
   `JdaBackend(token, intents = setOf(...))` only for what you read, and remember privileged intents
   need approval in the developer portal.
 - Handlers run on an I/O thread. Use `withGlobal`, `withRegion` or `withEntity` for the world.

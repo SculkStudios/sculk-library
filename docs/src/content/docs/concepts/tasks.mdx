@@ -75,7 +75,7 @@ Sunday like 0. When both day fields are restricted, a day matches if either does
 It returns a `SculkResult`: an invalid field, or an expression that can never match such as
 `0 0 31 feb *`, is an `InvalidInput` failure explaining which field is wrong.
 
-`cron(expression, zone, context, clock, action)` recomputes each wait from the clock, so daylight
+`cron(cron, zone, context, clock, action)` recomputes each wait from the clock, so daylight
 saving changes and slow actions never accumulate drift. It waits in ticks and reads the clock again
 at least once a second's worth, so a run starts within about a second of its time even when the
 server lags, and in a test a `FakeClock` advanced with the `FakeExecutor` drives it without real

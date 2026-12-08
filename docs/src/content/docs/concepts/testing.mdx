@@ -221,3 +221,15 @@ class FakeRuntimeTest {
 To test a feature on several platforms, run the same assertions against
 `FakeRuntime(platform = FakeRuntime.folia())` and `FakeRuntime(platform = FakeRuntime.paper())`:
 code that only works because Paper has one main thread fails on the Folia model.
+
+## Other fakes
+
+Every interface a consumer calls ships a fake, so plugin code is tested with the same ones Sculk
+uses. `sculk-testkit` holds the platform-neutral ones beside the scheduling fakes above:
+`FakeCommandSource` (see [commands](/guides/commands/)), `FakePermissions` (see
+[permissions](/guides/permissions/)), `FakePackets`, `FakePluginNetwork`, `FakeWebEngine` and
+`FakeDiscord`. `sculk-testkit-paper` adds `FakePersistentDataContainer`. Modules that depend on
+Bukkit or on another plugin keep their fake in their own `testing` package, for example
+`FakeDatabase` in `sculk-data`, `FakeWorlds` in `sculk-world` and `FakeLuckPerms` in
+`sculk-luckperms`, so the test kit stays free of plugin APIs. A fake refuses what it cannot model
+instead of answering plausibly.

@@ -56,12 +56,14 @@ menus.open(player, counter, Counter())
   click, as Paper requires, and once a handler has asked for either, further clicks in that tick
   run nothing, so a double click cannot buy twice.
 - A title's values are placeholders, never parsed as markup, so a player's name is safe in one. A
-  new title opens a new view: Paper cannot retitle an open inventory.
+  new title opens a new view: Paper cannot retitle an open inventory. The overload that takes
+  values is `@SculkExperimental`. `title { state -> "..." }` draws a whole template from the state
+  and parses it as MiniMessage, so keep player-controlled text out of it.
 - `paginate(slots, entries, page, icon) { entry -> ... }` lays a list out over slots and returns the
-  `Page` shown (`number`, `count`, `hasNext`, `hasPrevious`), clamping a page that no longer exists.
+  `Page` shown (`number` counted from zero, `count`, `hasNext`, `hasPrevious`), clamping a page that no longer exists.
   `pager(page, previousSlot, nextSlot, previousIcon, nextIcon) { number -> ... }` adds the arrows,
   each shown only while there is a page in its direction.
-  `border` and `fill` draw around what the render already placed; `at(row, column)` names a slot.
+  `border` (the edge of a chest menu) and `fill` draw only into slots the render has not placed; `at(row, column)` names a slot.
 - Layouts: `MenuLayout.chest(1..6)`, `MenuLayout.HOPPER` and `MenuLayout.DISPENSER`.
 - `placeholders { player -> resolver }` fills [placeholders](/guides/placeholders/) in titles and
   icons per player; `session.refresh()` rebuilds icons whose placeholder values changed.
@@ -78,7 +80,8 @@ nothing from it reaches the menu either way.
 
 `textPrompt` asks for one line of text in an anvil. The rename field starts with `initial`, the
 player types, and taking the result answers. A `check` that returns a message keeps the result
-from being taken and shows the message under it:
+from being taken and shows the message under it; the message can show the typed text as `<text>`,
+a placeholder that is never parsed as markup:
 
 ```kotlin
 menus.prompt(player, textPrompt("<primary>Name your shop") {
