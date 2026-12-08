@@ -4,6 +4,7 @@ import io.papermc.paper.datacomponent.DataComponentTypes
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.Bukkit
 import org.bukkit.Material
+import org.bukkit.entity.Item
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
@@ -27,6 +28,7 @@ import java.io.File
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 /**
@@ -44,16 +46,22 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
     private val clickedOnOwnThread = CompletableFuture<Boolean>()
     private val closed = CompletableFuture<String>()
     private val clicks = LinkedBlockingQueue<String>()
+    private val addRuns = AtomicInteger()
+    private val nextRuns = AtomicInteger()
 
     private val counter = menu<Counter>(MenuLayout.chest(3)) {
         title { state -> "Page ${state.page}" }
         render { state ->
             slot(11, item(Material.LIME_DYE) { name = "Add" }) {
+                addRuns.incrementAndGet()
                 clickedOnOwnThread.complete(Bukkit.isOwnedByCurrentRegion(player))
                 update { it.copy(count = it.count + 1) }
             }
             slot(13, item(Material.PAPER) { name = "Count ${state.count}" })
-            slot(26, item(Material.ARROW) { name = "Next" }) { update { it.copy(page = it.page + 1) } }
+            slot(26, item(Material.ARROW) { name = "Next" }) {
+                nextRuns.incrementAndGet()
+                update { it.copy(page = it.page + 1) }
+            }
             fill(item(Material.GRAY_STAINED_GLASS_PANE) { name = "Pane" })
         }
         onClose { state, player -> closed.complete("count ${state.count} owned ${Bukkit.isOwnedByCurrentRegion(player)}") }
@@ -120,6 +128,94 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
                     bot.closeWindow()
                     val seen = closed.get(15, TimeUnit.SECONDS)
                     (seen == "count 11 owned true" && !session.isOpen && menus.open.isEmpty()) to "on close saw '$seen', open ${session.isOpen}"
+                }
+                verdict("exploit-clicks-never-take-a-menu-item") {
+                    val menu = menus.open(player, counter, Counter())
+                    val window = bot.await("WINDOW").fields[0].toInt()
+                    bot.await("CONTENT")
+                    clicks.clear()
+                    bot.click(13, "DOUBLE")
+                    bot.click(13, "SWAP")
+                    bot.click(13, "DROPALL")
+                    bot.click(13, "MIDDLE")
+                    bot.click(-999)
+                    bot.drag("LEFT", 0, 1, 2, 13)
+                    bot.rawClick(window, 0, 13, "CLICK_ITEM", "LEFT_CLICK") // a stale state id
+                    bot.rawClick(window + 7, 0, 4, "CLICK_ITEM", "LEFT_CLICK") // a window the player does not have open
+                    bot.rawClick(window, 0, 13, "MOVE_TO_HOTBAR_SLOT", "SLOT_9")
+                    bot.burst(20, "CLICK", "4", "SHIFT")
+                    bot.await("BURST")
+                    Thread.sleep(1_000) // the burst is written; give the server a moment to read and handle every click
+                    val (top, held, dropped) = onPlayerThread(player) {
+                        Triple(
+                            player.openInventory.topInventory.contents.map { it?.getData(DataComponentTypes.ITEM_NAME)?.let(plain::serialize) },
+                            (player.inventory.contents.toList() + player.itemOnCursor).filterNotNull().filter { !it.isEmpty }
+                                .map { it.getData(DataComponentTypes.ITEM_NAME)?.let(plain::serialize) ?: it.type.name },
+                            player.getNearbyEntities(8.0, 8.0, 8.0).count { it is Item },
+                        )
+                    }
+                    menu.close()
+                    bot.await("CLOSED")
+                    val intact = top[11] == "Add" && top[13] == "Count 0" && top[26] == "Next" && top.count { it == "Pane" } == 24
+                    (intact && held == listOf("Loot") && dropped == 0 && menu.state.count == 0) to
+                        "menu $top, the player holds $held, $dropped items dropped, state ${menu.state}, clicks seen ${clicks.size}"
+                }
+                verdict("burst-clicks-run-a-button-once-per-click") {
+                    val menu = menus.open(player, counter, Counter())
+                    bot.await("WINDOW")
+                    bot.await("CONTENT")
+                    addRuns.set(0)
+                    nextRuns.set(0)
+                    bot.burst(30, "CLICK", "11", "LEFT")
+                    bot.burst(10, "CLICK", "26", "LEFT")
+                    bot.await("BURST")
+                    bot.await("BURST")
+                    Thread.sleep(1_000)
+                    val shown = bot.await("WINDOW") { it.fields[2] == "Page ${menu.state.page}" }
+                    val state = onPlayerThread(player) { menu.state }
+                    menu.close()
+                    bot.await("CLOSED")
+                    (state.count == addRuns.get() && state.count in 1..30 && state.page == 1 + nextRuns.get() && nextRuns.get() in 1..10) to
+                        "state $state after ${addRuns.get()} add and ${nextRuns.get()} next runs, last window $shown"
+                }
+                verdict("a-purchase-is-checked-as-the-offer-actually-bought") {
+                    val checked = LinkedBlockingQueue<String>()
+                    onPlayerThread(player) {
+                        player.inventory.clear()
+                        player.inventory.setItem(0, ItemStack(Material.EMERALD, 1))
+                        player.inventory.setItem(1, ItemStack(Material.DIAMOND, 1))
+                    }
+                    menus.trade(
+                        player,
+                        tradeMenu("Smith") {
+                            trade(item(Material.DIRT) { name = "Dirt" }, item(Material.EMERALD)) { checked.put("dirt"); true }
+                            trade(item(Material.GOLD_INGOT) { name = "Gold" }, item(Material.DIAMOND)) { checked.put("gold"); false }
+                        },
+                    )
+                    bot.await("WINDOW") { it.fields[1] == "MERCHANT" && it.fields[2] == "Smith" }
+                    bot.await("TRADES")
+                    // With the first offer selected vanilla sells whichever offer the inputs pay for: select the
+                    // allowed offer, then swap its emerald for the refused offer's diamond.
+                    bot.selectTrade(0)
+                    bot.awaitSlot(2, "Dirt")
+                    bot.click(0) // the emerald onto the cursor
+                    bot.click(31) // swapped for the diamond in the second hotbar slot
+                    bot.click(0) // the diamond into the input
+                    bot.awaitSlot(2, "Gold")
+                    bot.click(2, "SHIFT")
+                    val seen = checked.poll(15, TimeUnit.SECONDS)
+                    bot.closeWindow()
+                    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+                    while (onPlayerThread(player) { player.openInventory.topInventory is MerchantInventory }) {
+                        check(System.nanoTime() < deadline) { "the trade menu never closed" }
+                        Thread.sleep(50)
+                    }
+                    val gold = onPlayerThread(player) { player.inventory.contents.filterNotNull().filter { it.type == Material.GOLD_INGOT }.sumOf { it.amount } }
+                    onPlayerThread(player) {
+                        player.inventory.clear()
+                        player.inventory.setItem(0, item(Material.DIAMOND) { name = "Loot" }.create())
+                    }
+                    (seen == "gold" && gold == 0) to "the check run was '$seen', the player got $gold gold"
                 }
                 verdict("anvil-prompt-answers-checked-text") {
                     val answered = LinkedBlockingQueue<String>()
