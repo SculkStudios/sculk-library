@@ -3,7 +3,7 @@ import { getCollection, type CollectionEntry } from 'astro:content';
 import { renderIndex, repositoryIndexes } from './api-index';
 import { markdownUrl, pageMarkdown, SITE } from './markdown-export';
 import { CATEGORIES } from './nav';
-import { readRepoDoc, roadmapMarkdown } from './repo-tables';
+import { latestRelease, readRepoDoc, roadmapMarkdown } from './repo-tables';
 
 export interface ExportedPage {
 	id: string;
@@ -31,11 +31,9 @@ function exportEntry(entry: CollectionEntry<'docs'>, pageIds: ReadonlySet<string
 	return { id: entry.id, title, description, markdown };
 }
 
-/** The project version the site was built from, read from gradle.properties. */
-export function projectVersion(): string {
-	const version = /^version=(.+)$/m.exec(readRepoDoc('gradle.properties'))?.[1]?.trim();
-	if (!version) throw new Error('gradle.properties has no version= line; llms.txt states the version it describes.');
-	return version;
+/** The latest released version, from CHANGELOG.md: the coordinates the agent files print must resolve. */
+export function releasedVersion(): string {
+	return latestRelease(readRepoDoc('CHANGELOG.md'));
 }
 
 /** A sidebar category's pages, in reading order, as exports. Links to non-pages are left out. */
@@ -71,12 +69,14 @@ export function sectionFile(categoryId: string): string {
 
 export async function llmsIndex(): Promise<string> {
 	const pages = await exportedPages();
-	const version = projectVersion();
+	const version = releasedVersion();
 	const full = await fullFile();
 	const lines: string[] = [
 		'# Sculk Studio',
 		'',
 		`> Sculk Studio is a Kotlin library for Paper, Folia, Canvas and Velocity plugins. This index describes version ${version}. Every page below is plain Markdown; each sidebar section is also one file, and the whole site is in llms-full.txt.`,
+		'',
+		`Install: every module is on Maven Central as \`studio.sculk:<module>:${version}\`. Import the BOM \`studio.sculk:sculk-bom:${version}\`, or use the \`sculkLibs\` version catalog, and declare modules without a version. Mirror: https://repo.sculk.studio. See [installation](${markdownUrl('start/installation')}).`,
 		'',
 		'Before writing Sculk code:',
 		'',
