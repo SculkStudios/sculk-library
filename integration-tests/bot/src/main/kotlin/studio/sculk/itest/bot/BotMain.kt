@@ -279,7 +279,10 @@ private class Bot(private val out: PrintStream, packMode: String, private val tr
             )
             is ClientboundSystemChatPacket -> if (!packet.isOverlay) emit("CHAT", plain.serialize(packet.content))
             is ClientboundCommandSuggestionsPacket -> emit("SUGGESTIONS", *CommandWatch.suggestions(packet).toTypedArray())
-            is ClientboundCommandsPacket -> emit("TREE", *CommandWatch.tree(packet).toTypedArray())
+            is ClientboundCommandsPacket -> {
+                emit("TREE", *CommandWatch.tree(packet).toTypedArray())
+                emit("RESTRICTED", *CommandWatch.restricted(packet).toTypedArray())
+            }
             is ClientboundShowDialogGamePacket -> {
                 val shown = if (packet.dialog.isCustom) packet.dialog.custom() else dialogRegistry.getOrNull(packet.dialog.id())?.second
                 if (shown == null) {
