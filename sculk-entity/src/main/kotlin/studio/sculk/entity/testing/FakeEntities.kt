@@ -11,6 +11,7 @@ import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.entity.AttributeKey
 import studio.sculk.entity.CLOSED_BY_HANDLE
+import studio.sculk.entity.Controls
 import studio.sculk.entity.Entities
 import studio.sculk.entity.EntityHandle
 import studio.sculk.entity.EntityRemoval
@@ -20,6 +21,7 @@ import studio.sculk.entity.ModifierHandle
 import studio.sculk.entity.ScopedModifier
 import studio.sculk.entity.Seat
 import studio.sculk.entity.SeatEnd
+import studio.sculk.entity.Steering
 import studio.sculk.entity.Tracking
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -104,6 +106,57 @@ public class FakeEntities(override val scope: ResourceScope = ResourceScope.root
         scope.own(handle)
         return SculkResult.success(handle)
     }
+
+    private val controlList = CopyOnWriteArrayList<FakeControls>()
+
+    /** Every controls handle opened here, ended or not, in order. */
+    public val controls: List<FakeControls> get() = controlList.toList()
+
+    /**
+     * Records controls for [rider] owned by [scope] and hands [onChange] [Steering.NONE] at once, as a
+     * player holding nothing; the test presses keys with [FakeControls.press] and ends it with
+     * [FakeControls.riderLeft]. It reads only the rider's UUID. Throws [IllegalStateException] for a closed scope.
+     */
+    override suspend fun controls(rider: Player, scope: ResourceScope, onChange: (Steering) -> Unit): SculkResult<Controls> {
+        check(!scope.isClosed) { "Cannot follow controls for closed scope '${scope.name}'." }
+        val handle = FakeControls(rider.uniqueId, onChange, scope)
+        controlList += handle
+        scope.own(handle)
+        onChange(Steering.NONE)
+        return SculkResult.success(handle)
+    }
+}
+
+/** Controls of [FakeEntities]: the test plays the client. */
+@SculkExperimental
+public class FakeControls internal constructor(
+    override val rider: UUID,
+    private val onChange: (Steering) -> Unit,
+    private val scope: ResourceScope,
+) : Controls {
+    private val active = AtomicBoolean(true)
+
+    @Volatile private var held: Steering = Steering.NONE
+
+    override val steering: Steering get() = if (active.get()) held else Steering.NONE
+
+    override val isActive: Boolean get() = active.get()
+
+    /** Holds [steering] as the client would report it; delivered only when it differs from the keys held, as on a server. */
+    public fun press(steering: Steering) {
+        if (!active.get() || steering == held) return
+        held = steering
+        onChange(steering)
+    }
+
+    override fun close(): Unit = riderLeft()
+
+    /** Ends the handle as the rider quitting would; once only. */
+    public fun riderLeft() {
+        if (active.compareAndSet(true, false)) scope.release(this)
+    }
+
+    override fun toString(): String = "FakeControls($rider, ${if (isActive) held else "ended"})"
 }
 
 /** A seat of [FakeEntities]. */

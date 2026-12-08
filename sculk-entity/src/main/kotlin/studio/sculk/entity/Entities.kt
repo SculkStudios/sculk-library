@@ -87,6 +87,19 @@ public interface Entities {
         modifier: ScopedModifier,
         scope: ResourceScope = this.scope,
     ): SculkResult<ModifierHandle>
+
+    /**
+     * Follows the movement keys [rider] holds until the returned handle closes, [scope] closes or the
+     * player quits, for a custom rideable or a seat that steers. [onChange] runs on the rider's thread:
+     * once at the start with the keys held then, and again each time they change. A callback that
+     * throws is logged and the handle keeps delivering. Call from a coroutine in a Sculk scope, on any
+     * thread.
+     *
+     * Sneaking still takes a rider off whatever they ride; cancel `EntityDismountEvent` to keep them
+     * on. Fails with [SculkFailure.InvalidInput] when [rider] is offline. Throws [IllegalStateException]
+     * for a closed [scope].
+     */
+    public suspend fun controls(rider: Player, scope: ResourceScope = this.scope, onChange: (Steering) -> Unit = {}): SculkResult<Controls>
 }
 
 /**

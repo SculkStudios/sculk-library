@@ -248,6 +248,9 @@ class BotDriver(
         send("SNEAK", "OFF")
     }
 
+    /** Holds exactly [keys] (forward, backward, left, right, jump, sneak, sprint) until the next call; none releases all. */
+    fun hold(vararg keys: String) = send("INPUT", if (keys.isEmpty()) "NONE" else keys.joinToString(","))
+
     private fun send(vararg fields: String) {
         input.println(fields.joinToString("\t"))
     }

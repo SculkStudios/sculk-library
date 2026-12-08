@@ -44,6 +44,7 @@ registerServerSuite(
         "helpers-refuse-the-wrong-thread",
         "a-seat-sits-stands-up-and-leaves-no-entity",
         "a-teleport-carries-a-riding-player-across-regions-and-worlds",
+        "a-seated-player-steers-with-their-keys",
         "damage-sources-credit-the-killer-and-word-the-death-message",
         "variants-poses-and-leashes-reach-the-client",
         "a-scoped-modifier-ends-with-its-scope-and-is-gone-after-rejoin",
