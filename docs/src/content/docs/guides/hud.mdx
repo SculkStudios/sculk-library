@@ -66,6 +66,47 @@ A layout has at most one action bar, tab list, sidebar, nametag and below-name l
 boss bars with different ids, and up to fifteen sidebar lines; a layout that breaks these throws
 when it is built.
 
+## Animated text
+
+`animation(name, everyTicks, frames...)` (`@SculkExperimental`) declares text that changes by itself:
+wherever a template of the HUD has `<name>`, it shows the frames in turn, each for `everyTicks`
+ticks. Frames are trusted templates and may hold placeholders. A surface that uses an animation
+redraws at each frame without an `Update.Every`, and one that does not is never touched by it.
+
+```kotlin
+val layout = hud {
+    animation("spinner", 4, "<primary>◐", "<primary>◓", "<primary>◑", "<primary>◒")
+    animation("title", 40, "<gradient:#7c3aed:#22d3ee>SCULK</gradient>", "<white>SCULK")
+    sidebar("<title>", "<spinner> Loading <shop_balance>")
+}
+```
+
+`FakeHud.advance(ticks)` moves through the frames in a test.
+
+## Rules and turning the HUD off
+
+Rules choose each player's layout by world, permission or any condition (`@SculkExperimental`):
+
+```kotlin
+val rules = hudRules {
+    rule(lobbyHud) { world("lobby", "hub") }
+    rule(staffHud, priority = 10) { permission("myplugin.hud.staff") }
+    rule(arenaHud) { condition { player -> arenas.isPlaying(player) } }
+}
+huds.rules(rules, recheckTicks = 100)
+```
+
+The matching rule of highest priority wins, the first declared among equals; a player no rule matches
+sees no HUD. Rules are applied on join and on a world change, and checked again every `recheckTicks`
+on each player's thread, because no event says a permission or a condition changed. A player who
+already sees the chosen layout keeps it untouched. Rules replace a `default` while they apply, and
+closing the handle `rules` returns removes the HUDs they showed. `rules.layoutFor(player)` answers in a
+unit test without a server.
+
+`huds.hide(player)` turns a player's HUD off for a `/hud toggle` command, and `huds.unhide(player)`
+turns it back on. The choice is kept in the player's data, so it survives rejoins and restarts; neither
+rules nor a default show a hidden player anything, though `huds.show` still does when asked.
+
 ## What redraws, and when
 
 - **`Update.OnChange`** (the default): a surface redraws when a placeholder it used signals a

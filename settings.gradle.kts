@@ -118,6 +118,7 @@ include(
     ":sculk-scenes-packets",
     ":sculk-world",
     ":sculk-config-admin",
+    ":sculk-prompts",
     ":sculk-npcs",
     ":sculk-npcs-packets",
     ":sculk-effects",

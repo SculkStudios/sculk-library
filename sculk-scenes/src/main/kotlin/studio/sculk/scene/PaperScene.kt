@@ -1,3 +1,5 @@
+@file:OptIn(SculkInternal::class)
+
 package studio.sculk.scene
 
 import kotlinx.coroutines.CoroutineScope
@@ -8,9 +10,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import net.kyori.adventure.text.Component
-import net.kyori.adventure.text.minimessage.Context
-import net.kyori.adventure.text.minimessage.tag.Tag
-import net.kyori.adventure.text.minimessage.tag.resolver.ArgumentQueue
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
 import org.bukkit.Bukkit
 import org.bukkit.Location
@@ -24,6 +23,7 @@ import org.bukkit.entity.Player
 import org.bukkit.entity.TextDisplay
 import org.bukkit.inventory.EquipmentSlot
 import studio.sculk.SculkResult
+import studio.sculk.annotation.SculkInternal
 import studio.sculk.effect.Track
 import studio.sculk.execution.EntityGoneException
 import studio.sculk.execution.EntityResult
@@ -35,6 +35,7 @@ import studio.sculk.paper.ref
 import studio.sculk.paper.withEntity
 import studio.sculk.paper.withRegion
 import studio.sculk.placeholder.PlaceholderChange
+import studio.sculk.text.RecordingResolver
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -114,6 +115,8 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
 
         data object Refresh : Command
 
+        class RefreshNode(val id: String) : Command
+
         data object ChunkLoaded : Command
 
         data object Relocate : Command
@@ -168,6 +171,11 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
 
     override fun refresh() {
         send(Command.Refresh)
+    }
+
+    override fun refresh(node: String) {
+        require(spec.node(node) is TextNode) { "this scene has no text node '$node'" }
+        send(Command.RefreshNode(node))
     }
 
     override fun onClick(node: String, handler: (SceneClick) -> Unit) {
@@ -253,6 +261,7 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
             when (command) {
                 Command.Reconcile, Command.ChunkLoaded -> reconcile()
                 Command.Refresh -> rerender { _, viewers -> viewers }
+                is Command.RefreshNode -> rerender { slot, viewers -> if (slot.node.id == command.id) viewers else emptySet() }
                 Command.Relocate -> relocate()
                 is Command.Dirty -> dirty(command.change)
                 is Command.Removed -> removed(command)
@@ -502,7 +511,7 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
     /** The text for [slot], or null when it renders as what was last sent. */
     private fun render(slot: Slot, node: TextNode): Component? {
         val used = HashSet<String>()
-        val resolver = resolver(slot.key.viewer)?.let { Recording(it, used, ::watch) } ?: TagResolver.empty()
+        val resolver = resolver(slot.key.viewer)?.let { RecordingResolver(it, used, ::watch) } ?: TagResolver.empty()
         val rendered = scenes.text.render(node.text, resolver)
         slot.tags = used
         if (rendered == slot.sent) return null
@@ -513,7 +522,7 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
     /** [viewer]'s text of a shared per-viewer slot. Any thread, the network's included: it reads only volatile and concurrent state. */
     private fun renderFor(slot: Slot, viewer: UUID): Component {
         val node = slot.node as? TextNode ?: return Component.empty()
-        val resolver = resolver(viewer)?.let { Recording(it, slot.viewerTags, ::watch) } ?: TagResolver.empty()
+        val resolver = resolver(viewer)?.let { RecordingResolver(it, slot.viewerTags, ::watch) } ?: TagResolver.empty()
         return scenes.text.render(node.text, resolver)
     }
 
@@ -725,20 +734,6 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
         }
 
         override fun toString(): String = "SceneAnimation('$node', $track)"
-    }
-
-    /** Records which tags a render resolved, watching each before its value is read so no change races past. */
-    private class Recording(private val delegate: TagResolver, private val used: MutableSet<String>, private val watch: (String) -> Unit) :
-        TagResolver {
-        override fun resolve(name: String, arguments: ArgumentQueue, ctx: Context): Tag? {
-            if (delegate.has(name)) {
-                watch(name)
-                used += name
-            }
-            return delegate.resolve(name, arguments, ctx)
-        }
-
-        override fun has(name: String): Boolean = delegate.has(name)
     }
 
     private companion object {

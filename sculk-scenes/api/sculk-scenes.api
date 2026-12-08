@@ -176,6 +176,7 @@ public abstract interface class studio/sculk/scene/Scene {
 	public abstract fun move (Lstudio/sculk/scene/Anchor;)V
 	public abstract fun onClick (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
 	public abstract fun refresh ()V
+	public abstract fun refresh (Ljava/lang/String;)V
 	public abstract fun show (Lorg/bukkit/entity/Player;)V
 	public abstract fun update (Lstudio/sculk/scene/SceneSpec;)Lstudio/sculk/SculkResult;
 }
@@ -196,6 +197,8 @@ public abstract interface class studio/sculk/scene/SceneAnimation : studio/sculk
 }
 
 public final class studio/sculk/scene/SceneBuilder {
+	public static final field Companion Lstudio/sculk/scene/SceneBuilder$Companion;
+	public static final field LINE_SPACING F
 	public final fun block (Ljava/lang/String;Lorg/bukkit/block/data/BlockData;Lkotlin/jvm/functions/Function1;)V
 	public static synthetic fun block$default (Lstudio/sculk/scene/SceneBuilder;Ljava/lang/String;Lorg/bukkit/block/data/BlockData;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 	public final fun getTeleportTicks ()I
@@ -205,11 +208,18 @@ public final class studio/sculk/scene/SceneBuilder {
 	public static synthetic fun interaction-NcHsxvU$default (Lstudio/sculk/scene/SceneBuilder;Ljava/lang/String;JFFLstudio/sculk/scene/Vec3;ZILjava/lang/Object;)V
 	public final fun item (Ljava/lang/String;Lstudio/sculk/item/ItemSpec;Lkotlin/jvm/functions/Function1;)V
 	public static synthetic fun item$default (Lstudio/sculk/scene/SceneBuilder;Ljava/lang/String;Lstudio/sculk/item/ItemSpec;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public final fun lines (Ljava/lang/String;Ljava/util/List;Lstudio/sculk/scene/Vec3;FZLkotlin/jvm/functions/Function1;)V
+	public static synthetic fun lines$default (Lstudio/sculk/scene/SceneBuilder;Ljava/lang/String;Ljava/util/List;Lstudio/sculk/scene/Vec3;FZLkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 	public final fun node (Lstudio/sculk/scene/SceneNode;)V
+	public final fun page (Ljava/lang/String;Ljava/util/List;ILstudio/sculk/scene/Vec3;FLkotlin/jvm/functions/Function1;)V
+	public static synthetic fun page$default (Lstudio/sculk/scene/SceneBuilder;Ljava/lang/String;Ljava/util/List;ILstudio/sculk/scene/Vec3;FLkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 	public final fun remove (Ljava/lang/String;)V
 	public final fun setTeleportTicks (I)V
 	public final fun text (Ljava/lang/String;Ljava/lang/String;ZLkotlin/jvm/functions/Function1;)V
 	public static synthetic fun text$default (Lstudio/sculk/scene/SceneBuilder;Ljava/lang/String;Ljava/lang/String;ZLkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+}
+
+public final class studio/sculk/scene/SceneBuilder$Companion {
 }
 
 public final class studio/sculk/scene/SceneClick {
@@ -435,6 +445,7 @@ public final class studio/sculk/scene/testing/FakeScene : studio/sculk/scene/Sce
 	public final fun getAnchors ()Ljava/util/List;
 	public final fun getAnimations ()Ljava/util/List;
 	public final fun getHistory ()Ljava/util/List;
+	public final fun getRefreshedNodes ()Ljava/util/List;
 	public final fun getRefreshes ()I
 	public fun getSpec ()Lstudio/sculk/scene/SceneSpec;
 	public fun getVisibility ()Lstudio/sculk/scene/Visibility;
@@ -445,6 +456,7 @@ public final class studio/sculk/scene/testing/FakeScene : studio/sculk/scene/Sce
 	public fun move (Lstudio/sculk/scene/Anchor;)V
 	public fun onClick (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
 	public fun refresh ()V
+	public fun refresh (Ljava/lang/String;)V
 	public fun show (Lorg/bukkit/entity/Player;)V
 	public final fun textOf (Ljava/lang/String;Lnet/kyori/adventure/audience/Audience;)Lnet/kyori/adventure/text/Component;
 	public static synthetic fun textOf$default (Lstudio/sculk/scene/testing/FakeScene;Ljava/lang/String;Lnet/kyori/adventure/audience/Audience;ILjava/lang/Object;)Lnet/kyori/adventure/text/Component;

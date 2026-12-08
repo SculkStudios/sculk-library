@@ -1,3 +1,5 @@
+@file:OptIn(SculkInternal::class)
+
 package studio.sculk.presentation.testing
 
 import net.kyori.adventure.text.Component
@@ -5,7 +7,9 @@ import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.entity.Player
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.annotation.SculkInternal
 import studio.sculk.placeholder.PlaceholderRegistry
+import studio.sculk.presentation.AnimationResolver
 import studio.sculk.presentation.HudEngine
 import studio.sculk.presentation.HudLayout
 import studio.sculk.presentation.HudSink
@@ -13,6 +17,7 @@ import studio.sculk.presentation.NametagText
 import studio.sculk.presentation.PerViewer
 import studio.sculk.presentation.Rendered
 import studio.sculk.presentation.Shown
+import studio.sculk.text.RecordingResolver
 import studio.sculk.text.Text
 
 /**
@@ -33,7 +38,7 @@ import studio.sculk.text.Text
  */
 @SculkExperimental
 public class FakeHud(
-    layout: HudLayout,
+    private val layout: HudLayout,
     public val player: Player,
     private val placeholders: PlaceholderRegistry? = null,
     private val text: Text = Text.DEFAULT,
@@ -99,8 +104,13 @@ public class FakeHud(
 
     override fun toString(): String = "FakeHud(${player.name}, ticks=$now)"
 
-    private fun render(template: String): Rendered =
-        Rendered(text.render(template, placeholders?.resolver(player) ?: TagResolver.empty()), emptySet())
+    private fun render(template: String): Rendered {
+        val used = HashSet<String>()
+        lateinit var resolver: TagResolver
+        val animated = AnimationResolver(layout.animations, text, { now }) { resolver }
+        resolver = RecordingResolver(TagResolver.resolver(animated, placeholders?.resolver(player) ?: TagResolver.empty()), used)
+        return Rendered(text.render(template, resolver), used)
+    }
 
     private fun plain(component: Component): String = PlainTextComponentSerializer.plainText().serialize(component)
 

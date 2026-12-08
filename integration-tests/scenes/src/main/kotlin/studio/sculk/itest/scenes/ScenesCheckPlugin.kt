@@ -146,6 +146,26 @@ class ScenesCheckPlugin : SculkPaperPlugin(), Listener {
                 "interpolation in ${values(moved)}, text resent on a move: $textTouched, icon resent on a text change: $iconTouched"
         }
 
+        results.verdict("stacked-lines-shrink-and-send-only-the-lines-that-changed") {
+            val stack = scene { lines("stack", listOf("One", "Two", "Three"), top = Vec3(0f, 1f, 0f)) }
+            val shown = scenes.spawn(stack, Anchor.at(at.clone().add(3.0, 0.0, 0.0))).getOrThrow()
+            try {
+                val lines = HashMap<String, String>()
+                repeat(3) {
+                    val added = bot.await("DISPLAY") { it.fields[1] == "TEXT_DISPLAY" }
+                    val data = bot.awaitState("DISPLAYDATA", added.fields[0]) { text(it) != null }
+                    lines[text(data).orEmpty()] = added.fields[0]
+                }
+                shown.update(stack.with { lines("stack", listOf("One", "Deux")) }).getOrThrow()
+                bot.await("DISPLAYGONE") { it.fields[0] == lines["Three"] }
+                bot.await("DISPLAYDATA") { it.fields[0] == lines["Two"] && text(it) == "Deux" }
+                val firstTouched = bot.sees("DISPLAYDATA", 1_500) { it.fields[0] == lines["One"] }
+                (lines.keys == setOf("One", "Two", "Three") && !firstTouched) to "lines ${lines.keys}, unchanged line resent: $firstTouched"
+            } finally {
+                shown.close()
+            }
+        }
+
         results.verdict("shadow-and-glow-reach-the-client") {
             val glowing = scenes.spawn(
                 scene {

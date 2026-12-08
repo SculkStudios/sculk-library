@@ -1,0 +1,120 @@
+---
+title: Prompts
+description: "Ask a player for text, a yes or no, or one of several options, and get one answer back on whatever surface their server has: a dialog, an anvil, a sign, a menu or chat."
+module: sculk-prompts
+since: '6.0'
+runs: entity
+support:
+  paper: { level: full, note: 'dialogs where the version has them; an anvil, a menu or chat on 1.21.4' }
+  folia: { level: full }
+  canvas: { level: full }
+  velocity: { level: n/a, note: 'not applicable on a proxy' }
+---
+
+import { Aside } from '~/components/mdx';
+
+A plugin that asks a question should not have to know which screens a server can show. `Prompts` asks
+on the best surface there is and returns the same `Answer` from every one of them:
+
+| Question | Tried in order |
+| --- | --- |
+| `text` | dialog, anvil (answers up to 50 characters), sign, chat (up to 256) |
+| `confirm` | dialog, menu, chat |
+| `choose` | dialog, menu of pages, chat |
+
+A surface the server does not have, such as a dialog on 1.21.4 or a sign editor on 1.21.4, passes the
+question on to the next. Anything else that ends the ask ends it for good: closing a dialog does not open
+an anvil afterwards.
+
+```kotlin
+import studio.sculk.prompt.Prompts
+import studio.sculk.prompt.choiceQuestion
+import studio.sculk.prompt.confirm
+import studio.sculk.prompt.text
+import studio.sculk.task.getOrNull
+
+val prompts = Prompts(sculk)
+
+sculk.scope.launch {
+    val name = prompts.text(player, "<primary>Name your town") {
+        maxLength = 24
+        check { if (towns.exists(it)) "<danger><text> is taken" else null }
+    }.getOrNull() ?: return@launch
+
+    val sure = prompts.confirm(player, "<primary>Found <town>?") {
+        values = mapOf("town" to name, "price" to 500)
+        body = "<muted>It costs <price> coins."
+    }
+    if (sure.getOrNull() != true) return@launch
+
+    val biome = prompts.choose(player, choiceQuestion<Biome>("<primary>Pick a biome") {
+        biomes.forEach { option(it, text.render("<name>", "name" to it.displayName), it.icon) }
+    }).getOrNull() ?: return@launch
+
+    towns.found(player, name, biome)
+}
+```
+
+- Every template is trusted and every value enters as a placeholder, never parsed as markup. An option's
+  label is a component, so a name from data goes through `text.render` with a placeholder first.
+- A text answer is checked the same way everywhere: too long, blank (unless `allowEmpty`) or refused by
+  `check` and the player sees why and answers again. The anvil shows the problem under the result as they
+  type; a dialog shows it above the field; a sign and chat send it as a message.
+- The ask ends with `Answer.Cancelled` and a reason: `CLOSED` when the player cancels or closes,
+  `REPLACED` when something else opens, `LEFT`, `TIMED_OUT` after the question's `timeout` (two minutes
+  by default), `SHUT_DOWN`, or `UNSUPPORTED` when no allowed surface can ask it, such as a 300-character
+  answer on 1.21.4 where only a dialog could take it.
+- Cancelling the coroutine closes whatever was shown.
+
+<Aside type="tip">
+`Prompts(sculk, surfaces = listOf(PromptSurface.DIALOG, PromptSurface.ANVIL, PromptSurface.MENU))` never
+asks in chat, for servers whose chat plugin must see every message. The order of the list is the order of
+preference.
+</Aside>
+
+## Asking in chat
+
+Chat is the surface every client has. `ChatInputs` in `sculk-chat` asks there on its own, and `Prompts`
+uses it last:
+
+```kotlin
+import studio.sculk.chat.ChatInputs
+import studio.sculk.chat.chatPrompt
+
+val answer = ChatInputs(sculk).ask(player, chatPrompt("<primary>What should the sign say?") {
+    maxLength = 64
+    timeout = 30.seconds
+})
+```
+
+The player's next message answers. It is taken from the chat event at the lowest priority, cancelled, and
+never reaches another player or a chat plugin. Typing the cancel word (`cancel` by default, any case) ends
+the ask with `CLOSED`, and `hideChat` keeps other players' chat away from the player while they answer.
+`choice(label, value)` turns the question into a list of clickable lines; typing an option's number or
+value answers too, and a long list is split into pages with arrows.
+
+Pages work for any list in chat: `ChatPages` in `sculk-text` draws a page of lines and a footer with the
+page number centred and an arrow at each end, measured with `GlyphWidths`.
+
+```kotlin
+val warps = ChatPages(server.warps.sortedBy { it.name }, perPage = 8)
+warps.show(player, 0, ClickCallbacks(sculk), sculk.scope.resources, title = text.render("<primary>Warps")) { warp ->
+    text.render("<primary><name>", "name" to warp.name)
+}
+```
+
+## Testing
+
+`FakePrompts` in `studio.sculk.prompt.testing` answers questions as a player would, through the same rules:
+
+```kotlin
+val prompts = FakePrompts()
+val name = async { prompts.text(player, "Name?") { maxLength = 5 } }
+prompts.texts.single().answer("toolong")   // "<danger>At most 5 characters.", still open
+prompts.texts.single().answer("Daisy")
+assertEquals(Answer.Given("Daisy"), name.await())
+assertEquals("text 'Name?' -> answered Daisy", prompts.snapshot())
+```
+
+`pick(index)` and `pickValue(value)` answer a choice and throw for an option it does not offer; `cancel(reason)`
+ends any question as the player closing, leaving or timing out would.
