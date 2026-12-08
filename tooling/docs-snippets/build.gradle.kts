@@ -2,39 +2,66 @@ import studio.sculk.gradle.PublishedModules
 import studio.sculk.gradle.whenAllProjectsEvaluated
 
 // Compiles the Kotlin examples of every docs page whose frontmatter says `compiled: true`, against the
-// Paper-side modules, so a page that claims its examples compile cannot drift from the API. Never published.
+// published libraries, so a page that claims its examples compile cannot drift from the API. Never published.
 
 plugins {
     id("sculk.jvm")
     kotlin("plugin.serialization")
 }
 
+// Canvas's API, and what plugin APIs pull in transitively, are other copies of Bukkit that would shadow Paper's.
+val bukkitCopies = setOf("io.papermc.paper", "org.spigotmc", "org.bukkit", "io.canvasmc.canvas")
+
 whenAllProjectsEvaluated {
+    val modules = PublishedModules.libraries(rootProject)
     dependencies {
-        PublishedModules.paperSide(rootProject).forEach { "implementation"(project(it.path)) }
+        modules.forEach { "implementation"(project(it.path)) }
+        // The plugin and library APIs a module compiles against without shipping, so an example may name their types.
+        modules.flatMap { it.configurations.getByName("compileOnly").dependencies }.filterIsInstance<ExternalModuleDependency>()
+            .filter { it.group !in bukkitCopies }.distinctBy { "${it.group}:${it.name}" }
+            .forEach { dependency ->
+                "compileOnly"(dependency.copy().apply { bukkitCopies.forEach { exclude(group = it) } })
+            }
     }
+}
+
+// Velocity 4 and WorldEdit publish Java 25 libraries; the snippets are compiled, never run, and stay at 21.
+configurations.compileClasspath {
+    attributes { attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 25) }
 }
 
 dependencies {
     compileOnly(libs.paper.api.floor)
-    implementation(project(":sculk-testkit"))
-    implementation(project(":sculk-data-sqlite"))
     implementation(libs.serialization.core)
     implementation(platform(libs.junit.bom))
     implementation(libs.junit.jupiter)
 }
 
 /**
- * Writes one source file per example; a Java example must be a whole class titled "Name.java". A fence opts out with `nocompile` in its meta, for code that is wrong on
- * purpose. A block that holds statements rather than declarations is wrapped in a suspending function. Blocks
- * sharing `group=<name>` are the files of one project built up step by step: each step compiles with the
- * newest version, up to that step, of every file the group names with `title="..."`.
+ * Writes one source file per example; a Java example must be a whole class titled "Name.java". A fence opts out with
+ * `nocompile` in its meta, for code that is wrong on purpose, or with `foreign`, for code written against another
+ * library that a migration page compares.
+ *
+ * A Kotlin block of a page sees the page's prelude, `src/main/kotlin/docs/pages/<page>/`: its imports and `@file:`
+ * annotations are copied into the block, and its declarations, in package `docs.pages.<page>`, are star-imported, so a
+ * page states what its examples assume once and each example shows only its point. A block that holds statements is
+ * wrapped in a suspending extension of `SculkPaperPlugin`, as if written in the plugin; a block of `override` members
+ * is wrapped in a plugin class. Blocks sharing `group=<name>` are the files of one project built up step by step: each
+ * step compiles with the newest version, up to that step, of every file the group names with `title="..."`.
  */
 @CacheableTask
 abstract class ExtractDocSnippets : DefaultTask() {
     @get:InputDirectory
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val pages: DirectoryProperty
+
+    /** The page preludes, one package per page; [preludeSources] tracks their files. */
+    @get:Internal
+    abstract val preludes: DirectoryProperty
+
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val preludeSources: ConfigurableFileCollection
 
     /** Markdown files outside the docs site whose every Kotlin block compiles, such as the README. */
     @get:InputFiles
@@ -64,6 +91,11 @@ abstract class ExtractDocSnippets : DefaultTask() {
             .filter { frontmatter(it.readText()).lines().any { line -> line.trim() == "compiled: true" } }
             .flatMap { file -> blocksOf(file.relativeTo(root).invariantSeparatorsPath.removeSuffix(".mdx"), file.readText()) }
             .toList() + alwaysCompiled.files.sortedBy { it.name }.flatMap { file -> blocksOf(file.nameWithoutExtension, file.readText()) }
+        // Every page has its context package, so the star import resolves on a page that needs no context.
+        blocks.map { it.page }.distinct().forEach { page ->
+            val pkg = pageContext(page)
+            out.resolve(pkg.replace('.', '/')).apply { mkdirs() }.resolve("Page.kt").writeText("package $pkg\n")
+        }
         var written = 0
         blocks.filter { it.group == null }.groupBy { it.page }.forEach { (page, onPage) ->
             onPage.forEachIndexed { index, block ->
@@ -117,7 +149,7 @@ abstract class ExtractDocSnippets : DefaultTask() {
             }
             i++
             // Build scripts are shown for their content; they compile against Gradle, not Sculk.
-            if (Regex("\\bnocompile\\b").containsMatchIn(meta) || Regex("title=\"[^\"]*\\.kts\"").containsMatchIn(meta)) continue
+            if (Regex("\\b(nocompile|foreign)\\b").containsMatchIn(meta) || Regex("title=\"[^\"]*\\.kts\"").containsMatchIn(meta)) continue
             val group = Regex("\\bgroup=([\\w-]+)").find(meta)?.groupValues?.get(1)
             val title = Regex("\\btitle=\"([^\"]+)\"").find(meta)?.groupValues?.get(1)
             found += Block(page, start + 1, body, group, title, section, java = lang == "java")
@@ -137,10 +169,15 @@ abstract class ExtractDocSnippets : DefaultTask() {
             dir.resolve(name).writeText("// ${block.page}.mdx:${block.line}\npackage $pkg;\n\n$code\n")
             return
         }
-        val imports = block.code.filter { it.startsWith("import ") || it.startsWith("@file:") }
+        val own = block.code.filter { it.startsWith("import ") || it.startsWith("@file:") }
+        val names = own.mapNotNull(::importedName).toSet()
+        // A prelude import the block repeats, or whose name the block imports from elsewhere, would be ambiguous.
+        val prelude = preludeHeader(block.page).filter { it !in own && importedName(it) !in names }
+        val imports = own + prelude
         val body = block.code.filterNot { it.startsWith("import ") || it.startsWith("@file:") || it.startsWith("package ") }
         val topLevel = body.filter { it.isNotBlank() && !it.first().isWhitespace() && it.first() != '}' && it.first() != ')' }
         val isFile = topLevel.all { declaration.containsMatchIn(it) }
+        val isMembers = topLevel.any { it.startsWith("override ") }
         val source = buildString {
             append("// ${block.page}.mdx:${block.line}\n")
             imports.filter { it.startsWith("@file:") }.forEach { append(it).append('\n') }
@@ -149,17 +186,46 @@ abstract class ExtractDocSnippets : DefaultTask() {
             // The names a page states it assumes, such as sculk and player: src/main/kotlin/docs/given/Given.kt.
             // A star import loses to every explicit import and member, so a block that declares them keeps its own.
             append("import docs.given.*\n")
+            append("import ${pageContext(block.page)}.*\n")
             append('\n')
-            if (isFile) {
-                body.forEach { append(it).append('\n') }
-            } else {
-                append("private suspend fun snippet() {\n")
-                body.forEach { append("    ").append(it).append('\n') }
-                append("}\n")
+            when {
+                isFile -> body.forEach { append(it).append('\n') }
+                isMembers -> {
+                    append("private abstract class Snippet : studio.sculk.paper.SculkPaperPlugin() {\n")
+                    body.forEach { append("    ").append(it).append('\n') }
+                    append("}\n")
+                }
+                else -> {
+                    // A page whose examples run elsewhere, such as on Velocity, names the receiver in its prelude.
+                    val host = if (declaresHost(block.page)) "SnippetHost" else "studio.sculk.paper.SculkPaperPlugin"
+                    append("private suspend fun $host.snippet() {\n")
+                    body.forEach { append("    ").append(it).append('\n') }
+                    append("}\n")
+                }
             }
         }
         dir.resolve(name).writeText(source)
     }
+
+    private val headers = mutableMapOf<String, List<String>>()
+
+    private fun preludeFiles(page: String): List<File> =
+        preludes.get().asFile.resolve(identifier(page)).listFiles().orEmpty().filter { it.extension == "kt" }.sortedBy { it.name }
+
+    private fun declaresHost(page: String): Boolean = preludeFiles(page).any { file -> file.readLines().any { it.startsWith("typealias SnippetHost") } }
+
+    /** The import and `@file:` lines of the page's prelude, in the order its files give them. */
+    private fun preludeHeader(page: String): List<String> = headers.getOrPut(page) {
+        preludeFiles(page).flatMap { file -> file.readLines().filter { (it.startsWith("import ") && !it.startsWith("import docs.")) || it.startsWith("@file:") } }
+            .distinct()
+    }
+
+    private fun importedName(line: String): String? {
+        val path = line.removePrefix("import ").trim().takeIf { line.startsWith("import ") } ?: return null
+        return path.substringAfter(" as ", "").ifEmpty { path.substringAfterLast('.') }.takeIf { it != "*" }
+    }
+
+    private fun pageContext(page: String): String = "docs.pages.${identifier(page)}"
 
     private fun identifier(text: String): String = text.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
 }
@@ -168,6 +234,8 @@ val extractDocSnippets = tasks.register<ExtractDocSnippets>("extractDocSnippets"
     description = "Writes the Kotlin and Java examples of the compiled docs pages as sources."
     pages = rootProject.layout.projectDirectory.dir("docs/src/content/docs")
     alwaysCompiled.from(rootProject.layout.projectDirectory.file("README.md"))
+    preludes = layout.projectDirectory.dir("src/main/kotlin/docs/pages")
+    preludeSources.from(fileTree(preludes))
     output = layout.buildDirectory.dir("generated/docs-snippets")
 }
 
@@ -183,5 +251,7 @@ kotlin {
     compilerOptions {
         // A snippet shows one call; a value it declares and never reads is not a mistake on a docs page.
         freeCompilerArgs.add("-Xwarning-level=UNUSED_VARIABLE:disabled")
+        // Experimental API is a warning to a plugin author, not an error; a page says which calls are experimental.
+        optIn.add("studio.sculk.annotation.SculkExperimental")
     }
 }

@@ -39,7 +39,7 @@ export function pageMarkdown(page: PageSource, options: ExportOptions): string {
 		const support = page.support;
 		header.push(`Support: ${PLATFORMS.map((platform) => `${PLATFORM_LABELS[platform]}: ${support[platform].note ?? LEVEL_WORDS[support[platform].level]}`).join('; ')}`);
 	}
-	if (page.compiled) header.push('Examples: the Kotlin examples are compiled against Sculk on each build, except those shown as wrong');
+	if (page.compiled) header.push('Examples: the Kotlin examples are compiled against Sculk on each build, except those shown as wrong or written for another library');
 	return `${header.join('\n')}\n\n${mdxToMarkdown(page.body, options, page.id)}\n`;
 }
 
@@ -73,7 +73,7 @@ export function mdxToMarkdown(body: string, options: ExportOptions, where = 'pag
 		if (opensFence) {
 			fence = opensFence[1];
 			// The snippet check's markers mean nothing to a reader.
-			top.lines.push(line.replace(/\s+(?:nocompile|group=[\w-]+)/g, ''));
+			top.lines.push(line.replace(/\s+(?:nocompile|foreign|group=[\w-]+)/g, ''));
 			continue;
 		}
 		if (comment) {
