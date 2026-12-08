@@ -19,4 +19,5 @@ dependencies {
     // Its own dependencies (Adventure, Netty, gson) are the server's at run time.
     compileOnly(libs.packetevents.api) { isTransitive = false }
     compileOnly(libs.packetevents.spigot) { isTransitive = false }
+    testImplementation(libs.paper.api.floor)
 }
