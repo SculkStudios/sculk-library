@@ -247,7 +247,9 @@ class RegistryCheckPlugin :
                 val registry = registries[parts[0]] ?: return@filter true
                 when (val result = Registries.parse(registry, parts[1])) {
                     is SculkResult.Success -> false
-                    is UnknownEntry -> result.reason?.contains("removed") != true
+                    // Removed entries, and split ones whose hint names the part Bukkit chose, are explained rather than resolved.
+                    is UnknownEntry ->
+                        result.reason?.contains("removed") != true && result.suggestions.none { it.value() == parts[3].substringAfter(':') }
                     else -> true
                 }
             }
