@@ -313,6 +313,37 @@ class SculkPluginFunctionalTest {
 
     @ParameterizedTest
     @MethodSource("gradleVersions")
+    fun `the translation check fails check on a missing key and a dropped placeholder, naming file, key and fix`(gradleVersion: String) {
+        fixture(
+            header("BUKKIT") + """
+            sculk {
+                mainClass = "com.example.hud.HudPlugin"
+                translations { style("brand") }
+            }
+            """,
+        )
+        write(
+            "src/main/resources/lang/messages_en.properties",
+            "shop.bought=You bought <item> for <price>.\ncoins.one=<count> coin\ncoins.other=<count> coins",
+        )
+        write("src/main/resources/lang/messages_de.properties", "shop.bought=<brand>Du hast <item> gekauft.")
+        val result = runner(gradleVersion, "check", "-x", "sculkDoctor").buildAndFail()
+        assertEquals(TaskOutcome.FAILED, result.task(":sculkTranslations")?.outcome, result.output)
+        assertTrue(result.output.contains("src/main/resources/lang/messages_de.properties: coins: is missing"), result.output)
+        assertTrue(result.output.contains("messages_de.properties: shop.bought: leaves out <price>"), result.output)
+        assertTrue(result.output.contains("Use the same placeholders as the en text."), result.output)
+
+        write(
+            "src/main/resources/lang/messages_de.properties",
+            "shop.bought=<brand>Du hast <item> für <price> gekauft.\ncoins.one=eine Münze\ncoins.other=<count> Münzen",
+        )
+        val fixed = runner(gradleVersion, "sculkTranslations").build()
+        assertEquals(TaskOutcome.SUCCESS, fixed.task(":sculkTranslations")?.outcome, fixed.output)
+        assertTrue(projectDir.resolve("build/reports/sculk/translations.txt").readText().startsWith("Sculk translations: 0 errors"))
+    }
+
+    @ParameterizedTest
+    @MethodSource("gradleVersions")
     fun `a Paper plugin builds with Isolated Projects on`(gradleVersion: String) {
         fixture(
             header("PAPER") + """

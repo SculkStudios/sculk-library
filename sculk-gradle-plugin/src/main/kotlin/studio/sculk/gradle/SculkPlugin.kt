@@ -86,6 +86,8 @@ public abstract class SculkPlugin : Plugin<Project> {
         pack.typedAssets.convention(true)
         pack.glyphFont.convention(pack.packName.map { "$it:glyphs" })
         pack.shiftFont.convention(false)
+        sculk.translations.directory.convention(project.layout.projectDirectory.dir("src/main/resources/lang"))
+        sculk.translations.defaultLocale.convention("en")
         pack.assetsClass.convention(
             sculk.mainClass.map { PluginLayout.mainPackage(it).let { pkg -> if (pkg.isEmpty()) "Assets" else "$pkg.Assets" } },
         )
@@ -325,7 +327,21 @@ public abstract class SculkPlugin : Plugin<Project> {
             it.textReport.set(project.layout.buildDirectory.file("reports/sculk/doctor.txt"))
             it.jsonReport.set(project.layout.buildDirectory.file("reports/sculk/doctor.json"))
         }
-        tasks.named(LifecycleBasePlugin.CHECK_TASK_NAME) { it.dependsOn(doctor) }
+        val translations = tasks.register("sculkTranslations", SculkTranslations::class.java) {
+            it.group = LifecycleBasePlugin.VERIFICATION_GROUP
+            it.description = "Checks every translation bundle against the default locale's for missing keys and placeholders."
+            val spec = sculk.translations
+            val projectDirectory = project.projectDir
+            it.directory.set(spec.directory)
+            it.bundles.from(spec.directory.map { dir -> dir.asFileTree.matching { files -> files.include("messages*.properties") } })
+            it.displayDirectory.set(
+                spec.directory.map { dir -> dir.asFile.relativeToOrSelf(projectDirectory).invariantSeparatorsPath },
+            )
+            it.defaultLocale.set(spec.defaultLocale)
+            it.styles.set(spec.styles)
+            it.report.set(project.layout.buildDirectory.file("reports/sculk/translations.txt"))
+        }
+        tasks.named(LifecycleBasePlugin.CHECK_TASK_NAME) { it.dependsOn(doctor, translations) }
     }
 
     private fun configureResourcePack(project: Project, sculk: SculkExtension, sourceSets: SourceSetContainer) {

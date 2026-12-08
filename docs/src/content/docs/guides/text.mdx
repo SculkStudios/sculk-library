@@ -216,3 +216,26 @@ forwarding audience such as the server or a team is rendered per member, once pe
 a member without a locale, such as the console, gets the default locale. Values are unparsed
 placeholders, as everywhere else. These do not need `register`; they read whatever
 `messages.translations` holds at the moment you send, so a reload takes effect on the next message.
+
+### Checking translations in the build
+
+With the [Gradle plugin](/start/gradle-plugin/#translations), `./gradlew check` runs `sculkTranslations`, which
+reads `src/main/resources/lang` and checks every bundle against the default locale's:
+
+```text
+Sculk translations: 2 errors, 1 warning against en
+  error: src/main/resources/lang/messages_de.properties: coins: is missing, so players with this locale see the en text. Translate it, or copy the en entry until it is translated.
+  error: src/main/resources/lang/messages_de.properties: shop.bought: leaves out <price>, so that value never shows. Use the same placeholders as the en text.
+  warning: src/main/resources/lang/messages_de.properties: shop.welcom: is not in the en bundle, so it is never looked up. Remove it, rename it to the key the en bundle uses, or add it there too.
+```
+
+- **Missing keys** fail the build. Plural forms count as one key, so `coins.one` and `coins.other` in English
+  are matched by `coins.one`, `coins.few`, `coins.many` and `coins.other` in Polish; every plural needs its
+  `other` form. A regional bundle (`pt_BR`) only needs what its language bundle (`pt`) lacks.
+- **Placeholders** a translation leaves out, or uses where the default text does not, fail the build; `<arg:N>`
+  counts by index. MiniMessage's own tags, `<glyph>`, `<shift>` and the default theme's styles are styling, not
+  placeholders; name your own theme styles with `sculk { translations { style("brand") } }`.
+- **Keys only a translation has** are warnings: `Translations` never looks them up.
+
+Set `directory` and `defaultLocale` in `sculk { translations { } }` if your bundles live elsewhere or your
+default is not English.

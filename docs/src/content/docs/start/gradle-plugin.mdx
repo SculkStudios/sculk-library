@@ -147,6 +147,24 @@ on errors. The report is in `build/reports/sculk/doctor.txt` and, for CI, `docto
 Use the `sculkLibrary` configuration or `modules(...)` instead of `compileOnly` for Sculk modules; SD003
 exists because that mistake compiles and then fails on the server.
 
+## Translations
+
+`./gradlew sculkTranslations` (also part of `check`) checks the bundles
+[`TranslationFiles`](/guides/text/#translations-and-plurals) loads: every `messages_<language>[_<COUNTRY>].properties`
+against the default locale's bundle. A missing key, a plural without its `other` form, or a placeholder a
+translation drops or invents fails the build with the file, the key and the fix; a key the default bundle lacks is
+a warning. The report is in `build/reports/sculk/translations.txt`. Without bundles the task is skipped.
+
+```kotlin title="build.gradle.kts"
+sculk {
+    translations {
+        directory = layout.projectDirectory.dir("src/main/resources/messages") // default src/main/resources/lang
+        defaultLocale = "en_GB"                                               // default en
+        style("brand")                                                        // a theme style of your own
+    }
+}
+```
+
 ## Resource packs
 
 Put an unpacked pack in `src/main/resourcepack` (`assets/<namespace>/...`, optionally your own

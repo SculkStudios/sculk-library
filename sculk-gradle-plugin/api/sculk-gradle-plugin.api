@@ -182,6 +182,7 @@ public abstract class studio/sculk/gradle/SculkExtension {
 	public final fun getResourcePack ()Lstudio/sculk/gradle/ResourcePackSpec;
 	public abstract fun getSculkVersion ()Lorg/gradle/api/provider/Property;
 	public final fun getServers ()Lstudio/sculk/gradle/ServersSpec;
+	public final fun getTranslations ()Lstudio/sculk/gradle/TranslationsSpec;
 	public abstract fun getWebsite ()Lorg/gradle/api/provider/Property;
 	public final fun libraryRepository (Ljava/lang/String;Ljava/lang/String;)V
 	public final fun module (Ljava/lang/String;)V
@@ -190,6 +191,7 @@ public abstract class studio/sculk/gradle/SculkExtension {
 	public final fun pluginDependency (Ljava/lang/String;Lorg/gradle/api/Action;)V
 	public final fun resourcePack (Lorg/gradle/api/Action;)V
 	public final fun servers (Lorg/gradle/api/Action;)V
+	public final fun translations (Lorg/gradle/api/Action;)V
 }
 
 public abstract class studio/sculk/gradle/SculkInit : org/gradle/api/DefaultTask {
@@ -267,6 +269,17 @@ public abstract class studio/sculk/gradle/SculkPublishTask : org/gradle/api/Defa
 	public final fun publish ()V
 }
 
+public abstract class studio/sculk/gradle/SculkTranslations : org/gradle/api/DefaultTask {
+	public fun <init> ()V
+	public abstract fun getBundles ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getDefaultLocale ()Lorg/gradle/api/provider/Property;
+	public abstract fun getDirectory ()Lorg/gradle/api/file/DirectoryProperty;
+	public abstract fun getDisplayDirectory ()Lorg/gradle/api/provider/Property;
+	public abstract fun getReport ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getStyles ()Lorg/gradle/api/provider/SetProperty;
+	public final fun lint ()V
+}
+
 public abstract class studio/sculk/gradle/ServersSpec {
 	public fun <init> ()V
 	public abstract fun getFoliaBuild ()Lorg/gradle/api/provider/Property;
@@ -275,5 +288,13 @@ public abstract class studio/sculk/gradle/ServersSpec {
 	public abstract fun getPaperVersion ()Lorg/gradle/api/provider/Property;
 	public abstract fun getVelocityBuild ()Lorg/gradle/api/provider/Property;
 	public abstract fun getVelocityVersion ()Lorg/gradle/api/provider/Property;
+}
+
+public abstract class studio/sculk/gradle/TranslationsSpec {
+	public fun <init> ()V
+	public abstract fun getDefaultLocale ()Lorg/gradle/api/provider/Property;
+	public abstract fun getDirectory ()Lorg/gradle/api/file/DirectoryProperty;
+	public abstract fun getStyles ()Lorg/gradle/api/provider/SetProperty;
+	public final fun style (Ljava/lang/String;)V
 }
 
