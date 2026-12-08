@@ -40,7 +40,7 @@ Maven needs no repository entry. The 5.x JitPack coordinates do not apply. See
   the thread that owns it, the main thread on Paper and the owning region on Folia and Canvas (`THREADING.md`).
 - **Modules.** Commands on the platforms' Brigadier, text and translations on Adventure, configuration,
   menus, HUDs and scoreboards, placeholders, items, recipes, registries, loot and advancements, dialogs and
-  prompts, scenes, NPCs, effects, world tools, entities, chat, packets over PacketEvents or ProtocolLib,
+  prompts, scenes, NPCs, effects, world tools, entities, chat, packets over PacketEvents 2.15.0 or newer or ProtocolLib,
   resource packs, SQL data with SQLite, MySQL, MariaDB and PostgreSQL, caches, a cross-server network, an
   embedded web server, Discord, connection-level APIs, a runtime Doctor and plugin integrations. `MODULES.md`
   lists every module.
