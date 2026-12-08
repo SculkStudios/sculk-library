@@ -2,6 +2,7 @@ package studio.sculk.luckperms
 
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.integration.IntegrationLoader
 import studio.sculk.permission.PermissionContext
 import studio.sculk.permission.PermissionSubject
 import java.util.UUID
@@ -101,8 +102,10 @@ public enum class NodeValue {
  * library class loader cannot see other plugins.
  */
 @SculkExperimental
-public fun luckPerms(): SculkResult<LuckPermsBridge> = Upstream.load(
+public fun luckPerms(): SculkResult<LuckPermsBridge> = IntegrationLoader.load(
     integration = "LuckPerms",
     probe = "net.luckperms.api.LuckPermsProvider",
+    anchor = LuckPermsBridge::class.java,
     adapter = "LuckPermsAdapter",
+    type = LuckPermsBridge::class.java,
 )

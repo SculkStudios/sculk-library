@@ -20,7 +20,7 @@ planned module is in `REBUILD.md`.
 
 | Module | Capability | Depends on | External | Neutral | Status |
 | --- | --- | --- | --- | --- | --- |
-| `sculk-core` | `SculkResult` and typed failures, `SculkHandle`, `ResourceScope`, lifecycle phases, `MinecraftVersion`, capability API, `Clock`, service registry, diagnostics model (the report and the Doctor's `Severity`, `Finding`, `DoctorCheck` and id scheme, ADR-0052), stability annotations | — | — | yes | done |
+| `sculk-core` | `SculkResult` and typed failures, `SculkHandle`, `ResourceScope`, lifecycle phases, `MinecraftVersion`, capability API, `Clock`, service registry, the integration loader every integration module goes through (a changed upstream is `IncompatibleIntegration`, never a thrown `LinkageError`), diagnostics model (the report and the Doctor's `Severity`, `Finding`, `DoctorCheck` and id scheme, ADR-0052), stability annotations | — | — | yes | done |
 | `sculk-coroutines` | Execution contexts (`Global`, `Region`, `Entity`, `Async`, `Proxy`), dispatcher contract, scope hierarchy, tasks (repeating, delayed, cron, debounce, throttle, batch); the development thread checker is planned for M7 | core | kotlinx-coroutines-core | yes | done |
 | `sculk-platform-api` | Runtime contract implemented by each platform: audiences, permissions, scheduling primitives, capability provider, lifecycle hooks, plugin messaging (`studio.sculk.messaging`) | core, coroutines | — | yes | done |
 | `sculk-testkit` | Fakes for every interface a consumer calls; fake ownership runtime that asserts required versus actual context; deterministic clock and scheduler | core, coroutines, platform-api | kotlinx-coroutines-test | yes | done |

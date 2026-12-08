@@ -74,6 +74,19 @@ internal object Versions {
     fun numeric(version: String): List<Int>? =
         NUMBERS.find(version)?.groupValues?.get(1)?.split('.')?.map { it.toIntOrNull() ?: Int.MAX_VALUE }
 
+    /**
+     * Whether [version] has a higher major number than [tested]. An integration is tested from its
+     * pinned version up to the next major, where upstreams make their breaking changes.
+     */
+    fun newerMajor(version: String, tested: String): Boolean {
+        val found = numeric(version)?.firstOrNull() ?: return false
+        val pinned = numeric(tested)?.firstOrNull() ?: return false
+        return found > pinned
+    }
+
+    /** The tested range starting at [tested], as a server owner reads it: `5.5.93 up to 6`. */
+    fun testedRange(tested: String): String = numeric(tested)?.firstOrNull()?.let { "$tested up to ${it + 1}" } ?: tested
+
     /** Orders [left] and [right] by their numeric prefixes; versions without one compare equal. */
     fun compare(left: String, right: String): Int {
         val a = numeric(left) ?: return 0

@@ -4,6 +4,10 @@ import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.execution.ExecutionContext
+import studio.sculk.failureOrNull
+import studio.sculk.getOrNull
+import studio.sculk.integration.IntegrationLoader
+import studio.sculk.paper.PaperIntegrationHost
 import studio.sculk.paper.PaperRuntime
 import java.math.BigDecimal
 import java.util.UUID
@@ -95,8 +99,23 @@ public class EconomyFailure(public val operation: String, public val reason: Str
  */
 @SculkExperimental
 public fun economy(runtime: PaperRuntime, api: EconomyApi? = null): SculkResult<Economy> {
-    val unlocked = if (api == null || api == EconomyApi.VAULT_UNLOCKED) Backends.unlocked(runtime.plugin.name) else null
-    val legacy = if (api == null || api == EconomyApi.VAULT) Backends.legacy() else null
-    if (unlocked == null && legacy == null) return SculkFailure.MissingIntegration(api?.label ?: "Vault")
+    val unlockedResult = if (api == null ||
+        api == EconomyApi.VAULT_UNLOCKED
+    ) {
+        Backends.unlocked(runtime.plugin.name, PaperIntegrationHost)
+    } else {
+        null
+    }
+    val legacyResult = if (api == null || api == EconomyApi.VAULT) Backends.legacy(PaperIntegrationHost) else null
+    val failures = listOfNotNull(unlockedResult?.failureOrNull(), legacyResult?.failureOrNull())
+    // A changed upstream is reported as such rather than hidden behind the other API.
+    failures.firstOrNull { it !is SculkFailure.MissingIntegration }?.let { return it }
+    val unlocked = unlockedResult?.getOrNull()
+    val legacy = legacyResult?.getOrNull()
+    if (unlocked == null && legacy == null) {
+        val notReady = failures.firstOrNull { it.hint == IntegrationLoader.NOT_READY_HINT }
+        return notReady?.let { SculkFailure.MissingIntegration(api?.label ?: "Vault", it.hint) }
+            ?: SculkFailure.MissingIntegration(api?.label ?: "Vault")
+    }
     return SculkResult.success(VaultEconomy(runtime.scope.execution.dispatcher(ExecutionContext.Global), listOfNotNull(unlocked, legacy)))
 }

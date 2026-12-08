@@ -331,17 +331,29 @@ public object RuntimeChecks {
                         ),
                     )
 
-                    plugin != null -> anchors.testedVersionOf(plugin.name)?.takeIf {
-                        Versions.compare(plugin.version, it) < 0
-                    }?.let { tested ->
-                        add(
-                            Finding(
-                                "SD107",
-                                Severity.WARNING,
-                                "${plugin.name} ${plugin.version} is older than $tested, the version ${integration.module} was tested with.",
-                                "Update ${plugin.name} to $tested or newer.",
-                            ),
-                        )
+                    plugin != null -> anchors.testedVersionOf(plugin.name)?.let { tested ->
+                        val range = Versions.testedRange(tested)
+                        when {
+                            Versions.compare(plugin.version, tested) < 0 -> add(
+                                Finding(
+                                    "SD107",
+                                    Severity.WARNING,
+                                    "${plugin.name} ${plugin.version} is older than $tested; ${integration.module} was tested with $range.",
+                                    "Update ${plugin.name} to $tested or newer.",
+                                ),
+                            )
+
+                            Versions.newerMajor(plugin.version, tested) -> add(
+                                Finding(
+                                    "SD107",
+                                    Severity.WARNING,
+                                    "${plugin.name} ${plugin.version} is a newer major version than ${integration.module} was tested " +
+                                        "with ($range); its API may have changed.",
+                                    "If ${integration.module} reports IncompatibleIntegration, install ${plugin.name} $tested " +
+                                        "or update the plugin that uses it.",
+                                ),
+                            )
+                        }
                     }
                 }
             }
