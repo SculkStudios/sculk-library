@@ -19,7 +19,8 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 class CommandDispatcherTest {
-    private val dispatcher = CommandDispatcher()
+    private val clock = FakeClock()
+    private val dispatcher = CommandDispatcher(clock = clock)
     private val steve = FakeCommandSource("Steve")
     private val console = FakeCommandSource.console()
 
@@ -226,11 +227,10 @@ class CommandDispatcherTest {
 
     @Test
     fun `a cooldown lets each sender run the command once per period and says how long is left`() = runTest {
-        val clock = FakeClock()
         var runs = 0
         register(
             command("kit") {
-                use(Cooldown(10.minutes, clock))
+                cooldown(10.minutes)
                 executes { runs++ }
             },
         )
@@ -247,11 +247,10 @@ class CommandDispatcherTest {
 
     @Test
     fun `a failed run still starts the cooldown, so a side effect before the failure cannot be repeated`() = runTest {
-        val clock = FakeClock()
         var attempts = 0
         register(
             command("claim") {
-                use(Cooldown(1.hours, clock))
+                cooldown(1.hours)
                 executes {
                     attempts++
                     fail("Not yet.")
@@ -272,7 +271,7 @@ class CommandDispatcherTest {
         var runs = 0
         register(
             command("kit") {
-                use(Cooldown(10.minutes, FakeClock()))
+                cooldown(10.minutes)
                 executes {
                     runs++
                     gate.await()
@@ -289,12 +288,11 @@ class CommandDispatcherTest {
 
     @Test
     fun `a run that throws or is cancelled still starts the cooldown`() = runTest {
-        val clock = FakeClock()
         val gate = CompletableDeferred<Unit>()
         var attempts = 0
         register(
             command("claim") {
-                use(Cooldown(1.hours, clock))
+                cooldown(1.hours)
                 executes {
                     attempts++
                     if (attempts == 1) error("database is down")
@@ -360,7 +358,7 @@ class CommandDispatcherTest {
         var runs = 0
         register(
             command("kit") {
-                use(Cooldown(10.minutes, FakeClock()))
+                cooldown(10.minutes)
                 executes { runs++ }
             },
         )
@@ -372,9 +370,8 @@ class CommandDispatcherTest {
 
     @Test
     fun `expired cooldowns and unanswered confirmations are forgotten`() = runTest {
-        val clock = FakeClock()
-        val cooldown = Cooldown(1.minutes, clock)
-        val confirmation = Confirmation(10.seconds, clock)
+        val cooldown = Cooldown(1.minutes)
+        val confirmation = Confirmation(10.seconds)
         register(
             command("kit") {
                 use(cooldown)
@@ -403,11 +400,10 @@ class CommandDispatcherTest {
 
     @Test
     fun `a confirmed command runs only when repeated within the window`() = runTest {
-        val clock = FakeClock()
         var resets = 0
         register(
             command("reset") {
-                use(Confirmation(10.seconds, clock))
+                confirm(10.seconds)
                 executes { resets++ }
             },
         )
@@ -420,6 +416,30 @@ class CommandDispatcherTest {
         clock.advance(java.time.Duration.ofSeconds(11))
         dispatcher.execute(steve, "reset")
         assertEquals(1, resets)
+    }
+
+    @Test
+    fun `cooldown and confirm answer in the registry's messages, not the English defaults`() = runTest {
+        val german = CommandDispatcher(
+            messages = CommandMessages(cooldown = "Warte noch <remaining>.", confirm = "Bestätige binnen <window>."),
+            clock = clock,
+        )
+        german.register(
+            command("kit") {
+                cooldown(1.minutes)
+                executes {}
+            },
+        )
+        german.register(
+            command("reset") {
+                confirm(10.seconds)
+                executes {}
+            },
+        )
+        german.execute(steve, "kit")
+        german.execute(steve, "kit")
+        german.execute(steve, "reset")
+        assertEquals(listOf("Warte noch 1m.", "Bestätige binnen 10s."), steve.plainMessages)
     }
 
     @Test
