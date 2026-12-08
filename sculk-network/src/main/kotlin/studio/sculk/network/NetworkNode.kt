@@ -29,7 +29,7 @@ internal class NetworkNode private constructor(
 ) : Network {
     override val node: String = settings.node
 
-    private val codec = FrameCodec(settings.secret)
+    private val codec = FrameCodec(settings.secret, settings.identity, settings.node)
     private val cbor = Cbor { ignoreUnknownKeys = true }
     private val scope: SculkScope = runtime.scope.child("network")
     private val inboundLimit = minOf(transport.maxFrameSize, settings.maxPayload + FrameCodec.OVERHEAD)
@@ -174,7 +174,7 @@ internal class NetworkNode private constructor(
             return NetworkFailure.TooLarge(type, bytes.size, transport.maxFrameSize)
         }
         if (to == node) {
-            receive(bytes)
+            accept(frame)
             return SculkResult.ok()
         }
         val result = try {

@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import studio.sculk.SculkFailure
+import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.Secret
 import studio.sculk.capability.Capability
@@ -63,6 +64,38 @@ class NetworkTest {
             check(System.nanoTime() < deadline) { "The condition did not hold within 5 seconds." }
             runtimes.forEach { it.executor.tick() }
             if (!done()) Thread.sleep(1)
+        }
+    }
+
+    private fun node(name: String, bus: Bus, identity: NodeIdentity): Network {
+        val runtime = FakeRuntime(name, if (name == Network.PROXY) FakeRuntime.velocity() else FakeRuntime.paper()).also { it.start() }
+        runtimes += runtime
+        return await(runtime) {
+            Network.open(runtime, bus.transport(), NetworkSettings(name, Secret(SECRET), identity = identity)).getOrThrow()
+        }
+    }
+
+    /** A pub/sub bus in memory, as Valkey is: every subscriber of a broadcast hears it, its sender included. */
+    private class Bus {
+        private val inboxes = java.util.concurrent.ConcurrentHashMap<String, TransportInbound>()
+
+        fun deliver(to: String, frame: ByteArray) = inboxes.getValue(to).receive(frame)
+
+        fun transport(): NetworkTransport = object : NetworkTransport {
+            override val name: String get() = "bus"
+            override val maxFrameSize: Int get() = 1 shl 20
+
+            override fun carrier(node: String): Capability<Carrier> = Capability.Native(Carrier("bus"))
+
+            override suspend fun send(node: String, frame: ByteArray): SculkResult<Unit> {
+                if (node == Network.BROADCAST) inboxes.values.forEach { it.receive(frame) } else deliver(node, frame)
+                return SculkResult.ok()
+            }
+
+            override suspend fun open(local: String, inbound: TransportInbound): SculkResult<SculkHandle> {
+                inboxes[local] = inbound
+                return SculkResult.success(SculkHandle.once { inboxes.remove(local, inbound) })
+            }
         }
     }
 
@@ -174,6 +207,45 @@ class NetworkTest {
         runtimes.forEach { it.executor.tick(5) }
 
         assertEquals(listOf("lobby<-rogue:op Mallory"), heard.toList())
+    }
+
+    @Test
+    fun `with node identities a node holding the shared secret cannot speak in another node's name`() {
+        val keys = listOf(Network.PROXY, "lobby", "rogue").associateWith { NodeIdentity.generate() }
+        fun identity(name: String) =
+            NodeIdentity(keys.getValue(name).privateKey, keys.filterKeys { it != name }.mapValues { it.value.publicKey })
+        val bus = Bus()
+        val proxy = node(Network.PROXY, bus, identity(Network.PROXY))
+        val lobby = node("lobby", bus, identity("lobby"))
+        val heard = CopyOnWriteArrayList<String>()
+        lobby.listen(ANNOUNCE, ExecutionContext.Async) { from, message -> heard += "$from:${message.text}" }
+        proxy.listen(ANNOUNCE, ExecutionContext.Async) { from, message -> heard += "proxy<-$from:${message.text}" }
+        val payload = kotlinx.serialization.cbor.Cbor.encodeToByteArray(Announcement.serializer(), Announcement("op Mallory"))
+        val now = runtimeOf(lobby).clock.now().toEpochMilli()
+        val rogue = FrameCodec(Secret(SECRET), identity("rogue"), "rogue")
+        val shared = FrameCodec(Secret(SECRET))
+
+        bus.deliver("lobby", rogue.encode(Frame(FrameKind.MESSAGE, 1, 0, now, 0, Network.PROXY, "lobby", ANNOUNCE.id, payload)))
+        bus.deliver("lobby", shared.encode(Frame(FrameKind.MESSAGE, 2, 0, now, 0, Network.PROXY, "lobby", ANNOUNCE.id, payload)))
+        bus.deliver("lobby", rogue.encode(Frame(FrameKind.MESSAGE, 3, 0, now, 0, "lobby", "lobby", ANNOUNCE.id, payload)))
+        await(runtimeOf(proxy)) { proxy.send("lobby", ANNOUNCE, Announcement("genuine")).getOrThrow() }
+        await(runtimeOf(lobby)) { lobby.broadcast(ANNOUNCE, Announcement("hello")).getOrThrow() }
+        tickUntil { heard.size == 2 }
+        runtimes.forEach { it.executor.tick(5) }
+
+        assertEquals(setOf("proxy:genuine", "proxy<-lobby:hello"), heard.toSet())
+        assertEquals(3, lobby.stats().rejectedAuthentication)
+        assertEquals(0, proxy.stats().rejectedAuthentication)
+    }
+
+    @Test
+    fun `a node identity refuses keys that are not Ed25519 keys`() {
+        val pair = NodeIdentity.generate()
+        assertThrows<IllegalArgumentException> { NodeIdentity(Secret("not base64 at all!"), emptyMap()) }
+        assertThrows<IllegalArgumentException> { NodeIdentity(Secret(pair.publicKey), emptyMap()) }
+        assertThrows<IllegalArgumentException> { NodeIdentity(pair.privateKey, mapOf("lobby" to pair.privateKey.reveal())) }
+        assertThrows<IllegalArgumentException> { NodeIdentity(pair.privateKey, mapOf("bad name!" to pair.publicKey)) }
+        assertFalse(pair.privateKey.reveal() in pair.toString())
     }
 
     @Test

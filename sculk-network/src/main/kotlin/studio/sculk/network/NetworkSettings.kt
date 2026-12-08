@@ -11,6 +11,8 @@ import kotlin.time.Duration.Companion.seconds
  * [node] is this node's name: on a backend, the name the proxy gives it in its server list; on a
  * proxy, [Network.PROXY]. Names are 1 to 64 letters, digits, `_`, `.` or `-`, and unique.
  * [secret] signs and checks every frame; every node shares it, and it is at least 12 characters.
+ * Every node holding it can sign a frame in any node's name, so a frame's sender is only as
+ * trustworthy as the least trusted node; give each node an [identity] when one could be compromised.
  * Velocity's `forwarding.secret` qualifies and is already on the proxy and its backends.
  * [maxPayload] bounds an encoded message; the transport's own limit applies as well. A request
  * without a timeout of its own waits [requestTimeout]. A frame older than [maxFrameAge], or from
@@ -25,6 +27,7 @@ public class NetworkSettings(
     public val maxPayload: Int = DEFAULT_MAX_PAYLOAD,
     public val requestTimeout: Duration = 5.seconds,
     public val maxFrameAge: Duration = 60.seconds,
+    public val identity: NodeIdentity? = null,
 ) {
     init {
         requireNodeName(node)

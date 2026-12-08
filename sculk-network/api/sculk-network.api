@@ -84,8 +84,9 @@ public final class studio/sculk/network/NetworkSettings {
 	public static final field DEFAULT_MAX_PAYLOAD I
 	public static final field MAX_PAYLOAD_LIMIT I
 	public static final field MIN_SECRET_LENGTH I
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;IJJILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;IJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;IJJLstudio/sculk/network/NodeIdentity;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;IJJLstudio/sculk/network/NodeIdentity;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getIdentity ()Lstudio/sculk/network/NodeIdentity;
 	public final fun getMaxFrameAge-UwyO8pc ()J
 	public final fun getMaxPayload ()I
 	public final fun getNode ()Ljava/lang/String;
@@ -118,6 +119,23 @@ public abstract interface class studio/sculk/network/NetworkTransport {
 	public abstract fun getName ()Ljava/lang/String;
 	public abstract fun open (Ljava/lang/String;Lstudio/sculk/network/TransportInbound;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun send (Ljava/lang/String;[BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/network/NodeIdentity {
+	public static final field Companion Lstudio/sculk/network/NodeIdentity$Companion;
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/Map;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/network/NodeIdentity$Companion {
+	public final fun generate ()Lstudio/sculk/network/NodeKeyPair;
+}
+
+public final class studio/sculk/network/NodeKeyPair {
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getPrivateKey-0bIejog ()Ljava/lang/String;
+	public final fun getPublicKey ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class studio/sculk/network/PluginMessagingTransport : studio/sculk/network/NetworkTransport {
