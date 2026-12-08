@@ -174,5 +174,13 @@ plugin reports it.
 legacy API, an `api-version` or a Maven Central download (Paper only; read from `logs/latest.log`). The match
 is by wording, so a reworded warning may be missed.
 
+### SD110
+
+`command-tree`, warning, or info for a missing confirmation. A command branch whose word resets, deletes,
+wipes, clears, purges, removes, drops or erases something, or reloads, debugs, migrates, imports or exports,
+runs for anyone: set a permission on it. A destructive branch that runs without `confirm(...)` is reported
+as info. A branch with nothing to run and nothing after it is a declaration slip. The check reads the
+commands registered through `sculk-commands-paper` or `sculk-commands-velocity`, matching words by name only.
+
 Primary-thread blocking is not a check: Sculk's executors do not measure it yet. The development thread
 checker that will is planned.

@@ -31,6 +31,7 @@ public object RuntimeChecks {
         integrations(anchors),
         unloadedPlugins,
         loggedWarnings,
+        commandTree,
     )
 
     private fun check(id: String, name: String, summary: String, body: (RuntimeFacts) -> List<Finding>) =
@@ -376,6 +377,19 @@ public object RuntimeChecks {
                 "Read the startup log for ${jar.name ?: jar.file}: a library download, a missing dependency or bad metadata stops a plugin loading.",
             )
         }
+    }
+
+    /**
+     * SD110: the plugin's command trees guard what they should. A word that destroys or reloads
+     * something, such as `reset` or `reload`, needs a permission on its path, and asks for
+     * confirmation when it destroys; a branch with nothing to run is a declaration slip.
+     */
+    public val commandTree: DoctorCheck<RuntimeFacts> = check(
+        "SD110",
+        "command-tree",
+        "Commands that reset, delete or reload anything need a permission, and destructive ones a confirmation.",
+    ) { facts ->
+        facts.commands.flatMap { spec -> CommandAudit.findings(spec) }
     }
 
     /** SD109: the server logged nothing about this plugin's use of deprecated, experimental or legacy API. */

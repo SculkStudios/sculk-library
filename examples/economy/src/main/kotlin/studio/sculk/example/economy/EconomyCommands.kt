@@ -28,7 +28,7 @@ class EconomyCommands(private val ledger: Ledger, private val players: Players, 
     val balance: CommandSpec = command("balance", "bal") {
         description = "Show a balance"
         permission(EconomyPermissions.balance)
-        val name = word("player").optional().suggests { partial, _ -> players.names().filter { it.startsWith(partial, ignoreCase = true) } }
+        val name = word("player").optional().suggests { addAll(players.names()) }
         executes {
             val holder = this[name]?.let { holder(it) } ?: senderHolder()
             reply(
@@ -42,7 +42,7 @@ class EconomyCommands(private val ledger: Ledger, private val players: Players, 
     val pay: CommandSpec = command("pay") {
         description = "Send money to another player"
         permission(EconomyPermissions.pay)
-        val target = word("player").suggests { partial, _ -> players.names().filter { it.startsWith(partial, ignoreCase = true) } }
+        val target = word("player").suggests { addAll(players.names()) }
         val amount = double("amount", min = MIN_AMOUNT, max = MAX_AMOUNT)
         player {
             val sender = senderHolder()

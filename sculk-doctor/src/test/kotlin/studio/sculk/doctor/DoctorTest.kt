@@ -40,7 +40,7 @@ class DoctorTest {
         val source = FakeFactSource(missingLuckPerms)
         val report = runtime.executor.run { doctor(source).run() }
         assertEquals(1, source.collections)
-        assertEquals(9, report.checks.size)
+        assertEquals(10, report.checks.size)
         assertEquals(listOf("SD107"), report.findings.map { it.checkId })
         assertEquals(1, report.warnings)
         assertFalse(report.hasErrors)

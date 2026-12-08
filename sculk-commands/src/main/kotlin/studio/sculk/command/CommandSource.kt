@@ -1,10 +1,12 @@
 package studio.sculk.command
 
 import net.kyori.adventure.audience.Audience
+import net.kyori.adventure.identity.Identity
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.permission.PermissionSubject
+import java.util.Locale
 import java.util.UUID
 
 /**
@@ -33,6 +35,9 @@ public interface CommandSource : PermissionSubject {
 
     /** The platform's own sender object, such as Paper's `CommandSourceStack`. */
     public val platformSender: Any
+
+    /** The language the sender's client reports, which [CommandMessages.of] answers in; null for the console. */
+    public val locale: Locale? get() = audience.get(Identity.LOCALE).orElse(null)
 }
 
 /** What kind of sender ran a command. */
@@ -59,4 +64,15 @@ public enum class SenderKind {
     ;
 
     public val isPlayer: Boolean get() = this == PLAYER
+
+    /** This kind in plain words, plural, for messages: `players`, `the console`. */
+    @OptIn(SculkExperimental::class)
+    public fun describe(): String = when (this) {
+        PLAYER -> "players"
+        CONSOLE -> "the console"
+        ENTITY -> "entities"
+        BLOCK -> "command blocks"
+        REMOTE -> "remote consoles"
+        OTHER -> "other senders"
+    }
 }

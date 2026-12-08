@@ -2,6 +2,7 @@ package studio.sculk.doctor.velocity
 
 import com.velocitypowered.api.plugin.PluginContainer
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.command.CommandRegistry
 import studio.sculk.doctor.Doctor
 import studio.sculk.doctor.DoctorOptions
 import studio.sculk.doctor.FactSource
@@ -12,6 +13,7 @@ import studio.sculk.doctor.RuntimeFacts
 import studio.sculk.doctor.RuntimeScan
 import studio.sculk.doctor.ServerFacts
 import studio.sculk.doctor.TestedAnchors
+import studio.sculk.service.find
 import studio.sculk.velocity.VelocityRuntime
 import java.nio.file.Path
 
@@ -62,6 +64,7 @@ internal class VelocityFactSource(private val runtime: VelocityRuntime) : FactSo
             modules = RuntimeScan.visibleModules(loaders, TestedAnchors.bundled().modules),
             unloadedPlugins = RuntimeScan.unloadedPlugins(Path.of("plugins"), installed.map { it.name }),
             options = options,
+            commands = runtime.services.find<CommandRegistry>()?.commands.orEmpty(),
         )
     }
 

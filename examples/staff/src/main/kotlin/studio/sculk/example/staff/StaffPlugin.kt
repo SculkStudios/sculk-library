@@ -9,6 +9,7 @@ import org.bukkit.event.player.PlayerMoveEvent
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.command.command
 import studio.sculk.command.paper.commands
+import studio.sculk.command.paper.player
 import studio.sculk.config.ConfigFile
 import studio.sculk.config.SculkConfig
 import studio.sculk.config.admin.ConfigAdmin
@@ -64,14 +65,12 @@ class StaffPlugin : SculkPaperPlugin() {
                 description = "Open the staff menu"
                 permission(StaffPermissions.use)
                 player {
-                    val player = source.uniqueId?.let(Bukkit::getPlayer) ?: fail("<danger>Only players can use the staff menu.")
                     menus.open(player, players, Page())
                 }
                 literal("config") {
                     description = "Change the staff settings in game"
                     permission(StaffPermissions.config)
                     player {
-                        val player = source.uniqueId?.let(Bukkit::getPlayer) ?: fail("<danger>Only players can edit settings.")
                         admin.open(player, settings, "Staff settings").getOrThrow()
                     }
                 }
