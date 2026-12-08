@@ -20,4 +20,4 @@ internal val entity: Entity get() = unreachable()
 
 internal val location: Location get() = unreachable()
 
-private fun unreachable(): Nothing = error("Docs snippets are compiled, not run.")
+internal fun unreachable(): Nothing = error("Docs snippets are compiled, not run.")
