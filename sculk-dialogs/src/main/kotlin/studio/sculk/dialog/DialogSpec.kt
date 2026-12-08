@@ -1,9 +1,13 @@
+@file:OptIn(studio.sculk.annotation.SculkExperimental::class)
+
 package studio.sculk.dialog
 
+import net.kyori.adventure.key.Key
 import org.bukkit.entity.Player
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
+import studio.sculk.item.ItemSpec
 import studio.sculk.text.Amounts
 import java.math.BigDecimal
 
@@ -178,13 +182,39 @@ public class DialogResponse internal constructor(
 public class DialogButton internal constructor(
     public val label: String,
     public val tooltip: String?,
-    internal val onPress: ((DialogResponse) -> Unit)?,
-)
+    action: DialogButtonAction,
+    width: Int? = null,
+) {
+    /** What pressing it does. */
+    @SculkExperimental
+    public val action: DialogButtonAction = action
+
+    /** Its width in pixels; null leaves the client's default of 150. */
+    @SculkExperimental
+    public val width: Int? = width
+
+    init {
+        width?.let { require(it in 1..MAX_WIDTH) { "a button's width is 1 to $MAX_WIDTH, was $it" } }
+    }
+
+    internal val onPress: ((DialogResponse) -> Unit)?
+        get() = when (val pressed = action) {
+            is DialogButtonAction.Answer -> pressed.onPress
+            is DialogButtonAction.Show -> pressed.onPress
+            else -> null
+        }
+
+    private companion object {
+        const val MAX_WIDTH = 1024
+    }
+}
 
 /**
  * A dialog: a [title], [body] paragraphs, form [inputs] and [buttons], all templates rendered with
  * the theme of the `Dialogs` that shows it. One button makes a notice, two a confirmation where
- * Escape presses the second, more a list of actions.
+ * Escape presses the second, more a list of actions. A dialog with [entries] is a list of dialogs,
+ * and one of [DialogType.SERVER_LINKS] lists the server's links; either takes at most one button,
+ * its exit.
  *
  * Dialogs exist from Minecraft 1.21.6 (Paper 1.21.7). Elsewhere a dialog shows its [fallback] if it
  * has one, and otherwise `Dialogs.show` reports the capability as missing; there is no silent
@@ -193,24 +223,100 @@ public class DialogButton internal constructor(
 @SculkStable
 public class DialogSpec internal constructor(
     public val title: String,
-    body: List<String>,
+    contents: List<DialogBody>,
     inputs: List<DialogInput>,
     buttons: List<DialogButton>,
     public val canCloseWithEscape: Boolean,
     internal val fallback: ((Player) -> Unit)?,
+    private val shape: Shape = Shape(),
 ) {
-    public val body: List<String> = body.toList()
+    /** The client-side fields every dialog type shares, and the list or links a dialog shows instead of buttons. */
+    internal class Shape(
+        val pause: Boolean = true,
+        val afterAction: DialogAfterAction = DialogAfterAction.CLOSE,
+        val externalTitle: String? = null,
+        val columns: Int = 2,
+        val buttonWidth: Int? = null,
+        val entries: List<DialogEntry> = emptyList(),
+        val serverLinks: Boolean = false,
+    )
+
+    /** The paragraphs of the body, as templates; [contents] also holds its items. */
+    public val body: List<String> = contents.filterIsInstance<DialogBody.Paragraph>().map { it.template }
+
+    /** Everything above the inputs, paragraphs and items, in order. */
+    @SculkExperimental
+    public val contents: List<DialogBody> = contents.toList()
     public val inputs: List<DialogInput> = inputs.toList()
     public val buttons: List<DialogButton> = buttons.toList()
 
+    /** Whether the game pauses behind the dialog in single player; on a server it changes only the screen behind. */
+    @SculkExperimental
+    public val pause: Boolean get() = shape.pause
+
+    /** What the client does after a button that answers the dialog is pressed. */
+    @SculkExperimental
+    public val afterAction: DialogAfterAction get() = shape.afterAction
+
+    /** The template on a button that opens this dialog, such as in a list or on the pause screen; null uses [title]. */
+    @SculkExperimental
+    public val externalTitle: String? get() = shape.externalTitle
+
+    /** How many columns of buttons a multi-action dialog, a list or the server links use. */
+    @SculkExperimental
+    public val columns: Int get() = shape.columns
+
+    /** The width of a list's or the server links' buttons in pixels; null leaves the client's default of 150. */
+    @SculkExperimental
+    public val buttonWidth: Int? get() = shape.buttonWidth
+
+    /** The dialogs a [DialogType.DIALOG_LIST] opens, in order; empty for any other type. */
+    @SculkExperimental
+    public val entries: List<DialogEntry> = shape.entries.toList()
+
+    /** How the client lays the dialog out. */
+    @SculkExperimental
+    public val type: DialogType = when {
+        entries.isNotEmpty() -> DialogType.DIALOG_LIST
+        shape.serverLinks -> DialogType.SERVER_LINKS
+        buttons.size == 1 -> DialogType.NOTICE
+        buttons.size == 2 -> DialogType.CONFIRMATION
+        else -> DialogType.MULTI_ACTION
+    }
+
     init {
-        require(buttons.isNotEmpty()) { "a dialog needs at least one button" }
+        require(!(entries.isNotEmpty() && shape.serverLinks)) { "a dialog lists dialogs or the server links, not both" }
+        if (type == DialogType.DIALOG_LIST || type == DialogType.SERVER_LINKS) {
+            require(buttons.size <= 1) { "a ${type.name.lowercase()} dialog takes at most one button, its exit" }
+        } else {
+            require(buttons.isNotEmpty()) { "a dialog needs at least one button" }
+        }
         require(inputs.map { it.key }.distinct().size == inputs.size) { "each input key may appear once" }
         require(buttons.map { it.label }.distinct().size == buttons.size) { "each button label may appear once" }
+        require(shape.columns in 1..MAX_COLUMNS) { "columns must be 1 to $MAX_COLUMNS" }
+        shape.buttonWidth?.let { require(it in 1..MAX_BUTTON_WIDTH) { "button width must be 1 to $MAX_BUTTON_WIDTH" } }
+        // The client refuses a pausing dialog that stays open after a press: nothing would ever unpause it.
+        require(!(shape.pause && shape.afterAction == DialogAfterAction.NONE)) { "a dialog that pauses cannot use afterAction NONE" }
+        require(entries.size <= MAX_ENTRIES) { "a list shows at most $MAX_ENTRIES dialogs" }
+        // A press names its dialog by one entry index, so lists nest one level deep.
+        require(entries.none { it is DialogEntry.Inline && it.spec.entries.isNotEmpty() }) { "a list's entries cannot be lists themselves" }
     }
 
     internal inline fun <reified T : DialogInput> input(key: String): T =
         requireNotNull(inputs.firstOrNull { it.key == key } as? T) { "this dialog has no ${T::class.simpleName} input '$key'" }
+
+    /** The spec a press names: this one, or inline entry [entry] of a list; null when there is no such entry. */
+    internal fun pressed(entry: Int?): DialogSpec? = if (entry == null) this else (entries.getOrNull(entry) as? DialogEntry.Inline)?.spec
+
+    /** The registered dialogs this one lets the client open without the server: its registered entries. */
+    internal val registeredEntries: Set<Key>
+        get() = entries.mapNotNullTo(HashSet()) { (it as? DialogEntry.Registered)?.key }
+
+    private companion object {
+        const val MAX_COLUMNS = 16
+        const val MAX_BUTTON_WIDTH = 1024
+        const val MAX_ENTRIES = 64
+    }
 }
 
 /** Marks the dialog DSL so a nested block cannot reach an outer builder by accident. */
@@ -222,17 +328,58 @@ public annotation class DialogDsl
 @SculkStable
 @DialogDsl
 public class DialogBuilder internal constructor(private val title: String) {
-    private val body = mutableListOf<String>()
+    private val contents = mutableListOf<DialogBody>()
     private val inputs = mutableListOf<DialogInput>()
     private val buttons = mutableListOf<DialogButton>()
+    private val entries = mutableListOf<DialogEntry>()
+    private var serverLinks = false
     private var fallback: ((Player) -> Unit)? = null
 
     /** Whether the player can close the dialog with Escape. */
     public var canCloseWithEscape: Boolean = true
 
+    /** Whether the game pauses behind the dialog in single player; a pausing dialog cannot use [DialogAfterAction.NONE]. */
+    @SculkExperimental
+    public var pause: Boolean = true
+
+    /** What the client does after a button that answers the dialog is pressed. */
+    @SculkExperimental
+    public var afterAction: DialogAfterAction = DialogAfterAction.CLOSE
+
+    /** The template on a button that opens this dialog, such as in a list; null uses the title. */
+    @SculkExperimental
+    public var externalTitle: String? = null
+
+    /** How many columns of buttons a multi-action dialog, a list or the server links use. */
+    @SculkExperimental
+    public var columns: Int = 2
+
+    /** The width of a list's or the server links' buttons in pixels; null leaves the client's default. */
+    @SculkExperimental
+    public var buttonWidth: Int? = null
+
     /** Appends paragraphs of text above the inputs, each a template. */
     public fun body(vararg paragraphs: String) {
-        body += paragraphs
+        paragraphs.forEach { contents += DialogBody.Paragraph(it) }
+    }
+
+    /** Appends a paragraph wrapped at [width] pixels. */
+    @SculkExperimental
+    public fun paragraph(template: String, width: Int = DialogBody.DEFAULT_WIDTH) {
+        contents += DialogBody.Paragraph(template, width)
+    }
+
+    /** Appends [item] to the body with [description], a template, beside it; see [DialogBody.Item]. */
+    @SculkExperimental
+    public fun item(
+        item: ItemSpec,
+        description: String? = null,
+        showDecorations: Boolean = true,
+        showTooltip: Boolean = true,
+        width: Int = DialogBody.DEFAULT_ITEM_SIZE,
+        height: Int = DialogBody.DEFAULT_ITEM_SIZE,
+    ) {
+        contents += DialogBody.Item(item, description, showDecorations, showTooltip, width, height)
     }
 
     /** Adds [input] as built and returns it, to read the answer with; each input's key may appear once. */
@@ -275,7 +422,91 @@ public class DialogBuilder internal constructor(private val title: String) {
 
     /** A button; [onPress] runs on the player's thread with the checked answer. Without it the button only closes the dialog. */
     public fun button(label: String, tooltip: String? = null, onPress: ((DialogResponse) -> Unit)? = null) {
-        buttons += DialogButton(label, tooltip, onPress)
+        buttons += DialogButton(label, tooltip, DialogButtonAction.Answer(onPress))
+    }
+
+    /** A button [width] pixels wide; otherwise as [button] above. */
+    @SculkExperimental
+    public fun button(label: String, width: Int, tooltip: String? = null, onPress: ((DialogResponse) -> Unit)? = null) {
+        buttons += DialogButton(label, tooltip, DialogButtonAction.Answer(onPress), width)
+    }
+
+    /**
+     * A button that answers this dialog, runs [onPress] if given, then shows [next] with the same
+     * placeholder values and remembers this dialog, so a [backButton] there returns here. Each step is
+     * the player's latest showing, so a press of an earlier step, even one a client forges, runs nothing.
+     */
+    @SculkExperimental
+    public fun showButton(label: String, next: DialogSpec, tooltip: String? = null, onPress: ((DialogResponse) -> Unit)? = null) {
+        buttons += DialogButton(label, tooltip, DialogButtonAction.Show(DialogEntry.Inline(next), onPress))
+    }
+
+    /** As [showButton] above, showing the dialog this plugin registered as [next] (see `registerDialog`). */
+    @SculkExperimental
+    public fun showButton(label: String, next: Key, tooltip: String? = null, onPress: ((DialogResponse) -> Unit)? = null) {
+        buttons += DialogButton(label, tooltip, DialogButtonAction.Show(DialogEntry.Registered(next), onPress))
+    }
+
+    /** A button that shows the dialog the player reached this one from through a [showButton], or closes when there is none. */
+    @SculkExperimental
+    public fun backButton(label: String, tooltip: String? = null) {
+        buttons += DialogButton(label, tooltip, DialogButtonAction.Back)
+    }
+
+    /** A button that opens [url] in the player's browser after the client asks; the server hears nothing of it. */
+    @SculkExperimental
+    public fun linkButton(label: String, url: DialogUrl, tooltip: String? = null) {
+        buttons += DialogButton(label, tooltip, DialogButtonAction.OpenUrl(url))
+    }
+
+    /** As [linkButton] above for an address written in code; throws when [DialogUrl.parse] refuses it. */
+    @SculkExperimental
+    public fun linkButton(label: String, url: String, tooltip: String? = null) {
+        linkButton(label, DialogUrl.of(url), tooltip)
+    }
+
+    /** A button that copies [text], at most [MAX_COPY] characters, to the player's clipboard; the server hears nothing of it. */
+    @SculkExperimental
+    public fun copyButton(label: String, text: String, tooltip: String? = null) {
+        require(text.length <= MAX_COPY) { "a copy button copies at most $MAX_COPY characters, not ${text.length}" }
+        buttons += DialogButton(label, tooltip, DialogButtonAction.CopyToClipboard(text))
+    }
+
+    /**
+     * A button that runs [command] as the player who presses it, with their permissions, as if they
+     * typed it; see [DialogCommand] for why a value never enters a command any other way.
+     */
+    @SculkExperimental
+    public fun commandButton(label: String, command: DialogCommand, tooltip: String? = null) {
+        buttons += DialogButton(label, tooltip, DialogButtonAction.Command(command, suggest = false))
+    }
+
+    /** A button that puts [command] in the player's chat box for them to edit and send. */
+    @SculkExperimental
+    public fun suggestButton(label: String, command: DialogCommand, tooltip: String? = null) {
+        buttons += DialogButton(label, tooltip, DialogButtonAction.Command(command, suggest = true))
+    }
+
+    /**
+     * Lists [spec] as a button that opens it, which makes this a [DialogType.DIALOG_LIST]. The client
+     * opens entries without the server, so their buttons answer through this dialog's showing, once.
+     * An entry cannot be a list itself.
+     */
+    @SculkExperimental
+    public fun entry(spec: DialogSpec) {
+        entries += DialogEntry.Inline(spec)
+    }
+
+    /** Lists the dialog registered as [key]; see [entry] above. Its presses count because this list was shown. */
+    @SculkExperimental
+    public fun entry(key: Key) {
+        entries += DialogEntry.Registered(key)
+    }
+
+    /** Makes this a [DialogType.SERVER_LINKS] dialog, listing the links the server sent the player. */
+    @SculkExperimental
+    public fun serverLinks() {
+        serverLinks = true
     }
 
     /** What to show instead on a server without dialogs, such as a chat prompt or a menu. Runs on the player's thread. */
@@ -283,7 +514,22 @@ public class DialogBuilder internal constructor(private val title: String) {
         fallback = show
     }
 
-    internal fun build(): DialogSpec = DialogSpec(title, body, inputs, buttons, canCloseWithEscape, fallback)
+    @OptIn(SculkExperimental::class)
+    internal fun build(): DialogSpec = DialogSpec(
+        title,
+        contents,
+        inputs,
+        buttons,
+        canCloseWithEscape,
+        fallback,
+        DialogSpec.Shape(pause, afterAction, externalTitle, columns, buttonWidth, entries.toList(), serverLinks),
+    )
+
+    @SculkExperimental
+    public companion object {
+        /** The most characters a [copyButton] copies. */
+        public const val MAX_COPY: Int = 1024
+    }
 }
 
 /**

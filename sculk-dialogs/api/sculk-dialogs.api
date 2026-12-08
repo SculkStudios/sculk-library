@@ -1,29 +1,167 @@
+public final class studio/sculk/dialog/DialogAfterAction : java/lang/Enum {
+	public static final field CLOSE Lstudio/sculk/dialog/DialogAfterAction;
+	public static final field NONE Lstudio/sculk/dialog/DialogAfterAction;
+	public static final field WAIT_FOR_RESPONSE Lstudio/sculk/dialog/DialogAfterAction;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/dialog/DialogAfterAction;
+	public static fun values ()[Lstudio/sculk/dialog/DialogAfterAction;
+}
+
+public abstract class studio/sculk/dialog/DialogBody {
+	public static final field Companion Lstudio/sculk/dialog/DialogBody$Companion;
+	public static final field DEFAULT_ITEM_SIZE I
+	public static final field DEFAULT_WIDTH I
+	public static final field MAX_ITEM_SIZE I
+	public static final field MAX_WIDTH I
+}
+
+public final class studio/sculk/dialog/DialogBody$Companion {
+}
+
+public final class studio/sculk/dialog/DialogBody$Item : studio/sculk/dialog/DialogBody {
+	public fun <init> (Lstudio/sculk/item/ItemSpec;Ljava/lang/String;ZZII)V
+	public synthetic fun <init> (Lstudio/sculk/item/ItemSpec;Ljava/lang/String;ZZIIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getHeight ()I
+	public final fun getItem ()Lstudio/sculk/item/ItemSpec;
+	public final fun getShowDecorations ()Z
+	public final fun getShowTooltip ()Z
+	public final fun getWidth ()I
+}
+
+public final class studio/sculk/dialog/DialogBody$Paragraph : studio/sculk/dialog/DialogBody {
+	public fun <init> (Ljava/lang/String;I)V
+	public synthetic fun <init> (Ljava/lang/String;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getTemplate ()Ljava/lang/String;
+	public final fun getWidth ()I
+}
+
 public final class studio/sculk/dialog/DialogBuilder {
+	public static final field Companion Lstudio/sculk/dialog/DialogBuilder$Companion;
+	public static final field MAX_COPY I
 	public final fun amount (Ljava/lang/String;Ljava/lang/String;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Lstudio/sculk/text/Amounts;)Lstudio/sculk/dialog/DialogInput$Amount;
 	public static synthetic fun amount$default (Lstudio/sculk/dialog/DialogBuilder;Ljava/lang/String;Ljava/lang/String;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Lstudio/sculk/text/Amounts;ILjava/lang/Object;)Lstudio/sculk/dialog/DialogInput$Amount;
+	public final fun backButton (Ljava/lang/String;Ljava/lang/String;)V
+	public static synthetic fun backButton$default (Lstudio/sculk/dialog/DialogBuilder;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)V
 	public final fun body ([Ljava/lang/String;)V
+	public final fun button (Ljava/lang/String;ILjava/lang/String;Lkotlin/jvm/functions/Function1;)V
 	public final fun button (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
+	public static synthetic fun button$default (Lstudio/sculk/dialog/DialogBuilder;Ljava/lang/String;ILjava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 	public static synthetic fun button$default (Lstudio/sculk/dialog/DialogBuilder;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 	public final fun choice (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;)Lstudio/sculk/dialog/DialogInput$Choice;
 	public static synthetic fun choice$default (Lstudio/sculk/dialog/DialogBuilder;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/dialog/DialogInput$Choice;
+	public final fun commandButton (Ljava/lang/String;Lstudio/sculk/dialog/DialogCommand;Ljava/lang/String;)V
+	public static synthetic fun commandButton$default (Lstudio/sculk/dialog/DialogBuilder;Ljava/lang/String;Lstudio/sculk/dialog/DialogCommand;Ljava/lang/String;ILjava/lang/Object;)V
+	public final fun copyButton (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public static synthetic fun copyButton$default (Lstudio/sculk/dialog/DialogBuilder;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)V
+	public final fun entry (Lnet/kyori/adventure/key/Key;)V
+	public final fun entry (Lstudio/sculk/dialog/DialogSpec;)V
 	public final fun fallback (Lkotlin/jvm/functions/Function1;)V
+	public final fun getAfterAction ()Lstudio/sculk/dialog/DialogAfterAction;
+	public final fun getButtonWidth ()Ljava/lang/Integer;
 	public final fun getCanCloseWithEscape ()Z
+	public final fun getColumns ()I
+	public final fun getExternalTitle ()Ljava/lang/String;
+	public final fun getPause ()Z
 	public final fun input (Lstudio/sculk/dialog/DialogInput;)Lstudio/sculk/dialog/DialogInput;
+	public final fun item (Lstudio/sculk/item/ItemSpec;Ljava/lang/String;ZZII)V
+	public static synthetic fun item$default (Lstudio/sculk/dialog/DialogBuilder;Lstudio/sculk/item/ItemSpec;Ljava/lang/String;ZZIIILjava/lang/Object;)V
+	public final fun linkButton (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun linkButton (Ljava/lang/String;Lstudio/sculk/dialog/DialogUrl;Ljava/lang/String;)V
+	public static synthetic fun linkButton$default (Lstudio/sculk/dialog/DialogBuilder;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)V
+	public static synthetic fun linkButton$default (Lstudio/sculk/dialog/DialogBuilder;Ljava/lang/String;Lstudio/sculk/dialog/DialogUrl;Ljava/lang/String;ILjava/lang/Object;)V
 	public final fun number (Ljava/lang/String;Ljava/lang/String;Lkotlin/ranges/ClosedFloatingPointRange;Ljava/lang/Float;Ljava/lang/Float;)Lstudio/sculk/dialog/DialogInput$Number;
 	public static synthetic fun number$default (Lstudio/sculk/dialog/DialogBuilder;Ljava/lang/String;Ljava/lang/String;Lkotlin/ranges/ClosedFloatingPointRange;Ljava/lang/Float;Ljava/lang/Float;ILjava/lang/Object;)Lstudio/sculk/dialog/DialogInput$Number;
+	public final fun paragraph (Ljava/lang/String;I)V
+	public static synthetic fun paragraph$default (Lstudio/sculk/dialog/DialogBuilder;Ljava/lang/String;IILjava/lang/Object;)V
+	public final fun serverLinks ()V
+	public final fun setAfterAction (Lstudio/sculk/dialog/DialogAfterAction;)V
+	public final fun setButtonWidth (Ljava/lang/Integer;)V
 	public final fun setCanCloseWithEscape (Z)V
+	public final fun setColumns (I)V
+	public final fun setExternalTitle (Ljava/lang/String;)V
+	public final fun setPause (Z)V
+	public final fun showButton (Ljava/lang/String;Lnet/kyori/adventure/key/Key;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
+	public final fun showButton (Ljava/lang/String;Lstudio/sculk/dialog/DialogSpec;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
+	public static synthetic fun showButton$default (Lstudio/sculk/dialog/DialogBuilder;Ljava/lang/String;Lnet/kyori/adventure/key/Key;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public static synthetic fun showButton$default (Lstudio/sculk/dialog/DialogBuilder;Ljava/lang/String;Lstudio/sculk/dialog/DialogSpec;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public final fun suggestButton (Ljava/lang/String;Lstudio/sculk/dialog/DialogCommand;Ljava/lang/String;)V
+	public static synthetic fun suggestButton$default (Lstudio/sculk/dialog/DialogBuilder;Ljava/lang/String;Lstudio/sculk/dialog/DialogCommand;Ljava/lang/String;ILjava/lang/Object;)V
 	public final fun text (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;II)Lstudio/sculk/dialog/DialogInput$Text;
 	public static synthetic fun text$default (Lstudio/sculk/dialog/DialogBuilder;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IIILjava/lang/Object;)Lstudio/sculk/dialog/DialogInput$Text;
 	public final fun toggle (Ljava/lang/String;Ljava/lang/String;Z)Lstudio/sculk/dialog/DialogInput$Toggle;
 	public static synthetic fun toggle$default (Lstudio/sculk/dialog/DialogBuilder;Ljava/lang/String;Ljava/lang/String;ZILjava/lang/Object;)Lstudio/sculk/dialog/DialogInput$Toggle;
 }
 
+public final class studio/sculk/dialog/DialogBuilder$Companion {
+}
+
 public final class studio/sculk/dialog/DialogButton {
+	public final fun getAction ()Lstudio/sculk/dialog/DialogButtonAction;
 	public final fun getLabel ()Ljava/lang/String;
 	public final fun getTooltip ()Ljava/lang/String;
+	public final fun getWidth ()Ljava/lang/Integer;
+}
+
+public abstract class studio/sculk/dialog/DialogButtonAction {
+	public final fun getAnswers ()Z
+}
+
+public final class studio/sculk/dialog/DialogButtonAction$Answer : studio/sculk/dialog/DialogButtonAction {
+}
+
+public final class studio/sculk/dialog/DialogButtonAction$Back : studio/sculk/dialog/DialogButtonAction {
+	public static final field INSTANCE Lstudio/sculk/dialog/DialogButtonAction$Back;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/dialog/DialogButtonAction$Command : studio/sculk/dialog/DialogButtonAction {
+	public final fun getCommand ()Lstudio/sculk/dialog/DialogCommand;
+	public final fun getSuggest ()Z
+}
+
+public final class studio/sculk/dialog/DialogButtonAction$CopyToClipboard : studio/sculk/dialog/DialogButtonAction {
+	public final fun getText ()Ljava/lang/String;
+}
+
+public final class studio/sculk/dialog/DialogButtonAction$OpenUrl : studio/sculk/dialog/DialogButtonAction {
+	public final fun getUrl ()Lstudio/sculk/dialog/DialogUrl;
+}
+
+public final class studio/sculk/dialog/DialogButtonAction$Show : studio/sculk/dialog/DialogButtonAction {
+	public final fun getTarget ()Lstudio/sculk/dialog/DialogEntry;
+}
+
+public final class studio/sculk/dialog/DialogCommand {
+	public static final field Companion Lstudio/sculk/dialog/DialogCommand$Companion;
+	public static final field MAX_LENGTH I
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLine ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public final fun withArgument (Ljava/lang/String;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/dialog/DialogCommand$Companion {
+	public final fun of ([Ljava/lang/String;)Lstudio/sculk/dialog/DialogCommand;
 }
 
 public abstract interface annotation class studio/sculk/dialog/DialogDsl : java/lang/annotation/Annotation {
+}
+
+public abstract class studio/sculk/dialog/DialogEntry {
+}
+
+public final class studio/sculk/dialog/DialogEntry$Inline : studio/sculk/dialog/DialogEntry {
+	public fun <init> (Lstudio/sculk/dialog/DialogSpec;)V
+	public final fun getSpec ()Lstudio/sculk/dialog/DialogSpec;
+}
+
+public final class studio/sculk/dialog/DialogEntry$Registered : studio/sculk/dialog/DialogEntry {
+	public fun <init> (Lnet/kyori/adventure/key/Key;)V
+	public final fun getKey ()Lnet/kyori/adventure/key/Key;
 }
 
 public abstract class studio/sculk/dialog/DialogInput {
@@ -95,15 +233,48 @@ public final class studio/sculk/dialog/DialogResponse {
 }
 
 public final class studio/sculk/dialog/DialogSpec {
+	public final fun getAfterAction ()Lstudio/sculk/dialog/DialogAfterAction;
 	public final fun getBody ()Ljava/util/List;
+	public final fun getButtonWidth ()Ljava/lang/Integer;
 	public final fun getButtons ()Ljava/util/List;
 	public final fun getCanCloseWithEscape ()Z
+	public final fun getColumns ()I
+	public final fun getContents ()Ljava/util/List;
+	public final fun getEntries ()Ljava/util/List;
+	public final fun getExternalTitle ()Ljava/lang/String;
 	public final fun getInputs ()Ljava/util/List;
+	public final fun getPause ()Z
 	public final fun getTitle ()Ljava/lang/String;
+	public final fun getType ()Lstudio/sculk/dialog/DialogType;
 }
 
 public final class studio/sculk/dialog/DialogSpecKt {
 	public static final fun dialog (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/dialog/DialogSpec;
+}
+
+public final class studio/sculk/dialog/DialogType : java/lang/Enum {
+	public static final field CONFIRMATION Lstudio/sculk/dialog/DialogType;
+	public static final field DIALOG_LIST Lstudio/sculk/dialog/DialogType;
+	public static final field MULTI_ACTION Lstudio/sculk/dialog/DialogType;
+	public static final field NOTICE Lstudio/sculk/dialog/DialogType;
+	public static final field SERVER_LINKS Lstudio/sculk/dialog/DialogType;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/dialog/DialogType;
+	public static fun values ()[Lstudio/sculk/dialog/DialogType;
+}
+
+public final class studio/sculk/dialog/DialogUrl {
+	public static final field Companion Lstudio/sculk/dialog/DialogUrl$Companion;
+	public static final field MAX_LENGTH I
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getUri ()Ljava/net/URI;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/dialog/DialogUrl$Companion {
+	public final fun of (Ljava/lang/String;)Lstudio/sculk/dialog/DialogUrl;
+	public final fun parse (Ljava/lang/String;)Lstudio/sculk/SculkResult;
 }
 
 public final class studio/sculk/dialog/Dialogs {

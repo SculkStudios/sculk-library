@@ -90,7 +90,8 @@ private const val TICK_MILLIS = 50L
  * it sees as one tab-separated event per line on stdout, and acts on one command per line on stdin:
  *
  * - events: `JOINED`, `WINDOW id type title`, `CONTENT id state slot:name...`, `SLOT id state slot name`,
- *   `CLOSED id`, `TRADES id result` (each offer's result as `namexamount`, `|`-separated), `CHAT text`, `DIALOG title buttons inputs` (labels and `key:type`, each `|`-separated),
+ *   `CLOSED id`, `TRADES id result` (each offer's result as `namexamount`, `|`-separated), `CHAT text`, `DIALOG title buttons inputs body type entries base` (labels, `key:type`, text or `item:id`, the dialog type, and a list's entry titles or `#id`, each `|`-separated; base is `pause=… after=… external=…`),
+ *   `DIALOGACTION type value` (a pressed button the client handles itself: open_url, copy_to_clipboard, run_command, which it then sends, or suggest_command),
  *   `DIALOGCLOSED`, `DIALOGTAG tag dialogs` (`,`-separated keys), `ACTIONBAR text`, `BOSSBAR uuid ADD|REMOVE|UPDATE_TITLE|UPDATE_HEALTH title progress`,
  *   `DISPLAY id type x y z`, `DISPLAYDATA id index=kind:value...`, `DISPLAYMOVE id x y z`, `DISPLAYGONE id` (see EntityWatch),
  *   `MANNEQUIN id uuid headYaw`, `MANNEQUINNAME id text`, `MANNEQUINDESC id text`, `MANNEQUINSKIN id textures`, `MANNEQUINHEAD id yaw`, `MANNEQUINGONE id` (see MannequinWatch),
@@ -106,6 +107,7 @@ private const val TICK_MILLIS = 50L
  *   `ATTACK entityId` and `INTERACT entityId [MAIN_HAND|OFF_HAND]` (a left and a right click on an entity),
  *   `BURST n command...` (the command n times back to back) and `BURST n perSecond command...` (n times at that rate),
  *   `RENAME text` (an anvil's rename field), `TRADE index` (select a merchant offer), `DIALOGCLICK label key=value...` (each value typed as the dialog declares its input),
+ *   `DIALOGREPLAY label key=value...` (that button of the dialog shown before this one: a forged, out-of-order press), `DIALOGENTRY index` (open a list's entry),
  *   `PAYLOAD channel hex` (a plugin message, as a modified client can send), `PACKMODE LOAD|LATE|DECLINE|SILENT` (for later offers), `QUIT`.
  *
  * A slot's name is its item name or custom name in plain text, `#id` for an unnamed item, and the
@@ -151,6 +153,9 @@ private class Bot(private val out: PrintStream, packMode: String, private val tr
     @Volatile private var stateId = 0
 
     @Volatile private var dialog: NbtMap? = null
+
+    // The dialog shown before the current one, whose buttons a forged, out-of-order press replays.
+    @Volatile private var previousDialog: NbtMap? = null
 
     // Paper makes a dialog's button callbacks live at its next tick, so an answer sent within the
     // same tick finds none and is dropped. A player cannot answer that fast; the client waits too.
@@ -251,10 +256,7 @@ private class Bot(private val out: PrintStream, packMode: String, private val tr
                 if (shown == null) {
                     emit("ERROR", "a dialog by id ${packet.dialog.id()} the registry did not send")
                 } else {
-                    dialog = shown
-                    dialogShownAt = System.nanoTime()
-                    val inputs = shown.getList("inputs", NbtType.COMPOUND, emptyList()).joinToString("|") { "${it.getString("key")}:${it.getString("type").substringAfter(':')}" }
-                    emit("DIALOG", text(shown["title"]), buttons(shown).joinToString("|") { text(it["label"]) }, inputs)
+                    showDialog(shown)
                 }
             }
             is ClientboundRegistryDataPacket -> if (packet.registry.asString() == "minecraft:dialog") {
@@ -359,6 +361,8 @@ private class Bot(private val out: PrintStream, packMode: String, private val tr
             "RENAME" -> session.send(ServerboundRenameItemPacket(parts.getOrElse(1) { "" }))
             "TRADE" -> session.send(ServerboundSelectTradePacket(parts[1].toInt()))
             "DIALOGCLICK" -> answer(parts[1], parts.drop(2).associate { it.substringBefore('=') to it.substringAfter('=') })
+            "DIALOGREPLAY" -> answer(parts[1], parts.drop(2).associate { it.substringBefore('=') to it.substringAfter('=') }, stale = true)
+            "DIALOGENTRY" -> openEntry(parts[1].toInt())
             "ATTACK" -> session.send(MannequinWatch.attack(parts[1].toInt()))
             "INTERACT" -> session.send(interact(parts[1].toInt(), Hand.valueOf(parts.getOrElse(2) { "MAIN_HAND" })))
             "PAYLOAD" -> session.send(ServerboundCustomPayloadPacket(Key.key(parts[1]), HexFormat.of().parseHex(parts[2])))
@@ -460,18 +464,66 @@ private class Bot(private val out: PrintStream, packMode: String, private val tr
         emit("SIDEBAR", title, lines)
     }
 
-    /** The buttons of a notice, confirmation or multi-action dialog, in the order the client shows them. */
+    /** The buttons of a dialog in the order the client shows them, a list's or the server links' exit last. */
     private fun buttons(dialog: NbtMap): List<NbtMap> =
         listOfNotNull(dialog.getCompound("action", null), dialog.getCompound("yes", null), dialog.getCompound("no", null)) +
-            dialog.getList("actions", NbtType.COMPOUND, emptyList())
+            dialog.getList("actions", NbtType.COMPOUND, emptyList()) + listOfNotNull(dialog.getCompound("exit_action", null))
 
-    // As the client does: the button's custom click carries its additions plus every input's value.
-    private fun answer(label: String, values: Map<String, String>) {
+    // The codec writes a one-element list as the element itself.
+    private fun many(value: Any?): List<Any> = when (value) {
+        null -> emptyList()
+        is List<*> -> value.filterNotNull()
+        else -> listOf(value)
+    }
+
+    // Reports a dialog: title, buttons, inputs, body (text or item:id), type, then a list's entries (titles, or ids by key).
+    private fun showDialog(shown: NbtMap) {
+        previousDialog = dialog
+        dialog = shown
+        dialogShownAt = System.nanoTime()
+        val inputs = shown.getList("inputs", NbtType.COMPOUND, emptyList()).joinToString("|") { "${it.getString("key")}:${it.getString("type").substringAfter(':')}" }
+        val body = many(shown["body"]).filterIsInstance<NbtMap>().joinToString("|") { part ->
+            if (part.getString("type").endsWith("item")) "item:${part.getCompound("item").getString("id")}" else text(part["contents"])
+        }
+        val entries = many(shown["dialogs"]).joinToString("|") { entry ->
+            if (entry is NbtMap) text(entry["external_title"] ?: entry["title"]) else "#$entry"
+        }
+        emit(
+            "DIALOG",
+            text(shown["title"]),
+            buttons(shown).joinToString("|") { text(it["label"]) },
+            inputs,
+            body,
+            shown.getString("type", "").substringAfter(':'),
+            entries,
+            "pause=${shown.getBoolean("pause", true)} after=${shown.getString("after_action", "close")} external=${text(shown["external_title"])}",
+        )
+    }
+
+    // A list's entry opens on the client with no packet: the client shows the inline dialog itself.
+    private fun openEntry(index: Int) {
         val shown = dialog ?: return emit("ERROR", "no dialog is open")
+        val entry = many(shown["dialogs"]).getOrNull(index) ?: return emit("ERROR", "no entry $index")
+        val opened = (entry as? NbtMap) ?: dialogRegistry.firstOrNull { it.first == entry.toString() }?.second
+            ?: return emit("ERROR", "entry $index is $entry, which the registry did not send")
+        showDialog(opened)
+    }
+
+    // As the client does: the button's custom click carries its additions plus every input's value. A
+    // static action never reaches the server as a click; a command one is sent as the player typing it.
+    private fun answer(label: String, values: Map<String, String>, stale: Boolean = false) {
+        val shown = (if (stale) previousDialog else dialog) ?: return emit("ERROR", "no dialog is open")
         val waited = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - dialogShownAt)
         if (waited < HUMAN_DELAY_MILLIS) Thread.sleep(HUMAN_DELAY_MILLIS - waited)
         val button = buttons(shown).firstOrNull { text(it["label"]) == label } ?: return emit("ERROR", "no button '$label'")
         val action = button.getCompound("action")
+        val kind = action.getString("type").substringAfter(':')
+        if (!kind.endsWith("custom")) {
+            val value = action.getString("url", null) ?: action.getString("value", null) ?: action.getString("command", "")
+            emit("DIALOGACTION", kind, value)
+            if (kind == "run_command") session.send(ServerboundChatCommandPacket(value.removePrefix("/")))
+            return
+        }
         val payload = action.getCompound("additions", NbtMap.EMPTY).toBuilder()
         shown.getList("inputs", NbtType.COMPOUND, emptyList()).forEach { input ->
             val key = input.getString("key")

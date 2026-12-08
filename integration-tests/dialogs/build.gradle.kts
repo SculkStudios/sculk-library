@@ -28,5 +28,11 @@ registerResultsVerification(
         "typed-answers-on-the-players-thread",
         "invalid-answers-read-as-null",
         "registered-dialogs-show-and-answer",
+        "new-dialog-types-fall-back-like-every-dialog",
+        "a-dialog-list-answers-once-through-its-entries",
+        "server-links-dialog-shows-and-exits",
+        "item-body-and-base-fields-reach-the-client",
+        "link-copy-and-command-buttons-stay-on-the-client",
+        "a-wizard-goes-back-and-refuses-a-forged-earlier-press",
     ),
 )
