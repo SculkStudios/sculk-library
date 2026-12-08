@@ -1,3 +1,5 @@
+@file:OptIn(SculkExperimental::class)
+
 package studio.sculk.config
 
 import kotlinx.serialization.DeserializationStrategy
@@ -15,6 +17,7 @@ import org.snakeyaml.engine.v2.nodes.ScalarNode
 import org.snakeyaml.engine.v2.nodes.SequenceNode
 import org.snakeyaml.engine.v2.nodes.Tag
 import studio.sculk.Secret
+import studio.sculk.annotation.SculkExperimental
 
 /** A key the file has and the schema does not read. */
 internal class UnknownKey(val path: String, val line: Int?)
@@ -47,9 +50,11 @@ internal abstract class NodeDecoder(protected val context: DecodeContext) : Abst
         val current = node ?: fail(expected, "nothing", where = path)
         if (current !is ScalarNode) fail(expected, describe(current))
         if (isNull(current)) fail(expected, "null", hint = nullHint)
-        return Placeholders.resolve(current.value, context.environment) { name ->
-            fail("environment variable $name to be set", "it unset", hint = "Set $name or give a default: \${$name:-value}.")
-        }
+        return resolveScalar(current.value)
+    }
+
+    private fun resolveScalar(text: String): String = Placeholders.resolve(text, context.environment) { name ->
+        fail("environment variable $name to be set", "it unset", hint = "Set $name or give a default: \${$name:-value}.")
     }
 
     protected fun received(text: String): String = if (secret) Secret.REDACTED else "'$text'"
@@ -126,6 +131,16 @@ internal abstract class NodeDecoder(protected val context: DecodeContext) : Abst
 
     /** A value the type itself rejects, through `require` in its `init` or a serializer's own check, fails at its key. */
     override fun <T> decodeSerializableValue(deserializer: DeserializationStrategy<T>): T {
+        if (deserializer === ConfigSection) {
+            val current = node as? MappingNode ?: fail("a section", node?.let(::describe) ?: "nothing")
+            val read = try {
+                Sections.read(current) { text -> resolveScalar(text) }
+            } catch (rejected: IllegalArgumentException) {
+                fail(rejected.message ?: "a section", describe(current))
+            }
+            @Suppress("UNCHECKED_CAST")
+            return read as T
+        }
         val at = node
         val where = path
         secret = deserializer.descriptor.serialName == SECRET

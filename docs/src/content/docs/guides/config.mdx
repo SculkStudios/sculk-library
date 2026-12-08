@@ -162,4 +162,10 @@ val shop = SculkConfig.load<Shop>(path) {
 
 A serializer you register for a type the defaults also cover replaces the default.
 
+A type whose shape is easier to read by hand, such as an item that accepts several spellings of a
+key, reads its section as plain values: `decoder.decodeSerializableValue(ConfigSection)` gives a
+map of text, numbers, booleans, lists and nested maps in file order, with environment placeholders
+resolved, and `encoder.encodeSerializableValue(ConfigSection, map)` writes one. A `require` in that
+serializer is reported at the key like any other. `ItemSpec` reads its section this way.
+
 Operators can edit a loaded file in game with [`sculk-config-admin`](/guides/config-admin/).
