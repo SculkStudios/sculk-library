@@ -207,6 +207,51 @@ key or shift-click on a menu slot presses that slot's button and moves nothing.
 `allowPlayerInventory = true` lets players rearrange their own inventory while the menu is open;
 nothing from it reaches the menu either way.
 
+## Input slots
+
+`input` (`@SculkExperimental`) opens one lane through the lock: slots the player may put items into,
+for a deposit box, a sell menu or a recipe editor. `accepts` says which items a slot takes and `max`
+how many (lowered to the item's own stack size). `onChange` runs on the player's thread after each
+move that changed what the slots hold, and `take(input)` empties them and hands you the items:
+
+```kotlin
+data class Sale(val worth: Int = 0)
+
+lateinit var goods: MenuInput
+val sell = menu<Sale>(MenuLayout.chest(3)) {
+    title("<primary>Sell crops for <worth> coins") { mapOf("worth" to it.worth) }
+    pattern(
+        "# # # # # # # # #",
+        "# i i i i i i i #",
+        "# # # # $ # # # #",
+    )
+    ingredient('#', item(Material.GRAY_STAINED_GLASS_PANE) { name = " " })
+    goods = input('i', accepts = { it.type in prices }) {
+        update { Sale(items(goods).sumOf { stack -> prices.getValue(stack.type) * stack.amount }) }
+    }
+    render { sale ->
+        slot(slots.marked('$'), item(Material.GOLD_INGOT) { name = "Sell" }) {
+            val sold = take(goods)
+            economy.pay(player, sold.sumOf { prices.getValue(it.type) * it.amount })
+            update { Sale() }
+        }
+    }
+}
+```
+
+The client's click never moves an item into or out of an input: the click stays cancelled and Sculk
+makes the move itself, checked against `accepts` and `max`, so the items on the cursor, in the
+player's inventory and in the inputs always add up to what they were. Left and right clicks,
+shift-clicks from either side, number keys and the offhand key work as in a chest; a drag is allowed
+only when every menu slot it reaches is an input that takes the result. Double-click collecting,
+dropping from an input and middle clicks are refused, and the other slots stay locked as before.
+
+What the inputs still hold goes back to the player when the menu closes, when they leave (before
+Paper saves their data) and when the plugin disables; what does not fit drops at their feet. The
+items belong to the player until a handler takes them, so commit a sale or deposit in the handler
+that calls `take`. A render never draws in an input slot, and a menu with inputs lets the player use
+their own inventory whatever `allowPlayerInventory` says.
+
 ## Asking for text
 
 `textPrompt` asks for one line of text in an anvil. The rename field starts with `initial`, the
@@ -311,6 +356,10 @@ player's thread. The menus of a `Menus` close with the scope it was created with
   switches, scrolls and claims without an item leaving or an entry being handed out twice, on Paper
   26.3, Paper 1.21.4 and Folia 26.3. A sign prompt is answered with capped lines, and
   cancelled by a second client leaving mid-prompt, on Paper 26.3 and Folia 26.3, and refused on 1.21.4.
+  Input slots take only what they accept through clicks, right clicks and drags, then survive
+  shift-click floods from both sides, number keys, offhand swaps, double-click collecting, drops,
+  middle clicks and drags reaching the buttons with every item accounted for; closing mid-flood, a
+  second client leaving and the runtime closing each give the items back.
 </Aside>
 
 ## Testing
@@ -327,6 +376,11 @@ fake.click(53)
 assertEquals(1, fake.state)
 assertEquals(golden("shop-page-2.txt"), fake.snapshot())
 ```
+
+`put(slot, stack)` places a stack into an input as the player would from their cursor and returns
+what is left; `inputs` shows what the input slots hold, `returned` what closing handed back, and the
+snapshot marks input slots `_` and lists their contents. Those calls take real item stacks, so a test
+using them needs a server or a mock of one.
 
 It renders item specs, not item stacks, so the player is only handed to handlers. A handler's
 failure is thrown from `click`, and `launch` throws `UnsupportedOperationException`: test suspending
