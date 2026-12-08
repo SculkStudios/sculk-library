@@ -23,6 +23,7 @@ import studio.sculk.data.RowException
 import studio.sculk.data.TransactionOptions
 import studio.sculk.data.TransactionRuns
 import studio.sculk.map
+import studio.sculk.testing.Faults
 import java.sql.Connection
 import java.sql.SQLException
 import java.util.concurrent.ConcurrentHashMap
@@ -33,6 +34,7 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.TimeMark
 
 /**
@@ -54,6 +56,19 @@ import kotlin.time.TimeMark
  */
 @SculkExperimental
 public class FakeDatabase(override val name: String = "fake") : Database {
+    /**
+     * Faults to inject. Operations are named `begin a transaction`, `read from <table>`,
+     * `count <table>`, `insert into <table>`, `upsert into <table>`, `update <table>` and
+     * `delete from <table>`. [Faults.Kind.FAIL] returns the failure given; [Faults.Kind.TIME_OUT]
+     * returns the [SculkFailure.Timeout] a statement past `DatabaseConfig.queryTimeout` gives, at once.
+     * Inside a transaction either fails the transaction, as a failed statement does. A database never
+     * loses a statement silently, so it refuses [Faults.Kind.DROP].
+     */
+    public val faults: Faults = Faults(
+        "FakeDatabase",
+        mapOf(Faults.Kind.DROP to "a database never loses a statement silently; fail it or time it out instead"),
+    )
+
     private val closed = AtomicBoolean()
     private val tables = ConcurrentHashMap<String, FakeTable>()
     private val transactions = Mutex()
@@ -111,6 +126,7 @@ public class FakeDatabase(override val name: String = "fake") : Database {
 
     private suspend fun <R> once(options: TransactionOptions, deadline: TimeMark?, block: suspend () -> R): SculkResult<R> {
         if (isClosed) return SculkFailure.Closed("Database $name")
+        injected("begin a transaction")?.let { return it }
         waiting.incrementAndGet()
         try {
             transactions.lock()
@@ -181,8 +197,9 @@ public class FakeDatabase(override val name: String = "fake") : Database {
 
     /** Runs [block] as one repository operation, refusing it from outside an open transaction. */
     internal suspend fun <R> access(operation: String, write: Boolean = false, block: () -> R): SculkResult<R> {
-        if (isClosed) return SculkFailure.Closed("Database \$name")
+        if (isClosed) return SculkFailure.Closed("Database $name")
         val inside = currentCoroutineContext()[key]
+        injected(operation)?.let { failure -> return failure.also { inside?.fail(it) } }
         if (write && inside?.readOnly == true) {
             val refused = SQLException("cannot $operation in a read-only transaction", READ_ONLY_TRANSACTION)
             return DatabaseFailure.QueryFailed(name, operation, refused).also(inside::fail)
@@ -198,6 +215,15 @@ public class FakeDatabase(override val name: String = "fake") : Database {
             if (error is CancellationException) throw error
             failureOf(operation, error).also { failure -> inside?.fail(failure) }
         }
+    }
+
+    private fun injected(operation: String): SculkFailure? {
+        val fault = faults.take(operation, INJECTABLE) ?: return null
+        return fault.failure ?: SculkFailure.Timeout(
+            "'$operation' on database $name",
+            INJECTED_TIMEOUT,
+            hint = "Injected by FakeDatabase.faults, as a statement past DatabaseConfig.queryTimeout fails.",
+        )
     }
 
     // A block that throws is the caller's code failing, not a statement.
@@ -223,6 +249,11 @@ public class FakeDatabase(override val name: String = "fake") : Database {
     override fun toString(): String = "FakeDatabase(\$name)"
 
     private companion object {
+        val INJECTABLE = setOf(Faults.Kind.FAIL, Faults.Kind.TIME_OUT)
+
+        // DatabaseConfig's default queryTimeout.
+        val INJECTED_TIMEOUT = 1.minutes
+
         // SQLState read_only_sql_transaction, as PostgreSQL, MySQL and MariaDB report it.
         const val READ_ONLY_TRANSACTION = "25006"
     }

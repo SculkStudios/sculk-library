@@ -25,6 +25,7 @@ import studio.sculk.network.NetworkFailure
 import studio.sculk.network.NetworkSettings
 import studio.sculk.network.NetworkStats
 import studio.sculk.network.RequestType
+import studio.sculk.testing.Faults
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
@@ -74,6 +75,17 @@ public class FakeNetwork(
         }
         require(requestTimeout.isPositive() && requestTimeout.isFinite()) { "requestTimeout is positive and finite, not $requestTimeout." }
     }
+
+    /**
+     * Faults to inject, for every node. Operations are named `send <type>`, `broadcast <type>` and
+     * `request <type>`, with the type's id, such as `request economy:balance`.
+     * [Faults.Kind.FAIL] returns the failure given, nothing sent. [Faults.Kind.DROP] loses the
+     * message, or the answer to a request: the sender is told it went, a listener never sees it, and
+     * a responder's handler runs but its answer never returns, so the requester times out, as when a
+     * server stops after acting. [Faults.Kind.TIME_OUT] applies to requests: the request never
+     * arrives and the requester times out.
+     */
+    public val faults: Faults = Faults("FakeNetwork", emptyMap())
 
     /** Every exception a listener or responder threw, oldest first. */
     public val failures: List<Throwable> get() = thrown.toList()
@@ -143,15 +155,20 @@ public class FakeNetwork(
             NetworkSettings.requireNodeName(to)
             val bytes = encode(type.id, type.serializer, message).getOrElse { return it }
             val target = target(to).getOrElse { return it }
+            val fault = faults.take("send ${type.id}", ONE_WAY)
+            fault?.failure?.let { return it }
             sent.incrementAndGet()
-            target.deliver(node, type.id, bytes)
+            if (fault == null) target.deliver(node, type.id, bytes)
             return SculkResult.ok()
         }
 
         override suspend fun <T : Any> broadcast(type: MessageType<T>, message: T): SculkResult<Unit> {
             val bytes = encode(type.id, type.serializer, message).getOrElse { return it }
             if (node in offline) return NetworkFailure.NoCarrier(Network.BROADCAST, "$node is disconnected")
+            val fault = faults.take("broadcast ${type.id}", ONE_WAY)
+            fault?.failure?.let { return it }
             sent.incrementAndGet()
+            if (fault != null) return SculkResult.ok()
             nodes.values.filter { it !== this && it.isOpen && it.node !in offline }.forEach { it.deliver(node, type.id, bytes) }
             return SculkResult.ok()
         }
@@ -171,8 +188,12 @@ public class FakeNetwork(
             }
             val bytes = encode(type.id, type.request, request).getOrElse { return it }
             val target = target(to).getOrElse { return it }
+            val fault = faults.take("request ${type.id}", Faults.Kind.entries.toSet())
+            fault?.failure?.let { return it }
             sent.incrementAndGet()
-            val answer = target.answer(node, type.id, bytes, idempotencyKey)
+            val delivered = if (fault?.kind == Faults.Kind.TIME_OUT) null else target.answer(node, type.id, bytes, idempotencyKey)
+            // A dropped answer and a request that never arrived both leave the requester waiting for nothing.
+            val answer = if (fault == null && delivered != null) delivered else CompletableDeferred()
             val reply = withTimeoutOrNull(limit) {
                 select {
                     answer.onAwait { it }
@@ -347,6 +368,7 @@ public class FakeNetwork(
 
     private companion object {
         val CARRIER = Carrier("FakeNetwork")
+        val ONE_WAY = setOf(Faults.Kind.FAIL, Faults.Kind.DROP)
         const val MAX_KEY = 64
         const val MAX_WAITING = 1024
     }

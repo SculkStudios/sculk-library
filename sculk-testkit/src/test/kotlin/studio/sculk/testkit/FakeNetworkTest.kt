@@ -215,4 +215,50 @@ class FakeNetworkTest {
         assertInstanceOf(SculkFailure.Closed::class.java, survival.send("bank", ANNOUNCE, "hello"))
         assertFalse(survival.carrier("bank").isAvailable)
     }
+
+    @Test
+    fun `a dropped message is reported as sent and never reaches the listener`() = runTest {
+        val network = FakeNetwork(backgroundScope)
+        val heard = mutableListOf<String>()
+        network.node("lobby").listen(ANNOUNCE, ExecutionContext.Global) { _, text -> heard += text }
+        network.faults.dropNext(matching = "send test:announce")
+
+        val proxy = network.node(Network.PROXY)
+        assertEquals(SculkResult.ok(), proxy.send("lobby", ANNOUNCE, "lost"))
+        assertEquals(SculkResult.ok(), proxy.send("lobby", ANNOUNCE, "kept"))
+        runCurrent()
+
+        assertEquals(listOf("kept"), heard)
+        assertEquals(0, network.faults.pending)
+    }
+
+    @Test
+    fun `a dropped answer leaves the handler's change made and the requester timed out, so a retry must be idempotent`() = runTest {
+        val network = FakeNetwork(backgroundScope)
+        val bank = Bank(network.node("bank")).also { it.serve() }
+        network.faults.dropNext(matching = "request test:deposit")
+        val survival = network.node("survival")
+
+        val lost = survival.request("bank", DEPOSIT, "Steve" to 5L, idempotencyKey = "deposit-1")
+        val retry = survival.request("bank", DEPOSIT, "Steve" to 5L, idempotencyKey = "deposit-1")
+
+        assertInstanceOf(SculkFailure.Timeout::class.java, lost)
+        assertEquals(SculkResult.success(5L), retry)
+        assertEquals(5L, bank.balances["Steve"])
+    }
+
+    @Test
+    fun `a timed-out request never reaches the responder and a failed one returns the failure given`() = runTest {
+        val network = FakeNetwork(backgroundScope)
+        val bank = Bank(network.node("bank")).also { it.serve() }
+        val survival = network.node("survival")
+        val refused = NetworkFailure.NoCarrier("bank", "the proxy restarted")
+        network.faults.timeOutNext()
+        network.faults.failNext(refused)
+
+        assertInstanceOf(SculkFailure.Timeout::class.java, survival.request("bank", DEPOSIT, "Steve" to 5L))
+        assertEquals(refused, survival.request("bank", DEPOSIT, "Steve" to 5L))
+        assertEquals(emptyMap<String, Long>(), bank.balances)
+        assertEquals(SculkResult.success(5L), survival.request("bank", DEPOSIT, "Steve" to 5L))
+    }
 }
