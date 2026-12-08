@@ -50,7 +50,8 @@ your own theme, MiniMessage or cache size, once, and pass that instance around.
 ## Quick messages
 
 For a one-off message, `mm` renders a template with the default theme and `send` renders and sends
-it in one call. Both are experimental, so the names may still change before 6.0.
+it in one call. Both are experimental, so the names may still change before 6.0: opt in with
+`@OptIn(SculkExperimental::class)` on the function or file that calls them.
 
 ```kotlin
 import studio.sculk.text.mm

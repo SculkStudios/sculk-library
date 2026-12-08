@@ -43,15 +43,29 @@ Do not shade the MySQL or MariaDB driver into your jar: that distributes it unde
 
 ## Open a database
 
+`Database.open`, `repository` and every repository call are `suspend` functions: call them in `start()`, a
+command executor, or a coroutine in `sculk.scope`, never from a plain event listener.
+
 ```kotlin
+@file:OptIn(SculkExperimental::class)
+
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.data.Database
 import studio.sculk.data.sqlite.Sqlite
+import studio.sculk.getOrThrow
+import studio.sculk.paper.SculkPaperPlugin
 
-val database: Database = Database.open(
-    sculk.scope,
-    Sqlite.file(dataFolder.toPath().resolve("data.db")),
-).getOrElse { failure -> logger.severe(failure.describe()); return }
+class MyPlugin : SculkPaperPlugin() {
+    lateinit var database: Database
+
+    override suspend fun start() {
+        // A failure here disables the plugin with the message, for example when the file cannot be created.
+        database = Database.open(sculk.scope, Sqlite.file(dataPath.resolve("data.db"))).getOrThrow()
+    }
+}
 ```
+
+The snippets below run inside such a `start()` or another coroutine, with `database` in reach.
 
 - The database closes with the scope you pass, or earlier with `database.close()`. A call after that
   fails with `SculkFailure.Closed`.
@@ -76,7 +90,7 @@ val config = Postgres.server(
     username = settings.user,
     password = Secret(settings.password),
     maximumPoolSize = 4,
-).getOrElse { failure -> logger.severe(failure.describe()); return }
+).getOrThrow()
 ```
 
 `DatabaseConfig` holds the rest: pool size, `connectionTimeout` (30 s), `idleTimeout` (10 min),
@@ -106,9 +120,8 @@ import studio.sculk.data.sqlite.Sqlite
 @Serializable
 data class PluginConfig(val database: DatabaseSettings = DatabaseSettings())
 
-val settings = SculkConfig.load<PluginConfig>(dataFolder.toPath().resolve("config.yml")).getOrThrow().value
-val config = settings.database.toConfig(dataFolder.toPath(), Sqlite, MySql)
-    .getOrElse { failure -> logger.severe(failure.describe()); return }
+val settings = SculkConfig.load<PluginConfig>(dataPath.resolve("config.yml")).getOrThrow().value
+val config = settings.database.toConfig(dataPath, Sqlite, MySql).getOrThrow()
 ```
 
 ```yaml title="config.yml"

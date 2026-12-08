@@ -70,8 +70,6 @@ every handler kind is available: `listen` and `await` handlers run one after ano
 order, then observers start in the firer's context. A handler for a type also receives its
 subtypes.
 
-The examples below are taken from the module's tests.
-
 ```kotlin
 class ShopPurchase(val player: String, val item: String, var price: Int) : Cancellable {
     override var isCancelled: Boolean = false

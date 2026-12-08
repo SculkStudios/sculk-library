@@ -133,13 +133,13 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
 
     /** A whole number from [min] to [max], written as digits with an optional leading `-`. */
     public fun integer(name: String, min: Int = Int.MIN_VALUE, max: Int = Int.MAX_VALUE): ArgumentHandle<Int> {
-        require(min <= max) { "<$name> has min $min above max $max." }
+        require(min <= max) { "Argument <$name> after ${path()} has min $min above max $max; swap them." }
         return argument(name, BuiltinArgument.IntegerArgument(min, max))
     }
 
     /** A whole number from [min] to [max], written as [integer] reads one. */
     public fun long(name: String, min: Long = Long.MIN_VALUE, max: Long = Long.MAX_VALUE): ArgumentHandle<Long> {
-        require(min <= max) { "<$name> has min $min above max $max." }
+        require(min <= max) { "Argument <$name> after ${path()} has min $min above max $max; swap them." }
         return argument(name, BuiltinArgument.LongArgument(min, max))
     }
 
@@ -154,13 +154,13 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
         max: BigDecimal? = null,
         amounts: Amounts = Amounts.DEFAULT,
     ): ArgumentHandle<BigDecimal> {
-        require(min == null || max == null || min <= max) { "<$name> has min $min above max $max." }
+        require(min == null || max == null || min <= max) { "Argument <$name> after ${path()} has min $min above max $max; swap them." }
         return argument(name, AmountArgument(min, max, amounts))
     }
 
     /** A finite number from [min] to [max], written as a plain decimal such as `12`, `-0.5` or `.5`. */
     public fun double(name: String, min: Double = -Double.MAX_VALUE, max: Double = Double.MAX_VALUE): ArgumentHandle<Double> {
-        require(min <= max) { "<$name> has min $min above max $max." }
+        require(min <= max) { "Argument <$name> after ${path()} has min $min above max $max; swap them." }
         return argument(name, BuiltinArgument.DoubleArgument(min, max))
     }
 
@@ -218,7 +218,7 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
 
     /** A finite duration such as `90s` or `1h30m`, from [min] to [max]; the default [max] leaves it unbounded. */
     public fun duration(name: String, min: Duration = Duration.ZERO, max: Duration = Duration.INFINITE): ArgumentHandle<Duration> {
-        require(min <= max) { "<$name> has min $min above max $max." }
+        require(min <= max) { "Argument <$name> after ${path()} has min $min above max $max; swap them." }
         return argument(name, BuiltinArgument.DurationArgument(min, max))
     }
 
@@ -341,7 +341,7 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
      * by default, under this block's path, so blocks sharing a store keep separate windows. See [Cooldown].
      */
     public fun cooldown(duration: Duration, vararg per: ArgumentHandle<*>, bypass: String? = null, store: CooldownStore? = null) {
-        use(Cooldown(duration, store ?: MemoryCooldownStore(), path(), per.toList(), bypass))
+        use(Cooldown(duration, store ?: MemoryCooldownStore(), blockName(), per.toList(), bypass))
     }
 
     /**
@@ -349,11 +349,11 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
      * per value of the [per] arguments; senders with [bypass] are never limited. See [RateLimit].
      */
     public fun rateLimit(count: Int, window: Duration, vararg per: ArgumentHandle<*>, bypass: String? = null) {
-        use(RateLimit(count, window, path(), per.toList(), bypass))
+        use(RateLimit(count, window, blockName(), per.toList(), bypass))
     }
 
     /** The words and argument names from the command to this block, such as `kit give`. */
-    private fun path(): String = generateSequence(scope) { it.parent }.map { it.name }.toList().asReversed().joinToString(" ")
+    private fun blockName(): String = generateSequence(scope) { it.parent }.map { it.name }.toList().asReversed().joinToString(" ")
 
     /** Asks for the command to be run twice within [window] before it proceeds; see [Confirmation]. */
     public fun confirm(window: Duration) {
@@ -432,10 +432,15 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
         if (parent === scope) attachedHere += node
     }
 
+    /** The input declared so far, such as `/eco give <player>`, so an error names the command it is in. */
+    private fun path(): String = generateSequence(tail) { it.parent }.toList().asReversed().joinToString(" ", prefix = "/") { node ->
+        if (node.argument != null) "<${node.name}>" else node.name
+    }
+
     private fun checkName(name: String) {
         require(ARGUMENT_NAME.matches(name)) { "Argument name '$name' must be lower-case letters, digits, '-' or '_'." }
         val taken = generateSequence(tail) { it.parent }.any { it.argument?.name == name }
-        check(!taken) { "Two arguments on one path are both named <$name>." }
+        check(!taken) { "Two arguments after ${path()} are both named <$name>; rename one, since help and errors name each argument." }
     }
 
     internal fun middlewareChain(): List<CommandMiddleware> = parent?.middlewareChain().orEmpty() + middleware

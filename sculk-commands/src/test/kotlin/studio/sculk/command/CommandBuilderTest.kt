@@ -141,4 +141,17 @@ class CommandBuilderTest {
     fun `a range with min above max is refused`() {
         assertThrows<IllegalArgumentException> { command("x") { integer("n", min = 5, max = 1) } }
     }
+
+    @Test
+    fun `a refused range names the input it follows`() {
+        val failure = assertThrows<IllegalArgumentException> {
+            command("eco") {
+                literal("give") {
+                    word("player")
+                    integer("n", min = 5, max = 1)
+                }
+            }
+        }
+        assertEquals("Argument <n> after /eco give <player> has min 5 above max 1; swap them.", failure.message)
+    }
 }
