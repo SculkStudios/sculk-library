@@ -84,7 +84,9 @@ public abstract class SculkPlugin : Plugin<Project> {
         pack.embedding.convention(PackEmbedding.ZIP)
         pack.maxFileSize.convention(PackSettings.DEFAULT_MAX_FILE_BYTES)
         pack.typedAssets.convention(true)
-        pack.assetsClass.convention(mainPackage.map { qualified(it, "Assets") })
+        pack.assetsClass.convention(
+            sculk.mainClass.map { PluginLayout.mainPackage(it).let { pkg -> if (pkg.isEmpty()) "Assets" else "$pkg.Assets" } },
+        )
     }
 
     private class Classpaths(val library: Configuration, val shade: Configuration, val compile: Configuration)
