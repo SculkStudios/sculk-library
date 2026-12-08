@@ -42,6 +42,52 @@ public class CommandSpec internal constructor(
         visit(root, emptyList())
     }
 
+    /**
+     * The whole tree as text, one node a line, indented by depth, for snapshot tests and reviews:
+     * words with their aliases, arguments with what they expect, `?` on optional ones, the
+     * permission each node needs in brackets, and `runs <senders>` where input may end.
+     *
+     * ```
+     * /eco (alias economy) [eco.use]
+     *   <player: a word> runs anyone
+     *     give [eco.admin]
+     *       <amount: a whole number of at least 1> runs anyone
+     * ```
+     */
+    public fun tree(): String = buildString {
+        fun line(node: CommandNode, depth: Int) {
+            repeat(depth) { append("  ") }
+            when (node) {
+                is CommandNode.Literal -> {
+                    append(if (depth == 0) "/${node.name}" else node.name)
+                    val aliases = if (depth == 0) this@CommandSpec.aliases else node.aliases
+                    if (aliases.isNotEmpty()) append(" (alias ").append(aliases.joinToString(", ")).append(')')
+                }
+
+                is CommandNode.Argument<*> -> {
+                    append('<').append(node.name).append(": ").append(node.type.expected).append('>')
+                    if (node.handle.isOptional) append('?')
+                }
+            }
+            node.requirement.permission?.let { append(" [").append(it).append(']') }
+            node.executor?.let { executor ->
+                val accepts = executor.accepts
+                append(" runs ").append(
+                    if (accepts.size ==
+                        SenderKind.entries.size
+                    ) {
+                        "anyone"
+                    } else {
+                        accepts.joinToString(", ") { it.describe() }
+                    },
+                )
+            }
+            append('\n')
+            node.children.forEach { line(it, depth + 1) }
+        }
+        line(root, 0)
+    }
+
     override fun toString(): String = "CommandSpec(/$name)"
 }
 

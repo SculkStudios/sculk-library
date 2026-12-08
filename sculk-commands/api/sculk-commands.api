@@ -431,6 +431,7 @@ public final class studio/sculk/command/CommandSpec {
 	public final fun getRoot ()Lstudio/sculk/command/CommandNode$Literal;
 	public final fun help (Lstudio/sculk/command/CommandSource;)Ljava/util/List;
 	public fun toString ()Ljava/lang/String;
+	public final fun tree ()Ljava/lang/String;
 	public final fun usage (Lstudio/sculk/command/CommandSource;)Ljava/util/List;
 }
 
