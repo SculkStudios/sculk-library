@@ -1,6 +1,5 @@
 package studio.sculk.itest.velocity
 
-import studio.sculk.doctor.velocity.doctor
 import com.google.inject.Inject
 import com.velocitypowered.api.event.ResultedEvent
 import com.velocitypowered.api.plugin.PluginContainer
@@ -20,6 +19,7 @@ import studio.sculk.command.SenderKind
 import studio.sculk.command.command
 import studio.sculk.command.velocity.commands
 import studio.sculk.command.velocity.server
+import studio.sculk.doctor.velocity.doctor
 import studio.sculk.event.EventPriority
 import studio.sculk.event.await
 import studio.sculk.event.listen
