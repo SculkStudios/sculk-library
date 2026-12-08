@@ -29,10 +29,13 @@ The order in which the planned modules are built, and the gate each milestone mu
 In short: M0 to M5 are done, from research and build engineering through the author-experience
 modules (text, config, commands, events, permissions) and items, inventory, dialogs and presentation
 to scenes, effects, resource packs, world, data, network, packets, integrations, Discord and web.
-M1's supply-chain checks moved to M3, where they are in force, and M7. M6 (tooling and docs) is in
-progress: the BOM, the version catalog, `sculk-paper-all` and the Gradle plugin with its build-time
-checks are built; the Maven plugin, the project generator and the runtime Doctor are not. M7
-(hardening and the release candidate) follows.
+M1's supply-chain checks moved to M3, where they are in force, and M7. M6 (tooling and docs) is
+mostly built: the BOM, the version catalog, `sculk-paper-all`, the Gradle plugin with its build-time
+checks, the Maven plugin, the project generator for Gradle, Modrinth and Hangar publishing, update
+checks and the runtime Doctor. Still open are a Maven project template and compiled documentation
+snippets checked in CI. M7 (hardening and the release candidate) is under way: leak, concurrency and
+fuzz tests, the SBOM, reproducible release artifacts and the hardening from the first security audit
+are done; the release key, provenance attestations, macro benchmarks and the migration guide are not.
 
 Sculk 6.0 does not ship while any planned module is missing, a supported platform fails in CI, or
 a documentation example fails to compile.

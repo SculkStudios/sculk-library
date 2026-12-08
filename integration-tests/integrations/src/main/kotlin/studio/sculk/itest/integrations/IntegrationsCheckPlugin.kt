@@ -31,6 +31,7 @@ import studio.sculk.execution.delayTicks
 import studio.sculk.execution.withGlobal
 import studio.sculk.floodgate.bedrockPlayers
 import studio.sculk.getOrThrow
+import studio.sculk.itest.harness.Scenarios
 import studio.sculk.luckperms.NodeValue
 import studio.sculk.luckperms.luckPerms
 import studio.sculk.miniplaceholders.miniPlaceholders
@@ -50,7 +51,6 @@ import studio.sculk.worldedit.WorldEditEngine
 import java.io.File
 import java.math.BigDecimal
 import java.util.UUID
-import java.util.concurrent.ConcurrentSkipListMap
 import net.milkbowl.vault.economy.Economy as LegacyEconomy
 import net.milkbowl.vault2.economy.Economy as UnlockedEconomy
 
@@ -63,7 +63,7 @@ import net.milkbowl.vault2.economy.Economy as UnlockedEconomy
  * `results.properties` and stops the server.
  */
 class IntegrationsCheckPlugin : SculkPaperPlugin() {
-    private val results = ConcurrentSkipListMap<String, String>()
+    private val results = Scenarios()
     private val plain = PlainTextComponentSerializer.plainText()
     private val text = Text()
 
@@ -84,9 +84,7 @@ class IntegrationsCheckPlugin : SculkPaperPlugin() {
                     check("worldedit") { world.worldEdit(expectedWorldEdit()) }
                 }
             } finally {
-                dataFolder.mkdirs()
-                val lines = results.entries.joinToString("\n", postfix = "\n") { (key, value) -> "$key=$value" }
-                File(dataFolder, "results.properties").writeText(lines)
+                results.write(File(dataFolder, "results.properties"))
                 server.shutdown()
             }
         }
@@ -269,14 +267,15 @@ class IntegrationsCheckPlugin : SculkPaperPlugin() {
             throw cancelled
         } catch (failure: Throwable) {
             logger.log(java.util.logging.Level.SEVERE, "$area checks threw", failure)
-            results["$area-ran-to-the-end"] = "FAIL ${failure::class.simpleName}: ${failure.message}"
+            results["$area-ran-to-the-end"] = "FAIL: ${failure::class.simpleName}: ${failure.message}"
             return
         }
         results["$area-ran-to-the-end"] = "PASS"
     }
 
+    // Inline so that a detail may suspend; the same outcome passIf gives.
     private inline fun record(key: String, passed: Boolean, detail: () -> String) {
-        results[key] = if (passed) "PASS" else "FAIL ${detail()}"
+        results[key] = if (passed) "PASS" else "FAIL: ${detail()}"
     }
 
     /** An audience with an identity, as a player has, without needing one online. */

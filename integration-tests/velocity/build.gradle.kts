@@ -1,5 +1,7 @@
 import groovy.json.JsonSlurper
+import studio.sculk.gradle.prepareTestServerDirectory
 import studio.sculk.gradle.serverMatrix
+import studio.sculk.gradle.serverRunLimit
 import xyz.jpenilla.runtask.service.DownloadsAPIService
 import xyz.jpenilla.runvelocity.task.RunVelocity
 import java.io.InputStream
@@ -26,6 +28,7 @@ dependencies {
     // Shaded on purpose with LuckPerms absent from the proxy: the Doctor must report the missing integration.
     implementation(project(":sculk-luckperms"))
     implementation(project(":integration-tests:bot-driver"))
+    implementation(project(":integration-tests:harness"))
 }
 
 kotlin {
@@ -96,6 +99,8 @@ val runProxy = tasks.register<RunVelocity>("threadingVelocity") {
     }
     standardInput = InputStream.nullInputStream()
     timeout = Duration.ofMinutes(12)
+    // The proxy starts its two Paper backends itself; together they count as one run.
+    usesService(serverRunLimit())
     doFirst {
         val proxyRoot = proxyDir.get().asFile.apply { mkdirs() }
         resultsFile.get().asFile.delete()
@@ -113,16 +118,11 @@ val runProxy = tasks.register<RunVelocity>("threadingVelocity") {
     }
 }
 
-/** A Paper directory behind this proxy on [port], with no players' data or plugins left from earlier runs. */
+/** A Paper directory behind this proxy on [port], with a fresh world and no plugins left from earlier runs. */
 fun prepareBackend(root: File, port: Int, secret: String) {
-    root.mkdirs()
-    listOf("world/playerdata", "world/players", "plugins").forEach { root.resolve(it).deleteRecursively() }
+    prepareTestServerDirectory(root, port)
+    root.resolve("plugins").deleteRecursively()
     root.resolve("plugins").mkdirs()
-    root.resolve("eula.txt").writeText("eula=true\n")
-    root.resolve("server.properties").writeText(
-        "online-mode=false\nserver-ip=127.0.0.1\nserver-port=$port\nlevel-type=minecraft\\:flat\ngenerate-structures=false\n" +
-            "spawn-protection=0\nwhite-list=false\nenforce-whitelist=false\n",
-    )
     root.resolve("config").mkdirs()
     root.resolve("config/paper-global.yml").writeText(
         "proxies:\n  velocity:\n    enabled: true\n    online-mode: false\n    secret: '$secret'\n",

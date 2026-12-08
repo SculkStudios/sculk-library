@@ -1,26 +1,22 @@
-import studio.sculk.gradle.registerResultsVerification
-import studio.sculk.gradle.registerServerRun
+import studio.sculk.gradle.registerServerSuite
 import studio.sculk.gradle.serverMatrix
 
 plugins {
-    id("sculk.test-plugin")
+    id("sculk.server-suite")
 }
 
 dependencies {
-    compileOnly(libs.paper.api.floor)
     implementation(project(":sculk-recipes"))
 }
 
 // Trim recipes and brewing changed between versions, so every Paper anchor runs, with Folia and Canvas.
 val matrix = serverMatrix()
-val runs = (matrix.paper + matrix.folia + matrix.canvas).mapIndexed { index, server ->
-    server.label to registerServerRun("recipes${server.id}", server, tasks.shadowJar.flatMap { it.archiveFile }, port = 25681 + index)
-}
-
-registerResultsVerification(
+registerServerSuite(
     "verifyRecipes",
     "Registers every recipe type on every Paper anchor, Folia and Canvas, crafts and brews with them and removes them.",
-    runs,
+    matrix.paper + matrix.folia + matrix.canvas,
+    runPrefix = "recipes",
+    firstPort = 25681,
     resultsPath = "plugins/SculkRecipes/results.properties",
     required = listOf(
         "shaped-crafts",

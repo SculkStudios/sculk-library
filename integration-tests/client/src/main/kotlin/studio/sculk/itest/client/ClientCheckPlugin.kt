@@ -16,13 +16,14 @@ import java.io.File
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
+import studio.sculk.itest.harness.Scenarios
 
 /**
  * Joins with the test client, opens a chest for it, has it click a named item and checks the click
  * reached the server on the player's own thread. Writes `results.properties` and stops the server.
  */
 class ClientCheckPlugin : JavaPlugin(), Listener {
-    private val results = sortedMapOf<String, String>()
+    private val results = Scenarios()
     private val clicked = CompletableFuture<String>()
 
     override fun onEnable() {
@@ -51,13 +52,13 @@ class ClientCheckPlugin : JavaPlugin(), Listener {
     private fun check() {
         try {
             BotDriver("SculkBot", server.port).use { bot ->
-                verdict("client-joins") { bot.await("JOINED", 60).let { true to "joined" } }
-                verdict("window-shows-the-item") {
+                results.verdict("client-joins") { bot.await("JOINED", 60).let { true to "joined" } }
+                results.verdict("window-shows-the-item") {
                     val window = bot.await("WINDOW")
                     val content = bot.await("CONTENT")
                     (window.fields[2] == "Sculk Check" && content.slots()[4] == "Press me") to "window $window, content $content"
                 }
-                verdict("click-reaches-the-server") {
+                results.verdict("click-reaches-the-server") {
                     bot.click(4)
                     val seen = clicked.get(15, TimeUnit.SECONDS)
                     (seen == "slot 4 LEFT owned true") to "server saw '$seen'"
@@ -67,16 +68,7 @@ class ClientCheckPlugin : JavaPlugin(), Listener {
             results.putIfAbsent("client-joins", "FAIL: ${failure::class.simpleName}: ${failure.message}")
         }
         dataFolder.mkdirs()
-        File(dataFolder, "results.properties").writeText(results.entries.joinToString("\n", postfix = "\n") { (key, value) -> "$key=$value" })
+        results.write(File(dataFolder, "results.properties"))
         server.globalRegionScheduler.run(this) { server.shutdown() }
-    }
-
-    private fun verdict(name: String, block: () -> Pair<Boolean, String>) {
-        results[name] = try {
-            val (ok, detail) = block()
-            if (ok) "PASS" else "FAIL: $detail"
-        } catch (failure: Throwable) {
-            "FAIL: ${failure::class.simpleName}: ${failure.message}"
-        }
     }
 }

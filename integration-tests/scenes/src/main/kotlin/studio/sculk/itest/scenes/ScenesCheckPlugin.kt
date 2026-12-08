@@ -4,7 +4,6 @@ package studio.sculk.itest.scenes
 
 import org.bukkit.Bukkit
 import org.bukkit.Color
-import org.bukkit.Difficulty
 import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.entity.Display
@@ -20,6 +19,9 @@ import studio.sculk.getOrThrow
 import studio.sculk.item.item
 import studio.sculk.itest.bot.BotDriver
 import studio.sculk.itest.bot.BotEvent
+import studio.sculk.itest.harness.Scenarios
+import studio.sculk.itest.harness.SkipScenario
+import studio.sculk.itest.harness.awaitValue
 import studio.sculk.paper.SculkPaperPlugin
 import studio.sculk.placeholder.PlaceholderRegistry
 import studio.sculk.placeholder.Refresh
@@ -36,6 +38,7 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlin.math.abs
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Shows scenes to two test clients and checks the display entities each one receives: every kind
@@ -45,7 +48,7 @@ import kotlin.math.abs
  * closing the scope. Writes `results.properties` and stops the server.
  */
 class ScenesCheckPlugin : SculkPaperPlugin(), Listener {
-    private val results = sortedMapOf<String, String>()
+    private val results = Scenarios()
     private val joined = ConcurrentHashMap<String, CompletableFuture<Player>>()
 
     @Volatile private var coins = 10
@@ -57,16 +60,8 @@ class ScenesCheckPlugin : SculkPaperPlugin(), Listener {
         val scope = sculk.scope.child("scenes-check")
         val scenes = Scenes(this, scope, placeholders)
         server.pluginManager.registerEvents(this, this)
-        server.globalRegionScheduler.runDelayed(
-            this,
-            {
-                // The run directory's flat world is reused and gathers slimes, which kill the idle test clients
-                // within a slow run; a dead player can neither be teleported nor click.
-                server.worlds.forEach { it.difficulty = Difficulty.PEACEFUL }
-                thread(name = "scenes-check") { check(scenes, scope, coinsTag::invalidate) }
-            },
-            20,
-        )
+        // The build starts this server peaceful on a fresh world: a dead test client can neither be teleported nor click.
+        server.globalRegionScheduler.runDelayed(this, { thread(name = "scenes-check") { check(scenes, scope, coinsTag::invalidate) } }, 20)
     }
 
     @EventHandler
@@ -93,7 +88,7 @@ class ScenesCheckPlugin : SculkPaperPlugin(), Listener {
             results.putIfAbsent("a-scene-spawns-every-kind-of-display", "FAIL: ${failure::class.simpleName}: ${failure.message}")
         }
         dataFolder.mkdirs()
-        File(dataFolder, "results.properties").writeText(results.entries.joinToString("\n", postfix = "\n") { (key, value) -> "$key=$value" })
+        results.write(File(dataFolder, "results.properties"))
         server.globalRegionScheduler.run(this) { server.shutdown() }
     }
 
@@ -116,7 +111,7 @@ class ScenesCheckPlugin : SculkPaperPlugin(), Listener {
         val board = scenes.spawn(spec, Anchor.at(at)).getOrThrow()
         val ids = HashMap<String, String>()
 
-        verdict("a-scene-spawns-every-kind-of-display") {
+        results.verdict("a-scene-spawns-every-kind-of-display") {
             repeat(3) {
                 val added = bot.await("DISPLAY")
                 ids[added.fields[1]] = added.fields[0]
@@ -128,7 +123,7 @@ class ScenesCheckPlugin : SculkPaperPlugin(), Listener {
             board.isSpawned to "spawned ${ids.keys}, isSpawned ${board.isSpawned}"
         }
 
-        verdict("an-update-sends-only-what-changed") {
+        results.verdict("an-update-sends-only-what-changed") {
             val coinsId = ids.getValue("TEXT_DISPLAY")
             val icon = ids.getValue("ITEM_DISPLAY")
             board.update(
@@ -149,7 +144,7 @@ class ScenesCheckPlugin : SculkPaperPlugin(), Listener {
                 "interpolation in ${values(moved)}, text resent on a move: $textTouched, icon resent on a text change: $iconTouched"
         }
 
-        verdict("shadow-and-glow-reach-the-client") {
+        results.verdict("shadow-and-glow-reach-the-client") {
             val glowing = scenes.spawn(
                 scene {
                     block("lamp", server.createBlockData("minecraft:glowstone")) {
@@ -171,7 +166,7 @@ class ScenesCheckPlugin : SculkPaperPlugin(), Listener {
             true to "the client saw ${values(seen)}"
         }
 
-        verdict("only-chosen-players-see-it") {
+        results.verdict("only-chosen-players-see-it") {
             val secretSpec = scene { text("secret", "Only for you") }
             val secret = scenes.spawn(secretSpec, Anchor.at(at.clone().add(0.0, 0.0, 2.0)), Visibility.only(player)).getOrThrow()
             val mine = bot.await("DISPLAYDATA") { text(it) == "Only for you" }.fields[0]
@@ -184,7 +179,7 @@ class ScenesCheckPlugin : SculkPaperPlugin(), Listener {
             (!otherSaw) to "the other client saw it before it was shown to them"
         }
 
-        verdict("per-viewer-text-reaches-each-viewer-alone") {
+        results.verdict("per-viewer-text-reaches-each-viewer-alone") {
             val hello = scenes.spawn(
                 scene { text("hello", "Hello <itest_name>", perViewer = true) },
                 Anchor.at(at.clone().add(0.0, 0.0, 4.0)),
@@ -196,7 +191,7 @@ class ScenesCheckPlugin : SculkPaperPlugin(), Listener {
             (botSaw == setOf("Hello SculkBot") && otherSaw == setOf("Hello OtherBot")) to "SculkBot saw $botSaw, OtherBot saw $otherSaw"
         }
 
-        verdict("an-animation-hands-each-linear-segment-to-the-client") {
+        results.verdict("an-animation-hands-each-linear-segment-to-the-client") {
             val bob = track(Transform.INTERPOLATOR) {
                 at(0, Transform.IDENTITY)
                 at(20, Transform(translation = Vec3(0f, 2f, 0f)))
@@ -216,7 +211,7 @@ class ScenesCheckPlugin : SculkPaperPlugin(), Listener {
                 "the move was ${values(move)}, more writes: $more, back with ${values(back)}"
         }
 
-        verdict("clicks-on-an-interaction-run-on-the-players-thread-once-each") {
+        results.verdict("clicks-on-an-interaction-run-on-the-players-thread-once-each") {
             val clicks = LinkedBlockingQueue<String>()
             val kiosk = scenes.spawn(
                 scene { interaction("button", width = 1.5f, height = 2f) },
@@ -237,7 +232,7 @@ class ScenesCheckPlugin : SculkPaperPlugin(), Listener {
                 "hit: $hit, use: $use, then: $twice"
         }
 
-        verdict("a-click-flood-from-both-hands-runs-a-handler-once-per-cooldown") {
+        results.verdict("a-click-flood-from-both-hands-runs-a-handler-once-per-cooldown") {
             val clicks = LinkedBlockingQueue<String>()
             val kiosk = scenes.spawn(
                 scene { interaction("button", width = 1.5f, height = 2f) },
@@ -265,7 +260,7 @@ class ScenesCheckPlugin : SculkPaperPlugin(), Listener {
                 "the flood ran $flooded, the paced clicks ran $paced"
         }
 
-        verdict("a-player-the-scene-is-hidden-from-cannot-click-it") {
+        results.verdict("a-player-the-scene-is-hidden-from-cannot-click-it") {
             val clicks = LinkedBlockingQueue<String>()
             val at = home.clone().add(0.0, 0.0, -1.5)
             val kiosk = scenes.spawn(scene { interaction("button", width = 1.5f, height = 2f) }, Anchor.at(at), Visibility.only(otherPlayer)).getOrThrow()
@@ -283,7 +278,7 @@ class ScenesCheckPlugin : SculkPaperPlugin(), Listener {
         val distant = home.clone().add(0.0, 0.0, 3000.0).apply { y = 300.0 }
         val far = scenes.spawn(scene { text("far", "Far away") }, Anchor.at(distant)).getOrThrow()
 
-        verdict("it-waits-for-its-chunk-to-load") {
+        results.verdict("it-waits-for-its-chunk-to-load") {
             Thread.sleep(2_000)
             val early = far.isSpawned
             teleport(player, distant.clone().add(0.0, 0.0, -3.0))
@@ -291,10 +286,10 @@ class ScenesCheckPlugin : SculkPaperPlugin(), Listener {
             (!early) to "it spawned before its chunk was loaded"
         }
 
-        verdict("it-comes-back-after-its-chunk-unloads") {
+        results.verdict("it-comes-back-after-its-chunk-unloads") {
             teleport(player, home)
             // Paper decides when an unwatched chunk unloads; a server that keeps it says nothing about scenes.
-            if (!waitFor(60_000) { !far.isSpawned }) throw Skip("the server kept the chunk loaded for 60 seconds")
+            if (!waitFor(60_000) { !far.isSpawned }) throw SkipScenario("the server kept the chunk loaded for 60 seconds")
             teleport(player, distant.clone().add(0.0, 0.0, -3.0))
             bot.await("DISPLAYDATA") { text(it) == "Far away" }
             waitFor(5_000) { far.isSpawned } to "it did not report itself spawned again"
@@ -304,7 +299,7 @@ class ScenesCheckPlugin : SculkPaperPlugin(), Listener {
         var badgeId: String? = null
         val away = home.clone().add(2_000.0, 0.0, 0.0)
 
-        verdict("it-follows-across-a-far-teleport") {
+        results.verdict("it-follows-across-a-far-teleport") {
             teleport(player, home)
             val badge = scenes.spawn(
                 scene {
@@ -323,7 +318,7 @@ class ScenesCheckPlugin : SculkPaperPlugin(), Listener {
             (near(start, home) && near(arrived, away) && badge.isOpen) to "started at ${start.fields}, arrived at ${arrived.fields}"
         }
 
-        verdict("closing-the-scope-removes-everything") {
+        results.verdict("closing-the-scope-removes-everything") {
             scope.close()
             badgeId?.let { id -> bot.awaitState("DISPLAYGONE", id) { true } }
             val homeClear = waitFor(5_000) { displaysNear(home) == 0 }
@@ -364,14 +359,8 @@ class ScenesCheckPlugin : SculkPaperPlugin(), Listener {
         check(moved) { "the server refused to teleport ${player.name} to ${to.blockX} ${to.blockY} ${to.blockZ}" }
     }
 
-    private fun waitFor(millis: Long, condition: () -> Boolean): Boolean {
-        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(millis)
-        while (System.nanoTime() < deadline) {
-            if (condition()) return true
-            Thread.sleep(250)
-        }
-        return condition()
-    }
+    private fun waitFor(millis: Long, condition: () -> Boolean): Boolean =
+        awaitValue(millis.milliseconds, 250.milliseconds) { true.takeIf { condition() } } ?: false
 
     private fun <T> onPlayer(player: Player, action: () -> T): T {
         val result = CompletableFuture<T>()
@@ -384,20 +373,6 @@ class ScenesCheckPlugin : SculkPaperPlugin(), Listener {
         Bukkit.getRegionScheduler().run(this, location) { result.complete(action()) }
         return result.get(10, TimeUnit.SECONDS)
     }
-
-    private fun verdict(name: String, block: () -> Pair<Boolean, String>) {
-        results[name] = try {
-            val (ok, detail) = block()
-            if (ok) "PASS" else "FAIL: $detail"
-        } catch (skip: Skip) {
-            "SKIP: ${skip.message}"
-        } catch (failure: Throwable) {
-            "FAIL: ${failure::class.simpleName}: ${failure.message}"
-        }
-    }
-
-    /** A check that could not be made on this server, which is not a failure of the code under test. */
-    private class Skip(message: String) : Exception(message)
 }
 
 /** The glowing bit of an entity's shared flags. */

@@ -3,7 +3,6 @@
 package studio.sculk.itest.entity
 
 import com.destroystokyo.paper.entity.ai.GoalType
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.future.await
 import kotlinx.coroutines.withTimeout
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
@@ -54,6 +53,9 @@ import studio.sculk.execution.withAsync
 import studio.sculk.getOrNull
 import studio.sculk.getOrThrow
 import studio.sculk.item.item
+import studio.sculk.itest.harness.Scenarios
+import studio.sculk.itest.harness.SkipScenario
+import studio.sculk.itest.harness.suspendingVerdict
 import studio.sculk.paper.SculkPaperPlugin
 import studio.sculk.paper.withEntity
 import studio.sculk.paper.withRegion
@@ -62,7 +64,6 @@ import studio.sculk.pdc.PdcKey
 import studio.sculk.pdc.read
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.ConcurrentSkipListMap
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -75,7 +76,7 @@ import kotlin.time.Duration.Companion.seconds
 class EntityCheckPlugin :
     SculkPaperPlugin(),
     Listener {
-    private val results = ConcurrentSkipListMap<String, String>()
+    private val results = Scenarios(passDetail = true)
     private val seen = ConcurrentHashMap<String, Map<String, Any?>>()
     private val probe by lazy { PdcKey(NamespacedKey(this, "probe"), PdcCodec.STRING) }
     private val plain = PlainTextComponentSerializer.plainText()
@@ -88,9 +89,7 @@ class EntityCheckPlugin :
             try {
                 checks(entities, server.worlds.first(), legacy = server.minecraftVersion == "1.21.4")
             } finally {
-                dataFolder.mkdirs()
-                val lines = results.entries.joinToString("\n", postfix = "\n") { (key, value) -> "$key=$value" }
-                File(dataFolder, "results.properties").writeText(lines)
+                results.write(File(dataFolder, "results.properties"))
                 server.shutdown()
             }
         }
@@ -281,7 +280,7 @@ class EntityCheckPlugin :
         }
 
         verdict("teleport-to-another-world-keeps-the-handle") {
-            val nether = server.getWorld("world_nether") ?: throw Skip("the server has no nether world")
+            val nether = server.getWorld("world_nether") ?: throw SkipScenario("the server has no nether world")
             val handle = entities.spawn(still.with { gravity = false }, home).getOrThrow()
             val destination = Location(nether, 0.5, 100.0, 0.5)
             val result = live(handle).teleportThen(destination) { moved ->
@@ -424,7 +423,7 @@ class EntityCheckPlugin :
         verdict("a-temporary-entity-ends-when-its-chunk-unloads") {
             val temporaryFar = temporaryFarSpawn.getOrThrow()
             // Paper decides when an unwatched chunk unloads; a server that keeps it says nothing about handles.
-            if (!waitFor(90) { temporaryFar.state == EntityState.REMOVED }) throw Skip("the server kept the chunk loaded for 90 seconds")
+            if (!waitFor(90) { temporaryFar.state == EntityState.REMOVED }) throw SkipScenario("the server kept the chunk loaded for 90 seconds")
             (temporaryFar.removal?.reason == EntityRemoval.Reason.UNLOADED) to "ended with ${temporaryFar.removal}"
         }
 
@@ -432,7 +431,7 @@ class EntityCheckPlugin :
             val persistentFar = persistentFarSpawn.getOrThrow()
             if (!waitFor(90) { persistentFar.state == EntityState.UNLOADED }) {
                 persistentFar.remove()
-                throw Skip("the server kept the chunk loaded for 90 seconds")
+                throw SkipScenario("the server kept the chunk loaded for 90 seconds")
             }
             val far = Location(world, 3000.5, y, 0.5)
             world.getChunkAtAsync(far.blockX shr 4, far.blockZ shr 4).await()
@@ -471,19 +470,6 @@ class EntityCheckPlugin :
         return condition()
     }
 
-    private suspend fun verdict(name: String, block: suspend () -> Pair<Boolean, String>) {
-        results[name] = try {
-            val (ok, detail) = withTimeout(150.seconds) { block() }
-            if (ok) "PASS ($detail)" else "FAIL: $detail"
-        } catch (skip: Skip) {
-            "SKIP: ${skip.message}"
-        } catch (cancelled: CancellationException) {
-            if (cancelled is kotlinx.coroutines.TimeoutCancellationException) "FAIL: timed out" else throw cancelled
-        } catch (failure: Throwable) {
-            "FAIL: ${failure::class.simpleName}: ${failure.message}"
-        }
-    }
-
-    private class Skip(reason: String) : Exception(reason)
+    private suspend fun verdict(name: String, block: suspend () -> Pair<Boolean, String>) = results.suspendingVerdict(name, 150.seconds, block)
 
 }

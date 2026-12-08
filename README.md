@@ -8,6 +8,8 @@
 **Sculk 6 is in development on this branch.** It is a ground-up rewrite; nothing here is released
 yet. Sculk 5 lives on [`main`](https://github.com/SculkStudios/sculk-library/tree/main) until 6.0 ships.
 
+Documentation: [docs.daisy.cat](https://docs.daisy.cat).
+
 ## What it is
 
 The infrastructure most serious plugins end up building for themselves, built once and tested on
@@ -45,13 +47,71 @@ Published artifacts are JVM 21 bytecode and run on both Java generations. Detail
 | M2 core, platforms, concurrency | done: `sculk-core`, `sculk-coroutines`, `sculk-platform-api`, `sculk-testkit`, `sculk-paper`, `sculk-canvas`, `sculk-velocity`, threading proven on real Paper, Folia, Canvas and Velocity |
 | M3 author experience | done: text, config, commands, events, placeholders and permissions |
 | M4 content and UI | done: items, registry, recipes, menus, dialogs, presentation and the in-game config editor |
-| M5 world, effects, data and network | done: holograms, NPCs, world, effects, entities, resource packs, databases, caches, the network, packets, plugin integrations, the web server and Discord, each tested on real servers |
-| M6 and M7 | in progress: BOM, version catalog, `sculk-paper-all`, the Gradle plugin and the Maven plugin built; project generator and Doctor next; then hardening and the release candidate |
+| M5 world, effects, data and network | done: scenes (holograms are scene nodes), NPCs, world, effects, entities, resource packs, databases, caches, the network, packets, plugin integrations, the web server and Discord, each tested on real servers |
+| M6 tooling and docs | mostly done: BOM, version catalog, `sculk-paper-all`, the Gradle and Maven plugins, the project generator for Gradle, Modrinth and Hangar publishing, update checks and the Doctor at build time and at runtime; open: a Maven project template and compiled documentation snippets |
+| M7 hardening and release candidate | in progress: leak, concurrency and fuzz tests, the SBOM, reproducible artifacts and the first security audit's hardening done; the release key, provenance attestations, macro benchmarks and the migration guide open |
 
 Which modules exist today and which are planned is in [`MODULES.md`](MODULES.md). The full plan is
 in [`REBUILD.md`](REBUILD.md); decisions are in [`docs/adr`](docs/adr).
 
-## Building
+## Quick start
+
+Sculk 6 is not on Maven Central or the Gradle Plugin Portal yet. Publish it to your local Maven
+repository from this checkout first:
+
+```
+./gradlew publishToMavenLocal
+```
+
+Then, in an empty directory, write a `settings.gradle.kts` that applies the project generator:
+
+```kotlin
+pluginManagement {
+    repositories {
+        mavenLocal() // only while Sculk is a snapshot
+        gradlePluginPortal()
+    }
+}
+
+plugins {
+    id("studio.sculk.init") version "6.0.0-SNAPSHOT"
+}
+```
+
+and run it (Gradle 9.7 or newer):
+
+```
+gradle sculkInit --name=MyPlugin --group=com.example
+./gradlew build      # compiles, runs the generated test and the Doctor
+./gradlew runServer  # starts a Paper test server with the plugin
+```
+
+The project applies the `studio.sculk` Gradle plugin, which writes the plugin metadata and loads
+or shades Sculk. Sculk attaches to a plain `JavaPlugin`:
+
+```kotlin
+class MyPlugin : JavaPlugin() {
+    private var sculk: PaperRuntime? = null
+
+    override fun onEnable() {
+        val runtime = Sculk.attach(this)
+        sculk = runtime
+        runtime.scope.repeating(periodTicks = 20L * 60, context = ExecutionContext.Async) {
+            logger.info("Still running on ${runtime.platform.brand}.")
+        }
+    }
+
+    override fun onDisable() {
+        sculk?.close()
+        sculk = null
+    }
+}
+```
+
+Next: [create a project](https://docs.daisy.cat/start/new-project/) for every generator option and
+[your first plugin](https://docs.daisy.cat/start/first-plugin/) for the runtime.
+
+## Building Sculk
 
 ```
 ./gradlew build

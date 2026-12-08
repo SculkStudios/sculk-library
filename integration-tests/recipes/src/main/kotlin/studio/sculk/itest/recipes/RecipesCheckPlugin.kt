@@ -18,6 +18,8 @@ import org.bukkit.plugin.java.JavaPlugin
 import studio.sculk.ResourceScope
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.item.item
+import studio.sculk.itest.harness.Scenarios
+import studio.sculk.itest.harness.awaitValue
 import studio.sculk.recipe.Ingredient
 import studio.sculk.recipe.RecipeSpec
 import studio.sculk.recipe.Recipes
@@ -26,6 +28,8 @@ import java.io.File
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Registers one recipe of every type, crafts with the crafting ones through Paper's
@@ -33,7 +37,7 @@ import kotlin.concurrent.thread
  * brewing stand, writes `results.properties` and stops the server.
  */
 class RecipesCheckPlugin : JavaPlugin() {
-    private val results = sortedMapOf<String, String>()
+    private val results = Scenarios()
     private val plain = PlainTextComponentSerializer.plainText()
     private fun key(name: String) = NamespacedKey(this, name)
 
@@ -86,7 +90,7 @@ class RecipesCheckPlugin : JavaPlugin() {
             RecipeSpec.Transmute(key("dye"), Ingredient.of(Material.SHULKER_BOX), Ingredient.of(Material.ECHO_SHARD), Material.BLACK_SHULKER_BOX),
             RecipeSpec.Brewing(key("brew"), Ingredient.of(Material.POTION), Ingredient.of(Material.ECHO_SHARD), item(Material.EXPERIENCE_BOTTLE)),
         )
-        verdict("every-type-registers") {
+        results.verdict("every-type-registers") {
             recipes.register(scope, *specs.toTypedArray())
             val found = mapOf(
                 "blast" to (server.getRecipe(key("blast")) as? BlastingRecipe)?.cookingTime,
@@ -97,26 +101,26 @@ class RecipesCheckPlugin : JavaPlugin() {
             )
             (found == mapOf("blast" to 100, "cut" to true, "upgrade" to true, "trim" to true, "dye" to true)) to "found $found"
         }
-        verdict("shaped-crafts") {
+        results.verdict("shaped-crafts") {
             val made = craft(null, ItemStack.of(Material.ECHO_SHARD), null, null, ItemStack.of(Material.ECHO_SHARD), null, null, ItemStack.of(Material.STICK), null)
             val name = made.getData(DataComponentTypes.ITEM_NAME)?.let(plain::serialize)
             (made.type == Material.DIAMOND_SWORD && name == "Sculk Blade") to "made ${made.type} named $name"
         }
-        verdict("shapeless-crafts") {
+        results.verdict("shapeless-crafts") {
             val made = craft(ItemStack.of(Material.ECHO_SHARD), ItemStack.of(Material.FLINT))
             (made.type == Material.GRAVEL && made.amount == 4) to "made ${made.amount} ${made.type}"
         }
-        verdict("tag-ingredient-takes-any-member") {
+        results.verdict("tag-ingredient-takes-any-member") {
             val oak = craft(ItemStack.of(Material.OAK_PLANKS), ItemStack.of(Material.ECHO_SHARD)).type
             val birch = craft(ItemStack.of(Material.BIRCH_PLANKS), ItemStack.of(Material.ECHO_SHARD)).type
             (oak == Material.BARREL && birch == Material.BARREL) to "oak made $oak, birch made $birch"
         }
-        verdict("exact-ingredient-takes-only-that-item") {
+        results.verdict("exact-ingredient-takes-only-that-item") {
             val withToken = craft(token.create(), ItemStack.of(Material.ECHO_SHARD)).type
             val withPaper = craft(ItemStack.of(Material.PAPER), ItemStack.of(Material.ECHO_SHARD)).type
             (withToken == Material.EMERALD && withPaper != Material.EMERALD) to "token made $withToken, plain paper made $withPaper"
         }
-        verdict("taken-keys-are-refused-and-nothing-stays") {
+        results.verdict("taken-keys-are-refused-and-nothing-stays") {
             val other = ResourceScope.root("duplicate")
             val refused = runCatching {
                 recipes.register(other, RecipeSpec.Stonecutting(key("fresh"), Ingredient.of(Material.FLINT), item(Material.GRAVEL)), specs.first())
@@ -124,7 +128,7 @@ class RecipesCheckPlugin : JavaPlugin() {
             other.close()
             (refused is IllegalArgumentException && server.getRecipe(key("fresh")) == null) to "refused $refused, fresh ${server.getRecipe(key("fresh"))}"
         }
-        verdict("removed-with-scope") {
+        results.verdict("removed-with-scope") {
             scope.close()
             val left = specs.map { it.key }.filter { server.getRecipe(it) != null }
             val crafted = craft(ItemStack.of(Material.ECHO_SHARD), ItemStack.of(Material.FLINT)).type
@@ -133,7 +137,7 @@ class RecipesCheckPlugin : JavaPlugin() {
         thread(name = "brewing-check") {
             brewing(recipes)
             dataFolder.mkdirs()
-            File(dataFolder, "results.properties").writeText(results.entries.joinToString("\n", postfix = "\n") { (key, value) -> "$key=$value" })
+            results.write(File(dataFolder, "results.properties"))
             server.globalRegionScheduler.run(this) { server.shutdown() }
         }
     }
@@ -143,7 +147,7 @@ class RecipesCheckPlugin : JavaPlugin() {
     private fun brewing(recipes: Recipes) {
         val scope = ResourceScope.root("brewing-check")
         val at = server.worlds.first().spawnLocation.clone().add(2.0, 0.0, 2.0)
-        verdict("exact-brewing-ingredients-must-differ-from-what-a-player-can-make") {
+        results.verdict("exact-brewing-ingredients-must-differ-from-what-a-player-can-make") {
             val renamed = item(Material.ECHO_SHARD) { customName = "Sculk Dust" }
             val refused = onGlobal {
                 runCatching {
@@ -152,7 +156,7 @@ class RecipesCheckPlugin : JavaPlugin() {
             }
             (refused is IllegalArgumentException && server.getRecipe(key("forgeable")) == null) to "refused $refused"
         }
-        verdict("a-brewing-recipe-brews-in-a-real-stand") {
+        results.verdict("a-brewing-recipe-brews-in-a-real-stand") {
             onGlobal {
                 recipes.register(scope, RecipeSpec.Brewing(key("dust"), Ingredient.of(Material.POTION), Ingredient.exact(dust), item(Material.EXPERIENCE_BOTTLE) { name = "Brewed" }))
             }
@@ -160,13 +164,13 @@ class RecipesCheckPlugin : JavaPlugin() {
             val made = brew(at, dust.create())
             (made == Material.EXPERIENCE_BOTTLE) to "made $made with recipe $kind"
         }
-        verdict("a-renamed-vanilla-item-does-not-brew") {
+        results.verdict("a-renamed-vanilla-item-does-not-brew") {
             val renamed = ItemStack.of(Material.ECHO_SHARD).apply { editMeta { it.customName(Component.text("Sculk Dust")) } }
             val made = brew(at, renamed, seconds = 8)
             (made == Material.POTION) to "made $made"
         }
         onGlobal { scope.close() }
-        verdict("brewing-recipes-are-removed-with-scope") {
+        results.verdict("brewing-recipes-are-removed-with-scope") {
             val made = brew(at, dust.create(), seconds = 8)
             (made == Material.POTION && server.getRecipe(key("dust")) == null) to "made $made, recipe ${server.getRecipe(key("dust"))}"
         }
@@ -183,12 +187,10 @@ class RecipesCheckPlugin : JavaPlugin() {
             inventory.ingredient = ingredient
             inventory.setItem(0, ItemStack.of(Material.POTION))
         }
-        repeat(seconds) {
-            Thread.sleep(1000)
-            val held = onRegion(at) { (at.block.state as BrewingStand).inventory.getItem(0)?.type }
-            if (held != null && held != Material.POTION) return held
+        val brewed = awaitValue(seconds.seconds, 250.milliseconds) {
+            onRegion(at) { (at.block.state as BrewingStand).inventory.getItem(0)?.type }?.takeIf { it != Material.POTION }
         }
-        return onRegion(at) { (at.block.state as BrewingStand).inventory.getItem(0)?.type ?: Material.AIR }
+        return brewed ?: onRegion(at) { (at.block.state as BrewingStand).inventory.getItem(0)?.type ?: Material.AIR }
     }
 
     private fun <T> onGlobal(action: () -> T): T {
@@ -208,15 +210,5 @@ class RecipesCheckPlugin : JavaPlugin() {
         val grid = Array(9) { ItemStack.empty() }
         slots.forEachIndexed { index, stack -> if (stack != null) grid[index] = stack }
         return server.craftItemResult(grid, server.worlds.first()).result
-    }
-
-    private fun verdict(name: String, block: () -> Pair<Boolean, String>) {
-        val outcome = try {
-            val (ok, detail) = block()
-            if (ok) "PASS" else "FAIL: $detail"
-        } catch (failure: Throwable) {
-            "FAIL: ${failure::class.simpleName}: ${failure.message}"
-        }
-        synchronized(results) { results[name] = outcome }
     }
 }

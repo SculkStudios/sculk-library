@@ -12,6 +12,7 @@ import kotlinx.coroutines.future.await
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import studio.sculk.execution.delayTicks
+import studio.sculk.itest.harness.passIf
 import java.net.InetSocketAddress
 import java.nio.file.Files
 import java.util.Optional
@@ -30,21 +31,21 @@ internal class NetworkExampleScenarios(private val plugin: VelocityThreadingPlug
         plugin.scenario("network-example-enabled") {
             var waited = 0
             while (!proxy.commandManager.hasCommand("maintenance") && waited++ < 100) delayTicks(1)
-            plugin.check(proxy.pluginManager.getPlugin("sculk-network").isPresent && proxy.commandManager.hasCommand("hub")) {
+            passIf(proxy.pluginManager.getPlugin("sculk-network").isPresent && proxy.commandManager.hasCommand("hub")) {
                 "plugin present ${proxy.pluginManager.getPlugin("sculk-network").isPresent}, hub ${proxy.commandManager.hasCommand("hub")}"
             }
         }
         plugin.scenario("network-config-generated-with-comments") {
             val text = config().takeIf(Files::isRegularFile)?.let(Files::readString).orEmpty()
-            plugin.check("hub: lobby" in text && "# Whether maintenance is on." in text) { "config.yml was\n$text" }
+            passIf("hub: lobby" in text && "# Whether maintenance is on." in text) { "config.yml was\n$text" }
         }
         plugin.scenario("network-hub-is-for-players-only") {
             val replies = run("hub")
-            plugin.check(replies == listOf("Only players can run this command.")) { "replies $replies" }
+            passIf(replies == listOf("Only players can run this command.")) { "replies $replies" }
         }
         plugin.scenario("network-find-reports-an-offline-player") {
             val replies = run("find Herobrine")
-            plugin.check(replies == listOf("Herobrine is not online.")) { "replies $replies" }
+            passIf(replies == listOf("Herobrine is not online.")) { "replies $replies" }
         }
         plugin.scenario("network-maintenance-asks-saves-and-changes-the-server-list") {
             val first = run("maintenance on")
@@ -60,7 +61,7 @@ internal class NetworkExampleScenarios(private val plugin: VelocityThreadingPlug
                 plain(ping.descriptionComponent) == "Down for maintenance" &&
                 off == listOf("Maintenance is off. Everyone can join again.") &&
                 restored.version.name == "Velocity"
-            plugin.check(expected) {
+            passIf(expected) {
                 "first $first, second $second, saved enabled ${"enabled: true" in saved}, " +
                     "ping '${ping.version.name}' '${plain(ping.descriptionComponent)}', off $off, restored '${restored.version.name}'"
             }

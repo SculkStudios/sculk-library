@@ -4,14 +4,14 @@ name: Canary
 # release: canary targets are unstable by definition.
 
 # GitHub runs scheduled workflows from the default branch only, which is 5.x until 6.0 replaces it.
-# Until then the canary also runs whenever dev changes a pinned version.
+# Until then the canary also runs whenever dev moves a server pin. Not on the version catalog: every
+# dependency update changes it, and the server pins move through servers.json.
 on:
   schedule:
     - cron: "17 4 * * *"
   push:
     branches: [dev]
     paths:
-      - gradle/libs.versions.toml
       - gradle/servers.json
       - build-logic/src/main/kotlin/sculk.compatibility.gradle.kts
   workflow_dispatch:
@@ -76,7 +76,12 @@ jobs:
           name: newest-server-logs
           path: |
             integration-tests/*/build/servers/*/logs/
+            integration-tests/*/build/servers/*/crash-reports/
+            integration-tests/*/build/servers/*/plugins/*/results.properties
             integration-tests/velocity/build/proxy/logs/
+            integration-tests/velocity/build/proxy/bot-*.log
+            integration-tests/velocity/build/proxy-backend/logs/
+            integration-tests/velocity/build/proxy-hub/logs/
 
   report:
     name: Report failure

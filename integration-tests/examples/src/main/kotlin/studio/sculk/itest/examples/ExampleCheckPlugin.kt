@@ -13,10 +13,10 @@ import org.bukkit.plugin.java.JavaPlugin
 import studio.sculk.itest.bot.BotDriver
 import java.io.File
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
+import studio.sculk.itest.harness.Scenarios
 
 /**
  * Runs the example plugins the way people would: the economy through the console, reading its
@@ -24,7 +24,7 @@ import kotlin.concurrent.thread
  * the real test client. Writes `results.properties` and stops the server.
  */
 class ExampleCheckPlugin : JavaPlugin(), Listener {
-    private val results = ConcurrentHashMap<String, String>()
+    private val results = Scenarios()
     private val joined = CompletableFuture<Player>()
 
     // Runs before any world or example plugin loads its data: every run starts as a fresh server.
@@ -51,34 +51,34 @@ class ExampleCheckPlugin : JavaPlugin(), Listener {
 
     private fun check() {
         val economy = server.pluginManager.getPlugin("SculkEconomy")
-        verdict("economy-enabled") { (economy?.isEnabled == true) to "SculkEconomy enabled: ${economy?.isEnabled}" }
+        results.verdict("economy-enabled") { (economy?.isEnabled == true) to "SculkEconomy enabled: ${economy?.isEnabled}" }
         val folder = economy?.dataFolder ?: File("plugins/SculkEconomy")
-        verdict("config-generated-with-comments") {
+        results.verdict("config-generated-with-comments") {
             val text = File(folder, "config.yml").takeIf(File::isFile)?.readText().orEmpty()
             ("currency: coins" in text && "# What a new account starts with." in text) to "config.yml was\n$text"
         }
-        verdict("permissions-registered-with-defaults") {
+        results.verdict("permissions-registered-with-defaults") {
             val pay = server.pluginManager.getPermission("economy.pay")
             val admin = server.pluginManager.getPermission("economy.admin")
             (pay?.default == PermissionDefault.TRUE && admin?.default == PermissionDefault.OP) to "pay ${pay?.default}, admin ${admin?.default}"
         }
-        verdict("help-lists-the-admin-forms") {
+        results.verdict("help-lists-the-admin-forms") {
             val replies = run("eco help")
             (replies.firstOrNull() == "/economy can be used as:" && "/economy give <player> <amount> [--silent]" in replies) to "replies $replies"
         }
-        verdict("console-is-asked-to-name-a-player") {
+        results.verdict("console-is-asked-to-name-a-player") {
             val replies = run("balance")
             (replies == listOf("Name a player: /balance [player].")) to "replies $replies"
         }
-        verdict("payments-are-for-players-only") {
+        results.verdict("payments-are-for-players-only") {
             val replies = run("pay Someone 5")
             (replies == listOf("Only players can run this command.")) to "replies $replies"
         }
-        verdict("an-empty-economy-has-no-top-list") {
+        results.verdict("an-empty-economy-has-no-top-list") {
             val replies = run("eco top --size 3")
             (replies == listOf("Nobody has an account yet.")) to "replies $replies"
         }
-        verdict("reset-asks-for-confirmation") {
+        results.verdict("reset-asks-for-confirmation") {
             val first = run("eco reset")
             val second = run("eco reset")
             (first == listOf("Run the command again within 10s to confirm.") && second == listOf("Every balance was reset.")) to
@@ -107,13 +107,13 @@ class ExampleCheckPlugin : JavaPlugin(), Listener {
                 val scoreboards = server.pluginManager.getPlugin("SculkHudExample")?.let { hasScoreboards() } ?: false
                 val dialogs = runCatching { Class.forName("io.papermc.paper.dialog.Dialog") }.isSuccess
 
-                verdict("hud-shows-on-join") {
+                results.verdict("hud-shows-on-join") {
                     bot.awaitState("TITLE", "Welcome, SculkBot") { true }
                     bot.await("BOSSBAR") { it.fields[1] == "ADD" && it.fields[2].startsWith("Event ends in") }
                     if (scoreboards) bot.awaitState("SIDEBAR", "Sculk Network") { "Rank: Member" in it.fields[1].split('|') }
                     true to "title, boss bar" + if (scoreboards) " and sidebar" else "; no sidebar without scoreboards"
                 }
-                verdict("hud-turns-off-and-on") {
+                results.verdict("hud-turns-off-and-on") {
                     bot.command("/hud")
                     bot.await("BOSSBAR") { it.fields[1] == "REMOVE" }
                     bot.await("CHAT") { it.fields[0] == "Your HUD is off. /hud brings it back." }
@@ -123,7 +123,7 @@ class ExampleCheckPlugin : JavaPlugin(), Listener {
                     if (scoreboards) bot.awaitState("SIDEBAR", "Sculk Network") { "Rank: Admin" in it.fields[1].split('|') }
                     true to "off, then on" + if (scoreboards) " with the new rank" else ""
                 }
-                verdict("shop-sells-for-emeralds") {
+                results.verdict("shop-sells-for-emeralds") {
                     onPlayer(player) {
                         player.inventory.clear()
                         player.inventory.addItem(ItemStack(Material.EMERALD, 5))
@@ -144,14 +144,14 @@ class ExampleCheckPlugin : JavaPlugin(), Listener {
                     val bread = onPlayer(player) { player.inventory.contents.filterNotNull().filter { it.type == Material.BREAD }.sumOf { it.amount } }
                     (said.fields[0] == expected && bread == (if (dialogs) 32 else 16)) to "said '${said.fields[0]}', holds $bread bread"
                 }
-                verdict("trader-offers-its-trades") {
+                results.verdict("trader-offers-its-trades") {
                     bot.command("/trader")
                     bot.await("WINDOW") { it.fields[1] == "MERCHANT" && it.fields[2] == "Travelling trader" }
                     val offers = bot.await("TRADES").fields[1].split('|')
                     bot.closeWindow()
                     (offers.size == 2 && offers[0].endsWith("x4") && offers[1].endsWith("x1")) to "offers $offers"
                 }
-                verdict("staff-freezes-and-notes") {
+                results.verdict("staff-freezes-and-notes") {
                     bot.command("/staff")
                     bot.await("WINDOW") { it.fields[2] == "Online players" }
                     bot.awaitSlot(0, "SculkBot")
@@ -169,7 +169,7 @@ class ExampleCheckPlugin : JavaPlugin(), Listener {
                     bot.await("CHAT") { it.fields[0] == "Note saved." }
                     true to "frozen, freed and noted"
                 }
-                verdict("staff-removes-with-a-reason") {
+                results.verdict("staff-removes-with-a-reason") {
                     bot.command("/staff")
                     bot.await("WINDOW") { it.fields[2] == "Online players" }
                     bot.awaitSlot(0, "SculkBot")
@@ -233,19 +233,7 @@ class ExampleCheckPlugin : JavaPlugin(), Listener {
         return replies.toList()
     }
 
-    private fun verdict(name: String, check: () -> Pair<Boolean, String>) {
-        results[name] = try {
-            val (ok, detail) = check()
-            if (ok) "PASS" else "FAIL: $detail"
-        } catch (failure: Throwable) {
-            "FAIL: ${failure::class.simpleName}: ${failure.message}"
-        }
-    }
-
-    private fun write() {
-        val file = File(dataFolder, "results.properties").also { it.parentFile.mkdirs() }
-        file.writeText(results.toSortedMap().entries.joinToString("\n", postfix = "\n") { (key, value) -> "$key=${value.replace("\n", " | ")}" })
-    }
+    private fun write() = results.write(File(dataFolder, "results.properties"))
 
     private companion object {
         const val WAIT_NANOS = 200_000_000L
