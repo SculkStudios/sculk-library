@@ -419,6 +419,8 @@ class EntityCheckPlugin :
             ok to "async attribute $attributeRefused, async goal $goalRefused, armor $armor, helmet $helmet, stand drop chance $standDrop"
         }
 
+        RidingChecks(sculk, entities, legacy, ::verdict).run()
+
         verdict("a-temporary-entity-ends-when-its-chunk-unloads") {
             val temporaryFar = temporaryFarSpawn.getOrThrow()
             // Paper decides when an unwatched chunk unloads; a server that keeps it says nothing about handles.

@@ -50,5 +50,9 @@ registerResultsVerification(
         "worlds-are-created-and-unloaded-where-the-server-allows",
         "player-borders-reach-only-their-player",
         "player-files-are-where-the-server-saves-them",
+        "block-entities-are-written-with-their-blocks",
+        "a-block-entity-that-does-not-fit-is-refused",
+        "a-block-entity-batch-reaches-the-client",
+        "game-events-are-emitted-heard-and-received-by-sensors",
     ),
 )
