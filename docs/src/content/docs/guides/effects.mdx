@@ -65,7 +65,11 @@ ParticleSpec.dustTransition(Color.RED, Color.YELLOW)
 ParticleSpec.block(Material.STONE.createBlockData())     // or particle = Particle.FALLING_DUST, ...
 ParticleSpec.item(ItemStack(Material.DIAMOND))
 ParticleSpec.colored(Particle.ENTITY_EFFECT, Color.PURPLE)
-ParticleSpec(Particle.SCULK_CHARGE, ParticleData.Other(0.5f))   // anything else Paper takes
+ParticleSpec.trail(target, Color.AQUA, durationTicks = 30)   // flies to target over 30 ticks
+ParticleSpec.vibration(sensor.location, arrivalTicks = 20)    // travels to that block
+ParticleSpec.shriek(delayTicks = 5)
+ParticleSpec.sculkCharge(roll = 0.5f)
+ParticleSpec(particle, ParticleData.Other(value))              // anything else Paper takes
 
 ParticleSpec.of(Particle.FLAME).with(count = 3, spread = Vec3d.of(0.1), speed = 0.02)
 ```
@@ -170,7 +174,8 @@ effects.play(levelUp, Origin.following(boss), Viewers.only(fighterIds))
 
 A cue is Adventure sounds at ticks. Played to a player it is attached to them; at a place, each
 sound reaches the viewers within hearing when it plays (16 blocks, or 16 times the volume above 1);
-following an entity, it is attached to the entity. `play` returns a `Playback` you can close early.
+following an entity, it is attached to the entity, so the client moves it with the entity as it
+plays. `play` returns a `Playback` you can close early.
 A key may name a resource-pack sound.
 
 ## Screen effects

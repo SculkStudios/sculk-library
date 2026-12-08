@@ -259,6 +259,47 @@ public final class studio/sculk/effect/ParticleData$Other : studio/sculk/effect/
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class studio/sculk/effect/ParticleData$SculkCharge : studio/sculk/effect/ParticleData {
+	public fun <init> (F)V
+	public final fun component1 ()F
+	public final fun copy (F)Lstudio/sculk/effect/ParticleData$SculkCharge;
+	public static synthetic fun copy$default (Lstudio/sculk/effect/ParticleData$SculkCharge;FILjava/lang/Object;)Lstudio/sculk/effect/ParticleData$SculkCharge;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getRoll ()F
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/effect/ParticleData$Shriek : studio/sculk/effect/ParticleData {
+	public fun <init> (I)V
+	public final fun component1 ()I
+	public final fun copy (I)Lstudio/sculk/effect/ParticleData$Shriek;
+	public static synthetic fun copy$default (Lstudio/sculk/effect/ParticleData$Shriek;IILjava/lang/Object;)Lstudio/sculk/effect/ParticleData$Shriek;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDelayTicks ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/effect/ParticleData$Trail : studio/sculk/effect/ParticleData {
+	public fun <init> (Lorg/bukkit/Location;Lorg/bukkit/Color;I)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getColor ()Lorg/bukkit/Color;
+	public final fun getDurationTicks ()I
+	public final fun getTarget ()Lorg/bukkit/Location;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/effect/ParticleData$Vibration : studio/sculk/effect/ParticleData {
+	public fun <init> (Lorg/bukkit/Location;I)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getArrivalTicks ()I
+	public final fun getDestination ()Lorg/bukkit/Location;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class studio/sculk/effect/ParticleSpec {
 	public static final field Companion Lstudio/sculk/effect/ParticleSpec$Companion;
 	public fun <init> (Lorg/bukkit/Particle;Lstudio/sculk/effect/ParticleData;ILstudio/sculk/effect/Vec3d;D)V
@@ -289,6 +330,12 @@ public final class studio/sculk/effect/ParticleSpec$Companion {
 	public final fun item (Lorg/bukkit/inventory/ItemStack;)Lstudio/sculk/effect/ParticleSpec;
 	public final fun of (Lorg/bukkit/Particle;)Lstudio/sculk/effect/ParticleSpec;
 	public final fun parse (Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public final fun sculkCharge (F)Lstudio/sculk/effect/ParticleSpec;
+	public static synthetic fun sculkCharge$default (Lstudio/sculk/effect/ParticleSpec$Companion;FILjava/lang/Object;)Lstudio/sculk/effect/ParticleSpec;
+	public final fun shriek (I)Lstudio/sculk/effect/ParticleSpec;
+	public static synthetic fun shriek$default (Lstudio/sculk/effect/ParticleSpec$Companion;IILjava/lang/Object;)Lstudio/sculk/effect/ParticleSpec;
+	public final fun trail (Lorg/bukkit/Location;Lorg/bukkit/Color;I)Lstudio/sculk/effect/ParticleSpec;
+	public final fun vibration (Lorg/bukkit/Location;I)Lstudio/sculk/effect/ParticleSpec;
 }
 
 public abstract interface class studio/sculk/effect/Playback : studio/sculk/effect/EffectHandle {

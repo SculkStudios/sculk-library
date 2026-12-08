@@ -64,6 +64,8 @@ val hologram = scenes.spawn(board, Anchor.at(spawnLocation)).getOrThrow()
   and `then` build rotations.
 - Every display can set `brightness` (block and sky light, or `null` for the world's light) and
   `viewRange`, a multiplier of Minecraft's default distance.
+- Every display can cast a shadow, `shadowRadius` blocks wide (0 to 64, 0 for none) and
+  `shadowStrength` dark (0 to 1), and glow with an outline of `glowColor` (null for no glow).
 - Text can set `background` (a colour, `null` for Minecraft's translucent default, zero alpha for
   none), `shadow`, `seeThrough`, `alignment` and `lineWidth`.
 - `block("base", blockData)` takes any `BlockData`; the node keeps its state string, so the spec

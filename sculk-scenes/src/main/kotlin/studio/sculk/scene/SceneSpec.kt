@@ -14,6 +14,9 @@ import kotlin.time.Duration.Companion.milliseconds
  * How any display draws, whatever it shows. [interpolationTicks] is how long the client takes to
  * slide to a new [transform], starting [interpolationDelayTicks] after it arrives; zero snaps.
  * [viewRange] scales the distance the display is drawn from, 1 being Minecraft's default.
+ * [shadowRadius] is the shadow's radius in blocks (0, the default, draws none, at most 64) and
+ * [shadowStrength] its opacity from 0 to 1. A [glowColor] makes the display glow with that outline
+ * colour instead of its team's; null draws no glow.
  */
 @SculkExperimental
 public data class DisplayOptions(
@@ -24,11 +27,21 @@ public data class DisplayOptions(
     public val viewRange: Float = 1f,
     public val interpolationTicks: Int = 0,
     public val interpolationDelayTicks: Int = 0,
+    public val shadowRadius: Float = 0f,
+    public val shadowStrength: Float = 1f,
+    public val glowColor: Color? = null,
 ) {
     init {
+        require(shadowRadius.isFinite() && shadowRadius in 0f..MAX_SHADOW_RADIUS) { "a shadow radius is 0 to 64, not $shadowRadius" }
+        require(shadowStrength.isFinite() && shadowStrength in 0f..1f) { "a shadow strength is 0 to 1, not $shadowStrength" }
         require(viewRange.isFinite() && viewRange >= 0f) { "a view range is zero or more, not $viewRange" }
         require(interpolationTicks >= 0) { "interpolation lasts zero ticks or more, not $interpolationTicks" }
         require(interpolationDelayTicks >= 0) { "an interpolation delay is zero ticks or more, not $interpolationDelayTicks" }
+    }
+
+    private companion object {
+        // Minecraft clamps a display's shadow radius to 64 blocks.
+        const val MAX_SHADOW_RADIUS = 64f
     }
 }
 
@@ -320,9 +333,21 @@ public abstract class DisplayBuilder internal constructor(billboard: Display.Bil
     public var viewRange: Float = 1f
     public var interpolationTicks: Int = 0
     public var interpolationDelayTicks: Int = 0
+    public var shadowRadius: Float = 0f
+    public var shadowStrength: Float = 1f
+    public var glowColor: Color? = null
 
-    internal fun options(): DisplayOptions =
-        DisplayOptions(transform, billboard, brightness, viewRange, interpolationTicks, interpolationDelayTicks)
+    internal fun options(): DisplayOptions = DisplayOptions(
+        transform,
+        billboard,
+        brightness,
+        viewRange,
+        interpolationTicks,
+        interpolationDelayTicks,
+        shadowRadius,
+        shadowStrength,
+        glowColor,
+    )
 }
 
 /** Builds a [TextNode]; billboarded to face the viewer unless told otherwise. */

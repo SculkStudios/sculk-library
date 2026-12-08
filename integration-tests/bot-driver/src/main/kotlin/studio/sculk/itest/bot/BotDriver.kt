@@ -200,6 +200,13 @@ class BotDriver(
     /** Uses entity [id] with [hand], `MAIN_HAND` or `OFF_HAND`, as a right click on it. */
     fun interact(id: Int, hand: String = "MAIN_HAND") = send("INTERACT", id.toString(), hand)
 
+    /** Holds sneak for a moment and lets go, as a player standing up from a seat does. */
+    fun sneak() {
+        send("SNEAK", "ON")
+        Thread.sleep(SNEAK_MILLIS)
+        send("SNEAK", "OFF")
+    }
+
     private fun send(vararg fields: String) {
         input.println(fields.joinToString("\t"))
     }
@@ -209,6 +216,9 @@ class BotDriver(
         if (!process.waitFor(5, TimeUnit.SECONDS)) process.destroyForcibly()
     }
 }
+
+/** Long enough for the server to see sneak held across a tick. */
+private const val SNEAK_MILLIS = 200L
 
 /** The slots of a `CONTENT` event as slot number to name. */
 fun BotEvent.slots(): Map<Int, String> = fields.drop(2).associate { field ->

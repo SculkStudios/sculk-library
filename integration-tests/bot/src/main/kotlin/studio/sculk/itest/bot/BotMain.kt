@@ -69,6 +69,7 @@ import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.inventory.S
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.inventory.ServerboundRenameItemPacket
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.inventory.ServerboundSelectTradePacket
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.level.ServerboundAcceptTeleportationPacket
+import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.level.ServerboundPlayerInputPacket
 import java.io.PrintStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -98,6 +99,7 @@ private const val TICK_MILLIS = 50L
  *   `PLAYERINFO uuid name listed textures`, `PLAYERINFOGONE uuid`, `PLAYER id uuid x y z`, `PLAYERDATA id index=kind:value...`, `PLAYEREQUIP id slot=item...`, `PLAYERHEAD id yaw`, `PLAYERGONE id`, `TEAMRULES member nametag collision` (see PlayerWatch),
  *   `PARTICLE type x y z count data`, `SOUND name category volume pitch where`, `POSTEFFECTS keys`, `WAYPOINT op uuid style color at` (see EffectWatch),
  *   `BLOCK x y z state`, `ENTITY id type x y z`, `ENTITYDATA id index=kind:value...`, `ENTITYMOVE id x y z`, `ENTITYGONE id` (see PacketWatch),
+ *   `PASSENGERS vehicle ids`, `LEASH entity holder`, `BLOCKENTITY x y z type nbt` (see RidingWatch),
  *   `TITLE title subtitle`, `TITLECLEARED`, `NAMETAG player prefix suffix`, `BELOWNAME player text`, `TAB header footer`, `SIDEBAR title lines` (lines top to bottom, `|`-separated, empty when none shows),
  *   `SIGNEDITOR x y z`, `OPENBOOK hand title pages`, `ADVANCEMENT id toast title`, `ADVANCEMENTGONE id`, `TABNAME uuid text`, `TABORDER uuid order`, `TABLISTED uuid listed` (see UiWatch),
  *   `PACK`, `PACKFETCH`, `PACKSTATUS`, `PACKPOP` (see PackWatch, which answers offers as the optional argument `packs=LOAD|DECLINE|SILENT` says),
@@ -114,7 +116,8 @@ private const val TICK_MILLIS = 50L
  *   `DIALOGREPLAY label key=value...` (that button of the dialog shown before this one: a forged, out-of-order press), `DIALOGENTRY index` (open a list's entry),
  *   `SIGN line...` (close the open sign editor with up to four lines, as Done would),
  *   `PAYLOAD channel hex` (a plugin message, as a modified client can send), `PACKMODE LOAD|LATE|DECLINE|SILENT` (for later offers),
- *   `COOKIESET key hex` (replace a cookie in the client's jar, as a modified client can), `QUIT`.
+ *   `COOKIESET key hex` (replace a cookie in the client's jar, as a modified client can),
+ *   `SNEAK ON|OFF` (holds or releases sneak, which dismounts a riding player), `QUIT`.
  *
  * A slot's name is its item name or custom name in plain text, `#id` for an unnamed item, and the
  * slot is left out when it is empty. Only the open window's state is tracked.
@@ -150,6 +153,7 @@ private class Bot(private val out: PrintStream, packMode: String, private val tr
     private val playerWatch = PlayerWatch { fields -> emit(*fields.toTypedArray()) }
     private val effects = EffectWatch { fields -> emit(*fields.toTypedArray()) }
     private val packets = PacketWatch { fields -> emit(*fields.toTypedArray()) }
+    private val riding = RidingWatch { fields -> emit(*fields.toTypedArray()) }
     private val ui = UiWatch({ session.send(it) }) { fields -> emit(*fields.toTypedArray()) }
     private val packs = PackWatch(packMode, { session.send(it) }) { fields -> emit(*fields.toTypedArray()) }
     private val chat = ChatWatch({ session.send(it) }) { fields -> emit(*fields.toTypedArray()) }
@@ -224,6 +228,7 @@ private class Bot(private val out: PrintStream, packMode: String, private val tr
         playerWatch.received(packet)
         effects.received(packet)
         packets.received(packet)
+        riding.received(packet)
         ui.received(packet)
         if (entities.received(packet)) return
         when (packet) {
@@ -390,6 +395,7 @@ private class Bot(private val out: PrintStream, packMode: String, private val tr
             "PAYLOAD" -> session.send(ServerboundCustomPayloadPacket(Key.key(parts[1]), HexFormat.of().parseHex(parts[2])))
             "PACKMODE" -> packs.mode = parts[1]
             "COOKIESET" -> connection.set(Key.key(parts[1]).asString(), HexFormat.of().parseHex(parts[2]))
+            "SNEAK" -> session.send(ServerboundPlayerInputPacket(false, false, false, false, false, parts[1] == "ON", false))
             "QUIT" -> return false
             else -> emit("ERROR", "unknown command '${parts[0]}'")
         }

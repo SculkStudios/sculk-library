@@ -2,6 +2,8 @@ package studio.sculk.entity
 
 import org.bukkit.Location
 import org.bukkit.entity.Entity
+import org.bukkit.entity.LivingEntity
+import org.bukkit.entity.Player
 import studio.sculk.ResourceScope
 import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
@@ -50,6 +52,39 @@ public interface Entities {
         location: Location,
         scope: ResourceScope = this.scope,
     ): SculkResult<EntityHandle<T>>
+
+    /**
+     * Sits [rider] on an invisible seat at [at], such as the middle of a stair or a chair block, and
+     * returns the seat once they sit. Call from a coroutine in a Sculk scope, on any thread: the seat
+     * is spawned and mounted on the region that owns [at].
+     *
+     * The seat ends, and its entity is removed, when the player stands up, quits, dies or is
+     * teleported, when its chunk unloads, and when the handle or [scope] closes; the plugin disabling
+     * closes every seat. A player who stands up is put back where they stood when they sat down, unless
+     * they quit or died, so a seat inside a block never leaves them in it.
+     *
+     * Fails with [SculkFailure.InvalidInput] when [rider] is offline, already sitting or riding, or,
+     * on Folia and Canvas, in another region than [at]; and with [MountRefused] when a plugin refuses
+     * the mount. Throws [IllegalArgumentException] for a location without a world and
+     * [IllegalStateException] for a closed [scope].
+     */
+    public suspend fun sit(rider: Player, at: Location, scope: ResourceScope = this.scope): SculkResult<Seat>
+
+    /**
+     * Puts [modifier] on [entity]'s [attribute] until the returned handle closes, [scope] closes, the
+     * player leaves, or the entity leaves the world. The modifier is transient, so Minecraft never
+     * saves it; a modifier already there under the same key is replaced. Call from a coroutine in a
+     * Sculk scope, on any thread: it is added and removed on the thread that owns [entity].
+     *
+     * Fails with [SculkFailure.UnsupportedCapability] for an attribute the server does not have, and
+     * [SculkFailure.InvalidInput] when [entity] is gone. Throws [IllegalStateException] for a closed [scope].
+     */
+    public suspend fun modify(
+        entity: LivingEntity,
+        attribute: AttributeKey,
+        modifier: ScopedModifier,
+        scope: ResourceScope = this.scope,
+    ): SculkResult<ModifierHandle>
 }
 
 /**
