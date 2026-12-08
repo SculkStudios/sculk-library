@@ -1,6 +1,7 @@
 ---
 title: Gradle plugin
 description: "Let the studio.sculk Gradle plugin write plugin.yml, paper-plugin.yml or velocity-plugin.json, load or shade Sculk, build your resource pack, check Paper API use against every version you claim, add bStats, check translations, migrate from Sculk 5, start test servers and check the jar before it ships."
+compiled: true
 ---
 
 import { Aside } from '~/components/mdx';
@@ -104,7 +105,7 @@ Under `LIBRARY_LOADER` the jar holds only your classes and the plugin integratio
 dependencies are still listed for the server. Put other libraries you want the server to load in the
 `sculkLibrary` configuration:
 
-```kotlin
+```kotlin title="build.gradle.kts"
 dependencies {
     sculkLibrary("net.dv8tion:JDA:6.7.0")
 }
@@ -135,7 +136,7 @@ merged, and nothing is minimised.
 | `runFolia` | Folia |
 | `runVelocity` | Velocity |
 
-```kotlin
+```kotlin title="build.gradle.kts"
 sculk {
     servers {
         paperVersion = "1.21.4"
@@ -282,9 +283,11 @@ but the pack lacks, a file that is not a PNG but says so, and files over `maxFil
 At run time `sculk-resourcepack` reads the pack back:
 
 ```kotlin
-val pack = BundledPack.load("hud", javaClass.classLoader).getOrThrow()
-val hosted = pack.publish(host).getOrThrow() // ZIP: through your PackHost
-// HASH_AND_URL: pack.hosted()
+override suspend fun start() {
+    val pack = BundledPack.load("hud", javaClass.classLoader).getOrThrow()
+    val hosted = pack.publish(host).getOrThrow() // ZIP: through your PackHost
+    // HASH_AND_URL: pack.hosted()
+}
 ```
 
 Typed assets are a Kotlin object with `Sounds`, `Fonts`, `Glyphs` and `ItemModels`, each a set of string
@@ -317,7 +320,7 @@ Sculk compatibility: api-version 1.21.4, 12 Paper API symbols checked against 1.
 The Doctor runs the same analysis: SD007 fails the build when `apiVersion` is lower than what you use, SD008
 warns about removed and experimental API. If you guard a call yourself, leave it out:
 
-```kotlin
+```kotlin title="build.gradle.kts"
 sculk {
     compatibility {
         ignore("org.bukkit.Bukkit#forcesDefaultGameMode") // a member

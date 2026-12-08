@@ -6,6 +6,7 @@ support:
   folia: { level: n/a, note: "Canvas only" }
   canvas: { level: full }
   velocity: { level: n/a, note: "Canvas only" }
+compiled: true
 ---
 
 import { Aside } from '~/components/mdx';
@@ -37,7 +38,7 @@ kotlin {
 A plugin that must also run on Paper 1.21.x keeps JVM 21 bytecode (`jvmToolchain(21)`) and marks
 only the compile classpath as Java 25, as `sculk-canvas` and Sculk's threading test plugin do:
 
-```kotlin
+```kotlin title="build.gradle.kts"
 configurations.compileClasspath {
     attributes { attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 25) }
 }
