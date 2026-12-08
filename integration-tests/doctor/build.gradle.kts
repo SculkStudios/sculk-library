@@ -18,11 +18,12 @@ kotlin {
     }
 }
 
-// /sculk doctor on the oldest and newest Paper, Folia and Canvas, each at the build gradle/servers.json pins,
-// so the environment checks must pass and only the deliberately missing integration is reported.
+// /sculk doctor on the oldest and newest Paper, a pre-release Paper, Folia and Canvas, each at the build
+// gradle/servers.json pins, so the environment checks must pass and only the deliberately missing integration is reported.
 registerServerSuite(
     "verifyDoctor",
-    "Runs the runtime Doctor and /sculk doctor on Paper 1.21.4 and 26.3, Folia and Canvas and checks the report.",
+    "Runs the runtime Doctor and /sculk doctor on Paper 1.21.4, 26.3 and the 26.4 release candidate, Folia and Canvas " +
+        "and checks the report.",
     serverMatrix().all,
     runPrefix = "doctor",
     firstPort = 25931,

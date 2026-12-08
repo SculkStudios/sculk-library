@@ -49,6 +49,16 @@ val scanPaperApi = tasks.register<CompatibilityScan>("scanPaperApi") {
         "io.papermc.paper.datacomponent.DataComponentTypes",
         "org.bukkit.inventory.MenuType",
         "io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents",
+        // 26.4: TypedKey stops extending Key, sound components take a Sound, and pings gain a contact.
+        "io.papermc.paper.registry.TypedKey",
+        "org.bukkit.Sound",
+        "io.papermc.paper.datacomponent.item.Consumable",
+        "io.papermc.paper.datacomponent.item.Consumable\$Builder",
+        "io.papermc.paper.datacomponent.item.Equippable",
+        "io.papermc.paper.datacomponent.item.Equippable\$Builder",
+        "io.papermc.paper.datacomponent.item.BlocksAttacks\$Builder",
+        "io.papermc.paper.datacomponent.item.consumable.ConsumeEffect",
+        "org.bukkit.event.server.ServerListPingEvent",
     )
     output = layout.buildDirectory.file("compatibility/paper-api.json")
     index = layout.buildDirectory.file("compatibility/paper-api-index.tsv")

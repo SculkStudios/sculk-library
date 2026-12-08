@@ -8,7 +8,6 @@ import org.geysermc.mcprotocollib.network.event.session.SessionAdapter
 import org.geysermc.mcprotocollib.network.factory.ClientNetworkSessionFactory
 import org.geysermc.mcprotocollib.network.packet.Packet
 import org.geysermc.mcprotocollib.network.session.ClientNetworkSession
-import org.geysermc.mcprotocollib.protocol.MinecraftProtocol
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundLoginPacket
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.player.ClientboundPlayerPositionPacket
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.ServerboundChatPacket
@@ -77,7 +76,7 @@ private class SwarmClient(val name: String, private val out: PrintStream) {
     @Volatile private var lastSent = 0L
 
     fun connect(host: String, port: Int) {
-        session = ClientNetworkSessionFactory.factory().setAddress(host, port).setProtocol(MinecraftProtocol(name)).create()
+        session = ClientNetworkSessionFactory.factory().setAddress(host, port).setProtocol(Protocols.create(name)).create()
         session.addListener(
             object : SessionAdapter() {
                 override fun packetReceived(session: Session, packet: Packet) = received(packet)
