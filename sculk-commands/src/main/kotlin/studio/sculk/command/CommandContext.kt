@@ -4,8 +4,11 @@ import net.kyori.adventure.text.Component
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.annotation.SculkStable
 import studio.sculk.text.Text
+import studio.sculk.text.Translations
 import studio.sculk.time.SculkClock
+import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * What an executor sees: who ran the command, the values of its arguments, and a way to answer.
@@ -151,8 +154,61 @@ public class CommandMessages(
     /** For a sender who may use none of the forms. */
     public val helpEmpty: String = "<muted>There is nothing here you can use.",
 ) {
+    // Set only on messages made by translated(), before they are shared.
+    @Volatile
+    private var localize: ((Locale) -> CommandMessages)? = null
+
+    /** These messages in [source]'s language; see [of] with a locale. */
+    public fun of(source: CommandSource): CommandMessages = of(source.locale)
+
+    /**
+     * These messages in [locale]: for messages from [translated], the templates of that locale after
+     * the translations' fallback; for any others, or a null locale, these messages unchanged.
+     */
+    public fun of(locale: Locale?): CommandMessages = locale?.let { localize?.invoke(it) } ?: this
+
+    private fun map(template: (key: String, current: String) -> String): CommandMessages = CommandMessages(
+        unknownCommand = template("unknown-command", unknownCommand),
+        incompleteCommand = template("incomplete-command", incompleteCommand),
+        invalidArgument = template("invalid-argument", invalidArgument),
+        errorContext = template("error-context", errorContext),
+        didYouMean = template("did-you-mean", didYouMean),
+        playersOnly = template("players-only", playersOnly),
+        consoleOnly = template("console-only", consoleOnly),
+        wrongSender = template("wrong-sender", wrongSender),
+        cooldown = template("cooldown", cooldown),
+        confirm = template("confirm", confirm),
+        internalError = template("internal-error", internalError),
+        helpHeader = template("help-header", helpHeader),
+        helpEntry = template("help-entry", helpEntry),
+        helpDescription = template("help-description", helpDescription),
+        helpArgument = template("help-argument", helpArgument),
+        helpClick = template("help-click", helpClick),
+        helpPrevious = template("help-previous", helpPrevious),
+        helpNext = template("help-next", helpNext),
+        helpNoPage = template("help-no-page", helpNoPage),
+        helpEmpty = template("help-empty", helpEmpty),
+    )
+
     @SculkStable
     public companion object {
         public val DEFAULT: CommandMessages = CommandMessages()
+
+        /** The prefix of every key [translated] reads. */
+        public const val KEY_PREFIX: String = "sculk.command."
+
+        /**
+         * Messages read from [translations], one key per template: the property's name in kebab case
+         * after [KEY_PREFIX], such as `sculk.command.players-only`. A key no bundle has keeps
+         * [fallback]'s template. The result holds the default locale's templates; Sculk answers each
+         * sender through [of], in the locale their client reports.
+         */
+        public fun translated(translations: Translations, fallback: CommandMessages = DEFAULT): CommandMessages {
+            val byLocale = ConcurrentHashMap<Locale, CommandMessages>()
+            val at = { locale: Locale -> fallback.map { key, template -> translations.template(KEY_PREFIX + key, locale) ?: template } }
+            return at(translations.defaultLocale).also { messages ->
+                messages.localize = { locale -> byLocale.computeIfAbsent(locale, at) }
+            }
+        }
     }
 }

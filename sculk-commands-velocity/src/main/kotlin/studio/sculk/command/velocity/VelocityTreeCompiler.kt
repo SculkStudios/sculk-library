@@ -98,7 +98,7 @@ internal class VelocityTreeCompiler(
                 }
 
                 else -> {
-                    suggestOrExplain(node.name, node.type, suggestions, messages)
+                    suggestOrExplain(node.name, node.type, suggestions, messages.of(suggestions.source))
                     CompletableFuture.completedFuture(suggestions.offered)
                 }
             }
