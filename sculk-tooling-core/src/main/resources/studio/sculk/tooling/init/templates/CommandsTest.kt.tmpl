@@ -1,0 +1,21 @@
+package {{package}}
+
+import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+import studio.sculk.command.CommandDispatcher
+import studio.sculk.command.CommandResult
+import studio.sculk.testkit.FakeCommandSource
+
+/** Runs the plugin's real command specs without a server, against Sculk's test kit. */
+class CommandsTest {
+    private val dispatcher = CommandDispatcher().apply { register(Commands.hello) }
+
+    @Test
+    fun `hello greets whoever runs it by name`() = runTest {
+        val steve = FakeCommandSource("Steve")
+
+        assertEquals(CommandResult.Success, dispatcher.execute(steve, "hello"))
+        assertEquals(listOf("Hello, Steve!"), steve.plainMessages)
+    }
+}
