@@ -3,15 +3,19 @@ package studio.sculk.registry
 import io.papermc.paper.plugin.bootstrap.BootstrapContext
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents
 import io.papermc.paper.registry.RegistryBuilder
+import io.papermc.paper.registry.RegistryKey
 import io.papermc.paper.registry.TypedKey
 import io.papermc.paper.registry.event.RegistryEventProvider
+import io.papermc.paper.registry.event.RegistryEvents
 import io.papermc.paper.registry.event.WritableRegistry
+import io.papermc.paper.registry.event.type.RegistryEntryAddEventType
 import io.papermc.paper.registry.tag.Tag
 import io.papermc.paper.registry.tag.TagKey
 import net.kyori.adventure.key.Key
 import org.bukkit.Keyed
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.annotation.SculkStable
+import java.lang.reflect.Method
 import java.net.URI
 
 /** The registry event that differs across Paper versions (ADR-0028). Not API. */
@@ -19,7 +23,7 @@ import java.net.URI
 public interface ComposeAdapter {
     public fun <T : Any, B : RegistryBuilder<T>> compose(
         context: BootstrapContext,
-        provider: RegistryEventProvider<T, B>,
+        registry: RegistryKey<T>,
         action: (WritableRegistry<T, B>, ComposeTags) -> Unit,
     )
 }
@@ -29,6 +33,46 @@ public interface ComposeAdapter {
 public interface ComposeTags {
     /** The tag [key], created empty when no datapack defines it. */
     public fun <V : Keyed> tag(key: TagKey<V>): Tag<V>
+}
+
+/**
+ * Finds a registry's events by its key. Paper 26.4 deprecated the per-registry `RegistryEvents`
+ * fields for `RegistryEvents.compose(key)` and `entryAdd(key)`; up to 26.3 only the fields exist,
+ * and a field exists only where its registry accepts entries. Not API.
+ */
+@SculkInternal
+public object RegistryEventLookup {
+    private val providers: Map<RegistryKey<*>, RegistryEventProvider<*, *>> by lazy {
+        RegistryEvents::class.java.fields
+            .mapNotNull { field -> field.get(null) as? RegistryEventProvider<*, *> }
+            .associateBy { it.registryKey() }
+    }
+
+    private val entryAddByKey: Method? by lazy {
+        runCatching { RegistryEvents::class.java.getMethod("entryAdd", RegistryKey::class.java) }.getOrNull()
+    }
+
+    /** The static `RegistryEvents.compose(RegistryKey)` of Paper 26.4 and later, or null on older servers. */
+    public val composeByKey: Method? by lazy {
+        runCatching { RegistryEvents::class.java.getMethod("compose", RegistryKey::class.java) }.getOrNull()
+    }
+
+    /** Whether this server's [registry] accepts new and changed entries during bootstrap. */
+    public fun isWritable(registry: RegistryKey<*>): Boolean = registry in providers
+
+    /** The event provider of [registry]; throws [IllegalArgumentException] when this server's registry accepts no entries. */
+    public fun <T : Any, B : RegistryBuilder<T>> provider(registry: RegistryKey<T>): RegistryEventProvider<T, B> {
+        val provider = requireNotNull(providers[registry]) { "the ${registry.key().asString()} registry accepts no entries on this server" }
+        @Suppress("UNCHECKED_CAST")
+        return provider as RegistryEventProvider<T, B>
+    }
+
+    internal fun <T : Any, B : RegistryBuilder<T>> entryAdd(registry: RegistryKey<T>): RegistryEntryAddEventType<T, B> {
+        val byKey = entryAddByKey ?: return provider<T, B>(registry).entryAdd()
+        require(isWritable(registry)) { "the ${registry.key().asString()} registry accepts no entries on this server" }
+        @Suppress("UNCHECKED_CAST")
+        return byKey.invoke(null, registry) as RegistryEntryAddEventType<T, B>
+    }
 }
 
 internal object RegistryAdapters {
@@ -51,9 +95,11 @@ internal object RegistryAdapters {
 }
 
 /**
- * Runs [compose] once [provider]'s registry is ready for new entries, the point Paper calls
- * freezing on 1.21.4 and composing from 1.21.11. Which registries accept entries depends on the
- * server; the `RegistryEvents` field for a registry exists only where it does.
+ * Runs [compose] once [registry] is ready for new entries, the point Paper calls freezing on
+ * 1.21.4 and composing from 1.21.11. Which registries accept entries depends on the server; this
+ * throws [IllegalArgumentException] for one that does not, so check [isWritableRegistry] first for a
+ * registry newer than the oldest server the plugin supports. [B] is the registry's builder type,
+ * which a [RegistryKey] does not carry on every supported server, so it is named at the call.
  *
  * This and the other bootstrap functions register lifecycle handlers, so they are called from a
  * `PluginBootstrap`, before the registries freeze:
@@ -61,7 +107,7 @@ internal object RegistryAdapters {
  * ```kotlin
  * class ShopBootstrap : PluginBootstrap {
  *     override fun bootstrap(context: BootstrapContext) {
- *         context.composeRegistry(RegistryEvents.ENCHANTMENT) { registry ->
+ *         context.composeRegistry<Enchantment, EnchantmentRegistryEntry.Builder>(RegistryKey.ENCHANTMENT) { registry ->
  *             registry.register(TypedKey.create(RegistryKey.ENCHANTMENT, Key.key("shop:lifesteal"))) { builder -> ... }
  *         }
  *         context.discoverDatapack(javaClass.classLoader, "datapack", "shop")
@@ -71,25 +117,33 @@ internal object RegistryAdapters {
  */
 @SculkStable
 public fun <T : Any, B : RegistryBuilder<T>> BootstrapContext.composeRegistry(
-    provider: RegistryEventProvider<T, B>,
+    registry: RegistryKey<T>,
     compose: (WritableRegistry<T, B>) -> Unit,
 ) {
-    RegistryAdapters.compose.compose(this, provider) { registry, _ -> compose(registry) }
+    RegistryAdapters.compose.compose<T, B>(this, registry) { writable, _ -> compose(writable) }
 }
 
-/** Runs [modify] on the builder of each entry in [keys] as [provider]'s registry adds it, vanilla entries included. */
+/**
+ * Runs [modify] on the builder of each entry in [keys] as [registry] adds it, vanilla entries
+ * included. Throws [IllegalArgumentException] where the registry accepts no changes, as [composeRegistry] does.
+ */
 @SculkStable
 public fun <T : Any, B : RegistryBuilder<T>> BootstrapContext.modifyEntries(
-    provider: RegistryEventProvider<T, B>,
+    registry: RegistryKey<T>,
     keys: Collection<TypedKey<T>>,
     modify: (key: TypedKey<T>, builder: B) -> Unit,
 ) {
     require(keys.isNotEmpty()) { "name at least one entry to modify" }
     val wanted = keys.toSet()
+    val entryAdd = RegistryEventLookup.entryAdd<T, B>(registry)
     lifecycleManager.registerEventHandler(
-        provider.entryAdd().newHandler { event -> if (event.key() in wanted) modify(event.key(), event.builder()) },
+        entryAdd.newHandler { event -> if (event.key() in wanted) modify(event.key(), event.builder()) },
     )
 }
+
+/** Whether this server's [registry] accepts new and changed entries from a plugin bootstrap. */
+@SculkStable
+public fun isWritableRegistry(registry: RegistryKey<*>): Boolean = RegistryEventLookup.isWritable(registry)
 
 /**
  * Adds the datapack in the directory [resource] of the plugin jar as `<plugin>/[id]`, so its data
