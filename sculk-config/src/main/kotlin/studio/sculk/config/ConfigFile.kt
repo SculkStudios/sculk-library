@@ -7,6 +7,7 @@ import studio.sculk.SculkFailure
 import studio.sculk.SculkFailureException
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkScope
@@ -75,6 +76,15 @@ public class ConfigFile<T : Any> internal constructor(
         val saved = synchronized(lock) { write(value) }
         return saved.map(::notifyAll)
     }
+
+    /**
+     * What a [reload] would change in the file now, such as keys an operator deleted that it would add
+     * back, worked out without writing anything or changing [value]. Fails as a [reload] would.
+     *
+     * Blocks on file I/O: never call it on a tick thread.
+     */
+    @SculkExperimental
+    public fun plan(): SculkResult<ConfigPlan> = synchronized(lock) { ConfigLoader.plan(path, serializer, options) }
 
     /** The settings an editor can change, depth first, with their current values; see [ConfigField]. */
     public fun fields(): List<ConfigField> {
@@ -246,4 +256,20 @@ public object SculkConfig {
 
     public inline fun <reified T : Any> load(path: Path, noinline options: ConfigOptions<T>.() -> Unit = {}): SculkResult<ConfigFile<T>> =
         load(path, serializer<T>(), options)
+
+    /**
+     * What [load] would do to [path] with these [options], without writing anything: the migrations
+     * it would run, the keys it would add and the unknown keys it would keep. A file that would fail
+     * to load fails the same way here. Use it for an upgrade preview or a `--dry-run` command.
+     *
+     * Blocks on file I/O: never call it on a tick thread.
+     */
+    @SculkExperimental
+    public fun <T : Any> plan(path: Path, serializer: KSerializer<T>, options: ConfigOptions<T>.() -> Unit = {}): SculkResult<ConfigPlan> =
+        ConfigLoader.plan(path, serializer, ConfigOptions<T>(path.name).apply(options))
+
+    /** [plan] for a reified type. */
+    @SculkExperimental
+    public inline fun <reified T : Any> plan(path: Path, noinline options: ConfigOptions<T>.() -> Unit = {}): SculkResult<ConfigPlan> =
+        plan(path, serializer<T>(), options)
 }
