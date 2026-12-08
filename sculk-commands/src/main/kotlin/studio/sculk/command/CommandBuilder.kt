@@ -335,10 +335,25 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
         this.middleware += middleware
     }
 
-    /** Lets each sender run the executors in this block once per [duration]; see [Cooldown]. */
-    public fun cooldown(duration: Duration) {
-        use(Cooldown(duration))
+    /**
+     * Lets each sender run the executors in this block once per [duration], with a window per value
+     * of the [per] arguments; senders with [bypass] are never held. Windows live in [store], in memory
+     * by default, under this block's path, so blocks sharing a store keep separate windows. See [Cooldown].
+     */
+    public fun cooldown(duration: Duration, vararg per: ArgumentHandle<*>, bypass: String? = null, store: CooldownStore? = null) {
+        use(Cooldown(duration, store ?: MemoryCooldownStore(), path(), per.toList(), bypass))
     }
+
+    /**
+     * Lets each sender run the executors in this block at most [count] times in any [window], counted
+     * per value of the [per] arguments; senders with [bypass] are never limited. See [RateLimit].
+     */
+    public fun rateLimit(count: Int, window: Duration, vararg per: ArgumentHandle<*>, bypass: String? = null) {
+        use(RateLimit(count, window, path(), per.toList(), bypass))
+    }
+
+    /** The words and argument names from the command to this block, such as `kit give`. */
+    private fun path(): String = generateSequence(scope) { it.parent }.map { it.name }.toList().asReversed().joinToString(" ")
 
     /** Asks for the command to be run twice within [window] before it proceeds; see [Confirmation]. */
     public fun confirm(window: Duration) {

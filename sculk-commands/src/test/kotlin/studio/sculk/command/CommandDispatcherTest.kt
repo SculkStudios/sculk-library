@@ -14,7 +14,6 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
-import studio.sculk.annotation.SculkExperimental
 import studio.sculk.testkit.FakeClock
 import studio.sculk.testkit.FakeCommandSource
 import studio.sculk.testkit.FakeCooldownStore
@@ -399,32 +398,74 @@ class CommandDispatcherTest {
         assertEquals(1, runs)
     }
 
-    @OptIn(SculkExperimental::class)
     @Test
-    fun `a cooldown kept in a shared store holds a sender off across cooldown instances`() = runTest {
+    fun `a cooldown kept in a shared store holds a sender off across servers, and only under its own command`() = runTest {
         val store = FakeCooldownStore()
         var runs = 0
         register(
             command("daily") {
-                use(Cooldown(1.hours, store))
+                cooldown(1.hours, store = store)
+                executes { runs++ }
+            },
+        )
+        register(
+            command("weekly") {
+                cooldown(1.hours, store = store)
                 executes { runs++ }
             },
         )
         val otherServer = CommandDispatcher().apply {
             register(
                 command("daily") {
-                    use(Cooldown(1.hours, store))
+                    cooldown(1.hours, store = store)
                     executes { runs++ }
                 },
             )
         }
         dispatcher.execute(steve, "daily")
         otherServer.execute(steve, "daily")
-        assertEquals(1, runs)
-        assertEquals(setOf(steve.uniqueId.toString()), store.running)
-        store.expire(steve.uniqueId.toString())
-        otherServer.execute(steve, "daily")
+        dispatcher.execute(steve, "weekly")
         assertEquals(2, runs)
+        assertEquals(setOf("daily:${steve.uniqueId}", "weekly:${steve.uniqueId}"), store.running)
+        store.expire("daily:${steve.uniqueId}")
+        otherServer.execute(steve, "daily")
+        assertEquals(3, runs)
+    }
+
+    @Test
+    fun `a cooldown per argument value holds each value apart, and the bypass permission skips it`() = runTest {
+        val claimed = mutableListOf<String>()
+        register(
+            command("kit") {
+                val kit = word("kit")
+                cooldown(1.hours, kit, bypass = "kits.nocooldown")
+                executes { claimed += this[kit] }
+            },
+        )
+        dispatcher.execute(steve, "kit food")
+        dispatcher.execute(steve, "kit tools")
+        dispatcher.execute(steve, "kit food")
+        assertEquals(listOf("food", "tools"), claimed)
+        steve.grant("kits.nocooldown")
+        dispatcher.execute(steve, "kit food")
+        assertEquals(listOf("food", "tools", "food"), claimed)
+    }
+
+    @Test
+    fun `a rate limit allows a burst within its window, then holds the sender until the oldest run leaves it`() = runTest {
+        var runs = 0
+        register(
+            command("ping") {
+                rateLimit(3, 10.seconds)
+                executes { runs++ }
+            },
+        )
+        repeat(4) { dispatcher.execute(steve, "ping") }
+        assertEquals(3, runs)
+        assertEquals(listOf("You are using this too often; try again in 10s."), steve.plainMessages)
+        clock.advance(10.seconds)
+        repeat(4) { dispatcher.execute(steve, "ping") }
+        assertEquals(6, runs)
     }
 
     @Test

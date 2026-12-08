@@ -1,6 +1,5 @@
 package studio.sculk.command
 
-import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.time.SculkClock
 import java.util.concurrent.ConcurrentHashMap
@@ -27,16 +26,23 @@ public fun interface CommandMiddleware {
  * command blocks that share a name share a cooldown. A refused sender is told
  * [CommandMessages.cooldown] from the context's messages, and windows are measured on its clock.
  *
+ * A window's key is [name], the sender and the values of the [per] arguments, so `per = kit` gives
+ * each kit its own window, and two cooldowns sharing a [store] hold each other off only under the
+ * same name. A sender with the [bypass] permission is never held and starts no window.
+ *
  * Anti-spam, not entitlement: with the default store the windows live in this server's memory, are
  * lost on restart and are not shared with other servers. A once-a-day reward or anything worth
  * duplicating is recorded in the plugin's own data, or in a [CooldownStore] that persists.
  */
 @SculkStable
-@OptIn(SculkExperimental::class)
-public class Cooldown @SculkExperimental constructor(public val duration: Duration, private val store: CooldownStore) :
-    CommandMiddleware {
-    /** A cooldown whose windows live in this server's memory. */
-    public constructor(duration: Duration) : this(duration, MemoryCooldownStore())
+public class Cooldown(
+    public val duration: Duration,
+    private val store: CooldownStore = MemoryCooldownStore(),
+    public val name: String = "",
+    per: List<ArgumentHandle<*>> = emptyList(),
+    public val bypass: String? = null,
+) : CommandMiddleware {
+    public val per: List<ArgumentHandle<*>> = per.toList()
 
     init {
         require(duration.isPositive() && duration.isFinite()) { "A cooldown must be positive and finite, but was $duration." }
@@ -46,7 +52,8 @@ public class Cooldown @SculkExperimental constructor(public val duration: Durati
     internal val trackedSenders: Int get() = (store as? MemoryCooldownStore)?.size ?: 0
 
     override suspend fun intercept(context: CommandContext, proceed: suspend () -> Unit) {
-        val remaining = store.start(senderKey(context.source), duration, context.clock)
+        if (bypass != null && context.source.hasPermission(bypass)) return proceed()
+        val remaining = store.start(windowKey(name, context, per), duration, context.clock)
         if (remaining != null) {
             context.reply(context.messages.cooldown, "remaining" to readable(remaining))
             return
@@ -56,11 +63,70 @@ public class Cooldown @SculkExperimental constructor(public val duration: Durati
 }
 
 /**
+ * Lets each sender run the command at most [count] times in any [window], for commands where a short
+ * burst is fine but a stream is not. Keys, [per] and [bypass] work as [Cooldown]'s do. A refused
+ * sender is told [CommandMessages.rateLimited] with the time until the oldest run leaves the window.
+ * The runs are counted in this server's memory; see [Cooldown] for what that means.
+ */
+@SculkStable
+public class RateLimit(
+    public val count: Int,
+    public val window: Duration,
+    public val name: String = "",
+    per: List<ArgumentHandle<*>> = emptyList(),
+    public val bypass: String? = null,
+) : CommandMiddleware {
+    public val per: List<ArgumentHandle<*>> = per.toList()
+    private val runs = ConcurrentHashMap<String, LongArray>()
+    private val sweeper = Sweeper()
+
+    init {
+        require(count > 0) { "A rate limit allows at least one run, but was $count." }
+        require(window.isPositive() && window.isFinite()) { "A rate limit window must be positive and finite, but was $window." }
+    }
+
+    /** Senders with runs still in the window and not yet swept. */
+    internal val trackedSenders: Int get() = runs.size
+
+    override suspend fun intercept(context: CommandContext, proceed: suspend () -> Unit) {
+        if (bypass != null && context.source.hasPermission(bypass)) return proceed()
+        val now = context.clock.monotonicNanos()
+        val span = window.inWholeNanoseconds
+        sweeper.sweep(runs, now, span) { started -> started.all { now - it >= span } }
+        var wait: Long? = null
+        // The run times of one key form a ring of `count` slots; the oldest slot decides, in one step per key.
+        runs.compute(windowKey(name, context, per)) { _, current ->
+            val ring = current ?: LongArray(count) { now - span }
+            val oldest = ring.indices.minBy { ring[it] - now }
+            if (now - ring[oldest] < span) {
+                wait = span - (now - ring[oldest])
+                ring
+            } else {
+                ring.copyOf().also { it[oldest] = now }
+            }
+        }
+        val left = wait
+        if (left != null) {
+            context.reply(context.messages.rateLimited, "remaining" to readable(left.nanoseconds))
+            return
+        }
+        proceed()
+    }
+}
+
+/** [name], the sender and the values of [per], which tell one window or run count from another. */
+private fun windowKey(name: String, context: CommandContext, per: List<ArgumentHandle<*>>): String = buildString {
+    if (name.isNotEmpty()) append(name).append(':')
+    append(senderKey(context.source))
+    per.forEach { append(':').append(context[it]) }
+}
+
+/**
  * Where [Cooldown] keeps its windows. The default keeps them in memory; a store that persists or is
  * shared between servers makes a cooldown hold across restarts and the network. Implementations are
  * thread-safe and [start] is atomic per key.
  */
-@SculkExperimental
+@SculkStable
 public interface CooldownStore {
     /**
      * Starts a window of [duration] for [key] unless one is running; null when it started, otherwise
@@ -71,7 +137,6 @@ public interface CooldownStore {
 }
 
 /** Windows in this server's memory, on the caller's monotonic time; expired ones are swept as new runs arrive. */
-@OptIn(SculkExperimental::class)
 internal class MemoryCooldownStore : CooldownStore {
     private val windows = ConcurrentHashMap<String, Long>()
     private val sweeper = Sweeper()

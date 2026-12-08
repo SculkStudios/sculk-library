@@ -148,7 +148,8 @@ public final class studio/sculk/command/CommandBuilder {
 	public static synthetic fun choice$default (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;Ljava/util/Map;ZILjava/lang/Object;)Lstudio/sculk/command/ArgumentHandle;
 	public final fun confirm-LRDsOJo (J)V
 	public final fun console (Lkotlin/jvm/functions/Function2;)V
-	public final fun cooldown-LRDsOJo (J)V
+	public final fun cooldown-rnQQ1Ag (J[Lstudio/sculk/command/ArgumentHandle;Ljava/lang/String;Lstudio/sculk/command/CooldownStore;)V
+	public static synthetic fun cooldown-rnQQ1Ag$default (Lstudio/sculk/command/CommandBuilder;J[Lstudio/sculk/command/ArgumentHandle;Ljava/lang/String;Lstudio/sculk/command/CooldownStore;ILjava/lang/Object;)V
 	public final fun describe (Lstudio/sculk/command/ArgumentHandle;Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
 	public final fun double (Ljava/lang/String;DD)Lstudio/sculk/command/ArgumentHandle;
 	public static synthetic fun double$default (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;DDILjava/lang/Object;)Lstudio/sculk/command/ArgumentHandle;
@@ -178,6 +179,8 @@ public final class studio/sculk/command/CommandBuilder {
 	public final fun optional (Lstudio/sculk/command/ArgumentHandle;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/command/ArgumentHandle;
 	public final fun permission (Lstudio/sculk/permission/PermissionCheck;)V
 	public final fun player (Lkotlin/jvm/functions/Function2;)V
+	public final fun rateLimit-dWUq8MI (IJ[Lstudio/sculk/command/ArgumentHandle;Ljava/lang/String;)V
+	public static synthetic fun rateLimit-dWUq8MI$default (Lstudio/sculk/command/CommandBuilder;IJ[Lstudio/sculk/command/ArgumentHandle;Ljava/lang/String;ILjava/lang/Object;)V
 	public final fun requires (Lkotlin/jvm/functions/Function1;)V
 	public final fun setDescription (Ljava/lang/String;)V
 	public final fun setPermission (Ljava/lang/String;)V
@@ -262,8 +265,8 @@ public final class studio/sculk/command/CommandMessages {
 	public static final field Companion Lstudio/sculk/command/CommandMessages$Companion;
 	public static final field KEY_PREFIX Ljava/lang/String;
 	public fun <init> ()V
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getConfirm ()Ljava/lang/String;
 	public final fun getConsoleOnly ()Ljava/lang/String;
 	public final fun getCooldown ()Ljava/lang/String;
@@ -282,6 +285,7 @@ public final class studio/sculk/command/CommandMessages {
 	public final fun getInternalError ()Ljava/lang/String;
 	public final fun getInvalidArgument ()Ljava/lang/String;
 	public final fun getPlayersOnly ()Ljava/lang/String;
+	public final fun getRateLimited ()Ljava/lang/String;
 	public final fun getUnknownCommand ()Ljava/lang/String;
 	public final fun getWrongSender ()Ljava/lang/String;
 	public final fun of (Ljava/util/Locale;)Lstudio/sculk/command/CommandMessages;
@@ -444,9 +448,12 @@ public final class studio/sculk/command/Confirmation : studio/sculk/command/Comm
 }
 
 public final class studio/sculk/command/Cooldown : studio/sculk/command/CommandMiddleware {
-	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (JLstudio/sculk/command/CooldownStore;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLstudio/sculk/command/CooldownStore;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLstudio/sculk/command/CooldownStore;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getBypass ()Ljava/lang/String;
 	public final fun getDuration-UwyO8pc ()J
+	public final fun getName ()Ljava/lang/String;
+	public final fun getPer ()Ljava/util/List;
 	public fun intercept (Lstudio/sculk/command/CommandContext;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
@@ -514,6 +521,17 @@ public final class studio/sculk/command/HelpEntry {
 
 public final class studio/sculk/command/PlayerContext : studio/sculk/command/CommandContext {
 	public final fun getUniqueId ()Ljava/util/UUID;
+}
+
+public final class studio/sculk/command/RateLimit : studio/sculk/command/CommandMiddleware {
+	public synthetic fun <init> (IJLjava/lang/String;Ljava/util/List;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (IJLjava/lang/String;Ljava/util/List;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getBypass ()Ljava/lang/String;
+	public final fun getCount ()I
+	public final fun getName ()Ljava/lang/String;
+	public final fun getPer ()Ljava/util/List;
+	public final fun getWindow-UwyO8pc ()J
+	public fun intercept (Lstudio/sculk/command/CommandContext;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class studio/sculk/command/Requirement {
