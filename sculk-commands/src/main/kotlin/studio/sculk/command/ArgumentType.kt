@@ -146,9 +146,15 @@ public sealed class BuiltinArgument<T : Any> : ArgumentType<T> {
      * command tree itself, so the client underlines a wrong one as it is typed.
      */
     @SculkStable
-    public class ChoiceArgument<T : Any> internal constructor(choices: Map<String, T>, public val ignoreCase: Boolean = true) :
-        BuiltinArgument<T>() {
+    public class ChoiceArgument<T : Any> internal constructor(
+        choices: Map<String, T>,
+        public val ignoreCase: Boolean = true,
+        descriptions: Map<String, String> = emptyMap(),
+    ) : BuiltinArgument<T>() {
         public val choices: Map<String, T> = if (ignoreCase) choices.mapKeys { it.key.lowercase() } else choices.toMap()
+
+        /** A MiniMessage template per word, shown as the word's suggestion tooltip and in help. */
+        public val descriptions: Map<String, String> = if (ignoreCase) descriptions.mapKeys { it.key.lowercase() } else descriptions.toMap()
 
         init {
             require(this.choices.isNotEmpty()) { "A choice argument needs at least one choice." }
@@ -172,7 +178,10 @@ public sealed class BuiltinArgument<T : Any> : ArgumentType<T> {
         }
 
         override fun suggest(suggestions: Suggestions) {
-            suggestions.addAll(choices.keys)
+            choices.keys.forEach { word ->
+                val description = descriptions[word]
+                if (description == null) suggestions.add(word) else suggestions.add(word, description)
+            }
         }
     }
 
