@@ -38,13 +38,13 @@ import java.lang.invoke.MethodType
  * soon as they are registered; closing the scope removes them.
  */
 @SculkStable
-public class Recipes internal constructor(private val server: Server) {
+public class Recipes internal constructor(private val server: Server, private val pluginScope: ResourceScope) {
     /**
      * Adds every one of [specs] and returns a handle that removes them, also run when [scope]
-     * closes. Throws [IllegalArgumentException] when a key is taken, a tag or trim pattern does not
+     * closes; by default that is the plugin's scope. Throws [IllegalArgumentException] when a key is taken, a tag or trim pattern does not
      * exist, or the server refuses a recipe; nothing stays registered in that case.
      */
-    public fun register(scope: ResourceScope, vararg specs: RecipeSpec): SculkHandle {
+    public fun register(vararg specs: RecipeSpec, scope: ResourceScope = pluginScope): SculkHandle {
         require(specs.map { it.key }.distinct().size == specs.size) { "each recipe key may appear once" }
         val added = mutableListOf<RecipeSpec>()
         try {
@@ -216,4 +216,4 @@ public class Recipes internal constructor(private val server: Server) {
 
 /** The [Recipes] of [runtime]'s plugin: made on the first call, the same instance on every later one. */
 @SculkStable
-public fun Recipes(runtime: PaperRuntime): Recipes = runtime.service(Recipes::class) { Recipes(runtime.plugin.server) }
+public fun Recipes(runtime: PaperRuntime): Recipes = runtime.service(Recipes::class) { Recipes(runtime.plugin.server, runtime.scope.resources) }

@@ -57,7 +57,7 @@ public class PathParam<T : Any> private constructor(
          * The rest of the path, as `{name...}` at the end of a pattern, checked by [SafePath]: a request
          * whose rest is not a safe relative path does not match.
          */
-        public fun path(name: String): PathParam<SafePath> = PathParam(name, "path", true) { SafePath.parse(it) }
+        public fun path(name: String): PathParam<SafePath> = PathParam(name, "path", true) { SafePath.parseOrNull(it) }
 
         private const val UUID_LENGTH = 36
     }

@@ -289,7 +289,7 @@ dependencies {
 ```kotlin
 import studio.sculk.effect.packets.PositionalWaypoints
 
-val waypoints = PositionalWaypoints.find(sculk).getOrThrow()
+val waypoints = positionalWaypoints(sculk).getOrThrow()
 val camp = waypoints.show(campLocation, WaypointSpec(WaypointStyle.BOWTIE, Color.LIME, range = 500.0), listOf(player.uniqueId))
     .getOrThrow()
 camp.show(teammate.uniqueId)

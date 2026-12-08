@@ -11,7 +11,7 @@ import studio.sculk.runtime.SculkRuntime
 
 /**
  * Finds PacketEvents. Links only Paper: the backend class, which links PacketEvents, is loaded by
- * name once the plugin is known to be enabled (ADR-0028). Not API; `Packets(runtime)` loads it.
+ * name once the plugin is known to be enabled (ADR-0028). Not API; `packets(runtime)` loads it.
  */
 @SculkInternal
 public class PacketEventsProvider : PacketBackendProvider {

@@ -44,7 +44,7 @@ public open class CommandContext internal constructor(
      * The value of [argument]. An optional argument the sender left out reads as its default, or
      * null. Reading an argument that is not on the path that ran is a wiring bug and throws.
      */
-    public operator fun <T> get(argument: ArgumentHandle<T>): T {
+    public operator fun <T> get(argument: ArgumentRef<T>): T {
         val declaration = argument.declaration
         val group = declaration.flags
         val value = when {
@@ -68,7 +68,7 @@ public open class CommandContext internal constructor(
             source: CommandSource,
             input: String,
             label: String,
-            values: Map<ArgumentHandle<*>, Any?>,
+            values: Map<ArgumentRef<*>, Any?>,
             text: Text,
             messages: CommandMessages,
             clock: SculkClock,
@@ -76,7 +76,7 @@ public open class CommandContext internal constructor(
     }
 
     /** True when the sender typed [argument], rather than leaving an optional one out. */
-    public fun isPresent(argument: ArgumentHandle<*>): Boolean {
+    public fun isPresent(argument: ArgumentRef<*>): Boolean {
         val group = argument.declaration.flags ?: return argument.declaration in values
         return (values[group] as? FlagValues)?.contains(argument.name) == true
     }

@@ -100,7 +100,7 @@ class RecipesCheckPlugin : JavaPlugin() {
             RecipeSpec.Brewing(key("brew"), Ingredient.of(Material.POTION), Ingredient.of(Material.ECHO_SHARD), item(Material.EXPERIENCE_BOTTLE)),
         )
         results.verdict("every-type-registers") {
-            recipes.register(scope, *specs.toTypedArray())
+            recipes.register(*specs.toTypedArray(), scope = scope)
             val found = mapOf(
                 "blast" to (server.getRecipe(key("blast")) as? BlastingRecipe)?.cookingTime,
                 "cut" to (server.getRecipe(key("cut")) is StonecuttingRecipe),
@@ -132,7 +132,8 @@ class RecipesCheckPlugin : JavaPlugin() {
         results.verdict("taken-keys-are-refused-and-nothing-stays") {
             val other = ResourceScope.root("duplicate")
             val refused = runCatching {
-                recipes.register(other, RecipeSpec.Stonecutting(key("fresh"), Ingredient.of(Material.FLINT), item(Material.GRAVEL)), specs.first())
+                val fresh = RecipeSpec.Stonecutting(key("fresh"), Ingredient.of(Material.FLINT), item(Material.GRAVEL))
+                recipes.register(fresh, specs.first(), scope = other)
             }.exceptionOrNull()
             other.close()
             (refused is IllegalArgumentException && server.getRecipe(key("fresh")) == null) to "refused $refused, fresh ${server.getRecipe(key("fresh"))}"
@@ -160,14 +161,14 @@ class RecipesCheckPlugin : JavaPlugin() {
             val renamed = item(Material.ECHO_SHARD) { customName = "Sculk Dust" }
             val refused = onGlobal {
                 runCatching {
-                    recipes.register(scope, RecipeSpec.Brewing(key("forgeable"), Ingredient.of(Material.POTION), Ingredient.exact(renamed), item(Material.GLASS_BOTTLE)))
+                    recipes.register(RecipeSpec.Brewing(key("forgeable"), Ingredient.of(Material.POTION), Ingredient.exact(renamed), item(Material.GLASS_BOTTLE)), scope = scope)
                 }.exceptionOrNull()
             }
             (refused is IllegalArgumentException && server.getRecipe(key("forgeable")) == null) to "refused $refused"
         }
         results.verdict("a-brewing-recipe-brews-in-a-real-stand") {
             onGlobal {
-                recipes.register(scope, RecipeSpec.Brewing(key("dust"), Ingredient.of(Material.POTION), Ingredient.exact(dust), item(Material.EXPERIENCE_BOTTLE) { name = "Brewed" }))
+                recipes.register(RecipeSpec.Brewing(key("dust"), Ingredient.of(Material.POTION), Ingredient.exact(dust), item(Material.EXPERIENCE_BOTTLE) { name = "Brewed" }), scope = scope)
             }
             val kind = server.getRecipe(key("dust"))?.javaClass?.simpleName
             val made = brew(at, dust.create())

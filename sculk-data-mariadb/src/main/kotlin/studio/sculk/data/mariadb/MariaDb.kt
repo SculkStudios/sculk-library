@@ -3,10 +3,10 @@ package studio.sculk.data.mariadb
 import studio.sculk.SculkResult
 import studio.sculk.Secret
 import studio.sculk.annotation.SculkExperimental
-import studio.sculk.data.DatabaseConfig
+import studio.sculk.data.DatabaseSettings
 import studio.sculk.data.DatabaseDriver
 import studio.sculk.data.DatabaseEngine
-import studio.sculk.data.DatabaseSettings
+import studio.sculk.data.DatabaseConfig
 import studio.sculk.data.Dialect
 import studio.sculk.data.DriverSupport
 import studio.sculk.map
@@ -17,10 +17,10 @@ import java.nio.file.Path
  * Sculk never bundles it (LGPL-2.1): list it in `paper-plugin.yml` libraries or install it on the
  * server. For MySQL servers use `sculk-data-mysql`.
  *
- * Unless the config sets them, connections time out after ten seconds connecting and five minutes
+ * Unless the settings set them, connections time out after ten seconds connecting and five minutes
  * waiting on the socket (`connectTimeout`, `socketTimeout`, in milliseconds). Connector/J 4 requires a
  * verified TLS connection by default (`sslMode=verify-full`); a server without TLS needs an `sslMode`
- * property in the config.
+ * property in the settings.
  */
 @SculkExperimental
 public object MariaDb : DatabaseDriver {
@@ -30,12 +30,12 @@ public object MariaDb : DatabaseDriver {
 
     override val library: String get() = "MariaDB Connector/J (org.mariadb.jdbc:mariadb-java-client)"
 
-    override fun prepare(config: DatabaseConfig): DatabaseConfig = config.with { properties = DEFAULTS + properties }
+    override fun prepare(settings: DatabaseSettings): DatabaseSettings = settings.with { properties = DEFAULTS + properties }
 
     override val engine: DatabaseEngine get() = DatabaseEngine.MARIADB
 
-    override fun configure(settings: DatabaseSettings, dataFolder: Path): SculkResult<DatabaseConfig> =
-        server(settings.host, settings.database, settings.username, settings.password, settings.port ?: engine.defaultPort ?: 0)
+    override fun configure(config: DatabaseConfig, dataFolder: Path): SculkResult<DatabaseSettings> =
+        server(config.host, config.database, config.username, config.password, config.port ?: engine.defaultPort ?: 0)
 
     /**
      * A database on the MariaDB server at [host]. Fails with [studio.sculk.SculkFailure.InvalidInput]
@@ -49,8 +49,8 @@ public object MariaDb : DatabaseDriver {
         port: Int = 3306,
         name: String = "mariadb",
         maximumPoolSize: Int = 10,
-    ): SculkResult<DatabaseConfig> = DriverSupport.server("mariadb", "MariaDB", host, port, database).map { url ->
-        DatabaseConfig(this, url, username, password, name, maximumPoolSize)
+    ): SculkResult<DatabaseSettings> = DriverSupport.server("mariadb", "MariaDB", host, port, database).map { url ->
+        DatabaseSettings(this, url, username, password, name, maximumPoolSize)
     }
 
     private val DEFAULTS = mapOf("connectTimeout" to "10000", "socketTimeout" to "300000")

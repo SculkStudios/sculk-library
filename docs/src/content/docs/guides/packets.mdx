@@ -41,18 +41,18 @@ them at run time, as plugins have done for a decade. Read `LICENSING.md` if you 
 ## Finding a backend
 
 ```kotlin
-val packets = Packets(sculk).getOrElse { failure ->
+val packets = packets(sculk).getOrElse { failure ->
     logger.warning("No packet plugin: ${failure.message}")
     return
 }
 logger.info("Packets over ${packets.backend}")
 ```
 
-`Packets(sculk)` returns `UnsupportedCapability` when neither PacketEvents nor ProtocolLib is
+`packets(sculk)` returns `UnsupportedCapability` when neither PacketEvents nor ProtocolLib is
 installed and enabled, naming why each was not used. Call it once the packet plugin has enabled:
 from `start` with the plugin in `softdepend` or `depend`. The first call that finds a backend makes
-the plugin's one packet engine; every later call, and every `find` in the packet modules
-(`PacketBoards`, `PacketSceneTexts`, `PacketNpcs`, `PositionalWaypoints`), shares it, and it closes
+the plugin's one packet engine; every later call, and the packet modules' entry points
+(`packetBoards`, `packetSceneTexts`, `packetNpcs`, `positionalWaypoints`), share it, and it closes
 with the runtime. A failure is not kept, so calling again later tries again. `backends` takes
 provider class names to try in order; `PacketBackends.DEFAULT` is PacketEvents, then ProtocolLib.
 

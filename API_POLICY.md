@@ -30,10 +30,15 @@ informational for the compiler.
 
 ## Ownership
 
-Two shapes, and no others in public API:
+Four shapes, and no others in public API:
 
-- A platform-bound service (menus, dialogs, NPCs, worlds, integrations such as LuckPerms or Vault) is
-  reached through the runtime, `X(runtime)`, cached per runtime. It lives as long as the runtime.
+- A platform-bound service (menus, dialogs, NPCs, worlds, recipes) is reached through the runtime,
+  `X(runtime)`, cached per runtime. It lives as long as the runtime.
+- A capability that may be missing (an integration such as LuckPerms or Vault, a packet backend, a
+  surface drawn over one) is a lowerCamel function named for what it gives, `luckPerms()`,
+  `packets(runtime)`, `packetBoards(runtime)`, returning `SculkResult<T>`. It takes the runtime when
+  the adapter acts for the calling plugin (registers a listener, an expansion or a task); one that
+  only reads a process-wide upstream takes none, so a neutral module stays neutral.
 - A resource a plugin opens (database pool, cache, Valkey connection, network node, web server,
   Discord bot, pack host, update checks) comes from `X.open(scope: SculkScope, settings, ...)`: the
   owning scope first, then the settings, then collaborators such as an engine, a transport or a log.
@@ -41,6 +46,63 @@ Two shapes, and no others in public API:
   closed earlier. A collaborator passed to `open`, such as a `NetworkTransport`, belongs to the
   handle `open` returns. Neutral modules take a `SculkScope`, never a platform runtime, a bare
   `CoroutineScope` or a `ResourceScope`.
+- A thing a service hands out (a recipe, a loot rule, a click callback, a chunk ticket, an NPC) is
+  `service.verb(what, scope = this.scope)`: the arguments that describe it, then the scope that owns
+  it, then a trailing lambda if any. A service reached through a runtime defaults the scope to the
+  plugin's; one with no runtime (`TranslationFiles`, `PlayerViews`) takes it required, in the same
+  place. It returns the `SculkHandle` subtype that undoes it.
+
+## Naming
+
+Verbs:
+
+| Verb | Means | Returns |
+| --- | --- | --- |
+| `open` | A resource with a lifetime, the third ownership shape above. Never a screen. | `SculkResult<X>` where `X : SculkHandle` |
+| `show` | Something a player sees: a menu, a dialog, a book, a HUD. | The session, or `SculkResult` when the content can be refused |
+| `register` | Something added to a registry the server or a service keeps: recipes, translations, loot rules, click callbacks, item providers. | `SculkHandle` |
+| `spawn` | An object in the world: an NPC, a scene, a display. | The object, which is a `SculkHandle` |
+| `attach` | Behaviour bound to something that already exists: a board to a player, text to an entity. | `SculkHandle` |
+| `find` | A lookup where absence is normal. | `T?`, null meaning absent; `SculkResult<T?>` when the lookup does I/O |
+| `get` | A lookup where absence is a failure. | `T`, throwing for a programmer error, or `SculkResult<T>` when the key or the platform decides. Never `T?`, except `operator fun get`, which keeps `Map` semantics for index syntax |
+| `require` | A precondition. | `T`, or throws `IllegalArgumentException` or `IllegalStateException` |
+| `resolve` | Text or a reference turned into a live object, such as a world name into a `World`. | `SculkResult<T>`, the failure naming what was wrong |
+| `parse` | Text turned into a value with no lookup. | `SculkResult<T>`; `parseOrNull` returns `T?` where the caller needs no message |
+| `load` | I/O. | `SculkResult<T>` |
+| `create`, `build` | A value, such as `ItemSpec.create`, or a persistent server object the result names (`Worlds.create`). Never something a scope owns. | The value |
+
+A domain verb that says more than these is welcome (`Worlds.ticket`, `Entities.sit`,
+`MapScreens.draw`); a generic one that says less is not.
+
+Conversions follow the standard library: `toX()`, and `toXOrNull()` when the conversion can miss
+(`StoredLocation.toLocationOrNull()`). A noun-named accessor (`channel(name)`, `npc(entity)`) reads a
+property-like value and may return null; its KDoc says what null means. Caches keep the
+`get`/`getAll`/`getIfPresent` vocabulary every JVM cache uses, where `get` loads on a miss.
+
+Suffixes:
+
+| Suffix | Means |
+| --- | --- |
+| `Spec` | An immutable definition, compiled to a platform object. |
+| `Config` | The `@Serializable` file form of a spec or a section, edited by server owners, with `toSpec()` or `toSettings()`. |
+| `Settings` | What `open` or a service factory takes. It may also be `@Serializable` when it holds nothing the file cannot. |
+| `Options` | Optional per-call arguments. |
+| `Ref` | A typed reference that is not closable, such as `ArgumentRef`. |
+| `Handle` | A `SculkHandle` subtype with no better domain noun (`EffectHandle`, `GoalHandle`). Name the rest for what they are: `Seat`, `ChunkTicket`, `WebServer`. |
+| `Bridge` | An integration whose upstream plugin is its identity (`LuckPermsBridge`). A capability several upstreams can serve takes the capability's name (`Economy`, `ClientVersions`). |
+| `Fake`, `Recording`, `Tester` | An in-memory implementation, a capturing one, and a driver for tests. |
+
+Services are named for the feature: plural when they manage many things (`Menus`, `Npcs`), singular
+when they are the feature (`Chat`, `Loot`). A platform prefix (`PaperConnections`,
+`VelocityConnections`) marks a service whose surface differs per platform.
+
+No public type name appears in two published modules. When two meanings are real, the narrower one
+takes its feature as a prefix (`DiscordCommandSpec` beside `CommandSpec`) or a more exact noun
+(`RequestLimit` for the web server beside the command `RateLimit`, `EntityMeta` beside the
+`EntityMetadata` packet). `@SculkInternal` tooling types are exempt. The two geometry vocabularies are
+deliberate: `Vec3`, `Rotation` and `Transform` in `sculk-scenes` are `Float`, as display entities
+store them; `Vec3d`, `Rotation3d` and `Transform3d` in `sculk-effects` are `Double`, as particle
+paths need.
 
 ## Binary compatibility
 

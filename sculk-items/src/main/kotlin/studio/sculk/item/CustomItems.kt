@@ -43,7 +43,7 @@ public interface CustomItemProvider {
  * and living as long as the runtime.
  */
 @SculkStable
-public fun CustomItems(runtime: PaperRuntime): CustomItems = runtime.service(CustomItems::class) { CustomItems() }
+public fun CustomItems(runtime: PaperRuntime): CustomItems = runtime.service(CustomItems::class) { CustomItems(runtime.scope) }
 
 /**
  * Every custom item a plugin knows: its own [ItemSpec]s with an [ItemSpec.id], and those of the
@@ -51,28 +51,28 @@ public fun CustomItems(runtime: PaperRuntime): CustomItems = runtime.service(Cus
  *
  * ```kotlin
  * val items = CustomItems(sculk)
- * items.define(sculk.scope, blade)                 // blade.id = shop:sculk_blade
+ * items.define(blade)                               // blade.id = shop:sculk_blade
  * val stack = items.create(Key.key("shop:sculk_blade")).getOrThrow()
  * items.identify(stack)                              // shop:sculk_blade
  * ```
  */
 @SculkStable
-public class CustomItems internal constructor() {
+public class CustomItems internal constructor(private val pluginScope: SculkScope) {
     private val specs = ConcurrentHashMap<Key, ItemSpec>()
     private val providers = CopyOnWriteArrayList<CustomItemProvider>()
 
     /**
-     * Makes [spec] available by its id until [scope] closes or the returned handle is closed. A second
-     * definition of one id is a wiring bug and throws [IllegalStateException].
+     * Makes [spec] available by its id until [scope], the plugin's by default, closes or the returned
+     * handle is closed. A second definition of one id is a wiring bug and throws [IllegalStateException].
      */
-    public fun define(scope: SculkScope, spec: ItemSpec): SculkHandle {
+    public fun define(spec: ItemSpec, scope: SculkScope = pluginScope): SculkHandle {
         val id = requireNotNull(spec.id) { "a custom item needs an id; set ItemSpec.id" }
         check(specs.putIfAbsent(id, spec) == null) { "custom item $id is defined twice" }
         return scope.resources.handle { specs.remove(id, spec) }
     }
 
-    /** Adds [provider] until [scope] closes or the returned handle is closed. */
-    public fun register(scope: SculkScope, provider: CustomItemProvider): SculkHandle {
+    /** Adds [provider] until [scope], the plugin's by default, closes or the returned handle is closed. */
+    public fun register(provider: CustomItemProvider, scope: SculkScope = pluginScope): SculkHandle {
         providers += provider
         return scope.resources.handle { providers.remove(provider) }
     }

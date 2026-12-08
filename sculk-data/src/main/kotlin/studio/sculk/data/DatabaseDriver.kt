@@ -21,19 +21,19 @@ public interface DatabaseDriver {
     public val library: String
 
     /**
-     * [config] with what this engine requires: a pool size it can serve, per-connection settings.
+     * [settings] with what this engine requires: a pool size it can serve, per-connection properties.
      * Called once when the database opens.
      */
-    public fun prepare(config: DatabaseConfig): DatabaseConfig = config
+    public fun prepare(settings: DatabaseSettings): DatabaseSettings = settings
 
-    /** The engine a [DatabaseSettings] file names to pick this driver, or null when settings cannot pick it. */
+    /** The engine a [DatabaseConfig] file names to pick this driver, or null when a file cannot pick it. */
     public val engine: DatabaseEngine? get() = null
 
     /**
-     * A config for [settings], whose engine is [engine], before [DatabaseSettings.pool] is applied.
+     * The settings for [config], whose engine is [engine], before [DatabaseConfig.pool] is applied.
      * Fails with [studio.sculk.SculkFailure.InvalidInput] for a location the engine refuses; by default
-     * with [studio.sculk.SculkFailure.UnsupportedCapability], for a driver settings cannot pick.
+     * with [studio.sculk.SculkFailure.UnsupportedCapability], for a driver a file cannot pick.
      */
-    public fun configure(settings: DatabaseSettings, dataFolder: Path): SculkResult<DatabaseConfig> =
-        SculkFailure.UnsupportedCapability("Configuring $library from a settings file", "the driver does not read DatabaseSettings")
+    public fun configure(config: DatabaseConfig, dataFolder: Path): SculkResult<DatabaseSettings> =
+        SculkFailure.UnsupportedCapability("Configuring $library from a configuration file", "the driver does not read DatabaseConfig")
 }

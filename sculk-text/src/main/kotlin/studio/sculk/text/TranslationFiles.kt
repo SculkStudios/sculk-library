@@ -37,7 +37,7 @@ public class TranslationFiles private constructor(private val loader: () -> Scul
      * moment. The source is removed when [scope] closes or the returned handle does, whichever
      * comes first.
      */
-    public fun register(scope: ResourceScope, name: Key): SculkHandle {
+    public fun register(name: Key, scope: ResourceScope): SculkHandle {
         val translator = TranslationsTranslator(name, current.text) { current }
         GlobalTranslator.translator().addSource(translator)
         val removal = SculkHandle.once { GlobalTranslator.translator().removeSource(translator) }

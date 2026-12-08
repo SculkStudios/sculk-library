@@ -109,7 +109,7 @@ log as a warning with the failure's `describe()`. Pass your own to count them or
 elsewhere:
 
 ```kotlin
-val database = Database.open(sculk.scope, config, onFailure = { failure -> metrics.count(failure) }).getOrElse { return }
+val database = Database.open(sculk.scope, settings, onFailure = { failure -> metrics.count(failure) }).getOrElse { return }
 ```
 
 A reporter runs on whatever thread found the failure, often a network or pool thread, so it must
@@ -133,7 +133,7 @@ val failures = Failures.open(
     ),
     listOf(FailureSink.log(sculk.log), FailureSink.file(dataFolder.toPath().resolve("failures.log"))),
 )
-val database = Database.open(sculk.scope, config, onFailure = failures).getOrElse { return }
+val database = Database.open(sculk.scope, settings, onFailure = failures).getOrElse { return }
 ```
 
 | Filter | What it does |

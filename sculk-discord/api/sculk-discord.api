@@ -114,13 +114,13 @@ public final class studio/sculk/discord/ClassicMessage : studio/sculk/discord/Di
 	public fun validate ()Lstudio/sculk/SculkResult;
 }
 
-public final class studio/sculk/discord/CommandContext : java/lang/Enum {
-	public static final field BOT_DM Lstudio/sculk/discord/CommandContext;
-	public static final field GUILD Lstudio/sculk/discord/CommandContext;
-	public static final field PRIVATE_CHANNEL Lstudio/sculk/discord/CommandContext;
+public final class studio/sculk/discord/InteractionContext : java/lang/Enum {
+	public static final field BOT_DM Lstudio/sculk/discord/InteractionContext;
+	public static final field GUILD Lstudio/sculk/discord/InteractionContext;
+	public static final field PRIVATE_CHANNEL Lstudio/sculk/discord/InteractionContext;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/discord/CommandContext;
-	public static fun values ()[Lstudio/sculk/discord/CommandContext;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/discord/InteractionContext;
+	public static fun values ()[Lstudio/sculk/discord/InteractionContext;
 }
 
 public final class studio/sculk/discord/CommandInteraction : studio/sculk/discord/Interaction {
@@ -221,7 +221,7 @@ public final class studio/sculk/discord/CommandSet {
 	public final fun validate ()Lstudio/sculk/SculkResult;
 }
 
-public abstract interface class studio/sculk/discord/CommandSpec {
+public abstract interface class studio/sculk/discord/DiscordCommandSpec {
 	public abstract fun getContexts ()Ljava/util/Set;
 	public abstract fun getDefaultPermissions-UUBxmyI ()Lstudio/sculk/discord/DiscordPermissions;
 	public abstract fun getInstallTypes ()Ljava/util/Set;
@@ -274,7 +274,7 @@ public final class studio/sculk/discord/ContainerBuilder : studio/sculk/discord/
 public abstract interface class studio/sculk/discord/ContainerChild : studio/sculk/discord/MessageComponent {
 }
 
-public final class studio/sculk/discord/ContextMenuCommand : studio/sculk/discord/CommandSpec {
+public final class studio/sculk/discord/ContextMenuCommand : studio/sculk/discord/DiscordCommandSpec {
 	public synthetic fun <init> (Lstudio/sculk/discord/ContextMenuCommand$Target;Ljava/lang/String;Lstudio/sculk/discord/DiscordPermissions;Ljava/util/Set;Ljava/util/Set;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Lstudio/sculk/discord/ContextMenuCommand$Target;Ljava/lang/String;Lstudio/sculk/discord/DiscordPermissions;Ljava/util/Set;Ljava/util/Set;ZLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun getContexts ()Ljava/util/Set;
@@ -1013,7 +1013,7 @@ public final class studio/sculk/discord/Separator : studio/sculk/discord/Contain
 	public final fun getSpacing ()Lstudio/sculk/discord/Spacing;
 }
 
-public final class studio/sculk/discord/SlashCommand : studio/sculk/discord/CommandSpec {
+public final class studio/sculk/discord/SlashCommand : studio/sculk/discord/DiscordCommandSpec {
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Lstudio/sculk/discord/DiscordPermissions;Ljava/util/Set;Ljava/util/Set;ZLjava/util/Map;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Lstudio/sculk/discord/DiscordPermissions;Ljava/util/Set;Ljava/util/Set;ZLjava/util/Map;Ljava/util/Map;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun getContexts ()Ljava/util/Set;

@@ -143,7 +143,7 @@ public sealed class CommandNode {
     /** A typed value, read with [type]; [suggestions] replaces the type's own completions when set. */
     @SculkStable
     public class Argument<T : Any> internal constructor(
-        public val handle: ArgumentHandle<*>,
+        public val handle: ArgumentRef<*>,
         public val type: ArgumentType<T>,
         public val suggestions: SuggestionProvider?,
         children: List<CommandNode>,
@@ -159,11 +159,11 @@ public sealed class CommandNode {
 }
 
 /**
- * A typed reference to an argument, read in an executor with `this[handle]`. An optional
- * argument's handle reads its default, or null, when the sender left it out.
+ * A typed reference to an argument, read in an executor with `this[ref]`. An optional
+ * argument's reference reads its default, or null, when the sender left it out.
  */
 @SculkStable
-public class ArgumentHandle<out T> internal constructor(public val name: String, internal val declaration: ArgumentDeclaration) {
+public class ArgumentRef<out T> internal constructor(public val name: String, internal val declaration: ArgumentDeclaration) {
     /** True when the sender may leave this argument out. */
     public val isOptional: Boolean get() = declaration.optional
 

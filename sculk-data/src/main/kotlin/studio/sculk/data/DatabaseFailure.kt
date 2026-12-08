@@ -4,7 +4,7 @@ import studio.sculk.SculkFailure
 import studio.sculk.annotation.SculkExperimental
 import java.sql.SQLException
 
-/** A database operation that did not complete. [database] is the [DatabaseConfig.name]. */
+/** A database operation that did not complete. [database] is the [DatabaseSettings.name]. */
 @SculkExperimental
 public sealed class DatabaseFailure : SculkFailure() {
     public abstract val database: String

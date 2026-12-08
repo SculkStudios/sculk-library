@@ -42,7 +42,7 @@ class WebServerTest {
     private suspend fun start(settings: WebSettings = WebSettings(port = 0), block: Routes.Builder.() -> Unit): WebServer =
         WebServer.open(scope, settings, Routes.build(block), engine).getOrThrow()
 
-    private fun safe(path: String): SafePath = checkNotNull(SafePath.parse(path)) { "$path is not a safe path" }
+    private fun safe(path: String): SafePath = checkNotNull(SafePath.parseOrNull(path)) { "$path is not a safe path" }
 
     @Test
     fun `typed parameters reach the handler and a segment they cannot parse is not found`() = runTest {
@@ -288,7 +288,7 @@ class WebServerTest {
     @Test
     fun `a rate limit answers 429 with Retry-After and refills with time`() = runTest {
         val clock = FakeClock()
-        start(WebSettings(port = 0, clock = clock)) { get("/vote", rateLimit = RateLimit(2, 1.minutes)) { WebResponse.text("ok") } }
+        start(WebSettings(port = 0, clock = clock)) { get("/vote", rateLimit = RequestLimit(2, 1.minutes)) { WebResponse.text("ok") } }
         assertEquals(200, engine.get("/vote").status)
         assertEquals(200, engine.get("/vote").status)
         val limited = engine.get("/vote")
@@ -301,7 +301,7 @@ class WebServerTest {
 
     @Test
     fun `IPv6 clients share a bucket per prefix, so rotating addresses in one network gains nothing`() = runTest {
-        start(WebSettings(port = 0, clock = FakeClock())) { get("/vote", rateLimit = RateLimit(2, 1.minutes)) { WebResponse.text("ok") } }
+        start(WebSettings(port = 0, clock = FakeClock())) { get("/vote", rateLimit = RequestLimit(2, 1.minutes)) { WebResponse.text("ok") } }
         val statuses = listOf("2001:db8:1:2::1", "2001:db8:1:2::2", "2001:db8:1:2:ffff:ffff:ffff:ffff").map { address ->
             engine.call("GET", "/vote", remoteAddress = address).status
         }
@@ -312,12 +312,12 @@ class WebServerTest {
 
     @Test
     fun `a rate limit buckets by the configured IPv6 prefix and leaves other text as it is`() {
-        assertEquals("2001:db8:1:2:0:0:0:0/64", RateLimit(1, 1.minutes).bucketOf("2001:db8:1:2:abcd::9"))
-        assertEquals("2001:db8:0:0:0:0:0:0/48", RateLimit(1, 1.minutes, ipv6Prefix = 48).bucketOf("2001:db8::1%eth0"))
-        assertEquals("1.2.3.4", RateLimit(1, 1.minutes).bucketOf("::ffff:1.2.3.4"))
-        assertEquals("not:an:address:zz", RateLimit(1, 1.minutes).bucketOf("not:an:address:zz"))
-        assertEquals("abc:de:::1", RateLimit(1, 1.minutes).bucketOf("abc:de:::1"))
-        assertThrows<IllegalArgumentException> { RateLimit(1, 1.minutes, ipv6Prefix = 0) }
+        assertEquals("2001:db8:1:2:0:0:0:0/64", RequestLimit(1, 1.minutes).bucketOf("2001:db8:1:2:abcd::9"))
+        assertEquals("2001:db8:0:0:0:0:0:0/48", RequestLimit(1, 1.minutes, ipv6Prefix = 48).bucketOf("2001:db8::1%eth0"))
+        assertEquals("1.2.3.4", RequestLimit(1, 1.minutes).bucketOf("::ffff:1.2.3.4"))
+        assertEquals("not:an:address:zz", RequestLimit(1, 1.minutes).bucketOf("not:an:address:zz"))
+        assertEquals("abc:de:::1", RequestLimit(1, 1.minutes).bucketOf("abc:de:::1"))
+        assertThrows<IllegalArgumentException> { RequestLimit(1, 1.minutes, ipv6Prefix = 0) }
     }
 
     @Test
@@ -404,7 +404,7 @@ class WebServerTest {
             null
         }
         assumeTrue(link != null, "this platform or user cannot create symbolic links")
-        assertNull(FileRoot.of(root).getOrThrow().resolve(safe("env.txt")))
+        assertNull(FileRoot.of(root).getOrThrow().find(safe("env.txt")))
     }
 
     @Test
@@ -416,7 +416,7 @@ class WebServerTest {
         assumeTrue(short != null && short != ".env", "8.3 short names are disabled on this volume")
         val files = FileRoot.of(root).getOrThrow()
         assertTrue(Files.isRegularFile(root.resolve(short)), "the short name $short reaches the dotfile")
-        assertNull(files.resolve(safe(checkNotNull(short))))
+        assertNull(files.find(safe(checkNotNull(short))))
     }
 
     // `dir /x` lists each entry's 8.3 short name before its long name, or nothing where short names are disabled.
@@ -473,9 +473,9 @@ class WebServerTest {
 
     @Test
     fun `a safe path refuses every segment that could escape or alias a file`() {
-        assertEquals(listOf("a", "b.zip"), SafePath.parse("a/b.zip")?.segments)
+        assertEquals(listOf("a", "b.zip"), SafePath.parseOrNull("a/b.zip")?.segments)
         val refused = listOf("", "/a", "a//b", "..", "a/../b", ".", ".git/config", "a\\b", "C:", "a:b", "nul\u0000", "a.", "a ", "x?y", "*")
-        for (path in refused) assertNull(SafePath.parse(path), path)
+        for (path in refused) assertNull(SafePath.parseOrNull(path), path)
     }
 
     @Test

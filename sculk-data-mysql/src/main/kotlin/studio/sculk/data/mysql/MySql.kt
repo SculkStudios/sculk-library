@@ -3,10 +3,10 @@ package studio.sculk.data.mysql
 import studio.sculk.SculkResult
 import studio.sculk.Secret
 import studio.sculk.annotation.SculkExperimental
-import studio.sculk.data.DatabaseConfig
+import studio.sculk.data.DatabaseSettings
 import studio.sculk.data.DatabaseDriver
 import studio.sculk.data.DatabaseEngine
-import studio.sculk.data.DatabaseSettings
+import studio.sculk.data.DatabaseConfig
 import studio.sculk.data.Dialect
 import studio.sculk.data.DriverSupport
 import studio.sculk.map
@@ -17,7 +17,7 @@ import java.nio.file.Path
  * Sculk never bundles it (GPL-2.0 with the Universal FOSS Exception). For MariaDB servers use
  * `sculk-data-mariadb`: the two have drifted apart in upsert syntax and collations.
  *
- * Unless the config sets them, connections cache prepared statements on the client, and time out
+ * Unless the settings set them, connections cache prepared statements on the client, and time out
  * after ten seconds connecting and five minutes waiting on the socket (`connectTimeout`,
  * `socketTimeout`, in milliseconds).
  */
@@ -29,12 +29,12 @@ public object MySql : DatabaseDriver {
 
     override val library: String get() = "MySQL Connector/J (com.mysql:mysql-connector-j)"
 
-    override fun prepare(config: DatabaseConfig): DatabaseConfig = config.with { properties = DEFAULTS + properties }
+    override fun prepare(settings: DatabaseSettings): DatabaseSettings = settings.with { properties = DEFAULTS + properties }
 
     override val engine: DatabaseEngine get() = DatabaseEngine.MYSQL
 
-    override fun configure(settings: DatabaseSettings, dataFolder: Path): SculkResult<DatabaseConfig> =
-        server(settings.host, settings.database, settings.username, settings.password, settings.port ?: engine.defaultPort ?: 0)
+    override fun configure(config: DatabaseConfig, dataFolder: Path): SculkResult<DatabaseSettings> =
+        server(config.host, config.database, config.username, config.password, config.port ?: engine.defaultPort ?: 0)
 
     /**
      * A database on the MySQL server at [host]. Fails with [studio.sculk.SculkFailure.InvalidInput]
@@ -48,8 +48,8 @@ public object MySql : DatabaseDriver {
         port: Int = 3306,
         name: String = "mysql",
         maximumPoolSize: Int = 10,
-    ): SculkResult<DatabaseConfig> = DriverSupport.server("mysql", "MySQL", host, port, database).map { url ->
-        DatabaseConfig(this, url, username, password, name, maximumPoolSize)
+    ): SculkResult<DatabaseSettings> = DriverSupport.server("mysql", "MySQL", host, port, database).map { url ->
+        DatabaseSettings(this, url, username, password, name, maximumPoolSize)
     }
 
     private val DEFAULTS = mapOf(

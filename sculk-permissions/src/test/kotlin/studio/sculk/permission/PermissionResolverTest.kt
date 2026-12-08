@@ -21,7 +21,7 @@ class PermissionResolverTest {
     private val resolver = PermissionResolver(listOf(fly, warp, vip, staff))
 
     private fun holds(permission: Permission, operator: Boolean = false, vararg set: Pair<String, Boolean>): Boolean =
-        resolver.resolve(permission, operator) { node -> set.toMap()[node] }
+        resolver.holds(permission, operator) { node -> set.toMap()[node] }
 
     @Test
     fun `a value the subject sets beats every default`() {

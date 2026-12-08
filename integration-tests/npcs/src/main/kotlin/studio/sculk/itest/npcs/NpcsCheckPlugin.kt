@@ -31,6 +31,7 @@ import studio.sculk.npc.Skin
 import studio.sculk.npc.npc
 import studio.sculk.npc.npcActions
 import studio.sculk.npc.packets.PacketNpcs
+import studio.sculk.npc.packets.packetNpcs
 import studio.sculk.paper.SculkPaperPlugin
 import studio.sculk.paper.teleportTo
 import studio.sculk.paper.withEntity
@@ -76,8 +77,8 @@ class NpcsCheckPlugin : SculkPaperPlugin(), Listener {
 
     // With a packet backend: NPCs drawn with packets everywhere, and per-viewer names on mannequins where they exist.
     private fun packetRun(mannequins: Npcs): () -> Unit {
-        val drawn = PacketNpcs.find(sculk, replacesMannequins = true)
-        val named = if (mannequins.isAvailable) PacketNpcs.find(sculk) else null
+        val drawn = packetNpcs(sculk, replacesMannequins = true)
+        val named = if (mannequins.isAvailable) packetNpcs(sculk) else null
         return {
             try {
                 BotDriver("SculkBot", server.port).use { bot ->

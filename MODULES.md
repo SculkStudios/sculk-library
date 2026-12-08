@@ -51,7 +51,7 @@ milestone that builds each planned module is in `REBUILD.md`.
 | `sculk-velocity-runtime` | Optional provider plugin carrying Kotlin, kotlinx and Sculk once for every Velocity plugin on a proxy | velocity | — | planned |
 
 - `sculk-paper`: also the bootstrap hook, `ClickCallbacks` for the neutral contract in `sculk-text`,
-  per-player scopes and event nodes, self-clearing `EntityMetadata`, and `publishService` through the
+  per-player scopes and event nodes, self-clearing `EntityMeta`, and `publishService` through the
   `ServicesManager`. Folia needs no module of its own: Paper exposes the same region schedulers and
   ownership checks.
 - `sculk-velocity-runtime`: Velocity's class loaders share classes across plugins, so one copy serves

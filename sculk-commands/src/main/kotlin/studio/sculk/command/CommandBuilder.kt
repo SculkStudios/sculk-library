@@ -109,7 +109,7 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
      * arguments in [block] follow it, as in `/eco <player> give <amount>`. A permission or requires
      * set in [block] guards what [block] declares, never [argument] itself or other blocks after it.
      */
-    public fun after(argument: ArgumentHandle<*>, block: CommandBuilder.() -> Unit) {
+    public fun after(argument: ArgumentRef<*>, block: CommandBuilder.() -> Unit) {
         val node = scope.find(argument.declaration)
             ?: throw IllegalStateException("$argument is not declared in this block; after() continues an argument of the same block.")
         check(node.argument?.type?.shape != ArgumentShape.GREEDY) { "Nothing can follow the greedy argument <${node.name}>." }
@@ -117,7 +117,7 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
     }
 
     /** An argument of any [type], appended to the chain. */
-    public fun <T : Any> argument(name: String, type: ArgumentType<T>): ArgumentHandle<T> {
+    public fun <T : Any> argument(name: String, type: ArgumentType<T>): ArgumentRef<T> {
         checkName(name)
         check(tail.argument?.type !is FlagsArgument) { "<$name> follows the flags; declare arguments before flags." }
         check(tail.argument?.type?.shape != ArgumentShape.GREEDY) { "Nothing can follow the greedy argument <${tail.name}>." }
@@ -125,20 +125,20 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
         val node = Draft.argument(declaration)
         attach(tail, node)
         tail = node
-        return ArgumentHandle(name, declaration)
+        return ArgumentRef(name, declaration)
     }
 
     /** `true` or `false`, in lower case. */
-    public fun boolean(name: String): ArgumentHandle<Boolean> = argument(name, BuiltinArgument.BooleanArgument())
+    public fun boolean(name: String): ArgumentRef<Boolean> = argument(name, BuiltinArgument.BooleanArgument())
 
     /** A whole number from [min] to [max], written as digits with an optional leading `-`. */
-    public fun integer(name: String, min: Int = Int.MIN_VALUE, max: Int = Int.MAX_VALUE): ArgumentHandle<Int> {
+    public fun integer(name: String, min: Int = Int.MIN_VALUE, max: Int = Int.MAX_VALUE): ArgumentRef<Int> {
         require(min <= max) { "Argument <$name> after ${path()} has min $min above max $max; swap them." }
         return argument(name, BuiltinArgument.IntegerArgument(min, max))
     }
 
     /** A whole number from [min] to [max], written as [integer] reads one. */
-    public fun long(name: String, min: Long = Long.MIN_VALUE, max: Long = Long.MAX_VALUE): ArgumentHandle<Long> {
+    public fun long(name: String, min: Long = Long.MIN_VALUE, max: Long = Long.MAX_VALUE): ArgumentRef<Long> {
         require(min <= max) { "Argument <$name> after ${path()} has min $min above max $max; swap them." }
         return argument(name, BuiltinArgument.LongArgument(min, max))
     }
@@ -153,13 +153,13 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
         min: BigDecimal? = null,
         max: BigDecimal? = null,
         amounts: Amounts = Amounts.DEFAULT,
-    ): ArgumentHandle<BigDecimal> {
+    ): ArgumentRef<BigDecimal> {
         require(min == null || max == null || min <= max) { "Argument <$name> after ${path()} has min $min above max $max; swap them." }
         return argument(name, AmountArgument(min, max, amounts))
     }
 
     /** A finite number from [min] to [max], written as a plain decimal such as `12`, `-0.5` or `.5`. */
-    public fun double(name: String, min: Double = -Double.MAX_VALUE, max: Double = Double.MAX_VALUE): ArgumentHandle<Double> {
+    public fun double(name: String, min: Double = -Double.MAX_VALUE, max: Double = Double.MAX_VALUE): ArgumentRef<Double> {
         require(min <= max) { "Argument <$name> after ${path()} has min $min above max $max; swap them." }
         return argument(name, BuiltinArgument.DoubleArgument(min, max))
     }
@@ -169,18 +169,18 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
      * [maxLength] characters and matching [pattern] in full when given. For values with other
      * characters, such as `#ff0000` or a URL, use [string] or [greedy].
      */
-    public fun word(name: String, maxLength: Int = Int.MAX_VALUE, pattern: Regex? = null): ArgumentHandle<String> =
+    public fun word(name: String, maxLength: Int = Int.MAX_VALUE, pattern: Regex? = null): ArgumentRef<String> =
         argument(name, BuiltinArgument.StringArgument(ArgumentShape.WORD, maxLength, pattern))
 
     /**
      * A word as [word] reads it, or quoted text that may hold any character, spaces included; at
      * most [maxLength] characters and matching [pattern] in full when given.
      */
-    public fun string(name: String, maxLength: Int = Int.MAX_VALUE, pattern: Regex? = null): ArgumentHandle<String> =
+    public fun string(name: String, maxLength: Int = Int.MAX_VALUE, pattern: Regex? = null): ArgumentRef<String> =
         argument(name, BuiltinArgument.StringArgument(ArgumentShape.QUOTABLE, maxLength, pattern))
 
     /** The rest of the input, any characters, at most [maxLength] of them. Must be the last argument. */
-    public fun greedy(name: String, maxLength: Int = Int.MAX_VALUE): ArgumentHandle<String> =
+    public fun greedy(name: String, maxLength: Int = Int.MAX_VALUE): ArgumentRef<String> =
         argument(name, BuiltinArgument.StringArgument(ArgumentShape.GREEDY, maxLength, null))
 
     /**
@@ -188,7 +188,7 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
      * [ignoreCase], the default, keys that differ only in case throw and the server checks the word;
      * without it the client underlines a wrong word as it is typed; see [BuiltinArgument.ChoiceArgument].
      */
-    public fun <T : Any> choice(name: String, choices: Map<String, T>, ignoreCase: Boolean = true): ArgumentHandle<T> =
+    public fun <T : Any> choice(name: String, choices: Map<String, T>, ignoreCase: Boolean = true): ArgumentRef<T> =
         argument(name, BuiltinArgument.ChoiceArgument(choices, ignoreCase))
 
     /**
@@ -201,23 +201,23 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
         ignoreCase: Boolean = true,
         noinline display: (E) -> String = { it.name.lowercase() },
         noinline describe: (E) -> String? = { null },
-    ): ArgumentHandle<E> = argument(name, Arguments.enum(enumValues<E>().asList(), ignoreCase, display, describe))
+    ): ArgumentRef<E> = argument(name, Arguments.enum(enumValues<E>().asList(), ignoreCase, display, describe))
 
     /**
      * One of the keys [choices] gives for the sender, ignoring case, read as its value:
      * `choice("world") { source -> worlds.visibleTo(source) }`. See [Arguments.choice].
      */
-    public fun <T : Any> choice(name: String, choices: (CommandSource) -> Map<String, T>): ArgumentHandle<T> =
+    public fun <T : Any> choice(name: String, choices: (CommandSource) -> Map<String, T>): ArgumentRef<T> =
         argument(name, DynamicChoiceArgument(choices))
 
     /** A UUID in its usual hyphenated form. */
-    public fun uuid(name: String): ArgumentHandle<java.util.UUID> = argument(name, BuiltinArgument.UuidArgument())
+    public fun uuid(name: String): ArgumentRef<java.util.UUID> = argument(name, BuiltinArgument.UuidArgument())
 
     /** A namespaced key; see [BuiltinArgument.KeyArgument] for how each platform reads it. */
-    public fun key(name: String): ArgumentHandle<net.kyori.adventure.key.Key> = argument(name, BuiltinArgument.KeyArgument())
+    public fun key(name: String): ArgumentRef<net.kyori.adventure.key.Key> = argument(name, BuiltinArgument.KeyArgument())
 
     /** A finite duration such as `90s` or `1h30m`, from [min] to [max]; the default [max] leaves it unbounded. */
-    public fun duration(name: String, min: Duration = Duration.ZERO, max: Duration = Duration.INFINITE): ArgumentHandle<Duration> {
+    public fun duration(name: String, min: Duration = Duration.ZERO, max: Duration = Duration.INFINITE): ArgumentRef<Duration> {
         require(min <= max) { "Argument <$name> after ${path()} has min $min above max $max; swap them." }
         return argument(name, BuiltinArgument.DurationArgument(min, max))
     }
@@ -226,14 +226,14 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
      * A presence flag after the arguments, `--name` or `-short`; it reads as true when written.
      * Flags come after every argument of the chain and may be written in any order.
      */
-    public fun flag(name: String, short: Char? = null, description: String? = null): ArgumentHandle<Boolean> =
+    public fun flag(name: String, short: Char? = null, description: String? = null): ArgumentRef<Boolean> =
         declareFlag(name, short, null, default = false, description)
 
     /**
      * A value flag after the arguments, `--name value`; it reads as null when left out. [type] reads one word. [description]
      * is shown in help and as the flag's suggestion tooltip.
      */
-    public fun <T : Any> flag(name: String, type: ArgumentType<T>, short: Char? = null, description: String? = null): ArgumentHandle<T?> {
+    public fun <T : Any> flag(name: String, type: ArgumentType<T>, short: Char? = null, description: String? = null): ArgumentRef<T?> {
         require(type.shape == ArgumentShape.WORD) { "--$name takes one word, so its type must read a word." }
         return declareFlag(name, short, type, default = null, description)
     }
@@ -244,7 +244,7 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
         type: ArgumentType<*>?,
         default: Any?,
         description: String?,
-    ): ArgumentHandle<T> {
+    ): ArgumentRef<T> {
         require(ARGUMENT_NAME.matches(name)) { "Flag name '$name' must be lower-case letters, digits, '-' or '_'." }
         require(short == null || short.isLetter()) { "A short flag is one letter, but was '$short'." }
         val group = tail.argument?.takeIf { it.type is FlagsArgument } ?: run {
@@ -264,14 +264,14 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
             this.default = default
             flags = group
         }
-        return ArgumentHandle(name, declaration)
+        return ArgumentRef(name, declaration)
     }
 
     /** Makes this argument optional; it reads as null when left out. See the other overload for one in the middle. */
-    public fun <T : Any> ArgumentHandle<T>.optional(): ArgumentHandle<T?> {
+    public fun <T : Any> ArgumentRef<T>.optional(): ArgumentRef<T?> {
         declaration.optional = true
         @Suppress("UNCHECKED_CAST")
-        return this as ArgumentHandle<T?>
+        return this as ArgumentRef<T?>
     }
 
     /**
@@ -280,14 +280,14 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
      * the middle of a command when every argument after it is required and reads a fixed number of
      * words, as in `/give [player] <item>`: the input's length decides whether it was given.
      */
-    public fun <T : Any> ArgumentHandle<T>.optional(default: CommandContext.() -> T): ArgumentHandle<T> {
+    public fun <T : Any> ArgumentRef<T>.optional(default: CommandContext.() -> T): ArgumentRef<T> {
         declaration.optional = true
         declaration.defaultFrom = default
         return this
     }
 
     /** Makes this argument optional; it reads as [default] when left out. */
-    public fun <T : Any> ArgumentHandle<T>.optional(default: T): ArgumentHandle<T> {
+    public fun <T : Any> ArgumentRef<T>.optional(default: T): ArgumentRef<T> {
         declaration.optional = true
         declaration.default = default
         return this
@@ -298,19 +298,19 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
      * the sender: `suggests { homes.of(source).forEach { add(it.name, "<muted>in <world>", "world" to it.world) } }`.
      * [provider] may suspend; see [SuggestionProvider] for where it runs and when it is dropped.
      */
-    public fun <T> ArgumentHandle<T>.suggests(provider: suspend Suggestions.() -> Unit): ArgumentHandle<T> {
+    public fun <T> ArgumentRef<T>.suggests(provider: suspend Suggestions.() -> Unit): ArgumentRef<T> {
         declaration.suggestions = SuggestionProvider { suggestions -> suggestions.provider() }
         return this
     }
 
     /** What this argument is, shown in help when the sender hovers over a form that uses it. */
-    public fun <T> ArgumentHandle<T>.describe(description: String): ArgumentHandle<T> {
+    public fun <T> ArgumentRef<T>.describe(description: String): ArgumentRef<T> {
         declaration.description = description
         return this
     }
 
     /** Replaces this argument's completions with the fixed [values]. */
-    public fun <T> ArgumentHandle<T>.suggests(vararg values: String): ArgumentHandle<T> {
+    public fun <T> ArgumentRef<T>.suggests(vararg values: String): ArgumentRef<T> {
         val fixed = values.toList()
         declaration.suggestions = SuggestionProvider { suggestions -> suggestions.addAll(fixed) }
         return this
@@ -340,7 +340,7 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
      * of the [per] arguments; senders with [bypass] are never held. Windows live in [store], in memory
      * by default, under this block's path, so blocks sharing a store keep separate windows. See [Cooldown].
      */
-    public fun cooldown(duration: Duration, vararg per: ArgumentHandle<*>, bypass: String? = null, store: CooldownStore? = null) {
+    public fun cooldown(duration: Duration, vararg per: ArgumentRef<*>, bypass: String? = null, store: CooldownStore? = null) {
         use(Cooldown(duration, store ?: MemoryCooldownStore(), blockName(), per.toList(), bypass))
     }
 
@@ -348,7 +348,7 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
      * Lets each sender run the executors in this block at most [count] times in any [window], counted
      * per value of the [per] arguments; senders with [bypass] are never limited. See [RateLimit].
      */
-    public fun rateLimit(count: Int, window: Duration, vararg per: ArgumentHandle<*>, bypass: String? = null) {
+    public fun rateLimit(count: Int, window: Duration, vararg per: ArgumentRef<*>, bypass: String? = null) {
         use(RateLimit(count, window, blockName(), per.toList(), bypass))
     }
 
@@ -517,7 +517,7 @@ internal class Draft private constructor(val name: String, val aliases: List<Str
             CommandNode.Literal(name, aliases, frozenChildren, compiled, requirement, description)
         } else {
             CommandNode.Argument(
-                ArgumentHandle<Any?>(argument.name, argument),
+                ArgumentRef<Any?>(argument.name, argument),
                 argument.type,
                 argument.suggestions,
                 frozenChildren,

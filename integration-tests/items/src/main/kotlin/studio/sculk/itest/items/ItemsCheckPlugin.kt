@@ -165,14 +165,14 @@ class ItemsCheckPlugin : JavaPlugin() {
             carrier.write(home, StoredLocation.of(spawn))
             val copy = ItemStack.deserializeBytes(carrier.serializeAsBytes())
             val stackBack = copy.read(held).getOrNull()
-            val homeBack = copy.read(home).getOrNull()?.resolve()
-            val missing = StoredLocation(Key.key("sculk-itest:nowhere"), 0.0, 0.0, 0.0).resolve()
+            val homeBack = copy.read(home).getOrNull()?.toLocationOrNull()
+            val missing = StoredLocation(Key.key("sculk-itest:nowhere"), 0.0, 0.0, 0.0).toLocationOrNull()
             (stackBack == stack && homeBack == spawn && missing == null) to "stack $stackBack, home $homeBack, missing world $missing"
         }
         results.verdict("custom-items") {
             val scope = sculk.scope.child("items-check")
             val items = CustomItems(sculk)
-            items.define(scope, blade)
+            items.define(blade, scope)
             val made = items.create(Key.key("sculk-itest:blade"), 1).getOrThrow()
             val identified = items.identify(made)
             val plainStone = items.identify(ItemStack.of(Material.STONE))
@@ -325,11 +325,11 @@ class ItemsCheckPlugin : JavaPlugin() {
             val scope = sculk.scope.child("combat-check")
             val items = CustomItems(sculk)
             items.define(
-                scope,
                 item(Material.SHIELD) {
                     id = Key.key("sculk-itest:buckler")
                     blocksAttacks = shield
                 },
+                scope,
             )
             val made = items.create(Key.key("sculk-itest:buckler"))
             scope.close()

@@ -91,7 +91,7 @@ public interface DiscordBot : SculkHandle {
     public suspend fun edit(channelId: Snowflake, messageId: Snowflake, message: DiscordMessage): SculkResult<SentMessage>
 
     /** Replaces the bot's commands globally, or in [guildId] (instant, for testing), after validating them together. */
-    public suspend fun registerCommands(commands: List<CommandSpec>, guildId: Snowflake? = null): SculkResult<Unit>
+    public suspend fun registerCommands(commands: List<DiscordCommandSpec>, guildId: Snowflake? = null): SculkResult<Unit>
 
     /** Channel [id] as the bot sees it; its name is null when Discord hides it from the bot. */
     public suspend fun channel(id: Snowflake): SculkResult<ChannelInfo>
@@ -247,7 +247,7 @@ private class RunningBot(
             is SculkResult.Success -> connected().flatMap { it.edit(channelId, messageId, message) }
         }
 
-    override suspend fun registerCommands(commands: List<CommandSpec>, guildId: Snowflake?): SculkResult<Unit> =
+    override suspend fun registerCommands(commands: List<DiscordCommandSpec>, guildId: Snowflake?): SculkResult<Unit> =
         when (val valid = CommandSet(commands).validate()) {
             is SculkFailure -> valid
             is SculkResult.Success -> connected().flatMap { it.registerCommands(valid.value, guildId) }

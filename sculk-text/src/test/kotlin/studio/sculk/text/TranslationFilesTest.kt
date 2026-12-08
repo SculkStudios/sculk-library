@@ -104,7 +104,7 @@ class TranslationFilesTest {
         val dir = overrides()
         val files = TranslationFiles.load(loader, "lang", dir, english).getOrThrow()
         val scope = ResourceScope.root("test")
-        files.register(scope, Key.key("sculk-test", "messages"))
+        files.register(Key.key("sculk-test", "messages"), scope)
         val greeting = Component.translatable("greeting")
         try {
             assertEquals("Hallo", render(greeting, dutch))

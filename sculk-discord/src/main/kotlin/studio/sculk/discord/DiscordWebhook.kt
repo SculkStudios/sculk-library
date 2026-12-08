@@ -169,8 +169,8 @@ public class DiscordWebhook private constructor(
             is SculkResult.Success -> result.value
         }
         val json = parse(response.text()) as? JsonObject
-        val id = (json?.get("id") as? JsonPrimitive)?.content?.let(Snowflake::parse)
-        val channel = (json?.get("channel_id") as? JsonPrimitive)?.content?.let(Snowflake::parse)
+        val id = (json?.get("id") as? JsonPrimitive)?.content?.let(Snowflake::parseOrNull)
+        val channel = (json?.get("channel_id") as? JsonPrimitive)?.content?.let(Snowflake::parseOrNull)
         if (id == null || channel == null) return DiscordFailure.Unreachable("Discord's answer did not describe the message")
         return SculkResult.success(SentMessage(id, channel))
     }
@@ -370,7 +370,7 @@ public class DiscordWebhook private constructor(
             http: DiscordHttp = DiscordHttp.jdk(),
         ): SculkResult<DiscordWebhook> {
             val match = URL.matchEntire(url.reveal().trim()) ?: return DiscordFailure.InvalidWebhookUrl()
-            val id = Snowflake.parse(match.groupValues[1]) ?: return DiscordFailure.InvalidWebhookUrl()
+            val id = Snowflake.parseOrNull(match.groupValues[1]) ?: return DiscordFailure.InvalidWebhookUrl()
             return SculkResult.success(DiscordWebhook(id, Secret(match.groupValues[2]), settings, http))
         }
 

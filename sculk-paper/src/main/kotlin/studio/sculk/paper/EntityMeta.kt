@@ -16,10 +16,10 @@ import studio.sculk.task.repeating
 import java.util.UUID
 import kotlin.time.Duration
 
-/** This plugin's [EntityMetadata], made on first use and closed with the runtime. */
+/** This plugin's [EntityMeta], made on first use and closed with the runtime. */
 @SculkExperimental
-public fun EntityMetadata(runtime: PaperRuntime): EntityMetadata =
-    runtime.service(EntityMetadata::class) { EntityMetadata(runtime, runtime.events) }
+public fun EntityMeta(runtime: PaperRuntime): EntityMeta =
+    runtime.service(EntityMeta::class) { EntityMeta(runtime, runtime.events) }
 
 /**
  * Volatile [Metadata] on players and entities that clears itself: a player's values when they quit, any
@@ -29,11 +29,11 @@ public fun EntityMetadata(runtime: PaperRuntime): EntityMetadata =
  *
  * ```kotlin
  * private val combo = MetaKey<Int>("combo", ttl = 3.seconds)
- * val hits = EntityMetadata(sculk).update(player, combo) { (it ?: 0) + 1 }
+ * val hits = EntityMeta(sculk).update(player, combo) { (it ?: 0) + 1 }
  * ```
  */
 @SculkExperimental
-public class EntityMetadata internal constructor(runtime: PaperRuntime, events: SculkEvents) {
+public class EntityMeta internal constructor(runtime: PaperRuntime, events: SculkEvents) {
     private val values = Metadata<UUID>(runtime.clock)
 
     init {
@@ -44,8 +44,8 @@ public class EntityMetadata internal constructor(runtime: PaperRuntime, events: 
         runtime.scope.repeating(SWEEP_TICKS, initialDelayTicks = SWEEP_TICKS) { values.sweep() }
     }
 
-    /** [entity]'s value for [key], or null. */
-    public fun <T : Any> get(entity: Entity, key: MetaKey<T>): T? = values.get(entity.uniqueId, key)
+    /** [entity]'s value for [key]; null when none is stored or it expired. */
+    public fun <T : Any> find(entity: Entity, key: MetaKey<T>): T? = values.find(entity.uniqueId, key)
 
     /** Stores [value] as [entity]'s [key] for [ttl], or until the entity goes away when it is null. */
     public fun <T : Any> set(entity: Entity, key: MetaKey<T>, value: T, ttl: Duration? = key.ttl) {

@@ -162,7 +162,7 @@ platform or a fake of your own can use the same resolver:
 
 ```kotlin
 val resolver = PermissionResolver(listOf(Perms.ADMIN, Perms.FLY))
-val holds = resolver.resolve(Perms.FLY, operator = false) { node -> provider.valueOf(node) } // null: unset
+val holds = resolver.holds(Perms.FLY, operator = false) { node -> provider.valueOf(node) } // null: unset
 ```
 
 ## LuckPerms

@@ -11,7 +11,7 @@ import studio.sculk.resourcepack.Sha1
 import studio.sculk.web.ETag
 import studio.sculk.web.HttpMethod
 import studio.sculk.web.PathParam
-import studio.sculk.web.RateLimit
+import studio.sculk.web.RequestLimit
 import studio.sculk.web.Routes
 import studio.sculk.web.WebBody
 import studio.sculk.web.WebEngine
@@ -80,7 +80,7 @@ public class PackHostSettings(
             maxTargetLength = web.limits.maxTargetLength,
             maxConcurrentRequests = web.limits.maxConcurrentRequests,
         ),
-        rateLimit = web.rateLimit ?: RateLimit(DEFAULT_REQUESTS, 1.minutes),
+        rateLimit = web.rateLimit ?: RequestLimit(DEFAULT_REQUESTS, 1.minutes),
         health = null,
         clock = web.clock,
     )

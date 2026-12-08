@@ -16,6 +16,7 @@ import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.packet.Packets
+import studio.sculk.packet.packets
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.presentation.HudBoard
 import studio.sculk.presentation.HudBoards
@@ -79,25 +80,6 @@ public class PacketBoards private constructor(packets: Packets, scope: ResourceS
         engine.left(viewer)
     }
 
-    @SculkExperimental
-    public companion object {
-        /**
-         * Boards over the runtime's one [Packets] engine, ending with [runtime]. Without
-         * one, an [UnsupportedCapability][SculkFailure.UnsupportedCapability] that says to keep the
-         * native surfaces, which need no backend on Paper and Canvas.
-         */
-        public fun find(runtime: PaperRuntime): SculkResult<PacketBoards> = when (val found = Packets(runtime)) {
-            is SculkResult.Success -> SculkResult.success(PacketBoards(runtime.plugin, found.value, runtime.scope.resources))
-
-            is SculkFailure -> SculkFailure.UnsupportedCapability(
-                "Packet-backed sidebars, nametags and below-name lines",
-                "no packet backend: ${(found as? SculkFailure.UnsupportedCapability)?.reason ?: found.message}",
-                hint = "Keep the native surfaces (Huds without boards) on Paper and Canvas, or install PacketEvents " +
-                    "and add sculk-packets-packetevents for Folia.",
-            )
-        }
-    }
-
     private class Viewers(private val engine: BoardEngine) : Listener {
         // Before other plugins' join handlers, which may show a HUD.
         @EventHandler(priority = EventPriority.LOWEST)
@@ -129,4 +111,21 @@ private object MainBoard : BoardServer {
     override fun belowNameTaken(): Boolean = runCatching { main?.getObjective(DisplaySlot.BELOW_NAME) != null }.getOrDefault(false)
 
     override fun mainSidebar(): String? = runCatching { main?.getObjective(DisplaySlot.SIDEBAR)?.name }.getOrNull()
+}
+
+/**
+ * Packet boards over the runtime's one [Packets] engine, ending with [runtime]. Without
+ * one, an [UnsupportedCapability][SculkFailure.UnsupportedCapability] that says to keep the
+ * native surfaces, which need no backend on Paper and Canvas.
+ */
+@SculkExperimental
+public fun packetBoards(runtime: PaperRuntime): SculkResult<PacketBoards> = when (val found = packets(runtime)) {
+    is SculkResult.Success -> SculkResult.success(PacketBoards(runtime.plugin, found.value, runtime.scope.resources))
+
+    is SculkFailure -> SculkFailure.UnsupportedCapability(
+        "Packet-backed sidebars, nametags and below-name lines",
+        "no packet backend: ${(found as? SculkFailure.UnsupportedCapability)?.reason ?: found.message}",
+        hint = "Keep the native surfaces (Huds without boards) on Paper and Canvas, or install PacketEvents " +
+            "and add sculk-packets-packetevents for Folia.",
+    )
 }

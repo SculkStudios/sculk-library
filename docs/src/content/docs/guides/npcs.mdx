@@ -264,7 +264,7 @@ dependencies {
 
 ```kotlin
 // in start():
-val npcs = when (val drawings = PacketNpcs.find(sculk)) {
+val npcs = when (val drawings = packetNpcs(sculk)) {
     is SculkResult.Success -> Npcs(sculk, drawings = drawings.value)
     is SculkFailure -> Npcs(sculk).also { logger.warning(drawings.describe()) }
 }
@@ -278,7 +278,7 @@ With it:
   hand, equipment, clicks on the player's thread, looking at players, and removal with its scope.
   `npc.entity` is null for such an NPC, since there is no server entity.
 - where the server has mannequins, NPCs stay mannequins and `nameFor` gives each viewer their own
-  name. `PacketNpcs.find(sculk, replacesMannequins = true)` draws packet NPCs there too.
+  name. `packetNpcs(sculk, replacesMannequins = true)` draws packet NPCs there too.
 
 Each player's view is worked out on that player's own thread, so this works the same on Folia and
 Canvas. A client draws a skin given with `Skin.textures` only when it carries Mojang's signature;

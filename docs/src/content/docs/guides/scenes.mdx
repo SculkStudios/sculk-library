@@ -217,7 +217,7 @@ dependencies {
 import studio.sculk.scene.packets.PacketSceneTexts
 import studio.sculk.text.Text
 
-val texts = PacketSceneTexts.find(sculk).getOrThrow()
+val texts = packetSceneTexts(sculk).getOrThrow()
 val scenes = Scenes(sculk, placeholders, texts = texts)
 scenes.spawn(welcome, Anchor.at(lobby)) // everyone in range, each with their own text
 ```

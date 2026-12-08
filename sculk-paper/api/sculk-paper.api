@@ -1,15 +1,15 @@
-public final class studio/sculk/paper/EntityMetadata {
+public final class studio/sculk/paper/EntityMeta {
 	public final fun clear (Lorg/bukkit/entity/Entity;)V
 	public final fun get (Lorg/bukkit/entity/Entity;Lstudio/sculk/state/MetaKey;)Ljava/lang/Object;
 	public final fun getOwnerCount ()I
 	public final fun remove (Lorg/bukkit/entity/Entity;Lstudio/sculk/state/MetaKey;)Ljava/lang/Object;
 	public final fun set-Q2Q30fc (Lorg/bukkit/entity/Entity;Lstudio/sculk/state/MetaKey;Ljava/lang/Object;Lkotlin/time/Duration;)V
-	public static synthetic fun set-Q2Q30fc$default (Lstudio/sculk/paper/EntityMetadata;Lorg/bukkit/entity/Entity;Lstudio/sculk/state/MetaKey;Ljava/lang/Object;Lkotlin/time/Duration;ILjava/lang/Object;)V
+	public static synthetic fun set-Q2Q30fc$default (Lstudio/sculk/paper/EntityMeta;Lorg/bukkit/entity/Entity;Lstudio/sculk/state/MetaKey;Ljava/lang/Object;Lkotlin/time/Duration;ILjava/lang/Object;)V
 	public final fun update (Lorg/bukkit/entity/Entity;Lstudio/sculk/state/MetaKey;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 }
 
 public final class studio/sculk/paper/EntityMetadataKt {
-	public static final fun EntityMetadata (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/paper/EntityMetadata;
+	public static final fun EntityMeta (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/paper/EntityMeta;
 }
 
 public final class studio/sculk/paper/PaperCapabilities {

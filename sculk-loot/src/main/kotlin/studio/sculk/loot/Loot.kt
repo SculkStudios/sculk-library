@@ -110,6 +110,9 @@ public class LootRule(
  */
 @SculkExperimental
 public interface Loot {
+    /** Where rules belong unless [register] names another scope: the plugin's own. */
+    public val scope: ResourceScope
+
     /** Applies [rule] to every matching roll until the returned handle or [scope] closes. Any thread. */
-    public fun modify(scope: ResourceScope, rule: LootRule): SculkHandle
+    public fun register(rule: LootRule, scope: ResourceScope = this.scope): SculkHandle
 }

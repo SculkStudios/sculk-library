@@ -8,7 +8,7 @@ import studio.sculk.SculkFailure
 import studio.sculk.Secret
 import studio.sculk.data.ColumnType
 import studio.sculk.data.DatabaseEngine
-import studio.sculk.data.DatabaseSettings
+import studio.sculk.data.DatabaseConfig
 import studio.sculk.getOrThrow
 import java.nio.file.Path
 import java.sql.SQLException
@@ -30,9 +30,9 @@ class PostgresTest {
 
     @Test
     fun `settings naming postgresql pick this driver and its default port`() {
-        val settings = DatabaseSettings(engine = DatabaseEngine.POSTGRESQL, host = "db", database = "game", password = Secret("p"))
+        val settings = DatabaseConfig(engine = DatabaseEngine.POSTGRESQL, host = "db", database = "game", password = Secret("p"))
 
-        val config = settings.toConfig(Path.of("plugins/Game"), Postgres).getOrThrow()
+        val config = settings.toSettings(Path.of("plugins/Game"), Postgres).getOrThrow()
 
         assertEquals("jdbc:postgresql://db:5432/game", config.url)
         assertEquals("p", config.password?.reveal())

@@ -60,7 +60,7 @@ public class VelocityPermissionSubject(public val source: CommandSource, private
         resolver.find(permission)?.let { hasPermission(it) } ?: source.hasPermission(permission)
 
     override fun hasPermission(permission: Permission): Boolean =
-        resolver.resolve(permission, operator = source is ConsoleCommandSource) { node ->
+        resolver.holds(permission, operator = source is ConsoleCommandSource) { node ->
             when (source.getPermissionValue(node)) {
                 Tristate.TRUE -> true
                 Tristate.FALSE -> false

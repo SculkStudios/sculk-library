@@ -81,11 +81,11 @@ public class MapPicture private constructor(private val pixels: IntArray) {
  */
 @SculkExperimental
 public interface MapScreens {
-    /** Where screens belong unless [create] names another scope: the runtime's own. */
+    /** Where screens belong unless [draw] names another scope: the runtime's own. */
     public val scope: ResourceScope
 
     /**
-     * Makes a new map in [world] that shows [picture] to everyone, instead of terrain, until the screen
+     * Draws [picture] on a new map in [world], shown to everyone instead of terrain until the screen
      * or [scope] closes. Call from a coroutine in a Sculk scope, on any thread: the map is created on
      * the global thread, which owns the server's map data. Each call uses up a map id, which the world
      * keeps; after a restart a map shows its last picture or nothing, so make screens again on enable
@@ -93,7 +93,7 @@ public interface MapScreens {
      *
      * Throws [IllegalStateException] for a closed [scope].
      */
-    public suspend fun create(world: World, picture: MapPicture, scope: ResourceScope = this.scope): SculkResult<MapScreen>
+    public suspend fun draw(world: World, picture: MapPicture, scope: ResourceScope = this.scope): SculkResult<MapScreen>
 }
 
 /**

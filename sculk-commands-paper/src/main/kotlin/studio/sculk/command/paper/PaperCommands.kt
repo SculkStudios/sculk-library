@@ -19,7 +19,7 @@ import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
-import studio.sculk.command.ArgumentHandle
+import studio.sculk.command.ArgumentRef
 import studio.sculk.command.CommandErrors
 import studio.sculk.command.CommandExecutor
 import studio.sculk.command.CommandMessages
@@ -200,7 +200,7 @@ public class PaperCommands internal constructor(
         val fixed = bound.filter { it.literal != null }.associate { it.node.handle to it.literal }
         val path = bound.filter { it.literal == null }.map { it.node }
         val (later, now) = path.partition { node -> resolvesOffThread(node, context) }
-        val values = fixed + now.associate<CommandNode.Argument<*>, ArgumentHandle<*>, Any?> { node -> node.handle to value(node, context) }
+        val values = fixed + now.associate<CommandNode.Argument<*>, ArgumentRef<*>, Any?> { node -> node.handle to value(node, context) }
         val label = context.input.substringBefore(' ')
         val scope = runtime.scope
         scope.launch(scope.execution.dispatcher(source.executionContext)) {

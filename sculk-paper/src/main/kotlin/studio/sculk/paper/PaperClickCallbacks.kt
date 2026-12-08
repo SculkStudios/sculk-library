@@ -66,7 +66,9 @@ internal class PaperClickCallbacks(runtime: PaperRuntime, scope: SculkScope) : C
         owner.resources.onClose { registry.clear() }
     }
 
-    override fun create(scope: ResourceScope, options: CallbackOptions, action: (ClickContext) -> Unit): CallbackClick =
+    override val scope: ResourceScope get() = owner.resources
+
+    override fun register(options: CallbackOptions, scope: ResourceScope, action: (ClickContext) -> Unit): CallbackClick =
         registry.create(scope, options, action)
 
     /** Checks a press of callback [id] by [player] and runs it on their thread if allowed. */
