@@ -2,6 +2,7 @@ package studio.sculk.cache.valkey
 
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.cbor.Cbor
+import studio.sculk.CborBounds
 import studio.sculk.annotation.SculkExperimental
 
 /**
@@ -23,7 +24,10 @@ public interface ValkeyCodec<T : Any> {
         public fun <T : Any> cbor(serializer: KSerializer<T>): ValkeyCodec<T> = object : ValkeyCodec<T> {
             override fun encode(value: T): ByteArray = CBOR.encodeToByteArray(serializer, value)
 
-            override fun decode(bytes: ByteArray): T = CBOR.decodeFromByteArray(serializer, bytes)
+            override fun decode(bytes: ByteArray): T {
+                require(CborBounds.fits(bytes)) { "The bytes are not one CBOR value of a size they can hold." }
+                return CBOR.decodeFromByteArray(serializer, bytes)
+            }
         }
     }
 }
