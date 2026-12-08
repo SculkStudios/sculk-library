@@ -39,7 +39,8 @@ internal class NetworkNode private constructor(
     private val listeners = ConcurrentHashMap<String, Listener<*>>()
     private val responders = ConcurrentHashMap<String, Responder<*, *>>()
     private val pending = ConcurrentHashMap<Long, Pending>()
-    private val replays = ReplayWindow(settings.maxFrameAge.inWholeMilliseconds)
+    private val replays = ReplayWindow(settings.maxFrameAge.inWholeMilliseconds, settings.replayCapacity)
+    private val lastFullWarning = AtomicLong(Long.MIN_VALUE)
     private val answers = Answers()
 
     // Starts at a random point so ids stay unique across restarts of this node within the replay window.
@@ -223,9 +224,25 @@ internal class NetworkNode private constructor(
             return
         }
         val now = runtime.clock.now().toEpochMilli()
-        if (abs(now - frame.sentAtMillis) > settings.maxFrameAge.inWholeMilliseconds || !replays.firstSighting(frame.from, frame.id, now)) {
+        if (abs(now - frame.sentAtMillis) > settings.maxFrameAge.inWholeMilliseconds) {
             rejectedReplay.incrementAndGet()
             return
+        }
+        when (replays.sight(frame.from, frame.id, now)) {
+            Sighting.FIRST -> Unit
+
+            Sighting.REPEATED -> return run { rejectedReplay.incrementAndGet() }
+
+            Sighting.FULL -> return run {
+                rejectedReplay.incrementAndGet()
+                val last = lastFullWarning.get()
+                if (now - last >= FULL_WARNING_INTERVAL && lastFullWarning.compareAndSet(last, now)) {
+                    runtime.log.warn(
+                        "$node is refusing frames: ${settings.replayCapacity} arrived within ${settings.maxFrameAge * 2}. " +
+                            "Raise NetworkSettings.replayCapacity if this traffic is genuine.",
+                    )
+                }
+            }
         }
         received.incrementAndGet()
         when (frame.kind) {
@@ -434,21 +451,26 @@ internal class NetworkNode private constructor(
         null
     }
 
-    /** Frames seen within the age window, by sender and id. Bounded: past [CAPACITY] the oldest sighting is forgotten. */
-    private class ReplayWindow(private val windowMillis: Long) {
+    private enum class Sighting { FIRST, REPEATED, FULL }
+
+    /**
+     * Frames seen within the age window, by sender and id, holding at most [capacity]. A sighting is
+     * forgotten only once its frame is too old to be accepted again; forgetting one sooner would let
+     * that frame be replayed, so when the window is full a new frame is refused instead.
+     */
+    private class ReplayWindow(private val windowMillis: Long, private val capacity: Int) {
         private val seen = LinkedHashMap<String, Long>()
 
-        fun firstSighting(from: String, id: Long, now: Long): Boolean = synchronized(seen) {
+        fun sight(from: String, id: Long, now: Long): Sighting = synchronized(seen) {
             val iterator = seen.values.iterator()
-            while (iterator.hasNext()) {
-                if (now - iterator.next() <= 2 * windowMillis && seen.size < CAPACITY) break
-                iterator.remove()
+            // A frame is accepted while its sent-at is within the window of now, which spans 2 windows of arrival time.
+            while (iterator.hasNext() && now - iterator.next() > 2 * windowMillis) iterator.remove()
+            val key = "$from/$id"
+            when {
+                key in seen -> Sighting.REPEATED
+                seen.size >= capacity -> Sighting.FULL
+                else -> Sighting.FIRST.also { seen[key] = now }
             }
-            seen.putIfAbsent("$from/$id", now) == null
-        }
-
-        private companion object {
-            const val CAPACITY = 100_000
         }
     }
 
@@ -458,6 +480,7 @@ internal class NetworkNode private constructor(
         private const val MAX_REASON = 500
         private const val MAX_KEY = 64
         private const val MAX_WAITING = 1024
+        private const val FULL_WARNING_INTERVAL = 60_000L
 
         suspend fun open(runtime: SculkRuntime, transport: NetworkTransport, settings: NetworkSettings): SculkResult<Network> {
             val network = NetworkNode(runtime, transport, settings)

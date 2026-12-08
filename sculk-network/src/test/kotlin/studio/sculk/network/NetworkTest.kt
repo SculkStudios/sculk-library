@@ -177,6 +177,36 @@ class NetworkTest {
     }
 
     @Test
+    fun `a full replay window refuses new frames instead of forgetting one that could be replayed`() {
+        val clock = FakeClock()
+        val runtime = FakeRuntime("lobby", FakeRuntime.paper(), clock = clock).also { it.start() }
+        runtimes += runtime
+        val bus = Bus()
+        val settings = NetworkSettings("lobby", Secret(SECRET), replayCapacity = 2)
+        val lobby = await(runtime) { Network.open(runtime, bus.transport(), settings).getOrThrow() }
+        val heard = CopyOnWriteArrayList<String>()
+        lobby.listen(ANNOUNCE, ExecutionContext.Async) { _, message -> heard += message.text }
+        val codec = FrameCodec(Secret(SECRET))
+        fun frame(id: Long, text: String): ByteArray {
+            val payload = kotlinx.serialization.cbor.Cbor.encodeToByteArray(Announcement.serializer(), Announcement(text))
+            return codec.encode(
+                Frame(FrameKind.MESSAGE, id, 0, clock.now().toEpochMilli(), 0, Network.PROXY, "lobby", ANNOUNCE.id, payload),
+            )
+        }
+        val first = frame(1, "first")
+
+        bus.deliver("lobby", first)
+        bus.deliver("lobby", frame(2, "second"))
+        bus.deliver("lobby", frame(3, "third"))
+        bus.deliver("lobby", first)
+        tickUntil { heard.size == 2 }
+        runtimes.forEach { it.executor.tick(5) }
+
+        assertEquals(listOf("first", "second"), heard.toList())
+        assertEquals(2, lobby.stats().rejectedReplay)
+    }
+
+    @Test
     fun `a proxy with the channel open consumes a client's frames so no backend sees them`() {
         node(Network.PROXY, wires.proxy)
         val lobby = node("lobby", wires.server("lobby"))
