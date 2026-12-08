@@ -23,4 +23,7 @@ internal object Placeholders {
     fun resolveLeniently(text: String, environment: (String) -> String?): String = resolve(text, environment) { name -> "\${$name}" }
 
     fun escape(text: String): String = if ('$' !in text) text else UNESCAPED.replace(text) { match -> "$" + match.value }
+
+    /** Whether [text] reads the environment: it holds a placeholder that is not escaped. */
+    fun readsEnvironment(text: String): Boolean = '$' in text && PLACEHOLDER.findAll(text).any { it.groupValues[1].isEmpty() }
 }
