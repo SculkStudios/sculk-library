@@ -36,6 +36,7 @@ class SculkBootPlugin : JavaPlugin() {
         results["java-version"] = passIf(java == expectedJava) { "running on Java $java, expected $expectedJava" }
         dataFolder.mkdirs()
         File(dataFolder, "registry-keys.txt").writeText(registryKeys())
+        fieldRename()?.let { File(dataFolder, "FieldRename.class").writeBytes(it) }
         results.write(File(dataFolder, "results.properties"))
         server.shutdown()
     }
@@ -47,6 +48,13 @@ class SculkBootPlugin : JavaPlugin() {
     private fun registryKeys(): String = REGISTRIES.flatMap { registry -> keys(registry).map { "${registry.key().asString()} ${it.asString()}" } }
         .sorted()
         .joinToString("\n", postfix = "\n")
+
+    /**
+     * The server's own `FieldRename` class file, the table that maps old Bukkit constant names to
+     * current ones; the build reads it to generate Sculk's legacy-name table.
+     */
+    private fun fieldRename(): ByteArray? =
+        server.javaClass.classLoader.getResourceAsStream("org/bukkit/craftbukkit/legacy/FieldRename.class")?.use { it.readBytes() }
 
     // Every registry here holds Keyed values; the list is typed by projection only.
     @Suppress("UNCHECKED_CAST")

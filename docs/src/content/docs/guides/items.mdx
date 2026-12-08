@@ -248,6 +248,20 @@ A texture value (with its signature, if you have one) shows that skin with no lo
 it for menus. A name or UUID alone goes to the client as it is and the client fetches the skin
 itself, so it can appear a moment late, or not at all for a name nobody owns.
 
+`Heads.parse` reads what configuration files hold: a name, a UUID with or without dashes, a
+`textures.minecraft.net` skin URL or its bare hash, or a Base64 texture from a head database. It
+never touches the network. To show a name's skin from the first tick, complete the profile first:
+
+```kotlin
+val heads = HeadResolver(sculk)                       // one per plugin, cached for the runtime
+val profile = heads.resolve(Heads.parse("Notch").getOrThrow()).getOrThrow()
+val head = item(Material.PLAYER_HEAD) { this.profile = profile }
+```
+
+`resolve` suspends; call it from a coroutine on any thread. The lookup runs on Sculk's async
+dispatcher, never on a tick thread, each name is looked up once, and a failed lookup is retried on
+the next call. Tests use `FakeHeadResolver`, which knows only the players it is given.
+
 ### Limits
 
 Every value is checked where it is built against what Minecraft accepts, so a plugin cannot hand a
@@ -319,6 +333,93 @@ renames so a spec is written once:
 | `unbreakable` | valued component | flag component | flag component |
 
 `integration-tests/items` writes every component on each anchor and reads it back from the real stack.
+
+## Items in configuration
+
+`ItemConfig` reads and writes specs in a shape operators can edit. Register it once and an
+`ItemSpec` property loads from YAML like any other value:
+
+```kotlin
+@Serializable
+data class ShopConfig(@Contextual val reward: ItemSpec = item(Material.DIAMOND) { name = "<aqua>Prize" })
+
+val shop = SculkConfig.load<ShopConfig>(path) { serializers = ItemConfig.serializers }
+```
+
+```yaml
+reward:
+  material: diamond_sword
+  name: "<gradient:#7f5af0:#2cb67d>Sculk Blade"
+  lore: ["<muted>Hums when the Warden is near."]
+  enchants: { sharpness: 5 }
+  stored-enchants: { mending: 1 }   # for enchanted books
+  glint: true
+  unbreakable: true
+  flags: [enchantments, minecraft:trim]
+  item-model: shop:blade
+  custom-model-data: { floats: [7.0], strings: [warden] }
+  max-stack-size: 16
+  rarity: epic
+  color: "#ff8800"                  # dyed leather
+  head: Notch                       # player_head: a name, UUID, skin URL or Base64 texture
+  attributes:
+    - { attribute: attack_damage, amount: 8, operation: add_value, slot: mainhand }
+  id: shop:sculk_blade
+```
+
+Names go through `Registries.parse`, so `DIAMOND_SWORD`, `Diamond Sword` and `DAMAGE_ALL` all load.
+Keys match without regard to case, `-` or `_`, and a misspelt key is an error that names the key you
+meant. The keys are a superset of XSeries' XItemStack: `glow`, `skull`, `HIDE_ENCHANTS`-style
+`flags`, `custom-model-data` as a number and `lore` as one string with line breaks all read, and a
+name with `&` codes and no `<` is converted by `LegacyText`. `ItemConfig.write(spec)` gives the
+section back, and `ItemConfig.read(map)` reads one you already hold. A spec with properties this
+shape has no form for, such as combat or food components, is refused when written; keep those in
+code. Reading enchantment and attribute names needs a running server.
+
+### Importing items from other plugins
+
+`ItemImport.read(section)` takes an item another tool saved, an XItemStack section or Bukkit's
+`ItemStack.serialize()` form (`type`, `amount`, `meta`), and keeps everything Sculk can carry over.
+It never fails for a key it cannot read: it leaves it out and lists it, so a migration can tell the
+operator what to redo by hand.
+
+```kotlin
+val imported = ItemImport.read(section).getOrThrow()
+imported.dropped.forEach { logger.warn("Not migrated: $it") }   // "meta.repair-cost (no Sculk form)"
+val yaml = ItemConfig.write(imported.spec)
+```
+
+Names and lore saved as JSON components become MiniMessage templates.
+
+## Giving, counting and taking
+
+```kotlin
+Inventories.give(player, coin, amount = 200)              // stacks it; what does not fit drops at their feet
+Inventories.count(player.inventory, coin)                  // 200
+Inventories.take(player.inventory, coin, 50)               // all or nothing: false, and nothing taken, if short
+coin.matches(stack)                                        // the same custom item, even renamed
+coin.matches(stack, ItemMatch.TYPE)                        // any gold nugget
+coin.matches(stack, ItemMatch.EXACT)                       // exactly what coin.create() makes, amount aside
+```
+
+`ItemMatch.ID` is the default: a spec with an `id` matches any stack carrying that id, however its
+name or damage changed; a spec without one compares as `EXACT`. These read and change a live
+inventory: call them on the thread that owns it, the player's region thread on Folia.
+
+## Status effects as text
+
+`StatusEffects.parse` reads effects as configuration writes them, and `give` applies one:
+
+```kotlin
+val haste = StatusEffects.parse("haste 30s 2").getOrThrow()      // Haste II for 30 seconds
+player.give(haste)                                                // on the player's own thread
+StatusEffects.write(haste)                                        // "minecraft:haste 30s 2"
+```
+
+A name, a duration (`30s`, `2m`, `1h`, `100t` or `infinite`; a bare number is seconds, as XPotion
+reads it), then optionally a level counted from 1 (`2` or `II`) and the flags `ambient`, `hidden`
+and `no-icon`. Spaces and commas both separate, so XPotion's `INCREASE_DAMAGE, 60, 1` reads too.
+`give` touches the entity: call it on the thread that owns it, its region thread on Folia.
 
 ## Persistent data
 

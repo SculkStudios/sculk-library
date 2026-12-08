@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
 import org.bukkit.entity.Player
+import org.bukkit.inventory.ItemStack
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.item.ItemSpec
 import studio.sculk.text.Text
@@ -250,7 +251,11 @@ private fun <S : Any> MenuRender<TabState<S>>.drawTabs(
         }
     }
     shown ?: return
-    val content = MenuRender<S>(layout, viewer).apply { reserved = buttons.toSet() }
+    val content = MenuRender<S>(layout, viewer).apply {
+        reserved = buttons.toSet()
+        history = this@drawTabs.history
+        ticks = this@drawTabs.ticks
+    }
     shown.render(content, state.state(shown.id))
     content.icons.forEach { (slot, item) ->
         val handler = content.handlers[slot]?.let { inner ->
@@ -282,4 +287,18 @@ private class TabControl<S : Any>(private val outer: MenuControl<TabState<S>>, p
     override fun <T : Any> open(menu: MenuSpec<T>, state: T) = outer.open(menu, state)
 
     override fun launch(block: suspend CoroutineScope.() -> Unit): Job = outer.launch(block)
+
+    override fun items(input: MenuInput): List<ItemStack> = outer.items(input)
+
+    override fun take(input: MenuInput): List<ItemStack> = outer.take(input)
+
+    override fun <T : Any> push(menu: MenuSpec<T>, state: T) = outer.push(menu, state)
+
+    override fun back(): Boolean = outer.back()
+
+    override fun forward(): Boolean = outer.forward()
+
+    override val canGoBack: Boolean get() = outer.canGoBack
+
+    override val canGoForward: Boolean get() = outer.canGoForward
 }

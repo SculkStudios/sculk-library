@@ -32,6 +32,14 @@ import studio.sculk.paper.withEntity
 import studio.sculk.paper.withRegion
 import studio.sculk.runtime.PlatformInfo
 import studio.sculk.world.BatchCancelled
+import studio.sculk.world.Blocks
+import studio.sculk.world.ageOrNull
+import studio.sculk.world.facingOrNull
+import studio.sculk.world.isRipe
+import studio.sculk.world.ripened
+import studio.sculk.world.waterloggedOrNull
+import studio.sculk.world.withFacing
+import studio.sculk.world.withWaterlogged
 import studio.sculk.world.BatchOptions
 import studio.sculk.world.BlockBox
 import studio.sculk.world.BlockEdits
@@ -75,6 +83,7 @@ internal class WorldFeatureChecks(
         batches()
         borders()
         rays()
+        blocks()
         lifecycle()
         withPlayer()
     }
@@ -259,6 +268,20 @@ internal class WorldFeatureChecks(
             longOk
         ok to "block $block, entity $entity, either $either, miss $miss, from eyes $eyes, zero $zero, " +
             "off-thread $offThread, ${RayTraces.MAX_DISTANCE}-block ray $long"
+    }
+
+    private suspend fun blocks() = verdict("blocks-parse-with-states-and-helpers") {
+        val wheat = Blocks.parse("WHEAT[age=3]").getOrThrow()
+        val log = Blocks.parse("Oak Log[axis=x]").getOrThrow()
+        val stairs = Blocks.parse("oak_stairs").getOrThrow().withFacing(BlockFace.EAST).withWaterlogged(true)
+        val typo = Blocks.parse("oak_logg") as? SculkFailure
+        val badState = Blocks.parse("stone[age=3]") as? SculkFailure.InvalidInput
+        val ok = wheat.ageOrNull == 3 && !wheat.isRipe && wheat.ripened().isRipe &&
+            Blocks.write(log) == "minecraft:oak_log[axis=x]" &&
+            stairs.facingOrNull == BlockFace.EAST && stairs.waterloggedOrNull == true &&
+            typo?.hint?.contains("oak_log") == true && badState != null &&
+            Blocks.parse(Blocks.write(stairs)).getOrNull() == stairs
+        ok to "wheat $wheat, log ${Blocks.write(log)}, stairs $stairs, typo $typo, bad state $badState"
     }
 
     private suspend fun lifecycle() = verdict("worlds-are-created-and-unloaded-where-the-server-allows") {

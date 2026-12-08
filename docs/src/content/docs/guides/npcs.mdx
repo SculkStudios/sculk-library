@@ -132,6 +132,54 @@ val banker = npc {
   every click.
 - Clicks count even when another plugin, such as a spawn protection, cancelled the click first.
 
+## Click actions
+
+Most NPCs run the same few things when clicked. `npcActions` (`@SculkExperimental`) lists them as steps,
+and `handler` turns the list into a click handler:
+
+```kotlin
+val ferry = npcActions {
+    requireItem(Material.GOLD_NUGGET, amount = 3, take = true, otherwise = "<danger>The ferry costs 3 gold.")
+    message("<primary>All aboard, <player>!")
+    sound(Key.key("entity.boat.paddle_water"))
+    delay(2.seconds)
+    command("warp island")
+    console("advancement grant {player} only myplugin:sailor")
+}
+val ferryman = npc {
+    name("<primary>Ferryman")
+    onRightClick(ferry.handler(sculk))
+}
+```
+
+- Steps run on the clicking player's thread, in order. A delay waits on that thread's ticks, and the
+  player leaving ends the run.
+- A requirement that fails stops the run and shows its message. An item requirement with `take`
+  removes the items in the same step that counts them, and a player runs one list at a time, so
+  clicking fast cannot spend the same gold twice.
+- `<player>` in a message is the player's name as a placeholder. `{player}` in a command is replaced
+  only by a name of letters, digits, `_` and `.`; any other name stops the run rather than reach a
+  command line.
+- Console commands run on the global thread; `transfer(host, port)` sends the player to a server that
+  accepts transfers.
+
+`NpcActions.parse(lines)` reads the same steps from configuration, one per line:
+
+```yaml
+ferry:
+  - "item: gold_nugget 3 take | <danger>The ferry costs 3 gold."
+  - "message: <primary>All aboard, <player>!"
+  - "sound: entity.boat.paddle_water 1 1"
+  - "delay: 2s"
+  - "command: warp island"
+  - "permission: ferry.vip | <danger>VIPs only past here"
+  - "transfer: islands.example.net:25566"
+```
+
+A line that is not one of these is a `SculkFailure.InvalidInput` naming its number. In tests,
+`FakeNpcActions` in the `testing` package runs a list for a pretend player with the permissions and
+items you give it and writes what each step did to `transcript`; `tick(n)` lets delays pass.
+
 ## Looking at players
 
 `lookAtPlayers(range = 8.0, everyTicks = 2)` turns the NPC's head towards the nearest player within

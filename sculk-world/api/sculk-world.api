@@ -132,6 +132,23 @@ public final class studio/sculk/world/BlockEntityEdit$Spawner : studio/sculk/wor
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class studio/sculk/world/Blocks {
+	public static final field INSTANCE Lstudio/sculk/world/Blocks;
+	public final fun parse (Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public final fun write (Lorg/bukkit/block/data/BlockData;)Ljava/lang/String;
+}
+
+public final class studio/sculk/world/BlocksKt {
+	public static final fun getAgeOrNull (Lorg/bukkit/block/data/BlockData;)Ljava/lang/Integer;
+	public static final fun getFacingOrNull (Lorg/bukkit/block/data/BlockData;)Lorg/bukkit/block/BlockFace;
+	public static final fun getWaterloggedOrNull (Lorg/bukkit/block/data/BlockData;)Ljava/lang/Boolean;
+	public static final fun isRipe (Lorg/bukkit/block/data/BlockData;)Z
+	public static final fun ripened (Lorg/bukkit/block/data/BlockData;)Lorg/bukkit/block/data/BlockData;
+	public static final fun withAge (Lorg/bukkit/block/data/BlockData;I)Lorg/bukkit/block/data/BlockData;
+	public static final fun withFacing (Lorg/bukkit/block/data/BlockData;Lorg/bukkit/block/BlockFace;)Lorg/bukkit/block/data/BlockData;
+	public static final fun withWaterlogged (Lorg/bukkit/block/data/BlockData;Z)Lorg/bukkit/block/data/BlockData;
+}
+
 public final class studio/sculk/world/BorderSpec {
 	public static final field Companion Lstudio/sculk/world/BorderSpec$Companion;
 	public static final field MAX_CENTER D

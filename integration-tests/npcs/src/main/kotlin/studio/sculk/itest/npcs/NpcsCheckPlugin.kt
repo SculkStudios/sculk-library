@@ -29,6 +29,7 @@ import studio.sculk.npc.NpcText
 import studio.sculk.npc.Npcs
 import studio.sculk.npc.Skin
 import studio.sculk.npc.npc
+import studio.sculk.npc.npcActions
 import studio.sculk.npc.packets.PacketNpcs
 import studio.sculk.paper.SculkPaperPlugin
 import studio.sculk.paper.teleportTo
@@ -183,6 +184,35 @@ class NpcsCheckPlugin : SculkPaperPlugin(), Listener {
             bot.awaitState("PLAYERGONE", id) { true }
             onSculk { player.teleportTo(base) }
             (!watcher.isSpawned) to "spawned ${watcher.isSpawned}"
+        }
+        results.verdict("click-actions-run-in-order-and-spend-items-once") {
+            val ferry = npcActions {
+                requireItem(Material.GOLD_NUGGET, amount = 2, take = true, otherwise = "No gold for <player>")
+                message("Ferry for <player>")
+                delay(1.seconds)
+                message("Arrived")
+            }
+            val ferryAt = base.clone().add(0.0, 0.0, -3.0)
+            val ferryman = onSculk {
+                npcs.spawn(ferryAt, npc { onRightClick(ferry.handler(sculk)) }, scope)
+            }.getOrThrow()
+            onEntity(player) {
+                player.inventory.clear()
+                player.inventory.addItem(org.bukkit.inventory.ItemStack(Material.GOLD_NUGGET, 3))
+            }
+            val id = bot.await("PLAYER") { near(it, ferryAt) }.fields[0].toInt()
+            repeat(5) {
+                bot.interact(id)
+                Thread.sleep(250)
+            }
+            bot.await("CHAT") { it.fields[0] == "Ferry for SculkBot" }
+            bot.await("CHAT") { it.fields[0] == "Arrived" }
+            val twice = bot.sees("CHAT", 1_500) { it.fields[0] == "Ferry for SculkBot" }
+            val left = onEntity(player) { player.inventory.all(Material.GOLD_NUGGET).values.sumOf { it.amount } }
+            bot.interact(id)
+            bot.await("CHAT") { it.fields[0] == "No gold for SculkBot" }
+            onSculk { ferryman.despawn() }
+            (!twice && left == 1) to "ran twice $twice, nuggets left $left"
         }
         results.verdict("a-packet-npc-leaves-and-returns-with-range") {
             onSculk { player.teleportTo(base.clone().add(200.0, 0.0, 0.0)) }

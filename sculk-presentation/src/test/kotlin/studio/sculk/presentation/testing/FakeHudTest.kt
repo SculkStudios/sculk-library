@@ -36,6 +36,25 @@ class FakeHudTest {
     }
 
     @Test
+    fun `an animation shows its frames in turn and loops`() {
+        val fake = FakeHud(
+            hud {
+                animation("spin", 5, "<primary>|", "/", "-")
+                sidebar("<spin> Sculk", "Static")
+                tabList("Header", "Footer")
+            },
+            player,
+        )
+        assertEquals("| Sculk", fake.snapshot().lines()[1].removePrefix("sidebar: "))
+        fake.advance(4)
+        assertEquals("| Sculk", fake.snapshot().lines()[1].removePrefix("sidebar: "))
+        fake.advance(1)
+        assertEquals("/ Sculk", fake.snapshot().lines()[1].removePrefix("sidebar: "))
+        fake.advance(10)
+        assertEquals("| Sculk", fake.snapshot().lines()[1].removePrefix("sidebar: "), "the frames loop")
+    }
+
+    @Test
     fun `the clock redraws a surface on its interval and checks conditions`() {
         var left = 10
         var shown = true

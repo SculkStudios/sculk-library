@@ -320,7 +320,56 @@ public class SceneBuilder internal constructor(nodes: List<SceneNode>, teleportT
         node(InteractionNode(id, width, height, responsive, offset, clickCooldown))
     }
 
+    /**
+     * Stacks [lines] as text nodes `id.0`, `id.1` and so on, the first at [top] and each next one [spacing]
+     * blocks lower, as a hologram's lines; [configure] styles every line, its transform added to each line's
+     * place. Lines left from a longer stack of the same [id] are removed, so calling it again in [SceneSpec.with]
+     * with fewer lines shrinks the stack, and only the lines whose text changed are sent. Throws
+     * [IllegalArgumentException] when [spacing] is not positive.
+     */
+    public fun lines(
+        id: String,
+        lines: List<String>,
+        top: Vec3 = Vec3.ZERO,
+        spacing: Float = LINE_SPACING,
+        perViewer: Boolean = false,
+        configure: TextNodeBuilder.() -> Unit = {},
+    ) {
+        require(spacing > 0f && spacing.isFinite()) { "lines are a positive distance apart, not $spacing" }
+        lines.forEachIndexed { index, line ->
+            val builder = TextNodeBuilder().apply(configure)
+            val place = top.plus(Vec3(0f, -spacing * index, 0f))
+            builder.transform = builder.transform.copy(translation = builder.transform.translation.plus(place))
+            node(builder.build("$id.$index", line, perViewer))
+        }
+        var stale = lines.size
+        while (nodes.remove("$id.$stale") != null) stale++
+    }
+
+    /**
+     * Shows page [page] of [pages] as [lines] under [id], counting round so a page past the last is the first
+     * again; a click handler that adds one to the page turns it. Throws [IllegalArgumentException] when
+     * there are no pages.
+     */
+    public fun page(
+        id: String,
+        pages: List<List<String>>,
+        page: Int,
+        top: Vec3 = Vec3.ZERO,
+        spacing: Float = LINE_SPACING,
+        configure: TextNodeBuilder.() -> Unit = {},
+    ) {
+        require(pages.isNotEmpty()) { "a paged stack needs at least one page" }
+        lines(id, pages[Math.floorMod(page, pages.size)], top, spacing, configure = configure)
+    }
+
     internal fun build(): SceneSpec = SceneSpec(nodes.values, teleportTicks)
+
+    @SculkExperimental
+    public companion object {
+        /** The distance between stacked lines: one line of text at the default scale, with a little air. */
+        public const val LINE_SPACING: Float = 0.28f
+    }
 }
 
 /** What every node builder sets; see [DisplayOptions]. */

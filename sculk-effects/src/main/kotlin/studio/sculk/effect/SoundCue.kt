@@ -1,8 +1,14 @@
 package studio.sculk.effect
 
+import io.papermc.paper.registry.RegistryKey
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.sound.Sound
+import studio.sculk.SculkFailure
+import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.registry.Registries
+import studio.sculk.registry.RegistryNames
+import java.util.Locale
 
 /** One [sound] of a cue, played [tick] ticks after the cue starts. */
 @SculkExperimental
@@ -74,6 +80,84 @@ public class SoundCue private constructor(steps: List<SoundStep>) {
 
         /** A cue of [steps]. Throws [IllegalArgumentException] for none, or more than [MAX_STEPS]. */
         public fun of(steps: List<SoundStep>): SoundCue = SoundCue(steps)
+
+        /**
+         * The cue [text] describes, one sound or several separated by `;`, as configuration writes it:
+         *
+         * `entity.player.levelup 1 1.2` · `ENTITY_PLAYER_LEVELUP, 0.5, 2` · `block.note_block.chime player +4`
+         *
+         * Each sound is a name, then optionally its volume and pitch, a [Sound.Source] such as
+         * `player` (default `master`), and when it plays: `@10` at tick 10, `+4` four ticks after the
+         * sound before it. Names go through `Registries.parse`, so XSound's constants, legacy Bukkit
+         * names and close misspellings with a suggestion all work; a key in a namespace other than
+         * `minecraft` is taken as a resource-pack sound. Reads the server's sound registry, so a server
+         * must be running. An [SculkFailure.InvalidInput] names the first part that is wrong.
+         */
+        public fun parse(text: String): SculkResult<SoundCue> = parse(text.split(';'))
+
+        /** The cue the [lines] describe, one sound per line as [parse] reads them, such as a `sounds:` list in configuration. */
+        public fun parse(lines: List<String>): SculkResult<SoundCue> = parse(lines) { Registries.names(RegistryKey.SOUND_EVENT) }
+
+        internal fun parse(lines: List<String>, names: () -> RegistryNames): SculkResult<SoundCue> {
+            val steps = ArrayList<SoundStep>()
+            var last = 0
+            for (line in lines.filter { it.isNotBlank() }) {
+                val tokens = line.split(',', ' ', '\t').filter { it.isNotEmpty() }
+                val key = when (val resolved = soundKey(tokens.first(), names)) {
+                    is SculkResult.Success -> resolved.value
+                    is SculkFailure -> return resolved
+                }
+                val numbers = ArrayList<Float>()
+                var source = Sound.Source.MASTER
+                var tick: Int? = null
+                for (token in tokens.drop(1)) {
+                    val lower = token.lowercase(Locale.ROOT)
+                    val sourceNamed = Sound.Source.NAMES.value(lower)
+                    when {
+                        sourceNamed != null -> source = sourceNamed
+
+                        lower.startsWith("@") -> tick = lower.drop(1).toIntOrNull()?.takeIf { it >= 0 } ?: return invalid(line, "'$token'")
+
+                        lower.startsWith("+") ->
+                            tick =
+                                lower.drop(1).toIntOrNull()?.takeIf { it >= 0 }?.let { last + it } ?: return invalid(line, "'$token'")
+
+                        else -> numbers += lower.toFloatOrNull()?.takeIf { it.isFinite() } ?: return invalid(line, "'$token'")
+                    }
+                }
+                if (numbers.size > 2) return invalid(line, "more than a volume and a pitch")
+                val volume = numbers.getOrElse(0) { 1f }
+                val pitch = numbers.getOrElse(1) { 1f }
+                if (volume < 0f || pitch <= 0f) return invalid(line, "volume $volume and pitch $pitch")
+                val at = tick ?: last
+                steps += SoundStep(at, Sound.sound(key, source, volume, pitch))
+                last = maxOf(last, at)
+            }
+            if (steps.isEmpty()) return SculkFailure.InvalidInput("sound", "at least one sound", "nothing")
+            if (steps.size > MAX_STEPS) return SculkFailure.InvalidInput("sound", "at most $MAX_STEPS sounds", "${steps.size}")
+            return SculkResult.success(SoundCue(steps))
+        }
+
+        private fun soundKey(text: String, names: () -> RegistryNames): SculkResult<Key> {
+            val lower = text.lowercase(Locale.ROOT)
+            if (':' in lower && !lower.startsWith("minecraft:") && Key.parseable(lower)) return SculkResult.success(Key.key(lower))
+            return names().resolve(text)
+        }
+
+        private fun invalid(line: String, received: String): SculkFailure = SculkFailure.InvalidInput(
+            "sound '${line.trim()}'",
+            "a sound name, then a volume, a pitch, a source such as player, and @tick or +ticks",
+            received,
+        )
+    }
+
+    /** One line per sound, as [parse] reads them back: `minecraft:block.note_block.chime 1 1.26 @4`, source when not master. */
+    public fun toLines(): List<String> = steps.map { step ->
+        buildString {
+            append(step.sound.name().asString()).append(' ').append(step.sound.volume()).append(' ').append(step.sound.pitch())
+            if (step.sound.source() != Sound.Source.MASTER) append(' ').append(Sound.Source.NAMES.key(step.sound.source()))
+            if (step.tick > 0) append(" @").append(step.tick)
+        }
     }
 }
 

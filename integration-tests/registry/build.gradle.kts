@@ -30,6 +30,8 @@ registerServerSuite(
         "datapack-tag",
         "entry-set",
         "renamed-keys-resolve-on-every-version",
+        "names-parse-leniently",
+        "every-legacy-name-resolves",
         "a-custom-enchantment-is-applied-and-read-back",
         "vanilla-namespaces-are-refused",
         "tags-hold-custom-entries",
