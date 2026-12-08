@@ -7,6 +7,7 @@ import studio.sculk.execution.SculkScope
 import studio.sculk.execution.WorldKey
 import studio.sculk.packet.BlockPosition
 import studio.sculk.packet.ClientboundPacket
+import studio.sculk.packet.EntityPosition
 import studio.sculk.packet.Packet
 import studio.sculk.packet.PacketType
 import studio.sculk.packet.Packets
@@ -15,6 +16,7 @@ import studio.sculk.packet.packetsOver
 import studio.sculk.packet.spi.PacketBackend
 import studio.sculk.packet.spi.PacketSink
 import studio.sculk.packet.spi.PacketVerdict
+import studio.sculk.packet.spi.ViewerReach
 import studio.sculk.runtime.SculkRuntime
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -51,6 +53,19 @@ public class FakePackets private constructor(private val connections: Connection
         connection.world = world
     }
 
+    /**
+     * Puts [viewer]'s eyes at [eye] with an entity interaction range of [range] blocks, which the reach
+     * check on virtual entity clicks measures from. A viewer never placed reaches every entity.
+     */
+    public fun place(viewer: UUID, eye: EntityPosition, range: Double = 3.0) {
+        val connection = connections.viewers[viewer] ?: throw IllegalStateException("$viewer has not joined.")
+        connection.eye = eye
+        connection.range = range
+    }
+
+    /** Why [viewer] was kicked, such as for flooding virtual entity clicks, or null; a kicked viewer has left. */
+    public fun kickReason(viewer: UUID): String? = connections.kicked[viewer]
+
     /** Disconnects [viewer]. */
     public fun leave(viewer: UUID) {
         connections.viewers.remove(viewer)
@@ -81,12 +96,17 @@ public class FakePackets private constructor(private val connections: Connection
     public fun restored(viewer: UUID): List<BlockPosition> = connections.viewers[viewer]?.restored?.toList().orEmpty()
 
     private class Connection(val ref: EntityRef, @Volatile var world: WorldKey, val protocolVersion: Int?) {
+        @Volatile var eye: EntityPosition? = null
+
+        // A viewer never placed has no position to measure from, so every entity is within their reach.
+        @Volatile var range: Double = Double.POSITIVE_INFINITY
         val received = CopyOnWriteArrayList<ClientboundPacket>()
         val restored = CopyOnWriteArrayList<BlockPosition>()
     }
 
     private class Connections : PacketBackend {
         val viewers = ConcurrentHashMap<UUID, Connection>()
+        val kicked = ConcurrentHashMap<UUID, String>()
         private val ids = AtomicInteger(1_000_000)
 
         @Volatile var sink: PacketSink? = null
@@ -143,6 +163,17 @@ public class FakePackets private constructor(private val connections: Connection
             val connection = viewers[viewer] ?: return null
             return connection.protocolVersion
                 ?: throw UnsupportedOperationException("FakePackets has no protocol for $viewer; pass one to join().")
+        }
+
+        override fun reach(viewer: UUID): ViewerReach? {
+            val connection = viewers[viewer] ?: return null
+            return ViewerReach(connection.world, connection.eye ?: EntityPosition(0.0, 0.0, 0.0), connection.range)
+        }
+
+        override fun kick(viewer: UUID, reason: String) {
+            if (viewers.containsKey(viewer)) kicked[viewer] = reason
+            viewers.remove(viewer)
+            sink?.left(viewer)
         }
     }
 }

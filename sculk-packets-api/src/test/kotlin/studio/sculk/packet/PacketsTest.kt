@@ -178,10 +178,15 @@ class PacketsTest {
         val clicks = CopyOnWriteArrayList<InteractEntity.Action>()
         entity.onClick { clicks += it.action }
         val hand = InteractEntity.Hand.MAIN_HAND
-        fun send(action: InteractEntity.Action) = packets.clientSends(
-            steve.id,
-            InteractEntity(entity.entityId, action, if (action == InteractEntity.Action.ATTACK) null else hand, sneaking = false),
-        )
+
+        // Each click is handled before the next arrives, as one tick apart; this test is about merging, not about waiting clicks.
+        fun send(action: InteractEntity.Action) {
+            packets.clientSends(
+                steve.id,
+                InteractEntity(entity.entityId, action, if (action == InteractEntity.Action.ATTACK) null else hand, sneaking = false),
+            )
+            runtime.executor.tick()
+        }
 
         send(InteractEntity.Action.INTERACT_AT)
         send(InteractEntity.Action.INTERACT)
@@ -189,7 +194,6 @@ class PacketsTest {
         send(InteractEntity.Action.ATTACK)
         clock.advanceTicks(10)
         send(InteractEntity.Action.INTERACT_AT)
-        runtime.executor.tick()
         runtime.close()
 
         assertEquals(
@@ -201,6 +205,67 @@ class PacketsTest {
             ),
             clicks,
         )
+    }
+
+    @Test
+    fun `a flood of clicks schedules one task per entity and kicks the viewer, without waiting for the server`() {
+        val entity = packets.entities(
+            runtime.scope,
+        ).spawn("minecraft:interaction", world, EntityPosition(0.0, 64.0, 0.0), viewers = listOf(steve.id))
+        val clicks = CopyOnWriteArrayList<VirtualClick>()
+        entity.onClick { clicks += it }
+        val attack = InteractEntity(entity.entityId, InteractEntity.Action.ATTACK, null, sneaking = false)
+        repeat(1_000) { assertNull(packets.clientSends(steve.id, attack)) }
+        runtime.executor.tick()
+        assertEquals(1, clicks.size, "one click waited for the viewer's thread; the rest were dropped on arrival")
+        assertTrue(packets.kickReason(steve.id) != null, "a viewer flooding far past the limit is kicked")
+    }
+
+    @Test
+    fun `clicks beyond about twenty a second are dropped and the allowance refills with time`() {
+        val clock = FakeClock()
+        val runtime = FakeRuntime(clock = clock).apply { start() }
+        val packets = FakePackets(runtime).apply { join(steve, world) }
+        val entity = packets.entities(
+            runtime.scope,
+        ).spawn("minecraft:interaction", world, EntityPosition(0.0, 64.0, 0.0), viewers = listOf(steve.id))
+        var clicks = 0
+        entity.onClick { clicks++ }
+        val attack = InteractEntity(entity.entityId, InteractEntity.Action.ATTACK, null, sneaking = false)
+        fun click() {
+            packets.clientSends(steve.id, attack)
+            runtime.executor.tick()
+        }
+        repeat(25) { click() }
+        assertEquals(20, clicks)
+        clock.advance(java.time.Duration.ofSeconds(1))
+        click()
+        assertEquals(21, clicks)
+        assertNull(packets.kickReason(steve.id))
+        runtime.close()
+    }
+
+    @Test
+    fun `a click from beyond the viewer's reach is dropped unless the entity opts out`() {
+        val entities = packets.entities(runtime.scope)
+        val near = entities.spawn("minecraft:interaction", world, EntityPosition(0.0, 64.0, 0.0), viewers = listOf(steve.id))
+        val far = entities.spawn("minecraft:interaction", world, EntityPosition(0.0, 64.0, 30.0), viewers = listOf(steve.id))
+        val clicks = CopyOnWriteArrayList<String>()
+        near.onClick { clicks += "near" }
+        far.onClick(checkReach = false) { clicks += "far" }
+        fun click(entity: VirtualEntity) {
+            packets.clientSends(steve.id, InteractEntity(entity.entityId, InteractEntity.Action.ATTACK, null, sneaking = false))
+            runtime.executor.tick()
+        }
+
+        packets.place(steve.id, EntityPosition(0.0, 65.62, 10.0), range = 3.0)
+        click(near)
+        click(far)
+        packets.place(steve.id, EntityPosition(0.0, 65.62, 5.0), range = 3.0)
+        click(near)
+        packets.moveTo(steve.id, nether)
+        click(near)
+        assertEquals(listOf("far", "near"), clicks)
     }
 
     @Test

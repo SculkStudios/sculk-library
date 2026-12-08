@@ -1,9 +1,12 @@
 package studio.sculk.packet.packetevents
 
 import io.papermc.paper.event.packet.PlayerChunkLoadEvent
+import net.kyori.adventure.text.Component
 import org.bukkit.Bukkit
+import org.bukkit.GameMode
 import org.bukkit.NamespacedKey
 import org.bukkit.World
+import org.bukkit.attribute.Attribute
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
@@ -16,7 +19,9 @@ import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkExecutor
 import studio.sculk.execution.WorldKey
 import studio.sculk.packet.BlockPosition
+import studio.sculk.packet.EntityPosition
 import studio.sculk.packet.spi.PacketSink
+import studio.sculk.packet.spi.ViewerReach
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.paper.ref
 import java.lang.invoke.MethodHandle
@@ -32,6 +37,19 @@ internal class PaperViewers(private val runtime: PaperRuntime) {
     fun world(viewer: UUID): WorldKey? = player(viewer)?.world?.let(::keyOf)
 
     fun entity(viewer: UUID): EntityRef? = player(viewer)?.ref
+
+    // Read on the viewer's own thread. The attribute exists from 1.20.5; the fallback covers a server that strips it.
+    fun reach(viewer: UUID): ViewerReach? {
+        val player = player(viewer) ?: return null
+        val eye = player.eyeLocation
+        val range = player.getAttribute(Attribute.ENTITY_INTERACTION_RANGE)?.value
+            ?: if (player.gameMode == GameMode.CREATIVE) CREATIVE_REACH else SURVIVAL_REACH
+        return ViewerReach(keyOf(player.world), EntityPosition(eye.x, eye.y, eye.z), range)
+    }
+
+    fun kick(viewer: UUID, reason: String) {
+        player(viewer)?.kick(Component.text(reason))
+    }
 
     // UnsafeValues is deprecated as unsupported, yet it is the only source of ids the server will never reuse.
     @Suppress("DEPRECATION")
@@ -90,6 +108,9 @@ internal class PaperViewers(private val runtime: PaperRuntime) {
     }
 
     private companion object {
+        const val SURVIVAL_REACH = 3.0
+        const val CREATIVE_REACH = 5.0
+
         fun keyOf(world: World): WorldKey = WorldKey(world.key.asString())
 
         // Entity ids are per world from 26.2; older servers have one counter.
