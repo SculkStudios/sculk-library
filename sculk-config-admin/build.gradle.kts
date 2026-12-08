@@ -10,6 +10,8 @@ dependencies {
     api(project(":sculk-config"))
     api(project(":sculk-dialogs"))
     api(project(":sculk-inventory"))
+    api(project(":sculk-permissions"))
+    implementation(project(":sculk-paper"))
     compileOnly(libs.paper.api.floor)
     testImplementation(libs.paper.api.floor)
 }

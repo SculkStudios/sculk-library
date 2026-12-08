@@ -25,6 +25,8 @@ import studio.sculk.inventory.menu
 import studio.sculk.item.ItemSpec
 import studio.sculk.item.item
 import studio.sculk.map
+import studio.sculk.paper.hasPermission
+import studio.sculk.permission.PermissionCheck
 import studio.sculk.text.Text
 import java.math.BigDecimal
 
@@ -35,28 +37,55 @@ import java.math.BigDecimal
  * checked as a load would check it and keeps the file's comments.
  *
  * Saving writes the file off the player's thread, and never once [plugin] is disabling; the operator
- * is told the outcome in chat. Who may open the editor is the plugin's decision: call [open] behind
- * a permission.
+ * is told the outcome in chat.
+ *
+ * Editing a plugin's configuration is as powerful as being a server operator: a setting may name a
+ * database, a URL or a command. Build the editor with a permission, which [open] checks and every
+ * save checks again on the player's thread, so staff who lose it while the editor is open save
+ * nothing; without one, who may open it is the caller's decision. An `editable` filter keeps
+ * settings out of the editor altogether.
  */
 @SculkStable
-public class ConfigAdmin(
+public class ConfigAdmin private constructor(
     private val plugin: Plugin,
     private val dialogs: Dialogs,
     private val menus: Menus,
-    private val text: Text = Text(),
+    private val text: Text,
+    private val permission: PermissionCheck?,
+    private val editable: (ConfigField) -> Boolean,
 ) {
+    /** An editor that checks no permission: call [open] only for players allowed to edit [plugin]'s configuration. */
+    public constructor(plugin: Plugin, dialogs: Dialogs, menus: Menus, text: Text = Text()) :
+        this(plugin, dialogs, menus, text, null, { true })
+
+    /**
+     * An editor for players who pass [permission], checked when it opens and again on every save; it
+     * shows only the settings [editable] accepts and saves no other.
+     */
+    @SculkExperimental
+    public constructor(
+        plugin: Plugin,
+        dialogs: Dialogs,
+        menus: Menus,
+        permission: PermissionCheck,
+        text: Text = Text(),
+        editable: (ConfigField) -> Boolean = { true },
+    ) : this(plugin, dialogs, menus, text, permission, editable)
+
     private val clicks = Any()
 
     /**
      * Opens the editor for [file] to [player], from any thread. [title] is a trusted MiniMessage
      * template, as every dialog and menu title is; by default the file's name, shown as written.
+     * Fails when the editor has a permission the player lacks, or nothing to edit.
      */
     public fun open(
         player: Player,
         file: ConfigFile<*>,
         title: String = MiniMessage.miniMessage().escapeTags(file.path.fileName.toString()),
     ): SculkResult<Unit> {
-        val fields = file.fields()
+        if (!allowed(player)) return SculkFailure.InvalidInput("config editor", "a player with ${permission?.node}", player.name)
+        val fields = editableFields(file)
         if (fields.isEmpty()) return SculkFailure.InvalidInput(file.path.toString(), "a configuration with editable settings", "none")
         return dialogs.show(player, form(file, fields, title))
     }
@@ -141,8 +170,13 @@ public class ConfigAdmin(
         write(player) { file.update(changes).map { changes.size } }
     }
 
-    // Writing the file is blocking I/O, which never runs on a player's or the main thread.
+    // Called on the player's thread. Writing the file is blocking I/O, which never runs on a player's or the main thread.
     private fun write(player: Player, then: () -> Unit = {}, work: () -> SculkResult<Int>?) {
+        // Security boundary: the editor may have stayed open after its permission was taken away.
+        if (!allowed(player)) {
+            player.sendMessage(text.render("<danger>Not saved: <reason>", "reason" to "you may no longer edit this configuration."))
+            return
+        }
         try {
             Bukkit.getAsyncScheduler().runNow(plugin) {
                 // The plugin's lifetime bounds every save: a task that starts once it is disabling writes nothing.
@@ -164,7 +198,7 @@ public class ConfigAdmin(
         this.text = this@ConfigAdmin.text
         title("<primary>$title")
         render { page ->
-            val shown = paginate(PAGE_SLOTS, file.fields(), page, ::icon) { field -> edit(this, file, field) }
+            val shown = paginate(PAGE_SLOTS, editableFields(file), page, ::icon) { field -> edit(this, file, field) }
             if (shown.hasPrevious) slot(PREVIOUS_SLOT, arrow("Previous page")) { update { shown.number - 1 } }
             if (shown.hasNext) slot(NEXT_SLOT, arrow("Next page")) { update { shown.number + 1 } }
         }
@@ -178,9 +212,13 @@ public class ConfigAdmin(
             click.player.sendMessage(text.render("<muted>Edit <path> in <file>.", "path" to field.path, "file" to name))
         } else {
             // The menu draws from the file, so redrawing the same page after the save shows the new value.
-            write(click.player, { click.refresh() }) { applyClick(file, field.path, down, large, clicks) }
+            write(click.player, { click.refresh() }) { applyClick(file, field.path, down, large, clicks, editable) }
         }
     }
+
+    private fun allowed(player: Player): Boolean = mayEdit(player, permission)
+
+    private fun editableFields(file: ConfigFile<*>): List<ConfigField> = file.fields().filter(editable)
 
     private fun arrow(label: String): ItemSpec = item(Material.ARROW) { name = "<primary>$label" }
 
@@ -250,6 +288,9 @@ internal fun decimalStep(current: String, range: ClosedFloatingPointRange<Double
     return next.stripTrailingZeros().toPlainString()
 }
 
+/** Whether [player] may open or save the editor now: no [permission] leaves it to the caller. Asked afresh every time. */
+internal fun mayEdit(player: Player, permission: PermissionCheck?): Boolean = permission?.let { player.hasPermission(it) } ?: true
+
 /** The value one click makes, or null where a click cannot edit the field. */
 internal fun step(field: ConfigField, down: Boolean, large: Boolean): String? = when (field.kind) {
     ConfigField.Kind.TOGGLE -> (field.current != "true").toString()
@@ -272,9 +313,16 @@ internal fun step(field: ConfigField, down: Boolean, large: Boolean): String? = 
  * not the one the menu drew; null when a click cannot edit it. Clicks holding the same [lock] apply
  * one after another, so two quick clicks make two steps.
  */
-internal fun applyClick(file: ConfigFile<*>, path: String, down: Boolean, large: Boolean, lock: Any): SculkResult<Int>? {
+internal fun applyClick(
+    file: ConfigFile<*>,
+    path: String,
+    down: Boolean,
+    large: Boolean,
+    lock: Any,
+    editable: (ConfigField) -> Boolean = { true },
+): SculkResult<Int>? {
     synchronized(lock) {
-        val field = file.fields().firstOrNull { it.path == path }?.takeUnless { it.fromEnvironment } ?: return null
+        val field = file.fields().firstOrNull { it.path == path }?.takeUnless { it.fromEnvironment || !editable(it) } ?: return null
         val next = step(field, down, large) ?: return null
         return file.update(mapOf(path to next)).map { 1 }
     }
