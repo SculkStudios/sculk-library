@@ -25,7 +25,7 @@ public object MariaDb : DatabaseDriver {
 
     override val library: String get() = "MariaDB Connector/J (org.mariadb.jdbc:mariadb-java-client)"
 
-    override fun prepare(config: DatabaseConfig): DatabaseConfig = config.copy(properties = DEFAULTS + config.properties)
+    override fun prepare(config: DatabaseConfig): DatabaseConfig = config.with { properties = DEFAULTS + properties }
 
     /**
      * A database on the MariaDB server at [host]. Fails with [studio.sculk.SculkFailure.InvalidInput]

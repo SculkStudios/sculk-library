@@ -26,7 +26,7 @@ public object MySql : DatabaseDriver {
 
     override val library: String get() = "MySQL Connector/J (com.mysql:mysql-connector-j)"
 
-    override fun prepare(config: DatabaseConfig): DatabaseConfig = config.copy(properties = DEFAULTS + config.properties)
+    override fun prepare(config: DatabaseConfig): DatabaseConfig = config.with { properties = DEFAULTS + properties }
 
     /**
      * A database on the MySQL server at [host]. Fails with [studio.sculk.SculkFailure.InvalidInput]

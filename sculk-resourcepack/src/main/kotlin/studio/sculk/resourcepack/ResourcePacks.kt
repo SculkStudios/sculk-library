@@ -83,10 +83,16 @@ public sealed class RequiredPackPolicy {
 
     /** Holds the player until the pack is terminal or [timeout] passes, then lets them in either way. */
     @SculkExperimental
-    public data class Hold(public val timeout: Duration = DEFAULT_TIMEOUT) : RequiredPackPolicy() {
+    public class Hold(public val timeout: Duration = DEFAULT_TIMEOUT) : RequiredPackPolicy() {
         init {
             requirePositive(timeout)
         }
+
+        override fun equals(other: Any?): Boolean = other is Hold && other.timeout == timeout
+
+        override fun hashCode(): Int = timeout.hashCode()
+
+        override fun toString(): String = "Hold($timeout)"
     }
 
     /**
@@ -95,10 +101,16 @@ public sealed class RequiredPackPolicy {
      * placeholders `<player>` and `<state>` (the final [PackState], or `TIMED_OUT`), both unparsed.
      */
     @SculkExperimental
-    public data class Kick(public val message: String, public val timeout: Duration = DEFAULT_TIMEOUT) : RequiredPackPolicy() {
+    public class Kick(public val message: String, public val timeout: Duration = DEFAULT_TIMEOUT) : RequiredPackPolicy() {
         init {
             requirePositive(timeout)
         }
+
+        override fun equals(other: Any?): Boolean = other is Kick && other.message == message && other.timeout == timeout
+
+        override fun hashCode(): Int = 31 * message.hashCode() + timeout.hashCode()
+
+        override fun toString(): String = "Kick($message, $timeout)"
     }
 
     @SculkExperimental

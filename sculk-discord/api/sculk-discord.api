@@ -1144,6 +1144,6 @@ public final class studio/sculk/discord/WebhookSettings {
 	public final fun getMaxRetries ()I
 	public final fun getMaxRetryWait-UwyO8pc ()J
 	public final fun getOverflow ()Lstudio/sculk/discord/WebhookOverflow;
-	public final fun getTimeout-UwyO8pc ()J
+	public final fun getRequestTimeout-UwyO8pc ()J
 }
 

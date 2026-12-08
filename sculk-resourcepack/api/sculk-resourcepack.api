@@ -26,7 +26,7 @@ public final class studio/sculk/resourcepack/ExternalPackHost : studio/sculk/res
 	public final fun getBaseUrl ()Ljava/net/URI;
 	public final fun getMaxBytes ()J
 	public fun getName ()Ljava/lang/String;
-	public final fun getTimeout-UwyO8pc ()J
+	public final fun getOperationTimeout-UwyO8pc ()J
 	public final fun getVerify ()Z
 	public fun publish (Ljava/lang/String;[BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun toString ()Ljava/lang/String;
@@ -271,9 +271,6 @@ public final class studio/sculk/resourcepack/RequiredPackPolicy$Hold : studio/sc
 	public fun <init> ()V
 	public synthetic fun <init> (JILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-UwyO8pc ()J
-	public final fun copy-LRDsOJo (J)Lstudio/sculk/resourcepack/RequiredPackPolicy$Hold;
-	public static synthetic fun copy-LRDsOJo$default (Lstudio/sculk/resourcepack/RequiredPackPolicy$Hold;JILjava/lang/Object;)Lstudio/sculk/resourcepack/RequiredPackPolicy$Hold;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getTimeout-UwyO8pc ()J
 	public fun hashCode ()I
@@ -283,10 +280,6 @@ public final class studio/sculk/resourcepack/RequiredPackPolicy$Hold : studio/sc
 public final class studio/sculk/resourcepack/RequiredPackPolicy$Kick : studio/sculk/resourcepack/RequiredPackPolicy {
 	public synthetic fun <init> (Ljava/lang/String;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Ljava/lang/String;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2-UwyO8pc ()J
-	public final fun copy-HG0u8IE (Ljava/lang/String;J)Lstudio/sculk/resourcepack/RequiredPackPolicy$Kick;
-	public static synthetic fun copy-HG0u8IE$default (Lstudio/sculk/resourcepack/RequiredPackPolicy$Kick;Ljava/lang/String;JILjava/lang/Object;)Lstudio/sculk/resourcepack/RequiredPackPolicy$Kick;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getMessage ()Ljava/lang/String;
 	public final fun getTimeout-UwyO8pc ()J

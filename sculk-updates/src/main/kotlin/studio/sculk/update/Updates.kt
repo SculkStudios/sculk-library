@@ -23,14 +23,21 @@ import kotlin.time.Duration.Companion.seconds
  */
 @SculkExperimental
 @Serializable
-public data class UpdateSettings(
+public class UpdateSettings(
     /** Whether the plugin checks for updates at all. */
-    val enabled: Boolean = true,
+    public val enabled: Boolean = true,
     /** Whether permitted players are told when they join. */
-    val notifyOnJoin: Boolean = true,
-    /** Hours between checks; at least one. */
-    val checkEveryHours: Int = 6,
+    public val notifyOnJoin: Boolean = true,
+    /** The time between checks, at least an hour; written as `6h` or `1h 30m` in a config file. */
+    @Serializable(with = ReadableDuration::class)
+    public val checkEvery: Duration = 6.hours,
 ) {
+    init {
+        require(checkEvery >= 1.hours && checkEvery.isFinite()) { "checkEvery is at least an hour and finite, not $checkEvery." }
+    }
+
+    override fun toString(): String = "UpdateSettings(enabled=$enabled, notifyOnJoin=$notifyOnJoin, checkEvery=$checkEvery)"
+
     /** Holds the serializer, so the settings can sit in a plugin's own config class. */
     @SculkExperimental
     public companion object
@@ -92,7 +99,7 @@ public object Updates {
     public const val DISABLE_PROPERTY: String = "sculk.updates"
 
     /**
-     * Checks [checker] in [scope] after [firstCheckAfter] and then every [UpdateSettings.checkEveryHours], off the
+     * Checks [checker] in [scope] after [firstCheckAfter] and then every [UpdateSettings.checkEvery], off the
      * server thread and never during startup, telling [log] once per new version. [plugin] names the plugin in what
      * players and the log see. The notices are owned by [scope]: checks stop when it closes, or earlier with
      * [UpdateNotices.close]. Returns notices that do nothing when the owner or the JVM flag switched checks off.
@@ -113,7 +120,7 @@ public object Updates {
         if (!settings.enabled || System.getProperty(DISABLE_PROPERTY) == "false") {
             return UpdateNotices(plugin, null, settings, permission, text, template, null)
         }
-        val interval = settings.checkEveryHours.coerceAtLeast(1).hours
+        val interval = settings.checkEvery
         val job = scope.launch {
             delay(firstCheckAfter)
             var announced: String? = null
