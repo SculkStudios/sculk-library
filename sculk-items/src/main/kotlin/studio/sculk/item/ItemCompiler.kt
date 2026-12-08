@@ -1,5 +1,6 @@
 package studio.sculk.item
 
+import io.papermc.paper.datacomponent.DataComponentType
 import io.papermc.paper.datacomponent.DataComponentTypes
 import io.papermc.paper.datacomponent.item.CustomModelData
 import io.papermc.paper.datacomponent.item.DyedItemColor
@@ -27,8 +28,8 @@ import studio.sculk.text.Text
 public interface ItemAdapter {
     public fun unbreakable(stack: ItemStack)
 
-    /** Hides [parts], or the whole tooltip when [tooltip] is set, after every other component is written. */
-    public fun hide(stack: ItemStack, tooltip: Boolean, parts: Set<TooltipPart>)
+    /** Hides [parts] and [components], or the whole tooltip when [tooltip] is set, after every other component is written. */
+    public fun hide(stack: ItemStack, tooltip: Boolean, parts: Set<TooltipPart>, components: Set<DataComponentType>)
 }
 
 /** Writes the components of [NewerComponent], all newer than the 1.21.4 floor (ADR-0028). Not API. */
@@ -108,15 +109,42 @@ internal object ItemCompiler {
         if (spec.minimumAttackCharge != null) add(NewerComponent.MINIMUM_ATTACK_CHARGE)
     }
 
-    /** The failure for the components [spec] sets that this server lacks, or null when it has them all. Needs no server. */
+    /**
+     * The failure for what [spec], or an item it carries, sets that this server lacks, or null when
+     * it has everything. Needs no server: every probe is by name.
+     */
     fun unsupported(spec: ItemSpec): SculkFailure.UnsupportedCapability? {
         val missing = newerComponents(spec).filterNot { it.available }
-        if (missing.isEmpty()) return null
-        return SculkFailure.UnsupportedCapability(
-            "Item data ${missing.joinToString { it.id }}",
-            "it needs $NEWER_SINCE or later",
-            "Remove ${missing.joinToString { it.property }} from the item, or run $NEWER_SINCE or later.",
-        )
+        if (missing.isNotEmpty()) {
+            return SculkFailure.UnsupportedCapability(
+                "Item data ${missing.joinToString { it.id }}",
+                "it needs $NEWER_SINCE or later",
+                "Remove ${missing.joinToString { it.property }} from the item, or run $NEWER_SINCE or later.",
+            )
+        }
+        val newer = buildList {
+            if (spec.equippable?.usesNewerFields == true && !NewerApi.hasEquippableExtras) {
+                add("equippable.equipOnInteract, canBeSheared and shearSound")
+            }
+            if (spec.tool?.canDestroyBlocksInCreative == false && !NewerApi.hasToolCreative) add("tool.canDestroyBlocksInCreative")
+            if (spec.consumable?.animation == UseAnimation.SPEAR && !NewerApi.hasSpearAnimation) add("consumable.animation SPEAR")
+        }
+        if (newer.isNotEmpty()) {
+            return SculkFailure.UnsupportedCapability(
+                "Item data ${newer.joinToString()}",
+                "it needs $NEWER_SINCE or later",
+                "Leave ${newer.joinToString()} at the default, or run $NEWER_SINCE or later.",
+            )
+        }
+        if (spec.mapColor != null && !NewerApi.hasMapColor) {
+            return SculkFailure.UnsupportedCapability(
+                "Item data minecraft:map_color",
+                "Minecraft 26.3 removed it",
+                "Remove mapColor from the item on this server.",
+            )
+        }
+        val inner = spec.container + spec.bundle + spec.chargedProjectiles + listOfNotNull(spec.useRemainder)
+        return inner.firstNotNullOfOrNull(::unsupported)
     }
 
     /** The damage types (as keys) and tags (as `#key`) that [spec]'s blocking names and this server has not registered. */
@@ -131,8 +159,9 @@ internal object ItemCompiler {
     fun create(spec: ItemSpec, text: Text, resolver: TagResolver): ItemStack {
         unsupported(spec)?.let { throw IllegalArgumentException("${it.describe()} ItemSpec.check() reports this as a failure.") }
         require(spec.type.isItem) { "${spec.type} is not an item" }
-        val stack = ItemStack.of(spec.type, spec.amount)
+        val stack = spec.base?.clone()?.also { it.amount = spec.amount } ?: ItemStack.of(spec.type, spec.amount)
         spec.name?.let { stack.setData(DataComponentTypes.ITEM_NAME, text.render(it, resolver)) }
+        spec.customName?.let { stack.setData(DataComponentTypes.CUSTOM_NAME, plainStyle(text.render(it, resolver))) }
         if (spec.lore.isNotEmpty()) {
             stack.setData(DataComponentTypes.LORE, ItemLore.lore(spec.lore.map { line -> plainStyle(text.render(line, resolver)) }))
         }
@@ -163,8 +192,14 @@ internal object ItemCompiler {
             require(unknown.isEmpty()) { "no damage type or tag ${unknown.joinToString()} is registered" }
             combat.write(stack, spec)
         }
+        val unknown = ComponentWriter.unknownEntries(spec)
+        require(unknown.isEmpty()) { "not registered: ${unknown.joinToString()}" }
+        ComponentWriter.write(stack, spec, text, resolver)
         if (spec.unbreakable) adapter.unbreakable(stack)
-        if (spec.hideTooltip || spec.hidden.isNotEmpty()) adapter.hide(stack, spec.hideTooltip, spec.hidden)
+        ComponentWriter.writeRaw(stack, spec)
+        if (spec.hideTooltip || spec.hidden.isNotEmpty() || spec.hiddenComponents.isNotEmpty()) {
+            adapter.hide(stack, spec.hideTooltip, spec.hidden, ComponentWriter.componentTypes(spec.hiddenComponents))
+        }
         if (spec.id != null || spec.data.isNotEmpty()) {
             stack.editPersistentDataContainer { container ->
                 spec.id?.let { container.set(ID.key, ID.codec.type, it) }

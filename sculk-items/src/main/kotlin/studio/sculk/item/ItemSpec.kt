@@ -1,17 +1,23 @@
+@file:OptIn(SculkExperimental::class)
+
 package studio.sculk.item
 
+import io.papermc.paper.datacomponent.DataComponentType
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
 import org.bukkit.Color
 import org.bukkit.Material
+import org.bukkit.attribute.AttributeModifier
 import org.bukkit.enchantments.Enchantment
+import org.bukkit.inventory.EquipmentSlotGroup
 import org.bukkit.inventory.ItemRarity
 import org.bukkit.inventory.ItemStack
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
+import studio.sculk.failureOrNull
 import studio.sculk.pdc.PdcKey
 import studio.sculk.pdc.PdcValue
 import studio.sculk.text.Text
@@ -63,10 +69,14 @@ public class CustomModel(
  * to [create]; values reach them only as placeholders, from the spec's own [values] or the resolver
  * passed there. Lore lines are not italic unless the template says so.
  *
- * A spec is checked where it is built for everything that needs no server; [check] covers the rest
- * (the material, the enchantments and the damage types, which need the server's registries, and the
- * components a server older than Paper 1.21.11 lacks: [weapon], [blocksAttacks], [attackRange],
- * [swingAnimation], [useEffects], [piercingWeapon], [kineticWeapon] and [minimumAttackCharge]).
+ * A spec is checked where it is built for everything that needs no server, including the limits
+ * past which a client would refuse the item and disconnect (stack size, lore lines, text length,
+ * enchantment levels, book pages, nested contents); [check] covers the rest: the material and every
+ * registry entry the spec names, and the components or fields a server lacks (the combat set
+ * [weapon] to [minimumAttackCharge] before Paper 1.21.11; see each type for others).
+ *
+ * A spec read from a stack by [from] keeps every component of that stack, including those Sculk
+ * does not model and those Paper does not expose; its properties then change the stack on top.
  */
 @SculkStable
 public class ItemSpec private constructor(builder: ItemSpecBuilder) {
@@ -113,6 +123,84 @@ public class ItemSpec private constructor(builder: ItemSpecBuilder) {
         require(it in 0f..1f) { "minimumAttackCharge must be 0 to 1, was $it" }
     }
 
+    /** The name as if renamed in an anvil (`custom_name`): a template like [name], shown instead of it, not italic unless it says so. */
+    @SculkExperimental
+    public val customName: String? = builder.customName
+
+    @SculkExperimental
+    public val consumable: Consumable? = builder.consumable
+
+    @SculkExperimental
+    public val food: Food? = builder.food
+
+    @SculkExperimental
+    public val useCooldown: UseCooldown? = builder.useCooldown
+
+    @SculkExperimental
+    public val useRemainder: ItemSpec? = builder.useRemainder
+
+    @SculkExperimental
+    public val equippable: Equippable? = builder.equippable
+
+    @SculkExperimental
+    public val glider: Boolean = builder.glider
+
+    @SculkExperimental
+    public val tool: Tool? = builder.tool
+
+    @SculkExperimental
+    public val attributes: List<ItemAttribute> = builder.attributes.toList()
+
+    @SculkExperimental
+    public val deathProtection: DeathProtection? = builder.deathProtection
+
+    @SculkExperimental
+    public val damageResistant: Key? = builder.damageResistant
+
+    @SculkExperimental
+    public val repairable: KeySet? = builder.repairable
+
+    @SculkExperimental
+    public val enchantable: Int? = builder.enchantable
+
+    @SculkExperimental
+    public val profile: Profile? = builder.profile
+
+    @SculkExperimental
+    public val potion: Potion? = builder.potion
+
+    @SculkExperimental
+    public val writtenBook: WrittenBook? = builder.writtenBook
+
+    @SculkExperimental
+    public val writableBook: WritableBook? = builder.writableBook
+
+    @SculkExperimental
+    public val container: List<ItemSpec> = builder.container.toList()
+
+    @SculkExperimental
+    public val bundle: List<ItemSpec> = builder.bundle.toList()
+
+    @SculkExperimental
+    public val chargedProjectiles: List<ItemSpec> = builder.chargedProjectiles.toList()
+
+    @SculkExperimental
+    public val tooltipStyle: Key? = builder.tooltipStyle
+
+    /** Components, by key, whose tooltip lines are hidden; see [ItemSpecBuilder.hide]. */
+    @SculkExperimental
+    public val hiddenComponents: Set<Key> = builder.hiddenComponents.toSet()
+
+    @SculkExperimental
+    public val mapColor: Color? = builder.mapColor
+
+    /** Components written as given, after every modelled one; see [ItemSpecBuilder.component]. */
+    @SculkExperimental
+    public val components: List<RawComponent> = builder.components.values.toList()
+
+    // The stack a spec read by from() starts from; never handed out, so it never changes.
+    internal val base: ItemStack? = builder.base
+
     /** Marks stacks of this spec as a custom item, see [CustomItems.identify]. */
     public val id: Key? = builder.id
     public val data: List<PdcValue<*>> = builder.data.toList()
@@ -120,10 +208,28 @@ public class ItemSpec private constructor(builder: ItemSpecBuilder) {
     /** Values the templates read as `<key>`, inserted as plain text and never parsed. */
     public val values: Map<String, String> = builder.values.toMap()
 
+    // Every item this one carries, at any depth: the bound on what one stack makes a client decode.
+    private val nested: Int = (container + bundle + chargedProjectiles + listOfNotNull(useRemainder)).sumOf { 1 + it.nested }
+
     init {
         require(amount in 1..MAX_STACK) { "amount must be 1 to $MAX_STACK, was $amount" }
         name?.let { require(it.isNotBlank()) { "name must not be blank" } }
+        customName?.let { require(it.isNotBlank()) { "customName must not be blank" } }
         require(lore.size <= MAX_LORE) { "an item shows at most $MAX_LORE lore lines, the spec has ${lore.size}" }
+        (listOfNotNull(name, customName) + lore + values.values).forEach { text ->
+            require(text.length <= MAX_TEXT) { "a name, lore line or value has at most $MAX_TEXT characters, one has ${text.length}" }
+        }
+        enchantable?.let { require(it >= 1) { "enchantable must be 1 or more, was $it" } }
+        require(attributes.map { it.attribute to it.id }.distinct().size == attributes.size) {
+            "two modifiers of one attribute need different ids"
+        }
+        require(container.size <= MAX_CONTAINER) { "a container holds at most $MAX_CONTAINER stacks, the spec has ${container.size}" }
+        require(bundle.size <= MAX_BUNDLE) { "a bundle holds at most $MAX_BUNDLE stacks, the spec has ${bundle.size}" }
+        require(chargedProjectiles.size <= MAX_PROJECTILES) {
+            "a crossbow holds at most $MAX_PROJECTILES projectiles, the spec has ${chargedProjectiles.size}"
+        }
+        require(nested <= MAX_NESTED) { "an item carries at most $MAX_NESTED items inside it, this one $nested" }
+        base?.let { require(it.type == type) { "a spec read from a stack keeps its material ${it.type}" } }
         enchantments.forEach { (key, level) ->
             require(level in 1..MAX_ENCHANTMENT_LEVEL) { "enchantment $key level must be 1 to 255, was $level" }
         }
@@ -154,6 +260,17 @@ public class ItemSpec private constructor(builder: ItemSpecBuilder) {
         val damageTypes = ItemCompiler.unknownDamageTypes(this)
         if (damageTypes.isNotEmpty()) {
             return SculkFailure.InvalidInput("blocksAttacks damage types", "registered damage types and tags", damageTypes.joinToString())
+        }
+        val entries = ComponentWriter.unknownEntries(this)
+        if (entries.isNotEmpty()) {
+            return SculkFailure.InvalidInput(
+                "item registry entries",
+                "registered entries and tags",
+                entries.joinToString(),
+            )
+        }
+        (container + bundle + chargedProjectiles + listOfNotNull(useRemainder)).forEach { inner ->
+            inner.check().failureOrNull()?.let { return it }
         }
         return SculkResult.success(this)
     }
@@ -209,6 +326,31 @@ public class ItemSpec private constructor(builder: ItemSpecBuilder) {
             useEffects == other.useEffects &&
             piercingWeapon == other.piercingWeapon &&
             kineticWeapon == other.kineticWeapon &&
+            glider == other.glider &&
+            enchantable == other.enchantable &&
+            customName == other.customName &&
+            consumable == other.consumable &&
+            food == other.food &&
+            useCooldown == other.useCooldown &&
+            equippable == other.equippable &&
+            tool == other.tool &&
+            attributes == other.attributes &&
+            deathProtection == other.deathProtection &&
+            damageResistant == other.damageResistant &&
+            repairable == other.repairable &&
+            profile == other.profile &&
+            potion == other.potion &&
+            writtenBook == other.writtenBook &&
+            writableBook == other.writableBook &&
+            tooltipStyle == other.tooltipStyle &&
+            hiddenComponents == other.hiddenComponents &&
+            mapColor == other.mapColor &&
+            useRemainder == other.useRemainder &&
+            container == other.container &&
+            bundle == other.bundle &&
+            chargedProjectiles == other.chargedProjectiles &&
+            components == other.components &&
+            base == other.base &&
             lore == other.lore &&
             enchantments == other.enchantments &&
             hidden == other.hidden &&
@@ -244,6 +386,31 @@ public class ItemSpec private constructor(builder: ItemSpecBuilder) {
             result = 31 * result + piercingWeapon.hashCode()
             result = 31 * result + kineticWeapon.hashCode()
             result = 31 * result + minimumAttackCharge.hashCode()
+            result = 31 * result + glider.hashCode()
+            result = 31 * result + (enchantable ?: 0)
+            result = 31 * result + customName.hashCode()
+            result = 31 * result + consumable.hashCode()
+            result = 31 * result + food.hashCode()
+            result = 31 * result + useCooldown.hashCode()
+            result = 31 * result + useRemainder.hashCode()
+            result = 31 * result + equippable.hashCode()
+            result = 31 * result + tool.hashCode()
+            result = 31 * result + attributes.hashCode()
+            result = 31 * result + deathProtection.hashCode()
+            result = 31 * result + damageResistant.hashCode()
+            result = 31 * result + repairable.hashCode()
+            result = 31 * result + profile.hashCode()
+            result = 31 * result + potion.hashCode()
+            result = 31 * result + writtenBook.hashCode()
+            result = 31 * result + writableBook.hashCode()
+            result = 31 * result + container.hashCode()
+            result = 31 * result + bundle.hashCode()
+            result = 31 * result + chargedProjectiles.hashCode()
+            result = 31 * result + tooltipStyle.hashCode()
+            result = 31 * result + hiddenComponents.hashCode()
+            result = 31 * result + mapColor.hashCode()
+            result = 31 * result + components.hashCode()
+            result = 31 * result + base.hashCode()
             result = 31 * result + id.hashCode()
             result = 31 * result + data.hashCode()
             result = 31 * result + values.hashCode()
@@ -262,6 +429,47 @@ public class ItemSpec private constructor(builder: ItemSpecBuilder) {
         public const val MAX_LORE: Int = 256
 
         public const val MAX_ENCHANTMENT_LEVEL: Int = 255
+
+        /** The longest name, lore line or value, in characters: Minecraft's limit for one string. */
+        @SculkExperimental
+        public const val MAX_TEXT: Int = 32767
+
+        /** Minecraft's limit for the stacks one container item holds. */
+        @SculkExperimental
+        public const val MAX_CONTAINER: Int = 256
+
+        /** The most stacks a bundle spec holds: a bundle never holds more than 64 items. */
+        @SculkExperimental
+        public const val MAX_BUNDLE: Int = 64
+
+        /** The most projectiles a crossbow spec holds: three, as with Multishot. */
+        @SculkExperimental
+        public const val MAX_PROJECTILES: Int = 3
+
+        /** The most items one item carries inside it at any depth, so one stack cannot outgrow a packet. */
+        @SculkExperimental
+        public const val MAX_NESTED: Int = 1024
+
+        /**
+         * A spec that recreates [stack] exactly, every component kept: those Sculk does not model,
+         * those Paper does not expose and its persistent data, so items of other plugins (Nexo,
+         * ItemsAdder) survive. Its other properties are unset; [with] changes the item on top of the
+         * stack and [ItemComponents.of] reads what the stack has. An [SculkFailure.InvalidInput] for
+         * an empty stack or one of more than [MAX_STACK]. Copies [stack]; needs a running server.
+         */
+        @SculkExperimental
+        public fun from(stack: ItemStack): SculkResult<ItemSpec> {
+            if (stack.isEmpty) return SculkFailure.InvalidInput("item stack", "a stack that is not empty", "${stack.type} x${stack.amount}")
+            if (stack.amount >
+                MAX_STACK
+            ) {
+                return SculkFailure.InvalidInput("item stack", "at most $MAX_STACK items", stack.amount.toString())
+            }
+            val builder = ItemSpecBuilder(stack.type)
+            builder.amount = stack.amount
+            builder.base = stack.clone()
+            return SculkResult.success(builder.build())
+        }
 
         internal fun of(builder: ItemSpecBuilder): ItemSpec = ItemSpec(builder)
 
@@ -355,6 +563,85 @@ public class ItemSpecBuilder internal constructor(
     @SculkExperimental
     public var minimumAttackCharge: Float? = null
 
+    /** The name as if renamed in an anvil (`custom_name`), a MiniMessage template shown instead of [name]; null sets none. */
+    @SculkExperimental
+    public var customName: String? = null
+
+    /** Makes the item usable to the end, as food or a potion is; null keeps the material's. */
+    @SculkExperimental
+    public var consumable: Consumable? = null
+
+    /** What eating it restores; it also needs a [consumable]. Null keeps the material's. */
+    @SculkExperimental
+    public var food: Food? = null
+
+    /** A cooldown after each use; null keeps the material's. */
+    @SculkExperimental
+    public var useCooldown: UseCooldown? = null
+
+    /** What the item becomes once used up, as a potion leaves a bottle; null keeps the material's. */
+    @SculkExperimental
+    public var useRemainder: ItemSpec? = null
+
+    /** Lets the item be worn; null keeps the material's. */
+    @SculkExperimental
+    public var equippable: Equippable? = null
+
+    /** Lets the item glide as an elytra does while worn in the chest slot (with [equippable]). */
+    @SculkExperimental
+    public var glider: Boolean = false
+
+    /** Makes the item a mining tool; null keeps the material's. */
+    @SculkExperimental
+    public var tool: Tool? = null
+    internal val attributes = mutableListOf<ItemAttribute>()
+
+    /** Saves the holder from death as a totem does; null keeps the material's. */
+    @SculkExperimental
+    public var deathProtection: DeathProtection? = null
+
+    /** A damage type tag, such as `minecraft:is_fire`, whose damage the item as a dropped entity ignores; null keeps the material's. */
+    @SculkExperimental
+    public var damageResistant: Key? = null
+
+    /** The items that repair this one in an anvil; null keeps the material's. */
+    @SculkExperimental
+    public var repairable: KeySet? = null
+
+    /** How well the item enchants at a table, 1 or more (diamond is 10, gold 25); null keeps the material's. */
+    @SculkExperimental
+    public var enchantable: Int? = null
+
+    /** The player a head shows; see [Profile] for how skins resolve. Null keeps the material's. */
+    @SculkExperimental
+    public var profile: Profile? = null
+
+    /** What a potion, tipped arrow or splash potion holds; null keeps the material's. */
+    @SculkExperimental
+    public var potion: Potion? = null
+
+    /** A written book's content; null keeps the material's. */
+    @SculkExperimental
+    public var writtenBook: WrittenBook? = null
+
+    /** A book and quill's pages; null keeps the material's. */
+    @SculkExperimental
+    public var writableBook: WritableBook? = null
+    internal val container = mutableListOf<ItemSpec>()
+    internal val bundle = mutableListOf<ItemSpec>()
+    internal val chargedProjectiles = mutableListOf<ItemSpec>()
+
+    /** The tooltip's background and frame, `assets/<namespace>/textures/gui/sprites/tooltip/<path>_*`; null keeps the default. */
+    @SculkExperimental
+    public var tooltipStyle: Key? = null
+    internal val hiddenComponents = linkedSetOf<Key>()
+
+    /** A filled map's ink colour. Minecraft 26.3 removed it: there [ItemSpec.check] reports it unsupported. */
+    @SculkExperimental
+    public var mapColor: Color? = null
+    internal val components = linkedMapOf<DataComponentType, RawComponent>()
+    internal var base: ItemStack? = null
+
     /** Marks stacks of this spec as the custom item [id], see [CustomItems]. */
     public var id: Key? = null
     internal val data = mutableListOf<PdcValue<*>>()
@@ -384,6 +671,84 @@ public class ItemSpecBuilder internal constructor(
     /** Hides [parts] of the tooltip. */
     public fun hide(vararg parts: TooltipPart) {
         hidden += parts
+    }
+
+    /**
+     * Hides the tooltip lines of the [components], by key, such as `minecraft:potion_contents`;
+     * [ItemSpec.check] confirms each exists. On Paper 1.21.4, which has no `tooltip_display`, a
+     * component with its own `show_in_tooltip` flag is hidden through it and any other hides every
+     * additional line (`hide_additional_tooltip`), which is more than asked.
+     */
+    @SculkExperimental
+    public fun hide(vararg components: Key) {
+        hiddenComponents += components
+    }
+
+    /** [hide] by component type. */
+    @SculkExperimental
+    public fun hide(vararg types: DataComponentType) {
+        types.forEach { hiddenComponents += it.key() }
+    }
+
+    /**
+     * Adds a modifier of [amount] to [attribute] while the item is in [slot]. Writing any modifier
+     * replaces the material's own, as in Minecraft: a sword given luck loses its attack damage
+     * unless the spec adds that too. Two modifiers of one attribute need different [id]s.
+     */
+    @SculkExperimental
+    public fun attribute(
+        attribute: Key,
+        amount: Double,
+        operation: AttributeModifier.Operation = AttributeModifier.Operation.ADD_NUMBER,
+        slot: EquipmentSlotGroup = EquipmentSlotGroup.ANY,
+        id: Key? = null,
+    ) {
+        attributes +=
+            if (id == null) ItemAttribute(attribute, amount, operation, slot) else ItemAttribute(attribute, amount, operation, slot, id)
+    }
+
+    /** Fills a shulker box or other container item with [items], in slot order. */
+    @SculkExperimental
+    public fun container(vararg items: ItemSpec) {
+        container.clear()
+        container += items
+    }
+
+    /** Fills a bundle with [items]. */
+    @SculkExperimental
+    public fun bundle(vararg items: ItemSpec) {
+        bundle.clear()
+        bundle += items
+    }
+
+    /** Loads a crossbow with [projectiles], at most three. */
+    @SculkExperimental
+    public fun chargedProjectiles(vararg projectiles: ItemSpec) {
+        chargedProjectiles.clear()
+        chargedProjectiles += projectiles
+    }
+
+    /**
+     * Writes [value] to [type] exactly as given, after every component the spec models, replacing
+     * what a property wrote to the same type; tooltip hiding and persistent data come later still.
+     * An escape hatch for components Sculk does not model: Sculk checks nothing about [value], so
+     * staying within Minecraft's limits is the caller's job.
+     */
+    @SculkExperimental
+    public fun <T : Any> component(type: DataComponentType.Valued<T>, value: T) {
+        components[type] = RawComponent.Valued(type, value)
+    }
+
+    /** Sets the flag component [type], such as `DataComponentTypes.GLIDER`; see the valued overload. */
+    @SculkExperimental
+    public fun component(type: DataComponentType.NonValued) {
+        components[type] = RawComponent.Flag(type)
+    }
+
+    /** Removes [type] from the item, including a default the material has, such as its attribute modifiers. */
+    @SculkExperimental
+    public fun remove(type: DataComponentType) {
+        components[type] = RawComponent.Removed(type)
     }
 
     /** Stores [value] under [key] in the stack's persistent data. */
@@ -429,6 +794,31 @@ public class ItemSpecBuilder internal constructor(
             piercingWeapon = spec.piercingWeapon
             kineticWeapon = spec.kineticWeapon
             minimumAttackCharge = spec.minimumAttackCharge
+            customName = spec.customName
+            consumable = spec.consumable
+            food = spec.food
+            useCooldown = spec.useCooldown
+            useRemainder = spec.useRemainder
+            equippable = spec.equippable
+            glider = spec.glider
+            tool = spec.tool
+            attributes += spec.attributes
+            deathProtection = spec.deathProtection
+            damageResistant = spec.damageResistant
+            repairable = spec.repairable
+            enchantable = spec.enchantable
+            profile = spec.profile
+            potion = spec.potion
+            writtenBook = spec.writtenBook
+            writableBook = spec.writableBook
+            container += spec.container
+            bundle += spec.bundle
+            chargedProjectiles += spec.chargedProjectiles
+            tooltipStyle = spec.tooltipStyle
+            hiddenComponents += spec.hiddenComponents
+            mapColor = spec.mapColor
+            spec.components.forEach { components[it.type] = it }
+            base = spec.base
             id = spec.id
             data += spec.data
             values += spec.values
