@@ -64,6 +64,50 @@ export function moduleStatus(cell: string): ModuleStatus {
 	throw new Error(`MODULES.md has a status the roadmap does not understand: "${cell}".`);
 }
 
+export interface RoadmapModule {
+	name: string;
+	description: string;
+	status: ModuleStatus;
+	/** The status cell as written, which may say more than the status alone. */
+	note: string;
+}
+
+export interface RoadmapSection {
+	heading: string;
+	modules: RoadmapModule[];
+}
+
+/** The module tables of MODULES.md. None fails the build: the roadmap would be empty. */
+export function roadmapSections(): RoadmapSection[] {
+	const sections = tablesOf(readRepoDoc('MODULES.md'))
+		.filter((table) => table.columns[0] === 'Module' && table.columns.at(-1) === 'Status')
+		.map((table) => {
+			const describedBy = table.columns.findIndex((column) => column === 'Capability' || column === 'Upstream');
+			return {
+				heading: table.heading,
+				modules: table.rows.map((row) => {
+					const status = row.at(-1) ?? '';
+					return { name: row[0], description: describedBy >= 0 ? row[describedBy] : '', status: moduleStatus(status), note: status };
+				}),
+			};
+		});
+	if (sections.length === 0) throw new Error('MODULES.md has no module tables; the roadmap would be empty.');
+	return sections;
+}
+
+/** The roadmap as Markdown tables, for the page's Markdown export. */
+export function roadmapMarkdown(): string {
+	return roadmapSections()
+		.map((section) => {
+			const rows = section.modules.map((module) => {
+				const status = module.note.toLowerCase() === module.status ? module.status : `${module.status}: ${module.note}`;
+				return `| ${module.name} | ${status.replace(/\|/g, '\\|')} | ${module.description.replace(/\|/g, '\\|')} |`;
+			});
+			return [`## ${section.heading}`, '', '| Module | Status | What it does |', '| --- | --- | --- |', ...rows].join('\n');
+		})
+		.join('\n\n');
+}
+
 /** Inline Markdown as HTML: escapes everything, then renders code spans and bold. */
 export function inlineHtml(text: string): string {
 	const escaped = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

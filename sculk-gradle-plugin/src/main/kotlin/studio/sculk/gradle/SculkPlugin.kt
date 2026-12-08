@@ -277,6 +277,12 @@ public abstract class SculkPlugin : Plugin<Project> {
             it.sculkVersion.set(sculk.sculkVersion)
             it.report.set(project.layout.buildDirectory.file("reports/sculk/migrate.txt"))
         }
+        tasks.register("sculkAgentFiles", SculkAgentFiles::class.java) {
+            it.group = GROUP
+            it.description = "Updates the Sculk block in AGENTS.md and adds CLAUDE.md and a Cursor rule where missing."
+            it.projectDirectory.set(project.rootProject.layout.projectDirectory)
+            it.sculkVersion.set(sculk.sculkVersion)
+        }
         val doctor = tasks.register("sculkDoctor", SculkDoctor::class.java) {
             it.group = LifecycleBasePlugin.VERIFICATION_GROUP
             it.description = "Checks the plugin jar and its libraries for the problems that stop plugins loading."

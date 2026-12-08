@@ -179,6 +179,9 @@ public object ProjectGenerator {
         add("gradle.properties", "gradle.properties.tmpl")
         add(".gitignore", "gitignore.tmpl")
         add("README.md", "README.md.tmpl")
+        add("AGENTS.md", "AGENTS.md.tmpl", mapOf("agentRules" to AgentFiles.rules(versions.sculk)))
+        files["CLAUDE.md"] = AgentFiles.claude()
+        files[AgentFiles.CURSOR_RULE] = AgentFiles.cursorRule()
         if (options.ci) add(".github/workflows/build.yml", "build.yml.tmpl")
         if (multi) add("build.gradle.kts", "root.build.gradle.kts.tmpl")
         if (options.platform.hasPaper) {

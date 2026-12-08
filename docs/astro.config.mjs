@@ -4,6 +4,7 @@ import { satteri } from '@astrojs/markdown-satteri';
 import sitemap from '@astrojs/sitemap';
 import expressiveCode from 'astro-expressive-code';
 import { defineConfig } from 'astro/config';
+import { llmsCheck } from './src/lib/llms-check.mjs';
 import { pagefind } from './src/lib/pagefind-integration.mjs';
 
 export default defineConfig({
@@ -52,5 +53,6 @@ export default defineConfig({
 		mdx(),
 		sitemap({ filter: (page) => !page.includes('/404') }),
 		pagefind(),
+		llmsCheck(),
 	],
 });

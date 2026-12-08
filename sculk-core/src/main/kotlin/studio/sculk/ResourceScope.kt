@@ -26,7 +26,10 @@ public class ResourceScope private constructor(public val name: String, private 
         }
         if (!accepted) {
             resource.close()
-            throw IllegalStateException("Scope '$name' is closed; the resource was closed instead of registered.")
+            throw IllegalStateException(
+                "Scope '$name' is already closed, so the ${resource.javaClass.simpleName} given to it was closed instead of registered. " +
+                    "Create it in a scope that is still open, such as the plugin's scope before it disables.",
+            )
         }
         return resource
     }

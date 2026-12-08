@@ -26,9 +26,8 @@ dependencies {
 Create one `PlaceholderRegistry` per plugin with the plugin's scope, `PlaceholderRegistry(runtime.scope)`.
 Every placeholder and listener belongs to that scope and is removed when the plugin disables.
 
-The examples on this page are taken from the module's tests, which run on a
-[`FakeExecutor`](/concepts/testing/). `Viewer` there is a small `Audience` with a UUID pointer; on a
-server, pass the `Player`.
+The examples on this page are written as tests on a [`FakeExecutor`](/concepts/testing/). `Viewer`
+there is a small `Audience` with a UUID pointer; on a server, pass the `Player`.
 
 ## Keys, tags and kinds
 
