@@ -26,6 +26,7 @@ registerServerSuite(
         "unbreakable",
         "hidden-parts",
         "persistent-data-survives-bytes",
+        "item-stack-and-location-codecs",
         "custom-items",
         // Written and read back from 1.21.11; refused as an UnsupportedCapability on 1.21.4.
         "weapon",
