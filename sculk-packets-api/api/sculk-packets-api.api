@@ -388,6 +388,8 @@ public abstract interface class studio/sculk/packet/Packets {
 	public abstract fun getTypes ()Ljava/util/Set;
 	public abstract fun guard (Lstudio/sculk/packet/PacketType;Lstudio/sculk/packet/PacketPriority;Lstudio/sculk/packet/GuardFailure;ILkotlin/jvm/functions/Function1;)Lstudio/sculk/packet/PacketHandle;
 	public static synthetic fun guard$default (Lstudio/sculk/packet/Packets;Lstudio/sculk/packet/PacketType;Lstudio/sculk/packet/PacketPriority;Lstudio/sculk/packet/GuardFailure;ILkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/packet/PacketHandle;
+	public abstract fun guardEntities (Lstudio/sculk/packet/PacketType;Lkotlin/jvm/functions/Function2;Lstudio/sculk/packet/PacketPriority;Lstudio/sculk/packet/GuardFailure;ILkotlin/jvm/functions/Function1;)Lstudio/sculk/packet/PacketHandle;
+	public static synthetic fun guardEntities$default (Lstudio/sculk/packet/Packets;Lstudio/sculk/packet/PacketType;Lkotlin/jvm/functions/Function2;Lstudio/sculk/packet/PacketPriority;Lstudio/sculk/packet/GuardFailure;ILkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/packet/PacketHandle;
 	public abstract fun observe (Lstudio/sculk/packet/PacketType;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/packet/PacketHandle;
 	public abstract fun protocolVersion (Ljava/util/UUID;)Lstudio/sculk/SculkResult;
 	public abstract fun send (Ljava/util/UUID;Lstudio/sculk/packet/ClientboundPacket;Z)Lstudio/sculk/SculkResult;
@@ -396,6 +398,7 @@ public abstract interface class studio/sculk/packet/Packets {
 
 public final class studio/sculk/packet/Packets$DefaultImpls {
 	public static synthetic fun guard$default (Lstudio/sculk/packet/Packets;Lstudio/sculk/packet/PacketType;Lstudio/sculk/packet/PacketPriority;Lstudio/sculk/packet/GuardFailure;ILkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/packet/PacketHandle;
+	public static synthetic fun guardEntities$default (Lstudio/sculk/packet/Packets;Lstudio/sculk/packet/PacketType;Lkotlin/jvm/functions/Function2;Lstudio/sculk/packet/PacketPriority;Lstudio/sculk/packet/GuardFailure;ILkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/packet/PacketHandle;
 	public static synthetic fun send$default (Lstudio/sculk/packet/Packets;Ljava/util/UUID;Lstudio/sculk/packet/ClientboundPacket;ZILjava/lang/Object;)Lstudio/sculk/SculkResult;
 }
 

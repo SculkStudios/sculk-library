@@ -67,6 +67,23 @@ public interface Packets {
         handler: (GuardedPacket<P>) -> Unit,
     ): PacketHandle
 
+    /**
+     * As [guard], for [type] packets about the entities [about] claims: it gets the viewer and the entity id,
+     * read before the rest of the packet is decoded, and a packet it answers false for is neither decoded for
+     * this guard nor handed to it. While only such guards watch a type, the packets nobody claims cost the
+     * network thread one cheap read. [about] runs on that thread for every packet, so it must be a map lookup.
+     * For the types that name one entity: [PacketType.ENTITY_METADATA], [PacketType.SPAWN_ENTITY],
+     * [PacketType.TELEPORT_ENTITY] and [PacketType.INTERACT_ENTITY]; any other throws [IllegalArgumentException].
+     */
+    public fun <P : Packet> guardEntities(
+        type: PacketType<P>,
+        about: (viewer: UUID, entityId: Int) -> Boolean,
+        priority: PacketPriority = PacketPriority.NORMAL,
+        onFailure: GuardFailure = GuardFailure.PASS,
+        maxFailures: Int = 10,
+        handler: (GuardedPacket<P>) -> Unit,
+    ): PacketHandle
+
     /** Client-only entities owned by [scope], ending with it. */
     public fun entities(scope: SculkScope): VirtualEntities
 

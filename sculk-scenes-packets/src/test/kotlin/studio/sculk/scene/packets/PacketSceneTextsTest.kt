@@ -16,6 +16,7 @@ import studio.sculk.testkit.FakePackets
 import studio.sculk.testkit.FakeRuntime
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** One shared display, a different text on each client, over `FakePackets` with no server. */
 class PacketSceneTextsTest {
@@ -89,6 +90,32 @@ class PacketSceneTextsTest {
     fun `closing the scope stops every rewrite`() {
         attach()
         scope.close()
+        assertEquals(pairing, packets.serverSends(steve.id, pairing))
+    }
+
+    @Test
+    fun `a viewer's text renders on their own thread, never the network thread, and arrives in a packet of its own`() {
+        val queued = CopyOnWriteArrayList<() -> Unit>()
+        val deferred = PacketSceneTexts(packets, scope) { _, work -> queued += work }
+        val renderedOn = ConcurrentHashMap<UUID, String>()
+        deferred.attach(UUID(0, 1), display) { viewer ->
+            renderedOn[viewer] = Thread.currentThread().name
+            Component.text("Hello ${names[viewer]}")
+        }
+        packets.clearReceived(steve.id)
+        val first = packets.serverSends(steve.id, pairing)
+        assertTrue(renderedOn.isEmpty(), "nothing renders on the thread carrying the packet")
+        Thread({ queued.forEach { it() } }, "viewer-thread").apply { start() }.join(5_000)
+        assertEquals(null, textIn(first), "the tracking packet passes with the shared text while the viewer's renders")
+        assertEquals(mapOf(steve.id to "viewer-thread"), renderedOn.toMap())
+        assertEquals(listOf(Component.text("Hello Steve")), packets.received(steve.id).drop(1).map(::textIn))
+        assertEquals(Component.text("Hello Steve"), textIn(packets.serverSends(steve.id, pairing)), "later packets carry it")
+    }
+
+    @Test
+    fun `a text that fails to render leaves the shared text and never fails the packet`() {
+        texts.attach(UUID(0, 1), display) { error("placeholder down") }
+        assertEquals(pairing, packets.serverSends(steve.id, pairing))
         assertEquals(pairing, packets.serverSends(steve.id, pairing))
     }
 
