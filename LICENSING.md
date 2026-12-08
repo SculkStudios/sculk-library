@@ -64,6 +64,8 @@ consumer (ADR-0029).
 | PacketEvents 2.14.0, ProtocolLib 5.4.0 and its 2026-11-26 development build | GPL-3.0; GPL-2.0-or-later | `integration-tests/packets`, `integration-tests/npcs` | Plugin jars downloaded by SHA-256 into a test server's plugins folder only. |
 | Testcontainers, docker-java | MIT; docker-java Apache-2.0 (JNA, which it uses, is Apache-2.0 or LGPL-2.1) | `integration-tests/databases` | Starts MySQL, MariaDB and PostgreSQL in Docker for the dialect suite; test classpath only. |
 | MySQL, MariaDB, PostgreSQL server images | GPL-2.0 (MySQL, MariaDB), PostgreSQL licence | `integration-tests/databases` | Pulled by tag into Docker during the suite; never redistributed. |
+| Lincheck 4.0 (`org.jetbrains.lincheck:lincheck`, with `lincheck-common`, `lincheck-jvm-agent` and `lincheck-trace`) | MPL-2.0 | `src/lincheckTest` of the modules it checks, `tooling/lincheck-support` | Read from its POM and repository 2026-12-08. MPL-2.0 is file-level copyleft and binds only modified Lincheck files; Sculk uses it unmodified on test classpaths and never ships, shades or publishes it. Brings `kotlin-reflect`, kotlinx-coroutines, atomicfu, ASM (BSD-3-Clause) and Byte Buddy (Apache-2.0) onto those classpaths only. |
+| Jazzer 0.30.0 (`com.code-intelligence:jazzer-junit`, `jazzer`, `jazzer-api`) | Apache-2.0 | `src/fuzzTest` of the modules it fuzzes, their `fuzz` tasks | Read from its POMs 2026-12-08. The `jazzer` jar carries the native libFuzzer driver (LLVM, Apache-2.0 with LLVM exception) and shaded copies of the Kotlin standard library (Apache-2.0) and ClassGraph (MIT); it brings RE2/J 1.8 (`com.google.re2j:re2j`, BSD-3-Clause, the Go licence). Test classpath only. |
 
 ## Libraries and plugins Sculk compiles against
 
