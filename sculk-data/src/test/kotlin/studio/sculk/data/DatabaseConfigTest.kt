@@ -31,9 +31,9 @@ class DatabaseConfigTest {
     private object Server : DatabaseDriver by Sqlite {
         override val engine: DatabaseEngine get() = DatabaseEngine.MARIADB
 
-        override fun configure(settings: DatabaseConfig, dataFolder: Path) =
-            DriverSupport.server("mariadb", "MariaDB", settings.host, settings.port ?: 3306, settings.database).map { url ->
-                DatabaseSettings(this, url, settings.username, settings.password)
+        override fun configure(config: DatabaseConfig, dataFolder: Path) =
+            DriverSupport.server("mariadb", "MariaDB", config.host, config.port ?: 3306, config.database).map { url ->
+                DatabaseSettings(this, url, config.username, config.password)
             }
     }
 
