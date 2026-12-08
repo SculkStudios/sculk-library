@@ -27,6 +27,7 @@ import studio.sculk.command.CommandRegistry
 import studio.sculk.command.CommandResult
 import studio.sculk.command.CommandSource
 import studio.sculk.command.CommandSpec
+import studio.sculk.command.LabelCase
 import studio.sculk.command.PlayerContext
 import studio.sculk.command.SenderKind
 import studio.sculk.command.SuggestionRunner
@@ -62,6 +63,12 @@ public class VelocityCommands internal constructor(
 
     /** Handlers for exceptions no command handles itself. */
     public val errors: CommandErrors = CommandErrors()
+
+    /**
+     * How Velocity matches a command's name: it lowercases it before dispatching. Give it to a
+     * [studio.sculk.command.CommandDispatcher] that should agree with the proxy.
+     */
+    public val labelCase: LabelCase = LabelCase.IGNORE_CASE
 
     /**
      * Registers [spec] at once; Velocity accepts commands at any time, so config-driven commands

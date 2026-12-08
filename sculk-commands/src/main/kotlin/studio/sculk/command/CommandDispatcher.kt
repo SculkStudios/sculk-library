@@ -6,7 +6,21 @@ import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkStable
 import studio.sculk.text.Text
 import studio.sculk.time.SculkClock
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * How a platform matches the command's own name, the first word typed. Words after it always match
+ * exactly, as Brigadier's literals do.
+ */
+@SculkStable
+public enum class LabelCase {
+    /** `/ECO` is not `/eco`: Paper and Folia 26, and Brigadier. */
+    EXACT,
+
+    /** `/ECO` runs `/eco`: Paper 1.21, whose `dispatchCommand` looks the label up in its command map first, and Velocity. */
+    IGNORE_CASE,
+}
 
 /**
  * Runs command specs directly, without a server: parses input the way the platform trees do,
@@ -16,12 +30,15 @@ import java.util.concurrent.ConcurrentHashMap
  * The executor runs in the calling coroutine; a platform dispatches to the sender's context first.
  * Every context it builds carries [text], [messages] and [clock], so `cooldown` and `confirm` answer
  * in [messages]' words and measure their windows on [clock]; pass a `FakeClock` to drive them in a test.
+ * [labelCase] says how the command's own name is matched; pass the platform's, such as
+ * `PaperCommands.labelCase`, to model it.
  */
 @SculkStable
 public class CommandDispatcher(
     public val text: Text = Text.DEFAULT,
     public val messages: CommandMessages = CommandMessages.DEFAULT,
     public val clock: SculkClock = SculkClock.SYSTEM,
+    public val labelCase: LabelCase = LabelCase.EXACT,
 ) : CommandRegistry {
     private val byLabel = ConcurrentHashMap<String, CommandSpec>()
 
@@ -47,8 +64,9 @@ public class CommandDispatcher(
 
     private suspend fun run(source: CommandSource, input: String): CommandResult {
         val reader = CommandReader(input)
-        // Matched exactly, as Paper's dispatchCommand does; Velocity lowercases the label before its tree sees it.
-        val label = reader.readWord()
+        val typed = reader.readWord()
+        // Registered labels are lower case, so lowercasing the typed one matches it without regard to case.
+        val label = if (labelCase == LabelCase.IGNORE_CASE) typed.lowercase(Locale.ROOT) else typed
         val spec = byLabel[label]?.takeIf { it.root.requirement.test(source) }
             ?: return CommandResult.UnknownCommand(input, 0, closestWord(label, labels(source))?.let { replaceWord(input, 0, it) })
         return when (val match = match(spec.root, reader, source, emptyMap())) {

@@ -86,10 +86,13 @@ blocks' `/execute as` targets and any other entity sender on Paper.
 
 `literal` branches from the word of the block it is written in, and its aliases lead to the same
 branch; help shows only the main word. Every word and alias is declared in lower case, and a word or
-alias given twice throws at once. Every word matches exactly, as Brigadier's literals do. Paper and
-Folia 26 match the command's own name exactly too, so `/ECO give` is unknown there; Paper 1.21.4 and
-Velocity lowercase the name before they dispatch, so `/ECO give` runs and `/eco GIVE` does not.
-`CommandDispatcher` matches exactly.
+alias given twice throws at once. Every word after the command's name matches exactly, as
+Brigadier's literals do, so `/eco GIVE` is unknown everywhere. How the name itself matches depends on
+the platform: Paper and Folia 26 match it exactly, so `/ECO give` is unknown there, while Paper 1.21,
+whose `dispatchCommand` looks the name up in the Bukkit command map first, and Velocity, which
+lowercases it, run `/ECO give`. `PaperCommands.labelCase` and `VelocityCommands.labelCase` say which
+rule the running server follows; `CommandDispatcher` matches exactly unless you pass it one, such as
+`CommandDispatcher(labelCase = LabelCase.IGNORE_CASE)`.
 
 ```kotlin
 private val economy = command("economy", "eco") {

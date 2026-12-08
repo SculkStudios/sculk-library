@@ -119,6 +119,7 @@ public final class studio/sculk/command/paper/PaperCommands : studio/sculk/comma
 	public final fun add ([Lstudio/sculk/command/CommandSpec;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getCommands ()Ljava/util/List;
 	public final fun getErrors ()Lstudio/sculk/command/CommandErrors;
+	public final fun getLabelCase ()Lstudio/sculk/command/LabelCase;
 	public final fun getMessages ()Lstudio/sculk/command/CommandMessages;
 	public final fun getText ()Lstudio/sculk/text/Text;
 	public final fun register (Lstudio/sculk/command/CommandSpec;)V

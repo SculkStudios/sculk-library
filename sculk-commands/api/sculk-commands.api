@@ -218,12 +218,13 @@ public final class studio/sculk/command/CommandContext$Companion {
 
 public final class studio/sculk/command/CommandDispatcher : studio/sculk/command/CommandRegistry {
 	public fun <init> ()V
-	public fun <init> (Lstudio/sculk/text/Text;Lstudio/sculk/command/CommandMessages;Lstudio/sculk/time/SculkClock;)V
-	public synthetic fun <init> (Lstudio/sculk/text/Text;Lstudio/sculk/command/CommandMessages;Lstudio/sculk/time/SculkClock;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lstudio/sculk/text/Text;Lstudio/sculk/command/CommandMessages;Lstudio/sculk/time/SculkClock;Lstudio/sculk/command/LabelCase;)V
+	public synthetic fun <init> (Lstudio/sculk/text/Text;Lstudio/sculk/command/CommandMessages;Lstudio/sculk/time/SculkClock;Lstudio/sculk/command/LabelCase;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun execute (Lstudio/sculk/command/CommandSource;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getClock ()Lstudio/sculk/time/SculkClock;
 	public fun getCommands ()Ljava/util/List;
 	public final fun getErrors ()Lstudio/sculk/command/CommandErrors;
+	public final fun getLabelCase ()Lstudio/sculk/command/LabelCase;
 	public final fun getMessages ()Lstudio/sculk/command/CommandMessages;
 	public final fun getText ()Lstudio/sculk/text/Text;
 	public final fun register (Lstudio/sculk/command/CommandSpec;)V
@@ -529,6 +530,14 @@ public final class studio/sculk/command/HelpEntry {
 	public final fun getSuggestion ()Ljava/lang/String;
 	public final fun getUsage ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/command/LabelCase : java/lang/Enum {
+	public static final field EXACT Lstudio/sculk/command/LabelCase;
+	public static final field IGNORE_CASE Lstudio/sculk/command/LabelCase;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/command/LabelCase;
+	public static fun values ()[Lstudio/sculk/command/LabelCase;
 }
 
 public final class studio/sculk/command/ManifestForm {

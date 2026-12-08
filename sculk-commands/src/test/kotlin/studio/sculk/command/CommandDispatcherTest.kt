@@ -101,7 +101,7 @@ class CommandDispatcherTest {
     }
 
     @Test
-    fun `the command name and its aliases match exactly, as Paper's command tree does`() = runTest {
+    fun `the command name and its aliases match exactly by default, as Paper 26's dispatchCommand does`() = runTest {
         register(command("economy", "eco") { literal("give") { executes {} } })
         listOf("eco give", "economy give", "/eco give").forEach { input ->
             assertEquals(CommandResult.Success, dispatcher.execute(steve, input), input)
@@ -109,6 +109,16 @@ class CommandDispatcherTest {
         listOf("ECO give", "Economy give", "/eCo give").forEach { input ->
             assertTrue(dispatcher.execute(steve, input) is CommandResult.UnknownCommand, input)
         }
+    }
+
+    @Test
+    fun `a platform that ignores the case of the command name runs it in any case, while later words still match exactly`() = runTest {
+        val lenient = CommandDispatcher(labelCase = LabelCase.IGNORE_CASE)
+        lenient.register(command("economy", "eco") { literal("give") { executes {} } })
+        listOf("ECO give", "Economy give", "/eCo give").forEach { input ->
+            assertEquals(CommandResult.Success, lenient.execute(steve, input), input)
+        }
+        assertTrue(lenient.execute(steve, "ECO GIVE") is CommandResult.UnknownCommand)
     }
 
     @Test
