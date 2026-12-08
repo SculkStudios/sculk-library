@@ -8,6 +8,7 @@ plugins {
 dependencies {
     implementation(project(":sculk-paper"))
     implementation(project(":sculk-effects"))
+    implementation(project(":sculk-items"))
     implementation(project(":integration-tests:bot-driver"))
 }
 
@@ -37,6 +38,7 @@ registerServerSuite(
         "post-effects-or-unsupported-capability",
         "waypoints-or-unsupported-capability",
         "hiding-takes-a-player-off-the-locator-bar",
+        "a-map-shows-each-viewer-their-own-picture",
         "closing-the-scope-stops-everything",
     ),
 )

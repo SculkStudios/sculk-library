@@ -530,6 +530,34 @@ vanilla reference never matches a custom item of the same type.
 ids you `define`, shows none until you call `load()`, and builds stacks with a factory you pass in,
 since stacks need a server.
 
+## Maps
+
+`MapScreens(runtime)` makes maps that show a picture instead of terrain, the same to everyone or
+different for each player: a shop sign, a lobby board, an image wall.
+
+```kotlin
+val screens = MapScreens(sculk)
+val logo = withAsync { MapPicture.of(ImageIO.read(file)) }   // scale and copy once, off the tick
+val board = screens.create(world, logo).getOrThrow()          // on the global thread, from any coroutine
+player.inventory.addItem(board.item())
+
+board.show(player.uniqueId, MapPicture.of(statsImageFor(player)))   // only this player sees it
+board.clear(player.uniqueId)                                         // back to the shared picture
+```
+
+A `MapPicture` is 128 by 128 pixels and immutable; `MapPicture.tiles(image, columns, rows)` cuts a
+large image into the maps of an item frame wall, row by row from the top left. Build pictures once,
+on any thread, and show them as often as you like: showing stores a reference, and a viewer's map is
+drawn only when their picture changed, once, on the thread that ticks whoever holds the map (the
+player, or the item frame's region on Folia). Each redraw converts the picture to map colours for
+that viewer, so changing a picture every tick for many viewers costs as many conversions.
+
+Pictures a player was given are forgotten when they leave. Closing the screen, or its scope, stops
+drawing; items already handed out stay blank maps. Every `create` uses a new map id, which the world
+keeps; after a restart a map shows its last picture or nothing, so make screens again on enable and
+hand out the new items. `FakeMapScreens` in `studio.sculk.item.testing` records screens and which
+picture each viewer sees, and refuses `item()`, which needs a server.
+
 ## Testing
 
 `sculk-testkit-paper` has a `FakePersistentDataContainer` for testing persistent data code without
