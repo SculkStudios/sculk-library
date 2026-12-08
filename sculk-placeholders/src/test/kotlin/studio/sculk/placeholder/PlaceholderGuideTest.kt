@@ -20,7 +20,7 @@ class PlaceholderGuideTest {
     private val clock = FakeClock()
     private val scope = SculkScope.root("shop", executor) {}
     private val placeholders = PlaceholderRegistry(scope, clock)
-    private val text = Text()
+    private val text = Text.DEFAULT
     private val balances = ConcurrentHashMap<UUID, Double>()
     private val steve = Viewer("Steve")
     private val alex = Viewer("Alex")

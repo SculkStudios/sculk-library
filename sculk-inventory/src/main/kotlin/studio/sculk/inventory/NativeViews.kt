@@ -50,7 +50,7 @@ public class TextPromptBuilder internal constructor(private val title: String) {
     public var initial: String = ""
 
     /** Renders the title and any problem [check] reports. */
-    public var text: Text = Text()
+    public var text: Text = Text.DEFAULT
 
     private var check: (String) -> String? = { null }
     private var answer: ((Player, String) -> Unit)? = null
@@ -133,7 +133,7 @@ public class TradeMenu internal constructor(
 @SculkStable
 public class TradeMenuBuilder internal constructor(private val title: String) {
     /** Renders the title and every trade's item names and lore; set it to use a theme. */
-    public var text: Text = Text()
+    public var text: Text = Text.DEFAULT
     private val trades = mutableListOf<Trade>()
     private var onTraded: ((Player, Trade) -> Unit)? = null
 

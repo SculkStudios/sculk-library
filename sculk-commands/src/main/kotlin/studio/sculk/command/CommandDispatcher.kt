@@ -19,7 +19,7 @@ import java.util.concurrent.ConcurrentHashMap
  */
 @SculkStable
 public class CommandDispatcher(
-    public val text: Text = Text(),
+    public val text: Text = Text.DEFAULT,
     public val messages: CommandMessages = CommandMessages.DEFAULT,
     public val clock: SculkClock = SculkClock.SYSTEM,
 ) {

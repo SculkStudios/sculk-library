@@ -36,7 +36,7 @@ class NetworkPlugin @Inject constructor(
     @DataDirectory dataDirectory: Path,
     container: PluginContainer,
 ) : SculkVelocityPlugin(proxy, logger, dataDirectory, container) {
-    private val text = Text()
+    private val text = Text.DEFAULT
 
     override suspend fun start() {
         val settings = SculkConfig.load<Settings>(dataDirectory.resolve("config.yml")) {

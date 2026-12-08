@@ -106,7 +106,7 @@ public class Translations private constructor(
         }
 
         /** Translations built in code, for tests and plugins that ship messages as constants. */
-        public fun of(defaultLocale: Locale, bundles: Map<Locale, Map<String, String>>, text: Text = Text()): Translations =
+        public fun of(defaultLocale: Locale, bundles: Map<Locale, Map<String, String>>, text: Text = Text.DEFAULT): Translations =
             Translations(defaultLocale, bundles.mapValues { it.value.toMap() }, text)
 
         /**
@@ -114,7 +114,7 @@ public class Translations private constructor(
          * `messages.properties` also belongs to [defaultLocale]; where both it and the default
          * locale's own file have a key, the locale's own file wins.
          */
-        public fun load(directory: Path, defaultLocale: Locale, text: Text = Text()): SculkResult<Translations> =
+        public fun load(directory: Path, defaultLocale: Locale, text: Text = Text.DEFAULT): SculkResult<Translations> =
             SculkResult.catching("read the translations in $directory") {
                 val bundles = readBundles(directory, defaultLocale)
                 if (bundles.isEmpty()) {
@@ -137,7 +137,7 @@ public class Translations private constructor(
             resources: String,
             overrides: Path,
             defaultLocale: Locale,
-            text: Text = Text(),
+            text: Text = Text.DEFAULT,
         ): SculkResult<Translations> = SculkResult.catching("read the translations in $resources and $overrides") {
             // Jars need not contain directory entries, so the folder is found through the default
             // locale's own bundle, which must exist anyway.

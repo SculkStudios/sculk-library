@@ -51,7 +51,7 @@ public fun Chat(
             channels.orEmpty(),
             defaultChannel ?: ChatChannel("global"),
             settings ?: ChatSettings(),
-            text ?: Text(),
+            text ?: Text.DEFAULT,
             runtime.clock,
             platform,
         )

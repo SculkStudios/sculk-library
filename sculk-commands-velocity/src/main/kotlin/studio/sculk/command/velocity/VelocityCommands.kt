@@ -210,5 +210,5 @@ public val SculkContext.velocitySource: VelocitySource get() = source.platformSe
 
 /** This runtime's command registry, created on first use. */
 @SculkStable
-public fun VelocityRuntime.commands(text: Text = Text(), messages: CommandMessages = CommandMessages.DEFAULT): VelocityCommands =
+public fun VelocityRuntime.commands(text: Text = Text.DEFAULT, messages: CommandMessages = CommandMessages.DEFAULT): VelocityCommands =
     synchronized(services) { services.find<VelocityCommands>() ?: services.register(VelocityCommands(this, text, messages)) }

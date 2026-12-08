@@ -43,7 +43,7 @@ class NpcSpecTest {
     fun `values reach the name as plain text and never as markup`() {
         val spec = npc { name("<gold>Shopkeeper <who>", "who" to "<red>Mallory") }
         val name = requireNotNull(spec.name)
-        assertEquals("Shopkeeper <red>Mallory", plain.serialize(name.render(Text())))
+        assertEquals("Shopkeeper <red>Mallory", plain.serialize(name.render(Text.DEFAULT)))
     }
 
     @Test

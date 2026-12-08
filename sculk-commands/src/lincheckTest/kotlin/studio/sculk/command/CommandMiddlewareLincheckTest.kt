@@ -21,7 +21,7 @@ private val quiet = CommandMessages(cooldown = "", confirm = "")
 private val senders = List(2) { FakeCommandSource("Player$it") }
 
 private fun resetContext(sender: Int, input: String, clock: FakeClock): CommandContext =
-    CommandContext(senders[sender], input, "reset", emptyMap(), Text(), quiet, clock)
+    CommandContext(senders[sender], input, "reset", emptyMap(), Text.DEFAULT, quiet, clock)
 
 @Param(name = "sender", gen = IntGen::class, conf = "0:1")
 class CooldownLincheckTest {

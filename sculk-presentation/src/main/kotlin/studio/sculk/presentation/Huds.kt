@@ -44,7 +44,7 @@ import java.util.logging.Level
 /**
  * The [Huds] of [runtime]'s plugin: made on the first call, the same instance on every later one, and
  * closed with the runtime, which ends every HUD. Templates render with [placeholders] and [text],
- * `Text()` unless the first call gave one; a later call naming a different one throws
+ * `Text.DEFAULT` unless the first call gave one; a later call naming a different one throws
  * [IllegalStateException].
  */
 @SculkStable
@@ -62,7 +62,7 @@ public fun Huds(runtime: PaperRuntime, placeholders: PlaceholderRegistry?, text:
 
 private fun huds(runtime: PaperRuntime, placeholders: PlaceholderRegistry?, text: Text?, boards: HudBoards?): Huds {
     val huds = runtime.service(Huds::class) {
-        Huds(runtime.plugin, runtime.ownerTasks, runtime.scope.resources, placeholders, text ?: Text(), boards)
+        Huds(runtime.plugin, runtime.ownerTasks, runtime.scope.resources, placeholders, text ?: Text.DEFAULT, boards)
     }
     requireSameOption("Huds", "placeholders", placeholders, huds.placeholders)
     requireSameOption("Huds", "text", text, huds.text)

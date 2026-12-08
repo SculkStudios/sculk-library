@@ -112,7 +112,7 @@ public object Updates {
         log: SculkLog,
         plugin: String = scope.name,
         permission: String = "${plugin.lowercase()}.updates",
-        text: Text = Text(),
+        text: Text = Text.DEFAULT,
         template: String = DEFAULT_TEMPLATE,
         firstCheckAfter: Duration = 5.seconds,
     ): UpdateNotices {

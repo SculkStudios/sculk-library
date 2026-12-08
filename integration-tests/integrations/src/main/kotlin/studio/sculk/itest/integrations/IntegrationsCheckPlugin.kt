@@ -65,7 +65,7 @@ import net.milkbowl.vault2.economy.Economy as UnlockedEconomy
 class IntegrationsCheckPlugin : SculkPaperPlugin() {
     private val results = Scenarios()
     private val plain = PlainTextComponentSerializer.plainText()
-    private val text = Text()
+    private val text = Text.DEFAULT
 
     override suspend fun start() {
         sculk.scope.launch {

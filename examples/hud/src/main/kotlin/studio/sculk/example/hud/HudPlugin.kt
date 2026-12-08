@@ -44,7 +44,7 @@ class HudPlugin : SculkPaperPlugin() {
             header = listOf("HUD example for Sculk Studio.")
         }.getOrThrow()
         sculk.permissions.register(HudPermissions)
-        val text = Text()
+        val text = Text.DEFAULT
 
         val placeholders = PlaceholderRegistry(sculk.scope)
         val online = placeholders.global("server:online", Refresh.UntilInvalidated) { Bukkit.getOnlinePlayers().size }
