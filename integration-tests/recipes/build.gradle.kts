@@ -19,8 +19,16 @@ val runs = (matrix.paper + matrix.folia + matrix.canvas).mapIndexed { index, ser
 
 registerResultsVerification(
     "verifyRecipes",
-    "Registers every recipe type on every Paper anchor, Folia and Canvas, crafts with them and removes them.",
+    "Registers every recipe type on every Paper anchor, Folia and Canvas, crafts and brews with them and removes them.",
     runs,
     resultsPath = "plugins/SculkRecipes/results.properties",
-    required = listOf("shaped-crafts", "every-type-registers", "removed-with-scope"),
+    required = listOf(
+        "shaped-crafts",
+        "every-type-registers",
+        "removed-with-scope",
+        "exact-brewing-ingredients-must-differ-from-what-a-player-can-make",
+        "a-brewing-recipe-brews-in-a-real-stand",
+        "a-renamed-vanilla-item-does-not-brew",
+        "brewing-recipes-are-removed-with-scope",
+    ),
 )

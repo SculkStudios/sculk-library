@@ -1,6 +1,6 @@
 ---
 title: Registries
-description: "Look up registry entries and tags with types, read entry sets from config, and ship datapacks inside your plugin jar."
+description: "Look up registry entries and tags with types, add enchantments, damage types, songs, horns, trims and tags at bootstrap, and ship datapacks inside your plugin jar."
 runs: any
 support:
   paper: { level: full, note: "bootstrap changes freeze on 1.21.4, compose from 1.21.11" }
@@ -32,7 +32,12 @@ val sharpness = Registries.get(RegistryKey.ENCHANTMENT, Key.key("minecraft:sharp
 val logs = Registries.tag(RegistryKey.BLOCK, Key.key("minecraft:logs")) // SculkResult<Set<BlockType>>
 ```
 
-A missing entry or tag is an `InvalidInput` failure naming the registry and the key.
+A missing entry or tag is an `InvalidInput` failure naming the registry and the key. For a key
+outside the `minecraft` namespace the hint adds that custom entries come from a `PluginBootstrap`,
+the usual reason a plugin's own entry is missing.
+
+`Registries.isTagged(RegistryKey.ENCHANTMENT, tag, entry)` answers whether a tag holds an entry,
+without building the whole set.
 
 ## Renamed and removed keys
 
@@ -112,4 +117,90 @@ registry belongs behind a [capability](/concepts/capabilities/) check.
 entries. Give the pack a `supported_formats` range (and `min_format`/`max_format` for 1.21.9 and
 later) that covers every version you support.
 
-Sculk's own `integration-tests/registry` suite does all three on every supported Paper version, Folia and Canvas.
+## Add typed content
+
+Writing a registry entry by hand means knowing each builder's required fields, which differ by
+version. Sculk's typed specs check their values where they are declared and register through the
+right event on every version. Every one returns a `SculkResult`:
+
+```kotlin
+import studio.sculk.registry.*
+
+class ShopBootstrap : PluginBootstrap {
+    override fun bootstrap(context: BootstrapContext) {
+        context.registerEnchantment(
+            Key.key("shop:lifesteal"),
+            EnchantmentSpec(
+                Component.text("Lifesteal"),
+                supportedItems = EntryKeys.tag(Key.key("minecraft:swords")),
+                slots = setOf(EquipmentSlotGroup.MAINHAND),
+                maxLevel = 3,
+                exclusiveWith = EntryKeys.of(Key.key("minecraft:sharpness")),
+            ),
+        ).getOrThrow()
+        context.registerDamageType(Key.key("shop:bleed"), DamageTypeSpec("shop.bleed"))
+        val cat = SoundEventRef.registered(Key.key("minecraft:music_disc.cat"))
+        context.registerJukeboxSong(Key.key("shop:theme"), JukeboxSongSpec(cat, Component.text("Shop Theme"), lengthSeconds = 30f))
+            .onFailure { context.logger.info("no custom songs on this server: $it") }
+    }
+}
+```
+
+| Function | Spec | Versions |
+| --- | --- | --- |
+| `registerEnchantment` | `EnchantmentSpec`: description, supported and primary items, slots, level, weight, costs, exclusive set | every version |
+| `registerDamageType` | `DamageTypeSpec`: message id, exhaustion, scaling, effect, death message type | every version |
+| `registerBannerPattern` | `BannerPatternSpec`: asset id, translation key | every version |
+| `registerPaintingVariant` | `PaintingVariantSpec`: asset id, size, title, author | every version |
+| `registerJukeboxSong` | `JukeboxSongSpec`: sound, description, length, comparator output | 1.21.11 |
+| `registerInstrument` | `InstrumentSpec`: sound, description, duration, range; `durabilityDamage` on 26.3 | 1.21.11 |
+| `registerTrimMaterial`, `registerTrimPattern` | `TrimMaterialSpec`, `TrimPatternSpec`: asset, description | 26.2 |
+
+Where the server's registry takes no new entries the call returns `UnsupportedCapability`, and so
+does `durabilityDamage` before 26.3. A key in the `minecraft` namespace is `InvalidInput`: change
+vanilla entries with `modifyEntries`. Registering one key twice throws.
+
+Things to know:
+
+- **Only a Paper plugin can do this.** Registries take entries only during bootstrap, and only a
+  plugin with a `bootstrapper` in `paper-plugin.yml` runs code then. A `plugin.yml` plugin has no
+  `BootstrapContext`, so it cannot call these functions; at runtime its lookups of the missing
+  entries fail with the hint above.
+- **Effects are your code.** Paper's enchantment builder takes no effect components, so a custom
+  enchantment does nothing on its own: read its level with `item.getEnchantmentLevel` in the events
+  you need, or ship the enchantment as JSON in a datapack when vanilla effects are enough.
+- **Tags must exist.** `EntryKeys.tag` names a tag of another registry (an item tag for
+  `supportedItems`), which the server must have: a missing one stops the server while it loads.
+  Vanilla renames tags between versions (`minecraft:enchantable/sword` is gone in 26.3), so use tags
+  every version you support has, or your own.
+- **Clients need assets.** Songs, horns and sounds play vanilla or resource pack sounds; trims,
+  banner patterns and paintings point at textures the client must have, through a resource pack.
+- **Mob variants and loot tables have no spec.** Paper exposes mob variant registries from 1.21.11
+  through `composeRegistry`; loot tables are not a writable registry on any version, so ship them in
+  a datapack with `discoverDatapack`, or change rolls at runtime with [loot rules](/guides/loot/).
+
+## Tags at bootstrap
+
+`registerTags` adds entries and other tags to tags of any registry, creating the tag when no
+datapack defines it. Entries are optional, so a key the server lacks is skipped instead of
+breaking a vanilla tag:
+
+```kotlin
+context.registerTags(RegistryKey.ENCHANTMENT) {
+    add(Key.key("minecraft:in_enchanting_table"), Key.key("shop:lifesteal"))
+}
+context.registerTags(RegistryKey.ITEM) {
+    add(Key.key("shop:blades"), Key.key("minecraft:diamond_sword"))
+    include(Key.key("shop:blades"), Key.key("minecraft:swords"))
+}
+```
+
+It works for every registry Paper's `LifecycleEvents.TAGS` covers (blocks, items, entity types,
+fluids, game events, enchantments and others), and returns `UnsupportedCapability` for one it does
+not.
+
+Sculk's own `integration-tests/registry` suite does all of this on every supported Paper version,
+Folia and Canvas: it enchants a sword with a custom enchantment and reads it back, kills a real
+client with a custom damage type and checks its death message, plays a custom song in a jukebox,
+puts a custom instrument on a horn and a custom trim on armour where the server has the registry,
+and asserts the refusal where it does not.
