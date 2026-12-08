@@ -1,3 +1,5 @@
+@file:OptIn(SculkExperimental::class)
+
 package studio.sculk.config.admin
 
 import net.kyori.adventure.text.minimessage.MiniMessage
@@ -8,6 +10,7 @@ import org.bukkit.plugin.IllegalPluginAccessException
 import org.bukkit.plugin.Plugin
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.config.ConfigField
 import studio.sculk.config.ConfigFile
@@ -55,8 +58,11 @@ public class ConfigAdmin(
         return dialogs.show(player, form(file, fields, title))
     }
 
+    // A setting read from the environment is left to the file: editing it here would replace the placeholder.
     private fun form(file: ConfigFile<*>, fields: List<ConfigField>, title: String) = dialog("<primary>$title") {
-        fields.forEachIndexed { index, field -> input(input(field, key(index))) }
+        val fromEnvironment = fields.filter { it.fromEnvironment }.joinToString { it.path }
+        if (fromEnvironment.isNotEmpty()) body("<muted>Set from the environment, edit in the file: $fromEnvironment")
+        fields.forEachIndexed { index, field -> if (!field.fromEnvironment) input(input(field, key(index))) }
         button("Save") { answer -> save(answer.player, file, changes(fields, answer)) }
         button("Cancel")
         fallback { player -> menus.open(player, fallbackMenu(file, title), 0) }
@@ -96,6 +102,7 @@ public class ConfigAdmin(
     /** Only what differs from the file, so an untouched secret or slider never rewrites a value. */
     private fun changes(fields: List<ConfigField>, answer: DialogResponse): Map<String, String> = buildMap {
         fields.forEachIndexed { index, field ->
+            if (field.fromEnvironment) return@forEachIndexed
             val key = key(index)
             val value = when (field.kind) {
                 ConfigField.Kind.TOGGLE -> answer.toggle(key)?.toString()
@@ -148,7 +155,7 @@ public class ConfigAdmin(
     }
 
     private fun edit(click: MenuClick<Int>, file: ConfigFile<*>, field: ConfigField) {
-        val next = step(field, click.click.isRightClick, click.click.isShiftClick)
+        val next = if (field.fromEnvironment) null else step(field, click.click.isRightClick, click.click.isShiftClick)
         if (next == null) {
             val name = file.path.fileName.toString()
             click.player.sendMessage(text.render("<muted>Edit <path> in <file>.", "path" to field.path, "file" to name))
@@ -175,7 +182,12 @@ public class ConfigAdmin(
         ConfigField.Kind.TEXT -> Material.PAPER
     }
 
-    private fun usage(field: ConfigField): String = when (field.kind) {
+    private fun usage(field: ConfigField): String = when {
+        field.fromEnvironment -> "Set from the environment; edit in the file."
+        else -> kindUsage(field)
+    }
+
+    private fun kindUsage(field: ConfigField): String = when (field.kind) {
         ConfigField.Kind.TOGGLE -> "Click to switch."
 
         ConfigField.Kind.CHOICE -> "Click for the next choice."

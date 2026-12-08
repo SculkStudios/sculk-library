@@ -18,6 +18,7 @@ public final class studio/sculk/config/ConfigField {
 	public final fun getChoices ()Ljava/util/List;
 	public final fun getComment ()Ljava/util/List;
 	public final fun getCurrent ()Ljava/lang/String;
+	public final fun getFromEnvironment ()Z
 	public final fun getKind ()Lstudio/sculk/config/ConfigField$Kind;
 	public final fun getNotBlank ()Z
 	public final fun getPath ()Ljava/lang/String;

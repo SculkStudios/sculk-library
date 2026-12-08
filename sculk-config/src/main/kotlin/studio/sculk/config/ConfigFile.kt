@@ -73,11 +73,15 @@ public class ConfigFile<T : Any> internal constructor(
     }
 
     /** The settings an editor can change, depth first, with their current values; see [ConfigField]. */
-    public fun fields(): List<ConfigField> = ConfigFields.of(serializer, YamlEncoding.encode(serializer, current))
+    public fun fields(): List<ConfigField> {
+        val (value, text) = synchronized(lock) { current to lastWritten }
+        return ConfigFields.of(serializer, YamlEncoding.encode(serializer, value), YamlTree.parse(text))
+    }
 
     /**
-     * Sets each setting in [changes], a path from [fields] to the text the file would hold, and saves
-     * the result as [save] does, failing the same way. The new value must pass every check a load
+     * Sets each setting in [changes], a path from [fields] to its new value as text, and saves the
+     * result as [save] does, failing the same way. The text is literal: `${NAME}` in it is kept as
+     * written and never read from the environment, so an editor's input cannot reveal a variable. The new value must pass every check a load
      * runs, or nothing changes and the failure names the first setting that did not. The edit is made
      * to the value as it is when the file is held, so concurrent updates never undo one another.
      *
