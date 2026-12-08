@@ -38,7 +38,7 @@ public class SafePath private constructor(public val segments: List<String>) {
             return if (segments.all(::isSafe)) SafePath(segments.toList()) else null
         }
 
-        private fun isSafe(segment: String): Boolean = segment.length in 1..MAX_SEGMENT &&
+        internal fun isSafe(segment: String): Boolean = segment.length in 1..MAX_SEGMENT &&
             !segment.startsWith('.') &&
             !segment.endsWith('.') &&
             !segment.endsWith(' ') &&
@@ -48,8 +48,10 @@ public class SafePath private constructor(public val segments: List<String>) {
 
 /**
  * A directory whose regular files may be served. [resolve] gives a file only when its real path,
- * after every link is followed, is still inside the directory; a directory, a missing file or
- * anything else gives null, so nothing is ever listed.
+ * after every link is followed, is still inside the directory and names the same segments as the
+ * request, differing at most in case; a directory, a missing file, a link to another name, a
+ * Windows short name such as `ENV~1` for `.env`, or anything else gives null, so nothing is ever
+ * listed and no dotfile is reached.
  */
 @SculkExperimental
 public class FileRoot private constructor(public val directory: Path) {
@@ -63,13 +65,25 @@ public class FileRoot private constructor(public val directory: Path) {
         } catch (_: IOException) {
             return null
         }
-        return if (real.startsWith(directory) && Files.isRegularFile(real, LinkOption.NOFOLLOW_LINKS)) real else null
+        return if (contains(directory, path, real) && Files.isRegularFile(real, LinkOption.NOFOLLOW_LINKS)) real else null
     }
 
     override fun toString(): String = "FileRoot($directory)"
 
     @SculkExperimental
     public companion object {
+        /**
+         * Whether [real], a real path, is [requested] below [directory]: every real segment passes
+         * [SafePath]'s rules and matches the requested one but for case. A short name or a link
+         * resolves to another name, and so to a path the request never named.
+         */
+        internal fun contains(directory: Path, requested: SafePath, real: Path): Boolean {
+            if (!real.startsWith(directory)) return false
+            val names = directory.relativize(real).map { it.toString() }
+            return names.size == requested.segments.size &&
+                names.zip(requested.segments).all { (name, asked) -> SafePath.isSafe(name) && name.equals(asked, ignoreCase = true) }
+        }
+
         /** [directory] as a root, or a failure when it does not exist or is not a directory. */
         public fun of(directory: Path): SculkResult<FileRoot> {
             if (!Files.isDirectory(directory)) {
