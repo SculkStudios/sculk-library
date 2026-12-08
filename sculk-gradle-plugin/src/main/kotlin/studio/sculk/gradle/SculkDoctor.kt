@@ -6,6 +6,7 @@ import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Classpath
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.InputFiles
@@ -18,9 +19,11 @@ import org.gradle.work.DisableCachingByDefault
 import studio.sculk.annotation.SculkStable
 import studio.sculk.tooling.Packaging
 import studio.sculk.tooling.PluginFlavour
+import studio.sculk.tooling.compat.CompatibilityChecks
 import studio.sculk.tooling.doctor.BuildChecks
 import studio.sculk.tooling.doctor.BuildFacts
 import studio.sculk.tooling.doctor.Coordinates
+import studio.sculk.tooling.doctor.DoctorReport
 import studio.sculk.tooling.doctor.JarFacts
 import studio.sculk.tooling.doctor.LoadedLibrary
 import studio.sculk.tooling.doctor.Relocation
@@ -65,6 +68,18 @@ public abstract class SculkDoctor : DefaultTask() {
     /** `from=to` for each relocation applied while shading. */
     @get:Input public abstract val relocations: ListProperty<String>
 
+    /** The jar of the plugin's own classes, for the compatibility checks SD007 and SD008; they are skipped without it. */
+    @get:InputFile
+    @get:Optional
+    @get:PathSensitive(PathSensitivity.NONE)
+    public abstract val pluginClasses: RegularFileProperty
+
+    /** The Paper API jars the plugin compiles against. */
+    @get:Classpath public abstract val paperApiJars: ConfigurableFileCollection
+
+    /** Symbols the compatibility checks leave out. */
+    @get:Input public abstract val compatibilityIgnores: ListProperty<String>
+
     @get:OutputFile public abstract val textReport: RegularFileProperty
 
     @get:OutputFile public abstract val jsonReport: RegularFileProperty
@@ -86,7 +101,15 @@ public abstract class SculkDoctor : DefaultTask() {
             sculkModules = sculkModules.get().mapNotNull(Coordinates::parse),
             relocations = relocations.get().map { Relocation(it.substringBefore('='), it.substringAfter('=')) },
         )
-        val report = BuildChecks.run(facts)
+        val build = BuildChecks.run(facts)
+        val compatibility = pluginClasses.orNull?.asFile?.let { classes ->
+            SculkCompatibility.analyse(flavour, apiVersion.orNull, classes, paperApiJars.files.toList(), compatibilityIgnores.get())
+        }
+        val report = if (compatibility == null) {
+            build
+        } else {
+            DoctorReport(build.findings + CompatibilityChecks.run(compatibility), BuildChecks.catalogue() + CompatibilityChecks.catalogue())
+        }
         textReport.get().asFile.apply { parentFile.mkdirs() }.writeText(report.toText())
         jsonReport.get().asFile.apply { parentFile.mkdirs() }.writeText(report.toJson())
         if (report.hasErrors) {
