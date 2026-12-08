@@ -376,6 +376,21 @@ section back, and `ItemConfig.read(map)` reads one you already hold. A spec with
 shape has no form for, such as combat or food components, is refused when written; keep those in
 code. Reading enchantment and attribute names needs a running server.
 
+### Importing items from other plugins
+
+`ItemImport.read(section)` takes an item another tool saved, an XItemStack section or Bukkit's
+`ItemStack.serialize()` form (`type`, `amount`, `meta`), and keeps everything Sculk can carry over.
+It never fails for a key it cannot read: it leaves it out and lists it, so a migration can tell the
+operator what to redo by hand.
+
+```kotlin
+val imported = ItemImport.read(section).getOrThrow()
+imported.dropped.forEach { logger.warn("Not migrated: $it") }   // "meta.repair-cost (no Sculk form)"
+val yaml = ItemConfig.write(imported.spec)
+```
+
+Names and lore saved as JSON components become MiniMessage templates.
+
 ## Persistent data
 
 Declare each entry once with a codec, then read and write it on any holder: an item stack, an
