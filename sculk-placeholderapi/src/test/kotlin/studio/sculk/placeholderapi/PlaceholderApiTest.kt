@@ -26,7 +26,7 @@ class PlaceholderApiTest {
     private val scope = SculkScope.root("plugin", FakeExecutor()) { throw it }
     private val registry = PlaceholderRegistry(scope)
     private val papi = FakePlaceholderApi()
-    private val text = Text()
+    private val text = Text.DEFAULT
     private val steve = Viewer(UUID.randomUUID())
 
     @Test

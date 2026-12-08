@@ -39,7 +39,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 @SculkExperimental
 public class FakeScenes(
     private val placeholders: PlaceholderRegistry? = null,
-    private val text: Text = Text(),
+    private val text: Text = Text.DEFAULT,
     private val perViewerForEveryone: Boolean = false,
 ) : Scenes {
     private val all = CopyOnWriteArrayList<FakeScene>()

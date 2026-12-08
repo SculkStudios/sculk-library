@@ -17,14 +17,40 @@ import java.util.concurrent.ConcurrentHashMap
  * any MiniMessage. Values are not: a player name, a database row or another plugin's output enters
  * only as an unparsed placeholder, or as a component that is already built, so `<red>` in a value is
  * printed, not obeyed. Never substitute a value into a template before calling [render].
+ *
+ * [DEFAULT] is the renderer with the default theme; code that takes a `Text` defaults to it, so every
+ * default render shares one expansion cache. Construct one only for another theme, MiniMessage or
+ * cache size.
  */
 @SculkStable
-public class Text(
+public class Text private constructor(
     /** The styles templates may use by name. */
-    public val theme: Theme = Theme.DEFAULT,
-    internal val miniMessage: MiniMessage = MiniMessage.miniMessage(),
-    private val cacheSize: Int = DEFAULT_CACHE_SIZE,
+    public val theme: Theme,
+    internal val miniMessage: MiniMessage,
+    private val cacheSize: Int,
+    // Template tags installed by withGlyphs; kept apart from miniMessage so a custom one is used as given.
+    private val glyphs: TagResolver?,
 ) {
+    /**
+     * A renderer with [theme], parsing with [miniMessage] and keeping up to [cacheSize] expanded
+     * templates; [DEFAULT] is the one with every default.
+     */
+    public constructor(
+        theme: Theme,
+        miniMessage: MiniMessage = MiniMessage.miniMessage(),
+        cacheSize: Int = DEFAULT_CACHE_SIZE,
+    ) : this(theme, miniMessage, cacheSize, null)
+
+    /**
+     * What translations parse with: [miniMessage] with the glyph tags added. Adventure's translator
+     * takes a MiniMessage rather than per-call tags, and a MiniMessage exposes only its tags and
+     * strictness, so a custom one's pre- and post-processors do not apply to translated glyphs.
+     */
+    internal val translationMiniMessage: MiniMessage by lazy {
+        val tags = glyphs ?: return@lazy miniMessage
+        MiniMessage.builder().tags(TagResolver.resolver(miniMessage.tags(), tags)).strict(miniMessage.strict()).build()
+    }
+
     // Keyed by the template alone, or by the template and the styles a render's placeholders hide.
     private val expanded = BoundedCache<Any, String>(cacheSize)
 
@@ -54,8 +80,15 @@ public class Text(
      * Renders [template] with a resolver built elsewhere, such as a placeholder context. A tag
      * [resolver] has takes precedence over a theme style of the same name for this render.
      */
-    public fun render(template: String, resolver: TagResolver): Component =
-        miniMessage.deserialize(expand(template, resolver), if (OBJECTS) resolver else TagResolver.resolver(resolver, NO_OBJECTS))
+    public fun render(template: String, resolver: TagResolver): Component {
+        val tags = when {
+            glyphs == null && OBJECTS -> resolver
+            glyphs == null -> TagResolver.resolver(resolver, NO_OBJECTS)
+            OBJECTS -> TagResolver.resolver(resolver, glyphs)
+            else -> TagResolver.resolver(resolver, glyphs, NO_OBJECTS)
+        }
+        return miniMessage.deserialize(expand(template, resolver), tags)
+    }
 
     /**
      * [values] as placeholders, read exactly as [render] reads them, to combine with another resolver:
@@ -64,17 +97,16 @@ public class Text(
     @SculkExperimental
     public fun placeholders(values: Map<String, Any?>): TagResolver = resolverOf(values.toList())
 
-    /** This renderer with a different theme and an empty cache. */
-    public fun withTheme(theme: Theme): Text = Text(theme, miniMessage, cacheSize)
+    /** This renderer with a different theme, its MiniMessage and glyphs kept, and an empty cache. */
+    public fun withTheme(theme: Theme): Text = Text(theme, miniMessage, cacheSize, glyphs)
 
     /**
-     * This renderer with `<glyph:name>` and `<shift:N>` from [glyphs] in every template, and an empty cache. They
-     * are template tags like the theme's styles: placeholders stay unparsed, so a value can never draw a glyph.
-     * A later call replaces the earlier glyphs.
+     * This renderer with `<glyph:name>` and `<shift:N>` from [glyphs] in every template, its theme and
+     * MiniMessage kept, and an empty cache. They are template tags like the theme's styles: placeholders
+     * stay unparsed, so a value can never draw a glyph. A later call replaces the earlier glyphs.
      */
     @SculkExperimental
-    public fun withGlyphs(glyphs: Glyphs): Text =
-        Text(theme, MiniMessage.builder().tags(TagResolver.resolver(TagResolver.standard(), glyphs.resolver())).build(), cacheSize)
+    public fun withGlyphs(glyphs: Glyphs): Text = Text(theme, miniMessage, cacheSize, glyphs.resolver())
 
     private fun resolverOf(values: List<Pair<String, Any?>>): TagResolver {
         if (values.isEmpty()) return TagResolver.empty()
@@ -95,9 +127,11 @@ public class Text(
         /** Expanded templates a renderer keeps unless told otherwise. */
         public const val DEFAULT_CACHE_SIZE: Int = 512
 
-        /** A renderer with [Theme.DEFAULT], shared by [mm] and [send]. Thread-safe. */
-        @SculkExperimental
-        public val DEFAULT: Text by lazy { Text() }
+        /**
+         * The renderer with [Theme.DEFAULT], the standard MiniMessage and the default cache size: the
+         * default wherever Sculk takes a `Text`, and what [mm] and [send] use. Thread-safe.
+         */
+        public val DEFAULT: Text = Text(Theme.DEFAULT)
 
         /**
          * Whether the server's Adventure can draw `<sprite:atlas:sprite>` icons and `<head:player>` faces

@@ -35,13 +35,17 @@ import net.kyori.adventure.text.Component
 import org.bukkit.entity.Player
 import studio.sculk.text.Text
 
-private val text = Text()
+private val text = Text.DEFAULT
 
 fun greet(player: Player): Component = text.render("<primary>Welcome, <name>!", "name" to player.name)
 ```
 
 Never build a template by substituting a value into it, for example with `replace` or string
 interpolation, before rendering: that is exactly the injection this design exists to prevent.
+
+`Text.DEFAULT` is the renderer with the default theme, and every Sculk API that takes a `Text`
+defaults to it, so default renders share one cache of expanded templates. Construct a `Text` only for
+your own theme, MiniMessage or cache size, once, and pass that instance around.
 
 ## Quick messages
 
@@ -124,13 +128,14 @@ titles and HUD lines without private-use escapes.
 
 ```kotlin
 val glyphs = BundledPack.load("hud", javaClass.classLoader).getOrThrow().glyphs().getOrThrow()
-val text = Text().withGlyphs(glyphs)
+val text = Text.DEFAULT.withGlyphs(glyphs)
 val widths = glyphs.widths()
 
 player.sendMessage(widths.centre(text.render("<glyph:coin> <gold><amount> coins", "amount" to 120)))
 ```
 
-Declare glyphs in the build with `sculk { resourcePack { glyph("coin", "hud:font/coin.png", 7); shiftFont = true } }`
+`withGlyphs` keeps the renderer's theme and MiniMessage, custom tags included, and adds the two
+tags beside them. Declare glyphs in the build with `sculk { resourcePack { glyph("coin", "hud:font/coin.png", 7); shiftFont = true } }`
 (see the [Gradle plugin](/start/gradle-plugin/)), or in code with `PackBuilder.glyph`, whose built pack
 gives the same table through `built.glyphs.toGlyphs()`. Glyphs and shifts are never bold, so the
 advances in `glyphs.widths()` are exactly what the client draws and centring stays right.

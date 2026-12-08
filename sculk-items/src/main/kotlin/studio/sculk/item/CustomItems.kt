@@ -74,7 +74,7 @@ public class CustomItems {
      * yet. Any thread.
      */
     @OptIn(SculkExperimental::class)
-    public fun create(id: Key, amount: Int = 1, text: Text = Text()): SculkResult<ItemStack> {
+    public fun create(id: Key, amount: Int = 1, text: Text = Text.DEFAULT): SculkResult<ItemStack> {
         if (amount !in 1..ItemSpec.MAX_STACK) return invalidAmount(id, amount, ItemSpec.MAX_STACK)
         specs[id]?.let { spec ->
             val most = spec.maxStackSize ?: ItemSpec.MAX_STACK
@@ -93,7 +93,7 @@ public class CustomItems {
      * id the server does not know, or that is not an item, is an [SculkFailure.InvalidInput]. Any thread.
      */
     @SculkExperimental
-    public fun create(ref: ItemRef, amount: Int = 1, text: Text = Text()): SculkResult<ItemStack> {
+    public fun create(ref: ItemRef, amount: Int = 1, text: Text = Text.DEFAULT): SculkResult<ItemStack> {
         if (!ref.isVanilla) return create(ref.key, amount, text)
         val material = Material.matchMaterial(ref.key.asString())
             ?.takeIf { it.isItem && !it.isAir }

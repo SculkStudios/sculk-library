@@ -48,7 +48,7 @@ public fun BootstrapContext.registerDialog(
     key: Key,
     spec: DialogSpec,
     placements: Set<DialogPlacement> = emptySet(),
-    text: Text = Text(),
+    text: Text = Text.DEFAULT,
 ): SculkResult<Unit> = RegisteredDialogs.register(this, key, spec, placements, text, null)
 
 /**
@@ -61,7 +61,7 @@ public fun BootstrapContext.registerDialog(
     key: Key,
     spec: DialogSpec,
     placements: Set<DialogPlacement> = emptySet(),
-    text: Text = Text(),
+    text: Text = Text.DEFAULT,
     canPress: (Player) -> Boolean,
 ): SculkResult<Unit> = RegisteredDialogs.register(this, key, spec, placements, text, canPress)
 

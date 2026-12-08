@@ -5,6 +5,8 @@ package studio.sculk.text
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.TextComponent
+import net.kyori.adventure.text.minimessage.MiniMessage
+import net.kyori.adventure.text.minimessage.tag.Tag
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -16,7 +18,7 @@ class GlyphsTest {
     private val coinChar = String(Character.toChars(0xE000))
     private val coin = Glyph("coin", "hud:glyphs", coinChar, 9)
     private val glyphs = Glyphs.of(listOf(coin))
-    private val text = Text().withGlyphs(glyphs)
+    private val text = Text.DEFAULT.withGlyphs(glyphs)
     private val plain = PlainTextComponentSerializer.plainText()
 
     private fun flatten(component: Component): List<Component> = listOf(component) + component.children().flatMap(::flatten)
@@ -32,6 +34,13 @@ class GlyphsTest {
             net.kyori.adventure.text.format.TextDecoration.State.FALSE,
             glyph.decoration(net.kyori.adventure.text.format.TextDecoration.BOLD),
         )
+    }
+
+    @Test
+    fun `glyphs are added to a custom MiniMessage rather than replacing it`() {
+        val star = MiniMessage.builder().editTags { it.tag("star", Tag.selfClosingInserting(Component.text("*"))) }.build()
+        val custom = Text(Theme.DEFAULT, star).withGlyphs(glyphs)
+        assertEquals("*$coinChar", plain.serialize(custom.render("<star><glyph:coin>")))
     }
 
     @Test
@@ -55,7 +64,7 @@ class GlyphsTest {
         listOf("<glyph:nope>", "<glyph>", "<shift:x>", "<shift:4096>", "<shift>").forEach { template ->
             assertEquals("?", plain.serialize(text.render(template)), template)
         }
-        assertEquals("[x]", plain.serialize(Text().withGlyphs(glyphs.withFallback(Component.text("[x]"))).render("<glyph:nope>")))
+        assertEquals("[x]", plain.serialize(Text.DEFAULT.withGlyphs(glyphs.withFallback(Component.text("[x]"))).render("<glyph:nope>")))
         assertEquals("?", plain.serialize(Glyphs.of(listOf(coin), shiftFont = null).shift(4)))
     }
 
@@ -67,7 +76,7 @@ class GlyphsTest {
     @Test
     fun `glyphs survive a theme change and are absent from a plain renderer`() {
         assertEquals(coinChar, plain.serialize(text.withTheme(Theme.DEFAULT).render("<glyph:coin>")))
-        assertEquals("<glyph:coin>", plain.serialize(Text().render("<glyph:coin>")))
+        assertEquals("<glyph:coin>", plain.serialize(Text.DEFAULT.render("<glyph:coin>")))
     }
 
     @Test

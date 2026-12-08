@@ -41,7 +41,7 @@ class EconomyPlugin : SculkPaperPlugin() {
         placeholders.audience("economy:balance", Refresh.Live) {
             uniqueId?.let { id -> Component.text(formatMoney(ledger.balance(id), settings.value.currency)) }
         }
-        val text = Text()
+        val text = Text.DEFAULT
 
         sculk.events.listen<PlayerJoinEvent> { event ->
             val player = event.player

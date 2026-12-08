@@ -14,7 +14,7 @@ import kotlin.time.Duration.Companion.hours
 
 class PlaceholderConcurrencyTest {
     private val scope = SculkScope.root("plugin", FakeExecutor()) {}
-    private val text = Text()
+    private val text = Text.DEFAULT
 
     @Test
     fun `renders on many region threads at once each see their own audience's value, and the cache stays bounded`() {

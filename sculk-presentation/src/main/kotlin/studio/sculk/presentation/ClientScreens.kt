@@ -82,12 +82,12 @@ public interface Books {
 
 /**
  * The [Books] of [runtime]'s plugin, through Paper's `openBook` on every anchor from 1.21.4: made on
- * the first call, the same instance on every later one. Pages render with [text], `Text()` unless
+ * the first call, the same instance on every later one. Pages render with [text], `Text.DEFAULT` unless
  * the first call gave one; a later call naming a different one throws [IllegalStateException].
  */
 @SculkExperimental
 public fun Books(runtime: PaperRuntime, text: Text? = null): Books {
-    val books = runtime.service(PaperBooks::class) { PaperBooks(runtime.ownerTasks, text ?: Text()) }
+    val books = runtime.service(PaperBooks::class) { PaperBooks(runtime.ownerTasks, text ?: Text.DEFAULT) }
     requireSameOption("Books", "text", text, books.text)
     return books
 }

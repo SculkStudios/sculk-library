@@ -78,7 +78,7 @@ class TextTest {
 
     @Test
     fun `a placeholder named like a theme style takes that name for its render and leaves the other styles alone`() {
-        val themed = Text()
+        val themed = Text.DEFAULT
         val rendered = themed.render("<primary>Paid</primary> <value>", "value" to "<red>12")
         assertEquals("Paid <red>12", plain.serialize(rendered))
         val paid = rendered.flatten().first { plain.serialize(it).startsWith("Paid") && it.color() != null }

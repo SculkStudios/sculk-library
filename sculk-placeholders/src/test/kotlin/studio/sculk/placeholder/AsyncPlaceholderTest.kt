@@ -18,7 +18,7 @@ class AsyncPlaceholderTest {
     private val failures = mutableListOf<Throwable>()
     private val scope = SculkScope.root("plugin", executor) { failures += it }
     private val placeholders = PlaceholderRegistry(scope, clock)
-    private val text = Text()
+    private val text = Text.DEFAULT
     private val steve = Viewer("Steve")
 
     private var stored = 100

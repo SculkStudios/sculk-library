@@ -152,7 +152,7 @@ public class PaperCommands internal constructor(
  * its handler is in place before Paper builds the command tree.
  */
 @SculkStable
-public fun PaperRuntime.commands(text: Text = Text(), messages: CommandMessages = CommandMessages.DEFAULT): PaperCommands =
+public fun PaperRuntime.commands(text: Text = Text.DEFAULT, messages: CommandMessages = CommandMessages.DEFAULT): PaperCommands =
     synchronized(services) { services.find<PaperCommands>() ?: services.register(PaperCommands(this, text, messages)) }
 
 // A player spamming uncached names would stall their region for a network lookup each, so a written name resolves off it.

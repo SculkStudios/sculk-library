@@ -108,7 +108,7 @@ class LeakSubjectPlugin : SculkPaperPlugin() {
     private val joins = AtomicInteger()
 
     override suspend fun start() {
-        val text = Text()
+        val text = Text.DEFAULT
         val placeholders = PlaceholderRegistry(sculk.scope)
         val online = placeholders.global("leaks:online", Refresh.UntilInvalidated) { Bukkit.getOnlinePlayers().size }
         placeholders.audience("leaks:name") { (audience as? Player)?.name }

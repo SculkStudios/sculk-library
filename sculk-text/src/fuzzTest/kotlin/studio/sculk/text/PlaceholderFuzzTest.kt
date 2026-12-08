@@ -9,7 +9,7 @@ import studio.sculk.fuzz.withinBudget
 
 class PlaceholderFuzzTest {
     private val plain = PlainTextComponentSerializer.plainText()
-    private val renderer = Text()
+    private val renderer = Text.DEFAULT
 
     @FuzzTest
     fun `player values print literally and never become actions`(input: ByteArray) {

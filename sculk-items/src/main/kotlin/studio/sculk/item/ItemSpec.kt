@@ -283,7 +283,7 @@ public class ItemSpec private constructor(builder: ItemSpecBuilder) {
      * does not block, a sword with the default reach), so a caller that cannot rule this out calls
      * [check] first.
      */
-    public fun create(text: Text = Text(), resolver: TagResolver = TagResolver.empty()): ItemStack =
+    public fun create(text: Text = Text.DEFAULT, resolver: TagResolver = TagResolver.empty()): ItemStack =
         ItemCompiler.create(this, text, if (values.isEmpty()) resolver else TagResolver.resolver(valueResolver, resolver))
 
     // The spec's own values come first: they name what this one item shows.

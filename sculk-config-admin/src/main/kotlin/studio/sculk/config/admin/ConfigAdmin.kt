@@ -53,7 +53,7 @@ public class ConfigAdmin private constructor(
     private val editable: (ConfigField) -> Boolean,
 ) {
     /** An editor that checks no permission: call [open] only for players allowed to edit [runtime]'s plugin's configuration. */
-    public constructor(runtime: PaperRuntime, dialogs: Dialogs, menus: Menus, text: Text = Text()) :
+    public constructor(runtime: PaperRuntime, dialogs: Dialogs, menus: Menus, text: Text = Text.DEFAULT) :
         this(runtime, dialogs, menus, text, null, { true })
 
     /**
@@ -66,7 +66,7 @@ public class ConfigAdmin private constructor(
         dialogs: Dialogs,
         menus: Menus,
         permission: PermissionCheck,
-        text: Text = Text(),
+        text: Text = Text.DEFAULT,
         editable: (ConfigField) -> Boolean = { true },
     ) : this(runtime, dialogs, menus, text, permission, editable)
 

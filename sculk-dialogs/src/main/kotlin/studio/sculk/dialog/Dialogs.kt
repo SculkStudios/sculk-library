@@ -58,12 +58,12 @@ public interface DialogAdapter {
 
 /**
  * The [Dialogs] of [runtime]'s plugin: made on the first call, the same instance on every later one.
- * Dialogs render with [text], `Text()` unless the first call gave one; a later call naming a
+ * Dialogs render with [text], `Text.DEFAULT` unless the first call gave one; a later call naming a
  * different one throws [IllegalStateException].
  */
 @SculkStable
 public fun Dialogs(runtime: PaperRuntime, text: Text? = null): Dialogs {
-    val dialogs = runtime.service(Dialogs::class) { Dialogs(runtime.plugin, runtime.ownerTasks, runtime.scope.resources, text ?: Text()) }
+    val dialogs = runtime.service(Dialogs::class) { Dialogs(runtime.plugin, runtime.ownerTasks, runtime.scope.resources, text ?: Text.DEFAULT) }
     requireSameOption("Dialogs", "text", text, dialogs.text)
     return dialogs
 }
