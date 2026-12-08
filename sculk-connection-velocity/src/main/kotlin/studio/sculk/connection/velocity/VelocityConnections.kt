@@ -16,6 +16,7 @@ import com.velocitypowered.api.event.proxy.ProxyPingEvent
 import com.velocitypowered.api.proxy.Player
 import com.velocitypowered.api.proxy.player.PlayerSettings
 import com.velocitypowered.api.proxy.server.ServerPing
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.future.await
 import kotlinx.coroutines.withTimeoutOrNull
 import net.kyori.adventure.audience.Audience
@@ -57,7 +58,6 @@ import studio.sculk.connection.TransferTarget
 import studio.sculk.connection.Transfers
 import studio.sculk.connection.decodeReceived
 import studio.sculk.connection.encodeChecked
-import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkScope
 import studio.sculk.velocity.VelocityRuntime
 import java.net.InetSocketAddress
@@ -84,10 +84,13 @@ public class VelocityConnections internal constructor(private val scope: SculkSc
     private val plugin: Any = runtime.container.instance.orElseThrow {
         IllegalStateException("${runtime.name} has no plugin instance yet.")
     }
-    private val async = scope.execution.dispatcher(ExecutionContext.Async)
-    private val loginPipeline = LoginPipeline(scope, runtime.log, async)
-    private val stepPipeline = StepPipeline(scope, async, runtime.log, StepPhase.CONFIGURATION)
-    private val routingPipeline = RoutingPipeline(scope, async, runtime.log)
+
+    // Sculk's async dispatcher runs work inline on a thread it already owns, as login threads are, so a blocking
+    // preload or gate would hold the login thread past its timeout. This pool always dispatches.
+    private val work = Dispatchers.IO.limitedParallelism(WORK_PARALLELISM, "sculk-${runtime.name}-connections")
+    private val loginPipeline = LoginPipeline(scope, runtime.log, work)
+    private val stepPipeline = StepPipeline(scope, work, runtime.log, StepPhase.CONFIGURATION)
+    private val routingPipeline = RoutingPipeline(scope, work, runtime.log)
     private val pendingCookies = ConcurrentHashMap<Pair<UUID, String>, CompletableFuture<ByteArray?>>()
     private val configured = ConcurrentHashMap.newKeySet<UUID>()
     private val pingHandlers = CopyOnWriteArrayList<PingHandler>()
@@ -477,6 +480,9 @@ public class VelocityConnections internal constructor(private val scope: SculkSc
         // Velocity runs higher priorities first.
         const val EARLY: Short = 1_000
         const val NORMAL: Short = 0
+
+        // Logins in flight at once, each holding a thread only while a body blocks.
+        const val WORK_PARALLELISM = 64
         val SAMPLE_ID = UUID(0, 0)
     }
 }

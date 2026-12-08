@@ -4,6 +4,7 @@ import com.destroystokyo.paper.ClientOption
 import com.destroystokyo.paper.event.player.PlayerClientOptionsChangeEvent
 import com.destroystokyo.paper.event.player.PlayerConnectionCloseEvent
 import com.destroystokyo.paper.event.server.PaperServerListPingEvent
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.future.asCompletableFuture
 import kotlinx.coroutines.future.await
@@ -108,20 +109,14 @@ public class PaperConnections internal constructor(
     private val plugin = runtime.plugin
     private val server = plugin.server
     private val async = scope.execution.dispatcher(ExecutionContext.Async)
+
+    // Sculk's async dispatcher runs work inline on a thread it already owns, as login threads are, so a blocking
+    // preload or gate would hold the login thread past its timeout. This pool always dispatches.
+    private val work = Dispatchers.IO.limitedParallelism(WORK_PARALLELISM, "sculk-${runtime.name}-connections")
     private val listener = object : Listener {}
-    private val loginPipeline = LoginPipeline(scope, runtime.log, async)
-    private val stepPipeline = StepPipeline(
-        scope,
-        async,
-        runtime.log,
-        if (configuration !=
-            null
-        ) {
-            StepPhase.CONFIGURATION
-        } else {
-            StepPhase.JOIN
-        },
-    )
+    private val loginPipeline = LoginPipeline(scope, runtime.log, work)
+    private val stepPhase = if (configuration != null) StepPhase.CONFIGURATION else StepPhase.JOIN
+    private val stepPipeline = StepPipeline(scope, work, runtime.log, stepPhase)
 
     /** Who may log in, and the data loaded for them before they join. */
     public val login: LoginGates get() = loginPipeline
@@ -402,13 +397,9 @@ public class PaperConnections internal constructor(
     private fun fill(target: BukkitServerLinks, links: ServerLinks) {
         target.links.toList().forEach(target::removeLink)
         links.links.forEach { link ->
-            val type = link.type
-            if (type !=
-                null
-            ) {
-                target.addLink(BukkitServerLinks.Type.valueOf(type.bukkitName), link.url)
-            } else {
-                target.addLink(checkNotNull(link.label), link.url)
+            when (val type = link.type) {
+                null -> target.addLink(checkNotNull(link.label), link.url)
+                else -> target.addLink(BukkitServerLinks.Type.valueOf(type.bukkitName), link.url)
             }
         }
     }
@@ -497,6 +488,9 @@ public class PaperConnections internal constructor(
     private companion object {
         val SWEEP = 1.minutes
         val MARGIN = 2.seconds
+
+        // Logins in flight at once, each holding a thread only while a body blocks.
+        const val WORK_PARALLELISM = 64
         val SAMPLE_ID = UUID(0, 0)
         val DEFAULT_REASON = OnFailure.DEFAULT_REASON
 

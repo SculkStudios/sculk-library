@@ -5,8 +5,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
 import net.kyori.adventure.text.Component
 import studio.sculk.SculkFailure
@@ -110,9 +110,18 @@ public class LoginPipeline(
     public suspend fun admit(connection: LoginConnection): LoginDecision {
         val values = ConcurrentHashMap<PreloadKey<*>, Any>()
         val attempt = Attempt(connection, values)
+        // The first refusal decides: the other loads are cancelled rather than waited for.
         val refused = coroutineScope {
-            preloads.toList().map { preload -> async { load(preload, attempt, values) } }.awaitAll()
-        }.firstNotNullOfOrNull { it }
+            val pending = preloads.toList().map { preload -> async { load(preload, attempt, values) } }.toMutableList()
+            var first: LoginDecision.Deny? = null
+            while (first == null && pending.isNotEmpty()) {
+                val (done, outcome) = select { pending.forEach { load -> load.onAwait { load to it } } }
+                pending.remove(done)
+                first = outcome
+            }
+            pending.forEach { it.cancel() }
+            first
+        }
         if (refused != null) {
             release(connection.name, values)
             return refused
@@ -287,10 +296,9 @@ internal suspend fun <R : Any> guarded(
             failed
         }
     } catch (cancelled: CancellationException) {
-        if (!running.isCompleted) {
-            abandoned.set(true)
-            running.cancel()
-        }
+        abandoned.set(true)
+        running.cancel()
+        running.invokeOnCompletion { cause -> if (cause == null) late(completedValue(running)) }
         throw cancelled
     } catch (failure: Exception) {
         log.error("$what for $player failed; $verdict.", failure)
