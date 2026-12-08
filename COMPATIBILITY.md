@@ -144,7 +144,7 @@ is not separately proved on a server.
 | --- | --- | --- |
 | Paper 1.21.4 | On join; a waiting pack holds the player in place | Real client, `integration-tests/resourcepacks` |
 | Paper 1.21.7 and later, Folia, Canvas | In the configuration phase, through `AsyncPlayerConnectionConfigureEvent`, found by probing | Paper 26.3 with a real client; Folia and Canvas not yet run |
-| Velocity 4.3.1 | Proxy packs through `sculk-resourcepack-velocity` | Compiled only |
+| Velocity 4.3.1 | Proxy packs through `sculk-resourcepack-velocity`, offered by the plugin (no join-pack policies); a declined required pack kicks | Real client through the proxy with two Paper 26.3 backends, `integration-tests/velocity`: load, decline, removal, a backend pack beside it, a server switch |
 
 Bukkit's `PlayerResourcePackStatusEvent` does not fire for a pack answered in the configuration
 phase (Paper 26.3 build 273); Sculk follows the Adventure request callback instead, which fires on

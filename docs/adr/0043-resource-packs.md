@@ -74,7 +74,12 @@ glyphs or negative space, and every plugin with a custom font hand-copies widths
   `ProxyServer.createResourcePackBuilder` and `Player.sendResourcePackOffer`, follows them through
   Velocity's status event by pack id, and refuses an id the player holds from a backend. It is a
   separate module because Velocity's API is a Java 25 library whose Adventure would replace the
-  floor's on `sculk-resourcepack`'s compile classpath.
+  floor's on `sculk-resourcepack`'s compile classpath. **Findings, Velocity 4.3.1 build 45:**
+  Velocity throws when offered a pack whose SHA-1 is already applied, so a repeat offer of a loaded
+  proxy pack returns its `LOADED` attempt without sending, and the same content under another id is
+  refused; Velocity removes only a pack the client has answered, so removing an unanswered offer
+  waits for the answer; a declined required pack is a kick by Velocity itself; on a server switch
+  Velocity clears nothing for 1.20.3+ clients, so proxy and backend packs both stay applied.
 - **No creative.** ADR-0025 stands, rechecked 2026-12-07: `team.unnamed:creative`'s newest release
   is still 1.7.3 (2024-07-02), which writes no `min_format`/`max_format`; `main` has the codecs and
   44 commits since January 2025 (last 2026-07-31) but no published artifact. The runtime needs only
@@ -104,7 +109,9 @@ A plugin offers a required pack in a few lines and knows exactly how each player
 1.21.7 and later nobody sees the world untextured; on 1.21.4 they stand still until the pack is
 in. The test client answers offers (`LOAD` downloads from the embedded host and checks the SHA-1,
 `DECLINE`, `SILENT`), and `integration-tests/resourcepacks` proves the loaded, declined, silent,
-held and in-game paths on Paper 1.21.4 and 26.3. Not proved here: Folia and Canvas (same code
-path, not yet in the suite's runs), Velocity on a real proxy, and how a vanilla client renders the
+held and in-game paths on Paper 1.21.4 and 26.3; `integration-tests/velocity` proves proxy packs
+through Velocity 4.3.1 with two Paper 26.3 backends (load, decline, removal, a backend pack beside
+one, a server switch). Not proved here: Folia and Canvas (same code
+path, not yet in the suite's runs), and how a vanilla client renders the
 generated metadata and measured glyphs: the headless client applies nothing, and the
 `min_format` threshold of 65 is from the Minecraft wiki rather than from a client run.

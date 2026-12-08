@@ -20,6 +20,7 @@ dependencies {
     implementation(project(":sculk-velocity"))
     implementation(project(":sculk-commands-velocity"))
     implementation(project(":sculk-network"))
+    implementation(project(":sculk-resourcepack-velocity"))
     implementation(project(":integration-tests:bot-driver"))
 }
 
@@ -34,6 +35,7 @@ evaluationDependsOn(":integration-tests:velocity-backend")
 
 val proxyDir = layout.buildDirectory.dir("proxy")
 val backendDir = layout.buildDirectory.dir("proxy-backend")
+val hubDir = layout.buildDirectory.dir("proxy-hub")
 val resultsFile = proxyDir.map { it.file("plugins/sculk-threading/results.properties") }
 val matrix = serverMatrix()
 val proxy = matrix.velocity
@@ -45,6 +47,7 @@ val botJar = project(":integration-tests:bot").tasks.named<Jar>("shadowJar").fla
 val botJava = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(matrix.client.java) }.map { it.executablePath.asFile.absolutePath }
 val proxyPort = 25781
 val backendPort = 25782
+val hubPort = 25783
 
 // Paper's own downloads service pins the build and its SHA-256; the proxy starts this jar itself.
 val downloadBackend = tasks.register("downloadPaperBackend") {
@@ -68,7 +71,7 @@ val downloadBackend = tasks.register("downloadPaperBackend") {
 
 val runProxy = tasks.register<RunVelocity>("threadingVelocity") {
     group = "sculk integration"
-    description = "Runs the proxy scenarios, the network example and a Paper ${backend.version} backend on Velocity ${proxy.version} build ${proxy.build}."
+    description = "Runs the proxy scenarios, the network example and two Paper ${backend.version} backends on Velocity ${proxy.version} build ${proxy.build}."
     velocityVersion(proxy.version)
     build = DownloadsAPIService.Build.Specific(proxy.build)
     pluginJars(tasks.shadowJar.flatMap { it.archiveFile }, networkExample)
@@ -81,6 +84,7 @@ val runProxy = tasks.register<RunVelocity>("threadingVelocity") {
     jvmArgumentProviders.add {
         listOf(
             "-Dsculk.itest.paper.dir=${backendDir.get().asFile.absolutePath}",
+            "-Dsculk.itest.hub.dir=${hubDir.get().asFile.absolutePath}",
             "-Dsculk.itest.paper.jar=${downloadBackend.get().outputs.files.singleFile.absolutePath}",
             "-Dsculk.itest.bot.jar=${botJar.get().asFile.absolutePath}",
             "-Dsculk.itest.bot.java=${botJava.get()}",
@@ -97,23 +101,30 @@ val runProxy = tasks.register<RunVelocity>("threadingVelocity") {
         val secret = HexFormat.of().formatHex(ByteArray(24).also(SecureRandom()::nextBytes))
         proxyRoot.resolve("forwarding.secret").writeText(secret)
         proxyRoot.resolve("velocity.toml").writeText(velocityConfig())
-        val backendRoot = backendDir.get().asFile.apply { mkdirs() }
-        listOf("world/playerdata", "world/players", "plugins").forEach { backendRoot.resolve(it).deleteRecursively() }
-        backendRoot.resolve("plugins").mkdirs()
-        backendPlugin.get().asFile.copyTo(backendRoot.resolve("plugins/SculkNetworkBackend.jar"), overwrite = true)
-        backendRoot.resolve("eula.txt").writeText("eula=true\n")
-        backendRoot.resolve("server.properties").writeText(
-            "online-mode=false\nserver-ip=127.0.0.1\nserver-port=$backendPort\nlevel-type=minecraft\\:flat\ngenerate-structures=false\n" +
-                "spawn-protection=0\nwhite-list=false\nenforce-whitelist=false\n",
-        )
-        backendRoot.resolve("config").mkdirs()
-        backendRoot.resolve("config/paper-global.yml").writeText(
-            "proxies:\n  velocity:\n    enabled: true\n    online-mode: false\n    secret: '$secret'\n",
-        )
+        // The lobby runs the backend plugin; the hub is a plain Paper the client switches to.
+        prepareBackend(backendDir.get().asFile, backendPort, secret)
+        backendPlugin.get().asFile.copyTo(backendDir.get().asFile.resolve("plugins/SculkNetworkBackend.jar"), overwrite = true)
+        prepareBackend(hubDir.get().asFile, hubPort, secret)
     }
 }
 
-/** The proxy's whole configuration: offline, modern forwarding, and the one backend the suite starts. */
+/** A Paper directory behind this proxy on [port], with no players' data or plugins left from earlier runs. */
+fun prepareBackend(root: File, port: Int, secret: String) {
+    root.mkdirs()
+    listOf("world/playerdata", "world/players", "plugins").forEach { root.resolve(it).deleteRecursively() }
+    root.resolve("plugins").mkdirs()
+    root.resolve("eula.txt").writeText("eula=true\n")
+    root.resolve("server.properties").writeText(
+        "online-mode=false\nserver-ip=127.0.0.1\nserver-port=$port\nlevel-type=minecraft\\:flat\ngenerate-structures=false\n" +
+            "spawn-protection=0\nwhite-list=false\nenforce-whitelist=false\n",
+    )
+    root.resolve("config").mkdirs()
+    root.resolve("config/paper-global.yml").writeText(
+        "proxies:\n  velocity:\n    enabled: true\n    online-mode: false\n    secret: '$secret'\n",
+    )
+}
+
+/** The proxy's whole configuration: offline, modern forwarding, and the two backends the suite starts. */
 fun velocityConfig(): String =
     """
     config-version = "2.9"
@@ -145,6 +156,7 @@ fun velocityConfig(): String =
 
     [servers]
     lobby = "127.0.0.1:$backendPort"
+    hub = "127.0.0.1:$hubPort"
     try = ["lobby"]
 
     [forced-hosts]
@@ -185,6 +197,17 @@ val networkScenarios = listOf(
     "network-request-crosses-plugin-messaging",
     "network-messages-and-requests-cross-both-ways",
     "network-client-frames-reach-no-handler",
+    "packs-proxy-pack-loads-on-join",
+    "packs-backend-pack-coexists-with-the-proxy-pack",
+    "packs-a-backend-id-is-refused-for-a-proxy-pack",
+    "packs-proxy-pack-keeps-its-place-across-a-server-switch",
+    "packs-re-offering-a-loaded-proxy-pack-sends-nothing",
+    "packs-removing-a-loaded-proxy-pack-pops-it",
+    "packs-removing-an-unanswered-proxy-pack-pops-it-once-answered",
+    "packs-a-stack-ends-when-the-player-leaves",
+    "packs-a-declined-required-proxy-pack-kicks",
+    "packs-a-declined-optional-proxy-pack-lets-the-player-stay",
+    "packs-a-pending-proxy-pack-ends-disconnected-when-the-player-leaves",
 )
 
 tasks.register("verifyVelocity") {
