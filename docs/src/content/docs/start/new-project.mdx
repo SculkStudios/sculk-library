@@ -1,0 +1,86 @@
+---
+title: Create a project
+description: "Generate a Paper, Folia, Velocity or Paper-and-Velocity plugin project with sculkInit: the Gradle plugin, the right Sculk modules, a tested command and a CI workflow, ready to build."
+---
+
+import { Aside } from '~/components/mdx';
+
+`sculkInit` writes a new plugin project that builds as it is: the [Gradle plugin](/start/gradle-plugin/) with the
+platform's Sculk modules, a `/hello` command, a unit test of it on Sculk's test kit, a GitHub Actions workflow and
+the Gradle wrapper. It needs Gradle 9.7 or newer once, to run the generator; after that the project uses its own
+wrapper.
+
+<Aside type="caution" title="Not published yet">
+  Until Sculk 6 is on Maven Central and the Gradle Plugin Portal, publish it from a Sculk checkout first with
+  `./gradlew publishToMavenLocal`. A project generated from a snapshot reads Sculk from your local Maven
+  repository only.
+</Aside>
+
+## Generate
+
+In an empty directory, write one settings file:
+
+```kotlin title="settings.gradle.kts"
+pluginManagement {
+    repositories {
+        mavenLocal() // only while Sculk is a snapshot
+        gradlePluginPortal()
+    }
+}
+
+plugins {
+    id("studio.sculk.init") version "6.0.0-SNAPSHOT"
+}
+```
+
+Then run the generator:
+
+```
+gradle sculkInit --name=MyPlugin --group=com.example
+```
+
+It replaces the settings file with the project's own, writes the rest, and finishes with Gradle's `wrapper` task.
+Build it with `./gradlew build`, which compiles, runs the test and the [Doctor](/guides/doctor/), and start a test
+server with `./gradlew runServer`.
+
+## Options
+
+| Option | Values | Default |
+| --- | --- | --- |
+| `--name` | The plugin's name, a letter then letters or digits; the main class is `<name>Plugin` | required |
+| `--group` | The Maven group, such as `com.example` | required |
+| `--package` | The Kotlin package | the group and the lower-cased name |
+| `--platform` | `paper`, `folia` (declares `folia-supported`), `velocity`, or `network` for a `paper` and a `velocity` project in one build | `paper` |
+| `--metadata` | `paper-plugin` (`paper-plugin.yml` with a generated library loader) or `plugin-yml` (`plugin.yml` with `libraries`) | `paper-plugin` |
+| `--modules` | More Sculk modules, comma-separated, such as `config,inventory`; in a `network` build each goes to the side it runs on | none |
+| `--no-tests` | Leaves out the test kit, JUnit and the example test | off |
+| `--no-ci` | Leaves out `.github/workflows/build.yml` | off |
+
+A name, group or package that would not compile, an unknown module, the test kit, or a module for the other
+platform is refused before anything is written, and so is a directory that already holds a build.
+
+## What you get
+
+```
+my-plugin/
+├── settings.gradle.kts         repositories, the foojay toolchain resolver
+├── build.gradle.kts            kotlin("jvm"), studio.sculk, the sculk { } block
+├── gradle.properties           configuration cache and build cache on
+├── .github/workflows/build.yml ./gradlew build on Java 21 and 25, the jar as an artifact
+├── gradlew, gradlew.bat, gradle/wrapper/
+└── src/
+    ├── main/kotlin/com/example/myplugin/
+    │   ├── MyPlugin.kt         SculkPaperPlugin (or SculkVelocityPlugin) registering the commands
+    │   └── Commands.kt         the /hello CommandSpec, with nothing from the server in it
+    └── test/kotlin/com/example/myplugin/
+        └── CommandsTest.kt     runs /hello through CommandDispatcher with a FakeCommandSource
+```
+
+Paper projects compile on Java 21 against the oldest Paper Sculk supports and claim `api-version: 1.21.4`; Velocity
+projects compile on Java 25. Every version in the generated files is the one this Sculk release was built and tested
+with.
+
+<Aside type="note" title="Three Doctor warnings on Paper projects">
+  A new `paper-plugin` project's first build reports three SD008 warnings for the library loader Sculk generates,
+  which uses Paper's experimental loader API. They are expected and do not fail the build.
+</Aside>
