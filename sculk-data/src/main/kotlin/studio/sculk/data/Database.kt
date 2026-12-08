@@ -1,5 +1,6 @@
 package studio.sculk.data
 
+import kotlinx.coroutines.future.future
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.serializer
 import studio.sculk.FailureReporter
@@ -8,6 +9,8 @@ import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.execution.SculkScope
 import java.sql.Connection
+import java.util.concurrent.CompletableFuture
+import java.util.function.Function
 
 /**
  * A pool of connections to one database, and the repositories over its tables.
@@ -118,6 +121,21 @@ public interface Database : SculkHandle {
      */
     public suspend fun migrate(scripts: List<MigrationScript>, history: String = "sculk_schema_history"): SculkResult<MigrationReport>
 
+    /** [connection] for Java: runs in [scope] and completes the future with its result; cancelling the future cancels the call. */
+    public fun <R> connectionAsync(scope: SculkScope, block: Function<Connection, R>): CompletableFuture<SculkResult<R>> =
+        scope.future { connection { block.apply(it) } }
+
+    /** [migrate] into the default history table, for Java, as [connectionAsync] runs [connection]. */
+    public fun migrateAsync(scope: SculkScope, scripts: List<MigrationScript>): CompletableFuture<SculkResult<MigrationReport>> =
+        scope.future { migrate(scripts) }
+
+    /** [migrate] for Java, as [connectionAsync] runs [connection]. */
+    public fun migrateAsync(
+        scope: SculkScope,
+        scripts: List<MigrationScript>,
+        history: String,
+    ): CompletableFuture<SculkResult<MigrationReport>> = scope.future { migrate(scripts, history) }
+
     @SculkExperimental
     public companion object {
         /**
@@ -139,6 +157,15 @@ public interface Database : SculkHandle {
             check(!scope.isClosed) { "Scope '${scope.name}' is closed; a database opened in it would never close." }
             return JdbcDatabase.open(settings, scope.resources, onFailure)
         }
+
+        /** [open] for Java: runs in [scope] and completes the future with the database or why it could not open. */
+        @JvmStatic
+        @JvmOverloads
+        public fun openAsync(
+            scope: SculkScope,
+            settings: DatabaseSettings,
+            onFailure: FailureReporter = scope.failures,
+        ): CompletableFuture<SculkResult<Database>> = scope.future { open(scope, settings, onFailure) }
     }
 }
 

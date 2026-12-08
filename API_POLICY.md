@@ -149,21 +149,21 @@ supported Minecraft version within the 1.21 to 26.x range is a minor change anno
 release in advance. Dropping a platform is a major change.
 
 Sculk is Kotlin first; the Kotlin API is never bent for Java. A small Java surface is kept usable
-from a plain `JavaPlugin`, and a compiled Java consumer in `integration-tests/consumers` calls it:
+from a plain `JavaPlugin`, and a Java consumer in `integration-tests/consumers` calls it:
 
-- **Scope.** Lifecycle (`Sculk.attach`), building items, registering commands and listening to
-  events, and database access through `Database.open`, `connection` and `migrate`. Repositories need
-  kotlinx.serialization entities and stay Kotlin-only, as does everything not listed here; its KDoc
-  does not promise Java use.
+- **Scope.** `Sculk.attach`, `ItemSpec.builder`, and the database through `Database.openAsync`,
+  `connectionAsync`, `migrateAsync` and `Sqlite.file`. Commands, events, menus and the rest are
+  Kotlin DSLs, and repositories need kotlinx.serialization entities: a Java plugin uses Paper's own
+  APIs there, and their KDoc promises nothing for Java.
 - **Suspending calls** on the surface have a non-suspending twin named `…Async` that takes the
   owning `SculkScope` and returns `CompletableFuture<SculkResult<T>>`; cancelling the future cancels
   the work.
-- **Annotations.** `@JvmStatic` on object and companion factories, `@JvmOverloads` where defaults
-  matter, and `@file:JvmName` on files of top-level entry points when the name does not collide
+- **Annotations.** `@JvmStatic` on object and companion entry points, `@JvmOverloads` where defaults
+  matter, and `@file:JvmName` on a file of top-level entry points when the name does not collide
   with a type of the package (`Items.item(...)`, not `ItemSpecKt.item(...)`).
-- **Time.** A surface member taking a `kotlin.time.Duration` has a `java.time.Duration` overload
-  under a `@JvmName` ending in `Java`, since Java cannot pass a value class.
-- **Callbacks** are `fun interface`s, never Kotlin function types with a receiver.
+- **Time.** A surface member taking a `kotlin.time.Duration` has an overload of the same name taking
+  a `java.time.Duration` and no defaults; the two never clash, as the value class mangles the first.
+- **Builders** stand in for receiver lambdas, which Java can only call by returning `Unit.INSTANCE`.
 
 ## Internals tier
 
