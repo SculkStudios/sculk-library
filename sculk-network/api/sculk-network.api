@@ -82,14 +82,16 @@ public final class studio/sculk/network/NetworkFailure$TooLarge : studio/sculk/n
 public final class studio/sculk/network/NetworkSettings {
 	public static final field Companion Lstudio/sculk/network/NetworkSettings$Companion;
 	public static final field DEFAULT_MAX_PAYLOAD I
+	public static final field DEFAULT_REPLAY_CAPACITY I
 	public static final field MAX_PAYLOAD_LIMIT I
 	public static final field MIN_SECRET_LENGTH I
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;IJJLstudio/sculk/network/NodeIdentity;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;IJJLstudio/sculk/network/NodeIdentity;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;IJJLstudio/sculk/network/NodeIdentity;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getIdentity ()Lstudio/sculk/network/NodeIdentity;
 	public final fun getMaxFrameAge-UwyO8pc ()J
 	public final fun getMaxPayload ()I
 	public final fun getNode ()Ljava/lang/String;
+	public final fun getReplayCapacity ()I
 	public final fun getRequestTimeout-UwyO8pc ()J
 	public final fun getSecret-0bIejog ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
