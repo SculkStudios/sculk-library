@@ -703,9 +703,14 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
             val window = bot.await("WINDOW") { it.fields[1] == "CRAFTING" }
             onPlayerThread(player) { player.openInventory.topInventory.setItem(1, ItemStack(Material.DIAMOND, 2)) }
             bot.closeWindow()
-            bot.await("CLOSED")
-            Thread.sleep(500)
-            val diamonds = onPlayerThread(player) { player.inventory.all(Material.DIAMOND).values.sumOf { it.amount } }
+            // A close the client sends is not echoed back, so the server's side is read until the grid is emptied.
+            var diamonds = 0
+            repeat(50) {
+                if (diamonds != 2) {
+                    Thread.sleep(100)
+                    diamonds = onPlayerThread(player) { player.inventory.all(Material.DIAMOND).values.sumOf { it.amount } }
+                }
+            }
             (window.fields[2] == "Workbench for <red>SculkBot" && diamonds == 2) to "window $window, diamonds back $diamonds"
         }
         results.verdict("a-pick-amount-preset-answers-the-amount-shown") {

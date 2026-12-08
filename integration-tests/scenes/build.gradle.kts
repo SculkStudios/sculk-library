@@ -24,6 +24,7 @@ registerServerSuite(
     required = listOf(
         "a-scene-spawns-every-kind-of-display",
         "an-update-sends-only-what-changed",
+        "stacked-lines-shrink-and-send-only-the-lines-that-changed",
         "shadow-and-glow-reach-the-client",
         "only-chosen-players-see-it",
         "per-viewer-text-reaches-each-viewer-alone",
