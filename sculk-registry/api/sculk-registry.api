@@ -335,6 +335,27 @@ public final class studio/sculk/registry/TagsKt {
 	public static final fun registerTags (Lio/papermc/paper/plugin/bootstrap/BootstrapContext;Lio/papermc/paper/registry/RegistryKey;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkResult;
 }
 
+public final class studio/sculk/registry/TimeMarker {
+	public fun <init> (IZ)V
+	public synthetic fun <init> (IZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getShowInCommands ()Z
+	public final fun getTicks ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/registry/TimelineSpec {
+	public fun <init> (Lnet/kyori/adventure/key/Key;Ljava/lang/Integer;Ljava/util/Map;)V
+	public synthetic fun <init> (Lnet/kyori/adventure/key/Key;Ljava/lang/Integer;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getClock ()Lnet/kyori/adventure/key/Key;
+	public final fun getMarkers ()Ljava/util/Map;
+	public final fun getPeriodTicks ()Ljava/lang/Integer;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class studio/sculk/registry/TrimMaterialSpec {
 	public fun <init> (Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/text/Component;)V
 	public final fun getDescription ()Lnet/kyori/adventure/text/Component;
@@ -396,6 +417,11 @@ public final class studio/sculk/registry/WolfVariantSpec : studio/sculk/registry
 	public final fun getBabyWild ()Lnet/kyori/adventure/key/Key;
 	public final fun getTame ()Lnet/kyori/adventure/key/Key;
 	public final fun getWild ()Lnet/kyori/adventure/key/Key;
+}
+
+public final class studio/sculk/registry/WorldClocksKt {
+	public static final fun registerTimeline (Lio/papermc/paper/plugin/bootstrap/BootstrapContext;Lnet/kyori/adventure/key/Key;Lstudio/sculk/registry/TimelineSpec;)Lstudio/sculk/SculkResult;
+	public static final fun registerWorldClock (Lio/papermc/paper/plugin/bootstrap/BootstrapContext;Lnet/kyori/adventure/key/Key;)Lstudio/sculk/SculkResult;
 }
 
 public final class studio/sculk/registry/ZombieNautilusVariantSpec : studio/sculk/registry/MobVariantSpec {

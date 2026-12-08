@@ -205,6 +205,8 @@ class ShopBootstrap : PluginBootstrap {
 | `registerInstrument` | `InstrumentSpec`: sound, description, duration, range; `durabilityDamage` on 26.3 | 1.21.11 |
 | `registerTrimMaterial`, `registerTrimPattern` | `TrimMaterialSpec`, `TrimPatternSpec`: asset, description | 26.2 |
 | `registerMobVariant` | `CatVariantSpec`, `WolfVariantSpec`, `FrogVariantSpec`, `PigVariantSpec`, `CowVariantSpec`, `ChickenVariantSpec`, `ZombieNautilusVariantSpec`: textures, model, baby textures from 26.1 | 1.21.11 |
+| `registerWorldClock` | the key alone: a tick counter each world keeps, read and set with [`WorldTime`](/guides/world/) | 26.3 |
+| `registerTimeline` | `TimelineSpec`: clock, period, named `TimeMarker`s for `/time set` | 26.3 |
 | `registerMobSoundVariant` | `WolfSoundVariantSpec`, `CatSoundVariantSpec`, `PigSoundVariantSpec`, `ChickenSoundVariantSpec`, `CowSoundVariantSpec`: one sound event per sound, babies apart | 26.4 |
 
 Where the server's registry takes no new entries the call returns `UnsupportedCapability`, and so
@@ -229,6 +231,9 @@ Things to know:
 - **Mob variants never spawn on their own.** Paper's variant builders take textures and a model but
   no spawn conditions, so a custom variant appears only where your plugin puts it, with `setVariant`
   and `setSoundVariant` from [entities](/guides/entities/). The registration returns the key both take.
+- **Timelines carry no tracks.** Paper's timeline builder takes a clock, a period and markers, but
+  not the attribute tracks that change sky colour or spawning, so those still come from a datapack.
+  Folia 26.3 has no clocks yet and returns `UnsupportedCapability` for both.
 - **Loot tables have no spec.** They are not a writable registry on any version, so ship them in a
   datapack with `discoverDatapack`, or change rolls at runtime with [loot rules](/guides/loot/).
 

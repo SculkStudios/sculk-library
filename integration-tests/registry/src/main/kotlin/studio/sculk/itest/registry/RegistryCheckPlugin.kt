@@ -1,5 +1,13 @@
 package studio.sculk.itest.registry
 
+import org.bukkit.World
+import studio.sculk.world.ClockKey
+import studio.sculk.world.TimelineKey
+import studio.sculk.world.WorldTime
+import studio.sculk.registry.TimeMarker
+import studio.sculk.registry.TimelineSpec
+import studio.sculk.registry.registerTimeline
+import studio.sculk.registry.registerWorldClock
 import io.papermc.paper.plugin.bootstrap.BootstrapContext
 import io.papermc.paper.plugin.bootstrap.PluginBootstrap
 import io.papermc.paper.registry.RegistryKey
@@ -105,6 +113,8 @@ internal val ROOT: Key = Key.key("sculk-itest:root")
 internal val CUSTOM_TAG: Key = Key.key("sculk-itest:custom")
 internal val VARIANT: Key = Key.key("sculk-itest:sculk")
 
+internal val SEASON: Key = Key.key("sculk-itest:season")
+
 /** What each typed registration returned at bootstrap; the bootstrap and the plugin share a class loader. */
 internal val BOOTSTRAPPED: MutableMap<String, SculkResult<*>> = ConcurrentHashMap()
 
@@ -155,6 +165,11 @@ class RegistryCheckBootstrap : PluginBootstrap {
         val wolf = WolfSounds(bell, bell, bell, bell, bell, bell, bell)
         BOOTSTRAPPED["wolf-sound-variant"] = context.registerMobSoundVariant(VARIANT, WolfSoundVariantSpec(wolf))
         BOOTSTRAPPED["cow-sound-variant"] = context.registerMobSoundVariant(VARIANT, CowSoundVariantSpec(bell, bell, bell, bell))
+        BOOTSTRAPPED["world-clock"] = context.registerWorldClock(SEASON)
+        BOOTSTRAPPED["timeline"] = context.registerTimeline(
+            SEASON,
+            TimelineSpec(SEASON, periodTicks = 96_000, markers = mapOf(Key.key("sculk-itest:harvest") to TimeMarker(72_000))),
+        )
         BOOTSTRAPPED["enchantment-tags"] = context.registerTags(RegistryKey.ENCHANTMENT) {
             add(CUSTOM_TAG, LIFESTEAL)
             add(Key.key("minecraft:in_enchanting_table"), LIFESTEAL)
@@ -348,6 +363,7 @@ class RegistryCheckPlugin :
                 val home = onPlayer(player) { player.location.clone() }
                 jukebox(home.clone().add(3.0, 0.0, 0.0))
                 variants(home.clone().add(-3.0, 0.0, 0.0))
+                clocks(home.world)
                 loot(bot, player, home.clone().add(0.0, 0.0, 3.0))
                 advancement(bot, player)
                 damage(bot, player)
@@ -414,6 +430,21 @@ class RegistryCheckPlugin :
                 }
             }
         }
+    }
+
+    private fun clocks(world: World) = results.verdict("a-custom-clock-and-timeline-run-or-unsupported") {
+        val clock = BOOTSTRAPPED["world-clock"]
+        val timeline = BOOTSTRAPPED["timeline"]
+        // Folia 26.3 forked Paper before clocks: the API decides, not the version.
+        if (!WorldTime.isAvailable) {
+            return@verdict (clock is SculkFailure.UnsupportedCapability && timeline is SculkFailure.UnsupportedCapability) to
+                "unsupported: clock $clock, timeline $timeline"
+        }
+        val registered = WorldTime.timeline(TimelineKey(SEASON)).getOrThrow()
+        val state = WorldTime.clock(world, ClockKey(SEASON)).getOrThrow()
+        val listed = ClockKey(SEASON) in WorldTime.clocks().getOrThrow()
+        val ok = listed && registered.clock == ClockKey(SEASON) && registered.periodTicks == 96_000 && !state.paused && state.rate == 1f
+        ok to "listed $listed, timeline $registered, state $state"
     }
 
     private fun loot(bot: BotDriver, player: Player, at: Location) = results.verdict("loot-is-injected-once-into-a-generated-chest") {
