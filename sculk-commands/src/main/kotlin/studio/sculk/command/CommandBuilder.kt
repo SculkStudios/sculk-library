@@ -186,6 +186,25 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
     public fun <T : Any> choice(name: String, choices: Map<String, T>, ignoreCase: Boolean = true): ArgumentHandle<T> =
         argument(name, BuiltinArgument.ChoiceArgument(choices, ignoreCase))
 
+    /**
+     * A constant of [E], written as [display] names it, lower case by default: `enum<GameMode>("mode")`
+     * reads `survival` as `GameMode.SURVIVAL`. [describe] gives each constant a tooltip template;
+     * see [Arguments.enum] for [ignoreCase].
+     */
+    public inline fun <reified E : Enum<E>> enum(
+        name: String,
+        ignoreCase: Boolean = true,
+        noinline display: (E) -> String = { it.name.lowercase() },
+        noinline describe: (E) -> String? = { null },
+    ): ArgumentHandle<E> = argument(name, Arguments.enum(enumValues<E>().asList(), ignoreCase, display, describe))
+
+    /**
+     * One of the keys [choices] gives for the sender, ignoring case, read as its value:
+     * `choice("world") { source -> worlds.visibleTo(source) }`. See [Arguments.choice].
+     */
+    public fun <T : Any> choice(name: String, choices: (CommandSource) -> Map<String, T>): ArgumentHandle<T> =
+        argument(name, DynamicChoiceArgument(choices))
+
     /** A UUID in its usual hyphenated form. */
     public fun uuid(name: String): ArgumentHandle<java.util.UUID> = argument(name, BuiltinArgument.UuidArgument())
 

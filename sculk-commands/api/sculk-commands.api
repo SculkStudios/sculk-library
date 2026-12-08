@@ -40,11 +40,14 @@ public final class studio/sculk/command/Arguments {
 	public static synthetic fun amount$default (Lstudio/sculk/command/Arguments;Ljava/math/BigDecimal;Ljava/math/BigDecimal;Lstudio/sculk/text/Amounts;ILjava/lang/Object;)Lstudio/sculk/command/ArgumentType;
 	public final fun boolean ()Lstudio/sculk/command/ArgumentType;
 	public final fun choice (Ljava/util/Map;Z)Lstudio/sculk/command/ArgumentType;
+	public final fun choice (Lkotlin/jvm/functions/Function1;)Lstudio/sculk/command/ArgumentType;
 	public static synthetic fun choice$default (Lstudio/sculk/command/Arguments;Ljava/util/Map;ZILjava/lang/Object;)Lstudio/sculk/command/ArgumentType;
 	public final fun double (DD)Lstudio/sculk/command/ArgumentType;
 	public static synthetic fun double$default (Lstudio/sculk/command/Arguments;DDILjava/lang/Object;)Lstudio/sculk/command/ArgumentType;
 	public final fun duration-QTBD994 (JJ)Lstudio/sculk/command/ArgumentType;
 	public static synthetic fun duration-QTBD994$default (Lstudio/sculk/command/Arguments;JJILjava/lang/Object;)Lstudio/sculk/command/ArgumentType;
+	public final fun enum (Ljava/util/Collection;ZLkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/command/ArgumentType;
+	public static synthetic fun enum$default (Lstudio/sculk/command/Arguments;Ljava/util/Collection;ZLkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/command/ArgumentType;
 	public final fun integer (II)Lstudio/sculk/command/ArgumentType;
 	public static synthetic fun integer$default (Lstudio/sculk/command/Arguments;IIILjava/lang/Object;)Lstudio/sculk/command/ArgumentType;
 	public final fun key ()Lstudio/sculk/command/ArgumentType;
@@ -70,6 +73,7 @@ public final class studio/sculk/command/BuiltinArgument$ChoiceArgument : studio/
 	public static final field Companion Lstudio/sculk/command/BuiltinArgument$ChoiceArgument$Companion;
 	public static final field MAX_LITERALS I
 	public final fun getChoices ()Ljava/util/Map;
+	public final fun getDescriptions ()Ljava/util/Map;
 	public fun getExpected ()Ljava/lang/String;
 	public final fun getIgnoreCase ()Z
 	public fun getShape ()Lstudio/sculk/command/ArgumentShape;
@@ -140,6 +144,7 @@ public final class studio/sculk/command/CommandBuilder {
 	public final fun argument (Ljava/lang/String;Lstudio/sculk/command/ArgumentType;)Lstudio/sculk/command/ArgumentHandle;
 	public final fun boolean (Ljava/lang/String;)Lstudio/sculk/command/ArgumentHandle;
 	public final fun choice (Ljava/lang/String;Ljava/util/Map;Z)Lstudio/sculk/command/ArgumentHandle;
+	public final fun choice (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/command/ArgumentHandle;
 	public static synthetic fun choice$default (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;Ljava/util/Map;ZILjava/lang/Object;)Lstudio/sculk/command/ArgumentHandle;
 	public final fun confirm-LRDsOJo (J)V
 	public final fun console (Lkotlin/jvm/functions/Function2;)V
@@ -392,6 +397,13 @@ public final class studio/sculk/command/Cooldown : studio/sculk/command/CommandM
 
 public abstract interface class studio/sculk/command/CooldownStore {
 	public abstract fun start-eIVCKl0 (Ljava/lang/String;JLstudio/sculk/time/SculkClock;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/command/DynamicChoiceArgument : studio/sculk/command/ArgumentType {
+	public fun getExpected ()Ljava/lang/String;
+	public fun getShape ()Lstudio/sculk/command/ArgumentShape;
+	public fun parse (Ljava/lang/String;Lstudio/sculk/command/CommandSource;)Lstudio/sculk/SculkResult;
+	public fun suggest (Lstudio/sculk/command/Suggestions;)V
 }
 
 public final class studio/sculk/command/EntityContext : studio/sculk/command/CommandContext {

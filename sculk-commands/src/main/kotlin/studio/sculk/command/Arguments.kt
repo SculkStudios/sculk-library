@@ -61,6 +61,31 @@ public object Arguments {
         return AmountArgument(min, max, amounts)
     }
 
+    /**
+     * One of [values], written as [display] names it, lower case by default, and read as the
+     * constant. [describe] gives a tooltip template per constant; return null for none. With
+     * [ignoreCase] false the client underlines a wrong name as it is typed; see
+     * [BuiltinArgument.ChoiceArgument]. Two constants that display alike throw.
+     */
+    public fun <E : Enum<E>> enum(
+        values: Collection<E>,
+        ignoreCase: Boolean = true,
+        display: (E) -> String = { it.name.lowercase() },
+        describe: (E) -> String? = { null },
+    ): ArgumentType<E> {
+        val words = values.associateBy(display)
+        require(words.size == values.size) { "Two constants of ${values.first().declaringJavaClass.simpleName} display as the same word." }
+        val descriptions = values.mapNotNull { value -> describe(value)?.let { display(value) to it } }.toMap()
+        return BuiltinArgument.ChoiceArgument(words, ignoreCase, descriptions)
+    }
+
+    /**
+     * One of the keys [choices] gives for the sender, ignoring case, read as its value: worlds the
+     * sender may visit, kits they own. [choices] runs on the thread that parses or suggests, so it
+     * reads memory, never a database.
+     */
+    public fun <T : Any> choice(choices: (CommandSource) -> Map<String, T>): ArgumentType<T> = DynamicChoiceArgument(choices)
+
     /** A UUID in its usual hyphenated form. */
     public fun uuid(): ArgumentType<java.util.UUID> = BuiltinArgument.UuidArgument()
 
