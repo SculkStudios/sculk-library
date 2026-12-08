@@ -295,6 +295,7 @@ internal class WorldFeatureChecks(
             delayTicks(40)
             playerBorders(bot, player)
             playerFiles(player)
+            GameplayChecks(sculk, server, worlds, verdict).run(bot, player)
         } finally {
             withAsync { bot.close() }
         }
