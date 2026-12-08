@@ -104,7 +104,7 @@ public class PaperCommands internal constructor(
         specs.forEach(::register)
     }
 
-    private val compiler = PaperTreeCompiler(::execute)
+    private val compiler = PaperTreeCompiler(text, messages, execute = ::execute)
 
     internal fun compile(spec: CommandSpec): LiteralCommandNode<CommandSourceStack> = compiler.compile(spec)
 

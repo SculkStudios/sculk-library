@@ -1,13 +1,17 @@
 package studio.sculk.command.paper
 
 import com.mojang.brigadier.CommandDispatcher
+import com.mojang.brigadier.LiteralMessage
 import io.papermc.paper.command.brigadier.CommandSourceStack
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.command.CommandSender
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import studio.sculk.command.CommandMessages
 import studio.sculk.command.command
+import studio.sculk.text.Text
 import java.lang.reflect.Proxy
 
 /** The Brigadier tree Paper receives, checked without a server: what each sender may run and is shown. */
@@ -42,6 +46,21 @@ class PaperTreeTest {
         val admin = stack("eco.use", "eco.admin")
         assertTrue(runs("eco Steve give 1", admin))
         assertEquals(setOf("balance", "give"), shown(admin))
+    }
+
+    @Test
+    fun `an argument Paper converts fails with the registry's invalid-argument message, the input printed as text`() {
+        val messages = CommandMessages(invalidArgument = "Ungültig: <argument> erwartet <expected>, nicht <found>.")
+        val plain = PlainTextComponentSerializer.plainText()
+        val compiler = PaperTreeCompiler(Text.DEFAULT, messages, { LiteralMessage(plain.serialize(it)) }) { _, _, _ -> 1 }
+        val tags = CommandDispatcher<CommandSourceStack>().apply {
+            root.addChild(compiler.compile(command("tag") { string("name", maxLength = 3).also { executes {} } }))
+        }
+        val parsed = tags.parse("tag \"<red>long\"", stack())
+        assertEquals(
+            listOf("Ungültig: <name> erwartet a word or quoted text of at most 3 characters, nicht '<red>long'."),
+            parsed.exceptions.values.map { it.rawMessage.string },
+        )
     }
 
     private fun runs(input: String, source: CommandSourceStack): Boolean {
