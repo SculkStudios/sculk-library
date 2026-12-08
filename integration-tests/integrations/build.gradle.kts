@@ -33,7 +33,7 @@ val matrix = serverMatrix()
 // WorldEdit 7.4 is built for Java 25 too; servers on Java 21 run FastAsyncWorldEdit, the other
 // engine sculk-worldedit supports. Nexo, Oraxen and ItemsAdder are paid and never downloaded.
 // A pre-release anchor is left out until the plugins support it: on Paper 26.4-rc-2, CraftEngine 26.11 and
-// Floodgate 2.2.5 fail to initialise and ViaVersion 5.12 does not know the protocol.
+// Floodgate 2.2.5 failed to initialise, and no ViaVersion release knows 26.4.
 val runs = matrix.paperAndFolia.filterNot { it.isPreRelease }.mapIndexed { index, server ->
     val miniPlaceholders = if (server.java < 25) "MiniPlaceholders-Java21" else "MiniPlaceholders"
     val worldEdit = if (server.java < 25) "FastAsyncWorldEdit" else "WorldEdit"

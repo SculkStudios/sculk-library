@@ -61,7 +61,8 @@ abstract class CheckServerMatrix : DefaultTask() {
                 .filterNot(document::contains)
                 .forEach { add("COMPATIBILITY.md does not mention $it.") }
             matrix.paperPreview?.let { preview ->
-                if ("Paper ${preview.release} (RC)" !in document) add("COMPATIBILITY.md does not call ${preview.version} what it is: Paper ${preview.release} (RC).")
+                val name = "Paper ${preview.release} (${preview.stageLabel})"
+                if (name !in document) add("COMPATIBILITY.md does not call ${preview.version} build ${preview.build} what it is: $name.")
             }
             if ("Folia ${matrix.folia.version}" !in document) add("COMPATIBILITY.md does not name the Folia anchor, Folia ${matrix.folia.version}.")
             if ("build ${matrix.canvas.build}" !in document) add("COMPATIBILITY.md does not name the pinned Canvas build ${matrix.canvas.build}.")

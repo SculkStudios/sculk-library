@@ -49,8 +49,8 @@ dependencyResolutionManagement {
                 includeGroup("com.nukkitx.fastutil")
             }
         }
-        // The preview test client: MCProtocolLib for a Minecraft release Paper only has a release candidate
-        // of, pinned to one timestamped snapshot.
+        // The preview test client: MCProtocolLib for a Minecraft release Paper has no stable build of yet,
+        // pinned to one timestamped snapshot.
         maven("https://repo.opencollab.dev/maven-snapshots/") {
             mavenContent { snapshotsOnly() }
             content { includeModule("org.geysermc.mcprotocollib", "protocol") }

@@ -5,12 +5,12 @@
     { "version": "26.1.2", "build": 74, "java": 25 },
     { "version": "26.2", "build": 135, "java": 25 },
     { "version": "26.3", "build": 273, "java": 25 },
-    { "version": "26.4-rc-2", "build": 48, "java": 25, "channel": "alpha" }
+    { "version": "26.4", "build": 50, "java": 25, "channel": "alpha" }
   ],
   "folia": { "version": "26.3", "build": 30, "java": 25 },
   "canvas": { "version": "26.3", "build": 1058, "java": 25, "sha256": "d5f0732b005663742793a48fdce6550d6607b725d1cafc506dc9646174b1a709" },
   "velocity": { "version": "4.3.2-SNAPSHOT", "build": 54, "java": 25, "channel": "beta", "api": "4.3.1" },
-  "client": { "version": "26.3", "java": 25, "viaversion": "5.12.2", "viaversionSha256": "24e4876fefe73e08a4c87cd6c457ee0916e62dd69656631caf41e26f909d504b", "preview": { "version": "26.4-rc-2", "protocol": 1073742177 } },
+  "client": { "version": "26.3", "java": 25, "viaversion": "5.12.2", "viaversionSha256": "24e4876fefe73e08a4c87cd6c457ee0916e62dd69656631caf41e26f909d504b", "preview": { "version": "26.4", "protocol": 778 } },
   "plugins": [
     { "name": "LuckPerms", "version": "5.5.93", "url": "https://download.luckperms.net/1680/bukkit/loader/LuckPerms-Bukkit-5.5.93.jar", "sha256": "3084c03798b6a994eb2b49ed80948fc6e2e7b17286876c150be629aa22ba7747" },
     { "name": "VaultUnlocked", "version": "2.20.1", "url": "https://github.com/TheNewEconomy/VaultUnlocked/releases/download/2.20.1/VaultUnlocked-2.20.1.jar", "sha256": "4ec21910767a68b2defacb121cffee9840ded8b01abcbff03779fb9ab637296a" },

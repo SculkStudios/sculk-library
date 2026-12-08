@@ -15,7 +15,7 @@ dependencies {
 // clicks through Adventure's callback command, 26.3 through keyed custom clicks (ADR-0054).
 registerServerSuite(
     "verifyChat",
-    "Has two real clients chat through sculk-chat on Paper 1.21.4, 26.3, the 26.4 release candidate and Folia, and press callback clicks.",
+    "Has two real clients chat through sculk-chat on Paper 1.21.4, 26.3, 26.4 (alpha channel) and Folia, and press callback clicks.",
     serverMatrix().paperAndFolia,
     runPrefix = "chat",
     firstPort = 25971,

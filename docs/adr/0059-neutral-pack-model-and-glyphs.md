@@ -30,7 +30,7 @@ ADR-0049's language-level limit rules it out for the second. A second model in `
 - **Rules from data.** `PackFormatTable` is generated from `src/data/pack-formats.tsv` at build time (no class-loader
   resource lookup inside Gradle). Anchored rows come from the pinned server jars and a test fails when
   `gradle/servers.json` pins one the table lacks; other rows come from minecraft.wiki. 26.4 is format 104.0, anchored
-  by its release candidate, 26.4-rc-2. `PackRules` (PR001 to PR014) keys each rule on a row, judges a file inside an
+  by its first release build, 26.4 build 50 (Paper's alpha channel). `PackRules` (PR001 to PR014) keys each rule on a row, judges a file inside an
   overlay by the overlay's formats, and returns findings with the Doctor's `Severity`; `sculk-tooling-core`'s
   validator appends them, so a pack fails the Gradle build for an error rule. `PackFormatNumber` in the tooling core
   becomes a type alias of the model's.
