@@ -287,7 +287,7 @@ class LeakSubjectPlugin : SculkPaperPlugin() {
         }
         exercise("resourcepack-host") {
             val port = Integer.getInteger("sculk.itest.leaks.packPort", 0)
-            val host = EmbeddedPackHost.open(sculk.scope, PackHostSettings(port)).getOrThrow()
+            val host = EmbeddedPackHost.open(sculk.scope, PackHostSettings(WebSettings(port))).getOrThrow()
             val pack = host.publish("leaks", pack()).getOrThrow()
             exercised["pack-url"] = pack.url.toString()
             "published ${pack.url}"
