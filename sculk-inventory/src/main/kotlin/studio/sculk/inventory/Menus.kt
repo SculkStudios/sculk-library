@@ -42,6 +42,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.logging.Level
 
+// Built icons a Menus keeps: a few kilobytes each, enough for every distinct icon of a busy plugin's menus.
+private const val ICONS = 512
+
 /**
  * The [Menus] of [runtime]'s plugin: made on the first call, the same instance on every later one,
  * and closed with the runtime, which closes every menu it opened.
@@ -87,6 +90,9 @@ public class Menus internal constructor(
 
     // Builds a slot's item; tests without a server swap it, as items need the server's registries.
     internal var icon: (ItemSpec, Text, TagResolver) -> ItemStack? = { item, text, resolver -> item.create(text, resolver) }
+
+    // One stack may fill many players' slots: Inventory.setItem copies it, and nothing here ever changes it.
+    internal val icons = IconCache(ICONS) { item, text, resolver -> icon(item, text, resolver) }
 
     private val warnedUncancel = AtomicBoolean()
 
@@ -492,7 +498,7 @@ public class MenuSession<S : Any> internal constructor(
         val inventory = holder?.contents ?: return
         menus.requireOwner(player, "Drawing a menu")
         val writes = if (rebuild) diff(rendered, render.icons) + render.icons else diff(rendered, render.icons)
-        writes.forEach { (slot, item) -> inventory.setItem(slot, item?.let { menus.icon(it, menu.text, resolver) }) }
+        writes.forEach { (slot, item) -> inventory.setItem(slot, item?.let { menus.icons.icon(it, menu.text, resolver) }) }
         // Kept without a copy: a drawn render refuses further slots, so these maps never change again.
         render.drawn = true
         rendered = render.icons
