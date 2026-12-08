@@ -138,8 +138,13 @@ yet written. Declare flags after the arguments and before the executor.
 `sculk-commands-paper` adds Paper's own argument types: `onlinePlayer`, `onlinePlayers`,
 `playerProfiles`, `entity`, `entities`, `blockPosition`, `position`, `world`, `gameMode`,
 `itemStack`, `blockState`, `namedColor`, `textComponent`, `ticks` and `registryEntry`. Selectors such
-as `@p` resolve against the sender, on the thread the command runs on. `sculk-commands-velocity`
-adds `proxyPlayer` and `server`.
+as `@p` resolve against the sender, on the thread the command runs on; a name `playerProfiles`
+reads may need a lookup with Mojang, so names resolve on Async before the executor starts.
+`textComponent` removes click events, hover events and insertions, since anyone who may run the
+command could otherwise hand others a link that runs a command as them; `interactiveTextComponent`
+keeps them, for staff-only commands. `sculk-commands-velocity` adds `proxyPlayer` and `server`;
+`proxyPlayer(name) { sender, player -> ... }` hides players, such as vanished staff, from
+suggestions and input.
 
 <Aside>
 Velocity supports no custom argument types, so on a proxy everything but booleans, numbers and
