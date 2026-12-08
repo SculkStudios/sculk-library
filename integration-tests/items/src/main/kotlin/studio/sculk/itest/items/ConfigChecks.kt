@@ -9,6 +9,8 @@ import studio.sculk.SculkFailure
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.getOrThrow
 import studio.sculk.item.ItemConfig
+import studio.sculk.item.StatusEffects
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Item specs read from and written to configuration on a real server, where enchantment and
@@ -44,6 +46,11 @@ internal class ConfigChecks(private val verdict: (String, () -> Pair<Boolean, St
             val stored = book.create().getData(DataComponentTypes.STORED_ENCHANTMENTS)?.enchantments()?.mapKeys { it.key.key.asString() }
             (again == book && stored == mapOf("minecraft:mending" to 1) && book.type == Material.ENCHANTED_BOOK) to
                 "written $written, stored $stored"
+        }
+        verdict("status-effects-from-text") {
+            val effect = StatusEffects.parse("INCREASE_DAMAGE, 10, 2 hidden").getOrThrow()
+            val ok = effect.type == Key.key("minecraft:strength") && effect.amplifier == 1 && effect.duration == 10.seconds && !effect.particles
+            (ok && StatusEffects.write(effect) == "minecraft:strength 10s 2 hidden") to "effect $effect"
         }
         verdict("item-config-suggests-names") {
             val typo = ItemConfig.read(mapOf("material" to "stone", "enchants" to mapOf("sharpnes" to 1)))
