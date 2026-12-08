@@ -172,6 +172,7 @@ public final class studio/sculk/command/CommandBuilder {
 	public final fun literal (Ljava/lang/String;[Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
 	public final fun long (Ljava/lang/String;JJ)Lstudio/sculk/command/ArgumentHandle;
 	public static synthetic fun long$default (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;JJILjava/lang/Object;)Lstudio/sculk/command/ArgumentHandle;
+	public final fun onError (Lkotlin/reflect/KClass;Lkotlin/jvm/functions/Function3;)V
 	public final fun optional (Lstudio/sculk/command/ArgumentHandle;)Lstudio/sculk/command/ArgumentHandle;
 	public final fun optional (Lstudio/sculk/command/ArgumentHandle;Ljava/lang/Object;)Lstudio/sculk/command/ArgumentHandle;
 	public final fun permission (Lstudio/sculk/permission/PermissionCheck;)V
@@ -218,6 +219,7 @@ public final class studio/sculk/command/CommandDispatcher {
 	public final fun execute (Lstudio/sculk/command/CommandSource;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getClock ()Lstudio/sculk/time/SculkClock;
 	public final fun getCommands ()Ljava/util/Collection;
+	public final fun getErrors ()Lstudio/sculk/command/CommandErrors;
 	public final fun getMessages ()Lstudio/sculk/command/CommandMessages;
 	public final fun getText ()Lstudio/sculk/text/Text;
 	public final fun register (Lstudio/sculk/command/CommandSpec;)V
@@ -229,10 +231,18 @@ public final class studio/sculk/command/CommandDispatcher {
 public abstract interface annotation class studio/sculk/command/CommandDsl : java/lang/annotation/Annotation {
 }
 
+public final class studio/sculk/command/CommandErrors {
+	public fun <init> ()V
+	public final fun getAll ()Ljava/util/List;
+	public final fun on (Lkotlin/reflect/KClass;Lkotlin/jvm/functions/Function3;)V
+}
+
 public final class studio/sculk/command/CommandExecutor {
 	public final fun getAccepts ()Ljava/util/Set;
+	public final fun getErrorHandlers ()Ljava/util/List;
 	public final fun getMiddleware ()Ljava/util/List;
-	public final fun run (Lstudio/sculk/command/CommandContext;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun run (Lstudio/sculk/command/CommandContext;Lstudio/sculk/command/CommandErrors;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun run$default (Lstudio/sculk/command/CommandExecutor;Lstudio/sculk/command/CommandContext;Lstudio/sculk/command/CommandErrors;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class studio/sculk/command/CommandFailedException : java/lang/RuntimeException {
@@ -349,6 +359,12 @@ public final class studio/sculk/command/CommandResult$Failed : studio/sculk/comm
 	public fun message (Lstudio/sculk/text/Text;Lstudio/sculk/command/CommandMessages;)Lnet/kyori/adventure/text/Component;
 }
 
+public final class studio/sculk/command/CommandResult$Handled : studio/sculk/command/CommandResult {
+	public fun <init> (Ljava/lang/Exception;)V
+	public final fun getCause ()Ljava/lang/Exception;
+	public fun message (Lstudio/sculk/text/Text;Lstudio/sculk/command/CommandMessages;)Lnet/kyori/adventure/text/Component;
+}
+
 public final class studio/sculk/command/CommandResult$Incomplete : studio/sculk/command/CommandResult {
 	public fun <init> (Ljava/lang/String;)V
 	public final fun getUsage ()Ljava/lang/String;
@@ -443,6 +459,11 @@ public final class studio/sculk/command/DynamicChoiceArgument : studio/sculk/com
 }
 
 public final class studio/sculk/command/EntityContext : studio/sculk/command/CommandContext {
+}
+
+public final class studio/sculk/command/ErrorHandler {
+	public final fun getType ()Lkotlin/reflect/KClass;
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class studio/sculk/command/FlagDefinition {

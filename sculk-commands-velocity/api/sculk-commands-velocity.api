@@ -24,6 +24,7 @@ public final class studio/sculk/command/velocity/VelocityCommandSource : studio/
 }
 
 public final class studio/sculk/command/velocity/VelocityCommands {
+	public final fun getErrors ()Lstudio/sculk/command/CommandErrors;
 	public final fun getMessages ()Lstudio/sculk/command/CommandMessages;
 	public final fun getText ()Lstudio/sculk/text/Text;
 	public final fun register (Lstudio/sculk/command/CommandSpec;)V

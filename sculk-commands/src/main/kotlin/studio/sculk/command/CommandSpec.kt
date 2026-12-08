@@ -132,8 +132,12 @@ public class CommandExecutor internal constructor(
     handlers: List<SenderHandler>,
     // The declaration this executor came from; a node that inherits an optional child's executor shares it.
     internal val origin: Any,
+    errorHandlers: List<ErrorHandler<*>> = emptyList(),
 ) {
     public val middleware: List<CommandMiddleware> = middleware.toList()
+
+    /** The handlers declared with `onError` here and in the blocks around it, nearest first. */
+    public val errorHandlers: List<ErrorHandler<*>> = errorHandlers.toList()
 
     private val handlers: List<SenderHandler> = handlers.toList()
 
@@ -147,9 +151,11 @@ public class CommandExecutor internal constructor(
     /**
      * Runs the middleware and the body for [context]'s sender in the calling coroutine and reports
      * the outcome. A sender no body accepts gets [CommandResult.WrongSender] before any middleware
-     * runs; [CommandContext.fail] and exceptions become results; cancellation propagates.
+     * runs; [CommandContext.fail] and exceptions become results; cancellation propagates. An
+     * exception that one of [errorHandlers], or else of [registry], handles becomes
+     * [CommandResult.Handled]; a handler that throws in turn leaves [CommandResult.Error].
      */
-    public suspend fun run(context: CommandContext): CommandResult {
+    public suspend fun run(context: CommandContext, registry: CommandErrors? = null): CommandResult {
         val kind = context.source.kind
         val handler = handlers.firstOrNull { it.kinds?.contains(kind) == true }
             ?: handlers.firstOrNull { it.kinds == null }
@@ -162,6 +168,21 @@ public class CommandExecutor internal constructor(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
+            handle(context, error, registry)
+        }
+    }
+
+    private suspend fun handle(context: CommandContext, error: Exception, registry: CommandErrors?): CommandResult {
+        val handler = (errorHandlers + registry?.all.orEmpty()).firstOrNull { it.handles(error) } ?: return CommandResult.Error(error)
+        return try {
+            handler.handle(context, error)
+            CommandResult.Handled(error)
+        } catch (failed: CommandFailedException) {
+            CommandResult.Failed(failed.reason)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (again: Exception) {
+            error.addSuppressed(again)
             CommandResult.Error(error)
         }
     }

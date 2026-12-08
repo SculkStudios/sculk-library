@@ -6,6 +6,7 @@ import studio.sculk.permission.Permission
 import studio.sculk.permission.PermissionCheck
 import studio.sculk.text.Amounts
 import java.math.BigDecimal
+import kotlin.reflect.KClass
 import kotlin.time.Duration
 
 /** Marks the command DSL so an inner block cannot reach an outer builder by accident. */
@@ -51,6 +52,7 @@ public fun command(name: String, vararg aliases: String, block: CommandBuilder.(
 public class CommandBuilder internal constructor(private val scope: Draft, private val parent: CommandBuilder?) {
     private var tail: Draft = scope
     private val middleware = mutableListOf<CommandMiddleware>()
+    private val errorHandlers = mutableListOf<ErrorHandler<*>>()
     private val branches = mutableListOf<Pair<Draft, CommandBuilder>>()
 
     // An after() block continues an argument another block owns; its requirement belongs on the
@@ -302,6 +304,20 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
         return this
     }
 
+    /**
+     * Answers exceptions of [type] thrown by the executors in this block and the blocks inside it, in
+     * place of the generic internal-error message; nothing is logged. A handler in an inner block,
+     * then the first added here, wins over the registry's.
+     */
+    public fun <E : Exception> onError(type: KClass<E>, handler: suspend CommandContext.(E) -> Unit) {
+        errorHandlers += ErrorHandler(type, handler)
+    }
+
+    /** Answers exceptions of [E]; see [onError]. */
+    public inline fun <reified E : Exception> onError(noinline handler: suspend CommandContext.(E) -> Unit) {
+        onError(E::class, handler)
+    }
+
     /** Wraps every executor in this block and the blocks inside it, outermost first. */
     public fun use(middleware: CommandMiddleware) {
         this.middleware += middleware
@@ -397,6 +413,8 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
 
     internal fun middlewareChain(): List<CommandMiddleware> = parent?.middlewareChain().orEmpty() + middleware
 
+    internal fun errorChain(): List<ErrorHandler<*>> = errorHandlers + parent?.errorChain().orEmpty()
+
     internal fun build(): CommandNode {
         applyRequirements()
         applyDescriptions()
@@ -462,7 +480,7 @@ internal class Draft private constructor(val name: String, val aliases: List<Str
         checkOptionalChain()
         val frozenChildren = children.map { it.freeze() }
         val runs = executor ?: inheritedFromOptionalChild()
-        val compiled = runs?.let { CommandExecutor(it.builder.middlewareChain(), it.handlers, it) }
+        val compiled = runs?.let { CommandExecutor(it.builder.middlewareChain(), it.handlers, it, it.builder.errorChain()) }
         return if (argument == null) {
             CommandNode.Literal(name, aliases, frozenChildren, compiled, requirement, description)
         } else {

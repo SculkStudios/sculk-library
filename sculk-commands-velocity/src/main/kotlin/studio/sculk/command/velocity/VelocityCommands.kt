@@ -18,6 +18,7 @@ import studio.sculk.command.ArgumentShape
 import studio.sculk.command.ArgumentType
 import studio.sculk.command.BuiltinArgument
 import studio.sculk.command.CommandBuilder
+import studio.sculk.command.CommandErrors
 import studio.sculk.command.CommandExecutor
 import studio.sculk.command.CommandMessages
 import studio.sculk.command.CommandNode
@@ -53,6 +54,9 @@ public class VelocityCommands internal constructor(
     public val text: Text,
     public val messages: CommandMessages,
 ) {
+    /** Handlers for exceptions no command handles itself. */
+    public val errors: CommandErrors = CommandErrors()
+
     /** Registers [spec] at once; Velocity accepts commands at any time. A taken label is a wiring bug and throws. */
     public fun register(spec: CommandSpec) {
         val manager = runtime.proxy.commandManager
@@ -106,7 +110,7 @@ public class VelocityCommands internal constructor(
         val sculkContext =
             SculkContext.of(source, context.input, context.input.substringBefore(' '), values, text, messages.of(source), runtime.clock)
         runtime.scope.launch {
-            val result = executor.run(sculkContext)
+            val result = executor.run(sculkContext, errors)
             result.message(text, sculkContext.messages)?.let(source.audience::sendMessage)
             if (result is CommandResult.Error) runtime.log.error("/${context.input} failed for ${source.name}.", result.cause)
         }
