@@ -43,8 +43,8 @@ class KtorWebEngineTest {
     private val failures = CopyOnWriteArrayList<Throwable>()
     private val scope = SculkScope.root("plugin", FakeExecutor()) { failures += it }
     private val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()
-    private val secret = Secret("webhook-signing-secret")
-    private val token = Secret("an-admin-bearer-token")
+    private val secret = Secret("webhook-signing-secret-of-32-bytes")
+    private val token = Secret("an-admin-bearer-token-of-32-bytes")
 
     @AfterEach
     fun close() {

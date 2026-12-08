@@ -155,13 +155,23 @@ dependencies {
 ```kotlin
 import io.lettuce.core.RedisClient
 import kotlinx.serialization.builtins.serializer
+import studio.sculk.cache.valkey.CacheSigning
 import studio.sculk.cache.valkey.ValkeyCaches
 
 // connect suspends: call it from a coroutine in your scope.
 val client = RedisClient.create("redis://127.0.0.1:6379")
-val caches = ValkeyCaches.connect(sculk.scope, client).getOrElse { return logger.error(it.describe()) }
+val signing = CacheSigning.of(config.cacheSecret).getOrElse { return logger.error(it.describe()) } // a Secret of 32 bytes or more
+val caches = ValkeyCaches.connect(sculk.scope, client, signing).getOrElse { return logger.error(it.describe()) }
 val profiles = caches.cache("profiles", CacheSettings(maximumSize = 10_000, expireAfterWrite = 10.minutes), String.serializer(), Profile.serializer())
 ```
+
+Every event and every stored value is signed with HMAC-SHA256 under a key derived from the cache
+secret, the way network frames are; a client that can reach Valkey but does not hold the secret can
+neither change nor invalidate what your servers cache, and its writes read as missing. Every server
+sharing the caches holds the same secret, of at least 32 bytes (`openssl rand -hex 32`); use one of its
+own, not the network secret. An event more than a minute from the receiving server's clock is
+dropped, so keep clocks in step. `CacheSigning.unsafeUnsigned()` turns signing off, for a Valkey that
+nothing but your own servers can reach; signed and unsigned servers cannot share caches.
 
 Keys and values are encoded with CBOR from their serializers; pass a `ValkeyCodec` instead to choose
 the encoding. Every server sharing a cache uses the same name, settings and types, and a name is

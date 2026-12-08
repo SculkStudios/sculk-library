@@ -57,7 +57,7 @@ internal class ValkeyCache<K : Any, V : Any>(
 
             ValkeyCaches.WRITE -> {
                 val decoded = shared.decodeKey(key) ?: return
-                val (value, writtenAt) = shared.decodeEntry(payload) ?: return
+                val (value, writtenAt) = shared.decodeEntry(key, payload) ?: return
                 store.fromElsewhere(writtenAt) { inner.put(decoded, value) }
             }
         }

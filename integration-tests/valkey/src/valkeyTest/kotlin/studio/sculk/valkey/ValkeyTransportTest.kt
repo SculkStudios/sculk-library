@@ -47,7 +47,7 @@ class ValkeyTransportTest {
         val runtime = FakeRuntime(name, if (name == Network.PROXY) FakeRuntime.velocity() else FakeRuntime.paper()).also { it.start() }
         runtimes += runtime
         return await(runtime) {
-            Network.open(runtime, ValkeyTransport(client, prefix), NetworkSettings(name, Secret("a-shared-secret-of-some-length")))
+            Network.open(runtime, ValkeyTransport(client, prefix), NetworkSettings(name, Secret("a-shared-secret-of-at-least-thirty-two-bytes")))
         }
     }
 
@@ -120,7 +120,7 @@ class ValkeyTransportTest {
         val runtime = FakeRuntime("survival", FakeRuntime.paper()).also { it.start() }
         runtimes += runtime
         await(runtime) {
-            Network.open(runtime, ValkeyTransport(own, "$prefix-own"), NetworkSettings("survival", Secret("a-shared-secret-of-some-length")))
+            Network.open(runtime, ValkeyTransport(own, "$prefix-own"), NetworkSettings("survival", Secret("a-shared-secret-of-at-least-thirty-two-bytes")))
                 .getOrThrow()
         }
 

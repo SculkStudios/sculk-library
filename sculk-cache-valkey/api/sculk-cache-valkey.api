@@ -1,3 +1,14 @@
+public final class studio/sculk/cache/valkey/CacheSigning {
+	public static final field Companion Lstudio/sculk/cache/valkey/CacheSigning$Companion;
+	public final fun isSigned ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/cache/valkey/CacheSigning$Companion {
+	public final fun of-ZPxUJS4 (Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public final fun unsafeUnsigned ()Lstudio/sculk/cache/valkey/CacheSigning;
+}
+
 public final class studio/sculk/cache/valkey/ValkeyCaches : studio/sculk/SculkHandle {
 	public static final field Companion Lstudio/sculk/cache/valkey/ValkeyCaches$Companion;
 	public final fun cache (Ljava/lang/String;Lstudio/sculk/cache/CacheSettings;Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Lkotlinx/coroutines/CoroutineScope;Lstudio/sculk/time/SculkClock;Lkotlin/coroutines/CoroutineContext;)Lstudio/sculk/cache/Cache;
@@ -8,8 +19,9 @@ public final class studio/sculk/cache/valkey/ValkeyCaches : studio/sculk/SculkHa
 }
 
 public final class studio/sculk/cache/valkey/ValkeyCaches$Companion {
-	public final fun connect (Lkotlinx/coroutines/CoroutineScope;Lio/lettuce/core/RedisClient;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun connect$default (Lstudio/sculk/cache/valkey/ValkeyCaches$Companion;Lkotlinx/coroutines/CoroutineScope;Lio/lettuce/core/RedisClient;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun connect (Lkotlinx/coroutines/CoroutineScope;Lio/lettuce/core/RedisClient;Lstudio/sculk/cache/valkey/CacheSigning;Ljava/lang/String;Lstudio/sculk/time/SculkClock;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun connect$default (Lstudio/sculk/cache/valkey/ValkeyCaches$Companion;Lkotlinx/coroutines/CoroutineScope;Lio/lettuce/core/RedisClient;Lstudio/sculk/cache/valkey/CacheSigning;Ljava/lang/String;Lstudio/sculk/time/SculkClock;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun getMAX_EVENT_AGE-UwyO8pc ()J
 }
 
 public abstract interface class studio/sculk/cache/valkey/ValkeyCodec {

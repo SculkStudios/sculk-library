@@ -1,14 +1,17 @@
 package studio.sculk.valkey
 
 import io.lettuce.core.RedisClient
-import org.testcontainers.containers.GenericContainer
-import org.testcontainers.utility.DockerImageName
-import studio.sculk.cache.valkey.ValkeyCodec
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.ObjectInputStream
 import java.io.ObjectOutputStream
 import java.io.Serializable
+import org.testcontainers.containers.GenericContainer
+import org.testcontainers.utility.DockerImageName
+import studio.sculk.Secret
+import studio.sculk.cache.valkey.CacheSigning
+import studio.sculk.cache.valkey.ValkeyCodec
+import studio.sculk.getOrThrow
 
 /** One Valkey server for every suite in the JVM, started on first use; Testcontainers removes it when the JVM exits. */
 object Valkey {
@@ -20,6 +23,8 @@ object Valkey {
     }
 
     fun client(): RedisClient = RedisClient.create("redis://${container.host}:${container.getMappedPort(6379)}")
+
+    val signing: CacheSigning = CacheSigning.of(Secret("a-cache-secret-of-at-least-thirty-two-bytes")).getOrThrow()
 }
 
 /** Java serialization, so the contract's generic caches need no serializer per type; test code only. */

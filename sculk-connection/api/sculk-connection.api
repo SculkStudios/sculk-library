@@ -101,7 +101,6 @@ public final class studio/sculk/connection/CookieKey$Companion {
 
 public final class studio/sculk/connection/CookieSigner {
 	public static final field Companion Lstudio/sculk/connection/CookieSigner$Companion;
-	public static final field MIN_SECRET_BYTES I
 	public final fun signed-HG0u8IE (Lstudio/sculk/connection/CookieCodec;J)Lstudio/sculk/connection/CookieCodec;
 	public fun toString ()Ljava/lang/String;
 }

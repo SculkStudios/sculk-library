@@ -33,7 +33,7 @@ class ValkeyCacheSharingTest {
 
     private fun server(): ValkeyCaches = runBlocking {
         val scope = CoroutineScope(SupervisorJob()).also(scopes::add)
-        ValkeyCaches.connect(scope, client, prefix) { failures += it }.getOrThrow()
+        ValkeyCaches.connect(scope, client, Valkey.signing, prefix) { failures += it }.getOrThrow()
     }
 
     private fun ValkeyCaches.profiles(): Cache<String, String> = cache("profiles", settings, String.serializer(), String.serializer())

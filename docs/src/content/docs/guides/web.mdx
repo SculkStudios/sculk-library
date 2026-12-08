@@ -115,7 +115,8 @@ val routes = Routes.build {
 - `hmacSha256` checks a signature over the exact body, as GitHub and most stores send it
   (`sha256=<hex>`; change `prefix` for others). The signature covers no time, so a captured request
   can be sent again: make the handler idempotent, for example by remembering order ids.
-- Secrets have at least 12 characters. Keep them in your config as [secrets](/guides/config/).
+- Secrets have at least 32 bytes (`SecretPolicy`, the same rule as network and cookie secrets); generate
+  one with `openssl rand -hex 32`. Keep them in your config as [secrets](/guides/config/).
 
 ## Limits
 
