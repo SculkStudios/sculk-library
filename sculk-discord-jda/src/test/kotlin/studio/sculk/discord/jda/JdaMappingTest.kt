@@ -20,7 +20,6 @@ import studio.sculk.discord.CheckboxGroup
 import studio.sculk.discord.Choice
 import studio.sculk.discord.ChoiceOption
 import studio.sculk.discord.ClassicMessage
-import studio.sculk.discord.InteractionContext
 import studio.sculk.discord.CommandOption
 import studio.sculk.discord.ComponentsMessage
 import studio.sculk.discord.ContextMenuCommand
@@ -33,6 +32,7 @@ import studio.sculk.discord.EmbedField
 import studio.sculk.discord.EntityKind
 import studio.sculk.discord.EntitySelect
 import studio.sculk.discord.GalleryItem
+import studio.sculk.discord.InteractionContext
 import studio.sculk.discord.InteractiveButton
 import studio.sculk.discord.Label
 import studio.sculk.discord.MediaItem

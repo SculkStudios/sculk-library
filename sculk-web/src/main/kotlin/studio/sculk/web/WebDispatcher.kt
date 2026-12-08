@@ -7,8 +7,8 @@ import studio.sculk.FailureReporter
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
-import studio.sculk.getOrElse
 import studio.sculk.execution.SculkExecution
+import studio.sculk.getOrElse
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException

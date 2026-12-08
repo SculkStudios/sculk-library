@@ -18,8 +18,7 @@ import kotlin.time.Duration
 
 /** This plugin's [EntityMeta], made on first use and closed with the runtime. */
 @SculkExperimental
-public fun EntityMeta(runtime: PaperRuntime): EntityMeta =
-    runtime.service(EntityMeta::class) { EntityMeta(runtime, runtime.events) }
+public fun EntityMeta(runtime: PaperRuntime): EntityMeta = runtime.service(EntityMeta::class) { EntityMeta(runtime, runtime.events) }
 
 /**
  * Volatile [Metadata] on players and entities that clears itself: a player's values when they quit, any

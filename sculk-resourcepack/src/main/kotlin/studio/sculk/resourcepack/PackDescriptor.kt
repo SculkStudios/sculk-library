@@ -16,8 +16,7 @@ public value class Sha1 private constructor(public val hex: String) {
         private val HEX = Regex("[0-9a-f]{40}")
 
         /** The SHA-1 of [bytes]. */
-        public fun of(bytes: ByteArray): Sha1 =
-            Sha1(MessageDigest.getInstance("SHA-1").digest(bytes).toHexString())
+        public fun of(bytes: ByteArray): Sha1 = Sha1(MessageDigest.getInstance("SHA-1").digest(bytes).toHexString())
 
         /** [hex] as a digest, upper case accepted; anything but forty hex digits throws [IllegalArgumentException]. */
         public fun parse(hex: String): Sha1 {

@@ -3,10 +3,10 @@ package studio.sculk.data.mysql
 import studio.sculk.SculkResult
 import studio.sculk.Secret
 import studio.sculk.annotation.SculkExperimental
-import studio.sculk.data.DatabaseSettings
+import studio.sculk.data.DatabaseConfig
 import studio.sculk.data.DatabaseDriver
 import studio.sculk.data.DatabaseEngine
-import studio.sculk.data.DatabaseConfig
+import studio.sculk.data.DatabaseSettings
 import studio.sculk.data.Dialect
 import studio.sculk.data.DriverSupport
 import studio.sculk.map

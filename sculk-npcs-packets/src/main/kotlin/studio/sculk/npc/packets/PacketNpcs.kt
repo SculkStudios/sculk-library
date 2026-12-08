@@ -34,8 +34,8 @@ import studio.sculk.packet.EntityPose
 import studio.sculk.packet.EntityPosition
 import studio.sculk.packet.PacketItem
 import studio.sculk.packet.Packets
-import studio.sculk.packet.packets
 import studio.sculk.packet.ProfileTextures
+import studio.sculk.packet.packets
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.paper.ref
 import java.util.UUID

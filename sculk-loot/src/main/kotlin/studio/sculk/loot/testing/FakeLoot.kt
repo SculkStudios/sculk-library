@@ -18,10 +18,7 @@ import kotlin.random.Random
  * given as specs, with [random] deciding chances and amounts (seed it for repeatable tests).
  */
 @SculkExperimental
-public class FakeLoot(
-    private val random: Random = Random(0),
-    override val scope: ResourceScope = ResourceScope.root("fake-loot"),
-) : Loot {
+public class FakeLoot(private val random: Random = Random(0), override val scope: ResourceScope = ResourceScope.root("fake-loot")) : Loot {
     private val rules = CopyOnWriteArrayList<LootRule>()
 
     /** The rules currently applied, in order. */

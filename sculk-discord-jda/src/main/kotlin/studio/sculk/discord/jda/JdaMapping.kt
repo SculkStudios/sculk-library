@@ -38,13 +38,12 @@ import studio.sculk.discord.ButtonStyle
 import studio.sculk.discord.Checkbox
 import studio.sculk.discord.CheckboxGroup
 import studio.sculk.discord.ClassicMessage
-import studio.sculk.discord.InteractionContext
 import studio.sculk.discord.CommandOption
-import studio.sculk.discord.DiscordCommandSpec
 import studio.sculk.discord.ComponentsMessage
 import studio.sculk.discord.Container
 import studio.sculk.discord.ContainerChild
 import studio.sculk.discord.ContextMenuCommand
+import studio.sculk.discord.DiscordCommandSpec
 import studio.sculk.discord.DiscordEmoji
 import studio.sculk.discord.DiscordMessage
 import studio.sculk.discord.Embed
@@ -52,6 +51,7 @@ import studio.sculk.discord.EntityKind
 import studio.sculk.discord.EntitySelect
 import studio.sculk.discord.FileDisplay
 import studio.sculk.discord.InstallType
+import studio.sculk.discord.InteractionContext
 import studio.sculk.discord.InteractiveButton
 import studio.sculk.discord.Label
 import studio.sculk.discord.LinkButton

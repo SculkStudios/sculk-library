@@ -8,8 +8,8 @@ public final class studio/sculk/web/ETag {
 
 public final class studio/sculk/web/FileRoot {
 	public static final field Companion Lstudio/sculk/web/FileRoot$Companion;
+	public final fun find (Lstudio/sculk/web/SafePath;)Ljava/nio/file/Path;
 	public final fun getDirectory ()Ljava/nio/file/Path;
-	public final fun resolve (Lstudio/sculk/web/SafePath;)Ljava/nio/file/Path;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -62,7 +62,7 @@ public final class studio/sculk/web/PathParam$Companion {
 }
 
 public final class studio/sculk/web/RequestLimit {
-	public static final field Companion Lstudio/sculk/web/RateLimit$Companion;
+	public static final field Companion Lstudio/sculk/web/RequestLimit$Companion;
 	public static final field DEFAULT_IPV6_PREFIX I
 	public synthetic fun <init> (IJIILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (IJILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -72,7 +72,7 @@ public final class studio/sculk/web/RequestLimit {
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class studio/sculk/web/RateLimit$Companion {
+public final class studio/sculk/web/RequestLimit$Companion {
 }
 
 public final class studio/sculk/web/Route {
@@ -129,7 +129,7 @@ public final class studio/sculk/web/SafePath {
 
 public final class studio/sculk/web/SafePath$Companion {
 	public final fun of (Ljava/util/List;)Lstudio/sculk/web/SafePath;
-	public final fun parse (Ljava/lang/String;)Lstudio/sculk/web/SafePath;
+	public final fun parseOrNull (Ljava/lang/String;)Lstudio/sculk/web/SafePath;
 }
 
 public abstract class studio/sculk/web/WebAuth {
