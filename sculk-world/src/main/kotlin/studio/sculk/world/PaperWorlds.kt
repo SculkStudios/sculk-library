@@ -2,15 +2,18 @@ package studio.sculk.world
 
 import kotlinx.coroutines.future.await
 import kotlinx.coroutines.suspendCancellableCoroutine
+import net.kyori.adventure.key.Key
 import org.bukkit.Bukkit
 import org.bukkit.NamespacedKey
 import org.bukkit.Server
 import org.bukkit.World
 import org.bukkit.WorldCreator
 import org.bukkit.block.data.BlockData
+import org.bukkit.entity.Entity
 import org.bukkit.plugin.Plugin
 import studio.sculk.ResourceScope
 import studio.sculk.SculkFailure
+import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.WorldKey
@@ -62,9 +65,34 @@ internal class PaperWorlds(private val runtime: PaperRuntime) : Worlds {
 
     override fun edit(world: WorldKey, edits: BlockEdits, options: BatchOptions, scope: ResourceScope): SculkResult<BlockBatch> {
         val bukkit = WorldKeys.world(world) ?: return notLoaded(world)
+        for (operation in edits.blockEntities) {
+            val entity = operation.entity ?: continue
+            val box = operation.box
+            if (!entity.fits(operation.block.createBlockState())) {
+                return SculkFailure.InvalidInput(
+                    "block entity at ${box.minX}, ${box.minY}, ${box.minZ}",
+                    entity.needs,
+                    operation.block.asString,
+                )
+            }
+            entity.unresolved()?.let { missing ->
+                return SculkFailure.InvalidInput("$entity at ${box.minX}, ${box.minY}, ${box.minZ}", "a value this server has", missing)
+            }
+        }
         val shift = if (runtime.platform.kind.isRegionized) runtime.regionShift else null
         return BatchRun.start(runtime.scope, scope, BukkitChunkAccess(bukkit, world, ledger), edits, options, shift)
     }
+
+    private val gameEvents = PaperGameEvents(runtime)
+
+    override suspend fun emitGameEvent(event: Key, world: WorldKey, x: Double, y: Double, z: Double, source: Entity?): SculkResult<Unit> =
+        gameEvents.emit(event, world, x, y, z, source)
+
+    override fun onGameEvent(events: Set<Key>, scope: ResourceScope, handler: (GameEventHeard) -> Unit): SculkHandle =
+        gameEvents.onHeard(events, scope, handler)
+
+    override fun onVibration(events: Set<Key>, scope: ResourceScope, handler: (VibrationReceived) -> Unit): SculkHandle =
+        gameEvents.onVibration(events, scope, handler)
 
     override suspend fun create(spec: WorldSpec): SculkResult<WorldKey> = withGlobal {
         WorldKeys.world(spec.key)?.let { return@withGlobal SculkResult.success(WorldKeys.of(it)) }
@@ -185,7 +213,14 @@ private class BukkitChunkAccess(private val bukkit: World, override val world: W
 
     override fun release(chunk: ChunkPosition) = ledger.release(world, chunk)
 
-    override fun place(x: Int, y: Int, z: Int, block: BlockData, physics: Boolean) {
-        bukkit.getBlockAt(x, y, z).setBlockData(block, physics)
+    override fun place(x: Int, y: Int, z: Int, block: BlockData, physics: Boolean, entity: BlockEntityEdit?) {
+        val target = bukkit.getBlockAt(x, y, z)
+        target.setBlockData(block, physics)
+        if (entity == null) return
+        // A snapshot written back with update() sends the block entity to every viewer in one packet.
+        val state = target.state
+        check(entity.fits(state)) { "Block $x, $y, $z is not ${entity.needs} after it was written." }
+        entity.write(state)
+        state.update(true, physics)
     }
 }
