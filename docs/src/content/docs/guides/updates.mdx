@@ -23,15 +23,17 @@ sculk {
 ```kotlin
 import org.bukkit.event.player.PlayerJoinEvent
 import studio.sculk.event.listen
+import studio.sculk.paper.PaperPermissionSubject
 import studio.sculk.update.UpdateChecker
 import studio.sculk.update.UpdateSource
 import studio.sculk.update.Updates
 
 override suspend fun start() {
     val checker = UpdateChecker.http(UpdateSource.Modrinth("my-plugin", loaders = listOf("paper")), pluginMeta.version)
-    val updates = Updates.start(sculk, checker, settings.value.updates, permission = "myplugin.updates")
+    // settings: your loaded config class, holding UpdateSettings (below)
+    val updates = Updates.start(sculk, checker, settings.updates, permission = "myplugin.updates")
     sculk.events.listen<PlayerJoinEvent> { event ->
-        updates.greet(event.player, sculk.permissions.subject(event.player))
+        updates.greet(event.player, PaperPermissionSubject(event.player))
     }
 }
 ```
