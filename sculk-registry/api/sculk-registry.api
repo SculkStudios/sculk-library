@@ -1,7 +1,106 @@
+public final class studio/sculk/registry/BannerPatternSpec {
+	public fun <init> (Lnet/kyori/adventure/key/Key;Ljava/lang/String;)V
+	public final fun getAssetId ()Lnet/kyori/adventure/key/Key;
+	public final fun getTranslationKey ()Ljava/lang/String;
+}
+
+public final class studio/sculk/registry/DamageTypeSpec {
+	public fun <init> (Ljava/lang/String;FLorg/bukkit/damage/DamageScaling;Lorg/bukkit/damage/DamageEffect;Lorg/bukkit/damage/DeathMessageType;)V
+	public synthetic fun <init> (Ljava/lang/String;FLorg/bukkit/damage/DamageScaling;Lorg/bukkit/damage/DamageEffect;Lorg/bukkit/damage/DeathMessageType;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getDeathMessage ()Lorg/bukkit/damage/DeathMessageType;
+	public final fun getEffect ()Lorg/bukkit/damage/DamageEffect;
+	public final fun getExhaustion ()F
+	public final fun getMessageId ()Ljava/lang/String;
+	public final fun getScaling ()Lorg/bukkit/damage/DamageScaling;
+}
+
+public final class studio/sculk/registry/EnchantmentCost {
+	public fun <init> (II)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBase ()I
+	public final fun getPerLevel ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/registry/EnchantmentSpec {
+	public static final field Companion Lstudio/sculk/registry/EnchantmentSpec$Companion;
+	public static final field MAX_LEVEL I
+	public static final field MAX_WEIGHT I
+	public fun <init> (Lnet/kyori/adventure/text/Component;Lstudio/sculk/registry/EntryKeys;Ljava/util/Set;IILstudio/sculk/registry/EnchantmentCost;Lstudio/sculk/registry/EnchantmentCost;ILstudio/sculk/registry/EntryKeys;Lstudio/sculk/registry/EntryKeys;)V
+	public synthetic fun <init> (Lnet/kyori/adventure/text/Component;Lstudio/sculk/registry/EntryKeys;Ljava/util/Set;IILstudio/sculk/registry/EnchantmentCost;Lstudio/sculk/registry/EnchantmentCost;ILstudio/sculk/registry/EntryKeys;Lstudio/sculk/registry/EntryKeys;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAnvilCost ()I
+	public final fun getDescription ()Lnet/kyori/adventure/text/Component;
+	public final fun getExclusiveWith ()Lstudio/sculk/registry/EntryKeys;
+	public final fun getMaxLevel ()I
+	public final fun getMaximumCost ()Lstudio/sculk/registry/EnchantmentCost;
+	public final fun getMinimumCost ()Lstudio/sculk/registry/EnchantmentCost;
+	public final fun getPrimaryItems ()Lstudio/sculk/registry/EntryKeys;
+	public final fun getSlots ()Ljava/util/Set;
+	public final fun getSupportedItems ()Lstudio/sculk/registry/EntryKeys;
+	public final fun getWeight ()I
+}
+
+public final class studio/sculk/registry/EnchantmentSpec$Companion {
+}
+
+public abstract class studio/sculk/registry/EntryKeys {
+	public static final field Companion Lstudio/sculk/registry/EntryKeys$Companion;
+}
+
+public final class studio/sculk/registry/EntryKeys$Companion {
+	public final fun of ([Lnet/kyori/adventure/key/Key;)Lstudio/sculk/registry/EntryKeys;
+	public final fun tag (Lnet/kyori/adventure/key/Key;)Lstudio/sculk/registry/EntryKeys;
+}
+
+public final class studio/sculk/registry/EntryKeys$Entries : studio/sculk/registry/EntryKeys {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getKeys ()Ljava/util/Set;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/registry/EntryKeys$Tag : studio/sculk/registry/EntryKeys {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getKey ()Lnet/kyori/adventure/key/Key;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/registry/InstrumentSpec {
+	public fun <init> (Lstudio/sculk/registry/SoundEventRef;Lnet/kyori/adventure/text/Component;FFLjava/lang/Integer;)V
+	public synthetic fun <init> (Lstudio/sculk/registry/SoundEventRef;Lnet/kyori/adventure/text/Component;FFLjava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getDescription ()Lnet/kyori/adventure/text/Component;
+	public final fun getDurabilityDamage ()Ljava/lang/Integer;
+	public final fun getDurationSeconds ()F
+	public final fun getRange ()F
+	public final fun getSound ()Lstudio/sculk/registry/SoundEventRef;
+}
+
+public final class studio/sculk/registry/JukeboxSongSpec {
+	public fun <init> (Lstudio/sculk/registry/SoundEventRef;Lnet/kyori/adventure/text/Component;FI)V
+	public synthetic fun <init> (Lstudio/sculk/registry/SoundEventRef;Lnet/kyori/adventure/text/Component;FIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getComparatorOutput ()I
+	public final fun getDescription ()Lnet/kyori/adventure/text/Component;
+	public final fun getLengthSeconds ()F
+	public final fun getSound ()Lstudio/sculk/registry/SoundEventRef;
+}
+
+public final class studio/sculk/registry/PaintingVariantSpec {
+	public fun <init> (Lnet/kyori/adventure/key/Key;IILnet/kyori/adventure/text/Component;Lnet/kyori/adventure/text/Component;)V
+	public synthetic fun <init> (Lnet/kyori/adventure/key/Key;IILnet/kyori/adventure/text/Component;Lnet/kyori/adventure/text/Component;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAssetId ()Lnet/kyori/adventure/key/Key;
+	public final fun getAuthor ()Lnet/kyori/adventure/text/Component;
+	public final fun getHeight ()I
+	public final fun getTitle ()Lnet/kyori/adventure/text/Component;
+	public final fun getWidth ()I
+}
+
 public final class studio/sculk/registry/Registries {
 	public static final field INSTANCE Lstudio/sculk/registry/Registries;
 	public final fun get (Lio/papermc/paper/registry/RegistryKey;Lnet/kyori/adventure/key/Key;)Lstudio/sculk/SculkResult;
 	public final fun getAliases ()Ljava/util/List;
+	public final fun isTagged (Lio/papermc/paper/registry/RegistryKey;Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/key/Key;)Lstudio/sculk/SculkResult;
 	public final fun tag (Lio/papermc/paper/registry/RegistryKey;Lnet/kyori/adventure/key/Key;)Lstudio/sculk/SculkResult;
 }
 
@@ -16,6 +115,17 @@ public final class studio/sculk/registry/RegistryBootstrapKt {
 	public static final fun composeRegistry (Lio/papermc/paper/plugin/bootstrap/BootstrapContext;Lio/papermc/paper/registry/event/RegistryEventProvider;Lkotlin/jvm/functions/Function1;)V
 	public static final fun discoverDatapack (Lio/papermc/paper/plugin/bootstrap/BootstrapContext;Ljava/lang/ClassLoader;Ljava/lang/String;Ljava/lang/String;)V
 	public static final fun modifyEntries (Lio/papermc/paper/plugin/bootstrap/BootstrapContext;Lio/papermc/paper/registry/event/RegistryEventProvider;Ljava/util/Collection;Lkotlin/jvm/functions/Function2;)V
+}
+
+public final class studio/sculk/registry/RegistryContentKt {
+	public static final fun registerBannerPattern (Lio/papermc/paper/plugin/bootstrap/BootstrapContext;Lnet/kyori/adventure/key/Key;Lstudio/sculk/registry/BannerPatternSpec;)Lstudio/sculk/SculkResult;
+	public static final fun registerDamageType (Lio/papermc/paper/plugin/bootstrap/BootstrapContext;Lnet/kyori/adventure/key/Key;Lstudio/sculk/registry/DamageTypeSpec;)Lstudio/sculk/SculkResult;
+	public static final fun registerEnchantment (Lio/papermc/paper/plugin/bootstrap/BootstrapContext;Lnet/kyori/adventure/key/Key;Lstudio/sculk/registry/EnchantmentSpec;)Lstudio/sculk/SculkResult;
+	public static final fun registerInstrument (Lio/papermc/paper/plugin/bootstrap/BootstrapContext;Lnet/kyori/adventure/key/Key;Lstudio/sculk/registry/InstrumentSpec;)Lstudio/sculk/SculkResult;
+	public static final fun registerJukeboxSong (Lio/papermc/paper/plugin/bootstrap/BootstrapContext;Lnet/kyori/adventure/key/Key;Lstudio/sculk/registry/JukeboxSongSpec;)Lstudio/sculk/SculkResult;
+	public static final fun registerPaintingVariant (Lio/papermc/paper/plugin/bootstrap/BootstrapContext;Lnet/kyori/adventure/key/Key;Lstudio/sculk/registry/PaintingVariantSpec;)Lstudio/sculk/SculkResult;
+	public static final fun registerTrimMaterial (Lio/papermc/paper/plugin/bootstrap/BootstrapContext;Lnet/kyori/adventure/key/Key;Lstudio/sculk/registry/TrimMaterialSpec;)Lstudio/sculk/SculkResult;
+	public static final fun registerTrimPattern (Lio/papermc/paper/plugin/bootstrap/BootstrapContext;Lnet/kyori/adventure/key/Key;Lstudio/sculk/registry/TrimPatternSpec;)Lstudio/sculk/SculkResult;
 }
 
 public final class studio/sculk/registry/RegistryEntrySet {
@@ -40,5 +150,56 @@ public final class studio/sculk/registry/RegistryEntrySet$Selector {
 	public fun hashCode ()I
 	public final fun isTag ()Z
 	public fun toString ()Ljava/lang/String;
+}
+
+public abstract class studio/sculk/registry/SoundEventRef {
+	public static final field Companion Lstudio/sculk/registry/SoundEventRef$Companion;
+}
+
+public final class studio/sculk/registry/SoundEventRef$Companion {
+	public final fun custom (Lnet/kyori/adventure/key/Key;Ljava/lang/Float;)Lstudio/sculk/registry/SoundEventRef;
+	public static synthetic fun custom$default (Lstudio/sculk/registry/SoundEventRef$Companion;Lnet/kyori/adventure/key/Key;Ljava/lang/Float;ILjava/lang/Object;)Lstudio/sculk/registry/SoundEventRef;
+	public final fun registered (Lnet/kyori/adventure/key/Key;)Lstudio/sculk/registry/SoundEventRef;
+}
+
+public final class studio/sculk/registry/SoundEventRef$Custom : studio/sculk/registry/SoundEventRef {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFixedRange ()Ljava/lang/Float;
+	public final fun getLocation ()Lnet/kyori/adventure/key/Key;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/registry/SoundEventRef$Registered : studio/sculk/registry/SoundEventRef {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getKey ()Lnet/kyori/adventure/key/Key;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/registry/TagChanges {
+	public final fun add (Lio/papermc/paper/registry/tag/TagKey;[Lio/papermc/paper/registry/TypedKey;)V
+	public final fun add (Lnet/kyori/adventure/key/Key;[Lnet/kyori/adventure/key/Key;)V
+	public final fun getRegistry ()Lio/papermc/paper/registry/RegistryKey;
+	public final fun include (Lio/papermc/paper/registry/tag/TagKey;[Lio/papermc/paper/registry/tag/TagKey;)V
+	public final fun include (Lnet/kyori/adventure/key/Key;[Lnet/kyori/adventure/key/Key;)V
+}
+
+public final class studio/sculk/registry/TagsKt {
+	public static final fun registerTags (Lio/papermc/paper/plugin/bootstrap/BootstrapContext;Lio/papermc/paper/registry/RegistryKey;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/registry/TrimMaterialSpec {
+	public fun <init> (Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/text/Component;)V
+	public final fun getDescription ()Lnet/kyori/adventure/text/Component;
+	public final fun getPalette ()Lnet/kyori/adventure/key/Key;
+}
+
+public final class studio/sculk/registry/TrimPatternSpec {
+	public fun <init> (Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/text/Component;Z)V
+	public synthetic fun <init> (Lnet/kyori/adventure/key/Key;Lnet/kyori/adventure/text/Component;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAssetId ()Lnet/kyori/adventure/key/Key;
+	public final fun getDecal ()Z
+	public final fun getDescription ()Lnet/kyori/adventure/text/Component;
 }
 
