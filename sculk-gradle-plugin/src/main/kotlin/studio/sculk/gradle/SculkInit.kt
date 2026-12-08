@@ -32,6 +32,7 @@ public abstract class SculkInitPlugin : Plugin<Settings> {
                 it.group = "sculk"
                 it.description = "Creates a Sculk plugin project in this directory: --name, --group, --platform, --metadata, --modules."
                 it.projectDirectory.set(project.layout.projectDirectory)
+                it.sculkRepository.set(project.providers.gradleProperty("sculk.repository"))
                 it.finalizedBy("wrapper")
             }
         }
@@ -86,6 +87,11 @@ public abstract class SculkInit : DefaultTask() {
     @get:Option(option = "no-ci", description = "Leaves out the GitHub Actions workflow.")
     public abstract val noCi: Property<Boolean>
 
+    /** A repository the generated settings read Sculk from before Maven Central: the Gradle property `sculk.repository`. */
+    @get:Optional
+    @get:Input
+    public abstract val sculkRepository: Property<String>
+
     /** Where the project is written. */
     @get:Internal
     public abstract val projectDirectory: DirectoryProperty
@@ -114,7 +120,7 @@ public abstract class SculkInit : DefaultTask() {
             tests = !noTests.get(),
             ci = !noCi.get(),
         )
-        val project = when (val result = ProjectGenerator.generate(options)) {
+        val project = when (val result = ProjectGenerator.generate(options, sculkRepository = sculkRepository.orNull)) {
             is SculkResult.Success -> result.value
             is SculkFailure -> throw GradleException(result.describe())
         }
