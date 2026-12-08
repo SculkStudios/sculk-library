@@ -4,6 +4,7 @@ import com.velocitypowered.api.event.connection.DisconnectEvent
 import com.velocitypowered.api.event.player.PlayerResourcePackStatusEvent
 import com.velocitypowered.api.proxy.Player
 import com.velocitypowered.api.proxy.player.ResourcePackInfo
+import kotlinx.coroutines.delay
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.event.EventPriority
 import studio.sculk.execution.SculkScope
@@ -19,15 +20,22 @@ import studio.sculk.velocity.VelocityRuntime
 import java.util.HexFormat
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
- * Packs the proxy itself offers, on top of whatever each backend sends (ADR-0043). A proxy pack keeps
- * its place across server switches, where a backend's pack is replaced by the next backend's.
+ * Packs the proxy itself offers, on top of whatever each backend sends (ADR-0043). A proxy pack stays
+ * applied across server switches: offer it once, when the player first reaches a backend.
  *
  * Give proxy packs ids from [PackIds.proxy]: an id a backend also uses would make the client replace
  * one pack with the other, so [PackStack.offer] refuses an id the player holds from a backend with
- * [IllegalArgumentException]. Statuses come from Velocity's `PlayerResourcePackStatusEvent`, matched
- * by pack id. Thread-safe; Velocity sends from any thread. Ends when [scope] closes.
+ * [IllegalArgumentException], and likewise a pack whose SHA-1 the player already has applied under
+ * another id, which Velocity refuses to send. Offering a proxy pack the player already has loaded,
+ * same id and SHA-1, sends nothing and returns a [PackState.LOADED] attempt.
+ *
+ * Velocity can only remove a pack the client has answered; [PackStack.remove] on an unanswered offer
+ * ends the attempt at once and sends the removal when the client answers, and a client that never
+ * answers keeps the prompt. Statuses come from Velocity's `PlayerResourcePackStatusEvent`, matched by
+ * pack id. Thread-safe; Velocity sends from any thread. Ends when [scope] closes.
  */
 @SculkExperimental
 public class VelocityPacks(
@@ -66,38 +74,86 @@ public class VelocityPacks(
         override val playerId: UUID get() = player.uniqueId
         private val latest = LinkedHashMap<UUID, TrackedAttempt>()
 
+        // Removed before the client answered: Velocity sends a removal only for a pack it holds as
+        // pending or applied, which it records from the client's first answer.
+        private val removeOnAnswer = ConcurrentHashMap.newKeySet<UUID>()
+
         override val attempts: List<PackAttempt> get() = synchronized(latest) { latest.values.toList() }
 
         override fun attempt(id: UUID): PackAttempt? = synchronized(latest) { latest[id] }
 
         override fun offer(pack: PackDescriptor): PackAttempt {
-            val fromBackend = (player.appliedResourcePacks + player.pendingResourcePacks)
-                .any { it.id == pack.id && it.originalOrigin == ResourcePackInfo.Origin.DOWNSTREAM_SERVER }
-            require(!fromBackend) { "Pack ${pack.id} is a backend's; give proxy packs ids from PackIds.proxy." }
+            when (val clash = clash(pack, held())) {
+                Clash.BackendId -> throw IllegalArgumentException(
+                    "Pack ${pack.id} is a backend's; give proxy packs ids from PackIds.proxy.",
+                )
+
+                is Clash.SameContent -> throw IllegalArgumentException(
+                    "Pack ${pack.id} has the content of pack ${clash.id}, which ${player.username} has applied; Velocity sends it once.",
+                )
+
+                Clash.AlreadyLoaded -> return loaded(pack)
+
+                null -> Unit
+            }
             val attempt = trackedAttempt(pack)
             if (scope.isClosed || !player.isActive) {
                 attempt.advance(PackState.DISCONNECTED)
                 return attempt
             }
-            synchronized(latest) { latest.put(pack.id, attempt) }?.advance(PackState.DISCARDED)
             val info = runtime.proxy.createResourcePackBuilder(pack.url.toString())
                 .setId(pack.id)
                 .setHash(HexFormat.of().parseHex(pack.sha1.hex))
                 .setShouldForce(pack.required)
             pack.prompt?.let { info.setPrompt(text.render(it, "player" to player.username)) }
+            removeOnAnswer.remove(pack.id)
+            synchronized(latest) { latest.put(pack.id, attempt) }?.advance(PackState.DISCARDED)
             player.sendResourcePackOffer(info.build())
             return attempt
         }
 
+        // The client shows this pack already; the attempt that loaded it stands for the new offer.
+        private fun loaded(pack: PackDescriptor): PackAttempt = synchronized(latest) {
+            val current = latest[pack.id]
+            if (current != null && current.state == PackState.LOADED && current.pack == pack) return current
+            val attempt = trackedAttempt(pack).apply { advance(PackState.LOADED) }
+            latest.put(pack.id, attempt)?.advance(PackState.DISCARDED)
+            attempt
+        }
+
+        private fun held(): List<HeldPack> =
+            player.appliedResourcePacks.map { it.held(applied = true) } + player.pendingResourcePacks.map { it.held(applied = false) }
+
         override fun remove(id: UUID): Boolean {
             val attempt = synchronized(latest) { latest[id] } ?: return false
-            attempt.advance(PackState.REMOVED)
-            player.removeResourcePacks(id)
+            if (attempt.state == PackState.OFFERED && player.pendingResourcePacks.none { it.id == id }) {
+                removeOnAnswer += id
+                attempt.advance(PackState.REMOVED)
+            } else {
+                attempt.advance(PackState.REMOVED)
+                player.removeResourcePacks(id)
+            }
             return true
         }
 
         fun report(id: UUID, state: PackState) {
+            if (removeOnAnswer.remove(id)) removeWhenHeld(id)
             synchronized(latest) { latest[id] }?.advance(state)
+        }
+
+        // Velocity records the answer on its network thread while this event is delivered, so the pack
+        // may not be held yet; a decline never is, and the wait ends.
+        private fun removeWhenHeld(id: UUID) {
+            if (scope.isClosed) return
+            scope.launch {
+                repeat(REMOVAL_CHECKS) {
+                    if ((player.pendingResourcePacks + player.appliedResourcePacks).any { it.id == id }) {
+                        player.removeResourcePacks(id)
+                        return@launch
+                    }
+                    delay(REMOVAL_INTERVAL)
+                }
+            }
         }
 
         fun end() {
@@ -105,6 +161,16 @@ public class VelocityPacks(
         }
     }
 }
+
+private const val REMOVAL_CHECKS = 40
+private val REMOVAL_INTERVAL = 50.milliseconds
+
+private fun ResourcePackInfo.held(applied: Boolean): HeldPack = HeldPack(
+    id,
+    hash?.let { HexFormat.of().formatHex(it) },
+    originalOrigin == ResourcePackInfo.Origin.DOWNSTREAM_SERVER,
+    applied,
+)
 
 internal fun PlayerResourcePackStatusEvent.Status.toState(): PackState = when (this) {
     PlayerResourcePackStatusEvent.Status.ACCEPTED -> PackState.ACCEPTED
