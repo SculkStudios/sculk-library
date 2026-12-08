@@ -141,6 +141,19 @@ class BotDriver(private val name: String, port: Int, packs: String? = null) : Au
         send("CLICK", slot.toString(), kind, *listOfNotNull(hotbar?.toString()).toTypedArray())
     }
 
+    /** A whole drag with [button] (`LEFT`, `RIGHT` or `MIDDLE`) over [slots]: begin, each slot, end. */
+    fun drag(button: String, vararg slots: Int) = send("DRAG", button, *slots.map(Int::toString).toTypedArray())
+
+    /** A click exactly as given, as a modified client can send: any [window] and [state], mcprotocollib's [type] and [action] names. */
+    fun rawClick(window: Int, state: Int, slot: Int, type: String, action: String) =
+        send("RAWCLICK", window.toString(), state.toString(), slot.toString(), type, action)
+
+    /** Sends [command], a bot command line split into its fields, [times] back to back; the bot reports `BURST times` once sent. */
+    fun burst(times: Int, vararg command: String) = send("BURST", times.toString(), *command)
+
+    /** Sends [command] [times] at [perSecond], as a macro would; the bot reports `BURST times` once sent. */
+    fun burstAt(times: Int, perSecond: Int, vararg command: String) = send("BURST", times.toString(), perSecond.toString(), *command)
+
     fun closeWindow() = send("CLOSE")
 
     /** Presses the dialog button labelled [label] with [values] for its inputs, as `key` to text. */
@@ -158,8 +171,8 @@ class BotDriver(private val name: String, port: Int, packs: String? = null) : Au
     /** Hits entity [id], as a left click on it. */
     fun attack(id: Int) = send("ATTACK", id.toString())
 
-    /** Uses entity [id] with the main hand, as a right click on it. */
-    fun interact(id: Int) = send("INTERACT", id.toString())
+    /** Uses entity [id] with [hand], `MAIN_HAND` or `OFF_HAND`, as a right click on it. */
+    fun interact(id: Int, hand: String = "MAIN_HAND") = send("INTERACT", id.toString(), hand)
 
     private fun send(vararg fields: String) {
         input.println(fields.joinToString("\t"))

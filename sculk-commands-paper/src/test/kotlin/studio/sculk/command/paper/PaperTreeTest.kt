@@ -1,0 +1,85 @@
+package studio.sculk.command.paper
+
+import com.mojang.brigadier.CommandDispatcher
+import io.papermc.paper.command.brigadier.CommandSourceStack
+import org.bukkit.command.CommandSender
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import studio.sculk.command.command
+import java.lang.reflect.Proxy
+
+/** The Brigadier tree Paper receives, checked without a server: what each sender may run and is shown. */
+class PaperTreeTest {
+    private val eco = command("eco") {
+        permission = "eco.use"
+        val target = word("player")
+        executes {}
+        after(target) {
+            permission = "eco.admin"
+            literal("give") {
+                integer("amount", min = 1)
+                executes {}
+            }
+        }
+        after(target) {
+            literal("balance") { executes {} }
+        }
+    }
+
+    private val dispatcher = CommandDispatcher<CommandSourceStack>().apply {
+        root.addChild(PaperTreeCompiler { _, _, _ -> 1 }.compile(eco))
+    }
+
+    @Test
+    fun `a sender with only the use permission can neither run nor see a branch an after block guards`() {
+        val user = stack("eco.use")
+        assertFalse(runs("eco Steve give 1", user))
+        assertTrue(runs("eco Steve balance", user))
+        assertTrue(runs("eco Steve", user))
+        assertEquals(setOf("balance"), shown(user))
+        val admin = stack("eco.use", "eco.admin")
+        assertTrue(runs("eco Steve give 1", admin))
+        assertEquals(setOf("balance", "give"), shown(admin))
+    }
+
+    private fun runs(input: String, source: CommandSourceStack): Boolean {
+        val parsed = dispatcher.parse(input, source)
+        return !parsed.reader.canRead() && parsed.context.command != null
+    }
+
+    // What the client's tree holds after /eco <player>: the server sends only nodes the sender can use.
+    private fun shown(source: CommandSourceStack): Set<String> =
+        dispatcher.root.getChild("eco").getChild("player").children.filter { it.canUse(source) }.map { it.name }.toSet()
+
+    private fun stack(vararg granted: String): CommandSourceStack {
+        val sender = fake(CommandSender::class.java) { name, args ->
+            when (name) {
+                "hasPermission" -> args?.get(0) in granted
+                "isPermissionSet" -> args?.get(0) in granted
+                "isOp" -> false
+                "getName" -> "User"
+                else -> error("the test sender cannot answer $name")
+            }
+        }
+        return fake(CommandSourceStack::class.java) { name, _ ->
+            when (name) {
+                "getSender" -> sender
+                "getExecutor" -> null
+                else -> error("the test stack cannot answer $name")
+            }
+        }
+    }
+
+    private fun <T> fake(type: Class<T>, answer: (String, Array<out Any?>?) -> Any?): T = type.cast(
+        Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { self, method, args ->
+            when (method.name) {
+                "equals" -> self === args?.get(0)
+                "hashCode" -> System.identityHashCode(self)
+                "toString" -> "fake ${type.simpleName}"
+                else -> answer(method.name, args)
+            }
+        },
+    )
+}

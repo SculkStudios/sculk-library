@@ -4,6 +4,8 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.permission.PermissionCheck
 import studio.sculk.permission.PermissionContext
 import studio.sculk.permission.PermissionDefault
@@ -75,5 +77,61 @@ class CommandPermissionTest {
         }
         assertEquals(HomePermissions.use, spec.root.requirement.check)
         assertEquals("homes.use", spec.root.requirement.permission)
+    }
+
+    private fun eco() = command("eco") {
+        permission = "eco.use"
+        val target = word("player")
+        executes { reply("<success>Looked up <who>.", "who" to this[target]) }
+        after(target) {
+            permission = "eco.admin"
+            literal("give") {
+                val amount = integer("amount", min = 1)
+                executes { reply("<success>Gave <amount>.", "amount" to this[amount]) }
+            }
+        }
+        after(target) {
+            literal("balance") { executes { reply("<success>Balance.") } }
+        }
+    }
+
+    @Test
+    fun `a permission set in one after block is not undone by a later after block on the same argument`() = runTest {
+        val spec = eco()
+        dispatcher.register(spec)
+        val user = FakeCommandSource("User", permissions = setOf("eco.use"))
+        assertTrue(dispatcher.execute(user, "eco Steve give 1") is CommandResult.UnknownCommand)
+        assertEquals(listOf("balance"), dispatcher.suggest(user, "eco Steve "))
+        assertEquals(listOf("/eco <player>", "/eco <player> balance"), spec.usage(user))
+        assertEquals(CommandResult.Success, dispatcher.execute(user, "eco Steve balance"))
+        user.grant("eco.admin")
+        assertEquals(CommandResult.Success, dispatcher.execute(user, "eco Steve give 1"))
+        assertEquals(listOf("balance", "give"), dispatcher.suggest(user, "eco Steve "))
+    }
+
+    @OptIn(SculkExperimental::class)
+    @Test
+    fun `an after block's permission guards only what the block declares, not the argument's own executor`() = runTest {
+        val spec = eco()
+        dispatcher.register(spec)
+        val user = FakeCommandSource("User", permissions = setOf("eco.use"))
+        assertEquals(CommandResult.Success, dispatcher.execute(user, "eco Steve"))
+        val argument = spec.root.children.single()
+        assertEquals(Requirement.NONE, argument.requirement)
+        val give = argument.children.first { it.name == "give" }
+        assertEquals(listOf("eco.admin"), give.requirement.checks.map { it.node })
+    }
+
+    @Test
+    fun `an after block with a permission cannot run an executor at the shared argument`() {
+        assertThrows<IllegalStateException> {
+            command("eco") {
+                val target = word("player")
+                after(target) {
+                    permission = "eco.admin"
+                    executes {}
+                }
+            }
+        }
     }
 }

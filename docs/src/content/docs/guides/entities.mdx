@@ -73,8 +73,8 @@ name, the health and the sword.
 | `data(key, value)` | none | any entity. A typed `PdcKey` from `sculk-items`. |
 | `ai` | `true` | living entities |
 | `attribute(key, base)` | none | living entities. Setting `MAX_HEALTH` also spawns it at that health. |
-| `equip(slot, item)` | none | living entities. An `ItemSpec`. |
-| `equip(slot, item, dropChance)` | none | mobs. 0 never drops, 1 always does. |
+| `equip(slot, item)` | none | living entities. An `ItemSpec`, never dropped by a mob and locked on an armour stand. |
+| `equip(slot, item, dropChance)` | none | mobs. 0 never drops, 1 always does; without it, 0. |
 | `removeGoals(types)`, `goal(priority, goal)` | none | mobs; see [Goals](#goals). |
 
 The last five are extensions that exist only when the spec's type is living or a mob, so

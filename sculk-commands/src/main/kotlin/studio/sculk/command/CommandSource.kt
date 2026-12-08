@@ -1,6 +1,7 @@
 package studio.sculk.command
 
 import net.kyori.adventure.audience.Audience
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.permission.PermissionSubject
@@ -43,11 +44,18 @@ public enum class SenderKind {
     /** A non-player entity, through `/execute as`. */
     ENTITY,
 
-    /** A command block or command block minecart. */
+    /** A command block. A command block minecart is an entity and runs as [ENTITY]. */
     BLOCK,
 
     /** A remote console (RCON). */
     REMOTE,
+
+    /**
+     * A sender the platform does not describe, such as a plugin's own sender object. Never treat it
+     * as the console: grant it nothing a permission check does not.
+     */
+    @SculkExperimental
+    OTHER,
     ;
 
     public val isPlayer: Boolean get() = this == PLAYER

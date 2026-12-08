@@ -9,6 +9,8 @@ import io.papermc.paper.math.BlockPosition
 import io.papermc.paper.math.FinePosition
 import io.papermc.paper.registry.RegistryKey
 import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.TranslatableComponent
+import net.kyori.adventure.text.TranslationArgument
 import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.GameMode
 import org.bukkit.World
@@ -18,6 +20,7 @@ import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.command.ArgumentHandle
 import studio.sculk.command.ArgumentShape
@@ -40,6 +43,8 @@ public class PaperArgument<T : Any, N : Any> internal constructor(
     override val expected: String,
     override val shape: ArgumentShape,
     private val resolve: (N, CommandSourceStack) -> T,
+    // Resolving written text other than a selector may wait on the network, so it runs on Async.
+    internal val blocksUnlessSelector: Boolean = false,
 ) : ArgumentType<T>,
     NativeArgument {
     internal fun resolveRaw(raw: Any, stack: CommandSourceStack): T {
@@ -72,8 +77,9 @@ private fun <T : Any, N : Any> paper(
     native: BrigadierType<N>,
     expected: String,
     shape: ArgumentShape = ArgumentShape.WORD,
+    blocksUnlessSelector: Boolean = false,
     resolve: (N, CommandSourceStack) -> T,
-) = PaperArgument(native, expected, shape, resolve)
+) = PaperArgument(native, expected, shape, resolve, blocksUnlessSelector)
 
 /** One online player, by name or a single-player selector such as `@p`. */
 @SculkStable
@@ -85,10 +91,18 @@ public fun CommandBuilder.onlinePlayer(name: String): ArgumentHandle<Player> =
 public fun CommandBuilder.onlinePlayers(name: String): ArgumentHandle<List<Player>> =
     argument(name, paper(ArgumentTypes.players(), "online players") { resolver, stack -> resolver.resolve(stack) })
 
-/** Players by name, online or not, or by selector; resolves to their profiles. */
+/**
+ * Players by name, online or not, or by selector; resolves to their profiles. A name the server has
+ * not cached is looked up with Mojang, so written names resolve on Async before the executor starts
+ * on the sender's thread; a selector resolves on the sender's thread.
+ */
 @SculkStable
-public fun CommandBuilder.playerProfiles(name: String): ArgumentHandle<Collection<PlayerProfile>> =
-    argument(name, paper(ArgumentTypes.playerProfiles(), "player names") { resolver, stack -> resolver.resolve(stack) })
+public fun CommandBuilder.playerProfiles(name: String): ArgumentHandle<Collection<PlayerProfile>> = argument(
+    name,
+    paper(ArgumentTypes.playerProfiles(), "player names", blocksUnlessSelector = true) { resolver, stack ->
+        resolver.resolve(stack)
+    },
+)
 
 /** One entity, by UUID or a single-entity selector. */
 @SculkStable
@@ -131,10 +145,42 @@ public fun CommandBuilder.blockState(name: String): ArgumentHandle<BlockState> =
 public fun CommandBuilder.namedColor(name: String): ArgumentHandle<NamedTextColor> =
     argument(name, paper(ArgumentTypes.namedColor(), "a colour name") { colour, _ -> colour })
 
-/** A text component written as JSON, as `/tellraw` reads it. */
+/**
+ * A text component written as JSON, as `/tellraw` reads it, with every click, hover and insertion
+ * removed: anyone who may run the command could otherwise hand other players a link that runs a
+ * command as them when clicked. Use [interactiveTextComponent] only for staff-only commands.
+ */
 @SculkStable
-public fun CommandBuilder.textComponent(name: String): ArgumentHandle<Component> =
+public fun CommandBuilder.textComponent(name: String): ArgumentHandle<Component> = argument(
+    name,
+    paper(ArgumentTypes.component(), "a JSON text component", ArgumentShape.GREEDY) { component, _ ->
+        component.withoutInteraction()
+    },
+)
+
+/**
+ * A text component written as JSON, kept as written, click and hover events included. A click event
+ * runs a command as whoever clicks it, so only senders trusted with every command they could make
+ * others run may use this argument; give its command a permission that says so.
+ */
+@SculkExperimental
+public fun CommandBuilder.interactiveTextComponent(name: String): ArgumentHandle<Component> =
     argument(name, paper(ArgumentTypes.component(), "a JSON text component", ArgumentShape.GREEDY) { component, _ -> component })
+
+/** This component and everything inside it without click events, hover events or insertions. */
+internal fun Component.withoutInteraction(): Component {
+    val plain = style(style().clickEvent(null).hoverEvent(null).insertion(null)).children(children().map { it.withoutInteraction() })
+    return if (plain is TranslatableComponent) {
+        plain.arguments(
+            plain.arguments().map { argument ->
+                val value = argument.value()
+                if (value is Component) TranslationArgument.component(value.withoutInteraction()) else argument
+            },
+        )
+    } else {
+        plain
+    }
+}
 
 /** A game duration in ticks, written as `20`, `5s` or `1d`. */
 @SculkStable

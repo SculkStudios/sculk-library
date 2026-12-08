@@ -232,10 +232,12 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
         if (viewer in viewers.listed) send(Command.Reconcile)
     }
 
-    /** [player] clicked [entity], one of this scene's; on the player's thread, from the server's event. */
+    /** [player] clicked [entity], one of this scene's; on the player's thread, from the server's event. A player who does not see the scene is ignored. */
     fun clicked(entity: UUID, player: Player, action: SceneClick.Action, hand: EquipmentSlot?) {
         val node = nodeOf[entity] ?: return
         val handler = clicks[node] ?: return
+        val cooldown = (spec.node(node) as? InteractionNode)?.clickCooldown ?: InteractionNode.DEFAULT_CLICK_COOLDOWN
+        if (!scenes.gate.admit(player.uniqueId, viewers, entity, action, cooldown)) return
         try {
             handler(SceneClick(this, node, player, action, hand))
         } catch (failure: Exception) {

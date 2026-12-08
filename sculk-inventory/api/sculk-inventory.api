@@ -121,6 +121,7 @@ public final class studio/sculk/inventory/TradeMenu {
 
 public final class studio/sculk/inventory/TradeMenuBuilder {
 	public final fun getText ()Lstudio/sculk/text/Text;
+	public final fun onTraded (Lkotlin/jvm/functions/Function2;)V
 	public final fun setText (Lstudio/sculk/text/Text;)V
 	public final fun trade (Lstudio/sculk/item/ItemSpec;[Lstudio/sculk/item/ItemSpec;ILkotlin/jvm/functions/Function1;)V
 	public static synthetic fun trade$default (Lstudio/sculk/inventory/TradeMenuBuilder;Lstudio/sculk/item/ItemSpec;[Lstudio/sculk/item/ItemSpec;ILkotlin/jvm/functions/Function1;ILjava/lang/Object;)V

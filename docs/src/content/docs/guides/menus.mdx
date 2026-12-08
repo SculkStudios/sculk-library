@@ -99,7 +99,10 @@ and no levels are spent.
 
 `tradeMenu` opens a villager's trading screen with your own offers. Vanilla moves the items; each
 trade's handler runs on the player's thread before they change hands, and returning false refuses
-it:
+it. The handler is a check: it may run for a purchase that another plugin then cancels, so it gives
+nothing. Give rewards and record purchases in `onTraded`, which runs once a trade went through.
+Sculk checks the offer actually bought, which is not always the one selected, and refuses a
+purchase that matches no offer of the menu. `maxUses` counts per opening of the menu:
 
 ```kotlin
 menus.trade(player, tradeMenu("<primary>Fisherman") {
@@ -120,6 +123,8 @@ player's thread. The menus of a `Menus` close with the scope it was created with
 <Aside>
   Sculk's `integration-tests/menus` suite joins every supported Paper version, Folia and Canvas with
   a real client, clicks, shift-clicks and swaps into a menu, and checks that handlers run on the
-  player's thread and that no item gets in. It also answers and cancels an anvil prompt and makes
-  one trade go through and another be refused.
+  player's thread and that no item gets in. It also answers and cancels an anvil prompt, makes
+  one trade go through and another be refused, and plays an exploit client: double-clicks, swaps,
+  drops, drags, stale and foreign raw clicks, click floods, and buying a refused offer by paying
+  for it while an allowed one is selected.
 </Aside>

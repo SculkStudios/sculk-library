@@ -1,22 +1,17 @@
 package studio.sculk.command.velocity
 
 import com.mojang.brigadier.Command
-import com.mojang.brigadier.arguments.BoolArgumentType
-import com.mojang.brigadier.arguments.DoubleArgumentType
-import com.mojang.brigadier.arguments.IntegerArgumentType
-import com.mojang.brigadier.arguments.LongArgumentType
-import com.mojang.brigadier.arguments.StringArgumentType
-import com.mojang.brigadier.builder.ArgumentBuilder
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
-import com.mojang.brigadier.builder.RequiredArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
 import com.velocitypowered.api.command.BrigadierCommand
+import com.velocitypowered.api.proxy.ConsoleCommandSource
 import com.velocitypowered.api.proxy.Player
 import com.velocitypowered.api.proxy.ProxyServer
 import com.velocitypowered.api.proxy.server.RegisteredServer
 import net.kyori.adventure.audience.Audience
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.command.ArgumentHandle
 import studio.sculk.command.ArgumentShape
@@ -40,7 +35,6 @@ import studio.sculk.velocity.VelocityPermissionSubject
 import studio.sculk.velocity.VelocityPermissions
 import studio.sculk.velocity.VelocityRuntime
 import java.util.UUID
-import com.mojang.brigadier.arguments.ArgumentType as BrigadierType
 import com.velocitypowered.api.command.CommandSource as VelocitySource
 import studio.sculk.command.CommandContext as SculkContext
 
@@ -76,61 +70,9 @@ public class VelocityCommands internal constructor(
 
     private fun sourceOf(source: VelocitySource): VelocityCommandSource = VelocityCommandSource(source, runtime.proxy, runtime.permissions)
 
-    private fun compile(spec: CommandSpec): LiteralArgumentBuilder<VelocitySource> {
-        @Suppress("UNCHECKED_CAST")
-        return compileNode(spec.root, emptyList()) as LiteralArgumentBuilder<VelocitySource>
-    }
+    private val compiler = VelocityTreeCompiler(::sourceOf, ::execute)
 
-    /** A literal's aliases become sibling literals with the same subtree, which is how Brigadier spells an alias. */
-    private fun compileWithAliases(node: CommandNode, path: List<CommandNode.Argument<*>>): List<ArgumentBuilder<VelocitySource, *>> =
-        if (node is CommandNode.Literal) {
-            (listOf(node.name) + node.aliases).map { word -> compileNode(node, path, word) }
-        } else {
-            listOf(compileNode(node, path))
-        }
-
-    private fun compileNode(
-        node: CommandNode,
-        path: List<CommandNode.Argument<*>>,
-        word: String = node.name,
-    ): ArgumentBuilder<VelocitySource, *> {
-        val here = if (node is CommandNode.Argument<*>) path + node else path
-        val builder: ArgumentBuilder<VelocitySource, *> = when (node) {
-            is CommandNode.Literal -> BrigadierCommand.literalArgumentBuilder(word)
-            is CommandNode.Argument<*> -> argumentBuilder(node)
-        }
-        val requirement = node.requirement
-        builder.requires { source -> requirement.test(sourceOf(source)) }
-        node.executor?.let { executor -> builder.executes { context -> execute(executor, here, context) } }
-        node.children.forEach { child -> compileWithAliases(child, here).forEach(builder::then) }
-        return builder
-    }
-
-    private fun argumentBuilder(node: CommandNode.Argument<*>): RequiredArgumentBuilder<VelocitySource, *> {
-        val builder = BrigadierCommand.requiredArgumentBuilder(node.name, nativeType(node.type))
-        return builder.suggests { context, suggestions ->
-            val source = sourceOf(context.source)
-            val offered = node.suggestions?.suggest(suggestions.remaining, source) ?: node.type.suggest(suggestions.remaining, source)
-            offered.forEach(suggestions::suggest)
-            suggestions.buildFuture()
-        }
-    }
-
-    private fun nativeType(type: ArgumentType<*>): BrigadierType<*> = when (type) {
-        is BuiltinArgument.BooleanArgument -> BoolArgumentType.bool()
-
-        is BuiltinArgument.IntegerArgument -> IntegerArgumentType.integer(type.min, type.max)
-
-        is BuiltinArgument.LongArgument -> LongArgumentType.longArg(type.min, type.max)
-
-        is BuiltinArgument.DoubleArgument -> DoubleArgumentType.doubleArg(type.min, type.max)
-
-        else -> when (type.shape) {
-            ArgumentShape.WORD -> StringArgumentType.word()
-            ArgumentShape.QUOTABLE -> StringArgumentType.string()
-            ArgumentShape.GREEDY -> StringArgumentType.greedyString()
-        }
-    }
+    private fun compile(spec: CommandSpec): LiteralArgumentBuilder<VelocitySource> = compiler.compile(spec)
 
     private fun execute(executor: CommandExecutor, path: List<CommandNode.Argument<*>>, context: CommandContext<VelocitySource>): Int {
         val source = sourceOf(context.source)
@@ -186,9 +128,15 @@ public class VelocityCommandSource(
 ) : CommandSource {
     private val subject = VelocityPermissionSubject(source, permissions)
 
-    override val name: String get() = (source as? Player)?.username ?: "Console"
+    override val name: String get() = (source as? Player)?.username ?: if (source is ConsoleCommandSource) "Console" else source.toString()
 
-    override val kind: SenderKind get() = if (source is Player) SenderKind.PLAYER else SenderKind.CONSOLE
+    @OptIn(SculkExperimental::class)
+    override val kind: SenderKind
+        get() = when (source) {
+            is Player -> SenderKind.PLAYER
+            is ConsoleCommandSource -> SenderKind.CONSOLE
+            else -> SenderKind.OTHER
+        }
 
     override val uniqueId: UUID? get() = (source as? Player)?.uniqueId
 
@@ -211,39 +159,49 @@ public class VelocityCommandSource(
 @SculkStable
 public class ProxyArgument<T : Any> internal constructor(
     override val expected: String,
-    private val lookup: (ProxyServer, String) -> T?,
-    private val names: (ProxyServer) -> Collection<String>,
+    private val lookup: (ProxyServer, String, CommandSource) -> T?,
+    private val names: (ProxyServer, CommandSource) -> Collection<String>,
 ) : ArgumentType<T> {
     override val shape: ArgumentShape get() = ArgumentShape.WORD
 
     override fun parse(text: String, source: CommandSource): SculkResult<T> {
         val proxy = (source as? VelocityCommandSource)?.proxy
             ?: return SculkFailure.InvalidInput("argument", "$expected, read on a Velocity proxy", "'$text'")
-        return lookup(proxy, text)?.let { SculkResult.success(it) } ?: SculkFailure.InvalidInput("argument", expected, "'$text'")
+        return lookup(proxy, text, source)?.let { SculkResult.success(it) } ?: SculkFailure.InvalidInput("argument", expected, "'$text'")
     }
 
     override fun suggest(partial: String, source: CommandSource): List<String> {
         val proxy = (source as? VelocityCommandSource)?.proxy ?: return emptyList()
-        return names(proxy).filter { it.startsWith(partial, ignoreCase = true) }
+        return names(proxy, source).filter { it.startsWith(partial, ignoreCase = true) }
     }
 }
 
-/** A player connected to this proxy, by name. */
+/** A player connected to this proxy, by name. Every connected player is offered and accepted; see the overload to hide some. */
 @SculkStable
-public fun CommandBuilder.proxyPlayer(name: String): ArgumentHandle<Player> = argument(
-    name,
-    ProxyArgument("a player on this proxy", { proxy, text ->
-        proxy.getPlayer(text).orElse(null)
-    }, { proxy -> proxy.allPlayers.map(Player::getUsername) }),
+public fun CommandBuilder.proxyPlayer(name: String): ArgumentHandle<Player> = argument(name, proxyPlayerArgument { _, _ -> true })
+
+/**
+ * A player connected to this proxy whom [visible] lets the sender see, by name. A player it hides,
+ * such as a vanished one, is neither suggested nor accepted, and naming one reads as naming nobody.
+ * [visible] runs on the proxy's command threads for every connected player while suggesting.
+ */
+@SculkExperimental
+public fun CommandBuilder.proxyPlayer(name: String, visible: (sender: CommandSource, player: Player) -> Boolean): ArgumentHandle<Player> =
+    argument(name, proxyPlayerArgument(visible))
+
+internal fun proxyPlayerArgument(visible: (CommandSource, Player) -> Boolean): ProxyArgument<Player> = ProxyArgument(
+    "a player on this proxy",
+    { proxy, text, source -> proxy.getPlayer(text).orElse(null)?.takeIf { visible(source, it) } },
+    { proxy, source -> proxy.allPlayers.filter { visible(source, it) }.map(Player::getUsername) },
 )
 
 /** A backend server registered with this proxy, by name. */
 @SculkStable
 public fun CommandBuilder.server(name: String): ArgumentHandle<RegisteredServer> = argument(
     name,
-    ProxyArgument("a server on this proxy", { proxy, text ->
+    ProxyArgument("a server on this proxy", { proxy, text, _ ->
         proxy.getServer(text).orElse(null)
-    }, { proxy -> proxy.allServers.map { it.serverInfo.name } }),
+    }, { proxy, _ -> proxy.allServers.map { it.serverInfo.name } }),
 )
 
 /** The proxy sender, for code that needs Velocity's own types. */

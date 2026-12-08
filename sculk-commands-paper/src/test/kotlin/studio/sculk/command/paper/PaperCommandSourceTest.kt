@@ -1,0 +1,37 @@
+package studio.sculk.command.paper
+
+import io.papermc.paper.command.brigadier.CommandSourceStack
+import org.bukkit.command.CommandSender
+import org.bukkit.command.ConsoleCommandSender
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.command.SenderKind
+import java.lang.reflect.Proxy
+
+class PaperCommandSourceTest {
+    @OptIn(SculkExperimental::class)
+    @Test
+    fun `a sender Paper does not describe is never taken for the console`() {
+        assertEquals(SenderKind.OTHER, PaperCommandSource(stack(fake(CommandSender::class.java))).kind)
+        assertEquals(SenderKind.CONSOLE, PaperCommandSource(stack(fake(ConsoleCommandSender::class.java))).kind)
+    }
+
+    private fun stack(sender: CommandSender): CommandSourceStack = fake(CommandSourceStack::class.java) { name ->
+        when (name) {
+            "getSender" -> sender
+            else -> null
+        }
+    }
+
+    private fun <T> fake(type: Class<T>, answer: (String) -> Any? = { null }): T = type.cast(
+        Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { self, method, args ->
+            when (method.name) {
+                "equals" -> self === args?.get(0)
+                "hashCode" -> System.identityHashCode(self)
+                "toString" -> "fake ${type.simpleName}"
+                else -> answer(method.name)
+            }
+        },
+    )
+}
