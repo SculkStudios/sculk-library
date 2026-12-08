@@ -1,6 +1,8 @@
 package studio.sculk
 
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Owns resources and closes them together, newest first. Scopes nest: a child is itself a resource
@@ -59,6 +61,15 @@ public class ResourceScope private constructor(public val name: String, private 
         return SculkHandle { synchronized(lock) { closing.remove(registration) } }
     }
 
+    /**
+     * A handle owned by this scope that runs [action] once, when the caller closes it or the scope
+     * does, and stops being owned as it closes: registrations a plugin makes and ends by the thousand,
+     * such as per-player handlers, never pile up in a long-lived scope. On a closed scope [action]
+     * runs at once and the call throws, as [own] does.
+     */
+    @SculkExperimental
+    public fun ownedHandle(action: () -> Unit): SculkHandle = own(OwnedHandle(this, action))
+
     /** Stops owning [resource] without closing it. */
     public fun release(resource: AutoCloseable) {
         synchronized(lock) { resources.remove(resource) }
@@ -89,6 +100,16 @@ public class ResourceScope private constructor(public val name: String, private 
     }
 
     override fun toString(): String = "ResourceScope($name${if (isClosed) ", closed" else ""})"
+
+    private class OwnedHandle(private val owner: ResourceScope, private val action: () -> Unit) : SculkHandle {
+        private val closed = AtomicBoolean()
+
+        override fun close() {
+            if (!closed.compareAndSet(false, true)) return
+            owner.release(this)
+            action()
+        }
+    }
 
     private class Registration(private val action: () -> Unit) : AutoCloseable {
         override fun close() = action()

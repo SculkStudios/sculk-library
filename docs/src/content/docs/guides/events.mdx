@@ -63,6 +63,27 @@ the handler's answer and the timeout is reported. A denied result counts as canc
 handlers run on the thread that fired the event, which for some events is a network event loop, so
 they must not block.
 
+## Waiting for the next event
+
+`next` suspends until the next event that passes a filter and returns it, or `null` after the
+timeout. It is the way to ask a player something in chat, wait for a click or wait for a join.
+
+```kotlin
+@OptIn(SculkExperimental::class)
+suspend fun askForName(player: Player): String? {
+    player.send("<primary>Type a name for your island in chat.")
+    val reply = sculk.events.next<AsyncChatEvent>(30.seconds) { it.player == player } ?: return null
+    return PlainTextComponentSerializer.plainText().serialize(reply.message())
+}
+```
+
+The handler exists only while the call waits: it is registered when `next` starts and removed
+however it returns, on a match, a timeout or the caller's cancellation. The caller resumes in its own
+context, not on the thread that fired the event, and a scope that closes while it waits makes it
+return `null`. The filter runs on the firing thread, so it must be quick and thread-safe. `next` sees
+the event at `MONITOR` by default, when it can no longer be changed; pass `priority` to see it
+earlier, and decide it in a `listen` handler instead.
+
 ## Events a plugin defines
 
 `LocalEventBus` fires events a plugin defines itself. Because the firer is a coroutine that waits,

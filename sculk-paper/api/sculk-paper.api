@@ -25,6 +25,7 @@ public final class studio/sculk/paper/PaperEntityRef : studio/sculk/execution/En
 }
 
 public final class studio/sculk/paper/PaperEvents : studio/sculk/event/SculkEvents {
+	public fun getScope ()Lstudio/sculk/execution/SculkScope;
 	public fun listen (Lkotlin/reflect/KClass;Lstudio/sculk/event/EventPriority;ZLkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkHandle;
 	public fun observe (Lkotlin/reflect/KClass;ZLkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
 }
