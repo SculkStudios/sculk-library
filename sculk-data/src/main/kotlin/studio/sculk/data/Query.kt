@@ -3,6 +3,7 @@ package studio.sculk.data
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.serializer
 import studio.sculk.annotation.SculkExperimental
+import kotlin.reflect.KProperty1
 
 /**
  * A property of an entity, named as its column, whose values [serializer] stores. Conditions,
@@ -111,6 +112,14 @@ public class Field<V>(public val property: String, private val serializer: KSeri
 /** A [Field] of [V] named [property]. */
 @SculkExperimental
 public inline fun <reified V> field(property: String): Field<V> = Field(property, serializer())
+
+/**
+ * A [Field] for [property], named as the Kotlin property is, so `field(Account::balance)` has the
+ * property's type and follows a rename. A property renamed with `@SerialName` is stored under that
+ * name instead; name it with `field("stored_name")`, or the repository refuses the unknown column.
+ */
+@SculkExperimental
+public inline fun <T, reified V> field(property: KProperty1<T, V>): Field<V> = Field(property.name, serializer())
 
 /**
  * Rows whose text property matches [pattern] exactly in case: `%` matches any run of characters, `_`

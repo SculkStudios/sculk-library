@@ -198,6 +198,11 @@ val pruned: Int = accounts.delete((balance eq Coins(0)) and (nickname eq null)).
 | `isNull()`, `isNotNull()` | null, not null |
 | `and`, `or` | both, either |
 
+A field can also name the property by reference: `field(Account::balance)` is `field<Coins>("balance")`
+with the type taken from the property, and it follows an IDE rename. `accounts.findBy(Account::rank, Rank.MEMBER)`
+only accepts a `Rank`. A property renamed with `@SerialName` is stored under that name, so name it as a
+string: `field<String>("display_name")`.
+
 Kotlin gives every infix function the same precedence, so put parentheses around each side of
 `and` and `or`. Text compares and sorts by code point on every engine, so `B` comes before `a`.
 Ascending order puts nulls first, descending puts them last. Rows that tie on every sort key come back
