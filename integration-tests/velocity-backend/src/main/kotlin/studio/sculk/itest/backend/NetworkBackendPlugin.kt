@@ -16,6 +16,7 @@ import studio.sculk.getOrThrow
 import studio.sculk.network.MessageType
 import studio.sculk.network.Network
 import studio.sculk.network.NetworkSettings
+import studio.sculk.network.NodeIdentity
 import studio.sculk.network.PluginMessagingTransport
 import studio.sculk.network.RequestType
 import studio.sculk.paper.SculkPaperPlugin
@@ -74,7 +75,12 @@ val PUSH_PACK = RequestType("sculktest:push-pack", PushPack.serializer(), PushRe
 class NetworkBackendPlugin : SculkPaperPlugin() {
     override suspend fun start() {
         val secret = Secret(Files.readString(Path.of(System.getProperty("sculk.itest.network.secretFile"))).trim())
-        val network = Network.open(sculk, PluginMessagingTransport(sculk.messaging), NetworkSettings("lobby", secret)).getOrThrow()
+        val identity = NodeIdentity(
+            Secret(Files.readString(Path.of(System.getProperty("sculk.itest.network.keyFile"))).trim()),
+            mapOf(Network.PROXY to System.getProperty("sculk.itest.network.proxyKey")),
+        )
+        val network = Network.open(sculk, PluginMessagingTransport(sculk.messaging), NetworkSettings("lobby", secret, identity = identity))
+            .getOrThrow()
         network.respond(ECHO, ExecutionContext.Async) { from, request ->
             SculkResult.success(EchoReply("${request.text}, from lobby to $from", Bukkit.getOnlinePlayers().map { it.name }.sorted()))
         }
