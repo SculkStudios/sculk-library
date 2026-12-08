@@ -174,6 +174,7 @@ include(
     ":integration-tests:consumers",
     ":integration-tests:databases",
     ":integration-tests:dialogs",
+    ":integration-tests:doctor",
     ":integration-tests:effects",
     ":integration-tests:entity",
     ":integration-tests:hud",

@@ -21,6 +21,9 @@ dependencies {
     implementation(project(":sculk-commands-velocity"))
     implementation(project(":sculk-network"))
     implementation(project(":sculk-resourcepack-velocity"))
+    implementation(project(":sculk-doctor-velocity"))
+    // Shaded on purpose with LuckPerms absent from the proxy: the Doctor must report the missing integration.
+    implementation(project(":sculk-luckperms"))
     implementation(project(":integration-tests:bot-driver"))
 }
 
@@ -208,6 +211,11 @@ val networkScenarios = listOf(
     "packs-a-declined-required-proxy-pack-kicks",
     "packs-a-declined-optional-proxy-pack-lets-the-player-stay",
     "packs-a-pending-proxy-pack-ends-disconnected-when-the-player-leaves",
+    "doctor-startup-run-wrote-the-dump",
+    "doctor-environment-checks-pass",
+    "doctor-missing-integration-is-reported",
+    "doctor-command-shows-the-report",
+    "doctor-command-needs-the-permission",
 )
 
 tasks.register("verifyVelocity") {
