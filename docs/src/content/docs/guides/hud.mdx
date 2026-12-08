@@ -44,8 +44,9 @@ val layout = hud {
 sculk.events.listen<PlayerJoinEvent> { event -> huds.show(event.player, layout) }
 ```
 
-A layout has at most one action bar, tab list and sidebar, any number of boss bars with different
-ids, and up to fifteen sidebar lines.
+A layout has at most one action bar, tab list, sidebar, nametag and below-name line, any number of
+boss bars with different ids, and up to fifteen sidebar lines; a layout that breaks these throws
+when it is built.
 
 ## What redraws, and when
 
@@ -75,7 +76,9 @@ huds.clearTitle(player)
 ```
 
 Both templates are rendered with the `Huds`'s placeholders for that player, and both calls work
-from any thread. A player needs no HUD to be shown a title.
+from any thread. A player needs no HUD to be shown a title. An overload that takes
+`values: Map<String, Any?>` fills extra placeholders that are never parsed as markup; it is
+`@SculkExperimental`.
 
 ## Nametags and below-name lines
 
@@ -162,6 +165,7 @@ val huds = PacketBoards.find(this, sculk).fold(
 )
 ```
 
+`PacketBoards` and the `Huds` constructor that takes boards are `@SculkExperimental`.
 `PacketBoards.find` answers `UnsupportedCapability` when no packet backend is installed; the
 fallback above keeps the native surfaces, which on Folia means a HUD without them. With a `Packets`
 you already have, `PacketBoards(this, packets, sculk.scope.resources)` does the same.
@@ -193,12 +197,14 @@ from every client, and everything goes when the `PacketBoards`'s scope closes.
 `FakePackets` from `sculk-testkit` records the scoreboard packets like any other: a plugin that
 sends `ScoreboardObjective`, `ScoreboardScore` or `ScoreboardTeam` itself reads what each viewer
 `received()`. To test your own drawing without a server, build `PacketBoards(packets, scope)` over
-`FakePackets`, report players with `joined` and `left`, and draw with `open(viewer, name)`; nothing
-yields, since there is no main board to read. A whole `Huds` still needs a server for its scheduler.
+`FakePackets` (connect each viewer with `packets.join`), report players with `joined` and `left`, and
+draw with `open(viewer, name)`; nothing yields, since there is no main board to read. A whole `Huds`
+still needs a server for its scheduler.
 
 ```kotlin
 val packets = FakePackets(runtime)
 val boards = PacketBoards(packets, runtime.scope.resources)
+packets.join(alex, world)
 boards.joined(alex.id)
 boards.open(steve.id, "Steve").nametag(NametagText(text("[VIP] "), empty()))
 assertEquals(listOf("Steve"), packets.received(alex.id).filterIsInstance<ScoreboardTeam>().single().entries)

@@ -74,7 +74,8 @@ val greeter = npc {
 }
 ```
 
-`nameFor` runs on the viewer's own thread. Without `PacketNpcs`, `spawn` returns an
+`nameFor` runs on the viewer's own thread. When what it reads changes, call `npc.refreshNames()`
+from any thread to render each viewer's name again. Without `PacketNpcs`, `spawn` returns an
 `UnsupportedCapability` failure for a spec that uses it.
 
 ## Skins
@@ -127,13 +128,15 @@ val banker = npc {
 - A hit does no damage and no knockback. Only main-hand right clicks count, so one click never runs
   the handler twice.
 - A player's clicks with one button on one NPC that come closer together than `clickCooldown`
-  (200 milliseconds by default) count once. Set it to `Duration.ZERO` to count every click.
+  (200 milliseconds by default, one minute at most) count once. Set it to `Duration.ZERO` to count
+  every click.
 - Clicks count even when another plugin, such as a spawn protection, cancelled the click first.
 
 ## Looking at players
 
 `lookAtPlayers(range = 8.0, everyTicks = 2)` turns the NPC's head towards the nearest player within
-`range` blocks. With nobody in range it turns back to the way it was spawned facing.
+`range` blocks (1 to 32), checking every 1 to 20 ticks. With nobody in range it turns back to the
+way it was spawned facing.
 
 Each NPC checks for itself, on its own thread, and only looks at players that thread also owns. It
 never scans every player online. On Folia and Canvas a player standing next to an NPC is almost
@@ -173,6 +176,8 @@ dependencies {
 }
 ```
 
+`PacketNpcs` is `@SculkExperimental` like the rest of the module.
+
 ```kotlin
 // in start():
 val npcs = when (val drawings = PacketNpcs.find(sculk)) {
@@ -184,7 +189,7 @@ val npcs = when (val drawings = PacketNpcs.find(sculk)) {
 With it:
 
 - where the server has no mannequins (Minecraft 1.21.4), each NPC is a player that exists only on
-  clients. It is sent to each player within 48 blocks (`range`) and taken away when they leave. It
+  clients. It is sent to each player within 48 blocks (`range`, 8 to 128) and taken away when they leave. It
   stays out of the tab list, and the spec works the same: skin, name, line under it, pose, main
   hand, equipment, clicks on the player's thread, looking at players, and removal with its scope.
   `npc.entity` is null for such an NPC, since there is no server entity.

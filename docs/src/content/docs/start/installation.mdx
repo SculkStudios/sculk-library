@@ -107,8 +107,10 @@ kotlin {
 
 An alias is the module name without `sculk-`, in camel case: `sculk-commands-paper` is
 `sculk.commandsPaper`, `sculk-data-sqlite` is `sculk.dataSqlite`, and `sculk-paper-all` is
-`sculk.paperAll`. The catalog version is `sculk.versions.sculk`. Test fixtures need a classifier,
-which a catalog cannot express; declare those by coordinate.
+`sculk.paperAll`. The catalog version is `sculk.versions.sculk`, the BOM is `sculk.bom`, and the
+[Gradle plugin](/start/gradle-plugin/) is `sculk.plugins.sculk`, so a `plugins { }` block can say
+`alias(sculk.plugins.sculk)`. Test fixtures need a classifier, which a catalog cannot express;
+declare those by coordinate.
 
 ## Gradle with the BOM
 
@@ -127,8 +129,8 @@ dependencies {
 }
 ```
 
-`sculk-paper` brings `sculk-platform-api`, `sculk-coroutines`, `sculk-core` and
-`kotlinx-coroutines-core` with it. Add feature modules such as `sculk-commands-paper`, `sculk-text`,
+`sculk-paper` brings `sculk-platform-api`, `sculk-events`, `sculk-permissions`, `sculk-coroutines`,
+`sculk-core` and `kotlinx-coroutines-core` with it. Add feature modules such as `sculk-commands-paper`, `sculk-text`,
 `sculk-config` or `sculk-inventory` only when you use them.
 
 If your plugin supports only Paper 26.x, compile against `io.papermc.paper:paper-api:26.3.build.273-stable`
