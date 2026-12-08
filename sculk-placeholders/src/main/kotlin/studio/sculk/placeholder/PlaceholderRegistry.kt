@@ -34,16 +34,18 @@ import java.util.concurrent.CopyOnWriteArrayList
  * the scope's failure handler, at most once a minute per placeholder.
  *
  * Kept values are bounded per placeholder, least recently used first out: [cacheSize] for a global
- * or audience placeholder, and [cacheSize] squared for a relational one, whose values are kept per
- * viewer and target. Every placeholder and change listener belongs to [scope] and ends with it;
+ * or audience placeholder, and [relationalCacheSize] for a relational one, whose values are kept per
+ * viewer and target pair. Every placeholder and change listener belongs to [scope] and ends with it;
  * closing the registry ends them sooner. Registering a key twice is a wiring bug and throws.
  */
 @SculkStable
 public class PlaceholderRegistry(
     internal val scope: SculkScope,
     internal val clock: SculkClock = SculkClock.SYSTEM,
-    /** Values kept per placeholder; a relational placeholder keeps this many squared, as its values are per viewer and target. */
+    /** Values kept per global or audience placeholder. */
     public val cacheSize: Int = DEFAULT_CACHE_SIZE,
+    /** Values kept per relational placeholder, one per viewer and target pair. */
+    public val relationalCacheSize: Int = DEFAULT_RELATIONAL_CACHE_SIZE,
 ) : SculkHandle {
     private val lock = Any()
     private val byTag = ConcurrentHashMap<String, SculkPlaceholder<*>>()
@@ -52,11 +54,9 @@ public class PlaceholderRegistry(
 
     init {
         require(cacheSize > 0) { "A placeholder cache holds at least one value, but cacheSize was $cacheSize." }
+        require(relationalCacheSize > 0) { "A relational cache holds at least one pair, but was $relationalCacheSize." }
         scope.resources.own(this)
     }
-
-    // Values of a relational placeholder are per pair, so cacheSize viewers each seeing cacheSize targets fit without thrashing.
-    private val relationalCacheSize: Int = (cacheSize.toLong() * cacheSize).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 
     /** Every open placeholder, ordered by tag: for listing, or for a bridge to another placeholder plugin. */
     public val registered: List<SculkPlaceholder<*>> get() = byTag.values.sortedBy { it.key.tag }
@@ -219,6 +219,9 @@ public class PlaceholderRegistry(
     public companion object {
         /** Values kept per placeholder: enough for every player on a large server with a few argument lists each. */
         public const val DEFAULT_CACHE_SIZE: Int = 1024
+
+        /** Pairs kept per relational placeholder: 128 players each seeing 128 others, or more players seeing fewer. */
+        public const val DEFAULT_RELATIONAL_CACHE_SIZE: Int = 16_384
     }
 }
 

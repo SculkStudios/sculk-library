@@ -106,8 +106,8 @@ class RefreshTest {
     }
 
     @Test
-    fun `a relational placeholder keeps a value for each pair of as many viewers and targets as the cache size`() {
-        val bounded = PlaceholderRegistry(scope.child("bounded"), clock, cacheSize = 2)
+    fun `a relational placeholder keeps a value for each pair, up to its own cache size`() {
+        val bounded = PlaceholderRegistry(scope.child("bounded"), clock, cacheSize = 1, relationalCacheSize = 4)
         var computed = 0
         val colour = bounded.relational("teams:colour", Refresh.UntilInvalidated) { ++computed }
         val pairs = listOf(steve to alex, alex to steve, steve to steve, alex to alex)
@@ -118,7 +118,7 @@ class RefreshTest {
 
     @Test
     fun `a relational placeholder's values stay bounded, least recently used first out`() {
-        val bounded = PlaceholderRegistry(scope.child("bounded"), clock, cacheSize = 2)
+        val bounded = PlaceholderRegistry(scope.child("bounded"), clock, cacheSize = 1, relationalCacheSize = 4)
         val colour = bounded.relational("teams:colour", Refresh.UntilInvalidated) { "red" }
         val players = listOf(steve, alex, Viewer("Notch"))
         players.forEach { viewer -> players.forEach { target -> colour.value(viewer, target) } }
