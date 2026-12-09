@@ -1,8 +1,8 @@
 # Sculk Studio 6 — Contributor & AI Guide
 
 Sculk Studio is a Kotlin platform for Paper, Folia, Canvas and Velocity plugins. Version 6 is a
-ground-up rewrite on branch `dev`; `main` carries 5.x until 6.0 ships. Read `REBUILD.md` first: it has
-the milestones, the decisions already taken and the release blockers.
+ground-up rewrite, released as 6.0.0; `main` carries 6, `dev` is where work lands, and 5.x lives on
+the `5.x` branch. `REBUILD.md` records the milestones and the decisions already taken.
 
 ## Where things are
 
@@ -66,4 +66,5 @@ test plugins, never published · `tooling/*` build tooling · `docs` documentati
 ## Git
 
 Conventional commits authored by the maintainer only; no co-author trailers and no AI mentions.
-Work on `dev` or a branch from it; never commit 6 work to `main` until 6.0 replaces it.
+Work on `dev` or a branch from it; `main` changes only through a pull request from `dev`, and a
+release is a `v*` tag on `main`. 5.x fixes go to the `5.x` branch.

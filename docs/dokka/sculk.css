@@ -1,11 +1,12 @@
 /*
  * The API reference in the docs site's own look: one true-black ground, white and grey type,
- * Poppins for text and JetBrains Mono for code. Dokka's light and dark themes are both mapped to
+ * Poppins for text and Geist Mono for code. Dokka's light and dark themes are both mapped to
  * it, so a reader's stored theme preference cannot bring back the default palette.
  */
 @font-face { font-family: 'Poppins'; font-weight: 400; font-display: swap; src: url('/fonts/poppins-latin-400-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Poppins'; font-weight: 500; font-display: swap; src: url('/fonts/poppins-latin-500-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Poppins'; font-weight: 600; font-display: swap; src: url('/fonts/poppins-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Geist Mono'; font-weight: 100 900; font-display: swap; src: url('/fonts/geist-mono-latin-wght-normal.woff2') format('woff2'); }
 
 :root,
 .theme-dark {
@@ -14,7 +15,7 @@
 	--dokka-logo-height: 26px;
 	--dokka-logo-width: 26px;
 	--font-family-default: 'Poppins', system-ui, sans-serif;
-	--font-family-mono: 'JetBrains Mono', ui-monospace, monospace;
+	--font-family-mono: 'Geist Mono', ui-monospace, monospace;
 	--color-background: #000;
 	--color-background-page: #000;
 	--color-background-page-dt: #000;
@@ -40,17 +41,17 @@
 	--toc-link-hover-gradient: none;
 	--toc-button-hover-gradient: none;
 	--content-max-width: 920px;
-	--color-cd-keyword: #cba6f7;
-	--color-cd-keyword-alternative: #cba6f7;
-	--color-cd-function: #89b4fa;
-	--color-cd-function-alternative: #89b4fa;
-	--color-cd-builtin: #f9e2af;
-	--color-cd-builtin-alternative: #f9e2af;
-	--color-cd-number: #fab387;
-	--color-cd-number-alternative: #fab387;
-	--color-cd-operator: #94e2d5;
-	--color-cd-operator-alternative: #94e2d5;
-	--color-cd-punctuation: #9399b2;
+	--color-cd-keyword: #c792ff;
+	--color-cd-keyword-alternative: #c792ff;
+	--color-cd-function: #6cb6ff;
+	--color-cd-function-alternative: #6cb6ff;
+	--color-cd-builtin: #ffd166;
+	--color-cd-builtin-alternative: #ffd166;
+	--color-cd-number: #ffa657;
+	--color-cd-number-alternative: #ffa657;
+	--color-cd-operator: #67e8f9;
+	--color-cd-operator-alternative: #67e8f9;
+	--color-cd-punctuation: #8f8f8f;
 }
 
 body { background: #000; -webkit-font-smoothing: antialiased; }
@@ -76,7 +77,7 @@ body { background: #000; -webkit-font-smoothing: antialiased; }
 /* Hidden visually only: Dokka's filter script reads these to decide which rows to show. */
 .filter-section, .platform-bookmarks-row { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
-/* Code: Catppuccin Mocha's hues on the site's code ground. */
+/* Code: the Sculk theme's hues on the site's code ground. */
 .sample-container, .cover .platform-hinted, div.highlight, pre.code, code.block { background: #121212; border: 1px solid #2e2e2e; border-radius: 10px; }
 code, pre { font-family: var(--font-family-mono); }
 

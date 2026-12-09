@@ -57,8 +57,8 @@ before yours.
 
 ```kotlin title="build.gradle.kts"
 dependencies {
-    implementation("studio.sculk:sculk-luckperms:6.0.0")
-    implementation("studio.sculk:sculk-vault:6.0.0")
+    implementation("studio.sculk:sculk-luckperms")
+    implementation("studio.sculk:sculk-vault")
 }
 ```
 
@@ -196,7 +196,10 @@ Folia bundles it disabled. On a proxy the tick metrics fail with `UnsupportedCap
 
 ```kotlin
 val metrics = serverMetrics().getOrNull()
-val busy = metrics?.tps(TpsWindow.MINUTES_1)?.getOrNull()?.let { it < 18.0 } ?: false
+val busy = metrics
+    ?.tps(TpsWindow.MINUTES_1)
+    ?.getOrNull()
+    ?.let { it < 18.0 } ?: false
 ```
 
 ## Custom items: Nexo, Oraxen, ItemsAdder and CraftEngine
@@ -261,7 +264,10 @@ unregisters it when the plugin scope closes, or a narrower scope you pass:
 ```kotlin
 @OptIn(SculkExperimental::class)
 override suspend fun start() {
-    sculk.publishService<VotesApi>(VotesService(database), ServicePriority.Normal)
+    sculk.publishService<VotesApi>(
+        VotesService(database),
+        ServicePriority.Normal,
+    )
 }
 ```
 

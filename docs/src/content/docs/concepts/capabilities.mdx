@@ -41,7 +41,8 @@ fun describeDialogs(sculk: PaperRuntime): String =
     when (val dialogs = sculk.capabilities[PaperCapabilities.DIALOGS]) {
         is Capability.Native -> "Dialogs are available."
         is Capability.Emulated -> "Dialogs are emulated: ${dialogs.how}."
-        is Capability.Degraded -> "Dialogs work without ${dialogs.missing.joinToString()}."
+        is Capability.Degraded ->
+            "Dialogs work without ${dialogs.missing.joinToString()}."
         is Capability.Unavailable -> "No dialogs: ${dialogs.reason}."
     }
 ```
@@ -58,7 +59,9 @@ import studio.sculk.canvas.CanvasSupport
 import studio.sculk.paper.PaperRuntime
 
 fun regionDataOrNull(sculk: PaperRuntime): CanvasRegionData? =
-    when (val regionData = sculk.capabilities.service(CanvasSupport.REGION_DATA)) {
+    when (
+        val regionData = sculk.capabilities.service(CanvasSupport.REGION_DATA)
+    ) {
         is SculkResult.Success -> regionData.value
         is SculkFailure -> {
             sculk.log.info(regionData.describe())
@@ -92,7 +95,7 @@ server runs.
 Each resolves to `Native(Unit)` or `Unavailable("added in ...")`. The feature modules read them to
 choose a path: dialogs fall back to their `fallback` on 1.21.4, and the config editor uses a menu
 there. The full capability table, with the fallback planned
-for each feature, is in [`COMPATIBILITY.md`](https://github.com/SculkStudios/sculk-library/blob/dev/COMPATIBILITY.md#capabilities).
+for each feature, is in [`COMPATIBILITY.md`](https://github.com/SculkStudios/sculk-library/blob/main/COMPATIBILITY.md#capabilities).
 
 [Canvas](/start/canvas/) adds `CanvasSupport.REGION_DATA`, `OWNERSHIP`, `WORLDS` and the
 experimental `TICK_MANAGER`, which resolve as `Unavailable` on Paper and Folia.
@@ -106,7 +109,8 @@ import studio.sculk.capability.CapabilityKey
 
 interface Payouts
 
-val PAYOUTS: CapabilityKey<Payouts> = CapabilityKey("myplugin.payouts", "Economy payouts")
+val PAYOUTS: CapabilityKey<Payouts> =
+    CapabilityKey("myplugin.payouts", "Economy payouts")
 ```
 
 Ids are lower-case words separated by dots or hyphens. Two keys sharing an id are a wiring bug

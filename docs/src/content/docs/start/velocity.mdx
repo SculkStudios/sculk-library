@@ -26,7 +26,7 @@ repositories {
 
 dependencies {
     compileOnly("com.velocitypowered:velocity-api:4.3.1")
-    implementation("studio.sculk:sculk-velocity:6.0.0")
+    implementation("studio.sculk:sculk-velocity")
 }
 
 kotlin {
@@ -87,7 +87,10 @@ class MyProxyPlugin @Inject constructor(
     container: PluginContainer,
 ) : SculkVelocityPlugin(proxy, logger, dataDirectory, container) {
     override suspend fun start() {
-        sculk.scope.repeating(periodTicks = 20 * 60, context = ExecutionContext.Proxy) {
+        sculk.scope.repeating(
+            periodTicks = 20 * 60,
+            context = ExecutionContext.Proxy,
+        ) {
             logger.info("${proxy.playerCount} players online.")
         }
     }
@@ -168,7 +171,9 @@ import java.nio.file.Files
 // in MyProxyPlugin
 override suspend fun start() {
     sculk.scope.launch {
-        val motd = withAsync { Files.readString(dataDirectory.resolve("motd.txt")) }
+        val motd = withAsync {
+            Files.readString(dataDirectory.resolve("motd.txt"))
+        }
         logger.info("Loaded a message of the day of ${motd.length} characters.")
     }
 }

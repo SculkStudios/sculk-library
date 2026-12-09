@@ -24,7 +24,7 @@ with views and states; its states map to the same idea as Sculk's state, but its
 
 ```kotlin title="build.gradle.kts"
 dependencies {
-    implementation("studio.sculk:sculk-inventory:6.0.0")
+    implementation("studio.sculk:sculk-inventory")
 }
 ```
 
@@ -66,8 +66,14 @@ gui.show(player);
 **Before: triumph-gui**
 
 ```java foreign
-PaginatedGui gui = Gui.paginated().title(Component.text("Shop")).rows(4).pageSize(27).create();
-for (ItemStack stack : offerStacks) gui.addItem(new GuiItem(stack, event -> buy(event)));
+PaginatedGui gui = Gui.paginated()
+    .title(Component.text("Shop"))
+    .rows(4)
+    .pageSize(27)
+    .create();
+for (ItemStack stack : offerStacks) {
+    gui.addItem(new GuiItem(stack, event -> buy(event)));
+}
 
 gui.setItem(4, 1, new GuiItem(Material.ARROW, event -> gui.previous()));
 gui.setItem(4, 9, new GuiItem(Material.ARROW, event -> gui.next()));
@@ -84,10 +90,16 @@ PagedGui<Item> gui = PagedGui.itemsBuilder()
         "xxxxxxxxx",
         "#########")
     .addIngredient('x', Markers.CONTENT_LIST_SLOT_HORIZONTAL)
-    .setContent(items)   // List<Item>, each built with Item.builder()...addClickHandler(...)
+    // List<Item>, each built with Item.builder()...addClickHandler(...)
+    .setContent(items)
     .build();
 
-Window.builder().setViewer(player).setUpperGui(gui).setTitle(Component.text("Shop")).build().open();
+Window.builder()
+    .setViewer(player)
+    .setUpperGui(gui)
+    .setTitle(Component.text("Shop"))
+    .build()
+    .open();
 ```
 
 **After: Sculk**
@@ -100,17 +112,27 @@ import studio.sculk.item.item
 
 data class ShopPage(val number: Int = 0)
 
-private val previousArrow = item(Material.ARROW) { name = "<muted>Previous page" }
+private val previousArrow = item(Material.ARROW) {
+    name = "<muted>Previous page"
+}
 private val nextArrow = item(Material.ARROW) { name = "<muted>Next page" }
 
 private val shop = menu<ShopPage>(MenuLayout.chest(4)) {
     title("<primary>Shop")
     render { state ->
-        val page = paginate((0 until 27).toList(), offers, state.number, icon = ::icon) { offer ->
+        val slots = (0 until 27).toList()
+        val current = state.number
+        val page = paginate(slots, offers, current, icon = ::icon) { offer ->
             close()
             buy(player, offer)
         }
-        pager(page, previousSlot = 27, nextSlot = 35, previousIcon = previousArrow, nextIcon = nextArrow) { number ->
+        pager(
+            page,
+            previousSlot = 27,
+            nextSlot = 35,
+            previousIcon = previousArrow,
+            nextIcon = nextArrow,
+        ) { number ->
             update { it.copy(number = number) }
         }
     }
@@ -147,7 +169,8 @@ menus.show(player, shop, ShopPage())
 ```java foreign
 GuiItem counter = new GuiItem(new ItemStack(Material.LIME_DYE), event -> {
     count++;
-    pane.addItem(new GuiItem(labelFor(count)), 4, 0);   // replace the label by hand
+    // replace the label by hand
+    pane.addItem(new GuiItem(labelFor(count)), 4, 0);
     gui.update();
 });
 ```
@@ -169,7 +192,9 @@ data class Counter(val count: Int = 0)
 private val counter = menu<Counter>(MenuLayout.HOPPER) {
     title("<primary>Counter")
     render { state ->
-        slot(0, item(Material.LIME_DYE) { name = "Add" }) { update { it.copy(count = it.count + 1) } }
+        slot(0, item(Material.LIME_DYE) { name = "Add" }) {
+            update { it.copy(count = it.count + 1) }
+        }
         slot(2, item(Material.PAPER) { name = "Count ${state.count}" })
     }
 }
@@ -189,9 +214,13 @@ import studio.sculk.inventory.textPrompt
 
 menus.prompt(player, textPrompt("<primary>Name your shop") {
     initial = "My shop"
-    check { name -> if (name.length in 3..16) null else "<danger>3 to 16 characters" }
+    check { name ->
+        if (name.length in 3..16) null else "<danger>3 to 16 characters"
+    }
     onAnswer { player, name -> shops.rename(player, name) }
-    onCancel { player -> player.sendMessage(Component.text("Kept the old name.")) }
+    onCancel { player ->
+        player.sendMessage(Component.text("Kept the old name."))
+    }
 })
 ```
 
@@ -252,8 +281,7 @@ sculk.scope.launch {
 - **Menus players put items into.** `allowPlayerInventory = true` lets players move things in their
   own inventory while a menu is open, but nothing from it reaches the menu. A storage or crafting-style
   menu, where players deposit items, is not something `sculk-inventory` builds.
-- **Scrolling and tabbed menus.** The sources for `sculk-inventory` on `dev` have `paginate` and
-  `pager` only. Use a page in your state and `show(otherMenu, state)` to switch between views.
+- **Scrolling and tabbed menus.** `sculk-inventory` 6.0 has `paginate` and `pager` only. Use a page in your state and `show(otherMenu, state)` to switch between views.
 - **IF's XML GUIs and its other GUI types** (furnace, brewing, and so on). The native views are
   `textPrompt`, `signPrompt` and `tradeMenu`.
 - **InvUI's asynchronous and cycling items** (`async`, `setCyclingItemProvider`, `updatePeriodically`).

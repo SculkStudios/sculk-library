@@ -20,7 +20,8 @@ Read that guide for the full API; here you only translate what you have. The com
 
 ```kotlin title="build.gradle.kts"
 dependencies {
-    implementation("studio.sculk:sculk-commands-paper:6.0.0")    // or sculk-commands-velocity
+    // or sculk-commands-velocity
+    implementation("studio.sculk:sculk-commands-paper")
 }
 ```
 
@@ -45,7 +46,8 @@ public class PayCommand extends BaseCommand {
     @CommandPermission("economy.pay")
     @Syntax("<player> <amount>")
     public void onPay(Player sender, OnlinePlayer target, double amount) {
-        sender.sendMessage("Sent " + amount + " coins to " + target.getPlayer().getName());
+        String name = target.getPlayer().getName();
+        sender.sendMessage("Sent " + amount + " coins to " + name);
     }
 }
 
@@ -76,7 +78,11 @@ lamp.register(new PayCommands());
 public class PayCommands {
     @Command("pay <target> <amount>")
     @Permission("economy.pay")
-    public void pay(CommandSourceStack source, @Argument("target") String target, @Argument("amount") double amount) {
+    public void pay(
+        CommandSourceStack source,
+        @Argument("target") String target,
+        @Argument("amount") double amount
+    ) {
         // ...
     }
 }
@@ -110,7 +116,11 @@ private val pay = command("pay") {
     val target = onlinePlayer("player")
     val amount = double("amount", min = 0.01)
     player {
-        reply("<success>Sent <amount> coins to <target>.", "amount" to this[amount], "target" to this[target].name)
+        reply(
+            "<success>Sent <amount> coins to <target>.",
+            "amount" to this[amount],
+            "target" to this[target].name,
+        )
     }
 }
 
@@ -136,14 +146,19 @@ override suspend fun start() {
 
 ```java foreign
 @CommandCompletion("@players @nothing")
-public void onPay(Player sender, OnlinePlayer target, double amount) { /* ... */ }
+public void onPay(Player sender, OnlinePlayer target, double amount) {
+    /* ... */
+}
 ```
 
 **Before: Lamp**
 
 ```java foreign
 @Command("difficulty")
-public void difficulty(CommandActor actor, @Suggest({"easy", "normal", "hard"}) String level) { }
+public void difficulty(
+    CommandActor actor,
+    @Suggest({"easy", "normal", "hard"}) String level
+) { }
 ```
 
 
@@ -177,7 +192,11 @@ the client suggests them.
 @CommandPermission("economy.admin")
 public class EconomyCommand extends BaseCommand {
     @Subcommand("give|add")
-    public void onGive(CommandSender sender, OnlinePlayer target, double amount) { /* ... */ }
+    public void onGive(
+        CommandSender sender,
+        OnlinePlayer target,
+        double amount
+    ) { /* ... */ }
 
     @Subcommand("reset")
     public void onReset(CommandSender sender) { /* ... */ }
@@ -188,7 +207,9 @@ public class EconomyCommand extends BaseCommand {
 
 ```java foreign
 @Command("economy give")
-public void give(BukkitCommandActor actor, Player target, double amount) { /* ... */ }
+public void give(BukkitCommandActor actor, Player target, double amount) {
+    /* ... */
+}
 ```
 
 
@@ -201,7 +222,9 @@ private val economy = command("economy", "eco") {
     literal("give", "add") {
         val target = onlinePlayer("player")
         val amount = double("amount", min = 0.01)
-        executes { balances.merge(this[target].uniqueId, this[amount], Double::plus) }
+        executes {
+            balances.merge(this[target].uniqueId, this[amount], Double::plus)
+        }
     }
     literal("reset") {
         confirm(10.seconds)
@@ -222,11 +245,15 @@ from the tree, so you do not write help text.
 ```java foreign
 // ACF
 @Default
-public void onBalance(Player sender, @Optional OnlinePlayer target) { /* ... */ }
+public void onBalance(Player sender, @Optional OnlinePlayer target) {
+    /* ... */
+}
 
 // Lamp
 @Command("balance")
-public void balance(BukkitCommandActor actor, @Optional Player target) { /* ... */ }
+public void balance(BukkitCommandActor actor, @Optional Player target) {
+    /* ... */
+}
 ```
 
 
@@ -237,7 +264,12 @@ private val balance = command("balance", "bal") {
     val target = onlinePlayer("player").optional()
     player {
         val whose = this[target] ?: player
-        reply("<primary><name></primary> has <value><coins></value> coins.", "name" to whose.name, "coins" to (balances[whose.uniqueId] ?: 0.0))
+        val coins = balances[whose.uniqueId] ?: 0.0
+        reply(
+            "<primary><name></primary> has <value><coins></value> coins.",
+            "name" to whose.name,
+            "coins" to coins,
+        )
     }
 }
 
@@ -247,7 +279,8 @@ private val grant = command("grant") {
     val amount = flag("amount", Arguments.double(min = 0.01), short = 'n')
     cooldown(30.seconds)
     executes {
-        balances.merge(this[target].uniqueId, this[amount] ?: 100.0, Double::plus)
+        val coins = this[amount] ?: 100.0
+        balances.merge(this[target].uniqueId, coins, Double::plus)
         if (!this[silent]) reply("<success>Granted coins.")
     }
 }

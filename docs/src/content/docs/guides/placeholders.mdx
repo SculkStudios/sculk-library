@@ -16,11 +16,11 @@ compiled: true
 MiniMessage tags: `shop:balance` is written `<shop_balance>` in any template rendered with
 [`sculk-text`](/guides/text/). It is platform-neutral and runs the same on Paper, Folia, Canvas and
 Velocity. The design is recorded in
-[ADR-0026](https://github.com/SculkStudios/sculk-library/blob/dev/docs/adr/0026-placeholders.md).
+[ADR-0026](https://github.com/SculkStudios/sculk-library/blob/main/docs/adr/0026-placeholders.md).
 
 ```kotlin title="build.gradle.kts"
 dependencies {
-    implementation("studio.sculk:sculk-placeholders:6.0.0")
+    implementation("studio.sculk:sculk-placeholders")
 }
 ```
 
@@ -66,20 +66,29 @@ fun `a balance renders per player and changes after a payment`() {
     ) { uniqueId?.let(balances::get) }
 
     val template = "<primary>Balance: <shop_balance>"
-    assertEquals("Balance: 120.00", text.render(template, placeholders.resolver(steve)).plain())
+    val before = text.render(template, placeholders.resolver(steve))
+    assertEquals("Balance: 120.00", before.plain())
 
     balances[steve.uniqueId] = 1_095.5
     balance.invalidate(steve)
-    assertEquals("Balance: 1,095.50", text.render(template, placeholders.resolver(steve)).plain())
+    val after = text.render(template, placeholders.resolver(steve))
+    assertEquals("Balance: 1,095.50", after.plain())
 }
 
 @Test
 fun `a nametag shows the target's rank and how the viewer relates to them`() {
     val teams = mapOf(steve.uniqueId to "red", alex.uniqueId to "blue")
-    placeholders.audience("shop:rank") { if (uniqueId == steve.uniqueId) "Owner" else "Member" }
-    placeholders.relational("teams:relation") { if (teams[viewerId] == teams[targetId]) "ally" else "enemy" }
+    placeholders.audience("shop:rank") {
+        if (uniqueId == steve.uniqueId) "Owner" else "Member"
+    }
+    placeholders.relational("teams:relation") {
+        if (teams[viewerId] == teams[targetId]) "ally" else "enemy"
+    }
 
-    val nametag = text.render("[<shop_rank>] <teams_relation>", placeholders.resolver(viewer = alex, target = steve))
+    val nametag = text.render(
+        "[<shop_rank>] <teams_relation>",
+        placeholders.resolver(viewer = alex, target = steve),
+    )
     assertEquals("[Owner] enemy", nametag.plain())
 }
 ```
@@ -105,10 +114,17 @@ returns it as a `SculkFailure.InvalidInput` naming the argument.
 ```kotlin
 @Test
 fun `a statistic is chosen by the tag's argument`() {
-    val stat = PlaceholderArgument.choice("stat", mapOf("kills" to 12, "deaths" to 3))
-    placeholders.audience("stats:value", arguments = listOf(stat)) { this[stat] }
+    val stat = PlaceholderArgument.choice(
+        "stat",
+        mapOf("kills" to 12, "deaths" to 3),
+    )
+    placeholders.audience("stats:value", arguments = listOf(stat)) {
+        this[stat]
+    }
 
-    val line = text.render("K <stats_value:kills> / D <stats_value:deaths> / <stats_value:assists>", placeholders.resolver(steve))
+    val template =
+        "K <stats_value:kills> / D <stats_value:deaths> / <stats_value:assists>"
+    val line = text.render(template, placeholders.resolver(steve))
     assertEquals("K 12 / D 3 / <stats_value:assists>", line.plain())
 }
 ```
@@ -143,18 +159,25 @@ when the policy says the value is stale.
 @Test
 fun `a value loaded from a database never makes a render wait`() {
     var stored = 7
-    placeholders.audienceAsync("shop:top", Refresh.Every(30.seconds), initial = "…") {
-        stored.toString() // stands in for a suspending repository call
+    placeholders.audienceAsync(
+        "shop:top",
+        Refresh.Every(30.seconds),
+        initial = "…",
+    ) {
+        // stands in for a suspending repository call
+        stored.toString()
     }
     val resolver = placeholders.resolver(steve)
 
     assertEquals("Top …", text.render("Top <shop_top>", resolver).plain())
-    executor.tick() // the load runs in the async context
+    // the load runs in the async context
+    executor.tick()
     assertEquals("Top 7", text.render("Top <shop_top>", resolver).plain())
 
     stored = 3
     clock.advance(30.seconds)
-    assertEquals("Top 7", text.render("Top <shop_top>", resolver).plain()) // stale while it reloads
+    // stale while it reloads
+    assertEquals("Top 7", text.render("Top <shop_top>", resolver).plain())
     executor.tick()
     assertEquals("Top 3", text.render("Top <shop_top>", resolver).plain())
 }
@@ -185,12 +208,21 @@ fun `a sidebar learns which players' lines changed`() {
         when (change) {
             is PlaceholderChange.Audience -> dirty += change.uniqueId
             is PlaceholderChange.Relation -> dirty += change.viewer
-            is PlaceholderChange.Everyone -> dirty += listOf(steve.uniqueId, alex.uniqueId)
+            is PlaceholderChange.Everyone -> {
+                dirty += listOf(steve.uniqueId, alex.uniqueId)
+            }
         }
     }
-    val balance = placeholders.audience("shop:balance", Refresh.UntilInvalidated) { uniqueId?.let(balances::get) ?: 0.0 }
-    val wealth = placeholders.audience("shop:wealth", Refresh.UntilInvalidated) {
-        if ((balance.value(audience).getOrNull() ?: 0.0) > 1_000) "rich" else "modest"
+    val balance = placeholders.audience(
+        "shop:balance",
+        Refresh.UntilInvalidated,
+    ) { uniqueId?.let(balances::get) ?: 0.0 }
+    val wealth = placeholders.audience(
+        "shop:wealth",
+        Refresh.UntilInvalidated,
+    ) {
+        val amount = balance.value(audience).getOrNull() ?: 0.0
+        if (amount > 1_000) "rich" else "modest"
     }
     wealth.invalidateWith(balance)
 
@@ -215,7 +247,8 @@ directions. Each is used only when its plugin is installed; otherwise its entry 
 ```kotlin
 val papi = placeholderApi(sculk).getOrThrow()
 papi.export(placeholders, "shop").getOrThrow()
-val line = text.render("<primary>Rank: <papi:'luckperms_primary_group_name'>", papi.resolver(player))
+val template = "<primary>Rank: <papi:'luckperms_primary_group_name'>"
+val line = text.render(template, papi.resolver(player))
 ```
 
 Output from another plugin's placeholders enters Sculk as a value, never as markup. Both bridges

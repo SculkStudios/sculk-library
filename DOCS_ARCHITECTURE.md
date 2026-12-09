@@ -57,7 +57,7 @@ roadmap tables. A component it does not know fails the build. Site links point a
 export still holds JSX, an import or an MDX comment, `llms.txt` does not link a page, or the API index
 misses a module whose ABI dump is not empty.
 `public/_headers` serves `.md` as `text/markdown` and adds a `Link` header pointing at `llms.txt`.
-`bun run test` runs the transform's and the API scanner's unit tests.
+`bun run test` runs the transform's, the API scanner's and the code width check's unit tests.
 
 The API index reads the module sources, not the ABI dumps: explicit API mode makes `public` mandatory,
 a member inherits its type's stability marker, and `@SculkInternal` declarations are left out.
@@ -92,6 +92,23 @@ A compiled page shows "Compiled on every build" in its margin and its Markdown h
 Nothing else may claim an example is tested. The classpath is every published library, the test kits,
 and the plugin and library APIs those modules compile against (Velocity, LuckPerms, JDA, Ktor and the
 rest), except Canvas's API, a second copy of Bukkit.
+
+## Code block width
+
+A code block shows about 80 columns of Geist Mono in the reading column; a longer line soft-wraps
+mid-statement. `src/lib/code-width.mjs` fails `bun run build` before anything renders, and its test
+fails `bun run test`, when a page has a fence line wider than 80 columns (after the fence's own
+indentation, a tab counting four) or a fence without a language (`sh` for shell commands).
+`bun src/lib/code-width.mjs` lists the problems without building.
+
+Examples follow the Kotlin style guide within that width: leading-dot chains one call per line,
+long argument lists one per line with trailing commas, a long value built on a line of its own
+rather than a string split mid-word, and a comment on its own line above its statement unless the
+line still fits with one space before `//`. Comments are never column-aligned.
+
+A line that cannot be broken is allowed only in a fence marked `long-lines`, which exempts that
+whole fence: a long URL or class name, or program output quoted verbatim, which hand-wrapping would
+misquote. Use it for nothing else.
 
 ## Search
 

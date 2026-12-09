@@ -4,6 +4,8 @@ import Legend from '../components/Legend.astro';
 import Masthead from '../components/Masthead.astro';
 import Search from '../components/Search.astro';
 import type { NavSection } from '../lib/nav';
+import poppins400 from '@fontsource/poppins/files/poppins-latin-400-normal.woff2?url';
+import poppins600 from '@fontsource/poppins/files/poppins-latin-600-normal.woff2?url';
 
 interface Props {
 	title: string;
@@ -17,6 +19,7 @@ interface Props {
 const { title, description, sections, current, markdown } = Astro.props;
 const pageTitle = title.includes('Sculk Studio') ? title : `${title} · Sculk Studio`;
 const canonical = new URL(Astro.url.pathname, Astro.site);
+const card = new URL('/social-card.png', Astro.site);
 ---
 <!doctype html>
 <html lang="en" data-platform="paper">
@@ -26,13 +29,23 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
 		<title>{pageTitle}</title>
 		<meta name="description" content={description} />
 		<link rel="canonical" href={canonical} />
+		<link rel="preload" href={poppins400} as="font" type="font/woff2" crossorigin />
+		<link rel="preload" href={poppins600} as="font" type="font/woff2" crossorigin />
 		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+		<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 		<link rel="sitemap" href="/sitemap-index.xml" />
-		{markdown && <link rel="alternate" type="text/markdown" href={markdown} />}		<meta name="theme-color" content="#000000" />
+		{markdown && <link rel="alternate" type="text/markdown" href={markdown} />}
+		<meta name="theme-color" content="#000000" />
+		<meta property="og:site_name" content="Sculk Studio" />
 		<meta property="og:title" content={pageTitle} />
 		<meta property="og:description" content={description} />
 		<meta property="og:type" content="website" />
 		<meta property="og:url" content={canonical} />
+		<meta property="og:image" content={card} />
+		<meta property="og:image:width" content="1200" />
+		<meta property="og:image:height" content="630" />
+		<meta property="og:image:alt" content="Sculk Studio" />
+		<meta name="twitter:card" content="summary_large_image" />
 		<script is:inline>
 			// Before first paint, so the support marks never flash the wrong platform.
 			try {
@@ -95,20 +108,29 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
 			if (rail && here && here.offsetTop > rail.clientHeight - 80) rail.scrollTop = here.offsetTop - rail.clientHeight / 2;
 			const toggle = document.querySelector<HTMLButtonElement>('[data-menu-toggle]');
 			const page = document.querySelector<HTMLElement>('.page');
-			// The phone menu: opens on the current page, locks the page behind it, and closes on Escape.
+			const behind = [...document.querySelectorAll<HTMLElement>('.page > .sheet, .page > .margin')];
+			// The phone menu: opens on the current page; the page behind it is locked and inert, so neither
+			// scrolling nor Tab reaches content the menu covers.
 			const setMenu = (open: boolean) => {
 				if (!page || !toggle) return;
 				page.dataset.menu = open ? 'open' : '';
 				toggle.setAttribute('aria-expanded', String(open));
 				toggle.setAttribute('aria-label', open ? 'Close the contents' : 'Open the contents');
 				document.body.style.overflow = open ? 'hidden' : '';
+				for (const region of behind) region.inert = open;
 				const current = rail?.querySelector<HTMLElement>('[aria-current="page"]');
 				const heading = current?.closest('ul')?.previousElementSibling as HTMLElement | null | undefined;
 				if (open && rail && heading) rail.scrollTop = heading.offsetTop - 12;
 			};
 			toggle?.addEventListener('click', () => setMenu(page?.dataset.menu !== 'open'));
 			document.addEventListener('keydown', (event) => {
-				if (event.key === 'Escape' && page?.dataset.menu === 'open') setMenu(false);
+				if (event.key !== 'Escape' || page?.dataset.menu !== 'open') return;
+				setMenu(false);
+				toggle?.focus();
+			});
+			// The menu exists only below the 860px breakpoint in site.css; widening the window past it closes the menu.
+			matchMedia('(max-width: 860px)').addEventListener('change', (query) => {
+				if (!query.matches && page?.dataset.menu === 'open') setMenu(false);
 			});
 		</script>
 	</body>

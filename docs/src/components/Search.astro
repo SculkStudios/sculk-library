@@ -1,10 +1,13 @@
 <dialog class="search-dialog" data-search aria-label="Search the documentation">
 	<div class="search-field">
 		<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.5"></circle><path d="M11 11l3.5 3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path></svg>
-		<input type="search" placeholder="Search guides, APIs and config keys" aria-label="Search" aria-controls="search-results" autocomplete="off" spellcheck="false" />
+		<input type="search" role="combobox" placeholder="Search guides, APIs and config keys" aria-label="Search" aria-controls="search-results" aria-expanded="false" aria-autocomplete="list" autocomplete="off" spellcheck="false" />
 		<span class="kbd">Esc</span>
 	</div>
-	<div class="search-results" id="search-results" role="listbox" aria-label="Results"></div>
+	<div class="search-results">
+		<p class="search-empty" role="status" data-search-status></p>
+		<div id="search-results" role="listbox" aria-label="Results"></div>
+	</div>
 	<div class="search-foot"><span><span class="kbd">↑</span> <span class="kbd">↓</span> to move</span><span><span class="kbd">Enter</span> to open</span></div>
 </dialog>
 <script>
@@ -17,13 +20,35 @@
 
 	const dialog = document.querySelector<HTMLDialogElement>('[data-search]');
 	const input = dialog?.querySelector<HTMLInputElement>('input');
-	const list = dialog?.querySelector<HTMLDivElement>('.search-results');
+	const list = dialog?.querySelector<HTMLDivElement>('#search-results');
+	const status = dialog?.querySelector<HTMLParagraphElement>('[data-search-status]');
 	let pagefind: Pagefind | null = null;
 	let selected = -1;
 	let runId = 0;
 
+	// The status line is a live region: screen readers hear the result count or why there is none.
+	// A count is spoken only; a message is also shown.
+	function announce(message: string, visible = true) {
+		if (!status) return;
+		status.textContent = message;
+		status.classList.toggle('visually-hidden', !visible);
+	}
+
 	function show(message: string) {
-		if (list) list.innerHTML = `<p class="search-empty">${message}</p>`;
+		if (list) list.replaceChildren();
+		input?.setAttribute('aria-expanded', 'false');
+		input?.removeAttribute('aria-activedescendant');
+		selected = -1;
+		announce(message);
+	}
+
+	function fill(links: HTMLAnchorElement[]) {
+		if (!list) return;
+		links.forEach((link, i) => { link.id = `search-option-${i}`; });
+		list.replaceChildren(...links);
+		input?.setAttribute('aria-expanded', String(links.length > 0));
+		input?.removeAttribute('aria-activedescendant');
+		selected = -1;
 	}
 
 	async function load(): Promise<Pagefind | null> {
@@ -50,6 +75,7 @@
 		const link = document.createElement('a');
 		link.href = url;
 		link.setAttribute('role', 'option');
+		link.tabIndex = -1;
 		const crumb = document.createElement('span');
 		crumb.className = 'where';
 		crumb.textContent = section;
@@ -68,10 +94,8 @@
 	}
 
 	function showStarts() {
-		if (!list) return;
-		list.innerHTML = '<p class="search-empty">Start here</p>';
-		for (const start of starts) list.append(result(start.section, start.title, start.url));
-		selected = -1;
+		fill(starts.map((start) => result(start.section, start.title, start.url)));
+		announce('Start here');
 	}
 
 	function select(index: number) {
@@ -79,6 +103,7 @@
 		if (items.length === 0) return;
 		selected = (index + items.length) % items.length;
 		items.forEach((item, i) => item.setAttribute('aria-selected', String(i === selected)));
+		input?.setAttribute('aria-activedescendant', items[selected].id);
 		items[selected].scrollIntoView({ block: 'nearest' });
 	}
 
@@ -91,9 +116,10 @@
 		const { results } = await engine.search(query);
 		const data = await Promise.all(results.slice(0, 8).map((result) => result.data()));
 		if (id !== runId) return;
-		if (data.length === 0) return show(`Nothing matches “${query.replace(/[<>&]/g, '')}”.`);
-		list.innerHTML = '';
-		for (const page of data) list.append(result(page.meta.section ?? 'Docs', page.meta.title ?? page.url, page.url, page.excerpt));
+		if (data.length === 0) return show(`Nothing matches “${query}”.`);
+		fill(data.map((page) => result(page.meta.section ?? 'Docs', page.meta.title ?? page.url, page.url, page.excerpt)));
+		const more = results.length > data.length ? `, showing the first ${data.length}` : '';
+		announce(`${results.length} ${results.length === 1 ? 'result' : 'results'}${more}`, false);
 		select(0);
 	}
 

@@ -25,7 +25,7 @@ supported Paper version, although Minecraft renamed every rule at 1.21.11. Besid
 
 ```kotlin title="build.gradle.kts"
 dependencies {
-    implementation("studio.sculk:sculk-world:6.0.0")
+    implementation("studio.sculk:sculk-world")
 }
 ```
 
@@ -42,10 +42,15 @@ Rules are `GameRuleKey` constants, named after their registry keys:
 import studio.sculk.world.GameRuleKey
 import studio.sculk.world.WorldRules
 
-val keep: Boolean = WorldRules.get(world, GameRuleKey.KEEP_INVENTORY).getOrThrow()
-val ticks: Int = WorldRules.get(world, GameRuleKey.RANDOM_TICK_SPEED).getOrThrow()
+val keep: Boolean = WorldRules
+    .get(world, GameRuleKey.KEEP_INVENTORY)
+    .getOrThrow()
+val ticks: Int = WorldRules
+    .get(world, GameRuleKey.RANDOM_TICK_SPEED)
+    .getOrThrow()
 
-// From any coroutine of your plugin's scope: hops to the global region and back.
+// From any coroutine of your plugin's scope:
+// hops to the global region and back.
 WorldRules.set(world, GameRuleKey.KEEP_INVENTORY, true)
 ```
 
@@ -83,14 +88,20 @@ Server owners write rule names in configs. `GameRuleKey.parse` accepts the new k
 
 ```yaml
 rules:
-  keepInventory: true        # the 1.21.4 name works on 26.3
-  random_tick_speed: 5       # so does the new key on 1.21.4
+  # the 1.21.4 name works on 26.3
+  keepInventory: true
+  # so does the new key on 1.21.4
+  random_tick_speed: 5
 ```
 
 ```kotlin
 for ((name, value) in settings.rules) {
-    val rule = WorldRules.resolve(name).getOrElse { failure -> logger.warning(failure.describe()); continue }
-    WorldRules.setText(world, rule, value).onFailure { logger.warning(it.describe()) }
+    val rule = WorldRules.resolve(name).getOrElse { failure ->
+        logger.warning(failure.describe())
+        continue
+    }
+    WorldRules.setText(world, rule, value)
+        .onFailure { logger.warning(it.describe()) }
 }
 ```
 
@@ -105,7 +116,9 @@ and the server's reason; 1.21.4 accepts any whole number.
 
 ```kotlin
 WorldRules.onChange(sculk.events, GameRuleKey.KEEP_INVENTORY) { change ->
-    logger.info("keep_inventory is now ${change.value} in ${change.world.key}, set by ${change.sender?.name ?: "a plugin"}")
+    val where = change.world.key
+    val by = change.sender?.name ?: "a plugin"
+    logger.info("keep_inventory is now ${change.value} in $where, set by $by")
 }
 ```
 
@@ -127,14 +140,20 @@ import studio.sculk.world.TimelineKey
 import studio.sculk.world.WorldTime
 
 if (WorldTime.isAvailable) {
-    val clock = WorldTime.clock(world, ClockKey.OVERWORLD).getOrThrow()   // ticks, paused, rate
+    // ticks, paused, rate
+    val clock = WorldTime.clock(world, ClockKey.OVERWORLD).getOrThrow()
     val day = WorldTime.position(world, TimelineKey.DAY).getOrThrow()
     logger.info("Day ${day.cycle}, ${day.tick} ticks in")
 
     // Twice as fast, from any coroutine; runs on the global region.
     WorldTime.update(world, ClockKey.OVERWORLD, rate = 2f)
     // Pause and jump to noon of the current day.
-    WorldTime.update(world, ClockKey.OVERWORLD, paused = true, ticks = day.cycle * 24_000 + 6_000)
+    WorldTime.update(
+        world,
+        ClockKey.OVERWORLD,
+        paused = true,
+        ticks = day.cycle * 24_000 + 6_000,
+    )
 }
 ```
 
@@ -170,13 +189,17 @@ import studio.sculk.world.WorldKeys
 
 val worlds = Worlds(sculk)
 val edits = BlockEdits.of {
-    fill(BlockBox.between(-300, 64, -300, 300, 64, 300), Material.STONE.createBlockData())
+    val floor = BlockBox.between(-300, 64, -300, 300, 64, 300)
+    fill(floor, Material.STONE.createBlockData())
     set(0, 65, 0, Material.BEACON.createBlockData())
 }
-val batch = worlds.edit(WorldKeys.OVERWORLD, edits, BatchOptions(blocksPerTick = 4096)).getOrThrow()
+val options = BatchOptions(blocksPerTick = 4096)
+val batch = worlds.edit(WorldKeys.OVERWORLD, edits, options).getOrThrow()
 
-batch.progress.collect { logger.info("${(it.fraction * 100).toInt()}%") }   // a StateFlow
-val result = batch.await()   // Success(progress), BatchCancelled or OperationFailed
+// a StateFlow
+batch.progress.collect { logger.info("${(it.fraction * 100).toInt()}%") }
+// Success(progress), BatchCancelled or OperationFailed
+val result = batch.await()
 ```
 
 - Call `edit` from any thread. It splits the chunks by the region that owns them on Folia and
@@ -200,10 +223,29 @@ A block in a batch can carry its block entity, written right after the block on 
 
 ```kotlin
 val shop = BlockEdits.of {
-    set(0, 65, 0, Material.OAK_SIGN.createBlockData(), BlockEntityEdit.SignText(listOf(Component.text("Shop")), glowing = true))
-    set(1, 65, 0, Material.CHEST.createBlockData(), BlockEntityEdit.Contents(mapOf(13 to ItemStack(Material.DIAMOND))))
-    set(2, 65, 0, Material.PLAYER_HEAD.createBlockData(), BlockEntityEdit.SkullProfile(texturesValue))
-    set(3, 65, 0, Material.SPAWNER.createBlockData(), BlockEntityEdit.Spawner(Key.key("minecraft", "zombie")))
+    set(
+        0, 65, 0,
+        Material.OAK_SIGN.createBlockData(),
+        BlockEntityEdit.SignText(
+            listOf(Component.text("Shop")),
+            glowing = true,
+        ),
+    )
+    set(
+        1, 65, 0,
+        Material.CHEST.createBlockData(),
+        BlockEntityEdit.Contents(mapOf(13 to ItemStack(Material.DIAMOND))),
+    )
+    set(
+        2, 65, 0,
+        Material.PLAYER_HEAD.createBlockData(),
+        BlockEntityEdit.SkullProfile(texturesValue),
+    )
+    set(
+        3, 65, 0,
+        Material.SPAWNER.createBlockData(),
+        BlockEntityEdit.Spawner(Key.key("minecraft", "zombie")),
+    )
 }
 ```
 
@@ -218,15 +260,18 @@ does not have, gives `InvalidInput` and nothing is written.
 `Blocks.parse` reads a block state as `/setblock` writes it, with names read leniently:
 
 ```kotlin
-val wheat = Blocks.parse("WHEAT[age=3]").getOrThrow()          // or wheat, Wheat, minecraft:wheat
+// or wheat, Wheat, minecraft:wheat
+val wheat = Blocks.parse("WHEAT[age=3]").getOrThrow()
 val stairs = Blocks.parse("oak_stairs").getOrThrow()
     .withFacing(BlockFace.EAST)
     .withWaterlogged(true)
 
-wheat.ageOrNull            // 3
-wheat.isRipe               // false
-wheat.ripened()            // wheat[age=7]
-Blocks.write(stairs)       // "minecraft:oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=true]"
+wheat.ageOrNull // 3
+wheat.isRipe // false
+wheat.ripened() // wheat[age=7]
+// "minecraft:oak_stairs[facing=east,half=bottom,shape=straight,
+//     waterlogged=true]"
+Blocks.write(stairs)
 ```
 
 A misspelt name fails with the closest blocks, and a property the block does not have is an
@@ -237,11 +282,17 @@ for a block without that property, since that is a mistake in code, not in a fil
 ## Game events and vibrations
 
 ```kotlin
-worlds.emitGameEvent(Key.key("minecraft", "block_place"), WorldKeys.OVERWORLD, x, y, z, source = player)
+worlds.emitGameEvent(
+    Key.key("minecraft", "block_place"),
+    WorldKeys.OVERWORLD,
+    x, y, z,
+    source = player,
+)
 
 worlds.onGameEvent(setOf(Key.key("minecraft", "step")), scope) { heard ->
     if (heard.source is Player) heard.radius = 4
 }
+
 worlds.onVibration(scope = scope) { vibration ->
     if (vibration.event.value() == "eat") vibration.cancelled = true
 }
@@ -257,7 +308,8 @@ their scope closes.
 ## Keep chunks loaded
 
 ```kotlin
-val ticket = worlds.ticket(WorldKeys.OVERWORLD, ChunkArea.around(ChunkPosition(10, -4), radius = 2)).getOrThrow()
+val area = ChunkArea.around(ChunkPosition(10, -4), radius = 2)
+val ticket = worlds.ticket(WorldKeys.OVERWORLD, area).getOrThrow()
 // ... the 25 chunks stay loaded and ticking ...
 ticket.close()
 ```
@@ -273,7 +325,10 @@ Address worlds by key (`minecraft:overworld`, `myplugin:arena`), which stays the
 move. For configuration, `WorldKeys.resolve` also accepts the world's name and the old folder names:
 
 ```kotlin
-val world = WorldKeys.resolve(settings.world).getOrElse { failure -> logger.warning(failure.describe()); return }
+val world = WorldKeys.resolve(settings.world).getOrElse { failure ->
+    logger.warning(failure.describe())
+    return
+}
 logger.info("Arenas are built in ${world.name}")
 ```
 
@@ -286,8 +341,10 @@ place of `world_nether/DIM-1`, and player files in `world/players/data` in place
 whichever layout the server uses:
 
 ```kotlin
-WorldStorage.layout                      // WORLD_FOLDERS before 26.1, LEVEL_DIMENSIONS after
-WorldStorage.regionDirectory(world)      // where the world's .mca files are
+// WORLD_FOLDERS before 26.1, LEVEL_DIMENSIONS after
+WorldStorage.layout
+// where the world's .mca files are
+WorldStorage.regionDirectory(world)
 WorldStorage.playerFiles(player.uniqueId).data
 ```
 
@@ -298,20 +355,28 @@ import studio.sculk.world.BorderSpec
 import studio.sculk.world.WorldBorders
 
 WorldBorders.set(world, BorderSpec(centerX = 0.0, centerZ = 0.0, size = 2000.0))
-WorldBorders.set(world, BorderSpec(0.0, 0.0, 500.0), transition = 10.minutes)   // shrinks over time
-val now = WorldBorders.get(world)                                               // any thread
+// shrinks over time
+WorldBorders.set(world, BorderSpec(0.0, 0.0, 500.0), transition = 10.minutes)
+// any thread
+val now = WorldBorders.get(world)
 ```
 
 A world's border belongs to the global region: `set` and `reset` go there for you, `setNow` is for
 code already there. A spec outside the server's limits (size 1 to 59,999,968, centre within
-29,999,984) fails with `InvalidInput` before anything changes. The warning time is in seconds.
+29,999,984) cannot be built: the `BorderSpec` constructor throws `IllegalArgumentException`, so
+check values read from a config before you build one. `InvalidInput` is the result only for a
+negative transition, or a player who left before their border was shown. The warning time is in
+seconds.
 
 A player can see a border of their own, which nobody else sees:
 
 ```kotlin
-val shown = WorldBorders.show(player, BorderSpec(arena.x, arena.z, 64.0), scope).getOrThrow()
+val shown = WorldBorders
+    .show(player, BorderSpec(arena.x, arena.z, 64.0), scope)
+    .getOrThrow()
 shown.update(BorderSpec(arena.x, arena.z, 16.0), transition = 30.seconds)
-shown.close()   // the player sees the world's border again
+// the player sees the world's border again
+shown.close()
 ```
 
 The border is set on the player's own thread. It goes away when the handle or the scope closes, and
@@ -324,8 +389,15 @@ The border is set on the player's own thread. It goes away when the handle or th
 Folia too. A plugin that cancels `WeatherChangeEvent` or the explosion wins, and the result says so.
 
 ```kotlin
-Weathers.set(world, WorldWeather.THUNDER, duration = 10.minutes)   // then Minecraft's cycle goes on
-val exploded = Explosions.explode(at, power = 4f, fire = false, breakBlocks = false, source = boss)
+// then Minecraft's cycle goes on
+Weathers.set(world, WorldWeather.THUNDER, duration = 10.minutes)
+val exploded = Explosions.explode(
+    at,
+    power = 4f,
+    fire = false,
+    breakBlocks = false,
+    source = boss,
+)
 ```
 
 `PlayerViews` changes what one player sees, until the returned handle or its scope closes: clear or
@@ -335,9 +407,14 @@ returns unless something else set theirs since, and their world's distances retu
 a new distance from the next tick and forgets all of these when the player leaves.
 
 ```kotlin
-val lobbySky = PlayerViews.weather(player, WeatherType.CLEAR, lobby.scope).getOrThrow()
-val builder = PlayerViews.distances(player, view = 24, simulation = null, scope).getOrThrow()
-builder.close()   // their world's distances return
+val lobbySky = PlayerViews
+    .weather(player, WeatherType.CLEAR, lobby.scope)
+    .getOrThrow()
+val builder = PlayerViews
+    .distances(player, view = 24, simulation = null, scope)
+    .getOrThrow()
+// their world's distances return
+builder.close()
 ```
 
 Minecraft has no thunder for a single player. Fishing hooks and statistics have no wrapper: Paper's
@@ -353,12 +430,19 @@ import studio.sculk.world.RayTargets
 import studio.sculk.world.RayTraces
 
 when (val hit = RayTraces.fromEyes(player, 50.0).getOrThrow()) {
-    is RayResult.BlockHit -> logger.info("Looking at ${hit.block.x}, ${hit.block.y}, ${hit.block.z}")
+    is RayResult.BlockHit -> {
+        val block = hit.block
+        logger.info("Looking at ${block.x}, ${block.y}, ${block.z}")
+    }
     is RayResult.EntityHit -> logger.info("Looking at ${hit.entity.uniqueId}")
     RayResult.Miss -> logger.info("Nothing within 50 blocks")
 }
 
-RayTraces.trace(origin, direction, 30.0, RayOptions(targets = RayTargets.BLOCKS, fluids = FluidCollisionMode.ALWAYS))
+val options = RayOptions(
+    targets = RayTargets.BLOCKS,
+    fluids = FluidCollisionMode.ALWAYS,
+)
+RayTraces.trace(origin, direction, 30.0, options)
 ```
 
 `trace` loads the chunks along the ray and traces on the thread that owns its start. `fromEyes`
@@ -372,7 +456,8 @@ On Folia and Canvas a ray that would cross into another region fails with
 ## Create and unload worlds
 
 ```kotlin
-val arena = worlds.create(WorldSpec(WorldKey("myplugin:arena"), type = WorldType.FLAT)).getOrThrow()
+val spec = WorldSpec(WorldKey("myplugin:arena"), type = WorldType.FLAT)
+val arena = worlds.create(spec).getOrThrow()
 worlds.edit(arena, edits)
 worlds.unload(arena, save = false)
 ```

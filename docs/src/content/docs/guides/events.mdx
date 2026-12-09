@@ -16,7 +16,7 @@ import { Aside } from '~/components/mdx';
 
 `sculk-events` gives every platform the same three handler kinds, told apart by the API rather than
 by documentation. The design is recorded in
-[ADR-0019](https://github.com/SculkStudios/sculk-library/blob/dev/docs/adr/0019-event-handler-semantics.md).
+[ADR-0019](https://github.com/SculkStudios/sculk-library/blob/main/docs/adr/0019-event-handler-semantics.md).
 
 | Kind | Function | Runs | Can change the event |
 | --- | --- | --- | --- |
@@ -36,7 +36,9 @@ skipped unless a handler asks for them with `includeCancelled = true`.
 
 ```kotlin
 sculk.events.listen<PlayerJoinEvent> { event -> event.joinMessage(null) }
-sculk.events.observe<PlayerQuitEvent> { event -> accounts.save(event.player.uniqueId) }
+sculk.events.observe<PlayerQuitEvent> { event ->
+    accounts.save(event.player.uniqueId)
+}
 ```
 
 `sculk.events` registers through Bukkit's public `PluginManager.registerEvent`. Register concrete
@@ -55,7 +57,10 @@ handlers must be thread-safe.
 ```kotlin
 fun denyBanned(sculk: VelocityRuntime) {
     sculk.events.await<LoginEvent> { event ->
-        if (bans.isBanned(event.player.uniqueId)) event.result = ResultedEvent.ComponentResult.denied(Component.text("Banned"))
+        if (bans.isBanned(event.player.uniqueId)) {
+            val banned = Component.text("Banned")
+            event.result = ResultedEvent.ComponentResult.denied(banned)
+        }
     }
 }
 ```
@@ -81,7 +86,9 @@ fun watchTheStart(round: Round) {
         expiry = Expiry(after = 2.minutes, holds = { round.isRunning }),
     ) { event -> round.checkpoint(event.player, event.to) }
 
-    sculk.events.listen<PlayerJoinEvent>(expiry = Expiry(calls = 1)) { event -> round.announceFirst(event.player) }
+    sculk.events.listen<PlayerJoinEvent>(expiry = Expiry(calls = 1)) { event ->
+        round.announceFirst(event.player)
+    }
 }
 ```
 
@@ -104,7 +111,11 @@ inventory views and the blocks they break and place.
 fun startTrail(player: Player) {
     val sessions = PlayerScopes(sculk)
     val trail = mutableListOf<Location>()
-    sessions.events(player).listen<PlayerMoveEvent>(filter = { it.hasChangedBlock() }) { event -> trail += event.to }
+    sessions
+        .events(player)
+        .listen<PlayerMoveEvent>(filter = { it.hasChangedBlock() }) { event ->
+            trail += event.to
+        }
     sessions.of(player).resources.onClose { trail.clear() }
 }
 ```
@@ -122,7 +133,9 @@ timeout. It is the way to ask a player something in chat, wait for a click or wa
 @OptIn(SculkExperimental::class)
 suspend fun askForName(player: Player): String? {
     player.send("<primary>Type a name for your island in chat.")
-    val reply = sculk.events.next<AsyncChatEvent>(30.seconds) { it.player == player } ?: return null
+    val reply = sculk.events
+        .next<AsyncChatEvent>(30.seconds) { it.player == player }
+        ?: return null
     return PlainTextComponentSerializer.plainText().serialize(reply.message())
 }
 ```
@@ -142,20 +155,29 @@ order, then observers start in the firer's context. A handler for a type also re
 subtypes.
 
 ```kotlin
-class ShopPurchase(val player: String, val item: String, var price: Int) : Cancellable {
+class ShopPurchase(
+    val player: String,
+    val item: String,
+    var price: Int,
+) : Cancellable {
     override var isCancelled: Boolean = false
 }
 ```
 
 ```kotlin
-val events = LocalEventBus(scope) { type, failure -> println("A ${type.simpleName} handler failed: $failure") }
+val events = LocalEventBus(scope) { type, failure ->
+    println("A ${type.simpleName} handler failed: $failure")
+}
 
 events.listen<ShopPurchase>(EventPriority.LOW) { purchase ->
     if (purchase.item == "bedrock") purchase.isCancelled = true
 }
 events.await<ShopPurchase> { purchase ->
-    delayTicks(1) // a database lookup in a real plugin
-    if (purchase.player == "Steve") purchase.price = purchase.price * 9 / 10
+    // A database lookup in a real plugin
+    delayTicks(1)
+    if (purchase.player == "Steve") {
+        purchase.price = purchase.price * 9 / 10
+    }
 }
 events.observe<ShopPurchase> { purchase ->
     sales += "${purchase.player} bought ${purchase.item} for ${purchase.price}"
@@ -165,7 +187,9 @@ events.observe<ShopPurchase> { purchase ->
 `fire` returns the event once every deciding handler has run, so the caller reads the outcome:
 
 ```kotlin
-val purchase = executor.run { events.fire(ShopPurchase("Steve", "diamond", 100)) }
+val purchase = executor.run {
+    events.fire(ShopPurchase("Steve", "diamond", 100))
+}
 ```
 
 ## Priorities

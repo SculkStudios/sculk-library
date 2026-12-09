@@ -68,7 +68,9 @@ fun sendHome(sculk: PaperRuntime, homes: Homes, player: Player) {
     sculk.scope.launch {
         val home = withAsync { homes.load(player.uniqueId) }
         player.teleportTo(home)
-        withEntity(player) { player.sendMessage(Component.text("Welcome home.")) }
+        withEntity(player) {
+            player.sendMessage(Component.text("Welcome home."))
+        }
     }
 }
 ```

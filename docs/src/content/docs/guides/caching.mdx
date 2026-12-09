@@ -20,9 +20,9 @@ bot with no server at all.
 
 ```kotlin title="build.gradle.kts"
 dependencies {
-    implementation("studio.sculk:sculk-cache:6.0.0")
+    implementation("studio.sculk:sculk-cache")
     // Optional: the same cache on Caffeine.
-    implementation("studio.sculk:sculk-cache-caffeine:6.0.0")
+    implementation("studio.sculk:sculk-cache-caffeine")
 }
 ```
 
@@ -64,10 +64,12 @@ val profiles = Cache.open<UUID, Profile>(
 
 ```kotlin
 suspend fun profileOf(player: Player): Profile? =
-    profiles.get(player.uniqueId) { id -> repository.findById(id) }.getOrElse { failure ->
-        sculk.log.warn(failure.describe())
-        null
-    }
+    profiles
+        .get(player.uniqueId) { id -> repository.findById(id) }
+        .getOrElse { failure ->
+            sculk.log.warn(failure.describe())
+            null
+        }
 ```
 
 The load returns a `SculkResult<Profile?>`, the same thing a Sculk repository returns, and `get`
@@ -102,7 +104,9 @@ val profiles = Cache.open<UUID, Profile>(sculk.scope, settings).withLoader(
 
         // One query for many keys; without it, getAll loads them one by one.
         override suspend fun loadAll(keys: Set<UUID>) =
-            repository.select(uuid isIn keys).map { found -> found.associateBy { it.uuid } }
+            repository
+                .select(uuid isIn keys)
+                .map { found -> found.associateBy { it.uuid } }
     },
 )
 ```
@@ -110,8 +114,11 @@ val profiles = Cache.open<UUID, Profile>(sculk.scope, settings).withLoader(
 Callers then pass only the keys:
 
 ```kotlin
-profiles.get(player.uniqueId)                              // SculkResult<Profile?>
-profiles.getAll(server.onlinePlayers.map { it.uniqueId }) // SculkResult<Map<UUID, Profile>>
+// SculkResult<Profile?>
+profiles.get(player.uniqueId)
+
+// SculkResult<Map<UUID, Profile>>
+profiles.getAll(server.onlinePlayers.map { it.uniqueId })
 ```
 
 A loader with only `load` can be a lambda: `.withLoader { id -> repository.findById(id) }`.
@@ -126,7 +133,11 @@ value, remembered for `absentFor`. The first failure is returned; values that di
 ### Refresh before it expires
 
 ```kotlin
-val settings = CacheSettings(maximumSize = 5_000, expireAfterWrite = 30.minutes, refreshAfterWrite = 1.minutes)
+val settings = CacheSettings(
+    maximumSize = 5_000,
+    expireAfterWrite = 30.minutes,
+    refreshAfterWrite = 1.minutes,
+)
 ```
 
 A value older than `refreshAfterWrite` is still returned at once, and that lookup starts a reload in
@@ -163,9 +174,15 @@ A `withTimeout` inside your load that runs out is not a cancellation of the call
 ## Change and forget entries
 
 ```kotlin
-profiles.put(player.uniqueId, updated)        // after you save it
-profiles.invalidate(player.uniqueId)          // after someone else changed it
-profiles.invalidateIf { it in kickedPlayers } // visits every entry
+// After you save it
+profiles.put(player.uniqueId, updated)
+
+// After someone else changed it
+profiles.invalidate(player.uniqueId)
+
+// Visits every entry
+profiles.invalidateIf { it in kickedPlayers }
+
 profiles.invalidateAll()
 ```
 
@@ -189,7 +206,10 @@ popular. It may evict the newest entry when that one is unlikely to be read agai
 ```kotlin
 import studio.sculk.cache.caffeine.openCaffeine
 
-val prices = Cache.openCaffeine<String, Price>(sculk.scope, CacheSettings(maximumSize = 50_000, expireAfterAccess = 5.minutes))
+val prices = Cache.openCaffeine<String, Price>(
+    sculk.scope,
+    CacheSettings(maximumSize = 50_000, expireAfterAccess = 5.minutes),
+)
 ```
 
 Both keep entries in one server's memory.
@@ -203,23 +223,37 @@ entry everywhere. A server that opens the cache later starts with what Valkey al
 
 ```kotlin title="build.gradle.kts"
 dependencies {
-    implementation("studio.sculk:sculk-cache-valkey:6.0.0")
+    implementation("studio.sculk:sculk-cache-valkey")
 }
 ```
 
 ```kotlin
-import studio.sculk.valkey.ValkeyConnection
-import studio.sculk.valkey.ValkeySettings
 import kotlinx.serialization.builtins.serializer
 import studio.sculk.cache.valkey.CacheSigning
 import studio.sculk.cache.valkey.ValkeyCaches
+import studio.sculk.valkey.ValkeyConnection
+import studio.sculk.valkey.ValkeySettings
 
 override suspend fun start() {
-    val valkey = ValkeyConnection.open(sculk.scope, ValkeySettings("127.0.0.1", password = valkeyPassword))
+    val valkeySettings = ValkeySettings("127.0.0.1", password = valkeyPassword)
+    val valkey = ValkeyConnection
+        .open(sculk.scope, valkeySettings)
         .getOrElse { return sculk.log.error(it.describe()) }
-    val signing = CacheSigning.of(cacheSecret).getOrElse { return sculk.log.error(it.describe()) } // a Secret of 32 bytes or more
-    val caches = ValkeyCaches.open(sculk.scope, valkey, signing).getOrElse { return sculk.log.error(it.describe()) }
-    val profiles = caches.cache("profiles", CacheSettings(maximumSize = 10_000, expireAfterWrite = 10.minutes), String.serializer(), Profile.serializer())
+
+    // A Secret of 32 bytes or more
+    val signing = CacheSigning
+        .of(cacheSecret)
+        .getOrElse { return sculk.log.error(it.describe()) }
+    val caches = ValkeyCaches
+        .open(sculk.scope, valkey, signing)
+        .getOrElse { return sculk.log.error(it.describe()) }
+
+    val profiles = caches.cache(
+        "profiles",
+        CacheSettings(maximumSize = 10_000, expireAfterWrite = 10.minutes),
+        String.serializer(),
+        Profile.serializer(),
+    )
 }
 ```
 
@@ -246,7 +280,9 @@ in step, because entries carry the time they were written. `onFailure` in `open`
 and messages that failed; a failed write never fails a read.
 
 Lettuce is not bundled, for the reason given in the [networking guide](/guides/networking/#valkey-reaches-every-server):
-list `io.lettuce:lettuce-core:7.9.0.RELEASE` under `libraries` in your plugin.yml. The caches close
+on Paper, list `io.lettuce:lettuce-core:7.9.0.RELEASE` under `libraries` in your plugin.yml. Velocity
+has no library loader, so a proxy plugin shades Lettuce and relocates `io.lettuce`, `io.netty` and
+`reactor` together, as that guide describes. The caches close
 with the scope you opened them in, and the `ValkeyConnection` with its own scope. The networking
 guide describes `ValkeySettings`.
 
@@ -259,7 +295,11 @@ Pass a `FakeClock` from `sculk-testkit`, and time in the cache moves only when y
 fun `a profile is loaded again after ten minutes`() = runTest {
     val clock = FakeClock()
     val scope = SculkScope.root("test", FakeExecutor()) { throw it }
-    val cache = Cache.open<UUID, Profile>(scope, CacheSettings(maximumSize = 10, expireAfterWrite = 10.minutes), clock)
+    val settings = CacheSettings(
+        maximumSize = 10,
+        expireAfterWrite = 10.minutes,
+    )
+    val cache = Cache.open<UUID, Profile>(scope, settings, clock)
     cache.put(id, profile)
     clock.advance(10.minutes)
     assertEquals(CacheLookup.Missing, cache.getIfPresent(id))

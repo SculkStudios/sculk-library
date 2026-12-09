@@ -28,10 +28,11 @@ import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.version.MinecraftVersion
 
-fun describe(text: String): String = when (val parsed = MinecraftVersion.parse(text)) {
-    is SculkResult.Success -> "Minecraft ${parsed.value}"
-    is SculkFailure -> parsed.describe()
-}
+fun describe(text: String): String =
+    when (val parsed = MinecraftVersion.parse(text)) {
+        is SculkResult.Success -> "Minecraft ${parsed.value}"
+        is SculkFailure -> parsed.describe()
+    }
 ```
 
 `describe("26.3")` is `Minecraft 26.3`; `describe("26w41a")` is
@@ -111,7 +112,11 @@ elsewhere:
 
 ```kotlin
 override suspend fun start() {
-    val database = Database.open(sculk.scope, settings, onFailure = { failure -> metrics.count(failure) }).getOrElse { return }
+    val database = Database.open(
+        sculk.scope,
+        settings,
+        onFailure = { failure -> metrics.count(failure) },
+    ).getOrElse { return }
 }
 ```
 
@@ -133,11 +138,18 @@ override suspend fun start() {
             dedupWindow = 10.minutes,
             perMinute = 10,
             secrets = listOf(databasePassword),
-            facts = mapOf("Plugin" to pluginMeta.version, "Server" to server.version),
+            facts = mapOf(
+                "Plugin" to pluginMeta.version,
+                "Server" to server.version,
+            ),
         ),
-        listOf(FailureSink.log(sculk.log), FailureSink.file(dataPath.resolve("failures.log"))),
+        listOf(
+            FailureSink.log(sculk.log),
+            FailureSink.file(dataPath.resolve("failures.log")),
+        ),
     )
-    val database = Database.open(sculk.scope, settings, onFailure = failures).getOrElse { return }
+    val database = Database.open(sculk.scope, settings, onFailure = failures)
+        .getOrElse { return }
 }
 ```
 

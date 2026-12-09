@@ -20,14 +20,15 @@ state. A click changes the state; the menu redraws only the slots whose item cha
 
 ```kotlin title="build.gradle.kts"
 dependencies {
-    implementation("studio.sculk:sculk-inventory:6.0.0")
+    implementation("studio.sculk:sculk-inventory")
 }
 ```
 
 ## A menu
 
 ```kotlin
-@file:OptIn(SculkExperimental::class) // title with values and send are experimental
+// title with values and send are experimental
+@file:OptIn(SculkExperimental::class)
 
 import org.bukkit.Material
 import studio.sculk.annotation.SculkExperimental
@@ -42,16 +43,23 @@ data class Counter(val count: Int = 0, val page: Int = 1)
 val counter = menu<Counter>(MenuLayout.chest(3)) {
     title("<primary>Page <page>") { state -> mapOf("page" to state.page) }
     render { state ->
-        slot(11, item(Material.LIME_DYE) { name = "Add" }) { update { it.copy(count = it.count + 1) } }
+        slot(11, item(Material.LIME_DYE) { name = "Add" }) {
+            update { it.copy(count = it.count + 1) }
+        }
         slot(13, item(Material.PAPER) { name = "Count ${state.count}" })
-        slot(26, item(Material.ARROW) { name = "Next" }) { update { it.copy(page = it.page + 1) } }
+        slot(26, item(Material.ARROW) { name = "Next" }) {
+            update { it.copy(page = it.page + 1) }
+        }
         fill(item(Material.GRAY_STAINED_GLASS_PANE) { name = " " })
     }
-    onClose { state, player -> player.send("You counted to <count>.", "count" to state.count) }
+    onClose { state, player ->
+        player.send("You counted to <count>.", "count" to state.count)
+    }
 }
 
 // once, in start():
-val menus = Menus(sculk) // the same Menus on every call; its menus close with the runtime
+// the same Menus on every call; its menus close with the runtime
+val menus = Menus(sculk)
 menus.show(player, counter, Counter())
 ```
 
@@ -86,7 +94,8 @@ there when you come back.
 ```kotlin
 data class Browse(val offset: Int = 0)
 
-val click = Sound.sound(Key.key("ui.button.click"), Sound.Source.UI, 1f, 1f) // net.kyori.adventure.sound.Sound
+// net.kyori.adventure.sound.Sound
+val click = Sound.sound(Key.key("ui.button.click"), Sound.Source.UI, 1f, 1f)
 
 val shop = tabMenu<Browse>(MenuLayout.chest(6)) {
     title("<primary>Shop")
@@ -95,7 +104,9 @@ val shop = tabMenu<Browse>(MenuLayout.chest(6)) {
     tab("tools", Browse()) {
         icon = item(Material.IRON_PICKAXE) { name = "Tools" }
         selectedIcon = item(Material.DIAMOND_PICKAXE) { name = "Tools" }
-        render { state -> /* slots, paginate or scroll, from this tab's own state */ }
+        render { state ->
+            // slots, paginate or scroll, from this tab's own state
+        }
     }
     tab("staff", Browse()) {
         icon = item(Material.COMMAND_BLOCK) { name = "Staff" }
@@ -138,7 +149,13 @@ val market = menu<Int>(MenuLayout.chest(6)) {
             icon = { it.icon },
             key = { it.id },
         ) { listing -> buy(player, listing) }
-        scrollButtons(view, backSlot = 45, forwardSlot = 53, upArrow, downArrow) { next -> update { next } }
+        scrollButtons(
+            view,
+            backSlot = 45,
+            forwardSlot = 53,
+            upArrow,
+            downArrow,
+        ) { next -> update { next } }
     }
 }
 ```
@@ -179,8 +196,13 @@ val shop = menu<Int>(MenuLayout.chest(4)) {
     )
     ingredient('#', item(Material.GRAY_STAINED_GLASS_PANE) { name = " " })
     render { page ->
-        val shown = paginate(slots.marked('x'), offers, page, { it.icon }) { offer -> buy(player, offer) }
-        pager(shown, slots.marked('<').single(), slots.marked('>').single(), previousArrow, nextArrow) { number ->
+        val cells = slots.marked('x')
+        val shown = paginate(cells, offers, page, { it.icon }) { offer ->
+            buy(player, offer)
+        }
+        val previous = slots.marked('<').single()
+        val next = slots.marked('>').single()
+        pager(shown, previous, next, previousArrow, nextArrow) { number ->
             update { number }
         }
     }
@@ -209,7 +231,11 @@ shop:
     - "# # # # # # # # #"
   items:
     "#": { material: gray_stained_glass_pane, hide-tooltip: true }
-    b: { material: emerald, name: "<success>Buy", lore: ["<muted>One coin each"], action: buy }
+    b:
+      material: emerald
+      name: "<success>Buy"
+      lore: ["<muted>One coin each"]
+      action: buy
     s: { material: gold_ingot, name: "<warning>Sell", action: sell }
 ```
 
@@ -226,8 +252,15 @@ override suspend fun start() {
         title { wallet -> mapOf("coins" to wallet.coins) }
         action("buy") { update { it.buy() } }
         action("sell") { update { it.sell() } }
-        menu { render { wallet -> if (wallet.coins == 0) slot(slots.marked('b'), soldOut) } }
-    }.getOrElse { failure -> logger.warning(failure.describe()); return }
+        menu {
+            render { wallet ->
+                if (wallet.coins == 0) slot(slots.marked('b'), soldOut)
+            }
+        }
+    }.getOrElse { failure ->
+        logger.warning(failure.describe())
+        return
+    }
 }
 ```
 
@@ -248,7 +281,10 @@ only while there is somewhere to go, and `canGoBack` and `canGoForward` say so i
 val category: MenuSpec<Category> = menu<Category>(MenuLayout.chest(6)) {
     title("<primary><name>") { mapOf("name" to it.name) }
     render { shown ->
-        paginate(slots.row(1) + slots.row(2), shown.children, 0, { it.icon }) { child -> push(category, child) }
+        val cells = slots.row(1) + slots.row(2)
+        paginate(cells, shown.children, 0, { it.icon }) { child ->
+            push(category, child)
+        }
         backButton(45, item(Material.ARROW) { name = "<primary>Back" })
     }
 }
@@ -268,11 +304,30 @@ val homeMenu = menu<Home>(MenuLayout.chest(6)) {
     render { home ->
         slot(53, item(Material.BARRIER) { name = "<danger>Delete" }) {
             launch {
-                val sure = menus.confirm(player, "<danger>Delete <home>?", mapOf("home" to home.name)) { info = home.icon }
+                val sure = menus.confirm(
+                    player,
+                    "<danger>Delete <home>?",
+                    mapOf("home" to home.name),
+                ) { info = home.icon }
                 if (sure.getOrNull() != true) return@launch
                 homes.delete(home)
-                val kit = menus.pickOne(player, "<primary>Pick a starter kit", kits.all, { it.icon }).getOrNull() ?: return@launch
-                val amount = menus.pickAmount(player, "<primary>How many?", 1..64, initial = 1).getOrNull() ?: return@launch
+
+                val kit = menus
+                    .pickOne(
+                        player,
+                        "<primary>Pick a starter kit",
+                        kits.all,
+                        { it.icon },
+                    )
+                    .getOrNull() ?: return@launch
+                val amount = menus
+                    .pickAmount(
+                        player,
+                        "<primary>How many?",
+                        1..64,
+                        initial = 1,
+                    )
+                    .getOrNull() ?: return@launch
                 kits.give(player, kit, amount)
             }
         }
@@ -298,8 +353,13 @@ walk; an enchanting table offers what the bookshelves around the player allow.
 ```kotlin
 val hub = menu(MenuLayout.chest(3)) {
     render {
-        slot(13, item(Material.CRAFTING_TABLE) { name = "<primary>Workbench" }) {
-            menus.openWorkstation(player, Workstation.CRAFTING, "<primary>Workbench")
+        val icon = item(Material.CRAFTING_TABLE) { name = "<primary>Workbench" }
+        slot(13, icon) {
+            menus.openWorkstation(
+                player,
+                Workstation.CRAFTING,
+                "<primary>Workbench",
+            )
         }
     }
 }
@@ -319,9 +379,17 @@ val crate = menu<Crate>(MenuLayout.chest(3)) {
     tickEvery(5)
     placeholders(registry)
     render { crate ->
-        animate(13, listOf(redGlass, orangeGlass, yellowGlass), everyTicks = 10) { show(rewards, crate) }
-        slot(22, item(Material.GOLD_INGOT) { name = "<primary><shop_balance> coins" })
-        if (ticks >= crate.opensAt) slot(4, item(Material.CHEST) { name = "<success>Open!" })
+        val frames = listOf(redGlass, orangeGlass, yellowGlass)
+        animate(13, frames, everyTicks = 10) { show(rewards, crate) }
+
+        val balance = item(Material.GOLD_INGOT) {
+            name = "<primary><shop_balance> coins"
+        }
+        slot(22, balance)
+
+        if (ticks >= crate.opensAt) {
+            slot(4, item(Material.CHEST) { name = "<success>Open!" })
+        }
     }
 }
 ```
@@ -366,7 +434,9 @@ data class Sale(val worth: Int = 0)
 
 lateinit var goods: MenuInput
 val sell = menu<Sale>(MenuLayout.chest(3)) {
-    title("<primary>Sell crops for <worth> coins") { mapOf("worth" to it.worth) }
+    title("<primary>Sell crops for <worth> coins") {
+        mapOf("worth" to it.worth)
+    }
     pattern(
         "# # # # # # # # #",
         "# i i i i i i i #",
@@ -374,12 +444,18 @@ val sell = menu<Sale>(MenuLayout.chest(3)) {
     )
     ingredient('#', item(Material.GRAY_STAINED_GLASS_PANE) { name = " " })
     goods = input('i', accepts = { it.type in prices }) {
-        update { Sale(items(goods).sumOf { stack -> prices.getValue(stack.type) * stack.amount }) }
+        update {
+            val worth = items(goods).sumOf { stack ->
+                prices.getValue(stack.type) * stack.amount
+            }
+            Sale(worth)
+        }
     }
     render { sale ->
         slot(slots.marked('$'), item(Material.GOLD_INGOT) { name = "Sell" }) {
             val sold = take(goods)
-            bank.pay(player, sold.sumOf { prices.getValue(it.type) * it.amount })
+            val worth = sold.sumOf { prices.getValue(it.type) * it.amount }
+            bank.pay(player, worth)
             update { Sale() }
         }
     }
@@ -417,9 +493,13 @@ a placeholder that is never parsed as markup:
 ```kotlin
 menus.prompt(player, textPrompt("<primary>Name your shop") {
     initial = "My shop"
-    check { name -> if (name.length in 3..16) null else "<danger>3 to 16 characters" }
+    check { name ->
+        if (name.length in 3..16) null else "<danger>3 to 16 characters"
+    }
     onAnswer { player, name -> shops.rename(player, name) }
-    onCancel { player -> player.sendMessage(Component.text("Kept the old name.")) }
+    onCancel { player ->
+        player.sendMessage(Component.text("Kept the old name."))
+    }
 })
 ```
 
@@ -434,9 +514,11 @@ under their feet, and opens its editor:
 ```kotlin
 menus.sign(player, signPrompt {
     lines = listOf("", "^^^^^^", "Enter an amount")
-    maxLength = 12
+    maxLength = 16
     onAnswer { player, lines -> bank.deposit(player, lines[0]) }
-    onCancel { player -> player.sendMessage(Component.text("Nothing deposited.")) }
+    onCancel { player ->
+        player.sendMessage(Component.text("Nothing deposited."))
+    }
 })
 ```
 
@@ -466,9 +548,13 @@ val shopMenu: MenuSpec<Shop> = menu<Shop>(MenuLayout.chest(3)) {
     render { shop ->
         slot(15, item(Material.NAME_TAG) { name = "Rename" }) {
             launch {
-                val answer = menus.ask(player, textPrompt("<primary>Name your shop") { initial = shop.name })
+                val prompt = textPrompt("<primary>Name your shop") {
+                    initial = shop.name
+                }
+                val answer = menus.ask(player, prompt)
                 val name = answer.getOrNull() ?: return@launch
-                val saved = shops.rename(player, name) // may suspend, for example on a database
+                // may suspend, for example on a database
+                val saved = shops.rename(player, name)
                 menus.show(player, shopMenu, saved)
             }
         }
@@ -491,7 +577,11 @@ purchase that matches no offer of the menu. `maxUses` counts per opening of the 
 ```kotlin
 menus.trade(player, tradeMenu("<primary>Fisherman") {
     trade(item(Material.COD) { amount = 4 }, item(Material.EMERALD))
-    trade(item(Material.FISHING_ROD), item(Material.EMERALD) { amount = 3 }, maxUses = 1) { player ->
+    trade(
+        item(Material.FISHING_ROD),
+        item(Material.EMERALD) { amount = 3 },
+        maxUses = 1,
+    ) { player ->
         player.hasPermission("shop.rod")
     }
 })
