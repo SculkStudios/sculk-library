@@ -248,11 +248,16 @@ Later, in the plugin, `dialogs.show(player, Forms.rules)` shows it.
 </Aside>
 
 ```kotlin
-context.registerDialog(
-    Forms.rules,
-    Forms.rulesDialog,
-    setOf(DialogPlacement.PAUSE_SCREEN),
-) { player -> player.hasPermission("myplugin.rules") }
+class GatedBootstrap : PluginBootstrap {
+    @OptIn(SculkExperimental::class)
+    override fun bootstrap(context: BootstrapContext) {
+        context.registerDialog(
+            Forms.rules,
+            Forms.rulesDialog,
+            setOf(DialogPlacement.PAUSE_SCREEN),
+        ) { player -> player.hasPermission("myplugin.rules") }
+    }
+}
 ```
 
 A registered dialog is the same for every player, so its templates are rendered once, without

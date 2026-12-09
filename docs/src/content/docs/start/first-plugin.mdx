@@ -18,9 +18,8 @@ Folia and Canvas.
 
 Generate it with the modules this page uses:
 
-```sh
-gradle sculkInit --name=Warps --group=com.example \
-    --modules=config,inventory,items,presentation,placeholders,data-sqlite
+```sh long-lines
+gradle sculkInit --name=Warps --group=com.example --modules=config,inventory,items,presentation,placeholders,data-sqlite
 ```
 
 Add the serialization compiler plugin to the generated `build.gradle.kts`, beside `kotlin("jvm")`.

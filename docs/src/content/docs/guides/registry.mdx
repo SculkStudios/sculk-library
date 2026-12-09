@@ -105,9 +105,8 @@ writes both from every Paper anchor, and `verifyBoot` fails when the committed c
 legacy name leads to a key a version lacks without a line in `aliases.txt`. After a new anchor is
 pinned, regenerate them:
 
-```sh
-./gradlew :integration-tests:boot:verifyBoot \
-    :integration-tests:boot:updateRegistryData
+```sh long-lines
+./gradlew :integration-tests:boot:verifyBoot :integration-tests:boot:updateRegistryData
 ```
 
 ## Entry sets from configuration
