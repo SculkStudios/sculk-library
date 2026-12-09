@@ -80,7 +80,7 @@ export async function llmsIndex(): Promise<string> {
 		'',
 		'Before writing Sculk code:',
 		'',
-		`- Sculk 6 is a rewrite. Sculk 5 names (\`SculkPlugin\`, \`ItemBuilder\`, \`sculk-common\`) and plain Bukkit idioms are usually wrong here. Read the [cheat sheet](${markdownUrl('reference/cheat-sheet')}) and [common mistakes](${markdownUrl('reference/common-mistakes')}) first; [Bukkit to Sculk](${markdownUrl('reference/bukkit-to-sculk')}) maps the Bukkit calls.`,
+		`- Sculk 6 is a rewrite. Sculk 5 names (\`SculkPlugin\`, \`ItemBuilder\`, \`sculk-common\`) and plain Bukkit idioms are usually wrong here. Read the [cheat sheet](${markdownUrl('reference/cheat-sheet')}) and [common mistakes](${markdownUrl('reference/common-mistakes')}) first; [Bukkit to Sculk](${markdownUrl('reference/bukkit-to-sculk')}) maps the Bukkit calls, and [upgrading from Sculk 5](${markdownUrl('migrate/from-5')}) the 5.x ones.`,
 		`- Do not use the Bukkit scheduler or \`runBlocking\`. Work runs in Sculk execution contexts: \`withEntity\`, \`withRegion\`, \`withGlobal\`, \`withAsync\` ([execution](${markdownUrl('concepts/execution')})).`,
 		`- Values enter MiniMessage as placeholders, never by concatenation or \`replace()\` ([text](${markdownUrl('guides/text')})).`,
 		`- Fallible I/O and user input return \`SculkResult\`; branch on it ([results](${markdownUrl('concepts/results')})).`,

@@ -43,12 +43,15 @@ class MyPlugin : SculkPaperPlugin() {
 
 The observer starts on the player's thread. `withAsync` moves the file read off every game thread, and
 `withEntity` comes back to the player's thread, or returns `Gone` if they left meanwhile. `send` renders
-MiniMessage with `visits` as a placeholder, so a value can never inject tags; it is experimental, hence the
-opt-in. On Paper all of it is the main thread; on Folia and Canvas it is the player's region, and the code
+MiniMessage with `visits` as a placeholder, so a value can never inject tags. It is marked experimental,
+meaning it may still change in a minor release, so the file opts in with `@file:OptIn`; see
+[API stability](/reference/api-stability/). On Paper all of it is the main thread; on Folia and Canvas it is the player's region, and the code
 does not change.
 
 Version 6 is a ground-up rewrite. Nothing from Sculk 5 is carried over, and there is no
-compatibility layer for 5.x code ([ADR-0017](https://github.com/SculkStudios/sculk-library/blob/dev/docs/adr/0017-no-v5-compatibility-facade.md)).
+compatibility layer for 5.x code ([ADR-0017](https://github.com/SculkStudios/sculk-library/blob/main/docs/adr/0017-no-v5-compatibility-facade.md)).
+If you have a plugin on Sculk 5, [upgrading from Sculk 5](/migrate/from-5/) covers what changed and the
+`sculkMigrate` task that does the mechanical part.
 
 ## The problems it takes on
 
@@ -99,7 +102,7 @@ in Kotlin. [Using Sculk from Java](/start/java/) says exactly what works.
 | Modular | One module, one capability. A module depends only on what it uses. |
 
 The full charter, including the milestones and release blockers, is
-[`REBUILD.md`](https://github.com/SculkStudios/sculk-library/blob/dev/REBUILD.md).
+[`REBUILD.md`](https://github.com/SculkStudios/sculk-library/blob/main/REBUILD.md).
 
 ## What Sculk is not
 
@@ -114,4 +117,4 @@ Fabric, Sponge, Minestom and BungeeCord are out of scope for 6.0.
 
 Sculk Studio is open source under the MIT licence. Optional integrations with GPL projects such as
 PacketEvents and ProtocolLib are compile-only and never bundled; the licence of every optional
-dependency is listed in [`LICENSING.md`](https://github.com/SculkStudios/sculk-library/blob/dev/LICENSING.md).
+dependency is listed in [`LICENSING.md`](https://github.com/SculkStudios/sculk-library/blob/main/LICENSING.md).
