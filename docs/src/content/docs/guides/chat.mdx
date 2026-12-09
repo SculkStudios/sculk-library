@@ -32,9 +32,11 @@ import studio.sculk.chat.Chat
 import studio.sculk.chat.ChatChannel
 import studio.sculk.chat.ChatFormat
 
+val format =
+    ChatFormat.of("<muted>[<rank>]</muted> <sender><muted>:</muted> <message>")
 val chat = Chat(
     sculk,
-    defaultChannel = ChatChannel("global", ChatFormat.of("<muted>[<rank>]</muted> <sender><muted>:</muted> <message>")),
+    defaultChannel = ChatChannel("global", format),
 )
 chat.prefetch { id -> mapOf("rank" to ranks.load(id)) }
 ```
@@ -69,11 +71,18 @@ val chat = Chat(
     defaultChannel = ChatChannel("global"),
     channels = listOf(
         ChatChannel("local", recipients = Recipients.range(100.0)),
-        ChatChannel("staff", ChatFormat.of("<primary>[Staff]</primary> <sender>: <message>"), read = staff, speak = staff, autoJoin = false),
+        ChatChannel(
+            "staff",
+            ChatFormat.of("<primary>[Staff]</primary> <sender>: <message>"),
+            read = staff,
+            speak = staff,
+            autoJoin = false,
+        ),
     ),
 )
-chat.focus(player.uniqueId, "staff")   // their chat goes to staff until they focus another channel
-chat.speak(player.uniqueId, "hi", "global")   // for a /g command; sent unsigned
+// their chat goes to staff until they focus another channel
+chat.focus(player.uniqueId, "staff")
+chat.speak(player.uniqueId, "hi", "global") // for a /g command; sent unsigned
 ```
 
 `read` decides who may join and who receives; `speak` who may send. `Recipients` narrows each
@@ -96,7 +105,16 @@ most six per thirty seconds; past that, mentions show as plain text.
 ```kotlin
 chat.filter(ChatFilters.antiSpam())
 chat.filter(ChatFilters.links(allowed = setOf("example.org")))
-chat.filter({ input -> if (words.matches(input.text)) FilterResult.Block("Mind your language.") else FilterResult.Allow }, order = 10)
+chat.filter(
+    { input ->
+        if (words.matches(input.text)) {
+            FilterResult.Block("Mind your language.")
+        } else {
+            FilterResult.Allow
+        }
+    },
+    order = 10,
+)
 chat.mute { player -> mutes.reasonFor(player.id) }
 chat.onFlag { flagged -> staffLog.add(flagged) }
 ```
@@ -130,8 +148,15 @@ import studio.sculk.text.onHover
 
 val docs = TextActions.openUrl(settings.value.docsUrl).getOrThrow()
 val warp = TextActions.run("/warp", warpName).getOrElse { return }
-player.sendMessage(text.render("<action:docs>[Docs]</action> <action:warp>[Go]</action>", TextActions.tags(mapOf("docs" to docs, "warp" to warp))))
-Component.text("hover me").onHover(TextHover.text(text.render("<muted>Costs <price>", "price" to price)))
+player.sendMessage(
+    text.render(
+        "<action:docs>[Docs]</action> <action:warp>[Go]</action>",
+        TextActions.tags(mapOf("docs" to docs, "warp" to warp)),
+    ),
+)
+Component.text("hover me").onHover(
+    TextHover.text(text.render("<muted>Costs <price>", "price" to price)),
+)
 ```
 
 Every value is checked, so input from players and configuration can go straight in: URLs must be
@@ -146,7 +171,10 @@ import studio.sculk.paper.ClickCallbacks
 import studio.sculk.text.CallbackOptions
 
 val clicks = ClickCallbacks(sculk)
-val accept = clicks.register(CallbackOptions(uses = 1, player = target.uniqueId, lifetime = 2.minutes), session.scope) { click ->
+val accept = clicks.register(
+    CallbackOptions(uses = 1, player = target.uniqueId, lifetime = 2.minutes),
+    session.scope,
+) { click ->
     trades.accept(click.player)
 }
 target.sendMessage(Component.text("[Accept]").onClick(accept.action))
@@ -165,12 +193,14 @@ target.sendMessage(Component.text("[Accept]").onClick(accept.action))
 ## Testing
 
 ```kotlin
-val chat = FakeChat(ChatChannel("global", ChatFormat.of("<sender_name>: <message>")))
+val chat = FakeChat(
+    ChatChannel("global", ChatFormat.of("<sender_name>: <message>")),
+)
 chat.connect(FakeChatPlayer(alex, "Alex"))
 chat.connect(FakeChatPlayer(sam, "Sam"))
 val delivery = chat.chat(alex, "hi @sam")
-delivery.seen.getValue(sam)   // what Sam sees, highlight included
-delivery.mentioned            // setOf(sam)
+delivery.seen.getValue(sam) // what Sam sees, highlight included
+delivery.mentioned // setOf(sam)
 ```
 
 `FakeChat` runs the same pipeline as the server. It has no signatures, so `delete` fails as on an

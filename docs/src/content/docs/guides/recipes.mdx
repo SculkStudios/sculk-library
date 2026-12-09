@@ -61,11 +61,19 @@ refuses throws, and none of the recipes passed stays registered.
 Each builder returns the matching `RecipeSpec`, a plain value you can also construct directly.
 
 ```kotlin
-val glass = shapeless(NamespacedKey(this, "tinted_glass"), item(Material.TINTED_GLASS)) {
+val glass = shapeless(
+    NamespacedKey(this, "tinted_glass"),
+    item(Material.TINTED_GLASS),
+) {
     ingredient(Ingredient.of(Material.GLASS))
     ingredient(Ingredient.of(Material.AMETHYST_SHARD), count = 2)
 }
-val ingot = cooking(NamespacedKey(this, "sculk_ingot"), RecipeSpec.Cooker.BLASTING, Ingredient.of(Material.ECHO_SHARD), blade) {
+val ingot = cooking(
+    NamespacedKey(this, "sculk_ingot"),
+    RecipeSpec.Cooker.BLASTING,
+    Ingredient.of(Material.ECHO_SHARD),
+    blade,
+) {
     experience = 1f
 }
 Recipes(sculk).register(glass, ingot)

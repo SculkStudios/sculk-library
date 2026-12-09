@@ -48,10 +48,15 @@ val placeholders = PlaceholderRegistry(sculk.scope)
 val scenes = Scenes(sculk, placeholders) // the same Scenes on every call
 
 val board = scene {
-    text("title", "<primary>Daily rewards") { transform = Transform(translation = Vec3(0f, 0.6f, 0f)) }
+    text("title", "<primary>Daily rewards") {
+        transform = Transform(translation = Vec3(0f, 0.6f, 0f))
+    }
     text("online", "<muted>Online: <value><server_online>") { shadow = true }
     item("chest", item(Material.CHEST)) {
-        transform = Transform(translation = Vec3(0f, -0.4f, 0f), scale = Vec3.of(0.5f))
+        transform = Transform(
+            translation = Vec3(0f, -0.4f, 0f),
+            scale = Vec3.of(0.5f),
+        )
     }
 }
 
@@ -80,12 +85,17 @@ Templates are MiniMessage rendered with the `Text` theme you pass to `Scenes` an
 A spec never changes. Build the next one and hand it over:
 
 ```kotlin
-hologram.update(board.withText("title", "<primary>Rewards reset in <value><rewards_reset>"))
+hologram.update(
+    board.withText("title", "<primary>Rewards reset in <value><rewards_reset>"),
+)
 
 hologram.update(
     board.with {
         item("chest", item(Material.ENDER_CHEST)) {
-            transform = Transform(translation = Vec3(0f, -0.2f, 0f), scale = Vec3.of(0.6f))
+            transform = Transform(
+                translation = Vec3(0f, -0.2f, 0f),
+                scale = Vec3.of(0.6f),
+            )
             interpolationTicks = 10
         }
         remove("online")
@@ -111,10 +121,15 @@ lines whose text changed are sent. `page` shows one page of several, counting ro
 that turns its page on a click:
 
 ```kotlin
-val pages = listOf(listOf("<primary>Rules", "Be kind"), listOf("<primary>Rules", "No griefing"))
+val pages = listOf(
+    listOf("<primary>Rules", "Be kind"),
+    listOf("<primary>Rules", "No griefing"),
+)
 var page = 0
 val board = scene {
-    page("rules", pages, page, top = Vec3(0f, 2f, 0f)) { background = Color.fromARGB(0x80000000.toInt()) }
+    page("rules", pages, page, top = Vec3(0f, 2f, 0f)) {
+        background = Color.fromARGB(0x80000000.toInt())
+    }
     interaction("turn", width = 2f, height = 1f, offset = Vec3(0f, 1.5f, 0f))
 }
 val hologram = scenes.spawn(board, anchor).getOrThrow()
@@ -180,7 +195,11 @@ makes it follow.
 ```kotlin
 import studio.sculk.scene.Visibility
 
-val secret = scenes.spawn(board, Anchor.at(vault), Visibility.only(owner, partner)).getOrThrow()
+val secret = scenes.spawn(
+    board,
+    Anchor.at(vault),
+    Visibility.only(owner, partner),
+).getOrThrow()
 secret.show(friend)
 secret.hide(partner)
 ```
@@ -195,7 +214,9 @@ secret.hide(partner)
 ### Text that differs per viewer
 
 ```kotlin
-val welcome = scene { text("hello", "Welcome back, <player_name>", perViewer = true) }
+val welcome = scene {
+    text("hello", "Welcome back, <player_name>", perViewer = true)
+}
 scenes.spawn(welcome, Anchor.at(lobby), Visibility.only(host, guest))
 ```
 
@@ -210,7 +231,8 @@ nothing. Per-viewer text for everyone in range needs packets, which come with th
 ```kotlin title="build.gradle.kts"
 dependencies {
     implementation("studio.sculk:sculk-scenes-packets:6.0.0")
-    implementation("studio.sculk:sculk-packets-packetevents:6.0.0") // or the ProtocolLib backend
+    // or the ProtocolLib backend
+    implementation("studio.sculk:sculk-packets-packetevents:6.0.0")
 }
 ```
 
@@ -219,7 +241,8 @@ import studio.sculk.scene.packets.packetSceneTexts
 
 val texts = packetSceneTexts(sculk).getOrThrow()
 val scenes = Scenes(sculk, placeholders, texts = texts)
-scenes.spawn(welcome, Anchor.at(lobby)) // everyone in range, each with their own text
+// everyone in range, each with their own text
+scenes.spawn(welcome, Anchor.at(lobby))
 ```
 
 `PacketSceneTexts` implements `ViewerTexts`, the seam `Scenes` takes as its last parameter, so
@@ -238,7 +261,9 @@ An `interaction` node is an invisible box players can hit and right-click:
 import studio.sculk.scene.SceneClick
 
 val kiosk = scene {
-    text("label", "<primary>Claim reward") { transform = Transform(translation = Vec3(0f, 1.2f, 0f)) }
+    text("label", "<primary>Claim reward") {
+        transform = Transform(translation = Vec3(0f, 1.2f, 0f))
+    }
     interaction("button", width = 1f, height = 1f, responsive = true)
 }
 val shown = scenes.spawn(kiosk, Anchor.at(spot)).getOrThrow()
@@ -268,17 +293,38 @@ stays in code: an interaction node names an `action`, and `sceneFrom` binds each
 rewards:
   teleport-ticks: 3
   nodes:
-    - { id: title, type: text, text: "<primary>Daily rewards", offset: [0, 0.6, 0], background: "#80000000" }
-    - { id: info, type: lines, lines: ["<muted>Streak: <value><rewards_streak>", "<muted>Click to claim"], per-viewer: true }
-    - { id: chest, type: item, material: chest, scale: [0.5], billboard: vertical }
-    - { id: base, type: block, state: "minecraft:oak_slab[type=bottom]", offset: [0, -1, 0] }
-    - { id: claim, type: interaction, width: 1, height: 1.2, action: claim }
+    - id: title
+      type: text
+      text: "<primary>Daily rewards"
+      offset: [0, 0.6, 0]
+      background: "#80000000"
+    - id: info
+      type: lines
+      lines:
+        - "<muted>Streak: <value><rewards_streak>"
+        - "<muted>Click to claim"
+      per-viewer: true
+    - id: chest
+      type: item
+      material: chest
+      scale: [0.5]
+      billboard: vertical
+    - id: base
+      type: block
+      state: "minecraft:oak_slab[type=bottom]"
+      offset: [0, -1, 0]
+    - id: claim
+      type: interaction
+      width: 1
+      height: 1.2
+      action: claim
 ```
 
 ```kotlin
 val rewards = sceneFrom(settings.rewards) {
     action("claim") { click -> claims.claim(click.player) }
-    scene { text("footer", "<muted>Resets at midnight") } // anything the file cannot say
+    // anything the file cannot say
+    scene { text("footer", "<muted>Resets at midnight") }
 }.getOrElse { failure ->
     logger.warning(failure.message)
     return

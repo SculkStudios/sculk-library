@@ -29,15 +29,26 @@ class MyPlugin : SculkPaperPlugin() {
     }
 
     private suspend fun greet(player: Player) {
-        val visits = withAsync { readVisits(player) }  // off every game thread
-        val greeted = withEntity(player) {              // back on the player's own thread
+        // Off every game thread.
+        val visits = withAsync { readVisits(player) }
+
+        // Back on the player's own thread.
+        val greeted = withEntity(player) {
             player.send("Welcome back, visit <visits>.", "visits" to visits)
         }
-        if (greeted is EntityResult.Gone) sculk.log.info("${player.name} left before the greeting")
+        if (greeted is EntityResult.Gone) {
+            sculk.log.info("${player.name} left before the greeting")
+        }
     }
 
     private fun readVisits(player: Player): Int =
-        dataPath.resolve("visits/${player.uniqueId}").takeIf { it.exists() }?.readText()?.trim()?.toIntOrNull() ?: 0
+        dataPath
+            .resolve("visits/${player.uniqueId}")
+            .takeIf { it.exists() }
+            ?.readText()
+            ?.trim()
+            ?.toIntOrNull()
+            ?: 0
 }
 ```
 

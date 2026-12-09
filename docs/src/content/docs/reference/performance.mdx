@@ -56,11 +56,18 @@ About 40% of the Paper cost is the menus, which rebuild 225 items every tick.
 
 Microbenchmarks run on any machine with the repository checked out:
 
-```
-./gradlew :benchmarks:benchmarks                              # full run, about 4 minutes
-./gradlew :benchmarks:benchmarks -Pbenchmarks.quick           # shorter iterations
-./gradlew :benchmarks:benchmarks -Pbenchmarks.include=Hud     # a subset, by regex
-./gradlew :benchmarks:compareBenchmarks -Pbenchmarks.baseline=benchmarks/baselines/<file>.json
+```sh
+# full run, about 4 minutes
+./gradlew :benchmarks:benchmarks
+
+# shorter iterations
+./gradlew :benchmarks:benchmarks -Pbenchmarks.quick
+
+# a subset, by regex
+./gradlew :benchmarks:benchmarks -Pbenchmarks.include=Hud
+
+./gradlew :benchmarks:compareBenchmarks \
+    -Pbenchmarks.baseline=benchmarks/baselines/<file>.json
 ```
 
 Results go to `benchmarks/build/reports/benchmarks/`. `compareBenchmarks` fails when a benchmark is
@@ -69,9 +76,13 @@ recorded on the same machine.
 
 The macro benchmark starts real servers, one at a time:
 
-```
-./gradlew :integration-tests:macro:runMacro                   # Paper 26.3, then Folia 26.3
-./gradlew :integration-tests:macro:macroPaper263 -Psculk.macro.viewers=100 -Psculk.macro.features=hud,chat
+```sh
+# Paper 26.3, then Folia 26.3
+./gradlew :integration-tests:macro:runMacro
+
+./gradlew :integration-tests:macro:macroPaper263 \
+    -Psculk.macro.viewers=100 \
+    -Psculk.macro.features=hud,chat
 ```
 
 `-Psculk.macro.features` takes any of `hud`, `menus`, `scenes` and `chat`. Results are written to

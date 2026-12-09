@@ -22,7 +22,8 @@ Everything else (player names, chat, database rows, another plugin's placeholder
 and enters a message only as a placeholder:
 
 ```kotlin
-player.send("<primary>Welcome, <name>!", "name" to player.name) // send is @SculkExperimental: opt in to use it
+// send is @SculkExperimental: opt in to use it
+player.send("<primary>Welcome, <name>!", "name" to player.name)
 ```
 
 Never put a value into the template first, with string interpolation or `replace`: `"Welcome, $name"`

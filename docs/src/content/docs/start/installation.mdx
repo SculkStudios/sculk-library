@@ -75,10 +75,12 @@ plugins {
 }
 
 dependencies {
-    // Compile against the oldest Paper you support; Sculk itself compiles against 1.21.4.
+    // Compile against the oldest Paper you support;
+    // Sculk itself compiles against 1.21.4.
     compileOnly("io.papermc.paper:paper-api:1.21.4-R0.1-SNAPSHOT")
 
-    implementation(platform(sculkLibs.bom)) // keeps Sculk modules other libraries bring in on the same version
+    // Keeps Sculk modules other libraries bring in on the same version.
+    implementation(platform(sculkLibs.bom))
     implementation(sculkLibs.paper)
     implementation(sculkLibs.commandsPaper)
     implementation(sculkLibs.config)
@@ -150,7 +152,7 @@ each module. `sculk-paper-all` has no jar of its own; declare it with `<type>pom
     <version>1.21.4-R0.1-SNAPSHOT</version>
     <scope>provided</scope>
   </dependency>
-  <!-- Everything for Paper; or list single modules such as sculk-paper instead. -->
+  <!-- Everything for Paper; or list single modules such as sculk-paper. -->
   <dependency>
     <groupId>studio.sculk</groupId>
     <artifactId>sculk-paper-all</artifactId>

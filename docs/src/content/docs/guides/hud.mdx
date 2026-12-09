@@ -37,22 +37,37 @@ import java.time.Instant
 
 // in start():
 val eventEnds = Instant.now().plus(Duration.ofMinutes(60))
-fun minutesLeft(): Long = Duration.between(Instant.now(), eventEnds).toMinutes().coerceAtLeast(0)
+fun minutesLeft(): Long =
+    Duration.between(Instant.now(), eventEnds).toMinutes().coerceAtLeast(0)
 
 val placeholders = PlaceholderRegistry(sculk.scope)
 placeholders.global("server:online") { Bukkit.getOnlinePlayers().size }
 placeholders.global("event:left") { "${minutesLeft()} min" }
 placeholders.audience("player:world") { (audience as? Player)?.world?.name }
-val huds = Huds(sculk, placeholders) // the same Huds on every call; it ends with the runtime
+// the same Huds on every call; it ends with the runtime
+val huds = Huds(sculk, placeholders)
 
 val layout = hud {
     actionBar("<muted>World: <value><player_world>")
-    bar("event", "<warning>Event ends in <event_left>", progress = { minutesLeft() / 60f }, update = Update.Every(20))
-    tabList(header = "<primary>Sculk Network", footer = "<muted>play.sculk.studio")
-    sidebar("<primary>Sculk", "Online: <server_online>", "World: <player_world>")
+    bar(
+        "event",
+        "<warning>Event ends in <event_left>",
+        progress = { minutesLeft() / 60f },
+        update = Update.Every(20),
+    )
+    tabList(
+        header = "<primary>Sculk Network",
+        footer = "<muted>play.sculk.studio",
+    )
+    sidebar(
+        "<primary>Sculk",
+        "Online: <server_online>",
+        "World: <player_world>",
+    )
 }
 
-huds.default(layout) // everyone online now, and every player who joins
+// everyone online now, and every player who joins
+huds.default(layout)
 ```
 
 `huds.default(layout)` (`@SculkExperimental`) shows the layout to every player online and to each who
@@ -76,8 +91,20 @@ redraws at each frame without an `Update.Every`, and one that does not is never 
 
 ```kotlin
 val layout = hud {
-    animation("spinner", 4, "<primary>◐", "<primary>◓", "<primary>◑", "<primary>◒")
-    animation("title", 40, "<gradient:#7c3aed:#22d3ee>SCULK</gradient>", "<white>SCULK")
+    animation(
+        "spinner",
+        4,
+        "<primary>◐",
+        "<primary>◓",
+        "<primary>◑",
+        "<primary>◒",
+    )
+    animation(
+        "title",
+        40,
+        "<gradient:#7c3aed:#22d3ee>SCULK</gradient>",
+        "<white>SCULK",
+    )
     sidebar("<title>", "<spinner> Loading <shop_balance>")
 }
 ```
@@ -122,7 +149,9 @@ val stats = hud {
             SidebarLine("Deaths", "<value><player_deaths>"),
             SidebarLine("<muted>play.sculk.studio"),
         ),
-        numberStyle = null, // no numbers where a line has no text of its own; a Style shows them styled
+        // no numbers where a line has no text of its own;
+        // a Style shows them styled
+        numberStyle = null,
         align = SidebarAlign.CENTER,
     )
 }
@@ -144,11 +173,17 @@ shows it:
 
 ```kotlin
 val event = huds.section(
-    SidebarSection("event", listOf("<warning>Event: <event_name>", "Ends in <event_left>"), priority = 10) { player ->
+    SidebarSection(
+        "event",
+        listOf("<warning>Event: <event_name>", "Ends in <event_left>"),
+        priority = 10,
+    ) { player ->
         events.isRunning()
     },
 )
-val quests = huds.section(SidebarSection("quests", listOf("Quest: <quest_name>"), priority = -5))
+val quests = huds.section(
+    SidebarSection("quests", listOf("Quest: <quest_name>"), priority = -5),
+)
 // later
 event.close()
 ```
@@ -186,7 +221,12 @@ scope. `huds.show` replaces a player's previous HUD from the same `Huds`.
 A title is shown once and fades by itself, so it is not part of a layout:
 
 ```kotlin
-huds.title(player, "<primary>Round <game_round>", "<muted>Good luck", Title.Times.times(fadeIn, stay, fadeOut))
+huds.title(
+    player,
+    "<primary>Round <game_round>",
+    "<muted>Good luck",
+    Title.Times.times(fadeIn, stay, fadeOut),
+)
 huds.clearTitle(player)
 ```
 
@@ -258,9 +298,13 @@ from any thread and runs on the thread that owns the player it changes.
 
 ```kotlin
 val entries = TabListEntries(sculk)
-entries.name(player, Text.DEFAULT.render("<gold>VIP</gold> <name>", "name" to player.name)) // everyone sees it
-entries.order(player, 10)                     // higher sorts first
-entries.listed(viewer, player, false)         // gone from viewer's list only
+val vip = Text.DEFAULT.render("<gold>VIP</gold> <name>", "name" to player.name)
+// everyone sees it
+entries.name(player, vip)
+// higher sorts first
+entries.order(player, 10)
+// gone from viewer's list only
+entries.listed(viewer, player, false)
 ```
 
 Name and order are the player's own list name and order, the same on every anchor from 1.21.4.
@@ -274,7 +318,12 @@ unparsed placeholders, and a book over the written book limits (100 pages, 32 76
 as JSON, a 32-character title) is refused as `InvalidInput` before anything is sent:
 
 ```kotlin
-Books(sculk).show(player, "Rules", listOf("<primary>Welcome, <name>", "Be kind."), mapOf("name" to player.name))
+Books(sculk).show(
+    player,
+    "Rules",
+    listOf("<primary>Welcome, <name>", "Be kind."),
+    mapOf("name" to player.name),
+)
 ```
 
 Paper has no toast API. `PacketToasts(packets)` from `sculk-presentation-packets` shows one as an
@@ -283,7 +332,13 @@ server's advancements or the player's saved progress (ADR-0056). Over ProtocolLi
 `UnsupportedCapability`; `isAvailable` says which.
 
 ```kotlin
-PacketToasts(packets).show(player, "Quest <quest> done", item(Material.DIAMOND), ToastKind.GOAL, mapOf("quest" to quest.name))
+PacketToasts(packets).show(
+    player,
+    "Quest <quest> done",
+    item(Material.DIAMOND),
+    ToastKind.GOAL,
+    mapOf("quest" to quest.name),
+)
 ```
 
 `FakeTabListEntries`, `FakeBooks` and `FakeToasts` in `studio.sculk.presentation.testing` keep
@@ -364,10 +419,14 @@ tab.show(
     mapOf(
         PacketTabLayout.slot(0, 0) to TabSlot(text("<b>Sculk Network")),
         PacketTabLayout.slot(1, 0) to TabSlot(text("Online: 42"), latency = 30),
-        PacketTabLayout.slot(3, 19) to TabSlot(text("play.sculk.studio"), skin = ProfileTextures(value, signature)),
+        PacketTabLayout.slot(3, 19) to TabSlot(
+            text("play.sculk.studio"),
+            skin = ProfileTextures(value, signature),
+        ),
     ),
 )
-// on quit: tab.left(player.uniqueId); to give the real list back: tab.hide(player.uniqueId)
+// on quit: tab.left(player.uniqueId)
+// to give the real list back: tab.hide(player.uniqueId)
 ```
 
 Slots left out are blank. The client shows 80 entries at most, so while the layout shows, real players drop
@@ -392,7 +451,11 @@ val boards = PacketBoards(packets, runtime.scope.resources)
 packets.join(alex, world)
 boards.joined(alex.id)
 boards.attach(steve.id, "Steve").nametag(NametagText(text("[VIP] "), empty()))
-assertEquals(listOf("Steve"), packets.received(alex.id).filterIsInstance<ScoreboardTeam>().single().entries)
+
+val team = packets.received(alex.id)
+    .filterIsInstance<ScoreboardTeam>()
+    .single()
+assertEquals(listOf("Steve"), team.entries)
 ```
 
 ## Testing

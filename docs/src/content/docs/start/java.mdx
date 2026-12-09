@@ -31,14 +31,20 @@ public final class MyPlugin extends JavaPlugin {
 
     @Override
     public void onEnable() {
-        sculk = Sculk.INSTANCE.attach(this, Sculk.INSTANCE.developmentModeByDefault(), List.of());
+        sculk = Sculk.INSTANCE.attach(
+            this,
+            Sculk.INSTANCE.developmentModeByDefault(),
+            List.of());
         sculk.getEvents().listen(
             JvmClassMappingKt.getKotlinClass(PlayerJoinEvent.class),
             EventPriority.NORMAL,
             false,
             event -> {
                 var name = event.getPlayer().getName();
-                event.getPlayer().sendMessage(Text.Companion.getDEFAULT().render("<green>Welcome, <name>!", Map.of("name", name)));
+                var welcome = Text.Companion.getDEFAULT().render(
+                    "<green>Welcome, <name>!",
+                    Map.of("name", name));
+                event.getPlayer().sendMessage(welcome);
                 return Unit.INSTANCE;
             });
     }
@@ -92,7 +98,10 @@ import studio.sculk.paper.PaperRuntime
 
 /** Called from MyPlugin.onEnable as SculkSetupKt.registerCommands(sculk). */
 fun registerCommands(sculk: PaperRuntime) {
-    sculk.commands().register(command("hello") { executes { reply("Hello, <name>!", "name" to source.name) } })
+    val hello = command("hello") {
+        executes { reply("Hello, <name>!", "name" to source.name) }
+    }
+    sculk.commands().register(hello)
 }
 ```
 

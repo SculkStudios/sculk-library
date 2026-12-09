@@ -64,10 +64,17 @@ val placeholders = PlaceholderRegistry(sculk.scope)
 val huds = Huds(sculk, placeholders)
 
 val layout = hud {
-    sidebar("<primary>Sculk Network", "", "Online: <server_online>", "Rank: <player_rank>")
+    sidebar(
+        "<primary>Sculk Network",
+        "",
+        "Online: <server_online>",
+        "Rank: <player_rank>",
+    )
 }
 
-sculk.events.listen<PlayerJoinEvent> { event -> huds.show(event.player, layout) }
+sculk.events.listen<PlayerJoinEvent> { event ->
+    huds.show(event.player, layout)
+}
 ```
 
 There is no map and no quit handler. A HUD ends when its player leaves, and every HUD of a `Huds`
@@ -97,18 +104,32 @@ getServer().getScheduler().runTaskTimer(this, () -> {
 ```kotlin
 import studio.sculk.placeholder.Refresh
 
-val online = placeholders.global("server:online", Refresh.UntilInvalidated) { Bukkit.getOnlinePlayers().size }
+val online = placeholders.global("server:online", Refresh.UntilInvalidated) {
+    Bukkit.getOnlinePlayers().size
+}
 val kills = placeholders.audience("player:kills", Refresh.UntilInvalidated) {
     (audience as? Player)?.getStatistic(Statistic.PLAYER_KILLS)
 }
 
 val layout = hud {
-    sidebar("<primary>Sculk Network", "", "Players: <server_online>", "", "Kills: <player_kills>", "")
+    sidebar(
+        "<primary>Sculk Network",
+        "",
+        "Players: <server_online>",
+        "",
+        "Kills: <player_kills>",
+        "",
+    )
 }
 
-sculk.events.listen<PlayerJoinEvent> { event -> online.invalidate(); huds.show(event.player, layout) }
+sculk.events.listen<PlayerJoinEvent> { event ->
+    online.invalidate()
+    huds.show(event.player, layout)
+}
 sculk.events.listen<PlayerQuitEvent> { online.invalidate() }
-sculk.events.listen<PlayerDeathEvent> { event -> event.entity.killer?.let(kills::invalidate) }
+sculk.events.listen<PlayerDeathEvent> { event ->
+    event.entity.killer?.let(kills::invalidate)
+}
 ```
 
 A placeholder id such as `server:online` is used in a template as `<server_online>`. `global`
@@ -135,8 +156,8 @@ val eventHud = hud {
 
 ```kotlin
 val current: PlayerHud? = huds.hud(player)
-current?.close()                       // hide
-huds.show(player, layout)              // show again
+current?.close() // hide
+huds.show(player, layout) // show again
 ```
 
 `PlayerHud` also has `refresh()`, for a layout whose `Update` is `Update.Manual`. A surface can take

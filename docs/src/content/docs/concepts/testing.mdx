@@ -75,14 +75,16 @@ class ExecutionTest {
     private val zombie = FakeEntity("Zombie")
 
     @Test
-    fun `on a regionized server global ownership does not grant entity ownership`() {
+    fun `on a regionized server the global thread does not own an entity`() {
         val executor = FakeExecutor(ThreadModel.REGIONIZED)
-        val ownsEntityFromGlobal = executor.run { withGlobal { executor.owns(ExecutionContext.Entity(zombie)) } }
+        val ownsEntityFromGlobal = executor.run {
+            withGlobal { executor.owns(ExecutionContext.Entity(zombie)) }
+        }
         assertFalse(ownsEntityFromGlobal)
     }
 
     @Test
-    fun `on Paper the main thread owns everything, so moving from global to an entity costs no tick`() {
+    fun `on Paper moving from global to an entity costs no tick`() {
         val executor = FakeExecutor(ThreadModel.SINGLE_THREAD)
         val ticks = executor.run {
             withGlobal {
@@ -94,7 +96,7 @@ class ExecutionTest {
     }
 
     @Test
-    fun `an entity removed before its work runs yields Gone, not an exception`() {
+    fun `an entity removed before its work yields Gone, not an exception`() {
         val executor = FakeExecutor()
         executor.remove(zombie)
         val result = executor.run { withEntity(zombie) { "ran" } }
@@ -121,7 +123,7 @@ class DebouncerTest {
     private val scope = SculkScope.root("plugin", executor) {}
 
     @Test
-    fun `a trigger during a run never cancels it, and schedules one more run after it`() {
+    fun `a trigger during a run never cancels it and queues one more run`() {
         val finished = mutableListOf<Long>()
         val debouncer = Debouncer(scope, waitTicks = 2) {
             delayTicks(5)
@@ -160,7 +162,8 @@ class ThrottlerTest {
     fun `a throttler drops triggers inside its interval`() {
         val clock = FakeClock()
         var runs = 0
-        val throttler = Throttler(scope, intervalTicks = 20, clock = clock) { runs++ }
+        val throttler =
+            Throttler(scope, intervalTicks = 20, clock = clock) { runs++ }
         assertTrue(throttler.trigger())
         clock.advanceTicks(10)
         assertFalse(throttler.trigger())
@@ -206,7 +209,7 @@ class FakeRuntimeTest {
     }
 
     @Test
-    fun `a failing coroutine is logged against the plugin, and closing reports instead of throwing`() {
+    fun `failures are logged against the plugin and closing never throws`() {
         val runtime = FakeRuntime(name = "Shop")
         runtime.start()
         runtime.scope.launch { error("broken") }
@@ -214,7 +217,13 @@ class FakeRuntimeTest {
         runtime.scope.resources.onClose { error("close failed") }
         runtime.close()
         val errors = runtime.logged.errors.map { it.message }
-        assertEquals(listOf("A coroutine in Shop failed.", "Closing Shop's resources failed; shutdown continued."), errors)
+        assertEquals(
+            listOf(
+                "A coroutine in Shop failed.",
+                "Closing Shop's resources failed; shutdown continued.",
+            ),
+            errors,
+        )
     }
 }
 ```

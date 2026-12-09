@@ -29,8 +29,13 @@ import io.papermc.paper.registry.RegistryKey
 import net.kyori.adventure.key.Key
 import studio.sculk.registry.Registries
 
-val sharpness = Registries.get(RegistryKey.ENCHANTMENT, Key.key("minecraft:sharpness")).getOrThrow()
-val logs = Registries.tag(RegistryKey.BLOCK, Key.key("minecraft:logs")) // SculkResult<Set<BlockType>>
+val sharpness = Registries.get(
+    RegistryKey.ENCHANTMENT,
+    Key.key("minecraft:sharpness"),
+).getOrThrow()
+
+// SculkResult<Set<BlockType>>
+val logs = Registries.tag(RegistryKey.BLOCK, Key.key("minecraft:logs"))
 ```
 
 A missing entry or tag is an `InvalidInput` failure naming the registry and the key. For a key
@@ -46,10 +51,14 @@ Configuration written for another plugin, or by hand, rarely holds a clean key. 
 reads what people actually type and returns the same `SculkResult`:
 
 ```kotlin
-Registries.parse(RegistryKey.ITEM, "DIAMOND_SWORD")          // minecraft:diamond_sword
-Registries.parse(RegistryKey.ITEM, "Diamond Sword")          // any case, spaces or dashes
-Registries.parse(RegistryKey.MOB_EFFECT, "INCREASE_DAMAGE")  // minecraft:strength
-Registries.parse(RegistryKey.ATTRIBUTE, "GENERIC_MAX_HEALTH") // minecraft:max_health
+// minecraft:diamond_sword
+Registries.parse(RegistryKey.ITEM, "DIAMOND_SWORD")
+// any case, spaces or dashes
+Registries.parse(RegistryKey.ITEM, "Diamond Sword")
+// minecraft:strength
+Registries.parse(RegistryKey.MOB_EFFECT, "INCREASE_DAMAGE")
+// minecraft:max_health
+Registries.parse(RegistryKey.ATTRIBUTE, "GENERIC_MAX_HEALTH")
 Registries.parse(RegistryKey.SOUND_EVENT, "ENTITY_EXPERIENCE_ORB_PICKUP")
 ```
 
@@ -94,8 +103,9 @@ writes both from every Paper anchor, and `verifyBoot` fails when the committed c
 legacy name leads to a key a version lacks without a line in `aliases.txt`. After a new anchor is
 pinned, regenerate them:
 
-```
-./gradlew :integration-tests:boot:verifyBoot :integration-tests:boot:updateRegistryData
+```sh
+./gradlew :integration-tests:boot:verifyBoot \
+    :integration-tests:boot:updateRegistryData
 ```
 
 ## Entry sets from configuration
@@ -108,7 +118,8 @@ breakable: ["#minecraft:logs", "stone", "!minecraft:oak_log"]
 ```
 
 ```kotlin
-val set = RegistryEntrySet.parse(RegistryKey.BLOCK, settings.breakable).getOrThrow()
+val set = RegistryEntrySet.parse(RegistryKey.BLOCK, settings.breakable)
+    .getOrThrow()
 val blocks: Set<BlockType> = set.resolve().getOrThrow()
 ```
 
@@ -140,15 +151,29 @@ import studio.sculk.registry.modifyEntries
 class ShopBootstrap : PluginBootstrap {
     override fun bootstrap(context: BootstrapContext) {
         // Add entries.
-        context.composeRegistry<Enchantment, EnchantmentRegistryEntry.Builder>(RegistryKey.ENCHANTMENT) { registry ->
-            registry.register(TypedKey.create(RegistryKey.ENCHANTMENT, Key.key("shop:lifesteal"))) { builder ->
-                builder.description(Component.text("Lifesteal")).maxLevel(3) // ...
+        context.composeRegistry<Enchantment, EnchantmentRegistryEntry.Builder>(
+            RegistryKey.ENCHANTMENT,
+        ) { registry ->
+            val lifesteal = TypedKey.create(
+                RegistryKey.ENCHANTMENT,
+                Key.key("shop:lifesteal"),
+            )
+            registry.register(lifesteal) { builder ->
+                builder
+                    .description(Component.text("Lifesteal"))
+                    .maxLevel(3)
+                // ...
             }
         }
+
         // Change existing ones, vanilla included.
-        context.modifyEntries<Enchantment, EnchantmentRegistryEntry.Builder>(RegistryKey.ENCHANTMENT, listOf(EnchantmentKeys.SHARPNESS)) { _, builder ->
+        context.modifyEntries<Enchantment, EnchantmentRegistryEntry.Builder>(
+            RegistryKey.ENCHANTMENT,
+            listOf(EnchantmentKeys.SHARPNESS),
+        ) { _, builder ->
             builder.maxLevel(10)
         }
+
         // Ship data with the plugin: tags, loot tables, advancements.
         context.discoverDatapack(javaClass.classLoader, "datapack", "shop")
     }
@@ -188,10 +213,21 @@ class ShopBootstrap : PluginBootstrap {
                 exclusiveWith = EntryKeys.of(Key.key("minecraft:sharpness")),
             ),
         ).getOrThrow()
-        context.registerDamageType(Key.key("shop:bleed"), DamageTypeSpec("shop.bleed"))
+        context.registerDamageType(
+            Key.key("shop:bleed"),
+            DamageTypeSpec("shop.bleed"),
+        )
+
         val cat = SoundEventRef.registered(Key.key("minecraft:music_disc.cat"))
-        context.registerJukeboxSong(Key.key("shop:theme"), JukeboxSongSpec(cat, Component.text("Shop Theme"), lengthSeconds = 30f))
-            .onFailure { context.logger.info("no custom songs on this server: $it") }
+        val song = JukeboxSongSpec(
+            cat,
+            Component.text("Shop Theme"),
+            lengthSeconds = 30f,
+        )
+        context.registerJukeboxSong(Key.key("shop:theme"), song)
+            .onFailure {
+                context.logger.info("no custom songs on this server: $it")
+            }
     }
 }
 ```
@@ -239,10 +275,17 @@ Things to know:
   datapack with `discoverDatapack`, or change rolls at runtime with [loot rules](/guides/loot/).
 
 ```kotlin
-// At bootstrap: a cat that wears the pack's texture, and a cow that sounds like a bell (26.4).
-context.registerMobVariant(Key.key("shop:void"), CatVariantSpec(Key.key("shop:entity/cat/void")))
+// At bootstrap: a cat that wears the pack's texture,
+// and a cow that sounds like a bell (26.4).
+context.registerMobVariant(
+    Key.key("shop:void"),
+    CatVariantSpec(Key.key("shop:entity/cat/void")),
+)
 val bell = Key.key("minecraft:block.note_block.bell")
-context.registerMobSoundVariant(Key.key("shop:bell"), CowSoundVariantSpec(bell, bell, bell, bell))
+context.registerMobSoundVariant(
+    Key.key("shop:bell"),
+    CowSoundVariantSpec(bell, bell, bell, bell),
+)
 
 // Later, on the cat's thread:
 cat.setVariant(Key.key("shop:void"))

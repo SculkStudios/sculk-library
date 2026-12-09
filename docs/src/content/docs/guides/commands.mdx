@@ -22,7 +22,8 @@ validates and suggests arguments as it does for vanilla commands. The design is 
 
 ```kotlin title="build.gradle.kts"
 dependencies {
-    implementation("studio.sculk:sculk-commands-paper:6.0.0")    // or sculk-commands-velocity
+    // or sculk-commands-velocity
+    implementation("studio.sculk:sculk-commands-paper:6.0.0")
 }
 ```
 
@@ -44,10 +45,19 @@ private val pay = command("pay") {
     player {
         val sender = source.name
         val sum = this[amount]
-        if ((balances[sender] ?: 0.0) < sum) fail("<danger>You only have <balance> coins.", "balance" to balances[sender])
+        if ((balances[sender] ?: 0.0) < sum) {
+            fail(
+                "<danger>You only have <balance> coins.",
+                "balance" to balances[sender],
+            )
+        }
         balances.merge(sender, -sum, Double::plus)
         balances.merge(this[target], sum, Double::plus)
-        reply("<success>Sent <amount> coins to <target>.", "amount" to sum, "target" to this[target])
+        reply(
+            "<success>Sent <amount> coins to <target>.",
+            "amount" to sum,
+            "target" to this[target],
+        )
     }
 }
 ```
@@ -73,7 +83,13 @@ several bodies; the sender's kind picks one, and a sender no body accepts is tol
 ```kotlin
 private val home = command("home") {
     val name = word("name").optional("home")
-    player { reply("<success>Going to <home>, <id>.", "home" to this[name], "id" to uniqueId) }
+    player {
+        reply(
+            "<success>Going to <home>, <id>.",
+            "home" to this[name],
+            "id" to uniqueId,
+        )
+    }
     console { fail("<danger>The console has no home.") }
 }
 ```
@@ -142,7 +158,11 @@ private val balance = command("balance", "bal") {
     val target = word("player").optional()
     executes {
         val name = this[target] ?: source.name
-        reply("<primary><name></primary> has <value><coins></value> coins.", "name" to name, "coins" to (balances[name] ?: 0.0))
+        reply(
+            "<primary><name></primary> has <value><coins></value> coins.",
+            "name" to name,
+            "coins" to (balances[name] ?: 0.0),
+        )
     }
 }
 ```
@@ -154,7 +174,13 @@ and `/send Alex diamond` both run here:
 private val send = command("send") {
     val target = word("player").optional { source.name }
     val item = word("item")
-    executes { reply("Sent <item> to <target>.", "item" to this[item], "target" to this[target]) }
+    executes {
+        reply(
+            "Sent <item> to <target>.",
+            "item" to this[item],
+            "target" to this[target],
+        )
+    }
 }
 ```
 
@@ -176,11 +202,18 @@ private val ranks = mapOf("vip" to 1, "mvp" to 2, "staff" to 3)
 
 private val setup = command("setup") {
     literal("difficulty") {
-        val level = enum<Difficulty>("level", describe = { if (it == Difficulty.HARD) "<danger>Mobs hit hardest" else null })
+        val level = enum<Difficulty>(
+            "level",
+            describe = {
+                if (it == Difficulty.HARD) "<danger>Mobs hit hardest" else null
+            },
+        )
         executes { reply("Difficulty: <level>", "level" to this[level]) }
     }
     literal("rank") {
-        val rank = choice("rank") { source -> ranks.filterKeys { source.hasPermission("ranks.$it") } }
+        val rank = choice("rank") { source ->
+            ranks.filterKeys { source.hasPermission("ranks.$it") }
+        }
         executes { reply("Rank level <level>", "level" to this[rank]) }
     }
 }
@@ -199,9 +232,13 @@ your theme, its values as plain text.
 
 ```kotlin
 private val warp = command("warp") {
-    val name = word("name").describe("A warp you may use").suggests {
-        warps.forEach { (warp, about) -> add(warp, "<muted><about>", "about" to about) }
-    }
+    val name = word("name")
+        .describe("A warp you may use")
+        .suggests {
+            warps.forEach { (warp, about) ->
+                add(warp, "<muted><about>", "about" to about)
+            }
+        }
     player { reply("<success>Warping to <warp>.", "warp" to this[name]) }
 }
 ```
@@ -224,7 +261,12 @@ private val grant = command("grant") {
     val amount = flag("amount", Arguments.double(min = 0.01), short = 'n')
     executes {
         balances.merge(this[target], this[amount] ?: 100.0, Double::plus)
-        if (!this[silent]) reply("<success>Granted coins to <target>.", "target" to this[target])
+        if (!this[silent]) {
+            reply(
+                "<success>Granted coins to <target>.",
+                "target" to this[target],
+            )
+        }
     }
 }
 ```
@@ -285,7 +327,7 @@ string of that shape and parse it with the same rules everywhere.
 An invalid argument names the argument, what it expects and what was found, and the line under it
 shows where in the input it went wrong, as vanilla does:
 
-```text
+```text long-lines
 Invalid <code>: expected a word of at most 4 characters matching [A-Z0-9]+, found 'toolong'.
 ...test-code toolong<--[HERE]
 ```
@@ -305,7 +347,11 @@ private val report = command("report") {
     val target = word("player")
     cooldown(5.minutes, target, bypass = "report.bypass")
     rateLimit(3, 1.hours)
-    greedy("reason").also { executes { reply("<success>Reported <target>.", "target" to this[target]) } }
+    greedy("reason").also {
+        executes {
+            reply("<success>Reported <target>.", "target" to this[target])
+        }
+    }
 }
 ```
 
@@ -341,7 +387,11 @@ private val resetStats = command("resetstats") {
     val target = onlinePlayer("player")
     executes {
         reset(this[target])
-        success("<success>Reset <target>.", "target" to this[target].name, informAdmins = true)
+        success(
+            "<success>Reset <target>.",
+            "target" to this[target].name,
+            informAdmins = true,
+        )
     }
 }
 ```
@@ -358,7 +408,9 @@ the generic message; the innermost handler for the exception's type wins. The ca
 
 ```kotlin
 private val ledger = command("ledger") {
-    onError<IllegalStateException> { error -> reply("<danger>The ledger is offline: <why>", "why" to error.message) }
+    onError<IllegalStateException> { error ->
+        reply("<danger>The ledger is offline: <why>", "why" to error.message)
+    }
     executes { error("the database is not reachable") }
 }
 ```
@@ -386,7 +438,9 @@ commands with another reload. Folia does not reload data packs, so there `add` f
 ```kotlin
 when (val added = sculk.commands().add(*fromConfig.toTypedArray())) {
     is SculkResult.Success -> handles += added.value
-    is SculkFailure -> logger.warning("Could not add commands: ${added.describe()}")
+    is SculkFailure -> {
+        logger.warning("Could not add commands: ${added.describe()}")
+    }
 }
 ```
 
@@ -419,7 +473,11 @@ locale, then Sculk's English.
 ```kotlin
 val translations = Translations.of(
     Locale.ENGLISH,
-    mapOf(Locale.GERMAN to mapOf("sculk.command.unknown-command" to "<danger>Unbekannter Befehl.")),
+    mapOf(
+        Locale.GERMAN to mapOf(
+            "sculk.command.unknown-command" to "<danger>Unbekannter Befehl.",
+        ),
+    ),
 )
 val messages = CommandMessages.translated(translations)
 ```
@@ -448,7 +506,9 @@ val steve = FakeCommandSource("Steve", permissions = setOf("economy.pay"))
 tester.run(steve, "pay Alex 25").succeeds().replies("Sent 25.0 coins to Alex.")
 tester.run(steve, "pay Alex 1000").fails("You only have 75.0 coins.")
 tester.run(steve, "pay Alex lots").endsAs(CommandResult.InvalidArgument::class)
-tester.suggest(steve, "warp s").exactly("shop", "spawn").withTooltip("spawn", "The world spawn")
+tester.suggest(steve, "warp s")
+    .exactly("shop", "spawn")
+    .withTooltip("spawn", "The world spawn")
 ```
 
 A failed check throws an `AssertionError` that says what was seen, so it works with any test
@@ -469,7 +529,10 @@ val steve = FakeCommandSource("Steve", permissions = setOf("economy.pay"))
 dispatcher.execute(steve, "pay Alex 25")
 dispatcher.execute(steve, "balance Alex")
 
-assertEquals(listOf("Sent 25.0 coins to Alex.", "Alex has 45.0 coins."), steve.plainMessages)
+assertEquals(
+    listOf("Sent 25.0 coins to Alex.", "Alex has 45.0 coins."),
+    steve.plainMessages,
+)
 ```
 
 A conformance suite runs every input through Paper's and Velocity's trees and through the dispatcher

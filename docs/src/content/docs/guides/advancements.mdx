@@ -34,7 +34,8 @@ class ShopBootstrap : PluginBootstrap {
             Component.text("Shopkeeper"),
             Component.text("Trade at the shop"),
             icon = item(Material.EMERALD),
-            background = Key.key("minecraft:gui/advancements/backgrounds/stone"),
+            background =
+                Key.key("minecraft:gui/advancements/backgrounds/stone"),
         )
         val firstBuy = AdvancementSpec(
             Key.key("shop:first_buy"),
@@ -65,7 +66,11 @@ taking the world with it.
 
 ```kotlin
 val advancements = Advancements(sculk)
-player.scheduler.run(this, { advancements.grant(player.uniqueId, Key.key("shop:first_buy")) }, null)
+player.scheduler.run(
+    this,
+    { advancements.grant(player.uniqueId, Key.key("shop:first_buy")) },
+    null,
+)
 ```
 
 `grant` awards every criterion the advancement still lacks and returns whether it was not done

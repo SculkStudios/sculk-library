@@ -4,6 +4,7 @@ import { satteri } from '@astrojs/markdown-satteri';
 import sitemap from '@astrojs/sitemap';
 import expressiveCode from 'astro-expressive-code';
 import { defineConfig } from 'astro/config';
+import { codeWidthCheck } from './src/lib/code-width.mjs';
 import { llmsCheck } from './src/lib/llms-check.mjs';
 import { pagefind } from './src/lib/pagefind-integration.mjs';
 import sculkTheme from './src/lib/sculk-code-theme.json' with { type: 'json' };
@@ -17,6 +18,7 @@ export default defineConfig({
 	// Expressive Code hooks into Sätteri only when the processor is set explicitly.
 	markdown: { processor: satteri() },
 	integrations: [
+		codeWidthCheck(),
 		expressiveCode({
 			// Sculk: Catppuccin Mocha's token roles (MIT) at Dracula-like saturation, built for the #121212 block.
 			themes: [sculkTheme],

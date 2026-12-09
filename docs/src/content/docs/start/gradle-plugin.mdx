@@ -211,8 +211,10 @@ exists because that mistake compiles and then fails on the server.
 sculk {
     metrics {
         bstats(12345)
-        bstatsVersion = "3.2.1"                     // default: the version this Sculk was released with
-        metricsClass = "com.example.hud.HudMetrics" // default: <main package>.SculkMetrics
+        // Default: the version this Sculk was released with.
+        bstatsVersion = "3.2.1"
+        // Default: <main package>.SculkMetrics.
+        metricsClass = "com.example.hud.HudMetrics"
     }
 }
 ```
@@ -234,9 +236,12 @@ a warning. The report is in `build/reports/sculk/translations.txt`. Without bund
 ```kotlin title="build.gradle.kts"
 sculk {
     translations {
-        directory = layout.projectDirectory.dir("src/main/resources/messages") // default src/main/resources/lang
-        defaultLocale = "en_GB"                                               // default en
-        style("brand")                                                        // a theme style of your own
+        // Default: src/main/resources/lang.
+        directory = layout.projectDirectory.dir("src/main/resources/messages")
+        // Default: en.
+        defaultLocale = "en_GB"
+        // A theme style of your own.
+        style("brand")
     }
 }
 ```
@@ -253,8 +258,10 @@ import studio.sculk.tooling.pack.PackEmbedding
 
 sculk {
     resourcePack {
-        description = "HUD assets"            // the generated pack.mcmeta's description
-        embedding = PackEmbedding.HASH_AND_URL // or ZIP (default) or NONE
+        // The generated pack.mcmeta's description.
+        description = "HUD assets"
+        // Or ZIP (default) or NONE.
+        embedding = PackEmbedding.HASH_AND_URL
         url = "https://cdn.example.com/hud-{sha1}.zip"
         assetsClass = "com.example.hud.HudAssets"
     }
@@ -307,7 +314,7 @@ Declared glyphs get characters from U+E000 in name order and an advance measured
 Minecraft version Sculk is tested on, from your `apiVersion` to the newest, using data that ships with the
 plugin (no network). It writes `build/reports/sculk/compatibility.txt` and `.json`:
 
-```text
+```text long-lines
 Sculk compatibility: api-version 1.21.4, 12 Paper API symbols checked against 1.21.4, 1.21.11, 26.1.2, 26.2, 26.3, 26.4
   claims: 1.21.4, 1.21.11, 26.1.2, 26.2, 26.3, 26.4
   api-version must be at least 1.21.11 for what the plugin uses
@@ -323,8 +330,10 @@ warns about removed and experimental API. If you guard a call yourself, leave it
 ```kotlin title="build.gradle.kts"
 sculk {
     compatibility {
-        ignore("org.bukkit.Bukkit#forcesDefaultGameMode") // a member
-        ignore("io.papermc.paper.datacomponent.")         // a package, ending in a dot
+        // A member.
+        ignore("org.bukkit.Bukkit#forcesDefaultGameMode")
+        // A package, ending in a dot.
+        ignore("io.papermc.paper.datacomponent.")
     }
 }
 ```

@@ -56,7 +56,9 @@ suspend fun examples(server: Server, player: Player, location: Location) {
     withGlobal { server.dispatchCommand(server.consoleSender, "save-all") }
     withRegion(location) { location.block.type = Material.STONE }
     val health: EntityResult<Double> = withEntity(player) { player.health }
-    val size: Long = withAsync { java.nio.file.Files.size(java.nio.file.Path.of("world/level.dat")) }
+    val size: Long = withAsync {
+        java.nio.file.Files.size(java.nio.file.Path.of("world/level.dat"))
+    }
 }
 ```
 
@@ -96,7 +98,8 @@ import studio.sculk.paper.withEntity
 suspend fun heal(player: Player) {
     when (val outcome = withEntity(player) { player.health = 20.0 }) {
         is EntityResult.Ran -> Unit
-        is EntityResult.Gone -> println("${outcome.entity.description} left first")
+        is EntityResult.Gone ->
+            println("${outcome.entity.description} left first")
     }
     val level: Int? = withEntity(player) { player.level }.getOrNull()
 }
@@ -179,8 +182,9 @@ guarded call checks that its thread owns what it touches. A call from the wrong 
 naming the operation, the line in your plugin that made it, the thread and the fix:
 
 ```text
-give the reward needs Entity(Player Steve) but was called at com.example.Rewards.grant(Rewards.kt:42)
-on thread 'sculk-Example-async'. Wrap it in withEntity(entity) { }, the thread that owns Player Steve.
+give the reward needs Entity(Player Steve) but was called at
+com.example.Rewards.grant(Rewards.kt:42) on thread 'sculk-Example-async'.
+Wrap it in withEntity(entity) { }, the thread that owns Player Steve.
 ```
 
 Guard your own world-touching code the same way; with development mode off, a guard is one field read.

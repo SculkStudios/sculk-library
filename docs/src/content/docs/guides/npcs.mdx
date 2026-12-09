@@ -45,7 +45,9 @@ val guide = npc {
     skin = Skin.player(guideSkinOwner)
     equip(NpcSlot.MAIN_HAND, item(Material.BOOK))
     lookAtPlayers()
-    onRightClick { click -> click.player.sendRichMessage("<green>Welcome to the server!") }
+    onRightClick { click ->
+        click.player.sendRichMessage("<green>Welcome to the server!")
+    }
 }
 
 override suspend fun start() {
@@ -72,7 +74,9 @@ A mannequin has one name for everybody. For a name per viewer, use `nameFor` and
 
 ```kotlin
 val greeter = npc {
-    nameFor { viewer -> NpcText("<primary>Hi <who>", mapOf("who" to viewer.name)) }
+    nameFor { viewer ->
+        NpcText("<primary>Hi <who>", mapOf("who" to viewer.name))
+    }
 }
 ```
 
@@ -119,7 +123,9 @@ An item the server cannot build, such as a material that is not an item, makes `
 val banker = npc {
     name("<primary>Banker")
     onRightClick { click -> menus.show(click.player, bank, BankState()) }
-    onLeftClick { click -> click.player.sendRichMessage("<muted>Right-click to bank.") }
+    onLeftClick { click ->
+        click.player.sendRichMessage("<muted>Right-click to bank.")
+    }
 }
 ```
 
@@ -141,7 +147,12 @@ and `handler` turns the list into a click handler:
 
 ```kotlin
 val ferry = npcActions {
-    requireItem(Material.GOLD_NUGGET, amount = 3, take = true, otherwise = "<danger>The ferry costs 3 gold.")
+    requireItem(
+        Material.GOLD_NUGGET,
+        amount = 3,
+        take = true,
+        otherwise = "<danger>The ferry costs 3 gold.",
+    )
     message("<primary>All aboard, <player>!")
     sound(Key.key("entity.boat.paddle_water"))
     delay(2.seconds)
@@ -192,8 +203,9 @@ stays in code: the file names an action for each button, and `npcFrom` binds eac
 guide:
   name: "<primary>Guide"
   description: "<muted>Right-click me"
-  skin: { player: 069a79f4-44e9-4726-a5be-fca90e38aaf5 }   # or { textures: "...", signature: "..." }
-  pose: standing        # sneaking, swimming, gliding or sleeping
+  # or { textures: "...", signature: "..." }
+  skin: { player: 069a79f4-44e9-4726-a5be-fca90e38aaf5 }
+  pose: standing # sneaking, swimming, gliding or sleeping
   main-hand: right
   equipment:
     main-hand: { material: compass, glint: true }
@@ -205,7 +217,11 @@ guide:
 ```kotlin
 val guide = npcFrom(settings.value.guide) {
     action("open-guide") { click -> menus.show(click.player, guideMenu) }
-    npc { nameFor { player -> NpcText("<primary>Guide for <name>", mapOf("name" to player.name)) } }
+    npc {
+        nameFor { player ->
+            NpcText("<primary>Guide for <name>", mapOf("name" to player.name))
+        }
+    }
 }.getOrElse { failure ->
     logger.warning(failure.message)
     return
@@ -268,7 +284,9 @@ dependencies {
 override suspend fun start() {
     val npcs = when (val drawings = packetNpcs(sculk)) {
         is SculkResult.Success -> Npcs(sculk, drawings = drawings.value)
-        is SculkFailure -> Npcs(sculk).also { logger.warning(drawings.describe()) }
+        is SculkFailure -> Npcs(sculk).also {
+            logger.warning(drawings.describe())
+        }
     }
 }
 ```

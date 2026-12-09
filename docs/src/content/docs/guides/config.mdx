@@ -50,14 +50,16 @@ data class Settings(
     val maxPlayers: Int = 100,
 )
 
-fun loadSettings(dataFolder: Path): ConfigFile<Settings>? =
-    when (val loaded = SculkConfig.load<Settings>(dataFolder.resolve("config.yml"))) {
+fun loadSettings(dataFolder: Path): ConfigFile<Settings>? {
+    val path = dataFolder.resolve("config.yml")
+    return when (val loaded = SculkConfig.load<Settings>(path)) {
         is SculkResult.Success -> loaded.value
         is SculkFailure -> {
             System.err.println(loaded.describe())
             null
         }
     }
+}
 ```
 
 A bad value produces a message a server owner can act on without reading code, such as
@@ -118,7 +120,13 @@ The options are set in the trailing block of `load`:
 SculkConfig.load<Settings>(path) {
     version = 2
     migration(from = 1) { rename("welcome", "welcome-message") }
-    validate { settings -> ensure(settings.maxPlayers % 10 == 0, "max-players", "a multiple of 10") { settings.maxPlayers } }
+    validate { settings ->
+        ensure(
+            settings.maxPlayers % 10 == 0,
+            "max-players",
+            "a multiple of 10",
+        ) { settings.maxPlayers }
+    }
     warn = logger::warning
 }
 ```
@@ -161,7 +169,9 @@ data class Shop(
 )
 
 val shop = SculkConfig.load<Shop>(path) {
-    serializers = SerializersModule { contextual(Coins::class, CoinsSerializer) }
+    serializers = SerializersModule {
+        contextual(Coins::class, CoinsSerializer)
+    }
 }
 ```
 

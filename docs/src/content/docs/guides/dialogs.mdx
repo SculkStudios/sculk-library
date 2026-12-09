@@ -34,15 +34,30 @@ val setup = dialog("<primary>Shop setup") {
     val name = text("name", "Name", maxLength = 24)
     val open = toggle("open", "Open now")
     val price = number("price", "Price", 1f..100f, step = 1f, initial = 10f)
-    val colour = choice("colour", "Colour", listOf("red" to "Red", "blue" to "Blue"), initial = "red")
+    val colour = choice(
+        "colour",
+        "Colour",
+        listOf("red" to "Red", "blue" to "Blue"),
+        initial = "red",
+    )
     button("Save") { answer ->
-        shops.save(answer.player, answer[name], answer[open] == true, answer[price], answer[colour])
+        shops.save(
+            answer.player,
+            answer[name],
+            answer[open] == true,
+            answer[price],
+            answer[colour],
+        )
     }
     button("Cancel")
-    fallback { player -> player.sendMessage(Component.text("Use /shop setup <name> <price> instead.")) }
+    fallback { player ->
+        val hint = "Use /shop setup <name> <price> instead."
+        player.sendMessage(Component.text(hint))
+    }
 }
 
-val dialogs = Dialogs(sculk) // the same Dialogs on every call
+// The same Dialogs on every call
+val dialogs = Dialogs(sculk)
 dialogs.show(player, setup)
 ```
 
@@ -67,8 +82,16 @@ players type, `250`, `1.5k` or `2m`, and reads it back exactly as a `BigDecimal`
 
 ```kotlin
 val sell = dialog("<primary>Sell") {
-    amount("price", "Price", min = BigDecimal.ONE, max = BigDecimal("1000000"), initial = BigDecimal("10000"))
-    button("Sell") { answer -> answer.amount("price")?.let { listings.add(answer.player, it) } }
+    amount(
+        "price",
+        "Price",
+        min = BigDecimal.ONE,
+        max = BigDecimal("1000000"),
+        initial = BigDecimal("10000"),
+    )
+    button("Sell") { answer ->
+        answer.amount("price")?.let { listings.add(answer.player, it) }
+    }
 }
 ```
 
@@ -96,7 +119,8 @@ val sure = dialog("<danger>Delete <shop>?") {
     button("Keep")
 }
 sculk.scope.launch {
-    if (dialogs.confirm(player, sure, mapOf("shop" to shop.name)).getOrNull() == true) shops.delete(shop)
+    val answer = dialogs.confirm(player, sure, mapOf("shop" to shop.name))
+    if (answer.getOrNull() == true) shops.delete(shop)
 }
 ```
 
@@ -115,9 +139,11 @@ A dialog can carry items as well as paragraphs, and controls how it behaves whil
 
 ```kotlin
 val preview = dialog("<primary>Reward") {
-    pause = false                                   // the world keeps running behind it
+    // The world keeps running behind it
+    pause = false
     afterAction = DialogAfterAction.WAIT_FOR_RESPONSE
-    externalTitle = "Reward"                        // the label on a button that opens it
+    // The label on a button that opens it
+    externalTitle = "Reward"
     body("You earned:")
     item(item(Material.DIAMOND_SWORD), description = "A sharp sword")
     button("Claim") { answer -> rewards.claim(answer.player) }
@@ -192,14 +218,20 @@ object Forms {
     val rules: Key = Key.key("myplugin", "rules")
     val rulesDialog = dialog("<primary>Server rules") {
         body("Be kind. No griefing.")
-        button("Agree") { answer -> answer.player.sendMessage(Component.text("Thanks!")) }
+        button("Agree") { answer ->
+            answer.player.sendMessage(Component.text("Thanks!"))
+        }
         button("Leave")
     }
 }
 
 class MyBootstrap : PluginBootstrap {
     override fun bootstrap(context: BootstrapContext) {
-        context.registerDialog(Forms.rules, Forms.rulesDialog, setOf(DialogPlacement.PAUSE_SCREEN))
+        context.registerDialog(
+            Forms.rules,
+            Forms.rulesDialog,
+            setOf(DialogPlacement.PAUSE_SCREEN),
+        )
     }
 }
 ```

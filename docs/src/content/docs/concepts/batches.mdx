@@ -56,7 +56,8 @@ import studio.sculk.paper.PaperRuntime
 import studio.sculk.paper.ref
 
 suspend fun onPlayerThread(sculk: PaperRuntime, player: Player) {
-    val dispatcher = sculk.scope.execution.dispatcher(ExecutionContext.Entity(player.ref))
+    val context = ExecutionContext.Entity(player.ref)
+    val dispatcher = sculk.scope.execution.dispatcher(context)
     withContext(dispatcher) { player.level += 1 }
 }
 ```

@@ -53,12 +53,19 @@ import studio.sculk.web.ktor.KtorWebEngine
 val island = PathParam.uuid("island")
 val routes = Routes.build {
     get("/islands/{island}/level", island) { request ->
-        val level = islands.level(request.param(island)) ?: return@get WebResponse.text("Not Found", 404)
+        val level = islands.level(request.param(island))
+            ?: return@get WebResponse.text("Not Found", 404)
         WebResponse.json("""{"level":$level}""")
     }
 }
 
-when (val started = WebServer.open(sculk.scope, WebSettings(port = 8089), routes, KtorWebEngine())) {
+val started = WebServer.open(
+    sculk.scope,
+    WebSettings(port = 8089),
+    routes,
+    KtorWebEngine(),
+)
+when (started) {
     is SculkResult.Success -> logger.info("Listening on ${started.value.url}")
     is SculkFailure -> logger.severe(started.describe())
 }
@@ -99,7 +106,7 @@ and answered 503.
 import studio.sculk.web.WebAuth
 
 // settings: your config, whose fields are Secrets
-val admin = WebAuth.bearer(settings.adminToken)                       // Authorization: Bearer <token>
+val admin = WebAuth.bearer(settings.adminToken) // Authorization: Bearer <token>
 val monitor = WebAuth.sharedSecret("X-Monitor-Key", settings.monitorKey)
 val store = WebAuth.hmacSha256("X-Hub-Signature-256", settings.webhookSecret)
 
@@ -201,7 +208,11 @@ ignored, because any client could send them. If the proxy forwards a path prefix
 val engine = FakeWebEngine()
 WebServer.open(scope, WebSettings(port = 0), routes, engine).getOrThrow()
 
-val response = engine.post("/hooks/store", body, listOf("X-Hub-Signature-256" to "sha256=$signature"))
+val response = engine.post(
+    "/hooks/store",
+    body,
+    listOf("X-Hub-Signature-256" to "sha256=$signature"),
+)
 assertEquals(204, response.status)
 ```
 

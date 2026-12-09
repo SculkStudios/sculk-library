@@ -19,7 +19,7 @@ state under load.
 ```kotlin nocompile
 withAsync {
     val coins = loadCoins(player.uniqueId)
-    player.level = coins            // an entity changed off its thread
+    player.level = coins // an entity changed off its thread
 }
 ```
 
@@ -56,7 +56,10 @@ import studio.sculk.execution.ExecutionContext
 import studio.sculk.task.repeating
 
 fun scheduleSaves(save: suspend () -> Unit) {
-    sculk.scope.repeating(periodTicks = 20 * 60, context = ExecutionContext.Async) { save() }
+    sculk.scope.repeating(
+        periodTicks = 20 * 60,
+        context = ExecutionContext.Async,
+    ) { save() }
 }
 ```
 
@@ -89,7 +92,8 @@ A value concatenated or `replace`d into a template is parsed as markup, so a pla
 **Wrong:**
 
 ```kotlin nocompile
-player.sendMessage(MiniMessage.miniMessage().deserialize("<green>Welcome, ${player.name}!"))
+val welcome = "<green>Welcome, ${player.name}!"
+player.sendMessage(MiniMessage.miniMessage().deserialize(welcome))
 val line = template.replace("<name>", nickname)
 ```
 
@@ -99,7 +103,11 @@ val line = template.replace("<name>", nickname)
 import studio.sculk.text.Text
 
 fun welcome() {
-    player.sendMessage(Text.DEFAULT.render("<green>Welcome, <name>!", "name" to player.name))
+    val message = Text.DEFAULT.render(
+        "<green>Welcome, <name>!",
+        "name" to player.name,
+    )
+    player.sendMessage(message)
 }
 ```
 
@@ -129,7 +137,9 @@ import org.bukkit.event.player.PlayerJoinEvent
 import studio.sculk.event.observe
 
 fun loadOnJoin(load: suspend (java.util.UUID) -> Unit) {
-    sculk.events.observe<PlayerJoinEvent> { event -> load(event.player.uniqueId) }
+    sculk.events.observe<PlayerJoinEvent> { event ->
+        load(event.player.uniqueId)
+    }
 }
 ```
 
@@ -162,7 +172,9 @@ import studio.sculk.text.Amounts
 val deposit = command("deposit") {
     val input = word("amount")
     executes {
-        val amount = Amounts.DEFAULT.parse(this[input]).getOrElse { failure -> fail("<danger><reason>", "reason" to failure.message) }
+        val amount = Amounts.DEFAULT.parse(this[input]).getOrElse { failure ->
+            fail("<danger><reason>", "reason" to failure.message)
+        }
         reply("<success>Deposited <amount>.", "amount" to amount)
     }
 }

@@ -38,7 +38,8 @@ import studio.sculk.text.Text
 
 private val text = Text.DEFAULT
 
-fun greet(player: Player): Component = text.render("<primary>Welcome, <name>!", "name" to player.name)
+fun greet(player: Player): Component =
+    text.render("<primary>Welcome, <name>!", "name" to player.name)
 ```
 
 Never build a template by substituting a value into it, for example with `replace` or string
@@ -84,9 +85,11 @@ and you can pass your own.
 import studio.sculk.text.Amounts
 import studio.sculk.text.compact
 
-player.send("<muted>Balance: <balance>", "balance" to balance.compact())   // Balance: 1.99k
+// Balance: 1.99k
+player.send("<muted>Balance: <balance>", "balance" to balance.compact())
 
-val price = Amounts.DEFAULT.parse("2.5m")   // SculkResult<BigDecimal>, 2500000 exactly
+// SculkResult<BigDecimal>, 2500000 exactly
+val price = Amounts.DEFAULT.parse("2.5m")
 ```
 
 A compact number keeps two decimals by default and rounds toward zero, so a balance of 1,999 shows
@@ -100,7 +103,10 @@ Templates can draw a sprite from the game's atlases with `<sprite:atlas:sprite>`
 with `<head:name>`, in chat, titles, HUD lines, item names and menu titles alike:
 
 ```kotlin
-player.send("<sprite:items:item/diamond> <primary>Diamond shop</primary>, run by <head:Notch> Notch")
+player.send(
+    "<sprite:items:item/diamond> <primary>Diamond shop</primary>, " +
+        "run by <head:Notch> Notch",
+)
 ```
 
 Paper 1.21.11 and every 26.x release draw them. Paper 1.21.4 cannot, and there both tags render as
@@ -122,7 +128,8 @@ import studio.sculk.text.Text
 import studio.sculk.text.Theme
 import studio.sculk.text.ThemeStyle
 
-val text = Text(Theme.DEFAULT.with("primary", ThemeStyle.Solid("#FF8800", listOf("bold"))))
+val orange = ThemeStyle.Solid("#FF8800", listOf("bold"))
+val text = Text(Theme.DEFAULT.with("primary", orange))
 ```
 
 ## Measuring text
@@ -138,11 +145,16 @@ moves the cursor eight pixels back (positive moves forward), up to 2047 pixels e
 titles and HUD lines without private-use escapes.
 
 ```kotlin
-val glyphs = BundledPack.load("hud", javaClass.classLoader).getOrThrow().glyphs().getOrThrow()
+val glyphs = BundledPack
+    .load("hud", javaClass.classLoader)
+    .getOrThrow()
+    .glyphs()
+    .getOrThrow()
 val text = Text.DEFAULT.withGlyphs(glyphs)
 val widths = glyphs.widths()
 
-player.sendMessage(widths.centre(text.render("<glyph:coin> <gold><amount> coins", "amount" to 120)))
+val line = text.render("<glyph:coin> <gold><amount> coins", "amount" to 120)
+player.sendMessage(widths.centre(line))
 ```
 
 `withGlyphs` keeps the renderer's theme and MiniMessage, custom tags included, and adds the two
@@ -232,7 +244,7 @@ placeholders, as everywhere else. These do not need `register`; they read whatev
 With the [Gradle plugin](/start/gradle-plugin/#translations), `./gradlew check` runs `sculkTranslations`, which
 reads `src/main/resources/lang` and checks every bundle against the default locale's:
 
-```text
+```text long-lines
 Sculk translations: 2 errors, 1 warning against en
   error: src/main/resources/lang/messages_de.properties: coins: is missing, so players with this locale see the en text. Translate it, or copy the en entry until it is translated.
   error: src/main/resources/lang/messages_de.properties: shop.bought: leaves out <price>, so that value never shows. Use the same placeholders as the en text.

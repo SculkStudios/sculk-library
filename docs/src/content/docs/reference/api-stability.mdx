@@ -27,7 +27,8 @@ import studio.sculk.canvas.CanvasSupport
 import studio.sculk.paper.PaperRuntime
 
 @OptIn(SculkExperimental::class)
-fun hasTickManager(sculk: PaperRuntime): Boolean = sculk.capabilities[CanvasSupport.TICK_MANAGER].isAvailable
+fun hasTickManager(sculk: PaperRuntime): Boolean =
+    sculk.capabilities[CanvasSupport.TICK_MANAGER].isAvailable
 ```
 
 Using an internal symbol is an error unless you opt in with `@OptIn(SculkInternal::class)`. Don't:

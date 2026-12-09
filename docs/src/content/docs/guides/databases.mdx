@@ -60,8 +60,10 @@ class MyPlugin : SculkPaperPlugin() {
     lateinit var database: Database
 
     override suspend fun start() {
-        // A failure here disables the plugin with the message, for example when the file cannot be created.
-        database = Database.open(sculk.scope, Sqlite.file(dataPath.resolve("data.db"))).getOrThrow()
+        // A failure here disables the plugin with the message, for example
+        // when the file cannot be created.
+        val file = Sqlite.file(dataPath.resolve("data.db"))
+        database = Database.open(sculk.scope, file).getOrThrow()
     }
 }
 ```
@@ -100,7 +102,9 @@ limit, such as MySQL's `wait_timeout`. Printing settings never shows the passwor
 the factory did not take with `with`:
 
 ```kotlin
-val settings = MySql.server("db.example.com", "minecraft", "sculk", password).getOrThrow()
+val settings = MySql
+    .server("db.example.com", "minecraft", "sculk", password)
+    .getOrThrow()
     .with { queryTimeout = 10.seconds }
 ```
 
@@ -121,16 +125,24 @@ import studio.sculk.data.sqlite.Sqlite
 @Serializable
 data class PluginConfig(val database: DatabaseConfig = DatabaseConfig())
 
-val config = SculkConfig.load<PluginConfig>(dataPath.resolve("config.yml")).getOrThrow().value
-val settings = config.database.toSettings(dataPath, Sqlite, MySql).getOrThrow()
+val config = SculkConfig
+    .load<PluginConfig>(dataPath.resolve("config.yml"))
+    .getOrThrow()
+    .value
+val settings = config.database
+    .toSettings(dataPath, Sqlite, MySql)
+    .getOrThrow()
 ```
 
 ```yaml title="config.yml"
 database:
-  engine: sqlite        # sqlite, mysql, mariadb or postgresql
-  file: data.db         # SQLite only, inside the plugin's folder
+  # sqlite, mysql, mariadb or postgresql
+  engine: sqlite
+  # SQLite only, inside the plugin's folder
+  file: data.db
   host: localhost
-  port: null            # the engine's default
+  # the engine's default
+  port: null
   database: minecraft
   username: minecraft
   password: ''
@@ -200,13 +212,20 @@ import studio.sculk.data.repository
 
 val accounts = database.repository<Account, String>("accounts").getOrThrow()
 
-accounts.insert(Account(uuid, "Steve"))                       // fails with ConstraintViolated if the key is taken
-accounts.upsert(account.copy(balance = Coins(100)))           // insert, or update every column in place
-accounts.upsertAll(online.map { it.toAccount() })             // one batch: all rows or none
+// fails with ConstraintViolated if the key is taken
+accounts.insert(Account(uuid, "Steve"))
+// insert, or update every column in place
+accounts.upsert(account.copy(balance = Coins(100)))
+// one batch: all rows or none
+accounts.upsertAll(online.map { it.toAccount() })
 
 val steve: Account? = accounts.findById(uuid).getOrThrow()
-val moderators: List<Account> = accounts.findBy("rank", Rank.MODERATOR).getOrThrow()
-val unnamed: List<Account> = accounts.findBy<Account, String, String?>("nickname", null).getOrThrow()
+val moderators: List<Account> = accounts
+    .findBy("rank", Rank.MODERATOR)
+    .getOrThrow()
+val unnamed: List<Account> = accounts
+    .findBy<Account, String, String?>("nickname", null)
+    .getOrThrow()
 val removed: Boolean = accounts.deleteById(uuid).getOrThrow()
 ```
 
@@ -238,11 +257,21 @@ suspend fun queries() {
             .offset(10),
     ).getOrThrow()
 
-    val rich: List<Account> = accounts.select((balance ge Coins(1_000)) and (nickname.isNotNull())).getOrThrow()
-    val named: Long = accounts.count(nickname like likeLiteral(prefix) + "%").getOrThrow()
-    val anyModerator: Boolean = accounts.exists(rank isIn listOf(Rank.MODERATOR)).getOrThrow()
-    val promoted: Int = accounts.update(balance ge Coins(10_000), rank setTo Rank.MODERATOR).getOrThrow()
-    val pruned: Int = accounts.delete((balance eq Coins(0)) and (nickname eq null)).getOrThrow()
+    val rich: List<Account> = accounts
+        .select((balance ge Coins(1_000)) and (nickname.isNotNull()))
+        .getOrThrow()
+    val named: Long = accounts
+        .count(nickname like likeLiteral(prefix) + "%")
+        .getOrThrow()
+    val anyModerator: Boolean = accounts
+        .exists(rank isIn listOf(Rank.MODERATOR))
+        .getOrThrow()
+    val promoted: Int = accounts
+        .update(balance ge Coins(10_000), rank setTo Rank.MODERATOR)
+        .getOrThrow()
+    val pruned: Int = accounts
+        .delete((balance eq Coins(0)) and (nickname eq null))
+        .getOrThrow()
 }
 ```
 
@@ -277,7 +306,8 @@ the rows over a page at a time, in key order:
 
 ```kotlin
 // Returns how many rows it visited.
-accounts.forEachPage(field(Account::rank) eq Rank.MEMBER, pageSize = 500) { page ->
+val members = field(Account::rank) eq Rank.MEMBER
+accounts.forEachPage(members, pageSize = 500) { page ->
     page.forEach { account -> mailbox.send(account.uuid, seasonEnded) }
 }.getOrThrow()
 ```
@@ -297,11 +327,20 @@ out again.
 import studio.sculk.data.GeneratedKey
 
 @Serializable
-data class Ticket(@Id @GeneratedKey val id: Long = 0, val author: String, val text: String)
+data class Ticket(
+    @Id @GeneratedKey val id: Long = 0,
+    val author: String,
+    val text: String,
+)
 
-suspend fun openTicket(database: Database, author: String, message: String): Long {
+suspend fun openTicket(
+    database: Database,
+    author: String,
+    message: String,
+): Long {
     val tickets = database.repository<Ticket, Long>("tickets").getOrThrow()
-    return tickets.insertAndGetKey(Ticket(author = author, text = message)).getOrThrow()
+    val ticket = Ticket(author = author, text = message)
+    return tickets.insertAndGetKey(ticket).getOrThrow()
 }
 ```
 
@@ -323,8 +362,14 @@ import studio.sculk.paper.withEntity
 sculk.scope.launch {
     withEntity(player) {
         // On the player's thread; the query below never blocks it.
-        val account = accounts.findById(player.uniqueId.toString()).getOrNull() ?: return@withEntity
-        player.sendMessage(text.render("<gold>Balance: <amount>", Placeholder.unparsed("amount", "${account.balance.amount}")))
+        val account = accounts
+            .findById(player.uniqueId.toString())
+            .getOrNull() ?: return@withEntity
+        val amount = Placeholder.unparsed(
+            "amount",
+            "${account.balance.amount}",
+        )
+        player.sendMessage(text.render("<gold>Balance: <amount>", amount))
     }
 }
 ```
@@ -346,8 +391,10 @@ connections.
 
 ```kotlin
 val outcome = database.transaction {
-    accounts.upsert(sender.copy(balance = Coins(sender.balance.amount - amount))).getOrThrow()
-    accounts.upsert(target.copy(balance = Coins(target.balance.amount + amount))).getOrThrow()
+    val debited = Coins(sender.balance.amount - amount)
+    val credited = Coins(target.balance.amount + amount)
+    accounts.upsert(sender.copy(balance = debited)).getOrThrow()
+    accounts.upsert(target.copy(balance = credited)).getOrThrow()
     ledger.insert(Transfer(id, sender.uuid, target.uuid, amount)).getOrThrow()
 }
 outcome.onFailure { logger.warning("Transfer failed: ${it.describe()}") }
@@ -374,9 +421,16 @@ val spend = TransactionOptions(
     retry = TransactionRetry(maxAttempts = 3),
 )
 val outcome = database.transaction(spend) {
-    val account = accounts.findById(uuid).getOrThrow() ?: return@transaction false
+    val account = accounts.findById(uuid).getOrThrow()
+        ?: return@transaction false
     if (account.balance.amount < price) return@transaction false
-    accounts.update(field(Account::uuid) eq uuid, field(Account::balance) minus Coins(price)).getOrThrow() == 1
+    val updated = accounts
+        .update(
+            field(Account::uuid) eq uuid,
+            field(Account::balance) minus Coins(price),
+        )
+        .getOrThrow()
+    updated == 1
 }
 if (outcome.getOrNull() == true) player.sendMessage("Bought.")
 ```
@@ -409,11 +463,15 @@ For SQL a repository cannot express, such as a join or an engine function, `conn
 connection to a block:
 
 ```kotlin
+val sql = "SELECT account, SUM(amount) FROM ledger " +
+    "GROUP BY account ORDER BY 2 DESC LIMIT ?"
 val top: List<Pair<String, Long>> = database.connection { connection ->
-    connection.prepareStatement("SELECT account, SUM(amount) FROM ledger GROUP BY account ORDER BY 2 DESC LIMIT ?").use { statement ->
+    connection.prepareStatement(sql).use { statement ->
         statement.setInt(1, 10)
         statement.executeQuery().use { rows ->
-            buildList { while (rows.next()) add(rows.getString(1) to rows.getLong(2)) }
+            buildList {
+                while (rows.next()) add(rows.getString(1) to rows.getLong(2))
+            }
         }
     }
 }.getOrThrow()
@@ -456,7 +514,11 @@ version order, and records each in a history table with a checksum.
 import studio.sculk.data.MigrationScript
 
 val scripts = listOf(
-    MigrationScript.parse(1, "index names", "CREATE INDEX accounts_name ON accounts (name);"),
+    MigrationScript.parse(
+        1,
+        "index names",
+        "CREATE INDEX accounts_name ON accounts (name);",
+    ),
     MigrationScript.parse(
         2,
         "rename title to nickname",
@@ -468,8 +530,15 @@ val scripts = listOf(
 )
 
 database.migrate(scripts)
-    .onSuccess { report -> if (report.applied.isNotEmpty()) logger.info("Database at version ${report.version}") }
-    .getOrElse { failure -> logger.severe(failure.describe()); return }
+    .onSuccess { report ->
+        if (report.applied.isNotEmpty()) {
+            logger.info("Database at version ${report.version}")
+        }
+    }
+    .getOrElse { failure ->
+        logger.severe(failure.describe())
+        return
+    }
 ```
 
 - Call it once at startup, before the repositories whose tables the scripts change.
