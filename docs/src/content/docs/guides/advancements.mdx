@@ -1,6 +1,8 @@
 ---
 title: Advancements
 description: "Add custom advancements with their own tab, icon, frame, toast and announcement, and grant or revoke them from code."
+module: sculk-advancements
+since: '6.0'
 runs: entity
 support:
   paper: { level: full, note: "registration needs a paper-plugin.yml bootstrapper" }
@@ -56,10 +58,11 @@ lore and other components are not part of an icon and are left out. `toast` show
 made" toast to the player, `announce` tells the chat, and `hidden` keeps an advancement off the
 screen until it is done. Titles and descriptions are components, so translatable ones work.
 
-Specs are checked when they are built (the `minecraft` namespace, a background below the root, a
-visible root without one) and when they are registered (two specs with one key, a parent that does
-not exist in the list): each is an `InvalidInput` instead of a datapack the server refuses at load,
-taking the world with it.
+Specs are checked before the server sees them, never as a datapack it refuses at load, taking the
+world with it. Building a spec in the `minecraft` namespace, with a background below the root, as a
+visible root without one, or as its own parent is a programming error and throws
+`IllegalArgumentException`. Registering the list fails with `InvalidInput` when two specs share a key
+or a parent is not in the list.
 
 ## Grant and revoke
 

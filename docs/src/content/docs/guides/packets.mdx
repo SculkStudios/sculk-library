@@ -75,7 +75,7 @@ A send goes through other plugins' listeners and your own guards unless you pass
 
 Some clientbound types are sent only and never decoded, so no observer or guard of them runs:
 the scoreboard types, `PlayerInfoAdd` and `PlayerInfoRemove`, `EntityEquipment`, `RotateHead`,
-`RotateEntity` and `TrackedWaypoint`. `BlockChange`, `MultiBlockChange`, `SpawnEntity`,
+`RotateEntity`, `TrackedWaypoint`, `Toast` and `PlayerListName`. `BlockChange`, `MultiBlockChange`, `SpawnEntity`,
 `EntityMetadata`, `TeleportEntity`, `DestroyEntities`, `ChatCommand` and `InteractEntity` can be
 watched.
 
@@ -162,7 +162,9 @@ sign.hide(player.uniqueId)
 A virtual entity exists only on its viewers' clients. Its id comes from the server's own counter,
 so it never collides with a real entity; ids are freed when it closes. It is shown to a viewer only
 while they are in its world, and spawned again when its chunk is sent to them. `update` merges the
-fields you set; `BILLBOARD` and `TEXT` are refused on entities that are not displays.
+fields you set. `BILLBOARD` belongs to display entities and `TEXT` to text displays: setting either on
+another type is a programming error, and `spawn` or `update` throws `IllegalArgumentException`
+rather than returning a failure.
 
 A `minecraft:player` virtual entity is drawn by a client only while it holds a `PlayerInfoAdd` for
 the entity's `uuid`: send one before showing it and a `PlayerInfoRemove` after hiding it. With
@@ -172,6 +174,13 @@ the entity's `uuid`: send one before showing it and a `PlayerInfoRemove` after h
 A click is kept from the server and handed to `onClick` on the viewer's own thread, where their
 player may be touched. One right click calls it once, even when the client sends it as `INTERACT_AT`
 and then `INTERACT`; an attack is always a click of its own.
+
+Clicks are client input, so `onClick` limits them before anything is scheduled: about twenty a
+second per viewer, one waiting at a time for each entity, and the rest dropped; a viewer who floods
+far past that is kicked. By default (`checkReach = true`) a click from farther than the viewer's
+entity interaction range, plus the tolerance the server allows for real entities, is dropped. Pass
+`onClick(checkReach = false) { }` for an entity with a hitbox larger than a player's, or one meant
+to be clicked from afar.
 
 ## Backends
 

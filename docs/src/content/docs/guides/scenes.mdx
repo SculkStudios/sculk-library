@@ -227,7 +227,7 @@ another packet module could supply its own. With `texts`, a per-viewer node show
 display. Each client the server sends it
 to receives the text rendered for that player, written into the metadata packets the server sends
 and updated with packets of its own when a placeholder changes. Other plugins that watch entity
-metadata see each viewer's text. Without a packet backend, `find` returns `UnsupportedCapability`,
+metadata see each viewer's text. Without a packet backend, `packetSceneTexts(sculk)` returns `UnsupportedCapability`,
 and `Visibility.only` remains the way to give chosen players their own text.
 
 ## Click boxes

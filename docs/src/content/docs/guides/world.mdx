@@ -304,7 +304,10 @@ val now = WorldBorders.get(world)                                               
 
 A world's border belongs to the global region: `set` and `reset` go there for you, `setNow` is for
 code already there. A spec outside the server's limits (size 1 to 59,999,968, centre within
-29,999,984) fails with `InvalidInput` before anything changes. The warning time is in seconds.
+29,999,984) cannot be built: the `BorderSpec` constructor throws `IllegalArgumentException`, so
+check values read from a config before you build one. `InvalidInput` is the result only for a
+negative transition, or a player who left before their border was shown. The warning time is in
+seconds.
 
 A player can see a border of their own, which nobody else sees:
 

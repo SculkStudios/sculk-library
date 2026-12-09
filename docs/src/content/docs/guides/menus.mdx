@@ -434,7 +434,7 @@ under their feet, and opens its editor:
 ```kotlin
 menus.sign(player, signPrompt {
     lines = listOf("", "^^^^^^", "Enter an amount")
-    maxLength = 12
+    maxLength = 16
     onAnswer { player, lines -> bank.deposit(player, lines[0]) }
     onCancel { player -> player.sendMessage(Component.text("Nothing deposited.")) }
 })

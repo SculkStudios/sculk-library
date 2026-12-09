@@ -206,6 +206,23 @@ class MyBootstrap : PluginBootstrap {
 
 Later, in the plugin, `dialogs.show(player, Forms.rules)` shows it.
 
+<Aside type="caution" title="Every player can press a placed dialog">
+  A press of a registered dialog's button is a custom click the client sends by name, so a modified
+  client can send one at any time, with any input values. A dialog without placements counts a press
+  only from a player you showed it to, once per showing. With placements every player can open it, so
+  every press counts. If a button does more than the rules dialog above, gate it with the
+  `@SculkExperimental` overload that takes `canPress`, checked on the player's thread before the
+  button runs, and treat its inputs as untrusted.
+</Aside>
+
+```kotlin
+context.registerDialog(
+    Forms.rules,
+    Forms.rulesDialog,
+    setOf(DialogPlacement.PAUSE_SCREEN),
+) { player -> player.hasPermission("myplugin.rules") }
+```
+
 A registered dialog is the same for every player, so its templates are rendered once, without
 placeholders. Its buttons run as soon as the plugin has made a `Dialogs`, with answers checked and
 delivered on the player's thread as for any other dialog, whether the player opened it from the
