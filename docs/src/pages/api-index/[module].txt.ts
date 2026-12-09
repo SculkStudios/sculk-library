@@ -1,7 +1,7 @@
 // One module's slice of /api-index.txt, small enough to load whole.
 import type { APIRoute, GetStaticPaths } from 'astro';
 import { renderModule, repositoryIndexes } from '../../lib/api-index';
-import { projectVersion } from '../../lib/llms';
+import { releasedVersion } from '../../lib/llms';
 
 export const getStaticPaths: GetStaticPaths = () =>
 	repositoryIndexes().map((index) => ({ params: { module: index.module }, props: { module: index.module } }));
@@ -9,5 +9,5 @@ export const getStaticPaths: GetStaticPaths = () =>
 export const GET: APIRoute = ({ props }) => {
 	const index = repositoryIndexes().find((candidate) => candidate.module === props.module);
 	if (!index) return new Response('Unknown module', { status: 404 });
-	return new Response(renderModule(index, projectVersion()), { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+	return new Response(renderModule(index, releasedVersion()), { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
 };

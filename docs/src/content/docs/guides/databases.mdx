@@ -20,22 +20,28 @@ The same code runs on SQLite, MySQL, MariaDB and PostgreSQL; a driver module pic
 
 ```kotlin title="build.gradle.kts"
 dependencies {
-    implementation("studio.sculk:sculk-data-sqlite:6.0.0")
+    implementation("studio.sculk:sculk-data-sqlite")
     // or sculk-data-mysql, sculk-data-mariadb, sculk-data-postgres
 }
 ```
 
 Sculk never bundles a database driver. Paper provides SQLite and MySQL Connector/J. For MariaDB and
-PostgreSQL, list the driver in `paper-plugin.yml` libraries or in your plugin loader:
+PostgreSQL on Paper, let the server download the driver: list it under `libraries:` in `plugin.yml`, or
+add it in the `PluginLoader` of a `paper-plugin.yml` (the [Gradle plugin](/start/gradle-plugin/)'s
+`sculkLibrary` does either). Velocity provides no driver and has no library loader, so a proxy plugin
+shades the driver it uses and relocates it, as the
+[networking guide](/guides/networking/#valkey-reaches-every-server) does for Lettuce:
 
 | Module | Driver | Licence | Where it comes from |
 | --- | --- | --- | --- |
-| `sculk-data-sqlite` | `org.xerial:sqlite-jdbc` | Apache-2.0 | Paper |
-| `sculk-data-mysql` | `com.mysql:mysql-connector-j` | GPL-2.0 with the FOSS exception | Paper |
+| `sculk-data-sqlite` | `org.xerial:sqlite-jdbc` | Apache-2.0 | Paper; your jar on Velocity |
+| `sculk-data-mysql` | `com.mysql:mysql-connector-j` | GPL-2.0 with the FOSS exception | Paper; your jar on Velocity |
 | `sculk-data-mariadb` | `org.mariadb.jdbc:mariadb-java-client` | LGPL-2.1 | your libraries |
 | `sculk-data-postgres` | `org.postgresql:postgresql` | BSD-2-Clause | your libraries |
 
-Do not shade the MySQL or MariaDB driver into your jar: that distributes it under its own licence.
+On Paper, do not shade the MySQL or MariaDB driver into your jar: that distributes it under its own
+licence. On Velocity there is no other way, so check that its licence suits how you distribute the
+plugin.
 
 <Aside type="caution" title="Experimental">
   The whole module is `@SculkExperimental` and may change in a minor release. Opt in with

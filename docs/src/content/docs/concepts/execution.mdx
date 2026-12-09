@@ -16,7 +16,7 @@ it must own, and the platform decides which thread that is. On Paper one main th
 everything; on Folia and Canvas each region of the world and the global state tick on separate
 threads. One program written against execution contexts is correct on all of them.
 
-The authoritative contract is [`THREADING.md`](https://github.com/SculkStudios/sculk-library/blob/dev/THREADING.md).
+The authoritative contract is [`THREADING.md`](https://github.com/SculkStudios/sculk-library/blob/main/THREADING.md).
 This page summarises it. The API is in `sculk-coroutines` (package `studio.sculk.execution`) and
 `sculk-paper` (package `studio.sculk.paper`).
 
@@ -145,7 +145,7 @@ coroutine dispatchers or checking ownership directly, are on [batches and dispat
 
 ## The rules
 
-From [`THREADING.md`](https://github.com/SculkStudios/sculk-library/blob/dev/THREADING.md#rules),
+From [`THREADING.md`](https://github.com/SculkStudios/sculk-library/blob/main/THREADING.md#rules),
 the ones that apply to every module:
 
 1. **Ownership checks are the only correctness oracle.** "Eight chunks away" is not a contract.

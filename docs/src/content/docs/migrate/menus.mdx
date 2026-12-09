@@ -24,7 +24,7 @@ with views and states; its states map to the same idea as Sculk's state, but its
 
 ```kotlin title="build.gradle.kts"
 dependencies {
-    implementation("studio.sculk:sculk-inventory:6.0.0")
+    implementation("studio.sculk:sculk-inventory")
 }
 ```
 
@@ -281,8 +281,7 @@ sculk.scope.launch {
 - **Menus players put items into.** `allowPlayerInventory = true` lets players move things in their
   own inventory while a menu is open, but nothing from it reaches the menu. A storage or crafting-style
   menu, where players deposit items, is not something `sculk-inventory` builds.
-- **Scrolling and tabbed menus.** The sources for `sculk-inventory` on `dev` have `paginate` and
-  `pager` only. Use a page in your state and `show(otherMenu, state)` to switch between views.
+- **Scrolling and tabbed menus.** `sculk-inventory` 6.0 has `paginate` and `pager` only. Use a page in your state and `show(otherMenu, state)` to switch between views.
 - **IF's XML GUIs and its other GUI types** (furnace, brewing, and so on). The native views are
   `textPrompt`, `signPrompt` and `tradeMenu`.
 - **InvUI's asynchronous and cycling items** (`async`, `setCyclingItemProvider`, `updatePeriodically`).

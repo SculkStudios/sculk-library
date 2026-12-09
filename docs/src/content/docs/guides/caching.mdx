@@ -20,9 +20,9 @@ bot with no server at all.
 
 ```kotlin title="build.gradle.kts"
 dependencies {
-    implementation("studio.sculk:sculk-cache:6.0.0")
+    implementation("studio.sculk:sculk-cache")
     // Optional: the same cache on Caffeine.
-    implementation("studio.sculk:sculk-cache-caffeine:6.0.0")
+    implementation("studio.sculk:sculk-cache-caffeine")
 }
 ```
 
@@ -223,7 +223,7 @@ entry everywhere. A server that opens the cache later starts with what Valkey al
 
 ```kotlin title="build.gradle.kts"
 dependencies {
-    implementation("studio.sculk:sculk-cache-valkey:6.0.0")
+    implementation("studio.sculk:sculk-cache-valkey")
 }
 ```
 
@@ -280,7 +280,9 @@ in step, because entries carry the time they were written. `onFailure` in `open`
 and messages that failed; a failed write never fails a read.
 
 Lettuce is not bundled, for the reason given in the [networking guide](/guides/networking/#valkey-reaches-every-server):
-list `io.lettuce:lettuce-core:7.9.0.RELEASE` under `libraries` in your plugin.yml. The caches close
+on Paper, list `io.lettuce:lettuce-core:7.9.0.RELEASE` under `libraries` in your plugin.yml. Velocity
+has no library loader, so a proxy plugin shades Lettuce and relocates `io.lettuce`, `io.netty` and
+`reactor` together, as that guide describes. The caches close
 with the scope you opened them in, and the `ValkeyConnection` with its own scope. The networking
 guide describes `ValkeySettings`.
 

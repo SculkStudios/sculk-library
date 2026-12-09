@@ -20,7 +20,7 @@ player's particle count within a budget.
 
 ```kotlin title="build.gradle.kts"
 dependencies {
-    implementation("studio.sculk:sculk-effects:6.0.0")
+    implementation("studio.sculk:sculk-effects")
 }
 ```
 
@@ -316,9 +316,9 @@ packets through whichever packet backend is installed, and spawns no entity:
 
 ```kotlin title="build.gradle.kts"
 dependencies {
-    implementation("studio.sculk:sculk-effects-packets:6.0.0")
+    implementation("studio.sculk:sculk-effects-packets")
     // Or the ProtocolLib backend
-    implementation("studio.sculk:sculk-packets-packetevents:6.0.0")
+    implementation("studio.sculk:sculk-packets-packetevents")
 }
 ```
 
@@ -339,7 +339,7 @@ camp.close()
   position is checked on their own thread every 10 ticks, so walking into range, changing world and
   rejoining take effect within half a second. Other players never see it.
 - It needs Minecraft 1.21.6 or later, and PacketEvents or ProtocolLib's 26.x development build;
-  ProtocolLib 5.4.0 cannot send waypoints. Elsewhere `find` returns `UnsupportedCapability`, and
+  ProtocolLib 5.4.0 cannot send waypoints. Elsewhere `positionalWaypoints(sculk)` returns `UnsupportedCapability`, and
   `isAvailable` on a `PositionalWaypoints` you built yourself is false and `show` returns the same.
   It does not use the server's waypoint manager, so the packets reach clients on Folia 26.3 too.
   Whether a client shows the bar still follows the world's `locatorBar` game rule.

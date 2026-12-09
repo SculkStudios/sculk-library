@@ -1,0 +1,133 @@
+---
+title: Upgrading from Sculk 5
+description: "What changed between Sculk 5.x and 6, and how sculkMigrate moves a 5.x plugin's coordinates and imports to 6.0.0 before you finish by hand."
+---
+
+import { Aside, Steps } from '~/components/mdx';
+
+Sculk 6 is a rewrite, not an update. It keeps the ideas of Sculk 5 (declared commands, menus and
+configs, one result type for failure) but has new coordinates, new packages and new APIs, and no
+compatibility layer for 5.x code
+([ADR-0017](https://github.com/SculkStudios/sculk-library/blob/main/docs/adr/0017-no-v5-compatibility-facade.md)).
+The Gradle plugin's `sculkMigrate` task does the mechanical part; this page covers what it changes, what
+it leaves to you, and the order to work in.
+
+The full map of every 5.2.0 module and public symbol to its 6 replacement is
+[`MIGRATION_5_TO_6.md`](https://github.com/SculkStudios/sculk-library/blob/main/MIGRATION_5_TO_6.md). Keep
+it open while you work.
+
+## What changed
+
+- **Coordinates.** Sculk 6 is on Maven Central as `studio.sculk:<module>:6.0.0`, not on JitPack, and the
+  BOM and the `sculkLibs` catalog version every module together. See
+  [installation](/start/installation/).
+- **Modules.** `sculk-common` splits into `sculk-core` and `sculk-coroutines`; `sculk-platform` becomes
+  `sculk-paper`; `sculk-gui` becomes `sculk-inventory`; `sculk-hud` becomes `sculk-presentation`;
+  `sculk-visual` becomes `sculk-scenes` and `sculk-effects`; `sculk-series` becomes `sculk-registry`;
+  `sculk-integrations` becomes one artifact per integration.
+- **The plugin class.** `SculkPlugin` with `setup()` becomes `SculkPaperPlugin` with
+  `suspend fun start()`, or you keep your `JavaPlugin` and call
+  [`Sculk.attach(this)`](/start/first-plugin/#adding-sculk-to-a-plugin-you-already-have).
+- **Threads.** The 5.x scheduler and coroutine scope are gone. Work names what it touches and runs
+  there: `withEntity`, `withRegion`, `withGlobal` or `withAsync`
+  ([threading](/concepts/execution/)). Command executors no longer run off the main thread by
+  default.
+- **Values instead of builders.** `ItemBuilder` becomes an immutable `ItemSpec`; menus are state-driven
+  and redraw only what changed; HUDs are layouts with update policies.
+- **Failures.** `SculkResult.Failure` is a sealed hierarchy with a message and a hint
+  ([results](/concepts/results/)).
+- **Platforms.** Paper 1.21.4 through 26.3 and 26.4 on Paper's alpha channel, Folia, Canvas and
+  Velocity, each tested on a real server. See [compatibility](/reference/compatibility/).
+
+## Before you start
+
+- Gradle 9.7 or newer on the project's wrapper, which the `studio.sculk` plugin requires.
+- Kotlin 2.4 or newer for your plugin; 2.5.0 is recommended.
+- JDK 21 for Paper 1.21.x, JDK 25 for Paper 26.x, Canvas and Velocity 4.
+- Commit your work, so the migration is one reviewable diff.
+
+## Run sculkMigrate
+
+<Steps>
+
+1. Read the plugin from Maven Central. It is not on the Gradle Plugin Portal:
+
+   ```kotlin title="settings.gradle.kts"
+   pluginManagement {
+       repositories {
+           mavenCentral()
+           gradlePluginPortal()
+       }
+   }
+   ```
+
+2. Apply it to the 5.x project, beside the plugins already there. In a multi-project build, apply it
+   in each subproject that uses Sculk:
+
+   ```kotlin title="build.gradle.kts"
+   plugins {
+       id("studio.sculk") version "6.0.0"
+   }
+   ```
+
+3. Run the dry run. It prints what it would change and what needs a person, and writes the same
+   report to `build/reports/sculk/migrate.txt`:
+
+   ```bash
+   ./gradlew sculkMigrate
+   ```
+
+4. Apply the changes. A second run changes nothing:
+
+   ```bash
+   ./gradlew sculkMigrate --apply
+   ```
+
+</Steps>
+
+It rewrites:
+
+- JitPack coordinates in `build.gradle(.kts)`, `settings.gradle(.kts)` and `gradle/libs.versions.toml`,
+  such as `com.github.SculkStudios.sculk-library:sculk-platform:5.2.0` to `studio.sculk:sculk-paper:6.0.0`;
+- catalog versions named `sculk*` with a 5.x value, such as `sculk = "5.2.0"` to `sculk = "6.0.0"`;
+- imports of classes that moved package or were renamed, such as `studio.sculk.platform.SculkPlugin` to
+  `studio.sculk.paper.SculkPaperPlugin`, and their uses in that file;
+- wildcard imports of folded packages.
+
+It reports with file and line, and never rewrites: imports from a 5.x package with no 6 package (`gui`,
+`hud`, `visual`, `series`, `scheduler`, `coroutine` and others), the split `sculk-integrations`
+artifact, `override fun setup()`, unary-plus registration, `keep(...)`, the scheduler and coroutine
+scope, `ItemBuilder`, `SculkMessages` and a JitPack repository. It never detects a change in
+behaviour; those are listed below.
+
+## Finish by hand
+
+1. Work through the report, module by module, with the symbol tables in
+   [`MIGRATION_5_TO_6.md`](https://github.com/SculkStudios/sculk-library/blob/main/MIGRATION_5_TO_6.md#symbols).
+   The guide for each module ([commands](/guides/commands/), [menus](/guides/menus/),
+   [configs](/guides/config/), [HUD](/guides/hud/) and the rest) shows the 6 shape.
+2. Review every command executor and scheduled task for the [execution context](/concepts/execution/)
+   it needs. Code that ran off the main thread in 5.x because the dispatcher said so now runs on the
+   sender's thread unless it asks for `withAsync`.
+3. Declare Folia support only once nothing uses the Bukkit scheduler (see [Folia](/start/folia/)).
+4. Run the plugin on Paper 1.21.11 and 26.3 before you release it. The Gradle plugin's
+   [`runServer`](/start/gradle-plugin/#run-a-server) starts one.
+
+## Behaviour that changed on purpose
+
+| Area | Sculk 5 | Sculk 6 |
+| --- | --- | --- |
+| Command execution | On the async dispatcher by default | In the context the spec declares; the sender's by default |
+| Sidebar | Replaced the player's scoreboard for good | Leases scoreboard state and restores it on close |
+| Folia | Declared, never booted | Every surface runs on the owning entity or region, tested on real Folia |
+| Registry misses | Cached forever | Cached with expiry; providers can reload |
+| Config reload | One save could reload several times | Debounced and transactional |
+| Minecraft | 1.21.x | 1.21.4 through 26.3, and 26.4 on Paper's alpha channel |
+
+The full list, with the removed symbols and their reasons, is in
+[`MIGRATION_5_TO_6.md`](https://github.com/SculkStudios/sculk-library/blob/main/MIGRATION_5_TO_6.md#behaviour-changes).
+
+<Aside>
+  Moving from other libraries rather than from Sculk 5? The [migration overview](/migrate/overview/)
+  covers ACF, InvUI, FastBoard, Configurate, XSeries and the Bukkit scheduler.
+</Aside>

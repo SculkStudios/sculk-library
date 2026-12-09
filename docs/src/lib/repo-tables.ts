@@ -11,6 +11,16 @@ export interface RepoTable {
 export type ModuleStatus = 'done' | 'in progress' | 'planned';
 
 /**
+ * The newest released version in a Keep a Changelog file: the first `## [x.y.z]` heading. `[Unreleased]`
+ * and pre-release headings are skipped, so published coordinates never name a snapshot.
+ */
+export function latestRelease(changelog: string): string {
+	const version = /^## \[(\d+\.\d+\.\d+)\]/m.exec(changelog)?.[1];
+	if (!version) throw new Error('CHANGELOG.md has no released ## [x.y.z] heading; the agent files state the released version.');
+	return version;
+}
+
+/**
  * Reads a document from the repository root. The build runs in `docs/`, so the root is its parent.
  * A missing document fails the build: a roadmap that silently renders nothing is worse than none.
  */

@@ -1,6 +1,8 @@
 ---
 title: Recipes
 description: "Every vanilla recipe type, brewing included, registered from code and removed when your plugin stops."
+module: sculk-recipes
+since: '6.0'
 runs: global
 support:
   paper: { level: full }
@@ -16,7 +18,7 @@ are declared, and registers them for as long as a scope lives. Results are
 
 ```kotlin title="build.gradle.kts"
 dependencies {
-    implementation("studio.sculk:sculk-recipes:6.0.0")
+    implementation("studio.sculk:sculk-recipes")
 }
 ```
 

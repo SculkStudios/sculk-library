@@ -40,7 +40,15 @@ const features = [
 
 		<div class="prose">
 			<Code code={sample} lang="kotlin" title="MyPlugin.kt" />
-			<p>The observer starts on the player's thread. <code>withAsync</code> moves the file read off every game thread, and <code>withEntity</code> comes back to the player's thread, or returns <code>Gone</code> if they left meanwhile. <code>send</code> renders MiniMessage with <code>visits</code> as a placeholder, so a value can never inject tags; it is experimental, hence the opt-in. On Paper all of it is the main thread; on Folia and Canvas it is the player's region, and the code does not change.</p>
+			<p>The observer starts on the player's thread. <code>withAsync</code> moves the file read off every game thread, and <code>withEntity</code> comes back to the player's thread, or returns <code>Gone</code> if they left meanwhile. <code>send</code> renders MiniMessage with <code>visits</code> as a placeholder, so a value can never inject tags. It is marked experimental, meaning it may still change in a minor release, so the file opts in with <code>@file:OptIn</code>; see <a href="/reference/api-stability/">API stability</a>. On Paper all of it is the main thread; on Folia and Canvas it is the player's region, and the code does not change.</p>
+
+			<h2 id="start">Where to start</h2>
+			<ul>
+				<li><strong>A new plugin:</strong> <a href="/start/new-project/">create a project</a>, then follow <a href="/start/first-plugin/">your first plugin</a>.</li>
+				<li><strong>A plugin you already have:</strong> <a href="/start/installation/">add Sculk to an existing project</a> and attach it from your <code>JavaPlugin</code>.</li>
+				<li><strong>A plugin on Sculk 5:</strong> <a href="/migrate/from-5/">upgrade from Sculk 5</a>.</li>
+				<li><strong>A plugin written in Java:</strong> <a href="/start/java/">use Sculk from Java</a>.</li>
+			</ul>
 
 			<h2 id="build">What you can build</h2>
 			<div class="features">

@@ -3,7 +3,7 @@ title: Compatibility
 description: "Which Paper, Folia, Canvas and Velocity versions Sculk supports, on which Java, and what CI checks on every pull request."
 ---
 
-Summarised from [`COMPATIBILITY.md`](https://github.com/SculkStudios/sculk-library/blob/dev/COMPATIBILITY.md),
+Summarised from [`COMPATIBILITY.md`](https://github.com/SculkStudios/sculk-library/blob/main/COMPATIBILITY.md),
 which is authoritative and carries the evidence.
 
 Minecraft moved to year-based version numbers after 1.21.11: 26.1 is the first release of 2026, so
@@ -86,7 +86,7 @@ instead.
 
 ## Adventure
 
-Paper 1.21.x bundles Adventure 4.20 to 4.26; Paper 26.2+ and Velocity 4 bundle Adventure 5.2.
+Paper 1.21.x and 26.1.2 bundle Adventure 4.20 to 4.26; Paper 26.2+ and Velocity 4 bundle Adventure 5.2.
 Shared modules such as `sculk-text` compile once against the floor's Adventure, then run their
 tests a second time against the Adventure 5.2.0 jars on Java 25, so the same bytecode is proven on
 both lines.

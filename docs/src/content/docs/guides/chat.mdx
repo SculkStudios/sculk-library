@@ -21,7 +21,7 @@ signed message keeps its signature and stays reportable. Click actions and click
 
 ```kotlin title="build.gradle.kts"
 dependencies {
-    implementation("studio.sculk:sculk-chat:6.0.0")
+    implementation("studio.sculk:sculk-chat")
 }
 ```
 
@@ -162,7 +162,7 @@ Component.text("hover me").onHover(
 Every value is checked, so input from players and configuration can go straight in: URLs must be
 `http` or `https` with a host, no value may contain a line break, a control character, `§` or a
 lone surrogate, and each `run` argument must be one word, so a name cannot add arguments. The same
-code works on Adventure 4 (Paper 1.21.x) and 5 (26.2 and later).
+code works on Adventure 4 (Paper 1.21.x and 26.1.2) and 5 (26.2 and later).
 
 ## Click callbacks
 

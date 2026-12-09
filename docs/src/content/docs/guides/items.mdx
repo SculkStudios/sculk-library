@@ -1,6 +1,8 @@
 ---
 title: Items
 description: "Describe an item once and get the same result on every supported Paper version, with typed persistent data."
+module: sculk-items
+since: '6.0'
 runs: any
 support:
   paper: { level: full }
@@ -14,14 +16,14 @@ import { Aside } from '~/components/mdx';
 
 `sculk-items` (packages `studio.sculk.item` and `studio.sculk.pdc`) describes items as data and
 builds them from Paper's data components. The same spec produces the same item on Paper 1.21.4
-through 26.3, Folia and Canvas, although the components themselves changed shape in between; the
+through 26.3, on 26.4 from Paper's alpha channel, and on Folia and Canvas, although the components themselves changed shape in between; the
 [combat components](#weapons-and-combat) need 1.21.11 or later. Food, equipment, tools, heads,
 potions, books and containers are [covered too](#food-equipment-tools-and-contents), and any
 other component goes through a typed escape hatch.
 
 ```kotlin title="build.gradle.kts"
 dependencies {
-    implementation("studio.sculk:sculk-items:6.0.0")
+    implementation("studio.sculk:sculk-items")
 }
 ```
 
@@ -476,7 +478,8 @@ StatusEffects.write(haste)
 A name, a duration (`30s`, `2m`, `1h`, `100t` or `infinite`; a bare number is seconds, as XPotion
 reads it), then optionally a level counted from 1 (`2` or `II`) and the flags `ambient`, `hidden`
 and `no-icon`. Spaces and commas both separate, so XPotion's `INCREASE_DAMAGE, 60, 1` reads too.
-`give` touches the entity: call it on the thread that owns it, its region thread on Folia.
+`parse` looks names up in the server's effect registry, so it needs a running server; it cannot run
+in a plain unit test. `give` touches the entity: call it on the thread that owns it, its region thread on Folia.
 
 ## Persistent data
 

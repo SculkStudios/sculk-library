@@ -20,7 +20,7 @@ continue on the right thread, mob walks that end, goals that come back after a c
 
 ```kotlin title="build.gradle.kts"
 dependencies {
-    implementation("studio.sculk:sculk-entity:6.0.0")
+    implementation("studio.sculk:sculk-entity")
 }
 ```
 
@@ -165,8 +165,8 @@ that let go of a persistent entity.
 The handle belongs to a scope, the plugin's unless `spawn(spec, at, scope)` names another. When it
 closes:
 
-- an entity that is not persistent is removed. One that is not persistent is also gone when its
-  chunk unloads, because the server does not save it.
+- an entity that is not persistent is removed. Such an entity is also gone when its chunk
+  unloads, because the server does not save it.
 - a persistent entity stays in the world and the handle lets go of it.
 
 `handle.remove()` removes the entity, persistent or not, and suspends until it is gone.

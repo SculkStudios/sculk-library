@@ -23,8 +23,9 @@ gradle sculkInit --name=Warps --group=com.example \
     --modules=config,inventory,items,presentation,placeholders,data-sqlite
 ```
 
-Add the serialization compiler plugin to the generated `build.gradle.kts`, beside `kotlin("jvm")`. The
-config file and the database read and write your classes through it:
+Add the serialization compiler plugin to the generated `build.gradle.kts`, beside `kotlin("jvm")`.
+`sculkInit` leaves it out because only a plugin that stores its own classes needs it; here the config
+file and the database read and write your classes through the serializers it generates:
 
 ```kotlin title="build.gradle.kts"
 plugins {
@@ -35,7 +36,9 @@ plugins {
 }
 ```
 
-The generator wrote a plugin class that registers one command. You will replace both files below:
+The generator wrote a plugin class that registers one command, and a test for that command. You will
+replace both files below, so delete the test now,
+`src/test/kotlin/com/example/warps/CommandsTest.kt`; it tests the `hello` command that step 2 removes:
 
 ```kotlin title="src/main/kotlin/com/example/warps/WarpsPlugin.kt" group=first-plugin
 package com.example.warps
@@ -206,9 +209,12 @@ class WarpsPlugin : SculkPaperPlugin() {
 }
 ```
 
-Delete the generated `CommandsTest.kt`, which tests the `hello` command you replaced, then start a test
-server with `./gradlew runServer`, stand somewhere and run `/setwarp spawn`, walk away and run
-`/warp spawn`.
+Start a test server with `./gradlew runServer`. The first run downloads the Paper build Sculk is tested
+on into Gradle's cache and creates the server in `run/`. It does not accept the Minecraft EULA for you,
+so the server stops at once: read the [EULA](https://aka.ms/MinecraftEULA), set `eula=true` in
+`run/eula.txt` and run the task again. Join `localhost:25565`, type `op <your name>` in the server
+console (the terminal running Gradle) so you can run the commands, stand somewhere and run
+`/setwarp spawn`, walk away and run `/warp spawn`.
 
 ## 3. A config file
 
