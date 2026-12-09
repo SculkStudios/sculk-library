@@ -145,6 +145,11 @@ sculk {
 }
 ```
 
+The first `runServer` downloads that Paper build into Gradle's cache and creates the server in `run/`.
+Neither `runServer` nor `runFolia` accepts the Minecraft EULA for you: a new server stops after writing
+`eula.txt`, and starts once you set `eula=true` in it. The server listens on `localhost:25565`, and the
+terminal running Gradle is its console, where `op <name>` makes you an operator.
+
 Every run task passes `-Dsculk.development=true`, which turns on Sculk's
 [development checks](/reference/glossary/); `dev { developmentChecks = false }` leaves it out.
 

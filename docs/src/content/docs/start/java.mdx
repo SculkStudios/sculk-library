@@ -9,6 +9,46 @@ import { Aside } from '~/components/mdx';
 Sculk is written for Kotlin, and most of it is only usable from Kotlin. This page says exactly where the
 line is, so you can decide before you start.
 
+## Add Sculk to a Java build
+
+A Java plugin declares Sculk like any other library: import the BOM and list the modules without a
+version. Kotlin's standard library and kotlinx come with them, so shade and relocate those as well, as
+[installation](/start/installation/#package-kotlin-and-sculk-into-the-jar) explains.
+
+```kotlin title="build.gradle.kts"
+plugins {
+    java
+    id("com.gradleup.shadow") version "9.6.1"
+}
+
+repositories {
+    mavenCentral()
+    maven("https://repo.papermc.io/repository/maven-public/")
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(21)
+}
+
+dependencies {
+    compileOnly("io.papermc.paper:paper-api:1.21.4-R0.1-SNAPSHOT")
+
+    implementation(platform("studio.sculk:sculk-bom:6.0.0"))
+    implementation("studio.sculk:sculk-paper")
+    implementation("studio.sculk:sculk-text")
+}
+
+tasks.shadowJar {
+    archiveClassifier = ""
+    val libs = "com.example.myplugin.libs"
+    relocate("studio.sculk", "$libs.sculk")
+    relocate("kotlinx", "$libs.kotlinx")
+    relocate("kotlin", "$libs.kotlin")
+}
+```
+
+Maven takes the same BOM import shown in [installation](/start/installation/#maven).
+
 ## What works from Java
 
 **Attaching the runtime.** `Sculk.attach` is a method on a Kotlin `object`, so Java calls it through
