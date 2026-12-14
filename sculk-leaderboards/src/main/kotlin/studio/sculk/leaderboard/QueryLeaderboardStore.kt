@@ -3,10 +3,10 @@ package studio.sculk.leaderboard
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.data.Database
+import studio.sculk.data.DriverSupport
 import studio.sculk.flatMap
 import studio.sculk.leaderboard.SqlLeaderboardStore.Engine
 import java.sql.Connection
-import java.sql.DatabaseMetaData
 import java.sql.PreparedStatement
 import java.time.Instant
 
@@ -95,7 +95,7 @@ internal class QuerySql(private val engine: Engine, private val columns: QueryCo
      * [name] quoted for the engine, so it is matched exactly as written. SQLite takes backticks too: a
      * double-quoted name it cannot find would silently become a string literal.
      */
-    private fun quote(name: String): String = if (engine == Engine.POSTGRES) "\"$name\"" else "`$name`"
+    private fun quote(name: String): String = DriverSupport.quote(name, if (engine == Engine.POSTGRES) '"' else '`')
 
     companion object {
         /** Reads no rows: checks that the table and every column exist. */
@@ -284,16 +284,11 @@ internal class QueryLeaderboardStore private constructor(
         /** The member column's type in the connection's own schema, lower case, or null when the metadata names none. */
         private fun memberType(connection: Connection, columns: QueryColumns): String? {
             val metadata = connection.metaData
-            val table = pattern(metadata, columns.table)
-            return metadata.getColumns(connection.catalog, connection.schema, table, pattern(metadata, columns.member)).use { rows ->
+            val table = DriverSupport.metadataPattern(metadata, columns.table)
+            val member = DriverSupport.metadataPattern(metadata, columns.member)
+            return metadata.getColumns(connection.catalog, connection.schema, table, member).use { rows ->
                 if (rows.next()) rows.getString("TYPE_NAME").lowercase() else null
             }
-        }
-
-        // Metadata takes LIKE patterns, where an unescaped underscore matches any character.
-        private fun pattern(metadata: DatabaseMetaData, name: String): String {
-            val escape = metadata.searchStringEscape ?: return name
-            return name.replace(escape, escape + escape).replace("_", escape + "_").replace("%", escape + "%")
         }
     }
 }
