@@ -28,8 +28,10 @@ import java.util.UUID
  * when each profile is used on one server: on a network where players move between servers that share
  * a store, the server a player joins would read the store before the server they left has saved. With
  * it, the joining server waits for that save and every save checks it still owns the profile
- * ([PlayerHandoff]). [increment] adds to a [PlayerCounter] from any server, online or not, without
- * owning the profile.
+ * ([PlayerHandoff]); on a backend, a player who arrives while the server they left still holds their
+ * profile joins at once and their profile follows a moment later, so until then [find] returns null,
+ * [get] and [update] throw, and [load] waits for it. [increment] adds to a [PlayerCounter] from any
+ * server, online or not, without owning the profile.
  *
  * Closing it, directly or with its scope, saves every changed profile, holding the closing thread for
  * at most [PlayerDataSettings.closeTimeout] and only while there is something to save.
@@ -43,7 +45,8 @@ public interface PlayerData<T : Any> : SculkHandle {
 
     /**
      * The profile of [playerId], who is online. Any thread, no I/O. Throws [IllegalStateException] when
-     * no profile of theirs is in memory: they are not online, or the data is closed.
+     * no profile of theirs is in memory: they are not online, the data is closed, or, with
+     * [PlayerDataSettings.handoff], it is still on its way from the server they left.
      */
     public operator fun get(playerId: UUID): T
 

@@ -10,12 +10,15 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -93,10 +96,12 @@ class NetworkTest {
     /** A session on a server: the login's hold and the joined player's. */
     private class Session(val login: SculkHandle, val player: Any)
 
+    /** Logs [id] in and joins them as the Paper binding does, with no other server holding their profile. */
     private suspend fun <T : Any> PlayerSessions<T>.join(id: UUID): Session {
-        val login = claim(id).getOrThrow()
+        val login = claimLogin(id).getOrThrow()
+        assertNotNull(find(id), "a profile no other server holds loads during the login")
         val player = Any()
-        assertTrue(attach(player, id))
+        assertTrue(attach(player, id) { failures += it })
         return Session(login, player)
     }
 
@@ -105,24 +110,99 @@ class NetworkTest {
         session.login.close()
     }
 
+    // A proxy moving a player from a to b finishes b's login and join before it disconnects them from a,
+    // so b's claimLogin and attach must both end while a still holds the profile.
     @Test
-    fun `a player moving to another server waits for the quit save there and loads what it saved`() = real {
+    fun `a player switching servers through a proxy joins first and then gets what the old server saved on quit`() = real {
         val gate = CompletableDeferred<Unit>()
         val a = server("a", GatedStore(profiles("a"), gate)) { Profile() }
         val b = server("b", profiles("b")) { Profile() }
-        val session = a.join(steve)
+        val onA = a.join(steve)
         a.update(steve) { it.copy(coins = 10) }
 
-        val joining = background.async { b.claim(steve) }
-        delay(300.milliseconds)
-        a.quit(session)
-        delay(500.milliseconds)
-        assertFalse(joining.isCompleted, "the login waits while the old server's save runs")
+        val login = withTimeout(1.seconds) { b.claimLogin(steve).getOrThrow() }
+        val player = Any()
+        assertTrue(b.attach(player, steve) { failures += it })
+        assertNull(b.find(steve), "the profile is still held by a")
+        assertThrows(IllegalStateException::class.java) { b[steve] }
+        val arriving = background.async { b.load(steve) }
 
+        a.quit(onA)
+        delay(500.milliseconds)
+        assertFalse(arriving.isCompleted, "b waits while a's quit save runs")
         gate.complete(Unit)
-        joining.await().getOrThrow()
+        assertEquals(10, withTimeout(3.seconds) { arriving.await() }.getOrThrow().coins)
         assertEquals(10, b[steve].coins)
-        assertNull(a.find(steve), "the old server let the profile go")
+        assertNull(a.find(steve), "a let the profile go")
+        b.detach(player)
+        login.close()
+        assertTrue(failures.isEmpty(), failures.toString())
+    }
+
+    @Test
+    fun `a player who rejoins the server they just left gets their copy during the login`() = real {
+        val a = server("a", profiles("a")) { Profile() }
+        val session = a.join(steve)
+        a.update(steve) { it.copy(coins = 4) }
+        a.quit(session)
+
+        val again = withTimeout(1.seconds) { a.claimLogin(steve).getOrThrow() }
+        assertEquals(4, a.find(steve)?.coins)
+        again.close()
+        assertTrue(failures.isEmpty(), failures.toString())
+    }
+
+    @Test
+    fun `a joined player whose profile does not arrive within the load timeout of the join is refused`() = real {
+        val a = server("a", profiles("a")) { Profile() }
+        val b = server("b", profiles("b"), loadTimeout = 1.seconds) { Profile() }
+        a.join(steve)
+
+        val login = b.claimLogin(steve).getOrThrow()
+        // Before the join the wait has no limit of its own: the proxy may still be configuring the player.
+        delay(1_500.milliseconds)
+        val refused = CompletableDeferred<SculkFailure>()
+        val joined = System.nanoTime()
+        assertTrue(b.attach(Any(), steve) { refused.complete(it) })
+        val failure = assertInstanceOf(SculkFailure.Timeout::class.java, withTimeout(5.seconds) { refused.await() })
+        val tookMillis = (System.nanoTime() - joined) / 1_000_000
+        assertTrue(tookMillis in 900..3_000, "refused $tookMillis ms after the join")
+        assertTrue("'a'" in failure.operation, failure.operation)
+        assertNull(b.find(steve))
+        login.close()
+    }
+
+    @Test
+    fun `a joined player waiting on a server that died loads once its lease runs out`() = real {
+        // A server that took the player and stopped, without renewing or letting go.
+        val dead = PlayerLeases.open(profiles("dead"), PlayerHandoff("dead", lease = 3.seconds), port = 25565).getOrThrow()
+        assertInstanceOf(Take.Taken::class.java, dead.take(steve).getOrThrow())
+        val b = server("b", profiles("b"), loadTimeout = 6.seconds) { Profile() }
+
+        val login = withTimeout(1.seconds) { b.claimLogin(steve).getOrThrow() }
+        assertTrue(b.attach(Any(), steve) { failures += it })
+        assertNull(b.find(steve))
+        assertEquals(Profile(), withTimeout(8.seconds) { b.load(steve) }.getOrThrow())
+        assertNotNull(b.find(steve))
+        login.close()
+        assertTrue(failures.isEmpty(), failures.toString())
+    }
+
+    @Test
+    fun `a login that ends before its join stops waiting and leaves the profile to the server that holds it`() = real {
+        val a = server("a", profiles("a")) { Profile() }
+        val b = server("b", profiles("b")) { Profile() }
+        val onA = a.join(steve)
+        a.update(steve) { it.copy(coins = 7) }
+
+        // Refused by another plugin's login gate, say, while a still holds the profile.
+        b.claimLogin(steve).getOrThrow().close()
+        delay(300.milliseconds)
+        a.quit(onA)
+        delay(1.seconds)
+        assertNull(b.find(steve), "b did not take the profile for a login that ended")
+        val c = server("c", profiles("c"), loadTimeout = 1.seconds) { Profile() }
+        assertEquals(7, c.load(steve).getOrThrow().coins, "nobody holds the lease, so another server takes it at once")
         assertTrue(failures.isEmpty(), failures.toString())
     }
 
@@ -152,13 +232,13 @@ class NetworkTest {
     }
 
     @Test
-    fun `a login is refused after the load timeout while another server holds the player`() = real {
+    fun `an offline load of a player on another server gives up after the load timeout`() = real {
         val a = server("a", profiles("a")) { Profile() }
         val b = server("b", profiles("b"), loadTimeout = 1.seconds) { Profile() }
         a.join(steve)
 
         val started = System.nanoTime()
-        val refused = assertInstanceOf(SculkFailure.Timeout::class.java, b.claim(steve))
+        val refused = assertInstanceOf(SculkFailure.Timeout::class.java, b.load(steve))
         val tookMillis = (System.nanoTime() - started) / 1_000_000
         assertTrue(tookMillis in 900..3_000, "refused after $tookMillis ms")
         assertTrue("'a'" in refused.operation, refused.operation)

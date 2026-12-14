@@ -39,7 +39,9 @@ dependencies {
 
 - **`profiles[player]` is never missing while the player is online.** The profile loads while they
   log in, so from the first `PlayerJoinEvent` handler to the last `PlayerQuitEvent` handler it is in
-  memory, on every thread. A plain event listener reads and changes it without suspending.
+  memory, on every thread. A plain event listener reads and changes it without suspending. The one
+  exception is a player [switching backends](#switching-servers) with handoff on, whose profile follows
+  them a moment after they join.
 - **A load that fails keeps the player out.** If the store is down or slow, the login is refused with
   "We could not load your data. Please try again in a moment." rather than letting them play on an
   empty profile that the next save would write over their real one.
@@ -247,7 +249,7 @@ copy in memory and costs nothing to render; for an offline player it is left as 
 
 | Moment | What happens |
 | --- | --- |
-| Login | The profile loads, through `sculk-connection`'s [login preloads](/guides/connections/#login-gates-and-preloads), while the player waits on "Logging in"; no server thread is held. Past `loadTimeout` (5 s), or on a failed or unreadable load, the login is refused with `kickMessage`. |
+| Login | The profile loads, through `sculk-connection`'s [login preloads](/guides/connections/#login-gates-and-preloads), while the player waits on "Logging in"; no server thread is held. Past `loadTimeout` (5 s), or on a failed or unreadable load, the login is refused with `kickMessage`. With handoff, a profile another server still holds follows just after the join instead ([switching servers](#switching-servers)). |
 | Join to quit | The profile is in memory: `PlayerJoinEvent` at `LOWEST` to `PlayerQuitEvent` at `MONITOR` on Paper, `PostLoginEvent` to `DisconnectEvent` on Velocity. |
 | Every `autosaveEvery` (5 min) | Every changed profile is saved. |
 | Quit | The profile is saved if it changed. |
@@ -371,10 +373,11 @@ With handoff on:
 - **One server owns a profile at a time.** Each server takes a lease on a profile before it reads it,
   kept in the table `sculk_player_leases` of the same database. The lease names the server and when it
   runs out, and counts how many times it was taken.
-- **The next server waits for the last one's save.** When the player moves from A to B, B's login
-  waits on the loading screen until A has saved and let go, then reads what A saved. A lets go as soon
-  as the quit save finishes; with `network` set it also tells B at once, otherwise B checks again with
-  a growing interval, at most a second apart.
+- **The next server waits for the last one's save.** When the player moves from A to B, B reads
+  their profile only once A has saved it and let go, and reads what A saved. A lets go as soon as the
+  quit save finishes; with `network` set it also tells B at once, otherwise B checks again with a
+  growing interval, at most a second apart. [Switching servers](#switching-servers) explains when the
+  player sees it.
 - **A stale server cannot overwrite.** Every save checks, in the same transaction as the write, that
   its server still holds the lease it took. One that does not fails with `ProfileOwnedElsewhere`,
   writes nothing, and is reported to your log, so the newer copy is kept.
@@ -390,6 +393,44 @@ With handoff on:
 | `serverId` | the network's node name, else `<host>:<port>` | Unique per server, and the same across restarts |
 | `lease` | 30 s | How long a server that stopped answering keeps its players |
 | `network` | none | Tells waiting servers the moment a profile is let go |
+
+### Switching servers
+
+A proxy moves a player from backend A to backend B in this order: B's login runs and finishes, the
+player joins B, and only then does the proxy disconnect them from A. Velocity and BungeeCord both
+keep the old connection open until the new one works, so they can send the player back to A when B
+refuses them. A's `PlayerQuitEvent`, and with it A's quit save, therefore comes after B's
+`PlayerJoinEvent`, and B cannot hold the login until A lets go: it would wait for something that only
+happens after the login.
+
+So with handoff on, a backend lets the player in without their profile when another server still
+holds it:
+
+| Step | What happens |
+| --- | --- |
+| B's login | B finds that A holds the profile and lets the login through, without waiting. A player whose profile nobody holds, including one who rejoins the server they just left, loads during the login as on one server. |
+| B's join | The player is in the world. `profiles.find(player)` is null and `profiles[player]` and `update` throw until the profile arrives; `load` waits for it. |
+| A's quit | A saves the profile if it changed and lets go. |
+| The profile arrives | B takes the lease and reads what A saved: at once when `network` is set, otherwise within a few checks, usually well under a second after the join. |
+| `loadTimeout` after the join | A profile that has still not arrived disconnects the player with `kickMessage`, the same message as a refused login. They can join again at once. |
+
+Nothing needs to be installed on the proxy. A login on a proxy that opens player data itself still
+waits for the profile, as a player reaches a proxy only after leaving the last one.
+
+Code that runs when the player joins, such as a welcome message or a scoreboard, reads the profile in a
+way that allows for the moment it is still on its way:
+
+```kotlin
+// In a join handler: null while the profile is still on its way from the server they left.
+val balance = profiles.find(uuid)?.coins
+
+// In a coroutine or a command: waits for it to arrive, for at most loadTimeout after the join.
+val arrived = profiles.load(uuid).getOrThrow()
+```
+
+Listeners for later actions, such as breaking a block, may keep using `profiles[player]`: a profile
+is in memory a fraction of a second after the join. Guard them with `find` only if they can fire in
+that first moment.
 
 ### Give each backend its id
 
@@ -415,9 +456,10 @@ held under that id.
 - **Server clocks within a few seconds.** A lease runs out by the clock of the server reading it. Keep
   NTP on, as every host does by default; a clock far ahead could take a lease early, which the
   failing save then reports.
-- **A login timeout that covers a save.** A player waits for the old server's quit save for at most
-  `loadTimeout` (5 s); a slower save means a refused login ("We could not load your data") rather than
-  a stale profile, and they can join again a moment later.
+- **A load timeout that covers a save.** A player who switched servers waits for the old server's
+  quit save for at most `loadTimeout` (5 s) after they joined; a slower save disconnects them ("We
+  could not load your data") rather than let them play on a stale profile, and they can join again a
+  moment later.
 
 ### What can still go wrong
 
@@ -427,8 +469,8 @@ held under that id.
   silently. Raise `lease` if your servers pause for long.
 - **A save that keeps failing holds the player.** If the old server cannot save (its database is
   down), it keeps the profile and its lease rather than let another server read the old copy. The
-  player's next login elsewhere is refused until that save succeeds; it is retried every third of the
-  lease.
+  player is disconnected from the next server they join, `loadTimeout` after the join, until that save
+  succeeds; it is retried every third of the lease.
 - **`load` and `edit` of a player online on another server wait for them** to leave, for at most
   `loadTimeout`, then fail with `Timeout`. Change such players with a counter, or a message to their
   server, instead.

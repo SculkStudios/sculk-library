@@ -37,6 +37,11 @@ import java.util.UUID
  * returns. With [PlayerDataSettings.handoff], profiles move between servers as [studio.sculk.playerdata.PlayerHandoff]
  * describes, and a server id left null is the network's node name or `<host>:<server port>`.
  *
+ * With handoff, a player who arrives from another server while it still holds their profile joins at
+ * once, since a proxy lets that server go only after this login; `profiles.find(player)` is null until
+ * the profile arrives, and one that does not arrive within [PlayerDataSettings.loadTimeout] of the join
+ * disconnects them with [PlayerDataSettings.kickMessage].
+ *
  * Fails as the store does when an online player's profile cannot be loaded, closing what it opened.
  * Throws [IllegalStateException] when [scope] is closed.
  */
@@ -61,13 +66,20 @@ public suspend fun <T : Any> PlayerData.Companion.open(
     val key = PreloadKey<SculkHandle>("playerdata:${settings.name}") { it.close() }
     own.resources.own(
         PaperConnections(runtime).login.preload(key, settings.loadTimeout, OnFailure.Deny(settings.kickMessage)) { attempt ->
-            sessions.claim(attempt.playerId).getOrThrow()
+            sessions.claimLogin(attempt.playerId).getOrThrow()
         },
     )
     own.resources.own(
         runtime.events.listen<PlayerJoinEvent>(EventPriority.LOWEST, includeCancelled = true) { event ->
             val player = event.player
-            if (!sessions.attach(player, player.uniqueId)) {
+            val attached = sessions.attach(player, player.uniqueId) { failure ->
+                log.warn(
+                    "The '${settings.name}' profile of ${player.name} did not arrive after they joined; disconnecting them. " +
+                        failure.message,
+                )
+                runtime.ownerTasks.onEntity(player) { if (player.isOnline) player.kick(settings.kickMessage) }
+            }
+            if (!attached) {
                 log.error("No '${settings.name}' profile of ${player.name} was loaded when they joined; disconnecting them.")
                 player.kick(settings.kickMessage)
             }

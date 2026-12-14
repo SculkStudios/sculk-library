@@ -13,7 +13,9 @@ import kotlin.time.Duration.Companion.seconds
  *   player datas a different one.
  * - [loadTimeout] bounds the load of one profile. A login waits for it and is refused with
  *   [kickMessage] past it, or when the load fails: a player never plays on a default that would
- *   replace their saved profile at the next save.
+ *   replace their saved profile at the next save. With [handoff], a player whose profile is still held
+ *   by the server they left joins first and is disconnected with [kickMessage] when it has not arrived
+ *   [loadTimeout] after the join.
  * - [autosaveEvery] is how often changed profiles are saved while their players play.
  * - [unloadAfter] is how long a saved profile stays in memory once nobody holds it, so a quick rejoin
  *   or a second offline read needs no store round trip. With [handoff], a profile leaves memory as soon
