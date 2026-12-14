@@ -10,12 +10,14 @@ import org.gradle.api.tasks.Classpath
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.work.DisableCachingByDefault
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.tooling.Packaging
 import studio.sculk.tooling.PluginFlavour
@@ -26,6 +28,8 @@ import studio.sculk.tooling.doctor.Coordinates
 import studio.sculk.tooling.doctor.DoctorReport
 import studio.sculk.tooling.doctor.JarFacts
 import studio.sculk.tooling.doctor.LoadedLibrary
+import studio.sculk.tooling.doctor.PluginJar
+import studio.sculk.tooling.doctor.PluginJarCheck
 import studio.sculk.tooling.doctor.Relocation
 
 /**
@@ -80,6 +84,11 @@ public abstract class SculkDoctor : DefaultTask() {
     /** Symbols the compatibility checks leave out. */
     @get:Input public abstract val compatibilityIgnores: ListProperty<String>
 
+    /** The checks the plugin adds in `sculk { doctor { } }`, run over [pluginJar] after the built-in ones. */
+    @get:Internal
+    @SculkExperimental
+    public abstract val pluginChecks: ListProperty<PluginJarCheck>
+
     @get:OutputFile public abstract val textReport: RegularFileProperty
 
     @get:OutputFile public abstract val jsonReport: RegularFileProperty
@@ -106,11 +115,15 @@ public abstract class SculkDoctor : DefaultTask() {
         val compatibility = pluginClasses.orNull?.asFile?.let { classes ->
             SculkCompatibility.analyse(flavour, apiVersion.orNull, classes, paperApiJars.files.toList(), compatibilityIgnores.get())
         }
-        val report = if (compatibility == null) {
-            build
-        } else {
-            DoctorReport(build.findings + CompatibilityChecks.run(compatibility), BuildChecks.catalogue() + CompatibilityChecks.catalogue())
-        }
+        val compatibilityFindings = compatibility?.let(CompatibilityChecks::run).orEmpty()
+        val compatibilityCatalogue = if (compatibility == null) emptyList() else CompatibilityChecks.catalogue()
+        val checks = pluginChecks.get()
+        val jar = if (checks.isEmpty()) null else PluginJar.read(pluginJar.get().asFile)
+        val pluginFindings = jar?.let { finished -> checks.flatMap { it.run(finished) } }.orEmpty()
+        val report = DoctorReport(
+            build.findings + compatibilityFindings + pluginFindings,
+            BuildChecks.catalogue() + compatibilityCatalogue + checks,
+        )
         textReport.get().asFile.apply { parentFile.mkdirs() }.writeText(report.toText())
         jsonReport.get().asFile.apply { parentFile.mkdirs() }.writeText(report.toJson())
         if (report.hasErrors) {

@@ -158,6 +158,12 @@ which would split every type the two copies share. A jar without the Sculk versi
 warning. Add Sculk modules with `modules(...)`, which leaves the runtime's own out. Gradle only; see
 [share one Sculk per proxy](/start/velocity/#share-one-sculk-per-proxy).
 
+### Your plugin's own checks
+
+A Gradle build adds checks of its own to the same report with `sculk { doctor { } }`, under namespaced ids such as
+`yourplugin:no-bundled-votifier`, and built-in ones under `sculk:`, such as `sculk:required-string`. See
+[your own checks](/start/gradle-plugin/#your-own-checks) and [probe the finished jar](/start/gradle-plugin/#probe-the-finished-jar).
+
 ## Runtime checks
 
 ### SD101
