@@ -68,6 +68,25 @@ public final class studio/sculk/testkit/FakeAnswer$Updated : studio/sculk/testki
 	public final fun getMessage ()Lstudio/sculk/discord/DiscordMessage;
 }
 
+public final class studio/sculk/testkit/FakeBalance : studio/sculk/economy/Balance {
+	public static final field Companion Lstudio/sculk/testkit/FakeBalance$Companion;
+	public fun <init> (Ljava/lang/Comparable;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;)V
+	public fun deposit (Ljava/util/UUID;Ljava/lang/Comparable;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public synthetic fun deposit (Ljava/util/UUID;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun get (Ljava/util/UUID;)Ljava/lang/Comparable;
+	public final fun getFaults ()Lstudio/sculk/testing/Faults;
+	public final fun set (Ljava/util/UUID;Ljava/lang/Comparable;)V
+	public final fun snapshot ()Ljava/util/Map;
+	public fun withdraw (Ljava/util/UUID;Ljava/lang/Comparable;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public synthetic fun withdraw (Ljava/util/UUID;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/testkit/FakeBalance$Companion {
+	public final fun decimals ()Lstudio/sculk/testkit/FakeBalance;
+	public final fun ints ()Lstudio/sculk/testkit/FakeBalance;
+	public final fun longs ()Lstudio/sculk/testkit/FakeBalance;
+}
+
 public final class studio/sculk/testkit/FakeClickCallbacks : studio/sculk/text/ClickCallbacks {
 	public fun <init> ()V
 	public fun <init> (Lstudio/sculk/testkit/FakeClock;Lstudio/sculk/ResourceScope;)V

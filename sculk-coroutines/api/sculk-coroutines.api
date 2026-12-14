@@ -1,3 +1,30 @@
+public abstract interface class studio/sculk/economy/Balance {
+	public abstract fun deposit (Ljava/util/UUID;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun withdraw (Ljava/util/UUID;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/economy/InsufficientFunds : studio/sculk/SculkFailure {
+	public fun <init> (Ljava/util/UUID;Ljava/lang/Object;Ljava/lang/Object;)V
+	public final fun getAccount ()Ljava/util/UUID;
+	public final fun getAvailable ()Ljava/lang/Object;
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getRequested ()Ljava/lang/Object;
+}
+
+public final class studio/sculk/economy/PurchaseKt {
+	public static final fun purchase (Lstudio/sculk/economy/Balance;Ljava/util/UUID;Lstudio/sculk/execution/EntityRef;Ljava/lang/Object;Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/economy/UndeliveredPurchase : studio/sculk/SculkFailure {
+	public fun <init> (Ljava/lang/String;Lstudio/sculk/SculkResult;Ljava/lang/Throwable;)V
+	public synthetic fun <init> (Ljava/lang/String;Lstudio/sculk/SculkResult;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getCause ()Ljava/lang/Throwable;
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getReason ()Ljava/lang/String;
+	public final fun getRefund ()Lstudio/sculk/SculkResult;
+	public final fun getRefunded ()Z
+}
+
 public final class studio/sculk/execution/BlockingCallKt {
 	public static final fun withBlockingCall-WPwdCS8 (Ljava/lang/String;JLstudio/sculk/FailureReporter;Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun withBlockingCall-WPwdCS8$default (Ljava/lang/String;JLstudio/sculk/FailureReporter;Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;

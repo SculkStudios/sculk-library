@@ -1,23 +1,17 @@
 package studio.sculk.vault
 
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
 import org.bukkit.entity.Player
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.economy.Balance
+import studio.sculk.economy.UndeliveredPurchase
+import studio.sculk.economy.purchase
 import studio.sculk.execution.EntityRef
-import studio.sculk.execution.EntityResult
-import studio.sculk.execution.withAsync
-import studio.sculk.execution.withEntity
 import studio.sculk.failureOrNull
 import studio.sculk.paper.ref
 import java.math.BigDecimal
 import java.util.UUID
-import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Charges [player] [price] in [currency], the default when null, and hands over what they bought with
@@ -36,39 +30,43 @@ import kotlin.coroutines.cancellation.CancellationException
 public suspend fun <T> Economy.purchase(player: Player, price: BigDecimal, currency: String? = null, deliver: () -> T): SculkResult<T> =
     purchase(player.uniqueId, player.ref, price, currency, deliver)
 
-/** [purchase] for [account], delivering in [holder]'s context. */
-internal suspend fun <T> Economy.purchase(
+/**
+ * [purchase] for [account], delivering in [holder]'s context: for a caller that holds a UUID and an
+ * entity reference rather than a [Player]. It is the purchase every [Balance] offers, over [toBalance].
+ */
+@SculkExperimental
+public suspend fun <T> Economy.purchase(
     account: UUID,
     holder: EntityRef,
     price: BigDecimal,
-    currency: String?,
+    currency: String? = null,
     deliver: () -> T,
-): SculkResult<T> {
-    // Two steps: returning from Async to a cancelled caller throws and would lose a taken price, so the result lands in
-    // NonCancellable first and the cancellation surfaces in the try below, which refunds.
-    withContext(NonCancellable) { withAsync { withdraw(account, price, currency) } }.failureOrNull()?.let { return it }
-    // Delivery does not suspend, so once it starts it completes or throws within one tick: never half done when refunding.
-    val started = AtomicBoolean()
-    val delivered = try {
-        currentCoroutineContext().ensureActive()
-        withEntity(holder) {
-            started.set(true)
-            deliver()
-        }
-    } catch (cancelled: CancellationException) {
-        if (!started.get()) refund(account, price, currency)
-        throw cancelled
-    } catch (failure: Exception) {
-        return PurchaseFailure("delivery failed", refund(account, price, currency), failure)
-    }
-    return when (delivered) {
-        is EntityResult.Ran -> SculkResult.success(delivered.value)
-        is EntityResult.Gone -> PurchaseFailure("${holder.description} was gone", refund(account, price, currency))
-    }
+): SculkResult<T> = when (val bought = toBalance(currency).purchase(account, holder, price, deliver)) {
+    is UndeliveredPurchase<*> -> PurchaseFailure(bought.reason, moneyOf(bought.refund), bought.cause)
+    else -> bought
 }
 
-private suspend fun Economy.refund(account: UUID, price: BigDecimal, currency: String?): SculkResult<BigDecimal?> =
-    withContext(NonCancellable) { deposit(account, price, currency) }
+// The refund came from this economy's balance, so a balance it reports is always a BigDecimal.
+private fun moneyOf(refund: SculkResult<*>): SculkResult<BigDecimal?> = when (refund) {
+    is SculkResult.Success -> SculkResult.success(refund.value as? BigDecimal)
+    is SculkFailure -> refund
+}
+
+/**
+ * This economy as a [Balance] of [currency], the default when null, for code written over any balance:
+ * a shop that sells for money or for a plugin's own points. Withdrawals and
+ * deposits behave exactly as [Economy.withdraw] and [Economy.deposit].
+ */
+@SculkExperimental
+public fun Economy.toBalance(currency: String? = null): Balance<BigDecimal> = EconomyBalance(this, currency)
+
+private class EconomyBalance(private val economy: Economy, private val currency: String?) : Balance<BigDecimal> {
+    override suspend fun withdraw(account: UUID, amount: BigDecimal): SculkResult<BigDecimal?> = economy.withdraw(account, amount, currency)
+
+    override suspend fun deposit(account: UUID, amount: BigDecimal): SculkResult<BigDecimal?> = economy.deposit(account, amount, currency)
+
+    override fun toString(): String = "Balance(${economy.providerName ?: "no provider"}, ${currency ?: "default currency"})"
+}
 
 /**
  * A purchase took the price and delivered nothing, because of [reason]. [refund] is the deposit that
