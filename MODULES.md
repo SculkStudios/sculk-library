@@ -112,6 +112,8 @@ hold the detail and the test evidence.
 - `sculk-connection`: gates and preloads have timeouts that fail closed and release what they loaded.
   Cookies are typed per plugin, capped at 5 KiB, signed by an HMAC `CookieSigner` and expire. Transfer
   targets are validated; server links are http or https only; MOTDs render unparsed values and centre.
+  Preloads are held per admission, so a duplicate login's older connection closing cannot release what
+  the newer one loaded.
   The pipelines are shared by both platforms; the fakes are in `sculk-testkit`.
 - `sculk-connection-paper`: gates on `AsyncPlayerPreLoginEvent`, steps in the configuration phase
   (1.21.7+) or after join (1.21.4), login cookies (1.21.7+), spawn location, links, ping and client
