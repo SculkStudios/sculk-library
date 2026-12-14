@@ -198,8 +198,9 @@ public abstract class SculkExtension @Inject constructor(objects: ObjectFactory)
      * Under [Packaging.SHADE], and on Velocity unless the plugin uses [Packaging.VELOCITY_RUNTIME], leaves out the
      * classes of shaded libraries that the plugin's own classes never reach in bytecode. A library is kept whole when
      * it is Kotlin or kotlinx, provides services through `META-INF/services`, carries kotlinx.serialization's generated
-     * serializers, loads classes by name, as Sculk's integration adapters and packet backends do, or is named in
-     * [keepWhole] as `group` or `group:name`; whatever a library kept whole reaches stays too. A class reached only
+     * serializers, loads classes by name, as sculk-core and Sculk's packet backends do, or is named in [keepWhole] as
+     * `group` or `group:name`; whatever a library kept whole reaches stays too. The adapter each Sculk integration
+     * module names in its call to `IntegrationLoader.load` is kept, with whatever it reaches. A class reached only
      * through reflection on a name from outside those libraries is removed, and loading it fails at run time with
      * `NoClassDefFoundError`. No effect under [Packaging.LIBRARY_LOADER].
      */

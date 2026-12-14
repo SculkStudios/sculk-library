@@ -172,7 +172,10 @@ A library is kept whole, with everything it reaches, when it:
 - provides services through `META-INF/services`;
 - carries kotlinx.serialization's generated serializers, which are found by reflection;
 - loads classes by name (`Class.forName`, a class loader, `ServiceLoader`, `MethodHandles.Lookup.findClass`), as
-  Sculk's integration adapters, packet backends and version adapters do.
+  sculk-core and Sculk's packet backends and version adapters do.
+
+Each Sculk integration module (Vault, LuckPerms, NuVotifier, WorldEdit and the rest) names its adapter in a string
+that sculk-core loads, so the adapter is kept with everything it reaches, while the rest of the module is minimised.
 
 Run with `--info` to see which libraries were kept and why. What can still break is a class that only reflection
 on a name reaches from outside those libraries, such as a class your own code names in a string or a configuration

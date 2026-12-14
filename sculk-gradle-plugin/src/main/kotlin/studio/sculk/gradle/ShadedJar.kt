@@ -7,12 +7,22 @@ import com.github.jengelman.gradle.plugins.shadow.transformers.ResourceTransform
 import com.github.jengelman.gradle.plugins.shadow.transformers.TransformerContext
 import org.apache.tools.zip.ZipEntry
 import org.apache.tools.zip.ZipOutputStream
+import org.gradle.api.DefaultTask
 import org.gradle.api.artifacts.Configuration
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.FileTreeElement
+import org.gradle.api.file.RegularFile
+import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.logging.Logging
 import org.gradle.api.model.ObjectFactory
+import org.gradle.api.provider.Property
 import org.gradle.api.provider.Provider
+import org.gradle.api.tasks.CacheableTask
+import org.gradle.api.tasks.Classpath
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.OutputFile
+import org.gradle.api.tasks.TaskAction
 import studio.sculk.tooling.MinimizeRules
 import java.io.File
 import javax.inject.Inject
@@ -58,14 +68,40 @@ internal abstract class MergedLicenceTexts @Inject constructor(final override va
 }
 
 /**
+ * Writes the jar of extra roots `sculk { minimize() }` gives Shadow's analyser: the integration adapters that shaded
+ * Sculk modules name only in a string given to `IntegrationLoader.load`, which no bytecode reference reaches.
+ */
+@CacheableTask
+internal abstract class MinimizeRoots : DefaultTask() {
+    @get:Input abstract val minimizing: Property<Boolean>
+
+    @get:Classpath abstract val libraries: ConfigurableFileCollection
+
+    @get:OutputFile abstract val rootsJar: RegularFileProperty
+
+    @TaskAction
+    fun write() {
+        val roots = if (minimizing.get()) libraries.files.flatMap(MinimizeRules::integrationAdapters).toSortedSet() else sortedSetOf()
+        roots.forEach { logger.info("minimize keeps {}: Sculk loads it by name", it.replace('/', '.')) }
+        MinimizeRules.writeRoots(roots, rootsJar.get().asFile)
+    }
+}
+
+/**
  * Minimising for `sculk { minimize() }`: Shadow's analyser removes the classes of the shaded libraries that no root
  * reaches. Libraries [MinimizeRules] or the author keep whole are not candidates and become roots, so whatever they
- * reach stays too.
+ * reach stays too, as does whatever the integration adapters in [roots] reach.
  */
 internal object ShadedMinimize {
     private val logger = Logging.getLogger(ShadedMinimize::class.java)
 
-    fun configure(shadow: ShadowJar, shade: Configuration, enabled: Provider<Boolean>, keptByAuthor: Provider<Set<String>>) {
+    fun configure(
+        shadow: ShadowJar,
+        shade: Configuration,
+        enabled: Provider<Boolean>,
+        keptByAuthor: Provider<Set<String>>,
+        roots: Provider<RegularFile>,
+    ) {
         shadow.minimizeJar.set(enabled)
         shadow.minimizeSpec.tool.convention(MinimizeTool.DEPENDENCY_ANALYZER)
         val artifacts = shade.incoming.artifacts.resolvedArtifacts
@@ -89,6 +125,6 @@ internal object ShadedMinimize {
                 if (on) resolved.map { it.file }.filterNot(kept::contains) else emptyList()
             },
         )
-        shadow.apiJars.from(whole)
+        shadow.apiJars.from(whole, roots)
     }
 }

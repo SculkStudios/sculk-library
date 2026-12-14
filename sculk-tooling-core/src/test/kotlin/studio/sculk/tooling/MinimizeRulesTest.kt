@@ -7,8 +7,15 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import org.objectweb.asm.ClassReader
+import org.objectweb.asm.ClassVisitor
+import org.objectweb.asm.FieldVisitor
+import org.objectweb.asm.Opcodes
+import studio.sculk.SculkResult
+import studio.sculk.integration.IntegrationLoader
 import java.io.File
 import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
 class MinimizeRulesTest {
@@ -51,6 +58,57 @@ class MinimizeRulesTest {
         assertEquals("it provides services through META-INF/services", MinimizeRules.keepWhole("com.example", service))
         assertTrue(MinimizeRules.keepWhole("com.example", serializer).orEmpty().contains("serializers"))
         assertEquals("it loads classes by name", MinimizeRules.keepWhole("com.example", loader))
+    }
+
+    @Test
+    fun `the adapter an IntegrationLoader call names by string is found in its jar`(@TempDir directory: File) {
+        val library = jar(
+            directory,
+            entry(IntegrationEntry::class.java),
+            entry(FixtureAdapter::class.java),
+            entry(Plain::class.java),
+        )
+        assertEquals(setOf(internalName(FixtureAdapter::class.java)), MinimizeRules.integrationAdapters(library))
+        assertTrue(MinimizeRules.adaptersNamed(bytesOf(ForName::class.java)).isEmpty())
+    }
+
+    @Test
+    fun `the roots jar refers to every root class`(@TempDir directory: File) {
+        val roots = directory.resolve("roots/roots.jar")
+        MinimizeRules.writeRoots(listOf("com/example/vault/LegacyBackend", "com/example/vault/UnlockedBackend"), roots)
+        val referenced = ZipFile(roots).use { zip ->
+            val entry = zip.entries().asSequence().single()
+            val fields = mutableListOf<String>()
+            ClassReader(zip.getInputStream(entry).use { it.readBytes() }).accept(
+                object : ClassVisitor(Opcodes.ASM9) {
+                    override fun visitField(access: Int, name: String, descriptor: String, signature: String?, value: Any?): FieldVisitor? {
+                        fields += descriptor
+                        return null
+                    }
+                },
+                0,
+            )
+            fields
+        }
+        assertEquals(listOf("Lcom/example/vault/LegacyBackend;", "Lcom/example/vault/UnlockedBackend;"), referenced)
+    }
+
+    private fun internalName(type: Class<*>) = type.name.replace('.', '/')
+
+    private fun entry(type: Class<*>) = internalName(type) + ".class" to bytesOf(type)
+
+    private object IntegrationEntry {
+        fun load(): SculkResult<Runnable> = IntegrationLoader.load(
+            integration = "Fixture",
+            probe = "com.example.fixture.Api",
+            anchor = IntegrationEntry::class.java,
+            adapter = "MinimizeRulesTest\$FixtureAdapter",
+            type = Runnable::class.java,
+        )
+    }
+
+    private class FixtureAdapter : Runnable {
+        override fun run() = Unit
     }
 
     private class ForName {
