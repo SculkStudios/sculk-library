@@ -115,6 +115,68 @@ as `1.99k` and never as more than the player has; `Amounts(maxFractionDigits = 1
 RoundingMode.HALF_UP)` changes both. Reading is exact, with no floating-point error, and ignores the
 suffix's case. Commands take amounts directly with [`amount("price")`](/guides/commands/#argument-types).
 
+## Durations, countdowns and ordinals
+
+`DurationFormat` writes a `kotlin.time.Duration` the way players read it, `DurationFormat.clock` writes
+a countdown, `RelativeTime` says how long ago or how soon, and `Ordinals` and `RomanNumerals` write
+places and levels. All of them are pure functions with no server behind them.
+
+```kotlin
+import studio.sculk.text.DurationFormat
+import studio.sculk.text.RelativeTime
+import studio.sculk.text.humanize
+import studio.sculk.text.toClock
+import studio.sculk.text.toOrdinal
+import studio.sculk.text.toRoman
+
+player.send("<muted>Try again in <time>.", "time" to cooldown.humanize())            // 2h 5m
+player.send("<muted>Ban lifts in <time>.", "time" to DurationFormat.LONG.format(ban)) // 1 day, 3 hours
+player.sendActionBar(Text.DEFAULT.render("<primary><clock>", "clock" to remaining.toClock())) // 04:59, then 1:02:03
+player.send("<muted>Last seen <when>.", "when" to RelativeTime.DEFAULT.format(lastSeen, now)) // 3 minutes ago
+player.send("<muted>You finished <place>.", "place" to place.toOrdinal())              // 1st, 22nd, 13th
+player.send("<muted>Sharpness <level>", "level" to level.toRoman())                    // XIV
+```
+
+A duration shows at most `maxParts` parts, counted from the largest that is not zero, between
+`largest` and `smallest` (days down to seconds by default), and drops the rest toward zero:
+`DurationFormat(maxParts = 3, largest = DurationFormat.Part.WEEKS)` writes `2w 3d 4h`, and
+`rounding = RoundingMode.HALF_UP` rounds instead. A countdown clock rounds its seconds up, so it shows
+`00:01` until the time is over and `00:00` only when it is. `RomanNumerals.parse("XIV")` reads a
+numeral back and refuses non-standard ones such as `IIII`.
+
+Each formatter also renders in the viewer's language from your [translations](#translations-and-plurals),
+falling back to English for any key a bundle lacks, so a bundle may translate only some of them:
+
+```properties title="messages_nl.properties"
+duration.hours.one=<count> uur
+duration.hours.other=<count> uur
+duration.minutes.one=<count> minuut
+duration.minutes.other=<count> minuten
+duration.separator= en 
+duration.short.hours.other=<count>u
+relative.past=<time> geleden
+relative.future=over <time>
+relative.now=nu
+ordinal.other=<count>e
+```
+
+```kotlin
+import studio.sculk.text.DurationFormat
+import studio.sculk.text.Ordinals
+import studio.sculk.text.RelativeTime
+
+val locale = player.locale()
+player.sendMessage(DurationFormat.LONG.render(cooldown, messages.translations, locale)) // 2 uur en 5 minuten
+player.sendMessage(RelativeTime.DEFAULT.render(lastSeen, now, messages.translations, locale)) // 3 minuten geleden
+player.sendMessage(Ordinals.render(place, messages.translations, locale)) // 1e
+```
+
+Parts are `duration.<part>` (`years`, `weeks`, `days`, `hours`, `minutes`, `seconds`, `milliseconds`)
+with plural forms, and `duration.short.<part>` for the abbreviated style. Ordinals pick their form by
+CLDR's ordinal rules for the locale, which `translations.ordinal("place", 2, locale)` also uses for
+any key of your own: `place.one=<count>st place`, `place.two=<count>nd place`, `place.few=<count>rd place`,
+`place.other=<count>th place`.
+
 ## Icons and heads in text
 
 Templates can draw a sprite from the game's atlases with `<sprite:atlas:sprite>` and a player's face

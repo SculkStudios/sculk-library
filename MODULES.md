@@ -298,6 +298,10 @@ hold the detail and the test evidence.
 | `sculk-network-valkey` | Valkey pub/sub transport, which reaches servers with no players online | network, valkey | Lettuce (compileOnly) | yes | done |
 | `sculk-playerdata` | One typed profile per player: `PlayerData` with a live copy while online, `update`, offline `load` and `edit`, autosave, save on quit and close with serialised writes per player; `PlayerStore.sql` (JSON per row), `rows` (mapped columns) and `files`; `FakePlayerData` and `FakePlayerStore` in its `testing` package | core, coroutines, data | kotlinx-serialization-json | yes | done: experimental |
 | `sculk-playerdata-paper` / `-velocity` | `PlayerData.open` for a server or a proxy: profiles loaded by the login preloads, held from join to quit, and loaded for players already online | playerdata, connection-paper / connection-velocity | paper-api / velocity-api (compileOnly) | no | done: experimental |
+| `sculk-profiles` | Mojang profiles: name to UUID, UUID to name and signed skin textures, batch lookups, cached, with rate-limit backoff | cache | kotlinx-serialization-json | yes | done: experimental |
+| `sculk-profiles-paper` | `Profiles(runtime)`: answers from the server's own player cache before asking Mojang | profiles, paper | paper-api (compileOnly) | no | done: experimental |
+| `sculk-leaderboards` | Named boards ranked by score, daily, weekly and monthly periods, snapshots and placeholders, in memory or SQL | data, placeholders | — | yes | done: experimental |
+| `sculk-leaderboards-valkey` | Leaderboard store on Valkey sorted sets, shared by every server | leaderboards, valkey | Lettuce (compileOnly) | yes | done: experimental |
 
 - `sculk-data`: the pool and bounded dispatcher, repositories from descriptors, generated keys, the
   query DSL compiled to prepared statements, transactions, additive migration, and versioned scripts
@@ -331,6 +335,22 @@ hold the detail and the test evidence.
   and against real SQLite and files.
 - `sculk-playerdata-paper`, `-velocity`: identity-keyed join and quit pairs, so a second login of the
   same player cannot release the first one's session. Not yet run on a server.
+- `sculk-profiles`: `Profiles.open` over the JDK HTTP client against Mojang's public API and session
+  server: lookups suspend, time out after `ProfileSettings.requestTimeout`, back off on 429 (honouring
+  `Retry-After`) and fail fast with `ProfileLookupFailed` rather than wait past `maxRateLimitWait`.
+  Found profiles and absences are cached; a `ProfileIndex` is asked first. `SkinTextures` carries the
+  value and signature a head or NPC skin needs. `FakeProfiles` is in its `testing` package. Tested
+  against a loopback HTTP server.
+- `sculk-profiles-paper`: the index is the server's own user cache (`getOfflinePlayerIfCached`, online
+  players' signed textures), read on the async context. Not yet run on a real server.
+- `sculk-leaderboards`: `Leaderboard.open` over a `LeaderboardStore`: `memory()` or `sql(database)`, one
+  table with a `(board, period, score, member)` index, so a rank is one indexed count. Periods roll over
+  by a `SculkClock` and clear the ones older than `keepPeriods`. Snapshots refresh on the async context
+  for `LeaderboardPlaceholders` (`<top_kills_1_name>`) and hologram lines. `FakeLeaderboard` is in its
+  `testing` package; the store contract is a test fixture. Tested on memory and real SQLite; the
+  MySQL, MariaDB and PostgreSQL upserts are not yet in `verifyDatabases`.
+- `sculk-leaderboards-valkey`: `LeaderboardStore.valkey(scope, connection)`, one sorted set per board
+  period, ranked by Valkey; any Valkey, or Redis 6.2 and later for `ZADD GT/LT`. Not yet in the Valkey suite.
 
 ## Packets
 

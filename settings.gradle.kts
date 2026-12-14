@@ -207,6 +207,10 @@ include(
     ":sculk-playerdata",
     ":sculk-playerdata-paper",
     ":sculk-playerdata-velocity",
+    ":sculk-profiles",
+    ":sculk-profiles-paper",
+    ":sculk-leaderboards",
+    ":sculk-leaderboards-valkey",
     ":sculk-codegen-annotations",
 )
 

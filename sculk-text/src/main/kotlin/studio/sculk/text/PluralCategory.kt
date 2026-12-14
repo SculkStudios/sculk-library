@@ -1,5 +1,6 @@
 package studio.sculk.text
 
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import java.util.Locale
 
@@ -32,6 +33,19 @@ public enum class PluralCategory {
             val n = if (count == Long.MIN_VALUE) Long.MAX_VALUE else kotlin.math.abs(count)
             return CldrPluralRules.category(locale.toLanguageTag(), n)
                 ?: CldrPluralRules.category(locale.language, n)
+                ?: OTHER
+        }
+
+        /**
+         * The ordinal category of the whole number [count] in [locale], by the CLDR ordinal rules: in
+         * English 1, 21 and 101 are [ONE] (`1st`), 2 and 22 [TWO], 3 and 23 [FEW], everything else,
+         * 11 to 13 included, [OTHER]. Locale fallback and the sign follow [of].
+         */
+        @SculkExperimental
+        public fun ordinal(count: Long, locale: Locale): PluralCategory {
+            val n = if (count == Long.MIN_VALUE) Long.MAX_VALUE else kotlin.math.abs(count)
+            return CldrOrdinalRules.category(locale.toLanguageTag(), n)
+                ?: CldrOrdinalRules.category(locale.language, n)
                 ?: OTHER
         }
     }
