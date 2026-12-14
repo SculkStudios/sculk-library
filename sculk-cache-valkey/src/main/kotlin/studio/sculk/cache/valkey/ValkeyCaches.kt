@@ -24,6 +24,7 @@ import studio.sculk.cache.CacheSettings
 import studio.sculk.execution.SculkScope
 import studio.sculk.time.SculkClock
 import studio.sculk.valkey.ValkeyConnection
+import studio.sculk.valkey.requireKeyPrefix
 import java.nio.ByteBuffer
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
@@ -321,7 +322,6 @@ public class ValkeyCaches private constructor(
         /** How far an event's send time may be from this server's clock: transit plus clock skew between servers. */
         public val MAX_EVENT_AGE: Duration = 60.seconds
         private val NAME = Regex("""[A-Za-z0-9_.-]{1,64}""")
-        private val PREFIX = Regex("""[A-Za-z0-9:_.-]{1,64}""")
 
         /**
          * Opens two connections on [valkey] and subscribes to cache events under [prefix]. The
@@ -344,7 +344,7 @@ public class ValkeyCaches private constructor(
             clock: SculkClock = SculkClock.SYSTEM,
             onFailure: FailureReporter = scope.failures,
         ): SculkResult<ValkeyCaches> {
-            require(PREFIX.matches(prefix)) { "A key prefix is letters, digits and ':', '_', '.' or '-', not '$prefix'." }
+            requireKeyPrefix(prefix)
             check(!scope.isClosed) { "Scope '${scope.name}' is closed; caches opened in it would never close." }
             if (valkey.isClosed) return SculkFailure.Closed("The Valkey connection")
             var commands: StatefulRedisConnection<ByteArray, ByteArray>? = null

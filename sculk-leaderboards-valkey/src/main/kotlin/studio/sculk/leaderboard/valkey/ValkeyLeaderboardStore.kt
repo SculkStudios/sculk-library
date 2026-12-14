@@ -17,6 +17,7 @@ import studio.sculk.leaderboard.StoredScore
 import studio.sculk.leaderboard.TieOrder
 import studio.sculk.map
 import studio.sculk.valkey.ValkeyConnection
+import studio.sculk.valkey.requireKeyPrefix
 import java.time.Instant
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
@@ -194,14 +195,10 @@ internal class ValkeyLeaderboardStore(
  */
 internal class ValkeyLeaderboardKeys(val prefix: String) {
     init {
-        require(PREFIX.matches(prefix)) { "A key prefix is letters, digits and ':', '_', '.' or '-', not '$prefix'." }
+        requireKeyPrefix(prefix)
     }
 
     fun scores(board: String, period: String): String = "$prefix:scores:$board:$period"
 
     fun periods(board: String): String = "$prefix:periods:$board"
-
-    private companion object {
-        val PREFIX = Regex("""[A-Za-z0-9:_.-]{1,64}""")
-    }
 }

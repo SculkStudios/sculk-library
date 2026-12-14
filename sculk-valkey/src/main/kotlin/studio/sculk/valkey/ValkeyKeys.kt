@@ -5,6 +5,7 @@ import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.annotation.SculkInternal
 import studio.sculk.execution.SculkScope
 import java.util.concurrent.CompletableFuture
 import kotlin.time.Duration
@@ -109,11 +110,7 @@ public interface ValkeyKeys : SculkHandle {
 
 /** The checks every [ValkeyKeys], the fake included, applies before a command, so both refuse the same calls. */
 internal object KeyRules {
-    private val PREFIX = Regex("""[A-Za-z0-9:_.-]{1,64}""")
-
-    fun prefix(prefix: String) {
-        require(PREFIX.matches(prefix)) { "A key prefix is 1 to 64 letters, digits, ':', '_', '.' or '-', not '$prefix'." }
-    }
+    fun prefix(prefix: String): Unit = requireKeyPrefix(prefix)
 
     // Keys are often built from what players or server lists send, so a bad one is a failure, not a bug.
     fun keyFailure(key: String): SculkFailure? {
@@ -128,4 +125,15 @@ internal object KeyRules {
     }
 
     fun full(prefix: String, key: String): String = "$prefix:$key"
+}
+
+private val KEY_PREFIX = Regex("""[A-Za-z0-9:_.-]{1,64}""")
+
+/**
+ * Throws [IllegalArgumentException] unless [prefix] is 1 to 64 letters, digits, `:`, `_`, `.` or `-`:
+ * the namespace every Sculk store on Valkey keeps its keys under, checked the same way by each.
+ */
+@SculkInternal
+public fun requireKeyPrefix(prefix: String) {
+    require(KEY_PREFIX.matches(prefix)) { "A key prefix is 1 to 64 letters, digits, ':', '_', '.' or '-', not '$prefix'." }
 }
