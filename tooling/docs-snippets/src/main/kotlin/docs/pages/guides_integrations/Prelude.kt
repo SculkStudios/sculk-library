@@ -2,7 +2,10 @@ package docs.pages.guides_integrations
 
 import docs.given.unreachable
 import kotlinx.coroutines.launch
+import org.bukkit.Bukkit
 import org.bukkit.Location
+import org.bukkit.Material
+import org.bukkit.inventory.ItemStack
 import org.bukkit.plugin.ServicePriority
 import studio.sculk.SculkFailure
 import studio.sculk.annotation.SculkExperimental
@@ -16,6 +19,7 @@ import studio.sculk.item.ItemRef
 import studio.sculk.luckperms.luckPerms
 import studio.sculk.onSuccess
 import studio.sculk.paper.publishService
+import studio.sculk.paper.withEntity
 import studio.sculk.permission.Permission
 import studio.sculk.permission.PermissionContext
 import studio.sculk.placeholder.PlaceholderRegistry
@@ -23,7 +27,10 @@ import studio.sculk.placeholderapi.placeholderApi
 import studio.sculk.spark.TpsWindow
 import studio.sculk.spark.serverMetrics
 import studio.sculk.text.Text
+import studio.sculk.text.send
 import studio.sculk.vault.economy
+import studio.sculk.votifier.paper.votes
+import studio.sculk.votifier.testing.FakeVotes
 import studio.sculk.worldedit.PasteOptions
 import studio.sculk.worldedit.worldEdit
 import java.math.BigDecimal

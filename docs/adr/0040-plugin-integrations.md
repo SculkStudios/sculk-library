@@ -121,3 +121,32 @@ block writes outside the region the edit runs on.
   and it runs only beside an installed engine.
 - A WorldEdit edit on Paper still runs on the main thread, the only safe place WorldEdit has;
   FastAsyncWorldEdit is the answer for edits too large for one tick.
+
+## Amendment: votes from server lists (2026-12-14)
+
+### Context
+
+Vote plugins listen for NuVotifier's event, the de facto standard that its forks (azuvotifier,
+VotifierPlus) keep under `com.vexsoftware.votifier`. The event is a Bukkit event on Paper and a
+plain class on Velocity, fired through each platform's event manager; NuVotifier publishes its API
+to JitPack only, under GPL-3.0. Its 2.7 Bukkit build schedules through the Bukkit scheduler, which
+Folia refuses.
+
+### Decision
+
+- Three modules. `sculk-votifier` is neutral: the typed `Vote`, the `Votes` handlers and
+  `FakeVotes`. `sculk-votifier-paper` and `sculk-votifier-velocity` each adapt one platform's event
+  with `votes(runtime)`. One module reaching both platforms would be classed as Paper by the
+  author tooling, which reads a module's platform from the APIs it compiles against.
+- Handlers are registered on the runtime's events through a node of the caller's scope, so they keep
+  `sculk-events`' threading and end with that scope. The voter's UUID is resolved from connected
+  players and, on Paper, the user cache; Mojang is never asked.
+- The library stops at delivery. Queuing a vote for an offline player, cooldowns, reminders and
+  rewards are a vote plugin's product, built on player data and its own storage.
+- `nuvotifier-api`, `-bukkit` and `-velocity` 2.7.2 are `compileOnly` from JitPack, through an
+  exclusive repository filter; 2.7.3 was never built there, and its API is the same.
+
+### Consequences
+
+- No test server runs NuVotifier yet: its port and its lack of Folia support need a suite of their
+  own. The adapters are compiled against the real API and the missing-plugin path is unit-tested.

@@ -1,0 +1,4 @@
+public final class studio/sculk/votifier/velocity/VelocityVotesKt {
+	public static final fun votes (Lstudio/sculk/velocity/VelocityRuntime;)Lstudio/sculk/SculkResult;
+}
+

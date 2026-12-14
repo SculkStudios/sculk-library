@@ -35,7 +35,7 @@ internal object ModuleRules {
         "sculk-packets-api",
         "sculk-discord", "sculk-discord-jda", "sculk-resourcepack-model", "sculk-web", "sculk-web-ktor", "sculk-doctor", "sculk-connection",
         "sculk-updates",
-        "sculk-luckperms", "sculk-miniplaceholders", "sculk-floodgate", "sculk-viaversion", "sculk-spark",
+        "sculk-luckperms", "sculk-miniplaceholders", "sculk-floodgate", "sculk-viaversion", "sculk-spark", "sculk-votifier",
         "sculk-tooling-core", "sculk-gradle-plugin", "sculk-maven-plugin", "sculk-codegen-annotations", "sculk-codegen-ksp",
     )
 
@@ -57,6 +57,7 @@ internal object ModuleRules {
         listOf("org.geysermc.floodgate..", "org.geysermc.cumulus..") to setOf("sculk-floodgate", "sculk-prompts-floodgate"),
         listOf("com.viaversion..") to setOf("sculk-viaversion"),
         listOf("me.lucko.spark..") to setOf("sculk-spark"),
+        listOf("com.vexsoftware..") to setOf("sculk-votifier-paper", "sculk-votifier-velocity"),
         listOf("io.lettuce..") to setOf("sculk-valkey", "sculk-network-valkey", "sculk-cache-valkey"),
     )
 

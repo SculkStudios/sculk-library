@@ -39,6 +39,7 @@ public object ProvidedApis {
         gpl("WorldEdit", "com.sk89q.worldedit", "com/sk89q/worldedit/"),
         gpl("FastAsyncWorldEdit", "com.fastasyncworldedit", "com/fastasyncworldedit/"),
         gpl("PlaceholderAPI", "me.clip", "me/clip/placeholderapi/"),
+        gpl("NuVotifier", "com.github.NuVotifier", "com/vexsoftware/votifier/"),
         ProvidedApi("CraftEngine", "net.momirealms", "craft-engine", listOf("net/momirealms/craftengine/"), ProvidedApi.Reason.GPL),
         plugin("ViaVersion", "com.viaversion", null, "com/viaversion/viaversion/api/"),
         plugin("spark", "me.lucko", "spark-api", "me/lucko/spark/api/"),

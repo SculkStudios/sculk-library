@@ -1,0 +1,4 @@
+public final class studio/sculk/votifier/paper/PaperVotesKt {
+	public static final fun votes (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/SculkResult;
+}
+
