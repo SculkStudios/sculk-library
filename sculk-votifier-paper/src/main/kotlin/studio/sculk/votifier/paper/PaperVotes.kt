@@ -21,6 +21,10 @@ import studio.sculk.votifier.Votes
  *
  * A vote's `uniqueId` is the online player with that exact name, or the one the server's user cache
  * holds for it; Mojang is never asked.
+ *
+ * NuVotifier answers the list before its event fires, so a vote can be lost between that answer and
+ * the plugin storing it, and there is no acknowledging handler here. To store a vote before the list
+ * is told, use [voteReceiver] and `VoteReceiver.acknowledge`.
  */
 @SculkExperimental
 public fun votes(runtime: PaperRuntime): SculkResult<Votes> =

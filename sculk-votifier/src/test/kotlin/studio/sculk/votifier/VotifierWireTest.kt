@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import studio.sculk.Secret
+import studio.sculk.getOrThrow
 import studio.sculk.votifier.VoteRejection.Reason
 import java.nio.charset.StandardCharsets
 import java.util.Base64
@@ -13,7 +14,7 @@ import javax.crypto.spec.SecretKeySpec
 
 class VotifierWireTest {
     private val token = Secret("token")
-    private val tokens = mapOf("TopG" to token)
+    private val tokens = VotifierTokens.of(mapOf("TopG" to token)).getOrThrow()
 
     private fun message(payload: String, signature: String = sign(payload)): ByteArray =
         VotifierJson.write("payload" to payload, "signature" to signature).toByteArray(StandardCharsets.UTF_8)
@@ -89,5 +90,12 @@ class VotifierWireTest {
 
         assertEquals(256, block.size)
         assertEquals(listOf("List", "Steve", "1.2.3.4", "42"), listOf(vote.service, vote.username, vote.address, vote.timestamp))
+    }
+
+    @Test
+    fun `an error answer has NuVotifier's shape with the reason as cause and the given text`() {
+        val error = String(VotifierWire.error(Reason.REFUSED, "Try again \"later\"."), StandardCharsets.UTF_8)
+
+        assertEquals("{\"status\":\"error\",\"cause\":\"REFUSED\",\"error\":\"Try again \\\"later\\\".\"}\r\n", error)
     }
 }

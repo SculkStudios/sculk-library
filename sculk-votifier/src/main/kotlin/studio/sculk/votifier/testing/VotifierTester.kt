@@ -58,7 +58,9 @@ public object VotifierTester {
     /**
      * Sends a protocol v2 vote signed with [token], the token the receiver holds for [service] or its
      * default one, and returns the server's answer: success for `{"status":"ok"}`, otherwise
-     * `SculkFailure.InvalidInput` carrying the error the server gave.
+     * `SculkFailure.InvalidInput` whose `received` is the error's cause and text, such as
+     * `REFUSED: <reason>` from a `VoteReceiver.acknowledge` handler. A receiver with such a handler
+     * answers only once the handler has, so keep [timeout] above its read timeout.
      */
     public fun sendV2(
         address: InetSocketAddress,
@@ -88,12 +90,12 @@ public object VotifierTester {
             return SculkFailure.InvalidInput(where(address), "a JSON status", "'${line.take(MAX_SHOWN)}'")
         }
         if (reply["status"] == "ok") return SculkResult.ok()
-        return SculkFailure.InvalidInput(
-            where(address),
-            "status ok",
-            "${reply["cause"] ?: "error"}: ${reply["error"] ?: line.take(MAX_SHOWN)}",
-        )
+        return errorAnswer(address, reply["cause"]?.toString() ?: "error", reply["error"]?.toString() ?: line.take(MAX_SHOWN))
     }
+
+    /** A v2 error answer as [sendV2] returns it, shared with `FakeVoteReceiver.send` so the two read alike. */
+    internal fun errorAnswer(address: InetSocketAddress, cause: String, error: String): SculkFailure =
+        SculkFailure.InvalidInput(where(address), "status ok", "$cause: $error")
 
     private inline fun connect(
         address: InetSocketAddress,

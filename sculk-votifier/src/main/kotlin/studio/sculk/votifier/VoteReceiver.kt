@@ -17,7 +17,8 @@ import java.util.UUID
  * `sculk-votifier-paper` or `sculk-votifier-velocity`; test with
  * `studio.sculk.votifier.testing.FakeVoteReceiver`.
  *
- * It is the [Votes] the NuVotifier bridge gives, so code that handles votes runs unchanged on either.
+ * It is the [Votes] the NuVotifier bridge gives, so code that handles votes runs unchanged on either;
+ * only the receiver has [acknowledge], as NuVotifier answers a list before its event fires.
  * Threading: [listen] handlers run on the receiver's own thread for the connection, never a tick
  * thread, after the list has had its answer; [observe] handlers start in their scope's home context,
  * `Global` on a server and `Proxy` on a proxy. Enter the voter's context with `withEntity` before
@@ -36,6 +37,29 @@ public interface VoteReceiver :
     /** The connections turned away, each with its reason. */
     public val rejections: VoteRejections
 
+    /**
+     * Makes [handler] decide each valid vote before the list is answered, until the handle or [scope]
+     * closes, so a plugin can store the vote before a v2 list is told it arrived.
+     *
+     * [handler] starts in [scope] in `ExecutionContext.Async`, while the connection waits, and must
+     * answer within what is left of [VoteReceiverLimits.readTimeout]. [VoteAck.Accept] answers
+     * `{"status":"ok"}`, then the [listen] and [observe] handlers run as for any vote.
+     * [VoteAck.Refuse] answers an error with its reason; a handler still running at the deadline is
+     * cancelled, and one that throws is reported to the receiver's `onFailure`; each answers an error,
+     * runs no other handler and is a [VoteRejection] of reason `REFUSED`, `HANDLER_TIMEOUT` or
+     * `HANDLER_FAILED`. Cancellation is cooperative, so a write may complete after its vote was
+     * answered with an error: store votes so that a second copy is harmless.
+     *
+     * Protocol v1 has no answer: the handler still runs and decides whether the other handlers do,
+     * but the list never learns its result. A waiting connection counts against
+     * [VoteReceiverLimits.maxConnections]; once that many wait, new connections are refused as
+     * `CONNECTION_CAP` while the receiver keeps accepting.
+     *
+     * One handler at a time, as a vote has one answer: registering a second while the first is open
+     * throws [IllegalStateException], as does registering in a closed scope.
+     */
+    public fun acknowledge(scope: SculkScope = this.scope, handler: suspend (Vote) -> VoteAck): SculkHandle
+
     /** The receiver's counters as they are now. */
     public fun health(): VoteReceiverHealth
 
@@ -46,9 +70,11 @@ public interface VoteReceiver :
          *
          * [uniqueIds] fills each vote's `uniqueId` from its username: it runs on the receiver's thread,
          * must be thread-safe and quick, and must not ask Mojang; the platform functions pass the
-         * server's own lookup. [onFailure] hears about handlers that throw and about errors accepting
-         * connections. A port already in use, an address that does not resolve, or settings with a
-         * protocol switched on but no key or token for it are failures, never exceptions. Throws
+         * server's own lookup. [onFailure] hears about handlers that throw, about errors accepting
+         * connections, and, while some services have tokens of their own, once about each service
+         * name checked against the default token instead, for at most 32 names. A port already in use,
+         * an address that does not resolve, settings with a protocol switched on but no key or token
+         * for it, or two token names that differ only by case are failures, never exceptions. Throws
          * [IllegalStateException] only when [scope] is already closed.
          */
         public fun open(

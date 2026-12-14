@@ -14,8 +14,9 @@ import kotlin.time.Duration.Companion.seconds
  * [host] defaults to every interface, because server lists connect from the internet; [port] 8192 is
  * the port lists expect from Votifier, and 0 picks a free one that [VoteReceiver.address] reports.
  * Protocol v1 needs [keys]; protocol v2 needs at least one token in [tokens], keyed by the service
- * name a list sends, with [DEFAULT_SERVICE] used for any list without its own. [acceptV1] and
- * [acceptV2] switch either protocol off. [toString] shows no key or token.
+ * name a list sends and matched without regard to case, with [DEFAULT_SERVICE] used for any list
+ * without its own; two names that differ only by case fail to open. [acceptV1] and [acceptV2] switch
+ * either protocol off. [toString] shows no key or token.
  */
 @SculkExperimental
 public class VoteReceiverSettings(
@@ -60,9 +61,12 @@ public class VoteReceiverSettings(
  * a truncation.
  *
  * [readTimeout] is the whole time a connection may take to send its vote, not the wait for each
- * byte, so a client trickling bytes is cut off too. [maxMessageBytes] bounds a v2 message; a v1
+ * byte, so a client trickling bytes is cut off too; the [VoteReceiver.acknowledge] handler answers
+ * within what is left of it. [maxMessageBytes] bounds a v2 message; a v1
  * vote is always one 256-byte block. [connectionsPerAddress] connections are accepted from one
- * address in each [rateWindow], and [maxConnections] at once from everyone.
+ * address in each [rateWindow], and [maxConnections] at once from everyone; a connection waiting for
+ * the [VoteReceiver.acknowledge] handler still counts. [backlog] is how many connections the system
+ * queues for the receiver to accept, the listen backlog of the server socket.
  */
 @SculkExperimental
 public class VoteReceiverLimits(
@@ -71,6 +75,7 @@ public class VoteReceiverLimits(
     public val connectionsPerAddress: Int = 120,
     public val rateWindow: Duration = 1.minutes,
     public val maxConnections: Int = 64,
+    public val backlog: Int = 50,
 ) {
     init {
         require(readTimeout.isPositive() && readTimeout.isFinite()) { "readTimeout is positive and finite, not $readTimeout." }
@@ -80,10 +85,11 @@ public class VoteReceiverLimits(
         require(connectionsPerAddress >= 1) { "connectionsPerAddress is at least 1, not $connectionsPerAddress." }
         require(rateWindow.isPositive() && rateWindow.isFinite()) { "rateWindow is positive and finite, not $rateWindow." }
         require(maxConnections >= 1) { "maxConnections is at least 1, not $maxConnections." }
+        require(backlog >= 1) { "backlog is at least 1, not $backlog." }
     }
 
     override fun toString(): String = "VoteReceiverLimits(read=$readTimeout, message=$maxMessageBytes, " +
-        "perAddress=$connectionsPerAddress/$rateWindow, connections=$maxConnections)"
+        "perAddress=$connectionsPerAddress/$rateWindow, connections=$maxConnections, backlog=$backlog)"
 
     private companion object {
         // A v2 message is framed by an unsigned 16-bit length.

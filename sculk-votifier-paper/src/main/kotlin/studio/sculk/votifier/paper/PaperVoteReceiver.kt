@@ -13,8 +13,9 @@ import java.util.UUID
  * with no Votifier plugin installed. See [VoteReceiver.open] for what fails and how it closes.
  *
  * Threading: [VoteReceiver.listen] handlers run on the receiver's own thread, never the main thread
- * or a region thread; [VoteReceiver.observe] handlers start in `ExecutionContext.Global`. Touch the
- * voter with `withEntity`. The same on Paper, Folia and Canvas.
+ * or a region thread; [VoteReceiver.observe] handlers start in `ExecutionContext.Global` and the
+ * [VoteReceiver.acknowledge] handler in `ExecutionContext.Async`. Touch the voter with `withEntity`.
+ * The same on Paper, Folia and Canvas.
  *
  * A vote's `uniqueId` is found as the NuVotifier bridge finds it: the online player with that name,
  * or the one the server's user cache holds for it; Mojang is never asked.
