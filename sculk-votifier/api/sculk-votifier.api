@@ -11,6 +11,106 @@ public final class studio/sculk/votifier/Vote {
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class studio/sculk/votifier/VoteReceiver : studio/sculk/SculkHandle, studio/sculk/votifier/Votes {
+	public static final field Companion Lstudio/sculk/votifier/VoteReceiver$Companion;
+	public abstract fun getAddress ()Ljava/net/InetSocketAddress;
+	public abstract fun getRejections ()Lstudio/sculk/votifier/VoteRejections;
+	public abstract fun health ()Lstudio/sculk/votifier/VoteReceiverHealth;
+}
+
+public final class studio/sculk/votifier/VoteReceiver$Companion {
+	public final fun open (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/votifier/VoteReceiverSettings;Lkotlin/jvm/functions/Function1;Lstudio/sculk/time/SculkClock;Lstudio/sculk/FailureReporter;)Lstudio/sculk/SculkResult;
+	public static synthetic fun open$default (Lstudio/sculk/votifier/VoteReceiver$Companion;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/votifier/VoteReceiverSettings;Lkotlin/jvm/functions/Function1;Lstudio/sculk/time/SculkClock;Lstudio/sculk/FailureReporter;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/votifier/VoteReceiverHealth {
+	public fun <init> (Ljava/net/InetSocketAddress;ZIJJLjava/util/Map;Ljava/lang/String;Ljava/time/Instant;)V
+	public final fun describe ()Ljava/lang/String;
+	public final fun getAccepted ()J
+	public final fun getAddress ()Ljava/net/InetSocketAddress;
+	public final fun getLastError ()Ljava/lang/String;
+	public final fun getLastErrorAt ()Ljava/time/Instant;
+	public final fun getListening ()Z
+	public final fun getOpenConnections ()I
+	public final fun getRejected ()J
+	public final fun getRejectedBy ()Ljava/util/Map;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/votifier/VoteReceiverLimits {
+	public fun <init> ()V
+	public synthetic fun <init> (JIIJIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JIIJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getConnectionsPerAddress ()I
+	public final fun getMaxConnections ()I
+	public final fun getMaxMessageBytes ()I
+	public final fun getRateWindow-UwyO8pc ()J
+	public final fun getReadTimeout-UwyO8pc ()J
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/votifier/VoteReceiverSettings {
+	public static final field Companion Lstudio/sculk/votifier/VoteReceiverSettings$Companion;
+	public static final field DEFAULT_PORT I
+	public static final field DEFAULT_SERVICE Ljava/lang/String;
+	public fun <init> ()V
+	public fun <init> (ILjava/lang/String;Lstudio/sculk/votifier/VotifierKeys;Ljava/util/Map;ZZLstudio/sculk/votifier/VoteReceiverLimits;)V
+	public synthetic fun <init> (ILjava/lang/String;Lstudio/sculk/votifier/VotifierKeys;Ljava/util/Map;ZZLstudio/sculk/votifier/VoteReceiverLimits;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAcceptV1 ()Z
+	public final fun getAcceptV2 ()Z
+	public final fun getHost ()Ljava/lang/String;
+	public final fun getKeys ()Lstudio/sculk/votifier/VotifierKeys;
+	public final fun getLimits ()Lstudio/sculk/votifier/VoteReceiverLimits;
+	public final fun getPort ()I
+	public final fun getTokens ()Ljava/util/Map;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/votifier/VoteReceiverSettings$Companion {
+	public final fun generateToken-0bIejog ()Ljava/lang/String;
+}
+
+public final class studio/sculk/votifier/VoteRejection {
+	public fun <init> (Lstudio/sculk/votifier/VoteRejection$Reason;Ljava/net/InetAddress;Lstudio/sculk/votifier/VotifierProtocol;Ljava/lang/String;Ljava/time/Instant;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getProtocol ()Lstudio/sculk/votifier/VotifierProtocol;
+	public final fun getReason ()Lstudio/sculk/votifier/VoteRejection$Reason;
+	public final fun getRejectedAt ()Ljava/time/Instant;
+	public final fun getRemoteAddress ()Ljava/net/InetAddress;
+	public final fun getService ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/votifier/VoteRejection$Reason : java/lang/Enum {
+	public static final field BAD_CHALLENGE Lstudio/sculk/votifier/VoteRejection$Reason;
+	public static final field BAD_RSA_BLOCK Lstudio/sculk/votifier/VoteRejection$Reason;
+	public static final field BAD_SIGNATURE Lstudio/sculk/votifier/VoteRejection$Reason;
+	public static final field CONNECTION_CAP Lstudio/sculk/votifier/VoteRejection$Reason;
+	public static final field MALFORMED Lstudio/sculk/votifier/VoteRejection$Reason;
+	public static final field PAYLOAD_TOO_LARGE Lstudio/sculk/votifier/VoteRejection$Reason;
+	public static final field PROTOCOL_DISABLED Lstudio/sculk/votifier/VoteRejection$Reason;
+	public static final field RATE_LIMITED Lstudio/sculk/votifier/VoteRejection$Reason;
+	public static final field TIMEOUT Lstudio/sculk/votifier/VoteRejection$Reason;
+	public static final field UNKNOWN_SERVICE Lstudio/sculk/votifier/VoteRejection$Reason;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/votifier/VoteRejection$Reason;
+	public static fun values ()[Lstudio/sculk/votifier/VoteRejection$Reason;
+}
+
+public abstract interface class studio/sculk/votifier/VoteRejections {
+	public abstract fun getScope ()Lstudio/sculk/execution/SculkScope;
+	public abstract fun listen (Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkHandle;
+	public static synthetic fun listen$default (Lstudio/sculk/votifier/VoteRejections;Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
+	public abstract fun observe (Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
+	public static synthetic fun observe$default (Lstudio/sculk/votifier/VoteRejections;Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
+}
+
+public final class studio/sculk/votifier/VoteRejections$DefaultImpls {
+	public static synthetic fun listen$default (Lstudio/sculk/votifier/VoteRejections;Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
+	public static synthetic fun observe$default (Lstudio/sculk/votifier/VoteRejections;Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
+}
+
 public abstract interface class studio/sculk/votifier/Votes {
 	public abstract fun getScope ()Lstudio/sculk/execution/SculkScope;
 	public abstract fun listen (Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkHandle;
@@ -24,6 +124,58 @@ public final class studio/sculk/votifier/Votes$DefaultImpls {
 	public static synthetic fun observe$default (Lstudio/sculk/votifier/Votes;Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
 }
 
+public final class studio/sculk/votifier/VotifierKeys {
+	public static final field Companion Lstudio/sculk/votifier/VotifierKeys$Companion;
+	public static final field KEY_BITS I
+	public static final field PRIVATE_KEY_FILE Ljava/lang/String;
+	public static final field PUBLIC_KEY_FILE Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFingerprint ()Ljava/lang/String;
+	public final fun getPublicKey ()Ljava/security/interfaces/RSAPublicKey;
+	public final fun getPublicKeyText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public final fun save (Ljava/nio/file/Path;)Lstudio/sculk/SculkResult;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/votifier/VotifierKeys$Companion {
+	public final fun generate ()Lstudio/sculk/votifier/VotifierKeys;
+	public final fun load (Ljava/nio/file/Path;)Lstudio/sculk/SculkResult;
+	public final fun loadOrGenerate (Ljava/nio/file/Path;)Lstudio/sculk/SculkResult;
+	public final fun of (Ljava/security/KeyPair;)Lstudio/sculk/SculkResult;
+	public final fun parse (Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/votifier/VotifierProtocol : java/lang/Enum {
+	public static final field V1 Lstudio/sculk/votifier/VotifierProtocol;
+	public static final field V2 Lstudio/sculk/votifier/VotifierProtocol;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/votifier/VotifierProtocol;
+	public static fun values ()[Lstudio/sculk/votifier/VotifierProtocol;
+}
+
+public final class studio/sculk/votifier/testing/FakeVoteReceiver : studio/sculk/votifier/VoteReceiver {
+	public fun <init> (Lstudio/sculk/execution/SculkScope;Ljava/net/InetSocketAddress;Lstudio/sculk/time/SculkClock;)V
+	public synthetic fun <init> (Lstudio/sculk/execution/SculkScope;Ljava/net/InetSocketAddress;Lstudio/sculk/time/SculkClock;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun close ()V
+	public final fun fire (Ljava/lang/String;Ljava/lang/String;Ljava/util/UUID;Ljava/lang/String;)Lstudio/sculk/votifier/Vote;
+	public final fun fire (Lstudio/sculk/votifier/Vote;)Lstudio/sculk/votifier/Vote;
+	public static synthetic fun fire$default (Lstudio/sculk/votifier/testing/FakeVoteReceiver;Ljava/lang/String;Ljava/lang/String;Ljava/util/UUID;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/votifier/Vote;
+	public fun getAddress ()Ljava/net/InetSocketAddress;
+	public final fun getFired ()Ljava/util/List;
+	public final fun getHandlerCount ()I
+	public final fun getRejected ()Ljava/util/List;
+	public fun getRejections ()Lstudio/sculk/votifier/VoteRejections;
+	public fun getScope ()Lstudio/sculk/execution/SculkScope;
+	public fun health ()Lstudio/sculk/votifier/VoteReceiverHealth;
+	public final fun isClosed ()Z
+	public fun listen (Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkHandle;
+	public fun observe (Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
+	public final fun reject (Lstudio/sculk/votifier/VoteRejection$Reason;Ljava/net/InetAddress;Lstudio/sculk/votifier/VotifierProtocol;Ljava/lang/String;)Lstudio/sculk/votifier/VoteRejection;
+	public final fun reject (Lstudio/sculk/votifier/VoteRejection;)Lstudio/sculk/votifier/VoteRejection;
+	public static synthetic fun reject$default (Lstudio/sculk/votifier/testing/FakeVoteReceiver;Lstudio/sculk/votifier/VoteRejection$Reason;Ljava/net/InetAddress;Lstudio/sculk/votifier/VotifierProtocol;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/votifier/VoteRejection;
+}
+
 public final class studio/sculk/votifier/testing/FakeVotes : studio/sculk/votifier/Votes {
 	public fun <init> (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/execution/ExecutionContext;Lstudio/sculk/time/SculkClock;)V
 	public synthetic fun <init> (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/execution/ExecutionContext;Lstudio/sculk/time/SculkClock;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -35,5 +187,13 @@ public final class studio/sculk/votifier/testing/FakeVotes : studio/sculk/votifi
 	public fun getScope ()Lstudio/sculk/execution/SculkScope;
 	public fun listen (Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkHandle;
 	public fun observe (Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
+}
+
+public final class studio/sculk/votifier/testing/VotifierTester {
+	public static final field INSTANCE Lstudio/sculk/votifier/testing/VotifierTester;
+	public final fun sendV1-B8UsjHI (Ljava/net/InetSocketAddress;Ljava/security/interfaces/RSAPublicKey;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;J)Lstudio/sculk/SculkResult;
+	public static synthetic fun sendV1-B8UsjHI$default (Lstudio/sculk/votifier/testing/VotifierTester;Ljava/net/InetSocketAddress;Ljava/security/interfaces/RSAPublicKey;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JILjava/lang/Object;)Lstudio/sculk/SculkResult;
+	public final fun sendV2-wzA7hLY (Ljava/net/InetSocketAddress;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;J)Lstudio/sculk/SculkResult;
+	public static synthetic fun sendV2-wzA7hLY$default (Lstudio/sculk/votifier/testing/VotifierTester;Ljava/net/InetSocketAddress;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JILjava/lang/Object;)Lstudio/sculk/SculkResult;
 }
 

@@ -359,9 +359,9 @@ its fake in its own `testing` package, so `sculk-testkit` stays free of plugin A
 | `sculk-spark` | TPS, tick durations and CPU usage through `spark-api` | yes | done |
 | `sculk-worldedit` | WorldEdit 7.4.6 and FastAsyncWorldEdit 2.16.3: selections, schematics, copy, paste with turns, fill | no (Paper) | done |
 | `sculk-viaversion` | Client protocol version through `viaversion-api` | yes | done |
-| `sculk-votifier` | Votes from server lists: the typed `Vote`, handlers owned by a scope, `FakeVotes` | yes | done: experimental |
-| `sculk-votifier-paper` | NuVotifier, or a fork keeping its API, on Paper: `votes(runtime)` | no (Paper) | done: experimental |
-| `sculk-votifier-velocity` | NuVotifier on a Velocity proxy: `votes(runtime)` | no (Velocity) | done: experimental |
+| `sculk-votifier` | Votes from server lists: the typed `Vote`, handlers owned by a scope, an embedded Votifier v1/v2 receiver (`VoteReceiver.open`), `FakeVotes`, `FakeVoteReceiver`, `VotifierTester` | yes | done: experimental |
+| `sculk-votifier-paper` | NuVotifier, or a fork keeping its API, on Paper: `votes(runtime)`; the embedded receiver: `voteReceiver(runtime, settings)` | no (Paper) | done: experimental |
+| `sculk-votifier-velocity` | NuVotifier on a Velocity proxy: `votes(runtime)`; the embedded receiver: `voteReceiver(runtime, settings)` | no (Velocity) | done: experimental |
 
 - `sculk-vault`: VaultUnlocked is UUID-based, uses `BigDecimal`, supports several currencies and is
   async where the provider offers it. Blocking providers run on the global context, which keeps it
@@ -381,6 +381,9 @@ its fake in its own `testing` package, so `sculk-testkit` stays free of plugin A
   `sculk-events`' threading. The voter's UUID comes from connected players and, on Paper, the user cache. Delivery
   only: queuing for offline players, cooldowns and rewards belong to the vote plugin. Compiled against NuVotifier
   2.7.2 (GPL-3.0, from JitPack) and unit-tested with `FakeVotes`; no test server runs NuVotifier yet.
+  The embedded receiver is plain JDK sockets and crypto on virtual threads, with no dependency:
+  protocol v1 (RSA-2048, NuVotifier's `rsa/` key files) and v2 (HMAC-SHA256 tokens, challenge, `0x733A`
+  framing), unit-tested over loopback sockets.
 
 ## Standalone
 

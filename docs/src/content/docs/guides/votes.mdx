@@ -1,0 +1,257 @@
+---
+title: Votes
+description: "Receive votes from server lists through NuVotifier, or with a Votifier server inside your plugin that speaks protocol v1 and v2, with key and token setup, rejections, health and a fake for tests."
+module: sculk-votifier, sculk-votifier-paper, sculk-votifier-velocity
+since: '6.2'
+runs: any
+support:
+  paper: { level: full, note: 'the embedded receiver is unit-tested over real loopback sockets; the NuVotifier bridge with FakeVotes' }
+  folia: { level: full, note: 'the receiver runs on its own threads; observers start in Global, reach the voter with withEntity' }
+  canvas: { level: full, note: 'as on Folia' }
+  velocity: { level: partial, note: 'sculk-votifier-velocity gives both modes on a proxy; untested on a proxy' }
+compiled: true
+---
+
+import { Aside } from '~/components/mdx';
+
+A server list such as PlanetMinecraft or TopG sends each vote over Votifier, a small TCP protocol. A
+plugin gets those votes in one of two ways, and both give the same `Votes`, so the code that rewards
+a vote does not change between them:
+
+| Mode | You install | Entry point | Use it when |
+| --- | --- | --- | --- |
+| Bridge | NuVotifier, or a fork with its API | `votes(sculk)` | The server already runs NuVotifier, or several plugins share one receiver |
+| Embedded | Nothing | `voteReceiver(sculk, settings)` | Your plugin should work out of the box, as most vote plugins now do |
+
+Both live in `sculk-votifier-paper` on Paper, Folia and Canvas and in `sculk-votifier-velocity` on a
+proxy, over the neutral `sculk-votifier`. The bridge is covered under
+[integrations](/guides/integrations/#votes-nuvotifier); this page covers the embedded receiver and
+what both share.
+
+<Aside type="caution" title="Experimental">
+  Every votifier module is `@SculkExperimental` and may change in a minor release. Opt in with
+  `@OptIn(SculkExperimental::class)` on the code that uses it.
+</Aside>
+
+## Handling a vote
+
+Each `Vote` carries the list's service name, the username typed on the list, the voter's UUID when
+the server knows that name, the address and timestamp the list sent, and when the vote arrived. A
+vote is reported once and not kept:
+
+```kotlin
+votes.observe { vote ->
+    val voter = vote.uniqueId?.let { Bukkit.getPlayer(it) } ?: return@observe
+    withEntity(voter) {
+        voter.inventory.addItem(ItemStack(Material.DIAMOND))
+        voter.send("<primary>Thanks for voting on <list>!", "list" to vote.service)
+    }
+}
+```
+
+`listen` runs on the thread delivering the vote and must return quickly; `observe` starts after every
+listener, in `Global` on a server and `Proxy` on a proxy. The username and service name come from a
+web page: pass them to messages only as values, never into a template. A vote for a player who is
+offline is your plugin's to keep, in your own [database](/guides/databases/), until they join.
+
+## The embedded receiver
+
+`voteReceiver(sculk, settings)` binds a port and runs a Votifier server inside your plugin. It speaks
+protocol v1, the original RSA protocol every list supports, and protocol v2, NuVotifier's token
+protocol, which most large lists now offer. It is plain JDK networking and cryptography, with nothing
+to download, and it belongs to your plugin's scope: disabling the plugin closes every connection and
+frees the port before `onDisable` returns, so a reload can bind it again at once.
+
+```kotlin
+val keys = VotifierKeys.loadOrGenerate(dataFolder.toPath().resolve("rsa")).getOrThrow()
+val receiver = voteReceiver(
+    sculk,
+    VoteReceiverSettings(
+        port = 8192,
+        keys = keys,
+        tokens = mapOf(VoteReceiverSettings.DEFAULT_SERVICE to Secret(token)),
+    ),
+).getOrElse { failure ->
+    logger.warning(failure.describe())
+    return
+}
+receiver.observe { vote -> logger.info("${vote.username} voted on ${vote.service}") }
+```
+
+Opening never throws for a problem on the server: a port another program holds, a host that does not
+resolve, or a protocol switched on with no key or token for it are each a `SculkFailure` that says
+which. Keep the receiver for its [rejections and health](#rejections-and-health).
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `port` | `8192` | The port lists connect to; `0` picks a free one, which `receiver.address` reports |
+| `host` | `0.0.0.0` | The address to bind; every interface, since lists connect from the internet |
+| `keys` | none | The RSA key pair for protocol v1 |
+| `tokens` | none | Service name to token for protocol v2; `"default"` covers every list without its own |
+| `acceptV1`, `acceptV2` | `true` | Switch either protocol off |
+| `limits` | see [limits](#limits) | Timeouts, sizes and rate limits |
+
+### Keys and tokens for the lists
+
+Each list asks for your server's address, the Votifier port, and either a public key or a token.
+
+- **Protocol v1** needs the public key. `keys.publicKeyText` is the one-line base64 text lists ask
+  for; show it to the owner in a command or write it into your config. `VotifierKeys.loadOrGenerate`
+  makes a pair on first start and reads the same pair after that, so the key the lists hold keeps
+  working.
+- **Protocol v2** needs a token, shared between the list and your server. Give each list its own
+  token under its service name, or one `"default"` token for all of them.
+  `VoteReceiverSettings.generateToken()` makes one in NuVotifier's form; store it in your config and
+  show it to the owner once. A token is a password: keep it in a `Secret`, which never prints.
+
+Key and token material can come from code as well as from files: `VotifierKeys.of(keyPair)` takes a
+`java.security.KeyPair`, and `VotifierKeys.parse(publicKey, privateKey)` takes PEM or bare base64
+text, from a secrets store for example. Each answers a key that is not RSA-2048, or two keys of
+different pairs, with a failure that never repeats the key.
+
+### Moving from NuVotifier
+
+A server that ran NuVotifier keeps its lists working by reusing what NuVotifier made:
+
+1. **Keys.** `VotifierKeys.load(Path.of("plugins/Votifier/rsa"))` reads NuVotifier's own
+   `public.key` and `private.key`. Copy the folder into your plugin's data folder to keep it after
+   NuVotifier is removed; `VotifierKeys.save` writes the same layout, so the move works both ways.
+2. **Tokens.** Copy each entry of the `tokens:` section of NuVotifier's `config.yml` into your
+   config, `default` included, and pass them as `tokens`.
+3. **Port.** Use NuVotifier's `port`, then remove NuVotifier: two receivers cannot share a port, and
+   the second fails to open with a message saying so.
+
+```kotlin
+val migrated = VotifierKeys.load(Path.of("plugins", "Votifier", "rsa"))
+    .flatMap { keys -> keys.save(dataFolder.toPath().resolve("rsa")).map { keys } }
+```
+
+### Ports and firewalls
+
+The port must be reachable from the internet over TCP. Open it in the machine's firewall, or ask
+your host for an extra port allocation; shared hosts usually give one in their panel, and its number
+is the one to configure. Bind a single address with `host` only when the machine has several.
+Listen on one server per network: on a Velocity network, run the receiver on the proxy, where every
+player connects, or on one backend, and hand the vote on with [networking](/guides/networking/).
+
+### Folia and Velocity
+
+The receiver never touches the world: it accepts and reads on virtual threads of its own, so it is
+the same on Paper, Folia and Canvas. `listen` handlers run on those threads; `observe` handlers start
+in `Global`, so enter the voter's region with `withEntity` before you touch them, as above.
+`voteReceiver(sculk, settings)` from `sculk-votifier-velocity` runs the receiver on a proxy; observers
+start in `Proxy`, and a vote's `uniqueId` is the connected player with that name, as a proxy keeps no
+record of anyone else. On Paper it also checks the server's user cache. Mojang is never asked.
+
+### Rejections and health
+
+Every connection the receiver turns away is reported with its reason, the address it came from, the
+protocol when it got that far, and the service name it claimed. The reasons are `BAD_RSA_BLOCK` (the
+list holds another public key), `BAD_SIGNATURE` (another token), `UNKNOWN_SERVICE` (no token for
+that list and no default), `BAD_CHALLENGE`, `PAYLOAD_TOO_LARGE`, `RATE_LIMITED`, `TIMEOUT`,
+`MALFORMED`, `CONNECTION_CAP` and `PROTOCOL_DISABLED`. Rejections have the same `listen` and
+`observe` as votes; nothing about them is logged unless you log it:
+
+```kotlin
+receiver.rejections.listen { rejection ->
+    if (rejection.reason == VoteRejection.Reason.BAD_SIGNATURE) {
+        logger.warning("${rejection.service} sent a vote with the wrong token; check its token in config.yml.")
+    }
+}
+```
+
+`receiver.health()` is a snapshot for a status command or a health check: the bound address, whether
+it is listening, open connections, votes accepted, rejections in total and by reason, and the last
+error with its time. `health().describe()` is one line ready for a log or a diagnostic finding.
+
+### Limits
+
+`VoteReceiverLimits` bounds every connection, and exceeding a bound is a rejection:
+
+| Limit | Default | Bounds |
+| --- | --- | --- |
+| `readTimeout` | 5 seconds | The whole time a connection may take to send its vote |
+| `maxMessageBytes` | 2048 | A v2 message; a v1 vote is always one 256-byte block |
+| `connectionsPerAddress` per `rateWindow` | 120 per minute | Connections from one address |
+| `maxConnections` | 64 | Connections open at once |
+
+The defaults suit every list. A list sends one short connection per vote, so the rate limit only
+bites a scan or a flood; the table behind it forgets idle addresses and is bounded, so a scan from
+many addresses cannot grow it.
+
+### What it defends against
+
+The receiver treats every byte as hostile. What it holds and how:
+
+- **Forged votes.** A v1 vote is accepted only if this pair's private key decrypts it; a v2 vote only
+  if its HMAC-SHA256 signature matches the token of the service it names, compared in constant time,
+  and it answers the random challenge sent on that connection, so a captured message cannot be
+  replayed. v1 has no such challenge: anyone who records a v1 vote off the wire can send it again.
+  Prefer v2 with lists that offer it, and switch v1 off with `acceptV1 = false` when none needs it.
+- **Exhaustion.** Message sizes, the whole-connection deadline, the per-address rate and the
+  connection cap bound what one client or many can hold. Handlers run after the list has its answer
+  and the connection is closed, so a slow reward holds no connection.
+- **Leaks.** No key or token appears in a failure, a rejection, the health or a settings
+  `toString`; an error answered to a list names the reason only. The private key file is written
+  readable by its owner only where the file system has POSIX permissions.
+- **Not covered.** The vote's username and service name are whatever the list sent: show them only
+  as placeholder values. The protocol has no encryption beyond v1's block, so the address and
+  timestamp travel in clear text, as with every Votifier server.
+
+## A long-lived accept loop in your own plugin
+
+The receiver follows a pattern any plugin can use for a blocking server of its own: a socket that
+waits in `accept()` for as long as the plugin runs. Run the loop on a thread of its own, never a tick
+thread; let the scope own the socket, because closing the socket is the one reliable way to wake a
+thread blocked in `accept()`; and give each connection its own thread and a read timeout.
+
+```kotlin
+val server = ServerSocket(25580)
+sculk.scope.resources.onClose { server.close() }
+Thread.ofVirtual().name("my-plugin-accept").start {
+    while (!server.isClosed) {
+        val socket = try {
+            server.accept()
+        } catch (_: IOException) {
+            break
+        }
+        Thread.ofVirtual().start {
+            socket.use {
+                it.soTimeout = 5_000
+                handle(it)
+            }
+        }
+    }
+}
+```
+
+When the plugin disables, its scope closes the socket, `accept()` throws, the loop ends and the port
+is free before `onDisable` returns. Reach the world from a connection thread only through
+`withGlobal`, `withRegion` or `withEntity`. For anything HTTP, use [web endpoints](/guides/web/)
+instead.
+
+## Testing
+
+Write the code that handles votes against `Votes` or `VoteReceiver`. `FakeVoteReceiver` fires votes
+and rejections with no socket and counts them in its health; `FakeVotes` does the same for the
+bridge:
+
+```kotlin
+val receiver = FakeVoteReceiver(sculk.scope)
+val voters = mutableListOf<String>()
+receiver.listen { voters += it.username }
+receiver.fire("Steve", service = "PlanetMinecraft.com")
+receiver.reject(VoteRejection.Reason.BAD_SIGNATURE, service = "TopG")
+```
+
+To test against a real receiver, open one on port `0` and `127.0.0.1` and send it votes as a list
+would with `VotifierTester`, which speaks both protocols and returns the server's answer:
+
+```kotlin
+val local = voteReceiver(sculk, VoteReceiverSettings(port = 0, host = "127.0.0.1", keys = keys, tokens = mapOf("TopG" to secret)))
+    .getOrThrow()
+withAsync {
+    VotifierTester.sendV1(local.address, keys.publicKey, "Steve").getOrThrow()
+    VotifierTester.sendV2(local.address, secret, "Alex", service = "TopG").getOrThrow()
+}
+```

@@ -280,7 +280,8 @@ FastAsyncWorldEdit on Paper.
 `votes(sculk)` gives the votes server lists send through NuVotifier, or a fork that keeps its
 `com.vexsoftware.votifier` API (azuvotifier, VotifierPlus). Shade `sculk-votifier-paper` and list
 `Votifier` under `softdepend`; on a proxy where NuVotifier runs, shade `sculk-votifier-velocity` and
-declare `nuvotifier` as an optional dependency in `@Plugin`. Both give the same `Votes`.
+declare `nuvotifier` as an optional dependency in `@Plugin`. Both give the same `Votes`. To receive votes with
+no Votifier plugin at all, open the receiver built into the same modules; see [votes](/guides/votes/).
 
 Each `Vote` carries the list's service name, the username typed on the list, the voter's UUID when
 the server knows that name (a connected player, or on Paper one in the user cache), the address,
