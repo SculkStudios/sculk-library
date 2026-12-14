@@ -268,6 +268,7 @@ hold the detail and the test evidence.
 | --- | --- | --- | --- |
 | `sculk-world` | Game rules, world clocks and timelines, block batches, chunk tickets, worlds by key, borders, weather, explosions, per-player views, ray tracing, world creation, block states (ADR-0034, ADR-0045) | coroutines, paper, registry | done |
 | `sculk-entity` | Spawn specs, lifecycle handles, teleports, pathing and goals, attributes, equipment, seats and steering (ADR-0038) | items, paper | done |
+| `sculk-regions` | Cuboids, spheres, cylinders and polygon prisms on block coordinates (contains, intersects, bounds, volume, lazy block and column visits, chunk cover, config form); named regions with priority and typed flags in a chunk-bucketed `RegionIndex`, saved to and loaded from YAML; `RegionEntered` and `RegionLeft` for moves, teleports, vehicles, joins, respawns, world changes and quits, entry and exit cancellable on moves and teleports; a selection wand with a particle outline; `FakeRegions` and `FakeSelections` in its `testing` package | config, effects, items, paper, world | done: unit-tested on the fake runtime; experimental |
 
 - `sculk-world`: game rules by registry key on every version (1.21.4 names translated) with change
   events; world clocks and timelines on 26.3. Block batches are partitioned by region and bounded per
@@ -281,6 +282,10 @@ hold the detail and the test evidence.
   across chunk reloads and end with its scope; teleports continue on the entity's owner at the
   destination; `walkTo` and Paper Goal API wrappers, including a goal on any mob that its scope
   removes; attributes by registry key; seats and rideables steered with the keys a player holds.
+- `sculk-regions`: every shape is a set of whole blocks, and a point is inside when its block is, so
+  cuboid corners are both included. The index keeps an immutable snapshot that readers take without a
+  lock, so `at` is safe from any thread. Crossings are worked out only when a player changes block, on
+  the player's own thread, and observers start only after the move is committed.
 
 ## Data and network
 

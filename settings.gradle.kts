@@ -146,6 +146,7 @@ include(
     ":sculk-scenes",
     ":sculk-scenes-packets",
     ":sculk-world",
+    ":sculk-regions",
     ":sculk-config-admin",
     ":sculk-prompts",
     ":sculk-npcs",
