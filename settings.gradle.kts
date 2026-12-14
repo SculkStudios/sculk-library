@@ -132,6 +132,7 @@ include(
     ":sculk-paper",
     ":sculk-canvas",
     ":sculk-velocity",
+    ":sculk-velocity-runtime",
     ":sculk-items",
     ":sculk-registry",
     ":sculk-recipes",

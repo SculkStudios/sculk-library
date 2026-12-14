@@ -42,6 +42,31 @@ object PublishedModules {
         return libraries.filter(::include)
     }
 
+    /** The Velocity provider plugin; a library in the BOM, but it carries the modules [velocitySide] lists rather than being one. */
+    const val VELOCITY_RUNTIME = "sculk-velocity-runtime"
+
+    // What every Velocity proxy provides itself: the Velocity API and the Adventure it bundles.
+    private val VELOCITY_PROVIDED_GROUPS = setOf("com.velocitypowered", "net.kyori")
+
+    /**
+     * Libraries that run on a Velocity proxy with nothing else installed, which is what `sculk-velocity-runtime`
+     * carries. The rule mirrors [paperSide]: a library is out when it is a test kit, when it compiles against
+     * anything but the Velocity API and Adventure (Paper, plugin integrations, SQL drivers, Lettuce, Ktor, JDA),
+     * or when a Sculk module it depends on is out.
+     */
+    fun velocitySide(root: Project): List<Project> {
+        val libraries = libraries(root).filter { it.name != VELOCITY_RUNTIME }
+        val verdicts = mutableMapOf<Project, Boolean>()
+
+        fun include(project: Project): Boolean = verdicts.getOrPut(project) {
+            val own = !project.name.startsWith("sculk-testkit") &&
+                project.declared("compileOnly").filterIsInstance<ExternalModuleDependency>()
+                    .all { it.group in VELOCITY_PROVIDED_GROUPS }
+            own && project.sculkDependencies().all(::include)
+        }
+        return libraries.filter(::include)
+    }
+
     /**
      * The catalog alias of a published module: its name without `sculk-`, in camel case
      * (`sculk-commands-paper` is `commandsPaper`). Dashes would make `commands` both a library and a

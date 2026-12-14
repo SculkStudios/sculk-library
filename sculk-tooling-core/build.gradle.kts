@@ -1,7 +1,6 @@
 import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 import studio.sculk.gradle.PublishedModules
 import studio.sculk.gradle.serverMatrix
-import studio.sculk.gradle.whenAllProjectsEvaluated
 
 plugins {
     id("sculk.library")
@@ -36,8 +35,10 @@ dependencies {
 }
 
 // The module facts come from the build that publishes the modules, at the same version (PublishedModules).
+// Read when the task runs, not in a projectsEvaluated callback: sculk-velocity-runtime declares its modules in
+// one of its own, and callbacks run in no order this build controls.
 val moduleTable = objects.property<String>()
-whenAllProjectsEvaluated { moduleTable.set(PublishedModules.moduleTable(rootProject)) }
+moduleTable.set(provider { PublishedModules.moduleTable(rootProject) })
 
 val generateModuleTable = tasks.register("generateModuleTable") {
     description = "Writes the published Sculk modules and what each compiles against into a resource."
