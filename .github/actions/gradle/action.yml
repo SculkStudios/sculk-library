@@ -1,0 +1,17 @@
+name: Gradle, retried once on a network failure
+description: >-
+  Runs the Gradle wrapper and, when every failure Gradle reports is a download or dependency resolution
+  failure, runs it once more. Test and verification failures are never retried.
+
+inputs:
+  arguments:
+    description: Gradle arguments, separated by whitespace or newlines.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GRADLE_ARGUMENTS: ${{ inputs.arguments }}
+      run: bash "$GITHUB_ACTION_PATH/gradle-retry.sh"
