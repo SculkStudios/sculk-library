@@ -4,6 +4,7 @@ package studio.sculk.paper
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.withContext
 import org.bukkit.Bukkit
 import org.bukkit.event.Cancellable
 import org.bukkit.event.Event
@@ -61,6 +62,18 @@ internal class PaperEvents(private val runtime: PaperRuntime) : SculkEvents {
                 report(type) { handler(event) }
             }
         }
+
+    /**
+     * Fires a Bukkit [event] where Paper accepts it: a synchronous one in its owner's context, which on Folia
+     * and Canvas is the only tick thread allowed to touch what it names, and an asynchronous one on Async,
+     * since every region thread counts as primary and Paper throws for an async event fired there.
+     */
+    override suspend fun call(event: Any): Boolean {
+        require(event is Event) { "${event::class.simpleName} is not a Bukkit event; call fires Bukkit events on Paper." }
+        val scope = runtime.scope
+        withContext(scope.execution.dispatcher(contextOf(event))) { Bukkit.getPluginManager().callEvent(event) }
+        return (event as? Cancellable)?.isCancelled != true
+    }
 
     private fun <E : Any> register(
         type: KClass<E>,

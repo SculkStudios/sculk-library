@@ -59,3 +59,29 @@ internal val scope: SculkScope get() = unreachable()
 internal val events: LocalEventBus get() = unreachable()
 internal val sales: MutableList<String> get() = unreachable()
 internal val executor: FakeExecutor get() = unreachable()
+
+/** The player a vote was for. */
+internal val voter: Player get() = unreachable()
+
+internal fun grant(player: Player, points: Int): Unit = unreachable()
+
+class VoteRewardEvent(val player: Player, var points: Int) :
+    org.bukkit.event.Event(),
+    org.bukkit.event.Cancellable {
+    private var cancelled = false
+
+    override fun isCancelled(): Boolean = cancelled
+
+    override fun setCancelled(cancel: Boolean) {
+        cancelled = cancel
+    }
+
+    override fun getHandlers(): org.bukkit.event.HandlerList = HANDLERS
+
+    companion object {
+        private val HANDLERS = org.bukkit.event.HandlerList()
+
+        @JvmStatic
+        fun getHandlerList(): org.bukkit.event.HandlerList = HANDLERS
+    }
+}
