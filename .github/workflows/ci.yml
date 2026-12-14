@@ -165,6 +165,28 @@ jobs:
         with:
           arguments: build checkLicense
 
+      # Canvas, ViaVersion and the plugin jars come from their own hosts, not Fill. Fetched once here into the folder
+      # every suite restores; downloadPinnedJars copies a jar in place of a download when its SHA-256 matches.
+      - name: Restore the pinned Canvas, ViaVersion and plugin jars
+        id: pinned-jars
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/sculk-server-jars
+          key: sculk-server-jars-${{ hashFiles('gradle/servers.json') }}
+
+      - name: Download the pinned jars
+        if: steps.pinned-jars.outputs.cache-hit != 'true'
+        uses: ./.github/actions/gradle
+        with:
+          arguments: downloadPinnedJars
+
+      - name: Save the pinned jars
+        if: steps.pinned-jars.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/sculk-server-jars
+          key: ${{ steps.pinned-jars.outputs.cache-primary-key }}
+
       # The Maven plugin's functional tests resolve Maven's own plugins into a repository in the Gradle home; the
       # tests delete Sculk's artifacts from it first, so only third-party files are reused.
       - name: Restore the Maven repository of the Maven plugin's functional tests
@@ -409,6 +431,12 @@ jobs:
             ~/.gradle/caches/run-task-jars/folia
           key: run-task-jars-paper-${{ hashFiles('gradle/servers.json', 'gradle/libs.versions.toml') }}
           restore-keys: ${{ matrix.suite != 'items' && 'run-task-jars-paper-' || '' }}
+
+      - name: Restore the pinned Canvas, ViaVersion and plugin jars
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/sculk-server-jars
+          key: sculk-server-jars-${{ hashFiles('gradle/servers.json') }}
 
       - name: Restore the Velocity jar
         id: velocity-jar
