@@ -25,7 +25,7 @@ object PublishedModules {
 
     /**
      * Libraries that run on a plain Paper or Folia server with nothing else installed, which is what
-     * `sculk-paper-all` aggregates. A library is out when it is a test kit, when it compiles against a
+     * `sculk-paper-all` aggregates. A library is out when it is a test kit or build-time only, when it compiles against a
      * library or plugin API the Paper server does not provide (Velocity, Canvas, plugin integrations,
      * packet backends, SQL drivers, Lettuce, Ktor, JDA), or when a Sculk module it depends on is out.
      */
@@ -34,7 +34,7 @@ object PublishedModules {
         val verdicts = mutableMapOf<Project, Boolean>()
 
         fun include(project: Project): Boolean = verdicts.getOrPut(project) {
-            val own = !project.name.startsWith("sculk-testkit") &&
+            val own = !project.name.startsWith("sculk-testkit") && !project.isBuildTimeOnly() &&
                 project.declared("compileOnly").filterIsInstance<ExternalModuleDependency>()
                     .all { it.group in PAPER_PROVIDED_GROUPS }
             own && project.sculkDependencies().all(::include)
@@ -50,7 +50,7 @@ object PublishedModules {
 
     /**
      * Libraries that run on a Velocity proxy with nothing else installed, which is what `sculk-velocity-runtime`
-     * carries. The rule mirrors [paperSide]: a library is out when it is a test kit, when it compiles against
+     * carries. The rule mirrors [paperSide]: a library is out when it is a test kit or build-time only, when it compiles against
      * anything but the Velocity API and Adventure (Paper, plugin integrations, SQL drivers, Lettuce, Ktor, JDA),
      * or when a Sculk module it depends on is out.
      */
@@ -59,7 +59,7 @@ object PublishedModules {
         val verdicts = mutableMapOf<Project, Boolean>()
 
         fun include(project: Project): Boolean = verdicts.getOrPut(project) {
-            val own = !project.name.startsWith("sculk-testkit") &&
+            val own = !project.name.startsWith("sculk-testkit") && !project.isBuildTimeOnly() &&
                 project.declared("compileOnly").filterIsInstance<ExternalModuleDependency>()
                     .all { it.group in VELOCITY_PROVIDED_GROUPS }
             own && project.sculkDependencies().all(::include)
@@ -88,6 +88,9 @@ object PublishedModules {
         val sculk = module.sculkDependencies().map { it.name }.toSortedSet()
         listOf(module.name, provided.joinToString(","), sculk.joinToString(",")).joinToString("\t")
     }
+
+    // The codegen annotations are source-retained: a plugin compiles against them and never loads them.
+    private fun Project.isBuildTimeOnly(): Boolean = name.startsWith("sculk-codegen-")
 
     private fun Project.declared(configuration: String) =
         configurations.findByName(configuration)?.dependencies.orEmpty()

@@ -196,13 +196,14 @@ include(
     ":sculk-connection-paper",
     ":sculk-connection-velocity",
     ":sculk-updates",
+    ":sculk-codegen-annotations",
 )
 
 // Published, generated from the modules above (ADR-0048); they carry no code.
 include(":sculk-bom", ":sculk-catalog", ":sculk-paper-all")
 
 // Published author tooling (ADR-0049, ADR-0050); none is a library, so none is in the BOM.
-include(":sculk-tooling-core", ":sculk-gradle-plugin", ":sculk-maven-plugin")
+include(":sculk-tooling-core", ":sculk-gradle-plugin", ":sculk-maven-plugin", ":sculk-codegen-ksp")
 
 // Never published. Each proves something about the published modules on a real server.
 include(
@@ -218,6 +219,7 @@ include(
     ":integration-tests:boot",
     ":integration-tests:chat",
     ":integration-tests:client",
+    ":integration-tests:codegen",
     ":integration-tests:commands",
     ":integration-tests:config-admin",
     ":integration-tests:consumers",

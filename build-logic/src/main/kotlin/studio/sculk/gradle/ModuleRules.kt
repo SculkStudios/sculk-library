@@ -36,7 +36,7 @@ internal object ModuleRules {
         "sculk-discord", "sculk-discord-jda", "sculk-resourcepack-model", "sculk-web", "sculk-web-ktor", "sculk-doctor", "sculk-connection",
         "sculk-updates",
         "sculk-luckperms", "sculk-miniplaceholders", "sculk-floodgate", "sculk-viaversion", "sculk-spark",
-        "sculk-tooling-core", "sculk-gradle-plugin", "sculk-maven-plugin",
+        "sculk-tooling-core", "sculk-gradle-plugin", "sculk-maven-plugin", "sculk-codegen-annotations", "sculk-codegen-ksp",
     )
 
     // The check catalogue is shared by the Gradle plugin, the Maven plugin and in-game diagnostics, so its

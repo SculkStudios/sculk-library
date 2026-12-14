@@ -10,6 +10,8 @@ archunit = "1.5.1"
 ktlint = "2.0.0"
 ktlint-gradle = "15.0.0"
 dokka = "2.3.0"
+# KSP2 is versioned apart from Kotlin and runs its own analysis; sculk-codegen-ksp builds against its API (Apache-2.0).
+ksp = "2.3.15"
 maven-publish = "0.37.0"
 shadow = "9.6.1"
 license-report = "3.1.6"
@@ -105,6 +107,10 @@ lincheck = { module = "org.jetbrains.lincheck:lincheck", version.ref = "lincheck
 jazzer-junit = { module = "com.code-intelligence:jazzer-junit", version.ref = "jazzer" }
 asm = { module = "org.ow2.asm:asm", version.ref = "asm" }
 archunit = { module = "com.tngtech.archunit:archunit", version.ref = "archunit" }
+ksp-api = { module = "com.google.devtools.ksp:symbol-processing-api", version.ref = "ksp" }
+# Test-only: runs KSP2 in process on sources the processor tests write.
+ksp-aa-embeddable = { module = "com.google.devtools.ksp:symbol-processing-aa-embeddable", version.ref = "ksp" }
+ksp-common-deps = { module = "com.google.devtools.ksp:symbol-processing-common-deps", version.ref = "ksp" }
 kotlin-metadata = { module = "org.jetbrains.kotlin:kotlin-metadata-jvm", version.ref = "kotlin" }
 paper-api-floor = { module = "io.papermc.paper:paper-api", version.ref = "paper-floor" }
 mcprotocollib = { module = "org.geysermc.mcprotocollib:protocol", version.ref = "mcprotocollib" }
@@ -146,6 +152,7 @@ gradle-shadow = { module = "com.gradleup.shadow:shadow-gradle-plugin", version.r
 gradle-kotlinx-benchmark = { module = "org.jetbrains.kotlinx:kotlinx-benchmark-plugin", version.ref = "kotlinx-benchmark" }
 gradle-kotlin-allopen = { module = "org.jetbrains.kotlin:kotlin-allopen", version.ref = "kotlin" }
 gradle-license-report = { module = "com.github.jk1:gradle-license-report", version.ref = "license-report" }
+gradle-ksp = { module = "com.google.devtools.ksp:symbol-processing-gradle-plugin", version.ref = "ksp" }
 gradle-run-task = { module = "xyz.jpenilla:run-task", version.ref = "run-paper" }
 maven-plugin-api = { module = "org.apache.maven:maven-plugin-api", version.ref = "maven-api" }
 maven-core = { module = "org.apache.maven:maven-core", version.ref = "maven-api" }
