@@ -40,6 +40,21 @@ stable changed. Start from [Where to start](https://docs.sculk.studio/start/wher
   fork that keeps its API, receives as the same typed `Vote`s to `listen` and suspending `observe` handlers, so
   handlers don't change between the bridge and the receiver. Queuing, cooldowns and rewards stay with your plugin.
   See [Votes (NuVotifier)](https://docs.sculk.studio/guides/integrations/#votes-nuvotifier).
+- **Store a vote before the list is told it arrived.** `VoteReceiver.acknowledge { vote -> VoteAck.Accept }`
+  registers one suspend handler, started in `Async` while the connection waits, whose answer becomes the v2 reply:
+  `Accept` answers `ok` and then runs the listeners and observers, `Refuse(reason)` answers NuVotifier's error with
+  that reason. A handler still running at `readTimeout` is cancelled and one that throws is reported; both answer
+  an error and, like a refusal, are counted in `health()` as `REFUSED`, `HANDLER_TIMEOUT` or `HANDLER_FAILED`. v1
+  has no answer, and the NuVotifier bridge has no `acknowledge`, since NuVotifier answers before its event fires.
+  `FakeVoteReceiver.send` runs the handler and returns the answer as `VotifierTester.sendV2` reads it. See
+  [Storing a vote before the list is answered](https://docs.sculk.studio/guides/votes/#storing-a-vote-before-the-list-is-answered)
+  and [Delivery guarantees](https://docs.sculk.studio/guides/votes/#delivery-guarantees).
+- **v2 token names match without regard to case.** A token under `topg` serves a list that sends `TopG`; two
+  token names that differ only by case fail to open with `InvalidInput`. While some lists have tokens of their own,
+  a vote checked against the `default` token instead is reported once per service name, never with the token.
+  NuVotifier matches exactly; see [Service names](https://docs.sculk.studio/guides/votes/#service-names).
+- **The receiver's listen backlog is a setting.** `VoteReceiverLimits.backlog`, 50 by default and at least 1. See
+  [Limits](https://docs.sculk.studio/guides/votes/#limits).
 - **Leaderboards.** `sculk-leaderboards` ranks players, or any key, by score: `top`, `rank`, `around`, `page`,
   `add` and `recordBest`, with daily, weekly and monthly boards in their own time zone. Scores live in memory or in
   one indexed SQL table on SQLite, MySQL, MariaDB or PostgreSQL; `sculk-leaderboards-valkey` keeps them in Valkey
