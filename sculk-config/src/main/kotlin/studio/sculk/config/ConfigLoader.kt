@@ -156,7 +156,15 @@ internal object ConfigLoader {
             val context = DecodeContext(path.name, options.environment, options.module)
             val upgraded = upgraded(path, original, serializer, options, context)
             val unknown = context.unknownKeys.map { it.path }
-            ConfigPlan(path.name, upgraded.fileVersion, options.version, upgraded.changes, unknown, upgraded.rewrites)
+            ConfigPlan(
+                path.name,
+                upgraded.fileVersion,
+                options.version,
+                upgraded.changes,
+                unknown,
+                upgraded.rewrites,
+                upgraded.versionAssumed,
+            )
         }
     }
 
@@ -168,6 +176,7 @@ internal object ConfigLoader {
         val fileVersion: Int,
         val changes: List<ConfigChange>,
         val rewrites: Boolean,
+        val versionAssumed: Boolean,
     )
 
     /** [original] migrated, decoded, checked and completed with the keys it lacks; the file is not touched. */
@@ -181,7 +190,10 @@ internal object ConfigLoader {
     ): Upgraded<T> {
         val tree = YamlTree.parse(original)
         val versionNode = YamlTree.get(tree, SculkConfig.VERSION_KEY) as? ScalarNode
-        val fileVersion = versionNode?.value?.toIntOrNull() ?: 1
+        require(options.assumeVersion in 0..options.version) {
+            "assumeVersion is ${options.assumeVersion}; it must be between 0 and the current version ${options.version}."
+        }
+        val fileVersion = versionNode?.value?.toIntOrNull() ?: options.assumeVersion
         if (fileVersion > options.version) {
             val line = tree.value.firstOrNull { YamlTree.keyOf(it) == SculkConfig.VERSION_KEY }?.keyNode?.line()
             val newer = "This file was written by a newer version of the plugin."
@@ -205,7 +217,7 @@ internal object ConfigLoader {
         val text = YamlTree.print(tree)
         // A file the writer cannot write back readably is left as the operator wrote it; it still loads.
         val rewrites = text != original && YamlTree.readable(text)
-        return Upgraded(value, original, text, fileVersion, changes, rewrites)
+        return Upgraded(value, original, text, fileVersion, changes, rewrites, versionAssumed = versionNode == null)
     }
 
     private fun unknown(path: Path, key: UnknownKey) = InvalidConfig(

@@ -42,6 +42,13 @@ public final class studio/sculk/config/ConfigChange$Set : studio/sculk/config/Co
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class studio/sculk/config/ConfigChange$Transformed : studio/sculk/config/ConfigChange {
+	public fun describe ()Ljava/lang/String;
+	public final fun getMigration ()I
+	public fun getPath ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class studio/sculk/config/ConfigConflict : studio/sculk/SculkFailure {
 	public fun <init> (Ljava/lang/String;)V
 	public final fun getFile ()Ljava/lang/String;
@@ -94,6 +101,7 @@ public final class studio/sculk/config/ConfigFile$Companion {
 }
 
 public final class studio/sculk/config/ConfigOptions {
+	public final fun getAssumeVersion ()I
 	public final fun getEnvironment ()Lkotlin/jvm/functions/Function1;
 	public final fun getHeader ()Ljava/util/List;
 	public final fun getOnUnknownKey ()Lkotlin/jvm/functions/Function2;
@@ -102,6 +110,7 @@ public final class studio/sculk/config/ConfigOptions {
 	public final fun getVersion ()I
 	public final fun getWarn ()Lkotlin/jvm/functions/Function1;
 	public final fun migration (ILkotlin/jvm/functions/Function1;)V
+	public final fun setAssumeVersion (I)V
 	public final fun setEnvironment (Lkotlin/jvm/functions/Function1;)V
 	public final fun setHeader (Ljava/util/List;)V
 	public final fun setOnUnknownKey (Lkotlin/jvm/functions/Function2;)V
@@ -121,6 +130,7 @@ public final class studio/sculk/config/ConfigPlan {
 	public final fun getRewrites ()Z
 	public final fun getToVersion ()I
 	public final fun getUnknownKeys ()Ljava/util/List;
+	public final fun getVersionAssumed ()Z
 	public final fun isEmpty ()Z
 	public fun toString ()Ljava/lang/String;
 }
@@ -166,6 +176,7 @@ public final class studio/sculk/config/MigrationBuilder {
 	public final fun remove (Ljava/lang/String;)V
 	public final fun rename (Ljava/lang/String;Ljava/lang/String;)V
 	public final fun set (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun transform (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
 }
 
 public abstract interface annotation class studio/sculk/config/NotBlank : java/lang/annotation/Annotation {

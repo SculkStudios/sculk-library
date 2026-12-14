@@ -25,6 +25,14 @@ public class ConfigOptions<T : Any> internal constructor(private val file: Strin
      */
     public var version: Int = 1
 
+    /**
+     * The version of a file without a `config-version` key. 1 by default, so such a file runs every
+     * migration; a file this plugin generated always has the key. Set it to 0 when files from before the
+     * plugin used Sculk lack the key, and upgrade them with `migration(from = 0)`. Between 0 and [version].
+     */
+    @SculkExperimental
+    public var assumeVersion: Int = 1
+
     /** Lines written at the top of a newly generated file. */
     public var header: List<String> = emptyList()
 
@@ -91,10 +99,11 @@ public class ConfigOptions<T : Any> internal constructor(private val file: Strin
 
     /**
      * Upgrades a file at version [from] to `from + 1`. Migrations run in order on the file's own
-     * tree before it is decoded, and the original file is backed up first.
+     * tree before it is decoded, and the original file is backed up first. A migration from 0 runs
+     * only for a file that [assumeVersion] puts there.
      */
     public fun migration(from: Int, steps: MigrationBuilder.() -> Unit) {
-        require(from >= 1) { "Config versions start at 1." }
+        require(from >= 0) { "Config versions start at 0, the version assumeVersion can give a file without one." }
         check(from !in migrations) { "There is already a migration from version $from." }
         migrations[from] = MigrationBuilder().apply(steps)
     }
@@ -129,6 +138,23 @@ public class MigrationBuilder internal constructor() {
     @OptIn(SculkExperimental::class)
     public fun remove(path: String) {
         steps += { root, version -> if (YamlTree.remove(root, path)) ConfigChange.Removed(path, version) else null }
+    }
+
+    /**
+     * Replaces the value at [path] with what [change] returns for it, keeping the key's comments; the
+     * value may change shape, so a list can become a section. [change] receives plain values, as
+     * [ConfigSection] reads them: `String`, `Long`, `Double`, `Boolean`, null, `List` and
+     * `Map<String, Any?>` in file order, text exactly as written with `${'$'}{NAME}` unresolved. It returns
+     * the same kinds, any `Number`, `Collection` or `Map` with text keys, and its text is written as file
+     * text, so a placeholder it keeps stays one. Entries of a section that remain keep their comments.
+     * Does nothing if [path] is absent; an exception from [change] fails the load as an [InvalidConfig] at [path].
+     */
+    @SculkExperimental
+    public fun transform(path: String, change: (value: Any?) -> Any?) {
+        require(path.isNotBlank()) { "A transform needs the dotted path of a key." }
+        steps += { root, version ->
+            if (YamlTree.transform(root, path, version, change)) ConfigChange.Transformed(path, version) else null
+        }
     }
 
     /** Sets a scalar to [value] exactly as written, replacing what was there. */
