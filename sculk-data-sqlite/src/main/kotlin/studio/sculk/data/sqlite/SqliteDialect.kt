@@ -18,7 +18,8 @@ internal object SqliteDialect : Dialect {
 
     override val transactionalDdl: Boolean get() = true
 
-    override fun quote(identifier: String): String = DriverSupport.quote(identifier, '"')
+    // SQLite reads a double-quoted name that matches no column as a string literal; a backticked one must exist.
+    override fun quote(identifier: String): String = DriverSupport.quote(identifier, '`')
 
     // SQLite stores by affinity: INTEGER holds every integer width and booleans as 0 and 1, REAL is eight bytes.
     override fun columnType(type: ColumnType, key: Boolean): String = when (type) {

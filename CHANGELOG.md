@@ -19,6 +19,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   cancelled. `call` and handlers registered without `includeCancelled` now honour Bukkit's
   `org.bukkit.event.Cancellable` too. A Velocity `ResultedEvent` whose result is denied now reads as cancelled as
   well, as it does on the proxy.
+- **A misspelt column name is an error on SQLite.** `Database.quote` and every statement Sculk builds put
+  SQLite names in double quotes, and SQLite reads a double-quoted name that matches no column as a string. So
+  `WHERE ${db.quote("plyer")} = ?` ran without an error and compared two strings, matching every row or none.
+  SQLite names are now quoted in backticks, as on MySQL and MariaDB, and a name no column has fails with
+  "no such column". Tables 6.2.0 created keep working as they are: nothing is migrated, re-created or
+  reported as drift.
 - **Doctor's report failure reads as a sentence.** A `doctor.json` that cannot be written is reported as
   "Could not write doctor.json" instead of "Could not Writing doctor.json".
 - **Javadoc jars rebuild byte for byte on any machine.** Dokka wrote an identity hash into the class of every code

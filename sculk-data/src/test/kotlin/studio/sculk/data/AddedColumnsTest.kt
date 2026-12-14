@@ -162,7 +162,7 @@ class AddedColumnsTest {
             plan.filledColumns,
         )
         val update = plan.statements.single { it.startsWith("UPDATE") }
-        assertTrue(update.startsWith("""UPDATE "players" SET "firstVoteRewarded" = CASE WHEN """) && "WHERE" !in update, update)
+        assertTrue(update.startsWith("""UPDATE `players` SET `firstVoteRewarded` = CASE WHEN """) && "WHERE" !in update, update)
         assertEquals(RewardPlayer("a", 0, firstVoteRewarded = false), players.findById("a").getOrThrow())
         assertEquals(RewardPlayer("b", 3, firstVoteRewarded = true), players.findById("b").getOrThrow())
         assertEquals(RewardPlayer("c", 7, firstVoteRewarded = false), players.findById("c").getOrThrow())
@@ -216,8 +216,8 @@ class AddedColumnsTest {
         val resumed = database.plan<RewardPlayer, String>("players", backfilled).getOrThrow()
         val players = database.repository<RewardPlayer, String>("players", backfilled).getOrThrow()
 
-        assertEquals("""ALTER TABLE "players" ADD COLUMN "firstVoteRewarded" INTEGER""", plan.statements.first())
-        assertTrue(plan.statements.single { it.startsWith("UPDATE") }.endsWith("""WHERE "firstVoteRewarded" IS NULL"""), plan.toString())
+        assertEquals("""ALTER TABLE `players` ADD COLUMN `firstVoteRewarded` INTEGER""", plan.statements.first())
+        assertTrue(plan.statements.single { it.startsWith("UPDATE") }.endsWith("""WHERE `firstVoteRewarded` IS NULL"""), plan.toString())
         assertNull(stopped.getOrNull())
         assertEquals(listOf(ColumnFill("firstVoteRewarded", BACKFILL)), resumed.filledColumns)
         assertEquals(RewardPlayer("a", 0, firstVoteRewarded = false), players.findById("a").getOrThrow())

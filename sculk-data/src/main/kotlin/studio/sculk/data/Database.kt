@@ -41,15 +41,19 @@ public interface Database : SculkHandle {
 
     /**
      * [identifier] quoted as this database's engine quotes a table or column name, so a reserved word
-     * such as `order` is taken as a name: backticks on MySQL and MariaDB, double quotes elsewhere. For
-     * names in SQL given to [connection]; values go in as parameters, never quoted into the text.
+     * such as `order` is taken as a name: backticks on MySQL, MariaDB and SQLite, double quotes elsewhere.
+     * On SQLite a quoted name that matches no column is an error, never a string. For names in SQL given
+     * to [connection]; values go in as parameters, never quoted into the text.
      *
      * Throws [IllegalArgumentException] when [identifier] is not a plain identifier: ASCII letters,
      * digits and underscores, starting with a letter or underscore, at most 63 characters.
      */
     public fun quote(identifier: String): String {
         EntitySchema.identifier(identifier, "identifier")
-        val mark = if (engine == DatabaseEngine.MYSQL || engine == DatabaseEngine.MARIADB) '`' else '"'
+        val mark = when (engine) {
+            DatabaseEngine.MYSQL, DatabaseEngine.MARIADB, DatabaseEngine.SQLITE -> '`'
+            DatabaseEngine.POSTGRESQL, null -> '"'
+        }
         return DriverSupport.quote(identifier, mark)
     }
 

@@ -98,6 +98,12 @@ class SchemaEvolutionTest {
         }
     }.getOrThrow()
 
+    private suspend fun Database.strings(query: String): List<String> = connection { connection ->
+        connection.createStatement().use { statement ->
+            statement.executeQuery(query).use { rows -> buildList { while (rows.next()) add(rows.getString(1)) } }
+        }
+    }.getOrThrow()
+
     @Test
     fun `a property's default is found when it is a constant and left out when it varies or is the key`() {
         val schema = EntitySchema.of(serializer<Defaults>(), String.serializer(), "defaults")
@@ -146,7 +152,7 @@ class SchemaEvolutionTest {
         // motto's default has a backslash, which no literal takes, so it is filled once added.
         val filled = listOf("motto", "vip", "title", "seasonVotes").map { ColumnFill(it, ColumnFill.Source.DEFAULT) }
         assertEquals(filled, evolved.filledColumns)
-        assertTrue("""UPDATE "players" SET "seasonVotes" = ? WHERE "seasonVotes" IS NULL""" in evolved.statements, evolved.toString())
+        assertTrue("""UPDATE `players` SET `seasonVotes` = ? WHERE `seasonVotes` IS NULL""" in evolved.statements, evolved.toString())
         assertFalse(evolved.isCurrent)
         assertEquals(0L, database.long("SELECT COUNT(*) FROM players WHERE seasonVotes IS NULL"))
         assertEquals(2L, database.long("SELECT seasonVotes FROM players WHERE uuid = 'b'"))
@@ -287,12 +293,81 @@ class SchemaEvolutionTest {
         database.sql("CREATE TABLE ${database.quote("order")} (${database.quote("group")} INTEGER)")
 
         assertEquals(DatabaseEngine.SQLITE, database.engine)
-        assertEquals("\"order\"", database.quote("order"))
+        assertEquals("`order`", database.quote("order"))
         assertEquals(0L, database.long("SELECT COUNT(*) FROM ${database.quote("order")}"))
         assertThrows<IllegalArgumentException> { database.quote("order\"; DROP TABLE x") }
         assertNull(FakeDatabase().engine)
         assertEquals("\"order\"", FakeDatabase().quote("order"))
         assertEquals(DatabaseEngine.MARIADB, FakeDatabase(engine = DatabaseEngine.MARIADB).engine)
         assertEquals("`order`", FakeDatabase(engine = DatabaseEngine.MYSQL).quote("order"))
+        assertEquals("`order`", FakeDatabase(engine = DatabaseEngine.SQLITE).quote("order"))
+        assertEquals("\"order\"", FakeDatabase(engine = DatabaseEngine.POSTGRESQL).quote("order"))
+    }
+
+    @Test
+    fun `a quoted name no column has fails on SQLite instead of becoming a string that matches every row`() = real {
+        val database = open()
+        database.sql("CREATE TABLE players (player TEXT)", "INSERT INTO players VALUES ('plyer'), ('steve')")
+
+        val misspelt = database.connection { connection ->
+            connection.prepareStatement("SELECT COUNT(*) FROM ${database.quote("players")} WHERE ${database.quote("plyer")} = ?")
+                .use { statement ->
+                    statement.setString(1, "plyer")
+                    statement.executeQuery().use { rows -> rows.next() }
+                }
+        }
+
+        val failure = assertInstanceOf(DatabaseFailure.QueryFailed::class.java, misspelt)
+        assertTrue("no such column: plyer" in failure.message, failure.message)
+        assertEquals(1L, database.long("SELECT COUNT(*) FROM ${database.quote("players")} WHERE ${database.quote("player")} = 'plyer'"))
+    }
+
+    @Test
+    fun `tables 6_2_0 created with double-quoted names open as they are, with their keys, indexes and migration history`() = real {
+        val database = open()
+        val indexed = RepositoryOptions(
+            indexes = tableIndexes {
+                unique("player", "site")
+                index("votedAt")
+            },
+        )
+        val script = MigrationScript.parse(1, "create bans", "CREATE TABLE bans (id TEXT PRIMARY KEY);")
+        // 6.2.0 planned these same statements, with every SQLite name in double quotes instead of backticks.
+        val created = listOf(
+            database.plan<Vote, Long>("votes", indexed),
+            database.plan<Ticket, Long>("tickets"),
+            database.plan<SeasonPlayerV1, String>("players"),
+            database.plan<HistoryRow, Int>("sculk_schema_history"),
+        ).flatMap { it.getOrThrow().statements }.map { it.replace('`', '"') }
+        database.sql(
+            *created.toTypedArray(),
+            """INSERT INTO "votes" ("id", "player", "site", "votedAt") VALUES (1, 'steve', 'planet', 10)""",
+            """INSERT INTO "tickets" ("code") VALUES ('a')""",
+            """INSERT INTO "players" ("uuid", "name", "totalVotes") VALUES ('a', 'Alex', 4)""",
+            "CREATE TABLE bans (id TEXT PRIMARY KEY)",
+            """INSERT INTO "sculk_schema_history" ("version", "description", "checksum", "installed_by", "installed_on", """ +
+                """"execution_ms", "success") VALUES (1, 'create bans', '${script.checksum}', NULL, 0, 1, 1)""",
+        )
+        val unchanged = "SELECT type || ' ' || name || ' ' || COALESCE(sql, '') FROM sqlite_master " +
+            "WHERE tbl_name IN ('votes', 'tickets', 'sculk_schema_history') ORDER BY name"
+        val schemaBefore = database.strings(unchanged)
+
+        val plans = listOf(database.plan<Vote, Long>("votes", indexed), database.plan<Ticket, Long>("tickets")).map { it.getOrThrow() }
+        val votes = database.repository<Vote, Long>("votes", indexed).getOrThrow()
+        val tickets = database.repository<Ticket, Long>("tickets").getOrThrow()
+        val players = database.repository<SeasonPlayer, String>("players").getOrThrow()
+        val migrated = database.migrate(listOf(script)).getOrThrow()
+
+        assertTrue(plans.all { it.isCurrent && it.drift.isEmpty() && it.statements.isEmpty() }, plans.toString())
+        assertEquals(emptyList<SculkFailure>(), reported)
+        assertEquals(emptyList<Int>(), migrated.applied)
+        assertEquals(1, migrated.version)
+        assertEquals(schemaBefore, database.strings(unchanged))
+        assertEquals(2, schemaBefore.count { it.startsWith("index votes_") }, schemaBefore.toString())
+        assertTrue(schemaBefore.none { '`' in it } && schemaBefore.any { "\"votedAt\"" in it }, schemaBefore.toString())
+        assertInstanceOf(DatabaseFailure.ConstraintViolated::class.java, votes.insert(Vote(2, "steve", "planet", 11)))
+        assertEquals(2L, tickets.insertAndGetKey(Ticket(code = "b")).getOrThrow())
+        assertEquals(SeasonPlayer("a", "Alex", 4), players.findById("a").getOrThrow())
+        assertTrue(database.plan<SeasonPlayer, String>("players").getOrThrow().isCurrent)
     }
 }
