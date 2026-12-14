@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.future.asCompletableFuture
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
@@ -49,6 +50,18 @@ internal class Entry<T : Any>(val id: UUID) {
     /** The lease generation this server took for it, in network mode; 0 before it took one. */
     @Volatile var generation = 0L
 
+    /** Completes once its load found the lease held by another server and began waiting for it. */
+    val handingOver = CompletableDeferred<Unit>()
+
+    /**
+     * When a wait for another server's lease gives up, by [SculkClock.monotonicNanos]: [Long.MAX_VALUE]
+     * while a login holds it and its player has not joined, since that server lets go only once they did.
+     */
+    @Volatile var deadline = Long.MAX_VALUE
+
+    /** Set inside the map's `compute` once nothing holds an entry still waiting for its lease, so the wait stops. */
+    @Volatile var abandoned = false
+
     /** Set once another server took the profile over: nothing of this copy is saved again. */
     @Volatile var lost: SculkFailure? = null
 
@@ -62,12 +75,14 @@ internal class Entry<T : Any>(val id: UUID) {
 
 /**
  * The engine behind every [PlayerData]: profiles in memory, held by claims, saved one save at a time per
- * player. A platform binding drives it: [claim] in a login preload, [attach] at join and [detach] at
- * quit, keyed by the platform's player object, and [adopt] for players already online when it opens.
+ * player. A platform binding drives it: [claimLogin] (or [claim]) in a login preload, [attach] at join
+ * and [detach] at quit, keyed by the platform's player object, and [adopt] for players already online
+ * when it opens.
  *
  * An entry stays in memory while anything holds it, then for [PlayerDataSettings.unloadAfter] once it is
  * saved. With [leases] (network mode) an entry is loaded only once its lease is taken, every save is
- * fenced by that lease, and an entry nobody holds is saved, unloaded and its lease let go at once.
+ * fenced by that lease, and an entry nobody holds is saved, unloaded and its lease let go at once. An
+ * entry whose lease another server holds may be held before it loaded, by [claimLogin] and [attach].
  * Background work runs in [scope] on [work]; [scope] belongs to this engine, which closes it.
  */
 @SculkInternal
@@ -97,7 +112,7 @@ public class PlayerSessions<T : Any>(
     @Suppress("UNCHECKED_CAST")
     private val counting: CountingStore<T>? = (store as? CountingStore<T>)?.takeIf { it.counters.isNotEmpty() }
 
-    // Logins waiting for another server to let go of a profile, woken by its network message.
+    // Loads waiting for another server to let go of a profile, woken by its network message or a join here.
     private val released = ConcurrentHashMap<UUID, CompletableDeferred<Unit>>()
 
     @Volatile private var closed = false
@@ -140,7 +155,7 @@ public class PlayerSessions<T : Any>(
                         } catch (_: IllegalArgumentException) {
                             null
                         }
-                        id?.let { released.remove(it)?.complete(Unit) }
+                        id?.let(::wake)
                     },
                 )
             }
@@ -154,34 +169,108 @@ public class PlayerSessions<T : Any>(
      */
     public suspend fun claim(playerId: UUID): SculkResult<SculkHandle> = acquire(playerId)
 
+    /**
+     * Claims [playerId]'s profile for a login on a backend server, as [claim] does, except that in network
+     * mode it does not wait for a lease another server holds. A proxy disconnects the player from the
+     * server they leave only after the login here has finished, so that server lets go only after they
+     * joined here; the returned handle then holds the profile while it is still on its way, and [attach]
+     * lets the player in to wait for it. Fails as [claim] does.
+     */
+    public suspend fun claimLogin(playerId: UUID): SculkResult<SculkHandle> {
+        if (leases == null) return claim(playerId)
+        while (true) {
+            if (closed) return closedFailure()
+            val entry = entryOf(playerId)
+            val loaded = select {
+                entry.ready.onAwait { true }
+                entry.handingOver.onAwait { false }
+            }
+            if (loaded) {
+                entry.ready.await()?.let { return it }
+                if (holdLoaded(entry)) return SculkResult.success(Claim(entry))
+            } else if (holdPending(entry, Long.MAX_VALUE)) {
+                return SculkResult.success(Claim(entry))
+            }
+            // Loaded and unloaded again, or ended, between the load and this claim: claim it again.
+        }
+    }
+
     private suspend fun acquire(playerId: UUID): SculkResult<Claim> {
         while (true) {
             if (closed) return closedFailure()
-            var created: Entry<T>? = null
-            val entry = entries.computeIfAbsent(playerId) { id -> Entry<T>(id).also { created = it } }
-            created?.let(::startLoad)
+            val entry = entryOf(playerId)
             entry.ready.await()?.let { return it }
-            var held = false
-            entries.computeIfPresent(playerId) { _, current ->
-                if (current === entry) {
-                    current.holders++
-                    held = true
-                }
-                current
-            }
             // Not held: the entry was unloaded between its load and this claim, so load it again.
-            if (held) return SculkResult.success(Claim(entry))
+            if (holdLoaded(entry)) return SculkResult.success(Claim(entry))
         }
+    }
+
+    /** The entry of [playerId], starting its load when there is none. */
+    private fun entryOf(playerId: UUID): Entry<T> {
+        var created: Entry<T>? = null
+        val entry = entries.computeIfAbsent(playerId) { id -> Entry<T>(id).also { created = it } }
+        created?.let(::startLoad)
+        return entry
+    }
+
+    /** Adds a holder to [entry], which loaded, unless it is no longer its player's entry. */
+    private fun holdLoaded(entry: Entry<T>): Boolean {
+        var held = false
+        entries.computeIfPresent(entry.id) { _, current ->
+            if (current === entry) {
+                current.holders++
+                held = true
+            }
+            current
+        }
+        return held
+    }
+
+    /**
+     * Adds a holder to [entry] while it waits for another server's lease, a wait that then gives up at
+     * [deadline]; false once it loaded, failed or left the map, or when it is not waiting for a lease.
+     */
+    private fun holdPending(entry: Entry<T>, deadline: Long): Boolean {
+        var held = false
+        entries.computeIfPresent(entry.id) { _, current ->
+            if (current === entry && current.handingOver.isCompleted && !current.ready.isCompleted) {
+                current.holders++
+                current.abandoned = false
+                current.deadline = deadline
+                held = true
+            }
+            current
+        }
+        return held
     }
 
     /**
      * [player], [playerId] on the platform, joined: holds their profile until [detach]. False when no
      * profile of theirs is in memory, so the binding must disconnect them. No I/O; any thread.
+     *
+     * In network mode a player whose profile is still on its way from the server they left, after
+     * [claimLogin], is let in: the wait for it gives up [PlayerDataSettings.loadTimeout] from now, and
+     * when it does, or the load fails, [refused] runs once, on a background thread, if they are still
+     * attached, so the binding disconnects them.
      */
-    public fun attach(player: Any, playerId: UUID): Boolean {
-        val claim = hold(playerId) ?: return false
+    public fun attach(player: Any, playerId: UUID, refused: (SculkFailure) -> Unit = {}): Boolean {
+        val claim = hold(playerId) ?: holdArriving(player, playerId, refused) ?: return false
         synchronized(lock) { playing.put(player, claim) }?.close()
         return true
+    }
+
+    private fun holdArriving(player: Any, playerId: UUID, refused: (SculkFailure) -> Unit): Claim? {
+        if (leases == null || closed) return null
+        val entry = entries[playerId] ?: return null
+        if (!holdPending(entry, clock.monotonicNanos() + settings.loadTimeout.inWholeNanoseconds)) return null
+        val claim = Claim(entry)
+        // The wait runs from the join rather than the login: the server they left lets go only after it.
+        wake(playerId)
+        background {
+            val failure = entry.ready.await() ?: return@background
+            if (synchronized(lock) { playing[player] === claim }) refused(failure)
+        }
+        return claim
     }
 
     /** [player] left: releases what [attach] or [adopt] held for them. No I/O; any thread. */
@@ -224,6 +313,10 @@ public class PlayerSessions<T : Any>(
     override fun get(playerId: UUID): T {
         find(playerId)?.let { return it }
         check(!closed) { "'$name' player data is closed." }
+        check(entries[playerId]?.let { it.handingOver.isCompleted && it.state.get() == null } != true) {
+            "The '$name' profile of $playerId is still held by another server, such as the one they just left: find " +
+                "returns null and load waits for it until it arrives."
+        }
         error("No '$name' profile of $playerId is in memory: they are not online. Use load or edit for offline players.")
     }
 
@@ -340,17 +433,26 @@ public class PlayerSessions<T : Any>(
 
     private fun release(entry: Entry<T>) {
         var last = false
+        var waiting = false
         entries.computeIfPresent(entry.id) { _, current ->
             if (current === entry) {
                 current.holders--
                 if (current.holders == 0) {
                     current.idleSince = clock.monotonicNanos()
                     last = true
+                    if (current.state.get() == null) {
+                        current.abandoned = true
+                        waiting = true
+                    }
                 }
             }
             current
         }
         if (!last) return
+        if (waiting) {
+            wake(entry.id)
+            return
+        }
         if (leases != null) {
             background {
                 if (entry.needsSave) quitSave(entry)
@@ -369,13 +471,14 @@ public class PlayerSessions<T : Any>(
     }
 
     private fun startLoad(entry: Entry<T>) {
+        entry.deadline = clock.monotonicNanos() + settings.loadTimeout.inWholeNanoseconds
         if (!background { load(entry) }) fail(entry, closedFailure())
     }
 
     private suspend fun load(entry: Entry<T>) {
         val started = clock.monotonicNanos()
         val outcome: SculkResult<Snapshot<T>> = try {
-            leases?.let { takeLease(it, entry, started) } ?: run {
+            leases?.let { takeLease(it, entry) } ?: run {
                 val left = settings.loadTimeout - (clock.monotonicNanos() - started).nanoseconds
                 val loaded = if (left.isPositive()) withTimeoutOrNull(left) { store.load(entry.id) } else null
                 when (loaded) {
@@ -395,6 +498,8 @@ public class PlayerSessions<T : Any>(
                 entry.base = outcome.value.value
                 entry.state.set(outcome.value)
                 entry.ready.complete(null)
+                // The login that waited for it left meanwhile: let go now rather than at the next renewal.
+                if (leases != null && entry.abandoned) background { handOff(entry) }
             }
 
             is SculkFailure -> {
@@ -406,14 +511,16 @@ public class PlayerSessions<T : Any>(
     }
 
     /**
-     * Takes the lease of [entry], waiting while another server holds it, until [PlayerDataSettings.loadTimeout]
-     * from [started]. Null once taken; the failure otherwise. Each attempt runs to its end, so a lease is
-     * never taken by an attempt this gave up on.
+     * Takes the lease of [entry], waiting while another server holds it, until its [Entry.deadline] or
+     * until nothing holds it while it waits. Null once taken; the failure otherwise. Each attempt runs to
+     * its end, so a lease is never taken by an attempt this gave up on.
      */
-    private suspend fun takeLease(leases: PlayerLeases, entry: Entry<T>, started: Long): SculkFailure? {
+    private suspend fun takeLease(leases: PlayerLeases, entry: Entry<T>): SculkFailure? {
         var wait = FIRST_WAIT
         try {
             while (true) {
+                // Registered before the attempt, so a release or a join that lands during it is not missed.
+                val signal = released.computeIfAbsent(entry.id) { CompletableDeferred() }
                 val take = when (val result = leases.take(entry.id)) {
                     is SculkResult.Success -> result.value
                     is SculkFailure -> return result
@@ -425,7 +532,11 @@ public class PlayerSessions<T : Any>(
                     }
 
                     is Take.Held -> {
-                        val left = settings.loadTimeout - (clock.monotonicNanos() - started).nanoseconds
+                        entry.handingOver.complete(Unit)
+                        if (entry.abandoned) return SculkFailure.Closed("The login waiting for the '$name' profile of ${entry.id}", null)
+                        val deadline = entry.deadline
+                        // Monotonic time may be negative, so the open deadline is never subtracted from.
+                        val left = if (deadline == Long.MAX_VALUE) Duration.INFINITE else (deadline - clock.monotonicNanos()).nanoseconds
                         if (!left.isPositive()) {
                             return SculkFailure.Timeout(
                                 "Waiting for server '${take.owner}' to hand over the '$name' profile of ${entry.id}",
@@ -434,8 +545,10 @@ public class PlayerSessions<T : Any>(
                                     "that stopped lets go within ${leases.lease}.",
                             )
                         }
-                        awaitRelease(leases, entry.id, minOf(wait, left))
-                        wait = minOf(wait * 2, poll)
+                        val woken = withTimeoutOrNull(minOf(wait, left)) { signal.await() } != null
+                        if (woken) released.remove(entry.id, signal)
+                        // After a release, or a join here, the lease is likely free soon: check often again.
+                        wait = if (woken) FIRST_WAIT else minOf(wait * 2, poll)
                     }
                 }
             }
@@ -444,13 +557,9 @@ public class PlayerSessions<T : Any>(
         }
     }
 
-    private suspend fun awaitRelease(leases: PlayerLeases, playerId: UUID, limit: Duration) {
-        if (leases.network == null) {
-            delay(limit)
-        } else {
-            val signal = released.computeIfAbsent(playerId) { CompletableDeferred() }
-            withTimeoutOrNull(limit) { signal.await() }
-        }
+    /** Wakes the load of [playerId] waiting for a lease, if one is, to check it at once. */
+    private fun wake(playerId: UUID) {
+        released.remove(playerId)?.complete(Unit)
     }
 
     private fun fail(entry: Entry<T>, failure: SculkFailure) {

@@ -12,19 +12,26 @@ import kotlin.time.Duration.Companion.seconds
  * store and move players between them, such as the backends of a proxy.
  *
  * Each profile is owned by one server at a time, through a lease kept beside the profile table, in
- * `sculk_player_leases` of the same database. A server takes the lease before it reads the profile,
- * so a player moving from server A to server B waits on B's login screen until A has saved and let go,
- * for at most [PlayerDataSettings.loadTimeout], and B reads what A saved. Every save checks, in the
- * same transaction as the write, that its server still holds the lease it took; one that lost it fails
- * with [ProfileOwnedElsewhere] and writes nothing. A server renews its leases every third of [lease],
- * so a server that crashed holds its players for at most [lease] before another may take them.
+ * `sculk_player_leases` of the same database. A server takes the lease before it reads the profile, and
+ * reads what the last owner saved. Every save checks, in the same transaction as the write, that its
+ * server still holds the lease it took; one that lost it fails with [ProfileOwnedElsewhere] and writes
+ * nothing. A server renews its leases every third of [lease], so a server that crashed holds its
+ * players for at most [lease] before another may take them.
+ *
+ * A proxy (Velocity or BungeeCord) moving a player from backend A to backend B disconnects them from A
+ * only once B's login has finished, so A saves and lets go only after they joined B. B therefore lets
+ * them in at once, without their profile: it arrives as soon as A has let go, usually well under a
+ * second, and one that has not arrived [PlayerDataSettings.loadTimeout] after the join disconnects them
+ * with [PlayerDataSettings.kickMessage]. A login on a proxy, whose player left the previous proxy
+ * before, and an offline [PlayerData.load] or [PlayerData.edit] wait for the lease instead, for at most
+ * [PlayerDataSettings.loadTimeout]. Nothing needs to be installed on the proxy.
  *
  * - [serverId] names this server in the leases, 1 to 64 letters, digits, `_`, `.`, `:` or `-`, unique
  *   on the network and the same across restarts, so a server that restarts frees what it held at
  *   once. Null takes [network]'s node name, or else `host:port` of the machine and the server's port.
  * - [lease] is how long a server holds a profile without renewing it; at least 3 seconds.
- * - [network], when given, tells the other servers the moment a profile is let go, so a waiting login
- *   goes on at once instead of at its next check, at most a second later. Without it, or when a message
+ * - [network], when given, tells the other servers the moment a profile is let go, so a waiting server
+ *   loads it at once instead of at its next check, at most a second later. Without it, or when a message
  *   does not arrive, the waiting server checks the lease with a growing interval.
  *
  * Anything else throws [IllegalArgumentException].
