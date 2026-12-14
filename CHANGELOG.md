@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **The Maven plugin's javadoc jar rebuilds byte for byte.** Its Mojo pages linked the members inherited from
+  Maven's `AbstractMojo` to whichever Mojo page Dokka met first, an order the file system decides, so a rebuild
+  on another runner image differed. The pages no longer list inherited members.
+
 ## [6.1.0]
 
 ### Added

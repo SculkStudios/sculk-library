@@ -47,6 +47,12 @@ mavenPublishing {
     }
 }
 
+// Every Mojo inherits Maven's AbstractMojo, which these docs leave out, so Dokka links its members to whichever Mojo
+// page it meets first. The file system decides that order, and the javadoc jar would differ between runner images.
+dokka {
+    suppressInheritedMembers = true
+}
+
 // Functional tests run real Maven builds of small plugins against this checkout's artifacts, published into
 // the consumer test repository, on every pinned Maven release.
 val functionalTest: SourceSet = sourceSets.create("functionalTest")
