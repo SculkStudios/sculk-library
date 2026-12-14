@@ -201,7 +201,9 @@ connection. The other values map as follows; SQLite ignores the key.
 
 `verify-ca` and `verify-full` check the server's certificate against the trust store the driver
 reads, the JVM's by default; a self-signed certificate needs the driver's own trust store or
-root-certificate property, set through the settings' `properties`. A property the plugin sets
+root-certificate property, set through the settings' `properties`. MariaDB has no unverified `preferred`:
+`allow`, its only mode that falls back to an unencrypted connection, verifies an offered TLS connection like
+`verify-full`, so a MariaDB server with a self-signed certificate needs `required` or a trust store. A property the plugin sets
 afterwards with `DatabaseSettings.with` replaces the one `tls` chose.
 
 

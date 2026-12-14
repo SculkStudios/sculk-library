@@ -73,7 +73,11 @@ public enum class DatabaseTls {
     @SerialName("disabled")
     DISABLED,
 
-    /** Encrypts when the server offers TLS, and connects unencrypted otherwise. */
+    /**
+     * Encrypts when the server offers TLS, and connects unencrypted otherwise. On MariaDB, whose only such mode is
+     * `allow`, an offered TLS connection is also verified like [VERIFY_FULL], so a self-signed certificate fails
+     * there: use [REQUIRED] or the driver's trust store for one.
+     */
     @SerialName("preferred")
     PREFERRED,
 
