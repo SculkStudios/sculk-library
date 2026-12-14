@@ -51,7 +51,7 @@ mavenPublishing {
 // the file system lists the sources, so the javadoc jar differed between runner images. The pages leave out inherited
 // members and the internal base class, the only class with more than one inheritor.
 dokka {
-    suppressInheritedMembers = true
+    dokkaPublications.configureEach { suppressInheritedMembers = true }
     dokkaSourceSets.configureEach {
         suppressedFiles.from("src/main/java/studio/sculk/maven/AbstractSculkMojo.java")
     }

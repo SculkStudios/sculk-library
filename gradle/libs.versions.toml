@@ -9,7 +9,7 @@ asm = "9.11.1"
 archunit = "1.5.1"
 ktlint = "2.0.0"
 ktlint-gradle = "15.0.0"
-dokka = "2.3.0"
+dokka = "2.3.1"
 # KSP2 is versioned apart from Kotlin and runs its own analysis; sculk-codegen-ksp builds against its API (Apache-2.0).
 ksp = "2.3.15"
 maven-publish = "0.37.0"
