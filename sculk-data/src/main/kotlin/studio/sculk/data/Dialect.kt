@@ -89,6 +89,14 @@ public interface Dialect {
             "(${columns.joinToString(", ", transform = ::quote)})"
 
     /**
+     * A statement changing [column] of [table] to [definition], the whole definition after the column's
+     * name, such as `VARCHAR(255) NOT NULL`; null when the engine cannot. Asked only when [columnType]
+     * gives indexed text another type than plain text, to bound a text column an index is declared
+     * over, once no value in it is longer than the bounded type holds.
+     */
+    public fun modifyColumn(table: String, column: String, definition: String): String? = null
+
+    /**
      * A clause bounding a select: one `?` for the row count when [limit], then one for the rows
      * skipped when [offset]. Called only when at least one is true.
      */

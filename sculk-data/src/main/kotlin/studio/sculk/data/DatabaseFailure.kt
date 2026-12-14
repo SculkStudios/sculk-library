@@ -59,6 +59,22 @@ public sealed class DatabaseFailure : SculkFailure() {
     }
 
     /**
+     * A repository did not open because its table differs from its entity in a way its [SchemaMode]
+     * refuses, each described in [reasons]. Nothing was changed: every part of the plan is checked
+     * before any of it runs.
+     */
+    @SculkExperimental
+    public class SchemaRefused(override val database: String, public val table: String, public val reasons: List<String>) :
+        DatabaseFailure() {
+        override val message: String
+            get() = "Database $database: the repository of $table was refused and the table left unchanged: " +
+                reasons.joinToString(" ")
+        override val hint: String
+            get() = "Read the table with Database.inspect and the planned change with Database.plan; map existing column " +
+                "names with RepositoryOptions.columnNames, give new properties defaults, or change the table with Database.migrate."
+    }
+
+    /**
      * A repository's table differs from its entity in a way the additive migrator does not change on
      * its own, such as a renamed property or a changed type, described by [detail]. Reported to the
      * database's `onFailure`; the repository opens anyway.

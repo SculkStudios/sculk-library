@@ -9,19 +9,26 @@ import studio.sculk.SculkFailure
 import studio.sculk.SculkFailureException
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.data.ColumnShape
+import studio.sculk.data.ColumnType
 import studio.sculk.data.Database
 import studio.sculk.data.DatabaseFailure
 import studio.sculk.data.DatabaseStats
 import studio.sculk.data.EntitySchema
 import studio.sculk.data.HistoryRow
+import studio.sculk.data.IndexShape
 import studio.sculk.data.MigrationPlan
 import studio.sculk.data.MigrationReport
 import studio.sculk.data.MigrationScript
 import studio.sculk.data.Repository
+import studio.sculk.data.RepositoryOptions
 import studio.sculk.data.Row
 import studio.sculk.data.RowException
 import studio.sculk.data.SchemaIndex
+import studio.sculk.data.SchemaMode
+import studio.sculk.data.SchemaPlan
 import studio.sculk.data.TableIndex
+import studio.sculk.data.TableShape
 import studio.sculk.data.TransactionOptions
 import studio.sculk.data.TransactionRuns
 import studio.sculk.map
@@ -30,6 +37,7 @@ import studio.sculk.time.SculkClock
 import java.sql.Connection
 import java.sql.SQLException
 import java.sql.SQLIntegrityConstraintViolationException
+import java.sql.Types
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -53,8 +61,14 @@ import kotlin.time.TimeMark
  * matching null columns; rows that tie on every sort key keep insertion order, where an engine's is
  * arbitrary. Generated keys count up from the largest key used and are never reused.
  *
+ * A table takes the shape of the first repository opened on it, so it never differs from its entity:
+ * [inspect] reports that shape, [plan] has no statements, and a [studio.sculk.data.SchemaMode.STRICT]
+ * repository is refused only for an index the table lacks. Tables of another shape, such as one
+ * another program created, are tested on a real engine.
+ *
  * It has no isolation to model: a repository call from outside the open transaction throws
- * [IllegalStateException], as does mapping two different entities onto one table. It has no SQL:
+ * [IllegalStateException], as does mapping two different entities, or one entity under two
+ * [studio.sculk.data.ColumnNaming]s, onto one table. It has no SQL:
  * [migrate] checks and records versions and checksums exactly as an engine does but runs no
  * statement, so what a script does, additive migration, column types and engine collations are
  * tested on a real engine. Migration history is stamped with [clock]. Thread-safe.
@@ -90,20 +104,34 @@ public class FakeDatabase(override val name: String = "fake", private val clock:
         entity: KSerializer<T>,
         id: KSerializer<K>,
         table: String,
-    ): SculkResult<Repository<T, K>> = repository(entity, id, table, emptyList())
+    ): SculkResult<Repository<T, K>> = repository(entity, id, table, RepositoryOptions.DEFAULT)
 
     override suspend fun <T : Any, K : Any> repository(
         entity: KSerializer<T>,
         id: KSerializer<K>,
         table: String,
         indexes: List<TableIndex>,
+    ): SculkResult<Repository<T, K>> = repository(entity, id, table, RepositoryOptions(indexes = indexes))
+
+    override suspend fun <T : Any, K : Any> repository(
+        entity: KSerializer<T>,
+        id: KSerializer<K>,
+        table: String,
+        options: RepositoryOptions,
     ): SculkResult<Repository<T, K>> {
-        val schema = EntitySchema.of(entity, id, table).withIndexes(indexes)
+        val schema = EntitySchema.of(entity, id, table, options.columnNames).withIndexes(options.indexes)
         if (isClosed) return SculkFailure.Closed("Database $name")
-        val stored = tables.computeIfAbsent(table.lowercase()) { FakeTable(entity.descriptor.serialName) }
-        check(stored.entity == entity.descriptor.serialName) {
-            "FakeDatabase cannot model ${entity.descriptor.serialName} and ${stored.entity} sharing table $table; " +
-                "test a shared table on a real engine."
+        val stored = tables.computeIfAbsent(table.lowercase()) { FakeTable(entity.descriptor.serialName, schema) }
+        checkModelled(stored, schema)
+        if (options.schema == SchemaMode.STRICT) {
+            val missing = stored.missing(schema.indexes)
+            if (missing.isNotEmpty()) {
+                return DatabaseFailure.SchemaRefused(
+                    name,
+                    table,
+                    missing.map { "$table has no index ${it.name} over ${it.columns.map { column -> column.stored }}." },
+                )
+            }
         }
         try {
             stored.index(schema.indexes)
@@ -111,6 +139,49 @@ public class FakeDatabase(override val name: String = "fake", private val clock:
             return DatabaseFailure.ConstraintViolated(name, "migrate table $table", duplicates)
         }
         return SculkResult.success(FakeRepository(this, schema, id, stored))
+    }
+
+    override suspend fun <T : Any, K : Any> plan(
+        entity: KSerializer<T>,
+        id: KSerializer<K>,
+        table: String,
+        options: RepositoryOptions,
+    ): SculkResult<SchemaPlan> {
+        val schema = EntitySchema.of(entity, id, table, options.columnNames).withIndexes(options.indexes)
+        if (isClosed) return SculkFailure.Closed("Database $name")
+        val stored = tables[table.lowercase()]
+            ?: return SculkResult.success(
+                SchemaPlan(table, true, emptyList(), schema.indexes.map { it.name }, emptyList(), emptyList(), emptyList()),
+            )
+        checkModelled(stored, schema)
+        val missing = stored.missing(schema.indexes)
+        val strict = options.schema == SchemaMode.STRICT
+        val refusals = if (strict) {
+            missing.map {
+                "$table has no index ${it.name} over ${it.columns.map { column -> column.stored }}."
+            }
+        } else {
+            emptyList()
+        }
+        val created = if (strict) emptyList() else missing.map { it.name }
+        return SculkResult.success(SchemaPlan(table, false, emptyList(), created, emptyList(), emptyList(), refusals))
+    }
+
+    override suspend fun inspect(table: String): SculkResult<TableShape?> {
+        require(table.isNotBlank()) { "A table name is not blank." }
+        if (isClosed) return SculkFailure.Closed("Database $name")
+        return SculkResult.success(tables[table.lowercase()]?.shape())
+    }
+
+    private fun checkModelled(stored: FakeTable, schema: EntitySchema<*>) {
+        val entity = schema.serializer.descriptor.serialName
+        check(stored.entity == entity) {
+            "FakeDatabase cannot model $entity and ${stored.entity} sharing table ${schema.table}; test a shared table on a real engine."
+        }
+        val renamed = schema.columns.any { column -> stored.schema.column(column.name)?.let { it.stored != column.stored } == true }
+        check(!renamed) {
+            "FakeDatabase cannot model $entity stored under two column namings in table ${schema.table}; test that on a real engine."
+        }
     }
 
     // The fake keeps rows, not SQL, so it cannot run what a block would send.
@@ -276,9 +347,11 @@ public class FakeDatabase(override val name: String = "fake", private val clock:
     }
 }
 
-/** One table's rows by key, in insertion order, and the unique indexes they must keep. */
-internal class FakeTable(val entity: String) {
+/** One table's rows by key, in insertion order, the shape its first repository gave it, and its indexes. */
+internal class FakeTable(val entity: String, val schema: EntitySchema<*>) {
     private class Unique(val name: String, val columns: List<Int>)
+
+    private val declared = mutableListOf<SchemaIndex>()
 
     private var rows = LinkedHashMap<Any, Row>()
 
@@ -299,12 +372,35 @@ internal class FakeTable(val entity: String) {
         }
     }
 
-    /** Adds the unique ones of [indexes] not added yet; throws [SQLException] when rows already repeat, adding none. */
+    /** Adds [indexes] not added yet; throws [SQLException] when rows already repeat in a unique one, adding none. */
     fun index(indexes: List<SchemaIndex>) = synchronized(this) {
-        val added = indexes.filter { index -> index.unique && uniques.none { it.name.equals(index.name, ignoreCase = true) } }
-            .map { index -> Unique(index.name, index.columns.map { it.index }) }
+        val missing = missing(indexes)
+        val added = missing.filter { it.unique }.map { index -> Unique(index.name, index.columns.map { it.index }) }
         added.forEach { unique -> checkUnique(rows, unique) }
         uniques += added
+        declared += missing
+    }
+
+    fun missing(indexes: List<SchemaIndex>): List<SchemaIndex> = synchronized(this) {
+        indexes.filter { index -> declared.none { it.name.equals(index.name, ignoreCase = true) } }
+    }
+
+    /** The shape an engine would report for a table [schema] created: no defaults, the key and its declared indexes. */
+    fun shape(): TableShape = synchronized(this) {
+        val columns = schema.columns.map { column ->
+            ColumnShape(column.stored, sqlType(column.type), column.type.name, isNullable = column.nullable, default = null)
+        }
+        val indexes = declared.map { index -> IndexShape(index.name, index.columns.map { it.stored }, index.unique) }
+        TableShape(schema.table, columns, listOf(schema.key.stored), indexes)
+    }
+
+    private fun sqlType(type: ColumnType): Int = when (type) {
+        ColumnType.BOOLEAN -> Types.BOOLEAN
+        ColumnType.INTEGER -> Types.INTEGER
+        ColumnType.BIGINT -> Types.BIGINT
+        ColumnType.REAL -> Types.REAL
+        ColumnType.DOUBLE -> Types.DOUBLE
+        ColumnType.TEXT -> Types.VARCHAR
     }
 
     // A row with null in any indexed column never conflicts, as on every engine.

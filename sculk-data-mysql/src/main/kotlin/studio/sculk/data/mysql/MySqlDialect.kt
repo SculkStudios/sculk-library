@@ -22,6 +22,9 @@ internal object MySqlDialect : Dialect {
 
     override fun quote(identifier: String): String = DriverSupport.quote(identifier, '`')
 
+    override fun modifyColumn(table: String, column: String, definition: String): String =
+        "ALTER TABLE ${quote(table)} MODIFY COLUMN ${quote(column)} $definition"
+
     // An indexed column needs a bounded type, so a text key is VARCHAR(255): 1020 bytes in utf8mb4, under InnoDB's 3072.
     override fun columnType(type: ColumnType, key: Boolean): String = when (type) {
         ColumnType.BOOLEAN -> "BOOLEAN"

@@ -82,12 +82,12 @@ internal class JdbcRepository<T : Any, K : Any>(
         val row = schema.encode(entity)
         val others = schema.columns.filter { it !== schema.key }
         indexedTextFailure(schema, row)?.let { return it }
-        val returning = dialect.returning(schema.key.name) != null
+        val returning = dialect.returning(schema.key.stored) != null
         return database.withConnection("insert into $table", write = true) { connection ->
             val statement = if (returning) {
                 connection.bounded(statements.insertGenerated)
             } else {
-                connection.bounded(statements.insertGenerated, arrayOf(schema.key.name))
+                connection.bounded(statements.insertGenerated, arrayOf(schema.key.stored))
             }
             statement.use {
                 others.forEachIndexed { position, column -> statement.bind(position + 1, column.type, row[column.index]) }

@@ -22,9 +22,13 @@ import studio.sculk.execution.SculkScope
 import studio.sculk.getOrThrow
 import studio.sculk.testkit.FakeExecutor
 import java.nio.file.Path
+import java.sql.Types
 
 @Serializable
 data class Vote(@Id val id: Long, val player: String, val site: String?, val votedAt: Long)
+
+@Serializable
+data class Wide(@Id val id: Long, val a: String, val b: String, val c: String, val n1: Long, val n2: Long, val small: Int)
 
 @Serializable
 data class Ticket(@Id @GeneratedKey val id: Long = 0, val code: String)
@@ -206,6 +210,79 @@ class TableIndexTest {
         assertThrows<IllegalArgumentException> { voteSchema.withIndexes(listOf(TableIndex.of("player"), TableIndex.unique("player"))) }
         assertThrows<IllegalArgumentException> { TableIndex.unique("player", "player") }
         assertThrows<IllegalArgumentException> { TableIndex.of("a", *Array(TableIndex.MAX_PROPERTIES) { "p$it" }) }
+    }
+
+    @Test
+    fun `an index wider than an InnoDB entry is refused when declared even within the text limit`() {
+        val schema = EntitySchema.of(serializer<Wide>(), Long.serializer(), "wide")
+
+        val refused = assertThrows<IllegalArgumentException> { schema.withIndexes(tableIndexes { unique("a", "b", "c", "n1", "n2") }) }
+
+        assertTrue("3076" in refused.message.orEmpty(), refused.message)
+        assertEquals(1, schema.withIndexes(tableIndexes { unique("a", "b", "c", "n1", "small") }).indexes.size)
+    }
+
+    private val mysqlLike = object : Dialect by AnsiDialect {
+        override val name: String get() = "MySQL"
+
+        override fun columnType(type: ColumnType, key: Boolean): String = if (key && type == ColumnType.TEXT) "VARCHAR(255)" else type.name
+
+        override fun modifyColumn(table: String, column: String, definition: String): String =
+            "ALTER TABLE ${quote(table)} MODIFY COLUMN ${quote(column)} $definition"
+    }
+
+    // The votes table as an engine that cannot index TEXT reports it, made before any index was declared.
+    private val unindexedVotes = TableShape(
+        "votes",
+        listOf(
+            ColumnShape("id", Types.BIGINT, "BIGINT", isNullable = false, default = null),
+            ColumnShape("player", Types.LONGVARCHAR, "TEXT", isNullable = false, default = null),
+            ColumnShape("site", Types.LONGVARCHAR, "TEXT", isNullable = true, default = null),
+            ColumnShape("votedAt", Types.BIGINT, "BIGINT", isNullable = false, default = null),
+        ),
+        listOf("id"),
+        emptyList(),
+    )
+
+    private fun rows(overlong: Boolean) = object : SchemaMigrator.Rows {
+        override fun any(): Boolean = true
+
+        override fun repeated(columns: List<Column>): List<Any?>? = null
+
+        override fun overlong(column: Column): Boolean = overlong
+    }
+
+    @Test
+    fun `an index over a text column made unbounded is planned after bounding the column`() {
+        val schema = voteSchema.withIndexes(tableIndexes { unique("player", "site") })
+        val statements = Statements(mysqlLike, schema)
+
+        val plan = SchemaMigrator.plan(unindexedVotes, schema, statements, SchemaMode.EVOLVE, rows(overlong = false)).plan
+
+        assertEquals(
+            listOf(
+                """ALTER TABLE "votes" MODIFY COLUMN "player" VARCHAR(255) NOT NULL""",
+                """ALTER TABLE "votes" MODIFY COLUMN "site" VARCHAR(255)""",
+                """CREATE UNIQUE INDEX "votes_player_site_key" ON "votes" ("player", "site")""",
+            ),
+            plan.statements,
+        )
+        assertTrue(plan.refusals.isEmpty(), plan.toString())
+    }
+
+    @Test
+    fun `an unbounded text column that is too long or strict refuses the index and names the fix`() {
+        val schema = voteSchema.withIndexes(tableIndexes { index("site") })
+        val statements = Statements(mysqlLike, schema)
+
+        val long = SchemaMigrator.plan(unindexedVotes, schema, statements, SchemaMode.EVOLVE, rows(overlong = true)).plan
+        val strict = SchemaMigrator.plan(unindexedVotes, schema, statements, SchemaMode.STRICT, rows(overlong = false)).plan
+        val ansi = SchemaMigrator.plan(unindexedVotes, schema, Statements(AnsiDialect, schema), SchemaMode.EVOLVE, rows(true)).plan
+
+        val reason = long.refusals.single()
+        assertTrue("votes.site" in reason && "255 characters" in reason && "VARCHAR(255)" in reason, reason)
+        assertTrue(strict.refusals.any { "votes.site" in it && "VARCHAR(255)" in it }, strict.toString())
+        assertEquals(listOf("""CREATE INDEX "votes_site_idx" ON "votes" ("site")"""), ansi.statements)
     }
 
     @Test

@@ -6,8 +6,18 @@ import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.descriptors.SerialKind
 import kotlinx.serialization.descriptors.StructureKind
 
-/** One property of an entity and the column that stores it; [index] is both the element index and the column position. */
-internal class Column(val name: String, val index: Int, val type: ColumnType, val nullable: Boolean, val optional: Boolean)
+/**
+ * One property of an entity and the column that stores it; [index] is both the element index and the
+ * column position. [name] is the property's serial name, which queries use, and [stored] the column's.
+ */
+internal class Column(
+    val name: String,
+    val index: Int,
+    val type: ColumnType,
+    val nullable: Boolean,
+    val optional: Boolean,
+    val stored: String = name,
+)
 
 /** The table an entity maps to, derived from its descriptor, and the indexes its repository declares. */
 internal class EntitySchema<T>(
@@ -44,19 +54,26 @@ internal class EntitySchema<T>(
         private const val MAX_IDENTIFIER = 63
         private val IDENTIFIER = Regex("[A-Za-z_][A-Za-z0-9_]*")
 
-        /** The schema of [serializer] in [table], keyed by a property of [id]'s type. Throws [IllegalArgumentException] for an entity that cannot be stored. */
-        fun <T> of(serializer: KSerializer<T>, id: KSerializer<*>, table: String): EntitySchema<T> {
+        /**
+         * The schema of [serializer] in [table], keyed by a property of [id]'s type, each property in
+         * the column [naming] gives it. Throws [IllegalArgumentException] for an entity that cannot be stored.
+         */
+        fun <T> of(
+            serializer: KSerializer<T>,
+            id: KSerializer<*>,
+            table: String,
+            naming: ColumnNaming = ColumnNaming.PROPERTY,
+        ): EntitySchema<T> {
             val descriptor = serializer.descriptor
             require(descriptor.kind == StructureKind.CLASS) {
                 "${descriptor.serialName} is not a class with properties, so it cannot be stored as rows."
             }
             identifier(table, "table name")
-            val columns = (0 until descriptor.elementsCount).map { index -> column(descriptor, index) }
-            val duplicate = columns.groupBy { it.name.lowercase() }.values.firstOrNull { it.size > 1 }
+            val columns = (0 until descriptor.elementsCount).map { index -> column(descriptor, index, naming) }
+            val duplicate = columns.groupBy { it.stored.lowercase() }.values.firstOrNull { it.size > 1 }
             require(duplicate == null) {
-                "${descriptor.serialName} has properties ${duplicate?.map {
-                    it.name
-                }} that differ only in case; MySQL would see one column."
+                "${descriptor.serialName} has properties ${duplicate?.map { it.name }} stored in columns " +
+                    "${duplicate?.map { it.stored }} that differ only in case; MySQL would see one column."
             }
             val keys = columns.filter { column -> descriptor.getElementAnnotations(column.index).any { it is Id } }
             require(keys.size == 1) { "${descriptor.serialName} must mark exactly one property with @Id, but marks ${keys.size}." }
@@ -94,15 +111,18 @@ internal class EntitySchema<T>(
             }
         }
 
-        private fun column(descriptor: SerialDescriptor, index: Int): Column {
+        private fun column(descriptor: SerialDescriptor, index: Int, naming: ColumnNaming): Column {
             val name = descriptor.getElementName(index)
             val element = descriptor.getElementDescriptor(index)
             identifier(name, "property name of ${descriptor.serialName}")
+            val stored = naming.column(name)
+            identifier(stored, "column name of ${descriptor.serialName}.$name")
             val type = requireNotNull(typeOf(element)) {
                 "${descriptor.serialName}.$name is a ${element.kind}; a column holds a boolean, number, character, string or enum, " +
                     "or a value class over one. Store nested data in its own table."
             }
-            return Column(name, index, type, nullable = element.isNullable, optional = descriptor.isElementOptional(index))
+            val optional = descriptor.isElementOptional(index)
+            return Column(name, index, type, nullable = element.isNullable, optional = optional, stored = stored)
         }
 
         private fun identifier(name: String, what: String) {

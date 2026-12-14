@@ -78,21 +78,50 @@ internal class JdbcDatabase private constructor(
         entity: KSerializer<T>,
         id: KSerializer<K>,
         table: String,
-    ): SculkResult<Repository<T, K>> = repository(entity, id, table, emptyList())
+    ): SculkResult<Repository<T, K>> = repository(entity, id, table, RepositoryOptions.DEFAULT)
 
     override suspend fun <T : Any, K : Any> repository(
         entity: KSerializer<T>,
         id: KSerializer<K>,
         table: String,
         indexes: List<TableIndex>,
+    ): SculkResult<Repository<T, K>> = repository(entity, id, table, RepositoryOptions(indexes = indexes))
+
+    override suspend fun <T : Any, K : Any> repository(
+        entity: KSerializer<T>,
+        id: KSerializer<K>,
+        table: String,
+        options: RepositoryOptions,
     ): SculkResult<Repository<T, K>> {
-        val schema = EntitySchema.of(entity, id, table).withIndexes(indexes)
+        val schema = EntitySchema.of(entity, id, table, options.columnNames).withIndexes(options.indexes)
         val statements = Statements(dialect, schema)
-        return withConnection("migrate table $table") { connection -> SchemaMigrator.migrate(connection, schema, statements) }
-            .map { migration ->
-                migration.warnings.forEach { onFailure.report(DatabaseFailure.SchemaDrift(name, it)) }
-                JdbcRepository(this, schema, id, statements, dialect)
-            }
+        // Inside a caller's transaction the plan runs in it; rolling back there would undo the caller's work too.
+        val atomic = dialect.transactionalDdl && !inTransaction()
+        return withConnection("migrate table $table", write = true) { connection ->
+            SchemaMigrator.migrate(connection, schema, statements, options.schema, atomic)
+        }.flatMap { plan ->
+            if (plan.isRefused) return@flatMap DatabaseFailure.SchemaRefused(name, table, plan.refusals)
+            plan.drift.forEach { onFailure.report(DatabaseFailure.SchemaDrift(name, it)) }
+            SculkResult.success(JdbcRepository(this, schema, id, statements, dialect))
+        }
+    }
+
+    override suspend fun <T : Any, K : Any> plan(
+        entity: KSerializer<T>,
+        id: KSerializer<K>,
+        table: String,
+        options: RepositoryOptions,
+    ): SculkResult<SchemaPlan> {
+        val schema = EntitySchema.of(entity, id, table, options.columnNames).withIndexes(options.indexes)
+        val statements = Statements(dialect, schema)
+        return withConnection("plan table $table") { connection ->
+            SchemaMigrator.plan(connection, schema, statements, options.schema).plan
+        }
+    }
+
+    override suspend fun inspect(table: String): SculkResult<TableShape?> {
+        require(table.isNotBlank()) { "A table name is not blank." }
+        return withConnection("inspect table $table") { connection -> SchemaMigrator.inspect(connection, table) }
     }
 
     override suspend fun migrate(scripts: List<MigrationScript>, history: String): SculkResult<MigrationReport> {

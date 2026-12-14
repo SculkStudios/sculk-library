@@ -15,9 +15,11 @@ import java.util.zip.CRC32
  * on its leading properties fast.
  *
  * Properties are named as the entity's serial names, as in [Repository.findBy]. An index holds 1 to
- * [MAX_PROPERTIES] properties, at most [MAX_TEXT_PROPERTIES] of them text: MySQL and MariaDB keep an
- * indexed text column as `VARCHAR(255)`, and an index entry within InnoDB's 3072 bytes. A text value
- * of an indexed property is therefore at most 255 characters on every engine, as a text key is.
+ * [MAX_PROPERTIES] properties, at most [MAX_TEXT_PROPERTIES] of them text, and its entry fits
+ * [MAX_KEY_BYTES] as InnoDB stores it: 1020 bytes for text, which MySQL and MariaDB keep as
+ * `VARCHAR(255)` in utf8mb4, 8 for a `Long` or a `Double`, 4 for an `Int` or a `Float`, 1 for a
+ * `Boolean`. A text value of an indexed property is therefore at most 255 characters on every engine,
+ * as a text key is.
  */
 @SculkExperimental
 public class TableIndex private constructor(
@@ -39,6 +41,9 @@ public class TableIndex private constructor(
 
         /** The most text properties one index holds, so its entry fits InnoDB's 3072 bytes. */
         public const val MAX_TEXT_PROPERTIES: Int = 3
+
+        /** The most bytes one index entry takes, InnoDB's limit; see [TableIndex] for what each property takes. */
+        public const val MAX_KEY_BYTES: Int = 3072
 
         /** A unique index over [first] and [more]. Throws [IllegalArgumentException] for a property named twice. */
         @JvmStatic
@@ -106,11 +111,24 @@ internal class SchemaIndex(val name: String, val columns: List<Column>, val uniq
                 require(columns.count { it.type == ColumnType.TEXT } <= TableIndex.MAX_TEXT_PROPERTIES) {
                     "$index holds more than ${TableIndex.MAX_TEXT_PROPERTIES} text properties; MySQL and MariaDB could not index it."
                 }
+                val bytes = columns.sumOf { keyBytes(it.type) }
+                require(bytes <= TableIndex.MAX_KEY_BYTES) {
+                    "$index takes $bytes bytes per entry as InnoDB stores it (text 1020, Long and Double 8, Int and Float 4, " +
+                        "Boolean 1), over its ${TableIndex.MAX_KEY_BYTES}; MySQL and MariaDB could not index it. Index fewer properties."
+                }
                 SchemaIndex(name(schema.table, columns, index.isUnique), columns, index.isUnique)
             }
-            val twice = indexes.groupBy { index -> index.columns.map { it.name.lowercase() } }.values.firstOrNull { it.size > 1 }
+            val twice = indexes.groupBy { index -> index.columns.map { it.stored.lowercase() } }.values.firstOrNull { it.size > 1 }
             require(twice == null) { "${schema.table} declares an index over ${twice?.first()?.columns?.map { it.name }} twice." }
             return indexes
+        }
+
+        // utf8mb4 is up to four bytes a character, and InnoDB sizes a VARCHAR(255) key part for the worst case.
+        private fun keyBytes(type: ColumnType): Int = when (type) {
+            ColumnType.TEXT -> EntitySchema.MAX_TEXT_KEY * 4
+            ColumnType.BIGINT, ColumnType.DOUBLE -> 8
+            ColumnType.INTEGER, ColumnType.REAL -> 4
+            ColumnType.BOOLEAN -> 1
         }
 
         /**
@@ -119,7 +137,7 @@ internal class SchemaIndex(val name: String, val columns: List<Column>, val uniq
          * past 63 characters keeps its start and ends in a hash of the whole.
          */
         fun name(table: String, columns: List<Column>, unique: Boolean): String {
-            val full = "${table}_${columns.joinToString("_") { it.name }}_${if (unique) "key" else "idx"}"
+            val full = "${table}_${columns.joinToString("_") { it.stored }}_${if (unique) "key" else "idx"}"
             if (full.length <= MAX_NAME) return full
             val hash = CRC32().apply { update(full.toByteArray()) }.value
             return "${full.take(HASHED_PREFIX)}_${"%08x".format(hash)}"
