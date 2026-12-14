@@ -33,8 +33,8 @@ hold the detail and the test evidence.
   `LinkageError`; `Cooldowns` and volatile `Metadata` (`studio.sculk.state`); live snapshots of scopes,
   tasks and handlers; the report and the Doctor's `Severity`, `Finding`, `DoctorCheck` and id scheme
   (ADR-0052).
-- `sculk-coroutines`: tasks are repeating, delayed, cron, debounce, throttle and batch; the thread
-  checker is `ThreadChecker`.
+- `sculk-coroutines`: tasks are repeating, delayed, cron, debounce, throttle and batch, in ticks or
+  durations, and loops bound to one entity; the thread checker is `ThreadChecker`.
 - `sculk-platform-api`: live inspection is `inspect()`; plugin messaging is `studio.sculk.messaging`;
   failure reporting with dedup, rate limits and redaction is `studio.sculk.failure`.
 - `sculk-testkit`: other modules ship their fakes in their own `testing` package. The fake runtime
@@ -52,7 +52,8 @@ hold the detail and the test evidence.
 | `sculk-velocity-runtime` | Optional provider plugin `sculk` carrying Kotlin, kotlinx and Sculk once for every Velocity plugin on a proxy (ADR-0063) | velocity and every proxy-side module | velocity-api (compileOnly) | done |
 
 - `sculk-paper`: also the bootstrap hook, `ClickCallbacks` for the neutral contract in `sculk-text`,
-  per-player scopes and event nodes, self-clearing `EntityMeta`, and `publishService` through the
+  per-player scopes and event nodes, self-clearing `EntityMeta`, loops per online player
+  (`everyPlayer`), console dispatch returning a result, and `publishService` through the
   `ServicesManager`. Folia needs no module of its own: Paper exposes the same region schedulers and
   ownership checks.
 - `sculk-velocity-runtime`: Velocity's class loaders share classes across plugins, so one copy serves
@@ -176,7 +177,8 @@ hold the detail and the test evidence.
   lines and titles, with recorded placeholder dependencies, diffed output and scoreboard leases, tested
   with a real client (ADR-0030). Rules choose a layout by world, permission or condition; per-player
   toggles are kept in player data; modules share a sidebar through prioritised sections. Tab list
-  entries (name, order, per-viewer listing), books and the `Toasts` interface have fakes. The
+  entries (name, order, per-viewer listing), books and the `Toasts` interface have fakes. Warmups and
+  countdowns (`Countdowns`) have `FakeCountdowns`. The
   `HudBoards` seam lets other modules draw scoreboards. There is no packet dependency: on Folia,
   sidebar, below-name and nametag teams report `Unavailable` without `sculk-presentation-packets`
   (ADR-0023). Per-viewer text is `sculk-presentation-packets`.
