@@ -78,10 +78,17 @@ public class EntityGoneException(public val entity: EntityRef) :
 public suspend fun currentExecution(): SculkExecution = currentCoroutineContext()[SculkExecution]
     ?: throw IllegalStateException("This code is not running in a Sculk scope; launch it from the runtime's scope.")
 
-/** Runs [block] in [context] and returns its result. Runs inline when the caller already owns it. */
+/**
+ * Runs [block] in [context] and returns its result. Runs inline when the caller already owns it.
+ *
+ * Called inside [withEntity] after that entity was removed, it ends the caller's block on return,
+ * whether or not the switch had to suspend; see [withEntity].
+ */
 @SculkStable
-public suspend fun <T> withExecutionContext(context: ExecutionContext, block: suspend CoroutineScope.() -> T): T =
-    withContext(currentExecution().dispatcher(context), block)
+public suspend fun <T> withExecutionContext(context: ExecutionContext, block: suspend CoroutineScope.() -> T): T {
+    val execution = currentExecution()
+    return withContext(execution.dispatcher(context), block).also { execution.checkCallerEntity() }
+}
 
 /** Runs [block] on the global region: time, weather, game rules, console commands. */
 @SculkStable
@@ -98,7 +105,15 @@ public suspend fun <T> withRegion(world: WorldKey, chunkX: Int, chunkZ: Int, blo
 
 /**
  * Runs [block] on the thread owning [entity], following it across regions. Returns
- * [EntityResult.Gone] instead of throwing when the entity is removed before or while [block] runs.
+ * [EntityResult.Gone] instead of throwing when the entity is removed before [block] starts, or before
+ * a suspension inside [block] resumes: [block] then ends there and its value is lost.
+ *
+ * A block that removes its own entity and returns without suspending again returns
+ * [EntityResult.Ran]. A Sculk suspension after the removal, such as [delayTicks], [withGlobal],
+ * [withRegion], [withAsync] or [withEntity] for any entity, ends it with [EntityResult.Gone] on every
+ * platform and thread model, also when that call completes without having to wait. A suspension
+ * outside Sculk, such as `withContext` with another dispatcher, ends it only when it actually waits.
+ * Removing a different entity makes only the work bound to that entity [EntityResult.Gone].
  */
 @SculkStable
 public suspend fun <T> withEntity(entity: EntityRef, block: suspend CoroutineScope.() -> T): EntityResult<T> = try {
@@ -106,7 +121,18 @@ public suspend fun <T> withEntity(entity: EntityRef, block: suspend CoroutineSco
 } catch (gone: EntityGoneException) {
     if (gone.entity.id != entity.id) throw gone
     currentCoroutineContext().ensureActive()
+    currentExecution().checkCallerEntity()
     EntityResult.Gone(entity)
+}
+
+/**
+ * Ends a caller bound to an entity that is no longer there. Resuming it would dispatch onto the
+ * entity and be retired, but a result completed before the caller suspended skips that dispatch;
+ * asking the owner here gives the same outcome whichever thread wins.
+ */
+private suspend fun SculkExecution.checkCallerEntity() {
+    val caller = (currentCoroutineContext()[ContinuationInterceptor] as? ContextDispatcher)?.context
+    if (caller is ExecutionContext.Entity && !executor.owns(caller)) throw EntityGoneException(caller.entity)
 }
 
 /**

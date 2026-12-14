@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.RepeatedTest
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import studio.sculk.SculkFailure
@@ -280,20 +281,89 @@ class ExecutionTest {
         assertNotEquals(execution.dispatcher(entity), execution.dispatcher(entity))
     }
 
-    @Test
+    // Repeated: the inner retirement completes on another thread, racing the outer block's suspension.
+    @RepeatedTest(500)
     fun `re-entering an entity removed from inside its own context yields Gone and never runs the inner block`() {
         val executor = FakeExecutor()
         var ranInside = false
+        var ranAfter = false
         val result = executor.run {
             withEntity(zombie) {
                 executor.remove(zombie)
                 withEntity(zombie) { ranInside = true }
+                ranAfter = true
             }
         }
         assertEquals(EntityResult.Gone(zombie), result)
         assertFalse(ranInside)
+        assertFalse(ranAfter)
     }
 
+    @Test
+    fun `re-entering a removed entity yields Gone for the outer block even when the inner result returns before it suspends`() {
+        val fake = FakeExecutor()
+        val executor = LingeringAfterRetirement(fake)
+        var ranAfter = false
+        val scope = SculkScope.root("test", executor) {}
+        val outcome = scope.async {
+            withEntity(zombie) {
+                fake.remove(zombie)
+                withEntity(zombie) {}
+                ranAfter = true
+            }
+        }
+        fake.tickUntil { outcome.isCompleted }
+        scope.close()
+        assertEquals(EntityResult.Gone(zombie), outcome.getCompleted())
+        assertFalse(ranAfter)
+    }
+
+    @Test
+    fun `a block that removes its own entity and returns without suspending again yields Ran, on every thread model`() {
+        for (model in listOf(ThreadModel.REGIONIZED, ThreadModel.SINGLE_THREAD)) {
+            val executor = FakeExecutor(model)
+            val result = executor.run {
+                withEntity(zombie) {
+                    executor.remove(zombie)
+                    "removed"
+                }
+            }
+            assertEquals(EntityResult.Ran("removed"), result, model.name)
+        }
+    }
+
+    @Test
+    fun `a block that switches context after removing its own entity ends there with Gone, whether or not the switch waited`() {
+        // REGIONIZED dispatches to the global region and back; SINGLE_THREAD runs withGlobal inline on the main thread.
+        for (model in listOf(ThreadModel.REGIONIZED, ThreadModel.SINGLE_THREAD)) {
+            val executor = FakeExecutor(model)
+            var ranGlobal = false
+            var ranAfter = false
+            val result = executor.run {
+                withEntity(zombie) {
+                    executor.remove(zombie)
+                    withGlobal { ranGlobal = true }
+                    ranAfter = true
+                }
+            }
+            assertEquals(EntityResult.Gone(zombie), result, model.name)
+            assertTrue(ranGlobal, model.name)
+            assertFalse(ranAfter, model.name)
+        }
+    }
+
+    @Test
+    fun `an entity removed from inside another entity's block yields Gone only for the work bound to it`() {
+        val executor = FakeExecutor()
+        val skeleton = FakeEntity("Skeleton")
+        val result = executor.run {
+            withEntity(skeleton) {
+                executor.remove(zombie)
+                withEntity(zombie) { "ran" }
+            }
+        }
+        assertEquals(EntityResult.Ran(EntityResult.Gone(zombie)), result)
+    }
     private fun regionFailure(thrown: RuntimeException): Throwable? {
         val executor = FakeExecutor()
         val scope = SculkScope.root("test", ThrowingForRegions(executor, thrown)) {}
@@ -301,6 +371,32 @@ class ExecutionTest {
         executor.tickUntil { outcome.isCompleted }
         scope.close()
         return outcome.getCompletionExceptionOrNull()
+    }
+
+    // Holds the scheduling thread after retiring work, so the abandoned continuation completes before the
+    // caller suspends: the interleaving a warm coroutine pool produces on a two-core CI runner.
+    private class LingeringAfterRetirement(private val inner: FakeExecutor) : SculkExecutor by inner {
+        override fun schedule(context: ExecutionContext, delayTicks: Int, work: SculkExecutor.Work): SculkHandle {
+            var retired = false
+            val handle = inner.schedule(
+                context,
+                delayTicks,
+                object : SculkExecutor.Work {
+                    override fun run() = work.run()
+
+                    override fun retired() {
+                        retired = true
+                        work.retired()
+                    }
+                },
+            )
+            if (retired) Thread.sleep(LINGER_MILLIS)
+            return handle
+        }
+    }
+
+    private companion object {
+        const val LINGER_MILLIS = 200L
     }
 
     private class ThrowingForRegions(private val inner: FakeExecutor, private val thrown: RuntimeException) : SculkExecutor by inner {
