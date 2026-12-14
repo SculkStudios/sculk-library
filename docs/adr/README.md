@@ -81,3 +81,4 @@ consequences matter more than exhaustive option surveys.
 | 0060 | [The project generator, Modrinth and Hangar publishing, and opt-in update checks](0060-project-generator-publishing-and-update-checks.md) | Accepted; its metrics bullet superseded by ADR-0061 |
 | 0061 | [bStats as a build feature of the Gradle plugin](0061-bstats-as-a-build-feature.md) | Proposed |
 | 0062 | [Releases on Maven Central and repo.sculk.studio](0062-maven-central-and-repo-sculk-studio.md) | Accepted |
+| 0063 | [A shared Sculk runtime plugin for Velocity](0063-shared-velocity-runtime-plugin.md) | Accepted |

@@ -14,6 +14,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `String.mm(resolver, vararg values)` take any `TagResolver`, such as a `PlaceholderRegistry`'s, beside the
   `Pair` values; a value of the call wins over the resolver's tag of the same name and stays unparsed.
 
+- **A shared Sculk for Velocity.** `sculk-velocity-runtime` is a Velocity plugin, id `sculk`, that carries
+  Sculk, Kotlin and kotlinx once per proxy (ADR-0063); download its `plugin` jar from Maven Central or
+  repo.sculk.studio. The Gradle plugin's experimental `packaging = Packaging.VELOCITY_RUNTIME` builds a Velocity
+  plugin against it: the jar leaves out what the runtime carries, depends on `sculk` and installs it in
+  `runVelocity`. Build-time check SD009 fails a jar that would carry a second copy. Shading and relocating stays
+  the default; see [Velocity](https://docs.sculk.studio/start/velocity/#share-one-sculk-per-proxy).
+
 ### Changed
 
 - **Settings naming.** The guides and examples load a plugin's file into `Settings` and hold it as `settings`,

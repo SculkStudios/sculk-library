@@ -13,6 +13,14 @@ graph limited to MIT, Apache-2.0, BSD and public-domain libraries (Kotlin, kotli
 HikariCP and the SLF4J API it needs, Caffeine). Adventure is provided by the server and never
 bundled.
 
+One artifact bundles third-party code: `sculk-velocity-runtime`'s `plugin` jar, a Velocity plugin
+(ADR-0063). It carries Sculk (MIT) and, unmodified and unrelocated, the Kotlin standard library,
+JetBrains annotations, kotlinx-coroutines, kotlinx-serialization (core, JSON, CBOR), snakeyaml-engine,
+Caffeine with JSpecify and Error Prone annotations, and HikariCP, all Apache-2.0. SLF4J is left out because
+Velocity provides it. The jar lists each component with its licence in
+`META-INF/sculk-velocity-runtime/THIRD-PARTY.txt` beside the MIT and Apache-2.0 texts. The build fails when
+a component without a recorded licence would be bundled, so a new dependency cannot slip in unlisted.
+
 The build enforces this: `checkLicense`, which CI runs on every build and every publish task depends on,
 checks each published module against `gradle/allowed-licenses.json` and fails when anything else reaches its
 runtime classpath.
@@ -128,8 +136,9 @@ Three supported ways to ship Sculk inside a plugin, in order of preference:
 2. Shade and relocate `studio.sculk`, `kotlin` and `kotlinx` with minimisation off. The Gradle
    plugin configures this (`packaging = SHADE`, always on Velocity), and its Doctor fails a build that
    shades any upstream listed above.
-3. On Velocity, the optional `sculk-velocity-runtime` provider plugin, planned after 6.0, which will
-   carry Kotlin, kotlinx and Sculk once per proxy. Velocity's plugin class loaders fall through
+3. On Velocity, the optional `sculk-velocity-runtime` provider plugin (ADR-0063), which carries
+   Kotlin, kotlinx and Sculk once per proxy; the Gradle plugin builds against it with
+   `packaging = VELOCITY_RUNTIME`. Velocity's plugin class loaders fall through
    to every other plugin's loader, so two plugins shading unrelocated Kotlin collide; plugins
    that depend on the provider avoid that, and plugins that shade and relocate (option 2) keep
    working without it. Paper gets no shared library plugin: option 1 already gives each plugin its

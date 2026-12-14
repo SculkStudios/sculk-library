@@ -74,7 +74,7 @@ own version, so modules need no version.
 | Property | Default | Meaning |
 | --- | --- | --- |
 | `flavour` | `BUKKIT` | `BUKKIT` writes `plugin.yml`, `PAPER` writes `paper-plugin.yml`, `VELOCITY` writes `velocity-plugin.json` |
-| `packaging` | `LIBRARY_LOADER`; `SHADE` on Velocity | How libraries reach the server, see below |
+| `packaging` | `LIBRARY_LOADER`; `SHADE` on Velocity | How libraries reach the server, see below; `VELOCITY_RUNTIME` on Velocity shares the proxy's Sculk |
 | `mainClass` | none, required | The plugin's main class |
 | `pluginName`, `pluginVersion` | project name and version | |
 | `pluginId` | the name in lower case | Velocity only |
@@ -98,7 +98,11 @@ fails the build with the reason.
 | --- | --- | --- |
 | `BUKKIT` | `libraries:` in `plugin.yml`; Paper downloads them from its Maven Central mirror | Shaded and relocated |
 | `PAPER` | A generated `PluginLoader` hands them to Paper's `MavenLibraryResolver` through `MAVEN_CENTRAL_DEFAULT_MIRROR` | Shaded and relocated |
-| `VELOCITY` | Not available: Velocity has no library loader | Shaded and relocated (always) |
+| `VELOCITY` | Not available: Velocity has no library loader | Shaded and relocated (the default) |
+
+A Velocity plugin can instead set `packaging = Packaging.VELOCITY_RUNTIME` (experimental): its jar leaves out
+Sculk, Kotlin and kotlinx, which the proxy's `sculk-velocity-runtime` plugin provides, and depends on it in
+`velocity-plugin.json`. See [share one Sculk per proxy](/start/velocity/#share-one-sculk-per-proxy).
 
 Under `LIBRARY_LOADER` the jar holds only your classes and the plugin integrations, such as
 `sculk-luckperms`: Paper's library class loader cannot see other plugins, so those are shaded and their own
@@ -204,6 +208,7 @@ on errors. The report is in `build/reports/sculk/doctor.txt` and, for CI, `docto
 | SD006 | `api-version` | A missing or malformed `api-version`, one older than Sculk supports or newer than the Paper API you compile against |
 | SD007 | `api-version-below-usage` | Paper API your classes use that is missing on a version your `api-version` claims (see [the compatibility report](#the-compatibility-report)) |
 | SD008 | `paper-api-at-risk` | A warning: Paper API removed on the newest version, experimental, or not checked for an `api-version` between tested versions |
+| SD009 | `velocity-runtime` | `VELOCITY_RUNTIME` outside Velocity; under it, a jar that carries its own Kotlin or a Sculk module the shared runtime already provides |
 
 Use the `sculkLibrary` configuration or `modules(...)` instead of `compileOnly` for Sculk modules; SD003
 exists because that mistake compiles and then fails on the server.

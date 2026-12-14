@@ -43,9 +43,9 @@ tasks.shadowJar {
 ```
 
 Relocation matters more on Velocity than on Paper: Velocity's plugin class loaders fall through to
-every other plugin's loader, so two plugins that shade Kotlin without relocating it collide. The
-`sculk-velocity-runtime` provider plugin, which will carry Kotlin, kotlinx and Sculk once per proxy,
-is planned after 6.0 and has no code; until then, shade and relocate.
+every other plugin's loader, so two plugins that shade Kotlin without relocating it collide. To carry
+Kotlin, kotlinx and Sculk once per proxy instead, see
+[share one Sculk per proxy](#share-one-sculk-per-proxy).
 
 The [Gradle plugin](/start/gradle-plugin/) with `flavour = PluginFlavour.VELOCITY` writes the
 descriptor, shades and relocates Sculk for you and adds a `runVelocity` task. Otherwise the plugin
@@ -193,6 +193,51 @@ reach a backend through a player connected to it: with nobody connected there is
 send reports that instead of queueing. On an open channel the proxy consumes every message and
 forwards none, so a client can never push a frame to a backend. Add each module you use as a
 dependency beside `sculk-velocity`, with no version when you import the `sculk-bom` platform.
+
+## Share one Sculk per proxy
+
+`sculk-velocity-runtime` is an optional Velocity plugin, id `sculk`, that carries Sculk, Kotlin and
+kotlinx once for every plugin built against it. Each such plugin is several megabytes smaller,
+and the proxy holds one copy of each class instead of one per plugin. Shading and relocating stays
+the default and keeps working beside it.
+
+For server owners: download `sculk-velocity-runtime-<version>-plugin.jar` from Maven Central or
+repo.sculk.studio (group `studio.sculk`) and put it in `plugins/`. It must be at least as new as the
+newest Sculk any of its plugins was built with. At startup it logs its versions and the plugins that use
+it, and names any plugin that needs a newer Sculk.
+
+For plugin authors: set the Gradle plugin's packaging to `VELOCITY_RUNTIME`.
+
+```kotlin title="build.gradle.kts"
+import studio.sculk.tooling.Packaging
+import studio.sculk.tooling.PluginFlavour
+
+sculk {
+    flavour = PluginFlavour.VELOCITY
+    packaging = Packaging.VELOCITY_RUNTIME
+    mainClass = "com.example.proxy.MyProxyPlugin"
+    modules("velocity", "commands-velocity", "config")
+}
+```
+
+The plugin then:
+
+- compiles against the runtime's modules without putting them in the jar, and leaves Kotlin and
+  kotlinx out too;
+- still shades, unrelocated, what the runtime does not carry, such as `sculk-luckperms`;
+- adds a required dependency on `sculk` to `velocity-plugin.json` and records the Sculk version the
+  jar was built with;
+- installs the runtime in `runVelocity`'s proxy.
+
+Your code does not change: extend `SculkVelocityPlugin` or call `SculkVelocity.attach` as above.
+Each plugin still gets its own runtime, scope and lifecycle; only the classes are shared. Build-time
+check SD009 fails a jar that carries its own Kotlin or a module the runtime already shares. The
+runtime carries every Sculk module that needs nothing on the proxy but Velocity: `sculk-velocity`,
+`sculk-commands-velocity`, `sculk-connection-velocity`, `sculk-doctor-velocity`, `sculk-network`,
+the neutral modules they use, `sculk-config`, `sculk-data`, `sculk-cache-caffeine`, `sculk-discord`,
+`sculk-web`, `sculk-updates` and `sculk-placeholders`. Integrations with other plugins, packet
+backends and test kits stay in your jar. The packaging is experimental, and Gradle only: the Maven
+plugin refuses it.
 
 ## A complete example
 
