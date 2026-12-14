@@ -5,14 +5,14 @@ description: "How to contribute to Sculk 6, where its design records live, and h
 
 Sculk 6 is rebuilt milestone by milestone, so the most useful contributions are bug
 reports against the architecture documents, research corrections and work on the current
-milestone. The full guide is [`CONTRIBUTING.md`](https://github.com/SculkStudios/sculk-library/blob/dev/CONTRIBUTING.md).
+milestone. The full guide is [`CONTRIBUTING.md`](https://github.com/SculkStudios/sculk-library/blob/main/CONTRIBUTING.md).
 
 ## In short
 
 1. Read `ARCHITECTURE.md`, `MODULES.md` and `THREADING.md`. Open an issue before a large change; a
    change that crosses module boundaries or adds public API needs agreement first, and a new
    architectural decision needs an ADR.
-2. Branch from `dev`. Sculk 6 work never goes to `main`, which carries 5.x until 6.0 replaces it.
+2. Branch from `dev`, where work lands before a release; `main` carries the latest release.
 3. For a bug, add a failing test first. Keep a change to one concern.
 4. `./gradlew build` must pass: ktlint, the tests on Java 21 and 25, the ABI check, the
    architecture rules and the bytecode gate.
@@ -23,20 +23,20 @@ milestone. The full guide is [`CONTRIBUTING.md`](https://github.com/SculkStudios
 
 Commits follow Conventional Commits (`feat(core): ...`, `fix(paper): ...`, `docs: ...`), in plain
 English, one logical change each. Report security issues privately as described in
-[`SECURITY.md`](https://github.com/SculkStudios/sculk-library/blob/dev/SECURITY.md), never in a public issue.
+[`SECURITY.md`](https://github.com/SculkStudios/sculk-library/blob/main/SECURITY.md), never in a public issue.
 
 ## Design documents
 
 | Document | What it answers |
 | --- | --- |
-| [`REBUILD.md`](https://github.com/SculkStudios/sculk-library/blob/dev/REBUILD.md) | The charter: milestones, decisions already taken, release blockers |
-| [`MODULES.md`](https://github.com/SculkStudios/sculk-library/blob/dev/MODULES.md) | Which module owns what, what it may depend on, and its status |
-| [`THREADING.md`](https://github.com/SculkStudios/sculk-library/blob/dev/THREADING.md) | Execution ownership and the threading contract |
-| [`COMPATIBILITY.md`](https://github.com/SculkStudios/sculk-library/blob/dev/COMPATIBILITY.md) | Version and platform support, pinned builds |
-| [`API_POLICY.md`](https://github.com/SculkStudios/sculk-library/blob/dev/API_POLICY.md) | Stability markers, ABI, deprecation |
-| [`LICENSING.md`](https://github.com/SculkStudios/sculk-library/blob/dev/LICENSING.md) | Licences of optional dependencies and how to bundle Sculk |
-| [`DOCS_ARCHITECTURE.md`](https://github.com/SculkStudios/sculk-library/blob/dev/DOCS_ARCHITECTURE.md) | How this documentation site is meant to be generated |
-| [`docs/adr/`](https://github.com/SculkStudios/sculk-library/tree/dev/docs/adr) | Why each decision was made |
+| [`REBUILD.md`](https://github.com/SculkStudios/sculk-library/blob/main/REBUILD.md) | The charter: milestones, decisions already taken, release blockers |
+| [`MODULES.md`](https://github.com/SculkStudios/sculk-library/blob/main/MODULES.md) | Which module owns what, what it may depend on, and its status |
+| [`THREADING.md`](https://github.com/SculkStudios/sculk-library/blob/main/THREADING.md) | Execution ownership and the threading contract |
+| [`COMPATIBILITY.md`](https://github.com/SculkStudios/sculk-library/blob/main/COMPATIBILITY.md) | Version and platform support, pinned builds |
+| [`API_POLICY.md`](https://github.com/SculkStudios/sculk-library/blob/main/API_POLICY.md) | Stability markers, ABI, deprecation |
+| [`LICENSING.md`](https://github.com/SculkStudios/sculk-library/blob/main/LICENSING.md) | Licences of optional dependencies and how to bundle Sculk |
+| [`DOCS_ARCHITECTURE.md`](https://github.com/SculkStudios/sculk-library/blob/main/DOCS_ARCHITECTURE.md) | How this documentation site is meant to be generated |
+| [`docs/adr/`](https://github.com/SculkStudios/sculk-library/tree/main/docs/adr) | Why each decision was made |
 
 ## This site
 
@@ -45,8 +45,8 @@ The site lives in `docs/`, a custom Astro site built with Bun and deployed to Cl
 ```sh
 cd docs
 bun install --frozen-lockfile
-bun run dev    # local preview
-bun run build  # what CI builds
+bun run dev # local preview
+bun run build # what CI builds
 ```
 
 The roadmap page is generated from `MODULES.md` at build time. Code examples on pages marked

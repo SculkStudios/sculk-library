@@ -37,7 +37,9 @@ import studio.sculk.lifecycle.LifecyclePhase
 import studio.sculk.paper.PaperRuntime
 
 fun registerPhases(sculk: PaperRuntime, saveAll: () -> Unit) {
-    sculk.lifecycle.on(LifecyclePhase.READY) { sculk.log.info("Every plugin has enabled.") }
+    sculk.lifecycle.on(LifecyclePhase.READY) {
+        sculk.log.info("Every plugin has enabled.")
+    }
     sculk.lifecycle.on(LifecyclePhase.STOPPING) { saveAll() }
 }
 ```

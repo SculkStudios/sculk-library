@@ -27,20 +27,25 @@ cannot fall behind a Minecraft update.
 @file:OptIn(SculkExperimental::class)
 
 import io.papermc.paper.registry.RegistryKey
-import org.bukkit.enchantments.Enchantment
 import org.bukkit.command.CommandSender
+import org.bukkit.enchantments.Enchantment
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.registry.Registries
 
-fun enchantmentFromConfig(name: String, sender: CommandSender): Enchantment? = when (val parsed = Registries.parse(RegistryKey.ENCHANTMENT, name)) {
-    is SculkResult.Success -> parsed.value
-    is SculkFailure -> {
-        sender.sendMessage(parsed.describe()) // "... Did you mean minecraft:sharpness?"
-        null
+fun enchantmentFromConfig(
+    name: String,
+    sender: CommandSender,
+): Enchantment? =
+    when (val parsed = Registries.parse(RegistryKey.ENCHANTMENT, name)) {
+        is SculkResult.Success -> parsed.value
+        is SculkFailure -> {
+            // "... Did you mean minecraft:sharpness?"
+            sender.sendMessage(parsed.describe())
+            null
+        }
     }
-}
 ```
 
 ## Items in configuration
@@ -79,10 +84,17 @@ import studio.sculk.item.ItemSpec
 import studio.sculk.item.item
 
 @Serializable
-data class ShopConfig(@Contextual val reward: ItemSpec = item(Material.DIAMOND) { name = "<aqua>Prize" })
+data class ShopConfig(
+    @Contextual
+    val reward: ItemSpec = item(Material.DIAMOND) { name = "<aqua>Prize" },
+)
 
 fun loadShop(): ShopConfig =
-    SculkConfig.load<ShopConfig>(dataPath.resolve("shop.yml")) { serializers = ItemConfig.serializers }.getOrThrow().value
+    SculkConfig
+        .load<ShopConfig>(dataPath.resolve("shop.yml")) {
+            serializers = ItemConfig.serializers
+        }.getOrThrow()
+        .value
 ```
 
 To move a file of items written by XItemStack or by Bukkit's `ItemStack.serialize()` once, and tell
@@ -95,21 +107,22 @@ import org.slf4j.Logger
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
-import studio.sculk.item.ItemConfig
 import studio.sculk.getOrNull
+import studio.sculk.item.ItemConfig
 import studio.sculk.item.ItemImport
 
-fun migrate(old: Map<String, Any?>, log: Logger): Map<String, Any?>? = when (val imported = ItemImport.read(old)) {
-    is SculkResult.Success -> {
-        imported.value.dropped.forEach { log.warn("Not migrated: {}", it) }
-        ItemConfig.write(imported.value.spec).getOrNull()
-    }
+fun migrate(old: Map<String, Any?>, log: Logger): Map<String, Any?>? =
+    when (val imported = ItemImport.read(old)) {
+        is SculkResult.Success -> {
+            imported.value.dropped.forEach { log.warn("Not migrated: {}", it) }
+            ItemConfig.write(imported.value.spec).getOrNull()
+        }
 
-    is SculkFailure -> {
-        log.error(imported.describe())
-        null
+        is SculkFailure -> {
+            log.error(imported.describe())
+            null
+        }
     }
-}
 ```
 
 ## Sounds
@@ -130,7 +143,9 @@ import studio.sculk.effect.SoundCue
 import studio.sculk.getOrThrow
 
 fun playReward(lines: List<String>) {
-    val cue = SoundCue.parse(lines).getOrThrow() // ["ENTITY_PLAYER_LEVELUP, 1, 1.2", "block.note_block.chime player 1 1.5 +4"]
+    // lines such as "ENTITY_PLAYER_LEVELUP, 1, 1.2" and
+    // "block.note_block.chime player 1 1.5 +4"
+    val cue = SoundCue.parse(lines).getOrThrow()
     Effects(sculk).play(cue, player)
 }
 ```
@@ -158,8 +173,12 @@ import studio.sculk.item.StatusEffects
 import studio.sculk.item.give
 
 fun celebrate() {
-    StatusEffects.parse("INCREASE_DAMAGE, 30, 2").getOrThrow().let { player.give(it) }
-    val hearts = emitter(Shape.heart(1.5), ParticleSpec.parse("dust #ff4466 1.2").getOrThrow()) { durationTicks = 60 }
+    StatusEffects.parse("INCREASE_DAMAGE, 30, 2")
+        .getOrThrow()
+        .let { player.give(it) }
+
+    val dust = ParticleSpec.parse("dust #ff4466 1.2").getOrThrow()
+    val hearts = emitter(Shape.heart(1.5), dust) { durationTicks = 60 }
     Effects(sculk).emit(hearts, Origin.at(player.location.add(0.0, 2.5, 0.0)))
 }
 ```

@@ -20,7 +20,7 @@ player's particle count within a budget.
 
 ```kotlin title="build.gradle.kts"
 dependencies {
-    implementation("studio.sculk:sculk-effects:6.0.0")
+    implementation("studio.sculk:sculk-effects")
 }
 ```
 
@@ -62,19 +62,31 @@ effects.emit(ring, Origin.at(altar))
 ### Particle types and data
 
 ```kotlin
-ParticleSpec.of(Particle.FLAME)                          // no data
-ParticleSpec.dust(Color.RED, size = 1.5f)                // 0.01 to 4
+ParticleSpec.of(Particle.FLAME) // no data
+ParticleSpec.dust(Color.RED, size = 1.5f) // 0.01 to 4
 ParticleSpec.dustTransition(Color.RED, Color.YELLOW)
-ParticleSpec.block(Material.STONE.createBlockData())     // or particle = Particle.FALLING_DUST, ...
+
+// Or particle = Particle.FALLING_DUST, ...
+ParticleSpec.block(Material.STONE.createBlockData())
+
 ParticleSpec.item(ItemStack(Material.DIAMOND))
 ParticleSpec.colored(Particle.ENTITY_EFFECT, Color.PURPLE)
-ParticleSpec.trail(target, Color.AQUA, durationTicks = 30)   // flies to target over 30 ticks
-ParticleSpec.vibration(sensor.location, arrivalTicks = 20)    // travels to that block
+
+// Flies to target over 30 ticks
+ParticleSpec.trail(target, Color.AQUA, durationTicks = 30)
+
+// Travels to that block
+ParticleSpec.vibration(sensor.location, arrivalTicks = 20)
+
 ParticleSpec.shriek(delayTicks = 5)
 ParticleSpec.sculkCharge(roll = 0.5f)
-ParticleSpec(particle, ParticleData.Other(value))              // anything else Paper takes
 
-ParticleSpec.of(Particle.FLAME).with(count = 3, spread = Vec3d.of(0.1), speed = 0.02)
+// Anything else Paper takes
+ParticleSpec(particle, ParticleData.Other(value))
+
+ParticleSpec
+    .of(Particle.FLAME)
+    .with(count = 3, spread = Vec3d.of(0.1), speed = 0.02)
 ```
 
 The data must be what Paper's `Particle.getDataType()` asks for; a mismatch throws when the spec is
@@ -88,12 +100,15 @@ parameters.
 ```yaml
 particles:
   - flame
-  - dust #ff0000 1.5                       # colour (#rrggbb or r,g,b) and size
-  - dust_color_transition #ff0000 #0000ff
-  - block stone                             # also falling_dust, block_marker: oak_log[axis=y]
+  # colour (#rrggbb or r,g,b) and size, quoted: YAML reads ' #' as a comment
+  - "dust #ff0000 1.5"
+  - "dust_color_transition #ff0000 #0000ff"
+  # also falling_dust, block_marker: oak_log[axis=y]
+  - block stone
   - item diamond
   - entity_effect #8000ff
-  - end_rod count=5 spread=0.2 speed=0.01   # spread is one number or x,y,z
+  # spread is one number or x,y,z
+  - end_rod count=5 spread=0.2 speed=0.01
 ```
 
 Names go through the registry name resolver, so `REDSTONE` or `SPELL_MOB` from an old configuration
@@ -164,7 +179,8 @@ thinned to evenly spaced points rather than dropped, so a player in a crowded sp
 shapes instead of none, and their client keeps its frame rate. A point costs its `count`.
 
 ```kotlin
-val effects = Effects(sculk, budget = VisualBudget(particlesPerTick = 128, burstTicks = 2))
+val budget = VisualBudget(particlesPerTick = 128, burstTicks = 2)
+val effects = Effects(sculk, budget = budget)
 effects.remainingBudget(player)
 ```
 
@@ -185,8 +201,12 @@ val levelUp = soundCue {
     after(4, chime, Sound.Source.PLAYER, pitch = 1.5f)
 }
 
-effects.play(levelUp, player)                     // to them alone, moving with them
-effects.play(levelUp, Origin.at(altar))           // at a place, to everyone within hearing
+// To them alone, moving with them
+effects.play(levelUp, player)
+
+// At a place, to everyone within hearing
+effects.play(levelUp, Origin.at(altar))
+
 effects.play(levelUp, Origin.following(boss), Viewers.only(fighterIds))
 ```
 
@@ -200,7 +220,15 @@ A sound can also carry a fixed **range**, how far away it is heard whatever its 
 horn heard across the valley, or a loud click only those nearby hear.
 
 ```kotlin
-val horn = soundCue { at(0, Key.key("shop:horn"), Sound.Source.AMBIENT, volume = 0.4f, range = 96f) }
+val horn = soundCue {
+    at(
+        0,
+        Key.key("shop:horn"),
+        Sound.Source.AMBIENT,
+        volume = 0.4f,
+        range = 96f,
+    )
+}
 ```
 
 On Paper 26.4 a ranged sound travels as an inline sound event (`Sound.create`), so the client
@@ -215,16 +243,21 @@ source, a time and a `~range`, one sound per line of a `sounds:` list or several
 
 ```yaml
 sounds:
-  - entity.player.levelup 1 1.2          # name, volume, pitch
-  - ENTITY_EXPERIENCE_ORB_PICKUP, 0.5, 2 # XSound's form and Bukkit constants work too
-  - block.note_block.chime player +4     # source player, four ticks after the sound before
-  - shop:jingle 1 1 @20                  # a resource-pack sound at tick 20
-  - shop:horn 0.4 1 ambient ~96          # heard 96 blocks away
+  # name, volume, pitch
+  - entity.player.levelup 1 1.2
+  # XSound's form and Bukkit constants work too
+  - ENTITY_EXPERIENCE_ORB_PICKUP, 0.5, 2
+  # source player, four ticks after the sound before
+  - block.note_block.chime player +4
+  # a resource-pack sound at tick 20
+  - shop:jingle 1 1 @20
+  # heard 96 blocks away
+  - shop:horn 0.4 1 ambient ~96
 ```
 
 ```kotlin
-val cue = SoundCue.parse(settings.sounds).getOrThrow()   // List<String>
-settings.sounds = cue.toLines()                          // and back
+val cue = SoundCue.parse(settings.sounds).getOrThrow() // List<String>
+settings.sounds = cue.toLines() // and back
 ```
 
 Names go through `Registries.parse`, so a misspelt name fails with the closest real ones. Parsing
@@ -258,7 +291,8 @@ Post effects arrived in Paper 26.3. Elsewhere `isAvailable` is false and `show` 
 import studio.sculk.effect.WaypointSpec
 import studio.sculk.effect.WaypointStyle
 
-val marker = effects.waypoints.show(bounty, WaypointSpec(WaypointStyle.BOWTIE, Color.RED)).getOrThrow()
+val bountySpec = WaypointSpec(WaypointStyle.BOWTIE, Color.RED)
+val marker = effects.waypoints.show(bounty, bountySpec).getOrThrow()
 val vanished = effects.waypoints.hide(staffMember).getOrThrow()
 ```
 
@@ -282,8 +316,9 @@ packets through whichever packet backend is installed, and spawns no entity:
 
 ```kotlin title="build.gradle.kts"
 dependencies {
-    implementation("studio.sculk:sculk-effects-packets:6.0.0")
-    implementation("studio.sculk:sculk-packets-packetevents:6.0.0") // or the ProtocolLib backend
+    implementation("studio.sculk:sculk-effects-packets")
+    // Or the ProtocolLib backend
+    implementation("studio.sculk:sculk-packets-packetevents")
 }
 ```
 
@@ -291,7 +326,9 @@ dependencies {
 import studio.sculk.effect.packets.PositionalWaypoints
 
 val waypoints = positionalWaypoints(sculk).getOrThrow()
-val camp = waypoints.show(campLocation, WaypointSpec(WaypointStyle.BOWTIE, Color.LIME, range = 500.0), listOf(player.uniqueId))
+val campSpec = WaypointSpec(WaypointStyle.BOWTIE, Color.LIME, range = 500.0)
+val camp = waypoints
+    .show(campLocation, campSpec, listOf(player.uniqueId))
     .getOrThrow()
 camp.show(teammate.uniqueId)
 camp.move(newCamp)
@@ -302,7 +339,7 @@ camp.close()
   position is checked on their own thread every 10 ticks, so walking into range, changing world and
   rejoining take effect within half a second. Other players never see it.
 - It needs Minecraft 1.21.6 or later, and PacketEvents or ProtocolLib's 26.x development build;
-  ProtocolLib 5.4.0 cannot send waypoints. Elsewhere `find` returns `UnsupportedCapability`, and
+  ProtocolLib 5.4.0 cannot send waypoints. Elsewhere `positionalWaypoints(sculk)` returns `UnsupportedCapability`, and
   `isAvailable` on a `PositionalWaypoints` you built yourself is false and `show` returns the same.
   It does not use the server's waypoint manager, so the packets reach clients on Folia 26.3 too.
   Whether a client shows the bar still follows the world's `locatorBar` game rule.

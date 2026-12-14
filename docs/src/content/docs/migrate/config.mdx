@@ -25,7 +25,7 @@ plugins {
 }
 
 dependencies {
-    implementation("studio.sculk:sculk-config:6.0.0")
+    implementation("studio.sculk:sculk-config")
 }
 ```
 
@@ -43,9 +43,10 @@ The file is generated from that class, and `ConfigFile.value` is always a comple
 ```java foreign
 @Override
 public void onEnable() {
-    saveDefaultConfig();                       // copies config.yml from the jar
+    saveDefaultConfig(); // copies config.yml from the jar
     int maxPlayers = getConfig().getInt("max-players", 100);
-    String welcome = getConfig().getString("welcome-message", "<green>Welcome!");
+    String welcome = getConfig()
+        .getString("welcome-message", "<green>Welcome!");
 }
 ```
 
@@ -113,7 +114,10 @@ for a path.
 
 ```kotlin
 @Serializable
-data class Offer(val item: String, @Range(min = 1, max = 64) val amount: Int = 1)
+data class Offer(
+    val item: String,
+    @Range(min = 1, max = 64) val amount: Int = 1,
+)
 
 @Serializable
 data class ShopSettings(
@@ -130,7 +134,7 @@ Nested sections are nested data classes. A section with keys you do not know in 
 **Before: FileConfiguration**
 
 ```java foreign
-reloadConfig();                       // a broken file gives you an empty or partial config
+reloadConfig(); // a broken file gives you an empty or partial config
 int maxPlayers = getConfig().getInt("max-players", 100);
 ```
 
@@ -150,10 +154,14 @@ try {
 private val reloadCommand = command("myplugin-reload") {
     permission = "myplugin.reload"
     executes {
-        val result = withAsync { settings.reload() }        // blocks on file I/O: never on a tick thread
+        // blocks on file I/O: never on a tick thread
+        val result = withAsync { settings.reload() }
         when (result) {
             is SculkResult.Success -> reply("<success>Reloaded.")
-            is SculkFailure -> reply("<danger>Not reloaded: <reason>", "reason" to result.describe())
+            is SculkFailure -> reply(
+                "<danger>Not reloaded: <reason>",
+                "reason" to result.describe(),
+            )
         }
     }
 }
@@ -168,7 +176,9 @@ To reload when an operator saves the file, and to run code on every change:
 
 ```kotlin
 settings.watch(sculk.scope) { failure -> logger.warning(failure.describe()) }
-settings.onChange { updated -> logger.info("Config reloaded: ${updated.maxPlayers} players.") }
+settings.onChange { updated ->
+    logger.info("Config reloaded: ${updated.maxPlayers} players.")
+}
 ```
 
 `watch` reloads a short debounce after the last write of a burst, 500 ms unless you pass another
@@ -183,14 +193,16 @@ that only does I/O.
 
 ```java foreign
 getConfig().set("max-players", 200);
-saveConfig();                          // drops the operator's comments
+saveConfig(); // drops the operator's comments
 ```
 
 **After: Sculk**
 
 ```kotlin
 settings.save(settings.value.copy(maxPlayers = 200))
-settings.update(mapOf("max-players" to "200"))      // by path, as text, for an editor
+
+// by path, as text, for an editor
+settings.update(mapOf("max-players" to "200"))
 ```
 
 Both run every check a load runs, keep the operator's comments, key order and unknown keys, and

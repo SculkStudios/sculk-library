@@ -18,9 +18,13 @@ and `location` stand for values you already hold. Calls marked **experimental** 
 import studio.sculk.paper.SculkPaperPlugin
 
 class MyPlugin : SculkPaperPlugin() {
-    override suspend fun start() { /* register everything here; a throw disables the plugin */ }
+    override suspend fun start() {
+        // Register everything here; a throw disables the plugin.
+    }
 
-    override fun stop() { /* optional: runs before the runtime closes */ }
+    override fun stop() {
+        // Optional: runs before the runtime closes.
+    }
 }
 ```
 
@@ -38,11 +42,15 @@ import studio.sculk.command.paper.player
 import studio.sculk.paper.teleportTo
 import kotlin.time.Duration.Companion.seconds
 
-val heal: CommandSpec = command("heal", "h") {           // name, then aliases
-    permission = "myplugin.heal"                          // a raw node; or permission(MyPermissions.heal)
-    val amount = double("amount", min = 1.0, max = 20.0).optional(20.0) // typed argument, read with this[amount]
+// The name, then aliases.
+val heal: CommandSpec = command("heal", "h") {
+    // A raw node; or permission(MyPermissions.heal).
+    permission = "myplugin.heal"
+    // A typed argument, read with this[amount].
+    val amount = double("amount", min = 1.0, max = 20.0).optional(20.0)
     cooldown(5.seconds)
-    player {                                              // players only, on the player's own thread
+    // Players only, on the player's own thread.
+    player {
         player.health = this[amount]
         reply("<success>Healed to <amount>.", "amount" to this[amount])
     }
@@ -50,8 +58,13 @@ val heal: CommandSpec = command("heal", "h") {           // name, then aliases
 
 val ping: CommandSpec = command("ping") {
     val target = onlinePlayer("target")
-    executes {                                            // anyone: players, console, command blocks
-        reply("<name>: <ping> ms", "name" to this[target].name, "ping" to this[target].ping)
+    // Anyone: players, console, command blocks.
+    executes {
+        reply(
+            "<name>: <ping> ms",
+            "name" to this[target].name,
+            "ping" to this[target].ping,
+        )
     }
 }
 
@@ -59,7 +72,8 @@ val spawn: CommandSpec = command("spawn") {
     player { player.teleportTo(player.world.spawnLocation) }
 }
 
-sculk.commands().register(heal, ping, spawn)              // in start()
+// In start().
+sculk.commands().register(heal, ping, spawn)
 ```
 
 | Call | What it does |
@@ -80,9 +94,17 @@ import studio.sculk.event.EventPriority
 import studio.sculk.event.listen
 import studio.sculk.event.observe
 
-sculk.events.listen<PlayerJoinEvent> { event -> event.joinMessage(null) }            // on the firing thread; may cancel
-sculk.events.listen<PlayerJoinEvent>(EventPriority.HIGH) { event -> event.player.sendMessage("Hi") }
-sculk.events.observe<PlayerQuitEvent> { event -> sculk.log.info("${event.player.name} left") } // suspends; cannot change the event
+// On the firing thread; may cancel.
+sculk.events.listen<PlayerJoinEvent> { event -> event.joinMessage(null) }
+
+sculk.events.listen<PlayerJoinEvent>(EventPriority.HIGH) { event ->
+    event.player.sendMessage("Hi")
+}
+
+// Suspends; cannot change the event.
+sculk.events.observe<PlayerQuitEvent> { event ->
+    sculk.log.info("${event.player.name} left")
+}
 ```
 
 Every listener ends with the plugin. `listen` returns a `SculkHandle`; `close()` it to stop earlier.
@@ -99,13 +121,27 @@ import studio.sculk.paper.teleportTo
 import studio.sculk.paper.withEntity
 import studio.sculk.paper.withRegion
 
-withEntity(entity) { entity.fireTicks = 0 }           // on the thread that owns the entity; Gone if it left
-withRegion(location) { location.block.type = Material.STONE } // on the thread that owns the block
-withGlobal { player.server.worlds.size }              // on the global thread: world list, game rules, time
-withAsync { java.nio.file.Files.readString(dataPath.resolve("motd.txt")) } // off every game thread
-delayTicks(20)                                        // waits a second without blocking a thread
-player.teleportTo(location)                           // teleports from the right thread on Folia
-sculk.scope.launch { /* a coroutine that ends when the plugin disables */ }
+// On the thread that owns the entity; Gone if it left.
+withEntity(entity) { entity.fireTicks = 0 }
+
+// On the thread that owns the block.
+withRegion(location) { location.block.type = Material.STONE }
+
+// On the global thread: world list, game rules, time.
+withGlobal { player.server.worlds.size }
+
+// Off every game thread.
+withAsync { java.nio.file.Files.readString(dataPath.resolve("motd.txt")) }
+
+// Waits a second without blocking a thread.
+delayTicks(20)
+
+// Teleports from the right thread on Folia.
+player.teleportTo(location)
+
+sculk.scope.launch {
+    // A coroutine that ends when the plugin disables.
+}
 ```
 
 `studio.sculk.execution` also has `withEntity(EntityRef)` and `withRegion(world, chunkX, chunkZ)` for
@@ -118,9 +154,20 @@ import studio.sculk.execution.ExecutionContext
 import studio.sculk.task.delayed
 import studio.sculk.task.repeating
 
-sculk.scope.repeating(periodTicks = 20 * 60) { /* every minute, on the global thread */ }
-sculk.scope.repeating(periodTicks = 20 * 300, context = ExecutionContext.Async) { /* autosave, off-thread */ }
-sculk.scope.delayed(delayTicks = 100) { /* once, five seconds from now */ }
+sculk.scope.repeating(periodTicks = 20 * 60) {
+    // Every minute, on the global thread.
+}
+
+sculk.scope.repeating(
+    periodTicks = 20 * 300,
+    context = ExecutionContext.Async,
+) {
+    // Autosave, off-thread.
+}
+
+sculk.scope.delayed(delayTicks = 100) {
+    // Once, five seconds from now.
+}
 ```
 
 ## Text
@@ -133,9 +180,16 @@ import studio.sculk.text.Text
 import studio.sculk.text.mm
 import studio.sculk.text.send
 
-player.send("<primary>Hello, <name>!", "name" to player.name)    // experimental; values are plain text
-val line = "<muted>Balance: <value><coins>".mm("coins" to 120)    // experimental; a Component
-val component = Text.DEFAULT.render("<success>Saved <file>.", "file" to "config.yml")
+// Experimental; values are plain text.
+player.send("<primary>Hello, <name>!", "name" to player.name)
+
+// Experimental; a Component.
+val line = "<muted>Balance: <value><coins>".mm("coins" to 120)
+
+val component = Text.DEFAULT.render(
+    "<success>Saved <file>.",
+    "file" to "config.yml",
+)
 ```
 
 The template is trusted; every value goes in as plain text, so `<red>` in a player's name is shown,
@@ -151,13 +205,24 @@ import studio.sculk.config.SculkConfig
 import studio.sculk.getOrThrow
 
 @Serializable
-data class Settings(@Comment("Coins a new player starts with.") @Range(min = 0, max = 10_000) val startingCoins: Int = 100)
+data class Settings(
+    @Comment("Coins a new player starts with.")
+    @Range(min = 0, max = 10_000)
+    val startingCoins: Int = 100,
+)
 
 suspend fun loadSettings() {
-    val config = SculkConfig.load<Settings>(dataPath.resolve("config.yml")).getOrThrow() // writes defaults if missing
+    // Writes the defaults if the file is missing.
+    val config = SculkConfig
+        .load<Settings>(dataPath.resolve("config.yml"))
+        .getOrThrow()
     val coins = config.value.startingCoins
-    config.reload()                                     // a SculkResult; the old value stays on failure
-    config.onChange { settings -> sculk.log.info("Starting coins: ${settings.startingCoins}") }
+
+    // A SculkResult; the old value stays on failure.
+    config.reload()
+    config.onChange { settings ->
+        sculk.log.info("Starting coins: ${settings.startingCoins}")
+    }
     config.save(config.value.copy(startingCoins = coins + 10))
 }
 ```
@@ -170,10 +235,14 @@ import studio.sculk.getOrElse
 import studio.sculk.getOrNull
 import studio.sculk.onFailure
 
-fun parsePort(text: String): SculkResult<Int> = SculkResult.catching("parse the port") { text.toInt() }
+fun parsePort(text: String): SculkResult<Int> =
+    SculkResult.catching("parse the port") { text.toInt() }
 
 suspend fun results() {
-    val port = parsePort("25565").getOrElse { failure -> sculk.log.warn(failure.describe()); 25565 }
+    val port = parsePort("25565").getOrElse { failure ->
+        sculk.log.warn(failure.describe())
+        25565
+    }
     val maybe: Int? = parsePort("x").getOrNull()
     parsePort("x").onFailure { failure -> player.sendMessage(failure.message) }
 }
@@ -193,20 +262,29 @@ import studio.sculk.inventory.Menus
 import studio.sculk.inventory.menu
 import studio.sculk.item.item
 
-val sword = item(Material.DIAMOND_SWORD) { name = "<aqua>Blade"; lore("<muted>Sharp."); enchant(Enchantment.SHARPNESS, 3) }
+val sword = item(Material.DIAMOND_SWORD) {
+    name = "<aqua>Blade"
+    lore("<muted>Sharp.")
+    enchant(Enchantment.SHARPNESS, 3)
+}
 
 data class Counter(val clicks: Int = 0)
 
 val counter: MenuSpec<Counter> = menu<Counter>(MenuLayout.chest(3)) {
     title("<primary>Clicker")
     render { state ->
-        slot(13, item(Material.EMERALD) { name = "Clicked ${state.clicks} times" }) { update { it.copy(clicks = it.clicks + 1) } }
+        val emerald = item(Material.EMERALD) {
+            name = "Clicked ${state.clicks} times"
+        }
+        slot(13, emerald) { update { it.copy(clicks = it.clicks + 1) } }
     }
 }
 
 suspend fun open() {
-    player.inventory.addItem(sword.create())               // an ItemStack, name and lore rendered
-    Menus(sculk).show(player, counter, Counter())          // create Menus once, in start()
+    // An ItemStack, name and lore rendered.
+    player.inventory.addItem(sword.create())
+    // Create Menus once, in start().
+    Menus(sculk).show(player, counter, Counter())
 }
 ```
 
@@ -222,11 +300,24 @@ import studio.sculk.presentation.hud
 
 suspend fun scoreboard() {
     val placeholders = PlaceholderRegistry(sculk.scope)
-    placeholders.global("server:online") { Bukkit.getOnlinePlayers().size }            // the tag <server_online>
-    placeholders.audience("player:ping") { (audience as? org.bukkit.entity.Player)?.ping } // per player: <player_ping>
+    // The tag <server_online>.
+    placeholders.global("server:online") { Bukkit.getOnlinePlayers().size }
+    // Per player: <player_ping>.
+    placeholders.audience("player:ping") {
+        (audience as? org.bukkit.entity.Player)?.ping
+    }
+
     val huds = Huds(sculk, placeholders)
-    val layout = hud { sidebar("<primary>My Server", "Online: <server_online>", "Ping: <player_ping>") }
-    sculk.events.listen<PlayerJoinEvent> { event -> huds.show(event.player, layout) }
+    val layout = hud {
+        sidebar(
+            "<primary>My Server",
+            "Online: <server_online>",
+            "Ping: <player_ping>",
+        )
+    }
+    sculk.events.listen<PlayerJoinEvent> { event ->
+        huds.show(event.player, layout)
+    }
 }
 ```
 
@@ -237,12 +328,14 @@ import studio.sculk.permission.PermissionDefault
 import studio.sculk.permission.PermissionGroup
 
 object MyPermissions : PermissionGroup("myplugin") {
-    val heal = permission("heal", "Heal a player")                       // myplugin.heal, operators by default
+    // myplugin.heal, operators by default.
+    val heal = permission("heal", "Heal a player")
     val spawn = permission("spawn", "Go to spawn", PermissionDefault.EVERYONE)
 }
 
 suspend fun permissions() {
-    sculk.permissions.register(MyPermissions)                            // in start()
+    // In start().
+    sculk.permissions.register(MyPermissions)
     val allowed = player.hasPermission(MyPermissions.spawn.node)
 }
 ```
@@ -264,10 +357,19 @@ import studio.sculk.getOrThrow
 data class Account(@Id val uuid: String, val coins: Long = 0)
 
 suspend fun storage() {
-    val database = Database.open(sculk.scope, Sqlite.file(dataPath.resolve("data.db"))).getOrThrow() // suspends
-    val accounts = database.repository<Account, String>("accounts").getOrThrow()                    // creates the table
-    accounts.upsert(Account(player.uniqueId.toString(), coins = 50)).getOrThrow()
-    val account: Account? = accounts.findById(player.uniqueId.toString()).getOrThrow()
+    val id = player.uniqueId.toString()
+
+    // Suspends.
+    val database = Database
+        .open(sculk.scope, Sqlite.file(dataPath.resolve("data.db")))
+        .getOrThrow()
+    // Creates the table.
+    val accounts = database
+        .repository<Account, String>("accounts")
+        .getOrThrow()
+
+    accounts.upsert(Account(id, coins = 50)).getOrThrow()
+    val account: Account? = accounts.findById(id).getOrThrow()
 }
 ```
 
@@ -285,7 +387,9 @@ import studio.sculk.command.command
 import studio.sculk.testkit.FakeCommandSource
 
 class HelloTest {
-    private val hello = command("hello") { executes { reply("Hello, <name>!", "name" to source.name) } }
+    private val hello = command("hello") {
+        executes { reply("Hello, <name>!", "name" to source.name) }
+    }
 
     @Test
     fun `hello greets the sender by name`() = runTest {

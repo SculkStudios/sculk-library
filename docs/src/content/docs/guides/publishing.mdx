@@ -1,6 +1,8 @@
 ---
 title: Publishing to Modrinth and Hangar
 description: "Upload the plugin jar to Modrinth and Hangar from the build, with tokens kept out of every checked-in file and a dry run that sends nothing."
+module: sculk-gradle-plugin
+since: '6.0'
 ---
 
 import { Aside } from '~/components/mdx';
@@ -73,7 +75,7 @@ In GitHub Actions:
 
 ## Dry run
 
-```
+```sh
 ./gradlew sculkPublish -Psculk.publish.dryRun=true
 ```
 

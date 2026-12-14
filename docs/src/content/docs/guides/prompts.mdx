@@ -48,9 +48,13 @@ sculk.scope.launch {
     }
     if (sure.getOrNull() != true) return@launch
 
-    val biome = prompts.choose(player, choiceQuestion<TownBiome>("<primary>Pick a biome") {
-        biomes.forEach { option(it, text.render("<name>", "name" to it.displayName), it.icon) }
-    }).getOrNull() ?: return@launch
+    val question = choiceQuestion<TownBiome>("<primary>Pick a biome") {
+        biomes.forEach {
+            val label = text.render("<name>", "name" to it.displayName)
+            option(it, label, it.icon)
+        }
+    }
+    val biome = prompts.choose(player, question).getOrNull() ?: return@launch
 
     towns.found(player, name, biome)
 }
@@ -101,10 +105,11 @@ import studio.sculk.chat.ChatInputs
 import studio.sculk.chat.chatPrompt
 
 sculk.scope.launch {
-    val answer = ChatInputs(sculk).ask(player, chatPrompt("<primary>What should the sign say?") {
+    val prompt = chatPrompt("<primary>What should the sign say?") {
         maxLength = 64
         timeout = 30.seconds
-    })
+    }
+    val answer = ChatInputs(sculk).ask(player, prompt)
 }
 ```
 
@@ -119,7 +124,13 @@ page number centred and an arrow at each end, measured with `GlyphWidths`.
 
 ```kotlin
 val pages = ChatPages(warps.all().sortedBy { it.name }, perPage = 8)
-pages.show(player, 0, ClickCallbacks(sculk), sculk.scope.resources, title = text.render("<primary>Warps")) { warp ->
+pages.show(
+    player,
+    0,
+    ClickCallbacks(sculk),
+    sculk.scope.resources,
+    title = text.render("<primary>Warps"),
+) { warp ->
     text.render("<primary><name>", "name" to warp.name)
 }
 ```
@@ -134,7 +145,8 @@ fun `a name longer than the limit is asked again`() = runTest {
     val prompts = FakePrompts()
     val name = async { prompts.text(player, "Name?") { maxLength = 5 } }
     runCurrent()
-    prompts.texts.single().answer("toolong")   // "<danger>At most 5 characters.", still open
+    // "<danger>At most 5 characters.", still open
+    prompts.texts.single().answer("toolong")
     prompts.texts.single().answer("Daisy")
     assertEquals(Answer.Given("Daisy"), name.await())
     assertEquals("text 'Name?' -> answered Daisy", prompts.snapshot())

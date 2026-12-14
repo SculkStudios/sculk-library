@@ -9,3 +9,25 @@
 
 /*
   Link: </llms.txt>; rel="describedby"; type="text/plain"
+
+# Content-hashed by Vite and Pagefind: a changed file gets a new name.
+/_astro/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/pagefind/index/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/pagefind/fragment/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Pagefind's entry files name the hashed index of the current build, so they must revalidate
+# after a deploy. Rules that match one path combine their headers, so none of these overlap.
+/pagefind/pagefind*
+  Cache-Control: public, max-age=0, must-revalidate
+
+/pagefind/wasm.*
+  Cache-Control: public, max-age=0, must-revalidate
+
+# The API reference's fonts keep fixed names, so they are cached for a week rather than for good.
+/fonts/*
+  Cache-Control: public, max-age=604800

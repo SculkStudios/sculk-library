@@ -40,8 +40,12 @@ import studio.sculk.execution.withAsync
 import studio.sculk.paper.withRegion
 
 suspend fun markSpawn(readBlockName: () -> String) {
-    val name = withAsync { readBlockName() }                         // was runTaskAsynchronously
-    withRegion(location) { location.block.type = Material.matchMaterial(name) ?: Material.STONE } // was runTask
+    // was runTaskAsynchronously
+    val name = withAsync { readBlockName() }
+    // was runTask
+    withRegion(location) {
+        location.block.type = Material.matchMaterial(name) ?: Material.STONE
+    }
 }
 ```
 

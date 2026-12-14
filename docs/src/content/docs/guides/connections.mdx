@@ -20,8 +20,10 @@ routing: the first server and where a kicked player goes next.
 
 ```kotlin title="build.gradle.kts"
 dependencies {
-    implementation("studio.sculk:sculk-connection-paper:6.0.0")    // Paper, Folia, Canvas
-    implementation("studio.sculk:sculk-connection-velocity:6.0.0") // Velocity
+    // Paper, Folia, Canvas
+    implementation("studio.sculk:sculk-connection-paper")
+    // Velocity
+    implementation("studio.sculk:sculk-connection-velocity")
 }
 ```
 
@@ -29,7 +31,8 @@ Create the services once, in `start`, before anyone can join:
 
 ```kotlin
 override suspend fun start() {
-    val connections = PaperConnections(sculk) // VelocityConnections(sculk) on a proxy
+    // VelocityConnections(sculk) on a proxy
+    val connections = PaperConnections(sculk)
 }
 ```
 
@@ -45,14 +48,23 @@ both may call a blocking driver: they run on a pool of their own, and the timeou
 the call underneath does not return.
 
 ```kotlin
-val profile = PreloadKey<Profile>("profile") { it.close() } // called when the value is no longer needed
+// The lambda is called when the value is no longer needed
+val profile = PreloadKey<Profile>("profile") { it.close() }
 
 connections.login.preload(profile, timeout = 3.seconds) { attempt ->
     database.loadProfile(attempt.playerId)
 }
 connections.login.gate("bans") { attempt ->
     val ban = attempt.preloaded(profile)?.ban
-    if (ban != null) LoginDecision.Deny(Text.DEFAULT.render("<red>Banned: <reason>", "reason" to ban.reason)) else LoginDecision.Allow
+    if (ban != null) {
+        val message = Text.DEFAULT.render(
+            "<red>Banned: <reason>",
+            "reason" to ban.reason,
+        )
+        LoginDecision.Deny(message)
+    } else {
+        LoginDecision.Allow
+    }
 }
 
 // Later, when the player has joined:
@@ -69,8 +81,16 @@ with "We could not load your data. Please try again in a moment." A gate exists 
 slow ban database must not let a banned player in. For data the player can do without, say so:
 
 ```kotlin
-connections.login.preload(cosmetics, onFailure = OnFailure.Allow) { attempt -> store.cosmetics(attempt.playerId) }
-connections.login.gate("queue", onFailure = OnFailure.Deny(Component.text("The queue is down, try again soon"))) { attempt -> queue.admit(attempt) }
+connections.login.preload(cosmetics, onFailure = OnFailure.Allow) { attempt ->
+    store.cosmetics(attempt.playerId)
+}
+
+val queueDown = OnFailure.Deny(
+    Component.text("The queue is down, try again soon"),
+)
+connections.login.gate("queue", onFailure = queueDown) { attempt ->
+    queue.admit(attempt)
+}
 ```
 
 Context: gates and preloads run on a Sculk pool while Paper's authenticator thread (or Velocity's login
@@ -83,7 +103,11 @@ A step runs before the player is in the world: accept the rules, pick a language
 
 ```kotlin
 connections.steps.step("rules", order = 10, timeout = 2.minutes) { player ->
-    if (rules.accepted(player.playerId)) StepResult.Continue else StepResult.Disconnect(Component.text("Rules declined"))
+    if (rules.accepted(player.playerId)) {
+        StepResult.Continue
+    } else {
+        StepResult.Disconnect(Component.text("Rules declined"))
+    }
 }
 ```
 
@@ -100,7 +124,9 @@ transfers. Keys are typed and live in your plugin's namespace:
 ```kotlin
 val theme = connections.cookieKey("theme", CookieCodec.utf8)
 connections.cookies.store(player.uniqueId, theme, "dark")
-val read: SculkResult<String?> = connections.cookies.read(player.uniqueId, theme) // null: no cookie
+// null: no cookie
+val read: SculkResult<String?> =
+    connections.cookies.read(player.uniqueId, theme)
 ```
 
 <Aside type="danger" title="A cookie is whatever the client says it is">
@@ -112,8 +138,10 @@ val read: SculkResult<String?> = connections.cookies.read(player.uniqueId, theme
 copied from another key or is past its lifetime reads as `InvalidInput`:
 
 ```kotlin
-val signer = CookieSigner.of(cookieSecret).getOrThrow() // a Secret of at least 32 bytes
-val pass = connections.cookieKey("queue-pass", signer.signed(CookieCodec.utf8, lifetime = 10.minutes))
+// cookieSecret: a Secret of at least 32 bytes
+val signer = CookieSigner.of(cookieSecret).getOrThrow()
+val codec = signer.signed(CookieCodec.utf8, lifetime = 10.minutes)
+val pass = connections.cookieKey("queue-pass", codec)
 connections.cookies.store(player.uniqueId, pass, "priority")
 ```
 
@@ -144,16 +172,22 @@ connections.links.global(
     ServerLinks.builder()
         .link(LinkType.WEBSITE, "https://example.net")
         .link(Component.text("Discord"), "https://discord.gg/example")
-        .build().getOrThrow(),
+        .build()
+        .getOrThrow(),
 )
-connections.links.perPlayer { playerId -> if (staff.contains(playerId)) staffLinks else null }
+connections.links.perPlayer { playerId ->
+    if (staff.contains(playerId)) staffLinks else null
+}
 ```
 
 ## Client information
 
 ```kotlin
-val info = connections.clients.info(player.uniqueId) // locale, view distance, chat, hand, particles, brand
-connections.clients.onChange { playerId, changed -> locales.update(playerId, changed.locale) }
+// Locale, view distance, chat, hand, particles, brand
+val info = connections.clients.info(player.uniqueId)
+connections.clients.onChange { playerId, changed ->
+    locales.update(playerId, changed.locale)
+}
 ```
 
 ## Server list
@@ -164,10 +198,16 @@ name never becomes markup.
 
 ```kotlin
 val motd = Motd()
-val icon = Favicon.png(iconBytes).getOrThrow() // a 64x64 PNG
+// A 64x64 PNG
+val icon = Favicon.png(iconBytes).getOrThrow()
+val lines = listOf("<gold>Sculk Network", "<gray><online> online")
 connections.ping { request ->
     PingResponse(
-        description = motd.render(listOf("<gold>Sculk Network", "<gray><online> online"), mapOf("online" to online.get()), centred = true),
+        description = motd.render(
+            lines,
+            mapOf("online" to online.get()),
+            centred = true,
+        ),
         maxPlayers = 500,
         sample = listOf("Play now!"),
         favicon = icon,
@@ -178,7 +218,9 @@ connections.ping { request ->
 ## Spawn location (Paper)
 
 ```kotlin
-connections.spawnLocation { request -> if (request.isNewPlayer) tutorialSpawn else null }
+connections.spawnLocation { request ->
+    if (request.isNewPlayer) tutorialSpawn else null
+}
 ```
 
 From 1.21.9 the handler runs while the player configures (`spawnsWhileConfiguring`), before 1.21.9 on the

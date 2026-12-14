@@ -20,7 +20,7 @@ continue on the right thread, mob walks that end, goals that come back after a c
 
 ```kotlin title="build.gradle.kts"
 dependencies {
-    implementation("studio.sculk:sculk-entity:6.0.0")
+    implementation("studio.sculk:sculk-entity")
 }
 ```
 
@@ -114,7 +114,8 @@ On an entity you already have, on its own thread:
 withEntity(zombie) {
     zombie.setBaseAttribute(AttributeKey.MOVEMENT_SPEED, 0.35)
     val armour = zombie.baseAttribute(AttributeKey.ARMOR).getOrNull()
-    zombie.equip(EquipmentSlot.HEAD, EquipmentItem(item(Material.IRON_HELMET), dropChance = 0f))
+    val helmet = EquipmentItem(item(Material.IRON_HELMET), dropChance = 0f)
+    zombie.equip(EquipmentSlot.HEAD, helmet)
 }
 ```
 
@@ -124,9 +125,17 @@ attribute the entity type lacks; Minecraft clamps the value to the attribute's r
 ### Modifiers that end with a scope
 
 ```kotlin
-val haste = ScopedModifier(Key.key("myplugin", "haste"), 0.5, AttributeModifier.Operation.ADD_SCALAR)
-val boost = entities.modify(player, AttributeKey.MOVEMENT_SPEED, haste, event.scope).getOrThrow()
-boost.close()   // early; otherwise the event's scope removes it
+val haste = ScopedModifier(
+    Key.key("myplugin", "haste"),
+    0.5,
+    AttributeModifier.Operation.ADD_SCALAR,
+)
+val boost = entities
+    .modify(player, AttributeKey.MOVEMENT_SPEED, haste, event.scope)
+    .getOrThrow()
+
+// Early; otherwise the event's scope removes it
+boost.close()
 ```
 
 `modify` adds a transient modifier, one the server never saves, and hands back a `ModifierHandle`.
@@ -156,8 +165,8 @@ that let go of a persistent entity.
 The handle belongs to a scope, the plugin's unless `spawn(spec, at, scope)` names another. When it
 closes:
 
-- an entity that is not persistent is removed. One that is not persistent is also gone when its
-  chunk unloads, because the server does not save it.
+- an entity that is not persistent is removed. Such an entity is also gone when its chunk
+  unloads, because the server does not save it.
 - a persistent entity stays in the world and the handle lets go of it.
 
 `handle.remove()` removes the entity, persistent or not, and suspends until it is gone.
@@ -176,7 +185,9 @@ val result = zombie.teleportThen(gatePost) { arrived ->
     arrived.isGlowing = true
     arrived.location
 }
-if (result is TeleportResult.Arrived) logger.info("The guard is at ${result.value}")
+if (result is TeleportResult.Arrived) {
+    logger.info("The guard is at ${result.value}")
+}
 ```
 
 `teleportThen` teleports from the thread that owns the entity, as Paper requires, then runs the
@@ -206,8 +217,12 @@ that.
 ## Riding and seats
 
 ```kotlin
-player.mount(horse).getOrThrow()          // on the horse's thread
-horse.stack(listOf(player, parrot))       // the player rides the horse, the parrot rides the player
+// On the horse's thread
+player.mount(horse).getOrThrow()
+
+// The player rides the horse, the parrot rides the player
+horse.stack(listOf(player, parrot))
+
 player.dismount()
 ```
 
@@ -219,7 +234,8 @@ returns `InvalidInput`. A cancelled `EntityMountEvent` gives `MountRefused`. On 
 A seat puts a player on a spot with nothing to ride:
 
 ```kotlin
-val seat = entities.sit(player, bench.location.add(0.5, 0.3, 0.5), event.scope).getOrThrow()
+val spot = bench.location.add(0.5, 0.3, 0.5)
+val seat = entities.sit(player, spot, event.scope).getOrThrow()
 when (seat.awaitEnd()) {
     SeatEnd.DISMOUNTED -> player.sendMessage(Component.text("You stood up."))
     else -> Unit
@@ -241,7 +257,8 @@ so a seat, a display or a mob can be driven like a vehicle:
 ```kotlin
 val seat = entities.sit(player, cart.location, event.scope).getOrThrow()
 entities.controls(player, event.scope) { keys ->
-    // On the player's thread, once with the keys held now and again on every change.
+    // On the player's thread, once with the keys held now and again on
+    // every change.
     cart.speed = keys.ahead * 0.4
     cart.turn = keys.sideways * 5f
 }.getOrThrow()
@@ -258,7 +275,8 @@ Minecraft 1.21.2, so every supported version has it. `FakeEntities` records cont
 
 ```kotlin
 withEntity(target) {
-    target.hurt(Damage.by(Key.key("minecraft", "player_attack"), 6.0, causing = attacker))
+    val type = Key.key("minecraft", "player_attack")
+    target.hurt(Damage.by(type, 6.0, causing = attacker))
 }
 ```
 
@@ -297,7 +315,8 @@ and `leashTo(null)` lets it go.
 ```kotlin
 when (zombie.walkTo(gatePost, speed = 1.2, timeout = 20.seconds)) {
     WalkResult.ARRIVED -> logger.info("The guard is at the gate.")
-    WalkResult.UNREACHABLE, WalkResult.TIMED_OUT -> logger.info("The guard could not get there.")
+    WalkResult.UNREACHABLE, WalkResult.TIMED_OUT ->
+        logger.info("The guard could not get there.")
     WalkResult.GONE -> Unit
 }
 ```
@@ -315,7 +334,8 @@ nothing interrupts. A mob without AI does not walk. Following a moving target is
 ## Goals
 
 ```kotlin
-val returnToPost = mobGoal<Zombie>(NamespacedKey(plugin, "return_to_post"), GoalType.MOVE) {
+val key = NamespacedKey(plugin, "return_to_post")
+val returnToPost = mobGoal<Zombie>(key, GoalType.MOVE) {
     activateWhen { zombie -> zombie.location.distanceSquared(gatePost) > 9.0 }
     onStart { zombie -> zombie.pathfinder.moveTo(gatePost) }
     onStop { zombie -> zombie.pathfinder.stopPathfinding() }
@@ -344,8 +364,12 @@ running code of a disabled plugin. The handle ends by itself when the mob leaves
 under the same key replaces it. `FakeEntities` records these as `goals`.
 
 ```kotlin
-val guarding = entities.goal(zombie, 1, guardPlayer, scope = arena.scope).getOrThrow()
-guarding.close()   // or let the arena's scope close it
+val guarding = entities
+    .goal(zombie, 1, guardPlayer, scope = arena.scope)
+    .getOrThrow()
+
+// Or let the arena's scope close it
+guarding.close()
 ```
 
 Not covered: brain-driven mobs such as villagers, piglins and axolotls, whose behaviour Paper's Goal

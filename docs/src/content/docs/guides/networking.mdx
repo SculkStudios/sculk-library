@@ -20,9 +20,9 @@ secret all your servers share, so a player with a modified client cannot fake on
 
 ```kotlin title="build.gradle.kts"
 dependencies {
-    implementation("studio.sculk:sculk-network:6.0.0")
+    implementation("studio.sculk:sculk-network")
     // Optional: reach servers with nobody online, through Valkey or Redis.
-    implementation("studio.sculk:sculk-network-valkey:6.0.0")
+    implementation("studio.sculk:sculk-network-valkey")
 }
 ```
 
@@ -47,7 +47,11 @@ data class WhereIs(val player: String)
 data class Whereabouts(val server: String?)
 
 val PUNISHED = MessageType("myplugin:punished", Punished.serializer())
-val WHERE_IS = RequestType("myplugin:where-is", WhereIs.serializer(), Whereabouts.serializer())
+val WHERE_IS = RequestType(
+    "myplugin:where-is",
+    WhereIs.serializer(),
+    Whereabouts.serializer(),
+)
 ```
 
 Ids are lower-case namespaced keys of at most 64 characters. Payloads are encoded as CBOR; a field you
@@ -60,16 +64,23 @@ backend as it is named in `velocity.toml`, so the proxy can route to it.
 
 ```kotlin title="On Velocity" host=ProxyPlugin
 override suspend fun start() {
-    val secret = Secret(Files.readString(dataDirectory.resolve("network.secret")).trim())
-    val network = Network.open(sculk.scope, NetworkSettings(Network.PROXY, secret), PluginMessagingTransport(sculk.messaging))
-        .getOrThrow()
+    val file = dataDirectory.resolve("network.secret")
+    val secret = Secret(Files.readString(file).trim())
+    val network = Network.open(
+        sculk.scope,
+        NetworkSettings(Network.PROXY, secret),
+        PluginMessagingTransport(sculk.messaging),
+    ).getOrThrow()
 }
 ```
 
 ```kotlin title="On Paper"
 override suspend fun start() {
-    val network = Network.open(sculk.scope, NetworkSettings("lobby", secret), PluginMessagingTransport(sculk.messaging))
-        .getOrThrow()
+    val network = Network.open(
+        sculk.scope,
+        NetworkSettings("lobby", secret),
+        PluginMessagingTransport(sculk.messaging),
+    ).getOrThrow()
 }
 ```
 
@@ -109,14 +120,29 @@ has one listener per network; a second `listen` on the same type throws.
 
 ```kotlin title="On Velocity" host=ProxyPlugin
 network.respond(WHERE_IS, ExecutionContext.Proxy) { _, request ->
-    SculkResult.success(Whereabouts(proxy.getPlayer(request.player).flatMap { it.currentServer }.map { it.serverInfo.name }.orElse(null)))
+    val server = proxy.getPlayer(request.player)
+        .flatMap { it.currentServer }
+        .map { it.serverInfo.name }
+        .orElse(null)
+    SculkResult.success(Whereabouts(server))
 }
 ```
 
 ```kotlin title="On Paper"
-when (val answer = network.request(Network.PROXY, WHERE_IS, WhereIs("Steve"), timeout = 3.seconds)) {
-    is SculkResult.Success -> sender.sendMessage("Steve is on ${answer.value.server ?: "no server"}")
-    is SculkFailure -> sender.sendMessage("Could not ask the proxy: ${answer.describe()}")
+val answer = network.request(
+    Network.PROXY,
+    WHERE_IS,
+    WhereIs("Steve"),
+    timeout = 3.seconds,
+)
+when (answer) {
+    is SculkResult.Success -> {
+        val server = answer.value.server ?: "no server"
+        sender.sendMessage("Steve is on $server")
+    }
+    is SculkFailure -> {
+        sender.sendMessage("Could not ask the proxy: ${answer.describe()}")
+    }
 }
 ```
 
@@ -166,7 +192,8 @@ Nothing is queued. When there is no player the send fails at once with `NoCarrie
 `network.carrier(node)`, which returns an unavailable `Capability` with the reason:
 
 ```kotlin
-if (!network.carrier(Network.PROXY).isAvailable) return // nobody online: try again when someone joins
+// nobody online: try again when someone joins
+if (!network.carrier(Network.PROXY).isAvailable) return
 ```
 
 Frames on the channel `sculk:net` are 32 767 bytes at most. The proxy handles that channel before
@@ -181,8 +208,15 @@ online can talk, and the transport carries frames up to 1 MiB. A payload is stil
 
 ```kotlin
 override suspend fun start() {
-    val valkey = ValkeyConnection.open(sculk.scope, ValkeySettings("127.0.0.1", password = valkeyPassword)).getOrThrow()
-    val network = Network.open(sculk.scope, NetworkSettings("lobby", secret), ValkeyTransport(valkey)).getOrThrow()
+    val valkey = ValkeyConnection.open(
+        sculk.scope,
+        ValkeySettings("127.0.0.1", password = valkeyPassword),
+    ).getOrThrow()
+    val network = Network.open(
+        sculk.scope,
+        NetworkSettings("lobby", secret),
+        ValkeyTransport(valkey),
+    ).getOrThrow()
 }
 ```
 
@@ -228,11 +262,16 @@ in `runTest`, give it `backgroundScope` and deliver with `runCurrent()` or `adva
 @Test
 fun `the proxy answers where a player is`() = runTest {
     val network = FakeNetwork(backgroundScope)
-    network.node(Network.PROXY).respond(WHERE_IS, ExecutionContext.Proxy) { _, _ -> SculkResult.success(Whereabouts("lobby")) }
+    network.node(Network.PROXY)
+        .respond(WHERE_IS, ExecutionContext.Proxy) { _, _ ->
+            SculkResult.success(Whereabouts("lobby"))
+        }
     val lobby = network.node("lobby")
 
-    assertEquals(Whereabouts("lobby"), lobby.request(Network.PROXY, WHERE_IS, WhereIs("Steve")).getOrThrow())
-    network.disconnect(Network.PROXY) // no carrier now: the next request fails with NoCarrier
+    val answer = lobby.request(Network.PROXY, WHERE_IS, WhereIs("Steve"))
+    assertEquals(Whereabouts("lobby"), answer.getOrThrow())
+    // no carrier now: the next request fails with NoCarrier
+    network.disconnect(Network.PROXY)
 }
 ```
 
@@ -242,10 +281,19 @@ connect and disconnect, so you can test both sides of a conversation in one test
 
 ```kotlin
 val wires = FakePluginNetwork()
-val proxy = Network.open(proxyRuntime.scope, NetworkSettings(Network.PROXY, secret), PluginMessagingTransport(wires.proxy)).getOrThrow()
-val lobby = Network.open(lobbyRuntime.scope, NetworkSettings("lobby", secret), PluginMessagingTransport(wires.server("lobby"))).getOrThrow()
+val proxy = Network.open(
+    proxyRuntime.scope,
+    NetworkSettings(Network.PROXY, secret),
+    PluginMessagingTransport(wires.proxy),
+).getOrThrow()
+val lobby = Network.open(
+    lobbyRuntime.scope,
+    NetworkSettings("lobby", secret),
+    PluginMessagingTransport(wires.server("lobby")),
+).getOrThrow()
 
-wires.connect("Steve", "lobby") // without this there is no carrier, as on a real network
+// without this there is no carrier, as on a real network
+wires.connect("Steve", "lobby")
 ```
 
 `wires.clientSends(player, channel, payload)` sends what a modified client could, to check your

@@ -22,9 +22,9 @@ screen, so nobody walks around untextured, and a player who declines is told why
 
 ```kotlin title="build.gradle.kts"
 dependencies {
-    implementation("studio.sculk:sculk-resourcepack:6.0.0")
+    implementation("studio.sculk:sculk-resourcepack")
     // Only to serve packs from the plugin itself:
-    implementation("studio.sculk:sculk-resourcepack-ktor:6.0.0")
+    implementation("studio.sculk:sculk-resourcepack-ktor")
     compileOnly("io.ktor:ktor-server-cio:3.6.2")
 }
 ```
@@ -50,16 +50,26 @@ import studio.sculk.web.WebSettings
 override suspend fun start() {
     val host = EmbeddedPackHost.open(
         sculk.scope,
-        PackHostSettings(WebSettings(port = 8163, host = "0.0.0.0"), publicUrl = URI.create("https://packs.example.com")),
+        PackHostSettings(
+            WebSettings(port = 8163, host = "0.0.0.0"),
+            publicUrl = URI.create("https://packs.example.com"),
+        ),
     ).getOrThrow()
-    val hosted = withAsync { host.publish("ui", buildPack().toZip()) }.getOrThrow()
+    val hosted = withAsync { host.publish("ui", buildPack().toZip()) }
+        .getOrThrow()
 
     val packs = ResourcePacks(
         sculk,
         listOf(
             JoinPack(
-                hosted.descriptor(owner = name, prompt = "<gold>Our menus need this pack, <player>.", required = true),
-                RequiredPackPolicy.Kick("<red>The pack is required to play here (<state>)."),
+                hosted.descriptor(
+                    owner = name,
+                    prompt = "<gold>Our menus need this pack, <player>.",
+                    required = true,
+                ),
+                RequiredPackPolicy.Kick(
+                    "<red>The pack is required to play here (<state>).",
+                ),
             ),
         ),
     )
@@ -116,10 +126,20 @@ name never becomes markup. `<state>` is the final state, such as `DECLINED`, or 
 
 ```kotlin
 val stack = packs.stack(player) ?: return
-val attempt = stack.offer(seasonal.descriptor(owner = name, prompt = "<green>Winter textures?"))
+val descriptor = seasonal.descriptor(
+    owner = name,
+    prompt = "<green>Winter textures?",
+)
+val attempt = stack.offer(descriptor)
 when (val answer = attempt.await(60.seconds)) {
-    is SculkResult.Success -> if (answer.value == PackState.LOADED) player.sendRichMessage("<green>Enjoy!")
-    is SculkFailure -> logger.info("${player.name} has not answered: ${answer.message}")
+    is SculkResult.Success -> {
+        if (answer.value == PackState.LOADED) {
+            player.sendRichMessage("<green>Enjoy!")
+        }
+    }
+    is SculkFailure -> {
+        logger.info("${player.name} has not answered: ${answer.message}")
+    }
 }
 ```
 
@@ -138,11 +158,19 @@ client that already holds a pack does not download it again. Proxy packs from
 ```kotlin
 class NetworkPack(sculk: VelocityRuntime, hostedUrl: URI, sha1: Sha1) {
     private val packs = VelocityPacks(sculk)
-    private val network = PackDescriptor(PackIds.proxy("network", "ui"), hostedUrl, sha1, prompt = "<gold>The network pack, <player>", required = true)
+    private val network = PackDescriptor(
+        PackIds.proxy("network", "ui"),
+        hostedUrl,
+        sha1,
+        prompt = "<gold>The network pack, <player>",
+        required = true,
+    )
 
     init {
         sculk.events.listen<ServerPostConnectEvent> { event ->
-            if (event.previousServer == null) packs.stack(event.player).offer(network)
+            if (event.previousServer == null) {
+                packs.stack(event.player).offer(network)
+            }
         }
     }
 }
@@ -168,9 +196,15 @@ returns its `LOADED` attempt.
 ## Pack metadata for this server
 
 ```kotlin
-val format = PackFormat.ofServer().getOrThrow()  // 46 on 1.21.4, 97.1 on 26.3
+// 46 on 1.21.4, 97.1 on 26.3
+val format = PackFormat.ofServer().getOrThrow()
 val meta = PackMeta("My plugin UI", PackFormatRange(PackFormat(46), format))
-val pack = PackFiles.of(mapOf("pack.mcmeta" to meta.toJson().toByteArray(), /* assets */))
+val pack = PackFiles.of(
+    mapOf(
+        "pack.mcmeta" to meta.toJson().toByteArray(),
+        /* assets */
+    ),
+)
 ```
 
 The format comes from the server jar's own version file, so a new Minecraft version needs no
@@ -187,6 +221,8 @@ pack built at run time and one built by `./gradlew build` follow the same rules.
 
 ```kotlin
 val ruby = ResourceId.of("shop:item/ruby")
+val glowing = ItemModel.Model(ResourceId.of("shop:item/ruby_glowing"))
+
 val built = PackBuilder("shop")
     .texture(ruby, rubyPng)
     .model(ruby, ModelFile.generated(ruby))
@@ -195,20 +231,25 @@ val built = PackBuilder("shop")
         ItemModelDefinition(
             ItemModel.Select(
                 SelectProperty.customModelData(0),
-                listOf(SelectCase.of(ItemModel.Model(ResourceId.of("shop:item/ruby_glowing")), "glowing")),
+                listOf(SelectCase.of(glowing, "glowing")),
                 fallback = ItemModel.Model(ruby),
             ),
         ),
     )
-    .equipment(ResourceId.of("shop:ruby"), EquipmentModel.armour(ResourceId.of("shop:ruby")))
+    .equipment(
+        ResourceId.of("shop:ruby"),
+        EquipmentModel.armour(ResourceId.of("shop:ruby")),
+    )
     .sound("ui.buy", SoundEvent(listOf(Sound(ResourceId.of("shop:ui/buy")))))
     .soundFile(ResourceId.of("shop:ui/buy"), buyOgg)
     .language(Language("en_us", mapOf("item.shop.ruby" to "Ruby")))
     .glyph(GlyphSpec("coin", ResourceId.of("shop:font/coin.png"), ascent = 7))
     .shiftFont()
-    .build().getOrThrow()
+    .build()
+    .getOrThrow()
 
-val meta = PackMeta("Shop", PackFormatRange(PackFormat(46), PackFormat.ofServer().getOrThrow()))
+val serverFormat = PackFormat.ofServer().getOrThrow()
+val meta = PackMeta("Shop", PackFormatRange(PackFormat(46), serverFormat))
 val files = built.toPackFiles(meta)
 files.check(meta.formats).forEach { sculk.log.warn(it.toString()) }
 val hosted = host.publish("shop", files.toZip()).getOrThrow()
@@ -228,8 +269,14 @@ the client merges a pack stack: font providers concatenate, atlas sources, `soun
 language keys unite, and any other file that differs is a conflict.
 
 ```kotlin
-val merged = PackMerger.merge(listOf(PackContribution("Shop", shop.files), PackContribution("Hud", hud.files)))
-merged.conflicts.forEach { sculk.log.warn(it.toString()) }  // the earlier contribution's file is kept
+val merged = PackMerger.merge(
+    listOf(
+        PackContribution("Shop", shop.files),
+        PackContribution("Hud", hud.files),
+    ),
+)
+// the earlier contribution's file is kept
+merged.conflicts.forEach { sculk.log.warn(it.toString()) }
 val files = merged.requireNoConflicts().getOrThrow().toPackFiles(meta)
 ```
 
@@ -275,8 +322,14 @@ without a rasteriser; their glyphs keep the vanilla widths and the scan logs a n
 ```kotlin
 val packs = FakeResourcePacks(listOf(join))
 val stack = packs.connect(playerId)
-stack.answer(join.pack.id, PackState.ACCEPTED, PackState.DOWNLOADED, PackState.LOADED)
-assertEquals(SculkResult.success(PackState.LOADED), stack.attempts.single().await(1.seconds))
+stack.answer(
+    join.pack.id,
+    PackState.ACCEPTED,
+    PackState.DOWNLOADED,
+    PackState.LOADED,
+)
+val loaded = stack.attempts.single().await(1.seconds)
+assertEquals(SculkResult.success(PackState.LOADED), loaded)
 ```
 
 `FakeResourcePacks`, `FakePackStack` and `FakePackHost` are in `studio.sculk.resourcepack.testing`.

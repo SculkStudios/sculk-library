@@ -560,7 +560,40 @@ Behaviour:
 
 ## Migrate
 
-Apply `id("studio.sculk")` to the 5.x project and run `./gradlew sculkMigrate`: a dry run that prints, and
+### Before you start
+
+- **Gradle 9.7 or newer** on the 5.x project's wrapper, which the `studio.sculk` plugin requires
+  (`./gradlew wrapper --gradle-version 9.7`). Gradle 9 runs on JDK 17 or newer.
+- **Kotlin 2.4 or newer** for the plugin's own code; Sculk 6 is built with 2.5.0, which is recommended.
+- **JDK 21** to build and run on Paper 1.21.x, **JDK 25** for Paper 26.x, Canvas and Velocity 4. Sculk's jars are
+  JVM 21 bytecode either way (`COMPATIBILITY.md`).
+- **Maven Central** in plugin resolution. The `studio.sculk` plugin is published there, not on the Gradle Plugin
+  Portal, so `settings.gradle.kts` needs:
+
+  ```kotlin
+  pluginManagement {
+      repositories {
+          mavenCentral()
+          gradlePluginPortal()
+      }
+  }
+  ```
+
+- **The plugin** in the 5.x project's `build.gradle.kts`, beside the plugins it already applies:
+
+  ```kotlin
+  plugins {
+      id("studio.sculk") version "6.0.0"
+  }
+  ```
+
+  A multi-project build applies it in each subproject that uses Sculk.
+
+Commit or stash the project first, so the report and the rewrite are easy to review as a diff.
+
+### Run it
+
+With the plugin applied, run `./gradlew sculkMigrate`: a dry run that prints, and
 writes to `build/reports/sculk/migrate.txt`, what it would change and what needs a person.
 `./gradlew sculkMigrate --apply` writes the changes; a second run changes nothing. It works on the project it is
 applied to, so run it in each subproject of a multi-project build. The table it uses is
@@ -568,8 +601,8 @@ applied to, so run it in each subproject of a multi-project build. The table it 
 
 | Rewritten | Example |
 | --- | --- |
-| JitPack coordinates in `build.gradle(.kts)`, `settings.gradle(.kts)` and `gradle/libs.versions.toml` | `com.github.SculkStudios.sculk-library:sculk-platform:5.2.0` → `studio.sculk:sculk-paper:<6 version>` |
-| Catalog versions named `sculk*` with a 5.x value | `sculk = "5.2.0"` → `sculk = "<6 version>"` |
+| JitPack coordinates in `build.gradle(.kts)`, `settings.gradle(.kts)` and `gradle/libs.versions.toml` | `com.github.SculkStudios.sculk-library:sculk-platform:5.2.0` → `studio.sculk:sculk-paper:6.0.0` |
+| Catalog versions named `sculk*` with a 5.x value | `sculk = "5.2.0"` → `sculk = "6.0.0"` |
 | Imports of classes that moved package or were renamed | `studio.sculk.discord.webhook.DiscordWebhook` → `studio.sculk.discord.DiscordWebhook`; `studio.sculk.platform.SculkPlugin` → `studio.sculk.paper.SculkPaperPlugin`, and its uses in that file |
 | Wildcard imports of folded packages | `studio.sculk.discord.message.*` → `studio.sculk.discord.*`, merged with any duplicate |
 
@@ -580,7 +613,7 @@ Reported with file and line, never rewritten: imports from a 5 package that has 
 `SculkTheme`, `MinecraftFont`, `LegacyCodes`; a JitPack repository. Behaviour changes (below) are never
 detected; read them.
 
-## Procedure
+### Procedure
 
 1. Run `./gradlew sculkMigrate` on the 5.x project for the report, then `sculkMigrate --apply`.
 2. Replace module coordinates per the table above and import the 6 BOM.

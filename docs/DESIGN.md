@@ -9,13 +9,15 @@ colors:
   current: "#1a1a1a"
   rule: "#1f1f1f"
   rule-strong: "#2e2e2e"
+  control: "#5c5c5c"
+  control-hover: "#8a8a8a"
   heading: "#ffffff"
   text: "#ededed"
   text-2: "#a1a1a1"
   text-3: "#8f8f8f"
-  good: "#a6e3a1"
-  partial: "#f9e2af"
-  bad: "#f38ba8"
+  good: "#7ee787"
+  partial: "#ffd166"
+  bad: "#ff6b8b"
 typography:
   display:
     fontFamily: "'Poppins', system-ui, sans-serif"
@@ -65,7 +67,7 @@ typography:
     fontSize: "13px"
     fontWeight: 400
   code:
-    fontFamily: "'JetBrains Mono Variable', ui-monospace, monospace"
+    fontFamily: "'Geist Mono Variable', ui-monospace, monospace"
     fontSize: "14px"
     fontWeight: 400
     lineHeight: 1.7
@@ -161,14 +163,14 @@ A developer reference in white and grey on OLED true black, in the family of the
 
 The frame is centred: a navigation rail, a reading column and a right margin form one composition with a sticky masthead above. Every guide carries the same answers in the same places: a one-sentence summary under the title, what is on the page, which platforms support it (support marks) and which thread runs its code. On wide screens these sit in the margin with the table of contents first; below 1240px the margin gives way to a support sentence and a collapsible table of contents under the summary. One Platform control in the masthead re-marks the whole site.
 
-Code blocks are the one place with a theme of their own: Catppuccin Mocha, the owner's editor theme, upright and lifted to high contrast. Poppins sets every word of interface and prose; JetBrains Mono sets code, version numbers and keys.
+Code blocks are the one place with a theme of their own: Sculk, Catppuccin Mocha's token roles recoloured at Dracula-like saturation for the black page, with neutral greys and Sculk teal, set upright. Poppins sets every word of interface and prose; Geist Mono sets code, version numbers and keys.
 
 **Key Characteristics:**
 - One true-black ground (#000) for masthead, rail, column and margin.
 - White and grey text only; headings pure white, body near white.
 - Colour reserved for support and status: green full, yellow partial, red none.
-- Poppins throughout; JetBrains Mono for code and numbers.
-- Catppuccin Mocha inside code blocks and nowhere else.
+- Poppins throughout; Geist Mono for code and numbers.
+- The Sculk code theme inside code blocks and nowhere else.
 - Centred three-column frame: rail, column, margin.
 - Navigation in familiar feature names, each category with a small stroke icon.
 
@@ -179,7 +181,7 @@ A monochrome interface on true black, with three signal colours that only ever m
 ### Primary
 - **Support Green** (good): a filled mark for full support; the Tip icon in asides.
 - **Support Yellow** (partial): a half-filled mark for partial support; the Caution icon.
-- **Support Red** (bad): a hollow ring for no support; the Danger icon and, at 50% alpha, the Danger aside border. The three hues are Catppuccin Mocha's green, yellow and red, so they sit in tune with the code blocks.
+- **Support Red** (bad): a hollow ring for no support; the Danger icon and, at 50% alpha, the Danger aside border. The three hues are the Sculk code theme's green, yellow and red, so they sit in tune with the code blocks.
 
 ### Neutral
 - **True Black** (ground): the page, masthead, rail, column and margin. The sheet token resolves to the same value.
@@ -188,7 +190,8 @@ A monochrome interface on true black, with three signal colours that only ever m
 - **Raised Grey** (raised): the search trigger, inline code, hover fills on cards, footer links, search results and the Copy page button.
 - **Current Grey** (current): the active rail item and the support row for the selected platform.
 - **Hairline** (rule): column dividers, list borders, table rows, the masthead's bottom edge.
-- **Strong Hairline** (rule-strong): card, button, input and code block borders; table head rules.
+- **Strong Hairline** (rule-strong): card, aside and code block borders; table head rules.
+- **Control Grey** (control, #5c5c5c): the edge of a control (search trigger, platform select, menu toggle, Copy page), 3:1 against black for WCAG 1.4.11; hover lifts it to control-hover (#8a8a8a).
 - **Pure White** (heading): page titles, section headings, feature card titles, link hover.
 - **Near White** (text): body text, link text, the primary button fill.
 - **Grey** (text-2): secondary text, rail links at rest, captions, card descriptions.
@@ -199,13 +202,13 @@ A monochrome interface on true black, with three signal colours that only ever m
 
 **The Signal Rule.** Green, yellow and red mean support level (or the matching aside type) and nothing else. Links, the current page, focus and buttons stay white and grey.
 
-**The White Text Rule.** Text is neutral white or grey. It never takes Catppuccin's blue-tinted text colour or any other tint.
+**The White Text Rule.** Text is neutral white or grey. It never takes a blue-tinted text colour or any other tint.
 
 ## Typography
 
 **Display Font:** Poppins (with system-ui, sans-serif), weights 600 and 700
 **Body Font:** Poppins (with system-ui, sans-serif), weights 400 and 500
-**Label/Mono Font:** JetBrains Mono Variable (with ui-monospace, monospace)
+**Label/Mono Font:** Geist Mono Variable (with ui-monospace, monospace)
 
 **Character:** One geometric sans for everything a reader reads, tightened slightly at heading sizes; a mono only where the text is code or a number to copy.
 
@@ -218,14 +221,14 @@ A monochrome interface on true black, with three signal colours that only ever m
 - **Nav** (400, 14.5px, 1.45): rail links; 500 on the current page. Table of contents links are 14px (13.5px at depth 3).
 - **Label** (600, 14px, sentence case): rail category names and margin section labels ("Where it runs", "Support", "On this page").
 - **Small** (400, 13px): breadcrumb and page meta; 12.5px for footnotes and badges.
-- **Code** (JetBrains Mono, 14px, 1.7): code blocks. Inline code is 0.86em on a raised grey chip. Version numbers and keyboard keys also use the mono.
+- **Code** (Geist Mono, 14px, 1.7): code blocks. Inline code is 0.86em on a raised grey chip. Version numbers and keyboard keys also use the mono.
 
 ### Named Rules
-**The One Family Rule.** Poppins sets all interface and prose text, headings included. JetBrains Mono is for code, numbers, keys and paths only.
+**The One Family Rule.** Poppins sets all interface and prose text, headings included. Geist Mono is for code, numbers, keys and paths only.
 
 **The Sentence Case Rule.** Labels are sentence case at normal letter spacing. Hierarchy comes from weight and white versus grey.
 
-**The Upright Code Rule.** Code is never italic; Catppuccin's italic functions and types are set upright.
+**The Upright Code Rule.** Code is never italic; the theme's italic functions and types are set upright.
 
 ## Layout
 
@@ -254,7 +257,7 @@ Soft rectangles. Containers (cards, asides, code blocks, the dialog, footer link
 ### Buttons
 - **Shape:** gently rounded (8px).
 - **Primary:** near-white fill (#ededed) with black text, 600 weight, 44px tall, 20px side padding. Used once, for "Install Sculk" on the home page. Hover goes to pure white.
-- **Outline:** black fill, strong hairline border, near-white text, 32px tall ("Copy page"). Hover fills raised grey. The label confirms with "Copied".
+- **Outline:** black fill, control grey border, near-white text, 32px tall ("Copy page"). Hover fills raised grey. The label confirms with "Copied".
 - **Text links as actions:** secondary actions beside the primary are grey underlined links that turn white on hover.
 - **Focus:** a 2px near-white outline at 2px offset on every focusable element.
 
@@ -271,9 +274,9 @@ Soft rectangles. Containers (cards, asides, code blocks, the dialog, footer link
 - **Asides:** a neutral box with a small line icon and a title (Note, Tip, Caution, Danger). The icon takes the signal colour for Tip, Caution and Danger; only Danger also tints its border.
 
 ### Inputs / Fields
-- **Search trigger:** raised grey, strong hairline border, 8px radius, 38px tall, grey placeholder text, a Ctrl K key at the right. Ctrl K, Cmd K and / open the dialog.
+- **Search trigger:** raised grey, control grey border, 8px radius, 38px tall, grey placeholder text, a Ctrl K key at the right. Ctrl K, Cmd K and / open the dialog.
 - **Search dialog:** 640px wide at 12vh from the top, panel black, 10px radius. The field is borderless on transparent; results show a mono path, a white 600 title and a grey excerpt, with matches in white and underlined, not highlighted. The selected result fills raised grey.
-- **Platform select:** an outlined 34px box (8px radius) with a grey "Platform" label and the chosen platform in 600 white.
+- **Platform select:** a 34px box outlined in control grey (8px radius) with a grey "Platform" label and the chosen platform in 600 white.
 
 ### Navigation
 - **Rail:** categories in familiar feature names ("Setup", "Core concepts", "Commands and events", "Text and configs", "Player UI", "Items and content", "Reference"), each a 14px 600 white label with a 16px dim grey stroke icon. Links indent under a 1px rule, grey at rest, white on hover, and the current page is white 500 on current grey (6px radius). The rail scrolls the current page into view.
@@ -292,7 +295,7 @@ A short note in the margin naming the thread that runs a page's code, the lead i
 Every guide's description appears under its title at 18px in grey, with Copy page on the title's row and the edit link at the foot of the page.
 
 ### Code Blocks
-Catppuccin Mocha syntax on code black (#121212), with minimum syntax contrast raised to 7.5 so comments read clearly. 10px radius, strong hairline border, no shadow, JetBrains Mono 14px at 1.7. Title tabs share the block's fill, with a near-white underline on the active tab. Long lines wrap at word breaks and keep their indent; on phones they scroll instead.
+Sculk syntax on code black (#121212); every token colour clears 5.5:1, the floor set in the config, so none is lightened. 10px radius, strong hairline border, no shadow, Geist Mono 14px at 1.7. Title tabs share the block's fill, with a near-white underline on the active tab. Long lines wrap at word breaks and keep their indent; on phones they scroll instead.
 
 ## Do's and Don'ts
 
@@ -300,15 +303,15 @@ Catppuccin Mocha syntax on code black (#121212), with minimum syntax contrast ra
 - **Do** paint every frame region true black (#000) and separate regions with 1px hairlines.
 - **Do** keep interface text white and grey: pure white for headings, #ededed for body, #a1a1a1 and #8f8f8f for secondary text.
 - **Do** use green, yellow and red only for support level and the matching aside types, and always with a shape or word that carries the meaning without colour.
-- **Do** set every word of interface and prose in Poppins, and code, versions and keys in JetBrains Mono.
-- **Do** keep Catppuccin Mocha inside code blocks, set upright, at a minimum contrast of 7.5.
+- **Do** set every word of interface and prose in Poppins, and code, versions and keys in Geist Mono.
+- **Do** keep the Sculk code theme inside code blocks, set upright, at a minimum contrast of 5.5.
 - **Do** name navigation and features with the words developers search for ("Commands", "GUIs and menus", "Scoreboards and HUD", "Configs").
 - **Do** pair every icon or mark with a word label or a spoken label.
 - **Do** keep the frame centred as rail, column and margin.
 
 ### Don't:
 - **Don't** tint the ground or any panel with a hue, or give the reading column a different ground from the frame.
-- **Don't** use Catppuccin's blue-tinted text or its accent colours outside code blocks; only its green, yellow and red appear, as support signals.
+- **Don't** use the code theme's accent colours outside code blocks; only its green, yellow and red appear, as support signals.
 - **Don't** use purple or mauve accents anywhere in the interface.
 - **Don't** bring back the Atlas palette or style: bone text, terracotta or orange accents, teal and violet region colours, Archivo or Atkinson type, a chunk-grid page background, square support marks.
 - **Don't** set labels in uppercase with wide letter spacing.

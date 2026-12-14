@@ -35,13 +35,14 @@ plugins {
 
 Then run the generator:
 
-```
+```sh
 gradle sculkInit --name=MyPlugin --group=com.example
 ```
 
 It replaces the settings file with the project's own, writes the rest, and finishes with Gradle's `wrapper` task.
 Build it with `./gradlew build`, which compiles, runs the test and the [Doctor](/guides/doctor/), and start a test
-server with `./gradlew runServer`.
+server with `./gradlew runServer`; [the first run](/start/gradle-plugin/#run-a-server) asks you to accept the
+Minecraft EULA.
 
 ## Options
 
@@ -61,19 +62,23 @@ platform is refused before anything is written, and so is a directory that alrea
 
 ## What you get
 
-```
+```text
 my-plugin/
 ├── settings.gradle.kts         repositories, the foojay toolchain resolver
 ├── build.gradle.kts            kotlin("jvm"), studio.sculk, the sculk { } block
 ├── gradle.properties           configuration cache and build cache on
-├── .github/workflows/build.yml ./gradlew build on Java 21 and 25, the jar as an artifact
+├── .github/workflows/build.yml ./gradlew build on Java 21 and 25,
+│                               the jar as an artifact
 ├── gradlew, gradlew.bat, gradle/wrapper/
 └── src/
     ├── main/kotlin/com/example/myplugin/
-    │   ├── MyPlugin.kt         SculkPaperPlugin (or SculkVelocityPlugin) registering the commands
-    │   └── Commands.kt         the /hello CommandSpec, with nothing from the server in it
+    │   ├── MyPlugin.kt         SculkPaperPlugin (or SculkVelocityPlugin)
+    │   │                       registering the commands
+    │   └── Commands.kt         the /hello CommandSpec,
+    │                           with nothing from the server in it
     └── test/kotlin/com/example/myplugin/
-        └── CommandsTest.kt     runs /hello through CommandDispatcher with a FakeCommandSource
+        └── CommandsTest.kt     runs /hello through CommandDispatcher
+                                with a FakeCommandSource
 ```
 
 Paper projects compile on Java 21 against the oldest Paper Sculk supports and claim `api-version: 1.21.4`; Velocity

@@ -21,9 +21,9 @@ For slash commands, buttons and modals, `sculk-discord-jda` runs a bot on
 
 ```kotlin title="build.gradle.kts"
 dependencies {
-    implementation("studio.sculk:sculk-discord:6.0.0")
+    implementation("studio.sculk:sculk-discord")
     // Only for a bot: commands, buttons, selects and modals.
-    implementation("studio.sculk:sculk-discord-jda:6.0.0")
+    implementation("studio.sculk:sculk-discord-jda")
     compileOnly("net.dv8tion:JDA:6.7.0")
 }
 ```
@@ -54,20 +54,27 @@ import studio.sculk.discord.componentsMessage
 
 val status = componentsMessage {
     container(accentColor = 0x57F287) {
-        section(Thumbnail(MediaItem("https://cdn.example.com/icons/server.png"), description = "Server icon")) {
+        val icon = MediaItem("https://cdn.example.com/icons/server.png")
+        section(Thumbnail(icon, description = "Server icon")) {
             text("## <server> is online", "server" to serverName)
-            text("All systems normal · <players> players on <version>", "players" to online, "version" to version)
+            text(
+                "All systems normal · <players> players on <version>",
+                "players" to online,
+                "version" to version,
+            )
         }
         separator()
         text("### What changed\n- Spawn rebuilt for 26.3\n- Crates rebalanced")
-        gallery(GalleryItem(MediaItem("https://cdn.example.com/shots/spawn.png"), "The new spawn at dusk"))
+        val spawn = MediaItem("https://cdn.example.com/shots/spawn.png")
+        gallery(GalleryItem(spawn, "The new spawn at dusk"))
         separator()
         row {
             link("Open the store", "https://store.example.com")
             link("Read the changelog", "https://docs.example.com/changelog")
         }
         separator(divider = false)
-        text("-# Sculk Studios · <time>", "time" to DiscordMarkdown.timestamp(Instant.now()))
+        val now = DiscordMarkdown.timestamp(Instant.now())
+        text("-# Sculk Studios · <time>", "time" to now)
     }
 }
 ```
@@ -113,13 +120,16 @@ import studio.sculk.discord.DiscordWebhook
 import studio.sculk.discord.WebhookOptions
 
 // settings.statusWebhook: a Secret from your config
-val webhook = DiscordWebhook.parse(settings.statusWebhook).getOrElse { failure ->
-    logger.severe(failure.describe())
-    return
-}
+val webhook = DiscordWebhook
+    .parse(settings.statusWebhook)
+    .getOrElse { failure ->
+        logger.severe(failure.describe())
+        return
+    }
 
 sculk.scope.launch(Dispatchers.IO) {
-    when (val sent = webhook.send(status, WebhookOptions(username = "Status"))) {
+    val options = WebhookOptions(username = "Status")
+    when (val sent = webhook.send(status, options)) {
         is SculkResult.Success -> lastStatusId = sent.value.id
         is SculkFailure -> logger.warning(sent.describe())
     }
@@ -150,19 +160,33 @@ import studio.sculk.discord.DiscordBot
 import studio.sculk.discord.SlashCommand
 import studio.sculk.discord.jda.JdaBackend
 
-val bot = DiscordBot.open(sculk.scope, JdaBackend(settings.botToken)).getOrElse { failure ->
-    logger.severe(failure.describe())
-    return
-}
+val bot = DiscordBot
+    .open(sculk.scope, JdaBackend(settings.botToken))
+    .getOrElse { failure ->
+        logger.severe(failure.describe())
+        return
+    }
 
+val playerOption = CommandOption.Text("player", "Their name", required = true)
 bot.registerCommands(
-    listOf(SlashCommand("balance", "Show a player's balance", listOf(CommandOption.Text("player", "Their name", required = true)))),
+    listOf(
+        SlashCommand(
+            "balance",
+            "Show a player's balance",
+            listOf(playerOption),
+        ),
+    ),
 )
 
 bot.onCommand("balance") { interaction ->
     val name = interaction.text("player") ?: return@onCommand
     val coins = withGlobal { economy.balance(name) }
-    interaction.reply(ClassicMessage(DiscordMarkdown.render("<name> has <coins> coins", "name" to name, "coins" to coins).source), ephemeral = true)
+    val text = DiscordMarkdown.render(
+        "<name> has <coins> coins",
+        "name" to name,
+        "coins" to coins,
+    )
+    interaction.reply(ClassicMessage(text.source), ephemeral = true)
 }
 ```
 
@@ -205,7 +229,9 @@ Discord sent with the interaction; outside a guild there is none, and the check 
 
 ```kotlin
 bot.onButton("ban") { press ->
-    if (!press.requirePermissions(DiscordPermissions.BAN_MEMBERS)) return@onButton
+    if (!press.requirePermissions(DiscordPermissions.BAN_MEMBERS)) {
+        return@onButton
+    }
     // ...
 }
 ```
@@ -218,10 +244,20 @@ checkboxes.
 
 ```kotlin
 val report = Modal(
-    "report", "Report a player",
+    "report",
+    "Report a player",
     listOf(
         Label("Who", TextInput("who", maxLength = 16)),
-        Label("Reason", RadioGroup("reason", listOf(ChoiceOption("grief", "Griefing"), ChoiceOption("chat", "Chat abuse")))),
+        Label(
+            "Reason",
+            RadioGroup(
+                "reason",
+                listOf(
+                    ChoiceOption("grief", "Griefing"),
+                    ChoiceOption("chat", "Chat abuse"),
+                ),
+            ),
+        ),
         Label("Urgent", Checkbox("urgent")),
     ),
 )
@@ -229,7 +265,8 @@ bot.onButton("report") { it.openModal(report) }
 bot.onModal("report") { submit ->
     val reason = submit.choice("reason")
     val urgent = submit.checked("urgent")
-    submit.reply(ClassicMessage("Thanks, staff will look at it."), ephemeral = true)
+    val thanks = ClassicMessage("Thanks, staff will look at it.")
+    submit.reply(thanks, ephemeral = true)
 }
 ```
 
@@ -242,8 +279,10 @@ val discord = FakeDiscord()
 val bot = DiscordBot.open(scope, discord).getOrThrow()
 bot.registerCommands(commands).getOrThrow()
 
-val answer = discord.runCommand("balance", mapOf("player" to OptionValue.Text("Steve"))).awaitAnswer()
-assertEquals("Steve has 5 coins", ((answer as FakeAnswer.Reply).message as ClassicMessage).content)
+val options = mapOf("player" to OptionValue.Text("Steve"))
+val answer = discord.runCommand("balance", options).awaitAnswer()
+val reply = (answer as FakeAnswer.Reply).message as ClassicMessage
+assertEquals("Steve has 5 coins", reply.content)
 ```
 
 The fake refuses what no user could do: a command you never registered, a button on no message the

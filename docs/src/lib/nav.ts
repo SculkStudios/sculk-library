@@ -86,6 +86,7 @@ export const CATEGORIES: readonly { id: string; label: string; icon: string; pag
 		label: 'Migrating',
 		icon: 'layers',
 		pages: [
+			{ id: 'migrate/from-5', label: 'From Sculk 5' },
 			{ id: 'migrate/overview', label: 'Migration overview' },
 			{ id: 'migrate/commands', label: 'From ACF, Cloud, Lamp' },
 			{ id: 'migrate/menus', label: 'From InvUI, IF, triumph-gui' },

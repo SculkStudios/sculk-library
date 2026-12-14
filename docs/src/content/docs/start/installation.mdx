@@ -36,7 +36,9 @@ the [Maven plugin](/start/maven-plugin/) are there. Artifacts are signed by the 
 ## Choose how to declare Sculk
 
 A project from [`sculkInit`](/start/new-project/) or one using the [Sculk Gradle plugin](/start/gradle-plugin/)
-needs none of this. For an existing Gradle build, use the catalog; for Maven, the BOM.
+needs none of this. For an existing Gradle build, use the catalog; for Maven, the BOM. Your plugin class
+can stay a `JavaPlugin`: [attach Sculk](/start/first-plugin/#adding-sculk-to-a-plugin-you-already-have)
+in `onEnable` instead of extending `SculkPaperPlugin`.
 
 Every Sculk module shares one version. Three published artifacts let you write it once:
 
@@ -75,10 +77,12 @@ plugins {
 }
 
 dependencies {
-    // Compile against the oldest Paper you support; Sculk itself compiles against 1.21.4.
+    // Compile against the oldest Paper you support;
+    // Sculk itself compiles against 1.21.4.
     compileOnly("io.papermc.paper:paper-api:1.21.4-R0.1-SNAPSHOT")
 
-    implementation(platform(sculkLibs.bom)) // keeps Sculk modules other libraries bring in on the same version
+    // Keeps Sculk modules other libraries bring in on the same version.
+    implementation(platform(sculkLibs.bom))
     implementation(sculkLibs.paper)
     implementation(sculkLibs.commandsPaper)
     implementation(sculkLibs.config)
@@ -122,6 +126,9 @@ dependencies {
 `sculk-core` and `kotlinx-coroutines-core` with it. Add feature modules such as `sculk-commands-paper`, `sculk-text`,
 `sculk-config` or `sculk-inventory` only when you use them.
 
+The guides declare each module this way, without a version: the BOM, the catalog or the Gradle plugin
+supplies it.
+
 If your plugin supports only Paper 26.x, compile against `io.papermc.paper:paper-api:26.3.build.273-stable`
 with `jvmToolchain(25)` instead.
 
@@ -150,7 +157,7 @@ each module. `sculk-paper-all` has no jar of its own; declare it with `<type>pom
     <version>1.21.4-R0.1-SNAPSHOT</version>
     <scope>provided</scope>
   </dependency>
-  <!-- Everything for Paper; or list single modules such as sculk-paper instead. -->
+  <!-- Everything for Paper; or list single modules such as sculk-paper. -->
   <dependency>
     <groupId>studio.sculk</groupId>
     <artifactId>sculk-paper-all</artifactId>
@@ -206,7 +213,7 @@ tasks.shadowJar {
 
 Leave `minimize()` off, as the consumer rules in `LICENSING.md` require. Never shade the Paper or
 Velocity API, and never shade a GPL or proprietary plugin API; the reasons are in
-[`LICENSING.md`](https://github.com/SculkStudios/sculk-library/blob/dev/LICENSING.md).
+[`LICENSING.md`](https://github.com/SculkStudios/sculk-library/blob/main/LICENSING.md).
 
 <Aside>
   On Paper the preferred route is to let the server download Sculk through Paper's library loader
@@ -214,8 +221,49 @@ Velocity API, and never shade a GPL or proprietary plugin API; the reasons are i
   you, and the [Sculk Maven plugin](/start/maven-plugin/) writes the library list and checks the result.
 </Aside>
 
+## Declare the plugin
+
+The server finds your plugin through a descriptor in `src/main/resources`. The
+[Gradle plugin](/start/gradle-plugin/), the [Maven plugin](/start/maven-plugin/) and
+[`sculkInit`](/start/new-project/) write it for you; skip this section if you use one of them. By hand,
+write one of these two files.
+
+`plugin.yml` is the Bukkit-style descriptor that every Paper version reads:
+
+```yaml title="src/main/resources/plugin.yml"
+name: MyPlugin
+version: 1.0.0
+main: com.example.myplugin.MyPlugin
+api-version: "1.21.4"
+```
+
+`paper-plugin.yml` declares a Paper plugin, which gets its own class loader and can have a bootstrapper
+and a loader class. The required keys are the same:
+
+```yaml title="src/main/resources/paper-plugin.yml"
+name: MyPlugin
+version: 1.0.0
+main: com.example.myplugin.MyPlugin
+api-version: "1.21.4"
+```
+
+`main` is your plugin class: a `SculkPaperPlugin` subclass, or a `JavaPlugin` you keep that calls
+[`Sculk.attach`](/start/first-plugin/#adding-sculk-to-a-plugin-you-already-have). `api-version` is the
+oldest Paper you support; Sculk supports nothing older than 1.21.4.
+
+How Sculk reaches the server decides what else the descriptor holds:
+
+- **Shade it**, as in the section above. The jar carries Sculk, Kotlin and kotlinx, relocated, and the
+  descriptor needs nothing more. This works on every platform and is the simpler route by hand.
+- **Let Paper's library loader fetch it.** The jar holds only your classes and Paper downloads the
+  libraries from Maven Central at startup. In `plugin.yml` that is a `libraries:` list naming every
+  artifact with its exact version, because the BOM does not apply there; a `paper-plugin.yml` reads
+  no such list and needs a `PluginLoader` class instead. The Gradle and Maven plugins generate both,
+  which is why they are the usual way to take this route. Velocity has no library loader.
+
 ## Declare Folia support
 
-To run on Folia or Canvas, add `folia-supported: true` to `plugin.yml`; [Folia](/start/folia/) covers
-when to declare it and what else changes.
+To run on Folia or Canvas, add `folia-supported: true` to the descriptor from the previous section, in
+`plugin.yml` or `paper-plugin.yml` alike; [Folia](/start/folia/) covers when to declare it and what
+else changes.
 

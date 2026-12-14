@@ -18,22 +18,26 @@ Folia and Canvas.
 
 Generate it with the modules this page uses:
 
-```sh
+```sh long-lines
 gradle sculkInit --name=Warps --group=com.example --modules=config,inventory,items,presentation,placeholders,data-sqlite
 ```
 
-Add the serialization compiler plugin to the generated `build.gradle.kts`, beside `kotlin("jvm")`. The
-config file and the database read and write your classes through it:
+Add the serialization compiler plugin to the generated `build.gradle.kts`, beside `kotlin("jvm")`.
+`sculkInit` leaves it out because only a plugin that stores its own classes needs it; here the config
+file and the database read and write your classes through the serializers it generates:
 
 ```kotlin title="build.gradle.kts"
 plugins {
     kotlin("jvm") version "2.5.0"
-    kotlin("plugin.serialization") version "2.5.0" // the same version as kotlin("jvm")
+    // The same version as kotlin("jvm").
+    kotlin("plugin.serialization") version "2.5.0"
     id("studio.sculk") version "6.0.0"
 }
 ```
 
-The generator wrote a plugin class that registers one command. You will replace both files below:
+The generator wrote a plugin class that registers one command, and a test for that command. You will
+replace both files below, so delete the test now,
+`src/test/kotlin/com/example/warps/CommandsTest.kt`; it tests the `hello` command that step 2 removes:
 
 ```kotlin title="src/main/kotlin/com/example/warps/WarpsPlugin.kt" group=first-plugin
 package com.example.warps
@@ -82,14 +86,31 @@ import org.bukkit.Location
 import org.bukkit.entity.Player
 
 @Serializable
-data class Warp(val name: String, val world: String, val x: Double, val y: Double, val z: Double, val yaw: Float, val pitch: Float) {
+data class Warp(
+    val name: String,
+    val world: String,
+    val x: Double,
+    val y: Double,
+    val z: Double,
+    val yaw: Float,
+    val pitch: Float,
+) {
     /** Where the warp leads, or null while its world is not loaded. */
-    fun location(): Location? = Bukkit.getWorld(world)?.let { Location(it, x, y, z, yaw, pitch) }
+    fun location(): Location? =
+        Bukkit.getWorld(world)?.let { Location(it, x, y, z, yaw, pitch) }
 
     companion object {
         fun at(name: String, player: Player): Warp {
             val here = player.location
-            return Warp(name, player.world.name, here.x, here.y, here.z, here.yaw, here.pitch)
+            return Warp(
+                name,
+                player.world.name,
+                here.x,
+                here.y,
+                here.z,
+                here.yaw,
+                here.pitch,
+            )
         }
     }
 }
@@ -140,7 +161,11 @@ class WarpCommands(private val warps: Warps) {
         val name = word("name", maxLength = 32, pattern = Regex("[a-z0-9_-]+"))
         player {
             warps.save(Warp.at(this[name], player)).getOrElse { failure ->
-                fail("<danger>Could not save <name>: <reason>", "name" to this[name], "reason" to failure.message)
+                fail(
+                    "<danger>Could not save <name>: <reason>",
+                    "name" to this[name],
+                    "reason" to failure.message,
+                )
             }
             reply("<success>Saved warp <name>.", "name" to this[name])
         }
@@ -150,8 +175,14 @@ class WarpCommands(private val warps: Warps) {
         description = "Go to a warp"
         val name = word("name")
         player {
-            val target = warps.find(this[name]) ?: fail("<danger>There is no warp called <name>.", "name" to this[name])
-            val location = target.location() ?: fail("<danger>The world of <name> is not loaded.", "name" to target.name)
+            val target = warps.find(this[name]) ?: fail(
+                "<danger>There is no warp called <name>.",
+                "name" to this[name],
+            )
+            val location = target.location() ?: fail(
+                "<danger>The world of <name> is not loaded.",
+                "name" to target.name,
+            )
             player.teleportTo(location)
         }
     }
@@ -177,9 +208,12 @@ class WarpsPlugin : SculkPaperPlugin() {
 }
 ```
 
-Delete the generated `CommandsTest.kt`, which tests the `hello` command you replaced, then start a test
-server with `./gradlew runServer`, stand somewhere and run `/setwarp spawn`, walk away and run
-`/warp spawn`.
+Start a test server with `./gradlew runServer`. The first run downloads the Paper build Sculk is tested
+on into Gradle's cache and creates the server in `run/`. It does not accept the Minecraft EULA for you,
+so the server stops at once: read the [EULA](https://aka.ms/MinecraftEULA), set `eula=true` in
+`run/eula.txt` and run the task again. Join `localhost:25565`, type `op <your name>` in the server
+console (the terminal running Gradle) so you can run the commands, stand somewhere and run
+`/setwarp spawn`, walk away and run `/warp spawn`.
 
 ## 3. A config file
 
@@ -219,9 +253,12 @@ import studio.sculk.paper.SculkPaperPlugin
 
 class WarpsPlugin : SculkPaperPlugin() {
     override suspend fun start() {
-        val settings = SculkConfig.load<Settings>(dataPath.resolve("config.yml")).getOrThrow()
+        val settings = SculkConfig
+            .load<Settings>(dataPath.resolve("config.yml"))
+            .getOrThrow()
         val warps = Warps()
-        sculk.commands().register(*WarpCommands(warps) { settings.value }.all.toTypedArray())
+        val commands = WarpCommands(warps) { settings.value }
+        sculk.commands().register(*commands.all.toTypedArray())
     }
 }
 ```
@@ -235,7 +272,10 @@ import studio.sculk.command.paper.player
 import studio.sculk.getOrElse
 import studio.sculk.paper.teleportTo
 
-class WarpCommands(private val warps: Warps, private val settings: () -> Settings) {
+class WarpCommands(
+    private val warps: Warps,
+    private val settings: () -> Settings,
+) {
     private val setWarp: CommandSpec = command("setwarp") {
         description = "Save where you stand as a warp"
         permission = "warps.set"
@@ -243,10 +283,17 @@ class WarpCommands(private val warps: Warps, private val settings: () -> Setting
         player {
             val limit = settings().maxWarps
             if (warps.find(this[name]) == null && warps.all().size >= limit) {
-                fail("<danger>The server already has <limit> warps.", "limit" to limit)
+                fail(
+                    "<danger>The server already has <limit> warps.",
+                    "limit" to limit,
+                )
             }
             warps.save(Warp.at(this[name], player)).getOrElse { failure ->
-                fail("<danger>Could not save <name>: <reason>", "name" to this[name], "reason" to failure.message)
+                fail(
+                    "<danger>Could not save <name>: <reason>",
+                    "name" to this[name],
+                    "reason" to failure.message,
+                )
             }
             reply("<success>Saved warp <name>.", "name" to this[name])
         }
@@ -256,8 +303,14 @@ class WarpCommands(private val warps: Warps, private val settings: () -> Setting
         description = "Go to a warp"
         val name = word("name")
         player {
-            val target = warps.find(this[name]) ?: fail("<danger>There is no warp called <name>.", "name" to this[name])
-            val location = target.location() ?: fail("<danger>The world of <name> is not loaded.", "name" to target.name)
+            val target = warps.find(this[name]) ?: fail(
+                "<danger>There is no warp called <name>.",
+                "name" to this[name],
+            )
+            val location = target.location() ?: fail(
+                "<danger>The world of <name> is not loaded.",
+                "name" to target.name,
+            )
             player.teleportTo(location)
         }
     }
@@ -295,14 +348,20 @@ import studio.sculk.paper.teleportTo
 
 data class WarpPage(val page: Int = 0)
 
-fun warpMenu(warps: Warps, scope: SculkScope, settings: () -> Settings): MenuSpec<WarpPage> = menu<WarpPage>(MenuLayout.chest(6)) {
+fun warpMenu(
+    warps: Warps,
+    scope: SculkScope,
+    settings: () -> Settings,
+): MenuSpec<WarpPage> = menu<WarpPage>(MenuLayout.chest(6)) {
     title { settings().menuTitle }
     render { state ->
         val shown = paginate(
             slots = (0 until 45).toList(),
             entries = warps.all(),
             page = state.page,
-            icon = { warp -> item(Material.ENDER_PEARL) { name = "<white>${warp.name}" } },
+            icon = { warp ->
+                item(Material.ENDER_PEARL) { name = "<white>${warp.name}" }
+            },
         ) { warp ->
             close()
             val location = warp.location() ?: return@paginate
@@ -349,10 +408,17 @@ class WarpCommands(
         player {
             val limit = settings().maxWarps
             if (warps.find(this[name]) == null && warps.all().size >= limit) {
-                fail("<danger>The server already has <limit> warps.", "limit" to limit)
+                fail(
+                    "<danger>The server already has <limit> warps.",
+                    "limit" to limit,
+                )
             }
             warps.save(Warp.at(this[name], player)).getOrElse { failure ->
-                fail("<danger>Could not save <name>: <reason>", "name" to this[name], "reason" to failure.message)
+                fail(
+                    "<danger>Could not save <name>: <reason>",
+                    "name" to this[name],
+                    "reason" to failure.message,
+                )
             }
             reply("<success>Saved warp <name>.", "name" to this[name])
         }
@@ -362,8 +428,14 @@ class WarpCommands(
         description = "Go to a warp"
         val name = word("name")
         player {
-            val target = warps.find(this[name]) ?: fail("<danger>There is no warp called <name>.", "name" to this[name])
-            val location = target.location() ?: fail("<danger>The world of <name> is not loaded.", "name" to target.name)
+            val target = warps.find(this[name]) ?: fail(
+                "<danger>There is no warp called <name>.",
+                "name" to this[name],
+            )
+            val location = target.location() ?: fail(
+                "<danger>The world of <name> is not loaded.",
+                "name" to target.name,
+            )
             player.teleportTo(location)
         }
     }
@@ -388,10 +460,13 @@ import studio.sculk.paper.SculkPaperPlugin
 
 class WarpsPlugin : SculkPaperPlugin() {
     override suspend fun start() {
-        val settings = SculkConfig.load<Settings>(dataPath.resolve("config.yml")).getOrThrow()
+        val settings = SculkConfig
+            .load<Settings>(dataPath.resolve("config.yml"))
+            .getOrThrow()
         val warps = Warps()
         val menu = warpMenu(warps, sculk.scope) { settings.value }
-        val commands = WarpCommands(warps, Menus(sculk), menu) { settings.value }
+        val menus = Menus(sculk)
+        val commands = WarpCommands(warps, menus, menu) { settings.value }
         sculk.commands().register(*commands.all.toTypedArray())
     }
 }
@@ -451,18 +526,33 @@ import studio.sculk.presentation.hud
 
 class WarpsPlugin : SculkPaperPlugin() {
     override suspend fun start() {
-        val settings = SculkConfig.load<Settings>(dataPath.resolve("config.yml")).getOrThrow()
+        val settings = SculkConfig
+            .load<Settings>(dataPath.resolve("config.yml"))
+            .getOrThrow()
         val warps = Warps()
         val menu = warpMenu(warps, sculk.scope) { settings.value }
-        val commands = WarpCommands(warps, Menus(sculk), menu) { settings.value }
+        val menus = Menus(sculk)
+        val commands = WarpCommands(warps, menus, menu) { settings.value }
         sculk.commands().register(*commands.all.toTypedArray())
 
         val placeholders = PlaceholderRegistry(sculk.scope)
-        val count = placeholders.global("warps:count", Refresh.UntilInvalidated) { warps.all().size }
+        val count = placeholders.global(
+            "warps:count",
+            Refresh.UntilInvalidated,
+        ) { warps.all().size }
         warps.onChange { count.invalidate() }
+
         val huds = Huds(sculk, placeholders)
-        val sidebar = hud { sidebar("<primary>Warps", "Saved: <value><warps_count>", "<muted>/warps to browse") }
-        sculk.events.listen<PlayerJoinEvent> { event -> huds.show(event.player, sidebar) }
+        val sidebar = hud {
+            sidebar(
+                "<primary>Warps",
+                "Saved: <value><warps_count>",
+                "<muted>/warps to browse",
+            )
+        }
+        sculk.events.listen<PlayerJoinEvent> { event ->
+            huds.show(event.player, sidebar)
+        }
     }
 }
 ```
@@ -485,14 +575,31 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.data.Id
 
 @Serializable
-data class Warp(@Id val name: String, val world: String, val x: Double, val y: Double, val z: Double, val yaw: Float, val pitch: Float) {
+data class Warp(
+    @Id val name: String,
+    val world: String,
+    val x: Double,
+    val y: Double,
+    val z: Double,
+    val yaw: Float,
+    val pitch: Float,
+) {
     /** Where the warp leads, or null while its world is not loaded. */
-    fun location(): Location? = Bukkit.getWorld(world)?.let { Location(it, x, y, z, yaw, pitch) }
+    fun location(): Location? =
+        Bukkit.getWorld(world)?.let { Location(it, x, y, z, yaw, pitch) }
 
     companion object {
         fun at(name: String, player: Player): Warp {
             val here = player.location
-            return Warp(name, player.world.name, here.x, here.y, here.z, here.yaw, here.pitch)
+            return Warp(
+                name,
+                player.world.name,
+                here.x,
+                here.y,
+                here.z,
+                here.yaw,
+                here.pitch,
+            )
         }
     }
 }
@@ -518,7 +625,10 @@ import studio.sculk.onSuccess
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
-class Warps private constructor(private val table: Repository<Warp, String>, saved: List<Warp>) {
+class Warps private constructor(
+    private val table: Repository<Warp, String>,
+    saved: List<Warp>,
+) {
     private val warps = ConcurrentHashMap(saved.associateBy { it.name })
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
 
@@ -530,14 +640,19 @@ class Warps private constructor(private val table: Repository<Warp, String>, sav
         listeners += listener
     }
 
-    suspend fun save(warp: Warp): SculkResult<Unit> = table.upsert(warp).onSuccess {
-        warps[warp.name] = warp
-        listeners.forEach { it() }
-    }
+    suspend fun save(warp: Warp): SculkResult<Unit> =
+        table.upsert(warp).onSuccess {
+            warps[warp.name] = warp
+            listeners.forEach { it() }
+        }
 
     companion object {
         suspend fun open(database: Database): SculkResult<Warps> =
-            database.repository<Warp, String>("warps").flatMap { table -> table.findAll().map { saved -> Warps(table, saved) } }
+            database
+                .repository<Warp, String>("warps")
+                .flatMap { table ->
+                    table.findAll().map { saved -> Warps(table, saved) }
+                }
     }
 }
 ```
@@ -564,19 +679,36 @@ import studio.sculk.presentation.hud
 
 class WarpsPlugin : SculkPaperPlugin() {
     override suspend fun start() {
-        val settings = SculkConfig.load<Settings>(dataPath.resolve("config.yml")).getOrThrow()
-        val database = Database.open(sculk.scope, Sqlite.file(dataPath.resolve("warps.db"))).getOrThrow()
+        val settings = SculkConfig
+            .load<Settings>(dataPath.resolve("config.yml"))
+            .getOrThrow()
+        val database = Database
+            .open(sculk.scope, Sqlite.file(dataPath.resolve("warps.db")))
+            .getOrThrow()
         val warps = Warps.open(database).getOrThrow()
         val menu = warpMenu(warps, sculk.scope) { settings.value }
-        val commands = WarpCommands(warps, Menus(sculk), menu) { settings.value }
+        val menus = Menus(sculk)
+        val commands = WarpCommands(warps, menus, menu) { settings.value }
         sculk.commands().register(*commands.all.toTypedArray())
 
         val placeholders = PlaceholderRegistry(sculk.scope)
-        val count = placeholders.global("warps:count", Refresh.UntilInvalidated) { warps.all().size }
+        val count = placeholders.global(
+            "warps:count",
+            Refresh.UntilInvalidated,
+        ) { warps.all().size }
         warps.onChange { count.invalidate() }
+
         val huds = Huds(sculk, placeholders)
-        val sidebar = hud { sidebar("<primary>Warps", "Saved: <value><warps_count>", "<muted>/warps to browse") }
-        sculk.events.listen<PlayerJoinEvent> { event -> huds.show(event.player, sidebar) }
+        val sidebar = hud {
+            sidebar(
+                "<primary>Warps",
+                "Saved: <value><warps_count>",
+                "<muted>/warps to browse",
+            )
+        }
+        sculk.events.listen<PlayerJoinEvent> { event ->
+            huds.show(event.player, sidebar)
+        }
     }
 }
 ```
@@ -630,7 +762,9 @@ class MyPlugin : JavaPlugin() {
 }
 
 object Commands {
-    val hello = studio.sculk.command.command("hello") { executes { reply("Hello, <name>!", "name" to source.name) } }
+    val hello = studio.sculk.command.command("hello") {
+        executes { reply("Hello, <name>!", "name" to source.name) }
+    }
 }
 ```
 

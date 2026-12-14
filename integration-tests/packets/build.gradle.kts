@@ -24,7 +24,7 @@ dependencies {
 // and a newer upload fails the download until the pin moves (ADR-0039).
 val packetEvents = "PacketEvents2150"
 val protocolLibRelease = "ProtocolLib540"
-val protocolLibDev = "ProtocolLibDev20261208"
+val protocolLibDev = "ProtocolLibDev778"
 // The release Sculk compiles against, and the first that supports 26.4.
 registerVerifiedDownload(
     packetEvents,
@@ -36,10 +36,11 @@ registerVerifiedDownload(
     "https://github.com/dmulloy2/ProtocolLib/releases/download/5.4.0/ProtocolLib.jar",
     "ee2e7ab9b5386f2d103081c4d108e61b1035df2ca692b53d6e2409fb1f5caccf",
 )
+// A numbered Jenkins build, since the GitHub `dev-build` asset is replaced on every upstream commit.
 registerVerifiedDownload(
     protocolLibDev,
-    "https://github.com/dmulloy2/ProtocolLib/releases/download/dev-build/ProtocolLib.jar",
-    "c819672ddae2a79f98d5c749f94e81df7dc6165ec35dc266c4cfb07fe3bab486",
+    "https://ci.dmulloy2.net/job/ProtocolLib/778/artifact/build/libs/ProtocolLib.jar",
+    "6359a69b393c71c3e94181be6bb5c26b4d3332777e6039b90c50c9a68b0e0b45",
 )
 
 // Two real clients see what the packets API sends, observes and guards (ADR-0039): over PacketEvents

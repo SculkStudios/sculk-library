@@ -1,6 +1,8 @@
 ---
 title: Items
 description: "Describe an item once and get the same result on every supported Paper version, with typed persistent data."
+module: sculk-items
+since: '6.0'
 runs: any
 support:
   paper: { level: full }
@@ -14,14 +16,14 @@ import { Aside } from '~/components/mdx';
 
 `sculk-items` (packages `studio.sculk.item` and `studio.sculk.pdc`) describes items as data and
 builds them from Paper's data components. The same spec produces the same item on Paper 1.21.4
-through 26.3, Folia and Canvas, although the components themselves changed shape in between; the
+through 26.3, on 26.4 from Paper's alpha channel, and on Folia and Canvas, although the components themselves changed shape in between; the
 [combat components](#weapons-and-combat) need 1.21.11 or later. Food, equipment, tools, heads,
 potions, books and containers are [covered too](#food-equipment-tools-and-contents), and any
 other component goes through a typed escape hatch.
 
 ```kotlin title="build.gradle.kts"
 dependencies {
-    implementation("studio.sculk:sculk-items:6.0.0")
+    implementation("studio.sculk:sculk-items")
 }
 ```
 
@@ -97,7 +99,10 @@ val halberd = item(Material.IRON_AXE) {
     name = "<primary>Warden's Halberd"
     weapon = Weapon(damagePerAttack = 2, disablesBlockingFor = 5.seconds)
     attackRange = AttackRange(maxReach = 4.5f, maxCreativeReach = 6.5f)
-    swingAnimation = SwingAnimation(SwingAnimation.Style.STAB, durationTicks = 10)
+    swingAnimation = SwingAnimation(
+        SwingAnimation.Style.STAB,
+        durationTicks = 10,
+    )
     minimumAttackCharge = 0.8f
 }
 
@@ -106,7 +111,12 @@ val buckler = item(Material.SHIELD) {
     name = "<primary>Buckler"
     blocksAttacks = BlocksAttacks(
         blockDelay = 100.milliseconds,
-        damageReductions = listOf(BlocksAttacks.DamageReduction(horizontalBlockingAngle = 60f, factor = 0.5f)),
+        damageReductions = listOf(
+            BlocksAttacks.DamageReduction(
+                horizontalBlockingAngle = 60f,
+                factor = 0.5f,
+            ),
+        ),
         bypassedBy = Key.key("minecraft:bypasses_shield"),
         blockSound = Key.key("minecraft:item.shield.block"),
     )
@@ -179,7 +189,17 @@ val tonic = item(Material.PAPER) {
     consumable = Consumable(
         duration = 1.seconds,
         animation = UseAnimation.DRINK,
-        effects = listOf(ConsumeEffect.ApplyEffects(listOf(StatusEffect(Key.key("minecraft:speed"), 30.seconds, amplifier = 1)))),
+        effects = listOf(
+            ConsumeEffect.ApplyEffects(
+                listOf(
+                    StatusEffect(
+                        Key.key("minecraft:speed"),
+                        30.seconds,
+                        amplifier = 1,
+                    ),
+                ),
+            ),
+        ),
     )
     food = Food(nutrition = 4, saturation = 2f, canAlwaysEat = true)
     useCooldown = UseCooldown(10.seconds, group = Key.key("shop:tonics"))
@@ -197,7 +217,13 @@ val crown = item(Material.GOLD_NUGGET) {
 @OptIn(SculkExperimental::class)
 val hammer = item(Material.IRON_PICKAXE) {
     tool = Tool(
-        rules = listOf(Tool.Rule(KeySet.tag(Key.key("minecraft:mineable/pickaxe")), speed = 4f, correctForDrops = true)),
+        rules = listOf(
+            Tool.Rule(
+                KeySet.tag(Key.key("minecraft:mineable/pickaxe")),
+                speed = 4f,
+                correctForDrops = true,
+            ),
+        ),
         damagePerBlock = 2,
     )
     repairable = KeySet.of(Key.key("minecraft:iron_block"))
@@ -241,8 +267,12 @@ renamed item.
 ### Heads
 
 ```kotlin
-item(Material.PLAYER_HEAD) { profile = Profile(texture = "eyJ0ZXh0dXJlcyI6...") }
-item(Material.PLAYER_HEAD) { profile = Profile(name = player.name, uuid = player.uniqueId) }
+item(Material.PLAYER_HEAD) {
+    profile = Profile(texture = "eyJ0ZXh0dXJlcyI6...")
+}
+item(Material.PLAYER_HEAD) {
+    profile = Profile(name = player.name, uuid = player.uniqueId)
+}
 ```
 
 Sculk never looks a profile up: building a head never blocks or touches the network, on any thread.
@@ -255,7 +285,8 @@ itself, so it can appear a moment late, or not at all for a name nobody owns.
 never touches the network. To show a name's skin from the first tick, complete the profile first:
 
 ```kotlin
-val heads = HeadResolver(sculk)                       // one per plugin, cached for the runtime
+// one per plugin, cached for the runtime
+val heads = HeadResolver(sculk)
 val profile = heads.resolve(Heads.parse("Notch").getOrThrow()).getOrThrow()
 val head = item(Material.PLAYER_HEAD) { this.profile = profile }
 player.inventory.addItem(head.create())
@@ -297,7 +328,8 @@ given, after every modelled component, and checks nothing about it:
 item(Material.IRON_SWORD) {
     component(DataComponentTypes.REPAIR_COST, 7)
     component(DataComponentTypes.INTANGIBLE_PROJECTILE)
-    remove(DataComponentTypes.ATTRIBUTE_MODIFIERS) // drop the sword's own damage
+    // drop the sword's own damage
+    remove(DataComponentTypes.ATTRIBUTE_MODIFIERS)
 }
 ```
 
@@ -345,9 +377,15 @@ Every component in this table is written and read back from a real stack on each
 
 ```kotlin
 @Serializable
-data class ShopConfig(@Contextual val reward: ItemSpec = item(Material.DIAMOND) { name = "<aqua>Prize" })
+data class ShopConfig(
+    @Contextual val reward: ItemSpec = item(Material.DIAMOND) {
+        name = "<aqua>Prize"
+    },
+)
 
-val shop = SculkConfig.load<ShopConfig>(path) { serializers = ItemConfig.serializers }
+val shop = SculkConfig.load<ShopConfig>(path) {
+    serializers = ItemConfig.serializers
+}
 ```
 
 ```yaml
@@ -356,7 +394,8 @@ reward:
   name: "<gradient:#7f5af0:#2cb67d>Sculk Blade"
   lore: ["<muted>Hums when the Warden is near."]
   enchants: { sharpness: 5 }
-  stored-enchants: { mending: 1 }   # for enchanted books
+  # for enchanted books
+  stored-enchants: { mending: 1 }
   glint: true
   unbreakable: true
   flags: [enchantments, minecraft:trim]
@@ -364,10 +403,15 @@ reward:
   custom-model-data: { floats: [7.0], strings: [warden] }
   max-stack-size: 16
   rarity: epic
-  color: "#ff8800"                  # dyed leather
-  head: Notch                       # player_head: a name, UUID, skin URL or Base64 texture
+  # dyed leather
+  color: "#ff8800"
+  # player_head: a name, UUID, skin URL or Base64 texture
+  head: Notch
   attributes:
-    - { attribute: attack_damage, amount: 8, operation: add_value, slot: mainhand }
+    - attribute: attack_damage
+      amount: 8
+      operation: add_value
+      slot: mainhand
   id: shop:sculk_blade
 ```
 
@@ -389,7 +433,8 @@ operator what to redo by hand.
 
 ```kotlin
 val imported = ItemImport.read(section).getOrThrow()
-imported.dropped.forEach { logger.warning("Not migrated: $it") }   // "meta.repair-cost (no Sculk form)"
+// "meta.repair-cost (no Sculk form)"
+imported.dropped.forEach { logger.warning("Not migrated: $it") }
 val yaml = ItemConfig.write(imported.spec)
 ```
 
@@ -398,12 +443,19 @@ Names and lore saved as JSON components become MiniMessage templates.
 ## Giving, counting and taking
 
 ```kotlin
-Inventories.give(player, coin, amount = 200)              // stacks it; what does not fit drops at their feet
-Inventories.count(player.inventory, coin)                  // 200
-Inventories.take(player.inventory, coin, 50)               // all or nothing: false, and nothing taken, if short
-coin.matches(stack)                                        // the same custom item, even renamed
-coin.matches(stack, ItemMatch.TYPE)                        // any gold nugget
-coin.matches(stack, ItemMatch.EXACT)                       // exactly what coin.create() makes, amount aside
+// stacks it; what does not fit drops at their feet
+Inventories.give(player, coin, amount = 200)
+// 200
+Inventories.count(player.inventory, coin)
+// all or nothing: false, and nothing taken, if short
+Inventories.take(player.inventory, coin, 50)
+
+// the same custom item, even renamed
+coin.matches(stack)
+// any gold nugget
+coin.matches(stack, ItemMatch.TYPE)
+// exactly what coin.create() makes, amount aside
+coin.matches(stack, ItemMatch.EXACT)
 ```
 
 `ItemMatch.ID` is the default: a spec with an `id` matches any stack carrying that id, however its
@@ -415,15 +467,19 @@ inventory: call them on the thread that owns it, the player's region thread on F
 `StatusEffects.parse` reads effects as configuration writes them, and `give` applies one:
 
 ```kotlin
-val haste = StatusEffects.parse("haste 30s 2").getOrThrow()      // Haste II for 30 seconds
-player.give(haste)                                                // on the player's own thread
-StatusEffects.write(haste)                                        // "minecraft:haste 30s 2"
+// Haste II for 30 seconds
+val haste = StatusEffects.parse("haste 30s 2").getOrThrow()
+// on the player's own thread
+player.give(haste)
+// "minecraft:haste 30s 2"
+StatusEffects.write(haste)
 ```
 
 A name, a duration (`30s`, `2m`, `1h`, `100t` or `infinite`; a bare number is seconds, as XPotion
 reads it), then optionally a level counted from 1 (`2` or `II`) and the flags `ambient`, `hidden`
 and `no-icon`. Spaces and commas both separate, so XPotion's `INCREASE_DAMAGE, 60, 1` reads too.
-`give` touches the entity: call it on the thread that owns it, its region thread on Folia.
+`parse` looks names up in the server's effect registry, so it needs a running server; it cannot run
+in a plain unit test. `give` touches the entity: call it on the thread that owns it, its region thread on Folia.
 
 ## Persistent data
 
@@ -453,9 +509,16 @@ Three experimental codecs store richer values:
 
 ```kotlin
 @Serializable
-data class Reward(val item: String, val amount: Int, val note: String? = null)
+data class Reward(
+    val item: String,
+    val amount: Int,
+    val note: String? = null,
+)
 
-val REWARDS = PdcKey(NamespacedKey("shop", "rewards"), PdcCodec.serializable<List<Reward>>())
+val REWARDS = PdcKey(
+    NamespacedKey("shop", "rewards"),
+    PdcCodec.serializable<List<Reward>>(),
+)
 val HELD = PdcKey(NamespacedKey("shop", "held"), PdcCodec.ITEM_STACK)
 val HOME = PdcKey(NamespacedKey("shop", "home"), PdcCodec.LOCATION)
 
@@ -513,7 +576,9 @@ after they enable and again on every reload, so read items from `onLoad`, never 
 
 ```kotlin
 items.register(nexoSource)
-nexoSource.onLoad(sculk.scope) { logger.info("Nexo items: ${nexoSource.ids().size}") }
+nexoSource.onLoad(sculk.scope) {
+    logger.info("Nexo items: ${nexoSource.ids().size}")
+}
 ```
 
 Before the first load `isLoaded` is false, `ids()` is empty, and `items.create` returns an
@@ -541,12 +606,16 @@ different for each player: a shop sign, a lobby board, an image wall.
 
 ```kotlin
 val screens = MapScreens(sculk)
-val logo = withAsync { MapPicture.of(ImageIO.read(logoFile)) }   // scale and copy once, off the tick
-val board = screens.draw(world, logo).getOrThrow()          // on the global thread, from any coroutine
+// scale and copy once, off the tick
+val logo = withAsync { MapPicture.of(ImageIO.read(logoFile)) }
+// on the global thread, from any coroutine
+val board = screens.draw(world, logo).getOrThrow()
 player.inventory.addItem(board.item())
 
-board.show(player.uniqueId, MapPicture.of(statsImageFor(player)))   // only this player sees it
-board.clear(player.uniqueId)                                         // back to the shared picture
+// only this player sees it
+board.show(player.uniqueId, MapPicture.of(statsImageFor(player)))
+// back to the shared picture
+board.clear(player.uniqueId)
 ```
 
 A `MapPicture` is 128 by 128 pixels and immutable; `MapPicture.tiles(image, columns, rows)` cuts a

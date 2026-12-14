@@ -1,6 +1,8 @@
 ---
 title: Loot
 description: "Add items to the loot chests, barrels and other containers generate, or replace it, with luck and the looter taken into account."
+module: sculk-loot
+since: '6.0'
 runs: any
 support:
   paper: { level: full }
@@ -15,7 +17,7 @@ as long as a scope lives. It is experimental: opt in with `@OptIn(SculkExperimen
 
 ```kotlin title="build.gradle.kts"
 dependencies {
-    implementation("studio.sculk:sculk-loot:6.0.0")
+    implementation("studio.sculk:sculk-loot")
 }
 ```
 
@@ -24,20 +26,25 @@ dependencies {
 ```kotlin
 import org.bukkit.loot.LootTables
 import studio.sculk.item.item
+import studio.sculk.loot.Loot
 import studio.sculk.loot.LootEntry
 import studio.sculk.loot.LootRule
-import studio.sculk.loot.Loot
 
 val loot = Loot(sculk)
 val gem = item(Material.EMERALD) { name = "Sculk Gem" }
 
-loot.register(LootRule(
-    tables = setOf(LootTables.SIMPLE_DUNGEON.key, LootTables.ABANDONED_MINESHAFT.key),
-    entries = listOf(
-        LootEntry(gem, chance = 0.25, luckBonus = 0.05),
-        LootEntry(item(Material.ECHO_SHARD), amount = 1..3),
+loot.register(
+    LootRule(
+        tables = setOf(
+            LootTables.SIMPLE_DUNGEON.key,
+            LootTables.ABANDONED_MINESHAFT.key,
+        ),
+        entries = listOf(
+            LootEntry(gem, chance = 0.25, luckBonus = 0.05),
+            LootEntry(item(Material.ECHO_SHARD), amount = 1..3),
+        ),
     ),
-))
+)
 ```
 
 Each entry is rolled on its own: `chance` plus `luckBonus` times the roll's luck, clamped to 0..1,
@@ -46,7 +53,11 @@ only the rule's entries, so a rule that replaces with none empties the table. A 
 roll (table, looter, killer, luck) and decides whether the rule applies:
 
 ```kotlin
-LootRule(setOf(LootTables.END_CITY_TREASURE.key), listOf(LootEntry(gem)), condition = { it.looter in vips })
+LootRule(
+    setOf(LootTables.END_CITY_TREASURE.key),
+    listOf(LootEntry(gem)),
+    condition = { it.looter in vips },
+)
 ```
 
 The rule belongs to the plugin's scope unless you pass `scope = ...`; closing that scope or the
@@ -84,5 +95,6 @@ tables, or changes to vanilla ones that should apply to every roll, ship as JSON
 ```kotlin
 val loot = FakeLoot(Random(7))
 loot.register(rule)
-val items = loot.roll(LootTables.SIMPLE_DUNGEON.key, loot = emptyList(), luck = 2f)
+val items =
+    loot.roll(LootTables.SIMPLE_DUNGEON.key, loot = emptyList(), luck = 2f)
 ```

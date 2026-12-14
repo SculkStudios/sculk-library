@@ -21,8 +21,10 @@ fix, and every id has a section on this page.
 
 ```kotlin title="build.gradle.kts"
 dependencies {
-    implementation("studio.sculk:sculk-doctor-paper:6.0.0")    // Paper, Folia, Canvas
-    implementation("studio.sculk:sculk-doctor-velocity:6.0.0") // Velocity
+    // Paper, Folia, Canvas
+    implementation("studio.sculk:sculk-doctor-paper")
+    // Velocity
+    implementation("studio.sculk:sculk-doctor-velocity")
 }
 ```
 
@@ -38,7 +40,7 @@ plugin's data folder and logs a summary: one line when nothing is wrong or there
 finding at error level when any is an error. `/sculk doctor` runs it again, writes the file again and shows
 the report to the sender:
 
-```text
+```text long-lines
 Sculk Doctor for Shop on Paper 26.3 build 273
 0 errors, 1 warnings, 0 notes, 9 checks run
 WARN SD107 integrations sculk-luckperms is present, but LuckPerms is not installed.
@@ -50,7 +52,8 @@ your permission plugin grants it. Another plugin may register `/sculk` too, and 
 one of them unprefixed. To avoid that, put the branch under your own command:
 
 ```kotlin
-sculk.commands().register(command("shop") { doctor.addBranch(this) }) // /shop doctor
+// /shop doctor
+sculk.commands().register(command("shop") { doctor.addBranch(this) })
 ```
 
 On Velocity, pass your `@DataDirectory` path: `sculk.doctor(dataDirectory = dataDirectory)`.
@@ -65,7 +68,8 @@ sculk.doctor(
     DoctorOptions(
         requiredIntegrations = setOf("sculk-luckperms"),
         packetsRequired = true,
-        supportedMinecraft = MinecraftVersion.of(1, 21, 11)..MinecraftVersion.of(26, 3),
+        supportedMinecraft =
+            MinecraftVersion.of(1, 21, 11)..MinecraftVersion.of(26, 3),
         runAtStartup = true,
     ),
 )
@@ -82,7 +86,7 @@ sculk.doctor(
 its running coroutines, every pending task, every event handler and the thread checker's recent
 violations. With development mode on, each task and handler also names the line that made it.
 
-```text
+```text long-lines
 3 scopes, 2 coroutines, 1 tasks, 4 handlers, 0 thread violations
 scope Shop: 6 resources, 1 coroutines
   scope Shop/player/Steve: 2 resources, 1 coroutines

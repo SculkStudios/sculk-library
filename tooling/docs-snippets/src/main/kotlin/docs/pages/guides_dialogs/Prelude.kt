@@ -9,6 +9,7 @@ import net.kyori.adventure.text.Component
 import org.bukkit.Material
 import org.bukkit.entity.Player
 import org.junit.jupiter.api.Assertions.assertEquals
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.dialog.DialogAfterAction
 import studio.sculk.dialog.DialogPlacement
 import studio.sculk.dialog.DialogSpec
@@ -52,6 +53,7 @@ val starterKit: DialogSpec get() = unreachable()
 
 object Forms {
     val rules: Key = Key.key("myplugin", "rules")
+    val rulesDialog: DialogSpec get() = unreachable()
 }
 
 val rename: DialogSpec get() = unreachable()

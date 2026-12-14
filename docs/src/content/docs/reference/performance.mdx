@@ -3,7 +3,7 @@ title: Performance
 description: "What Sculk's hot paths cost, measured with JMH and on real Paper and Folia servers, and how to reproduce the numbers."
 ---
 
-Summarised from [`PERFORMANCE.md`](https://github.com/SculkStudios/sculk-library/blob/dev/PERFORMANCE.md).
+Summarised from [`PERFORMANCE.md`](https://github.com/SculkStudios/sculk-library/blob/main/PERFORMANCE.md).
 Numbers below are from 2026-12-08 on a Ryzen 7 9850X3D with Java 25, on a machine also running
 other work, so read them as orders of magnitude.
 
@@ -56,10 +56,16 @@ About 40% of the Paper cost is the menus, which rebuild 225 items every tick.
 
 Microbenchmarks run on any machine with the repository checked out:
 
-```
-./gradlew :benchmarks:benchmarks                              # full run, about 4 minutes
-./gradlew :benchmarks:benchmarks -Pbenchmarks.quick           # shorter iterations
-./gradlew :benchmarks:benchmarks -Pbenchmarks.include=Hud     # a subset, by regex
+```sh long-lines
+# full run, about 4 minutes
+./gradlew :benchmarks:benchmarks
+
+# shorter iterations
+./gradlew :benchmarks:benchmarks -Pbenchmarks.quick
+
+# a subset, by regex
+./gradlew :benchmarks:benchmarks -Pbenchmarks.include=Hud
+
 ./gradlew :benchmarks:compareBenchmarks -Pbenchmarks.baseline=benchmarks/baselines/<file>.json
 ```
 
@@ -69,8 +75,10 @@ recorded on the same machine.
 
 The macro benchmark starts real servers, one at a time:
 
-```
-./gradlew :integration-tests:macro:runMacro                   # Paper 26.3, then Folia 26.3
+```sh long-lines
+# Paper 26.3, then Folia 26.3
+./gradlew :integration-tests:macro:runMacro
+
 ./gradlew :integration-tests:macro:macroPaper263 -Psculk.macro.viewers=100 -Psculk.macro.features=hud,chat
 ```
 

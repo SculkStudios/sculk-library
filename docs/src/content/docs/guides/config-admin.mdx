@@ -17,7 +17,7 @@ compiled: true
 
 ```kotlin title="build.gradle.kts"
 dependencies {
-    implementation("studio.sculk:sculk-config-admin:6.0.0")
+    implementation("studio.sculk:sculk-config-admin")
 }
 ```
 
@@ -40,6 +40,11 @@ decimal numbers and enum choices, nested sections by their dotted path. Numbers 
 `@DecimalRange` become sliders within those bounds. A secret shows an empty field: leave it empty
 to keep the stored value. Lists, maps and sealed choices are left to the file.
 
+Two kinds of scalar setting are listed but not editable. A setting whose value comes from an
+environment placeholder (`${NAME}`) stays in the file, since saving it would replace the
+placeholder with its value. A text setting longer than a dialog input holds (32,767 characters) is
+named as too long to edit here. The editor tells the operator to change both in the file.
+
 - **With dialogs** (Paper 1.21.11 and every 26.x release): one form with every setting, and Save and Cancel.
 - **Without** (1.21.4): a menu of the settings with their values and comments. Clicking a toggle
   switches it, clicking a choice moves to the next, left and right click step a bounded number
@@ -52,4 +57,29 @@ check a load would run, the file keeps its comments and order, and the operator 
 what was saved, or why nothing was, such as `Not saved: shop.yml: title: expected a value that is
 not blank`. The file is written off the player's thread.
 
-Who may open the editor is your decision; `open` checks no permission itself.
+## Who may edit
+
+Editing a configuration is an operator's power: a setting may name a database, a URL or a command.
+The editor built above checks no permission, so who may open it is your decision. The
+`@SculkExperimental` constructor with a `permission` checks it when the editor opens and again on
+every save, on the player's thread, so staff who lose it while the editor is open save nothing.
+Its `editable` filter keeps settings out of the editor altogether:
+
+```kotlin
+import studio.sculk.config.admin.ConfigAdmin
+import studio.sculk.dialog.Dialogs
+import studio.sculk.inventory.Menus
+import studio.sculk.permission.PermissionCheck
+
+val guarded = ConfigAdmin(
+    sculk,
+    Dialogs(sculk),
+    Menus(sculk),
+    permission = PermissionCheck.node("myplugin.config.edit"),
+    editable = { field -> !field.secret },
+)
+guarded.open(player, settings)
+```
+
+`open` then fails with `InvalidInput` for a player without the permission, as it does for a file
+with nothing to edit.
