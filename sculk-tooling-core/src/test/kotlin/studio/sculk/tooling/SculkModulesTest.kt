@@ -44,6 +44,13 @@ class SculkModulesTest {
     }
 
     @Test
+    fun `the code generation modules are refused as modules in favour of codegen`() {
+        val problems = bundled.problems(PluginFlavour.PAPER, listOf("codegen-annotations", "sculk-codegen-ksp"))
+        assertEquals(2, problems.size, problems.toString())
+        assertTrue(problems.all { "sculk { codegen() }" in it }, problems.toString())
+    }
+
+    @Test
     fun `a module inherits the platform of the Sculk modules it needs`() {
         assertEquals(ModulePlatform.ANY, bundled.platform("sculk-core"))
         assertEquals(ModulePlatform.PAPER, bundled.platform("paper"))

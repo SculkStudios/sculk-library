@@ -90,6 +90,12 @@ class BuildChecksTest {
     }
 
     @Test
+    fun `the code generation annotations are compiled against and need nothing at run time`() {
+        val annotations = coordinates("studio.sculk:sculk-codegen-annotations:6.1.0")
+        assertTrue(ids(healthy.copy(sculkModules = listOf(core.coordinates, annotations))).isEmpty())
+    }
+
+    @Test
     fun `a finding in a Maven build names the Maven setting that fixes it`() {
         val config = coordinates("studio.sculk:sculk-config:6.0.0")
         val facts = healthy.copy(sculkModules = listOf(core.coordinates, config), apiVersion = null, tool = BuildTool.MAVEN)

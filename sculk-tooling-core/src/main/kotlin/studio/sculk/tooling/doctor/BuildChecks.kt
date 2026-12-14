@@ -137,7 +137,8 @@ public object BuildChecks {
                 emptySet()
             }
             val reaching = loaded + shaded
-            facts.sculkModules.filter { (it.group to it.name) !in reaching && it.name !in shared }.forEach { module ->
+            val needed = facts.sculkModules.filterNot { modules.isBuildTimeOnly(it.name) }
+            needed.filter { (it.group to it.name) !in reaching && it.name !in shared }.forEach { module ->
                 add(
                     Finding(
                         id,

@@ -57,6 +57,7 @@ public abstract class SculkPlugin : Plugin<Project> {
         val classpaths = configureDependencies(project, sculk)
         configureTasks(project, sculk, classpaths)
         configureRunTasks(project, sculk)
+        configureCodegen(project, sculk)
     }
 
     private fun applyConventions(project: Project, sculk: SculkExtension) {
@@ -98,6 +99,7 @@ public abstract class SculkPlugin : Plugin<Project> {
         sculk.dev.hotswap.convention(false)
         sculk.metrics.bstatsVersion.convention(BStats.VERSION)
         sculk.metrics.metricsClass.convention(sculk.mainClass.map(BStats::defaultMetricsClass))
+        sculk.codegen.convention(false)
         pack.assetsClass.convention(
             sculk.mainClass.map { PluginLayout.mainPackage(it).let { pkg -> if (pkg.isEmpty()) "Assets" else "$pkg.Assets" } },
         )
@@ -523,6 +525,25 @@ public abstract class SculkPlugin : Plugin<Project> {
         }
     }
 
+    private fun configureCodegen(project: Project, sculk: SculkExtension) {
+        val dependencies = project.dependencies
+        fun added(module: String) = sculk.codegen.zip(sculk.sculkVersion) { enabled, version ->
+            if (enabled) listOf(dependencies.create("$SCULK_GROUP:$module:$version")) else emptyList()
+        }
+        // The annotations are source-retained, so the plugin compiles against them and never ships or loads them.
+        project.configurations.getByName(JavaPlugin.COMPILE_ONLY_CONFIGURATION_NAME).dependencies.addAllLater(added(CODEGEN_ANNOTATIONS))
+        // The KSP plugin creates `ksp` when it applies, in whichever order the build script lists the plugins.
+        project.configurations.named { it == KSP_CONFIGURATION }.configureEach { it.dependencies.addAllLater(added(CODEGEN_PROCESSOR)) }
+        project.afterEvaluate {
+            if (sculk.codegen.get() && !project.pluginManager.hasPlugin(KSP_PLUGIN)) {
+                throw GradleException(
+                    "sculk { codegen() } compiles annotations with KSP: add id(\"$KSP_PLUGIN\") to plugins { }, " +
+                        "at the KSP version the Sculk documentation names.",
+                )
+            }
+        }
+    }
+
     private fun shading(sculk: SculkExtension): Provider<Boolean> =
         sculk.packaging.zip(sculk.flavour) { packaging, flavour -> PluginLayout.shadesEverything(flavour, packaging) }
 
@@ -537,6 +558,10 @@ public abstract class SculkPlugin : Plugin<Project> {
         const val GROUP = "sculk"
         const val SHADOW = "com.gradleup.shadow"
         const val SHADOW_JAR = "shadowJar"
+        const val KSP_PLUGIN = "com.google.devtools.ksp"
+        const val KSP_CONFIGURATION = "ksp"
+        const val CODEGEN_ANNOTATIONS = "sculk-codegen-annotations"
+        const val CODEGEN_PROCESSOR = "sculk-codegen-ksp"
         const val HOTSWAP_SHADED =
             "sculk { dev { hotswap } } is ignored: the plugin shades and relocates its libraries, so recompiled classes " +
                 "would not match the jar. Use packaging LIBRARY_LOADER on Paper to hot swap."

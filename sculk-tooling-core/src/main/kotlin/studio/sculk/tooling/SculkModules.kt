@@ -65,6 +65,9 @@ public class SculkModules(modules: Collection<SculkModule>) {
     /** Whether the module is a test kit, which belongs in test scope only. */
     public fun isTestKit(name: String): Boolean = artifactName(name).startsWith("sculk-testkit")
 
+    /** Whether the module is only compiled against, never run: the source-retained code generation annotations and their processor. */
+    public fun isBuildTimeOnly(name: String): Boolean = artifactName(name).startsWith("sculk-codegen-")
+
     /**
      * Why each of [requested] cannot be used in a plugin of [flavour]: unknown names, test kits, and modules
      * for another platform. Empty when every module fits.
@@ -72,6 +75,9 @@ public class SculkModules(modules: Collection<SculkModule>) {
     public fun problems(flavour: PluginFlavour, requested: Collection<String>): List<String> = requested.mapNotNull { name ->
         val artifact = artifactName(name)
         when {
+            // The processor is published apart from the module table, so this comes before the lookup.
+            isBuildTimeOnly(name) -> "$artifact is used at build time only; enable it with sculk { codegen() } instead."
+
             find(name) == null -> "There is no Sculk module named '$name'."
 
             isTestKit(name) -> "$artifact is a test kit; add it to testImplementation instead."

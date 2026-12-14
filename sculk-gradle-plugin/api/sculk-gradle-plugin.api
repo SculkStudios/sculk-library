@@ -185,11 +185,13 @@ public abstract class studio/sculk/gradle/SculkDoctor : org/gradle/api/DefaultTa
 
 public abstract class studio/sculk/gradle/SculkExtension {
 	public fun <init> (Lorg/gradle/api/model/ObjectFactory;)V
+	public final fun codegen ()V
 	public final fun compatibility (Lorg/gradle/api/Action;)V
 	public final fun dev (Lorg/gradle/api/Action;)V
 	public abstract fun getApiVersion ()Lorg/gradle/api/provider/Property;
 	public abstract fun getAuthors ()Lorg/gradle/api/provider/ListProperty;
 	public abstract fun getBootstrapper ()Lorg/gradle/api/provider/Property;
+	public abstract fun getCodegen ()Lorg/gradle/api/provider/Property;
 	public final fun getCompatibility ()Lstudio/sculk/gradle/CompatibilitySpec;
 	public final fun getDev ()Lstudio/sculk/gradle/DevSpec;
 	public abstract fun getFlavour ()Lorg/gradle/api/provider/Property;

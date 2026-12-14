@@ -114,8 +114,10 @@ dependencies {
     "functionalTestImplementation"(gradleTestKit())
 }
 
-val fixtureModules =
-    listOf("sculk-bom", "sculk-tooling-core", "sculk-paper", "sculk-config", "sculk-luckperms", "sculk-velocity", "sculk-velocity-runtime")
+val fixtureModules = listOf(
+    "sculk-bom", "sculk-tooling-core", "sculk-paper", "sculk-config", "sculk-luckperms", "sculk-velocity", "sculk-velocity-runtime",
+    "sculk-commands-paper", "sculk-codegen-annotations", "sculk-codegen-ksp",
+)
 val functionalTestTask = tasks.register<Test>("functionalTest") {
     group = LifecycleBasePlugin.VERIFICATION_GROUP
     description = "Builds Bukkit, Paper and Velocity plugins with this plugin on Gradle $minimumGradle and ${gradle.gradleVersion}."
@@ -131,6 +133,7 @@ val functionalTestTask = tasks.register<Test>("functionalTest") {
     systemProperty("sculk.paperApi", libs.versions.paper.floor.get())
     systemProperty("sculk.velocityApi", libs.versions.velocity.get())
     systemProperty("sculk.kotlinVersion", libs.versions.kotlin.get())
+    systemProperty("sculk.kspVersion", libs.versions.ksp.get())
     // An anchor above the floor whose API is still Java 21 bytecode, for the compatibility fixture.
     systemProperty("sculk.paperApiNewer", serverMatrix().paper.first { it.version == "1.21.11" }.apiVersion)
     systemProperty("sculk.testKitDir", gradle.gradleUserHomeDir.resolve("sculk-testkit").absolutePath)
