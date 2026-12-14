@@ -359,6 +359,9 @@ its fake in its own `testing` package, so `sculk-testkit` stays free of plugin A
 | `sculk-spark` | TPS, tick durations and CPU usage through `spark-api` | yes | done |
 | `sculk-worldedit` | WorldEdit 7.4.6 and FastAsyncWorldEdit 2.16.3: selections, schematics, copy, paste with turns, fill | no (Paper) | done |
 | `sculk-viaversion` | Client protocol version through `viaversion-api` | yes | done |
+| `sculk-votifier` | Votes from server lists: the typed `Vote`, handlers owned by a scope, `FakeVotes` | yes | done: experimental |
+| `sculk-votifier-paper` | NuVotifier, or a fork keeping its API, on Paper: `votes(runtime)` | no (Paper) | done: experimental |
+| `sculk-votifier-velocity` | NuVotifier on a Velocity proxy: `votes(runtime)` | no (Velocity) | done: experimental |
 
 - `sculk-vault`: VaultUnlocked is UUID-based, uses `BigDecimal`, supports several currencies and is
   async where the provider offers it. Blocking providers run on the global context, which keeps it
@@ -373,6 +376,11 @@ its fake in its own `testing` package, so `sculk-testkit` stays free of plugin A
   `craft-engine-bukkit` (GPL-3.0, compileOnly).
 - `sculk-worldedit`: through the API both share. Edits run on `Async` under FastAsyncWorldEdit and on
   the owning region under WorldEdit; a Folia edit across regions is refused.
+- `sculk-votifier`, `-paper`, `-velocity`: since 6.2. The neutral module holds the vote and the handlers; each
+  platform module listens for NuVotifier's own event through the runtime's events, so `listen` and `observe` keep
+  `sculk-events`' threading. The voter's UUID comes from connected players and, on Paper, the user cache. Delivery
+  only: queuing for offline players, cooldowns and rewards belong to the vote plugin. Compiled against NuVotifier
+  2.7.2 (GPL-3.0, from JitPack) and unit-tested with `FakeVotes`; no test server runs NuVotifier yet.
 
 ## Standalone
 

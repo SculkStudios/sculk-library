@@ -1,0 +1,39 @@
+public final class studio/sculk/votifier/Vote {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/UUID;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAddress ()Ljava/lang/String;
+	public final fun getReceivedAt ()Ljava/time/Instant;
+	public final fun getService ()Ljava/lang/String;
+	public final fun getTimestamp ()Ljava/lang/String;
+	public final fun getUniqueId ()Ljava/util/UUID;
+	public final fun getUsername ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/votifier/Votes {
+	public abstract fun getScope ()Lstudio/sculk/execution/SculkScope;
+	public abstract fun listen (Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkHandle;
+	public static synthetic fun listen$default (Lstudio/sculk/votifier/Votes;Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
+	public abstract fun observe (Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
+	public static synthetic fun observe$default (Lstudio/sculk/votifier/Votes;Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
+}
+
+public final class studio/sculk/votifier/Votes$DefaultImpls {
+	public static synthetic fun listen$default (Lstudio/sculk/votifier/Votes;Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
+	public static synthetic fun observe$default (Lstudio/sculk/votifier/Votes;Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
+}
+
+public final class studio/sculk/votifier/testing/FakeVotes : studio/sculk/votifier/Votes {
+	public fun <init> (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/execution/ExecutionContext;Lstudio/sculk/time/SculkClock;)V
+	public synthetic fun <init> (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/execution/ExecutionContext;Lstudio/sculk/time/SculkClock;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun fire (Ljava/lang/String;Ljava/lang/String;Ljava/util/UUID;Ljava/lang/String;)Lstudio/sculk/votifier/Vote;
+	public final fun fire (Lstudio/sculk/votifier/Vote;)Lstudio/sculk/votifier/Vote;
+	public static synthetic fun fire$default (Lstudio/sculk/votifier/testing/FakeVotes;Ljava/lang/String;Ljava/lang/String;Ljava/util/UUID;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/votifier/Vote;
+	public final fun getFired ()Ljava/util/List;
+	public final fun getHandlerCount ()I
+	public fun getScope ()Lstudio/sculk/execution/SculkScope;
+	public fun listen (Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkHandle;
+	public fun observe (Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
+}
+

@@ -110,6 +110,11 @@ dependencyResolutionManagement {
             forRepository { maven("https://repo.codemc.io/repository/maven-releases/") }
             filter { includeGroup("com.github.retrooper") }
         }
+        // NuVotifier's API is published to JitPack only, and nothing else is taken from there.
+        exclusiveContent {
+            forRepository { maven("https://jitpack.io") }
+            filter { includeGroup("com.github.NuVotifier.NuVotifier") }
+        }
     }
 }
 
@@ -185,6 +190,9 @@ include(
     ":sculk-itemsadder",
     ":sculk-craftengine",
     ":sculk-worldedit",
+    ":sculk-votifier",
+    ":sculk-votifier-paper",
+    ":sculk-votifier-velocity",
     ":sculk-packets-api",
     ":sculk-packets-paper",
     ":sculk-packets-packetevents",

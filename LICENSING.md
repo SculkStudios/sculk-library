@@ -95,6 +95,7 @@ when the operator has installed the upstream plugin or library.
 | ViaVersion | plugin GPL-3.0; `viaversion-api` MIT | `sculk-viaversion` | Against `com.viaversion:viaversion-api` only. |
 | spark | plugin GPL-3.0; `spark-api` MIT | `sculk-spark` | Against `spark-api` only; never against `spark-common` or a platform module. |
 | PlaceholderAPI | GPL-3.0 | `sculk-placeholderapi` | |
+| NuVotifier | GPL-3.0 | `sculk-votifier-paper`, `sculk-votifier-velocity` | Against `nuvotifier-api` with `nuvotifier-bukkit` or `nuvotifier-velocity` 2.7.2, published to JitPack only. Its forks (azuvotifier, VotifierPlus) provide the same classes at runtime. `sculk-votifier` itself compiles against no NuVotifier class. |
 | VaultUnlocked, Vault | LGPL-3.0 or later | `sculk-vault` | Against `VaultUnlockedAPI`, which carries both the VaultUnlocked (`net.milkbowl.vault2`) and the legacy Vault (`net.milkbowl.vault`) interfaces. Vault itself has had no commit since March 2024. |
 | LuckPerms API | MIT | `sculk-luckperms` | |
 | MiniPlaceholders | Apache-2.0 | `sculk-miniplaceholders` | |

@@ -43,6 +43,8 @@ testcontainers = "2.0.5"
 luckperms-api = "5.5"
 vaultunlocked-api = "2.20"
 placeholderapi = "2.12.3"
+# NuVotifier is published to JitPack only; 2.7.2 is the newest tag JitPack has built, with the same API as 2.7.3.
+nuvotifier = "2.7.2"
 # 3.2.0 is built for Java 25 only; 3.1.0 has the same API on Java 21, the floor's Java.
 miniplaceholders = "3.1.0"
 floodgate-api = "2.2.5-20260917.145236-21"
@@ -129,6 +131,9 @@ adventure-latest-plain = { module = "net.kyori:adventure-text-serializer-plain",
 luckperms-api = { module = "net.luckperms:api", version.ref = "luckperms-api" }
 vaultunlocked-api = { module = "net.milkbowl.vault:VaultUnlockedAPI", version.ref = "vaultunlocked-api" }
 placeholderapi = { module = "me.clip:placeholderapi", version.ref = "placeholderapi" }
+nuvotifier-api = { module = "com.github.NuVotifier.NuVotifier:nuvotifier-api", version.ref = "nuvotifier" }
+nuvotifier-bukkit = { module = "com.github.NuVotifier.NuVotifier:nuvotifier-bukkit", version.ref = "nuvotifier" }
+nuvotifier-velocity = { module = "com.github.NuVotifier.NuVotifier:nuvotifier-velocity", version.ref = "nuvotifier" }
 miniplaceholders-api = { module = "io.github.miniplaceholders:miniplaceholders-api", version.ref = "miniplaceholders" }
 floodgate-api = { module = "org.geysermc.floodgate:api", version.ref = "floodgate-api" }
 geyser-common = { module = "org.geysermc.geyser:common", version.ref = "geyser-common" }
