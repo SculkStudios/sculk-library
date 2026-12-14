@@ -9,6 +9,7 @@ import studio.sculk.execution.WorldKey
 import studio.sculk.integration.IntegrationLoader
 import studio.sculk.paper.PaperIntegrationHost
 import studio.sculk.paper.PaperRuntime
+import studio.sculk.region.Cuboid
 import java.nio.file.Path
 
 /**
@@ -66,43 +67,6 @@ public enum class WorldEditEngine(public val label: String) {
 
     /** FastAsyncWorldEdit: the same API, with edits queued off the tick. */
     FAST_ASYNC_WORLDEDIT("FastAsyncWorldEdit"),
-}
-
-/** The blocks from the minimum to the maximum corner of a world, both included. */
-@SculkExperimental
-public data class Cuboid(
-    public val world: WorldKey,
-    public val minX: Int,
-    public val minY: Int,
-    public val minZ: Int,
-    public val maxX: Int,
-    public val maxY: Int,
-    public val maxZ: Int,
-) {
-    init {
-        require(minX <= maxX && minY <= maxY && minZ <= maxZ) { "A cuboid's minimum corner is below its maximum, but was $this." }
-    }
-
-    /** How many blocks it holds. */
-    public val volume: Long get() = (maxX - minX + 1L) * (maxY - minY + 1L) * (maxZ - minZ + 1L)
-
-    @SculkExperimental
-    public companion object {
-        /** The cuboid with corners [a] and [b], in any order. Throws for corners in different worlds or none. */
-        public fun between(a: Location, b: Location): Cuboid {
-            val world = requireNotNull(a.world) { "A cuboid's corner needs a world: $a" }
-            require(world == b.world) { "A cuboid's corners are in one world: $a, $b" }
-            return Cuboid(
-                WorldKey(world.key.asString()),
-                minOf(a.blockX, b.blockX),
-                minOf(a.blockY, b.blockY),
-                minOf(a.blockZ, b.blockZ),
-                maxOf(a.blockX, b.blockX),
-                maxOf(a.blockY, b.blockY),
-                maxOf(a.blockZ, b.blockZ),
-            )
-        }
-    }
 }
 
 /**

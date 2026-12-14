@@ -7,7 +7,7 @@ import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.execution.WorldKey
-import studio.sculk.worldedit.Cuboid
+import studio.sculk.region.Cuboid
 import studio.sculk.worldedit.EditResult
 import studio.sculk.worldedit.PasteBounds
 import studio.sculk.worldedit.PasteOptions

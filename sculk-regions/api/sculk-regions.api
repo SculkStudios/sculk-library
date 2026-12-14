@@ -1,0 +1,450 @@
+public abstract interface class studio/sculk/region/BlockVisitor {
+	public abstract fun visit (III)V
+}
+
+public final class studio/sculk/region/ColumnPosition {
+	public fun <init> (II)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun copy (II)Lstudio/sculk/region/ColumnPosition;
+	public static synthetic fun copy$default (Lstudio/sculk/region/ColumnPosition;IIILjava/lang/Object;)Lstudio/sculk/region/ColumnPosition;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getX ()I
+	public final fun getZ ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/region/ColumnVisitor {
+	public abstract fun visit (IIII)V
+}
+
+public final class studio/sculk/region/CrossingCause : java/lang/Enum {
+	public static final field JOIN Lstudio/sculk/region/CrossingCause;
+	public static final field MOVE Lstudio/sculk/region/CrossingCause;
+	public static final field QUIT Lstudio/sculk/region/CrossingCause;
+	public static final field REGIONS_CHANGED Lstudio/sculk/region/CrossingCause;
+	public static final field RESPAWN Lstudio/sculk/region/CrossingCause;
+	public static final field TELEPORT Lstudio/sculk/region/CrossingCause;
+	public static final field VEHICLE Lstudio/sculk/region/CrossingCause;
+	public static final field WORLD_CHANGE Lstudio/sculk/region/CrossingCause;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun isCancellable ()Z
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/region/CrossingCause;
+	public static fun values ()[Lstudio/sculk/region/CrossingCause;
+}
+
+public final class studio/sculk/region/Cuboid : studio/sculk/region/RegionShape {
+	public static final field Companion Lstudio/sculk/region/Cuboid$Companion;
+	public synthetic fun <init> (Ljava/lang/String;IIIIIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun chunks ()Ljava/util/List;
+	public final fun component1-iPCwBxo ()Ljava/lang/String;
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4 ()I
+	public final fun component5 ()I
+	public final fun component6 ()I
+	public final fun component7 ()I
+	public fun contains (III)Z
+	public final fun contains (Lstudio/sculk/region/Cuboid;)Z
+	public final fun copy-QwToflQ (Ljava/lang/String;IIIIII)Lstudio/sculk/region/Cuboid;
+	public static synthetic fun copy-QwToflQ$default (Lstudio/sculk/region/Cuboid;Ljava/lang/String;IIIIIIILjava/lang/Object;)Lstudio/sculk/region/Cuboid;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun expand (I)Lstudio/sculk/region/Cuboid;
+	public final fun expand (III)Lstudio/sculk/region/Cuboid;
+	public fun getBounds ()Lstudio/sculk/region/Cuboid;
+	public final fun getMaxX ()I
+	public final fun getMaxY ()I
+	public final fun getMaxZ ()I
+	public final fun getMinX ()I
+	public final fun getMinY ()I
+	public final fun getMinZ ()I
+	public fun getVolume ()J
+	public fun getWorld-iPCwBxo ()Ljava/lang/String;
+	public fun hashCode ()I
+	public final fun intersection (Lstudio/sculk/region/Cuboid;)Lstudio/sculk/region/Cuboid;
+	public fun shift (III)Lstudio/sculk/region/Cuboid;
+	public synthetic fun shift (III)Lstudio/sculk/region/RegionShape;
+	public final fun toBlockBox ()Lstudio/sculk/world/BlockBox;
+	public fun toString ()Ljava/lang/String;
+	public final fun union (Lstudio/sculk/region/Cuboid;)Lstudio/sculk/region/Cuboid;
+}
+
+public final class studio/sculk/region/Cuboid$Companion {
+	public final fun between (Lorg/bukkit/Location;Lorg/bukkit/Location;)Lstudio/sculk/region/Cuboid;
+	public final fun between-QwToflQ (Ljava/lang/String;IIIIII)Lstudio/sculk/region/Cuboid;
+}
+
+public final class studio/sculk/region/Cylinder : studio/sculk/region/RegionShape {
+	public synthetic fun <init> (Ljava/lang/String;IIDIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-iPCwBxo ()Ljava/lang/String;
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4 ()D
+	public final fun component5 ()I
+	public final fun component6 ()I
+	public fun contains (III)Z
+	public final fun copy-s-0GATc (Ljava/lang/String;IIDII)Lstudio/sculk/region/Cylinder;
+	public static synthetic fun copy-s-0GATc$default (Lstudio/sculk/region/Cylinder;Ljava/lang/String;IIDIIILjava/lang/Object;)Lstudio/sculk/region/Cylinder;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun expand (DI)Lstudio/sculk/region/Cylinder;
+	public static synthetic fun expand$default (Lstudio/sculk/region/Cylinder;DIILjava/lang/Object;)Lstudio/sculk/region/Cylinder;
+	public fun getBounds ()Lstudio/sculk/region/Cuboid;
+	public final fun getCenterX ()I
+	public final fun getCenterZ ()I
+	public final fun getMaxY ()I
+	public final fun getMinY ()I
+	public final fun getRadius ()D
+	public fun getVolume ()J
+	public fun getWorld-iPCwBxo ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun shift (III)Lstudio/sculk/region/Cylinder;
+	public synthetic fun shift (III)Lstudio/sculk/region/RegionShape;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/region/Polygon : studio/sculk/region/RegionShape {
+	public static final field Companion Lstudio/sculk/region/Polygon$Companion;
+	public static final field MAX_POINTS I
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun contains (III)Z
+	public final fun containsColumn (II)Z
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getBounds ()Lstudio/sculk/region/Cuboid;
+	public final fun getMaxY ()I
+	public final fun getMinY ()I
+	public final fun getPoints ()Ljava/util/List;
+	public fun getVolume ()J
+	public fun getWorld-iPCwBxo ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun shift (III)Lstudio/sculk/region/Polygon;
+	public synthetic fun shift (III)Lstudio/sculk/region/RegionShape;
+	public fun toString ()Ljava/lang/String;
+	public final fun withHeight (II)Lstudio/sculk/region/Polygon;
+}
+
+public final class studio/sculk/region/Polygon$Companion {
+}
+
+public final class studio/sculk/region/Region {
+	public static final field Companion Lstudio/sculk/region/Region$Companion;
+	public fun <init> (Ljava/lang/String;Lstudio/sculk/region/RegionShape;ILstudio/sculk/region/RegionFlags;)V
+	public synthetic fun <init> (Ljava/lang/String;Lstudio/sculk/region/RegionShape;ILstudio/sculk/region/RegionFlags;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lstudio/sculk/region/RegionShape;
+	public final fun component3 ()I
+	public final fun component4 ()Lstudio/sculk/region/RegionFlags;
+	public final fun copy (Ljava/lang/String;Lstudio/sculk/region/RegionShape;ILstudio/sculk/region/RegionFlags;)Lstudio/sculk/region/Region;
+	public static synthetic fun copy$default (Lstudio/sculk/region/Region;Ljava/lang/String;Lstudio/sculk/region/RegionShape;ILstudio/sculk/region/RegionFlags;ILjava/lang/Object;)Lstudio/sculk/region/Region;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun flag (Lstudio/sculk/region/RegionFlag;)Ljava/lang/Object;
+	public final fun getFlags ()Lstudio/sculk/region/RegionFlags;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getPriority ()I
+	public final fun getShape ()Lstudio/sculk/region/RegionShape;
+	public final fun getWorld-iPCwBxo ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public final fun with (Lstudio/sculk/region/RegionFlag;Ljava/lang/Object;)Lstudio/sculk/region/Region;
+	public final fun without (Lstudio/sculk/region/RegionFlag;)Lstudio/sculk/region/Region;
+}
+
+public final class studio/sculk/region/Region$Companion {
+	public final fun isValidName (Ljava/lang/String;)Z
+}
+
+public final class studio/sculk/region/RegionConfig {
+	public static final field INSTANCE Lstudio/sculk/region/RegionConfig;
+	public final fun load (Ljava/nio/file/Path;Ljava/util/Collection;)Lstudio/sculk/SculkResult;
+	public final fun read (Ljava/lang/String;Ljava/util/Map;Ljava/util/Collection;)Lstudio/sculk/SculkResult;
+	public final fun readAll (Ljava/util/Map;Ljava/util/Collection;)Lstudio/sculk/SculkResult;
+	public final fun save (Ljava/nio/file/Path;Ljava/util/Collection;)Lstudio/sculk/SculkResult;
+	public final fun write (Lstudio/sculk/region/Region;)Ljava/util/Map;
+	public final fun writeAll (Ljava/util/Collection;)Ljava/util/Map;
+}
+
+public abstract class studio/sculk/region/RegionCrossing : studio/sculk/event/Cancellable {
+	public synthetic fun <init> (Lorg/bukkit/entity/Player;Lstudio/sculk/region/Region;Lstudio/sculk/region/CrossingCause;Ljava/lang/String;DDDLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getCause ()Lstudio/sculk/region/CrossingCause;
+	public final fun getPlayer ()Lorg/bukkit/entity/Player;
+	public final fun getRegion ()Lstudio/sculk/region/Region;
+	public final fun getWorld-iPCwBxo ()Ljava/lang/String;
+	public final fun getX ()D
+	public final fun getY ()D
+	public final fun getZ ()D
+	public final fun isCancelled ()Z
+	public final fun setCancelled (Z)V
+}
+
+public final class studio/sculk/region/RegionEntered : studio/sculk/region/RegionCrossing {
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/region/RegionFlag {
+	public static final field Companion Lstudio/sculk/region/RegionFlag$Companion;
+	public final fun getExpected ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun read (Ljava/lang/Object;)Lstudio/sculk/SculkResult;
+	public fun toString ()Ljava/lang/String;
+	public final fun write (Ljava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/region/RegionFlag$Companion {
+	public final fun boolean (Ljava/lang/String;)Lstudio/sculk/region/RegionFlag;
+	public final fun double (Ljava/lang/String;Lkotlin/ranges/ClosedFloatingPointRange;)Lstudio/sculk/region/RegionFlag;
+	public static synthetic fun double$default (Lstudio/sculk/region/RegionFlag$Companion;Ljava/lang/String;Lkotlin/ranges/ClosedFloatingPointRange;ILjava/lang/Object;)Lstudio/sculk/region/RegionFlag;
+	public final fun enum (Ljava/lang/String;Ljava/lang/Class;)Lstudio/sculk/region/RegionFlag;
+	public final fun int (Ljava/lang/String;Lkotlin/ranges/IntRange;)Lstudio/sculk/region/RegionFlag;
+	public static synthetic fun int$default (Lstudio/sculk/region/RegionFlag$Companion;Ljava/lang/String;Lkotlin/ranges/IntRange;ILjava/lang/Object;)Lstudio/sculk/region/RegionFlag;
+	public final fun of (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/region/RegionFlag;
+	public final fun string (Ljava/lang/String;)Lstudio/sculk/region/RegionFlag;
+	public final fun strings (Ljava/lang/String;)Lstudio/sculk/region/RegionFlag;
+}
+
+public final class studio/sculk/region/RegionFlags {
+	public static final field Companion Lstudio/sculk/region/RegionFlags$Companion;
+	public final fun contains (Lstudio/sculk/region/RegionFlag;)Z
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun get (Lstudio/sculk/region/RegionFlag;)Ljava/lang/Object;
+	public final fun getFlags ()Ljava/util/Set;
+	public final fun getSize ()I
+	public fun hashCode ()I
+	public final fun isEmpty ()Z
+	public final fun toSection ()Ljava/util/Map;
+	public fun toString ()Ljava/lang/String;
+	public final fun with (Lstudio/sculk/region/RegionFlag;Ljava/lang/Object;)Lstudio/sculk/region/RegionFlags;
+	public final fun without (Lstudio/sculk/region/RegionFlag;)Lstudio/sculk/region/RegionFlags;
+}
+
+public final class studio/sculk/region/RegionFlags$Builder {
+	public final fun set (Lstudio/sculk/region/RegionFlag;Ljava/lang/Object;)V
+}
+
+public final class studio/sculk/region/RegionFlags$Companion {
+	public final fun build (Lkotlin/jvm/functions/Function1;)Lstudio/sculk/region/RegionFlags;
+	public final fun getEMPTY ()Lstudio/sculk/region/RegionFlags;
+	public final fun read (Ljava/util/Map;Ljava/util/Collection;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/region/RegionIndex {
+	public static final field Companion Lstudio/sculk/region/RegionIndex$Companion;
+	public static final field LARGE_CHUNKS I
+	public fun <init> ()V
+	public final fun all ()Ljava/util/List;
+	public final fun at-C71q-fI (Ljava/lang/String;DDD)Lstudio/sculk/region/RegionSet;
+	public final fun at-C71q-fI (Ljava/lang/String;III)Lstudio/sculk/region/RegionSet;
+	public final fun clear ()V
+	public final fun find (Ljava/lang/String;)Lstudio/sculk/region/Region;
+	public final fun getSize ()I
+	public final fun intersecting (Lstudio/sculk/region/RegionShape;)Lstudio/sculk/region/RegionSet;
+	public final fun put (Lstudio/sculk/region/Region;)Lstudio/sculk/region/Region;
+	public final fun putAll (Ljava/util/Collection;)V
+	public final fun remove (Ljava/lang/String;)Lstudio/sculk/region/Region;
+	public final fun replaceAll (Ljava/util/Collection;)V
+}
+
+public final class studio/sculk/region/RegionIndex$Companion {
+}
+
+public final class studio/sculk/region/RegionLeft : studio/sculk/region/RegionCrossing {
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/region/RegionSet : java/util/List, kotlin/jvm/internal/markers/KMappedMarker {
+	public static final field Companion Lstudio/sculk/region/RegionSet$Companion;
+	public synthetic fun add (ILjava/lang/Object;)V
+	public fun add (ILstudio/sculk/region/Region;)V
+	public synthetic fun add (Ljava/lang/Object;)Z
+	public fun add (Lstudio/sculk/region/Region;)Z
+	public fun addAll (ILjava/util/Collection;)Z
+	public fun addAll (Ljava/util/Collection;)Z
+	public synthetic fun addFirst (Ljava/lang/Object;)V
+	public fun addFirst (Lstudio/sculk/region/Region;)V
+	public synthetic fun addLast (Ljava/lang/Object;)V
+	public fun addLast (Lstudio/sculk/region/Region;)V
+	public fun clear ()V
+	public final fun contains (Ljava/lang/Object;)Z
+	public final fun contains (Ljava/lang/String;)Z
+	public fun contains (Lstudio/sculk/region/Region;)Z
+	public fun containsAll (Ljava/util/Collection;)Z
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun find (Ljava/lang/String;)Lstudio/sculk/region/Region;
+	public final fun flag (Lstudio/sculk/region/RegionFlag;)Ljava/lang/Object;
+	public synthetic fun get (I)Ljava/lang/Object;
+	public fun get (I)Lstudio/sculk/region/Region;
+	public final fun getNames ()Ljava/util/List;
+	public fun getSize ()I
+	public fun hashCode ()I
+	public final fun indexOf (Ljava/lang/Object;)I
+	public fun indexOf (Lstudio/sculk/region/Region;)I
+	public fun isEmpty ()Z
+	public fun iterator ()Ljava/util/Iterator;
+	public final fun lastIndexOf (Ljava/lang/Object;)I
+	public fun lastIndexOf (Lstudio/sculk/region/Region;)I
+	public fun listIterator ()Ljava/util/ListIterator;
+	public fun listIterator (I)Ljava/util/ListIterator;
+	public synthetic fun remove (I)Ljava/lang/Object;
+	public fun remove (I)Lstudio/sculk/region/Region;
+	public fun remove (Ljava/lang/Object;)Z
+	public fun removeAll (Ljava/util/Collection;)Z
+	public synthetic fun removeFirst ()Ljava/lang/Object;
+	public fun removeFirst ()Lstudio/sculk/region/Region;
+	public synthetic fun removeLast ()Ljava/lang/Object;
+	public fun removeLast ()Lstudio/sculk/region/Region;
+	public fun replaceAll (Ljava/util/function/UnaryOperator;)V
+	public fun retainAll (Ljava/util/Collection;)Z
+	public synthetic fun set (ILjava/lang/Object;)Ljava/lang/Object;
+	public fun set (ILstudio/sculk/region/Region;)Lstudio/sculk/region/Region;
+	public final fun size ()I
+	public fun sort (Ljava/util/Comparator;)V
+	public fun subList (II)Ljava/util/List;
+	public fun toArray ()[Ljava/lang/Object;
+	public fun toArray ([Ljava/lang/Object;)[Ljava/lang/Object;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/region/RegionSet$Companion {
+	public final fun getEMPTY ()Lstudio/sculk/region/RegionSet;
+	public final fun of (Ljava/util/Collection;)Lstudio/sculk/region/RegionSet;
+}
+
+public abstract class studio/sculk/region/RegionShape {
+	public fun chunks ()Ljava/util/List;
+	public final fun contains (DDD)Z
+	public abstract fun contains (III)Z
+	public final fun contains-C71q-fI (Ljava/lang/String;DDD)Z
+	public final fun forEachBlock (Lstudio/sculk/region/BlockVisitor;)V
+	public final fun forEachColumn (Lstudio/sculk/region/ColumnVisitor;)V
+	public abstract fun getBounds ()Lstudio/sculk/region/Cuboid;
+	public final fun getChunkArea ()Lstudio/sculk/world/ChunkArea;
+	public abstract fun getVolume ()J
+	public abstract fun getWorld-iPCwBxo ()Ljava/lang/String;
+	public final fun intersects (Lstudio/sculk/region/RegionShape;)Z
+	public abstract fun shift (III)Lstudio/sculk/region/RegionShape;
+}
+
+public abstract interface class studio/sculk/region/Regions {
+	public abstract fun at (Lorg/bukkit/Location;)Lstudio/sculk/region/RegionSet;
+	public abstract fun getEvents ()Lstudio/sculk/event/SculkEvents;
+	public abstract fun getIndex ()Lstudio/sculk/region/RegionIndex;
+	public abstract fun getScope ()Lstudio/sculk/execution/SculkScope;
+	public abstract fun regions (Lorg/bukkit/entity/Player;)Lstudio/sculk/region/RegionSet;
+}
+
+public final class studio/sculk/region/RegionsKt {
+	public static final fun Regions (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/region/Regions;
+}
+
+public final class studio/sculk/region/SelectionMode : java/lang/Enum {
+	public static final field CUBOID Lstudio/sculk/region/SelectionMode;
+	public static final field POLYGON Lstudio/sculk/region/SelectionMode;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/region/SelectionMode;
+	public static fun values ()[Lstudio/sculk/region/SelectionMode;
+}
+
+public final class studio/sculk/region/SelectionSettings {
+	public static final field Companion Lstudio/sculk/region/SelectionSettings$Companion;
+	public static final field DEFAULT_MESSAGE Ljava/lang/String;
+	public fun <init> ()V
+	public fun <init> (Lstudio/sculk/item/ItemSpec;Ljava/lang/String;ZLstudio/sculk/effect/ParticleSpec;)V
+	public synthetic fun <init> (Lstudio/sculk/item/ItemSpec;Ljava/lang/String;ZLstudio/sculk/effect/ParticleSpec;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getMessage ()Ljava/lang/String;
+	public final fun getOutline ()Lstudio/sculk/effect/ParticleSpec;
+	public final fun getShowOutline ()Z
+	public final fun getWand ()Lstudio/sculk/item/ItemSpec;
+}
+
+public final class studio/sculk/region/SelectionSettings$Companion {
+	public final fun defaultWand ()Lstudio/sculk/item/ItemSpec;
+}
+
+public abstract interface class studio/sculk/region/Selections {
+	public abstract fun clear (Lorg/bukkit/entity/Player;)V
+	public abstract fun getScope ()Lstudio/sculk/ResourceScope;
+	public abstract fun getSettings ()Lstudio/sculk/region/SelectionSettings;
+	public abstract fun giveWand (Lorg/bukkit/entity/Player;Lstudio/sculk/region/SelectionMode;)V
+	public static synthetic fun giveWand$default (Lstudio/sculk/region/Selections;Lorg/bukkit/entity/Player;Lstudio/sculk/region/SelectionMode;ILjava/lang/Object;)V
+	public abstract fun select (Lorg/bukkit/entity/Player;Lstudio/sculk/region/RegionShape;)V
+	public abstract fun selection (Lorg/bukkit/entity/Player;)Lstudio/sculk/region/RegionShape;
+	public abstract fun wandMode (Lorg/bukkit/inventory/ItemStack;)Lstudio/sculk/region/SelectionMode;
+}
+
+public final class studio/sculk/region/Selections$DefaultImpls {
+	public static synthetic fun giveWand$default (Lstudio/sculk/region/Selections;Lorg/bukkit/entity/Player;Lstudio/sculk/region/SelectionMode;ILjava/lang/Object;)V
+}
+
+public final class studio/sculk/region/SelectionsKt {
+	public static final fun Selections (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/region/SelectionSettings;)Lstudio/sculk/region/Selections;
+	public static synthetic fun Selections$default (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/region/SelectionSettings;ILjava/lang/Object;)Lstudio/sculk/region/Selections;
+}
+
+public final class studio/sculk/region/ShapeConfig {
+	public static final field INSTANCE Lstudio/sculk/region/ShapeConfig;
+	public final fun getSerializer ()Lkotlinx/serialization/KSerializer;
+	public final fun getSerializers ()Lkotlinx/serialization/modules/SerializersModule;
+	public final fun read (Ljava/util/Map;)Lstudio/sculk/SculkResult;
+	public final fun write (Lstudio/sculk/region/RegionShape;)Ljava/util/Map;
+}
+
+public final class studio/sculk/region/Sphere : studio/sculk/region/RegionShape {
+	public static final field Companion Lstudio/sculk/region/Sphere$Companion;
+	public static final field MAX_RADIUS D
+	public synthetic fun <init> (Ljava/lang/String;IIIDLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-iPCwBxo ()Ljava/lang/String;
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4 ()I
+	public final fun component5 ()D
+	public fun contains (III)Z
+	public final fun copy-htCpwCs (Ljava/lang/String;IIID)Lstudio/sculk/region/Sphere;
+	public static synthetic fun copy-htCpwCs$default (Lstudio/sculk/region/Sphere;Ljava/lang/String;IIIDILjava/lang/Object;)Lstudio/sculk/region/Sphere;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun expand (D)Lstudio/sculk/region/Sphere;
+	public fun getBounds ()Lstudio/sculk/region/Cuboid;
+	public final fun getCenterX ()I
+	public final fun getCenterY ()I
+	public final fun getCenterZ ()I
+	public final fun getRadius ()D
+	public fun getVolume ()J
+	public fun getWorld-iPCwBxo ()Ljava/lang/String;
+	public fun hashCode ()I
+	public synthetic fun shift (III)Lstudio/sculk/region/RegionShape;
+	public fun shift (III)Lstudio/sculk/region/Sphere;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/region/Sphere$Companion {
+}
+
+public final class studio/sculk/region/testing/FakeRegions : studio/sculk/region/Regions {
+	public fun <init> (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/region/RegionIndex;)V
+	public synthetic fun <init> (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/region/RegionIndex;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun at (Lorg/bukkit/Location;)Lstudio/sculk/region/RegionSet;
+	public fun getEvents ()Lstudio/sculk/event/SculkEvents;
+	public final fun getFailures ()Ljava/util/List;
+	public fun getIndex ()Lstudio/sculk/region/RegionIndex;
+	public fun getScope ()Lstudio/sculk/execution/SculkScope;
+	public final fun join-cfFdbs4 (Lorg/bukkit/entity/Player;Ljava/lang/String;DDD)V
+	public final fun move-TvHfPbQ (Lorg/bukkit/entity/Player;Ljava/lang/String;DDDLstudio/sculk/region/CrossingCause;)Z
+	public static synthetic fun move-TvHfPbQ$default (Lstudio/sculk/region/testing/FakeRegions;Lorg/bukkit/entity/Player;Ljava/lang/String;DDDLstudio/sculk/region/CrossingCause;ILjava/lang/Object;)Z
+	public final fun quit (Lorg/bukkit/entity/Player;)V
+	public fun regions (Lorg/bukkit/entity/Player;)Lstudio/sculk/region/RegionSet;
+}
+
+public final class studio/sculk/region/testing/FakeSelections : studio/sculk/region/Selections {
+	public fun <init> ()V
+	public fun <init> (Lstudio/sculk/ResourceScope;Lstudio/sculk/region/SelectionSettings;)V
+	public synthetic fun <init> (Lstudio/sculk/ResourceScope;Lstudio/sculk/region/SelectionSettings;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun clear (Lorg/bukkit/entity/Player;)V
+	public final fun click-25lqyO4 (Lorg/bukkit/entity/Player;Ljava/lang/String;IIIZLstudio/sculk/region/SelectionMode;)V
+	public static synthetic fun click-25lqyO4$default (Lstudio/sculk/region/testing/FakeSelections;Lorg/bukkit/entity/Player;Ljava/lang/String;IIIZLstudio/sculk/region/SelectionMode;ILjava/lang/Object;)V
+	public final fun getGiven ()Ljava/util/List;
+	public fun getScope ()Lstudio/sculk/ResourceScope;
+	public fun getSettings ()Lstudio/sculk/region/SelectionSettings;
+	public fun giveWand (Lorg/bukkit/entity/Player;Lstudio/sculk/region/SelectionMode;)V
+	public fun select (Lorg/bukkit/entity/Player;Lstudio/sculk/region/RegionShape;)V
+	public fun selection (Lorg/bukkit/entity/Player;)Lstudio/sculk/region/RegionShape;
+	public fun wandMode (Lorg/bukkit/inventory/ItemStack;)Lstudio/sculk/region/SelectionMode;
+}
+

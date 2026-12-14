@@ -18,7 +18,7 @@ import studio.sculk.item.CustomItems
 import studio.sculk.item.ItemRef
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.paper.withRegion
-import studio.sculk.worldedit.Cuboid
+import studio.sculk.region.Cuboid
 import studio.sculk.worldedit.PasteOptions
 import studio.sculk.worldedit.WorldEditEngine
 import studio.sculk.worldedit.worldEdit
