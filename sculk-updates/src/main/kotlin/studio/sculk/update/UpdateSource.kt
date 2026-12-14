@@ -1,9 +1,13 @@
 package studio.sculk.update
 
 import studio.sculk.annotation.SculkExperimental
+import java.net.URI
 import java.net.URLEncoder
 
-/** Where a plugin's releases are published. Each reads one public, unauthenticated endpoint. */
+/**
+ * Where a plugin's releases are published. Each reads one public, unauthenticated endpoint: a service's API, or a
+ * [Json] or [PlainText] document the plugin's author publishes.
+ */
 @SculkExperimental
 public sealed interface UpdateSource {
     /** The service's name, for messages. */
@@ -72,6 +76,52 @@ public sealed interface UpdateSource {
             val REPOSITORY = Regex("^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$")
         }
     }
+
+    /**
+     * A JSON document the plugin's author publishes at [url], for a store with no public API (BuiltByBit,
+     * Polymart) or an own site: the version is the text at [versionField], and the download page the text at
+     * [pageField] when the document has one there, otherwise [page]. Fields are dotted paths, and a number
+     * steps into a list: `releases.0.version` reads `{"releases": [{"version": "2.1.0"}]}`. A version written
+     * as a JSON number is read as its text.
+     */
+    @SculkExperimental
+    public data class Json(
+        val url: String,
+        val versionField: String = "version",
+        val pageField: String? = "url",
+        override val page: String = url,
+        override val service: String = hostOf(url),
+    ) : UpdateSource {
+        init {
+            requireHttp(url)
+            require(versionField.isNotBlank() && pageField?.isBlank() != true) { "A JSON field is a dotted path such as 'latest.version'." }
+        }
+
+        override val endpoint: String get() = url
+    }
+
+    /**
+     * A plain-text document at [url] whose whole body, trimmed, is the newest version, such as `2.1.0`; a
+     * person downloads it from [page].
+     */
+    @SculkExperimental
+    public data class PlainText(val url: String, override val page: String = url, override val service: String = hostOf(url)) :
+        UpdateSource {
+        init {
+            requireHttp(url)
+        }
+
+        override val endpoint: String get() = url
+    }
 }
+
+private fun requireHttp(url: String) {
+    val uri = runCatching { URI(url) }.getOrNull()
+    require(uri != null && uri.scheme in setOf("http", "https") && !uri.host.isNullOrEmpty()) {
+        "An update source URL is an http or https address, found '$url'."
+    }
+}
+
+private fun hostOf(url: String): String = runCatching { URI(url).host }.getOrNull() ?: url
 
 private fun encode(value: String): String = URLEncoder.encode(value, Charsets.UTF_8).replace("+", "%20")

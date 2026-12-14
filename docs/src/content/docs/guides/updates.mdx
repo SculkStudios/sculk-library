@@ -59,9 +59,36 @@ override suspend fun start() {
 | `UpdateSource.Modrinth(project, loaders, types)` | `GET /v2/project/{project}/version` | the most recently published version whose type is in `types` (`release` by default) and that names one of `loaders` |
 | `UpdateSource.Hangar("Owner/Slug", channel)` | `GET /api/v1/projects/{slug}/latestrelease`, or `latest?channel=` | Hangar's answer |
 | `UpdateSource.GitHub("owner/repo")` | `GET /repos/{owner}/{repo}/releases/latest` | the latest release that is not a draft or pre-release |
+| `UpdateSource.Json(url, versionField, pageField, page)` | `GET url`, a JSON document you publish | the text at `versionField` (`version` by default) |
+| `UpdateSource.PlainText(url, page)` | `GET url`, a text file you publish | the whole body, trimmed |
 
 Versions compare as people read them: `1.10.0` is newer than `1.9.2`, `2.0.0-beta.1` is older than `2.0.0`, a
 leading `v` and build metadata after `+` are ignored.
+
+### A store without an API
+
+Paid plugins on BuiltByBit, Polymart or your own site have no public release API to read. Publish a small
+file you control, anywhere that serves it over HTTPS, and point the checker at it:
+
+```json title="https://example.com/myplugin/latest.json"
+{ "version": "2.1.0", "url": "https://builtbybit.com/resources/myplugin.12345/updates" }
+```
+
+```kotlin
+import studio.sculk.update.UpdateSource
+
+val source = UpdateSource.Json(
+    "https://example.com/myplugin/latest.json",
+    page = "https://builtbybit.com/resources/myplugin.12345/",
+)
+```
+
+`versionField` and `pageField` are dotted paths into the document, and a number steps into a list, so
+`releases.0.version` reads the first entry of a `releases` array. The page comes from `pageField` (`url` by
+default) when the document has a web address there, and from `page` otherwise. `UpdateSource.PlainText(url, page)`
+reads a file whose whole body is the version, `2.1.0`. Both use the same timeout, cache and console line as the
+other sources, and a document with no version at that path fails the check without throwing. The service named
+in messages is the URL's host unless you pass `service`.
 
 ## Let the owner switch it off
 
