@@ -275,20 +275,20 @@ class PlayerDataTest {
         assertTrue(sessions.attach(first, steve))
         sessions.update(steve) { it.copy(coins = 8) }
 
-        // The same player logs in again while the first connection is still open; the platform may
-        // release the new login's hold before that player joins, as the old connection closes.
+        // The same player logs in again while the first connection is still open; the old session quits
+        // and its login is released before the new one joins, which may take longer than unloadAfter.
         val secondLogin = sessions.claim(steve).getOrThrow()
-        firstLogin.close()
-        secondLogin.close()
         sessions.detach(first)
-        test.testScheduler.runCurrent()
+        firstLogin.close()
+        test.testScheduler.advanceTimeBy(10.minutes)
 
-        assertTrue(sessions.attach(second, steve), "the profile is still in memory when the new session joins")
+        assertTrue(sessions.attach(second, steve), "the new login holds the profile until its session joins")
         assertEquals(8, sessions[steve].coins)
         assertEquals(1, store.loads)
         test.testScheduler.advanceTimeBy(10.minutes)
         assertEquals(8, sessions.find(steve)?.coins, "held by the second session, it is never unloaded")
         sessions.detach(second)
+        secondLogin.close()
         sessions.close()
     }
 

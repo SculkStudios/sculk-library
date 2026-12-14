@@ -1,0 +1,246 @@
+package studio.sculk.playerdata
+
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertInstanceOf
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import studio.sculk.SculkFailure
+import studio.sculk.SculkHandle
+import studio.sculk.SculkResult
+import studio.sculk.data.Database
+import studio.sculk.data.Id
+import studio.sculk.data.repository
+import studio.sculk.data.sqlite.Sqlite
+import studio.sculk.execution.SculkScope
+import studio.sculk.getOrThrow
+import studio.sculk.testkit.FakeExecutor
+import studio.sculk.testkit.FakeNetwork
+import studio.sculk.time.SculkClock
+import java.nio.file.Path
+import java.time.Instant
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+@Serializable
+data class Voter(@Id val uuid: String, val votes: Long = 0, val title: String = "")
+
+/** Two or more servers on one SQLite file, each with its own pool, scope and server id, in real time. */
+class NetworkTest {
+    @TempDir
+    lateinit var directory: Path
+
+    private val scopes = CopyOnWriteArrayList<SculkScope>()
+    private val failures = CopyOnWriteArrayList<SculkFailure>()
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    @AfterEach
+    fun close() {
+        scopes.reversed().forEach { it.close() }
+        background.cancel()
+    }
+
+    private fun real(block: suspend CoroutineScope.() -> Unit) =
+        runTest(timeout = 60.seconds) { withContext(Dispatchers.Default) { block() } }
+
+    /** A wall clock [ahead] of this machine's, as a server whose clock runs ahead, or one that slept through a lease. */
+    private fun clock(ahead: Duration = Duration.ZERO) = object : SculkClock {
+        override fun now(): Instant = Instant.now().plusMillis(ahead.inWholeMilliseconds)
+
+        override fun monotonicNanos(): Long = System.nanoTime()
+    }
+
+    private suspend fun database(name: String): Database {
+        val scope = SculkScope.root(name, FakeExecutor()) { throw it }.also(scopes::add)
+        return Database.open(scope, Sqlite.file(directory.resolve("network.db"), name)).getOrThrow()
+    }
+
+    private suspend fun <T : Any> server(
+        id: String,
+        store: PlayerStore<T>,
+        clock: SculkClock = clock(),
+        loadTimeout: Duration = 5.seconds,
+        handoff: PlayerHandoff = PlayerHandoff(id, lease = 3.seconds),
+        poll: Duration = 1.seconds,
+        default: (UUID) -> T,
+    ): PlayerSessions<T> {
+        val scope = SculkScope.root("server-$id", FakeExecutor()) { throw it }.also(scopes::add)
+        val leases = PlayerLeases.open(store, handoff, port = 25565, clock = clock).getOrThrow()
+        val settings = PlayerDataSettings("profiles", loadTimeout = loadTimeout, handoff = handoff)
+        return PlayerSessions(scope, settings, store, default, failures::add, Dispatchers.IO, clock, leases, poll)
+    }
+
+    private suspend fun profiles(name: String): PlayerStore<Profile> = PlayerStore.sql<Profile>(database(name), "profiles").getOrThrow()
+
+    /** A session on a server: the login's hold and the joined player's. */
+    private class Session(val login: SculkHandle, val player: Any)
+
+    private suspend fun <T : Any> PlayerSessions<T>.join(id: UUID): Session {
+        val login = claim(id).getOrThrow()
+        val player = Any()
+        assertTrue(attach(player, id))
+        return Session(login, player)
+    }
+
+    private fun <T : Any> PlayerSessions<T>.quit(session: Session) {
+        detach(session.player)
+        session.login.close()
+    }
+
+    @Test
+    fun `a player moving to another server waits for the quit save there and loads what it saved`() = real {
+        val gate = CompletableDeferred<Unit>()
+        val a = server("a", GatedStore(profiles("a"), gate)) { Profile() }
+        val b = server("b", profiles("b")) { Profile() }
+        val session = a.join(steve)
+        a.update(steve) { it.copy(coins = 10) }
+
+        val joining = background.async { b.claim(steve) }
+        delay(300.milliseconds)
+        a.quit(session)
+        delay(500.milliseconds)
+        assertFalse(joining.isCompleted, "the login waits while the old server's save runs")
+
+        gate.complete(Unit)
+        joining.await().getOrThrow()
+        assertEquals(10, b[steve].coins)
+        assertNull(a.find(steve), "the old server let the profile go")
+        assertTrue(failures.isEmpty(), failures.toString())
+    }
+
+    @Test
+    fun `a server that lost its lease cannot save over the server that took the player`() = real {
+        val a = server("a", profiles("a")) { Profile() }
+        // b's clock is an hour ahead, as if a had stalled for that long without renewing.
+        val b = server("b", profiles("b"), clock = clock(ahead = 1.hours)) { Profile() }
+        val stale = a.join(steve)
+        a.update(steve) { it.copy(coins = 1) }
+        a.save(steve).getOrThrow()
+
+        b.join(steve)
+        assertEquals(1, b[steve].coins)
+        b.update(steve) { it.copy(coins = 50) }
+        b.save(steve).getOrThrow()
+
+        a.update(steve) { it.copy(coins = 2) }
+        val refused = assertInstanceOf(ProfileOwnedElsewhere::class.java, a.save(steve))
+        assertEquals("b", refused.owner)
+        assertEquals(50, profiles("check").load(steve).getOrThrow()?.coins)
+
+        a.quit(stale)
+        delay(500.milliseconds)
+        assertEquals(50, profiles("check2").load(steve).getOrThrow()?.coins, "the quit of the stale copy writes nothing")
+        assertTrue(failures.none { it is ProfilesNotSaved && it.kept }, failures.toString())
+    }
+
+    @Test
+    fun `a login is refused after the load timeout while another server holds the player`() = real {
+        val a = server("a", profiles("a")) { Profile() }
+        val b = server("b", profiles("b"), loadTimeout = 1.seconds) { Profile() }
+        a.join(steve)
+
+        val started = System.nanoTime()
+        val refused = assertInstanceOf(SculkFailure.Timeout::class.java, b.claim(steve))
+        val tookMillis = (System.nanoTime() - started) / 1_000_000
+        assertTrue(tookMillis in 900..3_000, "refused after $tookMillis ms")
+        assertTrue("'a'" in refused.operation, refused.operation)
+    }
+
+    @Test
+    fun `a server that restarts with the same id frees what its previous run held`() = real {
+        val crashed = server("a", profiles("a")) { Profile() }
+        crashed.join(steve)
+
+        server("a", profiles("a-restarted")) { Profile() }
+        val b = server("b", profiles("b"), loadTimeout = 1.seconds) { Profile() }
+        b.claim(steve).getOrThrow()
+    }
+
+    @Test
+    fun `the network message of a let-go profile wakes the waiting server before its next check`() = real {
+        val network = FakeNetwork(background)
+        val gate = CompletableDeferred<Unit>()
+        val a = server("a", GatedStore(profiles("a"), gate), handoff = PlayerHandoff(network = network.node("a"))) { Profile() }
+        val b = server(
+            "b",
+            profiles("b"),
+            loadTimeout = 20.seconds,
+            handoff = PlayerHandoff(network = network.node("b")),
+            poll = 30.seconds,
+        ) { Profile() }
+        a.quit(a.join(steve).also { a.update(steve) { profile -> profile.copy(coins = 3) } })
+        val joining = background.async { b.claim(steve) }
+        // b checks 3.15 s and 6.35 s after it started; the release lands between them.
+        delay(3_500.milliseconds)
+        val released = System.nanoTime()
+        gate.complete(Unit)
+        joining.await().getOrThrow()
+        val tookMillis = (System.nanoTime() - released) / 1_000_000
+        assertTrue(tookMillis < 1_500, "woke $tookMillis ms after the release")
+        assertEquals(3, b[steve].coins)
+    }
+
+    @Test
+    fun `increments from another server survive the owner's later save and show in its live copy`() = real {
+        val votesOnA = PlayerCounter("votes", Voter::votes) { voter, votes -> voter.copy(votes = votes) }
+        val votesOnB = PlayerCounter("votes", Voter::votes) { voter, votes -> voter.copy(votes = votes) }
+        val databaseA = database("a")
+        val databaseB = database("b")
+        val votersA = databaseA.repository<Voter, String>("voters").getOrThrow()
+        val votersB = databaseB.repository<Voter, String>("voters").getOrThrow()
+        val storeA = PlayerStore.rows(databaseA, votersA, UUID::toString, Voter::uuid, listOf(votesOnA))
+        val storeB = PlayerStore.rows(databaseB, votersB, UUID::toString, Voter::uuid, listOf(votesOnB))
+        val a = server("a", storeA) { Voter(it.toString()) }
+        val b = server("b", storeB) { Voter(it.toString()) }
+        a.join(steve)
+        a.update(steve) { it.copy(votes = it.votes + 2, title = "voter") }
+
+        listOf(
+            background.async { repeat(20) { b.increment(steve, votesOnB, 1).getOrThrow() } },
+            background.async { repeat(20) { a.increment(steve, votesOnA, 1).getOrThrow() } },
+            background.async {
+                repeat(5) {
+                    a.update(steve) { it.copy(votes = it.votes + 1) }
+                    a.save(steve).getOrThrow()
+                }
+            },
+        ).awaitAll()
+        a.save(steve).getOrThrow()
+
+        assertEquals(Voter(steve.toString(), votes = 47, title = "voter"), storeB.load(steve).getOrThrow())
+        a.update(steve) { it }
+        a.save(steve).getOrThrow()
+        assertEquals(47, a[steve].votes)
+        // An offline player's first increment stores their default with it added.
+        b.increment(alex, votesOnB, 4).getOrThrow()
+        assertEquals(Voter(alex.toString(), votes = 4), storeA.load(alex).getOrThrow())
+    }
+
+    /** A store whose saves wait for [gate], to hold a quit save in flight. */
+    private class GatedStore<T : Any>(private val inner: PlayerStore<T>, private val gate: CompletableDeferred<Unit>) :
+        PlayerStore<T> by inner,
+        SqlBacked by (inner as SqlBacked) {
+        override suspend fun save(playerId: UUID, profile: T): SculkResult<Unit> {
+            gate.await()
+            return inner.save(playerId, profile)
+        }
+    }
+}

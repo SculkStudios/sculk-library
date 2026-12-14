@@ -112,6 +112,8 @@ hold the detail and the test evidence.
 - `sculk-connection`: gates and preloads have timeouts that fail closed and release what they loaded.
   Cookies are typed per plugin, capped at 5 KiB, signed by an HMAC `CookieSigner` and expire. Transfer
   targets are validated; server links are http or https only; MOTDs render unparsed values and centre.
+  Preloads are held per admission, so a duplicate login's older connection closing cannot release what
+  the newer one loaded.
   The pipelines are shared by both platforms; the fakes are in `sculk-testkit`.
 - `sculk-connection-paper`: gates on `AsyncPlayerPreLoginEvent`, steps in the configuration phase
   (1.21.7+) or after join (1.21.4), login cookies (1.21.7+), spawn location, links, ping and client
@@ -302,7 +304,7 @@ hold the detail and the test evidence.
 | `sculk-cache-valkey` | Shared backend with pub/sub invalidation (ADR-0041) | cache, valkey | Lettuce (compileOnly) | yes | done |
 | `sculk-network` | Typed messages, RPC, frame security, transport SPI, and the plugin-messaging transport (ADR-0041) | core, coroutines, platform-api | kotlinx-serialization-cbor | yes | done |
 | `sculk-network-valkey` | Valkey pub/sub transport, which reaches servers with no players online | network, valkey | Lettuce (compileOnly) | yes | done |
-| `sculk-playerdata` | One typed profile per player: `PlayerData` with a live copy while online, `update`, offline `load` and `edit`, autosave, save on quit and close with serialised writes per player; `PlayerStore.sql` (JSON per row), `rows` (mapped columns) and `files`; `FakePlayerData` and `FakePlayerStore` in its `testing` package | core, coroutines, data | kotlinx-serialization-json | yes | done: experimental |
+| `sculk-playerdata` | One typed profile per player: `PlayerData` with a live copy while online, `update`, offline `load` and `edit`, autosave, save on quit and close with serialised writes per player; `PlayerStore.sql` (JSON per row), `rows` (mapped columns) and `files`; `PlayerCounter` increments in the database; `PlayerHandoff` leases for backends sharing a database; `FakePlayerData` and `FakePlayerStore` in its `testing` package | core, coroutines, data, network | kotlinx-serialization-json | yes | done: experimental |
 | `sculk-playerdata-paper` / `-velocity` | `PlayerData.open` for a server or a proxy: profiles loaded by the login preloads, held from join to quit, and loaded for players already online | playerdata, connection-paper / connection-velocity | paper-api / velocity-api (compileOnly) | no | done: experimental |
 | `sculk-profiles` | Mojang profiles: name to UUID, UUID to name and signed skin textures, batch lookups, cached, with rate-limit backoff | cache | kotlinx-serialization-json | yes | done: experimental |
 | `sculk-profiles-paper` | `Profiles(runtime)`: answers from the server's own player cache before asking Mojang | profiles, paper | paper-api (compileOnly) | no | done: experimental |
@@ -339,9 +341,12 @@ hold the detail and the test evidence.
   default that would overwrite their saved profile; a profile stays in memory while a login, a session
   or an offline edit holds it and for `unloadAfter` after its last save, so a rejoin during a quit save
   gets the newest copy; saves of one player run one at a time and are never abandoned mid-write, so an
-  older value never lands after a newer one. Single-server: a network that moves players between
-  servers sharing a store must hand profiles over itself. Tested with the fake store under virtual time
-  and against real SQLite and files.
+  older value never lands after a newer one. With `PlayerHandoff`, one server owns a profile at a time
+  through a lease in `sculk_player_leases`: the next server waits for the last one's quit save, and a
+  save is fenced on owner and generation in its own transaction, so a stale server fails with
+  `ProfileOwnedElsewhere` instead of overwriting. Counters are saved as deltas under a row lock, so
+  increments from other servers survive. Tested with the fake store under virtual time and against real
+  SQLite and files, two servers on one database file; not yet run on MySQL, MariaDB or PostgreSQL.
 - `sculk-playerdata-paper`, `-velocity`: identity-keyed join and quit pairs, so a second login of the
   same player cannot release the first one's session. Not yet run on a server.
 - `sculk-profiles`: `Profiles.open` over the JDK HTTP client against Mojang's public API and session

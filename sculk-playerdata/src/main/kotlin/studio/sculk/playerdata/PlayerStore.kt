@@ -1,5 +1,6 @@
 package studio.sculk.playerdata
 
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.serializer
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
@@ -54,6 +55,26 @@ public interface PlayerStore<T : Any> {
             RowPlayerStore(repository, key, keyOf)
 
         /**
+         * [rows] over [repository] of [database], the database it was opened on, whose entity [entity]
+         * and key [id] serialise. Knowing its database, the store can keep [PlayerHandoff] leases beside
+         * its table and keep [counters]: `Long` columns that [PlayerData.increment] adds to in the
+         * database and a save writes as changes, so an increment made anywhere is never undone. The
+         * reified overload passes the serializers for you.
+         *
+         * Throws [IllegalArgumentException] when a counter's column is not a `Long` property of [entity]
+         * that cannot be null, or two counters name one column.
+         */
+        public fun <T : Any, K : Any> rows(
+            database: Database,
+            repository: Repository<T, K>,
+            entity: KSerializer<T>,
+            id: KSerializer<K>,
+            key: (UUID) -> K,
+            keyOf: (T) -> K,
+            counters: List<PlayerCounter<T>> = emptyList(),
+        ): PlayerStore<T> = RowPlayerStore.counting(database, repository, entity, id, key, keyOf, counters)
+
+        /**
          * One file per player in [directory], `<uuid>.<extension>`, holding [codec] text; the directory is
          * created on the first save. Each save writes a temporary file, flushes it to disk and moves it
          * over the old one, so a crash leaves the old profile or the new one, never half of either. For a
@@ -68,6 +89,19 @@ public interface PlayerStore<T : Any> {
 @SculkExperimental
 public suspend inline fun <reified T : Any> PlayerStore.Companion.sql(database: Database, table: String): SculkResult<PlayerStore<T>> =
     sql(database, table, PlayerCodec.json(serializer<T>()))
+
+/**
+ * [PlayerStore.rows] over [repository] of [database], with the serializers of [T] and [K]:
+ * `PlayerStore.rows(database, voters, key = UUID::toString, keyOf = Voter::uuid, counters = listOf(votes))`.
+ */
+@SculkExperimental
+public inline fun <reified T : Any, reified K : Any> PlayerStore.Companion.rows(
+    database: Database,
+    repository: Repository<T, K>,
+    noinline key: (UUID) -> K,
+    noinline keyOf: (T) -> K,
+    counters: List<PlayerCounter<T>> = emptyList(),
+): PlayerStore<T> = rows(database, repository, serializer<T>(), serializer<K>(), key, keyOf, counters)
 
 /** [PlayerStore.files] with [PlayerCodec.json] for [T], in `<uuid>.json` files. */
 @SculkExperimental

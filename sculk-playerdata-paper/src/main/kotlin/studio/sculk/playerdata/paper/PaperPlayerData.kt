@@ -19,6 +19,7 @@ import studio.sculk.getOrThrow
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.playerdata.PlayerData
 import studio.sculk.playerdata.PlayerDataSettings
+import studio.sculk.playerdata.PlayerLeases
 import studio.sculk.playerdata.PlayerSessions
 import studio.sculk.playerdata.PlayerStore
 import java.util.UUID
@@ -33,7 +34,8 @@ import java.util.UUID
  * `PlayerJoinEvent` at `LOWEST` to the `PlayerQuitEvent` at `MONITOR`, `profiles[player]` is the
  * player's profile on every thread, so other join and quit handlers may read and change it. On quit it
  * is saved if it changed. Players already online when it opens, after a reload, are loaded before this
- * returns.
+ * returns. With [PlayerDataSettings.handoff], profiles move between servers as [studio.sculk.playerdata.PlayerHandoff]
+ * describes, and a server id left null is the network's node name or `<host>:<server port>`.
  *
  * Fails as the store does when an online player's profile cannot be loaded, closing what it opened.
  * Throws [IllegalStateException] when [scope] is closed.
@@ -47,8 +49,14 @@ public suspend fun <T : Any> PlayerData.Companion.open(
     default: (UUID) -> T,
 ): SculkResult<PlayerData<T>> {
     check(!scope.isClosed) { "Scope '${scope.name}' is closed; player data opened in it would never save on close." }
+    val leases = settings.handoff?.let { handoff ->
+        when (val opened = PlayerLeases.open(store, handoff, runtime.plugin.server.port)) {
+            is SculkResult.Success -> opened.value
+            is SculkFailure -> return opened
+        }
+    }
     val own = scope.child("playerdata/${settings.name}")
-    val sessions = PlayerSessions(own, settings, store, default, scope.failures)
+    val sessions = PlayerSessions(own, settings, store, default, scope.failures, leases = leases)
     val log = runtime.log
     val key = PreloadKey<SculkHandle>("playerdata:${settings.name}") { it.close() }
     own.resources.own(

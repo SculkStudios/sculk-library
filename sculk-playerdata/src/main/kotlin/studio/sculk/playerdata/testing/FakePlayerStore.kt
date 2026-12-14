@@ -5,6 +5,8 @@ import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.playerdata.CountingStore
+import studio.sculk.playerdata.PlayerCounter
 import studio.sculk.playerdata.PlayerStore
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -16,6 +18,10 @@ import java.util.concurrent.atomic.AtomicReference
  * or saves fail with [failLoads] and [failSaves], and hold them in flight with [holdLoads] and
  * [holdSaves] to stage a race. Thread-safe.
  *
+ * Given [counters], it keeps them as [studio.sculk.playerdata.PlayerStore.rows] with a database does:
+ * [studio.sculk.playerdata.PlayerData.increment] adds to the stored profile, and a save writes each counter
+ * as its change since the profile was last read or written.
+ *
  * ```kotlin
  * val store = FakePlayerStore<Profile>()
  * store.put(steve, Profile(coins = 50))
@@ -23,7 +29,9 @@ import java.util.concurrent.atomic.AtomicReference
  * ```
  */
 @SculkExperimental
-public class FakePlayerStore<T : Any> : PlayerStore<T> {
+public class FakePlayerStore<T : Any>(override val counters: List<PlayerCounter<T>> = emptyList()) :
+    PlayerStore<T>,
+    CountingStore<T> {
     private val profiles = ConcurrentHashMap<UUID, T>()
     private val loadGate = AtomicReference<CompletableDeferred<Unit>?>(null)
     private val saveGate = AtomicReference<CompletableDeferred<Unit>?>(null)
@@ -72,6 +80,33 @@ public class FakePlayerStore<T : Any> : PlayerStore<T> {
         failSaves?.let { return it }
         profiles[playerId] = profile
         return SculkResult.ok()
+    }
+
+    override suspend fun saveCounted(playerId: UUID, profile: T, base: T): SculkResult<T> {
+        saveCount.incrementAndGet()
+        saveGate.get()?.await()
+        failSaves?.let { return it }
+        val stored = profiles.compute(playerId) { _, current ->
+            if (current == null) {
+                profile
+            } else {
+                counters.fold(profile) { merged, counter ->
+                    counter.set(merged, counter.get(current) + counter.get(profile) - counter.get(base))
+                }
+            }
+        }
+        return SculkResult.success(checkNotNull(stored))
+    }
+
+    override suspend fun add(playerId: UUID, counter: PlayerCounter<T>, by: Long): SculkResult<Boolean> {
+        failSaves?.let { return it }
+        val added = profiles.computeIfPresent(playerId) { _, current -> counter.set(current, counter.get(current) + by) }
+        return SculkResult.success(added != null)
+    }
+
+    override suspend fun create(playerId: UUID, profile: T): SculkResult<Boolean> {
+        failSaves?.let { return it }
+        return SculkResult.success(profiles.putIfAbsent(playerId, profile) == null)
     }
 
     private fun hold(gate: AtomicReference<CompletableDeferred<Unit>?>): SculkHandle {

@@ -50,6 +50,9 @@ dependencies {
   the database.
 - **Offline players work too.** `load` and `edit` reach anyone, online or not, through the same copy,
   so an admin command and a login at the same moment see one profile.
+- **Counters and networks.** A [counter](#counters) is added to in the database, so increments from
+  other servers are never lost, and [handoff](#networks) lets backends that share a database pass a
+  profile from one to the next without either overwriting the other.
 
 ## Define a profile
 
@@ -270,6 +273,7 @@ failure while closing names the players whose changes were lost.
 | --- | --- | --- |
 | `PlayerStore.sql<Profile>(database, table)` | One row per player: `player_id`, `profile_json`, `saved_at` | Most plugins; any profile shape, no migrations; SQLite, MySQL, MariaDB or PostgreSQL through [`sculk-data`](/guides/databases/) |
 | `PlayerStore.rows(repository, key, keyOf)` | One row per player, each property its own column | Profiles you want to query in SQL, such as a top-ten leaderboard |
+| `PlayerStore.rows(database, repository, key, keyOf, counters)` | The same, given the database the repository was opened on | [Counters](#counters) and [networks](#networks) |
 | `PlayerStore.files<Profile>(folder)` | `<uuid>.json` per player | A small server with no database |
 
 The SQL store's profile is JSON in a text column, so a profile of any shape fits, but SQL cannot query
@@ -302,15 +306,260 @@ Any other storage is a `PlayerStore` of your own: `load` returns the profile or 
 it. `PlayerCodec.json(serializer)` is the JSON the built-in stores use. Player data is the only writer
 of its rows or files: anything else writing them, such as a web panel, is overwritten by the next save.
 
-## On a network
+## Counters
 
-Player data keeps one copy per server, and one server owns a player's profile while they are on it.
-On a proxy network where players move between servers that share a database, the server a player
-joins reads the profile before the server they left has saved it, so the two can disagree. Either keep
-each kind of data on one server (the proxy, or a single game server), or hand profiles over yourself,
-for example by saving on the old server and sending the new one a [network message](/guides/networking/)
-before it loads. Data shared across servers in real time belongs in a [shared cache](/guides/caching/)
-or in single-column updates, not in a profile.
+Some values are added to by many writers at once: votes from a vote listener, points from a proxy, a
+reward from an admin command while the player plays on another server. If such a value lives only in
+the live profile, the next save of that profile writes its own number back and undoes every addition
+made elsewhere. A **counter** cannot lose one.
+
+A counter is a `Long` property of a profile kept by the row store, which needs its database for it:
+
+```kotlin
+val votes = PlayerCounter("votes", Voter::votes) { voter, count -> voter.copy(votes = count) }
+val store = PlayerStore.rows(
+    database,
+    voters,
+    key = UUID::toString,
+    keyOf = Voter::uuid,
+    counters = listOf(votes),
+)
+```
+
+Add to it with `increment`, from any server, whether the player is online here, on another server or
+nowhere:
+
+```kotlin
+voterData.increment(uuid, votes, 1).getOrThrow()
+```
+
+- `increment` runs `votes = votes + 1` in the database and returns once it is stored. Two servers
+  adding at the same moment both count.
+- If the player is online on this server, their live copy changes too, so `profiles[player].votes` is
+  right at once.
+- If they are online on another server, that server's live copy does not know yet. Its next save writes
+  the counter as the change it made since its last save, never as a number, so the increment stays,
+  and after that save its live copy shows it. That is at most `autosaveEvery` later, or at their quit.
+- A player with no stored profile gets the default, with the increment added.
+- `update` still works on a counter: spending votes with
+  `profiles.update(player) { it.copy(votes = it.votes - 5) }` is saved as "minus five".
+
+The trade-off is that a live copy on another server lags behind increments made elsewhere until its
+next save. Never decide on a counter in one place and rely on it in another: to spend votes that may
+have been added elsewhere just now, spend them where the player is, with `update`, which the save turns
+into a subtraction, so nothing is lost either way. A counter that may never go below zero across
+servers needs a guard in the database, as in the [databases guide](/guides/databases/), not a profile.
+
+## Networks
+
+On a proxy network, players move between backends that share one database. Without help, this is
+where most networks lose data: the player leaves server A, and server B loads their profile while A is
+still saving it, so B plays on the old copy, and whichever of the two saves last wins. Turn on
+**handoff** with `PlayerDataSettings.handoff` on every backend that opens the same data:
+
+```kotlin
+val profiles = PlayerData.open(
+    sculk.scope,
+    PlayerDataSettings("coins", handoff = PlayerHandoff(serverId = "survival-1")),
+    store,
+    sculk,
+) { Profile() }.getOrThrow()
+```
+
+With handoff on:
+
+- **One server owns a profile at a time.** Each server takes a lease on a profile before it reads it,
+  kept in the table `sculk_player_leases` of the same database. The lease names the server and when it
+  runs out, and counts how many times it was taken.
+- **The next server waits for the last one's save.** When the player moves from A to B, B's login
+  waits on the loading screen until A has saved and let go, then reads what A saved. A lets go as soon
+  as the quit save finishes; with `network` set it also tells B at once, otherwise B checks again with
+  a growing interval, at most a second apart.
+- **A stale server cannot overwrite.** Every save checks, in the same transaction as the write, that
+  its server still holds the lease it took. One that does not fails with `ProfileOwnedElsewhere`,
+  writes nothing, and is reported to your log, so the newer copy is kept.
+- **A crashed server does not lock players out for long.** Leases are renewed every third of `lease`
+  (30 s by default). A server that stops renewing loses its players after `lease`; a server that
+  restarts with the same id frees what it held at once.
+- **Profiles leave memory once handed over.** Rather than staying for `unloadAfter`, a profile nobody
+  holds is saved and let go right away, so the next server never waits on it. A player who comes back
+  while their quit save is still running keeps the copy in memory, as on one server.
+
+| Setting | Default | |
+| --- | --- | --- |
+| `serverId` | the network's node name, else `<host>:<port>` | Unique per server, and the same across restarts |
+| `lease` | 30 s | How long a server that stopped answering keeps its players |
+| `network` | none | Tells waiting servers the moment a profile is let go |
+
+### Give each backend its id
+
+`serverId` must be unique on the network and stay the same when the server restarts. The default,
+the node name of `network`, is already unique; without a network it is `<host>:<port>`, which is
+unique as long as no two backends share a host name and a port, but changes if you move a server.
+Set it per backend in your configuration, like the server name you give the proxy:
+
+```yaml title="plugins/Coins/config.yml on survival-1"
+server-id: survival-1
+```
+
+Two servers with the same id would take each other's players: the restart rule frees every lease
+held under that id.
+
+### What it needs
+
+- **A SQL store that knows its database.** `PlayerStore.sql` always does. The row store needs the
+  `PlayerStore.rows(database, repository, ...)` overload, given the database the repository was opened
+  on: the lease check and the write run in one transaction of it. The lease lives in its own table
+  rather than in columns of yours, so your table needs no migration and its rows stay the profiles
+  you defined. `PlayerStore.files` cannot be shared safely and is refused.
+- **Server clocks within a few seconds.** A lease runs out by the clock of the server reading it. Keep
+  NTP on, as every host does by default; a clock far ahead could take a lease early, which the
+  failing save then reports.
+- **A login timeout that covers a save.** A player waits for the old server's quit save for at most
+  `loadTimeout` (5 s); a slower save means a refused login ("We could not load your data") rather than
+  a stale profile, and they can join again a moment later.
+
+### What can still go wrong
+
+- **A server that stalls for longer than its lease** (a long garbage collection, a lost database
+  connection) loses its players to the next server they join. Its changes since its last save are lost,
+  and every save it tries is refused and reported as `ProfileOwnedElsewhere`, so nothing is overwritten
+  silently. Raise `lease` if your servers pause for long.
+- **A save that keeps failing holds the player.** If the old server cannot save (its database is
+  down), it keeps the profile and its lease rather than let another server read the old copy. The
+  player's next login elsewhere is refused until that save succeeds; it is retried every third of the
+  lease.
+- **`load` and `edit` of a player online on another server wait for them** to leave, for at most
+  `loadTimeout`, then fail with `Timeout`. Change such players with a counter, or a message to their
+  server, instead.
+- **Data outside player data is not covered.** Rows you write yourself, a web panel or another plugin
+  writing the same rows, are overwritten by the next save, as on one server.
+
+### A complete network example
+
+A vote plugin for a Velocity network: every backend keeps the voter's profile with handoff, and votes
+arrive anywhere, on a backend or on the proxy, as counter increments. The backends and the proxy share
+one MySQL database and a network secret.
+
+```kotlin title="On each backend (Paper)"
+import kotlinx.serialization.Serializable
+import studio.sculk.Secret
+import studio.sculk.config.SculkConfig
+import studio.sculk.data.Database
+import studio.sculk.data.DatabaseConfig
+import studio.sculk.data.Id
+import studio.sculk.data.mysql.MySql
+import studio.sculk.data.repository
+import studio.sculk.data.sqlite.Sqlite
+import studio.sculk.getOrThrow
+import studio.sculk.network.Network
+import studio.sculk.network.NetworkSettings
+import studio.sculk.network.PluginMessagingTransport
+import studio.sculk.paper.SculkPaperPlugin
+import studio.sculk.playerdata.PlayerCounter
+import studio.sculk.playerdata.PlayerData
+import studio.sculk.playerdata.PlayerDataSettings
+import studio.sculk.playerdata.PlayerHandoff
+import studio.sculk.playerdata.PlayerStore
+import studio.sculk.playerdata.paper.open
+import studio.sculk.playerdata.rows
+import java.util.UUID
+
+@Serializable
+data class Voter(
+    @Id val uuid: String,
+    val votes: Long = 0,
+    val title: String = "",
+)
+
+@Serializable
+data class VoteSettings(
+    val serverId: String = "survival-1",
+    val networkSecret: String = "",
+    val database: DatabaseConfig = DatabaseConfig(),
+)
+
+val VOTES = PlayerCounter("votes", Voter::votes) { voter, count -> voter.copy(votes = count) }
+
+class VotesPlugin : SculkPaperPlugin() {
+    lateinit var voters: PlayerData<Voter>
+
+    override suspend fun start() {
+        val settings = SculkConfig.load<VoteSettings>(dataPath.resolve("config.yml"))
+            .getOrThrow().value
+        // The backend's node name is its name in velocity.toml, and its server id.
+        val network = Network.open(
+            sculk.scope,
+            NetworkSettings(settings.serverId, Secret(settings.networkSecret)),
+            PluginMessagingTransport(sculk.messaging),
+        ).getOrThrow()
+        val database = Database.open(
+            sculk.scope,
+            settings.database.toSettings(dataPath, Sqlite, MySql).getOrThrow(),
+        ).getOrThrow()
+        val repository = database.repository<Voter, String>("voters").getOrThrow()
+        val store = PlayerStore.rows(
+            database,
+            repository,
+            key = UUID::toString,
+            keyOf = Voter::uuid,
+            counters = listOf(VOTES),
+        )
+        voters = PlayerData.open(
+            sculk.scope,
+            PlayerDataSettings("voters", handoff = PlayerHandoff(network = network)),
+            store,
+            sculk,
+        ) { id -> Voter(id.toString()) }.getOrThrow()
+    }
+
+    /** From the vote listener: counts wherever the player is. */
+    suspend fun voted(player: UUID) {
+        voters.increment(player, VOTES, 1).getOrThrow()
+    }
+}
+```
+
+```kotlin title="On the proxy (Velocity)" host=ProxyPlugin
+override suspend fun start() {
+    val secret = Secret(Files.readString(dataDirectory.resolve("network.secret")).trim())
+    // Plugin messages between backends pass through the proxy, which relays them.
+    Network.open(
+        sculk.scope,
+        NetworkSettings(Network.PROXY, secret),
+        PluginMessagingTransport(sculk.messaging),
+    ).getOrThrow()
+}
+```
+
+The proxy holds no profiles. A vote it receives goes straight to the database, as `increment` does:
+
+```kotlin title="A vote on the proxy"
+val id = uuid.toString()
+val added = voters.update(field<String>("uuid") eq id, field<Long>("votes") plus 1L).getOrThrow()
+if (added == 0) voters.insert(Voter(id, votes = 1)).getOrThrow()
+```
+
+```yaml title="plugins/votes/config.yml on survival-1"
+server-id: survival-1
+network-secret: "<the same 64 hex characters on every server and the proxy>"
+database:
+  engine: mysql
+  host: db.internal
+  database: network
+  username: votes
+  password: "<password>"
+```
+
+The proxy must not open the same `PlayerData` with handoff: it would take the lease of every player
+connected to it, and the backends would wait for it. Its update adds in the database, which the
+backends' next saves keep. A new player's row may be created by the proxy and a backend at the same
+moment; the one that loses gets `ConstraintViolated` from its insert and should run the update again.
+`increment` on a backend does that for you.
+
+Plugin messaging needs a player on a server to reach it: a backend with nobody online does not hear
+that a profile was let go, which only costs it a check up to a second later. Use
+[`ValkeyTransport`](/guides/networking/#valkey-reaches-every-server) to reach every server at all times.
 
 ## Testing
 

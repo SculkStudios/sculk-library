@@ -118,6 +118,9 @@ public class PaperConnections internal constructor(
     private val work = Dispatchers.IO.limitedParallelism(WORK_PARALLELISM, "sculk-${runtime.name}-connections")
     private val listener = object : Listener {}
     private val loginPipeline = LoginPipeline(scope, runtime.log, work)
+
+    // Logins this pipeline let in whose pre-login event has not reached MONITOR yet; events compare by identity.
+    private val admitting = ConcurrentHashMap<AsyncPlayerPreLoginEvent, LoginConnection>()
     private val stepPhase = if (configuration != null) StepPhase.CONFIGURATION else StepPhase.JOIN
     private val stepPipeline = StepPipeline(scope, work, runtime.log, stepPhase)
 
@@ -154,7 +157,9 @@ public class PaperConnections internal constructor(
     init {
         on<AsyncPlayerPreLoginEvent>(EventPriority.NORMAL, ::preLogin)
         on<AsyncPlayerPreLoginEvent>(EventPriority.MONITOR) { event ->
-            if (event.loginResult != AsyncPlayerPreLoginEvent.Result.ALLOWED) loginPipeline.closed(event.uniqueId, event.name)
+            // A later plugin refused a login this pipeline let in: release exactly that login, not another of the same player.
+            val connection = admitting.remove(event)
+            if (connection != null && event.loginResult != AsyncPlayerPreLoginEvent.Result.ALLOWED) loginPipeline.closed(connection)
         }
         on<PlayerJoinEvent>(EventPriority.LOWEST) { event -> loginPipeline.joined(event.player.uniqueId) }
         on<PlayerJoinEvent>(EventPriority.MONITOR) { event -> if (stepPipeline.phase == StepPhase.JOIN) joinSteps(event.player) }
@@ -227,6 +232,7 @@ public class PaperConnections internal constructor(
         if (event.loginResult != AsyncPlayerPreLoginEvent.Result.ALLOWED || scope.isClosed) return
         val connection = PaperLoginConnection(event)
         val decision = block(loginPipeline.worstCase(), LoginDecision.Deny(DEFAULT_REASON)) { loginPipeline.admit(connection) }
+        if (decision == LoginDecision.Allow) admitting[event] = connection
         if (decision is LoginDecision.Deny) event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER, decision.reason)
     }
 

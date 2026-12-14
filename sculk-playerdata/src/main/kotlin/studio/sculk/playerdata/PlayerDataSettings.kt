@@ -16,8 +16,11 @@ import kotlin.time.Duration.Companion.seconds
  *   replace their saved profile at the next save.
  * - [autosaveEvery] is how often changed profiles are saved while their players play.
  * - [unloadAfter] is how long a saved profile stays in memory once nobody holds it, so a quick rejoin
- *   or a second offline read needs no store round trip.
+ *   or a second offline read needs no store round trip. With [handoff], a profile leaves memory as soon
+ *   as nobody holds it and it is saved, so the next server can take it.
  * - [closeTimeout] bounds how long closing waits for the last saves.
+ * - [handoff], when set, makes the data safe for servers that share its store and move players between
+ *   them, as [PlayerHandoff] describes. Null keeps it for one server.
  *
  * Durations are positive and finite, and [name] is not blank; anything else throws
  * [IllegalArgumentException].
@@ -30,6 +33,7 @@ public class PlayerDataSettings(
     public val autosaveEvery: Duration = 5.minutes,
     public val unloadAfter: Duration = 1.minutes,
     public val closeTimeout: Duration = 10.seconds,
+    public val handoff: PlayerHandoff? = null,
 ) {
     init {
         require(name.isNotBlank()) { "Player data needs a name for its logs and failures." }
@@ -41,7 +45,7 @@ public class PlayerDataSettings(
 
     override fun toString(): String =
         "PlayerDataSettings($name, loadTimeout=$loadTimeout, autosaveEvery=$autosaveEvery, unloadAfter=$unloadAfter, " +
-            "closeTimeout=$closeTimeout)"
+            "closeTimeout=$closeTimeout, handoff=$handoff)"
 
     private fun requirePositive(field: String, duration: Duration) {
         require(duration.isPositive() && duration.isFinite()) { "$field is a positive, finite duration, not $duration" }
