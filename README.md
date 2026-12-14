@@ -54,7 +54,8 @@ covers the move from 5.x.
   that point at the mistake, help, cooldowns and replies in each player's language.
 - **The parts every plugin rebuilds.** Menus, configs, scoreboards and HUDs, placeholders, storage, items,
   dialogs, prompts that ask on the best surface the client has (a Bedrock form included), a cross-server
-  network, Discord and a web server, as separate modules: depend on one or all.
+  network, Discord and a web server, as separate modules: depend on one or all. 6.2 adds player data,
+  regions, minigames, leaderboards, Mojang profiles and votes, with warmups, countdowns and shared boss bars.
 - **Safe by default.** Player text never parses as MiniMessage, menus are locked against item theft, and
   the listeners, tasks, menus and connections a plugin creates through Sculk close when it disables.
 - **Testable without a server.** Commands, menus, items and HUD layouts are values, and every interface
@@ -137,15 +138,18 @@ and loads or shades Sculk for you. To add Sculk to a build you already have, see
 
 ## Learn
 
+- [Where to start](https://docs.sculk.studio/start/where-to-start/): every module by what it does, with the
+  artifact, the first call and the guide.
 - [Create a project](https://docs.sculk.studio/start/new-project/): every generator option.
 - [Your first plugin](https://docs.sculk.studio/start/first-plugin/): a warps plugin built step by step, with a
-  command, a config, a menu, a sidebar and a database.
+  command, a config and its reload, a menu, a sidebar and a database.
 - [Cheat sheet](https://docs.sculk.studio/reference/cheat-sheet/) and
   [common mistakes](https://docs.sculk.studio/reference/common-mistakes/).
 - [Bukkit to Sculk](https://docs.sculk.studio/reference/bukkit-to-sculk/) and the
   [migration guides](https://docs.sculk.studio/migrate/overview/) from ACF, InvUI, FastBoard, Configurate, FoliaLib
   and XSeries.
-- [Examples](examples/): economy, HUD, shop, staff tools and a Paper and Velocity network.
+- [Examples](examples/): economy, HUD, shop, staff tools, a Paper and Velocity network, and a lobby built on
+  the 6.2 modules.
 
 The plan and the status of each milestone are in [`REBUILD.md`](REBUILD.md), the modules in
 [`MODULES.md`](MODULES.md), and the decisions in [`docs/adr`](docs/adr). To build Sculk itself or contribute,

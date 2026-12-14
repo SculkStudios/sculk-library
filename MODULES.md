@@ -18,6 +18,22 @@ Every module marked done ships in 6.0. The Status column says where the implemen
 the BOM and catalog do not name it, and it may ship in a later 6.x minor. The notes under each table
 hold the detail and the test evidence.
 
+6.2 adds these families, all `@SculkExperimental`:
+
+| Family | Modules | Section |
+| --- | --- | --- |
+| Player data | `sculk-playerdata`, `-paper`, `-velocity` | Data and network |
+| Regions | `sculk-regions` | World |
+| Minigames | `sculk-games`, `sculk-games-paper` | Author experience |
+| Leaderboards | `sculk-leaderboards`, `sculk-leaderboards-valkey` | Data and network |
+| Names, UUIDs and skins | `sculk-profiles`, `sculk-profiles-paper` | Data and network |
+| Votes | `sculk-votifier`, `-paper`, `-velocity`, with an embedded Votifier receiver | Integrations |
+
+Existing modules gained warmups, countdowns, shared boss bars and action bars (`sculk-presentation`),
+Valkey keys and locks (`sculk-valkey`), declared indexes (`sculk-data`), config transforms and
+`assumeVersion` (`sculk-config`), Doctor checks for a plugin's own state, JSON update sources and
+fireworks.
+
 ## Foundation
 
 | Module | Capability | Depends on | External | Neutral | Status |

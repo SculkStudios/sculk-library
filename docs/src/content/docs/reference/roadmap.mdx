@@ -12,9 +12,9 @@ Every module marked done ships in 6.0.0. The status says where each implementati
 - **in progress**: exists but is incomplete.
 - **planned**: designed, with no code. There is no artifact to depend on, and the API described in
   the design documents may change before it is built.
-- **planned after 6.0**: planned, and not part of 6.0. `sculk-velocity-runtime` and the
-  `sculk-codegen-annotations` and `sculk-codegen-ksp` annotation frontends are in this state; the BOM and
-  the catalog do not name them.
+- **planned after 6.0**: planned, and not part of 6.0; the BOM and the catalog do not name it.
+  `sculk-velocity-runtime` and the `sculk-codegen-annotations` and `sculk-codegen-ksp` annotation
+  frontends were in this state and shipped in 6.1.
 
 <Aside type="caution">
   Modules marked done are on Maven Central and repo.sculk.studio from 6.0.0; modules still planned have no
@@ -39,3 +39,37 @@ Sculk 6.0.0 is released, tagged `v6.0.0`, on Maven Central and repo.sculk.studio
 module marked for 6.0, every supported platform passing in CI and every compiled documentation example
 compiling. The full status per milestone and the release-blocker checklist are in
 [`REBUILD.md`](https://github.com/SculkStudios/sculk-library/blob/main/REBUILD.md#milestones-and-gates).
+
+## What 6.2 delivered
+
+6.2 adds the systems most server plugins rebuild, each `@SculkExperimental`, with a fake for tests:
+
+- [Player data](/guides/player-data/): one typed profile per player, live while online and editable
+  offline, on Paper and Velocity.
+- [Regions](/guides/regions/): shapes, named regions with flags, and enter and leave events.
+- [Minigames](/guides/games/): games as typed states with countdowns, teams, rejoins and arenas.
+- [Leaderboards](/guides/leaderboards/): ranked boards with periods and placeholders, in memory, SQL
+  or Valkey.
+- [Profiles](/guides/profiles/): names, UUIDs and skins from Mojang, cached.
+- [Votes](/guides/votes/): the NuVotifier bridge, or a Votifier receiver inside your plugin.
+- [Warmups, countdowns, boss bars and action bars](/guides/countdowns/), Valkey keys and locks, declared
+  database indexes, config transforms, Doctor checks for your own plugin, JSON update sources and
+  fireworks.
+
+[Where to start](/start/where-to-start/) lists every module by what it does, and the
+[lobby example](/start/examples/) uses most of 6.2 in one plugin. What each module cannot do on a platform
+is in [`COMPATIBILITY.md`](https://github.com/SculkStudios/sculk-library/blob/main/COMPATIBILITY.md#platform-limits-in-62).
+
+## What comes next
+
+- **Code generation for configs and menus.** Configs and menus declared with annotations,
+  extending the 6.1 annotation frontends for commands and listeners ([annotated commands and listeners](/guides/codegen/)).
+- **A shared runtime on Paper.** Evaluate one provider plugin carrying Kotlin, kotlinx and Sculk for every
+  plugin on a server, as `sculk-velocity-runtime` does on a proxy, so plugins stop shading their own copy.
+- **Live-server runs for the 6.2 modules.** Player data, minigames and the NuVotifier bridge are
+  unit-tested today; each gets an integration suite on Paper and Folia before it leaves experimental.
+
+<Aside type="note">
+  This list is a direction, not a promise: an item ships when it passes the same gates as the rest of
+  Sculk, and may change before it does.
+</Aside>
