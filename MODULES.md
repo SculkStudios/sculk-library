@@ -31,15 +31,16 @@ hold the detail and the test evidence.
 
 Existing modules gained warmups, countdowns, shared boss bars and action bars (`sculk-presentation`),
 Valkey keys and locks (`sculk-valkey`), declared indexes (`sculk-data`), config transforms and
-`assumeVersion` (`sculk-config`), Doctor checks for a plugin's own state, JSON update sources and
+`assumeVersion` (`sculk-config`), weighted tables with published odds (`sculk-core`), purchases over any
+balance (`sculk-coroutines`), Doctor checks for a plugin's own state, JSON update sources and
 fireworks.
 
 ## Foundation
 
 | Module | Capability | Depends on | External | Neutral | Status |
 | --- | --- | --- | --- | --- | --- |
-| `sculk-core` | `SculkResult` and typed failures, `SculkHandle`, `ResourceScope`, lifecycle phases, capabilities, `Clock`, services, the integration loader, cooldowns, metadata, the diagnostics model, stability annotations | — | — | yes | done |
-| `sculk-coroutines` | Execution contexts (`Global`, `Region`, `Entity`, `Async`, `Proxy`), dispatchers, scope hierarchy, tasks, the development thread checker | core | kotlinx-coroutines-core | yes | done |
+| `sculk-core` | `SculkResult` and typed failures, `SculkHandle`, `ResourceScope`, lifecycle phases, capabilities, `Clock`, services, the integration loader, cooldowns, metadata, weighted tables, the diagnostics model, stability annotations | — | — | yes | done |
+| `sculk-coroutines` | Execution contexts (`Global`, `Region`, `Entity`, `Async`, `Proxy`), dispatchers, scope hierarchy, tasks, the development thread checker, balances and purchases | core | kotlinx-coroutines-core | yes | done |
 | `sculk-platform-api` | The runtime contract each platform implements: audiences, permissions, scheduling, capabilities, lifecycle, inspection, plugin messaging, failure reporting | core, coroutines | — | yes | done |
 | `sculk-testkit` | Fakes for core, coroutines and platform-api, and for web, Discord, network, connection and packets; a fake ownership runtime, clock and scheduler; leak audits | core, coroutines, platform-api | kotlinx-coroutines-test | yes | done |
 | `sculk-testkit-paper` | Fakes for the Paper interfaces Sculk's Paper modules use | testkit | — (paper-api compileOnly) | yes | done |
@@ -48,9 +49,14 @@ fireworks.
   module goes through, so a changed upstream is `IncompatibleIntegration`, never a thrown
   `LinkageError`; `Cooldowns` and volatile `Metadata` (`studio.sculk.state`); live snapshots of scopes,
   tasks and handlers; the report and the Doctor's `Severity`, `Finding`, `DoctorCheck` and id scheme
-  (ADR-0052).
+  (ADR-0052). Since 6.2, `WeightedTable` (`studio.sculk.random`, experimental): one of several items by
+  weight, with its odds and an optional pity rule; pure, so the plugin keeps any pity count.
 - `sculk-coroutines`: tasks are repeating, delayed, cron, debounce, throttle and batch, in ticks or
-  durations, and loops bound to one entity; the thread checker is `ThreadChecker`.
+  durations, and loops bound to one entity; the thread checker is `ThreadChecker`. Since 6.2,
+  `studio.sculk.economy` (experimental) holds `Balance`, anything players spend, and `purchase`, which takes
+  the price, delivers in the holder's context and refunds what was not delivered. It lives here because
+  the flow is execution ownership and needs nothing else, so a plugin's own points never bring Vault;
+  `sculk-vault` adapts `Economy` to it with `toBalance`. `FakeBalance` is in `sculk-testkit`.
 - `sculk-platform-api`: live inspection is `inspect()`; plugin messaging is `studio.sculk.messaging`;
   failure reporting with dedup, rate limits and redaction is `studio.sculk.failure`.
 - `sculk-testkit`: other modules ship their fakes in their own `testing` package. The fake runtime
@@ -449,7 +455,7 @@ its fake in its own `testing` package, so `sculk-testkit` stays free of plugin A
 
 - `sculk-vault`: VaultUnlocked is UUID-based, uses `BigDecimal`, supports several currencies and is
   async where the provider offers it. Blocking providers run on the global context, which keeps it
-  Folia-safe.
+  Folia-safe. `toBalance` makes it a `Balance` (`sculk-coroutines`), and `purchase` is that one flow.
 - `sculk-prompts-floodgate`: `Prompts` finds it when it is shaded. Forms are built and answered in unit
   tests over Cumulus 1.1.2 and built against the installed Floodgate in `verifyIntegrations`; they have
   not been shown to a real Bedrock client.

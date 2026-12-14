@@ -64,8 +64,12 @@ public final class studio/sculk/vault/PurchaseFailure : studio/sculk/SculkFailur
 }
 
 public final class studio/sculk/vault/PurchaseKt {
+	public static final fun purchase (Lstudio/sculk/vault/Economy;Ljava/util/UUID;Lstudio/sculk/execution/EntityRef;Ljava/math/BigDecimal;Ljava/lang/String;Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun purchase (Lstudio/sculk/vault/Economy;Lorg/bukkit/entity/Player;Ljava/math/BigDecimal;Ljava/lang/String;Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun purchase$default (Lstudio/sculk/vault/Economy;Ljava/util/UUID;Lstudio/sculk/execution/EntityRef;Ljava/math/BigDecimal;Ljava/lang/String;Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun purchase$default (Lstudio/sculk/vault/Economy;Lorg/bukkit/entity/Player;Ljava/math/BigDecimal;Ljava/lang/String;Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun toBalance (Lstudio/sculk/vault/Economy;Ljava/lang/String;)Lstudio/sculk/economy/Balance;
+	public static synthetic fun toBalance$default (Lstudio/sculk/vault/Economy;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/economy/Balance;
 }
 
 public final class studio/sculk/vault/testing/FakeEconomy : studio/sculk/vault/Economy {

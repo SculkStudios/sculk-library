@@ -154,6 +154,42 @@ refund the provider refused leaves the player charged, so log it. The delivery b
 suspend, so it either runs whole or not at all. Once it has started nothing is refunded, even if the
 calling coroutine is cancelled.
 
+### Purchases with your own currency
+
+The same flow works for anything players spend: a plugin's own coins, tokens or vote points. Implement
+`Balance` (`studio.sculk.economy`, in `sculk-coroutines`, so it never brings Vault) over your own table,
+with the amount type your ledger keeps, and call `purchase` on it. It takes the account's UUID and the
+`EntityRef` whose thread delivers, so it works from a service that holds no `Player`:
+
+```kotlin
+class VotePoints(private val table: PointsTable) : Balance<Long> {
+    override suspend fun withdraw(account: UUID, amount: Long): SculkResult<Long?> =
+        if (table.spend(account, amount)) SculkResult.success(null) else InsufficientFunds(account, amount, table.points(account))
+
+    override suspend fun deposit(account: UUID, amount: Long): SculkResult<Long?> {
+        table.add(account, amount)
+        return SculkResult.success(null)
+    }
+}
+
+val points = VotePoints(pointsTable)
+sculk.scope.launch {
+    val bought = points.purchase(player.uniqueId, player.ref, price = 30L) { player.inventory.addItem(ItemStack(Material.DIAMOND)) }
+    if (bought is UndeliveredPurchase<*> && !bought.refunded) sculk.log.error(bought.message, bought.cause)
+}
+```
+
+The order and the refunds are exactly those above: the price is taken from `ExecutionContext.Async`,
+the delivery runs in the holder's context, and a holder who is gone, a delivery that throws, or a
+cancellation before delivery puts the price back. A delivery that did not happen is an
+`UndeliveredPurchase`, whose `refund` says whether the deposit went through. A withdrawal the balance
+does not cover should return `InsufficientFunds`, so a shop can say how much is missing. Write each of
+your two calls so it applies whole or not at all; `purchase` never cancels one half way.
+
+Code that sells for either money or points takes a `Balance`: `economy.toBalance()` is Vault money as one,
+in the default currency or the one you name. `economy.purchase(account, holder, price)` is the same
+purchase for Vault, returning `PurchaseFailure` as the `Player` form does.
+
 ## PlaceholderAPI
 
 `placeholderApi(sculk)` works both ways. `export(registry, namespace)` serves a namespace of Sculk
@@ -394,7 +430,9 @@ Each module ships its fake beside the code, in its `testing` package: `FakeLuckP
 `FakeEconomy`, `FakePlaceholderApi`, `FakeMiniPlaceholders`, `FakeBedrockPlayers`,
 `FakeClientVersions`, `FakeServerMetrics`, `FakeWorldEdit` and `FakeVotes`; the item modules share
 `FakeCustomItemSource` from `sculk-items`. Each refuses what it cannot model, such as a
-currency on a one-currency economy, rather than inventing an answer.
+currency on a one-currency economy, rather than inventing an answer. `FakeBalance` in `sculk-testkit`
+stands in for any `Balance`: `FakeBalance.longs()` is a points ledger, and its `faults` make the next
+withdrawal or deposit fail, to test a refund that did not go through.
 
 Write the code that handles votes against `Votes`, so a test hands it a `FakeVotes` and fires votes
 with no NuVotifier. Listeners run before `fire` returns; observers run when the test's executor

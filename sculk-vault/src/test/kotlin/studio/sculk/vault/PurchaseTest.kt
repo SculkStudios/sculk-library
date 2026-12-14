@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import studio.sculk.SculkResult
+import studio.sculk.economy.purchase
 import studio.sculk.execution.withGlobal
 import studio.sculk.testkit.FakeEntity
 import studio.sculk.testkit.FakeExecutor
@@ -76,6 +77,16 @@ class PurchaseTest {
         }
         assertFalse(delivered)
         assertEquals(BigDecimal("10"), balance())
+    }
+
+    @Test
+    fun `an economy as a balance moves money in the currency it was given`() {
+        val gems = FakeEconomy(listOf("coins", "gems")).apply { open(buyer.id, balances = mapOf("gems" to BigDecimal("10"))) }
+        val balance = gems.toBalance("gems")
+        val result = executor.run { balance.purchase(buyer.id, buyer, price) { "gem sword" } }
+        assertEquals(SculkResult.success("gem sword"), result)
+        assertEquals(BigDecimal("6"), gems.snapshot("gems")[buyer.id])
+        assertEquals(BigDecimal.ZERO, gems.snapshot("coins")[buyer.id])
     }
 
     /** Withdraws as the real economy does, without cancellation, and cancels the buyer while doing it. */

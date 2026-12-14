@@ -391,6 +391,47 @@ public final class studio/sculk/lifecycle/LifecyclePhase : java/lang/Enum {
 	public static fun values ()[Lstudio/sculk/lifecycle/LifecyclePhase;
 }
 
+public final class studio/sculk/random/PityPick {
+	public fun <init> (Ljava/lang/Object;IZ)V
+	public final fun component1 ()Ljava/lang/Object;
+	public final fun component2 ()I
+	public final fun component3 ()Z
+	public final fun copy (Ljava/lang/Object;IZ)Lstudio/sculk/random/PityPick;
+	public static synthetic fun copy$default (Lstudio/sculk/random/PityPick;Ljava/lang/Object;IZILjava/lang/Object;)Lstudio/sculk/random/PityPick;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getForced ()Z
+	public final fun getItem ()Ljava/lang/Object;
+	public final fun getSincePity ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/random/PityRule {
+	public fun <init> (Ljava/util/Set;I)V
+	public final fun getGuaranteed ()Ljava/util/Set;
+	public final fun getWithin ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/random/WeightedTable {
+	public fun <init> (Ljava/util/List;)V
+	public fun <init> (Ljava/util/Map;)V
+	public final fun filter (Lkotlin/jvm/functions/Function1;)Lstudio/sculk/random/WeightedTable;
+	public final fun getEntries ()Ljava/util/List;
+	public final fun getSize ()I
+	public final fun getTotalWeight ()J
+	public final fun odds ()Ljava/util/Map;
+	public final fun pick (ILkotlin/random/Random;)Ljava/util/List;
+	public final fun pick (Lkotlin/random/Random;)Ljava/lang/Object;
+	public static synthetic fun pick$default (Lstudio/sculk/random/WeightedTable;ILkotlin/random/Random;ILjava/lang/Object;)Ljava/util/List;
+	public static synthetic fun pick$default (Lstudio/sculk/random/WeightedTable;Lkotlin/random/Random;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun pickDistinct (ILkotlin/random/Random;)Ljava/util/List;
+	public static synthetic fun pickDistinct$default (Lstudio/sculk/random/WeightedTable;ILkotlin/random/Random;ILjava/lang/Object;)Ljava/util/List;
+	public final fun pickWithPity (Lstudio/sculk/random/PityRule;ILkotlin/random/Random;)Lstudio/sculk/random/PityPick;
+	public static synthetic fun pickWithPity$default (Lstudio/sculk/random/WeightedTable;Lstudio/sculk/random/PityRule;ILkotlin/random/Random;ILjava/lang/Object;)Lstudio/sculk/random/PityPick;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class studio/sculk/service/ServiceRegistry {
 	public fun <init> ()V
 	public final fun find (Lkotlin/reflect/KClass;)Ljava/lang/Object;
