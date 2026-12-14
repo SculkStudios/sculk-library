@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import studio.sculk.SculkResult
+import studio.sculk.economy.UndeliveredPurchase
 import studio.sculk.economy.purchase
 import studio.sculk.execution.withGlobal
 import studio.sculk.testkit.FakeEntity
@@ -29,7 +30,7 @@ class PurchaseTest {
 
     @Test
     fun `a purchase takes the price and returns what was delivered on the buyer's thread`() {
-        val result = executor.run { economy.purchase(buyer.id, buyer, price, null) { "sword" } }
+        val result = executor.run { economy.toBalance().purchase(buyer.id, buyer, price) { "sword" } }
         assertEquals(SculkResult.success("sword"), result)
         assertEquals(BigDecimal("6"), balance())
     }
@@ -37,7 +38,7 @@ class PurchaseTest {
     @Test
     fun `a refused withdrawal delivers nothing`() {
         var delivered = false
-        val result = executor.run { economy.purchase(buyer.id, buyer, BigDecimal("40"), null) { delivered = true } }
+        val result = executor.run { economy.toBalance().purchase(buyer.id, buyer, BigDecimal("40")) { delivered = true } }
         assertInstanceOf(EconomyFailure::class.java, result)
         assertFalse(delivered)
         assertEquals(BigDecimal("10"), balance())
@@ -47,16 +48,16 @@ class PurchaseTest {
     fun `a buyer who is gone before delivery gets the price back`() {
         executor.remove(buyer)
         var delivered = false
-        val result = executor.run { economy.purchase(buyer.id, buyer, price, null) { delivered = true } }
-        assertTrue((result as PurchaseFailure).refunded, result.message)
+        val result = executor.run { economy.toBalance().purchase(buyer.id, buyer, price) { delivered = true } }
+        assertTrue((result as UndeliveredPurchase<*>).refunded, result.message)
         assertFalse(delivered)
         assertEquals(BigDecimal("10"), balance())
     }
 
     @Test
     fun `a delivery that throws refunds the price and carries the cause`() {
-        val result = executor.run { economy.purchase<Unit>(buyer.id, buyer, price, null) { error("inventory full") } }
-        val failure = result as PurchaseFailure
+        val result = executor.run { economy.toBalance().purchase<BigDecimal, Unit>(buyer.id, buyer, price) { error("inventory full") } }
+        val failure = result as UndeliveredPurchase<*>
         assertTrue(failure.refunded)
         // Coroutines may recreate an exception as it crosses a dispatch, so the cause is compared by type and message.
         assertInstanceOf(IllegalStateException::class.java, failure.cause)
@@ -70,7 +71,7 @@ class PurchaseTest {
         var delivered = false
         executor.run {
             val buying = launch(start = CoroutineStart.LAZY) {
-                withGlobal { cancelling.purchase(buyer.id, buyer, price, null) { delivered = true } }
+                withGlobal { cancelling.toBalance().purchase(buyer.id, buyer, price) { delivered = true } }
             }
             cancelling.buyer = buying
             buying.join()

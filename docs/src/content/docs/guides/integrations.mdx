@@ -166,21 +166,21 @@ transfer never stops between its two halves. So take the money first, from `Exec
 then enter the player's context to hand over what they bought. If that context reports the player
 `Gone`, refund them with `deposit`.
 
-`purchase` does exactly that. It withdraws the price from `ExecutionContext.Async`, runs the delivery
-on the player's own thread, and deposits the price back when the player is gone before it runs or the
-delivery throws:
+`purchase` does exactly that, over `economy.toBalance()`, Vault money in the default currency or the
+one you name. It withdraws the price from `ExecutionContext.Async`, runs the delivery on the player's
+own thread, and deposits the price back when the player is gone before it runs or the delivery throws:
 
 ```kotlin
 val economy = economy(sculk).getOrThrow()
 sculk.scope.launch {
-    val bought = economy.purchase(player, price) { player.inventory.addItem(ItemStack(Material.DIAMOND_SWORD)) }
-    if (bought is PurchaseFailure && !bought.refunded) sculk.log.error(bought.message, bought.cause)
+    val bought = economy.toBalance().purchase(player, price) { player.inventory.addItem(ItemStack(Material.DIAMOND_SWORD)) }
+    if (bought is UndeliveredPurchase<*> && !bought.refunded) sculk.log.error(bought.message, bought.cause)
 }
 ```
 
 A refused withdrawal comes back as the provider's failure, and nothing is delivered. A delivery that
-did not happen comes back as a `PurchaseFailure`, whose `refund` says whether the money went back; a
-refund the provider refused leaves the player charged, so log it. The delivery block does not
+did not happen comes back as an `UndeliveredPurchase`, whose `refund` says whether the money went back;
+a refund the provider refused leaves the player charged, so log it. The delivery block does not
 suspend, so it either runs whole or not at all. Once it has started nothing is refunded, even if the
 calling coroutine is cancelled.
 
@@ -188,8 +188,8 @@ calling coroutine is cancelled.
 
 The same flow works for anything players spend: a plugin's own coins, tokens or vote points. Implement
 `Balance` (`studio.sculk.economy`, in `sculk-coroutines`, so it never brings Vault) over your own table,
-with the amount type your ledger keeps, and call `purchase` on it. It takes the account's UUID and the
-`EntityRef` whose thread delivers, so it works from a service that holds no `Player`:
+with the amount type your ledger keeps, and call `purchase` on it: with a `Player`, as above, or with
+the account's UUID and the `EntityRef` whose thread delivers, from a service that holds no `Player`:
 
 ```kotlin
 class VotePoints(private val table: PointsTable) : Balance<Long> {
@@ -216,9 +216,8 @@ cancellation before delivery puts the price back. A delivery that did not happen
 does not cover should return `InsufficientFunds`, so a shop can say how much is missing. Write each of
 your two calls so it applies whole or not at all; `purchase` never cancels one half way.
 
-Code that sells for either money or points takes a `Balance`: `economy.toBalance()` is Vault money as one,
-in the default currency or the one you name. `economy.purchase(account, holder, price)` is the same
-purchase for Vault, returning `PurchaseFailure` as the `Player` form does.
+Code that sells for either money or points takes a `Balance`, so `economy.toBalance()` and your own
+points go through the same shop code and fail the same way.
 
 ## PlaceholderAPI
 

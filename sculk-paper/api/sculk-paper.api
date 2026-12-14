@@ -134,6 +134,10 @@ public final class studio/sculk/paper/PublishedServicesKt {
 	public static synthetic fun publishService$default (Lstudio/sculk/paper/PaperRuntime;Lkotlin/reflect/KClass;Ljava/lang/Object;Lorg/bukkit/plugin/ServicePriority;Lstudio/sculk/execution/SculkScope;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
 }
 
+public final class studio/sculk/paper/PurchasesKt {
+	public static final fun purchase (Lstudio/sculk/economy/Balance;Lorg/bukkit/entity/Player;Ljava/lang/Object;Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class studio/sculk/paper/Sculk {
 	public static final field DEVELOPMENT_PROPERTY Ljava/lang/String;
 	public static final field INSTANCE Lstudio/sculk/paper/Sculk;
