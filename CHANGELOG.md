@@ -34,12 +34,15 @@ stable changed. Start from [Where to start](https://docs.sculk.studio/start/wher
   and v2 (NuVotifier's tokens). `VotifierKeys` reads and writes NuVotifier's `rsa/` key files, so existing keys
   and tokens keep working. Every connection is bounded by a timeout, a size limit, a per-address rate limit and a
   connection cap; rejections are reported with their reason, off the accepting thread, and `health()` gives a
-  snapshot for diagnostics. `FakeVoteReceiver` and `VotifierTester` cover tests. See
-  [Votes](https://docs.sculk.studio/guides/votes/).
+  snapshot for diagnostics; `VoteReceiverLimits.backlog` (50) sets the listen backlog. v2 token names match without
+  regard to case, so a token under `topg` serves a list that sends `TopG`, and two names that differ only by case
+  fail to open with `InvalidInput`. While some lists have tokens of their own, a vote checked against the `default`
+  token instead is reported once per service name, never with the token. `FakeVoteReceiver` and `VotifierTester`
+  cover tests. See [Votes](https://docs.sculk.studio/guides/votes/).
 - **Votes from NuVotifier.** `sculk-votifier-paper` and `sculk-votifier-velocity` give the votes NuVotifier, or a
   fork that keeps its API, receives as the same typed `Vote`s to `listen` and suspending `observe` handlers, so
   handlers don't change between the bridge and the receiver. Queuing, cooldowns and rewards stay with your plugin.
-  See [Votes (NuVotifier)](https://docs.sculk.studio/guides/integrations/#votes-nuvotifier).
+  See [The NuVotifier bridge](https://docs.sculk.studio/guides/votes/#the-nuvotifier-bridge).
 - **Store a vote before the list is told it arrived.** `VoteReceiver.acknowledge { vote -> VoteAck.Accept }`
   registers one suspend handler, started in `Async` while the connection waits, whose answer becomes the v2 reply:
   `Accept` answers `ok` and then runs the listeners and observers, `Refuse(reason)` answers NuVotifier's error with
@@ -49,12 +52,6 @@ stable changed. Start from [Where to start](https://docs.sculk.studio/start/wher
   `FakeVoteReceiver.send` runs the handler and returns the answer as `VotifierTester.sendV2` reads it. See
   [Storing a vote before the list is answered](https://docs.sculk.studio/guides/votes/#storing-a-vote-before-the-list-is-answered)
   and [Delivery guarantees](https://docs.sculk.studio/guides/votes/#delivery-guarantees).
-- **v2 token names match without regard to case.** A token under `topg` serves a list that sends `TopG`; two
-  token names that differ only by case fail to open with `InvalidInput`. While some lists have tokens of their own,
-  a vote checked against the `default` token instead is reported once per service name, never with the token.
-  NuVotifier matches exactly; see [Service names](https://docs.sculk.studio/guides/votes/#service-names).
-- **The receiver's listen backlog is a setting.** `VoteReceiverLimits.backlog`, 50 by default and at least 1. See
-  [Limits](https://docs.sculk.studio/guides/votes/#limits).
 - **Leaderboards.** `sculk-leaderboards` ranks players, or any key, by score: `top`, `rank`, `around`, `page`,
   `add` and `recordBest`, with daily, weekly and monthly boards in their own time zone. Scores live in memory or in
   one indexed SQL table on SQLite, MySQL, MariaDB or PostgreSQL; `sculk-leaderboards-valkey` keeps them in Valkey
@@ -90,7 +87,8 @@ stable changed. Start from [Where to start](https://docs.sculk.studio/start/wher
   `3 minutes ago` (`RelativeTime`), ordinals as `1st` (`Ordinals`, with CLDR rules for translations) and Roman
   numerals (`RomanNumerals`). See [Text](https://docs.sculk.studio/guides/text/#durations-countdowns-and-ordinals).
 - **Mixed legacy and MiniMessage text.** `LegacyText.mixedToTemplate` converts `&`, `§` and hex codes outside tags
-  and keeps every tag as written; both converters can turn `{name}` and `%name%` into placeholders you list. See
+  and keeps every tag as written; both converters can turn `{name}` and `%name%` into placeholders you list, and
+  `<click:open_url:'{url}'>…</click>` becomes `<url>…</url>` for a listed placeholder. See
   [Legacy colour codes](https://docs.sculk.studio/guides/text/#legacy-colour-codes-in-old-configuration).
 - **Player profiles.** `sculk-profiles` looks up a name's UUID, a UUID's name and signed skin, and many names at
   once from Mojang, cached, with timeouts and back-off when rate-limited; `sculk-profiles-paper` answers from the
@@ -103,10 +101,15 @@ stable changed. Start from [Where to start](https://docs.sculk.studio/start/wher
   [Claim once across servers](https://docs.sculk.studio/guides/networking/#claim-once-across-servers).
 - **Indexes.** `database.repository<Vote, Long>("votes") { unique("player", "site"); index("votedAt") }` creates
   each index the table lacks on every engine and never drops one. A write that repeats a unique index's values
-  fails with `ConstraintViolated`, on `FakeDatabase` too. An index wider than MySQL's 3072 bytes is refused. See
+  fails with `ConstraintViolated`, on `FakeDatabase` too. An index wider than MySQL's 3072 bytes is refused, and so
+  is a unique index over values the table already repeats, before anything runs. An index the table already has
+  over the same columns, order and uniqueness counts as present under any name, so one made by hand or by an older
+  plugin is not built twice. On MySQL and MariaDB an indexed text column is first narrowed to `VARCHAR(255)` when
+  every value fits. `RepositoryOptions(indexes = tableIndexes { … })` declares them beside other options. See
   [Indexes and unique columns](https://docs.sculk.studio/guides/databases/#indexes-and-unique-columns).
 - **Schema plans and inspection.** `database.inspect(table)` returns a table's columns, key and indexes, and
-  `database.plan<T, K>(table, options)` lists what a repository would run without running it.
+  `database.plan<T, K>(table, options)` lists what a repository would run without running it, with guessed renames
+  in `possibleRenames` apart from `drift`, so a plugin can refuse real drift and still accept a new column.
   `RepositoryOptions` chooses `SchemaMode.EVOLVE` (the default) or `SchemaMode.STRICT`, which refuses to change a
   table that differs from the entity, and `ColumnNaming.SNAKE_CASE` maps properties onto an existing snake_case
   table. See [Tables you did not create](https://docs.sculk.studio/guides/databases/#tables-you-did-not-create).
@@ -142,13 +145,11 @@ stable changed. Start from [Where to start](https://docs.sculk.studio/start/wher
   [Configs](https://docs.sculk.studio/guides/config/#reading-a-file-before-you-upgrade-it).
 - **Links and hovers from values.** A `TextAction` or `TextHover` passed as a value to `render`, `mm`, `send` or a
   translation wraps the text between its tags, as in `"Vote <link>here</link>"`, so a URL from configuration
-  reaches a click without entering the template; only http and https URLs are accepted. `LegacyText.mixedToTemplate`
-  turns `<click:open_url:'{url}'>…</click>` into `<url>…</url>` for a listed placeholder. See
+  reaches a click without entering the template; only http and https URLs are accepted. See
   [Text](https://docs.sculk.studio/guides/text/#links-and-hovers-from-values).
 - **Self-documenting database settings and TLS.** Every `DatabaseConfig` and `PoolConfig` key is generated with a
   comment, and the new `tls` key (`default`, `disabled`, `preferred`, `required`, `verify-ca`, `verify-full`) sets
-  MySQL's and MariaDB's `sslMode` and PostgreSQL's `sslmode`; `default` leaves each driver as it was. `tls` comes
-  before `pool` in the constructor, and `sculk-data` now depends on `sculk-config`. See
+  MySQL's and MariaDB's `sslMode` and PostgreSQL's `sslmode`; `default` leaves each driver as it was. See
   [Databases](https://docs.sculk.studio/guides/databases/#encrypted-connections).
 - **Reloading off the tick thread.** `ConfigFile.reloadOffThread()` reads and validates the file in the async
   context, then runs the listeners where it was called. See [Reload command](https://docs.sculk.studio/guides/config/#reload-command).
@@ -177,15 +178,13 @@ stable changed. Start from [Where to start](https://docs.sculk.studio/start/wher
   PlaceholderAPI requests for players who are not online, and `PlaceholderApiBridge.export` takes
   `PlaceholderAlias` patterns such as `top_{period}_{rank}_{field}`, so old names like
   `%daisyvotes_top_monthly_1_name%` keep working. See [PlaceholderAPI](https://docs.sculk.studio/guides/integrations/#placeholderapi).
-- **A purchase that refunds.** `economy.purchase(player, price) { … }` withdraws the price, delivers on the
-  player's thread, and gives the money back when the player is gone, the delivery fails or the purchase is
-  cancelled. See [Economy](https://docs.sculk.studio/guides/integrations/#economy-vaultunlocked-and-vault).
-- **Purchases over any balance.** `Balance` (`studio.sculk.economy`, in `sculk-coroutines`) is anything players
-  spend: a plugin's own points, tokens or currency, in the amount type its ledger keeps.
-  `balance.purchase(account, holder, price) { }` takes the price, delivers on the holder's thread and refunds when
-  the holder is gone, delivery throws or the purchase is cancelled first: the flow `Economy.purchase` already had,
-  now shared. `economy.toBalance()` is Vault money as a `Balance`, `economy.purchase(account, holder, price)` takes
-  a UUID and an `EntityRef`, and `FakeBalance` in `sculk-testkit` stands in for tests. See
+- **Purchases that refund.** `Balance` (`studio.sculk.economy`, in `sculk-coroutines`) is anything players spend:
+  Vault money through `economy.toBalance()`, or a plugin's own points, tokens or currency in the amount type its
+  ledger keeps. `balance.purchase(player, price) { … }` (`sculk-paper`), or `purchase(account, holder, price)` from
+  code that holds no `Player`, withdraws the price, delivers on the buyer's thread, and gives the price back when
+  the buyer is gone, the delivery throws or the purchase is cancelled first, returning an `UndeliveredPurchase`
+  that says whether the refund went through. `FakeBalance` in `sculk-testkit` stands in for tests. See
+  [Economy](https://docs.sculk.studio/guides/integrations/#economy-vaultunlocked-and-vault) and
   [Purchases with your own currency](https://docs.sculk.studio/guides/integrations/#purchases-with-your-own-currency).
 - **Weighted tables with published odds.** `WeightedTable` (`studio.sculk.random`, in `sculk-core`) draws one of
   several items by weight for prize wheels, crates and gacha; `odds()` are exactly the chances `pick()` uses. It
@@ -240,16 +239,16 @@ stable changed. Start from [Where to start](https://docs.sculk.studio/start/wher
   `studio.sculk.worldedit.Cuboid` is a deprecated alias, so source compiles unchanged, but code compiled against
   the experimental 6.1 class must be recompiled.
 - **Schemas are planned before they change.** A repository plans every change first and applies it in one
-  transaction on PostgreSQL and SQLite. A required column added to a table with rows, or a unique index over
-  repeated values, is refused before anything runs, and the table is left unchanged. On MySQL and MariaDB an
-  index on an existing text column first narrows it to `VARCHAR(255)` when every value fits.
-- **Indexes under other names.** A declared index counts as present when the table already has one over the same
-  columns, in the same order and with the same uniqueness, whatever it is called, so an index made by hand or by an
-  older plugin is no longer built twice.
+  transaction on PostgreSQL and SQLite. A required column added to a table with rows is refused before anything
+  runs, and the table is left unchanged.
 - **Rename guesses apart from drift.** `SchemaDrift` has a `kind`: `DIFFERENCE` for a difference the table
-  certainly has, `POSSIBLE_RENAME` for a column added beside one the entity no longer has. `SchemaPlan` lists the
-  guesses in `possibleRenames`, apart from `drift`, so a plugin can refuse real drift and still accept a new
-  column; see [Renamed properties](https://docs.sculk.studio/guides/databases/#renamed-properties).
+  certainly has, `POSSIBLE_RENAME` for a column added beside one the entity no longer has; see
+  [Renamed properties](https://docs.sculk.studio/guides/databases/#renamed-properties).
+- **Experimental 6.1 signatures that need a recompile.** `DatabaseConfig` takes `tls` before `pool`, so a
+  positional call must name `pool`; `PlaceholderApiBridge.export` gained `aliases`, `DatabaseFailure.SchemaDrift`
+  gained `kind` and `FakeDatabase` gained `engine`, each with a default, so their callers compile unchanged. Code
+  compiled against 6.1 must be recompiled, and an implementation of `PlaceholderApiBridge` must add the
+  parameter. `sculk-data` now depends on `sculk-config`.
 - **The config editor's fallback.** On servers without dialogs, `ConfigAdmin` built with the existing constructors
   now shows the chest editor. It stages changes behind Save and Discard where it used to save every click, and edits
   text in an anvil where it used to send the operator to the file.
@@ -266,7 +265,7 @@ stable changed. Start from [Where to start](https://docs.sculk.studio/start/wher
 
 ### Fixed
 
-- **Text written from code reads back as text.** `save`, `update` and migration transforms wrote empty text, and
+- **Text written from code reads back as text.** `save` and `update` wrote empty text, and
   text such as `null`, so that the file failed its next load with "expected text, found null". Such text is now
   quoted wherever YAML would read it as something else, as generation already did (including `yes`, `no`, `on`
   and `off`), and a list written again keeps each item's comments by position.
