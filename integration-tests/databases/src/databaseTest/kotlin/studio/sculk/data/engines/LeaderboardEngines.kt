@@ -71,6 +71,28 @@ abstract class LeaderboardEngineContract : LeaderboardStoreContract() {
         assertEquals(listOf(ids[3], ids[1], ids[0]), board.around(ids[1], 1).getOrThrow().map { it.key })
     }
 
+    @Test
+    fun `a query store above a score ranks only the rows above it and carries each row's name`() = real {
+        val votes = "votes_${tables.incrementAndGet()}"
+        val ids = (1..4).map { UUID(0, it.toLong()) }
+        database().connection { connection ->
+            connection.createStatement().use { statement ->
+                statement.execute("CREATE TABLE $votes (uuid $memberType PRIMARY KEY, votes INTEGER, last_name VARCHAR(16))")
+                statement.execute(
+                    "INSERT INTO $votes VALUES ('${ids[0]}', 0, 'Zero'), ('${ids[1]}', 3, 'Steve'), ('${ids[2]}', 7, NULL), " +
+                        "('${ids[3]}', -2, 'Below')",
+                )
+            }
+        }.getOrThrow()
+        val store = LeaderboardStore.query(database(), votes, "uuid", "votes", name = "last_name", scoreAbove = 0.0).getOrThrow()
+        val board = Leaderboard.open(scope, LeaderboardSettings("votes", refreshEvery = null), store, LeaderboardKey.UUID, clock = clock)
+
+        val top = board.top(10).getOrThrow()
+        assertEquals(listOf(ids[2] to null, ids[1] to "Steve"), top.map { it.key to it.name })
+        assertEquals(2L, board.size().getOrThrow())
+        assertEquals(null, board.rank(ids[0]).getOrThrow())
+    }
+
     private companion object {
         val tables = AtomicInteger()
     }

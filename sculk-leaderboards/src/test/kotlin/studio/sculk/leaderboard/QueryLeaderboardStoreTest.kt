@@ -154,6 +154,60 @@ class QueryLeaderboardStoreTest {
         assertNotNull(LeaderboardStore.query(database, "players", "uuid", "votes").failureOrNull())
     }
 
+    /** A plugin's table where a season reset left zeros, with each player's name beside the score. */
+    private suspend fun seasons(): Database {
+        val database = Database.open(scope, Sqlite.file(directory.resolve("seasons.db"))).getOrThrow()
+        database.connection { connection ->
+            connection.createStatement().use { statement ->
+                statement.execute("CREATE TABLE season_players (uuid VARCHAR(36) PRIMARY KEY, name TEXT, \"seasonVotes\" INTEGER)")
+                statement.execute(
+                    "INSERT INTO season_players VALUES ('a', 'Alex', 4), ('b', 'Bo', 0), ('c', 'Cat', 7), ('d', NULL, 2), ('e', 'Eve', 0)",
+                )
+            }
+        }.getOrThrow()
+        return database
+    }
+
+    @Test
+    fun `scoreAbove leaves rows at or below it off the board, and size, rank and pages count the same rows`() = real {
+        val database = seasons()
+        val store = LeaderboardStore.query(database, "season_players", "uuid", "seasonVotes", scoreAbove = 0.0).getOrThrow()
+        val board = board(store, TieOrder.KEY)
+
+        assertEquals(listOf("c", "a", "d"), board.top(10).getOrThrow().map { it.key })
+        assertEquals(3L, board.size().getOrThrow())
+        assertEquals(3L, board.rank("d").getOrThrow())
+        assertNull(board.rank("b").getOrThrow())
+        assertNull(board.score("e").getOrThrow())
+        assertNull(board.entry("b").getOrThrow())
+        assertEquals(listOf("d"), board.page(3, 10).getOrThrow().map { it.key })
+        assertEquals(listOf("a", "d"), board.around("d", 1).getOrThrow().map { it.key })
+        val everyone = board(LeaderboardStore.query(database, "season_players", "uuid", "seasonVotes").getOrThrow(), TieOrder.KEY)
+        assertEquals(5L, everyone.size().getOrThrow())
+    }
+
+    @Test
+    fun `a name column puts each member's display name on its entries and in the snapshot without a lookup`() = real {
+        val store = LeaderboardStore.query(seasons(), "season_players", "uuid", "seasonVotes", name = "name", scoreAbove = 0.0)
+            .getOrThrow()
+        val lookups = mutableListOf<String>()
+        val board = Leaderboard.open(
+            scope,
+            LeaderboardSettings("season", refreshEvery = null),
+            store,
+            LeaderboardKey.STRING,
+            names = { key -> "looked up $key".also { lookups += key } },
+            clock = clock,
+        )
+
+        assertEquals(
+            listOf(LeaderboardEntry(1, "c", 7.0, "Cat"), LeaderboardEntry(2, "a", 4.0, "Alex"), LeaderboardEntry(3, "d", 2.0, null)),
+            board.top(10).getOrThrow(),
+        )
+        assertEquals(mapOf("c" to "Cat", "a" to "Alex", "d" to "looked up d"), board.refresh().getOrThrow().names)
+        assertEquals(listOf("d"), lookups)
+    }
+
     @Test
     fun `a name that is not a plain identifier is a programming error`() = real {
         val database = votes()
@@ -195,6 +249,30 @@ class QuerySqlTest {
             sql.at(ScoreOrder.LOWEST_FIRST, TieOrder.KEY).position,
         )
         assertNull(sql.ordering(ScoreOrder.HIGHEST_FIRST, TieOrder.LATEST_FIRST))
+    }
+
+    @Test
+    fun `a score threshold binds after the period in place of the null check, and a name column is read with each page`() {
+        val columns = QueryColumns("vote_players", "uuid", "seasonVotes", null, "period", name = "name", scoreAbove = 0.0)
+        val mysql = QuerySql(Engine.MYSQL, columns)
+        val postgres = QuerySql(Engine.POSTGRES, columns)
+
+        assertEquals(
+            "SELECT `uuid`, `seasonVotes`, `name` FROM `vote_players` WHERE `period` = ? AND `seasonVotes` > ? " +
+                "ORDER BY `seasonVotes` DESC, `uuid` DESC LIMIT ? OFFSET ?",
+            mysql.at(ScoreOrder.HIGHEST_FIRST, TieOrder.KEY).range,
+        )
+        assertEquals("SELECT COUNT(*) FROM `vote_players` WHERE `period` = ? AND `seasonVotes` > ?", mysql.size)
+        assertEquals(
+            "SELECT COUNT(*) FROM \"vote_players\" WHERE \"period\" = ? AND \"seasonVotes\" > ? " +
+                "AND (\"seasonVotes\" > ? OR (\"seasonVotes\" = ? AND \"uuid\" > ?))",
+            postgres.at(ScoreOrder.HIGHEST_FIRST, TieOrder.KEY).position,
+        )
+        assertEquals(
+            "SELECT `uuid`, `seasonVotes`, `period`, `name` FROM `vote_players` WHERE 1 = 0",
+            QuerySql.probe(Engine.MYSQL, columns),
+        )
+        assertThrows<IllegalArgumentException> { QueryColumns("t", "m", "s", null, null, scoreAbove = Double.NaN) }
     }
 
     @Test

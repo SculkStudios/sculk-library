@@ -133,7 +133,7 @@ internal class StoreBackedLeaderboard<K : Any>(
     private suspend fun read(period: String, offset: Long, count: Int): SculkResult<List<LeaderboardEntry<K>>> =
         store.range(board, period, settings.order, settings.ties, offset, count).map { scores ->
             scores.mapIndexedNotNull { index, stored ->
-                keys.decode(stored.member)?.let { LeaderboardEntry(offset + index + 1, it, stored.score) }
+                keys.decode(stored.member)?.let { LeaderboardEntry(offset + index + 1, it, stored.score, stored.name) }
             }
         }
 
@@ -148,7 +148,7 @@ internal class StoreBackedLeaderboard<K : Any>(
     override suspend fun refresh(): SculkResult<LeaderboardSnapshot<K>> = period().flatMap { id ->
         read(id, 0, settings.snapshotSize).map { entries ->
             val named = HashMap<K, String>()
-            names?.let { lookup -> entries.forEach { entry -> lookup(entry.key)?.let { named[entry.key] = it } } }
+            entries.forEach { entry -> (entry.name ?: names?.invoke(entry.key))?.let { named[entry.key] = it } }
             val next = LeaderboardSnapshot(entries, named, id, clock.now())
             val previous = current.getAndSet(next)
             if (previous.entries != next.entries || previous.names != next.names) listeners.forEach { notify(it, next) }
