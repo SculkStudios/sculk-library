@@ -86,8 +86,8 @@ See [Commands](/guides/commands/).
 | Bukkit | Sculk | Notes |
 | --- | --- | --- |
 | `saveDefaultConfig()`, `config.getInt("a.b")` | `SculkConfig.load<Settings>(path)`, `settings.value.b` | a typed `@Serializable` class; defaults written from it |
-| `reloadConfig()` | `config.reload()` | a bad file keeps the old value and reports the key and line |
-| `config.set(...)`, `saveConfig()` | `config.save(config.value.copy(...))` | |
+| `reloadConfig()` | `settings.reload()` | a bad file keeps the old value and reports the key and line |
+| `config.set(...)`, `saveConfig()` | `settings.save(settings.value.copy(...))` | |
 
 See [Configs](/guides/config/).
 

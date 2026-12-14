@@ -377,13 +377,13 @@ Every component in this table is written and read back from a real stack on each
 
 ```kotlin
 @Serializable
-data class ShopConfig(
+data class ShopSettings(
     @Contextual val reward: ItemSpec = item(Material.DIAMOND) {
         name = "<aqua>Prize"
     },
 )
 
-val shop = SculkConfig.load<ShopConfig>(path) {
+val shop = SculkConfig.load<ShopSettings>(path) {
     serializers = ItemConfig.serializers
 }
 ```

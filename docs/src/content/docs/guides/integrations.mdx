@@ -223,7 +223,7 @@ asks those sources for any id outside `minecraft`. In configuration, read an id 
 `ItemRef.parse`: a bare `diamond` is vanilla, anything else goes to the sources.
 
 ```kotlin
-val reward = ItemRef.parse(config.getString("reward") ?: "diamond").getOrThrow()
+val reward = ItemRef.parse(settings.value.reward).getOrThrow()
 val stack = items.create(reward, amount = 2)
 val same = items.matches(player.inventory.itemInMainHand, reward)
 ```

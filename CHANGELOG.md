@@ -14,6 +14,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `String.mm(resolver, vararg values)` take any `TagResolver`, such as a `PlaceholderRegistry`'s, beside the
   `Pair` values; a value of the call wins over the resolver's tag of the same name and stays unparsed.
 
+### Changed
+
+- **Settings naming.** The guides and examples load a plugin's file into `Settings` and hold it as `settings`,
+  never `config`, which in a `JavaPlugin` is Bukkit's `getConfig()`; [Configs](https://docs.sculk.studio/guides/config/)
+  records the convention.
+
 ## [6.0.0]
 
 Sculk 6 is a ground-up rewrite of Sculk 5 with new coordinates, packages and APIs; nothing of 5.x is kept as

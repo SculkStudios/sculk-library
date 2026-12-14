@@ -129,13 +129,12 @@ import studio.sculk.data.mysql.MySql
 import studio.sculk.data.sqlite.Sqlite
 
 @Serializable
-data class PluginConfig(val database: DatabaseConfig = DatabaseConfig())
+data class Settings(val database: DatabaseConfig = DatabaseConfig())
 
-val config = SculkConfig
-    .load<PluginConfig>(dataPath.resolve("config.yml"))
+val settings = SculkConfig
+    .load<Settings>(dataPath.resolve("config.yml"))
     .getOrThrow()
-    .value
-val settings = config.database
+val database = settings.value.database
     .toSettings(dataPath, Sqlite, MySql)
     .getOrThrow()
 ```

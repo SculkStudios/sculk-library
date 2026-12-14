@@ -213,17 +213,17 @@ data class Settings(
 
 suspend fun loadSettings() {
     // Writes the defaults if the file is missing.
-    val config = SculkConfig
+    val settings = SculkConfig
         .load<Settings>(dataPath.resolve("config.yml"))
         .getOrThrow()
-    val coins = config.value.startingCoins
+    val coins = settings.value.startingCoins
 
     // A SculkResult; the old value stays on failure.
-    config.reload()
-    config.onChange { settings ->
-        sculk.log.info("Starting coins: ${settings.startingCoins}")
+    settings.reload()
+    settings.onChange { changed ->
+        sculk.log.info("Starting coins: ${changed.startingCoins}")
     }
-    config.save(config.value.copy(startingCoins = coins + 10))
+    settings.save(settings.value.copy(startingCoins = coins + 10))
 }
 ```
 
