@@ -36,6 +36,8 @@ sculk {
     mainClass = "{{paperPackage}}.{{className}}"
     foliaSupported = {{folia}}
     modules({{paperModules}})
+    // Uncomment to use @SculkExperimental API, such as sculk-data, without @OptIn in every Kotlin file.
+    // optInExperimental()
 }
 {{#if tests}}
 

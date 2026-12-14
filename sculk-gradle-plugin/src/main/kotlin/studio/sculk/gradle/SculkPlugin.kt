@@ -28,6 +28,7 @@ import org.gradle.jvm.toolchain.JvmVendorSpec
 import org.gradle.language.base.plugins.LifecycleBasePlugin
 import studio.sculk.annotation.SculkStable
 import studio.sculk.tooling.MinecraftVersions
+import studio.sculk.tooling.MinimizeRules
 import studio.sculk.tooling.Packaging
 import studio.sculk.tooling.PluginDependency
 import studio.sculk.tooling.PluginFlavour
@@ -58,6 +59,7 @@ public abstract class SculkPlugin : Plugin<Project> {
         configureTasks(project, sculk, classpaths)
         configureRunTasks(project, sculk)
         configureCodegen(project, sculk)
+        configureOptIn(project, sculk)
     }
 
     private fun applyConventions(project: Project, sculk: SculkExtension) {
@@ -100,6 +102,8 @@ public abstract class SculkPlugin : Plugin<Project> {
         sculk.metrics.bstatsVersion.convention(BStats.VERSION)
         sculk.metrics.metricsClass.convention(sculk.mainClass.map(BStats::defaultMetricsClass))
         sculk.codegen.convention(false)
+        sculk.optInExperimental.convention(false)
+        sculk.minimize.convention(false)
         pack.assetsClass.convention(
             sculk.mainClass.map { PluginLayout.mainPackage(it).let { pkg -> if (pkg.isEmpty()) "Assets" else "$pkg.Assets" } },
         )
@@ -327,10 +331,12 @@ public abstract class SculkPlugin : Plugin<Project> {
             shadow.archiveClassifier.set("")
             shadow.configurations.set(listOf(classpaths.shade))
             // Gradle drops duplicates before Shadow's transformers see them, so merged files must be let through.
-            shadow.filesMatching(listOf("META-INF/services/**", "META-INF/*.kotlin_module")) {
+            shadow.filesMatching(listOf("META-INF/services/**", "META-INF/*.kotlin_module") + MergedLicenceTexts.PATTERNS) {
                 it.duplicatesStrategy = DuplicatesStrategy.INCLUDE
             }
             shadow.mergeServiceFiles()
+            shadow.transform(MergedLicenceTexts::class.java)
+            shadow.exclude(MinimizeRules.DEAD_FILES)
             shadow.dependencies { filter -> filter.exclude(CarriedByVelocityRuntime(classpaths.carried)) }
             // Rewrites .kotlin_module files so relocated top-level declarations stay discoverable.
             shadow.transform(KotlinModuleMetadataTransformer::class.java)
@@ -341,6 +347,8 @@ public abstract class SculkPlugin : Plugin<Project> {
                     pairs.map { (from, to) -> SimpleRelocator(from, to, emptyList(), excludes.filter { it != ".**" }) }
                 },
             )
+            val minimizing = sculk.minimize.zip(shading(sculk)) { wanted, shading -> wanted && shading }
+            ShadedMinimize.configure(shadow, classpaths.shade, minimizing, sculk.minimizeKeeps)
         }
         tasks.named(LifecycleBasePlugin.ASSEMBLE_TASK_NAME) { it.dependsOn(shadowJar) }
         SculkPublishing.register(project, sculk, shadowJar.flatMap { it.archiveFile })
@@ -480,7 +488,7 @@ public abstract class SculkPlugin : Plugin<Project> {
         val main = sourceSets.getByName("main")
         main.resources.srcDir(build.flatMap { it.jarResources })
         // Kotlin's plugin adds a `kotlin` source directory set to each source set; typed assets are Kotlin.
-        project.pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
+        project.pluginManager.withPlugin(KOTLIN_JVM_PLUGIN) {
             (main.extensions.findByName("kotlin") as? SourceDirectorySet)?.srcDir(assets.flatMap { it.outputDirectory })
         }
     }
@@ -544,6 +552,13 @@ public abstract class SculkPlugin : Plugin<Project> {
         }
     }
 
+    private fun configureOptIn(project: Project, sculk: SculkExtension) {
+        // Kotlin's types are visible only where its plugin is; looked up only for a build that asked, after it applied.
+        project.afterEvaluate {
+            if (sculk.optInExperimental.get()) project.pluginManager.withPlugin(KOTLIN_JVM_PLUGIN) { KotlinOptIn.add(project) }
+        }
+    }
+
     private fun shading(sculk: SculkExtension): Provider<Boolean> =
         sculk.packaging.zip(sculk.flavour) { packaging, flavour -> PluginLayout.shadesEverything(flavour, packaging) }
 
@@ -559,6 +574,7 @@ public abstract class SculkPlugin : Plugin<Project> {
         const val SHADOW = "com.gradleup.shadow"
         const val SHADOW_JAR = "shadowJar"
         const val KSP_PLUGIN = "com.google.devtools.ksp"
+        const val KOTLIN_JVM_PLUGIN = "org.jetbrains.kotlin.jvm"
         const val KSP_CONFIGURATION = "ksp"
         const val CODEGEN_ANNOTATIONS = "sculk-codegen-annotations"
         const val CODEGEN_PROCESSOR = "sculk-codegen-ksp"

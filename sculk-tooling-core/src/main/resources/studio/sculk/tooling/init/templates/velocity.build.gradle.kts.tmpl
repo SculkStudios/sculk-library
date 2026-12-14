@@ -36,6 +36,8 @@ sculk {
     pluginName = "{{name}}"
     mainClass = "{{velocityPackage}}.{{className}}"
     modules({{velocityModules}})
+    // Uncomment to use @SculkExperimental API, such as sculk-data, without @OptIn in every Kotlin file.
+    // optInExperimental()
 }
 {{#if tests}}
 

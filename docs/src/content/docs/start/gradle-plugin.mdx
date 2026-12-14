@@ -85,6 +85,8 @@ own version, so modules need no version.
 | `minimumJava` | 25 for Paper 26.x and Velocity, 21 otherwise | What the Doctor checks bytecode against |
 | `sculkVersion` | the plugin's version | The BOM and every module |
 | `codegen()` | off | Compiles [annotated commands and listeners](/guides/codegen/); needs the KSP plugin |
+| `optInExperimental()` | off | Every Kotlin compilation opts in to `@SculkExperimental`, so no file needs `@OptIn` |
+| `minimize()` | off | `SHADE` only: leaves out shaded classes the plugin never reaches; see [minimise the jar](#minimise-the-jar) (experimental) |
 
 `modules("paper", "config")` and `module("commands-paper")` take module names with or without `sculk-`.
 `pluginDependency(name) { required; load; joinClasspath; bootstrap }` declares another plugin; `load` is
@@ -131,7 +133,60 @@ startup; a Paper plugin with its own `libraryRepository` is exempt. Gradle does 
 artifact came from, so a release that exists only in another repository is not caught at build time.
 
 Under `SHADE`, `studio.sculk`, `kotlin` and `kotlinx` are relocated under `relocationPrefix`, service files are
-merged, and nothing is minimised.
+merged, and nothing is minimised unless you ask. Every packaging leaves out files no server reads (the Android
+shrinker rules under `META-INF/proguard` and `META-INF/com.android.tools`, and coroutines' `DebugProbesKt.bin`), and
+keeps every distinct licence and notice text the shaded libraries carry: a library's `META-INF/LICENSE` that differs
+from the others is added to the same file instead of being dropped.
+
+### Use experimental API without `@OptIn`
+
+Most new modules start out `@SculkExperimental`, which warns at every call that has not opted in.
+`optInExperimental()` opts in once for the whole project instead of a `@file:OptIn(SculkExperimental::class)` in
+every file:
+
+```kotlin title="build.gradle.kts"
+sculk {
+    optInExperimental()
+}
+```
+
+It adds `-opt-in=studio.sculk.annotation.SculkExperimental` to every Kotlin compilation, tests included, once the
+Kotlin JVM plugin is applied. Experimental API may still change in a minor release; the switch only stops the
+warnings.
+
+### Minimise the jar
+
+`minimize()` (experimental) makes a `SHADE` jar leave out the classes of shaded libraries that your classes never
+reach in bytecode. It does nothing under `LIBRARY_LOADER` or `VELOCITY_RUNTIME`, where Sculk is not in the jar.
+
+```kotlin title="build.gradle.kts"
+sculk {
+    packaging = Packaging.SHADE
+    minimize()
+}
+```
+
+A library is kept whole, with everything it reaches, when it:
+
+- is Kotlin or kotlinx: the standard library, coroutines and serialization load some of their own classes by name;
+- provides services through `META-INF/services`;
+- carries kotlinx.serialization's generated serializers, which are found by reflection;
+- loads classes by name (`Class.forName`, a class loader, `ServiceLoader`, `MethodHandles.Lookup.findClass`), as
+  Sculk's integration adapters, packet backends and version adapters do.
+
+Run with `--info` to see which libraries were kept and why. What can still break is a class that only reflection
+on a name reaches from outside those libraries, such as a class your own code names in a string or a configuration
+file: the jar builds, and the server throws `NoClassDefFoundError` when the class is first loaded. Keep such a
+library whole by naming it, as `group` or `group:name`:
+
+```kotlin title="build.gradle.kts"
+sculk {
+    minimize("com.zaxxer:HikariCP")
+}
+```
+
+Start the plugin on a real server with `./gradlew runServer` after turning it on, and exercise the integrations it
+uses, before shipping a minimised jar.
 
 ## Run a server
 
