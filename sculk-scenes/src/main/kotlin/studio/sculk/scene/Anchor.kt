@@ -37,13 +37,16 @@ public sealed class Anchor {
 
     @SculkExperimental
     public companion object {
-        /** A fixed place; throws [IllegalArgumentException] for a location without a world. */
+        /** A fixed place, from any thread, touching nothing in the world; throws [IllegalArgumentException] for a location without a world. */
         public fun at(location: Location): At {
             requireNotNull(location.world) { "a scene anchor needs a location in a world: $location" }
             return At(location)
         }
 
-        /** Follows [entity] at [offset], checking where it is every [periodTicks], at least one. */
+        /**
+         * Follows [entity] at [offset], checking where it is every [periodTicks], at least one. Any thread: it only
+         * records [entity], which the scene reads on the entity's own thread.
+         */
         public fun following(entity: Entity, offset: Vec3 = Vec3.ZERO, periodTicks: Int = 1): Following {
             require(periodTicks >= 1) { "a scene follows at least once a tick apart, not every $periodTicks ticks" }
             return Following(entity, offset, periodTicks)
