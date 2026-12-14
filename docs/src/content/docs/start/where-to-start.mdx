@@ -67,6 +67,7 @@ of them, and the [lobby example](/start/examples/) uses the 6.2 modules together
 | Items, heads, custom items | `sculk-items` | `item` | `item(Material.DIAMOND) { name = "<aqua>Gem" }` | [Items](/guides/items/) |
 | Recipes | `sculk-recipes` | `Recipes` | `Recipes(sculk).register(recipe)` | [Recipes](/guides/recipes/) |
 | Loot tables | `sculk-loot` | `Loot` | `Loot(sculk).register(table)` | [Loot](/guides/loot/) |
+| A prize wheel, crate or gacha: one of several by weight, with its odds | `sculk-core` | `WeightedTable` | `WeightedTable(mapOf("diamond" to 5, "iron" to 95)).pick()` | [Loot](/guides/loot/#one-of-several-with-published-odds) |
 | Advancements | `sculk-advancements` | `Advancements` | `Advancements(sculk).grant(player.uniqueId, key)` | [Advancements](/guides/advancements/) |
 | Registries and data-driven content | `sculk-registry` | `TypedKey` | `TypedKey.create(registry, key)` | [Registry](/guides/registry/) |
 | Worlds, chunks, block batches | `sculk-world` | `Worlds` | `Worlds(sculk).create(spec)` | [Worlds](/guides/world/) |
@@ -95,6 +96,7 @@ of them, and the [lobby example](/start/examples/) uses the 6.2 modules together
 | --- | --- | --- | --- | --- |
 | Votes from server lists, with or without NuVotifier | `sculk-votifier-paper` | `votes`, `voteReceiver` | `votes(sculk).getOrThrow().observe { vote -> }` | [Votes](/guides/votes/) |
 | An economy through Vault | `sculk-vault` | `economy` | `economy(sculk)` | [Integrations](/guides/integrations/) |
+| A shop that charges your own points or tokens, refunding what it cannot deliver | `sculk-coroutines` | `Balance`, `purchase` | `points.purchase(player.uniqueId, player.ref, price) { }` | [Integrations](/guides/integrations/#purchases-with-your-own-currency) |
 | LuckPerms groups and meta | `sculk-luckperms` | `luckPerms` | `luckPerms()` | [Integrations](/guides/integrations/) |
 | PlaceholderAPI and MiniPlaceholders | `sculk-placeholderapi`, `sculk-miniplaceholders` | `placeholderApi`, `miniPlaceholders` | `placeholderApi(sculk)` | [Integrations](/guides/integrations/) |
 | Bedrock players through Floodgate | `sculk-floodgate` | `bedrockPlayers` | `bedrockPlayers()` | [Integrations](/guides/integrations/) |
@@ -115,6 +117,8 @@ of them, and the [lobby example](/start/examples/) uses the 6.2 modules together
 - **Region**, **claim**, **spawn protection**, **WorldGuard-style flags**: [Regions](/guides/regions/).
 - **Leaderboard**, **top 10**, **ranking**: [Leaderboards](/guides/leaderboards/).
 - **Votes**, **Votifier**, **NuVotifier**, **vote rewards**: [Votes](/guides/votes/).
+- **Crate**, **prize wheel**, **gacha**, **weighted random**, **pity**: [one of several, with published odds](/guides/loot/#one-of-several-with-published-odds).
+- **Shop**, **buy with points**, **refund**: [purchases](/guides/integrations/#purchases-with-your-own-currency).
 - **Player data**, **profiles**, **stats**, **coins per player**: [Player data](/guides/player-data/).
 - **GUI**, **inventory menu**: [GUIs and menus](/guides/menus/).
 - **Bukkit scheduler**, **BukkitRunnable**: [Tasks](/concepts/tasks/) and [From BukkitScheduler](/migrate/scheduling/).

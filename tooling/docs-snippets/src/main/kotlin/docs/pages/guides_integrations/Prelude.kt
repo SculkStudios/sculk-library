@@ -8,7 +8,12 @@ import org.bukkit.Material
 import org.bukkit.inventory.ItemStack
 import org.bukkit.plugin.ServicePriority
 import studio.sculk.SculkFailure
+import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.economy.Balance
+import studio.sculk.economy.InsufficientFunds
+import studio.sculk.economy.UndeliveredPurchase
+import studio.sculk.economy.purchase
 import studio.sculk.config.ConfigFile
 import studio.sculk.craftengine.craftEngineItems
 import studio.sculk.floodgate.bedrockPlayers
@@ -19,6 +24,7 @@ import studio.sculk.item.ItemRef
 import studio.sculk.luckperms.luckPerms
 import studio.sculk.onSuccess
 import studio.sculk.paper.publishService
+import studio.sculk.paper.ref
 import studio.sculk.paper.withEntity
 import studio.sculk.permission.Permission
 import studio.sculk.permission.PermissionContext
@@ -75,6 +81,18 @@ internal val papi: PlaceholderApiBridge get() = unreachable()
 
 /** A player's stored vote count, read without the player online. */
 internal fun storedVotes(player: UUID): Int = unreachable()
+
+/** A plugin's own points, one row per player. */
+internal interface PointsTable {
+    /** Subtracts [amount] in one guarded update when the row holds that many; false when it does not. */
+    suspend fun spend(player: UUID, amount: Long): Boolean
+
+    suspend fun add(player: UUID, amount: Long)
+
+    suspend fun points(player: UUID): Long
+}
+
+internal val pointsTable: PointsTable get() = unreachable()
 
 /** A field of the entry at [rank] of a vote leaderboard for [period]. */
 internal fun topEntry(period: String, rank: Int, field: String): String = unreachable()

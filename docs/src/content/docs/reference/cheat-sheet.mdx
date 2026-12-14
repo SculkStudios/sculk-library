@@ -716,6 +716,10 @@ val source = UpdateSource.Json("https://example.com/myplugin/latest.json", page 
   `reloadOffThread()` [reloads from a command](/guides/config/#reload-command) without blocking a tick thread.
 - `doctorCheck` and `doctor.register` add [your own Doctor checks](/guides/doctor/#your-plugins-own-checks).
 - `PlaceholderAlias` keeps [PlaceholderAPI names](/guides/integrations/#keeping-placeholderapi-names) from before Sculk.
+- `WeightedTable(mapOf("diamond" to 5, "iron" to 95))` draws [one of several by weight](/guides/loot/#one-of-several-with-published-odds):
+  `pick()`, `odds()` to show players, `pickWithPity(PityRule(setOf("diamond"), within = 50), sincePity)` for a guarantee.
+- `points.purchase(player.uniqueId, player.ref, price) { deliver() }` charges [any `Balance`](/guides/integrations/#purchases-with-your-own-currency),
+  delivers on the player's thread and refunds when it cannot; `economy.toBalance()` is Vault money as one.
 - `sculk { optInExperimental() }` and `minimize()` in the [Gradle plugin](/start/gradle-plugin/) remove `@OptIn` noise
   and shaded classes the plugin never reaches.
 
