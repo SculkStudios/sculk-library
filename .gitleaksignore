@@ -3,3 +3,7 @@
 436c918eddaa70e6c6e4d58d7311a687a06c4edb:sculk-discord/src/test/kotlin/studio/sculk/discord/WebhookTest.kt:generic-api-key:48
 # The ABI dump line declaring SecretSerializer, a class name and not a credential.
 772ce143a4c462433b8503f3f3a6bf29def895fd:sculk-config/api/sculk-config.api:generic-api-key:91
+# The PEM armour lines of a test that builds the armour around a key it generated at run time; no key is in the source.
+18d2ca0dcfcb366f19cd9d6cb749dba46729cdf5:sculk-votifier/src/test/kotlin/studio/sculk/votifier/VotifierKeysTest.kt:private-key:45
+# KDoc naming the PEM armour line a private key file starts with; no key follows it.
+18d2ca0dcfcb366f19cd9d6cb749dba46729cdf5:sculk-votifier/src/main/kotlin/studio/sculk/votifier/VotifierKeys.kt:private-key:100
