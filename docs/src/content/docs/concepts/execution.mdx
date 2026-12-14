@@ -114,6 +114,10 @@ and the moment it would run. `withEntity` therefore returns an `EntityResult`:
 - `EntityResult.Gone(entity)`: the entity was removed first, or while the block was suspended. The
   rest of the block never runs.
 
+A block that removes its own entity and returns straight away is `Ran`. If it calls `delayTicks`,
+`withGlobal`, `withRegion`, `withAsync` or `withEntity` after the removal, it ends there with `Gone`,
+on Paper and on Folia alike, even when that call had nothing to wait for.
+
 ```kotlin
 import org.bukkit.entity.Player
 import studio.sculk.execution.EntityResult

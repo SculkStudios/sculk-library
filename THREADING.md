@@ -57,7 +57,10 @@ helpers (`repeating`, `delayed`, `cron`, `batches`) each take the context to run
    that is no longer valid when the work would start inline. The retired callback only
    completes the outcome. It never runs the original body: Paper runs it in critical code while the
    entity is being removed, where world access is forbidden. Sculk 5 ran the body there; that was a
-   bug.
+   bug. A block that removes its own entity and returns without suspending is `Ran`. A Sculk
+   suspension after the removal (`delayTicks`, `withGlobal`, `withRegion`, `withAsync`, `withEntity`)
+   ends the block with `Gone` even when it completed inline or before the block could suspend, so
+   the outcome never depends on which thread won.
 4. **Teleport re-enters entity ownership.** `Entity.teleportTo` calls `teleportAsync` from the
    entity's owner. Inside `withEntity`, code after the teleport resumes on the entity's dispatcher,
    never on a region captured before the call, because a cross-region or cross-world move makes
