@@ -12,9 +12,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   but its reply timed out, failed or was cancelled, `ValkeyLocks` gave up the attempt and left the key holding a
   token nobody kept, so every server waited out the whole lease. The attempt now deletes its own token at once;
   a lock another server holds is never touched.
-- **`LocalEventBus` decides Bukkit events as Paper does.** It read only Sculk's `Cancellable`, so a plugin's own
-  Bukkit event that a handler cancelled passed in tests while Paper reported it cancelled. `call` and handlers
-  registered without `includeCancelled` now honour Bukkit's `org.bukkit.event.Cancellable` too.
+- **`LocalEventBus` decides Bukkit and Velocity events as the server does.** It read only Sculk's
+  `Cancellable`, so a plugin's own Bukkit event that a handler cancelled passed in tests while Paper reported it
+  cancelled. `call` and handlers registered without `includeCancelled` now honour Bukkit's
+  `org.bukkit.event.Cancellable` too. A Velocity `ResultedEvent` whose result is denied now reads as cancelled as
+  well, as it does on the proxy.
 
 ## [6.2.0]
 

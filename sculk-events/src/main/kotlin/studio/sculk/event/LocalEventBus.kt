@@ -25,8 +25,9 @@ import kotlin.time.Duration
  *
  * A handler registered for a type also receives its subtypes. Handlers belong to [scope] and stop
  * when it closes. An event is cancelled when it is a [Cancellable] or a Bukkit
- * `org.bukkit.event.Cancellable` that a handler cancelled, so Paper code tested here sees what the
- * server decides. Thread-safe.
+ * `org.bukkit.event.Cancellable` that a handler cancelled, or a Velocity `ResultedEvent` whose result
+ * is set and not allowed, so Paper and Velocity code tested here sees what the server decides.
+ * Thread-safe.
  */
 @SculkStable
 public class LocalEventBus(
@@ -115,7 +116,7 @@ public class LocalEventBus(
 
     private fun skips(handler: Handler, event: Any): Boolean = !handler.includeCancelled && isCancelled(event)
 
-    private fun isCancelled(event: Any): Boolean = if (event is Cancellable) event.isCancelled else BukkitCancellation.isCancelled(event)
+    private fun isCancelled(event: Any): Boolean = if (event is Cancellable) event.isCancelled else PlatformCancellation.isCancelled(event)
 
     private inline fun report(event: Any, action: () -> Unit) {
         try {
