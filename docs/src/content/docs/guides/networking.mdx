@@ -251,7 +251,8 @@ lives under the prefix you open it with, so plugins sharing a Valkey never touch
 val keys = ValkeyKeys.open(sculk.scope, valkey, prefix = "myplugin").getOrThrow()
 ```
 
-When a vote reaches every server, as it does through a proxy, exactly one of them should pay it.
+When several servers receive the same vote, such as a receiver on every backend, exactly one of them
+should pay it.
 `setIfAbsent` sets a key only when it is not set (`SET NX PX`), and of all the servers racing for one
 key exactly one gets `true`:
 
@@ -292,18 +293,20 @@ characters fails with `InvalidInput`, since keys are often built from what playe
 
 ## Cross-server locks
 
-`ValkeyLocks` holds a lock on one server of the network at a time, such as while a player's data moves
-between servers:
+`ValkeyLocks` holds a lock on one server of the network at a time, such as for the job that starts
+the daily event, which must run once however many servers are up. Player data does not need one: with
+handoff on it keeps [one owner per profile](/guides/player-data/#networks) through its own leases, which a
+Valkey lock would not take part in.
 
 ```kotlin
 import studio.sculk.valkey.ValkeyKeys
 import studio.sculk.valkey.ValkeyLocks
 import kotlin.time.Duration.Companion.seconds
 
-suspend fun transferHome(keys: ValkeyKeys, player: String) {
+suspend fun startTodaysEvent(keys: ValkeyKeys) {
     val locks = ValkeyLocks(keys)
-    locks.withLock("player:$player", lease = 10.seconds, wait = 5.seconds) {
-        moveHome(player)
+    locks.withLock("daily-event", lease = 10.seconds, wait = 5.seconds) {
+        startDailyEvent()
     }.getOrThrow()
 }
 ```

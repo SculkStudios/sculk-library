@@ -25,6 +25,7 @@ import studio.sculk.luckperms.luckPerms
 import studio.sculk.onFailure
 import studio.sculk.onSuccess
 import studio.sculk.paper.publishService
+import studio.sculk.paper.purchase
 import studio.sculk.paper.ref
 import studio.sculk.paper.withEntity
 import studio.sculk.permission.Permission
@@ -38,9 +39,8 @@ import studio.sculk.spark.TpsWindow
 import studio.sculk.spark.serverMetrics
 import studio.sculk.text.Text
 import studio.sculk.text.send
-import studio.sculk.vault.PurchaseFailure
 import studio.sculk.vault.economy
-import studio.sculk.vault.purchase
+import studio.sculk.vault.toBalance
 import studio.sculk.votifier.paper.votes
 import studio.sculk.votifier.testing.FakeVotes
 import studio.sculk.worldedit.PasteOptions

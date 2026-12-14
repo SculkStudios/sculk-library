@@ -27,6 +27,8 @@ of them, and the [lobby example](/start/examples/) uses the 6.2 modules together
 | Test without a server | `sculk-testkit` | `FakeCommandSource`, `FakeRuntime` | `CommandDispatcher().execute(source, "hello")` | [Testing](/concepts/testing/) |
 | Check a server for problems | `sculk-doctor-paper` | `/sculk doctor`, `doctorCheck` | `doctor.register(listOf(check)) { facts }` | [Doctor](/guides/doctor/) |
 | Tell owners about new versions | `sculk-updates` | `Updates.open` | `UpdateSource.Json(url, page = page)` | [Update checks](/guides/updates/) |
+| Publish the jar to Modrinth and Hangar from the build | `sculk-gradle-plugin` | `sculk { publish { } }` | `./gradlew publishModrinth publishHangar` | [Publishing](/guides/publishing/) |
+| Know what Sculk guards for you and what your code must | nothing extra | trusted templates, checked input | `reply("<gray>Hi <name>", "name" to input)` | [Security](/guides/security/) |
 
 ## Commands, events and text
 
@@ -80,7 +82,7 @@ of them, and the [lobby example](/start/examples/) uses the 6.2 modules together
 | I want to | Add | Start with | One line | Guide |
 | --- | --- | --- | --- | --- |
 | A database table | `sculk-data-sqlite`, `-mysql`, `-mariadb`, `-postgres` | `Database.open`, `repository` | `database.repository<Account, String>("accounts")` | [Databases](/guides/databases/) |
-| Player data: coins, stats, settings per player | `sculk-playerdata-paper` | `PlayerData.open` | `profiles.update(player) { it.copy(coins = it.coins + 1) }` | [Player data](/guides/player-data/) |
+| Player data: coins, stats, settings per player | `sculk-playerdata-paper` | `PlayerData.open` | `playerData.update(player) { it.copy(coins = it.coins + 1) }` | [Player data](/guides/player-data/) |
 | A leaderboard, top 10, daily or weekly | `sculk-leaderboards` | `Leaderboard.open` | `kills.add(player.uniqueId, 1.0)` | [Leaderboards](/guides/leaderboards/) |
 | A name to a UUID, a UUID to a skin | `sculk-profiles-paper` | `Profiles` | `Profiles(sculk).findId("Notch")` | [Profiles](/guides/profiles/) |
 | A cache in memory or in Valkey | `sculk-cache`, `-caffeine`, `-valkey` | `Cache.open` | `Cache.open<UUID, Profile>(sculk.scope, settings)` | [Caching](/guides/caching/) |
@@ -96,7 +98,7 @@ of them, and the [lobby example](/start/examples/) uses the 6.2 modules together
 | --- | --- | --- | --- | --- |
 | Votes from server lists, with or without NuVotifier | `sculk-votifier-paper` | `votes`, `voteReceiver` | `votes(sculk).getOrThrow().observe { vote -> }` | [Votes](/guides/votes/) |
 | An economy through Vault | `sculk-vault` | `economy` | `economy(sculk)` | [Integrations](/guides/integrations/) |
-| A shop that charges your own points or tokens, refunding what it cannot deliver | `sculk-coroutines` | `Balance`, `purchase` | `points.purchase(player.uniqueId, player.ref, price) { }` | [Integrations](/guides/integrations/#purchases-with-your-own-currency) |
+| A shop that charges your own points or tokens, refunding what it cannot deliver | `sculk-coroutines`, `sculk-paper` | `Balance`, `purchase` | `points.purchase(player, price) { }` | [Integrations](/guides/integrations/#purchases-with-your-own-currency) |
 | LuckPerms groups and meta | `sculk-luckperms` | `luckPerms` | `luckPerms()` | [Integrations](/guides/integrations/) |
 | PlaceholderAPI and MiniPlaceholders | `sculk-placeholderapi`, `sculk-miniplaceholders` | `placeholderApi`, `miniPlaceholders` | `placeholderApi(sculk)` | [Integrations](/guides/integrations/) |
 | Bedrock players through Floodgate | `sculk-floodgate` | `bedrockPlayers` | `bedrockPlayers()` | [Integrations](/guides/integrations/) |

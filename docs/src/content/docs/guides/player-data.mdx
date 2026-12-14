@@ -37,7 +37,7 @@ dependencies {
 
 ## What you get
 
-- **`profiles[player]` is never missing while the player is online.** The profile loads while they
+- **`playerData[player]` is never missing while the player is online.** The profile loads while they
   log in, so from the first `PlayerJoinEvent` handler to the last `PlayerQuitEvent` handler it is in
   memory, on every thread. A plain event listener reads and changes it without suspending. The one
   exception is a player [switching backends](#switching-servers) with handoff on, whose profile follows
@@ -82,7 +82,7 @@ Open it once, in `start()`, from a store and a default for players who have none
 
 ```kotlin
 val store = PlayerStore.sql<Profile>(database, "profiles").getOrThrow()
-val profiles = PlayerData.open(
+val playerData = PlayerData.open(
     sculk.scope,
     PlayerDataSettings("coins"),
     store,
@@ -100,11 +100,11 @@ While the player is online, everything is synchronous and safe from any thread, 
 listener:
 
 ```kotlin
-val coins = profiles[player].coins
+val coins = playerData[player].coins
 
-profiles.update(player) { it.copy(coins = it.coins + 10) }
+playerData.update(player) { it.copy(coins = it.coins + 10) }
 
-profiles.update(player) { profile ->
+playerData.update(player) { profile ->
     profile.copy(stats = profile.stats.copy(kills = profile.stats.kills + 1))
 }
 ```
@@ -117,15 +117,15 @@ To spend, decide inside the lambda and read the answer after:
 
 ```kotlin
 var bought = false
-profiles.update(player) { profile ->
+playerData.update(player) { profile ->
     bought = profile.coins >= price
     if (bought) profile.copy(coins = profile.coins - price) else profile
 }
 if (bought) player.sendMessage("Bought!")
 ```
 
-`profiles[player]` throws `IllegalStateException` for a player who is not online: that is a bug in
-the caller, not a state to handle. `profiles.find(uuid)` returns null instead.
+`playerData[player]` throws `IllegalStateException` for a player who is not online: that is a bug in
+the caller, not a state to handle. `playerData.find(uuid)` returns null instead.
 
 ## When a profile is ready
 
@@ -134,7 +134,7 @@ stats, belongs in `onReady` rather than a `PlayerJoinEvent` listener. It runs on
 as soon as the profile is in memory for it:
 
 ```kotlin
-profiles.onReady(sculk.scope) { id, profile ->
+playerData.onReady(sculk.scope) { id, profile ->
     val player = server.getPlayer(id) ?: return@onReady
     player.sendMessage("Welcome back! You have ${profile.coins} coins.")
 }
@@ -143,7 +143,7 @@ profiles.onReady(sculk.scope) { id, profile ->
 - **On one server** it runs when the player joins, inside the `PlayerJoinEvent` at `LOWEST`, since the
   profile loaded at login.
 - **On a network** with handoff, a player who arrives from another backend joins before their profile
-  does; `onReady` runs when it arrives, a moment later. A join listener that reads `profiles[player]`
+  does; `onReady` runs when it arrives, a moment later. A join listener that reads `playerData[player]`
   works on one server and throws there.
 - **On the player's own thread** on Paper and Folia, so the handler may touch the player: send
   messages, set attributes, give items. On Velocity it runs in the `PostLoginEvent`.
@@ -159,13 +159,14 @@ when you close the handle `onReady` returns, or when the data closes. In tests,
 
 ## Offline players
 
-Commands often name players who are not online. `load` and `edit` suspend, so call them from a
-command body or a coroutine:
+Commands often name players who are not online. Data is keyed by UUID: a command argument gets one
+from a name with [`offlinePlayer`](/guides/commands/#offline-players), and [Profiles](/guides/profiles/)
+turns any name into one. `load` and `edit` suspend, so call them from a command body or a coroutine:
 
 ```kotlin
-val profile = profiles.load(uuid).getOrThrow()
+val profile = playerData.load(uuid).getOrThrow()
 
-profiles.edit(uuid) { it.copy(coins = it.coins + 100) }.getOrThrow()
+playerData.edit(uuid) { it.copy(coins = it.coins + 100) }.getOrThrow()
 ```
 
 - `load` returns the copy in memory when there is one, otherwise the stored profile, or the default
@@ -207,7 +208,7 @@ data class Stats(val kills: Int = 0, val deaths: Int = 0)
 data class Profile(val coins: Long = 0, val stats: Stats = Stats())
 
 class CoinsPlugin : SculkPaperPlugin() {
-    private lateinit var profiles: PlayerData<Profile>
+    private lateinit var playerData: PlayerData<Profile>
 
     override suspend fun start() {
         // Commands, listeners and placeholders first: start() registers
@@ -215,11 +216,11 @@ class CoinsPlugin : SculkPaperPlugin() {
         sculk.commands().register(balance, coins)
         sculk.events.listen<PlayerDeathEvent> { event ->
             val victim = event.player
-            profiles.update(victim) {
+            playerData.update(victim) {
                 it.copy(stats = it.stats.copy(deaths = it.stats.deaths + 1))
             }
             val killer = victim.killer ?: return@listen
-            profiles.update(killer) {
+            playerData.update(killer) {
                 it.copy(
                     coins = it.coins + 10,
                     stats = it.stats.copy(kills = it.stats.kills + 1),
@@ -228,13 +229,13 @@ class CoinsPlugin : SculkPaperPlugin() {
         }
         val placeholders = PlaceholderRegistry(sculk.scope)
         placeholders.audience("coins:balance") {
-            uniqueId?.let(profiles::find)?.coins
+            uniqueId?.let(playerData::find)?.coins
         }
 
         val file = Sqlite.file(dataPath.resolve("data.db"))
         val database = Database.open(sculk.scope, file).getOrThrow()
         val store = PlayerStore.sql<Profile>(database, "profiles").getOrThrow()
-        profiles = PlayerData.open(
+        playerData = PlayerData.open(
             sculk.scope,
             PlayerDataSettings("coins"),
             store,
@@ -245,7 +246,7 @@ class CoinsPlugin : SculkPaperPlugin() {
     private val balance = command("balance") {
         description = "Show your coins"
         player {
-            val profile = profiles[uniqueId]
+            val profile = playerData[uniqueId]
             reply(
                 "<primary>You have <coins> coins and <kills> kills.",
                 "coins" to profile.coins,
@@ -262,7 +263,7 @@ class CoinsPlugin : SculkPaperPlugin() {
             executes {
                 for (target in this[targets]) {
                     val id = target.id ?: continue
-                    profiles.edit(id) { it.copy(coins = it.coins + this[amount]) }
+                    playerData.edit(id) { it.copy(coins = it.coins + this[amount]) }
                         .getOrElse { fail("<danger>Could not save <name>.", "name" to target.name) }
                 }
                 reply("<success>Gave <amount> coins.", "amount" to this[amount])
@@ -320,13 +321,16 @@ holding another player's key:
 ```kotlin
 val accounts = database.repository<Account, String>("player_accounts").getOrThrow()
 val store = PlayerStore.rows(accounts, key = UUID::toString, keyOf = Account::uuid)
-val profiles = PlayerData.open(
+val playerData = PlayerData.open(
     sculk.scope,
     PlayerDataSettings("accounts"),
     store,
     sculk,
 ) { id -> Account(id.toString()) }.getOrThrow()
 ```
+
+A property you add to the profile later becomes a column of the table, filled for players already
+there as [Values for rows already there](/guides/databases/#values-for-rows-already-there) describes.
 
 The file store writes a temporary file, flushes it to disk and moves it over the old one, so a crash
 leaves either the old profile or the new one:
@@ -368,14 +372,14 @@ voterData.increment(uuid, votes, 1).getOrThrow()
 
 - `increment` runs `votes = votes + 1` in the database and returns once it is stored. Two servers
   adding at the same moment both count.
-- If the player is online on this server, their live copy changes too, so `profiles[player].votes` is
+- If the player is online on this server, their live copy changes too, so `playerData[player].votes` is
   right at once.
 - If they are online on another server, that server's live copy does not know yet. Its next save writes
   the counter as the change it made since its last save, never as a number, so the increment stays,
   and after that save its live copy shows it. That is at most `autosaveEvery` later, or at their quit.
 - A player with no stored profile gets the default, with the increment added.
 - `update` still works on a counter: spending votes with
-  `profiles.update(player) { it.copy(votes = it.votes - 5) }` is saved as "minus five".
+  `playerData.update(player) { it.copy(votes = it.votes - 5) }` is saved as "minus five".
 
 The trade-off is that a live copy on another server lags behind increments made elsewhere until its
 next save. Never decide on a counter in one place and rely on it in another: to spend votes that may
@@ -391,7 +395,7 @@ still saving it, so B plays on the old copy, and whichever of the two saves last
 **handoff** with `PlayerDataSettings.handoff` on every backend that opens the same data:
 
 ```kotlin
-val profiles = PlayerData.open(
+val playerData = PlayerData.open(
     sculk.scope,
     PlayerDataSettings("coins", handoff = PlayerHandoff(serverId = "survival-1")),
     store,
@@ -440,7 +444,7 @@ holds it:
 | Step | What happens |
 | --- | --- |
 | B's login | B finds that A holds the profile and lets the login through, without waiting. A player whose profile nobody holds, including one who rejoins the server they just left, loads during the login as on one server. |
-| B's join | The player is in the world. `profiles.find(player)` is null and `profiles[player]` and `update` throw until the profile arrives; `load` waits for it. |
+| B's join | The player is in the world. `playerData.find(player)` is null and `playerData[player]` and `update` throw until the profile arrives; `load` waits for it. |
 | A's quit | A saves the profile if it changed and lets go. |
 | The profile arrives | B takes the lease and reads what A saved: at once when `network` is set, otherwise within a few checks, usually well under a second after the join. |
 | `loadTimeout` after the join | A profile that has still not arrived disconnects the player with `kickMessage`, the same message as a refused login. They can join again at once. |
@@ -450,8 +454,8 @@ waits for the profile, as a player reaches a proxy only after leaving the last o
 
 Put join logic that reads the profile, such as a welcome message or a scoreboard, in
 [`onReady`](#when-a-profile-is-ready): it runs when the profile arrives, on the player's thread. Elsewhere,
-`profiles.find(player)` is null until then, and `profiles.load(uuid)` in a coroutine waits for it.
-Listeners for later actions, such as breaking a block, may keep using `profiles[player]`: a profile is
+`playerData.find(player)` is null until then, and `playerData.load(uuid)` in a coroutine waits for it.
+Listeners for later actions, such as breaking a block, may keep using `playerData[player]`: a profile is
 in memory a fraction of a second after the join. Guard them with `find` only if they can fire in that
 first moment.
 
@@ -597,7 +601,7 @@ override suspend fun start() {
 }
 ```
 
-The proxy holds no profiles. A vote it receives goes straight to the database, as `increment` does:
+The proxy holds no playerData. A vote it receives goes straight to the database, as `increment` does:
 
 ```kotlin title="A vote on the proxy"
 val id = uuid.toString()
@@ -637,13 +641,13 @@ fun `buying takes the price from the buyer's coins`() = runTest {
     val scope = SculkScope.root("test", FakeExecutor()) { throw it }
     val store = FakePlayerStore<Profile>()
     store.put(uuid, Profile(coins = 50))
-    val profiles = FakePlayerData(scope, store) { Profile() }
-    profiles.join(uuid).getOrThrow()
+    val playerData = FakePlayerData(scope, store) { Profile() }
+    playerData.join(uuid).getOrThrow()
 
-    Shop(profiles).buy(uuid, cost = 20)
+    Shop(playerData).buy(uuid, cost = 20)
 
-    assertEquals(30, profiles[uuid].coins)
-    profiles.quit(uuid)
+    assertEquals(30, playerData[uuid].coins)
+    playerData.quit(uuid)
     scope.close()
     assertEquals(30, store.saved(uuid)?.coins)
 }

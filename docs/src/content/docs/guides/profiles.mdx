@@ -16,7 +16,9 @@ import { Aside } from '~/components/mdx';
 
 `sculk-profiles` (package `studio.sculk.profile`) turns a name into a UUID and a UUID into a name and skin, for
 offline-player commands, heads, NPC skins and [leaderboards](/guides/leaderboards/). On Paper,
-`sculk-profiles-paper` answers from the players your server already knows before it asks Mojang.
+`sculk-profiles-paper` answers from the players your server already knows before it asks Mojang. A
+command argument that only needs players who have joined is [`offlinePlayer`](/guides/commands/#offline-players),
+which never waits on the network.
 
 ```kotlin title="build.gradle.kts"
 sculk {

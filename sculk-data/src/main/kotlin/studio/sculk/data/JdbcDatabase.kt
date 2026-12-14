@@ -91,13 +91,6 @@ internal class JdbcDatabase private constructor(
         entity: KSerializer<T>,
         id: KSerializer<K>,
         table: String,
-        indexes: List<TableIndex>,
-    ): SculkResult<Repository<T, K>> = repository(entity, id, table, RepositoryOptions(indexes = indexes))
-
-    override suspend fun <T : Any, K : Any> repository(
-        entity: KSerializer<T>,
-        id: KSerializer<K>,
-        table: String,
         options: RepositoryOptions,
     ): SculkResult<Repository<T, K>> {
         val schema = EntitySchema.of(entity, id, table, options.columnNames).withIndexes(options.indexes)

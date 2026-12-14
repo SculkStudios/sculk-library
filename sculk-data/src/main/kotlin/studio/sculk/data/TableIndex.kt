@@ -178,4 +178,4 @@ internal fun indexedAssignmentFailure(schema: EntitySchema<*>, assignments: List
 public suspend inline fun <reified T : Any, reified K : Any> Database.repository(
     table: String,
     noinline indexes: TableIndexesBuilder.() -> Unit,
-): SculkResult<Repository<T, K>> = repository(serializer<T>(), serializer<K>(), table, tableIndexes(indexes))
+): SculkResult<Repository<T, K>> = repository(serializer<T>(), serializer<K>(), table, RepositoryOptions(indexes = tableIndexes(indexes)))

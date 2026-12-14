@@ -11,17 +11,12 @@ import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.flatMap
+import studio.sculk.io.DurableFiles
 import java.io.IOException
-import java.nio.channels.FileChannel
-import java.nio.file.AtomicMoveNotSupportedException
-import java.nio.file.FileSystemException
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
-import java.nio.file.StandardOpenOption
-import java.nio.file.attribute.PosixFilePermission
-import java.nio.file.attribute.PosixFilePermissions
 import kotlin.io.path.exists
 import kotlin.io.path.name
 import kotlin.io.path.readText
@@ -303,64 +298,10 @@ internal object ConfigLoader {
         tree.value.add(if (first) 0 else tree.value.size, NodeTuple(key, node))
     }
 
-    /**
-     * Replaces [path] with [text] durably: the new contents reach the disk before the old file is
-     * replaced through [replace], so a crash leaves one or the other. Only a file no rename can
-     * replace is rewritten in place, without that guarantee; any other failure leaves it untouched.
-     * Where the file system has POSIX permissions, the new file keeps the old one's.
-     */
-    fun write(path: Path, text: String, replace: (from: Path, to: Path) -> Unit = ::replaceAtomically) {
-        path.toAbsolutePath().parent?.let(Files::createDirectories)
-        val temporary = path.resolveSibling(".${path.name}.tmp")
-        val permissions = permissionsOf(path)
-        try {
-            if (permissions != null) {
-                // Security boundary: the file may hold secrets, so its contents are never readable by more than they were.
-                Files.deleteIfExists(temporary)
-                Files.createFile(temporary, PosixFilePermissions.asFileAttribute(OWNER_ONLY))
-            }
-            writeDurably(temporary, text)
-            permissions?.let { Files.setPosixFilePermissions(temporary, it) }
-            try {
-                replace(temporary, path)
-            } catch (refused: FileSystemException) {
-                if (!cannotRename(refused)) throw refused
-                writeDurably(path, text)
-            }
-        } finally {
-            Files.deleteIfExists(temporary)
-        }
+    /** Replaces [path] with [text] through [DurableFiles.replace], keeping the old file's permissions. */
+    fun write(path: Path, text: String, replace: (from: Path, to: Path) -> Unit = DurableFiles::moveAtomically) {
+        DurableFiles.replace(path, text.toByteArray(Charsets.UTF_8), move = replace)
     }
-
-    // Null for a new file, which takes the defaults of new files, and where the file system has no POSIX permissions.
-    private fun permissionsOf(path: Path): Set<PosixFilePermission>? = try {
-        Files.getPosixFilePermissions(path)
-    } catch (_: UnsupportedOperationException) {
-        null
-    } catch (_: NoSuchFileException) {
-        null
-    }
-
-    private fun replaceAtomically(from: Path, to: Path) {
-        Files.move(from, to, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-    }
-
-    // A single-file bind mount (Docker) is a mount point: renaming onto it fails with EXDEV or EBUSY,
-    // which the JDK reports as these two; EBUSY has no subtype, so only its reason tells it apart.
-    private fun cannotRename(error: FileSystemException): Boolean {
-        if (error is AtomicMoveNotSupportedException) return true
-        return error.javaClass == FileSystemException::class.java && error.reason?.contains("busy", ignoreCase = true) == true
-    }
-
-    private fun writeDurably(path: Path, text: String) {
-        FileChannel.open(path, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE).use { channel ->
-            val buffer = Charsets.UTF_8.encode(text)
-            while (buffer.hasRemaining()) channel.write(buffer)
-            channel.force(true)
-        }
-    }
-
-    private val OWNER_ONLY = setOf(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE)
 
     private const val VERSION_COMMENT = "Used by the plugin to upgrade this file. Do not change it."
 }

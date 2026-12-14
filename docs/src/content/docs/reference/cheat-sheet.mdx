@@ -154,19 +154,19 @@ code that does not see Bukkit types. [Threading](/concepts/execution/) explains 
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.task.delayed
 import studio.sculk.task.repeating
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
-sculk.scope.repeating(periodTicks = 20 * 60) {
+// Spans round up to whole ticks; the periodTicks and delayTicks forms count ticks.
+sculk.scope.repeating(every = 1.minutes) {
     // Every minute, on the global thread.
 }
 
-sculk.scope.repeating(
-    periodTicks = 20 * 300,
-    context = ExecutionContext.Async,
-) {
+sculk.scope.repeating(every = 5.minutes, context = ExecutionContext.Async) {
     // Autosave, off-thread.
 }
 
-sculk.scope.delayed(delayTicks = 100) {
+sculk.scope.delayed(5.seconds) {
     // Once, five seconds from now.
 }
 ```
@@ -453,7 +453,7 @@ suspend fun playerData() {
         .open(sculk.scope, Sqlite.file(dataPath.resolve("data.db")))
         .getOrThrow()
     // Loads before join; saves on quit, every few minutes and at shutdown.
-    val profiles = PlayerData.open(
+    val playerData = PlayerData.open(
         sculk.scope,
         PlayerDataSettings("profiles"),
         PlayerStore.sql<Profile>(database, "profiles").getOrThrow(),
@@ -461,10 +461,10 @@ suspend fun playerData() {
     ) { Profile() }.getOrThrow()
 
     // Online: synchronous, from any thread.
-    val coins = profiles[player.uniqueId].coins
-    profiles.update(player) { it.copy(coins = it.coins + 10) }
+    val coins = playerData[player.uniqueId].coins
+    playerData.update(player) { it.copy(coins = it.coins + 10) }
     // Online or offline: suspends until saved.
-    profiles.edit(player.uniqueId) { it.copy(coins = 0) }.getOrThrow()
+    playerData.edit(player.uniqueId) { it.copy(coins = 0) }.getOrThrow()
 }
 ```
 
@@ -650,8 +650,8 @@ val keys = ValkeyKeys.open(sculk.scope, valkey, prefix = "myplugin").getOrThrow(
 // True on exactly one server of all that race for the key.
 val first = keys.setIfAbsent("vote:abc", "lobby-1", ttl = 7.days).getOrThrow()
 // One server at a time runs the block.
-ValkeyLocks(keys).withLock("player:Steve", lease = 10.seconds, wait = 5.seconds) {
-    // move the player's data
+ValkeyLocks(keys).withLock("daily-event", lease = 10.seconds, wait = 5.seconds) {
+    // start the daily event
 }.getOrThrow()
 ```
 
@@ -682,8 +682,7 @@ import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
-// Tasks take durations; everyPlayer runs on each player's own thread.
-sculk.scope.repeating(every = 5.minutes) { }
+// Runs on each player's own thread.
 sculk.everyPlayer(every = 1.seconds) { online ->
     online.sendActionBar(Text.DEFAULT.render("<muted>Ping: <ping>", "ping" to online.ping))
 }
@@ -727,7 +726,7 @@ val gamertag = bedrockPlayers().getOrNull()?.stripPrefix(".Steve")
 - `PlaceholderAlias` keeps [PlaceholderAPI names](/guides/integrations/#keeping-placeholderapi-names) from before Sculk.
 - `WeightedTable(mapOf("diamond" to 5, "iron" to 95))` draws [one of several by weight](/guides/loot/#one-of-several-with-published-odds):
   `pick()`, `odds()` to show players, `pickWithPity(PityRule(setOf("diamond"), within = 50), sincePity)` for a guarantee.
-- `points.purchase(player.uniqueId, player.ref, price) { deliver() }` charges [any `Balance`](/guides/integrations/#purchases-with-your-own-currency),
+- `points.purchase(player, price) { deliver() }` charges [any `Balance`](/guides/integrations/#purchases-with-your-own-currency),
   delivers on the player's thread and refunds when it cannot; `economy.toBalance()` is Vault money as one.
 - `sculk { optInExperimental() }` and `minimize()` in the [Gradle plugin](/start/gradle-plugin/) remove `@OptIn` noise
   and shaded classes the plugin never reaches.

@@ -73,34 +73,14 @@ public interface Database : SculkHandle {
     ): SculkResult<Repository<T, K>>
 
     /**
-     * [repository] with [indexes] on its table, built with [tableIndexes]. Each index the table lacks
-     * is created, under a name derived from the table and its properties; one already there is left as
-     * it is, and an index no longer declared is never dropped. Creating a unique index over rows that
-     * already repeat fails with [DatabaseFailure.ConstraintViolated], leaving the table without it.
+     * [repository] with [options]: the indexes its table declares, how it treats a table that differs
+     * from [entity] ([SchemaMode]), and the column each property is stored in ([ColumnNaming]).
      *
-     * Throws [IllegalArgumentException] as [repository] does, and for an index over a property the
-     * entity lacks, over the key alone, over more text properties than [TableIndex.MAX_TEXT_PROPERTIES],
-     * wider than [TableIndex.MAX_KEY_BYTES], or declared twice. On MySQL and MariaDB a text column the
-     * table already has as unbounded `TEXT` is changed to `VARCHAR(255)` before an index over it is
-     * created; one holding longer values, or with a default, is refused with
-     * [DatabaseFailure.SchemaRefused] naming the change to make by hand. A [Database] that does not create indexes fails with
-     * [studio.sculk.SculkFailure.UnsupportedCapability] when [indexes] is not empty.
-     */
-    public suspend fun <T : Any, K : Any> repository(
-        entity: KSerializer<T>,
-        id: KSerializer<K>,
-        table: String,
-        indexes: List<TableIndex>,
-    ): SculkResult<Repository<T, K>> = if (indexes.isEmpty()) {
-        repository(entity, id, table)
-    } else {
-        SculkFailure.UnsupportedCapability("table indexes", "$this does not create indexes")
-    }
-
-    /**
-     * [repository] with [options]: the indexes its table declares, as the overload taking them
-     * describes, how it treats a table that differs from [entity] ([SchemaMode]), and the column each
-     * property is stored in ([ColumnNaming]).
+     * Each declared index the table lacks is created, under a name derived from the table and its
+     * properties; one already there is left as it is, and an index no longer declared is never dropped.
+     * On MySQL and MariaDB a text column the table already has as unbounded `TEXT` is changed to
+     * `VARCHAR(255)` before an index over it is created; one holding longer values, or with a default,
+     * is refused naming the change to make by hand.
      *
      * The whole change is planned before any of it runs, and when any part of it would be refused,
      * none runs and the repository fails with [DatabaseFailure.SchemaRefused] listing every reason; a
@@ -110,19 +90,24 @@ public interface Database : SculkHandle {
      * commit each schema change on its own, so a failure there part-way, such as a lost connection,
      * leaves the steps before it applied; opening the repository again finishes the plan.
      *
-     * Throws [IllegalArgumentException] as the overload with indexes does, and when [ColumnNaming]
-     * gives a name that is not a plain identifier or two that differ only in case. A [Database] that
-     * cannot honour [options] fails with [studio.sculk.SculkFailure.UnsupportedCapability].
+     * Throws [IllegalArgumentException] as [repository] does; for an index over a property the entity
+     * lacks, over the key alone, over more text properties than [TableIndex.MAX_TEXT_PROPERTIES], wider
+     * than [TableIndex.MAX_KEY_BYTES], or declared twice; and when [ColumnNaming] gives a name that is
+     * not a plain identifier or two that differ only in case. A [Database] that cannot honour [options]
+     * fails with [studio.sculk.SculkFailure.UnsupportedCapability].
      */
     public suspend fun <T : Any, K : Any> repository(
         entity: KSerializer<T>,
         id: KSerializer<K>,
         table: String,
         options: RepositoryOptions,
-    ): SculkResult<Repository<T, K>> = if (options.schema == SchemaMode.EVOLVE && options.columnNames === ColumnNaming.PROPERTY) {
-        repository(entity, id, table, options.indexes)
-    } else {
-        SculkFailure.UnsupportedCapability("repository options", "$this supports only the default schema mode and column names")
+    ): SculkResult<Repository<T, K>> = when {
+        options.schema != SchemaMode.EVOLVE || options.columnNames !== ColumnNaming.PROPERTY ->
+            SculkFailure.UnsupportedCapability("repository options", "$this supports only the default schema mode and column names")
+
+        options.indexes.isNotEmpty() -> SculkFailure.UnsupportedCapability("table indexes", "$this does not create indexes")
+
+        else -> repository(entity, id, table)
     }
 
     /**

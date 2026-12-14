@@ -4,13 +4,10 @@ import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.flatMap
+import studio.sculk.io.DurableFiles
 import studio.sculk.map
-import java.io.IOException
-import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
-import java.nio.file.attribute.PosixFilePermissions
 import java.security.GeneralSecurityException
 import java.security.KeyFactory
 import java.security.KeyPair
@@ -58,8 +55,9 @@ public class VotifierKeys private constructor(
      */
     public fun save(directory: Path): SculkResult<Unit> = SculkResult.catching("save the Votifier keys to $directory") {
         Files.createDirectories(directory)
-        write(directory.resolve(PUBLIC_KEY_FILE), publicKeyText, ownerOnly = false)
-        write(directory.resolve(PRIVATE_KEY_FILE), Base64.getEncoder().encodeToString(privateKey.encoded), ownerOnly = true)
+        DurableFiles.replace(directory.resolve(PUBLIC_KEY_FILE), publicKeyText.toByteArray(Charsets.US_ASCII))
+        val privateText = Base64.getEncoder().encodeToString(privateKey.encoded)
+        DurableFiles.replace(directory.resolve(PRIVATE_KEY_FILE), privateText.toByteArray(Charsets.US_ASCII), DurableFiles.OWNER_ONLY)
     }
 
     override fun equals(other: Any?): Boolean = other is VotifierKeys && other.publicKey == publicKey && other.privateKey == privateKey
@@ -184,32 +182,6 @@ public class VotifierKeys private constructor(
                 return SculkFailure.InvalidInput(location, "a public and a private key of one pair", "keys of two different pairs")
             }
             return SculkResult.Success(VotifierKeys(publicKey, privateKey))
-        }
-
-        // Written beside the target and moved over it, so a crash never leaves half a key.
-        private fun write(target: Path, text: String, ownerOnly: Boolean) {
-            val temporary = Files.createTempFile(target.parent, ".${target.fileName}", ".tmp")
-            try {
-                if (ownerOnly) narrowToOwner(temporary)
-                Files.writeString(temporary, text)
-                try {
-                    Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-                } catch (_: AtomicMoveNotSupportedException) {
-                    Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING)
-                }
-            } finally {
-                Files.deleteIfExists(temporary)
-            }
-        }
-
-        private fun narrowToOwner(file: Path) {
-            try {
-                Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"))
-            } catch (_: UnsupportedOperationException) {
-                // Windows keeps the folder's ACL; there is no POSIX mode to narrow.
-            } catch (_: IOException) {
-                // Narrowing is best effort; the plugin folder's own permissions still apply.
-            }
         }
     }
 }

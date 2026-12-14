@@ -28,7 +28,6 @@ import studio.sculk.data.RowException
 import studio.sculk.data.SchemaIndex
 import studio.sculk.data.SchemaMode
 import studio.sculk.data.SchemaPlan
-import studio.sculk.data.TableIndex
 import studio.sculk.data.TableShape
 import studio.sculk.data.TransactionOptions
 import studio.sculk.data.TransactionRuns
@@ -111,13 +110,6 @@ public class FakeDatabase(
         id: KSerializer<K>,
         table: String,
     ): SculkResult<Repository<T, K>> = repository(entity, id, table, RepositoryOptions.DEFAULT)
-
-    override suspend fun <T : Any, K : Any> repository(
-        entity: KSerializer<T>,
-        id: KSerializer<K>,
-        table: String,
-        indexes: List<TableIndex>,
-    ): SculkResult<Repository<T, K>> = repository(entity, id, table, RepositoryOptions(indexes = indexes))
 
     override suspend fun <T : Any, K : Any> repository(
         entity: KSerializer<T>,

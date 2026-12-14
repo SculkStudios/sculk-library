@@ -442,7 +442,8 @@ internal object SchemaMigrator {
         val metadata = connection.metaData
         for (candidate in listOf(table, table.lowercase(), table.uppercase()).distinct()) {
             var stored = candidate
-            val columns = metadata.getColumns(connection.catalog, connection.schema, pattern(metadata, candidate), null).use { rows ->
+            val pattern = DriverSupport.metadataPattern(metadata, candidate)
+            val columns = metadata.getColumns(connection.catalog, connection.schema, pattern, null).use { rows ->
                 buildList {
                     while (rows.next()) {
                         stored = rows.getString("TABLE_NAME") ?: candidate
@@ -489,12 +490,6 @@ internal object SchemaMigrator {
         return parts.groupBy { it.index }.map { (name, columns) ->
             IndexShape(name, columns.sortedBy { it.position }.map { it.column }, columns.first().unique)
         }
-    }
-
-    // Metadata takes a LIKE pattern, where an unescaped underscore matches any character.
-    private fun pattern(metadata: DatabaseMetaData, name: String): String {
-        val escape = metadata.searchStringEscape ?: return name
-        return name.replace(escape, escape + escape).replace("_", escape + "_").replace("%", escape + "%")
     }
 
     // SQLState unique_violation, as the engines report a unique index they could not build.

@@ -297,13 +297,13 @@ class TableIndexTest {
                 entity: KSerializer<T>,
                 id: KSerializer<K>,
                 table: String,
-                indexes: List<TableIndex>,
-            ): SculkResult<Repository<T, K>> = super<Database>.repository(entity, id, table, indexes)
+                options: RepositoryOptions,
+            ): SculkResult<Repository<T, K>> = super<Database>.repository(entity, id, table, options)
         }
 
         assertInstanceOf(
             SculkFailure.UnsupportedCapability::class.java,
-            plain.repository(serializer<Vote>(), Long.serializer(), "votes", listOf(TableIndex.unique("player"))),
+            plain.repository(serializer<Vote>(), Long.serializer(), "votes", RepositoryOptions(listOf(TableIndex.unique("player")))),
         )
     }
 }

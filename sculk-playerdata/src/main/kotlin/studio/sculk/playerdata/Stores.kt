@@ -17,16 +17,12 @@ import studio.sculk.data.Id
 import studio.sculk.data.Repository
 import studio.sculk.flatMap
 import studio.sculk.getOrThrow
+import studio.sculk.io.DurableFiles
 import studio.sculk.map
 import java.io.IOException
-import java.nio.ByteBuffer
-import java.nio.channels.FileChannel
-import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
-import java.nio.file.StandardOpenOption
 import java.util.UUID
 
 @Serializable
@@ -215,7 +211,7 @@ internal class FilePlayerStore<T : Any>(private val directory: Path, private val
     override suspend fun save(playerId: UUID, profile: T): SculkResult<Unit> = codec.encode(profile).flatMap { text ->
         val file = fileOf(playerId)
         try {
-            runInterruptible(Dispatchers.IO) { replace(file, text.toByteArray(Charsets.UTF_8)) }
+            runInterruptible(Dispatchers.IO) { DurableFiles.replace(file, text.toByteArray(Charsets.UTF_8)) }
             SculkResult.ok()
         } catch (failure: IOException) {
             SculkFailure.OperationFailed("write $file", failure)
@@ -223,20 +219,4 @@ internal class FilePlayerStore<T : Any>(private val directory: Path, private val
     }
 
     private fun fileOf(playerId: UUID): Path = directory.resolve("$playerId.$extension")
-
-    private fun replace(file: Path, bytes: ByteArray) {
-        Files.createDirectories(directory)
-        val temporary = file.resolveSibling("${file.fileName}.tmp")
-        val options = arrayOf(StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)
-        FileChannel.open(temporary, *options).use { channel ->
-            val buffer = ByteBuffer.wrap(bytes)
-            while (buffer.hasRemaining()) channel.write(buffer)
-            channel.force(true)
-        }
-        try {
-            Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-        } catch (_: AtomicMoveNotSupportedException) {
-            Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING)
-        }
-    }
 }

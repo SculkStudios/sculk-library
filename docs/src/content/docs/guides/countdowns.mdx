@@ -16,7 +16,8 @@ compiled: true
 waits every survival and minigame plugin writes by hand: the `/home`, `/spawn` and `/tpa` warmup a
 player must stand still through, and the 5, 4, 3 a lobby watches before a game starts. Both are
 suspending calls that return how they ended, and both take down what they showed. The API is
-experimental.
+experimental. A countdown inside a game built on `sculk-games` uses the state's own `countdown`,
+which also pauses below the minimum of players; see [Minigames](/guides/games/#a-game-is-its-states).
 
 ```kotlin title="build.gradle.kts"
 dependencies {
