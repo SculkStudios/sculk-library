@@ -642,7 +642,7 @@ top.forEach { (account, total) -> logger.info("$account: $total") }
 - Put values in as `?` parameters, never into the SQL text.
 - `database.engine` says which engine runs the SQL (`SQLITE`, `MYSQL`, `MARIADB` or `POSTGRESQL`), for
   a statement only one engine has. `database.quote(name)` quotes a table or column name as that engine
-  does, backticks on MySQL and MariaDB and double quotes elsewhere, and throws
+  does, backticks on MySQL, MariaDB and SQLite and double quotes on PostgreSQL, and throws
   `IllegalArgumentException` for anything but a plain identifier, so a configured table name cannot
   carry SQL:
 

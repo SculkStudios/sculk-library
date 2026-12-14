@@ -61,11 +61,11 @@ class SqliteTest {
     @Test
     fun `the upsert updates in place on a key conflict`() {
         assertEquals(
-            "INSERT INTO \"t\" (\"id\", \"a\") VALUES (?, ?) ON CONFLICT (\"id\") DO UPDATE SET \"a\" = excluded.\"a\"",
+            "INSERT INTO `t` (`id`, `a`) VALUES (?, ?) ON CONFLICT (`id`) DO UPDATE SET `a` = excluded.`a`",
             SqliteDialect.upsert("t", listOf("id", "a"), "id"),
         )
         assertEquals(
-            "INSERT INTO \"t\" (\"id\") VALUES (?) ON CONFLICT (\"id\") DO NOTHING",
+            "INSERT INTO `t` (`id`) VALUES (?) ON CONFLICT (`id`) DO NOTHING",
             SqliteDialect.upsert("t", listOf("id"), "id"),
         )
     }
@@ -73,7 +73,7 @@ class SqliteTest {
     @Test
     fun `generated keys alias the rowid without reuse and come back through RETURNING`() {
         assertEquals("INTEGER PRIMARY KEY AUTOINCREMENT", SqliteDialect.generatedKey(ColumnType.BIGINT))
-        assertEquals("RETURNING \"id\"", SqliteDialect.returning("id"))
+        assertEquals("RETURNING `id`", SqliteDialect.returning("id"))
     }
 
     @Test
@@ -84,7 +84,7 @@ class SqliteTest {
 
     @Test
     fun `like becomes a case-sensitive GLOB with GLOB's own wildcards escaped`() {
-        assertEquals("\"name\" GLOB ?", SqliteDialect.like("\"name\""))
+        assertEquals("`name` GLOB ?", SqliteDialect.like("`name`"))
         assertEquals("St*v?[*][?][[]%_", SqliteDialect.likePattern("St%v_*?[\\%\\_"))
     }
 
@@ -103,11 +103,11 @@ class SqliteTest {
     @Test
     fun `an index statement quotes its names and needs no IF NOT EXISTS`() {
         assertEquals(
-            "CREATE UNIQUE INDEX \"votes_player_site_key\" ON \"votes\" (\"player\", \"site\")",
+            "CREATE UNIQUE INDEX `votes_player_site_key` ON `votes` (`player`, `site`)",
             SqliteDialect.createIndex("votes", "votes_player_site_key", listOf("player", "site"), unique = true),
         )
         assertEquals(
-            "CREATE INDEX \"votes_votedAt_idx\" ON \"votes\" (\"votedAt\")",
+            "CREATE INDEX `votes_votedAt_idx` ON `votes` (`votedAt`)",
             SqliteDialect.createIndex("votes", "votes_votedAt_idx", listOf("votedAt"), unique = false),
         )
     }
