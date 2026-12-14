@@ -4,6 +4,8 @@ import docs.given.unreachable
 import org.bukkit.Bukkit
 import org.bukkit.Material
 import org.bukkit.inventory.ItemStack
+import studio.sculk.SculkFailure
+import studio.sculk.SculkResult
 import studio.sculk.Secret
 import studio.sculk.execution.withAsync
 import studio.sculk.flatMap
@@ -12,6 +14,8 @@ import studio.sculk.getOrThrow
 import studio.sculk.map
 import studio.sculk.paper.withEntity
 import studio.sculk.text.send
+import studio.sculk.votifier.Vote
+import studio.sculk.votifier.VoteAck
 import studio.sculk.votifier.VoteReceiver
 import studio.sculk.votifier.VoteReceiverSettings
 import studio.sculk.votifier.VoteRejection
@@ -37,6 +41,9 @@ internal val token: String get() = unreachable()
 internal val secret: Secret get() = unreachable()
 
 internal val keys: VotifierKeys get() = unreachable()
+
+/** Writes [vote] to the plugin's own vote table, committing before it returns. */
+internal suspend fun storeVote(vote: Vote): SculkResult<Unit> = unreachable()
 
 /** Serves one connection of the plugin's own protocol. */
 internal fun handle(socket: Socket) {

@@ -11,8 +11,28 @@ public final class studio/sculk/votifier/Vote {
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class studio/sculk/votifier/VoteAck {
+}
+
+public final class studio/sculk/votifier/VoteAck$Accept : studio/sculk/votifier/VoteAck {
+	public static final field INSTANCE Lstudio/sculk/votifier/VoteAck$Accept;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/votifier/VoteAck$Refuse : studio/sculk/votifier/VoteAck {
+	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getReason ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class studio/sculk/votifier/VoteReceiver : studio/sculk/SculkHandle, studio/sculk/votifier/Votes {
 	public static final field Companion Lstudio/sculk/votifier/VoteReceiver$Companion;
+	public abstract fun acknowledge (Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
+	public static synthetic fun acknowledge$default (Lstudio/sculk/votifier/VoteReceiver;Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
 	public abstract fun getAddress ()Ljava/net/InetSocketAddress;
 	public abstract fun getRejections ()Lstudio/sculk/votifier/VoteRejections;
 	public abstract fun health ()Lstudio/sculk/votifier/VoteReceiverHealth;
@@ -21,6 +41,10 @@ public abstract interface class studio/sculk/votifier/VoteReceiver : studio/scul
 public final class studio/sculk/votifier/VoteReceiver$Companion {
 	public final fun open (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/votifier/VoteReceiverSettings;Lkotlin/jvm/functions/Function1;Lstudio/sculk/time/SculkClock;Lstudio/sculk/FailureReporter;)Lstudio/sculk/SculkResult;
 	public static synthetic fun open$default (Lstudio/sculk/votifier/VoteReceiver$Companion;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/votifier/VoteReceiverSettings;Lkotlin/jvm/functions/Function1;Lstudio/sculk/time/SculkClock;Lstudio/sculk/FailureReporter;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/votifier/VoteReceiver$DefaultImpls {
+	public static synthetic fun acknowledge$default (Lstudio/sculk/votifier/VoteReceiver;Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
 }
 
 public final class studio/sculk/votifier/VoteReceiverHealth {
@@ -39,8 +63,9 @@ public final class studio/sculk/votifier/VoteReceiverHealth {
 
 public final class studio/sculk/votifier/VoteReceiverLimits {
 	public fun <init> ()V
+	public synthetic fun <init> (JIIJIIILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (JIIJIILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (JIIJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getBacklog ()I
 	public final fun getConnectionsPerAddress ()I
 	public final fun getMaxConnections ()I
 	public final fun getMaxMessageBytes ()I
@@ -87,10 +112,13 @@ public final class studio/sculk/votifier/VoteRejection$Reason : java/lang/Enum {
 	public static final field BAD_RSA_BLOCK Lstudio/sculk/votifier/VoteRejection$Reason;
 	public static final field BAD_SIGNATURE Lstudio/sculk/votifier/VoteRejection$Reason;
 	public static final field CONNECTION_CAP Lstudio/sculk/votifier/VoteRejection$Reason;
+	public static final field HANDLER_FAILED Lstudio/sculk/votifier/VoteRejection$Reason;
+	public static final field HANDLER_TIMEOUT Lstudio/sculk/votifier/VoteRejection$Reason;
 	public static final field MALFORMED Lstudio/sculk/votifier/VoteRejection$Reason;
 	public static final field PAYLOAD_TOO_LARGE Lstudio/sculk/votifier/VoteRejection$Reason;
 	public static final field PROTOCOL_DISABLED Lstudio/sculk/votifier/VoteRejection$Reason;
 	public static final field RATE_LIMITED Lstudio/sculk/votifier/VoteRejection$Reason;
+	public static final field REFUSED Lstudio/sculk/votifier/VoteRejection$Reason;
 	public static final field TIMEOUT Lstudio/sculk/votifier/VoteRejection$Reason;
 	public static final field UNKNOWN_SERVICE Lstudio/sculk/votifier/VoteRejection$Reason;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
@@ -155,8 +183,9 @@ public final class studio/sculk/votifier/VotifierProtocol : java/lang/Enum {
 }
 
 public final class studio/sculk/votifier/testing/FakeVoteReceiver : studio/sculk/votifier/VoteReceiver {
-	public fun <init> (Lstudio/sculk/execution/SculkScope;Ljava/net/InetSocketAddress;Lstudio/sculk/time/SculkClock;)V
-	public synthetic fun <init> (Lstudio/sculk/execution/SculkScope;Ljava/net/InetSocketAddress;Lstudio/sculk/time/SculkClock;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lstudio/sculk/execution/SculkScope;Ljava/net/InetSocketAddress;Lstudio/sculk/time/SculkClock;Lstudio/sculk/votifier/VoteReceiverLimits;Lstudio/sculk/FailureReporter;)V
+	public synthetic fun <init> (Lstudio/sculk/execution/SculkScope;Ljava/net/InetSocketAddress;Lstudio/sculk/time/SculkClock;Lstudio/sculk/votifier/VoteReceiverLimits;Lstudio/sculk/FailureReporter;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun acknowledge (Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
 	public fun close ()V
 	public final fun fire (Ljava/lang/String;Ljava/lang/String;Ljava/util/UUID;Ljava/lang/String;)Lstudio/sculk/votifier/Vote;
 	public final fun fire (Lstudio/sculk/votifier/Vote;)Lstudio/sculk/votifier/Vote;
@@ -174,6 +203,9 @@ public final class studio/sculk/votifier/testing/FakeVoteReceiver : studio/sculk
 	public final fun reject (Lstudio/sculk/votifier/VoteRejection$Reason;Ljava/net/InetAddress;Lstudio/sculk/votifier/VotifierProtocol;Ljava/lang/String;)Lstudio/sculk/votifier/VoteRejection;
 	public final fun reject (Lstudio/sculk/votifier/VoteRejection;)Lstudio/sculk/votifier/VoteRejection;
 	public static synthetic fun reject$default (Lstudio/sculk/votifier/testing/FakeVoteReceiver;Lstudio/sculk/votifier/VoteRejection$Reason;Ljava/net/InetAddress;Lstudio/sculk/votifier/VotifierProtocol;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/votifier/VoteRejection;
+	public final fun send (Ljava/lang/String;Ljava/lang/String;Ljava/util/UUID;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun send (Lstudio/sculk/votifier/Vote;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun send$default (Lstudio/sculk/votifier/testing/FakeVoteReceiver;Ljava/lang/String;Ljava/lang/String;Ljava/util/UUID;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class studio/sculk/votifier/testing/FakeVotes : studio/sculk/votifier/Votes {

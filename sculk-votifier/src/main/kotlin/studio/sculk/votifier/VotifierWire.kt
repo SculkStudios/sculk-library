@@ -53,11 +53,10 @@ internal object VotifierWire {
 
     fun ok(): ByteArray = (VotifierJson.write("status" to "ok") + "\r\n").toByteArray(StandardCharsets.UTF_8)
 
-    // The cause and text name the reason only; nothing the client sent and no token is echoed back.
-    fun error(reason: Reason): ByteArray =
-        (VotifierJson.write("status" to "error", "cause" to reason.name, "error" to explain(reason)) + "\r\n").toByteArray(
-            StandardCharsets.UTF_8,
-        )
+    // NuVotifier's error shape. The cause names the reason and the text is the receiver's own or a handler's refusal: nothing the
+    // client sent and no token is echoed back.
+    fun error(reason: Reason, text: String = explain(reason)): ByteArray =
+        (VotifierJson.write("status" to "error", "cause" to reason.name, "error" to text) + "\r\n").toByteArray(StandardCharsets.UTF_8)
 
     fun explain(reason: Reason): String = when (reason) {
         Reason.BAD_RSA_BLOCK -> "The vote could not be decrypted; check the public key the list holds."
@@ -70,10 +69,16 @@ internal object VotifierWire {
         Reason.MALFORMED -> "The message is not a valid vote."
         Reason.CONNECTION_CAP -> "Too many connections."
         Reason.PROTOCOL_DISABLED -> "This protocol is switched off on this server."
+        Reason.REFUSED -> "The server refused the vote."
+        Reason.HANDLER_TIMEOUT -> "The server could not record the vote in time."
+        Reason.HANDLER_FAILED -> "The server could not record the vote."
     }
 
-    /** Decodes a v2 message received after greeting with [challenge]; [tokens] maps service names to tokens. */
-    fun decodeV2(bytes: ByteArray, challenge: String, tokens: Map<String, Secret>): Decoded {
+    /**
+     * Decodes a v2 message received after greeting with [challenge], checking it against [tokens];
+     * [onFallback] hears a service name that had no token of its own.
+     */
+    fun decodeV2(bytes: ByteArray, challenge: String, tokens: VotifierTokens, onFallback: (String) -> Unit = {}): Decoded {
         val text = utf8(bytes) ?: return Decoded.Refused(Reason.MALFORMED, null)
         val message = parse(text) ?: return Decoded.Refused(Reason.MALFORMED, null)
         val payloadText = message["payload"] as? String ?: return Decoded.Refused(Reason.MALFORMED, null)
@@ -82,8 +87,7 @@ internal object VotifierWire {
         val service = payload["serviceName"] as? String ?: return Decoded.Refused(Reason.MALFORMED, null)
         val claimed = service.take(MAX_FIELD)
         if (payload["challenge"] as? String != challenge) return Decoded.Refused(Reason.BAD_CHALLENGE, claimed)
-        val token =
-            tokens[service] ?: tokens[VoteReceiverSettings.DEFAULT_SERVICE] ?: return Decoded.Refused(Reason.UNKNOWN_SERVICE, claimed)
+        val token = tokens.find(service, onFallback) ?: return Decoded.Refused(Reason.UNKNOWN_SERVICE, claimed)
         val signature = try {
             Base64.getDecoder().decode(signatureText)
         } catch (_: IllegalArgumentException) {

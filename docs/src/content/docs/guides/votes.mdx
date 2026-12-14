@@ -1,6 +1,6 @@
 ---
 title: Votes
-description: "Receive votes from server lists through NuVotifier, or with a Votifier server inside your plugin that speaks protocol v1 and v2, with key and token setup, rejections, health and a fake for tests."
+description: "Receive votes from server lists through NuVotifier, or with a Votifier server inside your plugin that speaks protocol v1 and v2, with key and token setup, storing a vote before the list is answered, rejections, health and a fake for tests."
 module: sculk-votifier, sculk-votifier-paper, sculk-votifier-velocity
 since: '6.2'
 runs: any
@@ -87,7 +87,7 @@ which. Keep the receiver for its [rejections and health](#rejections-and-health)
 | `port` | `8192` | The port lists connect to; `0` picks a free one, which `receiver.address` reports |
 | `host` | `0.0.0.0` | The address to bind; every interface, since lists connect from the internet |
 | `keys` | none | The RSA key pair for protocol v1 |
-| `tokens` | none | Service name to token for protocol v2; `"default"` covers every list without its own |
+| `tokens` | none | Service name to token for protocol v2, [matched without regard to case](#service-names); `"default"` covers every list without its own |
 | `acceptV1`, `acceptV2` | `true` | Switch either protocol off |
 | `limits` | see [limits](#limits) | Timeouts, sizes and rate limits |
 
@@ -103,6 +103,22 @@ Each list asks for your server's address, the Votifier port, and either a public
   token under its service name, or one `"default"` token for all of them.
   `VoteReceiverSettings.generateToken()` makes one in NuVotifier's form; store it in your config and
   show it to the owner once. A token is a password: keep it in a `Secret`, which never prints.
+
+### Service names
+
+A v2 list names itself in every vote, and the receiver picks the token by that name. Owners type
+those names by hand, so the match ignores case: a token stored under `topg` is used for a list that
+sends `TopG`, whatever the server's locale. Two names that differ only by case, such as `TopG` and
+`topg`, are a failure when the receiver opens, as they would claim the same list. NuVotifier matches
+names exactly; a configuration copied from it behaves the same here unless it relied on two names
+differing by case.
+
+A name with no token of its own is checked against the `"default"` token. When some lists have tokens
+of their own, that fallback usually means a typo, and it ends in `BAD_SIGNATURE` if the list holds
+its own token. So the receiver reports it once per service name, through the scope's failure
+handler, which writes a warning to the plugin's log; it names the service and never a token. A
+server with only a `"default"` token falls back by design and hears nothing. At most 32 names are
+reported, as the name arrives before the vote's signature is checked and anyone can send one.
 
 Key and token material can come from code as well as from files: `VotifierKeys.of(keyPair)` takes a
 `java.security.KeyPair`, and `VotifierKeys.parse(publicKey, privateKey)` takes PEM or bare base64
@@ -143,14 +159,70 @@ in `Global`, so enter the voter's region with `withEntity` before you touch them
 start in `Proxy`, and a vote's `uniqueId` is the connected player with that name, as a proxy keeps no
 record of anyone else. On Paper it also checks the server's user cache. Mojang is never asked.
 
+### Storing a vote before the list is answered
+
+By default a list is answered `ok` as soon as its vote checks out, and your handlers run after the
+connection closes. A crash or a database outage between that answer and your write loses the vote,
+and lists do not send a vote again. A plugin that keeps votes registers an acknowledging handler,
+whose answer becomes the list's:
+
+```kotlin
+receiver.acknowledge { vote ->
+    when (storeVote(vote)) {
+        is SculkFailure -> VoteAck.Refuse("The vote could not be saved; please vote again later.")
+        else -> VoteAck.Accept
+    }
+}
+receiver.observe { vote -> logger.info("${vote.username} voted on ${vote.service}") }
+```
+
+The handler starts in `Async`, since its work is a write, while the connection waits for it:
+
+| The handler | The list is answered | Then |
+| --- | --- | --- |
+| Returns `VoteAck.Accept` | `{"status":"ok"}` | `listen`, then `observe` handlers run, as for any vote |
+| Returns `VoteAck.Refuse(reason)` | an error carrying `reason` | a `REFUSED` rejection; no other handler runs |
+| Is still running at the read deadline | an error; the handler is cancelled | a `HANDLER_TIMEOUT` rejection |
+| Throws | an error that does not repeat the exception | a `HANDLER_FAILED` rejection, and the exception goes to the scope's failure handler |
+
+The errors have NuVotifier's shape, `{"status":"error","cause":"REFUSED","error":"..."}`, so the
+reason reaches the list as written: keep secrets and internal details out of it. The handler has
+whatever is left of `readTimeout` once the vote has arrived, usually most of it. Cancellation is
+cooperative, so a write the deadline cut short can still commit after the list was told it failed:
+store votes so that a second copy of one is harmless, for example under a unique key of service,
+username and timestamp.
+
+A receiver has one acknowledging handler, as a vote has one answer; registering a second while the
+first is open throws. Close the first handle to replace it. Rewards and messages stay in `listen` and
+`observe`, which run only for an accepted vote.
+
+While a handler decides, its connection stays open and counts against `maxConnections`. The receiver
+keeps accepting meanwhile, so a slow database cannot stall it: once `maxConnections` connections
+wait, new ones are refused at once as `CONNECTION_CAP`, and the lists see a closed connection. Size
+`maxConnections` for the votes you expect each second times the slowest write you accept.
+
+### Delivery guarantees
+
+| Mode and protocol | When the list hears `ok` | What a crash can lose |
+| --- | --- | --- |
+| Embedded, v2, with `acknowledge` | After your handler accepted, so after your write | Nothing the list was told was kept |
+| Embedded, v2, without it | When the vote checks out, before any handler | A vote between the answer and your write |
+| Embedded, v1 | Never: v1 has no answer | The handler runs and decides whether the others do, but the list cannot learn the result |
+| NuVotifier bridge | When NuVotifier schedules its event, before it fires | A vote between the answer and your write |
+
+The guarantee exists only with the embedded receiver over v2. The bridge has no `acknowledge`, as
+NuVotifier answers the list before any plugin sees the vote; store votes as soon as they arrive
+there, and log a failed write with enough to give the vote by hand.
+
 ### Rejections and health
 
 Every connection the receiver turns away is reported with its reason, the address it came from, the
 protocol when it got that far, and the service name it claimed. The reasons are `BAD_RSA_BLOCK` (the
 list holds another public key), `BAD_SIGNATURE` (another token), `UNKNOWN_SERVICE` (no token for
 that list and no default), `BAD_CHALLENGE`, `PAYLOAD_TOO_LARGE`, `RATE_LIMITED`, `TIMEOUT`,
-`MALFORMED`, `CONNECTION_CAP` and `PROTOCOL_DISABLED`. Rejections have the same `listen` and
-`observe` as votes; nothing about them is logged unless you log it:
+`MALFORMED`, `CONNECTION_CAP` and `PROTOCOL_DISABLED`, and for a vote the
+[acknowledging handler](#storing-a-vote-before-the-list-is-answered) did not accept, `REFUSED`,
+`HANDLER_TIMEOUT` and `HANDLER_FAILED`. Rejections have the same `listen` and `observe` as votes; nothing about them is logged unless you log it:
 
 ```kotlin
 receiver.rejections.listen { rejection ->
@@ -175,14 +247,17 @@ error with its time. `health().describe()` is one line ready for a log or a diag
 
 | Limit | Default | Bounds |
 | --- | --- | --- |
-| `readTimeout` | 5 seconds | The whole time a connection may take to send its vote |
+| `readTimeout` | 5 seconds | The whole time a connection may take to send its vote and, with an acknowledging handler, to have it answered |
 | `maxMessageBytes` | 2048 | A v2 message; a v1 vote is always one 256-byte block |
 | `connectionsPerAddress` per `rateWindow` | 120 per minute | Connections from one address |
-| `maxConnections` | 64 | Connections open at once |
+| `maxConnections` | 64 | Connections open at once, including those waiting for the acknowledging handler |
+| `backlog` | 50 | Connections the system queues before the receiver accepts them, the server socket's listen backlog |
 
 The defaults suit every list. A list sends one short connection per vote, so the rate limit only
 bites a scan or a flood; the table behind it forgets idle addresses and is bounded, so a scan from
-many addresses cannot grow it.
+many addresses cannot grow it. Raise `backlog` only if a burst of votes meets `Connection refused`
+while the receiver is healthy; it is at least 1. Connections beyond it are refused by the system,
+not the receiver, so they are not counted as rejections.
 
 ### What it defends against
 
@@ -195,7 +270,8 @@ The receiver treats every byte as hostile. What it holds and how:
   Prefer v2 with lists that offer it, and switch v1 off with `acceptV1 = false` when none needs it.
 - **Exhaustion.** Message sizes, the whole-connection deadline, the per-address rate and the
   connection cap bound what one client or many can hold. Handlers run after the list has its answer
-  and the connection is closed, so a slow reward holds no connection.
+  and the connection is closed, so a slow reward holds no connection; only the acknowledging handler
+  holds one, and never past `readTimeout`.
 - **Leaks.** No key or token appears in a failure, a rejection, the health or a settings
   `toString`; an error answered to a list names the reason only. The private key file is written
   readable by its owner only where the file system has POSIX permissions.
@@ -247,6 +323,19 @@ val voters = mutableListOf<String>()
 receiver.listen { voters += it.username }
 receiver.fire("Steve", service = "PlanetMinecraft.com")
 receiver.reject(VoteRejection.Reason.BAD_SIGNATURE, service = "TopG")
+```
+
+With an acknowledging handler, send votes with `send`, which runs the handler and returns the
+answer a v2 list would get, read as `VotifierTester.sendV2` reads it; `fire` throws, as it cannot
+wait for the handler. The handler runs in `Async` when the scope's executor runs it, so in a unit
+test call `send` inside `FakeExecutor.run { }`. The fake's `limits` give the handler its
+`readTimeout`, and its `onFailure` hears a handler that throws:
+
+```kotlin
+val receiver = FakeVoteReceiver(sculk.scope)
+receiver.acknowledge { VoteAck.Refuse("Votes are paused.") }
+val answer = receiver.send("Steve", service = "TopG")
+check(answer is SculkFailure.InvalidInput && answer.received == "REFUSED: Votes are paused.")
 ```
 
 To test against a real receiver, open one on port `0` and `127.0.0.1` and send it votes as a list

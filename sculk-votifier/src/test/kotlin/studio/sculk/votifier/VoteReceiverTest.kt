@@ -1,5 +1,7 @@
 package studio.sculk.votifier
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -8,10 +10,12 @@ import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import studio.sculk.SculkFailure
 import studio.sculk.SculkFailureException
 import studio.sculk.SculkResult
 import studio.sculk.Secret
+import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkScope
 import studio.sculk.getOrThrow
 import studio.sculk.testkit.FakeExecutor
@@ -25,6 +29,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.nio.charset.StandardCharsets
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
@@ -413,6 +418,219 @@ class VoteReceiverTest {
         val reported = failures.filterIsInstance<SculkFailureException>().map { it.failure }
         assertEquals(2, reported.size)
         assertTrue(reported.all { it is SculkFailure.OperationFailed && it.cause.message == "broken reward" })
+    }
+
+    /** Runs [send] off the test thread while ticking the executor, which runs the acknowledging handler, until it answers. */
+    private fun answerOf(send: () -> SculkResult<Unit>): SculkResult<Unit> {
+        val answer = CompletableFuture.supplyAsync(send)
+        executor.tickUntil(maxWait = 10.seconds) { answer.isDone }
+        return answer.get()
+    }
+
+    private fun errorOf(answer: SculkResult<Unit>): String = assertInstanceOf(SculkFailure.InvalidInput::class.java, answer).received
+
+    @Test
+    fun `an accepting handler decides the vote in Async before the list is answered ok and the listeners run`() {
+        val receiver = open()
+        val order = CopyOnWriteArrayList<String>()
+        receiver.acknowledge { vote ->
+            order += "acknowledge ${vote.username}"
+            VoteAck.Accept
+        }
+        receiver.listen { order += "listener ${it.username}" }
+
+        val answer = answerOf { VotifierTester.sendV2(receiver.address, token, "Alex", service = "TopG") }
+
+        assertEquals(SculkResult.ok(), answer)
+        assertEquals("Alex", nextVote().username)
+        eventually { order.size == 2 }
+        assertEquals(listOf("acknowledge Alex", "listener Alex"), order)
+        assertTrue(ExecutionContext.Async in executor.history)
+        assertEquals(1, receiver.health().accepted)
+    }
+
+    @Test
+    fun `a refusing handler answers the list with its reason and no listener or observer runs`() {
+        val receiver = open()
+        val observed = CopyOnWriteArrayList<Vote>()
+        receiver.observe { observed += it }
+        receiver.acknowledge { VoteAck.Refuse("The vote database is offline.") }
+
+        val answer = answerOf { VotifierTester.sendV2(receiver.address, token, "Alex", service = "TopG") }
+
+        assertEquals("REFUSED: The vote database is offline.", errorOf(answer))
+        val rejection = nextRejection()
+        assertEquals(Reason.REFUSED, rejection.reason)
+        assertEquals(VotifierProtocol.V2, rejection.protocol)
+        assertEquals("TopG", rejection.service)
+        executor.tick(5)
+        assertTrue(votes.isEmpty() && observed.isEmpty())
+        val health = receiver.health()
+        assertEquals(0, health.accepted)
+        assertEquals(mapOf(Reason.REFUSED to 1L), health.rejectedBy)
+        assertTrue(health.lastError.orEmpty().endsWith("The vote database is offline."), health.lastError)
+    }
+
+    @Test
+    fun `a handler that does not answer by the read deadline is cancelled and the list is answered an error`() {
+        val receiver = open(settings(limits = VoteReceiverLimits(readTimeout = 300.milliseconds)))
+        val cancelled = CountDownLatch(1)
+        receiver.acknowledge {
+            try {
+                awaitCancellation()
+            } finally {
+                cancelled.countDown()
+            }
+        }
+
+        val answer = answerOf { VotifierTester.sendV2(receiver.address, token, "Alex", service = "TopG") }
+
+        assertTrue(errorOf(answer).startsWith("HANDLER_TIMEOUT"), errorOf(answer))
+        assertEquals(Reason.HANDLER_TIMEOUT, nextRejection().reason)
+        executor.tickUntil { cancelled.count == 0L }
+        assertTrue(votes.isEmpty())
+        assertEquals(mapOf(Reason.HANDLER_TIMEOUT to 1L), receiver.health().rejectedBy)
+    }
+
+    @Test
+    fun `a handler that throws is reported, answered as an error and counted`() {
+        val receiver = open()
+        receiver.acknowledge { throw IllegalStateException("database down") }
+
+        val answer = answerOf { VotifierTester.sendV2(receiver.address, token, "Alex", service = "TopG") }
+
+        assertTrue(errorOf(answer).startsWith("HANDLER_FAILED"), errorOf(answer))
+        assertFalse(errorOf(answer).contains("database down"), errorOf(answer))
+        assertEquals(Reason.HANDLER_FAILED, nextRejection().reason)
+        eventually { failures.isNotEmpty() }
+        val reported = failures.filterIsInstance<SculkFailureException>().map { it.failure }.single()
+        assertTrue(reported is SculkFailure.OperationFailed && reported.cause.message == "database down")
+        assertTrue(votes.isEmpty())
+        assertEquals(mapOf(Reason.HANDLER_FAILED to 1L), receiver.health().rejectedBy)
+    }
+
+    @Test
+    fun `a v1 vote goes through the handler too, and a refusal keeps it from the listeners`() {
+        val receiver = open()
+        val decided = LinkedBlockingQueue<String>()
+        receiver.acknowledge { vote ->
+            decided += vote.username
+            if (vote.username == "Steve") VoteAck.Accept else VoteAck.Refuse("Not this one.")
+        }
+
+        answerOf { VotifierTester.sendV1(receiver.address, KEYS.publicKey, "Alex") }
+        executor.tickUntil(maxWait = 5.seconds) { rejections.isNotEmpty() }
+        answerOf { VotifierTester.sendV1(receiver.address, KEYS.publicKey, "Steve") }
+        executor.tickUntil(maxWait = 5.seconds) { votes.isNotEmpty() }
+
+        assertEquals(listOf("Alex", "Steve"), decided.toList())
+        val rejection = nextRejection()
+        assertEquals(Reason.REFUSED, rejection.reason)
+        assertEquals(VotifierProtocol.V1, rejection.protocol)
+        assertEquals("Steve", nextVote().username)
+    }
+
+    @Test
+    fun `a second acknowledging handler is refused until the first one's handle closes`() {
+        val receiver = open()
+        val first = receiver.acknowledge { VoteAck.Accept }
+
+        assertThrows<IllegalStateException> { receiver.acknowledge { VoteAck.Accept } }
+        first.close()
+        receiver.acknowledge { VoteAck.Refuse("Closed for maintenance.") }
+
+        val answer = answerOf { VotifierTester.sendV2(receiver.address, token, "Alex", service = "TopG") }
+        assertEquals("REFUSED: Closed for maintenance.", errorOf(answer))
+    }
+
+    @Test
+    fun `a handler still deciding holds its connection against the cap but not the accept loop`() {
+        val receiver = open(settings(limits = VoteReceiverLimits(maxConnections = 1)))
+        val release = CompletableDeferred<VoteAck>()
+        receiver.acknowledge { release.await() }
+
+        val waiting = CompletableFuture.supplyAsync { VotifierTester.sendV2(receiver.address, token, "Alex", service = "TopG") }
+        eventually { receiver.health().openConnections == 1 }
+        val refused = VotifierTester.sendV2(receiver.address, token, "Steve", service = "TopG")
+        release.complete(VoteAck.Accept)
+        executor.tickUntil(maxWait = 10.seconds) { waiting.isDone }
+
+        assertInstanceOf(SculkFailure::class.java, refused)
+        assertEquals(Reason.CONNECTION_CAP, nextRejection().reason)
+        assertEquals(SculkResult.ok(), waiting.get())
+        assertEquals("Alex", nextVote().username)
+    }
+
+    @Test
+    fun `closing the receiver while a handler decides cancels it and answers nothing`() {
+        val receiver = open()
+        val started = CountDownLatch(1)
+        receiver.acknowledge {
+            started.countDown()
+            awaitCancellation()
+        }
+
+        val waiting = CompletableFuture.supplyAsync { VotifierTester.sendV2(receiver.address, token, "Alex", service = "TopG") }
+        executor.tickUntil(maxWait = 10.seconds) { started.count == 0L }
+        receiver.close()
+
+        assertInstanceOf(SculkFailure::class.java, waiting.get(5, TimeUnit.SECONDS))
+        assertTrue(votes.isEmpty() && rejections.isEmpty())
+    }
+
+    @Test
+    fun `a token matches its service name without regard to case`() {
+        val receiver = open(settings(tokens = mapOf("topg" to token)))
+
+        VotifierTester.sendV2(receiver.address, token, "Alex", service = "TopG").getOrThrow()
+
+        assertEquals("TopG", nextVote().service)
+        assertTrue(failures.isEmpty())
+    }
+
+    @Test
+    fun `two token names that differ only by case fail to open`() {
+        val result = VoteReceiver.open(scope, settings(tokens = mapOf("TopG" to token, "topg" to Secret("other"))))
+
+        val failure = assertInstanceOf(SculkFailure.InvalidInput::class.java, result)
+        assertTrue(failure.received.contains("'TopG'") && failure.received.contains("'topg'"), failure.received)
+        assertFalse(failure.describe().contains(token.reveal()))
+    }
+
+    @Test
+    fun `falling back to the default token is reported once per service name while services have their own`() {
+        val fallback = VoteReceiverSettings.generateToken()
+        val receiver = open(settings(tokens = mapOf("TopG" to token, VoteReceiverSettings.DEFAULT_SERVICE to fallback)))
+
+        VotifierTester.sendV2(receiver.address, fallback, "Alex", service = "MinecraftServers.org").getOrThrow()
+        VotifierTester.sendV2(receiver.address, fallback, "Steve", service = "minecraftservers.ORG").getOrThrow()
+        VotifierTester.sendV2(receiver.address, token, "Sam", service = "TopG").getOrThrow()
+        repeat(3) { nextVote() }
+
+        val reported = failures.filterIsInstance<SculkFailureException>().map { it.failure }.single()
+        val text = assertInstanceOf(SculkFailure.InvalidInput::class.java, reported).describe()
+        assertTrue(text.contains("'MinecraftServers.org'"), text)
+        assertFalse(text.contains(fallback.reveal()) || text.contains(token.reveal()), text)
+    }
+
+    @Test
+    fun `falling back to the only token, the default one, is not reported`() {
+        val receiver = open(settings(tokens = mapOf(VoteReceiverSettings.DEFAULT_SERVICE to token)))
+
+        VotifierTester.sendV2(receiver.address, token, "Alex", service = "TopG").getOrThrow()
+
+        assertEquals("TopG", nextVote().service)
+        assertTrue(failures.isEmpty())
+    }
+
+    @Test
+    fun `the listen backlog is a positive limit the receiver opens with`() {
+        val receiver = open(settings(limits = VoteReceiverLimits(backlog = 1)))
+
+        VotifierTester.sendV2(receiver.address, token, "Alex", service = "TopG").getOrThrow()
+
+        assertEquals("Alex", nextVote().username)
+        assertThrows<IllegalArgumentException> { VoteReceiverLimits(backlog = 0) }
     }
 
     /** A client that misbehaves on purpose. */

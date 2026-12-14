@@ -357,7 +357,9 @@ The username and service name come from a web page, so pass them to messages onl
 into a template. A vote for a player who is offline, or one that arrives while your plugin is
 disabled, is your plugin's to keep: queue it in your own storage, such as a
 [database](/guides/databases/) repository, and hand it over when they join. Cooldowns, reminders
-and rewards belong in your plugin too.
+and rewards belong in your plugin too. NuVotifier tells the list a vote arrived before
+its event fires, so a crash before your write loses that vote; the embedded receiver can
+[store a vote before the list is answered](/guides/votes/#storing-a-vote-before-the-list-is-answered).
 
 NuVotifier's `/testvote <name>` command (`nuvotifier.testvote`) sends a vote through the real
 plugin, which is the quickest check in game. NuVotifier 2.7 does not run on Folia; use a fork that declares Folia

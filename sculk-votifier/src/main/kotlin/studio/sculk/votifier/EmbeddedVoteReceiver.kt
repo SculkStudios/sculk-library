@@ -1,10 +1,13 @@
 package studio.sculk.votifier
 
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.future.asCompletableFuture
 import studio.sculk.FailureReporter
 import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.execution.SculkScope
+import studio.sculk.getOrElse
 import studio.sculk.time.SculkClock
 import studio.sculk.votifier.VoteRejection.Reason
 import studio.sculk.votifier.VotifierWire.Decoded
@@ -19,7 +22,11 @@ import java.net.UnknownHostException
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.CancellationException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -28,13 +35,15 @@ import java.util.concurrent.atomic.AtomicReference
 
 /**
  * A Votifier server on blocking sockets: one virtual thread accepts, one more serves each
- * connection, and one reports the connections refused while accepting. Closing the server socket is
- * what ends the accept loop, so [close] needs no wait.
+ * connection, and one reports the connections refused while accepting. A connection is answered only
+ * after the acknowledging handler, if any, has decided its vote; every other handler runs once it is
+ * closed.
  */
 internal class EmbeddedVoteReceiver private constructor(
     override val scope: SculkScope,
     private val settings: VoteReceiverSettings,
     private val server: ServerSocket,
+    private val tokens: VotifierTokens,
     private val uniqueIds: (String) -> UUID?,
     private val clock: SculkClock,
     private val onFailure: FailureReporter,
@@ -42,9 +51,12 @@ internal class EmbeddedVoteReceiver private constructor(
     private class LastError(val message: String, val at: Instant)
 
     private sealed interface Outcome {
-        class Voted(val decoded: Decoded.Accepted) : Outcome
+        class Voted(val vote: Vote) : Outcome
 
-        class Rejected(val reason: Reason, val protocol: VotifierProtocol?, val service: String?) : Outcome
+        /** [detail] replaces the reason's own explanation, for a handler's refusal. */
+        class Rejected(val reason: Reason, val protocol: VotifierProtocol?, val service: String?, val detail: String? = null) : Outcome {
+            val text: String get() = detail ?: VotifierWire.explain(reason)
+        }
 
         class Failed(val message: String) : Outcome
 
@@ -55,6 +67,9 @@ internal class EmbeddedVoteReceiver private constructor(
 
     private val limits = settings.limits
     private val votes = VoteHandlers<Vote>()
+    private val acknowledger = VoteAcknowledger()
+    private val pendingAnswers: MutableSet<Deferred<VoteAck>> = ConcurrentHashMap.newKeySet()
+    private val fallbackReported: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val turnedAway = VoteHandlers<VoteRejection>()
     private val closed = AtomicBoolean()
     private val connections: MutableSet<Socket> = ConcurrentHashMap.newKeySet()
@@ -90,6 +105,8 @@ internal class EmbeddedVoteReceiver private constructor(
 
     override fun observe(scope: SculkScope, handler: suspend (Vote) -> Unit): SculkHandle = votes.observe(scope, handler)
 
+    override fun acknowledge(scope: SculkScope, handler: suspend (Vote) -> VoteAck): SculkHandle = acknowledger.register(scope, handler)
+
     override fun health(): VoteReceiverHealth {
         val byReason = Reason.entries.associateWith { rejected[it.ordinal] }.filterValues { it > 0 }
         val last = lastError.get()
@@ -109,6 +126,7 @@ internal class EmbeddedVoteReceiver private constructor(
         if (!closed.compareAndSet(false, true)) return
         closeQuietly(server)
         connections.forEach(::closeQuietly)
+        pendingAnswers.forEach { it.cancel() }
         acceptor.interrupt()
         floodDelivery.interrupt()
         // The JDK defers closing a server socket until a thread blocked in accept() wakes, so the port is only free once the
@@ -174,10 +192,10 @@ internal class EmbeddedVoteReceiver private constructor(
             closeQuietly(socket)
             openConnections.decrementAndGet()
         }
-        // The list has its answer and the connection is closed before any handler runs, so a slow handler holds no slot.
+        // The list has its answer and the connection is closed before any other handler runs, so a slow one holds no slot.
         when (outcome) {
-            is Outcome.Voted -> deliver(outcome.decoded)
-            is Outcome.Rejected -> reject(outcome.reason, remote, outcome.protocol, outcome.service)
+            is Outcome.Voted -> deliver(outcome.vote)
+            is Outcome.Rejected -> reject(outcome.reason, remote, outcome.protocol, outcome.service, outcome.text)
             is Outcome.Failed -> if (!closed.get()) noteError("Connection from ${remote.hostAddress} failed: ${outcome.message}")
             Outcome.Silent -> Unit
         }
@@ -203,13 +221,20 @@ internal class EmbeddedVoteReceiver private constructor(
             val magic = (head[0].toInt() and BYTE) shl BITS or (head[1].toInt() and BYTE)
             if (magic == VotifierWire.V2_MAGIC) {
                 protocol = VotifierProtocol.V2
-                val outcome = conversationV2(socket, input, challenge, deadline)
-                output.write(if (outcome is Outcome.Rejected) VotifierWire.error(outcome.reason) else VotifierWire.ok())
+                val outcome = settle(conversationV2(socket, input, challenge, deadline), VotifierProtocol.V2, deadline)
+                when (outcome) {
+                    is Outcome.Voted -> output.write(VotifierWire.ok())
+
+                    is Outcome.Rejected -> output.write(VotifierWire.error(outcome.reason, outcome.text))
+
+                    // Closed while the handler decided: the vote was not kept, so it is not acknowledged.
+                    is Outcome.Failed, Outcome.Silent -> Unit
+                }
                 output.flush()
                 outcome
             } else {
                 protocol = VotifierProtocol.V1
-                conversationV1(socket, input, head, deadline)
+                settle(conversationV1(socket, input, head, deadline), VotifierProtocol.V1, deadline)
             }
         } catch (_: SocketTimeoutException) {
             Outcome.Rejected(Reason.TIMEOUT, protocol, null)
@@ -231,8 +256,8 @@ internal class EmbeddedVoteReceiver private constructor(
         if (length > limits.maxMessageBytes) return Outcome.Rejected(Reason.PAYLOAD_TOO_LARGE, VotifierProtocol.V2, null)
         val message = ByteArray(length)
         if (read(socket, input, message, 0, length, deadline) < length) return Outcome.Rejected(Reason.MALFORMED, VotifierProtocol.V2, null)
-        return when (val decoded = VotifierWire.decodeV2(message, challenge, settings.tokens)) {
-            is Decoded.Accepted -> Outcome.Voted(decoded)
+        return when (val decoded = VotifierWire.decodeV2(message, challenge, tokens, ::reportFallback)) {
+            is Decoded.Accepted -> Outcome.Voted(toVote(decoded))
             is Decoded.Refused -> Outcome.Rejected(decoded.reason, VotifierProtocol.V2, decoded.service)
         }
     }
@@ -249,7 +274,7 @@ internal class EmbeddedVoteReceiver private constructor(
             return Outcome.Rejected(Reason.MALFORMED, VotifierProtocol.V1, null)
         }
         return when (val decoded = VotifierWire.decodeV1(block, keys.privateKey)) {
-            is Decoded.Accepted -> Outcome.Voted(decoded)
+            is Decoded.Accepted -> Outcome.Voted(toVote(decoded))
             is Decoded.Refused -> Outcome.Rejected(decoded.reason, VotifierProtocol.V1, decoded.service)
         }
     }
@@ -269,17 +294,67 @@ internal class EmbeddedVoteReceiver private constructor(
         return done
     }
 
-    private fun deliver(decoded: Decoded.Accepted) {
+    private fun toVote(decoded: Decoded.Accepted): Vote = Vote(
+        service = decoded.service,
+        username = decoded.username,
+        uniqueId = uniqueIdOf(decoded.username),
+        address = decoded.address,
+        timestamp = decoded.timestamp,
+        receivedAt = clock.now(),
+    )
+
+    /** A decoded vote as the acknowledging handler decides it, waiting for it no later than [deadline]; any other outcome unchanged. */
+    private fun settle(outcome: Outcome, protocol: VotifierProtocol, deadline: Long): Outcome {
+        if (outcome !is Outcome.Voted) return outcome
+        val vote = outcome.vote
+        val answer = acknowledger.start(vote) ?: return outcome
+        pendingAnswers += answer
+        // close() may have cancelled the pending answers before this one was added.
+        if (closed.get()) answer.cancel()
+        return try {
+            val ack: VoteAck = answer.asCompletableFuture().get(maxOf(0L, deadline - System.nanoTime()), TimeUnit.NANOSECONDS)
+            when (ack) {
+                VoteAck.Accept -> outcome
+                is VoteAck.Refuse -> Outcome.Rejected(Reason.REFUSED, protocol, vote.service, ack.reason)
+            }
+        } catch (_: TimeoutException) {
+            answer.cancel()
+            Outcome.Rejected(Reason.HANDLER_TIMEOUT, protocol, vote.service)
+        } catch (thrown: ExecutionException) {
+            onFailure.report(SculkFailure.OperationFailed("acknowledge a vote from ${vote.username}", thrown.cause ?: thrown))
+            failed(vote, protocol)
+        } catch (_: CancellationException) {
+            if (closed.get()) Outcome.Silent else failed(vote, protocol)
+        } catch (_: InterruptedException) {
+            answer.cancel()
+            Thread.currentThread().interrupt()
+            Outcome.Silent
+        } finally {
+            pendingAnswers -= answer
+        }
+    }
+
+    private fun failed(vote: Vote, protocol: VotifierProtocol): Outcome = Outcome.Rejected(Reason.HANDLER_FAILED, protocol, vote.service)
+
+    private fun deliver(vote: Vote) {
         accepted.incrementAndGet()
-        val vote = Vote(
-            service = decoded.service,
-            username = decoded.username,
-            uniqueId = uniqueIdOf(decoded.username),
-            address = decoded.address,
-            timestamp = decoded.timestamp,
-            receivedAt = clock.now(),
-        )
         votes.deliver(vote).forEach { onFailure.report(SculkFailure.OperationFailed("handle a vote from ${vote.username}", it)) }
+    }
+
+    // Reported only while some services have tokens of their own, as a default-only setup falls back by design. The names are
+    // untrusted and the lookup precedes the signature check, so the set is bounded and the name shown is cut and printable.
+    private fun reportFallback(service: String) {
+        if (!tokens.hasServiceTokens || fallbackReported.size >= MAX_FALLBACK_REPORTS) return
+        if (!fallbackReported.add(VotifierTokens.key(service))) return
+        val shown = service.take(MAX_SHOWN_SERVICE).map { if (it < ' ' || it == '\u007F') '?' else it }.joinToString("")
+        onFailure.report(
+            SculkFailure.InvalidInput(
+                location = "vote receiver tokens",
+                expected = "a token for the service '$shown'",
+                received = "none, so its votes are checked against the '${VoteReceiverSettings.DEFAULT_SERVICE}' token",
+                hint = "Service names match without regard to case. If this list has a token of its own, add it under its service name.",
+            ),
+        )
     }
 
     private fun uniqueIdOf(username: String): UUID? {
@@ -292,8 +367,8 @@ internal class EmbeddedVoteReceiver private constructor(
         }
     }
 
-    private fun reject(reason: Reason, remote: InetAddress, protocol: VotifierProtocol?, service: String?) {
-        report(record(reason, remote, protocol, service))
+    private fun reject(reason: Reason, remote: InetAddress, protocol: VotifierProtocol?, service: String?, text: String) {
+        report(record(reason, remote, protocol, service, text))
     }
 
     /** A rejection decided on the accept thread: counted at once, reported through [floodLoop] when not coalesced or dropped. */
@@ -313,9 +388,15 @@ internal class EmbeddedVoteReceiver private constructor(
         }
     }
 
-    private fun record(reason: Reason, remote: InetAddress, protocol: VotifierProtocol?, service: String?): VoteRejection {
+    private fun record(
+        reason: Reason,
+        remote: InetAddress,
+        protocol: VotifierProtocol?,
+        service: String?,
+        text: String = VotifierWire.explain(reason),
+    ): VoteRejection {
         rejected.incrementAndGet(reason.ordinal)
-        noteError("$reason from ${remote.hostAddress}${protocol?.let { " over $it" } ?: ""}: ${VotifierWire.explain(reason)}")
+        noteError("$reason from ${remote.hostAddress}${protocol?.let { " over $it" } ?: ""}: $text")
         return VoteRejection(reason, remote, protocol, service, clock.now())
     }
 
@@ -328,13 +409,14 @@ internal class EmbeddedVoteReceiver private constructor(
     }
 
     companion object {
-        private const val BACKLOG = 50
         private const val ACCEPT_BACKOFF_MILLIS = 100L
         private const val CLOSE_WAIT_MILLIS = 2_000L
         private const val FLOOD_QUEUE = 256
         private const val NANOS_PER_MILLI = 1_000_000L
         private const val BYTE = 0xFF
         private const val BITS = 8
+        private const val MAX_FALLBACK_REPORTS = 32
+        private const val MAX_SHOWN_SERVICE = 64
 
         fun open(
             scope: SculkScope,
@@ -360,6 +442,7 @@ internal class EmbeddedVoteReceiver private constructor(
                     hint = "Pass tokens = mapOf(\"${VoteReceiverSettings.DEFAULT_SERVICE}\" to a token), or set acceptV2 = false.",
                 )
             }
+            val tokens = VotifierTokens.of(settings.tokens).getOrElse { return it }
             val host = try {
                 InetAddress.getByName(settings.host)
             } catch (_: UnknownHostException) {
@@ -367,7 +450,7 @@ internal class EmbeddedVoteReceiver private constructor(
             }
             val server = ServerSocket()
             try {
-                server.bind(InetSocketAddress(host, settings.port), BACKLOG)
+                server.bind(InetSocketAddress(host, settings.port), settings.limits.backlog)
             } catch (failure: IOException) {
                 closeQuietly(server)
                 return SculkFailure.OperationFailed(
@@ -378,7 +461,7 @@ internal class EmbeddedVoteReceiver private constructor(
                         "and give the lists the new one.",
                 )
             }
-            val receiver = EmbeddedVoteReceiver(scope, settings, server, uniqueIds, clock, onFailure)
+            val receiver = EmbeddedVoteReceiver(scope, settings, server, tokens, uniqueIds, clock, onFailure)
             try {
                 scope.resources.own(receiver)
             } catch (closedMeanwhile: IllegalStateException) {

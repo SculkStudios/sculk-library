@@ -15,6 +15,10 @@ import studio.sculk.votifier.Votes
  * Threading: [Votes.listen] handlers run on the Velocity event thread that fires the vote and must
  * not block; [Votes.observe] handlers start in `ExecutionContext.Proxy`. A vote's `uniqueId` is the
  * connected player with that name, or null: a proxy keeps no record of players who are not connected.
+ *
+ * NuVotifier answers the list before its event fires, so a vote can be lost between that answer and
+ * the plugin storing it, and there is no acknowledging handler here. To store a vote before the list
+ * is told, use [voteReceiver] and `VoteReceiver.acknowledge`.
  */
 @SculkExperimental
 public fun votes(runtime: VelocityRuntime): SculkResult<Votes> =

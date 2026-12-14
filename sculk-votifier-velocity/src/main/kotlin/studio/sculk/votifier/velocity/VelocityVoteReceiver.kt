@@ -11,7 +11,8 @@ import studio.sculk.votifier.VoteReceiverSettings
  * with no NuVotifier on the proxy. See [VoteReceiver.open] for what fails and how it closes.
  *
  * Threading: [VoteReceiver.listen] handlers run on the receiver's own thread and must not block;
- * [VoteReceiver.observe] handlers start in `ExecutionContext.Proxy`. A vote's `uniqueId` is the
+ * [VoteReceiver.observe] handlers start in `ExecutionContext.Proxy` and the [VoteReceiver.acknowledge]
+ * handler in `ExecutionContext.Async`. A vote's `uniqueId` is the
  * connected player with that name, or null, as with the NuVotifier bridge.
  */
 @SculkExperimental

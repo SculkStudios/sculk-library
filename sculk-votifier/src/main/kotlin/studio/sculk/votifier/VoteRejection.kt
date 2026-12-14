@@ -64,6 +64,15 @@ public class VoteRejection(
 
         /** A vote in a protocol the settings switched off. */
         PROTOCOL_DISABLED,
+
+        /** A valid vote the [VoteReceiver.acknowledge] handler refused with [VoteAck.Refuse]. */
+        REFUSED,
+
+        /** A valid vote the [VoteReceiver.acknowledge] handler did not answer within [VoteReceiverLimits.readTimeout]. */
+        HANDLER_TIMEOUT,
+
+        /** A valid vote the [VoteReceiver.acknowledge] handler threw on, or stopped answering because its scope closed. */
+        HANDLER_FAILED,
     }
 
     override fun equals(other: Any?): Boolean = other is VoteRejection &&
