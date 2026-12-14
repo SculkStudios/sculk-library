@@ -19,6 +19,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   well, as it does on the proxy.
 - **Doctor's report failure reads as a sentence.** A `doctor.json` that cannot be written is reported as
   "Could not write doctor.json" instead of "Could not Writing doctor.json".
+- **Javadoc jars rebuild byte for byte on any machine.** Dokka wrote an identity hash into the class of every code
+  span inside a KDoc table, which changes between two JVM runs, so the 6.2.0 rebuild on a second runner image
+  produced a different `sculk-data` javadoc jar. The hash is now stripped from every module's pages. Dokka also
+  lowercased page names in the machine's locale, so a Turkish locale wrote `table-ındexes.html`; it now always
+  runs in English.
 
 ## [6.2.0]
 

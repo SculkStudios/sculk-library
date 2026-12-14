@@ -7,7 +7,7 @@ import com.vanniktech.maven.publish.SourcesJar
 // sculk.publish; build tooling such as sculk-tooling-core applies it alone and stays out of the BOM.
 plugins {
     id("sculk.publish-base")
-    id("org.jetbrains.dokka")
+    id("sculk.dokka")
     id("com.github.jk1.dependency-license-report")
 }
 
