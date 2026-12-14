@@ -1,7 +1,7 @@
 // The API reference on the docs site: every published module in one Dokka site, copied into the
 // Astro site by syncApiReference before it builds.
 plugins {
-    id("org.jetbrains.dokka")
+    id("sculk.dokka")
 }
 
 // The same list as the BOM (PublishedModules): the code modules, not the BOM, catalog or aggregate.
