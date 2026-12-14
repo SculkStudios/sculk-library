@@ -80,6 +80,8 @@ hold the detail and the test evidence.
 | `sculk-doctor-paper` | Fact source and `PaperRuntime.doctor()` for Paper, Folia and Canvas | doctor, paper | paper-api (compileOnly) | no | done |
 | `sculk-doctor-velocity` | Fact source and `VelocityRuntime.doctor()` | doctor, velocity | velocity-api (compileOnly) | no | done |
 | `sculk-updates` | Opt-in update checks against Modrinth, Hangar or GitHub, logged once per version and offered to permitted players (ADR-0060) | text, permissions, platform-api | kotlinx-serialization-json | yes | done: experimental |
+| `sculk-games` | Minigames as typed states: per-state scopes, countdowns with a minimum-player rule, joins and refusals, rejoin policies, teams, pools of concurrent games fed by a queue, `GameTester` on a fake clock | coroutines, events, testkit (compileOnly) | adventure-api (compileOnly) | yes | done: experimental |
+| `sculk-games-paper` | `PaperGames`: player snapshots restored on leave, countdowns as boss bars, titles and sounds, team chat, friendly fire, arenas in loaded or template-copied worlds | games, paper, world, presentation | paper-api (compileOnly) | no | done: experimental |
 | `sculk-connection` | Login gates and preloads, configuration steps, signed cookies, transfers, server links, client information, MOTD and favicons, proxy routing (ADR-0055) | text, platform-api | — | yes | done |
 | `sculk-connection-paper` | `PaperConnections`: the connection pipelines on Paper | connection, paper | paper-api (compileOnly) | no | done |
 | `sculk-connection-velocity` | `VelocityConnections`: the connection pipelines on Velocity | connection, velocity | velocity-api (compileOnly) | no | done |
@@ -108,6 +110,15 @@ hold the detail and the test evidence.
   values. `UpdateSettings` belongs in the plugin's config; `-Dsculk.updates=false` turns checks off for
   the whole server. `FakeUpdateChecker` is in its `testing` package. Tested against a loopback HTTP
   server and the fake runtime.
+- `sculk-games`: a game changes under its own lock and runs its handlers to completion one at a time;
+  a transition or end asked for inside a handler happens after it returns. Everything a state starts
+  belongs to the state's scope and ends when the game leaves it. `GameHost` is what a platform
+  implements; `RecordingGameHost`, `FakeVenues` and `GameTester` are in its `testing` package, the
+  tester needing `sculk-testkit` on the test classpath. Tested on the fake executor.
+- `sculk-games-paper`: saving and restoring run on the player's thread; the return location is kept in
+  the player's data until they are back. Template-copied arenas need world creation, so they refuse on
+  Folia; fixed arenas work everywhere. Unit-tested with a proxy player and temporary folders; not yet
+  run on a live server.
 - `sculk-connection`: gates and preloads have timeouts that fail closed and release what they loaded.
   Cookies are typed per plugin, capped at 5 KiB, signed by an HMAC `CookieSigner` and expire. Transfer
   targets are validated; server links are http or https only; MOTDs render unparsed values and centre.

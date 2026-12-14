@@ -1,0 +1,193 @@
+public final class studio/sculk/game/paper/Arena : studio/sculk/game/GameVenue {
+	public final fun contains (Lorg/bukkit/Location;)Z
+	public fun getName ()Ljava/lang/String;
+	public final fun getSpec ()Lstudio/sculk/game/paper/ArenaSpec;
+	public final fun getWorld-iPCwBxo ()Ljava/lang/String;
+	public final fun location (Lstudio/sculk/game/paper/ArenaPoint;)Lorg/bukkit/Location;
+	public final fun sendToSpawns (Lstudio/sculk/game/Game;)V
+	public final fun spawnFor (Lstudio/sculk/game/Game;Lstudio/sculk/game/GameParticipant;)Lstudio/sculk/game/paper/ArenaPoint;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/game/paper/ArenaCopies {
+	public fun <init> ()V
+	public fun <init> (ILorg/bukkit/World$Environment;II)V
+	public synthetic fun <init> (ILorg/bukkit/World$Environment;IIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()Lorg/bukkit/World$Environment;
+	public final fun component3 ()I
+	public final fun component4 ()I
+	public final fun copy (ILorg/bukkit/World$Environment;II)Lstudio/sculk/game/paper/ArenaCopies;
+	public static synthetic fun copy$default (Lstudio/sculk/game/paper/ArenaCopies;ILorg/bukkit/World$Environment;IIILjava/lang/Object;)Lstudio/sculk/game/paper/ArenaCopies;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnvironment ()Lorg/bukkit/World$Environment;
+	public final fun getMaxCopies ()I
+	public final fun getUnloadAttempts ()I
+	public final fun getUnloadRetryTicks ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/game/paper/ArenaPoint {
+	public fun <init> (DDDFF)V
+	public synthetic fun <init> (DDDFFILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()D
+	public final fun component2 ()D
+	public final fun component3 ()D
+	public final fun component4 ()F
+	public final fun component5 ()F
+	public final fun copy (DDDFF)Lstudio/sculk/game/paper/ArenaPoint;
+	public static synthetic fun copy$default (Lstudio/sculk/game/paper/ArenaPoint;DDDFFILjava/lang/Object;)Lstudio/sculk/game/paper/ArenaPoint;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPitch ()F
+	public final fun getX ()D
+	public final fun getY ()D
+	public final fun getYaw ()F
+	public final fun getZ ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/game/paper/ArenaSpec {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/util/Map;Lstudio/sculk/game/paper/ArenaPoint;Lstudio/sculk/game/paper/ArenaPoint;Lstudio/sculk/world/BlockBox;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/util/Map;Lstudio/sculk/game/paper/ArenaPoint;Lstudio/sculk/game/paper/ArenaPoint;Lstudio/sculk/world/BlockBox;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Ljava/util/Map;
+	public final fun component4 ()Lstudio/sculk/game/paper/ArenaPoint;
+	public final fun component5 ()Lstudio/sculk/game/paper/ArenaPoint;
+	public final fun component6 ()Lstudio/sculk/world/BlockBox;
+	public final fun copy (Ljava/lang/String;Ljava/util/List;Ljava/util/Map;Lstudio/sculk/game/paper/ArenaPoint;Lstudio/sculk/game/paper/ArenaPoint;Lstudio/sculk/world/BlockBox;)Lstudio/sculk/game/paper/ArenaSpec;
+	public static synthetic fun copy$default (Lstudio/sculk/game/paper/ArenaSpec;Ljava/lang/String;Ljava/util/List;Ljava/util/Map;Lstudio/sculk/game/paper/ArenaPoint;Lstudio/sculk/game/paper/ArenaPoint;Lstudio/sculk/world/BlockBox;ILjava/lang/Object;)Lstudio/sculk/game/paper/ArenaSpec;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBounds ()Lstudio/sculk/world/BlockBox;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getLobby ()Lstudio/sculk/game/paper/ArenaPoint;
+	public final fun getSpawns ()Ljava/util/List;
+	public final fun getSpectatorSpawn ()Lstudio/sculk/game/paper/ArenaPoint;
+	public final fun getTeamSpawns ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/game/paper/Arenas {
+	public static final field INSTANCE Lstudio/sculk/game/paper/Arenas;
+	public final fun copies (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/game/paper/ArenaSpec;Ljava/nio/file/Path;Lstudio/sculk/game/paper/ArenaCopies;)Lstudio/sculk/game/GameVenues;
+	public static synthetic fun copies$default (Lstudio/sculk/game/paper/Arenas;Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/game/paper/ArenaSpec;Ljava/nio/file/Path;Lstudio/sculk/game/paper/ArenaCopies;ILjava/lang/Object;)Lstudio/sculk/game/GameVenues;
+	public final fun fixed (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/game/paper/ArenaSpec;Ljava/util/List;)Lstudio/sculk/game/GameVenues;
+}
+
+public final class studio/sculk/game/paper/ArenasKt {
+	public static final fun getArena (Lstudio/sculk/game/Game;)Lstudio/sculk/game/paper/Arena;
+}
+
+public final class studio/sculk/game/paper/CountdownDisplay {
+	public fun <init> ()V
+	public fun <init> (ZLnet/kyori/adventure/bossbar/BossBar$Color;Lnet/kyori/adventure/bossbar/BossBar$Color;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Set;Ljava/lang/String;Ljava/lang/String;Lnet/kyori/adventure/sound/Sound;)V
+	public synthetic fun <init> (ZLnet/kyori/adventure/bossbar/BossBar$Color;Lnet/kyori/adventure/bossbar/BossBar$Color;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Set;Ljava/lang/String;Ljava/lang/String;Lnet/kyori/adventure/sound/Sound;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Z
+	public final fun component10 ()Lnet/kyori/adventure/sound/Sound;
+	public final fun component2 ()Lnet/kyori/adventure/bossbar/BossBar$Color;
+	public final fun component3 ()Lnet/kyori/adventure/bossbar/BossBar$Color;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun component7 ()Ljava/util/Set;
+	public final fun component8 ()Ljava/lang/String;
+	public final fun component9 ()Ljava/lang/String;
+	public final fun copy (ZLnet/kyori/adventure/bossbar/BossBar$Color;Lnet/kyori/adventure/bossbar/BossBar$Color;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Set;Ljava/lang/String;Ljava/lang/String;Lnet/kyori/adventure/sound/Sound;)Lstudio/sculk/game/paper/CountdownDisplay;
+	public static synthetic fun copy$default (Lstudio/sculk/game/paper/CountdownDisplay;ZLnet/kyori/adventure/bossbar/BossBar$Color;Lnet/kyori/adventure/bossbar/BossBar$Color;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Set;Ljava/lang/String;Ljava/lang/String;Lnet/kyori/adventure/sound/Sound;ILjava/lang/Object;)Lstudio/sculk/game/paper/CountdownDisplay;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAnnounce ()Ljava/util/Set;
+	public final fun getBossBar ()Z
+	public final fun getBossBarColor ()Lnet/kyori/adventure/bossbar/BossBar$Color;
+	public final fun getBossBarPausedColor ()Lnet/kyori/adventure/bossbar/BossBar$Color;
+	public final fun getDefaultLabel ()Ljava/lang/String;
+	public final fun getPaused ()Ljava/lang/String;
+	public final fun getRunning ()Ljava/lang/String;
+	public final fun getSound ()Lnet/kyori/adventure/sound/Sound;
+	public final fun getSubtitle ()Ljava/lang/String;
+	public final fun getTitle ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/game/paper/GamePlayersKt {
+	public static final fun eachPlayer (Lstudio/sculk/game/Game;Lstudio/sculk/paper/PaperRuntime;Lkotlin/jvm/functions/Function2;)V
+	public static final fun enqueue (Lstudio/sculk/game/GamePool;Lorg/bukkit/entity/Player;)Lstudio/sculk/SculkResult;
+	public static final fun getPlayer (Lstudio/sculk/game/GameParticipant;)Lorg/bukkit/entity/Player;
+	public static final fun join (Lstudio/sculk/game/Game;Lorg/bukkit/entity/Player;)Lstudio/sculk/SculkResult;
+	public static final fun spectate (Lstudio/sculk/game/Game;Lorg/bukkit/entity/Player;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/game/paper/PaperGameSettings {
+	public fun <init> ()V
+	public fun <init> (Ljava/util/Set;Ljava/util/Set;Lorg/bukkit/GameMode;Lorg/bukkit/GameMode;Lstudio/sculk/game/paper/CountdownDisplay;ZLjava/lang/String;)V
+	public synthetic fun <init> (Ljava/util/Set;Ljava/util/Set;Lorg/bukkit/GameMode;Lorg/bukkit/GameMode;Lstudio/sculk/game/paper/CountdownDisplay;ZLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/util/Set;
+	public final fun component2 ()Ljava/util/Set;
+	public final fun component3 ()Lorg/bukkit/GameMode;
+	public final fun component4 ()Lorg/bukkit/GameMode;
+	public final fun component5 ()Lstudio/sculk/game/paper/CountdownDisplay;
+	public final fun component6 ()Z
+	public final fun component7 ()Ljava/lang/String;
+	public final fun copy (Ljava/util/Set;Ljava/util/Set;Lorg/bukkit/GameMode;Lorg/bukkit/GameMode;Lstudio/sculk/game/paper/CountdownDisplay;ZLjava/lang/String;)Lstudio/sculk/game/paper/PaperGameSettings;
+	public static synthetic fun copy$default (Lstudio/sculk/game/paper/PaperGameSettings;Ljava/util/Set;Ljava/util/Set;Lorg/bukkit/GameMode;Lorg/bukkit/GameMode;Lstudio/sculk/game/paper/CountdownDisplay;ZLjava/lang/String;ILjava/lang/Object;)Lstudio/sculk/game/paper/PaperGameSettings;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCountdown ()Lstudio/sculk/game/paper/CountdownDisplay;
+	public final fun getPlayerMode ()Lorg/bukkit/GameMode;
+	public final fun getReset ()Ljava/util/Set;
+	public final fun getSaved ()Ljava/util/Set;
+	public final fun getShoutPrefix ()Ljava/lang/String;
+	public final fun getSpectatorMode ()Lorg/bukkit/GameMode;
+	public final fun getTeamChat ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/game/paper/PaperGames {
+	public final fun getGames ()Lstudio/sculk/game/Games;
+	public final fun getSettings ()Lstudio/sculk/game/paper/PaperGameSettings;
+}
+
+public final class studio/sculk/game/paper/PaperGamesKt {
+	public static final fun PaperGames (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/game/paper/PaperGameSettings;)Lstudio/sculk/game/paper/PaperGames;
+	public static synthetic fun PaperGames$default (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/game/paper/PaperGameSettings;ILjava/lang/Object;)Lstudio/sculk/game/paper/PaperGames;
+	public static final fun of (Lstudio/sculk/game/GameMember$Companion;Lorg/bukkit/entity/Player;)Lstudio/sculk/game/GameMember;
+}
+
+public final class studio/sculk/game/paper/PlayerPart : java/lang/Enum {
+	public static final field Companion Lstudio/sculk/game/paper/PlayerPart$Companion;
+	public static final field EFFECTS Lstudio/sculk/game/paper/PlayerPart;
+	public static final field EXPERIENCE Lstudio/sculk/game/paper/PlayerPart;
+	public static final field FLIGHT Lstudio/sculk/game/paper/PlayerPart;
+	public static final field FOOD Lstudio/sculk/game/paper/PlayerPart;
+	public static final field GAME_MODE Lstudio/sculk/game/paper/PlayerPart;
+	public static final field HEALTH Lstudio/sculk/game/paper/PlayerPart;
+	public static final field INVENTORY Lstudio/sculk/game/paper/PlayerPart;
+	public static final field LOCATION Lstudio/sculk/game/paper/PlayerPart;
+	public static final field STATUS Lstudio/sculk/game/paper/PlayerPart;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/game/paper/PlayerPart;
+	public static fun values ()[Lstudio/sculk/game/paper/PlayerPart;
+}
+
+public final class studio/sculk/game/paper/PlayerPart$Companion {
+	public final fun getALL ()Ljava/util/Set;
+}
+
+public final class studio/sculk/game/paper/PlayerSnapshot {
+	public static final field Companion Lstudio/sculk/game/paper/PlayerSnapshot$Companion;
+	public final fun getParts ()Ljava/util/Set;
+	public final fun getSavedLocation ()Lorg/bukkit/Location;
+	public final fun restore (Lorg/bukkit/entity/Player;)Ljava/util/concurrent/CompletableFuture;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/game/paper/PlayerSnapshot$Companion {
+	public final fun capture (Lorg/bukkit/entity/Player;Ljava/util/Set;)Lstudio/sculk/game/paper/PlayerSnapshot;
+	public static synthetic fun capture$default (Lstudio/sculk/game/paper/PlayerSnapshot$Companion;Lorg/bukkit/entity/Player;Ljava/util/Set;ILjava/lang/Object;)Lstudio/sculk/game/paper/PlayerSnapshot;
+	public final fun reset (Lorg/bukkit/entity/Player;Ljava/util/Set;)V
+	public static synthetic fun reset$default (Lstudio/sculk/game/paper/PlayerSnapshot$Companion;Lorg/bukkit/entity/Player;Ljava/util/Set;ILjava/lang/Object;)V
+}
+
