@@ -34,7 +34,7 @@ internal object ModuleRules {
         "sculk-cache", "sculk-cache-caffeine", "sculk-cache-valkey", "sculk-network", "sculk-network-valkey", "sculk-valkey",
         "sculk-packets-api",
         "sculk-discord", "sculk-discord-jda", "sculk-resourcepack-model", "sculk-web", "sculk-web-ktor", "sculk-doctor", "sculk-connection",
-        "sculk-updates", "sculk-profiles",
+        "sculk-updates", "sculk-profiles", "sculk-leaderboards", "sculk-leaderboards-valkey",
         "sculk-luckperms", "sculk-miniplaceholders", "sculk-floodgate", "sculk-viaversion", "sculk-spark",
         "sculk-tooling-core", "sculk-gradle-plugin", "sculk-maven-plugin", "sculk-codegen-annotations", "sculk-codegen-ksp",
     )
@@ -57,7 +57,7 @@ internal object ModuleRules {
         listOf("org.geysermc.floodgate..", "org.geysermc.cumulus..") to setOf("sculk-floodgate", "sculk-prompts-floodgate"),
         listOf("com.viaversion..") to setOf("sculk-viaversion"),
         listOf("me.lucko.spark..") to setOf("sculk-spark"),
-        listOf("io.lettuce..") to setOf("sculk-valkey", "sculk-network-valkey", "sculk-cache-valkey"),
+        listOf("io.lettuce..") to setOf("sculk-valkey", "sculk-network-valkey", "sculk-cache-valkey", "sculk-leaderboards-valkey"),
     )
 
     fun forbiddenPackages(module: String): List<String> = buildList {

@@ -198,6 +198,8 @@ include(
     ":sculk-updates",
     ":sculk-profiles",
     ":sculk-profiles-paper",
+    ":sculk-leaderboards",
+    ":sculk-leaderboards-valkey",
     ":sculk-codegen-annotations",
 )
 
