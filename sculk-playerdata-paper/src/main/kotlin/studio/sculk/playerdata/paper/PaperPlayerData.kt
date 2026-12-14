@@ -1,0 +1,87 @@
+@file:JvmName("PaperPlayerData")
+
+package studio.sculk.playerdata.paper
+
+import org.bukkit.entity.Player
+import org.bukkit.event.player.PlayerJoinEvent
+import org.bukkit.event.player.PlayerQuitEvent
+import studio.sculk.SculkFailure
+import studio.sculk.SculkHandle
+import studio.sculk.SculkResult
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.connection.OnFailure
+import studio.sculk.connection.PreloadKey
+import studio.sculk.connection.paper.PaperConnections
+import studio.sculk.event.EventPriority
+import studio.sculk.event.listen
+import studio.sculk.execution.SculkScope
+import studio.sculk.getOrThrow
+import studio.sculk.paper.PaperRuntime
+import studio.sculk.playerdata.PlayerData
+import studio.sculk.playerdata.PlayerDataSettings
+import studio.sculk.playerdata.PlayerSessions
+import studio.sculk.playerdata.PlayerStore
+import java.util.UUID
+
+/**
+ * Opens profiles of [store] for the players of [runtime]'s server, owned by [scope]: usually
+ * `sculk.scope`, in `start()`. A player with no saved profile gets [default] of their UUID.
+ *
+ * Each profile loads in `AsyncPlayerPreLoginEvent`, through [PaperConnections]' login preloads, so the
+ * player waits on the login screen and no server thread is held; a load that fails or runs past
+ * [PlayerDataSettings.loadTimeout] refuses the login with [PlayerDataSettings.kickMessage]. From the
+ * `PlayerJoinEvent` at `LOWEST` to the `PlayerQuitEvent` at `MONITOR`, `profiles[player]` is the
+ * player's profile on every thread, so other join and quit handlers may read and change it. On quit it
+ * is saved if it changed. Players already online when it opens, after a reload, are loaded before this
+ * returns.
+ *
+ * Fails as the store does when an online player's profile cannot be loaded, closing what it opened.
+ * Throws [IllegalStateException] when [scope] is closed.
+ */
+@SculkExperimental
+public suspend fun <T : Any> PlayerData.Companion.open(
+    scope: SculkScope,
+    settings: PlayerDataSettings,
+    store: PlayerStore<T>,
+    runtime: PaperRuntime,
+    default: (UUID) -> T,
+): SculkResult<PlayerData<T>> {
+    check(!scope.isClosed) { "Scope '${scope.name}' is closed; player data opened in it would never save on close." }
+    val own = scope.child("playerdata/${settings.name}")
+    val sessions = PlayerSessions(own, settings, store, default, scope.failures)
+    val log = runtime.log
+    val key = PreloadKey<SculkHandle>("playerdata:${settings.name}") { it.close() }
+    own.resources.own(
+        PaperConnections(runtime).login.preload(key, settings.loadTimeout, OnFailure.Deny(settings.kickMessage)) { attempt ->
+            sessions.claim(attempt.playerId).getOrThrow()
+        },
+    )
+    own.resources.own(
+        runtime.events.listen<PlayerJoinEvent>(EventPriority.LOWEST, includeCancelled = true) { event ->
+            val player = event.player
+            if (!sessions.attach(player, player.uniqueId)) {
+                log.error("No '${settings.name}' profile of ${player.name} was loaded when they joined; disconnecting them.")
+                player.kick(settings.kickMessage)
+            }
+        },
+    )
+    own.resources.own(
+        runtime.events.listen<PlayerQuitEvent>(EventPriority.MONITOR, includeCancelled = true) { event -> sessions.detach(event.player) },
+    )
+    for (player in runtime.plugin.server.onlinePlayers.toList()) {
+        val adopted = sessions.adopt(player, player.uniqueId) { player.isOnline }
+        if (adopted is SculkFailure) {
+            own.close()
+            return adopted
+        }
+    }
+    return SculkResult.success(sessions)
+}
+
+/** The profile of [player], who is online; see [PlayerData.get]. */
+@SculkExperimental
+public operator fun <T : Any> PlayerData<T>.get(player: Player): T = get(player.uniqueId)
+
+/** Changes the profile of [player], who is online; see [PlayerData.update]. */
+@SculkExperimental
+public fun <T : Any> PlayerData<T>.update(player: Player, transform: (T) -> T): T = update(player.uniqueId, transform)

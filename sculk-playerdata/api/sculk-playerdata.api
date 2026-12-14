@@ -1,0 +1,106 @@
+public abstract interface class studio/sculk/playerdata/PlayerCodec {
+	public static final field Companion Lstudio/sculk/playerdata/PlayerCodec$Companion;
+	public abstract fun decode (Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public abstract fun encode (Ljava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/playerdata/PlayerCodec$Companion {
+	public final fun json (Lkotlinx/serialization/KSerializer;)Lstudio/sculk/playerdata/PlayerCodec;
+}
+
+public abstract interface class studio/sculk/playerdata/PlayerData : studio/sculk/SculkHandle {
+	public static final field Companion Lstudio/sculk/playerdata/PlayerData$Companion;
+	public abstract fun edit (Ljava/util/UUID;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun find (Ljava/util/UUID;)Ljava/lang/Object;
+	public abstract fun get (Ljava/util/UUID;)Ljava/lang/Object;
+	public abstract fun getName ()Ljava/lang/String;
+	public abstract fun isClosed ()Z
+	public abstract fun load (Ljava/util/UUID;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun save (Ljava/util/UUID;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun saveAll (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun update (Ljava/util/UUID;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/playerdata/PlayerData$Companion {
+}
+
+public final class studio/sculk/playerdata/PlayerDataSettings {
+	public static final field Companion Lstudio/sculk/playerdata/PlayerDataSettings$Companion;
+	public synthetic fun <init> (Ljava/lang/String;JLnet/kyori/adventure/text/Component;JJJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;JLnet/kyori/adventure/text/Component;JJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAutosaveEvery-UwyO8pc ()J
+	public final fun getCloseTimeout-UwyO8pc ()J
+	public final fun getKickMessage ()Lnet/kyori/adventure/text/Component;
+	public final fun getLoadTimeout-UwyO8pc ()J
+	public final fun getName ()Ljava/lang/String;
+	public final fun getUnloadAfter-UwyO8pc ()J
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/playerdata/PlayerDataSettings$Companion {
+	public final fun getDEFAULT_KICK_MESSAGE ()Lnet/kyori/adventure/text/Component;
+}
+
+public abstract interface class studio/sculk/playerdata/PlayerStore {
+	public static final field Companion Lstudio/sculk/playerdata/PlayerStore$Companion;
+	public static final field MAX_SQL_PROFILE_BYTES I
+	public abstract fun load (Ljava/util/UUID;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun save (Ljava/util/UUID;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/playerdata/PlayerStore$Companion {
+	public static final field MAX_SQL_PROFILE_BYTES I
+	public final fun files (Ljava/nio/file/Path;Lstudio/sculk/playerdata/PlayerCodec;Ljava/lang/String;)Lstudio/sculk/playerdata/PlayerStore;
+	public static synthetic fun files$default (Lstudio/sculk/playerdata/PlayerStore$Companion;Ljava/nio/file/Path;Lstudio/sculk/playerdata/PlayerCodec;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/playerdata/PlayerStore;
+	public final fun rows (Lstudio/sculk/data/Repository;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/playerdata/PlayerStore;
+	public final fun sql (Lstudio/sculk/data/Database;Ljava/lang/String;Lstudio/sculk/playerdata/PlayerCodec;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/playerdata/ProfilesNotSaved : studio/sculk/SculkFailure {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Lstudio/sculk/SculkFailure;Z)V
+	public fun getCause ()Ljava/lang/Throwable;
+	public final fun getData ()Ljava/lang/String;
+	public fun getHint ()Ljava/lang/String;
+	public final fun getKept ()Z
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getPlayers ()Ljava/util/List;
+	public final fun getReason ()Lstudio/sculk/SculkFailure;
+}
+
+public final class studio/sculk/playerdata/testing/FakePlayerData : studio/sculk/playerdata/PlayerData {
+	public fun <init> (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/playerdata/PlayerStore;Lstudio/sculk/playerdata/PlayerDataSettings;Lstudio/sculk/FailureReporter;Lkotlin/coroutines/CoroutineContext;Lstudio/sculk/time/SculkClock;Lkotlin/jvm/functions/Function1;)V
+	public synthetic fun <init> (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/playerdata/PlayerStore;Lstudio/sculk/playerdata/PlayerDataSettings;Lstudio/sculk/FailureReporter;Lkotlin/coroutines/CoroutineContext;Lstudio/sculk/time/SculkClock;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun close ()V
+	public fun edit (Ljava/util/UUID;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun find (Ljava/util/UUID;)Ljava/lang/Object;
+	public fun get (Ljava/util/UUID;)Ljava/lang/Object;
+	public fun getName ()Ljava/lang/String;
+	public final fun getPlayers ()Ljava/util/Set;
+	public final fun getStore ()Lstudio/sculk/playerdata/PlayerStore;
+	public fun isClosed ()Z
+	public final fun join (Ljava/util/UUID;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun load (Ljava/util/UUID;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun quit (Ljava/util/UUID;)V
+	public fun save (Ljava/util/UUID;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun saveAll (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun toString ()Ljava/lang/String;
+	public fun update (Ljava/util/UUID;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/playerdata/testing/FakePlayerStore : studio/sculk/playerdata/PlayerStore {
+	public fun <init> ()V
+	public final fun getAll ()Ljava/util/Map;
+	public final fun getFailLoads ()Lstudio/sculk/SculkFailure;
+	public final fun getFailSaves ()Lstudio/sculk/SculkFailure;
+	public final fun getLoads ()I
+	public final fun getSaves ()I
+	public final fun holdLoads ()Lstudio/sculk/SculkHandle;
+	public final fun holdSaves ()Lstudio/sculk/SculkHandle;
+	public fun load (Ljava/util/UUID;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun put (Ljava/util/UUID;Ljava/lang/Object;)V
+	public fun save (Ljava/util/UUID;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun saved (Ljava/util/UUID;)Ljava/lang/Object;
+	public final fun setFailLoads (Lstudio/sculk/SculkFailure;)V
+	public final fun setFailSaves (Lstudio/sculk/SculkFailure;)V
+}
+

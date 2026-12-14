@@ -1,0 +1,339 @@
+---
+title: Player data
+description: "One typed profile per player: loaded before they join, in memory while they play, saved on quit, on an interval and at shutdown, with offline reads and edits for commands."
+module: sculk-playerdata
+since: '6.2'
+runs: any
+support:
+  paper: { level: full, note: 'loads in AsyncPlayerPreLoginEvent; not yet run on a server' }
+  folia: { level: full, note: 'same hooks as Paper; not yet run on a server' }
+  canvas: { level: full, note: 'same hooks as Paper; not yet run on a server' }
+  velocity: { level: full, note: 'loads in LoginEvent; not yet run on a proxy' }
+compiled: true
+---
+
+import { Aside } from '~/components/mdx';
+
+Almost every plugin keeps something per player: coins, stats, settings, unlocks. `sculk-playerdata`
+(package `studio.sculk.playerdata`) does the part every plugin otherwise writes by hand and gets
+wrong: load the profile before the player is in the world, keep it in memory while they play, save it
+when they leave, every few minutes and when the server stops, and never let two saves race.
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    // Paper, Folia, Canvas
+    implementation("studio.sculk:sculk-playerdata-paper")
+    // Velocity
+    implementation("studio.sculk:sculk-playerdata-velocity")
+    // and a database driver module, such as sculk-data-sqlite, for the SQL store
+    implementation("studio.sculk:sculk-data-sqlite")
+}
+```
+
+<Aside type="caution" title="Experimental">
+  The module is `@SculkExperimental` and may change in a minor release. Opt in with
+  `@OptIn(SculkExperimental::class)` on the code that uses it.
+</Aside>
+
+## What you get
+
+- **`profiles[player]` is never missing while the player is online.** The profile loads while they
+  log in, so from the first `PlayerJoinEvent` handler to the last `PlayerQuitEvent` handler it is in
+  memory, on every thread. A plain event listener reads and changes it without suspending.
+- **A load that fails keeps the player out.** If the store is down or slow, the login is refused with
+  "We could not load your data. Please try again in a moment." rather than letting them play on an
+  empty profile that the next save would write over their real one.
+- **No lost updates.** Every change goes through `update`, which is atomic; saves of one player run
+  one at a time and each writes the newest value, so a slow early save never lands after a later one.
+- **Quick rejoins are safe.** A profile stays in memory for a minute after its player leaves. A player
+  who comes back, even while their quit save is still running, gets that copy, not an older read of
+  the database.
+- **Offline players work too.** `load` and `edit` reach anyone, online or not, through the same copy,
+  so an admin command and a login at the same moment see one profile.
+
+## Define a profile
+
+A profile is a `@Serializable` class with a default for every property. Use immutable data classes
+and change them with `copy`:
+
+```kotlin
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class Stats(val kills: Int = 0, val deaths: Int = 0)
+
+@Serializable
+data class Profile(val coins: Long = 0, val stats: Stats = Stats())
+```
+
+The SQL and file stores keep it as JSON. A property added later with a default needs no migration:
+older profiles get the default. A removed property is ignored. A property added **without** a default
+makes every older profile fail to load, and those players cannot join, so always give one.
+
+## Open the data
+
+Open it once, in `start()`, from a store and a default for players who have none:
+
+```kotlin
+val store = PlayerStore.sql<Profile>(database, "profiles").getOrThrow()
+val profiles = PlayerData.open(
+    sculk.scope,
+    PlayerDataSettings("coins"),
+    store,
+    sculk,
+) { Profile() }.getOrThrow()
+```
+
+`PlayerData.open` registers its login preload and its join and quit handlers before it suspends, and
+loads the profiles of players already online (after a reload) before it returns. It belongs to the
+scope you pass and saves every changed profile when that scope closes.
+
+## Read and change a profile
+
+While the player is online, everything is synchronous and safe from any thread, including a plain
+listener:
+
+```kotlin
+val coins = profiles[player].coins
+
+profiles.update(player) { it.copy(coins = it.coins + 10) }
+
+profiles.update(player) { profile ->
+    profile.copy(stats = profile.stats.copy(kills = profile.stats.kills + 1))
+}
+```
+
+`update` returns the new profile and marks it to be saved. Like `MutableStateFlow.update`, its lambda
+may run more than once when two changes race, so it must only compute the new value: send messages,
+give items and log after it returns, not inside it.
+
+To spend, decide inside the lambda and read the answer after:
+
+```kotlin
+var bought = false
+profiles.update(player) { profile ->
+    bought = profile.coins >= price
+    if (bought) profile.copy(coins = profile.coins - price) else profile
+}
+if (bought) player.sendMessage("Bought!")
+```
+
+`profiles[player]` throws `IllegalStateException` for a player who is not online: that is a bug in
+the caller, not a state to handle. `profiles.find(uuid)` returns null instead.
+
+## Offline players
+
+Commands often name players who are not online. `load` and `edit` suspend, so call them from a
+command body or a coroutine:
+
+```kotlin
+val profile = profiles.load(uuid).getOrThrow()
+
+profiles.edit(uuid) { it.copy(coins = it.coins + 100) }.getOrThrow()
+```
+
+- `load` returns the copy in memory when there is one, otherwise the stored profile, or the default
+  for a player who never joined. It writes nothing.
+- `edit` changes the live copy of an online player, or loads an offline player's profile into memory
+  first, then saves before returning. A player who logs in while an edit runs sees the edit.
+- `save(uuid)` and `saveAll()` save now, for a `/save` command or before a backup. Neither is needed
+  for correctness.
+
+## A complete example
+
+Coins and kill stats, kept in SQLite, with `/balance`, `/coins give <players> <amount>` and a
+`<coins_balance>` placeholder:
+
+```kotlin
+import kotlinx.serialization.Serializable
+import org.bukkit.event.entity.PlayerDeathEvent
+import studio.sculk.command.command
+import studio.sculk.command.paper.commands
+import studio.sculk.command.paper.playerProfiles
+import studio.sculk.data.Database
+import studio.sculk.data.sqlite.Sqlite
+import studio.sculk.event.listen
+import studio.sculk.getOrElse
+import studio.sculk.getOrThrow
+import studio.sculk.paper.SculkPaperPlugin
+import studio.sculk.placeholder.PlaceholderRegistry
+import studio.sculk.playerdata.PlayerData
+import studio.sculk.playerdata.PlayerDataSettings
+import studio.sculk.playerdata.PlayerStore
+import studio.sculk.playerdata.paper.open
+import studio.sculk.playerdata.paper.update
+import studio.sculk.playerdata.sql
+
+@Serializable
+data class Stats(val kills: Int = 0, val deaths: Int = 0)
+
+@Serializable
+data class Profile(val coins: Long = 0, val stats: Stats = Stats())
+
+class CoinsPlugin : SculkPaperPlugin() {
+    private lateinit var profiles: PlayerData<Profile>
+
+    override suspend fun start() {
+        // Commands, listeners and placeholders first: start() registers
+        // everything before its first suspension.
+        sculk.commands().register(balance, coins)
+        sculk.events.listen<PlayerDeathEvent> { event ->
+            val victim = event.player
+            profiles.update(victim) {
+                it.copy(stats = it.stats.copy(deaths = it.stats.deaths + 1))
+            }
+            val killer = victim.killer ?: return@listen
+            profiles.update(killer) {
+                it.copy(
+                    coins = it.coins + 10,
+                    stats = it.stats.copy(kills = it.stats.kills + 1),
+                )
+            }
+        }
+        val placeholders = PlaceholderRegistry(sculk.scope)
+        placeholders.audience("coins:balance") {
+            uniqueId?.let(profiles::find)?.coins
+        }
+
+        val file = Sqlite.file(dataPath.resolve("data.db"))
+        val database = Database.open(sculk.scope, file).getOrThrow()
+        val store = PlayerStore.sql<Profile>(database, "profiles").getOrThrow()
+        profiles = PlayerData.open(
+            sculk.scope,
+            PlayerDataSettings("coins"),
+            store,
+            sculk,
+        ) { Profile() }.getOrThrow()
+    }
+
+    private val balance = command("balance") {
+        description = "Show your coins"
+        player {
+            val profile = profiles[uniqueId]
+            reply(
+                "<primary>You have <coins> coins and <kills> kills.",
+                "coins" to profile.coins,
+                "kills" to profile.stats.kills,
+            )
+        }
+    }
+
+    private val coins = command("coins") {
+        permission = "coins.admin"
+        literal("give") {
+            val targets = playerProfiles("players")
+            val amount = long("amount", min = 1)
+            executes {
+                for (target in this[targets]) {
+                    val id = target.id ?: continue
+                    profiles.edit(id) { it.copy(coins = it.coins + this[amount]) }
+                        .getOrElse { fail("<danger>Could not save <name>.", "name" to target.name) }
+                }
+                reply("<success>Gave <amount> coins.", "amount" to this[amount])
+            }
+        }
+    }
+}
+```
+
+`/coins give` works for players who are offline: `edit` loads, changes and saves their profile, and
+waits for the save, so the reply only says "Gave" once the coins are stored. The placeholder reads the
+copy in memory and costs nothing to render; for an offline player it is left as written.
+
+## When profiles load, save and unload
+
+| Moment | What happens |
+| --- | --- |
+| Login | The profile loads, through `sculk-connection`'s [login preloads](/guides/connections/#login-gates-and-preloads), while the player waits on "Logging in"; no server thread is held. Past `loadTimeout` (5 s), or on a failed or unreadable load, the login is refused with `kickMessage`. |
+| Join to quit | The profile is in memory: `PlayerJoinEvent` at `LOWEST` to `PlayerQuitEvent` at `MONITOR` on Paper, `PostLoginEvent` to `DisconnectEvent` on Velocity. |
+| Every `autosaveEvery` (5 min) | Every changed profile is saved. |
+| Quit | The profile is saved if it changed. |
+| `unloadAfter` (1 min) after the last save | The profile leaves memory. One that could not be saved stays until a save succeeds. |
+| Scope closes (server stop, plugin disable) | Every changed profile is saved, waiting at most `closeTimeout` (10 s), and only when something changed. |
+
+```kotlin
+val settings = PlayerDataSettings(
+    name = "profiles",
+    loadTimeout = 3.seconds,
+    autosaveEvery = 2.minutes,
+    unloadAfter = 5.minutes,
+)
+```
+
+A save that fails is reported to the plugin's log as `ProfilesNotSaved`, once per player on quit and
+once per autosave, naming every player affected; the profiles stay in memory and are tried again. A
+failure while closing names the players whose changes were lost.
+
+## Stores
+
+| Store | Keeps | Use it for |
+| --- | --- | --- |
+| `PlayerStore.sql<Profile>(database, table)` | One row per player: `player_id`, `profile_json`, `saved_at` | Most plugins; any profile shape, no migrations; SQLite, MySQL, MariaDB or PostgreSQL through [`sculk-data`](/guides/databases/) |
+| `PlayerStore.rows(repository, key, keyOf)` | One row per player, each property its own column | Profiles you want to query in SQL, such as a top-ten leaderboard |
+| `PlayerStore.files<Profile>(folder)` | `<uuid>.json` per player | A small server with no database |
+
+The SQL store's profile is JSON in a text column, so a profile of any shape fits, but SQL cannot query
+inside it, and a profile may be at most 64 KiB (MySQL's `TEXT`), on every engine alike. Keep large or
+growing data, such as a purchase history, in a table of its own.
+
+The row store maps a flat profile to columns, as [repositories](/guides/databases/#use-a-repository)
+do. Its profile carries its own key, so the default must set it, and the store refuses to save a profile
+holding another player's key:
+
+```kotlin
+val accounts = database.repository<Account, String>("player_accounts").getOrThrow()
+val store = PlayerStore.rows(accounts, key = UUID::toString, keyOf = Account::uuid)
+val profiles = PlayerData.open(
+    sculk.scope,
+    PlayerDataSettings("accounts"),
+    store,
+    sculk,
+) { id -> Account(id.toString()) }.getOrThrow()
+```
+
+The file store writes a temporary file, flushes it to disk and moves it over the old one, so a crash
+leaves either the old profile or the new one:
+
+```kotlin
+val store = PlayerStore.files<Profile>(dataPath.resolve("players"))
+```
+
+Any other storage is a `PlayerStore` of your own: `load` returns the profile or null, and `save` writes
+it. `PlayerCodec.json(serializer)` is the JSON the built-in stores use. Player data is the only writer
+of its rows or files: anything else writing them, such as a web panel, is overwritten by the next save.
+
+## On a network
+
+Player data keeps one copy per server, and one server owns a player's profile while they are on it.
+On a proxy network where players move between servers that share a database, the server a player
+joins reads the profile before the server they left has saved it, so the two can disagree. Either keep
+each kind of data on one server (the proxy, or a single game server), or hand profiles over yourself,
+for example by saving on the old server and sending the new one a [network message](/guides/networking/)
+before it loads. Data shared across servers in real time belongs in a [shared cache](/guides/caching/)
+or in single-column updates, not in a profile.
+
+## Testing
+
+`FakePlayerData` runs the same engine over an in-memory `FakePlayerStore`, with `join` and `quit` in
+place of logins, so a test needs no server and no database:
+
+```kotlin
+@Test
+fun `buying takes the price from the buyer's coins`() = runTest {
+    val scope = SculkScope.root("test", FakeExecutor()) { throw it }
+    val store = FakePlayerStore<Profile>()
+    store.put(uuid, Profile(coins = 50))
+    val profiles = FakePlayerData(scope, store) { Profile() }
+    profiles.join(uuid).getOrThrow()
+
+    Shop(profiles).buy(uuid, cost = 20)
+
+    assertEquals(30, profiles[uuid].coins)
+    profiles.quit(uuid)
+    scope.close()
+    assertEquals(30, store.saved(uuid)?.coins)
+}
+```
+
+`FakePlayerStore` can fail loads and saves (`failLoads`, `failSaves`) and hold them in flight
+(`holdLoads`, `holdSaves`), to test what your plugin does when the database is slow or down.

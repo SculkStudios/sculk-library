@@ -1,0 +1,6 @@
+public final class studio/sculk/playerdata/velocity/VelocityPlayerData {
+	public static final fun get (Lstudio/sculk/playerdata/PlayerData;Lcom/velocitypowered/api/proxy/Player;)Ljava/lang/Object;
+	public static final fun open (Lstudio/sculk/playerdata/PlayerData$Companion;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/playerdata/PlayerDataSettings;Lstudio/sculk/playerdata/PlayerStore;Lstudio/sculk/velocity/VelocityRuntime;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun update (Lstudio/sculk/playerdata/PlayerData;Lcom/velocitypowered/api/proxy/Player;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+}
+
