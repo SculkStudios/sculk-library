@@ -23,7 +23,9 @@ import kotlin.coroutines.CoroutineContext
  * virtual time, and a [clock] that reads the same time.
  *
  * It models one session per player: joining a player who is already online throws, as a second login
- * on a real server replaces the first rather than adding one.
+ * on a real server replaces the first rather than adding one. [join] runs the [onReady] handlers for the
+ * player on the calling thread before it returns, and adding a handler runs it at once for every player
+ * already joined, so a test drives ready logic with [join] alone.
  *
  * ```kotlin
  * val profiles = FakePlayerData(scope, FakePlayerStore<Profile>()) { Profile() }

@@ -35,7 +35,8 @@ import java.util.UUID
  * connected when it opens are loaded before this returns. With [PlayerDataSettings.handoff], profiles move
  * between proxies as [studio.sculk.playerdata.PlayerHandoff] describes, and a server id left null is the
  * network's node name or `<host>:<proxy port>`. A player reaches a proxy only after leaving the last
- * one, so here the login itself waits for the profile.
+ * one, so here the login itself waits for the profile, and [PlayerData.onReady] handlers run in the
+ * `PostLoginEvent` at `LOWEST`, on its thread.
  *
  * Fails as the store does when a connected player's profile cannot be loaded, closing what it opened.
  * Throws [IllegalStateException] when [scope] is closed.

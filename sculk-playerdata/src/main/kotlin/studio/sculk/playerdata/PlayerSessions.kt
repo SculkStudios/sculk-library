@@ -98,13 +98,30 @@ public class PlayerSessions<T : Any>(
     private val leases: PlayerLeases? = null,
     /** The longest wait between two checks of a lease another server holds. */
     private val poll: Duration = 1.seconds,
+    /**
+     * Runs work for a player object the binding gave [attach] or [adopt] on the thread [PlayerData.onReady]
+     * promises for it, and never once that player has left; by default here and now.
+     */
+    private val deliver: (player: Any, work: () -> Unit) -> Unit = { _, work -> work() },
 ) : PlayerData<T> {
     private val entries = ConcurrentHashMap<UUID, Entry<T>>()
+
+    /** One player object's session, from [attach] or [adopt] to [detach]; [ready] changes only under [lock]. */
+    private class Session(val playerId: UUID, val claim: SculkHandle) {
+        var ready = false
+    }
+
+    private class ReadyHandler<T : Any>(val action: (UUID, T) -> Unit) {
+        @Volatile var active = true
+    }
 
     // Player objects, by identity: a player who logs in again gets a new object while the old one may
     // still be leaving, and each object's join and quit come as a pair.
     private val lock = Any()
-    private val playing = IdentityHashMap<Any, SculkHandle>()
+    private val playing = IdentityHashMap<Any, Session>()
+
+    // Changed under lock with every session's ready flag, so each handler meets each session exactly once.
+    private val readyHandlers = ArrayList<ReadyHandler<T>>()
     private val departed = IdentityHashMap<Any, Unit>()
     private var adopting = 0
 
@@ -254,34 +271,76 @@ public class PlayerSessions<T : Any>(
      * attached, so the binding disconnects them.
      */
     public fun attach(player: Any, playerId: UUID, refused: (SculkFailure) -> Unit = {}): Boolean {
-        val claim = hold(playerId) ?: holdArriving(player, playerId, refused) ?: return false
-        synchronized(lock) { playing.put(player, claim) }?.close()
-        return true
-    }
-
-    private fun holdArriving(player: Any, playerId: UUID, refused: (SculkFailure) -> Unit): Claim? {
-        if (leases == null || closed) return null
-        val entry = entries[playerId] ?: return null
-        if (!holdPending(entry, clock.monotonicNanos() + settings.loadTimeout.inWholeNanoseconds)) return null
-        val claim = Claim(entry)
+        val loaded = hold(playerId)
+        val claim = loaded ?: holdArriving(playerId) ?: return false
+        val session = Session(playerId, claim)
+        synchronized(lock) { playing.put(player, session) }?.claim?.close()
+        if (loaded != null) {
+            ready(player, session)
+            return true
+        }
         // The wait runs from the join rather than the login: the server they left lets go only after it.
         wake(playerId)
         background {
-            val failure = entry.ready.await() ?: return@background
-            if (synchronized(lock) { playing[player] === claim }) refused(failure)
+            when (val failure = claim.entry.ready.await()) {
+                null -> ready(player, session)
+                else -> if (synchronized(lock) { playing[player] === session }) refused(failure)
+            }
         }
-        return claim
+        return true
+    }
+
+    private fun holdArriving(playerId: UUID): Claim? {
+        if (leases == null || closed) return null
+        val entry = entries[playerId] ?: return null
+        if (!holdPending(entry, clock.monotonicNanos() + settings.loadTimeout.inWholeNanoseconds)) return null
+        return Claim(entry)
+    }
+
+    /** [session] of [player] has its profile: runs every ready handler for it, unless the player left. */
+    private fun ready(player: Any, session: Session) {
+        val handlers = synchronized(lock) {
+            if (playing[player] !== session) return
+            session.ready = true
+            readyHandlers.toList()
+        }
+        if (handlers.isNotEmpty()) deliver(player) { handlers.forEach { runReady(it, player, session) } }
+    }
+
+    private fun runReady(handler: ReadyHandler<T>, player: Any, session: Session) {
+        if (!handler.active || synchronized(lock) { playing[player] !== session }) return
+        val profile = find(session.playerId) ?: return
+        try {
+            handler.action(session.playerId, profile)
+        } catch (failure: Exception) {
+            onFailure.report(SculkFailure.OperationFailed("run a '$name' ready handler for ${session.playerId}", failure))
+        }
+    }
+
+    override fun onReady(scope: SculkScope, handler: (playerId: UUID, profile: T) -> Unit): SculkHandle {
+        val registered = ReadyHandler(handler)
+        val handle = scope.resources.ownedHandle {
+            registered.active = false
+            synchronized(lock) { readyHandlers.remove(registered) }
+        }
+        val waiting = synchronized(lock) {
+            if (closed) return handle
+            readyHandlers += registered
+            playing.entries.filter { it.value.ready }.map { it.key to it.value }
+        }
+        for ((player, session) in waiting) deliver(player) { runReady(registered, player, session) }
+        return handle
     }
 
     /** [player] left: releases what [attach] or [adopt] held for them. No I/O; any thread. */
     public fun detach(player: Any) {
-        val claim = synchronized(lock) {
+        val session = synchronized(lock) {
             playing.remove(player) ?: run {
                 if (adopting > 0) departed[player] = Unit
                 null
             }
         }
-        claim?.close()
+        session?.claim?.close()
     }
 
     /**
@@ -295,15 +354,16 @@ public class PlayerSessions<T : Any>(
                 is SculkResult.Success -> result.value
                 is SculkFailure -> return result
             }
+            val session = Session(playerId, claim)
             val kept = synchronized(lock) {
                 if (player in playing || player in departed || !isOnline()) {
                     false
                 } else {
-                    playing[player] = claim
+                    playing[player] = session
                     true
                 }
             }
-            if (!kept) claim.close()
+            if (kept) ready(player, session) else claim.close()
             return SculkResult.ok()
         } finally {
             synchronized(lock) { if (--adopting == 0) departed.clear() }
@@ -738,7 +798,10 @@ public class PlayerSessions<T : Any>(
     // pool of their own; it waits only while something changed or a lease is held, and at most closeTimeout.
     private fun flush() {
         closed = true
-        synchronized(lock) { playing.clear() }
+        synchronized(lock) {
+            playing.clear()
+            readyHandlers.clear()
+        }
         val leased = leases?.let { entries.values.filter { entry -> entry.generation != 0L }.map { it.id } }.orEmpty()
         if (entries.values.any { it.needsSave } || leased.isNotEmpty()) {
             val saving = CoroutineScope(Dispatchers.IO).async {
