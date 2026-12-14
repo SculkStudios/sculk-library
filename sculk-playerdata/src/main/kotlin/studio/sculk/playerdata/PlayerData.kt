@@ -1,0 +1,86 @@
+package studio.sculk.playerdata
+
+import studio.sculk.SculkHandle
+import studio.sculk.SculkResult
+import studio.sculk.annotation.SculkExperimental
+import java.util.UUID
+
+/**
+ * One profile of type [T] per player, kept in a [PlayerStore] between sessions and in memory while the
+ * player is online, opened by a platform binding (`sculk-playerdata-paper`, `sculk-playerdata-velocity`).
+ *
+ * A player's profile is loaded while they log in, before they are in the world; a login whose profile
+ * cannot be loaded within [PlayerDataSettings.loadTimeout] is refused with
+ * [PlayerDataSettings.kickMessage]. From join to quit [get] returns it at once, on any thread. A
+ * player with no saved profile gets the default the binding was given.
+ *
+ * Changes go through [update], which marks the profile changed. A changed profile is saved when its
+ * player leaves, every [PlayerDataSettings.autosaveEvery], and when the data closes; saves of one
+ * player run one at a time, each writing the newest value, so a later change is never overwritten by
+ * an earlier one. A profile that could not be saved stays in memory and is tried again at the next
+ * autosave.
+ *
+ * After its player leaves, a saved profile stays in memory for [PlayerDataSettings.unloadAfter]: a
+ * player who comes back, even while their quit save is still running, gets the copy in memory rather
+ * than a read of the store. [load] and [edit] reach any player, online or not, through that same copy.
+ *
+ * One server owns a player's profile at a time. On a network where players move between servers that
+ * share a store, the server a player joins reads the store before the server they left has saved, so
+ * a profile edited on both is not merged: keep each profile on one server, or hand it over yourself.
+ *
+ * Closing it, directly or with its scope, saves every changed profile, holding the closing thread for
+ * at most [PlayerDataSettings.closeTimeout] and only while there is something to save.
+ */
+@SculkExperimental
+public interface PlayerData<T : Any> : SculkHandle {
+    /** The name from [PlayerDataSettings.name], used in logs and failures. */
+    public val name: String
+
+    public val isClosed: Boolean
+
+    /**
+     * The profile of [playerId], who is online. Any thread, no I/O. Throws [IllegalStateException] when
+     * no profile of theirs is in memory: they are not online, or the data is closed.
+     */
+    public operator fun get(playerId: UUID): T
+
+    /**
+     * The profile of [playerId] in memory, or null when there is none. Every online player's is; that of
+     * a player who left, or was read with [load], stays for [PlayerDataSettings.unloadAfter]. No I/O.
+     */
+    public fun find(playerId: UUID): T?
+
+    /**
+     * Replaces the profile of [playerId], who is online, with what [transform] makes of it, marks it to
+     * be saved and returns the new value. Any thread, no I/O. Like `MutableStateFlow.update`, [transform]
+     * may run more than once when another change races it, so it must only compute the new value:
+     * `profiles.update(id) { it.copy(coins = it.coins + 10) }`. Throws as [get] does.
+     */
+    public fun update(playerId: UUID, transform: (T) -> T): T
+
+    /**
+     * The profile of [playerId], online or not: the copy in memory when there is one, otherwise the
+     * stored profile, or the default when they have none. Suspends for the store; any context.
+     */
+    public suspend fun load(playerId: UUID): SculkResult<T>
+
+    /**
+     * Changes the profile of [playerId], online or not, as [update] does, and saves it before returning
+     * the new value. For an online player the live copy changes; for anyone else the profile is loaded
+     * into memory first, so a login meanwhile sees the change. Suspends for the store; any context.
+     */
+    public suspend fun edit(playerId: UUID, transform: (T) -> T): SculkResult<T>
+
+    /** Saves the profile of [playerId] now if it changed since its last save. Suspends for the store. */
+    public suspend fun save(playerId: UUID): SculkResult<Unit>
+
+    /**
+     * Saves every changed profile now, one after another. Fails with [ProfilesNotSaved] naming every
+     * player whose profile could not be saved; those stay in memory for the next autosave.
+     */
+    public suspend fun saveAll(): SculkResult<Unit>
+
+    /** Opened by a platform binding, such as `PlayerData.open(scope, settings, store, runtime) { Profile() }`. */
+    @SculkExperimental
+    public companion object
+}

@@ -233,7 +233,7 @@ Your code does not change: extend `SculkVelocityPlugin` or call `SculkVelocity.a
 Each plugin still gets its own runtime, scope and lifecycle; only the classes are shared. Build-time
 check SD009 fails a jar that carries its own Kotlin or a module the runtime already shares. The
 runtime carries every Sculk module that needs nothing on the proxy but Velocity: `sculk-velocity`,
-`sculk-commands-velocity`, `sculk-connection-velocity`, `sculk-doctor-velocity`, `sculk-network`,
+`sculk-commands-velocity`, `sculk-connection-velocity`, `sculk-doctor-velocity`, `sculk-playerdata-velocity`, `sculk-network`,
 the neutral modules they use, `sculk-config`, `sculk-data`, `sculk-cache-caffeine`, `sculk-discord`,
 `sculk-web`, `sculk-updates` and `sculk-placeholders`. Integrations with other plugins, packet
 backends and test kits stay in your jar. The packaging is experimental, and Gradle only: the Maven
