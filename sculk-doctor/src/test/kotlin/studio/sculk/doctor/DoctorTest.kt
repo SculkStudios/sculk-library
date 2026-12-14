@@ -102,7 +102,8 @@ class DoctorTest {
         val result = runtime.executor.run { dispatcher.execute(console, "sculk doctor") }
         assertEquals(CommandResult.Success, result)
         val shown = console.plainMessages.single()
-        assertTrue(shown.startsWith("Sculk Doctor for TestPlugin on Paper 26.3 build 273"), shown)
+        val build = TestedAnchors.bundled().paper.first { it.version == "26.3" }.build
+        assertTrue(shown.startsWith("Sculk Doctor for TestPlugin on Paper 26.3 build $build"), shown)
         assertTrue("WARN SD107 integrations sculk-luckperms is present, but LuckPerms is not installed." in shown, shown)
         assertTrue("fix: Install LuckPerms" in shown, shown)
         assertTrue(Files.exists(folder.resolve("doctor.json")))
