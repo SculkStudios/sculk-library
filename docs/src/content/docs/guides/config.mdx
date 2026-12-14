@@ -100,9 +100,11 @@ of the two it means, and Bukkit habits such as `config.getString(...)` stop comp
   load runs, keep comments, order and unknown keys, and write atomically. If the file changed on
   disk since it was last read, they fail with `ConfigConflict` and write nothing. `reload`, `save`
   and `update` block on file I/O, so never call them on a tick thread.
-- **Migrations.** `version` and `migration(from) { rename; remove; set }` upgrade old files while
-  keeping comments; the original is backed up first. `rename` also moves a key into a section,
-  creating it: `rename("sqlite-file", "storage.file")`.
+- **Migrations.** `version` and `migration(from) { rename; remove; set; transform }` upgrade old
+  files while keeping comments; the original is backed up first. `rename` moves a key between any
+  two dotted paths, creating sections on the way and removing the ones it leaves empty:
+  `rename("storage.mysql.host", "database.host")`. See [Upgrading files from an older
+  plugin](#upgrading-files-from-an-older-plugin) for reshaping values and files without a version.
 - **Dry runs.** The experimental `SculkConfig.plan(path) { ... }` takes the same options as `load`
   and returns a `ConfigPlan` of what loading would change, without writing anything: the
   migrations it would run, the keys it would add and the unknown keys it would keep.
@@ -155,6 +157,56 @@ config.yml would change:
   add max-players: 100
   unknown key max-playres is kept but not read
 ```
+
+## Upgrading files from an older plugin
+
+A plugin rebuilt on Sculk inherits its old `config.yml` files, and those usually have a different
+shape and no `config-version` key.
+
+**A file without `config-version`** is taken to be at version 1 and runs every migration from 1.
+That is the default, and it does not change between releases. When the old files come from before the
+plugin used Sculk, set the experimental `assumeVersion = 0` and write their upgrade as
+`migration(from = 0)`. A file this plugin generated always has the key, so it never runs that
+migration. `assumeVersion = version` treats an unversioned file as current and runs nothing.
+
+**`transform(path) { value -> newValue }`** replaces a value with one worked out from it, and can
+change its shape. The value arrives as plain Kotlin values, as `ConfigSection` reads them: `String`,
+`Long`, `Double`, `Boolean`, null, `List` and `Map<String, Any?>`, with the text exactly as written,
+`${NAME}` placeholders included. Return the same kinds of value. The key keeps its comments, and so does
+every entry of a section that remains. A value the lambda cannot handle (it throws) fails the load as
+an `InvalidConfig` at that key, without quoting the value, and nothing is written.
+
+```kotlin
+SculkConfig.load<Settings>(path) {
+    version = 1
+    assumeVersion = 0
+    migration(from = 0) {
+        rename("reward-command", "rewards.command")
+        rename("storage.mysql", "database")
+        // ["PlanetMC;https://...", ...] becomes { PlanetMC: https://..., ... }
+        transform("sites") { sites ->
+            (sites as List<*>).associate { site ->
+                val (name, url) = (site as String).split(';', limit = 2)
+                name to url
+            }
+        }
+    }
+}
+```
+
+A dry run lists the transforms and moves too, and never a value:
+
+```text
+config.yml would change:
+  version 0 (assumed: the file has no config-version) -> 1, the original backed up to config.yml.v0.bak
+  rename reward-command -> rewards.command (migration from version 0)
+  rename storage.mysql -> database (migration from version 0)
+  transform sites (migration from version 0)
+  add config-version: 1
+```
+
+Comments are attached to keys. A moved key takes its own comments along. The comments above the
+file's first key, up to the last blank line before it, are the file's header, and stay at the top.
 
 ## Reload command
 

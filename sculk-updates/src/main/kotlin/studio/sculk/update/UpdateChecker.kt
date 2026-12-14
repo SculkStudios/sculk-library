@@ -88,7 +88,7 @@ internal class HttpUpdateChecker(
         val request = HttpRequest.newBuilder(URI.create(source.endpoint))
             .timeout(timeout.toJavaDuration())
             .header("User-Agent", USER_AGENT)
-            .header("Accept", if (source is UpdateSource.GitHub) "application/vnd.github+json" else "application/json")
+            .header("Accept", accept(source))
             .GET()
             .build()
         val response = try {
@@ -116,7 +116,39 @@ internal class HttpUpdateChecker(
         is UpdateSource.GitHub -> (json(body) as? JsonObject)?.let { release ->
             release.string("tag_name")?.let { it to (release.string("html_url") ?: source.page) }
         }
+
+        is UpdateSource.Json -> json(body)?.let { document ->
+            val page = source.pageField?.let { field -> document.at(field) }?.takeIf(::isWebAddress) ?: source.page
+            document.at(source.versionField)?.let { it to page }
+        }
+
+        is UpdateSource.PlainText -> body.trim().takeIf { it.isNotEmpty() && it.length <= MAX_VERSION_LENGTH && '\n' !in it }
+            ?.let { it to source.page }
     }
+
+    private fun accept(source: UpdateSource): String = when (source) {
+        is UpdateSource.GitHub -> "application/vnd.github+json"
+        is UpdateSource.PlainText -> "text/plain"
+        else -> "application/json"
+    }
+
+    /** The text at a dotted [path], a number stepping into a list; null when the path leads nowhere or to no text. */
+    private fun JsonElement.at(path: String): String? {
+        var current: JsonElement? = this
+        for (segment in path.split('.')) {
+            current = when (val node = current) {
+                is JsonObject -> node[segment]
+                is JsonArray -> segment.toIntOrNull()?.let(node::getOrNull)
+                else -> null
+            }
+        }
+        return (current as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() && it.length <= MAX_VERSION_LENGTH }
+    }
+
+    // A page from a document is shown to staff as a link; only a web address is one.
+    private fun isWebAddress(text: String): Boolean = runCatching { URI(text) }.getOrNull()?.let { uri ->
+        uri.scheme in setOf("http", "https") && !uri.host.isNullOrEmpty()
+    } ?: false
 
     private fun json(body: String): JsonElement? = runCatching { Json.parseToJsonElement(body) }.getOrNull()
 
@@ -131,6 +163,9 @@ internal class HttpUpdateChecker(
 
         // A release listing is a few hundred kilobytes at most; a source answering more is broken or hostile.
         const val MAX_BODY_BYTES = 4L * 1024 * 1024
+
+        // Versions and pages are shown in chat; a document with longer ones is not what the author published.
+        const val MAX_VERSION_LENGTH = 2048
 
         // One client for every checker: it owns a thread pool, and a check runs a few times a day.
         val CLIENT: HttpClient = HttpClient.newBuilder()

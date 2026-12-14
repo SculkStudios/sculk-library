@@ -39,14 +39,16 @@ public class DoctorReport(
 
     private fun nameOf(id: String) = checks.firstOrNull { it.id == id }?.name ?: id
 
-    private fun docsOf(id: String) = checks.firstOrNull { it.id == id }?.docsUrl ?: DoctorCatalogue.docsUrl(id)
+    // A plugin's check may have no page; Sculk's always link their section of the guide.
+    private fun docsOf(id: String): String? = checks.firstOrNull { it.id == id }?.let(PluginCheckIds::docsOf)
+        ?: DoctorCatalogue.docsUrl(id).takeUnless { PluginCheckIds.isPluginId(id) }
 
     /** One summary line, then a line per finding and its fix; for a console or a support request. */
     public fun toText(): String = buildString {
         append("Sculk Doctor for $plugin on $server: $errors errors, $warnings warnings, $notes notes, ${checks.size} checks run\n")
         findings.forEach { finding ->
             append("  ${finding.severity.name.padEnd(SEVERITY_WIDTH)} ${finding.checkId} ${nameOf(finding.checkId)}: ${finding.message}\n")
-            append("          fix: ${finding.fix} (${docsOf(finding.checkId)})\n")
+            append("          fix: ${finding.fix}${docsOf(finding.checkId)?.let { " ($it)" }.orEmpty()}\n")
         }
         if (findings.isEmpty()) append("  every check passed\n")
     }
@@ -62,7 +64,7 @@ public class DoctorReport(
         append("  \"warnings\": $warnings,\n")
         append("  \"notes\": $notes,\n")
         append("  \"checks\": [")
-        append(checks.joinToString(", ") { "{\"id\": ${json(it.id)}, \"name\": ${json(it.name)}, \"docs\": ${json(it.docsUrl)}}" })
+        append(checks.joinToString(", ") { "{\"id\": ${json(it.id)}, \"name\": ${json(it.name)}, \"docs\": ${json(docsOf(it.id))}}" })
         append("],\n")
         append("  \"findings\": [")
         if (findings.isNotEmpty()) {
@@ -102,8 +104,14 @@ public class DoctorReport(
                         "message" to finding.message,
                     ),
                 )
-                val docs = text.render(DOCS).clickEvent(ClickEvent.openUrl(docsOf(finding.checkId)))
-                add(text.render(FIX, "fix" to finding.fix, "docs" to docs))
+                val docs = docsOf(finding.checkId)?.let { url -> text.render(DOCS).clickEvent(ClickEvent.openUrl(url)) }
+                add(
+                    if (docs == null) {
+                        text.render(FIX_ONLY, "fix" to finding.fix)
+                    } else {
+                        text.render(FIX, "fix" to finding.fix, "docs" to docs)
+                    },
+                )
             }
         }
         return Component.join(JoinConfiguration.newlines(), lines)
@@ -119,6 +127,7 @@ public class DoctorReport(
             "<muted>, <notes> notes, <checks> checks run</muted>"
         const val FINDING = "<badge> <value><id></value> <muted><name></muted> <message>"
         const val FIX = "  <muted>fix:</muted> <fix> <docs>"
+        const val FIX_ONLY = "  <muted>fix:</muted> <fix>"
         const val DOCS = "<secondary><underlined>docs</underlined></secondary>"
         val BADGES = mapOf(
             Severity.ERROR to "<danger>ERROR</danger>",
@@ -126,7 +135,9 @@ public class DoctorReport(
             Severity.INFO to "<muted>NOTE</muted>",
         )
 
-        fun json(value: String): String = buildString {
+        fun json(value: String?): String = if (value == null) "null" else quoted(value)
+
+        fun quoted(value: String): String = buildString {
             append('"')
             value.forEach { char ->
                 when {
