@@ -56,7 +56,8 @@ public fun Huds(runtime: PaperRuntime, placeholders: PlaceholderRegistry?, text:
 
 private fun huds(runtime: PaperRuntime, placeholders: PlaceholderRegistry?, text: Text?, boards: HudBoards?): Huds {
     val huds = runtime.service(Huds::class) {
-        Huds(runtime.plugin, runtime.ownerTasks, runtime.scope.resources, placeholders, text ?: Text.DEFAULT, boards)
+        val lanes = actionBarLanes(runtime)
+        Huds(runtime.plugin, runtime.ownerTasks, runtime.scope.resources, placeholders, text ?: Text.DEFAULT, boards, lanes)
     }
     requireSameOption("Huds", "placeholders", placeholders, huds.placeholders)
     requireSameOption("Huds", "text", text, huds.text)
@@ -80,6 +81,7 @@ public class Huds internal constructor(
     internal val placeholders: PlaceholderRegistry?,
     internal val text: Text,
     internal val boards: HudBoards? = null,
+    internal val lanes: ActionBarLanes? = null,
 ) {
     private val huds = ConcurrentHashMap<UUID, PlayerHud>()
     private val listener = JoinAndQuit()

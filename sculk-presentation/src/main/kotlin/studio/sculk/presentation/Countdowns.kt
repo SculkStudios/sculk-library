@@ -23,7 +23,7 @@ import net.kyori.adventure.bossbar.BossBar as AdventureBossBar
 @SculkExperimental
 public fun Countdowns(runtime: PaperRuntime, text: Text? = null): Countdowns {
     val countdowns = runtime.service(PaperCountdowns::class) {
-        PaperCountdowns(runtime.events, runtime.ownerTasks, text ?: Text.DEFAULT)
+        PaperCountdowns(runtime.events, runtime.ownerTasks, text ?: Text.DEFAULT, actionBarLanes(runtime))
     }
     requireSameOption("Countdowns", "text", text, countdowns.text)
     return countdowns

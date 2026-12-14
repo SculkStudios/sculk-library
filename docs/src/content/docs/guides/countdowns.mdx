@@ -83,6 +83,10 @@ taken down when the warmup or countdown ends, however it ends.
 | `Title(title, subtitle)` | a title in the middle of the screen; the default for countdowns |
 | `None` | nothing |
 
+An `ActionBar` display shares the action bar with the plugin's HUDs and
+[action bar messages](/guides/hud/#a-boss-bar-for-everyone-and-short-action-bar-messages): it holds the
+bar at priority 0 over the HUD's line, which comes back when the warmup ends.
+
 ```kotlin
 import studio.sculk.presentation.Countdowns
 import studio.sculk.presentation.TimerDisplay
