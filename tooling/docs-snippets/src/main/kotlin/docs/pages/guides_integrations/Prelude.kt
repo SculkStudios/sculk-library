@@ -3,6 +3,8 @@ package docs.pages.guides_integrations
 import docs.given.unreachable
 import kotlinx.coroutines.launch
 import org.bukkit.Location
+import org.bukkit.Material
+import org.bukkit.inventory.ItemStack
 import org.bukkit.plugin.ServicePriority
 import studio.sculk.SculkFailure
 import studio.sculk.annotation.SculkExperimental
@@ -23,7 +25,9 @@ import studio.sculk.placeholderapi.placeholderApi
 import studio.sculk.spark.TpsWindow
 import studio.sculk.spark.serverMetrics
 import studio.sculk.text.Text
+import studio.sculk.vault.PurchaseFailure
 import studio.sculk.vault.economy
+import studio.sculk.vault.purchase
 import studio.sculk.worldedit.PasteOptions
 import studio.sculk.worldedit.worldEdit
 import java.math.BigDecimal
