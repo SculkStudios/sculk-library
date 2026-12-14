@@ -25,10 +25,8 @@ import studio.sculk.game.GameParticipant
 import studio.sculk.game.LeaveReason
 import studio.sculk.game.ParticipantRole
 import studio.sculk.paper.PaperRuntime
-import studio.sculk.presentation.BarViewers
 import studio.sculk.presentation.BossBars
 import studio.sculk.presentation.Huds
-import studio.sculk.presentation.SharedBossBar
 import studio.sculk.world.WorldKeys
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -38,7 +36,7 @@ import java.util.concurrent.ConcurrentHashMap
 internal class PaperGameHost(private val runtime: PaperRuntime, private val settings: PaperGameSettings) : GameHost {
     private val tasks = runtime.ownerTasks
     private val huds by lazy { Huds(runtime) }
-    private val bossBars by lazy { BossBars(runtime) }
+    private val bars = CountdownBars(settings.countdown) { BossBars(runtime) }
     private val returnKey = NamespacedKey(runtime.plugin, "game_return")
 
     // What each participant was like before joining, kept until they are released.
@@ -46,7 +44,6 @@ internal class PaperGameHost(private val runtime: PaperRuntime, private val sett
 
     // What a disconnected player was like in the game, given back when they return.
     private val away = ConcurrentHashMap<UUID, PlayerSnapshot>()
-    private val bars = ConcurrentHashMap<Game<*>, SharedBossBar>()
     private val announced = ConcurrentHashMap<Game<*>, Int>()
 
     override fun admitted(game: Game<*>, participant: GameParticipant) {
@@ -58,14 +55,14 @@ internal class PaperGameHost(private val runtime: PaperRuntime, private val sett
             modeOf(participant)?.let(player::setGameMode)
             (game.venue as? Arena)?.let { arena -> arena.arrival(participant)?.let { teleport(player, it) } }
         }
-        bars[game]?.add(player)
+        bars.add(game, player)
     }
 
     override fun released(game: Game<*>, participant: GameParticipant, reason: LeaveReason) {
         val original = originals.remove(participant.id)
         away.remove(participant.id)
         val player = Bukkit.getPlayer(participant.id) ?: return
-        bars[game]?.remove(player)
+        bars.remove(game, player)
         tasks.onEntity(player) {
             // A player removed as they quit cannot be teleported; the return in their data sends them back on joining.
             val quitting = reason == LeaveReason.DISCONNECTED
@@ -87,7 +84,7 @@ internal class PaperGameHost(private val runtime: PaperRuntime, private val sett
     // server that stops before they return saves them as they were.
     override fun disconnected(game: Game<*>, participant: GameParticipant) {
         val player = Bukkit.getPlayer(participant.id) ?: return
-        bars[game]?.remove(player)
+        bars.remove(game, player)
         tasks.onEntity(player) {
             away[participant.id] = PlayerSnapshot.capture(player, settings.saved)
             originals[participant.id]?.restore(player, withLocation = false)
@@ -99,19 +96,19 @@ internal class PaperGameHost(private val runtime: PaperRuntime, private val sett
         tasks.onEntity(player) {
             away.remove(participant.id)?.restore(player)
         }
-        bars[game]?.add(player)
+        bars.add(game, player)
     }
 
     override fun countdown(game: Game<*>, frame: CountdownFrame?) {
         val display = settings.countdown
         if (frame == null) {
             announced.remove(game)
-            bars.remove(game)?.close()
+            bars.end(game)
             return
         }
         val label = frame.label.ifBlank { display.defaultLabel }
         val values = mapOf("label" to label, "seconds" to frame.seconds, "needed" to frame.playersNeeded)
-        if (display.bossBar) showBar(game, frame, values)
+        if (display.bossBar) bars.show(game, frame, values) { onlineOf(game) }
         if (!frame.paused && frame.seconds in display.announce && announced.put(game, frame.seconds) != frame.seconds) {
             onlineOf(game).forEach { player ->
                 huds.title(player, display.title, display.subtitle, values)
@@ -130,23 +127,6 @@ internal class PaperGameHost(private val runtime: PaperRuntime, private val sett
             player.persistentDataContainer.remove(returnKey)
             ReturnPoint.decode(stored)?.let { point -> point.location()?.let { teleport(player, it) } }
         }
-    }
-
-    // A shared bar serialises its changes, which Folia needs: frames come from whichever thread changed the game.
-    private fun showBar(game: Game<*>, frame: CountdownFrame, values: Map<String, Any>) {
-        val display = settings.countdown
-        val template = if (frame.paused) display.paused else display.running
-        val color = if (frame.paused) display.bossBarPausedColor else display.bossBarColor
-        val existing = bars[game]
-        if (existing != null) {
-            existing.title(template, values)
-            existing.progress(frame.progress)
-            existing.color(color)
-            return
-        }
-        val bar = bossBars.show(template, BarViewers.Chosen, frame.progress, color, values = values)
-        bars[game] = bar
-        onlineOf(game).forEach(bar::add)
     }
 
     private fun modeOf(participant: GameParticipant) =
