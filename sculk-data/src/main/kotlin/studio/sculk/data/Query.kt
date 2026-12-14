@@ -77,9 +77,10 @@ public class Field<V>(public val property: String, private val serializer: KSeri
     public infix fun setTo(value: V): Assignment = Assignment(property, type, encode(value), Change.SET)
 
     /**
-     * Adds [delta] to the property in [Repository.update], in the engine, as `property = property + ?`:
-     * concurrent updates each apply, where a read followed by [setTo] would lose all but one. A null
-     * column stays null. Throws [IllegalArgumentException] unless the property is a number.
+     * Adds [delta] to the property in [Repository.update], in the engine, as
+     * `property = COALESCE(property, 0) + ?`: concurrent updates each apply, where a read followed by
+     * [setTo] would lose all but one. A null column counts as zero, so a row written before the column
+     * existed counts too. Throws [IllegalArgumentException] unless the property is a number.
      *
      * Combined with a guard it is the safe way to spend a balance:
      * `update((id eq player) and (balance ge price), balance minus price) == 1` succeeds for exactly
@@ -162,6 +163,16 @@ public sealed class Condition {
     /** Rows matching either. */
     public infix fun or(other: Condition): Condition = Either(this, other)
 
+    /** The properties this condition reads. */
+    internal val properties: Set<String> get() = when (this) {
+        is Compare -> setOf(property)
+        is In -> setOf(property)
+        is Like -> setOf(property)
+        is IsNull -> setOf(property)
+        is Both -> left.properties + right.properties
+        is Either -> left.properties + right.properties
+    }
+
     internal class Compare(val property: String, val type: ColumnType, val comparison: Comparison, val value: Any) : Condition() {
         override fun toString(): String = "$property ${comparison.sql} ?"
     }
@@ -198,17 +209,55 @@ internal enum class Change(val operator: String?) {
     SET(null),
     ADD("+"),
     SUBTRACT("-"),
+    CASE(null),
 }
 
-/** One column [Repository.update] sets, from [Field.setTo], [Field.plus] or [Field.minus]. */
+/** The branches of a [caseWhen] assignment: [then] where [condition] matches, [otherwise] elsewhere. */
+internal class Branches(val condition: Condition, val then: Assignment, val otherwise: Assignment)
+
+/** One column [Repository.update] sets, from [Field.setTo], [Field.plus], [Field.minus] or [caseWhen]. */
 @SculkExperimental
 public class Assignment internal constructor(
     internal val property: String,
     internal val type: ColumnType,
     internal val value: Any?,
     internal val change: Change,
+    internal val branches: Branches? = null,
 ) {
-    override fun toString(): String = if (change.operator == null) "$property = ?" else "$property = $property ${change.operator} ?"
+    /** Every value this assignment can write: its own, or each branch's. */
+    internal val values: List<Any?> get() = branches?.let { it.then.values + it.otherwise.values } ?: listOf(value)
+
+    /** The properties its conditions read, in every branch. */
+    internal val reads: Set<String> get() = branches?.let { it.condition.properties + it.then.reads + it.otherwise.reads } ?: emptySet()
+
+    override fun toString(): String = "$property = ${expression()}"
+
+    private fun expression(): String = when {
+        branches != null -> "CASE WHEN ${branches.condition} THEN ${branches.then.expression()} ELSE ${branches.otherwise.expression()} END"
+        change.operator == null -> "?"
+        else -> "COALESCE($property, 0) ${change.operator} ?"
+    }
+}
+
+/**
+ * Sets a property to [then] in the rows [condition] matches and to [otherwise] in the rest, in the
+ * engine, as `property = CASE WHEN condition THEN ... ELSE ... END`. One statement rolls a period
+ * counter over with no read first, however many servers write at once:
+ * `update(uuid eq player, caseWhen(dailyKey eq today, dailyVotes plus 1, dailyVotes setTo 1), dailyKey setTo today)`.
+ *
+ * [then] and [otherwise] assign the same property, each from [Field.setTo], [Field.plus],
+ * [Field.minus] or another [caseWhen]. [condition] reads the row as it was before the update; a row it
+ * does not match, such as one where a compared column is null, takes [otherwise]. Throws
+ * [IllegalArgumentException] when the branches assign different properties, and from
+ * [Repository.update] when [condition] reads a property an earlier assignment of the same update sets,
+ * which MySQL and MariaDB would read already changed.
+ */
+@SculkExperimental
+public fun caseWhen(condition: Condition, then: Assignment, otherwise: Assignment): Assignment {
+    require(then.property == otherwise.property && then.type == otherwise.type) {
+        "caseWhen assigns one property in both branches, but got ${then.property} and ${otherwise.property}."
+    }
+    return Assignment(then.property, then.type, null, Change.CASE, Branches(condition, then, otherwise))
 }
 
 /**

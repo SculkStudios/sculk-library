@@ -72,9 +72,39 @@ internal class Statements(private val dialect: Dialect, private val schema: Enti
     fun overlong(column: Column): String = "SELECT 1 FROM $table WHERE CHAR_LENGTH(${dialect.quote(column.stored)}) > " +
         "${EntitySchema.MAX_TEXT_KEY} ${dialect.limit(limit = true, offset = false)}"
 
-    /** Added columns are nullable: rows already in the table have no value for them. */
-    fun addColumn(column: Column): String =
-        "ALTER TABLE $table ADD COLUMN ${dialect.quote(column.stored)} ${dialect.columnType(column.type, key = column in schema.indexedText)}"
+    /**
+     * The `DEFAULT` constant of [column] when it is added: its property's constant default, if it has a
+     * non-null one the dialect can write; null otherwise.
+     */
+    fun addedDefault(column: Column): String? = schema.defaults[column]?.let { value ->
+        dialect.columnDefault(column.type, key = column in schema.indexedText, value)
+    }
+
+    /**
+     * Adds [column], with its property's default for the rows already there when [addedDefault] gives
+     * one, and then `NOT NULL` unless the property is nullable; nullable with no default otherwise.
+     */
+    fun addColumn(column: Column): String = buildString {
+        append("ALTER TABLE ").append(table).append(" ADD COLUMN ").append(dialect.quote(column.stored)).append(' ')
+        append(dialect.columnType(column.type, key = column in schema.indexedText))
+        addedDefault(column)?.let { default ->
+            if (!column.nullable) append(" NOT NULL")
+            append(" DEFAULT ").append(default)
+        }
+    }
+
+    /** Sets [column] to one `?`, its property's default, in every row where it is null. */
+    fun fill(column: Column): String {
+        val name = dialect.quote(column.stored)
+        return "UPDATE $table SET $name = ? WHERE $name IS NULL"
+    }
+
+    /** Selects one row where [column] is null; one `?`, the row count 1. */
+    fun nulls(column: Column): String =
+        "SELECT 1 FROM $table WHERE ${dialect.quote(column.stored)} IS NULL ${dialect.limit(limit = true, offset = false)}"
+
+    /** Selects the second row when the table has two; two `?`, the row count 1 and the offset 1. */
+    val secondRow: String = "SELECT 1 FROM $table ${dialect.limit(limit = true, offset = true)}"
 
     fun createIndex(index: SchemaIndex): String =
         dialect.createIndex(schema.table, index.name, index.columns.map { it.stored }, index.unique)

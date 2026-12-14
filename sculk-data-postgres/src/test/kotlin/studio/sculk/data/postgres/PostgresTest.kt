@@ -91,4 +91,15 @@ class PostgresTest {
             PostgresDialect.createIndex("votes", "votes_votedAt_idx", listOf("votedAt"), unique = false),
         )
     }
+
+    @Test
+    fun `an added column's default is a literal a schema change takes, and text with a backslash is filled instead`() {
+        assertEquals("0", PostgresDialect.columnDefault(ColumnType.BIGINT, key = false, 0L))
+        assertEquals("TRUE", PostgresDialect.columnDefault(ColumnType.BOOLEAN, key = false, true))
+        assertEquals("1.0E10", PostgresDialect.columnDefault(ColumnType.DOUBLE, key = false, 1.0e10))
+        assertEquals("'Voter''s pick'", PostgresDialect.columnDefault(ColumnType.TEXT, key = false, "Voter's pick"))
+        assertEquals(null, PostgresDialect.columnDefault(ColumnType.TEXT, key = false, "a\\b"))
+        assertEquals(null, PostgresDialect.columnDefault(ColumnType.TEXT, key = false, "line\nbreak"))
+        assertEquals(null, PostgresDialect.columnDefault(ColumnType.REAL, key = false, Float.POSITIVE_INFINITY))
+    }
 }

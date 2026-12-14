@@ -111,4 +111,39 @@ class SqliteTest {
             SqliteDialect.createIndex("votes", "votes_votedAt_idx", listOf("votedAt"), unique = false),
         )
     }
+
+    @Test
+    fun `every default literal is one SQLite takes for a NOT NULL column added to a table with rows`() {
+        val config = Sqlite.prepare(Sqlite.file(directory.resolve("defaults.db")))
+        val driver = Class.forName(Sqlite.driverClassName).getDeclaredConstructor().newInstance() as Driver
+        val defaults = listOf(
+            ColumnType.BOOLEAN to true,
+            ColumnType.INTEGER to -7,
+            ColumnType.BIGINT to Long.MAX_VALUE,
+            ColumnType.REAL to 0.5f,
+            ColumnType.DOUBLE to -1.0e300,
+            ColumnType.TEXT to "Voter's pick",
+        )
+
+        driver.connect(config.url, Properties().apply { putAll(config.properties) }).use { connection ->
+            connection.createStatement().use { statement ->
+                statement.executeUpdate("CREATE TABLE t (id INTEGER PRIMARY KEY)")
+                statement.executeUpdate("INSERT INTO t VALUES (1)")
+                defaults.forEachIndexed { index, (type, value) ->
+                    val literal = checkNotNull(SqliteDialect.columnDefault(type, key = false, value))
+                    val declared = SqliteDialect.columnType(type, key = false)
+                    statement.executeUpdate("ALTER TABLE t ADD COLUMN c$index $declared NOT NULL DEFAULT $literal")
+                }
+                statement.executeQuery("SELECT * FROM t").use { row ->
+                    row.next()
+                    assertEquals(true, row.getBoolean(2))
+                    assertEquals(-7, row.getInt(3))
+                    assertEquals(Long.MAX_VALUE, row.getLong(4))
+                    assertEquals(0.5f, row.getFloat(5))
+                    assertEquals(-1.0e300, row.getDouble(6))
+                    assertEquals("Voter's pick", row.getString(7))
+                }
+            }
+        }
+    }
 }

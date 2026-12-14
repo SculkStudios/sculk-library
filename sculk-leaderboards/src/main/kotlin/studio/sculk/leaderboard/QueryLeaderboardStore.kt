@@ -10,12 +10,23 @@ import java.sql.DatabaseMetaData
 import java.sql.PreparedStatement
 import java.time.Instant
 
-/** The plugin's table and columns a [QueryLeaderboardStore] ranks from. */
-internal class QueryColumns(val table: String, val member: String, val score: String, val time: String?, val period: String?) {
+/** The plugin's table and columns a [QueryLeaderboardStore] ranks from, and the score a row must be above to rank. */
+internal class QueryColumns(
+    val table: String,
+    val member: String,
+    val score: String,
+    val time: String?,
+    val period: String?,
+    val name: String? = null,
+    val scoreAbove: Double? = null,
+) {
     init {
-        listOfNotNull(table, member, score, time, period).forEach { name ->
-            require(IDENTIFIER.matches(name)) { "A table or column name is a plain SQL identifier of at most 63 characters, not '$name'." }
+        listOfNotNull(table, member, score, time, period, name).forEach { identifier ->
+            require(IDENTIFIER.matches(identifier)) {
+                "A table or column name is a plain SQL identifier of at most 63 characters, not '$identifier'."
+            }
         }
+        require(scoreAbove?.isFinite() != false) { "scoreAbove is a finite number, not $scoreAbove." }
     }
 
     private companion object {
@@ -25,22 +36,26 @@ internal class QueryColumns(val table: String, val member: String, val score: St
 
 /**
  * The statements a [QueryLeaderboardStore] runs on [engine], from quoted, validated names; every value is
- * a parameter, the period id first when there is a period column. A row with a null score, or a null
- * time when there is a time column, is not ranked, so every statement agrees on who has an entry.
- * [memberParameter] is how a member is bound, a cast on PostgreSQL where the column is not text.
+ * a parameter, the period id first when there is a period column, then the score threshold when there is
+ * one. A row with a null score, a score not above the threshold, or a null time when there is a time
+ * column, is not ranked, so every statement agrees on who has an entry. [memberParameter] is how a member
+ * is bound, a cast on PostgreSQL where the column is not text.
  */
 internal class QuerySql(private val engine: Engine, private val columns: QueryColumns, private val memberParameter: String = "?") {
     private val table = quote(columns.table)
     private val member = quote(columns.member)
     private val score = quote(columns.score)
     private val time = columns.time?.let(::quote)
+    private val name = columns.name?.let(::quote)
     private val ranked = listOfNotNull(
         columns.period?.let { "${quote(it)} = ?" },
-        "$score IS NOT NULL",
+        if (columns.scoreAbove != null) "$score > ?" else "$score IS NOT NULL",
         time?.let { "$it IS NOT NULL" },
     ).joinToString(" AND ")
 
     val hasTime: Boolean get() = time != null
+
+    val hasName: Boolean get() = name != null
 
     /** A member's score, then its time when there is a time column. */
     val row: String = "SELECT $score${time?.let { ", $it" }.orEmpty()} FROM $table WHERE $ranked AND $member = $memberParameter"
@@ -62,14 +77,14 @@ internal class QuerySql(private val engine: Engine, private val columns: QueryCo
             "SELECT COUNT(*) FROM $table WHERE $ranked AND ($score $above ? OR ($score = ? AND $tied))"
         }
 
-        /** Members and scores in rank order: binds the count, then the offset. */
+        /** Members, scores and names when there is a name column, in rank order: binds the count, then the offset. */
         val range: String = run {
             val sorted = listOfNotNull(
                 "$score $direction",
                 if (byTime) "$time ${if (latest) "DESC" else "ASC"}" else null,
                 "$member $direction",
             ).joinToString(", ")
-            "SELECT $member, $score FROM $table WHERE $ranked ORDER BY $sorted LIMIT ? OFFSET ?"
+            "SELECT $member, $score${name?.let { ", $it" }.orEmpty()} FROM $table WHERE $ranked ORDER BY $sorted LIMIT ? OFFSET ?"
         }
     }
 
@@ -86,8 +101,8 @@ internal class QuerySql(private val engine: Engine, private val columns: QueryCo
         /** Reads no rows: checks that the table and every column exist. */
         fun probe(engine: Engine, columns: QueryColumns): String {
             val sql = QuerySql(engine, columns)
-            val names =
-                listOfNotNull(columns.member, columns.score, columns.time, columns.period).joinToString(", ", transform = sql::quote)
+            val names = listOfNotNull(columns.member, columns.score, columns.time, columns.period, columns.name)
+                .joinToString(", ", transform = sql::quote)
             return "SELECT $names FROM ${sql.table} WHERE 1 = 0"
         }
     }
@@ -102,11 +117,11 @@ internal class QueryLeaderboardStore private constructor(
     private val columns: QueryColumns,
     private val sql: QuerySql,
 ) : LeaderboardStore {
-    /** The values a statement binds first for period [id], or why this store has no such period. */
+    /** The values a statement binds first for period [id], then the score threshold, or why this store has no such period. */
     private fun periodValues(id: String): SculkResult<List<Any>> = when {
-        columns.period != null -> SculkResult.success(listOf(id))
+        columns.period != null -> SculkResult.success(listOfNotNull(id, columns.scoreAbove))
 
-        id == ALL_TIME -> SculkResult.success(emptyList())
+        id == ALL_TIME -> SculkResult.success(listOfNotNull(columns.scoreAbove))
 
         else -> SculkFailure.UnsupportedCapability(
             "A periodic leaderboard over table ${columns.table}",
@@ -201,7 +216,11 @@ internal class QueryLeaderboardStore private constructor(
                     connection.prepareStatement(ordering.range).use { statement ->
                         statement.bind(values + listOf(count, offset))
                         statement.executeQuery().use { rows ->
-                            buildList { while (rows.next()) add(StoredScore(rows.getString(1), rows.getDouble(2))) }
+                            buildList {
+                                while (rows.next()) {
+                                    add(StoredScore(rows.getString(1), rows.getDouble(2), if (sql.hasName) rows.getString(3) else null))
+                                }
+                            }
                         }
                     }
                 }

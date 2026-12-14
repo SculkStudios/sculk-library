@@ -35,6 +35,10 @@ internal object MariaDbDialect : Dialect {
         ColumnType.TEXT -> if (key) "VARCHAR(255) $TEXT" else "TEXT $TEXT"
     }
 
+    // MODIFY, which bounds a TEXT column for a later index, would drop its default, so it is filled instead.
+    override fun columnDefault(type: ColumnType, key: Boolean, value: Any): String? =
+        if (type == ColumnType.TEXT && !key) null else super.columnDefault(type, key, value)
+
     // InnoDB persists the counter since 10.2.4, so a restart does not hand out a deleted key again.
     override fun generatedKey(type: ColumnType): String {
         require(type == ColumnType.INTEGER || type == ColumnType.BIGINT) { "A generated key is an Int or a Long, not $type." }

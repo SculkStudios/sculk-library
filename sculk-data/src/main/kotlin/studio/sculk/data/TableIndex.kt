@@ -165,7 +165,9 @@ internal fun indexedTextFailure(schema: EntitySchema<*>, row: Row): SculkFailure
 /** The first value [assignments] set on an indexed text column that is too long to index, or null. */
 internal fun indexedAssignmentFailure(schema: EntitySchema<*>, assignments: List<Assignment>): SculkFailure? =
     assignments.firstNotNullOfOrNull { assignment ->
-        schema.column(assignment.property)?.let { column -> indexedTextFailure(schema, column, assignment.value) }
+        schema.column(assignment.property)?.let { column ->
+            assignment.values.firstNotNullOfOrNull { indexedTextFailure(schema, column, it) }
+        }
     }
 
 /**

@@ -33,7 +33,8 @@ public enum class ColumnType {
  *
  * Identifiers reach a dialect already validated: ASCII letters, digits and underscores, starting
  * with a letter or underscore, at most 63 characters. Every fragment a dialect returns holds a `?`
- * where a value goes, never the value.
+ * where a value goes, never the value, except a column's default in [columnDefault], where a schema
+ * change takes no parameter.
  */
 @SculkExperimental
 public interface Dialect {
@@ -95,6 +96,27 @@ public interface Dialect {
      * over, once no value in it is longer than the bounded type holds.
      */
     public fun modifyColumn(table: String, column: String, definition: String): String? = null
+
+    /**
+     * [value], in storage form for a column of [type] declared with [key] as [columnType] takes it,
+     * written as the constant after `DEFAULT` when a column is added, where no `?` can go; null when
+     * the engine cannot take it there. A column added without one is filled by an update binding the
+     * value instead, so null costs only the `NOT NULL` and the default for later inserts.
+     *
+     * By default `TRUE` or `FALSE`, a number as Kotlin writes it, a float widened to a double as it
+     * binds, and text in single quotes with each quote doubled; null for a non-finite number and for
+     * text with a backslash or a control character, which engines read differently in a literal.
+     */
+    public fun columnDefault(type: ColumnType, key: Boolean, value: Any): String? = when (type) {
+        ColumnType.BOOLEAN -> if (value as Boolean) "TRUE" else "FALSE"
+
+        ColumnType.INTEGER, ColumnType.BIGINT -> (value as Number).toLong().toString()
+
+        ColumnType.REAL, ColumnType.DOUBLE -> (value as Number).toDouble().takeIf { it.isFinite() }?.toString()
+
+        ColumnType.TEXT -> (value as String).takeIf { text -> text.none { it == '\\' || it.isISOControl() } }
+            ?.let { "'${it.replace("'", "''")}'" }
+    }
 
     /**
      * A clause bounding a select: one `?` for the row count when [limit], then one for the rows

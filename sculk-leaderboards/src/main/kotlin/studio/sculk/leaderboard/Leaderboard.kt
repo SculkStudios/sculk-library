@@ -10,9 +10,18 @@ import studio.sculk.text.Text
 import studio.sculk.time.SculkClock
 import java.time.Instant
 
-/** A key's place on a board: its [rank], counted from 1, and its [score]. */
+/**
+ * A key's place on a board: its [rank], counted from 1, its [score], and the display [name] its store read
+ * with the score, as [LeaderboardStore.query] with a name column does; null from other stores and from
+ * [Leaderboard.entry].
+ */
 @SculkExperimental
-public data class LeaderboardEntry<K : Any>(public val rank: Long, public val key: K, public val score: Double)
+public data class LeaderboardEntry<K : Any>(
+    public val rank: Long,
+    public val key: K,
+    public val score: Double,
+    public val name: String? = null,
+)
 
 /**
  * A board's first entries as of [at], with each key's display [names], kept so placeholders and
@@ -137,7 +146,8 @@ public interface Leaderboard<K : Any> : SculkHandle {
         /**
          * Opens the board [settings] names in [store], owned by [scope], for keys stored by [keys].
          * [names] gives a key's display name for snapshots, such as a player's name from
-         * `sculk-profiles`; a key without one shows as itself. Refreshes run in the scope's async
+         * `sculk-profiles`; an entry that carries its own [LeaderboardEntry.name] keeps it without asking
+         * [names], and a key without one shows as itself. Refreshes run in the scope's async
          * context, and one that fails is reported to [onFailure] once until a refresh succeeds again.
          * [clock] decides the current period and when each score was reached. Throws
          * [IllegalStateException] when [scope] is closed, and [IllegalArgumentException] when [store]

@@ -60,7 +60,9 @@ sculk.events.listen<PlayerDeathEvent> { event ->
 - `LeaderboardKey.UUID` ranks players; `LeaderboardKey.STRING` ranks any text, such as clan or island names, and
   `LeaderboardKey.of(write, read)` ranks your own type.
 - `names` gives a key's display name for the snapshot. With [`sculk-profiles`](/guides/profiles/) it is the
-  player's name, from the server's player cache first and Mojang after; a key without a name shows as itself.
+  player's name, from the server's player cache first and Mojang after; a key without a name shows as itself. An
+  entry that already carries a name from its store, as a [query store](#rank-from-your-own-table) with a `name`
+  column gives, uses that one.
 - The board closes with the scope. Every call afterwards fails with `SculkFailure.Closed`.
 
 ## Record and read
@@ -244,6 +246,29 @@ CREATE INDEX vote_players_rank ON vote_players (votes, lastVote, uuid);
 - `period` is optional and names a column holding the board's period ids (`d2026-12-14`, `w2026-12-14`,
   `m2026-12`, or `all`), so one table serves a daily, weekly or monthly board. Without it the table is one all-time
   board, and a board with another period fails its reads. Old periods' rows are yours to keep or delete.
+- `scoreAbove` is optional and leaves off the board every row whose score is not above it. A table keeps a row for
+  every player who ever joined, and a season counter set back to zero keeps it there, so `scoreAbove = 0.0` keeps
+  a board to the players who scored. Size, rank, top, around and every page count the same rows, so a player's
+  rank always matches their place on a page. It is strict and off by default, because on a `LOWEST_FIRST` board or
+  a balance that can go negative, zero is a real score.
+- `name` is optional and names a column holding each member's display name, such as the `lastName` a vote plugin
+  stores. Pages and snapshots then carry it as `LeaderboardEntry.name`, and the snapshot uses it before asking
+  `names`, so a board of a hundred players needs no hundred lookups. `entry()` and other stores leave `name` null.
+
+```kotlin
+import studio.sculk.getOrThrow
+import studio.sculk.leaderboard.LeaderboardStore
+
+val seasonVoters = LeaderboardStore.query(
+    database,
+    table = "vote_players",
+    member = "uuid",
+    score = "seasonVotes",
+    time = "lastVote",
+    name = "lastName",
+    scoreAbove = 0.0,
+).getOrThrow()
+```
 - Names are matched exactly as written, as `sculk-data` repositories create them, and checked when the store opens:
   a missing table or column fails then, not on the first read.
 - With an index on the period column if any, then score, time and member, as above, a rank is one indexed count.

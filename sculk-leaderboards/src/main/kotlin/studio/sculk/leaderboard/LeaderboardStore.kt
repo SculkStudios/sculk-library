@@ -5,9 +5,12 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.data.Database
 import java.time.Instant
 
-/** One member's score as a store holds it. */
+/**
+ * One member's score as a store holds it, and its display [name] when the store reads one with the score,
+ * as [LeaderboardStore.query] with a name column does; null otherwise.
+ */
 @SculkExperimental
-public data class StoredScore(public val member: String, public val score: Double)
+public data class StoredScore(public val member: String, public val score: Double, public val name: String? = null)
 
 /**
  * Where boards keep their scores: [memory] in this process, [sql] in a database, Valkey with
@@ -109,7 +112,11 @@ public interface LeaderboardStore {
         /**
          * Ranks straight from a table the plugin already keeps, one row per member, without copying a
          * score: [member] names the column holding each key as its [LeaderboardKey] writes it, such as a
-         * dashed UUID, and [score] the numeric column ranked; a row whose score is null has no entry.
+         * dashed UUID, and [score] the numeric column ranked; a row whose score is null has no entry, and
+         * with [scoreAbove] neither has one whose score is not above it, so `scoreAbove = 0.0` leaves
+         * members who never scored, or whose season reset to zero, off the board. Size, rank and every
+         * page count the same rows. [name] names a column holding each member's display name, which the
+         * board's pages and snapshots then carry without a lookup per entry.
          * [time], a non-null column of any type that sorts by time such as epoch milliseconds, lets the
          * board rank equal scores by [TieOrder.EARLIEST_FIRST] or [TieOrder.LATEST_FIRST]. [period]
          * names a column holding the board's period ids (`d2026-12-14`, `w2026-12-14`, `m2026-12` or
@@ -127,7 +134,7 @@ public interface LeaderboardStore {
          * MySQL's default, it also keeps two keys differing only in case from sharing a rank. Works on SQLite, MySQL, MariaDB and PostgreSQL. Fails with the database's failure
          * when the table or a column is missing, and with
          * [studio.sculk.SculkFailure.UnsupportedCapability] on another engine. Throws
-         * [IllegalArgumentException] when a name is not a plain SQL identifier.
+         * [IllegalArgumentException] when a name is not a plain SQL identifier or [scoreAbove] is not finite.
          */
         public suspend fun query(
             database: Database,
@@ -136,7 +143,10 @@ public interface LeaderboardStore {
             score: String,
             time: String? = null,
             period: String? = null,
-        ): SculkResult<LeaderboardStore> = QueryLeaderboardStore.open(database, QueryColumns(table, member, score, time, period))
+            name: String? = null,
+            scoreAbove: Double? = null,
+        ): SculkResult<LeaderboardStore> =
+            QueryLeaderboardStore.open(database, QueryColumns(table, member, score, time, period, name, scoreAbove))
     }
 }
 

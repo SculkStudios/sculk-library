@@ -35,6 +35,10 @@ internal object MySqlDialect : Dialect {
         ColumnType.TEXT -> if (key) "VARCHAR(255) $TEXT" else "TEXT $TEXT"
     }
 
+    // TEXT takes a default only as an expression, and MODIFY, which bounds it for a later index, would drop it.
+    override fun columnDefault(type: ColumnType, key: Boolean, value: Any): String? =
+        if (type == ColumnType.TEXT && !key) null else super.columnDefault(type, key, value)
+
     // InnoDB persists the counter since 8.0, so a restart does not hand out a deleted key again.
     override fun generatedKey(type: ColumnType): String {
         require(type == ColumnType.INTEGER || type == ColumnType.BIGINT) { "A generated key is an Int or a Long, not $type." }

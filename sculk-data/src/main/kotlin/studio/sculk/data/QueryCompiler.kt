@@ -46,7 +46,10 @@ internal object QueryRules {
         query.orders.forEach { schema.column(it.property, it.type) }
     }
 
-    /** The columns [assignments] set, checked: not the key, each once, null only where the column allows it. */
+    /**
+     * The columns [assignments] set, checked: not the key, each once, null only where the column allows
+     * it, and no [caseWhen] condition reading a property an earlier assignment sets.
+     */
     fun check(schema: EntitySchema<*>, assignments: List<Assignment>): List<Column> {
         require(assignments.isNotEmpty()) { "An update sets at least one property." }
         val columns = assignments.map { schema.column(it.property, it.type) }
@@ -54,13 +57,23 @@ internal object QueryRules {
             "${schema.table}.${schema.key.name} is the key and is not updated in place; delete the row and insert it again."
         }
         require(columns.distinct().size == columns.size) { "An update sets each property once, but got $assignments." }
-        assignments.zip(columns).forEach { (assignment, column) ->
-            require(assignment.value != null || column.nullable) {
+        assignments.zip(columns).forEachIndexed { position, (assignment, column) ->
+            require(assignment.values.none { it == null } || column.nullable) {
                 "${schema.table}.${column.name} is not nullable, so it cannot be set to null."
+            }
+            conditions(assignment).forEach { check(schema, it) }
+            // MySQL and MariaDB evaluate SET left to right, so a condition would read an earlier assignment's new value there.
+            val changedFirst = assignment.reads.intersect(assignments.take(position).map { it.property }.toSet())
+            require(changedFirst.isEmpty()) {
+                "The caseWhen setting ${assignment.property} reads $changedFirst, which an earlier assignment of the update sets; " +
+                    "put the caseWhen first."
             }
         }
         return columns
     }
+
+    private fun conditions(assignment: Assignment): List<Condition> =
+        assignment.branches?.let { listOf(it.condition) + conditions(it.then) + conditions(it.otherwise) } ?: emptyList()
 }
 
 /**
@@ -102,12 +115,23 @@ internal class QueryCompiler(private val dialect: Dialect, private val schema: E
 
     fun update(where: Condition, assignments: List<Assignment>): Sql {
         val columns = QueryRules.check(schema, assignments)
+        val parameters = mutableListOf<Parameter>()
         val sets = columns.zip(assignments).joinToString(", ") { (target, assignment) ->
-            val name = column(target.name)
-            assignment.change.operator?.let { "$name = $name $it ?" } ?: "$name = ?"
+            "${column(target.name)} = ${value(column(target.name), assignment, parameters)}"
         }
         val filtered = filtered("UPDATE $table SET $sets", where)
-        return Sql(filtered.text, assignments.map { Parameter(it.type, it.value) } + filtered.parameters)
+        return Sql(filtered.text, parameters + filtered.parameters)
+    }
+
+    // A null column counts as zero, so a row written before its column was added still counts.
+    private fun value(name: String, assignment: Assignment, parameters: MutableList<Parameter>): String {
+        assignment.branches?.let { branches ->
+            val test = condition(branches.condition, parameters)
+            val then = value(name, branches.then, parameters)
+            return "CASE WHEN $test THEN $then ELSE ${value(name, branches.otherwise, parameters)} END"
+        }
+        parameters += Parameter(assignment.type, assignment.value)
+        return assignment.change.operator?.let { "COALESCE($name, 0) $it ?" } ?: "?"
     }
 
     fun delete(where: Condition): Sql = filtered("DELETE FROM $table", where)

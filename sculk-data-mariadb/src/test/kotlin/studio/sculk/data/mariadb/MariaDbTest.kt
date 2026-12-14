@@ -61,4 +61,13 @@ class MariaDbTest {
             MariaDbDialect.createIndex("votes", "votes_votedAt_idx", listOf("votedAt"), unique = false),
         )
     }
+
+    @Test
+    fun `an added column's default is a literal, except on unbounded TEXT, which is filled by an update instead`() {
+        assertEquals("-7", MariaDbDialect.columnDefault(ColumnType.INTEGER, key = false, -7))
+        assertEquals("FALSE", MariaDbDialect.columnDefault(ColumnType.BOOLEAN, key = false, false))
+        assertEquals("'Steve'", MariaDbDialect.columnDefault(ColumnType.TEXT, key = true, "Steve"))
+        assertEquals(null, MariaDbDialect.columnDefault(ColumnType.TEXT, key = false, "Steve"))
+        assertEquals(null, MariaDbDialect.columnDefault(ColumnType.TEXT, key = true, "a\\b"))
+    }
 }

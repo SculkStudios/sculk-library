@@ -6,8 +6,25 @@ import java.sql.SQLException
 import java.sql.SQLIntegrityConstraintViolationException
 import java.sql.Types
 
-/** A [SchemaPlan] and, apart from its refusals, the unique index it could not create over rows that already repeat. */
-internal class PlannedSchema(val plan: SchemaPlan, val repeated: String?) {
+/** One statement of a plan, with the one value it binds when it fills a column. */
+internal class SchemaStep(val sql: String, val parameter: Parameter? = null) {
+    fun run(connection: Connection) {
+        if (parameter == null) {
+            connection.createStatement().use { it.executeUpdate(sql) }
+        } else {
+            connection.prepareStatement(sql).use { statement ->
+                statement.bind(1, parameter.type, parameter.value)
+                statement.executeUpdate()
+            }
+        }
+    }
+}
+
+/**
+ * A [SchemaPlan], the [steps] its statements are, and, apart from its refusals, the unique index it
+ * could not create over rows that already repeat.
+ */
+internal class PlannedSchema(val plan: SchemaPlan, val repeated: String?, val steps: List<SchemaStep> = emptyList()) {
     /** Refusals other than [repeated], which fails as the constraint it is. */
     val schemaRefusals: List<String> get() = plan.refusals.filter { it != repeated }
 }
@@ -25,11 +42,17 @@ internal object SchemaMigrator {
     interface Rows {
         fun any(): Boolean
 
+        /** Whether the table has at least two rows. */
+        fun several(): Boolean
+
         /** Values [columns] repeat in two rows, or null when no two rows share them. */
         fun repeated(columns: List<Column>): List<Any?>?
 
         /** Whether [column] holds text longer than an indexed text column takes. */
         fun overlong(column: Column): Boolean
+
+        /** Whether [column] is null in any row. */
+        fun nulls(column: Column): Boolean
     }
 
     /**
@@ -43,8 +66,12 @@ internal object SchemaMigrator {
         val plan = planned.plan
         if (planned.schemaRefusals.isNotEmpty()) return plan
         planned.repeated?.let { throw SQLIntegrityConstraintViolationException(it, UNIQUE_VIOLATION) }
-        if (plan.statements.isEmpty()) return plan
-        if (atomic) applyAtomically(connection, schema, statements, mode, plan) else applyEach(connection, schema, statements, mode, plan)
+        if (planned.steps.isEmpty()) return plan
+        if (atomic) {
+            applyAtomically(connection, schema, statements, mode, planned.steps)
+        } else {
+            applyEach(connection, schema, statements, mode, planned.steps)
+        }
         return plan
     }
 
@@ -56,11 +83,11 @@ internal object SchemaMigrator {
         schema: EntitySchema<*>,
         statements: Statements,
         mode: SchemaMode,
-        plan: SchemaPlan,
+        steps: List<SchemaStep>,
     ) {
         connection.autoCommit = false
         try {
-            plan.statements.forEach { sql -> connection.createStatement().use { it.executeUpdate(sql) } }
+            steps.forEach { it.run(connection) }
             connection.commit()
         } catch (error: Throwable) {
             runCatching { connection.rollback() }.exceptionOrNull()?.let(error::addSuppressed)
@@ -71,13 +98,19 @@ internal object SchemaMigrator {
     }
 
     // MySQL and MariaDB commit each schema change on their own, so each step stands alone.
-    private fun applyEach(connection: Connection, schema: EntitySchema<*>, statements: Statements, mode: SchemaMode, plan: SchemaPlan) {
-        plan.statements.forEach { sql ->
+    private fun applyEach(
+        connection: Connection,
+        schema: EntitySchema<*>,
+        statements: Statements,
+        mode: SchemaMode,
+        steps: List<SchemaStep>,
+    ) {
+        steps.forEach { step ->
             try {
-                connection.createStatement().use { it.executeUpdate(sql) }
+                step.run(connection)
             } catch (error: SQLException) {
                 val again = runCatching { plan(connection, schema, statements, mode).plan.statements }.getOrNull()
-                if (again == null || sql in again) throw error
+                if (again == null || step.sql in again) throw error
             }
         }
     }
@@ -90,20 +123,20 @@ internal object SchemaMigrator {
     /** [schema] planned against [shape], the table as it is, or null when there is none; reads rows only through [rows]. */
     fun plan(shape: TableShape?, schema: EntitySchema<*>, statements: Statements, mode: SchemaMode, rows: Rows): PlannedSchema {
         if (shape == null) {
-            val indexes = schema.indexes.map(statements::createIndex)
+            val steps = (listOf(statements.createTable) + schema.indexes.map(statements::createIndex)).map(::SchemaStep)
             val plan = SchemaPlan(
                 table = schema.table,
                 createsTable = true,
                 addedColumns = emptyList(),
                 createdIndexes = schema.indexes.map { it.name },
-                statements = listOf(statements.createTable) + indexes,
+                statements = steps.map { it.sql },
                 drift = emptyList(),
                 refusals = emptyList(),
             )
-            return PlannedSchema(plan, repeated = null)
+            return PlannedSchema(plan, repeated = null, steps)
         }
         val missing = schema.columns.filter { shape.column(it.stored) == null }
-        val missingIndexes = schema.indexes.filter { index -> shape.indexes.none { it.name.equals(index.name, ignoreCase = true) } }
+        val missingIndexes = schema.indexes.filter { index -> shape.indexes.none { present(index, it) } }
         val differences = mismatches(schema, shape) + unwritten(schema, shape) + keyDifference(schema, shape)
         // MySQL and MariaDB cannot index TEXT; a column made before an index was declared over it is bounded first.
         val unbounded = if (statements.boundsIndexedText) {
@@ -125,13 +158,11 @@ internal object SchemaMigrator {
             return PlannedSchema(SchemaPlan(schema.table, false, emptyList(), emptyList(), emptyList(), emptyList(), refusals), null)
         }
         val unreadable = missing.filter { !it.nullable && !it.optional }
-        val repeated = missingIndexes.filter { index -> index.unique && index.columns.none { it in missing } }
-            .firstNotNullOfOrNull { index ->
-                rows.repeated(index.columns)?.let { values ->
-                    "${schema.table} cannot take the unique index ${index.name}: rows already repeat $values in " +
-                        "${index.columns.map { it.stored }}."
-                }
-            }
+        // Rows already there take a column's default, whether the engine writes it or an update fills it.
+        val defaulted = missing.mapNotNull { column -> schema.defaults[column]?.let { column to it } }.toMap()
+        val filled = defaulted.keys.filter { statements.addedDefault(it) == null } + stillNull(schema, shape, rows)
+        val repeated = missingIndexes.filter { index -> index.unique && index.columns.all { it !in missing || it in defaulted } }
+            .firstNotNullOfOrNull { index -> repeatedValues(index, missing, defaulted, rows)?.let { repetition(schema, index, it) } }
         val bounded = unbounded.associateWith { column ->
             val existing = shape.column(column.stored)
             when {
@@ -159,18 +190,53 @@ internal object SchemaMigrator {
             }
             repeated?.let(::add)
         }
+        val steps = missing.map { SchemaStep(statements.addColumn(it)) } +
+            filled.map { column -> SchemaStep(statements.fill(column), Parameter(column.type, schema.defaults[column])) } +
+            bounded.values.filterNotNull().map(::SchemaStep) + missingIndexes.map { SchemaStep(statements.createIndex(it)) }
         val plan = SchemaPlan(
             table = schema.table,
             createsTable = false,
             addedColumns = missing.map { it.stored },
             createdIndexes = missingIndexes.map { it.name },
-            statements = missing.map(statements::addColumn) + bounded.values.filterNotNull() +
-                missingIndexes.map(statements::createIndex),
-            drift = renames(schema, shape, missing) + differences,
+            statements = steps.map { it.sql },
+            drift = differences,
             refusals = refusals,
+            filledColumns = filled.map { it.stored },
+            possibleRenames = renames(schema, shape, missing),
         )
-        return PlannedSchema(plan, repeated)
+        return PlannedSchema(plan, repeated, steps)
     }
+
+    /** Whether [existing] serves [declared]: the same columns in the same order and the same uniqueness, whatever its name. */
+    private fun present(declared: SchemaIndex, existing: IndexShape): Boolean {
+        if (existing.name.equals(declared.name, ignoreCase = true)) return true
+        return existing.isUnique == declared.unique && existing.columns.size == declared.columns.size &&
+            existing.columns.zip(declared.columns).all { (name, column) -> name.equals(column.stored, ignoreCase = true) }
+    }
+
+    /**
+     * Columns that exist, of a property that is not nullable and has a constant default, still holding
+     * nulls: added before columns took their default, and read as the default ever since.
+     */
+    private fun stillNull(schema: EntitySchema<*>, shape: TableShape, rows: Rows): List<Column> = schema.columns.filter { column ->
+        val existing = shape.column(column.stored)
+        existing != null && existing.isNullable && !column.nullable && schema.defaults[column] != null &&
+            family(existing.sqlType).let { it == null || it == family(column.type) } && rows.nulls(column)
+    }
+
+    /**
+     * The values [index] would repeat once [missing] columns are added, each holding its [defaulted]
+     * value in every row; null when no two rows would share them.
+     */
+    private fun repeatedValues(index: SchemaIndex, missing: List<Column>, defaulted: Map<Column, Any>, rows: Rows): List<Any?>? {
+        val present = index.columns.filter { it !in missing }
+        val found = if (present.isEmpty()) emptyList<Any?>().takeIf { rows.several() } else rows.repeated(present)
+        val existing = found?.iterator() ?: return null
+        return index.columns.map { column -> defaulted[column] ?: existing.next() }
+    }
+
+    private fun repetition(schema: EntitySchema<*>, index: SchemaIndex, values: List<Any?>): String =
+        "${schema.table} cannot take the unique index ${index.name}: rows already repeat $values in ${index.columns.map { it.stored }}."
 
     private fun isUnboundedText(column: ColumnShape): Boolean = column.sqlType == Types.LONGVARCHAR ||
         column.sqlType == Types.LONGNVARCHAR || column.sqlType == Types.CLOB || column.typeName.contains("TEXT", ignoreCase = true)
@@ -252,6 +318,17 @@ internal object SchemaMigrator {
             }
 
         override fun overlong(column: Column): Boolean = connection.prepareStatement(statements.overlong(column)).use { statement ->
+            statement.setInt(1, 1)
+            statement.executeQuery().use { it.next() }
+        }
+
+        override fun several(): Boolean = connection.prepareStatement(statements.secondRow).use { statement ->
+            statement.setInt(1, 1)
+            statement.setLong(2, 1)
+            statement.executeQuery().use { it.next() }
+        }
+
+        override fun nulls(column: Column): Boolean = connection.prepareStatement(statements.nulls(column)).use { statement ->
             statement.setInt(1, 1)
             statement.executeQuery().use { it.next() }
         }

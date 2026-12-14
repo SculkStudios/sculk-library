@@ -11,10 +11,13 @@ import studio.sculk.annotation.SculkExperimental
 @SculkExperimental
 public enum class SchemaMode {
     /**
-     * Adds a nullable column for each property the table lacks and each declared index it lacks; never
-     * drops, renames or retypes. Refuses a property with no default the table lacks when the table
-     * already has rows, which could not be read afterwards. What it leaves alone, such as a renamed
-     * property or a changed type, is reported as [DatabaseFailure.SchemaDrift].
+     * Adds a column for each property the table lacks and each declared index it lacks; never drops,
+     * renames or retypes. A property with a constant default gives the rows already there that value,
+     * and its column is `NOT NULL` when the property is not nullable; one without a default is a
+     * nullable column. Rows still null in a column of a property that is not nullable, such as those a
+     * column added before 6.2 left, are set to the property's default. Refuses a property with no
+     * default the table lacks when the table already has rows, which could not be read afterwards.
+     * What it leaves alone, such as a changed type, is reported as [DatabaseFailure.SchemaDrift].
      */
     EVOLVE,
 
@@ -90,7 +93,10 @@ public class RepositoryOptions(
  * [statements] are the SQL it would run, in order; a [studio.sculk.data.testing.FakeDatabase] runs no
  * SQL and leaves them empty. [refusals] are why it would refuse instead, and when there are any it
  * changes nothing. [drift] are the differences it would leave alone and report as
- * [DatabaseFailure.SchemaDrift].
+ * [DatabaseFailure.SchemaDrift] of [DatabaseFailure.SchemaDrift.Kind.DIFFERENCE]; [possibleRenames] are
+ * guesses, reported as [DatabaseFailure.SchemaDrift.Kind.POSSIBLE_RENAME], that a column it adds may be
+ * a renamed property whose data is still in a column the entity no longer has. A plugin that refuses on
+ * [drift] still accepts a planned addition beside old columns.
  */
 @SculkExperimental
 public class SchemaPlan(
@@ -105,12 +111,21 @@ public class SchemaPlan(
     public val statements: List<String>,
     public val drift: List<String>,
     public val refusals: List<String>,
+    /**
+     * The columns whose null rows would be set to their property's default: a column added with no
+     * `DEFAULT` the engine could take, and a column of a property that is not nullable still holding
+     * nulls, as one added before 6.2 does. Each is one `UPDATE` in [statements], binding the default.
+     */
+    public val filledColumns: List<String> = emptyList(),
+    public val possibleRenames: List<String> = emptyList(),
 ) {
     /** Whether opening the repository would refuse, changing nothing. */
     public val isRefused: Boolean get() = refusals.isNotEmpty()
 
     /** Whether the table is already what the repository needs: nothing to run and nothing refused. */
-    public val isCurrent: Boolean get() = !createsTable && addedColumns.isEmpty() && createdIndexes.isEmpty() && refusals.isEmpty()
+    public val isCurrent: Boolean
+        get() = !createsTable && addedColumns.isEmpty() && createdIndexes.isEmpty() && filledColumns.isEmpty() && refusals.isEmpty()
 
-    override fun toString(): String = "SchemaPlan($table, statements=$statements, drift=$drift, refusals=$refusals)"
+    override fun toString(): String = "SchemaPlan($table, statements=$statements, drift=$drift, possibleRenames=$possibleRenames, " +
+        "refusals=$refusals)"
 }

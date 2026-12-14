@@ -12,6 +12,7 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.data.ColumnShape
 import studio.sculk.data.ColumnType
 import studio.sculk.data.Database
+import studio.sculk.data.DatabaseEngine
 import studio.sculk.data.DatabaseFailure
 import studio.sculk.data.DatabaseStats
 import studio.sculk.data.EntitySchema
@@ -71,10 +72,15 @@ import kotlin.time.TimeMark
  * [studio.sculk.data.ColumnNaming]s, onto one table. It has no SQL:
  * [migrate] checks and records versions and checksums exactly as an engine does but runs no
  * statement, so what a script does, additive migration, column types and engine collations are
- * tested on a real engine. Migration history is stamped with [clock]. Thread-safe.
+ * tested on a real engine. Migration history is stamped with [clock]. [engine] is what [Database.engine] reports,
+ * none by default; pass the engine the code under test branches on. Thread-safe.
  */
 @SculkExperimental
-public class FakeDatabase(override val name: String = "fake", private val clock: SculkClock = SculkClock.SYSTEM) : Database {
+public class FakeDatabase(
+    override val name: String = "fake",
+    private val clock: SculkClock = SculkClock.SYSTEM,
+    override val engine: DatabaseEngine? = null,
+) : Database {
     /**
      * Faults to inject. Operations are named `begin a transaction`, `read from <table>`,
      * `count <table>`, `insert into <table>`, `upsert into <table>`, `update <table>` and

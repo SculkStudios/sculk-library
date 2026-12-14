@@ -13,6 +13,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -31,6 +32,10 @@ import studio.sculk.data.MigrationScript
 import studio.sculk.data.Query
 import studio.sculk.data.TransactionOptions
 import studio.sculk.data.TransactionRetry
+import studio.sculk.data.RepositoryOptions
+import studio.sculk.data.caseWhen
+import studio.sculk.data.plan
+import studio.sculk.data.tableIndexes
 import studio.sculk.data.field
 import studio.sculk.data.findBy
 import studio.sculk.data.like
@@ -622,5 +627,68 @@ abstract class EngineContract {
 
         assertInstanceOf(DatabaseFailure.ConstraintViolated::class.java, database.repository<Vote, Long>(name) { unique("day") })
         assertEquals(2L, database.repository<Vote, Long>(name).getOrThrow().count().getOrThrow())
+    }
+
+    private suspend fun execute(sql: String) {
+        database.connection { connection -> connection.createStatement().use { it.execute(sql) } }.getOrThrow()
+    }
+
+    @Test
+    fun `columns added beside old rows hold the default as NOT NULL and an increment counts from it`() = real {
+        val name = table("players")
+        database.repository<PlayerV1, String>(name).getOrThrow().insert(PlayerV1("steve", 5)).getOrThrow()
+
+        val v2 = database.repository<PlayerV2, String>(name).getOrThrow()
+        v2.update(field(PlayerV2::id) eq "steve", field(PlayerV2::kills) plus 1).getOrThrow()
+
+        assertEquals(PlayerV2("steve", 5, kills = 1), v2.findById("steve").getOrThrow())
+        assertEquals(1L, v2.count(field(PlayerV2::displayName) eq "").getOrThrow())
+        assertFalse(checkNotNull(database.inspect(name).getOrThrow()).columns.single { it.name == "kills" }.isNullable)
+    }
+
+    @Test
+    fun `rows a nullable column of a required property left null are filled with its default when the repository opens`() = real {
+        val name = table("players")
+        database.repository<PlayerV1, String>(name).getOrThrow().insert(PlayerV1("steve", 5)).getOrThrow()
+        execute("ALTER TABLE ${database.quote(name)} ADD COLUMN ${database.quote("kills")} INTEGER")
+
+        assertTrue("kills" in database.plan<PlayerV2, String>(name).getOrThrow().filledColumns)
+        val v2 = database.repository<PlayerV2, String>(name).getOrThrow()
+
+        assertEquals(1L, v2.count(field(PlayerV2::kills) eq 0).getOrThrow())
+        assertTrue(database.plan<PlayerV2, String>(name).getOrThrow().isCurrent)
+    }
+
+    @Test
+    fun `caseWhen rolls a daily counter over in one statement and the other assignments still apply`() = real {
+        val counters = database.repository<DailyCounter, String>(table("counters")).getOrThrow()
+        counters.insertAll(listOf(DailyCounter("a", 3, "d1", 3), DailyCounter("b", 5, "d2", 5))).getOrThrow()
+        val daily = field(DailyCounter::daily)
+        val day = field(DailyCounter::day)
+
+        val updated = counters.update(
+            daily ge 0,
+            caseWhen(day eq "d2", daily plus 1, daily setTo 1),
+            field(DailyCounter::total) plus 1,
+            day setTo "d2",
+        ).getOrThrow()
+
+        assertEquals(2, updated)
+        assertEquals(DailyCounter("a", 1, "d2", 4), counters.findById("a").getOrThrow())
+        assertEquals(DailyCounter("b", 6, "d2", 6), counters.findById("b").getOrThrow())
+    }
+
+    @Test
+    fun `an index already there under another name counts as the declared one and the engine is named`() = real {
+        val name = table("votes")
+        database.repository<Vote, Long>(name).getOrThrow()
+        execute("CREATE INDEX ${database.quote("${name}_by_hand")} ON ${database.quote(name)} (${database.quote("day")})")
+        val declared = RepositoryOptions(tableIndexes { index("day") })
+
+        assertEquals(emptyList<String>(), database.plan<Vote, Long>(name, declared).getOrThrow().createdIndexes)
+        database.repository<Vote, Long>(name, declared).getOrThrow()
+
+        assertEquals(1, checkNotNull(database.inspect(name).getOrThrow()).indexes.count { it.columns == listOf("day") })
+        assertTrue(database.engine != null)
     }
 }
