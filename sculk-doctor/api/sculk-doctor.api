@@ -13,6 +13,8 @@ public final class studio/sculk/doctor/Doctor {
 	public final fun getChecks ()Ljava/util/List;
 	public final fun getLatest ()Lstudio/sculk/doctor/DoctorReport;
 	public final fun getOptions ()Lstudio/sculk/doctor/DoctorOptions;
+	public final fun register (Ljava/util/List;Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
+	public static synthetic fun register$default (Lstudio/sculk/doctor/Doctor;Ljava/util/List;Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
 	public final fun run (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun scheduleStartupRun ()V
 	public final fun writeJson (Lstudio/sculk/doctor/DoctorReport;)Lstudio/sculk/SculkResult;
@@ -98,6 +100,11 @@ public final class studio/sculk/doctor/ModuleCopy {
 	public final fun getVersion ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/doctor/PluginChecksKt {
+	public static final fun doctorCheck (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/diagnostics/DoctorCheck;
+	public static synthetic fun doctorCheck$default (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/diagnostics/DoctorCheck;
 }
 
 public final class studio/sculk/doctor/PluginFacts {

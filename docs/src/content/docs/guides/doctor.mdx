@@ -75,6 +75,53 @@ sculk.doctor(
 )
 ```
 
+### Your plugin's own checks
+
+A plugin knows things only it can check: that its vote receiver got its port, that a token is set. Register
+those checks with the Doctor and they run in the same report, `/sculk doctor` and `doctor.json`:
+
+```kotlin
+import studio.sculk.diagnostics.Finding
+import studio.sculk.diagnostics.Severity
+import studio.sculk.doctor.doctorCheck
+
+data class ReceiverFacts(val port: Int, val listening: Boolean)
+
+val receiverPort = doctorCheck<ReceiverFacts>(
+    "myplugin:receiver-port",
+    "receiver-port",
+    "Votes arrive only while the receiver listens on its port.",
+    docsUrl = "https://example.com/myplugin/doctor#receiver-port",
+) { facts ->
+    if (facts.listening) {
+        emptyList()
+    } else {
+        listOf(
+            Finding(
+                "myplugin:receiver-port",
+                Severity.ERROR,
+                "Nothing listens on port ${facts.port}.",
+                "Free the port or change receiver.port.",
+            ),
+        )
+    }
+}
+
+// The lambda receives the facts Sculk collected, as `it`, and reads your own.
+doctor.register(listOf(receiverPort)) { ReceiverFacts(port = 8192, listening = true) }
+```
+
+- Ids are namespaced, `myplugin:name`, in lower-case letters, digits, `_`, `.` and `-`, so they never
+  collide with Sculk's `SDxxx` ids. The namespace `sculk` is reserved, and an id registered twice throws.
+- On each run the Doctor reads your facts on the Async context, after its own, and passes the facts it
+  collected to your lambda. It reads them once for all the checks of one `register`.
+- A check that throws, or facts that cannot be read, become an error finding of that check. The fix tells the
+  server owner to report it to you, and the other checks still run.
+- `register` returns a handle. Closing it, or the scope you pass (the plugin's by default), removes the checks.
+- `docsUrl` is your page for the check; leave it out and the report shows no docs link.
+
+In tests, give a `Doctor` a `FakeFactSource` and register your checks on it, as the plugin does.
+
 <Aside type="caution" title="Experimental">
   The whole module is `@SculkExperimental` and may change in a minor release. Opt in with
   `@OptIn(SculkExperimental::class)`, or once for your module.
