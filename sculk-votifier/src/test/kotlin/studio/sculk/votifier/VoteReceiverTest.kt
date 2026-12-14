@@ -413,7 +413,8 @@ class VoteReceiverTest {
         VotifierTester.sendV2(receiver.address, token, "Alex", service = "TopG").getOrThrow()
         VotifierTester.sendV2(receiver.address, token, "Steve", service = "TopG").getOrThrow()
 
-        assertEquals(listOf("Alex", "Steve"), listOf(nextVote().username, nextVote().username))
+        // Each connection runs its listeners on its own thread after its answer, so two votes may arrive in either order.
+        assertEquals(listOf("Alex", "Steve"), listOf(nextVote().username, nextVote().username).sorted())
         eventually { failures.size == 2 }
         val reported = failures.filterIsInstance<SculkFailureException>().map { it.failure }
         assertEquals(2, reported.size)

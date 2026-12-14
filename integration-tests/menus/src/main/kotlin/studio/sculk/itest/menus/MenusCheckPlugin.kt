@@ -41,6 +41,7 @@ import studio.sculk.itest.bot.BotDriver
 import studio.sculk.itest.bot.slots
 import studio.sculk.itest.harness.Scenarios
 import studio.sculk.itest.harness.awaitTrue
+import studio.sculk.itest.harness.awaitValue
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.paper.Sculk
 import studio.sculk.task.Answer
@@ -651,7 +652,7 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
         results.verdict("leaving-gives-input-items-back") {
             val other = BotDriver("SculkDepositor", server.port)
             other.await("JOINED", 60)
-            val depositor = checkNotNull(server.getPlayerExact("SculkDepositor")) { "SculkDepositor never joined" }
+            val depositor = joined("SculkDepositor")
             onPlayerThread(depositor) {
                 depositor.inventory.clear()
                 depositor.inventory.setItem(0, ItemStack(Material.EMERALD, 30))
@@ -707,7 +708,7 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
         results.verdict("disconnecting-mid-clicks-gives-every-input-item-back") {
             val other = BotDriver("SculkRusher", server.port)
             other.await("JOINED", 60)
-            val rusher = checkNotNull(server.getPlayerExact("SculkRusher")) { "SculkRusher never joined" }
+            val rusher = joined("SculkRusher")
             onPlayerThread(rusher) {
                 rusher.inventory.clear()
                 rusher.inventory.setItem(0, ItemStack(Material.EMERALD, 30))
@@ -908,7 +909,7 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
         results.verdict("sign-prompt-cancels-when-the-player-leaves") {
             val other = BotDriver("SculkLeaver", server.port)
             other.await("JOINED", 60)
-            val leaver = checkNotNull(server.getPlayerExact("SculkLeaver")) { "SculkLeaver never joined" }
+            val leaver = joined("SculkLeaver")
             menus.sign(leaver, prompt).getOrThrow()
             other.await("SIGNEDITOR")
             other.close()
@@ -921,6 +922,9 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
     private companion object {
         val DEPOSITORS = setOf("SculkDepositor", "SculkRusher")
     }
+
+    // The bot reports its join before the server lists the player, so wait for the server too.
+    private fun joined(name: String): Player = checkNotNull(awaitValue(20.seconds) { server.getPlayerExact(name) }) { "$name never joined" }
 
     private fun <T> onPlayerThread(player: Player, read: () -> T): T {
         val result = CompletableFuture<T>()
