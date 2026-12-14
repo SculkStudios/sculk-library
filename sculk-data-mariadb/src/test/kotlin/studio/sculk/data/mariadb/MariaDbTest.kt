@@ -7,7 +7,11 @@ import org.junit.jupiter.api.Test
 import studio.sculk.SculkFailure
 import studio.sculk.Secret
 import studio.sculk.data.ColumnType
+import studio.sculk.data.DatabaseConfig
+import studio.sculk.data.DatabaseEngine
+import studio.sculk.data.DatabaseTls
 import studio.sculk.getOrThrow
+import java.nio.file.Path
 
 class MariaDbTest {
     @Test
@@ -60,5 +64,24 @@ class MariaDbTest {
             "CREATE INDEX `votes_votedAt_idx` ON `votes` (`votedAt`)",
             MariaDbDialect.createIndex("votes", "votes_votedAt_idx", listOf("votedAt"), unique = false),
         )
+    }
+
+    @Test
+    fun `each tls choice sets MariaDB Connector J's own sslMode and the default leaves the driver's`() {
+        val expected = mapOf(
+            DatabaseTls.DEFAULT to null,
+            DatabaseTls.DISABLED to "disable",
+            DatabaseTls.PREFERRED to "allow",
+            DatabaseTls.REQUIRED to "trust",
+            DatabaseTls.VERIFY_CA to "verify-ca",
+            DatabaseTls.VERIFY_FULL to "verify-full",
+        )
+        for ((tls, mode) in expected) {
+            val config = DatabaseConfig(engine = DatabaseEngine.MARIADB, host = "db", database = "game", tls = tls)
+
+            val settings = MariaDb.prepare(config.toSettings(Path.of("plugins/Game"), MariaDb).getOrThrow())
+
+            assertEquals(mode, settings.properties["sslMode"], tls.name)
+        }
     }
 }

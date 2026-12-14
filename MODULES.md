@@ -327,7 +327,7 @@ fireworks.
 
 | Module | Capability | Depends on | External | Neutral | Status |
 | --- | --- | --- | --- | --- | --- |
-| `sculk-data` | Suspend repositories, query DSL, transactions, migrations with history and checksums, dialects (ADR-0036) | core, coroutines | kotlinx-serialization-core, HikariCP | yes | done |
+| `sculk-data` | Suspend repositories, query DSL, transactions, migrations with history and checksums, dialects (ADR-0036) | core, coroutines, config | kotlinx-serialization-core, HikariCP | yes | done |
 | `sculk-data-sqlite` / `-mysql` / `-mariadb` / `-postgres` | Driver binding and dialect | data | driver (compileOnly) | yes | done |
 | `sculk-cache` | Cache contract, TTL, negative caching, stampede protection, invalidation (ADR-0037) | core, coroutines | — | yes | done |
 | `sculk-cache-caffeine` | Local backend | cache | Caffeine | yes | done |

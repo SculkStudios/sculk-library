@@ -13,6 +13,7 @@ import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.Secret
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.config.Comment
 import studio.sculk.flatMap
 import java.nio.file.InvalidPathException
 import java.nio.file.Path
@@ -43,27 +44,95 @@ public enum class DatabaseEngine(public val defaultPort: Int?) {
 }
 
 /**
+ * How a [DatabaseConfig] encrypts its connection to a database server, set on each driver as its own
+ * property: MySQL's `sslMode`, MariaDB's `sslMode` and PostgreSQL's `sslmode`. SQLite has no
+ * connection and ignores it.
+ *
+ * | Value | MySQL | MariaDB | PostgreSQL |
+ * | --- | --- | --- | --- |
+ * | [DEFAULT] | not set | not set | not set |
+ * | [DISABLED] | `DISABLED` | `disable` | `disable` |
+ * | [PREFERRED] | `PREFERRED` | `allow` | `prefer` |
+ * | [REQUIRED] | `REQUIRED` | `trust` | `require` |
+ * | [VERIFY_CA] | `VERIFY_CA` | `verify-ca` | `verify-ca` |
+ * | [VERIFY_FULL] | `VERIFY_IDENTITY` | `verify-full` | `verify-full` |
+ *
+ * A property of the same name the plugin sets afterwards through [DatabaseSettings.with] replaces it.
+ */
+@SculkExperimental
+@Serializable
+public enum class DatabaseTls {
+    /**
+     * Sets nothing, so the driver decides: MySQL and PostgreSQL encrypt when the server offers TLS, and MariaDB
+     * Connector/J 4 requires verified TLS.
+     */
+    @SerialName("default")
+    DEFAULT,
+
+    /** Never encrypts. */
+    @SerialName("disabled")
+    DISABLED,
+
+    /** Encrypts when the server offers TLS, and connects unencrypted otherwise. */
+    @SerialName("preferred")
+    PREFERRED,
+
+    /** Always encrypts, without checking the server's certificate. */
+    @SerialName("required")
+    REQUIRED,
+
+    /** Always encrypts, and checks that a trusted authority signed the server's certificate. */
+    @SerialName("verify-ca")
+    VERIFY_CA,
+
+    /** As [VERIFY_CA], and checks that the certificate names the host connected to. */
+    @SerialName("verify-full")
+    VERIFY_FULL,
+    ;
+
+    /** Holds the serializer the serialization plugin generates. */
+    @SculkExperimental
+    public companion object
+}
+
+/**
  * The database section of a configuration file, for server owners to edit: which [engine], where it
- * is, and the pool. [toSettings] turns it into a [DatabaseSettings] with the driver the plugin ships.
+ * is, how the connection is encrypted, and the pool. [toSettings] turns it into a [DatabaseSettings]
+ * with the driver the plugin ships. Each key carries a comment, so a generated file explains itself.
  *
  * SQLite reads [file], relative to the plugin's data folder; the server engines read [host], [port]
- * (the engine's default when null), [database], [username] and [password]. [password] is a [Secret]:
- * `sculk-config` reads it from the file and never echoes it in an error, and it prints as redacted.
- * Durations read as `30s`, `10m` or `1h 30m`.
+ * (the engine's default when null), [database], [username], [password] and [tls]. [password] is a
+ * [Secret]: `sculk-config` reads it from the file and never echoes it in an error, and it prints as
+ * redacted. Durations read as `30s`, `10m` or `1h 30m`.
  */
 @SculkExperimental
 @Serializable
 public class DatabaseConfig(
+    @Comment("Where the plugin keeps its data: sqlite, mysql, mariadb or postgresql. SQLite needs no database server.")
     public val engine: DatabaseEngine = DatabaseEngine.SQLITE,
+    @Comment("SQLite only: the database file, inside the plugin's folder.")
     public val file: String = "data.db",
+    @Comment("MySQL, MariaDB and PostgreSQL: the host name or address of the database server.")
     public val host: String = "localhost",
+    @Comment("The server's port, or null for the engine's default: 3306 for MySQL and MariaDB, 5432 for PostgreSQL.")
     public val port: Int? = null,
+    @Comment("The name of the database on the server.")
     public val database: String = "minecraft",
+    @Comment("The account the plugin signs in with.")
     public val username: String = "minecraft",
+    @Comment("That account's password. Write \${DB_PASSWORD} to read it from an environment variable instead.")
     @Serializable(with = SecretText::class)
     public val password: Secret = Secret(""),
+    @Comment(
+        "Whether the connection to the server is encrypted: default, disabled, preferred, required, verify-ca or verify-full.",
+        "default keeps the driver's own choice; required encrypts without checking the server's certificate;",
+        "verify-ca also checks the certificate, and verify-full checks that it names the host. SQLite ignores it.",
+    )
+    public val tls: DatabaseTls = DatabaseTls.DEFAULT,
+    @Comment("The connections the plugin keeps open to the server. SQLite always uses one.")
     public val pool: PoolConfig = PoolConfig(),
 ) {
+
     /**
      * The settings for this config, from the first of [drivers] for [engine], with [pool] applied and
      * named [name]. Fails with [SculkFailure.MissingIntegration] when no driver serves [engine], and
@@ -103,7 +172,7 @@ public class DatabaseConfig(
 
     override fun toString(): String =
         "DatabaseConfig(engine=$engine, file=$file, host=$host, port=$port, database=$database, username=$username, " +
-            "password=$password, pool=$pool)"
+            "password=$password, pool=$pool, tls=$tls)"
 
     /** Holds the serializer the serialization plugin generates. */
     @SculkExperimental
@@ -114,16 +183,22 @@ public class DatabaseConfig(
 @SculkExperimental
 @Serializable
 public class PoolConfig(
+    @Comment("The most connections open at once, and so the most queries running at once.")
     public val size: Int = 10,
+    @Comment("How long a query waits for a free connection before it fails.")
     @Serializable(with = ReadableDuration::class)
     public val connectionTimeout: Duration = 30.seconds,
+    @Comment("How long a connection may sit unused before it is closed.")
     @Serializable(with = ReadableDuration::class)
     public val idleTimeout: Duration = 10.minutes,
+    @Comment("How long a connection is kept before it is replaced. Keep it below the server's own idle limit, such as wait_timeout.")
     @Serializable(with = ReadableDuration::class)
     public val maxLifetime: Duration = 30.minutes,
+    @Comment("How long one query may run before it is cancelled and fails.")
     @Serializable(with = ReadableDuration::class)
     public val queryTimeout: Duration = 1.minutes,
 ) {
+
     internal fun applyTo(settings: DatabaseSettings, name: String): SculkResult<DatabaseSettings> = try {
         SculkResult.success(
             settings.with {

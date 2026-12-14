@@ -10,9 +10,10 @@ description =
 dependencies {
     api(project(":sculk-core"))
     api(project(":sculk-coroutines"))
+    // DatabaseConfig is a section of a Sculk configuration file and documents its keys with @Comment.
+    api(project(":sculk-config"))
     implementation(libs.hikari)
     testImplementation(project(":sculk-data-sqlite"))
-    testImplementation(project(":sculk-config"))
     testImplementation(project(":sculk-testkit"))
     testImplementation(libs.coroutines.test)
     testRuntimeOnly(libs.sqlite.jdbc)

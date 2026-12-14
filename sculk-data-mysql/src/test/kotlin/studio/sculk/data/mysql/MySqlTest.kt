@@ -7,7 +7,11 @@ import org.junit.jupiter.api.Test
 import studio.sculk.SculkFailure
 import studio.sculk.Secret
 import studio.sculk.data.ColumnType
+import studio.sculk.data.DatabaseConfig
+import studio.sculk.data.DatabaseEngine
+import studio.sculk.data.DatabaseTls
 import studio.sculk.getOrThrow
+import java.nio.file.Path
 import java.sql.SQLException
 
 class MySqlTest {
@@ -101,5 +105,24 @@ class MySqlTest {
             "ALTER TABLE `votes` MODIFY COLUMN `site` VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL",
             MySqlDialect.modifyColumn("votes", "site", MySqlDialect.columnType(ColumnType.TEXT, key = true) + " NOT NULL"),
         )
+    }
+
+    @Test
+    fun `each tls choice sets Connector J's own sslMode and the default leaves the driver's`() {
+        val expected = mapOf(
+            DatabaseTls.DEFAULT to null,
+            DatabaseTls.DISABLED to "DISABLED",
+            DatabaseTls.PREFERRED to "PREFERRED",
+            DatabaseTls.REQUIRED to "REQUIRED",
+            DatabaseTls.VERIFY_CA to "VERIFY_CA",
+            DatabaseTls.VERIFY_FULL to "VERIFY_IDENTITY",
+        )
+        for ((tls, mode) in expected) {
+            val config = DatabaseConfig(engine = DatabaseEngine.MYSQL, host = "db", database = "game", tls = tls)
+
+            val settings = MySql.prepare(config.toSettings(Path.of("plugins/Game"), MySql).getOrThrow())
+
+            assertEquals(mode, settings.properties["sslMode"], tls.name)
+        }
     }
 }
