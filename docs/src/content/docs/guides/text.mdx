@@ -58,6 +58,27 @@ so the result holds no tag the text did not spell as a code. `LegacyText.isLegac
 holds any code. This is for text an operator wrote, the same trust a template has: what a player
 types still enters a message only as a value.
 
+Older files often mix both, `&cHello <bold>world`. `LegacyText.mixedToTemplate` converts the codes
+outside tags and keeps every tag, its arguments included, exactly as written:
+`<red>Hello <bold>world</red>`. A `<` begins a tag only when a tag name follows it (letters, digits,
+`_` or `-`, after an optional `/`, then an optional `!`, `#` or `?`) and the tag closes with `>` on the same line, quoted
+arguments allowed. Any other `<`, as in `a < b` or `<3`, stays text. Codes inside a tag's arguments
+are not converted.
+
+Both functions also take the placeholder names the old format used. `{name}` and `%name%` become the
+`<name>` placeholder for those names only, spelled exactly; any other braces or percent signs stay
+text. The values still go in when the message is rendered, unparsed:
+
+```kotlin
+import studio.sculk.text.LegacyText
+
+val template = LegacyText.mixedToTemplate(
+    "&a{player} voted on <click:open_url:'https://example.com'>%site%</click>!",
+    placeholders = setOf("player", "site"),
+)
+// <green><player> voted on <click:open_url:'https://example.com'><site></click>!</green>
+```
+
 ## Quick messages
 
 For a one-off message, `mm` renders a template with the default theme and `send` renders and sends

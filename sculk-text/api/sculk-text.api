@@ -154,7 +154,10 @@ public final class studio/sculk/text/Glyphs$Companion {
 public final class studio/sculk/text/LegacyText {
 	public static final field INSTANCE Lstudio/sculk/text/LegacyText;
 	public final fun isLegacy (Ljava/lang/String;)Z
+	public final fun mixedToTemplate (Ljava/lang/String;Ljava/util/Set;)Ljava/lang/String;
+	public static synthetic fun mixedToTemplate$default (Lstudio/sculk/text/LegacyText;Ljava/lang/String;Ljava/util/Set;ILjava/lang/Object;)Ljava/lang/String;
 	public final fun toTemplate (Ljava/lang/String;)Ljava/lang/String;
+	public final fun toTemplate (Ljava/lang/String;Ljava/util/Set;)Ljava/lang/String;
 }
 
 public final class studio/sculk/text/MessagesKt {
