@@ -1,19 +1,24 @@
 package studio.sculk.data
 
+import studio.sculk.data.ColumnFill.Source.BACKFILL
+import studio.sculk.data.ColumnFill.Source.DEFAULT
+import studio.sculk.data.ColumnFill.Source.LEFT_NULL
 import java.sql.Connection
 import java.sql.DatabaseMetaData
 import java.sql.SQLException
 import java.sql.SQLIntegrityConstraintViolationException
 import java.sql.Types
 
-/** One statement of a plan, with the one value it binds when it fills a column. */
-internal class SchemaStep(val sql: String, val parameter: Parameter? = null) {
+/** One statement of a plan, with the values it binds when it fills a column. */
+internal class SchemaStep(val sql: String, val parameters: List<Parameter> = emptyList()) {
+    constructor(sql: Sql) : this(sql.text, sql.parameters)
+
     fun run(connection: Connection) {
-        if (parameter == null) {
+        if (parameters.isEmpty()) {
             connection.createStatement().use { it.executeUpdate(sql) }
         } else {
             connection.prepareStatement(sql).use { statement ->
-                statement.bind(1, parameter.type, parameter.value)
+                parameters.forEachIndexed { index, parameter -> statement.bind(index + 1, parameter.type, parameter.value) }
                 statement.executeUpdate()
             }
         }
@@ -61,28 +66,34 @@ internal object SchemaMigrator {
      * engine would. When [atomic], the plan runs in one transaction, and a plan that failed because
      * another server made the same change first rolls back and counts as done.
      */
-    fun migrate(connection: Connection, schema: EntitySchema<*>, statements: Statements, mode: SchemaMode, atomic: Boolean): SchemaPlan {
-        val planned = plan(connection, schema, statements, mode)
+    fun migrate(
+        connection: Connection,
+        schema: EntitySchema<*>,
+        statements: Statements,
+        options: RepositoryOptions,
+        atomic: Boolean,
+    ): SchemaPlan {
+        val planned = plan(connection, schema, statements, options)
         val plan = planned.plan
         if (planned.schemaRefusals.isNotEmpty()) return plan
         planned.repeated?.let { throw SQLIntegrityConstraintViolationException(it, UNIQUE_VIOLATION) }
         if (planned.steps.isEmpty()) return plan
         if (atomic) {
-            applyAtomically(connection, schema, statements, mode, planned.steps)
+            applyAtomically(connection, schema, statements, options, planned.steps)
         } else {
-            applyEach(connection, schema, statements, mode, planned.steps)
+            applyEach(connection, schema, statements, options, planned.steps)
         }
         return plan
     }
 
-    fun plan(connection: Connection, schema: EntitySchema<*>, statements: Statements, mode: SchemaMode): PlannedSchema =
-        plan(inspect(connection, schema.table), schema, statements, mode, JdbcRows(connection, statements))
+    fun plan(connection: Connection, schema: EntitySchema<*>, statements: Statements, options: RepositoryOptions): PlannedSchema =
+        plan(inspect(connection, schema.table), schema, statements, options, JdbcRows(connection, statements))
 
     private fun applyAtomically(
         connection: Connection,
         schema: EntitySchema<*>,
         statements: Statements,
-        mode: SchemaMode,
+        options: RepositoryOptions,
         steps: List<SchemaStep>,
     ) {
         connection.autoCommit = false
@@ -91,7 +102,7 @@ internal object SchemaMigrator {
             connection.commit()
         } catch (error: Throwable) {
             runCatching { connection.rollback() }.exceptionOrNull()?.let(error::addSuppressed)
-            if (error !is SQLException || !madeElsewhere(connection, schema, statements, mode)) throw error
+            if (error !is SQLException || !madeElsewhere(connection, schema, statements, options)) throw error
         } finally {
             runCatching { connection.autoCommit = true }
         }
@@ -102,14 +113,14 @@ internal object SchemaMigrator {
         connection: Connection,
         schema: EntitySchema<*>,
         statements: Statements,
-        mode: SchemaMode,
+        options: RepositoryOptions,
         steps: List<SchemaStep>,
     ) {
         steps.forEach { step ->
             try {
                 step.run(connection)
             } catch (error: SQLException) {
-                val again = runCatching { plan(connection, schema, statements, mode).plan.statements }.getOrNull()
+                val again = runCatching { plan(connection, schema, statements, options).plan.statements }.getOrNull()
                 if (again == null || step.sql in again) throw error
             }
         }
@@ -117,11 +128,15 @@ internal object SchemaMigrator {
 
     // Two servers starting on one database can both plan the same change; losing that race is fine
     // when the table is what this one wanted afterwards.
-    private fun madeElsewhere(connection: Connection, schema: EntitySchema<*>, statements: Statements, mode: SchemaMode): Boolean =
-        runCatching { plan(connection, schema, statements, mode).plan.isCurrent }.getOrDefault(false)
+    private fun madeElsewhere(
+        connection: Connection,
+        schema: EntitySchema<*>,
+        statements: Statements,
+        options: RepositoryOptions,
+    ): Boolean = runCatching { plan(connection, schema, statements, options).plan.isCurrent }.getOrDefault(false)
 
     /** [schema] planned against [shape], the table as it is, or null when there is none; reads rows only through [rows]. */
-    fun plan(shape: TableShape?, schema: EntitySchema<*>, statements: Statements, mode: SchemaMode, rows: Rows): PlannedSchema {
+    fun plan(shape: TableShape?, schema: EntitySchema<*>, statements: Statements, options: RepositoryOptions, rows: Rows): PlannedSchema {
         if (shape == null) {
             val steps = (listOf(statements.createTable) + schema.indexes.map(statements::createIndex)).map(::SchemaStep)
             val plan = SchemaPlan(
@@ -146,7 +161,7 @@ internal object SchemaMigrator {
         } else {
             emptyList()
         }
-        if (mode == SchemaMode.STRICT) {
+        if (options.schema == SchemaMode.STRICT) {
             val refusals = buildList {
                 missing.forEach { add("${schema.table} has no column ${it.stored} for the property ${it.name}.") }
                 missingIndexes.forEach { index ->
@@ -157,25 +172,28 @@ internal object SchemaMigrator {
             }
             return PlannedSchema(SchemaPlan(schema.table, false, emptyList(), emptyList(), emptyList(), emptyList(), refusals), null)
         }
-        val unreadable = missing.filter { !it.nullable && !it.optional }
-        // Rows already there take a column's default, whether the engine writes it or an update fills it.
-        val defaulted = missing.mapNotNull { column -> schema.defaults[column]?.let { column to it } }.toMap()
-        val filled = defaulted.keys.filter { statements.addedDefault(it) == null } + stillNull(schema, shape, rows)
-        val repeated = missingIndexes.filter { index -> index.unique && index.columns.all { it !in missing || it in defaulted } }
-            .firstNotNullOfOrNull { index -> repeatedValues(index, missing, defaulted, rows)?.let { repetition(schema, index, it) } }
+        val fills = Fills(schema, shape, statements, options, rows)
+        val unreadable = missing.filter { !it.nullable && !it.optional && it !in fills.backfilled }
+        val repeated = missingIndexes.filter { index -> index.unique && index.columns.all { it !in missing || it in fills.defaulted } }
+            .firstNotNullOfOrNull { index -> repeatedValues(index, missing, fills.defaulted, rows)?.let { repetition(schema, index, it) } }
         val bounded = unbounded.associateWith { column ->
             val existing = shape.column(column.stored)
+            // MODIFY restates the whole column, so a default it had is declared again, as the property's.
+            val default = if (existing != null && hasDefault(existing)) statements.boundedDefault(column) else null
             when {
-                existing?.default != null -> null
+                existing != null && hasDefault(existing) && default == null -> null
                 rows.overlong(column) -> null
-                else -> statements.boundText(column, nullable = existing?.isNullable != false)
+                else -> statements.boundText(column, nullable = existing?.isNullable != false, default)
             }
         }
         val refusals = buildList {
             bounded.filterValues { it == null }.keys.forEach { column ->
                 val why = when {
-                    shape.column(column.stored)?.default != null -> "it has a default, which changing its type would drop"
+                    shape.column(column.stored)?.let(::hasDefault) == true && statements.boundedDefault(column) == null ->
+                        "it has a default, which changing its type would drop"
+
                     statements.boundText(column, nullable = true) == null -> "${statements.engine} cannot change its type here"
+
                     else -> "it holds values longer than ${EntitySchema.MAX_TEXT_KEY} characters"
                 }
                 add(unindexable(schema, statements, column, shape, why))
@@ -184,14 +202,22 @@ internal object SchemaMigrator {
                 unreadable.forEach { column ->
                     add(
                         "${schema.table} has rows but no column ${column.stored}, and the property ${column.name} has no default, so " +
-                            "no row could be read once the column was added.",
+                            "no row could be read once the column was added. Give it a default or a backfill.",
+                    )
+                }
+            }
+            fills.backfilled.forEach { (column, backfill) ->
+                val added = backfill.assignment?.reads.orEmpty().mapNotNull(schema::column).filter { it in missing }
+                if (added.isNotEmpty() && (column in missing || column in fills.unfinished)) {
+                    add(
+                        "The backfill of ${schema.table}.${column.stored} reads ${added.map { it.stored }}, which this change adds " +
+                            "and which hold no value yet; backfill from columns the table already has.",
                     )
                 }
             }
             repeated?.let(::add)
         }
-        val steps = missing.map { SchemaStep(statements.addColumn(it)) } +
-            filled.map { column -> SchemaStep(statements.fill(column), Parameter(column.type, schema.defaults[column])) } +
+        val steps = missing.map { SchemaStep(statements.addColumn(it, bare = fills.addedBare(it))) } + fills.steps +
             bounded.values.filterNotNull().map(::SchemaStep) + missingIndexes.map { SchemaStep(statements.createIndex(it)) }
         val plan = SchemaPlan(
             table = schema.table,
@@ -201,27 +227,100 @@ internal object SchemaMigrator {
             statements = steps.map { it.sql },
             drift = differences,
             refusals = refusals,
-            filledColumns = filled.map { it.stored },
+            filledColumns = fills.reported,
             possibleRenames = renames(schema, shape, missing),
         )
         return PlannedSchema(plan, repeated, steps)
     }
+
+    /**
+     * How the rows already in a table get a value in each column: added columns, and existing ones a
+     * property that is not nullable still finds null in. A backfill on an engine whose schema changes
+     * commit one by one adds its column nullable with no default, fills the nulls, and declares the
+     * default last, so a server stopped between steps finds the nulls on its next start and fills them;
+     * a column is never left holding the default in place of its backfill.
+     */
+    private class Fills(
+        private val schema: EntitySchema<*>,
+        shape: TableShape,
+        private val statements: Statements,
+        private val options: RepositoryOptions,
+        rows: Rows,
+    ) {
+        private val missing = schema.columns.filter { shape.column(it.stored) == null }
+        private val backfills = options.backfills(schema)
+
+        /** Whether rows are left null in [column] for the plugin's own migration. */
+        fun leftNull(column: Column): Boolean = options.addedColumns == AddedColumns.NULLABLE || backfills[column]?.leavesNull == true
+
+        /** The backfill of each column that has one and is not left null. */
+        val backfilled: Map<Column, Backfill> = backfills.filter { (column, _) -> !leftNull(column) }
+
+        /** Columns added that every row already there will hold their constant default in. */
+        val defaulted: Map<Column, Any> = missing.filter { !leftNull(it) && it !in backfilled }
+            .mapNotNull { column -> schema.defaults[column]?.let { column to it } }.toMap()
+
+        /** Existing nullable columns of a property that is not nullable, with a value to give, still holding nulls. */
+        val unfinished: List<Column> = schema.columns.filter { column ->
+            val existing = shape.column(column.stored)
+            existing != null && existing.isNullable && !column.nullable && !leftNull(column) &&
+                (column in backfilled || schema.defaults[column] != null) &&
+                family(existing.sqlType).let { it == null || it == family(column.type) } && rows.nulls(column)
+        }
+
+        // A backfilled column gets its default once filled; until then a restart can tell the rows it has not reached.
+        private val undeclared: List<Column> = backfilled.keys.filter { column ->
+            if (column in missing) return@filter !statements.transactionalDdl
+            val existing = shape.column(column.stored)
+            existing != null && existing.isNullable && !hasDefault(existing) &&
+                family(existing.sqlType).let { it == null || it == family(column.type) }
+        }
+
+        /** Whether [column] is added nullable with no default, so the rows already there hold null. */
+        fun addedBare(column: Column): Boolean = leftNull(column) || (column in backfilled && !statements.transactionalDdl)
+
+        val steps: List<SchemaStep> = buildList {
+            missing.forEach { column ->
+                val backfill = backfilled[column]
+                // In one transaction no one sees the default the column was just added with before it is replaced.
+                when {
+                    backfill != null -> add(SchemaStep(statements.backfill(column, backfill, onlyNull = !statements.transactionalDdl)))
+                    column in defaulted && statements.addedDefault(column) == null -> add(fillDefault(column))
+                }
+            }
+            unfinished.forEach { column ->
+                add(backfilled[column]?.let { SchemaStep(statements.backfill(column, it, onlyNull = true)) } ?: fillDefault(column))
+            }
+            undeclared.forEach { column -> statements.setDefault(column)?.let { add(SchemaStep(it)) } }
+        }
+
+        val reported: List<ColumnFill> = buildList {
+            missing.forEach { column ->
+                when {
+                    leftNull(column) -> if (!column.nullable || schema.defaults[column] != null) add(fill(column, LEFT_NULL))
+                    column in backfilled -> add(fill(column, BACKFILL))
+                    column in defaulted -> add(fill(column, DEFAULT))
+                }
+            }
+            unfinished.forEach { column ->
+                add(fill(column, if (column in backfilled) BACKFILL else DEFAULT))
+            }
+        }
+
+        private fun fillDefault(column: Column): SchemaStep =
+            SchemaStep(statements.fill(column), listOf(Parameter(column.type, schema.defaults[column])))
+
+        private fun fill(column: Column, source: ColumnFill.Source) = ColumnFill(column.stored, source)
+    }
+
+    // MariaDB reports a column with no default as having the default NULL.
+    private fun hasDefault(column: ColumnShape): Boolean = column.default?.takeUnless { it.equals("NULL", ignoreCase = true) } != null
 
     /** Whether [existing] serves [declared]: the same columns in the same order and the same uniqueness, whatever its name. */
     private fun present(declared: SchemaIndex, existing: IndexShape): Boolean {
         if (existing.name.equals(declared.name, ignoreCase = true)) return true
         return existing.isUnique == declared.unique && existing.columns.size == declared.columns.size &&
             existing.columns.zip(declared.columns).all { (name, column) -> name.equals(column.stored, ignoreCase = true) }
-    }
-
-    /**
-     * Columns that exist, of a property that is not nullable and has a constant default, still holding
-     * nulls: added before columns took their default, and read as the default ever since.
-     */
-    private fun stillNull(schema: EntitySchema<*>, shape: TableShape, rows: Rows): List<Column> = schema.columns.filter { column ->
-        val existing = shape.column(column.stored)
-        existing != null && existing.isNullable && !column.nullable && schema.defaults[column] != null &&
-            family(existing.sqlType).let { it == null || it == family(column.type) } && rows.nulls(column)
     }
 
     /**

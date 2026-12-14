@@ -99,9 +99,10 @@ public interface Dialect {
 
     /**
      * [value], in storage form for a column of [type] declared with [key] as [columnType] takes it,
-     * written as the constant after `DEFAULT` when a column is added, where no `?` can go; null when
-     * the engine cannot take it there. A column added without one is filled by an update binding the
-     * value instead, so null costs only the `NOT NULL` and the default for later inserts.
+     * written as the constant after `DEFAULT` in a column definition, where no `?` can go; null when
+     * the engine cannot take it there. A column added without one stays nullable and is filled by an
+     * update binding the value instead, so null costs only the `NOT NULL` and the default for later
+     * inserts.
      *
      * By default `TRUE` or `FALSE`, a number as Kotlin writes it, a float widened to a double as it
      * binds, and text in single quotes with each quote doubled; null for a non-finite number and for
@@ -117,6 +118,15 @@ public interface Dialect {
         ColumnType.TEXT -> (value as String).takeIf { text -> text.none { it == '\\' || it.isISOControl() } }
             ?.let { "'${it.replace("'", "''")}'" }
     }
+
+    /**
+     * The statement giving [column] of [table], a column of [type] declared with [key], the `DEFAULT`
+     * [value] in place, without touching its type, nullability or rows; null when the engine cannot,
+     * as SQLite cannot, or [columnDefault] gives no constant. By default
+     * `ALTER TABLE ... ALTER COLUMN ... SET DEFAULT` with the [columnDefault] constant.
+     */
+    public fun setDefault(table: String, column: String, type: ColumnType, key: Boolean, value: Any): String? =
+        columnDefault(type, key, value)?.let { "ALTER TABLE ${quote(table)} ALTER COLUMN ${quote(column)} SET DEFAULT $it" }
 
     /**
      * A clause bounding a select: one `?` for the row count when [limit], then one for the rows

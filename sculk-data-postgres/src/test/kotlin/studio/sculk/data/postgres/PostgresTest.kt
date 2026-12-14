@@ -105,6 +105,15 @@ class PostgresTest {
     }
 
     @Test
+    fun `a default is set in place on an existing column without touching its type or rows`() {
+        assertEquals(
+            """ALTER TABLE "players" ALTER COLUMN "tag" SET DEFAULT 'new'""",
+            PostgresDialect.setDefault("players", "tag", ColumnType.TEXT, key = false, "new"),
+        )
+        assertEquals(null, PostgresDialect.setDefault("players", "tag", ColumnType.TEXT, key = false, "a\\b"))
+    }
+
+    @Test
     fun `each tls choice sets the PostgreSQL driver's own sslmode and the default leaves the driver's`() {
         val expected = mapOf(
             DatabaseTls.DEFAULT to null,

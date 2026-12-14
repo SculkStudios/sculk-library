@@ -461,9 +461,11 @@ name the entity lacks, an index over the key alone, or the same properties decla
   1020, a `Long` or `Double` 8, an `Int` or `Float` 4 and a `Boolean` 1. A wider one throws
   `IllegalArgumentException` when declared, on every engine.
 - On MySQL and MariaDB, a text column the table had before you indexed it is `TEXT`, which they cannot
-  index. Sculk changes it to `VARCHAR(255)`, keeping its nullability, before creating the index. When a
-  value in it is longer than 255 characters, or it has a default, the repository is refused with
-  `SchemaRefused` naming the column and the change to make in SQL, and nothing is changed.
+  index. Sculk changes it to `VARCHAR(255)`, keeping its nullability, before creating the index; a
+  column with a default gets the property's default again, because the change restates the whole
+  column. When a value in it is longer than 255 characters, or it has a default and the property has
+  none to restate, the repository is refused with `SchemaRefused` naming the column and the change to
+  make in SQL, and nothing is changed.
 
 ## Generated keys
 
@@ -670,15 +672,21 @@ fails with `DatabaseFailure.SchemaRefused`, listing every reason, and the table 
   default: `val seasonVotes: Int = 0` is added as `seasonVotes INTEGER NOT NULL DEFAULT 0`, and
   `seasonVotes plus 1` on an old row gives 1. A default counts when it is a constant: a number, a
   `Boolean`, text or an enum entry the same every time the class is built. A nullable property's column
-  stays nullable.
-- Where the engine cannot take the default as `DEFAULT`, the column is added nullable and an
-  `UPDATE ... WHERE ... IS NULL` with the default as a parameter fills it: text on MySQL and MariaDB,
-  whose `TEXT` takes no default, and text with a backslash or a control character on every engine.
-  The same fill runs for a column of a property that is not nullable whose rows are still null, as a
+  stays nullable. When the default is the wrong value for old rows, give a
+  [backfill](#values-for-rows-already-there), or leave them null for your own migration.
+- **An added column can always be written by code that does not know it**: an older version of your
+  plugin after a downgrade, or another server still on it during a rolling update, which inserts
+  without the column, as MySQL in strict mode refuses for a `NOT NULL` column with no default. So a
+  column is `NOT NULL` only together with a `DEFAULT`. MySQL takes a text default in its expression
+  form, `DEFAULT ('none')`, and MariaDB as a plain literal. Where no `DEFAULT` can be declared, for text
+  with a backslash or a control character, the column stays nullable and an `UPDATE ... WHERE ... IS
+  NULL` with the default as a parameter fills it. A null reads as the property's default, and `plus`
+  and `minus` count it as zero.
+- The same fill runs for a column of a property that is not nullable whose rows are still null, as a
   column added before 6.2 left them, so those rows read and count the default too.
-- A property without a constant default is a nullable column. One with no default at all is refused
-  while the table has rows, because no row could be read once the column was there; on an empty table
-  it is added.
+- A property whose default is not a constant is a nullable column. One with no default at all is
+  refused while the table has rows, because no row could be read once the column was there,
+  unless it has a backfill; on an empty table it is added.
 - A changed type, a `NOT NULL` column the entity no longer writes, a nullable property on a
   `NOT NULL` column and a different primary key are reported as `SchemaDrift` of kind `DIFFERENCE`
   and left alone.
@@ -688,6 +696,55 @@ fails with `DatabaseFailure.SchemaRefused`, listing every reason, and the table 
 - On PostgreSQL and SQLite the change runs in one transaction, so a failure part-way leaves the table
   as it was. MySQL and MariaDB commit each schema change on its own: a failure there part-way, such as
   a lost connection, leaves the steps before it applied, and opening the repository again finishes them.
+
+### Values for rows already there
+
+A property's default is what a new row starts with, which is not always right for a row that existed
+before the property did. A vote plugin adding `firstVoteRewarded = false` would otherwise pay every
+past voter their first-vote reward again. A `Backfill` gives the old rows their own value, worked out
+in the database from columns they already have, with the same fields, conditions and `caseWhen` as an
+update:
+
+```kotlin
+import studio.sculk.data.Backfill
+import studio.sculk.data.RepositoryOptions
+import studio.sculk.data.caseWhen
+
+val rewarded = field(VotePlayer::firstVoteRewarded)
+val pastVoters = caseWhen(field(VotePlayer::totalVotes) gt 0L, rewarded setTo true, rewarded setTo false)
+val options = RepositoryOptions(backfills = listOf(Backfill.of(pastVoters)))
+val players = database.repository<VotePlayer, String>("vote_players", options).getOrThrow()
+```
+
+- Rows added later take the property's default; the backfill is only for the rows already there. Keep
+  it declared as long as a table from before the property may open.
+- A backfill sets a value: `setTo`, or `caseWhen` over them. `plus` and `minus`, which read the column
+  being filled, a nullable property, the key and a second backfill of one property throw
+  `IllegalArgumentException`; a condition that reads a column the same open adds is refused with
+  `SchemaRefused`, because that column holds nothing yet.
+- `Backfill.sql("tier", "${database.quote("totalVotes")} / 10")` is the escape hatch for what the
+  fields cannot say, such as arithmetic on another column. The expression is SQL you write and ship,
+  run as `SET column = (expression)`: never build it from a value, and write it for every engine you
+  support; `database.quote` writes a column name each engine reads as one. It also lets a property with no default join a table that has rows.
+- `RepositoryOptions(addedColumns = AddedColumns.NULLABLE)` adds every new column nullable with no
+  default and leaves the old rows null for your own migration, such as
+  `UPDATE vote_players SET firstVoteRewarded = (totalVotes > 0) WHERE firstVoteRewarded IS NULL`.
+  `Backfill.leaveNull("firstVoteRewarded")` does the same for one column. Sculk never fills those
+  nulls, on that start or a later one, while the option is there; reads give the property's default.
+  Keep the option, or the next open fills the rows your migration has not reached with the default.
+
+A backfill survives a server stopping half-way. On SQLite and PostgreSQL the column is added and
+filled in one transaction. MySQL and MariaDB commit each schema change on its own, so there the column
+is added nullable with no default, the backfill fills the rows where it is null, and the default is
+declared last. A start that finds the column with nulls in it runs the backfill again on those rows
+only, so the old rows never keep the default in place of their backfilled value. The column stays
+nullable there, and on MySQL a text column with a backfill also has no default: Sculk declares a
+default afterwards only as a plain literal, which MySQL refuses for text. A row written there by code
+that does not know the column holds null, reads as the default, and is backfilled on the next start.
+
+`plan.filledColumns` says how each column gets its value, as a `ColumnFill` of the column and its
+`source`: `DEFAULT`, `BACKFILL` or `LEFT_NULL`. The `UPDATE`s that fill them are in `plan.statements`,
+and a table with one still to run is not `isCurrent`.
 
 ### Renamed properties
 
@@ -716,9 +773,6 @@ if (plan.drift.isNotEmpty()) {
 plan.possibleRenames.forEach { logger.warning(it) }
 val checked = database.repository<Account, String>("accounts").getOrThrow()
 ```
-
-`plan.filledColumns` names the columns whose null rows the open would fill, and their `UPDATE`s are in
-`plan.statements`; a table with a fill to run is not `isCurrent`.
 
 ### Tables you did not create
 

@@ -33,6 +33,9 @@ import studio.sculk.data.Query
 import studio.sculk.data.TransactionOptions
 import studio.sculk.data.TransactionRetry
 import studio.sculk.data.RepositoryOptions
+import studio.sculk.data.Backfill
+import studio.sculk.data.ColumnFill
+import studio.sculk.data.DatabaseEngine
 import studio.sculk.data.caseWhen
 import studio.sculk.data.plan
 import studio.sculk.data.tableIndexes
@@ -652,7 +655,7 @@ abstract class EngineContract {
         database.repository<PlayerV1, String>(name).getOrThrow().insert(PlayerV1("steve", 5)).getOrThrow()
         execute("ALTER TABLE ${database.quote(name)} ADD COLUMN ${database.quote("kills")} INTEGER")
 
-        assertTrue("kills" in database.plan<PlayerV2, String>(name).getOrThrow().filledColumns)
+        assertTrue("kills" in database.plan<PlayerV2, String>(name).getOrThrow().filledColumns.map { it.column })
         val v2 = database.repository<PlayerV2, String>(name).getOrThrow()
 
         assertEquals(1L, v2.count(field(PlayerV2::kills) eq 0).getOrThrow())
@@ -690,5 +693,56 @@ abstract class EngineContract {
 
         assertEquals(1, checkNotNull(database.inspect(name).getOrThrow()).indexes.count { it.columns == listOf("day") })
         assertTrue(database.engine != null)
+    }
+
+    // MySQL and MariaDB refuse, in strict mode, an insert that leaves out a NOT NULL column with no default.
+    private suspend fun insertLeavingOut(table: String, sql: String) {
+        database.connection { connection ->
+            connection.createStatement().use { statement ->
+                if (database.engine == DatabaseEngine.MYSQL || database.engine == DatabaseEngine.MARIADB) {
+                    statement.execute("SET SESSION sql_mode = 'STRICT_ALL_TABLES'")
+                }
+                statement.executeUpdate("INSERT INTO ${database.quote(table)} $sql")
+            }
+        }.getOrThrow()
+    }
+
+    @Test
+    fun `code that does not know the added columns can still insert, in strict mode too`() = real {
+        val name = table("players")
+        database.repository<PlayerV1, String>(name).getOrThrow().insert(PlayerV1("steve", 5)).getOrThrow()
+        val v2 = database.repository<PlayerV2, String>(name).getOrThrow()
+
+        insertLeavingOut(name, "(${database.quote("id")}, ${database.quote("coins")}) VALUES ('alex', 3)")
+
+        assertEquals(PlayerV2("alex", 3), v2.findById("alex").getOrThrow())
+        assertEquals(2L, v2.count(field(PlayerV2::displayName) eq "").getOrThrow())
+    }
+
+    @Test
+    fun `a backfill derives the old rows' values from another column, and later inserts that leave it out still succeed`() = real {
+        val name = table("players")
+        database.repository<PlayerV1, String>(name).getOrThrow()
+            .insertAll(listOf(PlayerV1("steve", 5), PlayerV1("alex", 0))).getOrThrow()
+        val veteran = field(RewardedPlayer::veteran)
+        val rank = field(RewardedPlayer::rank)
+        val coins = field(RewardedPlayer::coins)
+        val options = RepositoryOptions(
+            backfills = listOf(
+                Backfill.of(caseWhen(coins gt 0, veteran setTo true, veteran setTo false)),
+                Backfill.of(caseWhen(coins gt 0, rank setTo "veteran", rank setTo "member")),
+            ),
+        )
+
+        val plan = database.plan<RewardedPlayer, String>(name, options).getOrThrow()
+        val players = database.repository<RewardedPlayer, String>(name, options).getOrThrow()
+        val current = database.plan<RewardedPlayer, String>(name, options).getOrThrow()
+        insertLeavingOut(name, "(${database.quote("id")}, ${database.quote("coins")}) VALUES ('new', 9)")
+
+        assertEquals(listOf("veteran", "rank").map { ColumnFill(it, ColumnFill.Source.BACKFILL) }, plan.filledColumns)
+        assertEquals(RewardedPlayer("steve", 5, veteran = true, rank = "veteran"), players.findById("steve").getOrThrow())
+        assertEquals(RewardedPlayer("alex", 0, veteran = false, rank = "member"), players.findById("alex").getOrThrow())
+        assertEquals(RewardedPlayer("new", 9), players.findById("new").getOrThrow())
+        assertTrue(current.isCurrent, current.toString())
     }
 }

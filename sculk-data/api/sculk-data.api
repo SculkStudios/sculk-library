@@ -1,5 +1,47 @@
+public final class studio/sculk/data/AddedColumns : java/lang/Enum {
+	public static final field DEFAULT Lstudio/sculk/data/AddedColumns;
+	public static final field NULLABLE Lstudio/sculk/data/AddedColumns;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/data/AddedColumns;
+	public static fun values ()[Lstudio/sculk/data/AddedColumns;
+}
+
 public final class studio/sculk/data/Assignment {
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/data/Backfill {
+	public static final field Companion Lstudio/sculk/data/Backfill$Companion;
+	public final fun getLeavesNull ()Z
+	public final fun getProperty ()Ljava/lang/String;
+	public static final fun leaveNull (Ljava/lang/String;)Lstudio/sculk/data/Backfill;
+	public static final fun of (Lstudio/sculk/data/Assignment;)Lstudio/sculk/data/Backfill;
+	public static final fun sql (Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/data/Backfill;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/data/Backfill$Companion {
+	public final fun leaveNull (Ljava/lang/String;)Lstudio/sculk/data/Backfill;
+	public final fun of (Lstudio/sculk/data/Assignment;)Lstudio/sculk/data/Backfill;
+	public final fun sql (Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/data/Backfill;
+}
+
+public final class studio/sculk/data/ColumnFill {
+	public fun <init> (Ljava/lang/String;Lstudio/sculk/data/ColumnFill$Source;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getColumn ()Ljava/lang/String;
+	public final fun getSource ()Lstudio/sculk/data/ColumnFill$Source;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/data/ColumnFill$Source : java/lang/Enum {
+	public static final field BACKFILL Lstudio/sculk/data/ColumnFill$Source;
+	public static final field DEFAULT Lstudio/sculk/data/ColumnFill$Source;
+	public static final field LEFT_NULL Lstudio/sculk/data/ColumnFill$Source;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/data/ColumnFill$Source;
+	public static fun values ()[Lstudio/sculk/data/ColumnFill$Source;
 }
 
 public abstract interface class studio/sculk/data/ColumnNaming {
@@ -325,6 +367,7 @@ public abstract interface class studio/sculk/data/Dialect {
 	public fun ordered (Ljava/lang/String;Lstudio/sculk/data/ColumnType;)Ljava/lang/String;
 	public abstract fun quote (Ljava/lang/String;)Ljava/lang/String;
 	public abstract fun returning (Ljava/lang/String;)Ljava/lang/String;
+	public fun setDefault (Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/data/ColumnType;ZLjava/lang/Object;)Ljava/lang/String;
 	public abstract fun unlockMigrations (Ljava/sql/Connection;Ljava/lang/String;)V
 	public abstract fun upsert (Ljava/lang/String;Ljava/util/List;Ljava/lang/String;)Ljava/lang/String;
 }
@@ -345,6 +388,7 @@ public final class studio/sculk/data/Dialect$DefaultImpls {
 	public static fun modifyColumn (Lstudio/sculk/data/Dialect;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 	public static fun order (Lstudio/sculk/data/Dialect;Ljava/lang/String;Z)Ljava/lang/String;
 	public static fun ordered (Lstudio/sculk/data/Dialect;Ljava/lang/String;Lstudio/sculk/data/ColumnType;)Ljava/lang/String;
+	public static fun setDefault (Lstudio/sculk/data/Dialect;Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/data/ColumnType;ZLjava/lang/Object;)Ljava/lang/String;
 }
 
 public final class studio/sculk/data/Field {
@@ -503,8 +547,10 @@ public final class studio/sculk/data/RepositoryOptions {
 	public static final field Companion Lstudio/sculk/data/RepositoryOptions$Companion;
 	public static final field DEFAULT Lstudio/sculk/data/RepositoryOptions;
 	public fun <init> ()V
-	public fun <init> (Ljava/util/List;Lstudio/sculk/data/SchemaMode;Lstudio/sculk/data/ColumnNaming;)V
-	public synthetic fun <init> (Ljava/util/List;Lstudio/sculk/data/SchemaMode;Lstudio/sculk/data/ColumnNaming;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/util/List;Lstudio/sculk/data/SchemaMode;Lstudio/sculk/data/ColumnNaming;Lstudio/sculk/data/AddedColumns;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/util/List;Lstudio/sculk/data/SchemaMode;Lstudio/sculk/data/ColumnNaming;Lstudio/sculk/data/AddedColumns;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAddedColumns ()Lstudio/sculk/data/AddedColumns;
+	public final fun getBackfills ()Ljava/util/List;
 	public final fun getColumnNames ()Lstudio/sculk/data/ColumnNaming;
 	public final fun getIndexes ()Ljava/util/List;
 	public final fun getSchema ()Lstudio/sculk/data/SchemaMode;
