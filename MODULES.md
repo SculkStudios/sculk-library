@@ -343,14 +343,18 @@ hold the detail and the test evidence.
   against a loopback HTTP server.
 - `sculk-profiles-paper`: the index is the server's own user cache (`getOfflinePlayerIfCached`, online
   players' signed textures), read on the async context. Not yet run on a real server.
-- `sculk-leaderboards`: `Leaderboard.open` over a `LeaderboardStore`: `memory()` or `sql(database)`, one
-  table with a `(board, period, score, member)` index, so a rank is one indexed count. Periods roll over
-  by a `SculkClock` and clear the ones older than `keepPeriods`. Snapshots refresh on the async context
-  for `LeaderboardPlaceholders` (`<top_kills_1_name>`) and hologram lines. `FakeLeaderboard` is in its
-  `testing` package; the store contract is a test fixture. Tested on memory and real SQLite; the
-  MySQL, MariaDB and PostgreSQL upserts are not yet in `verifyDatabases`.
+- `sculk-leaderboards`: `Leaderboard.open` over a `LeaderboardStore`: `memory()`, `sql(database)` (one
+  table with a `(board, period, score, tie, member)` index, migrated through `Database.migrate`, so a rank
+  is one indexed count for every `TieOrder`) or `query(database, ...)`, read-only over a plugin's own
+  table. Ties rank by key, earliest or latest change; the tie is stored oriented to the board's order so
+  one ascending index serves all of them. Periods roll over by a `SculkClock` and clear the ones older
+  than `keepPeriods`. Snapshots refresh on the async context for `LeaderboardPlaceholders`
+  (`<top_kills_1_name>`) and hologram lines. `FakeLeaderboard` is in its `testing` package; the store
+  contract is a test fixture. Tested on memory and real SQLite; the SQL and query stores run the
+  contract on MySQL, MariaDB and PostgreSQL in `verifyDatabases`.
 - `sculk-leaderboards-valkey`: `LeaderboardStore.valkey(scope, connection)`, one sorted set per board
-  period, ranked by Valkey; any Valkey, or Redis 6.2 and later for `ZADD GT/LT`. Not yet in the Valkey suite.
+  period, ranked by Valkey; any Valkey, or Redis 6.2 and later for `ZADD GT/LT`. Ties rank by key only;
+  a board asking for a time tie order refuses to open. Runs the store contract in `verifyValkey`.
 
 ## Packets
 

@@ -14,11 +14,31 @@ import kotlin.time.Duration.Companion.seconds
 /** Which end of a board ranks first. */
 @SculkExperimental
 public enum class ScoreOrder {
-    /** The highest score is first: kills, points, coins. Ties are ordered by key, the greater first. */
+    /** The highest score is first: kills, points, coins. */
     HIGHEST_FIRST,
 
-    /** The lowest score is first: race times, deaths. Ties are ordered by key, the smaller first. */
+    /** The lowest score is first: race times, deaths. */
     LOWEST_FIRST,
+}
+
+/**
+ * How a board ranks equal scores. Keys still tied after it rank by key: the greater key first on a
+ * [ScoreOrder.HIGHEST_FIRST] board and the smaller first on a [ScoreOrder.LOWEST_FIRST] one, as Valkey
+ * orders them.
+ *
+ * A key reached its score when the score last changed: writing the score it already has, or a
+ * `recordBest` that keeps the old one, leaves that time as it was.
+ */
+@SculkExperimental
+public enum class TieOrder {
+    /** By key alone. Every store ranks this way. */
+    KEY,
+
+    /** The key that reached its score first ranks first: the first to 100 kills stays ahead of the second. */
+    EARLIEST_FIRST,
+
+    /** The key that reached its score most recently ranks first: the latest vote wins. */
+    LATEST_FIRST,
 }
 
 /**
@@ -118,7 +138,7 @@ public class LeaderboardKey<K : Any> private constructor(private val write: (K) 
 /**
  * A board's name and rules.
  *
- * [name] is 1 to 48 lower-case letters, digits, `_` or `-`, unique per store, and also names the board's
+ * [order] says which end ranks first and [ties] how equal scores rank. [name] is 1 to 48 lower-case letters, digits, `_` or `-`, unique per store, and also names the board's
  * placeholders (`<top_kills_1_name>`). On each new [period] the board clears every period older than the
  * last [keepPeriods], the current one counted, so with the default two last week's board stays readable
  * this week. The [LeaderboardSnapshot] holds the first [snapshotSize] entries and is refreshed every
@@ -133,6 +153,7 @@ public class LeaderboardSettings(
     public val keepPeriods: Int = 2,
     public val snapshotSize: Int = 10,
     public val refreshEvery: Duration? = 30.seconds,
+    public val ties: TieOrder = TieOrder.KEY,
 ) {
     init {
         require(NAME.matches(name)) { "A leaderboard name is 1 to 48 lower-case letters, digits, '_' or '-', not '$name'." }
@@ -143,9 +164,8 @@ public class LeaderboardSettings(
         }
     }
 
-    override fun toString(): String =
-        "LeaderboardSettings($name, order=$order, period=$period, keepPeriods=$keepPeriods, snapshotSize=$snapshotSize, " +
-            "refreshEvery=$refreshEvery)"
+    override fun toString(): String = "LeaderboardSettings($name, order=$order, ties=$ties, period=$period, keepPeriods=$keepPeriods, " +
+        "snapshotSize=$snapshotSize, refreshEvery=$refreshEvery)"
 
     private companion object {
         val NAME = Regex("[a-z0-9_-]{1,48}")

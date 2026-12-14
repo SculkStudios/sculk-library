@@ -14,8 +14,10 @@ import studio.sculk.execution.SculkScope
 import studio.sculk.leaderboard.LeaderboardStore
 import studio.sculk.leaderboard.ScoreOrder
 import studio.sculk.leaderboard.StoredScore
+import studio.sculk.leaderboard.TieOrder
 import studio.sculk.map
 import studio.sculk.valkey.ValkeyConnection
+import java.time.Instant
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.cancellation.CancellationException
@@ -26,7 +28,8 @@ import kotlin.coroutines.cancellation.CancellationException
  * `<prefix>:periods:<board>`, a set, lists a board's periods so old ones can be cleared. Opens one connection
  * on [valkey], owned by [scope]: it closes with the scope at the latest. Fails with
  * [SculkFailure.Closed] when [valkey] is closed and with [SculkFailure.OperationFailed] when Valkey
- * cannot be reached. Throws [IllegalArgumentException] when [prefix] is not letters, digits and `:`,
+ * cannot be reached. Ranks equal scores by [TieOrder.KEY] only, as sorted sets do: a board asking for another
+ * tie order refuses to open. Throws [IllegalArgumentException] when [prefix] is not letters, digits and `:`,
  * `_`, `.` or `-`, and [IllegalStateException] when [scope] is closed.
  */
 @SculkExperimental
@@ -62,8 +65,16 @@ internal class ValkeyLeaderboardStore(
 
     private fun periods(board: String): String = keys.periods(board)
 
-    private suspend fun <T> command(operation: String, block: suspend () -> T): SculkResult<T> {
+    private suspend fun <T> command(operation: String, ties: TieOrder = TieOrder.KEY, block: suspend () -> T): SculkResult<T> {
         if (closed.get() || valkey.isClosed) return SculkFailure.Closed("The Valkey leaderboard store")
+        // A sorted set orders equal scores by member alone; a time encoded into the score would lose precision.
+        if (ties != TieOrder.KEY) {
+            return SculkFailure.UnsupportedCapability(
+                "Ranking equal scores by TieOrder.$ties in Valkey",
+                "a sorted set ranks equal scores by member only",
+                hint = "Use TieOrder.KEY with Valkey, or a memory or SQL store.",
+            )
+        }
         return try {
             SculkResult.success(block())
         } catch (cancelled: CancellationException) {
@@ -80,20 +91,43 @@ internal class ValkeyLeaderboardStore(
         valkey.await(commands.sadd(periods(board), period))
     }
 
-    override suspend fun set(board: String, period: String, member: String, score: Double): SculkResult<Unit> = command("ZADD") {
+    override suspend fun set(
+        board: String,
+        period: String,
+        member: String,
+        score: Double,
+        order: ScoreOrder,
+        ties: TieOrder,
+        at: Instant,
+    ): SculkResult<Unit> = command("ZADD", ties) {
         listed(board, period)
         valkey.await(commands.zadd(scores(board, period), score, member))
     }.map { }
 
-    override suspend fun best(board: String, period: String, member: String, score: Double, order: ScoreOrder): SculkResult<Double> =
-        command("ZADD GT/LT") {
-            listed(board, period)
-            val only = if (order == ScoreOrder.HIGHEST_FIRST) ZAddArgs().gt() else ZAddArgs().lt()
-            valkey.await(commands.zadd(scores(board, period), only, score, member))
-            valkey.await(commands.zscore(scores(board, period), member)) ?: score
-        }
+    override suspend fun best(
+        board: String,
+        period: String,
+        member: String,
+        score: Double,
+        order: ScoreOrder,
+        ties: TieOrder,
+        at: Instant,
+    ): SculkResult<Double> = command("ZADD GT/LT", ties) {
+        listed(board, period)
+        val only = if (order == ScoreOrder.HIGHEST_FIRST) ZAddArgs().gt() else ZAddArgs().lt()
+        valkey.await(commands.zadd(scores(board, period), only, score, member))
+        valkey.await(commands.zscore(scores(board, period), member)) ?: score
+    }
 
-    override suspend fun add(board: String, period: String, member: String, delta: Double): SculkResult<Double> = command("ZINCRBY") {
+    override suspend fun add(
+        board: String,
+        period: String,
+        member: String,
+        delta: Double,
+        order: ScoreOrder,
+        ties: TieOrder,
+        at: Instant,
+    ): SculkResult<Double> = command("ZINCRBY", ties) {
         listed(board, period)
         valkey.await(commands.zincrby(scores(board, period), delta, member))
     }
@@ -102,15 +136,23 @@ internal class ValkeyLeaderboardStore(
         valkey.await(commands.zscore(scores(board, period), member))
     }
 
-    override suspend fun position(board: String, period: String, member: String, order: ScoreOrder): SculkResult<Long?> = command("ZRANK") {
-        val key = scores(board, period)
-        valkey.await(if (order == ScoreOrder.HIGHEST_FIRST) commands.zrevrank(key, member) else commands.zrank(key, member))
-    }
+    override suspend fun position(board: String, period: String, member: String, order: ScoreOrder, ties: TieOrder): SculkResult<Long?> =
+        command("ZRANK", ties) {
+            val key = scores(board, period)
+            valkey.await(if (order == ScoreOrder.HIGHEST_FIRST) commands.zrevrank(key, member) else commands.zrank(key, member))
+        }
 
-    override suspend fun range(board: String, period: String, order: ScoreOrder, offset: Long, count: Int): SculkResult<List<StoredScore>> {
+    override suspend fun range(
+        board: String,
+        period: String,
+        order: ScoreOrder,
+        ties: TieOrder,
+        offset: Long,
+        count: Int,
+    ): SculkResult<List<StoredScore>> {
         require(offset >= 0 && count >= 0) { "offset and count are zero or more, not $offset and $count." }
         if (count == 0) return SculkResult.success(emptyList())
-        return command("ZRANGE") {
+        return command("ZRANGE", ties) {
             val key = scores(board, period)
             val indexes = ZRange.byIndex(offset, offset + count - 1)
             val scored = valkey.await(commands.zrangeWithScores(key, if (order == ScoreOrder.HIGHEST_FIRST) indexes.rev() else indexes))

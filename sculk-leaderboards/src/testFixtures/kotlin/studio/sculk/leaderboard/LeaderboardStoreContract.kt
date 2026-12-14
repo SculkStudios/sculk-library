@@ -20,6 +20,7 @@ import studio.sculk.testkit.FakeExecutor
 import java.time.Instant
 import java.time.ZoneOffset
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * The contract of [LeaderboardStore], run through a [Leaderboard] against every backend. A backend's test
@@ -48,13 +49,98 @@ public abstract class LeaderboardStoreContract {
         order: ScoreOrder = ScoreOrder.HIGHEST_FIRST,
         period: LeaderboardPeriod = LeaderboardPeriod.AllTime,
         store: LeaderboardStore? = null,
+        ties: TieOrder = TieOrder.KEY,
     ): Leaderboard<String> = Leaderboard.open(
         scope,
-        LeaderboardSettings(name, order, period, refreshEvery = null),
+        LeaderboardSettings(name, order, period, refreshEvery = null, ties = ties),
         store ?: store(),
         LeaderboardKey.STRING,
         clock = clock,
     )
+
+    /**
+     * A board ranking ties by [ties], or null after checking that a store which cannot rank them refuses
+     * the board when it opens, so a backend without time ties still runs every test.
+     */
+    private suspend fun tied(ties: TieOrder, order: ScoreOrder = ScoreOrder.HIGHEST_FIRST): Leaderboard<String>? {
+        val store = store()
+        val settings = LeaderboardSettings("votes", order, refreshEvery = null, ties = ties)
+        if (!store.supports(ties)) {
+            assertThrows<IllegalArgumentException> { Leaderboard.open(scope, settings, store, LeaderboardKey.STRING, clock = clock) }
+            return null
+        }
+        return Leaderboard.open(scope, settings, store, LeaderboardKey.STRING, clock = clock)
+    }
+
+    @Test
+    public fun `equal scores rank earliest first when asked, and keys still tied rank by key`(): TestResult = real {
+        val board = tied(TieOrder.EARLIEST_FIRST) ?: return@real
+        board.record("alice", 10.0).getOrThrow()
+        clock.advance(1.seconds)
+        board.record("bob", 10.0).getOrThrow()
+        board.record("carol", 10.0).getOrThrow()
+        clock.advance(1.seconds)
+        board.record("dave", 20.0).getOrThrow()
+        board.record("erin", 5.0).getOrThrow()
+        assertEquals(listOf("dave", "alice", "carol", "bob", "erin"), board.top(10).getOrThrow().map { it.key })
+        assertEquals(2L, board.rank("alice").getOrThrow())
+        assertEquals(4L, board.rank("bob").getOrThrow())
+        assertEquals(listOf("alice", "carol", "bob"), board.around("carol", 1).getOrThrow().map { it.key })
+        assertEquals(listOf(3L, 4L), board.page(3, 2).getOrThrow().map { it.rank })
+    }
+
+    @Test
+    public fun `the latest change ranks first among equal scores when asked, so the latest vote wins`(): TestResult = real {
+        val board = tied(TieOrder.LATEST_FIRST) ?: return@real
+        board.add("alice", 1.0).getOrThrow()
+        clock.advance(1.seconds)
+        board.add("bob", 1.0).getOrThrow()
+        assertEquals(listOf("bob", "alice"), board.top(2).getOrThrow().map { it.key })
+        clock.advance(1.seconds)
+        board.add("alice", 1.0).getOrThrow()
+        clock.advance(1.seconds)
+        board.add("bob", 1.0).getOrThrow()
+        assertEquals(listOf("bob", "alice"), board.top(2).getOrThrow().map { it.key })
+        assertEquals(1L, board.rank("bob").getOrThrow())
+        assertEquals(2L, board.rank("alice").getOrThrow())
+    }
+
+    @Test
+    public fun `writing the score a key already has, or a best it does not beat, keeps when the score was reached`(): TestResult = real {
+        val board = tied(TieOrder.EARLIEST_FIRST) ?: return@real
+        board.recordBest("alice", 50.0).getOrThrow()
+        clock.advance(1.seconds)
+        board.recordBest("bob", 50.0).getOrThrow()
+        clock.advance(1.seconds)
+        assertEquals(50.0, board.recordBest("alice", 40.0).getOrThrow())
+        board.record("alice", 50.0).getOrThrow()
+        board.add("alice", 0.0).getOrThrow()
+        assertEquals(listOf("alice", "bob"), board.top(2).getOrThrow().map { it.key })
+        board.record("alice", 49.0).getOrThrow()
+        board.record("alice", 50.0).getOrThrow()
+        assertEquals(listOf("bob", "alice"), board.top(2).getOrThrow().map { it.key }, "a changed score was reached again later")
+    }
+
+    @Test
+    public fun `on a lowest-first board time ties still put the earliest or latest first, and keys ascend`(): TestResult = real {
+        val earliest = tied(TieOrder.EARLIEST_FIRST, ScoreOrder.LOWEST_FIRST) ?: return@real
+        earliest.record("bob", 30.0).getOrThrow()
+        clock.advance(1.seconds)
+        earliest.record("alice", 30.0).getOrThrow()
+        earliest.record("carol", 30.0).getOrThrow()
+        earliest.record("dave", 10.0).getOrThrow()
+        assertEquals(listOf("dave", "bob", "alice", "carol"), earliest.top(10).getOrThrow().map { it.key })
+        assertEquals(3L, earliest.rank("alice").getOrThrow())
+        earliest.close()
+        val latest = tied(TieOrder.LATEST_FIRST, ScoreOrder.LOWEST_FIRST) ?: return@real
+        latest.reset().getOrThrow()
+        latest.record("bob", 30.0).getOrThrow()
+        clock.advance(1.seconds)
+        latest.record("alice", 30.0).getOrThrow()
+        latest.record("carol", 30.0).getOrThrow()
+        assertEquals(listOf("alice", "carol", "bob"), latest.top(10).getOrThrow().map { it.key })
+        assertEquals(3L, latest.rank("bob").getOrThrow())
+    }
 
     @Test
     public fun `the highest score ranks first, and ties rank by key as Valkey orders them`(): TestResult = real {
