@@ -15,6 +15,11 @@ import java.nio.file.Path
 import kotlin.io.path.deleteRecursively
 
 // Images are pinned to a release line; the oldest engine versions Sculk supports are stated in the dialects.
+internal object Images {
+    const val MYSQL = "mysql:8.4"
+    const val MARIADB = "mariadb:11.8"
+    const val POSTGRES = "postgres:18.6-alpine"
+}
 
 class SqliteTest : EngineContract() {
     private val directory: Path = Files.createTempDirectory("sculk-sqlite")
@@ -26,7 +31,7 @@ class SqliteTest : EngineContract() {
 }
 
 class MySqlTest : EngineContract() {
-    private val container = MySQLContainer("mysql:8.4")
+    private val container = MySQLContainer(Images.MYSQL)
 
     override fun start(): DatabaseSettings {
         container.start()
@@ -44,7 +49,7 @@ class MySqlTest : EngineContract() {
 }
 
 class MariaDbTest : EngineContract() {
-    private val container = MariaDBContainer("mariadb:11.8")
+    private val container = MariaDBContainer(Images.MARIADB)
 
     override fun start(): DatabaseSettings {
         container.start()
@@ -62,7 +67,7 @@ class MariaDbTest : EngineContract() {
 }
 
 class PostgresTest : EngineContract() {
-    private val container = PostgreSQLContainer("postgres:18.6-alpine")
+    private val container = PostgreSQLContainer(Images.POSTGRES)
 
     override fun start(): DatabaseSettings {
         container.start()
@@ -79,5 +84,5 @@ class PostgresTest : EngineContract() {
     override fun stop() = container.stop()
 }
 
-private const val MYSQL_PORT = 3306
-private const val POSTGRES_PORT = 5432
+internal const val MYSQL_PORT = 3306
+internal const val POSTGRES_PORT = 5432

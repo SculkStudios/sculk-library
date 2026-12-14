@@ -139,7 +139,9 @@ public interface Leaderboard<K : Any> : SculkHandle {
          * [names] gives a key's display name for snapshots, such as a player's name from
          * `sculk-profiles`; a key without one shows as itself. Refreshes run in the scope's async
          * context, and one that fails is reported to [onFailure] once until a refresh succeeds again.
-         * [clock] decides the current period. Throws [IllegalStateException] when [scope] is closed.
+         * [clock] decides the current period and when each score was reached. Throws
+         * [IllegalStateException] when [scope] is closed, and [IllegalArgumentException] when [store]
+         * cannot rank ties by [LeaderboardSettings.ties] ([LeaderboardStore.supports]).
          */
         public fun <K : Any> open(
             scope: SculkScope,

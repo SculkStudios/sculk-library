@@ -126,14 +126,15 @@ public final class studio/sculk/leaderboard/LeaderboardPlaceholders$Companion {
 }
 
 public final class studio/sculk/leaderboard/LeaderboardSettings {
-	public synthetic fun <init> (Ljava/lang/String;Lstudio/sculk/leaderboard/ScoreOrder;Lstudio/sculk/leaderboard/LeaderboardPeriod;IILkotlin/time/Duration;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Ljava/lang/String;Lstudio/sculk/leaderboard/ScoreOrder;Lstudio/sculk/leaderboard/LeaderboardPeriod;IILkotlin/time/Duration;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Lstudio/sculk/leaderboard/ScoreOrder;Lstudio/sculk/leaderboard/LeaderboardPeriod;IILkotlin/time/Duration;Lstudio/sculk/leaderboard/TieOrder;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Lstudio/sculk/leaderboard/ScoreOrder;Lstudio/sculk/leaderboard/LeaderboardPeriod;IILkotlin/time/Duration;Lstudio/sculk/leaderboard/TieOrder;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getKeepPeriods ()I
 	public final fun getName ()Ljava/lang/String;
 	public final fun getOrder ()Lstudio/sculk/leaderboard/ScoreOrder;
 	public final fun getPeriod ()Lstudio/sculk/leaderboard/LeaderboardPeriod;
 	public final fun getRefreshEvery-FghU774 ()Lkotlin/time/Duration;
 	public final fun getSnapshotSize ()I
+	public final fun getTies ()Lstudio/sculk/leaderboard/TieOrder;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -157,22 +158,29 @@ public final class studio/sculk/leaderboard/LeaderboardSnapshot$Companion {
 
 public abstract interface class studio/sculk/leaderboard/LeaderboardStore {
 	public static final field Companion Lstudio/sculk/leaderboard/LeaderboardStore$Companion;
-	public abstract fun add (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;DLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun best (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;DLstudio/sculk/leaderboard/ScoreOrder;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun add (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;DLstudio/sculk/leaderboard/ScoreOrder;Lstudio/sculk/leaderboard/TieOrder;Ljava/time/Instant;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun best (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;DLstudio/sculk/leaderboard/ScoreOrder;Lstudio/sculk/leaderboard/TieOrder;Ljava/time/Instant;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun clear (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun clearBefore (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun position (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/leaderboard/ScoreOrder;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun range (Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/leaderboard/ScoreOrder;JILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun position (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/leaderboard/ScoreOrder;Lstudio/sculk/leaderboard/TieOrder;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun range (Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/leaderboard/ScoreOrder;Lstudio/sculk/leaderboard/TieOrder;JILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun remove (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun score (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun set (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;DLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun set (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;DLstudio/sculk/leaderboard/ScoreOrder;Lstudio/sculk/leaderboard/TieOrder;Ljava/time/Instant;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun size (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun supports (Lstudio/sculk/leaderboard/TieOrder;)Z
 }
 
 public final class studio/sculk/leaderboard/LeaderboardStore$Companion {
 	public final fun memory ()Lstudio/sculk/leaderboard/LeaderboardStore;
+	public final fun query (Lstudio/sculk/data/Database;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun query$default (Lstudio/sculk/leaderboard/LeaderboardStore$Companion;Lstudio/sculk/data/Database;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun sql (Lstudio/sculk/data/Database;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun sql$default (Lstudio/sculk/leaderboard/LeaderboardStore$Companion;Lstudio/sculk/data/Database;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/leaderboard/LeaderboardStore$DefaultImpls {
+	public static fun supports (Lstudio/sculk/leaderboard/LeaderboardStore;Lstudio/sculk/leaderboard/TieOrder;)Z
 }
 
 public final class studio/sculk/leaderboard/ScoreOrder : java/lang/Enum {
@@ -194,6 +202,15 @@ public final class studio/sculk/leaderboard/StoredScore {
 	public final fun getScore ()D
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/leaderboard/TieOrder : java/lang/Enum {
+	public static final field EARLIEST_FIRST Lstudio/sculk/leaderboard/TieOrder;
+	public static final field KEY Lstudio/sculk/leaderboard/TieOrder;
+	public static final field LATEST_FIRST Lstudio/sculk/leaderboard/TieOrder;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/leaderboard/TieOrder;
+	public static fun values ()[Lstudio/sculk/leaderboard/TieOrder;
 }
 
 public final class studio/sculk/leaderboard/testing/FakeLeaderboard : studio/sculk/leaderboard/Leaderboard {

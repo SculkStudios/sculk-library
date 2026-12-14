@@ -1,24 +1,32 @@
 package studio.sculk.leaderboard
 
 import studio.sculk.SculkResult
+import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Each period is a map for lookups and a list sorted ascending by score then member for positions; a
- * position is a binary search and a write moves part of the list, which stays fast to a few hundred
+ * Each period is a map for lookups and a list sorted ascending by score, tie then member for positions;
+ * a position is a binary search and a write moves part of the list, which stays fast to a few hundred
  * thousand members.
  */
 internal class MemoryLeaderboardStore : LeaderboardStore {
-    private class Period {
-        val scores = HashMap<String, Double>()
-        val sorted = ArrayList<StoredScore>()
+    private data class Held(val member: String, val score: Double, val tie: Long)
 
-        fun put(member: String, score: Double) {
-            scores.put(member, score)?.let { old -> sorted.removeAt(sorted.binarySearch(StoredScore(member, old), ASCENDING)) }
-            sorted.add(-(sorted.binarySearch(StoredScore(member, score), ASCENDING) + 1), StoredScore(member, score))
+    private class Period {
+        val scores = HashMap<String, Held>()
+        val sorted = ArrayList<Held>()
+
+        /** Holds [score] for [member]; a score that did not change keeps the tie it was reached with. */
+        fun put(member: String, score: Double, tie: Long) {
+            val old = scores[member]
+            if (old != null && old.score == score) return
+            if (old != null) sorted.removeAt(sorted.binarySearch(old, ASCENDING))
+            val held = Held(member, score, tie)
+            scores[member] = held
+            sorted.add(-(sorted.binarySearch(held, ASCENDING) + 1), held)
         }
 
-        fun ascendingIndex(member: String): Int? = scores[member]?.let { sorted.binarySearch(StoredScore(member, it), ASCENDING) }
+        fun ascendingIndex(member: String): Int? = scores[member]?.let { sorted.binarySearch(it, ASCENDING) }
     }
 
     private val periods = ConcurrentHashMap<Pair<String, String>, Period>()
@@ -28,29 +36,51 @@ internal class MemoryLeaderboardStore : LeaderboardStore {
         return synchronized(held) { held.block() }
     }
 
-    override suspend fun set(board: String, period: String, member: String, score: Double): SculkResult<Unit> =
-        SculkResult.success(period(board, period) { put(member, score) })
+    override suspend fun set(
+        board: String,
+        period: String,
+        member: String,
+        score: Double,
+        order: ScoreOrder,
+        ties: TieOrder,
+        at: Instant,
+    ): SculkResult<Unit> = SculkResult.success(period(board, period) { put(member, score, tieOf(order, ties, at)) })
 
-    override suspend fun best(board: String, period: String, member: String, score: Double, order: ScoreOrder): SculkResult<Double> =
-        SculkResult.success(
-            period(board, period) {
-                val held = scores[member]
-                if (held == null || better(score, held, order)) put(member, score)
-                scores.getValue(member)
-            },
-        )
-
-    override suspend fun add(board: String, period: String, member: String, delta: Double): SculkResult<Double> = SculkResult.success(
+    override suspend fun best(
+        board: String,
+        period: String,
+        member: String,
+        score: Double,
+        order: ScoreOrder,
+        ties: TieOrder,
+        at: Instant,
+    ): SculkResult<Double> = SculkResult.success(
         period(board, period) {
-            put(member, (scores[member] ?: 0.0) + delta)
-            scores.getValue(member)
+            val held = scores[member]
+            if (held == null || better(score, held.score, order)) put(member, score, tieOf(order, ties, at))
+            scores.getValue(member).score
+        },
+    )
+
+    override suspend fun add(
+        board: String,
+        period: String,
+        member: String,
+        delta: Double,
+        order: ScoreOrder,
+        ties: TieOrder,
+        at: Instant,
+    ): SculkResult<Double> = SculkResult.success(
+        period(board, period) {
+            put(member, (scores[member]?.score ?: 0.0) + delta, tieOf(order, ties, at))
+            scores.getValue(member).score
         },
     )
 
     override suspend fun score(board: String, period: String, member: String): SculkResult<Double?> =
-        SculkResult.success(period(board, period) { scores[member] })
+        SculkResult.success(period(board, period) { scores[member]?.score })
 
-    override suspend fun position(board: String, period: String, member: String, order: ScoreOrder): SculkResult<Long?> =
+    override suspend fun position(board: String, period: String, member: String, order: ScoreOrder, ties: TieOrder): SculkResult<Long?> =
         SculkResult.success(
             period(board, period) {
                 ascendingIndex(member)?.let { index ->
@@ -59,19 +89,22 @@ internal class MemoryLeaderboardStore : LeaderboardStore {
             },
         )
 
-    override suspend fun range(board: String, period: String, order: ScoreOrder, offset: Long, count: Int): SculkResult<List<StoredScore>> =
-        SculkResult.success(
-            period(board, period) {
-                if (offset >= sorted.size || count <= 0) return@period emptyList()
-                val start = offset.toInt()
-                val end = minOf(sorted.size.toLong(), offset + count).toInt()
-                if (order == ScoreOrder.LOWEST_FIRST) {
-                    sorted.subList(start, end).toList()
-                } else {
-                    (start until end).map { sorted[sorted.size - 1 - it] }
-                }
-            },
-        )
+    override suspend fun range(
+        board: String,
+        period: String,
+        order: ScoreOrder,
+        ties: TieOrder,
+        offset: Long,
+        count: Int,
+    ): SculkResult<List<StoredScore>> = SculkResult.success(
+        period(board, period) {
+            if (offset >= sorted.size || count <= 0) return@period emptyList()
+            val start = offset.toInt()
+            val end = minOf(sorted.size.toLong(), offset + count).toInt()
+            val indexes = if (order == ScoreOrder.LOWEST_FIRST) (start until end) else (start until end).map { sorted.size - 1 - it }
+            indexes.map { sorted[it].let { held -> StoredScore(held.member, held.score) } }
+        },
+    )
 
     override suspend fun size(board: String, period: String): SculkResult<Long> =
         SculkResult.success(period(board, period) { scores.size.toLong() })
@@ -95,10 +128,12 @@ internal class MemoryLeaderboardStore : LeaderboardStore {
         return SculkResult.success(Unit)
     }
 
+    override fun supports(ties: TieOrder): Boolean = true
+
     override fun toString(): String = "LeaderboardStore.memory(${periods.size} periods)"
 
-    companion object {
-        val ASCENDING: Comparator<StoredScore> = compareBy<StoredScore> { it.score }.thenBy { it.member }
+    private companion object {
+        val ASCENDING: Comparator<Held> = compareBy<Held> { it.score }.thenBy { it.tie }.thenBy { it.member }
 
         fun better(candidate: Double, held: Double, order: ScoreOrder): Boolean =
             if (order == ScoreOrder.HIGHEST_FIRST) candidate > held else candidate < held

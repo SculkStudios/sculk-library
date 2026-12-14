@@ -80,9 +80,36 @@ val page = kills.page(rank = 11, count = 10).getOrNull().orEmpty()
 
 - `ScoreOrder.HIGHEST_FIRST` ranks the highest score first, for kills and coins; `ScoreOrder.LOWEST_FIRST` the
   lowest, for times. `recordBest` keeps a score only when it ranks better.
-- Ranks count from 1. Equal scores rank by key, the same on every store.
+- Ranks count from 1. Equal scores rank by key unless the board says otherwise ([below](#equal-scores)).
 - A score must be finite: NaN or an infinity throws `IllegalArgumentException`. A store that fails, such as a
   database that is down, returns its failure.
+
+## Equal scores
+
+```kotlin
+import studio.sculk.leaderboard.LeaderboardSettings
+import studio.sculk.leaderboard.ScoreOrder
+import studio.sculk.leaderboard.TieOrder
+
+val votes = LeaderboardSettings("votes", ties = TieOrder.LATEST_FIRST)
+val race = LeaderboardSettings("race", order = ScoreOrder.LOWEST_FIRST, ties = TieOrder.EARLIEST_FIRST)
+```
+
+| `ties` | Equal scores rank | For |
+| --- | --- | --- |
+| `TieOrder.KEY` (default) | by key | anything; every store ranks this way |
+| `TieOrder.EARLIEST_FIRST` | whoever reached the score first | the first to 100 kills stays ahead of the second |
+| `TieOrder.LATEST_FIRST` | whoever reached the score last | the latest vote wins |
+
+- A key reached its score when the score last changed. Writing the score a key already has, or a `recordBest` that
+  keeps the old one, leaves that time alone, so a player cannot jump a tie by repeating a score.
+- Keys still tied after that rank by key: the greater first on a `HIGHEST_FIRST` board, the smaller first on a
+  `LOWEST_FIRST` one.
+- The memory and SQL stores keep the time with each score, and the SQL store ranks by it with the same single index,
+  so a tie order costs nothing at read time. They keep each tie as the board ranked it when written: change a
+  board's `order` or `ties` and old ties rank the new way once they are written again.
+- The Valkey store ranks ties by key only, as sorted sets do. Opening a board with another tie order on it throws
+  `IllegalArgumentException`; `store.supports(ties)` says beforehand, for a tie order read from a config.
 
 ## Daily, weekly and monthly boards
 
@@ -155,12 +182,14 @@ same template shape, inserting names and scores unparsed.
 | Store | Use it for | Ranks with |
 | --- | --- | --- |
 | `LeaderboardStore.memory()` | a minigame round, tests | a sorted list in memory |
-| `LeaderboardStore.sql(database)` | one server, or several sharing a database | an index on `(board, period, score, member)` in one table, `sculk_leaderboards` |
+| `LeaderboardStore.sql(database)` | one server, or several sharing a database | an index on `(board, period, score, tie, member)` in one table, `sculk_leaderboards` |
 | `LeaderboardStore.valkey(scope, connection)` | a network sharing boards live | a Valkey sorted set per board period |
+| `LeaderboardStore.query(database, ...)` | a table your plugin already keeps | your table and its index, read-only ([below](#rank-from-your-own-table)) |
 
-The SQL store creates its table and index when missing, on SQLite, MySQL, MariaDB and PostgreSQL. A rank is one
-indexed count and the first entries one indexed range read, so a large board stays quick. Every board can share
-one store.
+The SQL store creates its table and index when missing, on SQLite, MySQL, MariaDB and PostgreSQL, and keeps them up
+to date with [migrations](/guides/databases/) recorded in `sculk_leaderboards_history`: a table made before tie
+orders existed gains its `tie` column in place. A rank is one indexed count and the first entries one indexed range
+read, whatever the tie order, so a large board stays quick. Every board can share one store.
 
 The Valkey store is in `sculk-leaderboards-valkey` and takes the `ValkeyConnection` your plugin already opened with
 [`sculk-valkey`](/guides/caching/#shared-through-valkey); Lettuce is not bundled. It needs any Valkey, or Redis 6.2
@@ -169,6 +198,56 @@ and later.
 <Aside type="caution">
 A store keeps what it is given. Rank by UUID rather than by name, so a renamed player keeps their place.
 </Aside>
+
+## Rank from your own table
+
+A plugin moving to Sculk often already keeps the numbers a board ranks, such as a vote plugin's `vote_players`
+table with a `votes` count and a `lastVote` time. `LeaderboardStore.query` ranks straight from that table, so
+there is no second copy of every score to keep in step:
+
+```kotlin
+import studio.sculk.getOrThrow
+import studio.sculk.leaderboard.Leaderboard
+import studio.sculk.leaderboard.LeaderboardKey
+import studio.sculk.leaderboard.LeaderboardSettings
+import studio.sculk.leaderboard.LeaderboardStore
+import studio.sculk.leaderboard.TieOrder
+
+// The plugin's existing table: vote_players(uuid VARCHAR(36) PRIMARY KEY, votes INT, lastVote BIGINT).
+val voters = LeaderboardStore.query(
+    database,
+    table = "vote_players",
+    member = "uuid",
+    score = "votes",
+    time = "lastVote",
+).getOrThrow()
+val topVoters = Leaderboard.open(
+    sculk.scope,
+    LeaderboardSettings("votes", ties = TieOrder.LATEST_FIRST),
+    voters,
+    LeaderboardKey.UUID,
+)
+```
+
+```sql title="One index serves rank, top and around"
+CREATE INDEX vote_players_rank ON vote_players (votes, lastVote, uuid);
+```
+
+- The plugin keeps writing its table as it always has; the board reads it on every call and refresh. The store
+  never writes: `record`, `add`, `recordBest`, `remove` and `reset` fail with `SculkFailure.UnsupportedCapability`.
+- `member` holds each key as its `LeaderboardKey` writes it, a dashed UUID for `LeaderboardKey.UUID`; a PostgreSQL
+  `uuid` column works as it is. `score` is any numeric column, one row per member. A row whose score is null has no
+  entry.
+- `time` is optional and is any column that sorts by time, such as epoch milliseconds or a timestamp. With it the
+  board can rank ties by `EARLIEST_FIRST` or `LATEST_FIRST`, and a row whose time is null has no entry; without it
+  only `TieOrder.KEY` opens.
+- `period` is optional and names a column holding the board's period ids (`d2026-12-14`, `w2026-12-14`,
+  `m2026-12`, or `all`), so one table serves a daily, weekly or monthly board. Without it the table is one all-time
+  board, and a board with another period fails its reads. Old periods' rows are yours to keep or delete.
+- Names are matched exactly as written, as `sculk-data` repositories create them, and checked when the store opens:
+  a missing table or column fails then, not on the first read.
+- With an index on the period column if any, then score, time and member, as above, a rank is one indexed count.
+  Equal keys rank by the member column's collation.
 
 ## Threading
 

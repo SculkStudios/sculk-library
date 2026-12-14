@@ -27,6 +27,13 @@ internal class StoreBackedLeaderboard<K : Any>(
     private val onFailure: FailureReporter,
 ) : Leaderboard<K> {
     private val board = settings.name
+
+    init {
+        require(store.supports(settings.ties)) {
+            "$store cannot rank equal scores by TieOrder.${settings.ties}, which board '$board' asks for; " +
+                "use TieOrder.KEY, or a store that ranks by time."
+        }
+    }
     private val closed = AtomicBoolean()
     private val current = AtomicReference<LeaderboardSnapshot<K>>(LeaderboardSnapshot(emptyList(), emptyMap(), "", Instant.EPOCH))
     private val listeners = CopyOnWriteArrayList<(LeaderboardSnapshot<K>) -> Unit>()
@@ -78,27 +85,27 @@ internal class StoreBackedLeaderboard<K : Any>(
 
     override suspend fun record(key: K, score: Double): SculkResult<Unit> {
         requireFinite(score)
-        return period().flatMap { store.set(board, it, member(key), score) }
+        return period().flatMap { store.set(board, it, member(key), score, settings.order, settings.ties, clock.now()) }
     }
 
     override suspend fun recordBest(key: K, score: Double): SculkResult<Double> {
         requireFinite(score)
-        return period().flatMap { store.best(board, it, member(key), score, settings.order) }
+        return period().flatMap { store.best(board, it, member(key), score, settings.order, settings.ties, clock.now()) }
     }
 
     override suspend fun add(key: K, delta: Double): SculkResult<Double> {
         requireFinite(delta)
-        return period().flatMap { store.add(board, it, member(key), delta) }
+        return period().flatMap { store.add(board, it, member(key), delta, settings.order, settings.ties, clock.now()) }
     }
 
     override suspend fun score(key: K): SculkResult<Double?> = period().flatMap { store.score(board, it, member(key)) }
 
     override suspend fun rank(key: K): SculkResult<Long?> =
-        period().flatMap { store.position(board, it, member(key), settings.order) }.map { it?.plus(1) }
+        period().flatMap { store.position(board, it, member(key), settings.order, settings.ties) }.map { it?.plus(1) }
 
     override suspend fun entry(key: K): SculkResult<LeaderboardEntry<K>?> = period().flatMap { id ->
         val member = member(key)
-        store.position(board, id, member, settings.order).flatMap { position ->
+        store.position(board, id, member, settings.order, settings.ties).flatMap { position ->
             if (position == null) return@flatMap SculkResult.success(null)
             store.score(board, id, member).map { score -> score?.let { LeaderboardEntry(position + 1, key, it) } }
         }
@@ -115,7 +122,7 @@ internal class StoreBackedLeaderboard<K : Any>(
     override suspend fun around(key: K, count: Int): SculkResult<List<LeaderboardEntry<K>>> {
         require(count >= 0) { "count is zero or more, not $count." }
         return period().flatMap { id ->
-            store.position(board, id, member(key), settings.order).flatMap { position ->
+            store.position(board, id, member(key), settings.order, settings.ties).flatMap { position ->
                 if (position == null) return@flatMap SculkResult.success(emptyList())
                 val first = maxOf(0L, position - count)
                 read(id, first, (position - first + count + 1).toInt())
@@ -124,7 +131,7 @@ internal class StoreBackedLeaderboard<K : Any>(
     }
 
     private suspend fun read(period: String, offset: Long, count: Int): SculkResult<List<LeaderboardEntry<K>>> =
-        store.range(board, period, settings.order, offset, count).map { scores ->
+        store.range(board, period, settings.order, settings.ties, offset, count).map { scores ->
             scores.mapIndexedNotNull { index, stored ->
                 keys.decode(stored.member)?.let { LeaderboardEntry(offset + index + 1, it, stored.score) }
             }

@@ -3,15 +3,18 @@ package studio.sculk.leaderboard
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.data.Database
+import studio.sculk.data.MigrationScript
 import studio.sculk.flatMap
 import studio.sculk.map
 import java.sql.Connection
 import java.sql.PreparedStatement
+import java.time.Instant
 
 /**
- * One table for every board: a row per board, period and member, keyed by all three, and an index on
- * board, period, score and member, so a position is one indexed count and a page one indexed range read.
- * Values are always statement parameters; the table name is checked to be a plain identifier.
+ * One table for every board: a row per board, period and member, keyed by all three, with the member's
+ * oriented tie ([tieOf]), and an index on board, period, score, tie and member, so a position is one
+ * indexed count and a page one indexed range read whatever the tie order. Values are always statement
+ * parameters; the table name is checked to be a plain identifier.
  */
 internal class SqlLeaderboardStore private constructor(
     private val database: Database,
@@ -19,63 +22,126 @@ internal class SqlLeaderboardStore private constructor(
     private val engine: Engine,
 ) : LeaderboardStore {
     /** The SQL the four engines disagree about. */
-    internal enum class Engine(val upsert: String, val existing: String, val incoming: String) {
-        SQLITE("ON CONFLICT (board, period, member) DO UPDATE SET", "%s.score", "excluded.score"),
-        POSTGRES("ON CONFLICT (board, period, member) DO UPDATE SET", "%s.score", "excluded.score"),
-        MYSQL("ON DUPLICATE KEY UPDATE", "score", "VALUES(score)"),
+    internal enum class Engine(val upsert: String, val existing: String, val incoming: String, val rowValues: Boolean) {
+        SQLITE("ON CONFLICT (board, period, member) DO UPDATE SET", "%s.%s", "excluded.%s", rowValues = true),
+        POSTGRES("ON CONFLICT (board, period, member) DO UPDATE SET", "%s.%s", "excluded.%s", rowValues = true),
+
+        // MySQL and MariaDB range-scan an expanded OR, not a row comparison.
+        MYSQL("ON DUPLICATE KEY UPDATE", "%2\$s", "VALUES(%s)", rowValues = false),
     }
 
-    private val existing = engine.existing.format(table)
+    /** The statements the store runs on [engine]; every value is a parameter. */
+    internal class Statements(private val table: String, private val engine: Engine) {
+        private val held = engine.existing.format(table, "score")
+        private val given = engine.incoming.format("score")
+        private val heldTie = engine.existing.format(table, "tie")
+        private val givenTie = engine.incoming.format("tie")
+        private val inPeriod = "FROM $table WHERE board = ? AND period = ?"
 
-    private fun insert(assignment: String): String =
-        "INSERT INTO $table (board, period, member, score) VALUES (?, ?, ?, ?) ${engine.upsert} score = $assignment"
+        // The tie is assigned first: MySQL evaluates assignments in order, so it must still see the old score.
+        private fun insert(newScore: String): String =
+            "INSERT INTO $table (board, period, member, score, tie) VALUES (?, ?, ?, ?, ?) ${engine.upsert} " +
+                "tie = CASE WHEN $newScore = $held THEN $heldTie ELSE $givenTie END, score = $newScore"
 
-    private val setSql = insert(engine.incoming)
-    private val addSql = insert("$existing + ${engine.incoming}")
-    private val highestSql = insert("CASE WHEN ${engine.incoming} > $existing THEN ${engine.incoming} ELSE $existing END")
-    private val lowestSql = insert("CASE WHEN ${engine.incoming} < $existing THEN ${engine.incoming} ELSE $existing END")
-    private val scoreSql = "SELECT score FROM $table WHERE board = ? AND period = ? AND member = ?"
-    private val inPeriod = "FROM $table WHERE board = ? AND period = ?"
-    private val aboveDescending = "SELECT COUNT(*) $inPeriod AND (score > ? OR (score = ? AND member > ?))"
-    private val aboveAscending = "SELECT COUNT(*) $inPeriod AND (score < ? OR (score = ? AND member < ?))"
-    private val descending = "SELECT member, score $inPeriod ORDER BY score DESC, member DESC LIMIT ? OFFSET ?"
-    private val ascending = "SELECT member, score $inPeriod ORDER BY score ASC, member ASC LIMIT ? OFFSET ?"
+        private fun above(than: String): String = if (engine.rowValues) {
+            "(score, tie, member) $than (?, ?, ?)"
+        } else {
+            "(score $than ? OR (score = ? AND (tie $than ? OR (tie = ? AND member $than ?))))"
+        }
 
-    override suspend fun set(board: String, period: String, member: String, score: Double): SculkResult<Unit> =
-        database.connection { connection -> connection.write(setSql, board, period, member, score) }.flatMap { SculkResult.success(Unit) }
+        val set = insert(given)
+        val add = insert("$held + $given")
+        val highest = insert("CASE WHEN $given > $held THEN $given ELSE $held END")
+        val lowest = insert("CASE WHEN $given < $held THEN $given ELSE $held END")
+        val score = "SELECT score, tie FROM $table WHERE board = ? AND period = ? AND member = ?"
 
-    override suspend fun best(board: String, period: String, member: String, score: Double, order: ScoreOrder): SculkResult<Double> =
-        writeAndRead(if (order == ScoreOrder.HIGHEST_FIRST) highestSql else lowestSql, board, period, member, score)
+        /** Binds board and period, then score, tie and member; on MySQL and MariaDB score and tie twice each. */
+        val aboveDescending = "SELECT COUNT(*) $inPeriod AND ${above(">")}"
+        val aboveAscending = "SELECT COUNT(*) $inPeriod AND ${above("<")}"
+        val descending = "SELECT member, score $inPeriod ORDER BY score DESC, tie DESC, member DESC LIMIT ? OFFSET ?"
+        val ascending = "SELECT member, score $inPeriod ORDER BY score ASC, tie ASC, member ASC LIMIT ? OFFSET ?"
+    }
 
-    override suspend fun add(board: String, period: String, member: String, delta: Double): SculkResult<Double> =
-        writeAndRead(addSql, board, period, member, delta)
+    private val sql = Statements(table, engine)
+
+    override suspend fun set(
+        board: String,
+        period: String,
+        member: String,
+        score: Double,
+        order: ScoreOrder,
+        ties: TieOrder,
+        at: Instant,
+    ): SculkResult<Unit> = database.connection { connection ->
+        connection.write(sql.set, board, period, member, score, tieOf(order, ties, at))
+    }.flatMap { SculkResult.success(Unit) }
+
+    override suspend fun best(
+        board: String,
+        period: String,
+        member: String,
+        score: Double,
+        order: ScoreOrder,
+        ties: TieOrder,
+        at: Instant,
+    ): SculkResult<Double> {
+        val statement = if (order == ScoreOrder.HIGHEST_FIRST) sql.highest else sql.lowest
+        return writeAndRead(statement, board, period, member, score, tieOf(order, ties, at))
+    }
+
+    override suspend fun add(
+        board: String,
+        period: String,
+        member: String,
+        delta: Double,
+        order: ScoreOrder,
+        ties: TieOrder,
+        at: Instant,
+    ): SculkResult<Double> = writeAndRead(sql.add, board, period, member, delta, tieOf(order, ties, at))
 
     // The write and the read share a transaction, so the score returned is the one this write left.
-    private suspend fun writeAndRead(sql: String, board: String, period: String, member: String, value: Double): SculkResult<Double> =
-        database.transaction {
-            database.connection { connection ->
-                connection.write(sql, board, period, member, value)
-                checkNotNull(connection.readScore(board, period, member)) { "The row just written to $table is missing." }
-            }
-        }.flatMap { it }
+    private suspend fun writeAndRead(
+        sql: String,
+        board: String,
+        period: String,
+        member: String,
+        value: Double,
+        tie: Long,
+    ): SculkResult<Double> = database.transaction {
+        database.connection { connection ->
+            connection.write(sql, board, period, member, value, tie)
+            checkNotNull(connection.read(board, period, member)) { "The row just written to $table is missing." }.first
+        }
+    }.flatMap { it }
 
     override suspend fun score(board: String, period: String, member: String): SculkResult<Double?> =
-        database.connection { connection -> connection.readScore(board, period, member) }
+        database.connection { connection -> connection.read(board, period, member)?.first }
 
-    override suspend fun position(board: String, period: String, member: String, order: ScoreOrder): SculkResult<Long?> =
+    override suspend fun position(board: String, period: String, member: String, order: ScoreOrder, ties: TieOrder): SculkResult<Long?> =
         database.connection { connection ->
-            val score = connection.readScore(board, period, member) ?: return@connection null
-            val sql = if (order == ScoreOrder.HIGHEST_FIRST) aboveDescending else aboveAscending
-            connection.prepareStatement(sql).use { statement ->
-                statement.bind(board, period, score, score, member)
+            val (score, tie) = connection.read(board, period, member) ?: return@connection null
+            val above = if (order == ScoreOrder.HIGHEST_FIRST) sql.aboveDescending else sql.aboveAscending
+            connection.prepareStatement(above).use { statement ->
+                if (engine.rowValues) {
+                    statement.bind(board, period, score, tie, member)
+                } else {
+                    statement.bind(board, period, score, score, tie, tie, member)
+                }
                 statement.executeQuery().use { rows -> if (rows.next()) rows.getLong(1) else 0L }
             }
         }
 
-    override suspend fun range(board: String, period: String, order: ScoreOrder, offset: Long, count: Int): SculkResult<List<StoredScore>> {
+    override suspend fun range(
+        board: String,
+        period: String,
+        order: ScoreOrder,
+        ties: TieOrder,
+        offset: Long,
+        count: Int,
+    ): SculkResult<List<StoredScore>> {
         if (count <= 0) return SculkResult.success(emptyList())
         return database.connection { connection ->
-            connection.prepareStatement(if (order == ScoreOrder.HIGHEST_FIRST) descending else ascending).use { statement ->
+            connection.prepareStatement(if (order == ScoreOrder.HIGHEST_FIRST) sql.descending else sql.ascending).use { statement ->
                 statement.bind(board, period, count, offset)
                 statement.executeQuery().use { rows ->
                     buildList { while (rows.next()) add(StoredScore(rows.getString(1), rows.getDouble(2))) }
@@ -101,10 +167,14 @@ internal class SqlLeaderboardStore private constructor(
     override suspend fun clearBefore(board: String, period: String): SculkResult<Unit> =
         database.connection { connection -> connection.write("DELETE FROM $table WHERE board = ? AND period < ?", board, period) }.map { }
 
-    private fun Connection.readScore(board: String, period: String, member: String): Double? = prepareStatement(scoreSql).use { statement ->
-        statement.bind(board, period, member)
-        statement.executeQuery().use { rows -> if (rows.next()) rows.getDouble(1) else null }
-    }
+    override fun supports(ties: TieOrder): Boolean = true
+
+    /** [member]'s score and tie, or null when it has none. */
+    private fun Connection.read(board: String, period: String, member: String): Pair<Double, Long>? =
+        prepareStatement(sql.score).use { statement ->
+            statement.bind(board, period, member)
+            statement.executeQuery().use { rows -> if (rows.next()) rows.getDouble(1) to rows.getLong(2) else null }
+        }
 
     private fun Connection.write(sql: String, vararg values: Any): Int = prepareStatement(sql).use { statement ->
         statement.bind(*values)
@@ -126,50 +196,88 @@ internal class SqlLeaderboardStore private constructor(
     override fun toString(): String = "LeaderboardStore.sql(${database.name}, $table)"
 
     companion object {
-        private val IDENTIFIER = Regex("[a-z_][a-z0-9_]{0,62}")
+        private val IDENTIFIER = Regex("[a-z_][a-z0-9_]{0,47}")
 
         suspend fun open(database: Database, table: String): SculkResult<LeaderboardStore> {
-            require(IDENTIFIER.matches(table)) { "A leaderboard table is a lower-case identifier of at most 63 characters, not '$table'." }
+            require(IDENTIFIER.matches(table)) { "A leaderboard table is a lower-case identifier of at most 48 characters, not '$table'." }
+            val engine = when (val detected = detect(database, "SQL leaderboards")) {
+                is SculkResult.Success -> detected.value
+                is SculkFailure -> return detected
+            }
+            return database.migrate(migrations(table, engine), "${table}_history")
+                .flatMap { SculkResult.success(SqlLeaderboardStore(database, table, engine)) }
+        }
+
+        /** The engine behind [database], or [SculkFailure.UnsupportedCapability] naming [capability] for one Sculk does not rank on. */
+        suspend fun detect(database: Database, capability: String): SculkResult<Engine> {
             val product = when (val read = database.connection { it.metaData.databaseProductName }) {
                 is SculkResult.Success -> read.value
                 is SculkFailure -> return read
             }
-            val engine = when {
-                product.contains("SQLite", ignoreCase = true) -> Engine.SQLITE
+            return when {
+                product.contains("SQLite", ignoreCase = true) -> SculkResult.success(Engine.SQLITE)
 
-                product.contains("PostgreSQL", ignoreCase = true) -> Engine.POSTGRES
+                product.contains("PostgreSQL", ignoreCase = true) -> SculkResult.success(Engine.POSTGRES)
 
-                product.contains("MySQL", ignoreCase = true) || product.contains("MariaDB", ignoreCase = true) -> Engine.MYSQL
+                product.contains("MySQL", ignoreCase = true) || product.contains("MariaDB", ignoreCase = true) ->
+                    SculkResult.success(Engine.MYSQL)
 
-                else -> return SculkFailure.UnsupportedCapability(
-                    "SQL leaderboards",
-                    "$product is not SQLite, MySQL, MariaDB or PostgreSQL",
-                )
+                else -> SculkFailure.UnsupportedCapability(capability, "$product is not SQLite, MySQL, MariaDB or PostgreSQL")
             }
-            return database.connection { connection -> createSchema(connection, table, engine) }
-                .flatMap { SculkResult.success(SqlLeaderboardStore(database, table, engine)) }
         }
 
-        // Members order byte by byte on every engine, as Valkey orders them, so ties rank alike on each backend.
-        private fun createSchema(connection: Connection, table: String, engine: Engine) {
-            val member = when (engine) {
-                Engine.POSTGRES -> "VARCHAR(128) COLLATE \"C\" NOT NULL"
-                else -> "VARCHAR(128) NOT NULL"
-            }
-            val options = if (engine == Engine.MYSQL) " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin" else ""
-            connection.createStatement().use { statement ->
-                statement.execute(
-                    "CREATE TABLE IF NOT EXISTS $table (board VARCHAR(48) NOT NULL, period VARCHAR(16) NOT NULL, member $member, " +
-                        "score DOUBLE PRECISION NOT NULL, PRIMARY KEY (board, period, member))$options",
-                )
-            }
+        /**
+         * The table's history. Applied scripts are checksummed, so their text never changes; a new shape
+         * is a new version. Members order byte by byte on every engine, as Valkey orders them, so ties
+         * rank alike on each backend.
+         */
+        fun migrations(table: String, engine: Engine): List<MigrationScript> {
             val index = "${table}_rank"
-            // MySQL has no CREATE INDEX IF NOT EXISTS, so every engine looks first.
-            val exists = connection.metaData.getIndexInfo(null, null, table, false, false).use { rows ->
-                generateSequence { if (rows.next()) rows.getString("INDEX_NAME") else null }.any { it.equals(index, ignoreCase = true) }
-            }
-            if (!exists) {
-                connection.createStatement().use { it.execute("CREATE INDEX $index ON $table (board, period, score, member)") }
+            val columns = "board VARCHAR(48) NOT NULL, period VARCHAR(16) NOT NULL"
+            val primaryKey = "PRIMARY KEY (board, period, member)"
+            return when (engine) {
+                Engine.MYSQL -> listOf(
+                    MigrationScript(
+                        1,
+                        "Create the leaderboard table",
+                        listOf(
+                            "CREATE TABLE IF NOT EXISTS $table ($columns, member VARCHAR(128) NOT NULL, score DOUBLE PRECISION NOT NULL, " +
+                                "$primaryKey, INDEX $index (board, period, score, member)) " +
+                                "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin",
+                        ),
+                    ),
+                    MigrationScript(
+                        2,
+                        "Rank equal scores by when they were reached",
+                        listOf(
+                            "ALTER TABLE $table ADD COLUMN tie BIGINT NOT NULL DEFAULT 0, DROP INDEX $index, " +
+                                "ADD INDEX $index (board, period, score, tie, member)",
+                        ),
+                    ),
+                )
+
+                Engine.SQLITE, Engine.POSTGRES -> {
+                    val member = if (engine == Engine.POSTGRES) "VARCHAR(128) COLLATE \"C\" NOT NULL" else "VARCHAR(128) NOT NULL"
+                    listOf(
+                        MigrationScript(
+                            1,
+                            "Create the leaderboard table",
+                            listOf(
+                                "CREATE TABLE IF NOT EXISTS $table ($columns, member $member, score DOUBLE PRECISION NOT NULL, $primaryKey)",
+                                "CREATE INDEX IF NOT EXISTS $index ON $table (board, period, score, member)",
+                            ),
+                        ),
+                        MigrationScript(
+                            2,
+                            "Rank equal scores by when they were reached",
+                            listOf(
+                                "ALTER TABLE $table ADD COLUMN tie BIGINT NOT NULL DEFAULT 0",
+                                "DROP INDEX $index",
+                                "CREATE INDEX $index ON $table (board, period, score, tie, member)",
+                            ),
+                        ),
+                    )
+                }
             }
         }
     }
