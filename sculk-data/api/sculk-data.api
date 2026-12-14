@@ -45,6 +45,7 @@ public abstract interface class studio/sculk/data/Database : studio/sculk/SculkH
 	public static final field Companion Lstudio/sculk/data/Database$Companion;
 	public abstract fun connection (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun connectionAsync (Lstudio/sculk/execution/SculkScope;Ljava/util/function/Function;)Ljava/util/concurrent/CompletableFuture;
+	public fun getEngine ()Lstudio/sculk/data/DatabaseEngine;
 	public abstract fun getName ()Ljava/lang/String;
 	public fun inspect (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun isClosed ()Z
@@ -56,6 +57,7 @@ public abstract interface class studio/sculk/data/Database : studio/sculk/SculkH
 	public static fun openAsync (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/data/DatabaseSettings;Lstudio/sculk/FailureReporter;)Ljava/util/concurrent/CompletableFuture;
 	public fun plan (Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Ljava/lang/String;Lstudio/sculk/data/RepositoryOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun plan$default (Lstudio/sculk/data/Database;Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Ljava/lang/String;Lstudio/sculk/data/RepositoryOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public fun quote (Ljava/lang/String;)Ljava/lang/String;
 	public fun repository (Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Ljava/lang/String;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun repository (Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun repository (Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Ljava/lang/String;Lstudio/sculk/data/RepositoryOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -74,12 +76,14 @@ public final class studio/sculk/data/Database$Companion {
 
 public final class studio/sculk/data/Database$DefaultImpls {
 	public static fun connectionAsync (Lstudio/sculk/data/Database;Lstudio/sculk/execution/SculkScope;Ljava/util/function/Function;)Ljava/util/concurrent/CompletableFuture;
+	public static fun getEngine (Lstudio/sculk/data/Database;)Lstudio/sculk/data/DatabaseEngine;
 	public static fun inspect (Lstudio/sculk/data/Database;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun migrate$default (Lstudio/sculk/data/Database;Ljava/util/List;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static fun migrateAsync (Lstudio/sculk/data/Database;Lstudio/sculk/execution/SculkScope;Ljava/util/List;)Ljava/util/concurrent/CompletableFuture;
 	public static fun migrateAsync (Lstudio/sculk/data/Database;Lstudio/sculk/execution/SculkScope;Ljava/util/List;Ljava/lang/String;)Ljava/util/concurrent/CompletableFuture;
 	public static fun plan (Lstudio/sculk/data/Database;Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Ljava/lang/String;Lstudio/sculk/data/RepositoryOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun plan$default (Lstudio/sculk/data/Database;Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Ljava/lang/String;Lstudio/sculk/data/RepositoryOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static fun quote (Lstudio/sculk/data/Database;Ljava/lang/String;)Ljava/lang/String;
 	public static fun repository (Lstudio/sculk/data/Database;Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Ljava/lang/String;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun repository (Lstudio/sculk/data/Database;Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Ljava/lang/String;Lstudio/sculk/data/RepositoryOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun transaction (Lstudio/sculk/data/Database;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -199,10 +203,20 @@ public final class studio/sculk/data/DatabaseFailure$QueryFailed : studio/sculk/
 }
 
 public final class studio/sculk/data/DatabaseFailure$SchemaDrift : studio/sculk/data/DatabaseFailure {
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/data/DatabaseFailure$SchemaDrift$Kind;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/data/DatabaseFailure$SchemaDrift$Kind;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun getDatabase ()Ljava/lang/String;
 	public final fun getDetail ()Ljava/lang/String;
+	public final fun getKind ()Lstudio/sculk/data/DatabaseFailure$SchemaDrift$Kind;
 	public fun getMessage ()Ljava/lang/String;
+}
+
+public final class studio/sculk/data/DatabaseFailure$SchemaDrift$Kind : java/lang/Enum {
+	public static final field DIFFERENCE Lstudio/sculk/data/DatabaseFailure$SchemaDrift$Kind;
+	public static final field POSSIBLE_RENAME Lstudio/sculk/data/DatabaseFailure$SchemaDrift$Kind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/data/DatabaseFailure$SchemaDrift$Kind;
+	public static fun values ()[Lstudio/sculk/data/DatabaseFailure$SchemaDrift$Kind;
 }
 
 public final class studio/sculk/data/DatabaseFailure$SchemaRefused : studio/sculk/data/DatabaseFailure {
@@ -272,6 +286,7 @@ public final class studio/sculk/data/DatabaseStats {
 
 public abstract interface class studio/sculk/data/Dialect {
 	public fun beginReadOnly (Ljava/sql/Connection;)V
+	public fun columnDefault (Lstudio/sculk/data/ColumnType;ZLjava/lang/Object;)Ljava/lang/String;
 	public abstract fun columnType (Lstudio/sculk/data/ColumnType;Z)Ljava/lang/String;
 	public fun createIndex (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Z)Ljava/lang/String;
 	public fun endReadOnly (Ljava/sql/Connection;)V
@@ -298,6 +313,7 @@ public abstract interface class studio/sculk/data/Dialect {
 
 public final class studio/sculk/data/Dialect$DefaultImpls {
 	public static fun beginReadOnly (Lstudio/sculk/data/Dialect;Ljava/sql/Connection;)V
+	public static fun columnDefault (Lstudio/sculk/data/Dialect;Lstudio/sculk/data/ColumnType;ZLjava/lang/Object;)Ljava/lang/String;
 	public static fun createIndex (Lstudio/sculk/data/Dialect;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Z)Ljava/lang/String;
 	public static fun endReadOnly (Lstudio/sculk/data/Dialect;Ljava/sql/Connection;)V
 	public static fun getForUpdate (Lstudio/sculk/data/Dialect;)Ljava/lang/String;
@@ -433,6 +449,7 @@ public final class studio/sculk/data/Query$Companion {
 }
 
 public final class studio/sculk/data/QueryKt {
+	public static final fun caseWhen (Lstudio/sculk/data/Condition;Lstudio/sculk/data/Assignment;Lstudio/sculk/data/Assignment;)Lstudio/sculk/data/Assignment;
 	public static final fun like (Lstudio/sculk/data/Field;Ljava/lang/String;)Lstudio/sculk/data/Condition;
 	public static final fun likeLiteral (Ljava/lang/String;)Ljava/lang/String;
 }
@@ -488,11 +505,14 @@ public final class studio/sculk/data/SchemaMode : java/lang/Enum {
 }
 
 public final class studio/sculk/data/SchemaPlan {
-	public fun <init> (Ljava/lang/String;ZLjava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;)V
+	public fun <init> (Ljava/lang/String;ZLjava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/String;ZLjava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getAddedColumns ()Ljava/util/List;
 	public final fun getCreatedIndexes ()Ljava/util/List;
 	public final fun getCreatesTable ()Z
 	public final fun getDrift ()Ljava/util/List;
+	public final fun getFilledColumns ()Ljava/util/List;
+	public final fun getPossibleRenames ()Ljava/util/List;
 	public final fun getRefusals ()Ljava/util/List;
 	public final fun getStatements ()Ljava/util/List;
 	public final fun getTable ()Ljava/lang/String;
@@ -573,11 +593,12 @@ public final class studio/sculk/data/TransactionRetry$Companion {
 
 public final class studio/sculk/data/testing/FakeDatabase : studio/sculk/data/Database {
 	public fun <init> ()V
-	public fun <init> (Ljava/lang/String;Lstudio/sculk/time/SculkClock;)V
-	public synthetic fun <init> (Ljava/lang/String;Lstudio/sculk/time/SculkClock;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Lstudio/sculk/time/SculkClock;Lstudio/sculk/data/DatabaseEngine;)V
+	public synthetic fun <init> (Ljava/lang/String;Lstudio/sculk/time/SculkClock;Lstudio/sculk/data/DatabaseEngine;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun close ()V
 	public fun connection (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun connectionAsync (Lstudio/sculk/execution/SculkScope;Ljava/util/function/Function;)Ljava/util/concurrent/CompletableFuture;
+	public fun getEngine ()Lstudio/sculk/data/DatabaseEngine;
 	public final fun getFaults ()Lstudio/sculk/testing/Faults;
 	public fun getName ()Ljava/lang/String;
 	public fun inspect (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -586,6 +607,7 @@ public final class studio/sculk/data/testing/FakeDatabase : studio/sculk/data/Da
 	public fun migrateAsync (Lstudio/sculk/execution/SculkScope;Ljava/util/List;)Ljava/util/concurrent/CompletableFuture;
 	public fun migrateAsync (Lstudio/sculk/execution/SculkScope;Ljava/util/List;Ljava/lang/String;)Ljava/util/concurrent/CompletableFuture;
 	public fun plan (Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Ljava/lang/String;Lstudio/sculk/data/RepositoryOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun quote (Ljava/lang/String;)Ljava/lang/String;
 	public fun repository (Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Ljava/lang/String;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun repository (Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun repository (Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Ljava/lang/String;Lstudio/sculk/data/RepositoryOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

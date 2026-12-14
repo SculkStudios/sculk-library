@@ -76,11 +76,29 @@ public sealed class DatabaseFailure : SculkFailure() {
 
     /**
      * A repository's table differs from its entity in a way the additive migrator does not change on
-     * its own, such as a renamed property or a changed type, described by [detail]. Reported to the
-     * database's `onFailure`; the repository opens anyway.
+     * its own, described by [detail], and [kind] says how sure that is. Reported to the database's
+     * `onFailure`; the repository opens anyway.
      */
     @SculkExperimental
-    public class SchemaDrift(override val database: String, public val detail: String) : DatabaseFailure() {
+    public class SchemaDrift(override val database: String, public val detail: String, public val kind: Kind = Kind.DIFFERENCE) :
+        DatabaseFailure() {
         override val message: String get() = "Database $database: $detail"
+
+        /** What a [SchemaDrift] reports, so a plugin can refuse real drift and still accept planned additions. */
+        @SculkExperimental
+        public enum class Kind {
+            /**
+             * A difference the table certainly has: a column of another type, a nullable property on a
+             * `NOT NULL` column, a `NOT NULL` column no property writes, or another primary key.
+             */
+            DIFFERENCE,
+
+            /**
+             * A guess: columns were added beside columns the entity no longer has, so a property may have
+             * been renamed, its data left in the old column. A planned addition to a table that also
+             * keeps old columns reads the same way; [SchemaPlan.possibleRenames] lists these.
+             */
+            POSSIBLE_RENAME,
+        }
     }
 }

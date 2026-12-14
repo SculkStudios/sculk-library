@@ -250,6 +250,10 @@ class TableIndexTest {
         override fun repeated(columns: List<Column>): List<Any?>? = null
 
         override fun overlong(column: Column): Boolean = overlong
+
+        override fun several(): Boolean = true
+
+        override fun nulls(column: Column): Boolean = false
     }
 
     @Test

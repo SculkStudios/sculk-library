@@ -82,8 +82,32 @@ class QueryCompilerTest {
     fun `plus and minus change the column in the engine instead of writing a value read earlier`() {
         val update = compiler.update((group ge 60), listOf(group minus 60, field<Float>("weight") plus 1.5f))
 
-        assertEquals("""UPDATE "order" SET "group" = "group" - ?, "weight" = "weight" + ? WHERE "group" >= ?""", update.text)
+        assertEquals(
+            """UPDATE "order" SET "group" = COALESCE("group", 0) - ?, "weight" = COALESCE("weight", 0) + ? WHERE "group" >= ?""",
+            update.text,
+        )
         assertEquals(listOf(60, 1.5f, 60), update.values())
+    }
+
+    @Test
+    fun `caseWhen compiles to CASE WHEN with its parameters in reading order, nested cases included`() {
+        val weight = field<Float>("weight")
+        val update = compiler.update(
+            group eq 1,
+            listOf(
+                caseWhen(note eq "a", weight plus 1f, caseWhen(rank eq Rank.MODERATOR, weight setTo 2f, weight minus 3f)),
+                note setTo "a",
+            ),
+        )
+
+        assertEquals(
+            """UPDATE "order" SET "weight" = CASE WHEN "note" = ? THEN COALESCE("weight", 0) + ? ELSE CASE WHEN "rank" = ? """ +
+                """THEN ? ELSE COALESCE("weight", 0) - ? END END, "note" = ? WHERE "group" = ?""",
+            update.text,
+        )
+        assertEquals(listOf("a", 1f, "moderator", 2f, 3f, "a", 1), update.values())
+        val readsEarlierAssignment = caseWhen(note eq "a", weight plus 1f, weight setTo 0f)
+        assertThrows<IllegalArgumentException> { compiler.update(group eq 1, listOf(note setTo "a", readsEarlierAssignment)) }
     }
 
     @Test

@@ -102,4 +102,15 @@ class MySqlTest {
             MySqlDialect.modifyColumn("votes", "site", MySqlDialect.columnType(ColumnType.TEXT, key = true) + " NOT NULL"),
         )
     }
+
+    @Test
+    fun `an added column's default is a literal, except on unbounded TEXT, which is filled by an update instead`() {
+        assertEquals("0", MySqlDialect.columnDefault(ColumnType.BIGINT, key = false, 0L))
+        assertEquals("TRUE", MySqlDialect.columnDefault(ColumnType.BOOLEAN, key = false, true))
+        assertEquals("0.10000000149011612", MySqlDialect.columnDefault(ColumnType.REAL, key = false, 0.1f))
+        assertEquals("'it''s'", MySqlDialect.columnDefault(ColumnType.TEXT, key = true, "it's"))
+        assertEquals(null, MySqlDialect.columnDefault(ColumnType.TEXT, key = false, "it's"))
+        assertEquals(null, MySqlDialect.columnDefault(ColumnType.TEXT, key = true, "a\\b"))
+        assertEquals(null, MySqlDialect.columnDefault(ColumnType.DOUBLE, key = false, Double.NaN))
+    }
 }

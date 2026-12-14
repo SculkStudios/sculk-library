@@ -45,6 +45,30 @@ class StatementsTest {
         assertEquals("""ALTER TABLE "order" ADD COLUMN "group" INTEGER""", statements.addColumn(schema.columns[1]))
     }
 
+    @Serializable
+    data class Defaulted(
+        @Id val key: String,
+        val count: Long = 0,
+        val title: String = "Voter's pick",
+        val path: String = "a\\b",
+        val bonus: Int? = 4,
+        val note: String? = null,
+    )
+
+    @Test
+    fun `an added column takes its property's constant default and NOT NULL, or is filled when no literal holds it`() {
+        val defaulted = EntitySchema.of(serializer<Defaulted>(), String.serializer(), "players")
+        val statements = Statements(AnsiDialect, defaulted)
+        val (count, title, path, bonus, note) = defaulted.columns.drop(1)
+
+        assertEquals("""ALTER TABLE "players" ADD COLUMN "count" BIGINT NOT NULL DEFAULT 0""", statements.addColumn(count))
+        assertEquals("""ALTER TABLE "players" ADD COLUMN "title" TEXT NOT NULL DEFAULT 'Voter''s pick'""", statements.addColumn(title))
+        assertEquals("""ALTER TABLE "players" ADD COLUMN "path" TEXT""", statements.addColumn(path))
+        assertEquals("""ALTER TABLE "players" ADD COLUMN "bonus" INTEGER DEFAULT 4""", statements.addColumn(bonus))
+        assertEquals("""ALTER TABLE "players" ADD COLUMN "note" TEXT""", statements.addColumn(note))
+        assertEquals("""UPDATE "players" SET "path" = ? WHERE "path" IS NULL""", statements.fill(path))
+    }
+
     @Test
     fun `the upsert updates every column but the key in place`() {
         assertEquals(

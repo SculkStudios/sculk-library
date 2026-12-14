@@ -74,6 +74,13 @@ internal class JdbcDatabase private constructor(
 
     override val isClosed: Boolean get() = closed.get()
 
+    override val engine: DatabaseEngine? get() = settings.driver.engine
+
+    override fun quote(identifier: String): String {
+        EntitySchema.identifier(identifier, "identifier")
+        return dialect.quote(identifier)
+    }
+
     override suspend fun <T : Any, K : Any> repository(
         entity: KSerializer<T>,
         id: KSerializer<K>,
@@ -102,6 +109,9 @@ internal class JdbcDatabase private constructor(
         }.flatMap { plan ->
             if (plan.isRefused) return@flatMap DatabaseFailure.SchemaRefused(name, table, plan.refusals)
             plan.drift.forEach { onFailure.report(DatabaseFailure.SchemaDrift(name, it)) }
+            plan.possibleRenames.forEach { rename ->
+                onFailure.report(DatabaseFailure.SchemaDrift(name, rename, DatabaseFailure.SchemaDrift.Kind.POSSIBLE_RENAME))
+            }
             SculkResult.success(JdbcRepository(this, schema, id, statements, dialect))
         }
     }

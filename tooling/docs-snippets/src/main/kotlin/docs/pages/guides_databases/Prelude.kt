@@ -99,3 +99,10 @@ class Bank(database: Database) {
 data class Vote(@Id val id: Long = 0, val player: String, val site: String, val day: Long, val votedAt: Long)
 
 val voteRepository: Repository<Vote, Long> get() = unreachable()
+
+/** The entity "Counters and conditional updates" counts votes in, its repository, and the day it is now. */
+@Serializable
+data class Voter(@Id val uuid: String, val votes: Int = 0, val dailyVotes: Int = 0, val day: String = "")
+
+val voters: Repository<Voter, String> get() = unreachable()
+val today: String get() = unreachable()

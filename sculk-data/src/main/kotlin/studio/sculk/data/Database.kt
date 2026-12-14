@@ -34,6 +34,26 @@ public interface Database : SculkHandle {
     public val isClosed: Boolean
 
     /**
+     * The engine this database runs on, for the SQL a repository cannot express, such as `VACUUM INTO`
+     * on SQLite; null for a driver that names none ([DatabaseDriver.engine]).
+     */
+    public val engine: DatabaseEngine? get() = null
+
+    /**
+     * [identifier] quoted as this database's engine quotes a table or column name, so a reserved word
+     * such as `order` is taken as a name: backticks on MySQL and MariaDB, double quotes elsewhere. For
+     * names in SQL given to [connection]; values go in as parameters, never quoted into the text.
+     *
+     * Throws [IllegalArgumentException] when [identifier] is not a plain identifier: ASCII letters,
+     * digits and underscores, starting with a letter or underscore, at most 63 characters.
+     */
+    public fun quote(identifier: String): String {
+        EntitySchema.identifier(identifier, "identifier")
+        val mark = if (engine == DatabaseEngine.MYSQL || engine == DatabaseEngine.MARIADB) '`' else '"'
+        return DriverSupport.quote(identifier, mark)
+    }
+
+    /**
      * A repository of [entity] rows in [table], keyed by the property marked [Id], whose type [id]
      * serialises. The table is created when missing and given a column for each property it lacks
      * ([SchemaMode.EVOLVE]); nothing is ever dropped or retyped, and what cannot be migrated is

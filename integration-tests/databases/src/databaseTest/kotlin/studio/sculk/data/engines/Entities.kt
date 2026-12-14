@@ -71,3 +71,6 @@ data class Player(@Id val id: String, val coins: Int)
 
 @Serializable
 data class Vote(@Id val id: Long, val player: String, val site: String?, val day: Long)
+
+@Serializable
+data class DailyCounter(@Id val id: String, val daily: Int = 0, val day: String = "", val total: Int = 0)

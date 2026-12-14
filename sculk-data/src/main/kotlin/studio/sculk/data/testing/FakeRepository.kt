@@ -120,7 +120,7 @@ internal class FakeRepository<T : Any, K : Any>(
                 matched.forEach { (key, row) ->
                     stored[key] = row.toMutableList().also { updated ->
                         columns.zip(assignments).forEach { (column, assignment) ->
-                            updated[column.index] = apply(row[column.index], assignment)
+                            updated[column.index] = apply(row, column.index, assignment)
                         }
                     }
                 }
@@ -140,19 +140,31 @@ internal class FakeRepository<T : Any, K : Any>(
         }
     }
 
-    // Overflow throws, as MySQL, MariaDB and PostgreSQL fail the statement; a null column stays null, as in SQL.
-    private fun apply(current: Any?, assignment: Assignment): Any? {
+    // Every condition and value reads [row] as it was before the update, as SQL does. Overflow throws, as MySQL,
+    // MariaDB and PostgreSQL fail the statement; a null column counts as zero, as COALESCE makes it on the engines.
+    private fun apply(row: Row, index: Int, assignment: Assignment): Any? {
+        assignment.branches?.let { branches ->
+            return apply(row, index, if (evaluator.matches(row, branches.condition)) branches.then else branches.otherwise)
+        }
         val delta = assignment.value
         val add = assignment.change == Change.ADD
+        val current = row[index] ?: zero(delta)
         return when {
             assignment.change == Change.SET -> delta
-            current == null -> null
             current is Int -> if (add) Math.addExact(current, delta as Int) else Math.subtractExact(current, delta as Int)
             current is Long -> if (add) Math.addExact(current, delta as Long) else Math.subtractExact(current, delta as Long)
             current is Float -> if (add) current + delta as Float else current - delta as Float
             current is Double -> if (add) current + delta as Double else current - delta as Double
-            else -> throw IllegalStateException("FakeDatabase cannot add to a ${current::class.simpleName}.")
+            else -> throw IllegalStateException("FakeDatabase cannot add to a ${current?.let { it::class.simpleName }}.")
         }
+    }
+
+    private fun zero(delta: Any?): Any? = when (delta) {
+        is Int -> 0
+        is Long -> 0L
+        is Float -> 0f
+        is Double -> 0.0
+        else -> null
     }
 
     private fun query(rows: Collection<Row>, query: Query): List<Row> = evaluator.select(rows, query)

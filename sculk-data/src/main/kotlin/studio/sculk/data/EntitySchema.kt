@@ -31,6 +31,12 @@ internal class EntitySchema<T>(
     /** Text columns in any index, which MySQL and MariaDB keep as `VARCHAR(255)` so they can be indexed. */
     val indexedText: Set<Column> = indexes.flatMap { it.columns }.filter { it.type == ColumnType.TEXT }.toSet()
 
+    /**
+     * The storage value of each property's Kotlin default, for the properties whose default is a
+     * constant; see [EntityDefaults]. A property missing here has no default or one that varies.
+     */
+    val defaults: Map<Column, Any?> by lazy { EntityDefaults.of(this) }
+
     fun column(property: String): Column? = columns.firstOrNull { it.name == property }
 
     /** This schema with [declared] indexes. Throws [IllegalArgumentException] as [SchemaIndex.of] does. */
@@ -125,7 +131,7 @@ internal class EntitySchema<T>(
             return Column(name, index, type, nullable = element.isNullable, optional = optional, stored = stored)
         }
 
-        private fun identifier(name: String, what: String) {
+        fun identifier(name: String, what: String) {
             require(name.length <= MAX_IDENTIFIER && IDENTIFIER.matches(name)) {
                 "The $what '$name' is not a plain identifier: use letters, digits and underscores, start with a letter, " +
                     "and keep it to $MAX_IDENTIFIER characters (set one with @SerialName)."
