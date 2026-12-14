@@ -8,15 +8,15 @@ six anchors, Fill build lists), `docs/research/d-velocity.md`, `docs/research/f-
 
 | Tier | Target | Pinned artifact | Java | Adventure |
 | --- | --- | --- | --- | --- |
-| Preview | Paper 26.4 (alpha channel) | `26.4.build.50-alpha` (the first 26.4 release build, 2026-12-08, still on Fill's alpha channel; protocol 778, pack format 104.0). No stable build yet; see Paper 26.4 on the alpha channel below | 25 | 5.2.0 |
-| Current | Paper 26.3 | `26.3.build.273-stable` (first stable was b175, 2026-10-11; ≥ b159 for post-effect `update`) | 25 | 5.2.0 |
+| Preview | Paper 26.4 (alpha channel) | `26.4.build.67-alpha` (build 67, 2026-12-13; the first 26.4 release build was build 50, 2026-12-08; still on Fill's alpha channel; protocol 778, pack format 104.0). No stable build yet; see Paper 26.4 on the alpha channel below | 25 | 5.2.0 |
+| Current | Paper 26.3 | `26.3.build.277-stable` (first stable was b175, 2026-10-11; ≥ b159 for post-effect `update`) | 25 | 5.2.0 |
 | Compatible | Paper 26.2 | `26.2.build.135-stable` (≥ b109: removal reasons, de-experimentalised API) | 25 | 5.2.0 |
 | Compatible | Paper 26.1.2 | `26.1.2.build.74-stable` | 25 | 4.26.1 |
 | Compatible | Paper 1.21.11 | `1.21.11-R0.1-20260511.115010-91` | 21 | 4.26.1 |
 | Floor | Paper 1.21.4 | `1.21.4-R0.1-20250925.065901-231` | 21 | 4.20.0 |
 | Platform | Folia | obtainable builds only: 26.3 (first stable build 8, 2026-11-15; the pull-request anchor), 26.2 (beta builds only), 26.1.2, 1.21.11, 1.21.8, 1.21.6, 1.21.5, 1.21.4. No 26.4 build exists yet. The canary reports a newer stable Folia version; making it the anchor is a deliberate change to `gradle/servers.json`. | as Paper | as Paper |
-| Platform | Canvas | 26.3 stable (first stable builds 976–978, 2026-10-11; build 1058 pinned; no 26.4 build yet), 26.2, 26.1.2, 1.21.11, 1.21.8; pinned download from the Canvas builds API (not on Fill); `io.canvasmc.canvas:canvas-api` from `maven.canvasmc.io` | 25 | as Paper |
-| Proxy | Velocity 4.3.2-SNAPSHOT | build 54 (Fill's beta channel), the first that proxies 26.4 clients; plugins compile against `com.velocitypowered:velocity-api:4.3.1`, as 4.3.2 only adds `ProtocolVersion.MINECRAFT_26_4` | 25 | 5.2.0 |
+| Platform | Canvas | 26.3 stable (first stable builds 976–978, 2026-10-11; build 1063 pinned; no 26.4 build yet), 26.2, 26.1.2, 1.21.11, 1.21.8; pinned download from the Canvas builds API (not on Fill); `io.canvasmc.canvas:canvas-api` from `maven.canvasmc.io` | 25 | as Paper |
+| Proxy | Velocity 4.4.0 | build 1 (Fill's stable channel, 2026-12-13), which proxies 26.4 clients as 4.3.2-SNAPSHOT did; plugins compile against `com.velocitypowered:velocity-api:4.3.1`, the floor, so they also load on Velocity 4.3 | 25 | 5.2.0 |
 | Canary | newest stable Paper, Folia, Canvas and Velocity builds of the pinned versions | booted by the canary workflow with `-Psculk.servers=latest`; see Integration test matrix | — | — |
 | Packets | PacketEvents 2.15.0 (the first with 26.4 support, released 2026-12-08), compiled against and tested on every Paper anchor, Folia and Canvas; ProtocolLib best effort: 5.4.0 tested on 1.21.4, Jenkins build 778 (5.5.0-SNAPSHOT-adafe05, pinned by SHA-256) on 26.3; packet-drawn HUD boards (`sculk-presentation-packets`), per-viewer scene text (`sculk-scenes-packets`) and positional waypoints (`sculk-effects-packets`) checked in the same runs; packet NPCs (`sculk-npcs-packets`) over PacketEvents on Paper 1.21.4, 26.3 and 26.4, Folia and Canvas and over ProtocolLib 5.4.0 on 1.21.4 | `compileOnly` | as server | — |
 
@@ -335,7 +335,7 @@ fails when the catalog or this document disagrees with the pins.
 
 | When | Servers |
 | --- | --- |
-| Every pull request and push to `main` | Boot on every Paper anchor (1.21.4, 1.21.11, 26.1.2, 26.2, 26.3, 26.4), each on the Java its line requires · threading on Paper 1.21.4, 26.3 and 26.4, Folia 26.3 at grid-exponent 4 and 5, and Canvas 26.3 · commands on Paper 1.21.4, 26.3, 26.4 and Folia 26.3 · the economy, HUD, shop and staff examples on every server in the matrix · Velocity 4.3.2-SNAPSHOT with the network example and a Paper 26.3 backend exchanging signed messages and requests over plugin messaging |
+| Every pull request and push to `main` | Boot on every Paper anchor (1.21.4, 1.21.11, 26.1.2, 26.2, 26.3, 26.4), each on the Java its line requires · threading on Paper 1.21.4, 26.3 and 26.4, Folia 26.3 at grid-exponent 4 and 5, and Canvas 26.3 · commands on Paper 1.21.4, 26.3, 26.4 and Folia 26.3 · the economy, HUD, shop and staff examples on every server in the matrix · Velocity 4.4.0 with the network example and a Paper 26.3 backend exchanging signed messages and requests over plugin messaging |
 | Canary | `updateServerMatrix --report-only` lists newer builds and newer stable Minecraft versions; boot, threading and Velocity run again on the newest stable build of every pinned version. Failures open an issue and never block a release |
 | Planned | Intermediate 1.21.x lines (1.21.8) and Folia beta builds; PacketEvents snapshots; a ProtocolLib 26.x release or Jenkins build in place of the rolling development asset |
 

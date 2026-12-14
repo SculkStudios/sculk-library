@@ -14,7 +14,7 @@ Sculk 6.
 
 | What | Version |
 | --- | --- |
-| Server | Paper 1.21.4, 1.21.11, 26.1.2, 26.2 or 26.3, or 26.4 from Paper's alpha channel; Folia and Canvas builds up to 26.3; or Velocity 4.3 (4.3.2 for 26.4 clients). See [compatibility](/reference/compatibility/). |
+| Server | Paper 1.21.4, 1.21.11, 26.1.2, 26.2 or 26.3, or 26.4 from Paper's alpha channel; Folia and Canvas builds up to 26.3; or Velocity 4.3 (4.4 for 26.4 clients). See [compatibility](/reference/compatibility/). |
 | Java at runtime | 21 for Paper 1.21.x, 25 for Paper 26.x, Canvas and Velocity 4 |
 | Kotlin | 2.4 or newer for your plugin. Sculk is built with 2.5.0 (`gradle/libs.versions.toml`), and Kotlin reads metadata one version ahead, so 2.4 is the floor; 2.5.0 is recommended |
 
@@ -129,7 +129,7 @@ dependencies {
 The guides declare each module this way, without a version: the BOM, the catalog or the Gradle plugin
 supplies it.
 
-If your plugin supports only Paper 26.x, compile against `io.papermc.paper:paper-api:26.3.build.273-stable`
+If your plugin supports only Paper 26.x, compile against `io.papermc.paper:paper-api:26.3.build.277-stable`
 with `jvmToolchain(25)` instead.
 
 ## Maven

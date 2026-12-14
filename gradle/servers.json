@@ -1,15 +1,15 @@
 {
   "paper": [
     { "version": "1.21.4", "build": 232, "java": 21, "api": "1.21.4-R0.1-20250925.065901-231" },
-    { "version": "1.21.11", "build": 132, "java": 21, "api": "1.21.11-R0.1-20260511.115010-91" },
+    { "version": "1.21.11", "build": 133, "java": 21, "api": "1.21.11-R0.1-20260511.115010-91" },
     { "version": "26.1.2", "build": 74, "java": 25 },
     { "version": "26.2", "build": 135, "java": 25 },
-    { "version": "26.3", "build": 273, "java": 25 },
-    { "version": "26.4", "build": 50, "java": 25, "channel": "alpha" }
+    { "version": "26.3", "build": 277, "java": 25 },
+    { "version": "26.4", "build": 67, "java": 25, "channel": "alpha" }
   ],
-  "folia": { "version": "26.3", "build": 30, "java": 25 },
-  "canvas": { "version": "26.3", "build": 1058, "java": 25, "sha256": "d5f0732b005663742793a48fdce6550d6607b725d1cafc506dc9646174b1a709" },
-  "velocity": { "version": "4.3.2-SNAPSHOT", "build": 54, "java": 25, "channel": "beta", "api": "4.3.1" },
+  "folia": { "version": "26.3", "build": 31, "java": 25 },
+  "canvas": { "version": "26.3", "build": 1063, "java": 25, "sha256": "235587d132eddd8d6fe258a922f0febc6e0dfc541ff667e9a137bef4ea5c6f84" },
+  "velocity": { "version": "4.4.0", "build": 1, "java": 25, "api": "4.3.1" },
   "client": { "version": "26.3", "java": 25, "viaversion": "5.12.2", "viaversionSha256": "24e4876fefe73e08a4c87cd6c457ee0916e62dd69656631caf41e26f909d504b", "preview": { "version": "26.4", "protocol": 778 } },
   "plugins": [
     { "name": "LuckPerms", "version": "5.5.93", "url": "https://download.luckperms.net/1680/bukkit/loader/LuckPerms-Bukkit-5.5.93.jar", "sha256": "3084c03798b6a994eb2b49ed80948fc6e2e7b17286876c150be629aa22ba7747" },

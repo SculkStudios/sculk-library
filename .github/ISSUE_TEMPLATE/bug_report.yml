@@ -19,7 +19,7 @@ body:
     id: paper-version
     attributes:
       label: Server software and version
-      placeholder: "Paper 26.3 build 273, Paper 26.4 build 50, Folia 26.2, Canvas 26.3, Velocity 4.3.2-SNAPSHOT build 54"
+      placeholder: "Paper 26.3 build 277, Paper 26.4 build 67, Folia 26.3, Canvas 26.3, Velocity 4.4.0 build 1"
     validations:
       required: true
 
