@@ -98,6 +98,14 @@ stable changed. Start from [Where to start](https://docs.sculk.studio/start/wher
   with one worked out from it, keeping comments and placeholders. `assumeVersion` says which version a file without
   `config-version` is at, so a plugin can upgrade files from before it used Sculk. See
   [Upgrading files from an older plugin](https://docs.sculk.studio/guides/config/#upgrading-files-from-an-older-plugin).
+- **The config editor in a chest menu.** `ConfigAdmin` takes an ordered `surfaces` list, `ConfigAdminSurface.MENU`
+  and `DIALOG`, as `Prompts` does. The chest menu pages every setting and opens nested sections, shows each value
+  with its comment, bounds and a click hint, toggles, cycles choices both ways, steps numbers (shift for ten steps,
+  Q to type one) within their range, and asks for text through `Prompts` or an anvil. Every change is checked when
+  it is made and written at once by Save, with the dialog's permission check and reload listeners; Discard drops
+  them. Server owners restyle it from config with `ConfigAdminMenuConfig`, and `onSaved` reports who changed what.
+  `ConfigFile.check(changes)` runs the checks `update` would without writing, and `MenuItemConfig.toSpec()` makes
+  one `ItemSpec` from an item an operator wrote. See [In-game config editor](https://docs.sculk.studio/guides/config-admin/).
 - **Reloading off the tick thread.** `ConfigFile.reloadOffThread()` reads and validates the file in the async
   context, then runs the listeners where it was called. See [Reload command](https://docs.sculk.studio/guides/config/#reload-command).
 - **Durations for tasks.** `repeating(every = …)`, `delayed(after = …)`, `Debouncer` and `Throttler` take a
@@ -171,6 +179,11 @@ stable changed. Start from [Where to start](https://docs.sculk.studio/start/wher
   transaction on PostgreSQL and SQLite. A required column added to a table with rows, or a unique index over
   repeated values, is refused before anything runs, and the table is left unchanged. On MySQL and MariaDB an
   index on an existing text column first narrows it to `VARCHAR(255)` when every value fits.
+- **The config editor's fallback.** On servers without dialogs, `ConfigAdmin` built with the existing constructors
+  now shows the chest editor. It stages changes behind Save and Discard where it used to save every click, and edits
+  text in an anvil where it used to send the operator to the file.
+- **Prompts in chests first.** The [Prompts](https://docs.sculk.studio/guides/prompts/#chest-menus-first) guide shows
+  how to ask yes or no and choice questions in chest menus before dialogs.
 - **A better first plugin.** The tutorial opts in with `optInExperimental()`, uses world keys instead of Bukkit
   lookups, logs when the sidebar is unavailable, notes Folia's limits and adds a reload command.
 - **Execution contexts stated.** Prompts, player views, rays, explosions, dialogs, menus, boss bar progress, scene
