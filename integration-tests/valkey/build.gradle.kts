@@ -31,8 +31,8 @@ kotlin {
 
 tasks.register<Test>("verifyValkey") {
     // A class that ran nothing, or skipped anything, fails the suite, so a silent Docker problem cannot pass.
-    val suites = listOf("ValkeyTransportTest", "ValkeyCacheContractTest", "ValkeyCacheSharingTest")
-    description = "Runs the Valkey transport and the shared cache against a real Valkey; fails if any suite was skipped."
+    val suites = listOf("ValkeyTransportTest", "ValkeyCacheContractTest", "ValkeyCacheSharingTest", "ValkeyKeysTest")
+    description = "Runs the Valkey transport, the shared cache, keys and locks against a real Valkey; fails if any suite was skipped."
     group = LifecycleBasePlugin.VERIFICATION_GROUP
     testClassesDirs = valkeyTest.output.classesDirs
     classpath = valkeyTest.runtimeClasspath

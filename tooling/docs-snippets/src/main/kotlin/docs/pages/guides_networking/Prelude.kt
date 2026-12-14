@@ -24,6 +24,7 @@ import studio.sculk.testkit.FakeNetwork
 import studio.sculk.testkit.FakePluginNetwork
 import studio.sculk.testkit.FakeRuntime
 import studio.sculk.valkey.ValkeyConnection
+import studio.sculk.valkey.ValkeyKeys
 import studio.sculk.valkey.ValkeySettings
 import java.nio.file.Files
 import java.nio.file.Path
@@ -49,3 +50,12 @@ internal val sender: CommandSender get() = unreachable()
 
 internal val proxyRuntime: FakeRuntime get() = unreachable()
 internal val lobbyRuntime: FakeRuntime get() = unreachable()
+
+/** The connection "Valkey reaches every server" opened, this server's name, and what the plugin does on its own. */
+internal val valkey: ValkeyConnection get() = unreachable()
+internal val serverName: String get() = unreachable()
+internal val logger: java.util.logging.Logger get() = unreachable()
+
+internal suspend fun reward(player: String): Unit = unreachable()
+
+internal suspend fun moveHome(player: String): Unit = unreachable()

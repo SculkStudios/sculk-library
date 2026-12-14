@@ -49,4 +49,16 @@ class MariaDbTest {
         assertEquals("RETURNING `id`", MariaDbDialect.returning("id"))
         assertEquals("LIMIT 18446744073709551615 OFFSET ?", MariaDbDialect.limit(limit = false, offset = true))
     }
+
+    @Test
+    fun `an index statement quotes its names and needs no IF NOT EXISTS`() {
+        assertEquals(
+            "CREATE UNIQUE INDEX `votes_player_site_key` ON `votes` (`player`, `site`)",
+            MariaDbDialect.createIndex("votes", "votes_player_site_key", listOf("player", "site"), unique = true),
+        )
+        assertEquals(
+            "CREATE INDEX `votes_votedAt_idx` ON `votes` (`votedAt`)",
+            MariaDbDialect.createIndex("votes", "votes_votedAt_idx", listOf("votedAt"), unique = false),
+        )
+    }
 }

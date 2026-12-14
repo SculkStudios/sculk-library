@@ -82,4 +82,16 @@ class MySqlTest {
         assertEquals("`order`", MySqlDialect.quote("order"))
         assertTrue(MySqlDialect.isConstraintViolation(SQLException("dup", "23000", 1062)))
     }
+
+    @Test
+    fun `an index statement quotes its names and needs no IF NOT EXISTS`() {
+        assertEquals(
+            "CREATE UNIQUE INDEX `votes_player_site_key` ON `votes` (`player`, `site`)",
+            MySqlDialect.createIndex("votes", "votes_player_site_key", listOf("player", "site"), unique = true),
+        )
+        assertEquals(
+            "CREATE INDEX `votes_votedAt_idx` ON `votes` (`votedAt`)",
+            MySqlDialect.createIndex("votes", "votes_votedAt_idx", listOf("votedAt"), unique = false),
+        )
+    }
 }

@@ -93,3 +93,9 @@ class Bank(database: Database) {
 
     suspend fun balance(account: String): SculkResult<Coins> = unreachable()
 }
+
+/** The entity "Indexes and unique columns" declares, and its repository. */
+@Serializable
+data class Vote(@Id val id: Long = 0, val player: String, val site: String, val day: Long, val votedAt: Long)
+
+val voteRepository: Repository<Vote, Long> get() = unreachable()

@@ -81,6 +81,7 @@ internal class JdbcRepository<T : Any, K : Any>(
         check(schema.generatedKey) { "$table.${schema.key.name} is not marked @GeneratedKey, so the engine does not assign it." }
         val row = schema.encode(entity)
         val others = schema.columns.filter { it !== schema.key }
+        indexedTextFailure(schema, row)?.let { return it }
         val returning = dialect.returning(schema.key.name) != null
         return database.withConnection("insert into $table", write = true) { connection ->
             val statement = if (returning) {
@@ -137,8 +138,11 @@ internal class JdbcRepository<T : Any, K : Any>(
         }
     }
 
-    override suspend fun update(where: Condition, vararg assignments: Assignment): SculkResult<Int> =
-        change("update $table", compiler.update(where, assignments.toList()))
+    override suspend fun update(where: Condition, vararg assignments: Assignment): SculkResult<Int> {
+        val sql = compiler.update(where, assignments.toList())
+        indexedAssignmentFailure(schema, assignments.toList())?.let { return it }
+        return change("update $table", sql)
+    }
 
     override suspend fun delete(where: Condition): SculkResult<Int> = change("delete from $table", compiler.delete(where))
 
@@ -153,7 +157,7 @@ internal class JdbcRepository<T : Any, K : Any>(
     private suspend fun write(operation: String, sql: String, entities: Collection<T>): SculkResult<Unit> {
         if (entities.isEmpty()) return SculkResult.ok()
         val rows = entities.map(schema::encode)
-        rows.firstNotNullOfOrNull { checkKey(it[schema.key.index]) }?.let { return it }
+        rows.firstNotNullOfOrNull { checkKey(it[schema.key.index]) ?: indexedTextFailure(schema, it) }?.let { return it }
         if (rows.size == 1) {
             return database.withConnection(operation, write = true) { connection -> execute(connection, sql, rows) }
         }

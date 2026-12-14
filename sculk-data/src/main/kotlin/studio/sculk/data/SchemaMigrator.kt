@@ -6,11 +6,13 @@ import java.sql.SQLException
 import java.sql.Types
 
 /** What migrating one table did. */
-internal class Migration(val created: Boolean, val added: List<String>, val warnings: List<String>)
+internal class Migration(val created: Boolean, val added: List<String>, val warnings: List<String>, val indexed: List<String> = emptyList())
 
 /**
  * Brings a table up to its entity additively: creates it, adds a nullable column for each new
- * property, and never drops, renames or retypes anything. What it cannot do safely becomes a warning.
+ * property, creates each declared index it lacks, and never drops, renames or retypes anything. What it
+ * cannot do safely becomes a warning; an index it cannot create, such as a unique one over rows that
+ * already repeat, fails the migration.
  */
 internal object SchemaMigrator {
     private class Existing(val name: String, val family: Family?, val notNull: Boolean, val hasDefault: Boolean)
@@ -21,7 +23,8 @@ internal object SchemaMigrator {
         val before = columns(connection, schema.table)
         if (before.isEmpty()) {
             connection.createStatement().use { it.executeUpdate(statements.createTable) }
-            return Migration(created = true, added = emptyList(), warnings = emptyList())
+            val indexed = createIndexes(connection, schema, statements)
+            return Migration(created = true, added = emptyList(), warnings = emptyList(), indexed = indexed)
         }
         val missing = schema.columns.filter { column -> before.none { it.name.equals(column.name, ignoreCase = true) } }
         missing.forEach { column -> addColumn(connection, schema, statements, column) }
@@ -36,7 +39,8 @@ internal object SchemaMigrator {
             addAll(mismatches(schema, before))
             addAll(keyWarnings(connection, schema))
         }
-        return Migration(created = false, added = missing.map { it.name }, warnings = warnings)
+        val indexed = createIndexes(connection, schema, statements)
+        return Migration(created = false, added = missing.map { it.name }, warnings = warnings, indexed = indexed)
     }
 
     // Two servers starting on one database can both see the column missing; losing that race is fine
@@ -47,6 +51,22 @@ internal object SchemaMigrator {
         } catch (error: SQLException) {
             if (columns(connection, schema.table).none { it.name.equals(column.name, ignoreCase = true) }) throw error
         }
+    }
+
+    // Found by name, then created: MySQL has no CREATE INDEX IF NOT EXISTS. Two servers starting on one
+    // database can both find it missing; losing that race is fine when the index is there afterwards.
+    private fun createIndexes(connection: Connection, schema: EntitySchema<*>, statements: Statements): List<String> {
+        if (schema.indexes.isEmpty()) return emptyList()
+        val existing = indexNames(connection, schema.table)
+        val missing = schema.indexes.filter { index -> existing.none { it.equals(index.name, ignoreCase = true) } }
+        missing.forEach { index ->
+            try {
+                connection.createStatement().use { it.executeUpdate(statements.createIndex(index)) }
+            } catch (error: SQLException) {
+                if (indexNames(connection, schema.table).none { it.equals(index.name, ignoreCase = true) }) throw error
+            }
+        }
+        return missing.map { it.name }
     }
 
     private fun renames(schema: EntitySchema<*>, before: List<Existing>, added: List<Column>): List<String> {
@@ -138,6 +158,17 @@ internal object SchemaMigrator {
         for (candidate in candidates(table)) {
             val found = metadata.getPrimaryKeys(connection.catalog, connection.schema, candidate).use { rows ->
                 buildList { while (rows.next()) add(rows.getString("COLUMN_NAME")) }
+            }
+            if (found.isNotEmpty()) return found
+        }
+        return emptyList()
+    }
+
+    private fun indexNames(connection: Connection, table: String): List<String> {
+        val metadata = connection.metaData
+        for (candidate in candidates(table)) {
+            val found = metadata.getIndexInfo(connection.catalog, connection.schema, candidate, false, true).use { rows ->
+                buildList { while (rows.next()) rows.getString("INDEX_NAME")?.let(::add) }
             }
             if (found.isNotEmpty()) return found
         }

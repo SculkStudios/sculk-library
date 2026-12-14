@@ -20,6 +20,8 @@ import studio.sculk.data.MigrationScript
 import studio.sculk.data.Repository
 import studio.sculk.data.Row
 import studio.sculk.data.RowException
+import studio.sculk.data.SchemaIndex
+import studio.sculk.data.TableIndex
 import studio.sculk.data.TransactionOptions
 import studio.sculk.data.TransactionRuns
 import studio.sculk.map
@@ -27,6 +29,7 @@ import studio.sculk.testing.Faults
 import studio.sculk.time.SculkClock
 import java.sql.Connection
 import java.sql.SQLException
+import java.sql.SQLIntegrityConstraintViolationException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -40,10 +43,11 @@ import kotlin.time.TimeMark
 
 /**
  * A [Database] in memory, for tests of code that uses repositories, without a database server.
- * Entities map, encode and decode exactly as on a real engine and fail the same way: a taken key is
- * [DatabaseFailure.ConstraintViolated], a text key over 255 characters is
- * [SculkFailure.InvalidInput], a closed database is [SculkFailure.Closed]. Transactions commit or
- * roll back as [Database.transaction] describes, one at a time.
+ * Entities map, encode and decode exactly as on a real engine and fail the same way: a taken key or
+ * values a unique [studio.sculk.data.TableIndex] already holds are [DatabaseFailure.ConstraintViolated],
+ * a text key or indexed text over 255 characters is [SculkFailure.InvalidInput], a closed database is
+ * [SculkFailure.Closed]. A unique index declared over rows that already repeat fails the repository.
+ * Transactions commit or roll back as [Database.transaction] describes, one at a time.
  *
  * Queries match, sort and page as on the engines: text by code point, nulls first ascending, `ne`
  * matching null columns; rows that tie on every sort key keep insertion order, where an engine's is
@@ -86,13 +90,25 @@ public class FakeDatabase(override val name: String = "fake", private val clock:
         entity: KSerializer<T>,
         id: KSerializer<K>,
         table: String,
+    ): SculkResult<Repository<T, K>> = repository(entity, id, table, emptyList())
+
+    override suspend fun <T : Any, K : Any> repository(
+        entity: KSerializer<T>,
+        id: KSerializer<K>,
+        table: String,
+        indexes: List<TableIndex>,
     ): SculkResult<Repository<T, K>> {
-        val schema = EntitySchema.of(entity, id, table)
+        val schema = EntitySchema.of(entity, id, table).withIndexes(indexes)
         if (isClosed) return SculkFailure.Closed("Database $name")
         val stored = tables.computeIfAbsent(table.lowercase()) { FakeTable(entity.descriptor.serialName) }
         check(stored.entity == entity.descriptor.serialName) {
             "FakeDatabase cannot model ${entity.descriptor.serialName} and ${stored.entity} sharing table $table; " +
                 "test a shared table on a real engine."
+        }
+        try {
+            stored.index(schema.indexes)
+        } catch (duplicates: SQLException) {
+            return DatabaseFailure.ConstraintViolated(name, "migrate table $table", duplicates)
         }
         return SculkResult.success(FakeRepository(this, schema, id, stored))
     }
@@ -260,16 +276,46 @@ public class FakeDatabase(override val name: String = "fake", private val clock:
     }
 }
 
-/** One table's rows by key, in insertion order. */
+/** One table's rows by key, in insertion order, and the unique indexes they must keep. */
 internal class FakeTable(val entity: String) {
+    private class Unique(val name: String, val columns: List<Int>)
+
     private var rows = LinkedHashMap<Any, Row>()
+
+    // Indexes are schema, as on an engine: a rolled-back transaction keeps them.
+    private val uniques = mutableListOf<Unique>()
 
     fun <R> read(block: (Map<Any, Row>) -> R): R = synchronized(this) { block(rows) }
 
-    /** Applies [block] to a copy and keeps it only when [block] returns, so a failed batch leaves nothing behind. */
+    /**
+     * Applies [block] to a copy and keeps it only when [block] returns and the copy keeps every unique
+     * index, so a failed batch leaves nothing behind.
+     */
     fun <R> write(block: (LinkedHashMap<Any, Row>) -> R): R = synchronized(this) {
         val copy = LinkedHashMap(rows)
-        block(copy).also { rows = copy }
+        block(copy).also {
+            uniques.forEach { unique -> checkUnique(copy, unique) }
+            rows = copy
+        }
+    }
+
+    /** Adds the unique ones of [indexes] not added yet; throws [SQLException] when rows already repeat, adding none. */
+    fun index(indexes: List<SchemaIndex>) = synchronized(this) {
+        val added = indexes.filter { index -> index.unique && uniques.none { it.name.equals(index.name, ignoreCase = true) } }
+            .map { index -> Unique(index.name, index.columns.map { it.index }) }
+        added.forEach { unique -> checkUnique(rows, unique) }
+        uniques += added
+    }
+
+    // A row with null in any indexed column never conflicts, as on every engine.
+    private fun checkUnique(rows: Map<Any, Row>, unique: Unique) {
+        val seen = HashSet<List<Any?>>()
+        rows.values.forEach { row ->
+            val values = unique.columns.map { row[it] }
+            if (values.none { it == null } && !seen.add(values)) {
+                throw SQLIntegrityConstraintViolationException("Duplicate entry $values for key '${unique.name}'.", "23505")
+            }
+        }
     }
 
     fun copy(): LinkedHashMap<Any, Row> = synchronized(this) { LinkedHashMap(rows) }

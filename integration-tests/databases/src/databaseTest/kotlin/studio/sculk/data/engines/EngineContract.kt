@@ -570,4 +570,55 @@ abstract class EngineContract {
             other.close()
         }
     }
+
+    @Test
+    fun `a unique index refuses repeated values exactly and rows with null never conflict`() = real {
+        val votes = database.repository<Vote, Long>(table("votes")) {
+            unique("player", "site")
+            index("day")
+        }.getOrThrow()
+        votes.insert(Vote(1, "stëve 🎮", "planet", day = 1)).getOrThrow()
+
+        assertInstanceOf(DatabaseFailure.ConstraintViolated::class.java, votes.insert(Vote(2, "stëve 🎮", "planet", day = 2)))
+        votes.insert(Vote(3, "Stëve 🎮", "planet", day = 3)).getOrThrow()
+        votes.insert(Vote(4, "stëve 🎮 ", "planet", day = 4)).getOrThrow()
+        votes.insertAll(listOf(Vote(5, "alex", null, day = 5), Vote(6, "alex", null, day = 6))).getOrThrow()
+        assertInstanceOf(
+            DatabaseFailure.ConstraintViolated::class.java,
+            votes.update(field<Long>("day") eq 3L, field<String>("player") setTo "stëve 🎮"),
+        )
+        votes.insert(Vote(7, "🎮".repeat(255), "planet", day = 7)).getOrThrow()
+        assertInstanceOf(SculkFailure.InvalidInput::class.java, votes.insert(Vote(8, "x".repeat(256), "planet", day = 8)))
+
+        assertEquals(6L, votes.count().getOrThrow())
+    }
+
+    @Test
+    fun `two servers declaring one index at once both open and a later open keeps it`() = real {
+        val name = table("votes")
+        database.repository<Vote, Long>(name).getOrThrow().insert(Vote(1, "steve", "planet", day = 1)).getOrThrow()
+        val other = Database.open(scope, settings).getOrThrow()
+        try {
+            listOf(
+                async { database.repository<Vote, Long>(name) { unique("day") } },
+                async { other.repository<Vote, Long>(name) { unique("day") } },
+            ).forEach { it.await().getOrThrow() }
+
+            val votes = database.repository<Vote, Long>(name) { unique("day") }.getOrThrow()
+            assertInstanceOf(DatabaseFailure.ConstraintViolated::class.java, votes.insert(Vote(2, "alex", "planet", day = 1)))
+        } finally {
+            other.close()
+        }
+    }
+
+    @Test
+    fun `a unique index over rows that already repeat fails the repository and the rows stay`() = real {
+        val name = table("votes")
+        database.repository<Vote, Long>(name).getOrThrow()
+            .insertAll(listOf(Vote(1, "steve", "planet", day = 1), Vote(2, "alex", "planet", day = 1)))
+            .getOrThrow()
+
+        assertInstanceOf(DatabaseFailure.ConstraintViolated::class.java, database.repository<Vote, Long>(name) { unique("day") })
+        assertEquals(2L, database.repository<Vote, Long>(name).getOrThrow().count().getOrThrow())
+    }
 }

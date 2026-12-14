@@ -4,6 +4,7 @@ import kotlinx.coroutines.future.future
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.serializer
 import studio.sculk.FailureReporter
+import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
@@ -48,6 +49,28 @@ public interface Database : SculkHandle {
         id: KSerializer<K>,
         table: String,
     ): SculkResult<Repository<T, K>>
+
+    /**
+     * [repository] with [indexes] on its table, built with [tableIndexes]. Each index the table lacks
+     * is created, under a name derived from the table and its properties; one already there is left as
+     * it is, and an index no longer declared is never dropped. Creating a unique index over rows that
+     * already repeat fails with [DatabaseFailure.ConstraintViolated], leaving the table without it.
+     *
+     * Throws [IllegalArgumentException] as [repository] does, and for an index over a property the
+     * entity lacks, over the key alone, over more text properties than [TableIndex.MAX_TEXT_PROPERTIES],
+     * or declared twice. A [Database] that does not create indexes fails with
+     * [studio.sculk.SculkFailure.UnsupportedCapability] when [indexes] is not empty.
+     */
+    public suspend fun <T : Any, K : Any> repository(
+        entity: KSerializer<T>,
+        id: KSerializer<K>,
+        table: String,
+        indexes: List<TableIndex>,
+    ): SculkResult<Repository<T, K>> = if (indexes.isEmpty()) {
+        repository(entity, id, table)
+    } else {
+        SculkFailure.UnsupportedCapability("table indexes", "$this does not create indexes")
+    }
 
     /**
      * Runs [block] in one transaction: every repository of this database called inside it, from any
