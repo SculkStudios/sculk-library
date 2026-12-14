@@ -115,6 +115,20 @@ stable changed. Start from [Where to start](https://docs.sculk.studio/start/wher
   them. Server owners restyle it from config with `ConfigAdminMenuConfig`, and `onSaved` reports who changed what.
   `ConfigFile.check(changes)` runs the checks `update` would without writing, and `MenuItemConfig.toSpec()` makes
   one `ItemSpec` from an item an operator wrote. See [In-game config editor](https://docs.sculk.studio/guides/config-admin/).
+- **Read a config file as plain values.** `SculkConfig.read(path)` returns a file's sections, lists and values as
+  plain Kotlin values in file order, with `${}` placeholders as written, and never writes, so an importer can
+  inspect another plugin's file before deciding how to upgrade it. See
+  [Configs](https://docs.sculk.studio/guides/config/#reading-a-file-before-you-upgrade-it).
+- **Links and hovers from values.** A `TextAction` or `TextHover` passed as a value to `render`, `mm`, `send` or a
+  translation wraps the text between its tags, as in `"Vote <link>here</link>"`, so a URL from configuration
+  reaches a click without entering the template; only http and https URLs are accepted. `LegacyText.mixedToTemplate`
+  turns `<click:open_url:'{url}'>…</click>` into `<url>…</url>` for a listed placeholder. See
+  [Text](https://docs.sculk.studio/guides/text/#links-and-hovers-from-values).
+- **Self-documenting database settings and TLS.** Every `DatabaseConfig` and `PoolConfig` key is generated with a
+  comment, and the new `tls` key (`default`, `disabled`, `preferred`, `required`, `verify-ca`, `verify-full`) sets
+  MySQL's and MariaDB's `sslMode` and PostgreSQL's `sslmode`; `default` leaves each driver as it was. `tls` comes
+  before `pool` in the constructor, and `sculk-data` now depends on `sculk-config`. See
+  [Databases](https://docs.sculk.studio/guides/databases/#encrypted-connections).
 - **Reloading off the tick thread.** `ConfigFile.reloadOffThread()` reads and validates the file in the async
   context, then runs the listeners where it was called. See [Reload command](https://docs.sculk.studio/guides/config/#reload-command).
 - **Durations for tasks.** `repeating(every = …)`, `delayed(after = …)`, `Debouncer` and `Throttler` take a
@@ -211,6 +225,13 @@ stable changed. Start from [Where to start](https://docs.sculk.studio/start/wher
 
 ### Fixed
 
+- **Text written from code reads back as text.** `save`, `update` and migration transforms wrote empty text, and
+  text such as `null`, so that the file failed its next load with "expected text, found null". Such text is now
+  quoted wherever YAML would read it as something else, as generation already did (including `yes`, `no`, `on`
+  and `off`), and a list written again keeps each item's comments by position.
+- **Backups and rewrites keep a file's permissions.** A `.v<N>.bak` backup, and the file itself each time Sculk
+  rewrites it, now keep the original's POSIX permissions, so a file holding tokens or keys is never left readable
+  by other users.
 - **Increments on rows older than their column.** A column added by schema evolution was nullable with no default,
   so rows already in the table held null and `plus` or `minus` on them stayed null: every increment was lost. An
   added column now holds the property's default, `NOT NULL` when the property is not nullable, rows that an earlier
