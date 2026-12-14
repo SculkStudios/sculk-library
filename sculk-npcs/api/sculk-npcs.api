@@ -439,7 +439,9 @@ public final class studio/sculk/npc/Npcs {
 	public final fun isAvailable ()Z
 	public final fun npc (Lorg/bukkit/entity/Entity;)Lstudio/sculk/npc/Npc;
 	public final fun spawn (Lorg/bukkit/Location;Lstudio/sculk/npc/NpcSpec;Lstudio/sculk/ResourceScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun spawn (Lstudio/sculk/npc/NpcSpec;Lorg/bukkit/Location;Lstudio/sculk/ResourceScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun spawn$default (Lstudio/sculk/npc/Npcs;Lorg/bukkit/Location;Lstudio/sculk/npc/NpcSpec;Lstudio/sculk/ResourceScope;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun spawn$default (Lstudio/sculk/npc/Npcs;Lstudio/sculk/npc/NpcSpec;Lorg/bukkit/Location;Lstudio/sculk/ResourceScope;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class studio/sculk/npc/NpcsKt {

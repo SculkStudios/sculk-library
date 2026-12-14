@@ -10,6 +10,7 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.paper.OwnerTasks
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.paper.service
+import studio.sculk.text.Text
 
 /**
  * Player-list entries: how a player is named and ordered in the tab list, and who sees them listed.
@@ -34,6 +35,28 @@ public interface TabListEntries {
     /** Lists or unlists [target] in [viewer]'s tab list; an unlisted player still has a skin and chat. Lasts while both are online. */
     public fun listed(viewer: Player, target: Player, listed: Boolean)
 }
+
+/**
+ * Shows [target] as [template] rendered with [text] in every viewer's tab list. [template] is trusted
+ * MiniMessage; [values] enter it as placeholders, never parsed as markup:
+ * `entries.name(player, "<rank> <name>", mapOf("rank" to rank, "name" to player.name))`.
+ */
+@SculkExperimental
+public fun TabListEntries.name(target: Player, template: String, values: Map<String, Any?> = emptyMap(), text: Text = Text.DEFAULT): Unit =
+    name(target, text.render(template, values))
+
+/**
+ * Shows [target] as [template] in [viewer]'s tab list only, rendered as the other template [name]
+ * renders it; fails as [TabListEntries.name] with a component does.
+ */
+@SculkExperimental
+public fun TabListEntries.name(
+    viewer: Player,
+    target: Player,
+    template: String,
+    values: Map<String, Any?> = emptyMap(),
+    text: Text = Text.DEFAULT,
+): SculkResult<Unit> = name(viewer, target, text.render(template, values))
 
 /**
  * The [TabListEntries] of [runtime]'s plugin, through Paper's own player-list API on every anchor

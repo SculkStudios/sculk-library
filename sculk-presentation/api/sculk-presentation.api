@@ -260,6 +260,10 @@ public abstract interface class studio/sculk/presentation/TabListEntries {
 
 public final class studio/sculk/presentation/TabListEntriesKt {
 	public static final fun TabListEntries (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/presentation/TabListEntries;
+	public static final fun name (Lstudio/sculk/presentation/TabListEntries;Lorg/bukkit/entity/Player;Ljava/lang/String;Ljava/util/Map;Lstudio/sculk/text/Text;)V
+	public static final fun name (Lstudio/sculk/presentation/TabListEntries;Lorg/bukkit/entity/Player;Lorg/bukkit/entity/Player;Ljava/lang/String;Ljava/util/Map;Lstudio/sculk/text/Text;)Lstudio/sculk/SculkResult;
+	public static synthetic fun name$default (Lstudio/sculk/presentation/TabListEntries;Lorg/bukkit/entity/Player;Ljava/lang/String;Ljava/util/Map;Lstudio/sculk/text/Text;ILjava/lang/Object;)V
+	public static synthetic fun name$default (Lstudio/sculk/presentation/TabListEntries;Lorg/bukkit/entity/Player;Lorg/bukkit/entity/Player;Ljava/lang/String;Ljava/util/Map;Lstudio/sculk/text/Text;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
 }
 
 public final class studio/sculk/presentation/ToastKind : java/lang/Enum {

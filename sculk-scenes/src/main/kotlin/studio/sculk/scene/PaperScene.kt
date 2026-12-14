@@ -189,6 +189,15 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
         scope.close()
     }
 
+    /** Runs [action] once the scene has ended; at once, on this thread, when it already has. */
+    fun onEnd(action: () -> Unit) {
+        try {
+            scope.resources.onClose(action)
+        } catch (_: IllegalStateException) {
+            // The scope had closed: registering ran [action] instead.
+        }
+    }
+
     override fun toString(): String = "Scene($number, ${spec.nodes.size} nodes, $anchor)"
 
     fun start() {

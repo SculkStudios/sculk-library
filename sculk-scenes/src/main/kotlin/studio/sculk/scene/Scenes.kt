@@ -5,6 +5,7 @@ import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.effect.Track
+import studio.sculk.execution.SculkScope
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.paper.requireSameOption
 import studio.sculk.paper.service
@@ -33,6 +34,13 @@ public interface Scenes {
      * needs packets.
      */
     public fun spawn(spec: SceneSpec, anchor: Anchor, visibility: Visibility = Visibility.Everyone): SculkResult<Scene>
+
+    /**
+     * Shows [spec] at [anchor] to [visibility] as the other [spawn] does, owned by [scope]: the scene
+     * closes when [scope] does, at the latest, and stops being owned once it ends. Fails as the other
+     * [spawn] does. Throws [IllegalStateException] when [scope] is already closed.
+     */
+    public fun spawn(spec: SceneSpec, anchor: Anchor, visibility: Visibility = Visibility.Everyone, scope: SculkScope): SculkResult<Scene>
 }
 
 /**
