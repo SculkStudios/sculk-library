@@ -47,6 +47,16 @@ mavenPublishing {
     }
 }
 
+// Dokka orders a Java class's inheritors, and the page it links a member inherited from Maven's AbstractMojo to, by how
+// the file system lists the sources, so the javadoc jar differed between runner images. The pages leave out inherited
+// members and the internal base class, the only class with more than one inheritor.
+dokka {
+    suppressInheritedMembers = true
+    dokkaSourceSets.configureEach {
+        suppressedFiles.from("src/main/java/studio/sculk/maven/AbstractSculkMojo.java")
+    }
+}
+
 // Functional tests run real Maven builds of small plugins against this checkout's artifacts, published into
 // the consumer test repository, on every pinned Maven release.
 val functionalTest: SourceSet = sourceSets.create("functionalTest")
