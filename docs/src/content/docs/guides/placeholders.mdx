@@ -96,6 +96,19 @@ fun `a nametag shows the target's rank and how the viewer relates to them`() {
 A resolver sees its context as `this`: `uniqueId` and `audience` for an audience placeholder,
 `viewer`, `target`, `viewerId` and `targetId` for a relational one, and its arguments for every kind.
 
+`send` and `mm` from `sculk-text` take a resolver before the call's own values, which stay unparsed
+and win over a placeholder of the same name:
+
+```kotlin
+import studio.sculk.text.send
+
+player.send(
+    "<primary>Balance: <shop_balance>, paid <amount>",
+    placeholders.resolver(player),
+    "amount" to amount,
+)
+```
+
 ## Values are never markup
 
 A placeholder is typed: it keeps its value as `T`, so code can read it with `value(...)`, and shows

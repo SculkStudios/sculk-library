@@ -10,6 +10,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **Plain text.** `Component.toPlainText()` in `sculk-text` gives a component's words without styles, so plugins
   and tests no longer import Adventure's plain-text serializer.
+- **Placeholders in quick messages.** `Audience.send(template, resolver, vararg values)` and
+  `String.mm(resolver, vararg values)` take any `TagResolver`, such as a `PlaceholderRegistry`'s, beside the
+  `Pair` values; a value of the call wins over the resolver's tag of the same name and stays unparsed.
 
 ## [6.0.0]
 

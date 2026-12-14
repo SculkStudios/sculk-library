@@ -129,7 +129,7 @@ public class Text private constructor(
     @SculkExperimental
     public fun withGlyphs(glyphs: Glyphs): Text = Text(theme, miniMessage, cacheSize, glyphs.resolver())
 
-    private fun resolverOf(values: List<Pair<String, Any?>>): TagResolver {
+    internal fun resolverOf(values: List<Pair<String, Any?>>): TagResolver {
         if (values.isEmpty()) return TagResolver.empty()
         return TagResolver.resolver(
             values.map { (name, value) ->

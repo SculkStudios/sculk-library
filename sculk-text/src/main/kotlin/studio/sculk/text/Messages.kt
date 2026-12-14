@@ -3,6 +3,7 @@ package studio.sculk.text
 import net.kyori.adventure.audience.Audience
 import net.kyori.adventure.identity.Identity
 import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
 import studio.sculk.annotation.SculkExperimental
 import java.util.Locale
 
@@ -17,6 +18,15 @@ import java.util.Locale
 public fun String.mm(vararg values: Pair<String, Any?>): Component = Text.DEFAULT.render(this, *values)
 
 /**
+ * Renders this MiniMessage template with the default theme, the tags of [resolver], such as
+ * `registry.resolver(player)` from `sculk-placeholders`, and [values] as unparsed placeholders.
+ * A value named like one of [resolver]'s tags takes that name for this render. [resolver]'s tags
+ * insert what it makes of them, so give it only resolvers that keep their values unparsed.
+ */
+@SculkExperimental
+public fun String.mm(resolver: TagResolver, vararg values: Pair<String, Any?>): Component = Text.DEFAULT.render(this, resolver.with(values))
+
+/**
  * Sends [template] rendered with the default theme and [values] as unparsed placeholders:
  * `player.send("<primary>Welcome back, visit <visits>.", "visits" to visits)`.
  *
@@ -27,6 +37,20 @@ public fun String.mm(vararg values: Pair<String, Any?>): Component = Text.DEFAUL
 public fun Audience.send(template: String, vararg values: Pair<String, Any?>) {
     sendMessage(Text.DEFAULT.render(template, *values))
 }
+
+/**
+ * Sends [template] rendered with the default theme, the tags of [resolver] and [values] as unparsed
+ * placeholders, as [mm] with a resolver renders it:
+ * `player.send("<primary>Balance: <shop_balance>", placeholders.resolver(player))`.
+ */
+@SculkExperimental
+public fun Audience.send(template: String, resolver: TagResolver, vararg values: Pair<String, Any?>) {
+    sendMessage(Text.DEFAULT.render(template, resolver.with(values)))
+}
+
+// Adventure's combined resolver answers with the last resolver that has a tag, so the values go last and win.
+private fun TagResolver.with(values: Array<out Pair<String, Any?>>): TagResolver =
+    if (values.isEmpty()) this else TagResolver.resolver(this, Text.DEFAULT.resolverOf(values.asList()))
 
 /**
  * Sends [key] rendered in each recipient's own locale, with [values] as unparsed placeholders:

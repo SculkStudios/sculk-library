@@ -4,6 +4,11 @@ import net.kyori.adventure.audience.Audience
 import net.kyori.adventure.identity.Identity
 import net.kyori.adventure.pointer.Pointers
 import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.minimessage.Context
+import net.kyori.adventure.text.minimessage.tag.Tag
+import net.kyori.adventure.text.minimessage.tag.resolver.ArgumentQueue
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder
+import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -35,6 +40,40 @@ class MessagesTest {
             }
         audience.send("<muted>Welcome back, visit <visits>.", "visits" to 3)
         assertEquals(listOf("Welcome back, visit 3."), received.map(plain::serialize))
+    }
+
+    // A resolver that is not a plain map of placeholders, as a placeholder registry's is.
+    private val balance = object : TagResolver {
+        override fun resolve(name: String, arguments: ArgumentQueue, ctx: Context): Tag? =
+            if (name == "balance") Tag.selfClosingInserting(Component.text("<bold>12")) else null
+
+        override fun has(name: String): Boolean = name == "balance"
+    }
+
+    @Test
+    fun `send fills a template from a tag resolver`() {
+        val received = Recipient(null)
+        received.send("<primary>Balance: <balance>", balance)
+        assertEquals(listOf("Balance: <bold>12"), received.received)
+    }
+
+    @Test
+    fun `send with a tag resolver still prints markup in a value instead of obeying it`() {
+        val received = Recipient(null)
+        received.send("<balance> for <name>", balance, "name" to "<red>Admin")
+        assertEquals(listOf("<bold>12 for <red>Admin"), received.received)
+    }
+
+    @Test
+    fun `a value wins over a tag of the same name from the resolver`() {
+        val placeholders = TagResolver.resolver(balance, Placeholder.unparsed("name", "resolver"))
+        assertEquals("1 value", plain.serialize("<balance> <name>".mm(placeholders, "balance" to 1, "name" to "value")))
+    }
+
+    @Test
+    fun `a resolver tag named like a theme style takes that name for the render`() {
+        val value = Placeholder.unparsed("value", "42")
+        assertEquals("42", plain.serialize("<value>".mm(value)))
     }
 
     private val messages = Translations.of(
