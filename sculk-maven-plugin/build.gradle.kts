@@ -47,10 +47,14 @@ mavenPublishing {
     }
 }
 
-// Every Mojo inherits Maven's AbstractMojo, which these docs leave out, so Dokka links its members to whichever Mojo
-// page it meets first. The file system decides that order, and the javadoc jar would differ between runner images.
+// Dokka orders a Java class's inheritors, and the page it links a member inherited from Maven's AbstractMojo to, by how
+// the file system lists the sources, so the javadoc jar differed between runner images. The pages leave out inherited
+// members and the internal base class, the only class with more than one inheritor.
 dokka {
     suppressInheritedMembers = true
+    dokkaSourceSets.configureEach {
+        suppressedFiles.from("src/main/java/studio/sculk/maven/AbstractSculkMojo.java")
+    }
 }
 
 // Functional tests run real Maven builds of small plugins against this checkout's artifacts, published into
