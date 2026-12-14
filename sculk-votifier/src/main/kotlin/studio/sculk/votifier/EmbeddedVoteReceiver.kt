@@ -18,6 +18,7 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -27,7 +28,8 @@ import java.util.concurrent.atomic.AtomicReference
 
 /**
  * A Votifier server on blocking sockets: one virtual thread accepts, one more serves each
- * connection. Closing the server socket is what ends the accept loop, so [close] needs no wait.
+ * connection, and one reports the connections refused while accepting. Closing the server socket is
+ * what ends the accept loop, so [close] needs no wait.
  */
 internal class EmbeddedVoteReceiver private constructor(
     override val scope: SculkScope,
@@ -62,6 +64,14 @@ internal class EmbeddedVoteReceiver private constructor(
     private val lastError = AtomicReference<LastError?>()
     private val rateLimit = AddressRateLimit(limits.connectionsPerAddress, limits.rateWindow, clock)
     private val acceptor: Thread = Thread.ofVirtual().name("sculk-votifier-accept-${address.port}").unstarted(::acceptLoop)
+
+    // Rejections decided while accepting are reported from another thread, at most once per address and window, so
+    // a flood can neither stall accept() behind a slow listener nor start a handler per refused connection.
+    private val floodReports = listOf(Reason.RATE_LIMITED, Reason.CONNECTION_CAP).associateWith {
+        AddressRateLimit(1, limits.rateWindow, clock)
+    }
+    private val floodQueue = ArrayBlockingQueue<VoteRejection>(FLOOD_QUEUE)
+    private val floodDelivery: Thread = Thread.ofVirtual().name("sculk-votifier-rejections-${address.port}").unstarted(::floodLoop)
 
     /** Whether the accept loop is still running; it ends promptly once the receiver closes. */
     internal val accepting: Boolean get() = acceptor.isAlive
@@ -100,6 +110,7 @@ internal class EmbeddedVoteReceiver private constructor(
         closeQuietly(server)
         connections.forEach(::closeQuietly)
         acceptor.interrupt()
+        floodDelivery.interrupt()
     }
 
     override fun toString(): String = "VoteReceiver(${address.hostString}:${address.port}${if (closed.get()) ", closed" else ""})"
@@ -131,13 +142,13 @@ internal class EmbeddedVoteReceiver private constructor(
         val remote = socket.inetAddress
         if (!rateLimit.tryAcquire(remote)) {
             closeQuietly(socket)
-            reject(Reason.RATE_LIMITED, remote, null, null)
+            turnAway(Reason.RATE_LIMITED, remote)
             return
         }
         if (openConnections.incrementAndGet() > limits.maxConnections) {
             openConnections.decrementAndGet()
             closeQuietly(socket)
-            reject(Reason.CONNECTION_CAP, remote, null, null)
+            turnAway(Reason.CONNECTION_CAP, remote)
             return
         }
         connections += socket
@@ -273,9 +284,33 @@ internal class EmbeddedVoteReceiver private constructor(
     }
 
     private fun reject(reason: Reason, remote: InetAddress, protocol: VotifierProtocol?, service: String?) {
+        report(record(reason, remote, protocol, service))
+    }
+
+    /** A rejection decided on the accept thread: counted at once, reported through [floodLoop] when not coalesced or dropped. */
+    private fun turnAway(reason: Reason, remote: InetAddress) {
+        val rejection = record(reason, remote, null, null)
+        if (floodReports.getValue(reason).tryAcquire(remote)) floodQueue.offer(rejection)
+    }
+
+    private fun floodLoop() {
+        while (!closed.get()) {
+            val rejection = try {
+                floodQueue.take()
+            } catch (_: InterruptedException) {
+                return
+            }
+            report(rejection)
+        }
+    }
+
+    private fun record(reason: Reason, remote: InetAddress, protocol: VotifierProtocol?, service: String?): VoteRejection {
         rejected.incrementAndGet(reason.ordinal)
-        val rejection = VoteRejection(reason, remote, protocol, service, clock.now())
         noteError("$reason from ${remote.hostAddress}${protocol?.let { " over $it" } ?: ""}: ${VotifierWire.explain(reason)}")
+        return VoteRejection(reason, remote, protocol, service, clock.now())
+    }
+
+    private fun report(rejection: VoteRejection) {
         turnedAway.deliver(rejection).forEach { onFailure.report(SculkFailure.OperationFailed("handle a vote rejection", it)) }
     }
 
@@ -286,6 +321,7 @@ internal class EmbeddedVoteReceiver private constructor(
     companion object {
         private const val BACKLOG = 50
         private const val ACCEPT_BACKOFF_MILLIS = 100L
+        private const val FLOOD_QUEUE = 256
         private const val NANOS_PER_MILLI = 1_000_000L
         private const val BYTE = 0xFF
         private const val BITS = 8
@@ -339,6 +375,7 @@ internal class EmbeddedVoteReceiver private constructor(
                 receiver.close()
                 throw closedMeanwhile
             }
+            receiver.floodDelivery.start()
             receiver.acceptor.start()
             return SculkResult.Success(receiver)
         }

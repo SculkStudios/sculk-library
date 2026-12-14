@@ -247,7 +247,10 @@ CREATE INDEX vote_players_rank ON vote_players (votes, lastVote, uuid);
 - Names are matched exactly as written, as `sculk-data` repositories create them, and checked when the store opens:
   a missing table or column fails then, not on the first read.
 - With an index on the period column if any, then score, time and member, as above, a rank is one indexed count.
-  Equal keys rank by the member column's collation.
+  Equal scores and times rank by the member column in its own collation, which keeps the range read on the index.
+  Keep each member to one row per period, with a primary key or unique index on the period column if any and the
+  member: on a case-insensitive collation, MySQL's default, `Steve` and `steve` are then one member rather than two
+  sharing a rank.
 
 ## Threading
 

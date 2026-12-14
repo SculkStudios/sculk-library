@@ -336,6 +336,13 @@ public abstract class SculkPlugin : Plugin<Project> {
         }.orElse(emptyList())
         val relocations = libraryRelocations.zip(metricsRelocations) { libraries, bstats -> libraries + bstats }
         tasks.named(JavaPlugin.JAR_TASK_NAME, Jar::class.java) { it.archiveClassifier.set("plain") }
+        val minimizing = sculk.minimize.zip(shading(sculk)) { wanted, shading -> wanted && shading }
+        val minimizeRoots = tasks.register("sculkMinimizeRoots", MinimizeRoots::class.java) {
+            it.description = "Lists the integration adapters sculk { minimize() } keeps, which Sculk loads by name."
+            it.minimizing.set(minimizing)
+            it.libraries.from(classpaths.shade)
+            it.rootsJar.set(project.layout.buildDirectory.file("sculk/minimize-roots.jar"))
+        }
         val shadowJar = tasks.named(SHADOW_JAR, ShadowJar::class.java) { shadow ->
             shadow.archiveClassifier.set(sculk.obfuscation.enabled.map { if (it) UNOBFUSCATED else "" })
             shadow.configurations.set(listOf(classpaths.shade))
@@ -356,8 +363,7 @@ public abstract class SculkPlugin : Plugin<Project> {
                     pairs.map { (from, to) -> SimpleRelocator(from, to, emptyList(), excludes.filter { it != ".**" }) }
                 },
             )
-            val minimizing = sculk.minimize.zip(shading(sculk)) { wanted, shading -> wanted && shading }
-            ShadedMinimize.configure(shadow, classpaths.shade, minimizing, sculk.minimizeKeeps)
+            ShadedMinimize.configure(shadow, classpaths.shade, minimizing, sculk.minimizeKeeps, minimizeRoots.flatMap { it.rootsJar })
         }
         val plainJar = tasks.named(JavaPlugin.JAR_TASK_NAME, Jar::class.java).flatMap { it.archiveFile }
         val finalJar = configureObfuscation(project, sculk, shadowJar, plainJar)

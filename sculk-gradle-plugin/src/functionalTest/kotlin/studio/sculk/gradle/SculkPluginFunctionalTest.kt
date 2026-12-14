@@ -255,7 +255,7 @@ class SculkPluginFunctionalTest {
 
     @ParameterizedTest
     @MethodSource("gradleVersions")
-    fun `minimize leaves out unreached Sculk classes and keeps Kotlin and modules that load classes by name whole`(
+    fun `minimize leaves out unreached Sculk classes and keeps Kotlin, modules that load by name and integration adapters`(
         gradleVersion: String,
         reporter: TestReporter,
     ) {
@@ -269,7 +269,7 @@ class SculkPluginFunctionalTest {
 
             sculk {
                 mainClass = "com.example.hub.Hub"
-                modules("velocity")
+                modules("velocity", "luckperms")
                 if (providers.gradleProperty("minimize").isPresent) minimize()
             }
             """,
@@ -279,6 +279,10 @@ class SculkPluginFunctionalTest {
                 public final class Hub {
                     public String name() {
                         return studio.sculk.SculkResult.class.getName();
+                    }
+
+                    public boolean permissions() {
+                        return studio.sculk.luckperms.LuckPermsKt.luckPerms() instanceof studio.sculk.SculkResult.Success;
                     }
                 }
             """,
@@ -302,6 +306,10 @@ class SculkPluginFunctionalTest {
         // sculk-core loads integration adapters by name, so all of it ships.
         val integration = "com/example/hub/libs/sculk/integration/"
         assertEquals(wholeEntries.filter { it.startsWith(integration) }, entries.filter { it.startsWith(integration) })
+        // The LuckPerms adapter is named only in a string sculk-core loads; the module's unreached fake still goes.
+        assertTrue("com/example/hub/libs/sculk/luckperms/LuckPermsAdapter.class" in entries, entries.toString())
+        assertTrue(wholeEntries.any { it.startsWith("com/example/hub/libs/sculk/luckperms/testing/") })
+        assertFalse(entries.any { it.startsWith("com/example/hub/libs/sculk/luckperms/testing/") })
         assertTrue(runner(gradleVersion, "build", "-Pminimize").build().output.contains("Reusing configuration cache"))
     }
 
