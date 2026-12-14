@@ -182,6 +182,11 @@ stable changed. Start from [Where to start](https://docs.sculk.studio/start/wher
 
 ### Fixed
 
+- **Entity work no longer depends on thread timing.** If a `withEntity` block removes its own entity and then calls
+  `delayTicks`, `withGlobal`, `withRegion`, `withAsync` or `withEntity` again, it now always ends there with
+  `EntityResult.Gone`. Before, it sometimes kept running against the removed entity and returned `Ran`, depending on
+  which thread finished first; on Paper's main thread it always did. A block that removes its entity and returns
+  straight away still returns `Ran`. See [Execution](https://docs.sculk.studio/concepts/execution/).
 - **Duplicate logins.** When a player logged in again while their old connection was still open, closing the old
   connection released what the new login had preloaded. Preloads are now released per login attempt on Paper and
   Velocity.
