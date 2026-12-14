@@ -33,7 +33,7 @@ configurations.compileClasspath {
 }
 
 // Canvas's API declares itself a Paper API, so Gradle will not resolve both; its own classes are taken out of the jar.
-val canvasApi by configurations.creating {
+val canvasApi = configurations.create("canvasApi") {
     isTransitive = false
     attributes { attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 25) }
 }
