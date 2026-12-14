@@ -55,8 +55,11 @@ public object LegacyText {
      * Codes and placeholders inside a tag's arguments are not converted.
      *
      * `{name}` and `%name%` become `<name>` for each name in [placeholders], as [toTemplate] with
-     * placeholders does. A colour code ends the decorations a code opened before it, as in a game
-     * client, and also closes tags written after that code and still open.
+     * placeholders does. A click whose whole URL is one of those placeholders, as in
+     * `<click:open_url:'{url}'>vote</click>`, becomes `<url>vote</url>`, for a [TextAction] from
+     * [TextActions.openUrl] to fill when the template is rendered; any other click is kept. A colour
+     * code ends the decorations a code opened before it, as in a game client, and also closes tags
+     * written after that code and still open.
      */
     public fun mixedToTemplate(text: String, placeholders: Set<String> = emptySet()): String =
         convert(text, keepTags = true, placeholders = validNames(placeholders))
@@ -66,6 +69,8 @@ public object LegacyText {
     private fun convert(input: String, keepTags: Boolean, placeholders: Set<String>): String {
         val out = StringBuilder(input.length + 16)
         val open = ArrayList<String>()
+        // For each <click> still open, the placeholder it became, or null when it is kept as written.
+        val clicks = ArrayList<String?>()
         fun closeAll() {
             open.asReversed().forEach { out.append("</").append(it).append('>') }
             open.clear()
@@ -81,7 +86,21 @@ public object LegacyText {
             if (keepTags && char == '<') {
                 val end = tagEnd(input, index)
                 if (end > 0) {
-                    out.append(input, index, end)
+                    val tag = input.substring(index, end)
+                    when {
+                        tag.startsWith("<click:", ignoreCase = true) -> {
+                            val link = linkName(tag, placeholders)
+                            clicks += link
+                            if (link == null) out.append(tag) else out.append('<').append(link).append('>')
+                        }
+
+                        tag.equals("</click>", ignoreCase = true) && clicks.isNotEmpty() -> {
+                            val link = clicks.removeAt(clicks.lastIndex)
+                            if (link == null) out.append(tag) else out.append("</").append(link).append('>')
+                        }
+
+                        else -> out.append(tag)
+                    }
                     index = end
                     continue
                 }
@@ -172,6 +191,15 @@ public object LegacyText {
         }
         return -1
     }
+
+    /** The placeholder [tag] opens a link with, when it is `<click:open_url:'{name}'>` or `%name%` for a name in [placeholders]. */
+    private fun linkName(tag: String, placeholders: Set<String>): String? {
+        val match = LINK.matchEntire(tag) ?: return null
+        val name = match.groups[2]?.value ?: match.groups[3]?.value
+        return name?.takeIf { it in placeholders }
+    }
+
+    private val LINK = Regex("""<click:open_url:(['"]?)(?:\{([a-z0-9_-]+)}|%([a-z0-9_-]+)%)\1>""", RegexOption.IGNORE_CASE)
 
     private fun isNameChar(char: Char): Boolean = char in 'a'..'z' || char in 'A'..'Z' || char in '0'..'9' || char == '_' || char == '-'
 
