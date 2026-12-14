@@ -32,6 +32,8 @@ dependencies {
     implementation(libs.gradle.shadow)
     implementation(libs.gradle.run.task)
     compileOnly(project(":sculk-core"))
+    // Only for sculk { optInExperimental() }, which names Kotlin's compile task type once the build has applied Kotlin.
+    compileOnly(libs.gradle.kotlin.api)
     testImplementation(project(":sculk-core"))
     // run-task and Shadow call Kotlin DSL extensions, which a real build supplies and ProjectBuilder does not.
     testRuntimeOnly(gradleKotlinDsl())

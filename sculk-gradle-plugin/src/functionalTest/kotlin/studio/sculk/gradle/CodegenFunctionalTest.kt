@@ -78,7 +78,6 @@ class CodegenFunctionalTest {
             kotlin {
                 compilerOptions {
                     jvmTarget = JvmTarget.JVM_21
-                    optIn.add("studio.sculk.annotation.SculkExperimental")
                 }
             }
             tasks.withType<JavaCompile>().configureEach { options.release = 21 }
@@ -92,6 +91,7 @@ class CodegenFunctionalTest {
                 mainClass = "com.example.shop.ShopPlugin"
                 modules("paper", "commands-paper")
                 codegen()
+                optInExperimental()
             }
             """,
         )
@@ -136,6 +136,8 @@ class CodegenFunctionalTest {
         fixture(withKsp = true)
         val first = runner(gradleVersion, "build").build()
         assertEquals(TaskOutcome.SUCCESS, first.task(":kspKotlin")?.outcome, first.output)
+        // The experimental annotations compile without @OptIn because sculk { optInExperimental() } opted in.
+        assertFalse(Regex("Shop\\.kt.*needs opt-in").containsMatchIn(first.output), first.output)
         assertEquals(TaskOutcome.SUCCESS, first.task(":sculkDoctor")?.outcome, first.output)
         val generated = projectDir.resolve("build/generated/ksp/main/kotlin/com/example/shop/ShopSculkCommand.kt").readText()
         assertTrue(generated.contains("import studio.sculk.command.paper.onlinePlayer"), generated)

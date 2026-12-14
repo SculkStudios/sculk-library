@@ -171,6 +171,43 @@ public abstract class SculkExtension @Inject constructor(objects: ObjectFactory)
     public fun codegen() {
         codegen.set(true)
     }
+
+    /** Whether every Kotlin compilation opts in to `@SculkExperimental`; set by [optInExperimental]. Defaults to false. */
+    @SculkStable
+    public abstract val optInExperimental: Property<Boolean>
+
+    /**
+     * Lets every Kotlin source set use `@SculkExperimental` API without `@OptIn`: adds
+     * `-opt-in=studio.sculk.annotation.SculkExperimental` to each Kotlin compilation. Has no effect on Java, and none
+     * until the build applies the Kotlin JVM plugin.
+     */
+    @SculkStable
+    public fun optInExperimental() {
+        optInExperimental.set(true)
+    }
+
+    /** Whether a shading plugin jar leaves out shaded classes it never reaches; set by [minimize]. Defaults to false. */
+    @SculkExperimental
+    public abstract val minimize: Property<Boolean>
+
+    /** The libraries [minimize] keeps whole besides its own rules, as `group` or `group:name`. */
+    @SculkExperimental
+    public abstract val minimizeKeeps: SetProperty<String>
+
+    /**
+     * Under [Packaging.SHADE], and on Velocity unless the plugin uses [Packaging.VELOCITY_RUNTIME], leaves out the
+     * classes of shaded libraries that the plugin's own classes never reach in bytecode. A library is kept whole when
+     * it is Kotlin or kotlinx, provides services through `META-INF/services`, carries kotlinx.serialization's generated
+     * serializers, loads classes by name, as Sculk's integration adapters and packet backends do, or is named in
+     * [keepWhole] as `group` or `group:name`; whatever a library kept whole reaches stays too. A class reached only
+     * through reflection on a name from outside those libraries is removed, and loading it fails at run time with
+     * `NoClassDefFoundError`. No effect under [Packaging.LIBRARY_LOADER].
+     */
+    @SculkExperimental
+    public fun minimize(vararg keepWhole: String) {
+        minimize.set(true)
+        minimizeKeeps.addAll(*keepWhole)
+    }
 }
 
 /**

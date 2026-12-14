@@ -9,7 +9,7 @@ asm = "9.11.1"
 archunit = "1.5.1"
 ktlint = "2.0.0"
 ktlint-gradle = "15.0.0"
-dokka = "2.3.0"
+dokka = "2.3.1"
 # KSP2 is versioned apart from Kotlin and runs its own analysis; sculk-codegen-ksp builds against its API (Apache-2.0).
 ksp = "2.3.15"
 maven-publish = "0.37.0"
@@ -149,6 +149,7 @@ worldedit-core = { module = "com.sk89q.worldedit:worldedit-core", version.ref = 
 worldedit-bukkit = { module = "com.sk89q.worldedit:worldedit-bukkit", version.ref = "worldedit" }
 
 gradle-kotlin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
+gradle-kotlin-api = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin-api", version.ref = "kotlin" }
 gradle-kotlin-serialization = { module = "org.jetbrains.kotlin:kotlin-serialization", version.ref = "kotlin" }
 gradle-ktlint = { module = "org.jlleitschuh.gradle:ktlint-gradle", version.ref = "ktlint-gradle" }
 gradle-dokka = { module = "org.jetbrains.dokka:dokka-gradle-plugin", version.ref = "dokka" }

@@ -137,7 +137,9 @@ Three supported ways to ship Sculk inside a plugin, in order of preference:
    bundled, nothing is relocated.
 2. Shade and relocate `studio.sculk`, `kotlin` and `kotlinx` with minimisation off. The Gradle
    plugin configures this (`packaging = SHADE`, always on Velocity), and its Doctor fails a build that
-   shades any upstream listed above.
+   shades any upstream listed above. Its opt-in `minimize()` never minimises Kotlin, kotlinx or a
+   library that loads classes by name, and every distinct licence text a shaded library carries
+   stays in the jar.
 3. On Velocity, the optional `sculk-velocity-runtime` provider plugin (ADR-0063), which carries
    Kotlin, kotlinx and Sculk once per proxy; the Gradle plugin builds against it with
    `packaging = VELOCITY_RUNTIME`. Velocity's plugin class loaders fall through
