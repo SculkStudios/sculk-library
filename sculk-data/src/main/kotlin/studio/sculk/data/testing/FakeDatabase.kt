@@ -340,7 +340,7 @@ public class FakeDatabase(
         closed.set(true)
     }
 
-    override fun toString(): String = "FakeDatabase(\$name)"
+    override fun toString(): String = "FakeDatabase($name)"
 
     private companion object {
         val INJECTABLE = setOf(Faults.Kind.FAIL, Faults.Kind.TIME_OUT)
