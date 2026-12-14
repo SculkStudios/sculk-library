@@ -86,7 +86,8 @@ Each is a line of the [release blockers](#release-blockers) checklist that does 
 
 For the maintainer, not a blocker: add required reviewers to the `release` environment in the repository
 settings, so a person approves the Central upload; until then its branch policy is the only gate (ADR-0062).
-After 6.0: a rebuild on a second runner image and a comparison with what Central serves.
+After 6.0, once a version is on Central: run `Release rehearsal` with `compare-central: <version>` to rebuild its tag
+and compare every file with what Central serves.
 
 ### Milestone detail
 
@@ -229,8 +230,9 @@ Done:
 - **Supply chain.** A CycloneDX SBOM on every published module but the Gradle plugin, and an aggregate
   from `cyclonedxBom`, scanned by osv-scanner in CI. One Central Portal bundle through nmcp, checked by
   `verifyCentralBundle` before any upload. Jars, sources, javadoc, POMs, module files and SBOMs rebuild
-  byte for byte in a second directory (`checkReleaseReproducible`, the `Release rehearsal` workflow),
-  signed with a throwaway key, SBOMs included. gitleaks scans the whole history in CI; it is clean after
+  byte for byte in a second directory (`checkReleaseReproducible`, the `Release rehearsal` workflow) and
+  on a second runner image (ubuntu-22.04 against ubuntu-24.04, the same Temurin 21 and 25; the rehearsal
+  gates, `release.yml` repeats it beside the Central upload), signed with a throwaway key, SBOMs included. gitleaks scans the whole history in CI; it is clean after
   two reviewed false positives.
 - **Migration guide.** `MIGRATION_5_TO_6.md` has a symbol table for every 5.x area: core, platform, text,
   config, registry, items, commands, inventory, presentation, scenes and effects, data, packets, Discord and
@@ -280,7 +282,8 @@ Left:
 - Required reviewers on the `release` environment: a repository setting for the maintainer, not a blocker.
 - The first release through `release.yml` (ADR-0062): a dry run on GitHub, then the tag `v6.0.0`; the licence
   report as a release asset. A Plugin Portal listing is optional, since the plugin markers are on Central.
-- After 6.0: a rebuild on a second runner image and a comparison with what Central serves.
+- After 6.0: the first run of `Release rehearsal` with `compare-central: 6.0.0` once 6.0.0 is on Central; it is
+  written and tested against a stand-in for Central, not yet against the real thing.
 - Pilot migrations of the in-house plugins (ADR-0017).
 - Macro benchmarks at 100 and 500 viewers and on Canvas, and a CI baseline recorded from the
   `Benchmarks` workflow.
@@ -349,7 +352,7 @@ behaviour · resource cleanup · stability marker · performance sanity check ·
 | Maven or Gradle consumers cannot build | Held: `verifyConsumers` builds a Gradle consumer (BOM, catalog, `sculk-paper-all`, the `studio.sculk` plugin through `pluginManagement`) and a Maven consumer (BOM, `sculk-paper-all`, `sculk-maven-plugin`), against this build's publications and, in the release workflow, against the staged release. |
 | Release artifacts are unsigned or cannot be published | Held: the release key is published, the `studio.sculk` namespace is verified on Central, and the signing key, Central token and deploy key are repository secrets (ADR-0062); unsigned releases are refused by the build. |
 | A release does not reach Central and repo.sculk.studio intact | **Open** until `release.yml` has run on GitHub; rehearsed locally (ADR-0062). |
-| Release artifacts are not reproducible | Held: every file rebuilds byte for byte in a second directory (`checkReleaseReproducible`, the `Release rehearsal` workflow). A rebuild on a second runner image and a comparison with what Central serves follow after 6.0. |
+| Release artifacts are not reproducible | Held: every file rebuilds byte for byte in a second directory (`checkReleaseReproducible`) and on a second runner image, ubuntu-22.04 against ubuntu-24.04 (`Release rehearsal`, gating; `release.yml` repeats it beside the Central upload and gates nothing). `Release rehearsal` with `compare-central: <version>` rebuilds a released tag and compares every file with what Central serves; its first run waits for 6.0.0 to be on Central. |
 | A dependency boundary is broken | Held: the architecture check. |
 | Dependency verification, the licence allow-list, the SBOM or provenance attestations are missing | Held: verification and the allow-list fail the build, every module and the release carry a CycloneDX SBOM, and `release.yml` attests build provenance for the jars and SBOMs; CodeQL scans the docs on pull requests into main (Kotlin once CodeQL supports 2.5). |
 | A module marked for 6.0 is missing | Held: every 6.0 module in `MODULES.md` is done, and since 6.0.0 `sculk-velocity-runtime` (ADR-0063) and `sculk-codegen-annotations` and `sculk-codegen-ksp` (ADR-0064); the BOM and catalog, generated from the published projects, name the annotations and leave out the processor, a build tool. |

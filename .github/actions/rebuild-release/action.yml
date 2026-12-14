@@ -1,0 +1,50 @@
+name: Rebuild the release bundle
+description: >-
+  Builds and checks the Central bundle of a checkout with a throwaway signing key and writes
+  build/release/checksums.txt, the SHA-256 of every file in it except signatures. Holds no secret.
+
+inputs:
+  version:
+    description: Release version to stage (never a SNAPSHOT)
+    required: true
+  working-directory:
+    description: The checkout to build, relative to the workspace
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: |
+          21
+          25
+
+    - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      with:
+        cache-read-only: true
+
+    # Signatures carry their signing time and are left out of the checksums, so any key serves.
+    - name: Make a throwaway signing key
+      shell: bash
+      run: |
+        export GNUPGHOME="$RUNNER_TEMP/gnupg"
+        mkdir -m 700 "$GNUPGHOME"
+        gpg --batch --pinentry-mode loopback --passphrase rebuild \
+          --quick-gen-key "Sculk release rebuild <rebuild@invalid>" rsa3072 sign 1d
+        {
+          echo "ORG_GRADLE_PROJECT_signingInMemoryKey<<KEY"
+          gpg --batch --pinentry-mode loopback --passphrase rebuild --armor --export-secret-keys
+          echo "KEY"
+          echo "ORG_GRADLE_PROJECT_signingInMemoryKeyPassword=rebuild"
+        } >> "$GITHUB_ENV"
+
+    - name: Build, check and checksum the Central bundle
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        VERSION: ${{ inputs.version }}
+      run: >-
+        ./gradlew --no-build-cache -Pkotlin.incremental=false -Pversion="$VERSION"
+        verifyCentralBundle writeReleaseChecksums
