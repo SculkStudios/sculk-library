@@ -101,6 +101,24 @@ class ConfigFieldTest {
     }
 
     @Test
+    fun `a check applies the rules an update applies and writes nothing`() {
+        val config = load()
+        val before = file.readText()
+        val changed = mutableListOf<ShopSettings>()
+        config.onChange { changed += it }
+        assertEquals(45, config.check(mapOf("slots" to "45")).getOrThrow().slots)
+        val outOfRange = config.check(mapOf("slots" to "99"))
+        assertTrue(outOfRange is InvalidConfig && outOfRange.path == "slots", outOfRange.toString())
+        val blank = config.check(mapOf("title" to " "))
+        assertTrue(blank is InvalidConfig && blank.path == "title", blank.toString())
+        val unknown = config.check(mapOf("tags" to "b"))
+        assertTrue(unknown is InvalidConfig && unknown.path == "tags", unknown.toString())
+        assertEquals(before, file.readText())
+        assertEquals(27, config.value.slots)
+        assertTrue(changed.isEmpty(), "no listener runs")
+    }
+
+    @Test
     fun `an update takes its text literally and never reads the environment, set or unset`() {
         val environment = mapOf("DATABASE_PASSWORD" to "s3cret")
         val config = SculkConfig.load<ShopSettings>(file) { this.environment = environment::get }.getOrThrow()

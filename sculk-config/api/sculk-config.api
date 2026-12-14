@@ -82,6 +82,7 @@ public final class studio/sculk/config/ConfigField$Kind : java/lang/Enum {
 
 public final class studio/sculk/config/ConfigFile : studio/sculk/SculkHandle {
 	public static final field Companion Lstudio/sculk/config/ConfigFile$Companion;
+	public final fun check (Ljava/util/Map;)Lstudio/sculk/SculkResult;
 	public fun close ()V
 	public final fun fields ()Ljava/util/List;
 	public final fun getPath ()Ljava/nio/file/Path;

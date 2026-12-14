@@ -117,16 +117,23 @@ public class ConfigFile<T : Any> internal constructor(
      * Blocks on file I/O: never call it on a tick thread.
      */
     public fun update(changes: Map<String, String>): SculkResult<T> {
-        val saved = synchronized(lock) {
-            val known = fields().mapTo(HashSet()) { it.path }
-            val unknown = changes.keys.firstOrNull { it !in known }
-            if (unknown != null) {
-                InvalidConfig(path.name, unknown, null, "a setting of this configuration", unknown)
-            } else {
-                ConfigLoader.edit(path, serializer, options, current, changes).flatMap(::write)
-            }
-        }
+        val saved = synchronized(lock) { edited(changes).flatMap(::write) }
         return saved.onSuccess(::notifyAll)
+    }
+
+    /**
+     * The value [update] with [changes] would save, checked by the same rules and failing the same way, without
+     * writing the file, changing [value] or running a listener: for an editor that checks a value when it is
+     * entered and saves later. Never blocks on file I/O, so it is safe on a tick thread.
+     */
+    @SculkExperimental
+    public fun check(changes: Map<String, String>): SculkResult<T> = edited(changes)
+
+    private fun edited(changes: Map<String, String>): SculkResult<T> {
+        val known = fields().mapTo(HashSet()) { it.path }
+        val unknown = changes.keys.firstOrNull { it !in known }
+        if (unknown != null) return InvalidConfig(path.name, unknown, null, "a setting of this configuration", unknown)
+        return ConfigLoader.edit(path, serializer, options, current, changes)
     }
 
     /** Runs [listener] with the new value after every successful reload or save. */
