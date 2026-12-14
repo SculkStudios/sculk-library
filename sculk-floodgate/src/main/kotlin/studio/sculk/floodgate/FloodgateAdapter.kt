@@ -15,6 +15,8 @@ internal class FloodgateAdapter : BedrockPlayers {
 
     override val online: List<BedrockPlayer> get() = api.players.map { it.toBedrockPlayer() }
 
+    override val usernamePrefix: String get() = api.playerPrefix.orEmpty()
+
     private fun FloodgatePlayer.toBedrockPlayer() = BedrockPlayer(
         uniqueId = correctUniqueId,
         gamertag = username,

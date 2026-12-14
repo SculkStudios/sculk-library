@@ -40,6 +40,31 @@ class BedrockPlayersTest {
     }
 
     @Test
+    fun `a name carrying the prefix is a Bedrock name and strips to the gamertag`() {
+        val players = FakeBedrockPlayers(usernamePrefix = "*")
+        val player = players.join(gamertag = "Steve")
+
+        assertEquals("*Steve", player.javaUsername)
+        assertTrue(players.isBedrockName(player.javaUsername))
+        assertEquals("Steve", players.stripPrefix(player.javaUsername))
+        assertFalse(players.isBedrockName("Steve"))
+        assertEquals("Steve", players.stripPrefix("Steve"))
+    }
+
+    @Test
+    fun `with no prefix no name reads as a Bedrock name`() {
+        val players = FakeBedrockPlayers(usernamePrefix = "")
+
+        assertFalse(players.isBedrockName(".Steve"))
+        assertEquals(".Steve", players.stripPrefix(".Steve"))
+    }
+
+    @Test
+    fun `the fake uses Floodgate's default prefix`() {
+        assertEquals(".", FakeBedrockPlayers().usernamePrefix)
+    }
+
+    @Test
     fun `the fake knows a Bedrock player until they leave`() {
         val players = FakeBedrockPlayers()
         val player = players.join(gamertag = "Steve", device = BedrockDevice.XBOX, input = BedrockInput.CONTROLLER)
