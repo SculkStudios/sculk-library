@@ -447,6 +447,25 @@ when (val added = sculk.commands().add(*fromConfig.toTypedArray())) {
 On Velocity, `register(spec)` works at any time and returns a handle that unregisters the command;
 every command is unregistered when the plugin's runtime closes.
 
+## Running a console command
+
+`sculk.dispatch(line)` runs a line as the server console, on the global thread, from any context,
+and returns a `SculkResult` instead of throwing. A command the server does not know, or one it rejects
+as malformed, fails with `InvalidInput`; one that throws fails with `OperationFailed`. A leading `/`
+is ignored. It is part of `sculk-paper` and experimental.
+
+```kotlin
+import studio.sculk.onFailure
+import studio.sculk.paper.dispatch
+
+sculk.dispatch("give ${player.name} diamond 1").onFailure { failure ->
+    logger.warning("Could not reward ${player.name}: ${failure.describe()}")
+}
+```
+
+Paper and Folia 26 reject a malformed vanilla command, such as `give Steve` with no item, and the call
+fails. Paper 1.21 only prints that error to the console, so there the call succeeds.
+
 ## Messages
 
 `CommandMessages` holds the templates for every outcome Sculk produces itself: an unknown or

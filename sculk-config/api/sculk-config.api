@@ -82,6 +82,7 @@ public final class studio/sculk/config/ConfigFile : studio/sculk/SculkHandle {
 	public final fun onChange (Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkHandle;
 	public final fun plan ()Lstudio/sculk/SculkResult;
 	public final fun reload ()Lstudio/sculk/SculkResult;
+	public final fun reloadOffThread (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun save (Ljava/lang/Object;)Lstudio/sculk/SculkResult;
 	public final fun update (Ljava/util/Map;)Lstudio/sculk/SculkResult;
 	public final fun watch-dWUq8MI (Lstudio/sculk/execution/SculkScope;JLstudio/sculk/execution/ExecutionContext;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkResult;

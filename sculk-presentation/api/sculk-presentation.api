@@ -12,6 +12,57 @@ public final class studio/sculk/presentation/BooksKt {
 	public static synthetic fun Books$default (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/text/Text;ILjava/lang/Object;)Lstudio/sculk/presentation/Books;
 }
 
+public final class studio/sculk/presentation/CountdownCancel : java/lang/Enum {
+	public static final field CONDITION Lstudio/sculk/presentation/CountdownCancel;
+	public static final field SCOPE_CLOSED Lstudio/sculk/presentation/CountdownCancel;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/presentation/CountdownCancel;
+	public static fun values ()[Lstudio/sculk/presentation/CountdownCancel;
+}
+
+public abstract interface class studio/sculk/presentation/CountdownResult {
+}
+
+public final class studio/sculk/presentation/CountdownResult$Cancelled : studio/sculk/presentation/CountdownResult {
+	public fun <init> (Lstudio/sculk/presentation/CountdownCancel;)V
+	public final fun component1 ()Lstudio/sculk/presentation/CountdownCancel;
+	public final fun copy (Lstudio/sculk/presentation/CountdownCancel;)Lstudio/sculk/presentation/CountdownResult$Cancelled;
+	public static synthetic fun copy$default (Lstudio/sculk/presentation/CountdownResult$Cancelled;Lstudio/sculk/presentation/CountdownCancel;ILjava/lang/Object;)Lstudio/sculk/presentation/CountdownResult$Cancelled;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCause ()Lstudio/sculk/presentation/CountdownCancel;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/presentation/CountdownResult$Completed : studio/sculk/presentation/CountdownResult {
+	public static final field INSTANCE Lstudio/sculk/presentation/CountdownResult$Completed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/presentation/Countdowns {
+	public static final field Companion Lstudio/sculk/presentation/Countdowns$Companion;
+	public abstract fun countdown-ABIMYHs (JLstudio/sculk/presentation/TimerDisplay;Lnet/kyori/adventure/sound/Sound;Lkotlin/jvm/functions/Function0;Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun countdown-ABIMYHs$default (Lstudio/sculk/presentation/Countdowns;JLstudio/sculk/presentation/TimerDisplay;Lnet/kyori/adventure/sound/Sound;Lkotlin/jvm/functions/Function0;Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun warmup-NcHsxvU (Lorg/bukkit/entity/Player;JLjava/util/Set;Lstudio/sculk/presentation/TimerDisplay;Lstudio/sculk/execution/SculkScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun warmup-NcHsxvU$default (Lstudio/sculk/presentation/Countdowns;Lorg/bukkit/entity/Player;JLjava/util/Set;Lstudio/sculk/presentation/TimerDisplay;Lstudio/sculk/execution/SculkScope;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/presentation/Countdowns$Companion {
+	public final fun getTICK_SOUND ()Lnet/kyori/adventure/sound/Sound;
+}
+
+public final class studio/sculk/presentation/Countdowns$DefaultImpls {
+	public static synthetic fun countdown-ABIMYHs$default (Lstudio/sculk/presentation/Countdowns;JLstudio/sculk/presentation/TimerDisplay;Lnet/kyori/adventure/sound/Sound;Lkotlin/jvm/functions/Function0;Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun warmup-NcHsxvU$default (Lstudio/sculk/presentation/Countdowns;Lorg/bukkit/entity/Player;JLjava/util/Set;Lstudio/sculk/presentation/TimerDisplay;Lstudio/sculk/execution/SculkScope;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/presentation/CountdownsKt {
+	public static final fun Countdowns (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/text/Text;)Lstudio/sculk/presentation/Countdowns;
+	public static synthetic fun Countdowns$default (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/text/Text;ILjava/lang/Object;)Lstudio/sculk/presentation/Countdowns;
+}
+
 public final class studio/sculk/presentation/HudAnimation {
 	public fun <init> (Ljava/util/List;I)V
 	public final fun frame (J)Ljava/lang/String;
@@ -266,6 +317,69 @@ public final class studio/sculk/presentation/TabListEntriesKt {
 	public static synthetic fun name$default (Lstudio/sculk/presentation/TabListEntries;Lorg/bukkit/entity/Player;Lorg/bukkit/entity/Player;Ljava/lang/String;Ljava/util/Map;Lstudio/sculk/text/Text;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
 }
 
+public abstract interface class studio/sculk/presentation/TimerDisplay {
+	public abstract fun getValues ()Ljava/util/Map;
+}
+
+public final class studio/sculk/presentation/TimerDisplay$ActionBar : studio/sculk/presentation/TimerDisplay {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/util/Map;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/Map;
+	public final fun copy (Ljava/lang/String;Ljava/util/Map;)Lstudio/sculk/presentation/TimerDisplay$ActionBar;
+	public static synthetic fun copy$default (Lstudio/sculk/presentation/TimerDisplay$ActionBar;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Lstudio/sculk/presentation/TimerDisplay$ActionBar;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getText ()Ljava/lang/String;
+	public fun getValues ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/presentation/TimerDisplay$BossBar : studio/sculk/presentation/TimerDisplay {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Lnet/kyori/adventure/bossbar/BossBar$Color;Lnet/kyori/adventure/bossbar/BossBar$Overlay;Ljava/util/Map;)V
+	public synthetic fun <init> (Ljava/lang/String;Lnet/kyori/adventure/bossbar/BossBar$Color;Lnet/kyori/adventure/bossbar/BossBar$Overlay;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lnet/kyori/adventure/bossbar/BossBar$Color;
+	public final fun component3 ()Lnet/kyori/adventure/bossbar/BossBar$Overlay;
+	public final fun component4 ()Ljava/util/Map;
+	public final fun copy (Ljava/lang/String;Lnet/kyori/adventure/bossbar/BossBar$Color;Lnet/kyori/adventure/bossbar/BossBar$Overlay;Ljava/util/Map;)Lstudio/sculk/presentation/TimerDisplay$BossBar;
+	public static synthetic fun copy$default (Lstudio/sculk/presentation/TimerDisplay$BossBar;Ljava/lang/String;Lnet/kyori/adventure/bossbar/BossBar$Color;Lnet/kyori/adventure/bossbar/BossBar$Overlay;Ljava/util/Map;ILjava/lang/Object;)Lstudio/sculk/presentation/TimerDisplay$BossBar;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getColor ()Lnet/kyori/adventure/bossbar/BossBar$Color;
+	public final fun getOverlay ()Lnet/kyori/adventure/bossbar/BossBar$Overlay;
+	public final fun getText ()Ljava/lang/String;
+	public fun getValues ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/presentation/TimerDisplay$None : studio/sculk/presentation/TimerDisplay {
+	public static final field INSTANCE Lstudio/sculk/presentation/TimerDisplay$None;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getValues ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/presentation/TimerDisplay$Title : studio/sculk/presentation/TimerDisplay {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/util/Map;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;)Lstudio/sculk/presentation/TimerDisplay$Title;
+	public static synthetic fun copy$default (Lstudio/sculk/presentation/TimerDisplay$Title;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Lstudio/sculk/presentation/TimerDisplay$Title;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getSubtitle ()Ljava/lang/String;
+	public final fun getTitle ()Ljava/lang/String;
+	public fun getValues ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class studio/sculk/presentation/ToastKind : java/lang/Enum {
 	public static final field CHALLENGE Lstudio/sculk/presentation/ToastKind;
 	public static final field GOAL Lstudio/sculk/presentation/ToastKind;
@@ -309,6 +423,45 @@ public final class studio/sculk/presentation/Update$OnChange : studio/sculk/pres
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class studio/sculk/presentation/WarmupCancel : java/lang/Enum {
+	public static final field ATTACK Lstudio/sculk/presentation/WarmupCancel;
+	public static final field Companion Lstudio/sculk/presentation/WarmupCancel$Companion;
+	public static final field DAMAGE Lstudio/sculk/presentation/WarmupCancel;
+	public static final field MOVE Lstudio/sculk/presentation/WarmupCancel;
+	public static final field QUIT Lstudio/sculk/presentation/WarmupCancel;
+	public static final field REPLACED Lstudio/sculk/presentation/WarmupCancel;
+	public static final field SCOPE_CLOSED Lstudio/sculk/presentation/WarmupCancel;
+	public final fun getDescription ()Ljava/lang/String;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/presentation/WarmupCancel;
+	public static fun values ()[Lstudio/sculk/presentation/WarmupCancel;
+}
+
+public final class studio/sculk/presentation/WarmupCancel$Companion {
+	public final fun getDEFAULT ()Ljava/util/Set;
+}
+
+public abstract interface class studio/sculk/presentation/WarmupResult {
+}
+
+public final class studio/sculk/presentation/WarmupResult$Cancelled : studio/sculk/presentation/WarmupResult {
+	public fun <init> (Lstudio/sculk/presentation/WarmupCancel;)V
+	public final fun component1 ()Lstudio/sculk/presentation/WarmupCancel;
+	public final fun copy (Lstudio/sculk/presentation/WarmupCancel;)Lstudio/sculk/presentation/WarmupResult$Cancelled;
+	public static synthetic fun copy$default (Lstudio/sculk/presentation/WarmupResult$Cancelled;Lstudio/sculk/presentation/WarmupCancel;ILjava/lang/Object;)Lstudio/sculk/presentation/WarmupResult$Cancelled;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCause ()Lstudio/sculk/presentation/WarmupCancel;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/presentation/WarmupResult$Completed : studio/sculk/presentation/WarmupResult {
+	public static final field INSTANCE Lstudio/sculk/presentation/WarmupResult$Completed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class studio/sculk/presentation/testing/FakeBooks : studio/sculk/presentation/Books {
 	public fun <init> ()V
 	public fun <init> (Lstudio/sculk/text/Text;)V
@@ -321,6 +474,30 @@ public final class studio/sculk/presentation/testing/FakeBooks$Shown {
 	public fun <init> (Ljava/util/UUID;Lstudio/sculk/item/WrittenBook;)V
 	public final fun getBook ()Lstudio/sculk/item/WrittenBook;
 	public final fun getPlayer ()Ljava/util/UUID;
+}
+
+public final class studio/sculk/presentation/testing/FakeCountdowns : studio/sculk/presentation/Countdowns {
+	public fun <init> ()V
+	public fun <init> (Lstudio/sculk/text/Text;)V
+	public synthetic fun <init> (Lstudio/sculk/text/Text;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun attack (Lorg/bukkit/entity/Player;)V
+	public fun countdown-ABIMYHs (JLstudio/sculk/presentation/TimerDisplay;Lnet/kyori/adventure/sound/Sound;Lkotlin/jvm/functions/Function0;Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun damage (Lorg/bukkit/entity/Player;)V
+	public final fun getShown ()Ljava/util/List;
+	public final fun getSounds ()Ljava/util/List;
+	public final fun isShowing (Lorg/bukkit/entity/Player;)Z
+	public final fun isWarmingUp (Lorg/bukkit/entity/Player;)Z
+	public final fun move (Lorg/bukkit/entity/Player;)V
+	public final fun quit (Lorg/bukkit/entity/Player;)V
+	public fun warmup-NcHsxvU (Lorg/bukkit/entity/Player;JLjava/util/Set;Lstudio/sculk/presentation/TimerDisplay;Lstudio/sculk/execution/SculkScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/presentation/testing/FakeCountdowns$Shown {
+	public fun <init> (Ljava/util/UUID;ILnet/kyori/adventure/text/Component;Lstudio/sculk/presentation/TimerDisplay;)V
+	public final fun getDisplay ()Lstudio/sculk/presentation/TimerDisplay;
+	public final fun getPlayer ()Ljava/util/UUID;
+	public final fun getSeconds ()I
+	public final fun getText ()Lnet/kyori/adventure/text/Component;
 }
 
 public final class studio/sculk/presentation/testing/FakeHud {

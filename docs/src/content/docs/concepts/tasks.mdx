@@ -43,6 +43,59 @@ action, then waits `periodTicks` after the action finishes, so a slow action nev
 once. A run that throws is reported to the scope's failure handler (the runtime logs it) and the
 schedule continues, as a server's repeating task does.
 
+### Spans as durations
+
+`repeating`, `delayed`, `Debouncer` and `Throttler` also take a `kotlin.time.Duration` beside their
+tick counts. A span is rounded up to whole ticks of 50 ms, and anything below one tick, zero included,
+means one tick, as the tick forms do. `Duration.toTicks()` makes the same conversion for your own code.
+
+```kotlin
+import studio.sculk.execution.ExecutionContext
+import studio.sculk.execution.SculkScope
+import studio.sculk.task.delayed
+import studio.sculk.task.repeating
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+fun schedule(scope: SculkScope) {
+    scope.repeating(every = 5.minutes, initialDelay = 1.seconds) {
+        // every five minutes, on the global thread
+    }
+    scope.delayed(after = 30.seconds, context = ExecutionContext.Async) {
+        // once, 30 seconds from now
+    }
+}
+```
+
+### Loops on entities and players
+
+A global task must not touch an entity on Folia and Canvas, where each entity belongs to the thread of
+its region. `repeating(entity, ...)` runs on the thread owning that entity, wherever it moves, and
+ends by itself when the entity is removed or the player quits. `everyPlayer` runs an action for every
+online player, each on their own thread: players online now start within one period, a player who
+joins starts from their join and one who quits stops. The players are spread over the period rather
+than all run on one tick. Both are experimental.
+
+```kotlin
+import org.bukkit.entity.Player
+import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.everyPlayer
+import studio.sculk.paper.repeating
+import kotlin.time.Duration.Companion.seconds
+
+fun showStatus(sculk: PaperRuntime, boss: Player) {
+    sculk.everyPlayer(every = 1.seconds) { player ->
+        player.sendActionBar(status(player))
+    }
+    sculk.scope.repeating(boss, every = 5.seconds) {
+        boss.world.strikeLightningEffect(boss.location)
+    }
+}
+```
+
+`everyPlayer` returns a handle that stops it for everyone; it also stops with the scope you pass, the
+plugin's by default. A run that throws is reported and that player's schedule continues.
+
 ## Delayed
 
 ```kotlin

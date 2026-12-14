@@ -7,16 +7,19 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
+import studio.sculk.execution.EntityRef
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkExecutor
 import studio.sculk.execution.SculkScope
 import studio.sculk.execution.delayTicks
+import studio.sculk.execution.ticksOf
 import studio.sculk.time.SculkClock
-import java.time.Duration
 import java.time.ZoneId
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration
 
 /**
  * Runs [action] every [periodTicks] in [context], first after [initialDelayTicks], until the job is
@@ -40,6 +43,39 @@ public fun SculkScope.repeating(
     }
 }
 
+/**
+ * Runs [action] every [every] in [context], first after [initialDelay], as the tick overload does.
+ * Both round up to whole ticks of [SculkExecutor.MILLIS_PER_TICK]; below one tick, zero included,
+ * means one tick.
+ */
+@SculkStable
+public fun SculkScope.repeating(
+    every: Duration,
+    context: ExecutionContext = ExecutionContext.Global,
+    initialDelay: Duration = Duration.ZERO,
+    action: suspend () -> Unit,
+): Job = repeating(ticksOf(every), context, ticksOf(initialDelay), action)
+
+/**
+ * Runs [action] every [periodTicks] on the thread owning [entity], wherever it moves, first after
+ * [initialDelayTicks]. The schedule ends by itself when the entity is removed, a player quitting
+ * included; cancelling the job or closing the scope ends it earlier. Otherwise as [repeating].
+ *
+ * The loop for work on one entity: a global task must not touch an entity on Folia and Canvas.
+ */
+@SculkExperimental
+public fun SculkScope.repeating(entity: EntityRef, periodTicks: Int, initialDelayTicks: Int = 1, action: suspend () -> Unit): Job =
+    repeating(periodTicks, ExecutionContext.Entity(entity), initialDelayTicks, action)
+
+/** The entity-bound [repeating] with spans rounded up to whole ticks, at least one. */
+@SculkExperimental
+public fun SculkScope.repeating(
+    entity: EntityRef,
+    every: Duration,
+    initialDelay: Duration = Duration.ZERO,
+    action: suspend () -> Unit,
+): Job = repeating(entity, ticksOf(every), ticksOf(initialDelay), action)
+
 /** Runs [action] once in [context] after [delayTicks]; below one tick means the next tick. */
 @SculkStable
 public fun SculkScope.delayed(delayTicks: Int, context: ExecutionContext = ExecutionContext.Global, action: suspend () -> Unit): Job =
@@ -47,6 +83,11 @@ public fun SculkScope.delayed(delayTicks: Int, context: ExecutionContext = Execu
         delayTicks(delayTicks)
         action()
     }
+
+/** Runs [action] once in [context] after [after], rounded up to whole ticks; below one tick means the next tick. */
+@SculkStable
+public fun SculkScope.delayed(after: Duration, context: ExecutionContext = ExecutionContext.Global, action: suspend () -> Unit): Job =
+    delayed(ticksOf(after), context, action)
 
 /**
  * Runs [action] on the [cron] schedule in [zone], in [context]. Each wait is recomputed from the
@@ -68,7 +109,7 @@ public fun SculkScope.cron(
     while (currentCoroutineContext().isActive) {
         val next = checkNotNull(cron.nextAfter(clock.now().atZone(zone))) { "'$cron' has no future run." }.toInstant()
         while (true) {
-            val left = Duration.between(clock.now(), next)
+            val left = java.time.Duration.between(clock.now(), next)
             if (left.isNegative || left.isZero) break
             // Capped so a lagging server, whose ticks run long, rechecks the wall clock every second's worth.
             delayTicks(Math.ceilDiv(left.toMillis(), SculkExecutor.MILLIS_PER_TICK).coerceIn(1, CRON_RECHECK_TICKS.toLong()).toInt())
@@ -145,6 +186,10 @@ public class Debouncer(
     private val context: ExecutionContext = ExecutionContext.Global,
     private val action: suspend () -> Unit,
 ) {
+    /** Waits [wait], rounded up to whole ticks and at least one, after the last trigger of a burst. */
+    public constructor(scope: SculkScope, wait: Duration, context: ExecutionContext = ExecutionContext.Global, action: suspend () -> Unit) :
+        this(scope, ticksOf(wait), context, action)
+
     private val lock = Any()
     private val running = Mutex()
     private var waiting: Job? = null
@@ -183,6 +228,15 @@ public class Throttler(
     private val context: ExecutionContext = ExecutionContext.Global,
     private val action: suspend () -> Unit,
 ) {
+    /** Allows a run every [interval], rounded up to whole ticks and at least one. */
+    public constructor(
+        scope: SculkScope,
+        interval: Duration,
+        clock: SculkClock = SculkClock.SYSTEM,
+        context: ExecutionContext = ExecutionContext.Global,
+        action: suspend () -> Unit,
+    ) : this(scope, ticksOf(interval), clock, context, action)
+
     private val nextAllowedNanos = AtomicLong(Long.MIN_VALUE)
 
     /** Runs [action] unless it ran within the interval; returns whether it was started. */

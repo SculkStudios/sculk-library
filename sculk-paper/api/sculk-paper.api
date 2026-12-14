@@ -1,3 +1,7 @@
+public final class studio/sculk/paper/ConsoleCommandsKt {
+	public static final fun dispatch (Lstudio/sculk/paper/PaperRuntime;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class studio/sculk/paper/EntityMeta {
 	public final fun clear (Lorg/bukkit/entity/Entity;)V
 	public final fun find (Lorg/bukkit/entity/Entity;Lstudio/sculk/state/MetaKey;)Ljava/lang/Object;
@@ -93,6 +97,17 @@ public final class studio/sculk/paper/PaperRuntime : studio/sculk/runtime/Abstra
 	public final fun getPermissions ()Lstudio/sculk/paper/PaperPermissions;
 	public final fun getPlugin ()Lorg/bukkit/plugin/Plugin;
 	public final fun getRegionShift ()I
+}
+
+public final class studio/sculk/paper/PaperTasksKt {
+	public static final fun everyPlayer (Lstudio/sculk/paper/PaperRuntime;ILstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
+	public static synthetic fun everyPlayer$default (Lstudio/sculk/paper/PaperRuntime;ILstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
+	public static final fun everyPlayer-dWUq8MI (Lstudio/sculk/paper/PaperRuntime;JLstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
+	public static synthetic fun everyPlayer-dWUq8MI$default (Lstudio/sculk/paper/PaperRuntime;JLstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
+	public static final fun repeating (Lstudio/sculk/execution/SculkScope;Lorg/bukkit/entity/Entity;IILkotlin/jvm/functions/Function1;)Lkotlinx/coroutines/Job;
+	public static synthetic fun repeating$default (Lstudio/sculk/execution/SculkScope;Lorg/bukkit/entity/Entity;IILkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lkotlinx/coroutines/Job;
+	public static final fun repeating-ck1zr5g (Lstudio/sculk/execution/SculkScope;Lorg/bukkit/entity/Entity;JJLkotlin/jvm/functions/Function1;)Lkotlinx/coroutines/Job;
+	public static synthetic fun repeating-ck1zr5g$default (Lstudio/sculk/execution/SculkScope;Lorg/bukkit/entity/Entity;JJLkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lkotlinx/coroutines/Job;
 }
 
 public final class studio/sculk/paper/PaperThreadChecksKt {
