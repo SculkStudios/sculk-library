@@ -285,7 +285,8 @@ hold the detail and the test evidence.
 - `sculk-regions`: every shape is a set of whole blocks, and a point is inside when its block is, so
   cuboid corners are both included. The index keeps an immutable snapshot that readers take without a
   lock, so `at` is safe from any thread. Crossings are worked out only when a player changes block, on
-  the player's own thread, and observers start only after the move is committed.
+  the player's own thread, and observers start only after the move is committed. `Cuboid` is the one
+  `sculk-worldedit` uses.
 
 ## Data and network
 
@@ -375,7 +376,8 @@ its fake in its own `testing` package, so `sculk-testkit` stays free of plugin A
 - `sculk-craftengine`: loaded on `CraftEngineReloadEvent`, against `craft-engine-core` and
   `craft-engine-bukkit` (GPL-3.0, compileOnly).
 - `sculk-worldedit`: through the API both share. Edits run on `Async` under FastAsyncWorldEdit and on
-  the owning region under WorldEdit; a Folia edit across regions is refused.
+  the owning region under WorldEdit; a Folia edit across regions is refused. Selections, copies and
+  fills are `sculk-regions` cuboids.
 
 ## Standalone
 

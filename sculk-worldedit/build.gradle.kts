@@ -22,6 +22,8 @@ configurations.named("compileClasspath") {
 
 dependencies {
     api(project(":sculk-paper"))
+    // Selections, copies and fills are sculk-regions cuboids.
+    api(project(":sculk-regions"))
     compileOnly(libs.paper.api.floor)
     // GPL-3.0; the WorldEdit or FastAsyncWorldEdit plugin provides these classes at runtime. Only the
     // API calls both engines share are used. Never shaded (LICENSING.md).

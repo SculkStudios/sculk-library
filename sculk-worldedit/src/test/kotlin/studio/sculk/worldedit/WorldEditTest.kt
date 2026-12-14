@@ -11,6 +11,7 @@ import studio.sculk.SculkFailure
 import studio.sculk.execution.WorldKey
 import studio.sculk.failureOrNull
 import studio.sculk.getOrThrow
+import studio.sculk.region.Cuboid
 import studio.sculk.worldedit.testing.FakeWorldEdit
 import java.lang.reflect.Proxy
 import java.nio.file.Path
