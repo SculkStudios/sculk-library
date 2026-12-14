@@ -1,6 +1,8 @@
 package studio.sculk.vault
 
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.bukkit.entity.Player
 import studio.sculk.SculkFailure
@@ -42,10 +44,13 @@ internal suspend fun <T> Economy.purchase(
     currency: String?,
     deliver: () -> T,
 ): SculkResult<T> {
-    withAsync { withdraw(account, price, currency) }.failureOrNull()?.let { return it }
+    // Two steps: returning from Async to a cancelled caller throws and would lose a taken price, so the result lands in
+    // NonCancellable first and the cancellation surfaces in the try below, which refunds.
+    withContext(NonCancellable) { withAsync { withdraw(account, price, currency) } }.failureOrNull()?.let { return it }
     // Delivery does not suspend, so once it starts it completes or throws within one tick: never half done when refunding.
     val started = AtomicBoolean()
     val delivered = try {
+        currentCoroutineContext().ensureActive()
         withEntity(holder) {
             started.set(true)
             deliver()

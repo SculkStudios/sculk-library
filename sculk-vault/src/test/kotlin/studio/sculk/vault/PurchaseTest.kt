@@ -1,15 +1,22 @@
 package studio.sculk.vault
 
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import studio.sculk.SculkResult
+import studio.sculk.execution.withGlobal
 import studio.sculk.testkit.FakeEntity
 import studio.sculk.testkit.FakeExecutor
 import studio.sculk.vault.testing.FakeEconomy
 import java.math.BigDecimal
+import java.util.UUID
 
 class PurchaseTest {
     private val executor = FakeExecutor()
@@ -54,5 +61,30 @@ class PurchaseTest {
         assertInstanceOf(IllegalStateException::class.java, failure.cause)
         assertEquals("inventory full", failure.cause?.message)
         assertEquals(BigDecimal("10"), balance())
+    }
+
+    @Test
+    fun `a purchase cancelled while the withdrawal runs gets the price back`() {
+        val cancelling = CancellingEconomy(economy)
+        var delivered = false
+        executor.run {
+            val buying = launch(start = CoroutineStart.LAZY) {
+                withGlobal { cancelling.purchase(buyer.id, buyer, price, null) { delivered = true } }
+            }
+            cancelling.buyer = buying
+            buying.join()
+        }
+        assertFalse(delivered)
+        assertEquals(BigDecimal("10"), balance())
+    }
+
+    /** Withdraws as the real economy does, without cancellation, and cancels the buyer while doing it. */
+    private class CancellingEconomy(private val ledger: FakeEconomy) : Economy by ledger {
+        var buyer: Job? = null
+
+        override suspend fun withdraw(account: UUID, amount: BigDecimal, currency: String?): SculkResult<BigDecimal?> =
+            withContext(NonCancellable) {
+                ledger.withdraw(account, amount, currency).also { buyer?.cancel() }
+            }
     }
 }
