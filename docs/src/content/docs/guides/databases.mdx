@@ -443,8 +443,8 @@ An insert, upsert or update that would repeat a unique index's values fails with
 and changes nothing, on every engine and on `FakeDatabase`. A row with null in any of the indexed
 properties never conflicts, as in SQL. Properties are named as columns are, by their serial names; a
 name the entity lacks, an index over the key alone, or the same properties declared twice throw
-`IllegalArgumentException` before anything is sent. `tableIndexes { }` builds the same list for the
-`repository(entity, id, table, indexes)` overload.
+`IllegalArgumentException` before anything is sent. `tableIndexes { }` builds the same list for
+`RepositoryOptions(indexes = ...)`, to declare indexes [with other options](#tables-you-did-not-create).
 
 - Each index the table lacks is created, named `votes_player_site_day_key` (unique) or
   `votes_votedAt_idx`; an index you stop declaring is never dropped. An index already there counts
