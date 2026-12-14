@@ -33,5 +33,8 @@ private class EventNode(private val parent: SculkEvents, override val scope: Scu
 
     override fun handlers(): List<HandlerSnapshot> = parent.handlers()
 
+    // Firing reaches every handler of the parent: the filter chooses what this view's handlers see, not what others hear.
+    override suspend fun call(event: Any): Boolean = parent.call(event)
+
     override fun toString(): String = "EventNode(${scope.name} of $parent)"
 }

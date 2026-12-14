@@ -3,6 +3,8 @@ package studio.sculk.effect.testing
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.sound.Sound
 import org.bukkit.Color
+import org.bukkit.FireworkEffect
+import org.bukkit.Location
 import org.bukkit.Particle
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -11,6 +13,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import studio.sculk.SculkFailure
+import studio.sculk.effect.FireworkSpec
 import studio.sculk.effect.Fixtures
 import studio.sculk.effect.Origin
 import studio.sculk.effect.ParticleSpec
@@ -39,6 +42,21 @@ class FakeEffectsTest {
         first.close()
         assertTrue(effects.emitted.single().isClosed)
         assertTrue(effects.emitters.isEmpty())
+    }
+
+    @Test
+    fun `fireworks are kept with where they went off and whether they burst in place`() {
+        val effects = FakeEffects()
+        val spec = FireworkSpec.of(FireworkEffect.Type.STAR, Color.ORANGE)
+        val place = Location(null, 1.0, 64.0, 2.0)
+        val launched = effects.launch(spec, place)
+        effects.burst(spec.withPower(0), place)
+        place.y = 0.0
+        assertEquals(listOf(false, true), effects.fireworks.map { it.burst })
+        assertEquals(64.0, effects.fireworks.first().at.y)
+        launched.close()
+        assertTrue(effects.fireworks.first().isClosed)
+        assertFalse(effects.fireworks.last().isClosed)
     }
 
     @Test

@@ -5,6 +5,7 @@ package studio.sculk.velocity
 import com.velocitypowered.api.event.EventHandler
 import com.velocitypowered.api.event.EventTask
 import com.velocitypowered.api.event.ResultedEvent
+import kotlinx.coroutines.future.await
 import kotlinx.coroutines.withTimeoutOrNull
 import studio.sculk.SculkHandle
 import studio.sculk.annotation.SculkExperimental
@@ -12,6 +13,7 @@ import studio.sculk.annotation.SculkInternal
 import studio.sculk.annotation.SculkStable
 import studio.sculk.diagnostics.HandlerSnapshot
 import studio.sculk.event.AwaitableEvents
+import studio.sculk.event.Cancellable
 import studio.sculk.event.EventPriority
 import studio.sculk.event.SculkEvents
 import studio.sculk.execution.CallSites
@@ -102,6 +104,13 @@ public class VelocityEvents internal constructor(private val runtime: VelocityRu
             live -= snapshot
             runtime.proxy.eventManager.unregister(plugin, handler)
         }
+    }
+
+    /** Fires [event] through the proxy's event manager and waits for its handlers; false when its result was denied. */
+    @SculkExperimental
+    override suspend fun call(event: Any): Boolean {
+        val fired = runtime.proxy.eventManager.fire(event).await()
+        return !fired.isDenied && (fired as? Cancellable)?.isCancelled != true
     }
 
     private inline fun report(type: KClass<*>, action: () -> Unit) {

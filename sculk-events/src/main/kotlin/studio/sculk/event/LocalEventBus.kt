@@ -107,6 +107,10 @@ public class LocalEventBus(
         return event
     }
 
+    /** Fires [event] as [fire] does; false when a handler cancelled it. */
+    @SculkExperimental
+    override suspend fun call(event: Any): Boolean = (fire(event) as? Cancellable)?.isCancelled != true
+
     private fun skips(handler: Handler, event: Any): Boolean = !handler.includeCancelled && (event as? Cancellable)?.isCancelled == true
 
     private inline fun report(event: Any, action: () -> Unit) {

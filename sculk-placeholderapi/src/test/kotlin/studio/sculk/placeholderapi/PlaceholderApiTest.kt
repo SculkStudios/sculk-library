@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import studio.sculk.SculkFailure
 import studio.sculk.execution.SculkScope
 import studio.sculk.getOrThrow
@@ -111,6 +112,48 @@ class PlaceholderApiTest {
         papi.export(registry, "team").getOrThrow()
         assertEquals("ally", papi.requestRelational("team", "relation", steve, Viewer(UUID.randomUUID())))
         assertNull(papi.request("team", "relation", steve))
+    }
+
+    @Test
+    fun `a name with several underscores and digits is exported exactly as it is named`() {
+        registry.global("daisyvotes:top_monthly_1_name") { "Steve" }
+        papi.export(registry, "daisyvotes").getOrThrow()
+        assertEquals("Steve", papi.request("daisyvotes", "top_monthly_1_name"))
+    }
+
+    @Test
+    fun `an alias serves an older indexed name from one placeholder with arguments`() {
+        val period = PlaceholderArgument.choice("period", listOf("daily", "monthly", "all_time").associateWith { it })
+        val rank = PlaceholderArgument.integer("rank", 1, 10)
+        val field = PlaceholderArgument.choice("field", listOf("name", "votes").associateWith { it })
+        registry.global("daisyvotes:top", arguments = listOf(period, rank, field)) { "${get(period)} #${get(rank)} ${get(field)}" }
+        val aliases = listOf(
+            PlaceholderAlias("top_all_time_{rank}_{field}", "top:all_time:{rank}:{field}"),
+            PlaceholderAlias("top_{period}_{rank}_{field}", "top:{period}:{rank}:{field}"),
+        )
+        papi.export(registry, "daisyvotes", aliases = aliases).getOrThrow()
+
+        assertEquals("monthly #1 name", papi.request("daisyvotes", "top_monthly_1_name"))
+        assertEquals("all_time #3 votes", papi.request("daisyvotes", "top_all_time_3_votes"))
+        assertEquals("daily #2 name", papi.request("daisyvotes", "top:daily:2:name"))
+        assertNull(papi.request("daisyvotes", "top_monthly_11_name"))
+        assertNull(papi.request("daisyvotes", "top_monthly"))
+    }
+
+    @Test
+    fun `a registered name wins over an alias that also matches it`() {
+        registry.global("shop:total_today") { "registered" }
+        registry.global("shop:total", arguments = listOf(PlaceholderArgument.text("span"))) { "alias" }
+        papi.export(registry, "shop", aliases = listOf(PlaceholderAlias("total_{span}", "total:{span}"))).getOrThrow()
+        assertEquals("registered", papi.request("shop", "total_today"))
+        assertEquals("alias", papi.request("shop", "total_week"))
+    }
+
+    @Test
+    fun `an alias whose placeholder uses a hole its name lacks is refused`() {
+        assertThrows<IllegalArgumentException> { PlaceholderAlias("top_{rank}", "top:{period}:{rank}") }
+        assertThrows<IllegalArgumentException> { PlaceholderAlias("top_{rank}_{rank}", "top:{rank}") }
+        assertThrows<IllegalArgumentException> { PlaceholderAlias("%top%", "top") }
     }
 
     @Test

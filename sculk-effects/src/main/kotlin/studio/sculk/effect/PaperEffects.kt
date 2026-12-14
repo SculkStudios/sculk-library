@@ -1,5 +1,6 @@
 package studio.sculk.effect
 
+import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent
 import org.bukkit.Bukkit
 import org.bukkit.Location
 import org.bukkit.entity.Entity
@@ -8,6 +9,7 @@ import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
+import org.bukkit.event.entity.EntityDamageByEntityEvent
 import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.plugin.Plugin
@@ -43,6 +45,7 @@ internal class PaperEffects(
     // meant to be read from region and async threads.
     private val online = ConcurrentHashMap<UUID, Player>()
     private val listener = EffectListener()
+    private val fireworks = PaperFireworks(this)
 
     override val postEffects: PaperPostEffects = PaperPostEffects(this, postEffectAdapter)
 
@@ -74,6 +77,10 @@ internal class PaperEffects(
         PaperPlayback(this, cue, PaperPlayback.Target.At(origin, viewers)).also { it.start() }
 
     override fun remainingBudget(player: Player): Long = ledger.remaining(player.uniqueId)
+
+    override fun launch(spec: FireworkSpec, at: Location): EffectHandle = fireworks.start(spec, at, burst = false)
+
+    override fun burst(spec: FireworkSpec, at: Location): EffectHandle = fireworks.start(spec, at, burst = true)
 
     fun player(id: UUID): Player? = online[id]
 
@@ -137,6 +144,7 @@ internal class PaperEffects(
         running.clear()
         postEffects.closeAll()
         waypoints.closeAll()
+        fireworks.closeAll()
     }
 
     private inner class EffectListener : Listener {
@@ -153,6 +161,16 @@ internal class PaperEffects(
             ledger.forget(player.uniqueId)
             postEffects.left(player)
             waypoints.left(player)
+        }
+
+        @EventHandler(priority = EventPriority.LOWEST)
+        fun onDamage(event: EntityDamageByEntityEvent) {
+            fireworks.onDamage(event)
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR)
+        fun onRemoved(event: EntityRemoveFromWorldEvent) {
+            fireworks.onRemoved(event)
         }
     }
 }

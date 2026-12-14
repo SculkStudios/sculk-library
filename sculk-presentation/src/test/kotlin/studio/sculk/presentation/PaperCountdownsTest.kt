@@ -26,11 +26,10 @@ import kotlin.time.Duration.Companion.seconds
 class PaperCountdownsTest {
     private val executor = FakeExecutor()
     private val scope = SculkScope.root("plugin", executor) { throw AssertionError("a countdown coroutine failed", it) }
-    private val countdowns = PaperCountdowns(
-        LocalEventBus(scope) { _, failure -> throw AssertionError("a handler failed", failure) },
-        OwnerTasks(executor, RecordingLog(), "test", stopping = { false }),
-        Text.DEFAULT,
-    )
+    private val events = LocalEventBus(scope) { _, failure -> throw AssertionError("a handler failed", failure) }
+    private val tasks = OwnerTasks(executor, RecordingLog(), "test", stopping = { false })
+    private val lanes = ActionBarLanes(events, tasks)
+    private val countdowns = PaperCountdowns(events, tasks, Text.DEFAULT, lanes)
 
     private var location = Location(null, 0.5, 64.0, 0.5)
     private val calls = mutableListOf<Pair<String, Any?>>()
@@ -71,6 +70,21 @@ class PaperCountdownsTest {
         scope.async { countdowns.warmup(steve, 3.seconds) }.awaited()
         assertEquals(4, sent("sendActionBar").size)
         assertEquals(Component.empty(), sent("sendActionBar").last())
+    }
+
+    @Test
+    fun `an action bar warmup holds the bar over the HUD's line and gives the line back when it ends`() {
+        val coins = Component.text("Coins: 10")
+        lanes.hud(steve, coins)
+        val warmup = scope.async { countdowns.warmup(steve, 2.seconds) }
+        executor.tick(5)
+        lanes.hud(steve, Component.text("Coins: 11"))
+        assertEquals(WarmupResult.Completed, warmup.awaited())
+        executor.tick(1)
+        val sent = sent("sendActionBar")
+        assertEquals(coins, sent.first())
+        assertEquals(Component.text("Coins: 11"), sent.last())
+        assertEquals(1, sent.count { it == Component.text("Coins: 11") })
     }
 
     @Test

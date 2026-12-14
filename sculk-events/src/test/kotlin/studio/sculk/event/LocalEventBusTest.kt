@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkScope
 import studio.sculk.execution.delayTicks
@@ -39,6 +40,23 @@ class LocalEventBusTest {
         val outcome = executor.run { bus.fire(Purchase("sword")) }
         assertEquals(listOf("low"), order, "a cancelled event skips later handlers that do not ask for cancelled events")
         assertTrue(outcome.isCancelled)
+    }
+
+    @Test
+    @OptIn(SculkExperimental::class)
+    fun `calling an event says whether a handler cancelled it`() {
+        bus.listen<Purchase> { if (it.item == "tnt") it.isCancelled = true }
+        assertTrue(executor.run { bus.call(Purchase("sword")) })
+        assertFalse(executor.run { bus.call(Purchase("tnt")) })
+        assertTrue(executor.run { bus.call("an event nobody can cancel") })
+    }
+
+    @Test
+    @OptIn(SculkExperimental::class)
+    fun `calling through a node reaches handlers outside it`() {
+        val round = SculkScope.root("round", executor) {}
+        bus.listen<Purchase> { it.isCancelled = true }
+        assertFalse(executor.run { bus.node(round).call(Purchase("sword")) })
     }
 
     @Test

@@ -16,7 +16,9 @@ import studio.sculk.command.CommandMessages
 import studio.sculk.command.CommandResult
 import studio.sculk.command.CommandSpec
 import studio.sculk.command.command
+import studio.sculk.command.paper.PlayerLookup
 import studio.sculk.command.paper.commands
+import studio.sculk.command.paper.offlinePlayer
 import studio.sculk.command.paper.onlinePlayer
 import studio.sculk.command.paper.success
 import studio.sculk.testkit.CommandTester
@@ -38,5 +40,8 @@ internal val economy: CommandSpec get() = unreachable()
 internal val balance: CommandSpec get() = unreachable()
 internal val daily: CommandSpec get() = unreachable()
 internal val warp: CommandSpec get() = unreachable()
+
+/** The players the plugin has records of. */
+internal val knownVoters: PlayerLookup get() = unreachable()
 
 internal fun reset(player: Player): Unit = unreachable()

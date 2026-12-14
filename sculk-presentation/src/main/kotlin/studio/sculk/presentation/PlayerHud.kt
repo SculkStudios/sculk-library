@@ -28,7 +28,7 @@ public class PlayerHud internal constructor(
     private val text: Text,
     private val placeholders: PlaceholderRegistry?,
 ) {
-    private val sink: HudSink = PaperSink(huds.tasks, player, huds.names).let { native ->
+    private val sink: HudSink = PaperSink(huds.tasks, player, huds.names, huds.lanes).let { native ->
         huds.boards?.let { BoardSink(native, it.attach(player, ::refresh)) } ?: native
     }
     private val engine = HudEngine(layout, player, ::render, sink, ::renderFor) { huds.liveSections }

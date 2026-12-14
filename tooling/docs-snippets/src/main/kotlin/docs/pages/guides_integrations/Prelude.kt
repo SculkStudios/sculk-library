@@ -22,7 +22,10 @@ import studio.sculk.paper.publishService
 import studio.sculk.paper.withEntity
 import studio.sculk.permission.Permission
 import studio.sculk.permission.PermissionContext
+import studio.sculk.placeholder.PlaceholderArgument
 import studio.sculk.placeholder.PlaceholderRegistry
+import studio.sculk.placeholderapi.PlaceholderAlias
+import studio.sculk.placeholderapi.PlaceholderApiBridge
 import studio.sculk.placeholderapi.placeholderApi
 import studio.sculk.spark.TpsWindow
 import studio.sculk.spark.serverMetrics
@@ -67,3 +70,8 @@ internal interface Database
 internal class VotesService(database: Database) : VotesApi
 
 internal val database: Database get() = unreachable()
+
+internal val papi: PlaceholderApiBridge get() = unreachable()
+
+/** A field of the entry at [rank] of a vote leaderboard for [period]. */
+internal fun topEntry(period: String, rank: Int, field: String): String = unreachable()

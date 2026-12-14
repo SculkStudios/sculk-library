@@ -13,6 +13,7 @@ import studio.sculk.placeholder.PlaceholderRegistry
 import studio.sculk.placeholderapi.ExportEscaping
 import studio.sculk.placeholderapi.PapiReader
 import studio.sculk.placeholderapi.PapiTagResolver
+import studio.sculk.placeholderapi.PlaceholderAlias
 import studio.sculk.placeholderapi.PlaceholderApiBridge
 import studio.sculk.placeholderapi.PlaceholderExport
 import java.util.UUID
@@ -44,8 +45,13 @@ public class FakePlaceholderApi : PlaceholderApiBridge {
     /** The namespaces exported and not closed. */
     public val exported: Set<String> get() = exports.keys.toSet()
 
-    override fun export(registry: PlaceholderRegistry, namespace: String, escaping: ExportEscaping): SculkResult<SculkHandle> {
-        val export = PlaceholderExport(registry, namespace, escaping) { _, failure -> throw failure }
+    override fun export(
+        registry: PlaceholderRegistry,
+        namespace: String,
+        escaping: ExportEscaping,
+        aliases: List<PlaceholderAlias>,
+    ): SculkResult<SculkHandle> {
+        val export = PlaceholderExport(registry, namespace, escaping, aliases) { _, failure -> throw failure }
         if (exports.putIfAbsent(namespace, export) != null) {
             return SculkFailure.InvalidInput("PlaceholderAPI identifier", "one no other expansion holds", namespace)
         }

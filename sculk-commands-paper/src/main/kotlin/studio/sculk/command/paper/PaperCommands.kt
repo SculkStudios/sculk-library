@@ -3,10 +3,12 @@ package studio.sculk.command.paper
 import com.mojang.brigadier.Command
 import com.mojang.brigadier.context.CommandContext
 import com.mojang.brigadier.exceptions.CommandSyntaxException
+import com.mojang.brigadier.exceptions.SimpleCommandExceptionType
 import com.mojang.brigadier.tree.LiteralCommandNode
 import io.papermc.paper.command.brigadier.CommandSourceStack
 import io.papermc.paper.command.brigadier.MessageComponentSerializer
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import net.kyori.adventure.text.Component
 import org.bukkit.Bukkit
@@ -231,10 +233,18 @@ public class PaperCommands internal constructor(
                 if (later.isEmpty()) {
                     emptyMap()
                 } else {
-                    withContext(scope.execution.dispatcher(ExecutionContext.Async)) { later.associate { it.handle to value(it, context) } }
+                    withContext(scope.execution.dispatcher(ExecutionContext.Async)) {
+                        later.associate { it.handle to valueLater(it, context) }
+                    }
                 }
             } catch (invalid: CommandSyntaxException) {
                 source.audience.sendMessage(MessageComponentSerializer.message().deserialize(invalid.rawMessage))
+                return@launch
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                source.audience.sendMessage(text.render(messages.of(source).internalError))
+                runtime.log.error("/${context.input} could not resolve its arguments for ${source.name}.", failure)
                 return@launch
             }
             val all = values + resolved
@@ -245,12 +255,32 @@ public class PaperCommands internal constructor(
         return Command.SINGLE_SUCCESS
     }
 
+    @OptIn(SculkExperimental::class)
     private fun value(node: CommandNode.Argument<*>, context: CommandContext<CommandSourceStack>): Any {
         val raw = context.getArgument(node.name, Any::class.java)
         return when (val type = node.type) {
             is PaperArgument<*, *> -> type.resolveRaw(raw, context.source)
+            is OfflinePlayerArgument -> type.resolveNow(raw as String) ?: throw unknownPlayer(node, type, raw, context)
             else -> raw
         }
+    }
+
+    @OptIn(SculkExperimental::class)
+    private suspend fun valueLater(node: CommandNode.Argument<*>, context: CommandContext<CommandSourceStack>): Any {
+        val type = node.type as? OfflinePlayerArgument ?: return value(node, context)
+        val written = context.getArgument(node.name, String::class.java)
+        return type.resolve(written) ?: throw unknownPlayer(node, type, written, context)
+    }
+
+    private fun unknownPlayer(
+        node: CommandNode.Argument<*>,
+        type: OfflinePlayerArgument,
+        written: String,
+        context: CommandContext<CommandSourceStack>,
+    ): CommandSyntaxException {
+        val refusal = CommandResult.InvalidArgument(node.name, type.expected, "'$written'")
+            .message(text, messages.of(PaperCommandSource(context.source)))
+        return SimpleCommandExceptionType(MessageComponentSerializer.message().serialize(refusal)).create()
     }
 }
 
@@ -266,8 +296,14 @@ public fun PaperRuntime.commands(text: Text = Text.DEFAULT, messages: CommandMes
     }
 
 // A player spamming uncached names would stall their region for a network lookup each, so a written name resolves off it.
+@OptIn(SculkExperimental::class)
 internal fun resolvesOffThread(node: CommandNode.Argument<*>, context: CommandContext<CommandSourceStack>): Boolean {
-    if ((node.type as? PaperArgument<*, *>)?.blocksUnlessSelector != true) return false
+    val type = node.type
+    // Only a name neither online nor cached waits for the plugin's lookup, which may do I/O.
+    if (type is OfflinePlayerArgument) {
+        return type.lookup != null && type.resolveNow(context.getArgument(node.name, String::class.java)) == null
+    }
+    if ((type as? PaperArgument<*, *>)?.blocksUnlessSelector != true) return false
     val written = context.nodes.firstOrNull { it.node.name == node.name }?.range?.get(context.input).orEmpty()
     return !written.startsWith("@")
 }

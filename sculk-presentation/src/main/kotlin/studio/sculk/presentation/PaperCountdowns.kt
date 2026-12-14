@@ -4,7 +4,6 @@ package studio.sculk.presentation
 
 import net.kyori.adventure.bossbar.BossBar
 import net.kyori.adventure.sound.Sound
-import net.kyori.adventure.text.Component
 import net.kyori.adventure.title.Title
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Player
@@ -27,7 +26,12 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.toJavaDuration
 
 /** [Countdowns] on a server: damage and attacks reach warmups through MONITOR handlers, so a cancelled hit never counts. */
-internal class PaperCountdowns(events: SculkEvents, private val tasks: OwnerTasks, internal val text: Text) : Countdowns {
+internal class PaperCountdowns(
+    events: SculkEvents,
+    private val tasks: OwnerTasks,
+    internal val text: Text,
+    private val lanes: ActionBarLanes = ActionBarLanes(events, tasks),
+) : Countdowns {
     private val engine = CountdownEngine()
 
     init {
@@ -44,7 +48,7 @@ internal class PaperCountdowns(events: SculkEvents, private val tasks: OwnerTask
         cancelOn: Set<WarmupCancel>,
         show: TimerDisplay,
         scope: SculkScope?,
-    ): WarmupResult = engine.warmup(PaperViewer(player, tasks, text), duration, cancelOn, show, scope)
+    ): WarmupResult = engine.warmup(PaperViewer(player, tasks, text, lanes), duration, cancelOn, show, scope)
 
     override suspend fun countdown(
         duration: Duration,
@@ -53,7 +57,7 @@ internal class PaperCountdowns(events: SculkEvents, private val tasks: OwnerTask
         cancelWhen: () -> Boolean,
         scope: SculkScope?,
         audience: () -> Collection<Player>,
-    ): CountdownResult = engine.countdown(duration, show, sound, cancelWhen, scope, audience) { PaperViewer(it, tasks, text) }
+    ): CountdownResult = engine.countdown(duration, show, sound, cancelWhen, scope, audience) { PaperViewer(it, tasks, text, lanes) }
 
     private fun attacker(damager: Entity): UUID? = when (damager) {
         is Player -> damager.uniqueId
@@ -63,13 +67,21 @@ internal class PaperCountdowns(events: SculkEvents, private val tasks: OwnerTask
 }
 
 /** Draws on a real player; every change runs on the player's thread, inline when already there. */
-private class PaperViewer(override val player: Player, private val tasks: OwnerTasks, private val text: Text) : TimerViewer {
+private class PaperViewer(
+    override val player: Player,
+    private val tasks: OwnerTasks,
+    private val text: Text,
+    private val lanes: ActionBarLanes,
+) : TimerViewer {
     private data class Spot(val world: UUID?, val x: Int, val y: Int, val z: Int)
 
     override val ref: EntityRef = player.ref
 
     // Touched only on the player's thread.
     private var bar: BossBar? = null
+
+    // The action bar this viewer holds while it counts, over any HUD line; touched only on the player's thread.
+    private var line: ActionBarLane.Hold? = null
 
     override fun spot(): Any {
         val at = player.location
@@ -82,8 +94,15 @@ private class PaperViewer(override val player: Player, private val tasks: OwnerT
             TimerDisplay.None -> Unit
 
             is TimerDisplay.ActionBar -> {
-                val line = text.render(display.text, values)
-                tasks.onEntity(player) { player.sendActionBar(line) }
+                val rendered = text.render(display.text, values)
+                tasks.onEntity(player) {
+                    val held = line
+                    if (held == null) {
+                        line = ActionBarLane.Hold(HOLD_PRIORITY, rendered).also { lanes.hold(player, it) }
+                    } else {
+                        lanes.update(player, held, rendered)
+                    }
+                }
             }
 
             is TimerDisplay.BossBar -> {
@@ -115,7 +134,10 @@ private class PaperViewer(override val player: Player, private val tasks: OwnerT
         when (display) {
             TimerDisplay.None -> Unit
 
-            is TimerDisplay.ActionBar -> if (!keepText) tasks.onEntity(player) { player.sendActionBar(Component.empty()) }
+            is TimerDisplay.ActionBar -> tasks.onEntity(player) {
+                line?.let { lanes.release(player, it, redraw = !keepText) }
+                line = null
+            }
 
             is TimerDisplay.BossBar -> tasks.onEntity(player) {
                 bar?.let(player::hideBossBar)
@@ -127,6 +149,8 @@ private class PaperViewer(override val player: Player, private val tasks: OwnerT
     }
 
     private companion object {
+        const val HOLD_PRIORITY = 0
+
         // Each second's title stays a little past the next one, so the count never blinks out between them.
         val TIMES: Title.Times =
             Title.Times.times(java.time.Duration.ZERO, 1_100.milliseconds.toJavaDuration(), 250.milliseconds.toJavaDuration())

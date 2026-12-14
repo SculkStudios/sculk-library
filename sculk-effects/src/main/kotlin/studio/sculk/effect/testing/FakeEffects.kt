@@ -1,5 +1,6 @@
 package studio.sculk.effect.testing
 
+import org.bukkit.Location
 import org.bukkit.entity.LivingEntity
 import org.bukkit.entity.Player
 import studio.sculk.SculkFailure
@@ -10,6 +11,7 @@ import studio.sculk.effect.EffectHandle
 import studio.sculk.effect.Effects
 import studio.sculk.effect.Emitter
 import studio.sculk.effect.EmitterSpec
+import studio.sculk.effect.FireworkSpec
 import studio.sculk.effect.Origin
 import studio.sculk.effect.Playback
 import studio.sculk.effect.PostEffect
@@ -42,12 +44,16 @@ public class FakeEffects(
 ) : Effects {
     private val started = CopyOnWriteArrayList<FakeEmitter>()
     private val cues = CopyOnWriteArrayList<FakePlayback>()
+    private val launched = CopyOnWriteArrayList<FakeFirework>()
 
     /** Every emitter started here, closed or not, in start order. */
     public val emitted: List<FakeEmitter> get() = started.toList()
 
     /** Every cue played here, closed or not, in play order. */
     public val played: List<FakePlayback> get() = cues.toList()
+
+    /** Every firework launched or burst here, closed or not, in order. */
+    public val fireworks: List<FakeFirework> get() = launched.toList()
 
     override val emitters: Collection<Emitter> get() = started.filter { !it.isClosed }
 
@@ -66,6 +72,10 @@ public class FakeEffects(
 
     override fun remainingBudget(player: Player): Long =
         throw UnsupportedOperationException("FakeEffects sends no particles, so it keeps no budget; test thinning on a server.")
+
+    override fun launch(spec: FireworkSpec, at: Location): EffectHandle = FakeFirework(spec, at, burst = false).also { launched += it }
+
+    override fun burst(spec: FireworkSpec, at: Location): EffectHandle = FakeFirework(spec, at, burst = true).also { launched += it }
 }
 
 // Shared by the fake emitter and playback: closing is all a fake can follow.
@@ -160,4 +170,23 @@ public class FakeWaypoints internal constructor(override val isAvailable: Boolea
     public fun isHidden(id: UUID): Boolean = (hides[id] ?: 0) > 0
 
     private fun unsupported(): SculkFailure = SculkFailure.UnsupportedCapability("Waypoints", "this fake was made without them")
+}
+
+/** A firework of [FakeEffects]: what was asked, and whether it was to [burst] in place rather than fly. */
+@SculkExperimental
+public class FakeFirework internal constructor(
+    public val spec: FireworkSpec,
+    at: Location,
+    public val burst: Boolean,
+    private val closing: FakeClosing = FakeClosing(),
+) : EffectHandle by closing {
+    private val place: Location = at.clone()
+
+    /** Where it was launched or burst; a copy. */
+    public val at: Location get() = place.clone()
+
+    /** Whether [close] was called. */
+    public val isClosed: Boolean get() = closing.isClosed
+
+    override fun toString(): String = "FakeFirework($spec at ${at.x}, ${at.y}, ${at.z}, burst=$burst)"
 }
