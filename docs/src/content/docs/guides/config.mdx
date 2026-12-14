@@ -156,6 +156,49 @@ config.yml would change:
   unknown key max-playres is kept but not read
 ```
 
+## Reload command
+
+`reload()` reads the file on the calling thread, and a command body runs on the sender's thread: the
+main thread on Paper, the player's region or the global thread on Folia and Canvas. Never block a tick
+thread on disk. `reloadOffThread()` is the suspending form: it reads, parses and validates the file in
+the `Async` context, then comes back to the sender's thread, runs the `onChange` listeners there and
+returns the same `SculkResult` as `reload()`. A file that fails to parse or validate changes nothing,
+and the failure names the key and line, so the reply tells the operator what to fix. It is
+experimental. The command comes from [`sculk-commands-paper`](/guides/commands/).
+
+```kotlin
+import studio.sculk.SculkFailure
+import studio.sculk.SculkResult
+import studio.sculk.command.command
+import studio.sculk.command.paper.commands
+
+val admin = command("myplugin") {
+    literal("reload") {
+        description = "Reload config.yml"
+        permission = "myplugin.reload"
+        executes {
+            when (val reloaded = settings.reloadOffThread()) {
+                is SculkResult.Success -> reply(
+                    "<success>Reloaded config.yml. Max players: <max>.",
+                    "max" to reloaded.value.maxPlayers,
+                )
+
+                is SculkFailure -> fail(
+                    "<danger>config.yml was not reloaded: <reason>",
+                    "reason" to reloaded.describe(),
+                )
+            }
+        }
+    }
+}
+sculk.commands().register(admin)
+```
+
+Code that reads `settings.value` sees the new values once the reload returns; there is nothing to
+copy. Values are sent unparsed, so a `<` in the operator's file prints as text. Listeners registered
+with `onChange` run on the sender's thread, so one that touches the world or global state hops to its
+own context first, as any code on Folia does.
+
 ## Types
 
 Besides numbers, text, booleans, enums, lists, maps, nested classes and sealed hierarchies, every

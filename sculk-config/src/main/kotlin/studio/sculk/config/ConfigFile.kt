@@ -11,6 +11,7 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkScope
+import studio.sculk.execution.withAsync
 import studio.sculk.flatMap
 import studio.sculk.map
 import studio.sculk.onSuccess
@@ -61,6 +62,20 @@ public class ConfigFile<T : Any> internal constructor(
      * Blocks on file I/O: never call it on a tick thread.
      */
     public fun reload(): SculkResult<T> = refresh().also { result -> if (result is SculkResult.Success) notifyAll(result.value) }
+
+    /**
+     * [reload] for a coroutine on any thread, a tick thread included: reads the file in
+     * [ExecutionContext.Async], then resumes where it was called and runs the listeners there, so a
+     * reload command's listeners run on the sender's thread. Returns what [reload] returns; on
+     * failure nothing changes. A listener's exception is rethrown after every listener has run.
+     * Called outside a coroutine Sculk started, it throws [IllegalStateException].
+     */
+    @SculkExperimental
+    public suspend fun reloadOffThread(): SculkResult<T> {
+        val result = withAsync { refresh() }
+        if (result is SculkResult.Success) notifyAll(result.value)
+        return result
+    }
 
     /**
      * Writes [value] into the file, keeping the operator's comments, key order and unknown keys, then
