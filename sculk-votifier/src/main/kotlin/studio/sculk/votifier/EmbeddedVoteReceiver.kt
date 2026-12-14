@@ -111,6 +111,15 @@ internal class EmbeddedVoteReceiver private constructor(
         connections.forEach(::closeQuietly)
         acceptor.interrupt()
         floodDelivery.interrupt()
+        // The JDK defers closing a server socket until a thread blocked in accept() wakes, so the port is only free once the
+        // acceptor has left; wait for it, briefly, so the port is released when close returns.
+        if (Thread.currentThread() != acceptor && acceptor.isAlive) {
+            try {
+                acceptor.join(CLOSE_WAIT_MILLIS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+        }
     }
 
     override fun toString(): String = "VoteReceiver(${address.hostString}:${address.port}${if (closed.get()) ", closed" else ""})"
@@ -321,6 +330,7 @@ internal class EmbeddedVoteReceiver private constructor(
     companion object {
         private const val BACKLOG = 50
         private const val ACCEPT_BACKOFF_MILLIS = 100L
+        private const val CLOSE_WAIT_MILLIS = 2_000L
         private const val FLOOD_QUEUE = 256
         private const val NANOS_PER_MILLI = 1_000_000L
         private const val BYTE = 0xFF
