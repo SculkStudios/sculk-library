@@ -1,6 +1,8 @@
 package studio.sculk.tooling.doctor
 
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.tooling.pack.JsonReader
+import studio.sculk.tooling.pack.JsonSyntaxError
 import java.io.ByteArrayInputStream
 import java.io.DataInputStream
 import java.io.EOFException
@@ -162,55 +164,19 @@ public class MetadataFile(public val file: String, public val values: Map<String
             }
         }
 
-        // Only keys at the outermost object count; strings are skipped whole so braces inside them do not.
-        private fun jsonScalars(text: String): Map<String, String> = buildMap {
-            var depth = 0
-            var index = 0
-            var key: String? = null
-            while (index < text.length) {
-                val char = text[index]
-                when {
-                    char == '"' -> {
-                        val end = stringEnd(text, index)
-                        val value = unescape(text.substring(index + 1, end))
-                        val next = text.indexOfFirst(end + 1) { !it.isWhitespace() }
-                        if (depth == 1 && next >= 0 && text[next] == ':') {
-                            key = value
-                        } else if (depth == 1 && key != null) {
-                            put(key, value)
-                            key = null
-                        }
-                        index = end
-                    }
-
-                    char == '{' || char == '[' -> {
-                        depth++
-                        if (depth > 1) key = null
-                    }
-
-                    char == '}' || char == ']' -> depth--
-
-                    depth == 1 && key != null && (char.isLetterOrDigit() || char == '-') -> {
-                        val stop = text.indexOfFirst(index) { it == ',' || it == '}' || it.isWhitespace() }
-                        val end = if (stop < 0) text.length else stop
-                        put(key, text.substring(index, end))
-                        key = null
-                        index = end - 1
-                    }
-                }
-                index++
+        // A file that is not one well-formed JSON object has no values a check could read.
+        private fun jsonScalars(text: String): Map<String, String> {
+            val root = try {
+                JsonReader.parse(text)
+            } catch (_: JsonSyntaxError) {
+                return emptyMap()
             }
-        }
-
-        private fun String.indexOfFirst(from: Int, predicate: (Char) -> Boolean): Int {
-            for (i in from until length) if (predicate(this[i])) return i
-            return -1
-        }
-
-        private fun stringEnd(text: String, start: Int): Int {
-            var index = start + 1
-            while (index < text.length && text[index] != '"') index += if (text[index] == '\\') 2 else 1
-            return index.coerceAtMost(text.length)
+            if (root !is Map<*, *>) return emptyMap()
+            return buildMap {
+                root.forEach { (key, value) ->
+                    if (key is String && (value is String || value is Number || value is Boolean)) put(key, value.toString())
+                }
+            }
         }
 
         private fun unescape(text: String): String = buildString {
@@ -229,9 +195,13 @@ public class MetadataFile(public val file: String, public val values: Map<String
 
                     'r' -> append('\r')
 
-                    'u' -> if (index + 6 <= text.length) {
-                        append(text.substring(index + 2, index + 6).toInt(16).toChar())
-                        index += 4
+                    'u' -> when (val code = text.substring(index + 2).take(4).takeIf { it.length == 4 }?.toIntOrNull(16)) {
+                        null -> append(escaped)
+
+                        else -> {
+                            append(code.toChar())
+                            index += 4
+                        }
                     }
 
                     else -> append(escaped)

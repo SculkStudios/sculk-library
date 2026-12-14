@@ -60,6 +60,18 @@ class PluginJarTest {
     }
 
     @Test
+    fun `velocity metadata decodes every JSON string escape`() {
+        val metadata = MetadataFile.parse("velocity-plugin.json", """{"name": "a\bb\fcA", "id": "hub"}""")
+        assertEquals("a\bb\u000CcA", metadata.name)
+    }
+
+    @Test
+    fun `velocity metadata that is not well-formed JSON has no values`() {
+        assertEquals(emptyMap<String, String>(), MetadataFile.parse("velocity-plugin.json", """{"id": "hub", "name": "\uZZZZ"}""").values)
+        assertEquals(emptyMap<String, String>(), MetadataFile.parse("velocity-plugin.json", """["hub"]""").values)
+    }
+
+    @Test
     fun `packages match as packages or paths`() {
         assertTrue(sample.hasPackage("studio.sculk"))
         assertTrue(sample.hasPackage("studio/sculk/tooling/"))
