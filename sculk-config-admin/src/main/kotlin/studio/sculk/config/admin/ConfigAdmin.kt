@@ -3,7 +3,6 @@
 package studio.sculk.config.admin
 
 import net.kyori.adventure.text.minimessage.MiniMessage
-import org.bukkit.Material
 import org.bukkit.entity.Player
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
@@ -16,32 +15,54 @@ import studio.sculk.dialog.DialogResponse
 import studio.sculk.dialog.Dialogs
 import studio.sculk.dialog.dialog
 import studio.sculk.inventory.MenuClick
-import studio.sculk.inventory.MenuLayout
+import studio.sculk.inventory.MenuItemConfig
+import studio.sculk.inventory.MenuSpec
 import studio.sculk.inventory.Menus
-import studio.sculk.inventory.menu
-import studio.sculk.item.ItemSpec
-import studio.sculk.item.item
-import studio.sculk.map
+import studio.sculk.inventory.textPrompt
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.paper.hasPermission
 import studio.sculk.permission.PermissionCheck
+import studio.sculk.prompt.PromptSurface
+import studio.sculk.prompt.Prompts
+import studio.sculk.prompt.TextQuestion
+import studio.sculk.task.Answer
 import studio.sculk.text.Text
-import java.math.BigDecimal
+
+/** Where a [ConfigAdmin] shows its editor; it takes the first, in the order given, that the server has. */
+@SculkExperimental
+public enum class ConfigAdminSurface {
+    /**
+     * A chest menu of pages on every version: an item per setting, sections that open, and Save and Discard buttons.
+     * Operators restyle it with a [ConfigAdminMenuConfig].
+     */
+    MENU,
+
+    /** One dialog form with every setting, on Paper 1.21.7 and later; a server without dialogs goes on to the next surface. */
+    DIALOG,
+}
+
+/** One save made through a [ConfigAdmin]: who saved, which file, and the paths of the settings changed, for an audit log. */
+@SculkExperimental
+public class ConfigAdminEdit internal constructor(public val player: Player, public val file: ConfigFile<*>, paths: List<String>) {
+    /** The settings changed, by dotted path. A secret is named here, never its value. */
+    public val paths: List<String> = paths.toList()
+
+    override fun toString(): String = "ConfigAdminEdit(${player.name}, ${file.path.fileName}, $paths)"
+}
 
 /**
- * An in-game editor for a [ConfigFile], built from its schema ([ConfigFile.fields]): a dialog where
- * the server has them, and otherwise a menu, which edits toggles, choices and bounded numbers and
- * sends the operator to the file for text. Every change goes through [ConfigFile.update], so it is
- * checked as a load would check it and keeps the file's comments.
+ * An in-game editor for a [ConfigFile], built from its schema ([ConfigFile.fields]), on the first of its surfaces the
+ * server has: a chest menu, or a dialog where the server has dialogs. Every change goes through [ConfigFile.update],
+ * so it is checked as a load would check it and keeps the file's comments; the chest menu also checks each change as
+ * it is made, through [ConfigFile.check], and keeps the old value when it is refused.
  *
- * Saving writes the file off the player's thread, and never once the plugin is disabling; the operator
- * is told the outcome in chat.
+ * Both save the same way: Save writes every change at once, off the player's thread and never once the plugin is
+ * disabling, the operator is told the outcome in chat, and the file's `onChange` listeners run as for any update.
  *
- * Editing a plugin's configuration gives the power of a server operator: a setting may name a
- * database, a URL or a command. Build the editor with a permission, which [open] checks and every
- * save checks again on the player's thread, so staff who lose it while the editor is open save
- * nothing; without one, who may open it is the caller's decision. An `editable` filter keeps
- * settings out of the editor altogether.
+ * Editing a plugin's configuration gives the power of a server operator: a setting may name a database, a URL or a
+ * command. Build the editor with a permission, which [open] checks and every save checks again on the player's
+ * thread, so staff who lose it while the editor is open save nothing; without one, who may open it is the caller's
+ * decision. An `editable` filter keeps settings out of the editor altogether.
  */
 @SculkStable
 public class ConfigAdmin private constructor(
@@ -51,10 +72,14 @@ public class ConfigAdmin private constructor(
     private val text: Text,
     private val permission: PermissionCheck?,
     private val editable: (ConfigField) -> Boolean,
+    private val surfaces: List<ConfigAdminSurface>,
+    private val prompts: Prompts?,
+    private val look: ConfigAdminMenuConfig,
+    onSaved: ((ConfigAdminEdit) -> Unit)?,
 ) {
     /** An editor that checks no permission: call [show] only for players allowed to edit [runtime]'s plugin's configuration. */
     public constructor(runtime: PaperRuntime, dialogs: Dialogs, menus: Menus, text: Text = Text.DEFAULT) :
-        this(runtime, dialogs, menus, text, null, { true })
+        this(runtime, dialogs, menus, text, null, { true }, DIALOG_FIRST, null, ConfigAdminMenuConfig(), null)
 
     /**
      * An editor for players who pass [permission], checked when it opens and again on every save; it
@@ -68,14 +93,50 @@ public class ConfigAdmin private constructor(
         permission: PermissionCheck,
         text: Text = Text.DEFAULT,
         editable: (ConfigField) -> Boolean = { true },
-    ) : this(runtime, dialogs, menus, text, permission, editable)
+    ) : this(runtime, dialogs, menus, text, permission, editable, DIALOG_FIRST, null, ConfigAdminMenuConfig(), null)
 
-    private val clicks = Any()
+    /**
+     * An editor shown on the first of [surfaces], in order, the server has: `listOf(ConfigAdminSurface.MENU)` always
+     * edits in a chest menu, and `listOf(DIALOG, MENU)`, what the other constructors use, shows a dialog where the
+     * server has dialogs and the menu elsewhere.
+     *
+     * The menu asks for text, and for a typed number, through [prompts] on the surfaces it was made with; without
+     * one, in an anvil, which holds 50 characters. [menu] is the menu's look, usually read from the plugin's own
+     * configuration so operators can restyle it; it is checked when the editor is shown. [permission] and [editable]
+     * work as in the other constructors. [onSaved] runs after every successful save from either surface, off the
+     * player's thread, as the file's `onChange` listeners do. Throws [IllegalArgumentException] for no surfaces or one
+     * named twice.
+     */
+    @SculkExperimental
+    public constructor(
+        runtime: PaperRuntime,
+        dialogs: Dialogs,
+        menus: Menus,
+        surfaces: List<ConfigAdminSurface>,
+        permission: PermissionCheck? = null,
+        prompts: Prompts? = null,
+        menu: ConfigAdminMenuConfig = ConfigAdminMenuConfig(),
+        text: Text = Text.DEFAULT,
+        editable: (ConfigField) -> Boolean = { true },
+        onSaved: ((ConfigAdminEdit) -> Unit)? = null,
+    ) : this(runtime, dialogs, menus, text, permission, editable, surfaces.toList(), prompts, menu, onSaved)
+
+    init {
+        require(surfaces.isNotEmpty() && surfaces.distinct().size == surfaces.size) { "name each editor surface once, not $surfaces" }
+    }
+
+    private val saves = Saves(text, ::allowed, onSaved, { work, refused ->
+        runtime.ownerTasks.onAsync(refused) {
+            // The plugin's lifetime bounds every save: a task that starts once it is disabling writes nothing.
+            if (runtime.plugin.isEnabled) work()
+        }
+    }, runtime.plugin.name)
 
     /**
      * Shows the editor for [file] to [player], from any thread. [title] is a trusted MiniMessage
      * template, as every dialog and menu title is; by default the file's name, shown as written.
-     * Fails when the editor has a permission the player lacks, or nothing to edit.
+     * Fails when the editor has a permission the player lacks, nothing to edit, a menu look an
+     * operator must fix, or none of its surfaces on this server.
      */
     @SculkExperimental
     public fun show(
@@ -86,7 +147,17 @@ public class ConfigAdmin private constructor(
         if (!allowed(player)) return SculkFailure.InvalidInput("config editor", "a player with ${permission?.node}", player.name)
         val fields = editableFields(file)
         if (fields.isEmpty()) return SculkFailure.InvalidInput(file.path.toString(), "a configuration with editable settings", "none")
-        return dialogs.show(player, form(file, fields, title))
+        for (surface in surfaces) {
+            when (surface) {
+                ConfigAdminSurface.DIALOG -> if (dialogs.isAvailable) return dialogs.show(player, form(file, fields, title))
+                ConfigAdminSurface.MENU -> return showMenu(player, file, title)
+            }
+        }
+        return SculkFailure.UnsupportedCapability(
+            "Config editor dialogs",
+            "added in Paper 1.21.7",
+            "add ConfigAdminSurface.MENU after DIALOG",
+        )
     }
 
     /** Same as [show]. */
@@ -96,6 +167,40 @@ public class ConfigAdmin private constructor(
         title: String = MiniMessage.miniMessage().escapeTags(file.path.fileName.toString()),
     ): SculkResult<Unit> = show(player, file, title)
 
+    private fun showMenu(player: Player, file: ConfigFile<*>, title: String): SculkResult<Unit> {
+        val resolved = when (val made = look.resolve(MenuItemConfig::toSpec)) {
+            is SculkResult.Success -> made.value
+            is SculkFailure -> return made
+        }
+        val editor = ChestEditor(file, title, resolved, text, editable, saves, host)
+        menus.show(player, editor.spec, EditorState())
+        return SculkResult.ok()
+    }
+
+    private val host = object : EditorHost {
+        override val textCapacity: Int = if (prompts != null) TextQuestion.MAX_LENGTH else PromptSurface.ANVIL_MAX_LENGTH
+
+        override suspend fun ask(player: Player, question: TextQuestion): Answer<String> {
+            prompts?.let { return it.text(player, question) }
+            if (question.maxLength > PromptSurface.ANVIL_MAX_LENGTH) return Answer.Cancelled(Answer.Reason.UNSUPPORTED)
+            val anvil = textPrompt(question.title) {
+                initial = question.initial
+                values = question.values
+                text = this@ConfigAdmin.text
+                check { question.problem(it) }
+            }
+            return menus.ask(player, anvil)
+        }
+
+        override fun launch(click: MenuClick<EditorState>, block: suspend () -> Unit) {
+            click.launch { block() }
+        }
+
+        override fun reopen(player: Player, spec: MenuSpec<EditorState>, state: EditorState) {
+            menus.show(player, spec, state)
+        }
+    }
+
     // A setting read from the environment is left to the file: editing it here would replace the placeholder.
     private fun form(file: ConfigFile<*>, fields: List<ConfigField>, title: String) = dialog("<primary>$title") {
         val fromEnvironment = fields.filter { it.fromEnvironment }.joinToString { it.path }
@@ -103,9 +208,8 @@ public class ConfigAdmin private constructor(
         val tooLong = fields.filter { !it.fromEnvironment && !inDialog(it) }.joinToString { it.path }
         if (tooLong.isNotEmpty()) body("<muted>Too long to edit here, edit in the file: $tooLong")
         fields.forEachIndexed { index, field -> if (inDialog(field)) input(input(field, key(index))) }
-        button("Save") { answer -> save(answer.player, file, changes(fields, answer)) }
+        button("Save") { answer -> saves.save(answer.player, file, changes(fields, answer)) }
         button("Cancel")
-        fallback { player -> menus.show(player, fallbackMenu(file, title), 0) }
     }
 
     private fun input(field: ConfigField, key: String): DialogInput {
@@ -168,102 +272,14 @@ public class ConfigAdmin private constructor(
     /** The field's bounds when a slider can edit it exactly, otherwise null and it is edited as text. */
     private fun sliderRange(field: ConfigField): ClosedFloatingPointRange<Double>? = field.range?.takeIf { slides(field.kind, it) }
 
-    private fun save(player: Player, file: ConfigFile<*>, changes: Map<String, String>) {
-        if (changes.isEmpty()) {
-            player.sendMessage(text.render("<muted>Nothing changed."))
-            return
-        }
-        write(player) { file.update(changes).map { changes.size } }
-    }
-
-    // Called on the player's thread. Writing the file is blocking I/O, which never runs on a player's or the main thread.
-    private fun write(player: Player, then: () -> Unit = {}, work: () -> SculkResult<Int>?) {
-        // Security boundary: the editor may have stayed open after its permission was taken away.
-        if (!allowed(player)) {
-            player.sendMessage(text.render("<danger>Not saved: <reason>", "reason" to "you may no longer edit this configuration."))
-            return
-        }
-        val refused = {
-            player.sendMessage(text.render("<danger>Not saved: <reason>", "reason" to "${runtime.plugin.name} is shutting down."))
-        }
-        runtime.ownerTasks.onAsync(refused) {
-            // The plugin's lifetime bounds every save: a task that starts once it is disabling writes nothing.
-            if (!runtime.plugin.isEnabled) return@onAsync
-            when (val result = work()) {
-                null -> player.sendMessage(text.render("<muted>Nothing changed."))
-                is SculkResult.Success -> player.sendMessage(text.render("<success>Saved <count> setting(s).", "count" to result.value))
-                is SculkFailure -> player.sendMessage(text.render("<danger>Not saved: <reason>", "reason" to result.message))
-            }
-            then()
-        }
-    }
-
-    // The fallback edits what a click can: toggles flip, choices cycle, bounded numbers step. Its state is the page shown.
-    private fun fallbackMenu(file: ConfigFile<*>, title: String) = menu<Int>(MenuLayout.chest(6)) {
-        this.text = this@ConfigAdmin.text
-        title("<primary>$title")
-        render { page ->
-            val shown = paginate(PAGE_SLOTS, editableFields(file), page, ::icon) { field -> edit(this, file, field) }
-            if (shown.hasPrevious) slot(PREVIOUS_SLOT, arrow("Previous page")) { update { shown.number - 1 } }
-            if (shown.hasNext) slot(NEXT_SLOT, arrow("Next page")) { update { shown.number + 1 } }
-        }
-    }
-
-    private fun edit(click: MenuClick<Int>, file: ConfigFile<*>, field: ConfigField) {
-        val down = click.click.isRightClick
-        val large = click.click.isShiftClick
-        if (field.fromEnvironment || step(field, down, large) == null) {
-            val name = file.path.fileName.toString()
-            click.player.sendMessage(text.render("<muted>Edit <path> in <file>.", "path" to field.path, "file" to name))
-        } else {
-            // The menu draws from the file, so redrawing the same page after the save shows the new value.
-            write(click.player, { click.refresh() }) { applyClick(file, field.path, down, large, clicks, editable) }
-        }
-    }
-
     private fun allowed(player: Player): Boolean = mayEdit(player, permission)
 
     private fun editableFields(file: ConfigFile<*>): List<ConfigField> = file.fields().filter(editable)
 
-    private fun arrow(label: String): ItemSpec = item(Material.ARROW) { name = "<primary>$label" }
-
-    private fun icon(field: ConfigField): ItemSpec = item(material(field)) {
-        name = "<primary><setting>"
-        value("setting", field.path)
-        value("current", if (field.secret) "(secret)" else field.current.ifEmpty { "(empty)" })
-        field.comment.forEachIndexed { index, line -> value("note-$index", line) }
-        lore(listOf("<value><current>") + field.comment.indices.map { "<muted><note-$it>" } + "<muted>${usage(field)}")
-    }
-
-    private fun material(field: ConfigField): Material = when (field.kind) {
-        ConfigField.Kind.TOGGLE -> if (field.current == "true") Material.LIME_DYE else Material.GRAY_DYE
-        ConfigField.Kind.CHOICE -> Material.COMPARATOR
-        ConfigField.Kind.WHOLE, ConfigField.Kind.DECIMAL -> Material.CLOCK
-        ConfigField.Kind.TEXT -> Material.PAPER
-    }
-
-    private fun usage(field: ConfigField): String = when {
-        field.fromEnvironment -> "Set from the environment; edit in the file."
-        else -> kindUsage(field)
-    }
-
-    private fun kindUsage(field: ConfigField): String = when (field.kind) {
-        ConfigField.Kind.TOGGLE -> "Click to switch."
-
-        ConfigField.Kind.CHOICE -> "Click for the next choice."
-
-        ConfigField.Kind.WHOLE, ConfigField.Kind.DECIMAL ->
-            if (field.range != null) "Left more, right less, shift for ten steps." else "Edit in the file."
-
-        ConfigField.Kind.TEXT -> "Edit in the file."
-    }
-
     private fun key(index: Int): String = "f$index"
 
     private companion object {
-        const val PREVIOUS_SLOT = 45
-        const val NEXT_SLOT = 53
-        val PAGE_SLOTS = (0 until 45).toList()
+        val DIALOG_FIRST = listOf(ConfigAdminSurface.DIALOG, ConfigAdminSurface.MENU)
     }
 }
 
@@ -284,54 +300,8 @@ internal fun editedNumber(kind: ConfigField.Kind, current: String, edited: Float
     edited.takeUnless { it == current.toFloatOrNull() }?.toString()
 }
 
-/** [current] moved by a hundredth of [range], ten of them when [large], kept in [range] and written as plain decimal text. */
-internal fun decimalStep(current: String, range: ClosedFloatingPointRange<Double>, down: Boolean, large: Boolean): String {
-    val unit = BigDecimal.valueOf((range.endInclusive - range.start) / DECIMAL_STEPS)
-    val change = unit.multiply(BigDecimal.valueOf(if (large) 10L else 1L)).let { if (down) it.negate() else it }
-    val start = BigDecimal.valueOf(range.start)
-    val next = (current.toBigDecimalOrNull() ?: start).add(change).max(start).min(BigDecimal.valueOf(range.endInclusive))
-    return next.stripTrailingZeros().toPlainString()
-}
-
 /** Whether [player] may open or save the editor now: no [permission] leaves it to the caller. Asked afresh every time. */
 internal fun mayEdit(player: Player, permission: PermissionCheck?): Boolean = permission?.let { player.hasPermission(it) } ?: true
-
-/** The value one click makes, or null where a click cannot edit the field. */
-internal fun step(field: ConfigField, down: Boolean, large: Boolean): String? = when (field.kind) {
-    ConfigField.Kind.TOGGLE -> (field.current != "true").toString()
-
-    ConfigField.Kind.CHOICE -> field.choices.getOrNull((field.choices.indexOf(field.current) + 1) % field.choices.size)
-
-    ConfigField.Kind.WHOLE -> field.range?.let { range ->
-        val change = (if (large) 10 else 1) * (if (down) -1 else 1)
-        val next = ((field.current.toDoubleOrNull() ?: range.start) + change).coerceIn(range.start, range.endInclusive)
-        Math.round(next).toString()
-    }
-
-    ConfigField.Kind.DECIMAL -> field.range?.let { range -> decimalStep(field.current, range, down, large) }
-
-    ConfigField.Kind.TEXT -> null
-}
-
-/**
- * Saves one menu click on the setting at [path], stepped from the file's value when the save runs,
- * not the one the menu drew; null when a click cannot edit it. Clicks holding the same [lock] apply
- * one after another, so two quick clicks make two steps.
- */
-internal fun applyClick(
-    file: ConfigFile<*>,
-    path: String,
-    down: Boolean,
-    large: Boolean,
-    lock: Any,
-    editable: (ConfigField) -> Boolean = { true },
-): SculkResult<Int>? {
-    synchronized(lock) {
-        val field = file.fields().firstOrNull { it.path == path }?.takeUnless { it.fromEnvironment || !editable(it) } ?: return null
-        val next = step(field, down, large) ?: return null
-        return file.update(mapOf(path to next)).map { 1 }
-    }
-}
 
 /**
  * The longest text a dialog input for a setting now [current] accepts: room to grow by [TEXT_ROOM]
@@ -344,8 +314,6 @@ private const val TEXT_ROOM = 256
 
 // The client's own cap on a dialog text input.
 private const val DIALOG_TEXT_MAX = 32_767
-
-private const val DECIMAL_STEPS = 100.0
 
 // 2^24: above it a Float skips integers, so a slider would round a whole setting to a neighbour.
 private const val EXACT_FLOAT_INTEGERS = 16_777_216.0

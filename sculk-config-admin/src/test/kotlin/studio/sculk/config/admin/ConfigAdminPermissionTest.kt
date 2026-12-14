@@ -1,19 +1,21 @@
+@file:OptIn(SculkExperimental::class)
+
 package studio.sculk.config.admin
 
+import kotlinx.coroutines.test.runTest
 import org.bukkit.entity.Player
-import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.config.SculkConfig
 import studio.sculk.getOrThrow
 import studio.sculk.permission.PermissionCheck
 import java.lang.reflect.Proxy
 import java.nio.file.Path
 
-/** Who may save through the editor, asked again at every save. */
+/** Who may save through the editor, asked again at every save, and what the editable filter keeps out. */
 class ConfigAdminPermissionTest {
     @TempDir
     lateinit var directory: Path
@@ -40,10 +42,12 @@ class ConfigAdminPermissionTest {
     }
 
     @Test
-    fun `a click on a setting the editable filter refuses saves nothing`() {
-        val config = SculkConfig.load<ClickSettings>(directory.resolve("shop.yml")).getOrThrow()
-        assertNull(applyClick(config, "slots", down = false, large = false, Any()) { it.path != "slots" })
-        assertEquals(27, config.value.slots)
+    fun `a setting the editable filter refuses is never shown, so no click can edit it`() = runTest {
+        val config = SculkConfig.load<ShopSettings>(directory.resolve("shop.yml")).getOrThrow()
+        val editor = EditorHarness(config, backgroundScope, editable = { it.path != "slots" })
+        val shown = editor.menu.items.values.mapNotNull { it.values["path"] }
+        assertFalse("slots" in shown, shown.toString())
+        assertTrue("open" in shown, shown.toString())
     }
 
     private companion object {

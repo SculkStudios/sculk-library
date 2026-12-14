@@ -193,7 +193,7 @@ fireworks.
 | `sculk-presentation-packets` | Opt-in packet-drawn sidebar, below-name and nametag teams for Folia, through whichever packet backend is installed | presentation, packets-api | done |
 | `sculk-chat` | Chat over Paper's `AsyncChatEvent` and `ChatRenderer` with signatures kept: formats, channels, filters, mentions, questions in chat (ADR-0054) | text, paper | done |
 | `sculk-prompts` | Asks for text, a yes or no, or a choice on the best surface the player has, with one answer type and one validation rule | dialogs, inventory, chat, paper | done: experimental |
-| `sculk-config-admin` | Opt-in operator editor generated from a config schema, dialog first with explicit fallback | config, dialogs, inventory, permissions, paper | done |
+| `sculk-config-admin` | Opt-in operator editor generated from a config schema: a paged chest menu operators can restyle, or a dialog, on the surfaces the plugin lists | config, dialogs, inventory, prompts, permissions, paper | done |
 
 - `sculk-inventory`: chest, hopper and dispenser menus with the locked interaction policy; tab menus
   and scroll menus over live lists; player-owned sessions; anvil text prompts, sign prompts (not on
@@ -230,8 +230,12 @@ fireworks.
   Bedrock form with `sculk-prompts-floodgate`, then a dialog, anvil, sign, menu or chat. `FakePrompts`
   is in its `testing` package. Checked with a real client through dialogs on the newer anchors and the
   anvil, menu and chat fallbacks on 1.21.4.
-- `sculk-config-admin`: a dialog editor built from `ConfigFile.fields`, a menu fallback, validated
-  saves through `ConfigFile.update`. Tested with a real client.
+- `sculk-config-admin`: an editor built from `ConfigFile.fields`, on an ordered list of surfaces
+  (`ConfigAdminSurface.MENU`, `DIALOG`). The chest menu pages settings and nested sections, stages
+  edits checked by `ConfigFile.check`, asks for text through `Prompts` or an anvil, and saves them at
+  once; its look is a `ConfigAdminMenuConfig` of `MenuItemConfig`s. Both surfaces save through
+  `ConfigFile.update`. The dialog and the 6.1 menu fallback were tested with a real client; the 6.2
+  chest editor is unit-tested through `FakeMenu` and `FakePrompts`.
 
 ## Visuals and assets
 
