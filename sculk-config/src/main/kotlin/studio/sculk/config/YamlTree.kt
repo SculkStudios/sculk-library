@@ -149,8 +149,9 @@ internal object YamlTree {
     /**
      * Writes [generated]'s values into [existing], keeping the operator's comments, key order and
      * unknown keys. A map takes exactly [generated]'s entries, keeping the comments of those that
-     * remain. A scalar whose resolved text already equals the new value is left exactly as written,
-     * so `${DATABASE_PASSWORD}` is never replaced by the secret it resolves to.
+     * remain. A list keeps each item's comments by position. A scalar whose resolved text already
+     * equals the new value, and that is null exactly when the new value is, is left exactly as
+     * written, so `${DATABASE_PASSWORD}` is never replaced by the secret it resolves to.
      */
     fun merge(existing: Node, generated: Node, resolve: (String) -> String): Node = when {
         existing is MappingNode && generated is MappingNode && YamlEncoding.isMap(generated) -> existing.apply {
@@ -175,7 +176,16 @@ internal object YamlTree {
             }
         }
 
-        existing is ScalarNode && generated is ScalarNode && resolve(existing.value) == resolve(generated.value) -> existing
+        existing is SequenceNode && generated is SequenceNode -> SequenceNode(
+            generated.tag,
+            generated.value.mapIndexed { index, item -> existing.value.getOrNull(index)?.let { merge(it, item, resolve) } ?: item },
+            generated.flowStyle,
+        ).also { copyComments(existing, it) }
+
+        existing is ScalarNode &&
+            generated is ScalarNode &&
+            resolve(existing.value) == resolve(generated.value) &&
+            NodeDecoder.isNull(existing) == NodeDecoder.isNull(generated) -> existing
 
         else -> generated.also { copyComments(existing, it) }
     }

@@ -66,7 +66,7 @@ internal object Sections {
     fun write(value: Any?, text: (String) -> String = Placeholders::escape): Node = when (value) {
         null -> YamlEncoding.scalar("null", Tag.NULL)
 
-        is String -> YamlEncoding.scalar(text(value))
+        is String -> YamlEncoding.text(text(value))
 
         is Boolean -> YamlEncoding.scalar(value.toString(), Tag.BOOL)
 
@@ -77,7 +77,7 @@ internal object Sections {
         is Map<*, *> -> YamlEncoding.map(
             value.entries.mapTo(mutableListOf()) { (key, inner) ->
                 require(key is String) { "A ConfigSection's keys are text, not $key." }
-                NodeTuple(YamlEncoding.scalar(key), write(inner, text))
+                NodeTuple(YamlEncoding.text(key), write(inner, text))
             },
         )
 

@@ -118,12 +118,15 @@ public class ConfigFile<T : Any> internal constructor(
      */
     public fun update(changes: Map<String, String>): SculkResult<T> {
         val saved = synchronized(lock) {
-            val known = fields().mapTo(HashSet()) { it.path }
+            val known = fields().associateBy { it.path }
             val unknown = changes.keys.firstOrNull { it !in known }
             if (unknown != null) {
                 InvalidConfig(path.name, unknown, null, "a setting of this configuration", unknown)
             } else {
-                ConfigLoader.edit(path, serializer, options, current, changes).flatMap(::write)
+                val text = changes.keys.filterTo(HashSet()) { key ->
+                    known[key]?.let { it.kind == ConfigField.Kind.TEXT && !it.nullable } == true
+                }
+                ConfigLoader.edit(path, serializer, options, current, changes, text).flatMap(::write)
             }
         }
         return saved.onSuccess(::notifyAll)
@@ -283,6 +286,19 @@ public object SculkConfig {
     @SculkExperimental
     public fun <T : Any> plan(path: Path, serializer: KSerializer<T>, options: ConfigOptions<T>.() -> Unit = {}): SculkResult<ConfigPlan> =
         ConfigLoader.plan(path, serializer, ConfigOptions<T>(path.name).apply(options))
+
+    /**
+     * The values of the YAML file at [path], read without a type and never written: sections as `Map<String, Any?>` in
+     * file order, lists as `List`, and each value as `String`, `Long`, `Double`, `Boolean` or null, as [ConfigSection]
+     * reads them. Text is exactly as written, `${NAME}` placeholders unresolved. Use it to read a file another plugin or
+     * an older version wrote, before deciding how to import or upgrade it.
+     *
+     * Fails with [InvalidConfig] for text that is not YAML or whose top level is not a section of text keys, and with
+     * [studio.sculk.SculkFailure.OperationFailed] when the file cannot be read, as when it does not exist. Blocks on file
+     * I/O: never call it on a tick thread.
+     */
+    @SculkExperimental
+    public fun read(path: Path): SculkResult<Map<String, Any?>> = ConfigLoader.values(path)
 
     /** [plan] for a reified type. */
     @SculkExperimental

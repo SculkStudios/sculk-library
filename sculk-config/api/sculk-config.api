@@ -205,6 +205,7 @@ public final class studio/sculk/config/SculkConfig {
 	public static synthetic fun load$default (Lstudio/sculk/config/SculkConfig;Ljava/nio/file/Path;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
 	public final fun plan (Ljava/nio/file/Path;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkResult;
 	public static synthetic fun plan$default (Lstudio/sculk/config/SculkConfig;Ljava/nio/file/Path;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+	public final fun read (Ljava/nio/file/Path;)Lstudio/sculk/SculkResult;
 }
 
 public final class studio/sculk/config/SecretSerializer : kotlinx/serialization/KSerializer {
