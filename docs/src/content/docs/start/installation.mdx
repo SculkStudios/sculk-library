@@ -6,7 +6,7 @@ compiled: true
 
 import { Aside } from '~/components/mdx';
 
-Sculk 6 is on Maven Central as `studio.sculk:<module>:6.0.0`. Gradle needs `mavenCentral()`, which most
+Sculk 6 is on Maven Central as `studio.sculk:<module>:6.1.0`. Gradle needs `mavenCentral()`, which most
 builds already have; Maven reads Central with no configuration. The 5.x JitPack coordinates do not apply to
 Sculk 6.
 
@@ -65,7 +65,7 @@ dependencyResolutionManagement {
         maven("https://repo.papermc.io/repository/maven-public/")
     }
     versionCatalogs {
-        create("sculkLibs") { from("studio.sculk:sculk-catalog:6.0.0") }
+        create("sculkLibs") { from("studio.sculk:sculk-catalog:6.1.0") }
     }
 }
 ```
@@ -113,7 +113,7 @@ Without a catalog, import the BOM as a platform and leave the version off every 
 dependencies {
     compileOnly("io.papermc.paper:paper-api:1.21.4-R0.1-SNAPSHOT")
 
-    implementation(platform("studio.sculk:sculk-bom:6.0.0"))
+    implementation(platform("studio.sculk:sculk-bom:6.1.0"))
     implementation("studio.sculk:sculk-paper")
     implementation("studio.sculk:sculk-commands-paper")
 
@@ -143,7 +143,7 @@ each module. `sculk-paper-all` has no jar of its own; declare it with `<type>pom
     <dependency>
       <groupId>studio.sculk</groupId>
       <artifactId>sculk-bom</artifactId>
-      <version>6.0.0</version>
+      <version>6.1.0</version>
       <type>pom</type>
       <scope>import</scope>
     </dependency>

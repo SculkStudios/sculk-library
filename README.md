@@ -81,7 +81,7 @@ Java 21 bytecode, so one plugin jar runs on both Java generations. Details in
 
 ## Install
 
-Sculk 6 is on Maven Central as `studio.sculk:<module>:6.0.0`, mirrored at `https://repo.sculk.studio`. The
+Sculk 6 is on Maven Central as `studio.sculk:<module>:6.1.0`, mirrored at `https://repo.sculk.studio`. The
 Gradle plugins are on Central too, not on the Gradle Plugin Portal, so `pluginManagement` lists `mavenCentral()`.
 
 To start a new project, write a `settings.gradle.kts` in an empty directory:
@@ -95,7 +95,7 @@ pluginManagement {
 }
 
 plugins {
-    id("studio.sculk.init") version "6.0.0"
+    id("studio.sculk.init") version "6.1.0"
 }
 ```
 
@@ -111,12 +111,12 @@ In an existing Gradle build, add the plugin the same way, or depend on modules t
 
 ```kotlin title="build.gradle.kts"
 plugins {
-    id("studio.sculk") version "6.0.0" // with mavenCentral() in pluginManagement, as above
+    id("studio.sculk") version "6.1.0" // with mavenCentral() in pluginManagement, as above
 }
 
 // Or, without the plugin, with mavenCentral() in repositories:
 dependencies {
-    implementation(platform("studio.sculk:sculk-bom:6.0.0"))
+    implementation(platform("studio.sculk:sculk-bom:6.1.0"))
     implementation("studio.sculk:sculk-paper")
 }
 ```
@@ -127,7 +127,7 @@ Maven reads Central with no configuration:
 <dependency>
   <groupId>studio.sculk</groupId>
   <artifactId>sculk-paper</artifactId>
-  <version>6.0.0</version>
+  <version>6.1.0</version>
 </dependency>
 ```
 
