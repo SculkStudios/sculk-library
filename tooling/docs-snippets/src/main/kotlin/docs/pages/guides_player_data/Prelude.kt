@@ -52,9 +52,9 @@ data class Account(@Id val uuid: String, val coins: Long = 0)
 @Serializable
 data class Voter(@Id val uuid: String, val votes: Long = 0, val title: String = "")
 
-/** The database the plugin opened, the profiles "Open the data" opened, and a player's UUID. */
+/** The database the plugin opened, the player data "Open the data" opened, and a player's UUID. */
 val database: Database get() = unreachable()
-val profiles: PlayerData<Profile> get() = unreachable()
+val playerData: PlayerData<Profile> get() = unreachable()
 val accounts: Repository<Account, String> get() = unreachable()
 val store: PlayerStore<Profile> get() = unreachable()
 val uuid: UUID get() = unreachable()

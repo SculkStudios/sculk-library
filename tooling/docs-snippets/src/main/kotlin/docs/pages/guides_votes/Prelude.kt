@@ -22,6 +22,7 @@ import studio.sculk.votifier.VoteRejection
 import studio.sculk.votifier.Votes
 import studio.sculk.votifier.VotifierKeys
 import studio.sculk.votifier.paper.voteReceiver
+import studio.sculk.votifier.paper.votes
 import studio.sculk.votifier.testing.FakeVoteReceiver
 import studio.sculk.votifier.testing.VotifierTester
 import java.io.IOException

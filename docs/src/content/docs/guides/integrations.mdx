@@ -1,14 +1,14 @@
 ---
 title: Plugin integrations
-description: "LuckPerms, VaultUnlocked and Vault, PlaceholderAPI, MiniPlaceholders, Floodgate, ViaVersion, spark, custom items from Nexo, Oraxen, ItemsAdder and CraftEngine, WorldEdit, and votes from NuVotifier, each used only when the server has it."
-module: sculk-luckperms, sculk-vault, sculk-placeholderapi, sculk-miniplaceholders, sculk-floodgate, sculk-prompts-floodgate, sculk-viaversion, sculk-spark, sculk-nexo, sculk-oraxen, sculk-itemsadder, sculk-craftengine, sculk-worldedit, sculk-votifier, sculk-votifier-paper, sculk-votifier-velocity
+description: "LuckPerms, VaultUnlocked and Vault, PlaceholderAPI, MiniPlaceholders, Floodgate, ViaVersion, spark, custom items from Nexo, Oraxen, ItemsAdder and CraftEngine, and WorldEdit, each used only when the server has it."
+module: sculk-luckperms, sculk-vault, sculk-placeholderapi, sculk-miniplaceholders, sculk-floodgate, sculk-prompts-floodgate, sculk-viaversion, sculk-spark, sculk-nexo, sculk-oraxen, sculk-itemsadder, sculk-craftengine, sculk-worldedit
 since: '6.0'
 runs: any
 support:
   paper: { level: full, note: 'tested with each free plugin on 1.21.4 and 26.3 (WorldEdit on 26.3, FastAsyncWorldEdit on 1.21.4); Nexo, Oraxen and ItemsAdder with fakes only' }
   folia: { level: full, note: 'tested with each plugin on 26.3; spark only once its bundled copy is enabled' }
   canvas: { level: partial, note: 'same code as Folia; not in the integration suite' }
-  velocity: { level: partial, note: 'LuckPerms, MiniPlaceholders, Floodgate, ViaVersion and spark modules are platform-neutral, and sculk-votifier-velocity adapts NuVotifier on the proxy; untested on a proxy' }
+  velocity: { level: partial, note: 'LuckPerms, MiniPlaceholders, Floodgate, ViaVersion and spark modules are platform-neutral; untested on a proxy' }
 compiled: true
 ---
 
@@ -405,46 +405,9 @@ FastAsyncWorldEdit on Paper.
 
 ## Votes: NuVotifier
 
-`votes(sculk)` gives the votes server lists send through NuVotifier, or a fork that keeps its
-`com.vexsoftware.votifier` API (azuvotifier, VotifierPlus). Shade `sculk-votifier-paper` and list
-`Votifier` under `softdepend`; on a proxy where NuVotifier runs, shade `sculk-votifier-velocity` and
-declare `nuvotifier` as an optional dependency in `@Plugin`. Both give the same `Votes`. To receive votes with
-no Votifier plugin at all, open the receiver built into the same modules; see [votes](/guides/votes/).
-
-Each `Vote` carries the list's service name, the username typed on the list, the voter's UUID when
-the server knows that name (a connected player, or on Paper one in the user cache), the address,
-the list's own timestamp as sent, and when the vote arrived. A vote is reported once and not kept.
-This rewards a voter who is online:
-
-```kotlin
-val votes = votes(sculk).getOrNull()
-votes?.observe { vote ->
-    val voter = vote.uniqueId?.let { Bukkit.getPlayer(it) } ?: return@observe
-    withEntity(voter) {
-        voter.inventory.addItem(ItemStack(Material.DIAMOND))
-        voter.send("<primary>Thanks for voting on <list>!", "list" to vote.service)
-    }
-}
-```
-
-The handler kinds are those of [events](/guides/events/). `listen` runs on the thread NuVotifier
-fires its event on, the main thread on Paper and an event thread on Velocity, and must return
-quickly. `observe` starts after every listener, in `Global` on Paper (`Async` under a fork that
-fires asynchronously) and in `Proxy` on Velocity. Enter the voter's context with `withEntity` before
-touching them, as above. Handlers end with the plugin's scope, or with the scope you pass:
-`votes.listen(round) { }`.
-
-The username and service name come from a web page, so pass them to messages only as values, never
-into a template. A vote for a player who is offline, or one that arrives while your plugin is
-disabled, is your plugin's to keep: queue it in your own storage, such as a
-[database](/guides/databases/) repository, and hand it over when they join. Cooldowns, reminders
-and rewards belong in your plugin too. NuVotifier tells the list a vote arrived before
-its event fires, so a crash before your write loses that vote; the embedded receiver can
-[store a vote before the list is answered](/guides/votes/#storing-a-vote-before-the-list-is-answered).
-
-NuVotifier's `/testvote <name>` command (`nuvotifier.testvote`) sends a vote through the real
-plugin, which is the quickest check in game. NuVotifier 2.7 does not run on Folia; use a fork that declares Folia
-support there.
+`votes(sculk)` gives the votes NuVotifier receives, or a fork that keeps its API, and the receiver
+built into the same modules takes votes with no Votifier plugin at all. Both give the same `Votes`;
+[Votes](/guides/votes/) covers setting up either, handling a vote and testing it.
 
 ## Publishing your own plugin's API
 
@@ -475,19 +438,10 @@ others reach with `PluginManager.getPlugin(id)`.
 
 Each module ships its fake beside the code, in its `testing` package: `FakeLuckPerms`,
 `FakeEconomy`, `FakePlaceholderApi`, `FakeMiniPlaceholders`, `FakeBedrockPlayers`,
-`FakeClientVersions`, `FakeServerMetrics`, `FakeWorldEdit` and `FakeVotes`; the item modules share
+`FakeClientVersions`, `FakeServerMetrics` and `FakeWorldEdit`; the item modules share
 `FakeCustomItemSource` from `sculk-items`. Each refuses what it cannot model, such as a
 currency on a one-currency economy, rather than inventing an answer. `FakeBalance` in `sculk-testkit`
 stands in for any `Balance`: `FakeBalance.longs()` is a points ledger, and its `faults` make the next
 withdrawal or deposit fail, to test a refund that did not go through.
 
-Write the code that handles votes against `Votes`, so a test hands it a `FakeVotes` and fires votes
-with no NuVotifier. Listeners run before `fire` returns; observers run when the test's executor
-runs them:
-
-```kotlin
-val votes = FakeVotes(sculk.scope)
-val voters = mutableListOf<String>()
-votes.listen { voters += it.username }
-votes.fire("Steve", service = "PlanetMinecraft.com")
-```
+Votes are tested with `FakeVotes` and `FakeVoteReceiver`; see [Votes](/guides/votes/#testing).

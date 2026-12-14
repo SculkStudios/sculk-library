@@ -24,9 +24,7 @@ a vote does not change between them:
 | Embedded | Nothing | `voteReceiver(sculk, settings)` | Your plugin should work out of the box, as most vote plugins now do |
 
 Both live in `sculk-votifier-paper` on Paper, Folia and Canvas and in `sculk-votifier-velocity` on a
-proxy, over the neutral `sculk-votifier`. The bridge is covered under
-[integrations](/guides/integrations/#votes-nuvotifier); this page covers the embedded receiver and
-what both share.
+proxy, over the neutral `sculk-votifier`. This page covers both.
 
 <Aside type="caution" title="Experimental">
   Every votifier module is `@SculkExperimental` and may change in a minor release. Opt in with
@@ -50,9 +48,36 @@ votes.observe { vote ->
 ```
 
 `listen` runs on the thread delivering the vote and must return quickly; `observe` starts after every
-listener, in `Global` on a server and `Proxy` on a proxy. The username and service name come from a
-web page: pass them to messages only as values, never into a template. A vote for a player who is
-offline is your plugin's to keep, in your own [database](/guides/databases/), until they join.
+listener, in `Global` on a server (`Async` under a NuVotifier fork that fires its event asynchronously)
+and `Proxy` on a proxy. Enter the voter's context with `withEntity` before touching them, as above.
+Handlers end with the plugin's scope, or with the scope you pass: `votes.listen(round) { }`.
+
+The username and service name come from a web page: pass them to messages only as values, never into
+a template. A vote for a player who is offline, or one that arrives while your plugin is disabled, is
+your plugin's to keep, in your own [database](/guides/databases/), until they join. Cooldowns,
+reminders and rewards belong in your plugin too.
+
+## The NuVotifier bridge
+
+`votes(sculk)` gives the votes NuVotifier receives, or a fork that keeps its `com.vexsoftware.votifier`
+API (azuvotifier, VotifierPlus). Shade `sculk-votifier-paper` and list `Votifier` under `softdepend`;
+on a proxy where NuVotifier runs, shade `sculk-votifier-velocity` and declare `nuvotifier` as an
+optional dependency in `@Plugin`. It fails when no Votifier plugin is installed:
+
+```kotlin
+val bridged = votes(sculk).getOrElse { failure ->
+    logger.warning(failure.describe())
+    return
+}
+bridged.observe { vote -> logger.info("${vote.username} voted on ${vote.service}") }
+```
+
+NuVotifier tells the list a vote arrived before its event fires, so a crash before your write loses
+that vote; the embedded receiver can
+[store a vote before the list is answered](#storing-a-vote-before-the-list-is-answered). NuVotifier's
+`/testvote <name>` command (`nuvotifier.testvote`) sends a vote through the real plugin, which is the
+quickest check in game. NuVotifier 2.7 does not run on Folia; use a fork that declares Folia support
+there.
 
 ## The embedded receiver
 
@@ -148,7 +173,9 @@ The port must be reachable from the internet over TCP. Open it in the machine's 
 your host for an extra port allocation; shared hosts usually give one in their panel, and its number
 is the one to configure. Bind a single address with `host` only when the machine has several.
 Listen on one server per network: on a Velocity network, run the receiver on the proxy, where every
-player connects, or on one backend, and hand the vote on with [networking](/guides/networking/).
+player connects, or on one backend, and hand the vote on with [networking](/guides/networking/). Where
+several servers do receive the same vote, such as a receiver on every backend,
+[claim it once](/guides/networking/#claim-once-across-servers) before paying it.
 
 ### Folia and Velocity
 

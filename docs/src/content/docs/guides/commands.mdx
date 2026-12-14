@@ -333,7 +333,9 @@ the lookup's suspending `find`, on Async, before the body starts on the sender's
 nobody knows is refused with the invalid-argument message. Completions offer the online players the
 sender can see, then the lookup's `suggest`, which runs as the sender types and answers from memory;
 at most `suggestionLimit` in all. The server's cache cannot list its names, so offline players are
-suggested only through the lookup.
+suggested only through the lookup. For a name that has never joined, ask Mojang through
+[Profiles](/guides/profiles/); to change the player's stored data, see
+[Player data](/guides/player-data/#offline-players).
 
 `sculk-commands-velocity` adds `proxyPlayer` and `server`; `proxyPlayer(name) { sender, player -> ... }`
 hides players, such as vanished staff, from suggestions and input.

@@ -58,4 +58,4 @@ internal val logger: java.util.logging.Logger get() = unreachable()
 
 internal suspend fun reward(player: String): Unit = unreachable()
 
-internal suspend fun moveHome(player: String): Unit = unreachable()
+internal suspend fun startDailyEvent(): Unit = unreachable()
