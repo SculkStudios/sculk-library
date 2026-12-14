@@ -69,7 +69,7 @@ internal object QueryRules {
  */
 internal class QueryCompiler(private val dialect: Dialect, private val schema: EntitySchema<*>) {
     private val table = dialect.quote(schema.table)
-    private val names = schema.columns.joinToString(", ") { dialect.quote(it.name) }
+    private val names = schema.columns.joinToString(", ") { dialect.quote(it.stored) }
 
     fun select(query: Query): Sql {
         QueryRules.check(schema, query)
@@ -118,7 +118,8 @@ internal class QueryCompiler(private val dialect: Dialect, private val schema: E
         return Sql("$prefix WHERE ${condition(where, parameters)}", parameters)
     }
 
-    private fun column(property: String): String = dialect.quote(property)
+    // QueryRules checked every property before any SQL is built.
+    private fun column(property: String): String = dialect.quote(schema.column(property)?.stored ?: property)
 
     private fun condition(condition: Condition, parameters: MutableList<Parameter>): String = when (condition) {
         is Condition.Compare -> compare(condition, parameters)

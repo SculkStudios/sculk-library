@@ -94,4 +94,12 @@ class MySqlTest {
             MySqlDialect.createIndex("votes", "votes_votedAt_idx", listOf("votedAt"), unique = false),
         )
     }
+
+    @Test
+    fun `a text column is bounded for an index by modifying it in place`() {
+        assertEquals(
+            "ALTER TABLE `votes` MODIFY COLUMN `site` VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL",
+            MySqlDialect.modifyColumn("votes", "site", MySqlDialect.columnType(ColumnType.TEXT, key = true) + " NOT NULL"),
+        )
+    }
 }

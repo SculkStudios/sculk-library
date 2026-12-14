@@ -119,7 +119,8 @@ internal class MigrationRunner(
     }
 
     private fun locked(connection: Connection, scripts: List<MigrationScript>): SculkResult<MigrationReport> {
-        SchemaMigrator.migrate(connection, schema, statements)
+        // The history table is Sculk's own and holds the lock's connection, so it evolves step by step outside a transaction.
+        SchemaMigrator.migrate(connection, schema, statements, SchemaMode.EVOLVE, atomic = false)
         val history = history(connection)
         val pending = when (val planned = MigrationPlan.pending(database, table, scripts, history)) {
             is SculkResult.Success -> planned.value

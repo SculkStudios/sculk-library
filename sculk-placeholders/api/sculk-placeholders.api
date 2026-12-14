@@ -1,13 +1,17 @@
 public final class studio/sculk/placeholder/AudienceContext : studio/sculk/placeholder/PlaceholderContext {
 	public final fun getAudience ()Lnet/kyori/adventure/audience/Audience;
 	public final fun getUniqueId ()Ljava/util/UUID;
+	public final fun isOnline ()Z
 }
 
 public final class studio/sculk/placeholder/AudiencePlaceholder : studio/sculk/placeholder/SculkPlaceholder {
+	public final fun getAnswersOffline ()Z
 	public fun invalidate ()V
 	public final fun invalidate (Ljava/util/UUID;)V
 	public final fun invalidate (Lnet/kyori/adventure/audience/Audience;)V
+	public final fun value (Ljava/util/UUID;Ljava/lang/String;Ljava/util/List;)Lstudio/sculk/SculkResult;
 	public final fun value (Lnet/kyori/adventure/audience/Audience;Ljava/util/List;)Lstudio/sculk/SculkResult;
+	public static synthetic fun value$default (Lstudio/sculk/placeholder/AudiencePlaceholder;Ljava/util/UUID;Ljava/lang/String;Ljava/util/List;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
 	public static synthetic fun value$default (Lstudio/sculk/placeholder/AudiencePlaceholder;Lnet/kyori/adventure/audience/Audience;Ljava/util/List;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
 }
 
@@ -106,9 +110,13 @@ public final class studio/sculk/placeholder/PlaceholderRegistry : studio/sculk/S
 	public fun <init> (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/time/SculkClock;II)V
 	public synthetic fun <init> (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/time/SculkClock;IIILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun audience (Ljava/lang/String;Lstudio/sculk/placeholder/Refresh;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/placeholder/AudiencePlaceholder;
+	public final fun audience (Ljava/lang/String;Lstudio/sculk/placeholder/Refresh;Ljava/util/List;Lkotlin/jvm/functions/Function1;ZLkotlin/jvm/functions/Function1;)Lstudio/sculk/placeholder/AudiencePlaceholder;
 	public static synthetic fun audience$default (Lstudio/sculk/placeholder/PlaceholderRegistry;Ljava/lang/String;Lstudio/sculk/placeholder/Refresh;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/placeholder/AudiencePlaceholder;
+	public static synthetic fun audience$default (Lstudio/sculk/placeholder/PlaceholderRegistry;Ljava/lang/String;Lstudio/sculk/placeholder/Refresh;Ljava/util/List;Lkotlin/jvm/functions/Function1;ZLkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/placeholder/AudiencePlaceholder;
 	public final fun audienceAsync (Ljava/lang/String;Lstudio/sculk/placeholder/Refresh;Ljava/lang/Object;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/placeholder/AudiencePlaceholder;
+	public final fun audienceAsync (Ljava/lang/String;Lstudio/sculk/placeholder/Refresh;Ljava/lang/Object;Ljava/util/List;Lkotlin/jvm/functions/Function1;ZLkotlin/jvm/functions/Function2;)Lstudio/sculk/placeholder/AudiencePlaceholder;
 	public static synthetic fun audienceAsync$default (Lstudio/sculk/placeholder/PlaceholderRegistry;Ljava/lang/String;Lstudio/sculk/placeholder/Refresh;Ljava/lang/Object;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lstudio/sculk/placeholder/AudiencePlaceholder;
+	public static synthetic fun audienceAsync$default (Lstudio/sculk/placeholder/PlaceholderRegistry;Ljava/lang/String;Lstudio/sculk/placeholder/Refresh;Ljava/lang/Object;Ljava/util/List;Lkotlin/jvm/functions/Function1;ZLkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lstudio/sculk/placeholder/AudiencePlaceholder;
 	public fun close ()V
 	public final fun getCacheSize ()I
 	public final fun getRegistered ()Ljava/util/List;

@@ -6,6 +6,7 @@ import net.kyori.adventure.text.ComponentLike
 import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.map
 import java.util.UUID
@@ -181,13 +182,42 @@ public class AudiencePlaceholder<T : Any> internal constructor(
     format: (T) -> ComponentLike,
     registry: PlaceholderRegistry,
     source: ValueSource<AudienceContext, T>,
+    offline: Boolean = false,
 ) : SculkPlaceholder<T>(key, refresh, source is ValueSource.Async, arguments, format, registry) {
     override val values: ValueStore<AudienceContext, T> =
         registry.store(refresh, source, relational = false) { signal(changeOf(it.subject)) }
 
+    /**
+     * Whether it answers for an audience known only by its id, such as an offline player: registered
+     * with `offline = true`, because its resolver needs no more than [AudienceContext.uniqueId].
+     */
+    @SculkExperimental
+    public val answersOffline: Boolean = offline
+
     /** The value for [audience] and [arguments] under the refresh policy, as [GlobalPlaceholder.value] describes. */
     public fun value(audience: Audience, arguments: List<String> = emptyList()): SculkResult<T?> =
         parse(arguments).map { values.read(Slot(identity(audience), null, arguments), AudienceContext(key, this.arguments, it, audience)) }
+
+    /**
+     * The value for the audience with [uniqueId], such as an offline player, whose [name] is known or
+     * null, as [GlobalPlaceholder.value] describes. The resolver sees an [AudienceContext] whose
+     * [AudienceContext.isOnline] is false, and the value is kept with the same audience's online one.
+     * A placeholder that does not [answersOffline] fails with [SculkFailure.UnsupportedCapability],
+     * as its resolver may need the live audience.
+     */
+    @SculkExperimental
+    public fun value(uniqueId: UUID, name: String? = null, arguments: List<String> = emptyList()): SculkResult<T?> {
+        if (!answersOffline) {
+            return SculkFailure.UnsupportedCapability(
+                "<${key.tag}> for an audience known only by its id",
+                "it was not registered with offline = true",
+            )
+        }
+        val audience = OfflineAudience(uniqueId, name)
+        return parse(arguments).map {
+            values.read(Slot(uniqueId, null, arguments), AudienceContext(key, this.arguments, it, audience, false))
+        }
+    }
 
     override fun invalidate() {
         values.invalidate(null)

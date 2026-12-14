@@ -34,7 +34,14 @@ withAsync { repository.load(id) }
 ```
 
 Each `with*` suspends until the block has run in that context and returns its value. When the
-caller already owns the context, the block runs inline in the same tick. The same contexts are
+caller already owns the context, the block runs inline in the same tick.
+
+Cancellation is cooperative, so a timeout around `withAsync` cannot bound a call that blocks and
+never checks for it. `withBlockingCall(operation, timeout) { }` (experimental) runs such a call on a
+daemon thread of its own, outside the `Async` permits, and returns `SculkFailure.Timeout` on time. The
+call is abandoned and interrupted; if it later returns or throws, the scope's failure handler hears
+of it. A call that ignores the interrupt keeps its thread blocked until it returns on its own, since
+nothing can stop a JVM thread from outside, so it is for calls no library timeout can bound. The same contexts are
 available as coroutine dispatchers through `scope.execution.dispatcher(context)`, and the task
 helpers (`repeating`, `delayed`, `cron`, `batches`) each take the context to run in.
 

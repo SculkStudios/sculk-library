@@ -127,6 +127,7 @@ public final class studio/sculk/config/ConfigPlan {
 	public final fun getChanges ()Ljava/util/List;
 	public final fun getFile ()Ljava/lang/String;
 	public final fun getFromVersion ()Ljava/lang/Integer;
+	public final fun getReformats ()Z
 	public final fun getRewrites ()Z
 	public final fun getToVersion ()I
 	public final fun getUnknownKeys ()Ljava/util/List;

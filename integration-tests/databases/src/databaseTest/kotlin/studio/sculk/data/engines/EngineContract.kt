@@ -433,15 +433,17 @@ abstract class EngineContract {
     }
 
     @Test
-    fun `a required property added to a table with rows is warned about and those rows fail to read`() = real {
+    fun `a required property for a table with rows is refused before the table changes`() = real {
         val name = table("players")
         database.repository<PlayerV2, String>(name).getOrThrow().insert(PlayerV2("steve", 1)).getOrThrow()
-        warnings.clear()
+        val before = database.inspect(name).getOrThrow()
 
-        val v3 = database.repository<PlayerV3, String>(name).getOrThrow()
+        val refused = database.repository<PlayerV3, String>(name)
 
-        assertTrue(warnings.any { "required" in it && "default" in it }, warnings.toString())
-        assertEquals("$name.required", assertInstanceOf(SculkFailure.InvalidInput::class.java, v3.findById("steve")).location)
+        val reasons = assertInstanceOf(DatabaseFailure.SchemaRefused::class.java, refused).reasons
+        assertTrue(reasons.any { "required" in it && "default" in it }, reasons.toString())
+        assertEquals(before, database.inspect(name).getOrThrow())
+        assertEquals(PlayerV2("steve", 1), database.repository<PlayerV2, String>(name).getOrThrow().findById("steve").getOrThrow())
     }
 
     private val items = listOf(

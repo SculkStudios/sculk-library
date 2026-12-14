@@ -3,112 +3,225 @@ package studio.sculk.data
 import java.sql.Connection
 import java.sql.DatabaseMetaData
 import java.sql.SQLException
+import java.sql.SQLIntegrityConstraintViolationException
 import java.sql.Types
 
-/** What migrating one table did. */
-internal class Migration(val created: Boolean, val added: List<String>, val warnings: List<String>, val indexed: List<String> = emptyList())
+/** A [SchemaPlan] and, apart from its refusals, the unique index it could not create over rows that already repeat. */
+internal class PlannedSchema(val plan: SchemaPlan, val repeated: String?) {
+    /** Refusals other than [repeated], which fails as the constraint it is. */
+    val schemaRefusals: List<String> get() = plan.refusals.filter { it != repeated }
+}
 
 /**
- * Brings a table up to its entity additively: creates it, adds a nullable column for each new
- * property, creates each declared index it lacks, and never drops, renames or retypes anything. What it
- * cannot do safely becomes a warning; an index it cannot create, such as a unique one over rows that
- * already repeat, fails the migration.
+ * Brings a table up to its entity as its [SchemaMode] allows. The whole change is planned from the
+ * table's metadata before anything runs, and nothing runs when any part of it would be refused: a
+ * column added for a property with no default to a table with rows, which no read could decode, or a
+ * unique index over rows that already repeat. It never drops, renames or retypes.
  */
 internal object SchemaMigrator {
-    private class Existing(val name: String, val family: Family?, val notNull: Boolean, val hasDefault: Boolean)
-
     private enum class Family { INTEGER, DECIMAL, TEXT }
 
-    fun migrate(connection: Connection, schema: EntitySchema<*>, statements: Statements): Migration {
-        val before = columns(connection, schema.table)
-        if (before.isEmpty()) {
-            connection.createStatement().use { it.executeUpdate(statements.createTable) }
-            val indexed = createIndexes(connection, schema, statements)
-            return Migration(created = true, added = emptyList(), warnings = emptyList(), indexed = indexed)
-        }
-        val missing = schema.columns.filter { column -> before.none { it.name.equals(column.name, ignoreCase = true) } }
-        missing.forEach { column -> addColumn(connection, schema, statements, column) }
-        val warnings = buildList {
-            missing.filter { !it.nullable && !it.optional }.forEach { column ->
-                add(
-                    "${schema.table}.${column.name} was added for a property with no default; rows already in the table " +
-                        "cannot be read until it is filled. Give the property a default.",
-                )
-            }
-            addAll(renames(schema, before, missing))
-            addAll(mismatches(schema, before))
-            addAll(keyWarnings(connection, schema))
-        }
-        val indexed = createIndexes(connection, schema, statements)
-        return Migration(created = false, added = missing.map { it.name }, warnings = warnings, indexed = indexed)
+    /** What the plan needs from the table's rows; asked only when the answer changes the plan. */
+    interface Rows {
+        fun any(): Boolean
+
+        /** Values [columns] repeat in two rows, or null when no two rows share them. */
+        fun repeated(columns: List<Column>): List<Any?>?
+
+        /** Whether [column] holds text longer than an indexed text column takes. */
+        fun overlong(column: Column): Boolean
     }
 
-    // Two servers starting on one database can both see the column missing; losing that race is fine
-    // when the column is there afterwards.
-    private fun addColumn(connection: Connection, schema: EntitySchema<*>, statements: Statements, column: Column) {
+    /**
+     * Plans [schema] against its table and applies the plan unless it is refused, returning it either
+     * way; a refused plan changed nothing. A repeated unique index throws the constraint violation the
+     * engine would. When [atomic], the plan runs in one transaction, and a plan that failed because
+     * another server made the same change first rolls back and counts as done.
+     */
+    fun migrate(connection: Connection, schema: EntitySchema<*>, statements: Statements, mode: SchemaMode, atomic: Boolean): SchemaPlan {
+        val planned = plan(connection, schema, statements, mode)
+        val plan = planned.plan
+        if (planned.schemaRefusals.isNotEmpty()) return plan
+        planned.repeated?.let { throw SQLIntegrityConstraintViolationException(it, UNIQUE_VIOLATION) }
+        if (plan.statements.isEmpty()) return plan
+        if (atomic) applyAtomically(connection, schema, statements, mode, plan) else applyEach(connection, schema, statements, mode, plan)
+        return plan
+    }
+
+    fun plan(connection: Connection, schema: EntitySchema<*>, statements: Statements, mode: SchemaMode): PlannedSchema =
+        plan(inspect(connection, schema.table), schema, statements, mode, JdbcRows(connection, statements))
+
+    private fun applyAtomically(
+        connection: Connection,
+        schema: EntitySchema<*>,
+        statements: Statements,
+        mode: SchemaMode,
+        plan: SchemaPlan,
+    ) {
+        connection.autoCommit = false
         try {
-            connection.createStatement().use { it.executeUpdate(statements.addColumn(column)) }
-        } catch (error: SQLException) {
-            if (columns(connection, schema.table).none { it.name.equals(column.name, ignoreCase = true) }) throw error
+            plan.statements.forEach { sql -> connection.createStatement().use { it.executeUpdate(sql) } }
+            connection.commit()
+        } catch (error: Throwable) {
+            runCatching { connection.rollback() }.exceptionOrNull()?.let(error::addSuppressed)
+            if (error !is SQLException || !madeElsewhere(connection, schema, statements, mode)) throw error
+        } finally {
+            runCatching { connection.autoCommit = true }
         }
     }
 
-    // Found by name, then created: MySQL has no CREATE INDEX IF NOT EXISTS. Two servers starting on one
-    // database can both find it missing; losing that race is fine when the index is there afterwards.
-    private fun createIndexes(connection: Connection, schema: EntitySchema<*>, statements: Statements): List<String> {
-        if (schema.indexes.isEmpty()) return emptyList()
-        val existing = indexNames(connection, schema.table)
-        val missing = schema.indexes.filter { index -> existing.none { it.equals(index.name, ignoreCase = true) } }
-        missing.forEach { index ->
+    // MySQL and MariaDB commit each schema change on their own, so each step stands alone.
+    private fun applyEach(connection: Connection, schema: EntitySchema<*>, statements: Statements, mode: SchemaMode, plan: SchemaPlan) {
+        plan.statements.forEach { sql ->
             try {
-                connection.createStatement().use { it.executeUpdate(statements.createIndex(index)) }
+                connection.createStatement().use { it.executeUpdate(sql) }
             } catch (error: SQLException) {
-                if (indexNames(connection, schema.table).none { it.equals(index.name, ignoreCase = true) }) throw error
-            }
-        }
-        return missing.map { it.name }
-    }
-
-    private fun renames(schema: EntitySchema<*>, before: List<Existing>, added: List<Column>): List<String> {
-        val unmodelled = before.filter { existing -> schema.columns.none { it.name.equals(existing.name, ignoreCase = true) } }
-        return buildList {
-            if (added.isNotEmpty() && unmodelled.isNotEmpty()) {
-                add(
-                    "${schema.table}: added ${added.map { it.name }} beside ${unmodelled.map { it.name }}, which the entity no longer " +
-                        "has. If a property was renamed, its data is still in the old column and is not moved; rename the column " +
-                        "in SQL, then restart.",
-                )
-            }
-            unmodelled.filter { it.notNull && !it.hasDefault }.forEach { existing ->
-                add(
-                    "${schema.table}.${existing.name} is NOT NULL with no default and no property writes it, so every insert " +
-                        "will fail. Drop the column or give it a default in SQL.",
-                )
+                val again = runCatching { plan(connection, schema, statements, mode).plan.statements }.getOrNull()
+                if (again == null || sql in again) throw error
             }
         }
     }
 
-    private fun mismatches(schema: EntitySchema<*>, before: List<Existing>): List<String> = schema.columns.mapNotNull { column ->
-        val existing = before.firstOrNull { it.name.equals(column.name, ignoreCase = true) } ?: return@mapNotNull null
-        val wanted = family(column.type)
+    // Two servers starting on one database can both plan the same change; losing that race is fine
+    // when the table is what this one wanted afterwards.
+    private fun madeElsewhere(connection: Connection, schema: EntitySchema<*>, statements: Statements, mode: SchemaMode): Boolean =
+        runCatching { plan(connection, schema, statements, mode).plan.isCurrent }.getOrDefault(false)
+
+    /** [schema] planned against [shape], the table as it is, or null when there is none; reads rows only through [rows]. */
+    fun plan(shape: TableShape?, schema: EntitySchema<*>, statements: Statements, mode: SchemaMode, rows: Rows): PlannedSchema {
+        if (shape == null) {
+            val indexes = schema.indexes.map(statements::createIndex)
+            val plan = SchemaPlan(
+                table = schema.table,
+                createsTable = true,
+                addedColumns = emptyList(),
+                createdIndexes = schema.indexes.map { it.name },
+                statements = listOf(statements.createTable) + indexes,
+                drift = emptyList(),
+                refusals = emptyList(),
+            )
+            return PlannedSchema(plan, repeated = null)
+        }
+        val missing = schema.columns.filter { shape.column(it.stored) == null }
+        val missingIndexes = schema.indexes.filter { index -> shape.indexes.none { it.name.equals(index.name, ignoreCase = true) } }
+        val differences = mismatches(schema, shape) + unwritten(schema, shape) + keyDifference(schema, shape)
+        // MySQL and MariaDB cannot index TEXT; a column made before an index was declared over it is bounded first.
+        val unbounded = if (statements.boundsIndexedText) {
+            missingIndexes.flatMap { it.columns }.distinct().filter { column ->
+                column.type == ColumnType.TEXT && shape.column(column.stored)?.let(::isUnboundedText) == true
+            }
+        } else {
+            emptyList()
+        }
+        if (mode == SchemaMode.STRICT) {
+            val refusals = buildList {
+                missing.forEach { add("${schema.table} has no column ${it.stored} for the property ${it.name}.") }
+                missingIndexes.forEach { index ->
+                    add("${schema.table} has no index ${index.name} over ${index.columns.map { it.stored }}.")
+                }
+                unbounded.forEach { add(unindexable(schema, statements, it, shape, "the strict schema mode changes no column")) }
+                addAll(differences)
+            }
+            return PlannedSchema(SchemaPlan(schema.table, false, emptyList(), emptyList(), emptyList(), emptyList(), refusals), null)
+        }
+        val unreadable = missing.filter { !it.nullable && !it.optional }
+        val repeated = missingIndexes.filter { index -> index.unique && index.columns.none { it in missing } }
+            .firstNotNullOfOrNull { index ->
+                rows.repeated(index.columns)?.let { values ->
+                    "${schema.table} cannot take the unique index ${index.name}: rows already repeat $values in " +
+                        "${index.columns.map { it.stored }}."
+                }
+            }
+        val bounded = unbounded.associateWith { column ->
+            val existing = shape.column(column.stored)
+            when {
+                existing?.default != null -> null
+                rows.overlong(column) -> null
+                else -> statements.boundText(column, nullable = existing?.isNullable != false)
+            }
+        }
+        val refusals = buildList {
+            bounded.filterValues { it == null }.keys.forEach { column ->
+                val why = when {
+                    shape.column(column.stored)?.default != null -> "it has a default, which changing its type would drop"
+                    statements.boundText(column, nullable = true) == null -> "${statements.engine} cannot change its type here"
+                    else -> "it holds values longer than ${EntitySchema.MAX_TEXT_KEY} characters"
+                }
+                add(unindexable(schema, statements, column, shape, why))
+            }
+            if (unreadable.isNotEmpty() && rows.any()) {
+                unreadable.forEach { column ->
+                    add(
+                        "${schema.table} has rows but no column ${column.stored}, and the property ${column.name} has no default, so " +
+                            "no row could be read once the column was added.",
+                    )
+                }
+            }
+            repeated?.let(::add)
+        }
+        val plan = SchemaPlan(
+            table = schema.table,
+            createsTable = false,
+            addedColumns = missing.map { it.stored },
+            createdIndexes = missingIndexes.map { it.name },
+            statements = missing.map(statements::addColumn) + bounded.values.filterNotNull() +
+                missingIndexes.map(statements::createIndex),
+            drift = renames(schema, shape, missing) + differences,
+            refusals = refusals,
+        )
+        return PlannedSchema(plan, repeated)
+    }
+
+    private fun isUnboundedText(column: ColumnShape): Boolean = column.sqlType == Types.LONGVARCHAR ||
+        column.sqlType == Types.LONGNVARCHAR || column.sqlType == Types.CLOB || column.typeName.contains("TEXT", ignoreCase = true)
+
+    private fun unindexable(schema: EntitySchema<*>, statements: Statements, column: Column, shape: TableShape, why: String): String {
+        val nullable = shape.column(column.stored)?.isNullable != false
+        return "${schema.table}.${column.stored} is unbounded text, which ${statements.engine} cannot index, and is not changed: $why. " +
+            "Shorten its values to ${EntitySchema.MAX_TEXT_KEY} characters and change it to ${statements.boundedText(nullable)} " +
+            "in SQL, then restart."
+    }
+
+    private fun renames(schema: EntitySchema<*>, shape: TableShape, added: List<Column>): List<String> {
+        val unmodelled = unmodelled(schema, shape)
+        if (added.isEmpty() || unmodelled.isEmpty()) return emptyList()
+        return listOf(
+            "${schema.table}: added ${added.map { it.stored }} beside ${unmodelled.map { it.name }}, which the entity no longer " +
+                "has. If a property was renamed, its data is still in the old column and is not moved; rename the column " +
+                "in SQL, then restart.",
+        )
+    }
+
+    private fun unwritten(schema: EntitySchema<*>, shape: TableShape): List<String> =
+        unmodelled(schema, shape).filter { !it.isNullable && it.default == null }.map { existing ->
+            "${schema.table}.${existing.name} is NOT NULL with no default and no property writes it, so every insert " +
+                "will fail. Drop the column or give it a default in SQL."
+        }
+
+    private fun unmodelled(schema: EntitySchema<*>, shape: TableShape): List<ColumnShape> =
+        shape.columns.filter { existing -> schema.columns.none { it.stored.equals(existing.name, ignoreCase = true) } }
+
+    private fun mismatches(schema: EntitySchema<*>, shape: TableShape): List<String> = schema.columns.mapNotNull { column ->
+        val existing = shape.column(column.stored) ?: return@mapNotNull null
+        val family = family(existing.sqlType)
         when {
-            existing.family != null && existing.family != wanted ->
-                "${schema.table}.${column.name} holds ${existing.family.name.lowercase()} values but the property is " +
+            family != null && family != family(column.type) ->
+                "${schema.table}.${column.stored} holds ${family.name.lowercase()} values but the property is " +
                     "${column.type}; it is not retyped. Convert the column in SQL."
 
-            existing.notNull && column.nullable ->
-                "${schema.table}.${column.name} is NOT NULL but the property is nullable; writing null will fail. " +
+            !existing.isNullable && column.nullable ->
+                "${schema.table}.${column.stored} is NOT NULL but the property is nullable; writing null will fail. " +
                     "Allow NULL on the column in SQL."
 
             else -> null
         }
     }
 
-    private fun keyWarnings(connection: Connection, schema: EntitySchema<*>): List<String> {
-        val keys = primaryKey(connection, schema.table)
-        if (keys.size == 1 && keys.single().equals(schema.key.name, ignoreCase = true)) return emptyList()
+    private fun keyDifference(schema: EntitySchema<*>, shape: TableShape): List<String> {
+        val keys = shape.primaryKey
+        if (keys.size == 1 && keys.single().equals(schema.key.stored, ignoreCase = true)) return emptyList()
         return listOf(
-            "${schema.table} has primary key ${keys.ifEmpty { listOf("none") }}, but the entity is keyed by ${schema.key.name}; " +
+            "${schema.table} has primary key ${keys.ifEmpty { listOf("none") }}, but the entity is keyed by ${schema.key.stored}; " +
                 "upserts and lookups by id will fail or match the wrong rows.",
         )
     }
@@ -126,60 +239,88 @@ internal object SchemaMigrator {
         else -> null
     }
 
+    private class JdbcRows(private val connection: Connection, private val statements: Statements) : Rows {
+        override fun any(): Boolean = connection.prepareStatement(statements.anyRow).use { statement ->
+            statement.setInt(1, 1)
+            statement.executeQuery().use { it.next() }
+        }
+
+        override fun repeated(columns: List<Column>): List<Any?>? =
+            connection.prepareStatement(statements.repeated(columns)).use { statement ->
+                statement.setInt(1, 1)
+                statement.executeQuery().use { result -> if (result.next()) columns.indices.map { result.getObject(it + 1) } else null }
+            }
+
+        override fun overlong(column: Column): Boolean = connection.prepareStatement(statements.overlong(column)).use { statement ->
+            statement.setInt(1, 1)
+            statement.executeQuery().use { it.next() }
+        }
+    }
+
     /**
-     * The table's columns through JDBC metadata, scoped to the connection's own catalog and schema.
-     * The name is tried as given, lower and upper case, because engines fold unquoted names differently
-     * and MySQL can be configured to store table names in lower case.
+     * The table through JDBC metadata, scoped to the connection's own catalog and schema; null when it
+     * does not exist. The name is tried as given, lower and upper case, because engines fold unquoted
+     * names differently and MySQL can be configured to store table names in lower case.
      */
-    private fun columns(connection: Connection, table: String): List<Existing> {
+    fun inspect(connection: Connection, table: String): TableShape? {
         val metadata = connection.metaData
-        for (candidate in candidates(table)) {
-            val found = metadata.getColumns(connection.catalog, connection.schema, pattern(metadata, candidate), null).use { rows ->
+        for (candidate in listOf(table, table.lowercase(), table.uppercase()).distinct()) {
+            var stored = candidate
+            val columns = metadata.getColumns(connection.catalog, connection.schema, pattern(metadata, candidate), null).use { rows ->
                 buildList {
                     while (rows.next()) {
+                        stored = rows.getString("TABLE_NAME") ?: candidate
                         add(
-                            Existing(
+                            ColumnShape(
                                 name = rows.getString("COLUMN_NAME"),
-                                family = family(rows.getInt("DATA_TYPE")),
-                                notNull = rows.getInt("NULLABLE") == DatabaseMetaData.columnNoNulls,
-                                hasDefault = rows.getString("COLUMN_DEF") != null,
+                                sqlType = rows.getInt("DATA_TYPE"),
+                                typeName = rows.getString("TYPE_NAME").orEmpty(),
+                                isNullable = rows.getInt("NULLABLE") != DatabaseMetaData.columnNoNulls,
+                                default = rows.getString("COLUMN_DEF"),
                             ),
                         )
                     }
                 }
             }
-            if (found.isNotEmpty()) return found
+            if (columns.isNotEmpty()) return TableShape(stored, columns, primaryKey(connection, stored), indexes(connection, stored))
         }
-        return emptyList()
+        return null
     }
 
-    private fun primaryKey(connection: Connection, table: String): List<String> {
-        val metadata = connection.metaData
-        for (candidate in candidates(table)) {
-            val found = metadata.getPrimaryKeys(connection.catalog, connection.schema, candidate).use { rows ->
-                buildList { while (rows.next()) add(rows.getString("COLUMN_NAME")) }
+    private fun primaryKey(connection: Connection, table: String): List<String> =
+        connection.metaData.getPrimaryKeys(connection.catalog, connection.schema, table).use { rows ->
+            buildList { while (rows.next()) add(rows.getShort("KEY_SEQ") to rows.getString("COLUMN_NAME")) }
+        }.sortedBy { it.first }.map { it.second }
+
+    private fun indexes(connection: Connection, table: String): List<IndexShape> {
+        class Part(val index: String, val unique: Boolean, val position: Short, val column: String)
+        val parts = connection.metaData.getIndexInfo(connection.catalog, connection.schema, table, false, true).use { rows ->
+            buildList {
+                while (rows.next()) {
+                    if (rows.getShort("TYPE") == DatabaseMetaData.tableIndexStatistic) continue
+                    val index = rows.getString("INDEX_NAME") ?: continue
+                    add(
+                        Part(
+                            index,
+                            !rows.getBoolean("NON_UNIQUE"),
+                            rows.getShort("ORDINAL_POSITION"),
+                            rows.getString("COLUMN_NAME").orEmpty(),
+                        ),
+                    )
+                }
             }
-            if (found.isNotEmpty()) return found
         }
-        return emptyList()
-    }
-
-    private fun indexNames(connection: Connection, table: String): List<String> {
-        val metadata = connection.metaData
-        for (candidate in candidates(table)) {
-            val found = metadata.getIndexInfo(connection.catalog, connection.schema, candidate, false, true).use { rows ->
-                buildList { while (rows.next()) rows.getString("INDEX_NAME")?.let(::add) }
-            }
-            if (found.isNotEmpty()) return found
+        return parts.groupBy { it.index }.map { (name, columns) ->
+            IndexShape(name, columns.sortedBy { it.position }.map { it.column }, columns.first().unique)
         }
-        return emptyList()
     }
-
-    private fun candidates(table: String): List<String> = listOf(table, table.lowercase(), table.uppercase()).distinct()
 
     // Metadata takes a LIKE pattern, where an unescaped underscore matches any character.
     private fun pattern(metadata: DatabaseMetaData, name: String): String {
         val escape = metadata.searchStringEscape ?: return name
         return name.replace(escape, escape + escape).replace("_", escape + "_").replace("%", escape + "%")
     }
+
+    // SQLState unique_violation, as the engines report a unique index they could not build.
+    private const val UNIQUE_VIOLATION = "23505"
 }

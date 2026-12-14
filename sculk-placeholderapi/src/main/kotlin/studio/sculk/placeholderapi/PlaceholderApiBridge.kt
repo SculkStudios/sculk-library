@@ -37,7 +37,8 @@ public interface PlaceholderApiBridge {
      * of [registry] in that namespace, present or registered later: `shop:balance` is
      * `%shop_balance%`, with arguments as `%shop_balance:formatted%`, and a relational one is
      * `%rel_shop_rank%`. Values are rendered as the placeholder formats them and written with legacy
-     * colour codes. An audience placeholder answers only for an online player; anything a
+     * colour codes. An audience placeholder answers for an online player, and for an offline one, as
+     * leaderboard and hologram plugins ask, only when registered with `offline = true`; anything a
      * placeholder cannot answer is left for PlaceholderAPI to show as written.
      *
      * Many plugins parse what PlaceholderAPI returns as MiniMessage, so with [ExportEscaping.MINIMESSAGE],

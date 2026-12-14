@@ -208,6 +208,23 @@ config.yml would change:
 Comments are attached to keys. A moved key takes its own comments along. The comments above the
 file's first key, up to the last blank line before it, are the file's header, and stay at the top.
 
+### Backups and layout
+
+A load that changes the file writes it whole, in Sculk's own layout: block lists indented under their
+key, blank lines only before a comment or a section, and a value wrapped over several lines joined
+onto one. Values, keys and comments are kept; the layout of a file someone else wrote is not, because
+the YAML engine keeps a file's content and not how it was typed. So before a rewrite, the original is
+copied to `config.yml.v<version>.bak`, the version the file was at:
+
+- whenever migrations run, as above;
+- the first time a file without `config-version` is rewritten, even when `assumeVersion` makes it
+  current and no migration runs;
+- the first time a file laid out by hand is rewritten, such as one an operator edited before a plugin
+  update added a key. `plan` reports this as `reformats`.
+
+A file Sculk wrote and nobody reformatted is not backed up when a key is added, and a file that needs
+no change is never written. A later backup at the same version replaces the earlier one.
+
 ## Reload command
 
 `reload()` reads the file on the calling thread, and a command body runs on the sender's thread: the

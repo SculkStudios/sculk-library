@@ -61,7 +61,12 @@ private class SculkExpansion(private val export: PlaceholderExport, private val 
 
     override fun persist(): Boolean = true
 
-    override fun onRequest(player: OfflinePlayer?, params: String): String? = export.request(player?.player, params)
+    // An offline player is asked about by id: only placeholders registered offline = true answer for one.
+    override fun onRequest(player: OfflinePlayer?, params: String): String? {
+        val online = player?.player
+        if (player == null || online != null) return export.request(online, params)
+        return export.requestOffline(player.uniqueId, player.name, params)
+    }
 
     override fun onPlaceholderRequest(one: Player?, two: Player?, identifier: String): String? {
         if (one == null || two == null) return null

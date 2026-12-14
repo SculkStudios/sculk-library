@@ -82,9 +82,10 @@ The snippets below run inside such a `start()` or another coroutine, with `datab
   longer; a pool still closing finishes in the background and `onFailure` hears of it.
 - `open` checks it can connect. A missing driver fails with `MissingIntegration`; a server that is
   down or refuses the password fails with `DatabaseFailure.ConnectionFailed`.
-- Every schema problem a repository finds and cannot fix is a `DatabaseFailure.SchemaDrift` reported
+- Every schema problem a repository finds and leaves alone is a `DatabaseFailure.SchemaDrift` reported
   to `onFailure`, which defaults to `scope.failures`: the plugin's log. Pass your own
-  `FailureReporter` to route it elsewhere.
+  `FailureReporter` to route it elsewhere. A change a repository refuses to make is its own failure,
+  `DatabaseFailure.SchemaRefused`, and the table is left untouched; see [Migration](#migration).
 
 For a server, the driver module builds the settings. Host, port and database are checked, so a value
 from a configuration file (here `db`, your own config section) cannot add driver options to the URL:
@@ -377,9 +378,13 @@ name the entity lacks, an index over the key alone, or the same properties decla
   `ConstraintViolated`. Remove the duplicates in SQL, then restart.
 - MySQL and MariaDB keep an indexed text column as `VARCHAR(255)`, so indexed text holds at most 255
   characters on every engine and a longer value fails with `InvalidInput`, as a text key does. An index
-  holds at most 16 properties, three of them text. On MySQL and MariaDB, a text column the table already
-  had before you indexed it is `TEXT`, which they may refuse to index: convert it to `VARCHAR(255)` in
-  SQL first.
+  holds at most 16 properties, three of them text, and fits InnoDB's 3072 bytes an entry: text takes
+  1020, a `Long` or `Double` 8, an `Int` or `Float` 4 and a `Boolean` 1. A wider one throws
+  `IllegalArgumentException` when declared, on every engine.
+- On MySQL and MariaDB, a text column the table had before you indexed it is `TEXT`, which they cannot
+  index. Sculk changes it to `VARCHAR(255)`, keeping its nullability, before creating the index. When a
+  value in it is longer than 255 characters, or it has a default, the repository is refused with
+  `SchemaRefused` naming the column and the change to make in SQL, and nothing is changed.
 
 ## Generated keys
 
@@ -558,16 +563,64 @@ top.forEach { (account, total) -> logger.info("$account: $total") }
 ## Migration
 
 When a repository opens a table that already exists, Sculk adds a column for each new property and
-changes nothing else. Nothing is ever dropped, renamed or retyped.
+changes nothing else. Nothing is ever dropped, renamed or retyped. The whole change is worked out from
+the table's metadata first, and when any part of it would be refused, none of it runs: the repository
+fails with `DatabaseFailure.SchemaRefused`, listing every reason, and the table is as it was.
 
 - A new column is nullable. Rows already in the table read the property's default, so give new
-  properties a default. A new property without one makes those rows fail to read, with
-  `InvalidInput` naming the column, and `onFailure` hears a `SchemaDrift` when the column is added.
+  properties a default. A new property without one is refused while the table has rows, because no
+  row could be read once the column was there; on an empty table it is added.
 - A renamed property looks like a new column next to an old one. Sculk warns and leaves the data in
   the old column. Rename the column in SQL, then restart.
 - A changed type, a `NOT NULL` column the entity no longer writes, a nullable property on a
   `NOT NULL` column and a different primary key are warned about and left alone.
 - A declared index the table lacks is created; see [Indexes and unique columns](#indexes-and-unique-columns).
+  A unique one over rows that already repeat fails with `ConstraintViolated` before anything runs.
+- On PostgreSQL and SQLite the change runs in one transaction, so a failure part-way leaves the table
+  as it was. MySQL and MariaDB commit each schema change on its own: a failure there part-way, such as
+  a lost connection, leaves the steps before it applied, and opening the repository again finishes them.
+
+### Tables you did not create
+
+A table another program or an older version of your plugin made may not match your entity. Look before
+anything changes: `inspect` reads a table's columns, types, nullability, primary key and indexes from
+the driver's metadata and changes nothing, and `plan` says what opening a repository would do.
+
+```kotlin
+import studio.sculk.data.plan
+
+val shape = database.inspect("accounts").getOrThrow()
+if (shape == null) {
+    logger.info("No accounts table yet; it will be created.")
+} else {
+    logger.info("accounts has ${shape.columns.joinToString { "${it.name} ${it.typeName}" }}, keyed by ${shape.primaryKey}")
+}
+val plan = database.plan<Account, String>("accounts").getOrThrow()
+plan.statements.forEach { logger.info("would run: $it") }
+plan.refusals.forEach { logger.warning("would refuse: $it") }
+```
+
+`RepositoryOptions` chooses how a repository treats such a table. `SchemaMode.STRICT` never changes a
+table that exists: it opens one that already fits and refuses, listing every difference, one that
+lacks a column or an index, has a column of another type or nullability, another primary key, or a
+`NOT NULL` column no property writes. Extra columns the engine can fill are fine. A missing table is
+still created. `ColumnNaming.SNAKE_CASE` stores `lastSeen` in `last_seen`, so a table whose columns
+are snake case is read and written in place. Queries still name properties.
+
+```kotlin
+import studio.sculk.data.ColumnNaming
+import studio.sculk.data.RepositoryOptions
+import studio.sculk.data.SchemaMode
+
+val legacy = RepositoryOptions(schema = SchemaMode.STRICT, columnNames = ColumnNaming.SNAKE_CASE)
+val imported = database.repository<Account, String>("accounts", legacy).getOrThrow()
+val moderators = imported.select(field(Account::rank) eq Rank.MODERATOR).getOrThrow()
+```
+
+`ColumnNaming` is a `fun interface`, so `ColumnNaming { property -> "acc_$property" }` maps names any
+other way; the result must be a plain identifier. `RepositoryOptions(indexes = tableIndexes { ... })`
+declares indexes alongside the mode. A `FakeDatabase` table always has the shape of the first
+repository opened on it, so test a legacy table on SQLite.
 
 ### Versioned scripts
 

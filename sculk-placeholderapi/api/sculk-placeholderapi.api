@@ -44,6 +44,8 @@ public final class studio/sculk/placeholderapi/testing/FakePlaceholderApi : stud
 	public final fun getExported ()Ljava/util/Set;
 	public final fun request (Ljava/lang/String;Ljava/lang/String;Lnet/kyori/adventure/audience/Audience;)Ljava/lang/String;
 	public static synthetic fun request$default (Lstudio/sculk/placeholderapi/testing/FakePlaceholderApi;Ljava/lang/String;Ljava/lang/String;Lnet/kyori/adventure/audience/Audience;ILjava/lang/Object;)Ljava/lang/String;
+	public final fun requestOffline (Ljava/lang/String;Ljava/lang/String;Ljava/util/UUID;Ljava/lang/String;)Ljava/lang/String;
+	public static synthetic fun requestOffline$default (Lstudio/sculk/placeholderapi/testing/FakePlaceholderApi;Ljava/lang/String;Ljava/lang/String;Ljava/util/UUID;Ljava/lang/String;ILjava/lang/Object;)Ljava/lang/String;
 	public final fun requestRelational (Ljava/lang/String;Ljava/lang/String;Lnet/kyori/adventure/audience/Audience;Lnet/kyori/adventure/audience/Audience;)Ljava/lang/String;
 	public fun resolver (Lorg/bukkit/OfflinePlayer;)Lnet/kyori/adventure/text/minimessage/tag/resolver/TagResolver;
 	public fun resolver (Lorg/bukkit/entity/Player;Lorg/bukkit/entity/Player;)Lnet/kyori/adventure/text/minimessage/tag/resolver/TagResolver;

@@ -6,8 +6,8 @@ package studio.sculk.data
  */
 internal class Statements(private val dialect: Dialect, private val schema: EntitySchema<*>) {
     private val table = dialect.quote(schema.table)
-    private val names = schema.columns.joinToString(", ") { dialect.quote(it.name) }
-    private val key = dialect.quote(schema.key.name)
+    private val names = schema.columns.joinToString(", ") { dialect.quote(it.stored) }
+    private val key = dialect.quote(schema.key.stored)
 
     val createTable: String = buildString {
         append("CREATE TABLE IF NOT EXISTS ").append(table).append(" (")
@@ -18,14 +18,14 @@ internal class Statements(private val dialect: Dialect, private val schema: Enti
 
     val insert: String = "INSERT INTO $table ($names) VALUES (${schema.columns.joinToString(", ") { "?" }})"
 
-    val upsert: String = dialect.upsert(schema.table, schema.columns.map { it.name }, schema.key.name)
+    val upsert: String = dialect.upsert(schema.table, schema.columns.map { it.stored }, schema.key.stored)
 
     /** Inserts every column but the generated key, with the dialect's clause returning it when it has one. */
     val insertGenerated: String = buildString {
         val others = schema.columns.filter { it !== schema.key }
-        append("INSERT INTO ").append(table).append(" (").append(others.joinToString(", ") { dialect.quote(it.name) }).append(')')
+        append("INSERT INTO ").append(table).append(" (").append(others.joinToString(", ") { dialect.quote(it.stored) }).append(')')
         append(" VALUES (").append(others.joinToString(", ") { "?" }).append(')')
-        dialect.returning(schema.key.name)?.let { append(' ').append(it) }
+        dialect.returning(schema.key.stored)?.let { append(' ').append(it) }
     }
 
     val findById: String = "SELECT $names FROM $table WHERE $key = ?"
@@ -34,20 +34,54 @@ internal class Statements(private val dialect: Dialect, private val schema: Enti
 
     val count: String = "SELECT COUNT(*) FROM $table"
 
+    /** Selects one row when the table has any; one `?`, the row count 1. */
+    val anyRow: String = "SELECT 1 FROM $table ${dialect.limit(limit = true, offset = false)}"
+
+    /**
+     * Selects one set of values [columns] share in two rows, with nulls left out as a unique index
+     * leaves them; one `?`, the row count 1.
+     */
+    fun repeated(columns: List<Column>): String {
+        val quoted = columns.joinToString(", ") { dialect.quote(it.stored) }
+        val present = columns.joinToString(" AND ") { "${dialect.quote(it.stored)} IS NOT NULL" }
+        return "SELECT $quoted FROM $table WHERE $present GROUP BY $quoted HAVING COUNT(*) > 1 " +
+            dialect.limit(limit = true, offset = false)
+    }
+
     val deleteById: String = "DELETE FROM $table WHERE $key = ?"
 
     fun findBy(column: Column, isNull: Boolean): String =
-        "SELECT $names FROM $table WHERE ${dialect.quote(column.name)} ${if (isNull) "IS NULL" else "= ?"}"
+        "SELECT $names FROM $table WHERE ${dialect.quote(column.stored)} ${if (isNull) "IS NULL" else "= ?"}"
+
+    /** The engine's name, for messages. */
+    val engine: String get() = dialect.name
+
+    /** Whether the engine indexes text only in a bounded type, so a plain text column must be bounded before an index holds it. */
+    val boundsIndexedText: Boolean = dialect.columnType(ColumnType.TEXT, key = true) != dialect.columnType(ColumnType.TEXT, key = false)
+
+    /** The bounded text type of an indexed column, with NOT NULL unless [nullable]. */
+    fun boundedText(nullable: Boolean): String = dialect.columnType(ColumnType.TEXT, key = true) + if (nullable) "" else " NOT NULL"
+
+    /** The statement bounding [column] so an index can hold it, keeping its nullability; null when the engine cannot. */
+    fun boundText(column: Column, nullable: Boolean): String? = dialect.modifyColumn(schema.table, column.stored, boundedText(nullable))
+
+    /**
+     * Selects a row of [column] longer than a bounded text holds; one `?`, the row count 1. Run only on
+     * engines that bound indexed text, MySQL and MariaDB, which both have `CHAR_LENGTH`.
+     */
+    fun overlong(column: Column): String = "SELECT 1 FROM $table WHERE CHAR_LENGTH(${dialect.quote(column.stored)}) > " +
+        "${EntitySchema.MAX_TEXT_KEY} ${dialect.limit(limit = true, offset = false)}"
 
     /** Added columns are nullable: rows already in the table have no value for them. */
     fun addColumn(column: Column): String =
-        "ALTER TABLE $table ADD COLUMN ${dialect.quote(column.name)} ${dialect.columnType(column.type, key = column in schema.indexedText)}"
+        "ALTER TABLE $table ADD COLUMN ${dialect.quote(column.stored)} ${dialect.columnType(column.type, key = column in schema.indexedText)}"
 
-    fun createIndex(index: SchemaIndex): String = dialect.createIndex(schema.table, index.name, index.columns.map { it.name }, index.unique)
+    fun createIndex(index: SchemaIndex): String =
+        dialect.createIndex(schema.table, index.name, index.columns.map { it.stored }, index.unique)
 
     // SQLite lets a non-INTEGER primary key hold NULL unless the column says NOT NULL.
     private fun definition(column: Column): String {
-        val name = dialect.quote(column.name)
+        val name = dialect.quote(column.stored)
         if (column === schema.key && schema.generatedKey) return "$name ${dialect.generatedKey(column.type)}"
         return buildString {
             append(name).append(' ').append(dialect.columnType(column.type, key = column === schema.key || column in schema.indexedText))

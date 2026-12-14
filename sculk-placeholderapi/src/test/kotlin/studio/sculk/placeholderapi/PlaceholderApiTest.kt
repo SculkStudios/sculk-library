@@ -73,6 +73,21 @@ class PlaceholderApiTest {
     }
 
     @Test
+    fun `an offline player is answered by placeholders registered offline and left as written by the rest`() {
+        val totals = mapOf(steve.uniqueId to 42)
+        @OptIn(studio.sculk.annotation.SculkExperimental::class)
+        registry.audience("votes:total", offline = true) { totals[uniqueId] ?: 0 }
+        registry.audience("votes:ping") { 7 }
+        registry.global("votes:sites") { 3 }
+        papi.export(registry, "votes").getOrThrow()
+
+        assertEquals("42", papi.requestOffline("votes", "total", steve.uniqueId, "Steve"))
+        assertEquals("42", papi.request("votes", "total", steve))
+        assertNull(papi.requestOffline("votes", "ping", steve.uniqueId, "Steve"))
+        assertEquals("3", papi.requestOffline("votes", "sites", steve.uniqueId))
+    }
+
+    @Test
     fun `a placeholder registered after the export is served too`() {
         papi.export(registry, "shop").getOrThrow()
         registry.global("shop:open") { "yes" }
@@ -170,8 +185,8 @@ class PlaceholderApiTest {
         assertNull(papi.request("shop", "price:many"))
     }
 
-    private class Viewer(id: UUID) : Audience {
-        private val pointers = Pointers.builder().withStatic(Identity.UUID, id).build()
+    private class Viewer(val uniqueId: UUID) : Audience {
+        private val pointers = Pointers.builder().withStatic(Identity.UUID, uniqueId).build()
 
         override fun pointers(): Pointers = pointers
     }

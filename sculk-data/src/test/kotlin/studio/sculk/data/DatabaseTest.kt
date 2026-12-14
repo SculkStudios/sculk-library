@@ -463,4 +463,21 @@ class DatabaseTest {
 
         assertInstanceOf(SculkFailure.UnsupportedCapability::class.java, outcome)
     }
+
+    @Test
+    fun `result set metadata from a connection block on SQLite is metadata and leads nowhere`() = real {
+        val database = open()
+
+        val columns = database.connection { connection ->
+            connection.createStatement().use { statement ->
+                statement.executeQuery("SELECT 1 AS one, 'a' AS two").use { result ->
+                    val metadata = result.metaData
+                    assertFalse(metadata is java.sql.ResultSet, "the metadata must not be castable to the result set behind it")
+                    (1..metadata.columnCount).map(metadata::getColumnLabel)
+                }
+            }
+        }.getOrThrow()
+
+        assertEquals(listOf("one", "two"), columns)
+    }
 }
