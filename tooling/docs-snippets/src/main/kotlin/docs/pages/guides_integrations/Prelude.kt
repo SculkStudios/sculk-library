@@ -17,6 +17,7 @@ import studio.sculk.getOrThrow
 import studio.sculk.item.CustomItems
 import studio.sculk.item.ItemRef
 import studio.sculk.luckperms.luckPerms
+import studio.sculk.onFailure
 import studio.sculk.onSuccess
 import studio.sculk.paper.publishService
 import studio.sculk.paper.withEntity
@@ -40,6 +41,7 @@ import studio.sculk.worldedit.PasteOptions
 import studio.sculk.worldedit.worldEdit
 import java.math.BigDecimal
 import java.util.UUID
+import kotlin.time.Duration.Companion.days
 
 internal val playerId: UUID get() = unreachable()
 internal val id: UUID get() = unreachable()

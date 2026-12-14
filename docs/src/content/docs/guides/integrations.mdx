@@ -105,6 +105,36 @@ sculk.scope.launch {
 descriptor's default when a node is undefined. `contexts(player)` is the live context of an online
 player and fails with `InvalidInput` for one LuckPerms has not loaded.
 
+### Changing permissions and groups
+
+`setPermission`, `unsetPermission`, `addGroup` and `removeGroup` change a user's own nodes and save
+them to LuckPerms's storage, for players online or not, with no `lp` console command. Each suspends
+while LuckPerms loads and saves the user on its own threads, so it never blocks a tick, and tells
+other servers through LuckPerms's messaging service when one is set up.
+
+```kotlin
+val perms = luckPerms().getOrThrow()
+sculk.scope.launch {
+    // A vote reward: a day of flight on the survival server, and the vip group for a month.
+    perms.setPermission(playerId, "essentials.fly", context = PermissionContext.of("server" to "survival"), expiry = 1.days)
+    perms.addGroup(playerId, "vip", expiry = 30.days).onFailure { sculk.log.warn(it.describe()) }
+}
+```
+
+- `value = false` sets a node to false; `context` limits it to those contexts, and `expiry` makes it
+  temporary (one second or more).
+- Setting a node replaces the one already set in the same context that is, like it, temporary or
+  permanent, so a second temporary grant sets the new expiry. `unsetPermission` and `removeGroup`
+  remove the node in exactly that context, temporary or not; nodes in other contexts and nodes the
+  user inherits from groups stay.
+- Each returns `true` when the user's own nodes changed. A group LuckPerms does not have, a blank
+  node or one with a space, and an expiry under a second are `InvalidInput`; a storage failure is
+  `OperationFailed`.
+
+`FakeLuckPerms` applies writes to its users: `FakeLuckPermsUser.nodes` lists what a test wrote,
+expiry included, `groups` names the groups that exist, and `failWrites` makes every write fail as a
+storage failure would.
+
 ## Economy: VaultUnlocked and Vault
 
 `economy(sculk)` reads VaultUnlocked's service first and the legacy Vault `Economy` service when
@@ -247,6 +277,22 @@ if (player != null && player.device.isMobile) { /* larger buttons */ }
 
 A `BedrockPlayer` carries the gamertag, XUID, client version, language, device, input mode, UI
 profile and whether the account is linked to a Java account.
+
+`usernamePrefix` is the prefix Floodgate puts before an unlinked Bedrock player's name, such as `.`,
+read from Floodgate's API rather than its config file, and empty when Floodgate adds none. A vote or
+a command that names a player who is offline can be matched with it:
+
+```kotlin
+val bedrock = bedrockPlayers().getOrNull()
+val name = "*Steve_Bed"
+if (bedrock != null && bedrock.isBedrockName(name)) {
+    val gamertag = bedrock.stripPrefix(name) // "Steve_Bed"
+}
+```
+
+`isBedrockName` is a hint, not proof: with a prefix Java names may also start with, such as `_`, a
+Java player's name can match. Floodgate cuts the prefixed name to 16 characters and by default turns
+spaces in the gamertag into underscores, so compare the stripped name with that in mind.
 
 ## ViaVersion
 
