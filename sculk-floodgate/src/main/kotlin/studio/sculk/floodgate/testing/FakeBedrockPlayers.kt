@@ -28,7 +28,9 @@ public class FakeBedrockPlayers(override val usernamePrefix: String = ".") : Bed
         linked: Boolean = false,
     ): BedrockPlayer {
         val xuid = uniqueId.leastSignificantBits.toULong().toString()
-        val player = BedrockPlayer(uniqueId, gamertag, if (linked) gamertag else usernamePrefix + gamertag, xuid, "1.21.120", "en_US", device, input, ui, linked)
+        // A linked Bedrock player signs in with their Java account, so Floodgate gives their name no prefix.
+        val username = if (linked) gamertag else usernamePrefix + gamertag
+        val player = BedrockPlayer(uniqueId, gamertag, username, xuid, "1.21.120", "en_US", device, input, ui, linked)
         players[uniqueId] = player
         return player
     }
