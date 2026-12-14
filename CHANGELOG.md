@@ -159,6 +159,18 @@ stable changed. Start from [Where to start](https://docs.sculk.studio/start/wher
 - **A purchase that refunds.** `economy.purchase(player, price) { … }` withdraws the price, delivers on the
   player's thread, and gives the money back when the player is gone, the delivery fails or the purchase is
   cancelled. See [Economy](https://docs.sculk.studio/guides/integrations/#economy-vaultunlocked-and-vault).
+- **Purchases over any balance.** `Balance` (`studio.sculk.economy`, in `sculk-coroutines`) is anything players
+  spend: a plugin's own points, tokens or currency, in the amount type its ledger keeps.
+  `balance.purchase(account, holder, price) { }` takes the price, delivers on the holder's thread and refunds when
+  the holder is gone, delivery throws or the purchase is cancelled first: the flow `Economy.purchase` already had,
+  now shared. `economy.toBalance()` is Vault money as a `Balance`, `economy.purchase(account, holder, price)` takes
+  a UUID and an `EntityRef`, and `FakeBalance` in `sculk-testkit` stands in for tests. See
+  [Purchases with your own currency](https://docs.sculk.studio/guides/integrations/#purchases-with-your-own-currency).
+- **Weighted tables with published odds.** `WeightedTable` (`studio.sculk.random`, in `sculk-core`) draws one of
+  several items by weight for prize wheels, crates and gacha; `odds()` are exactly the chances `pick()` uses. It
+  also picks without replacement, and `pickWithPity` with a `PityRule` guarantees one of some items within a number
+  of picks while your plugin keeps the count. See
+  [One of several, with published odds](https://docs.sculk.studio/guides/loot/#one-of-several-with-published-odds).
 - **Update checks for paid plugins.** `UpdateSource.Json` reads the version and download page from a JSON
   document you publish, and `UpdateSource.PlainText` from a file that is just the version. See
   [A store without an API](https://docs.sculk.studio/guides/updates/#a-store-without-an-api).
