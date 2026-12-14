@@ -89,6 +89,9 @@ public class VelocityConnections internal constructor(private val scope: SculkSc
     // preload or gate would hold the login thread past its timeout. This pool always dispatches.
     private val work = Dispatchers.IO.limitedParallelism(WORK_PARALLELISM, "sculk-${runtime.name}-connections")
     private val loginPipeline = LoginPipeline(scope, runtime.log, work)
+
+    // The login each connected player was let in by; Velocity keeps one Player object from LoginEvent to DisconnectEvent.
+    private val admitted = ConcurrentHashMap<Player, LoginConnection>()
     private val stepPipeline = StepPipeline(scope, work, runtime.log, StepPhase.CONFIGURATION)
     private val routingPipeline = RoutingPipeline(scope, work, runtime.log)
     private val pendingCookies = ConcurrentHashMap<Pair<UUID, String>, CompletableFuture<ByteArray?>>()
@@ -126,7 +129,7 @@ public class VelocityConnections internal constructor(private val scope: SculkSc
         listen(PostLoginEvent::class.java) { event -> loginPipeline.joined(event.player.uniqueId) }
         listen(DisconnectEvent::class.java) { event ->
             val id = event.player.uniqueId
-            loginPipeline.closed(id, event.player.username)
+            admitted.remove(event.player)?.let(loginPipeline::closed)
             routingPipeline.left(id)
             configured.remove(id)
             pendingCookies.keys.filter { it.first == id }.forEach { key -> pendingCookies.remove(key)?.complete(null) }
@@ -230,10 +233,14 @@ public class VelocityConnections internal constructor(private val scope: SculkSc
                 "Velocity cannot read cookies during its login event; read them in a configuration step",
             )
         }
-        val decision = loginPipeline.admit(connection)
-        if (decision is LoginDecision.Deny) {
-            event.result = ResultedEvent.ComponentResult.denied(decision.reason)
-            loginPipeline.closed(player.uniqueId, player.username)
+        when (val decision = loginPipeline.admit(connection)) {
+            is LoginDecision.Deny -> event.result = ResultedEvent.ComponentResult.denied(decision.reason)
+
+            LoginDecision.Allow -> {
+                admitted[player] = connection
+                // A disconnect while the login ran has already passed DisconnectEvent, which found nothing to release.
+                if (!player.isActive) admitted.remove(player)?.let(loginPipeline::closed)
+            }
         }
     }
 

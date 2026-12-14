@@ -6,10 +6,11 @@ import studio.sculk.annotation.SculkInternal
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.sql.Connection
+import java.sql.DatabaseMetaData
 import java.sql.SQLException
 import kotlin.time.Duration
 
-/** What the driver modules share: server URLs, identifier quoting, the two upsert shapes, patterns and locks. */
+/** What the driver and store modules share: server URLs, identifier quoting, the two upsert shapes, patterns and locks. */
 @SculkInternal
 public object DriverSupport {
     private val HOST = Regex("[A-Za-z0-9.-]{1,253}|\\[[0-9A-Fa-f:.]{2,45}]")
@@ -27,6 +28,15 @@ public object DriverSupport {
             return SculkFailure.InvalidInput("$engine database", "letters, digits, '_' and '-', at most 63", "'$database'")
         }
         return SculkResult.success("jdbc:$scheme://$host:$port/$database")
+    }
+
+    /**
+     * [name] as a [DatabaseMetaData] search pattern that matches only itself: metadata lookups take
+     * LIKE patterns, where an unescaped underscore matches any character.
+     */
+    public fun metadataPattern(metadata: DatabaseMetaData, name: String): String {
+        val escape = metadata.searchStringEscape ?: return name
+        return name.replace(escape, escape + escape).replace("_", escape + "_").replace("%", escape + "%")
     }
 
     /** [identifier] in [quote] characters, with any [quote] inside doubled. */

@@ -1,7 +1,7 @@
 import javax.xml.parsers.DocumentBuilderFactory
 
-// The dialect suite on real SQLite, MySQL, MariaDB and PostgreSQL (ADR-0014). Docker runs the servers
-// through Testcontainers, so it is a task of its own rather than part of build. Never published.
+// The dialect suite and the leaderboard stores on real SQLite, MySQL, MariaDB and PostgreSQL (ADR-0014).
+// Docker runs the servers through Testcontainers, so it is a task of its own rather than part of build. Never published.
 
 plugins {
     id("sculk.jvm")
@@ -19,6 +19,8 @@ dependencies {
     "databaseTestImplementation"(project(":sculk-data-mysql"))
     "databaseTestImplementation"(project(":sculk-data-mariadb"))
     "databaseTestImplementation"(project(":sculk-data-postgres"))
+    "databaseTestImplementation"(project(":sculk-leaderboards"))
+    "databaseTestImplementation"(testFixtures(project(":sculk-leaderboards")))
     "databaseTestImplementation"(libs.coroutines.test)
     "databaseTestImplementation"(libs.testcontainers.mysql)
     "databaseTestImplementation"(libs.testcontainers.mariadb)
@@ -38,8 +40,11 @@ kotlin {
 tasks.register<Test>("verifyDatabases") {
     // One test class per engine. A class that ran nothing, or skipped anything, fails the suite: an engine
     // that silently did not run would make the dialect matrix claim coverage it does not have.
-    val engines = listOf("SqliteTest", "MySqlTest", "MariaDbTest", "PostgresTest")
-    description = "Runs the repository suite on real SQLite, MySQL, MariaDB and PostgreSQL; fails if any engine was skipped."
+    val engines = listOf(
+        "SqliteTest", "MySqlTest", "MariaDbTest", "PostgresTest",
+        "SqliteLeaderboardTest", "MySqlLeaderboardTest", "MariaDbLeaderboardTest", "PostgresLeaderboardTest",
+    )
+    description = "Runs the repository and leaderboard suites on real SQLite, MySQL, MariaDB and PostgreSQL; fails if any engine was skipped."
     group = LifecycleBasePlugin.VERIFICATION_GROUP
     testClassesDirs = databaseTest.output.classesDirs
     classpath = databaseTest.runtimeClasspath

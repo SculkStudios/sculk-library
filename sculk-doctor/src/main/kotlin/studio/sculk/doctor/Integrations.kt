@@ -27,6 +27,8 @@ internal object Integrations {
         Integration("sculk-spark", listOf("spark")),
         Integration("sculk-worldedit", listOf("WorldEdit", "FastAsyncWorldEdit")),
         Integration("sculk-viaversion", listOf("ViaVersion")),
+        Integration("sculk-votifier-paper", listOf("Votifier", "VotifierPlus")),
+        Integration("sculk-votifier-velocity", listOf("nuvotifier")),
     ) + PACKET_BACKENDS
 
     /** The first installed plugin that satisfies [integration], preferring an enabled one. */

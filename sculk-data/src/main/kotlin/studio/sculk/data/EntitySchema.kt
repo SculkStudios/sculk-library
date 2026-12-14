@@ -6,18 +6,42 @@ import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.descriptors.SerialKind
 import kotlinx.serialization.descriptors.StructureKind
 
-/** One property of an entity and the column that stores it; [index] is both the element index and the column position. */
-internal class Column(val name: String, val index: Int, val type: ColumnType, val nullable: Boolean, val optional: Boolean)
+/**
+ * One property of an entity and the column that stores it; [index] is both the element index and the
+ * column position. [name] is the property's serial name, which queries use, and [stored] the column's.
+ */
+internal class Column(
+    val name: String,
+    val index: Int,
+    val type: ColumnType,
+    val nullable: Boolean,
+    val optional: Boolean,
+    val stored: String = name,
+)
 
-/** The table an entity maps to, derived from its descriptor alone. */
+/** The table an entity maps to, derived from its descriptor, and the indexes its repository declares. */
 internal class EntitySchema<T>(
     val serializer: KSerializer<T>,
     val table: String,
     val columns: List<Column>,
     val key: Column,
     val generatedKey: Boolean,
+    val indexes: List<SchemaIndex> = emptyList(),
 ) {
+    /** Text columns in any index, which MySQL and MariaDB keep as `VARCHAR(255)` so they can be indexed. */
+    val indexedText: Set<Column> = indexes.flatMap { it.columns }.filter { it.type == ColumnType.TEXT }.toSet()
+
+    /**
+     * The storage value of each property's Kotlin default, for the properties whose default is a
+     * constant; see [EntityDefaults]. A property missing here has no default or one that varies.
+     */
+    val defaults: Map<Column, Any?> by lazy { EntityDefaults.of(this) }
+
     fun column(property: String): Column? = columns.firstOrNull { it.name == property }
+
+    /** This schema with [declared] indexes. Throws [IllegalArgumentException] as [SchemaIndex.of] does. */
+    fun withIndexes(declared: List<TableIndex>): EntitySchema<T> =
+        if (declared.isEmpty()) this else EntitySchema(serializer, table, columns, key, generatedKey, SchemaIndex.of(this, declared))
 
     /** The column of [property], checked to store values of [type]. Throws [IllegalArgumentException] otherwise. */
     fun column(property: String, type: ColumnType): Column {
@@ -36,19 +60,26 @@ internal class EntitySchema<T>(
         private const val MAX_IDENTIFIER = 63
         private val IDENTIFIER = Regex("[A-Za-z_][A-Za-z0-9_]*")
 
-        /** The schema of [serializer] in [table], keyed by a property of [id]'s type. Throws [IllegalArgumentException] for an entity that cannot be stored. */
-        fun <T> of(serializer: KSerializer<T>, id: KSerializer<*>, table: String): EntitySchema<T> {
+        /**
+         * The schema of [serializer] in [table], keyed by a property of [id]'s type, each property in
+         * the column [naming] gives it. Throws [IllegalArgumentException] for an entity that cannot be stored.
+         */
+        fun <T> of(
+            serializer: KSerializer<T>,
+            id: KSerializer<*>,
+            table: String,
+            naming: ColumnNaming = ColumnNaming.PROPERTY,
+        ): EntitySchema<T> {
             val descriptor = serializer.descriptor
             require(descriptor.kind == StructureKind.CLASS) {
                 "${descriptor.serialName} is not a class with properties, so it cannot be stored as rows."
             }
             identifier(table, "table name")
-            val columns = (0 until descriptor.elementsCount).map { index -> column(descriptor, index) }
-            val duplicate = columns.groupBy { it.name.lowercase() }.values.firstOrNull { it.size > 1 }
+            val columns = (0 until descriptor.elementsCount).map { index -> column(descriptor, index, naming) }
+            val duplicate = columns.groupBy { it.stored.lowercase() }.values.firstOrNull { it.size > 1 }
             require(duplicate == null) {
-                "${descriptor.serialName} has properties ${duplicate?.map {
-                    it.name
-                }} that differ only in case; MySQL would see one column."
+                "${descriptor.serialName} has properties ${duplicate?.map { it.name }} stored in columns " +
+                    "${duplicate?.map { it.stored }} that differ only in case; MySQL would see one column."
             }
             val keys = columns.filter { column -> descriptor.getElementAnnotations(column.index).any { it is Id } }
             require(keys.size == 1) { "${descriptor.serialName} must mark exactly one property with @Id, but marks ${keys.size}." }
@@ -86,18 +117,21 @@ internal class EntitySchema<T>(
             }
         }
 
-        private fun column(descriptor: SerialDescriptor, index: Int): Column {
+        private fun column(descriptor: SerialDescriptor, index: Int, naming: ColumnNaming): Column {
             val name = descriptor.getElementName(index)
             val element = descriptor.getElementDescriptor(index)
             identifier(name, "property name of ${descriptor.serialName}")
+            val stored = naming.column(name)
+            identifier(stored, "column name of ${descriptor.serialName}.$name")
             val type = requireNotNull(typeOf(element)) {
                 "${descriptor.serialName}.$name is a ${element.kind}; a column holds a boolean, number, character, string or enum, " +
                     "or a value class over one. Store nested data in its own table."
             }
-            return Column(name, index, type, nullable = element.isNullable, optional = descriptor.isElementOptional(index))
+            val optional = descriptor.isElementOptional(index)
+            return Column(name, index, type, nullable = element.isNullable, optional = optional, stored = stored)
         }
 
-        private fun identifier(name: String, what: String) {
+        fun identifier(name: String, what: String) {
             require(name.length <= MAX_IDENTIFIER && IDENTIFIER.matches(name)) {
                 "The $what '$name' is not a plain identifier: use letters, digits and underscores, start with a letter, " +
                     "and keep it to $MAX_IDENTIFIER characters (set one with @SerialName)."

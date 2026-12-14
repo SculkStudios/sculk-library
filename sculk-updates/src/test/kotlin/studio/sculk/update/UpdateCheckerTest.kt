@@ -83,6 +83,77 @@ class UpdateCheckerTest {
     }
 
     @Test
+    fun `a JSON document gives the version and page at their dotted paths, stepping into lists by number`() = runTest {
+        body = """{"releases":[{"name":"2.1.0","links":{"download":"https://store.example/res/42/updates"}}]}"""
+        val source = UpdateSource.Json(
+            "$api/daisyvotes/latest.json",
+            versionField = "releases.0.name",
+            pageField = "releases.0.links.download",
+            page = "https://store.example/res/42",
+        )
+        assertEquals(
+            UpdateStatus.Available("2.0.0", "2.1.0", "https://store.example/res/42/updates"),
+            UpdateChecker.http(source, "2.0.0").real().getOrThrow(),
+        )
+        assertEquals("/daisyvotes/latest.json", requests.single())
+        assertEquals("127.0.0.1", source.service)
+    }
+
+    @Test
+    fun `a JSON document without a page, or with one that is not a web address, links the source's page`() = runTest {
+        val source = UpdateSource.Json("$api/v.json", page = "https://store.example/res/42")
+        body = """{"version":3}"""
+        assertEquals(
+            UpdateStatus.Available("2.0.0", "3", "https://store.example/res/42"),
+            UpdateChecker.http(source, "2.0.0").real().getOrThrow(),
+        )
+        body = """{"version":"3.1","url":"javascript:alert(1)"}"""
+        assertEquals(
+            UpdateStatus.Available("2.0.0", "3.1", "https://store.example/res/42"),
+            UpdateChecker.http(source, "2.0.0").real().getOrThrow(),
+        )
+    }
+
+    @Test
+    fun `a JSON document without text at the version path fails as no published version`() = runTest {
+        val source = UpdateSource.Json("$api/v.json", versionField = "latest.version")
+        listOf("""{"latest":{}}""", """{"latest":{"version":{"major":2}}}""", """[1,2]""", "not json").forEach { answer ->
+            body = answer
+            val failure = UpdateChecker.http(source, "1.0.0").real().failureOrNull()
+            assertTrue(failure is UpdateCheckFailed && "no published version" in failure.message, "$answer: $failure")
+        }
+    }
+
+    @Test
+    fun `a plain-text document is the version itself, trimmed`() = runTest {
+        body = "  1.4.2\n"
+        val source = UpdateSource.PlainText("$api/version.txt", page = "https://example.com/download")
+        assertEquals(
+            UpdateStatus.Available("1.4.1", "1.4.2", "https://example.com/download"),
+            UpdateChecker.http(source, "1.4.1").real().getOrThrow(),
+        )
+        body = "<html>\n<body>Not found</body>\n</html>"
+        assertTrue(UpdateChecker.http(source, "1.4.1").real().failureOrNull() is UpdateCheckFailed, "a page of HTML is not a version")
+    }
+
+    @Test
+    fun `a custom source caches its answer like any other`() = runTest {
+        body = """{"version":"1.0.0"}"""
+        val checker = UpdateChecker.http(UpdateSource.Json("$api/v.json"), "1.0.0")
+        checker.real()
+        checker.real()
+        assertEquals(1, requests.size)
+    }
+
+    @Test
+    fun `a custom source needs an http address and non-blank fields`() {
+        assertTrue(runCatching { UpdateSource.Json("file:///etc/passwd") }.isFailure)
+        assertTrue(runCatching { UpdateSource.Json("https://example.com/v.json", versionField = "") }.isFailure)
+        assertTrue(runCatching { UpdateSource.PlainText("not a url") }.isFailure)
+        assertEquals("example.com", UpdateSource.PlainText("https://example.com/v.txt").service)
+    }
+
+    @Test
     fun `an answer is cached for the cache time, so a second check sends nothing`() = runTest {
         body = "1.0.0"
         val checker = UpdateChecker.http(UpdateSource.Hangar("Daisy/Example", apiUrl = api), "1.0.0", cacheFor = 1.seconds * 3600)

@@ -37,6 +37,8 @@ public object PlayerViews {
      * world. Minecraft has no thunder for one player. Fails with [SculkFailure.InvalidInput] when
      * the player left first; throws [IllegalStateException] for a closed [scope]. Closing gives the
      * player their world's weather again unless something else has set theirs since.
+     * Call from a coroutine on any thread: the change runs on [player]'s own thread, and the caller resumes
+     * in its own context.
      */
     public suspend fun weather(player: Player, weather: WeatherType, scope: ResourceScope): SculkResult<PlayerView> {
         check(!scope.isClosed) { "Cannot change a player's weather for closed scope '${scope.name}'." }

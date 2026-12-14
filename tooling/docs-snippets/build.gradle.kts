@@ -242,7 +242,9 @@ abstract class ExtractDocSnippets : DefaultTask() {
         val starts = body.indices.filter { Regex("^va[lr] ").containsMatchIn(body[it]) } + body.size
         return starts.zipWithNext().any { (from, to) ->
             val name = Regex("^va[lr] (\\w+)").find(body[from])?.groupValues?.get(1) ?: return@any false
-            val initializer = (listOf(body[from].substringAfter(name)) + body.subList(from + 1, to)).joinToString("\n")
+            // A comment line above the next val belongs to that val; its words are not a reference.
+            val following = body.subList(from + 1, to).filterNot { it.trimStart().startsWith("//") }
+            val initializer = (listOf(body[from].substringAfter(name)) + following).joinToString("\n")
             Regex("\\b$name\\b").containsMatchIn(initializer)
         }
     }

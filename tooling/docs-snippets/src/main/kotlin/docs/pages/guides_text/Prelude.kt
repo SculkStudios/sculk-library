@@ -17,3 +17,11 @@ val messages: TranslationFiles get() = unreachable()
 data class ShopItem(val name: String)
 
 val item: ShopItem get() = unreachable()
+
+val cooldown: kotlin.time.Duration get() = unreachable()
+val ban: kotlin.time.Duration get() = unreachable()
+val remaining: kotlin.time.Duration get() = unreachable()
+val lastSeen: java.time.Instant get() = unreachable()
+val now: java.time.Instant get() = unreachable()
+val place: Long get() = unreachable()
+val level: Int get() = unreachable()

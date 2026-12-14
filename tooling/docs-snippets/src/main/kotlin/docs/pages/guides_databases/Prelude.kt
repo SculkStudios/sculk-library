@@ -93,3 +93,20 @@ class Bank(database: Database) {
 
     suspend fun balance(account: String): SculkResult<Coins> = unreachable()
 }
+
+/** The entity "Indexes and unique columns" declares, and its repository. */
+@Serializable
+data class Vote(@Id val id: Long = 0, val player: String, val site: String, val day: Long, val votedAt: Long)
+
+val voteRepository: Repository<Vote, Long> get() = unreachable()
+
+/** The entity "Counters and conditional updates" counts votes in, its repository, and the day it is now. */
+@Serializable
+data class Voter(@Id val uuid: String, val votes: Int = 0, val dailyVotes: Int = 0, val day: String = "")
+
+val voters: Repository<Voter, String> get() = unreachable()
+val today: String get() = unreachable()
+
+/** The entity "Values for rows already there" adds a property to. */
+@Serializable
+data class VotePlayer(@Id val uuid: String, val totalVotes: Long = 0, val firstVoteRewarded: Boolean = false)

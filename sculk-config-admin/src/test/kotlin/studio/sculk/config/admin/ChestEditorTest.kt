@@ -1,0 +1,286 @@
+@file:OptIn(SculkExperimental::class, ExperimentalCoroutinesApi::class)
+
+package studio.sculk.config.admin
+
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.Serializable
+import org.bukkit.Material
+import org.bukkit.event.inventory.ClickType
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.config.ConfigFile
+import studio.sculk.config.SculkConfig
+import studio.sculk.getOrThrow
+import studio.sculk.inventory.MenuItemConfig
+import studio.sculk.task.Answer
+import java.nio.file.Path
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
+
+@Serializable
+data class WideSettings(
+    val a: Boolean = true,
+    val b: Boolean = true,
+    val c: Boolean = true,
+    val d: Boolean = true,
+    val e: Boolean = true,
+    val f: Boolean = true,
+    val g: Boolean = true,
+    val h: Boolean = true,
+    val i: Boolean = true,
+    val j: Boolean = true,
+    val k: Boolean = true,
+    val l: Boolean = true,
+)
+
+/** The chest front end of the config editor: what each click stages, and how Save, Discard and typing behave. */
+class ChestEditorTest {
+    @TempDir
+    lateinit var directory: Path
+
+    private fun shop(): ConfigFile<ShopSettings> = SculkConfig.load<ShopSettings>(directory.resolve("shop.yml")).getOrThrow()
+
+    private fun TestScope.editor(look: ConfigAdminMenuConfig = ConfigAdminMenuConfig()) = EditorHarness(shop(), backgroundScope, look)
+
+    private val saveSlot = 49
+    private val discardSlot = 53
+
+    @Test
+    fun `a click on a toggle stages the switch, and a second click takes it back`() = runTest {
+        val shop = editor()
+        shop.menu.click(shop.slotOf("open"))
+        assertEquals("false (unsaved)", shop.lore("open").first())
+        assertEquals(true, shop.config.value.open, "nothing is written before Save")
+        shop.menu.click(shop.slotOf("open"), ClickType.RIGHT)
+        assertEquals("true", shop.lore("open").first())
+        assertFalse(53 in shop.menu.buttons, "no discard button without unsaved changes")
+    }
+
+    @Test
+    fun `a left click moves a choice forward and a right click moves it back, wrapping around`() = runTest {
+        val shop = editor()
+        shop.menu.click(shop.slotOf("difficulty"))
+        assertEquals("hard (unsaved)", shop.lore("difficulty").first())
+        shop.menu.click(shop.slotOf("difficulty"))
+        assertEquals("easy (unsaved)", shop.lore("difficulty").first())
+        shop.menu.click(shop.slotOf("difficulty"), ClickType.RIGHT)
+        assertEquals("hard (unsaved)", shop.lore("difficulty").first())
+        assertTrue("One of easy, normal, hard." in shop.lore("difficulty"))
+    }
+
+    @Test
+    fun `left and right step a number by one and shift by ten`() = runTest {
+        val shop = editor()
+        shop.menu.click(shop.slotOf("slots"))
+        assertEquals("28 (unsaved)", shop.lore("slots").first())
+        shop.menu.click(shop.slotOf("slots"), ClickType.SHIFT_RIGHT)
+        assertEquals("18 (unsaved)", shop.lore("slots").first())
+        shop.menu.click(shop.slotOf("slots"), ClickType.RIGHT)
+        shop.menu.click(shop.slotOf("tax"), ClickType.SHIFT_LEFT)
+        assertEquals("17 (unsaved)", shop.lore("slots").first())
+        assertEquals("0.2 (unsaved)", shop.lore("tax").first(), "a bounded decimal steps by a hundredth of its range")
+        assertTrue("From 1 to 54." in shop.lore("slots"))
+    }
+
+    @Test
+    fun `a step past the range stops at its bound, and a click at the bound is refused with a message`() = runTest {
+        val shop = editor()
+        repeat(3) { shop.menu.click(shop.slotOf("slots"), ClickType.SHIFT_LEFT) }
+        assertEquals("54 (unsaved)", shop.lore("slots").first())
+        assertTrue(shop.messages.isEmpty())
+        shop.menu.click(shop.slotOf("slots"))
+        assertEquals(listOf("slots is at most 54."), shop.messages)
+        assertEquals("54 (unsaved)", shop.lore("slots").first())
+    }
+
+    @Test
+    fun `typed text that passes the configuration's checks is staged and saved, and the menu comes back`() = runTest {
+        val shop = editor()
+        shop.menu.click(shop.slotOf("title"))
+        runCurrent()
+        val asked = shop.prompts.texts.single()
+        assertEquals("Shop", asked.question.initial)
+        assertNull(asked.answer("Market"))
+        runCurrent()
+        assertEquals(listOf(EditorState()), shop.reopened)
+        shop.menu.click(saveSlot)
+        assertEquals("Market", shop.config.value.title)
+    }
+
+    @Test
+    fun `refused text is explained and asked again, and the old value stays when the operator gives up`() = runTest {
+        val shop = editor()
+        shop.menu.click(shop.slotOf("title"))
+        runCurrent()
+        shop.prompts.texts.single().answer(" ")
+        runCurrent()
+        assertTrue(shop.messages.single().startsWith("Not changed: shop.yml: title"), shop.messages.toString())
+        val again = shop.prompts.texts.single()
+        assertEquals(" ", again.question.initial, "the operator corrects what they typed")
+        again.cancel(Answer.Reason.CLOSED)
+        runCurrent()
+        assertEquals(1, shop.reopened.size)
+        shop.menu.click(saveSlot)
+        assertEquals("Nothing changed.", shop.messages.last())
+        assertEquals("Shop", shop.config.value.title)
+    }
+
+    @Test
+    fun `a number typed after pressing Q is checked against its range`() = runTest {
+        val shop = editor()
+        shop.menu.click(shop.slotOf("slots"), ClickType.DROP)
+        runCurrent()
+        shop.prompts.texts.single().answer("99")
+        runCurrent()
+        assertTrue(shop.messages.single().startsWith("Not changed: shop.yml: slots"), shop.messages.toString())
+        shop.prompts.texts.single().answer("45")
+        runCurrent()
+        shop.menu.click(saveSlot)
+        assertEquals(45, shop.config.value.slots)
+    }
+
+    @Test
+    fun `a player who leaves while typing gets no menu back`() = runTest {
+        val shop = editor()
+        shop.menu.click(shop.slotOf("title"))
+        runCurrent()
+        shop.prompts.texts.single().cancel(Answer.Reason.LEFT)
+        runCurrent()
+        assertTrue(shop.reopened.isEmpty())
+    }
+
+    @Test
+    fun `save writes every staged change at once, runs the reload listeners and reports who changed what`() = runTest {
+        val shop = editor()
+        val reloaded = mutableListOf<ShopSettings>()
+        shop.config.onChange { reloaded += it }
+        shop.menu.click(shop.slotOf("open"))
+        shop.menu.click(shop.slotOf("slots"))
+        shop.menu.click(saveSlot)
+        assertEquals(false, shop.config.value.open)
+        assertEquals(28, shop.config.value.slots)
+        assertTrue("slots: 28" in shop.config.path.readText())
+        assertEquals(listOf(shop.config.value), reloaded)
+        assertEquals(listOf("open", "slots"), shop.saved.single().paths)
+        assertEquals("Saved 2 setting(s).", shop.messages.single())
+        assertEquals("false", shop.lore("open").first(), "saved values show as saved")
+    }
+
+    @Test
+    fun `staff who lose the permission while the editor is open save nothing and keep their changes`() = runTest {
+        val shop = editor()
+        shop.menu.click(shop.slotOf("open"))
+        shop.granted = false
+        shop.menu.click(saveSlot)
+        assertEquals("Not saved: you may no longer edit this configuration.", shop.messages.single())
+        assertEquals(true, shop.config.value.open)
+        assertEquals("false (unsaved)", shop.lore("open").first())
+        assertTrue(shop.saved.isEmpty())
+    }
+
+    @Test
+    fun `discard drops every staged change`() = runTest {
+        val shop = editor()
+        shop.menu.click(shop.slotOf("open"))
+        shop.menu.click(shop.slotOf("slots"))
+        shop.menu.click(discardSlot)
+        assertEquals("Discarded 2 change(s).", shop.messages.single())
+        assertEquals("true", shop.lore("open").first())
+        shop.menu.click(saveSlot)
+        assertEquals("Nothing changed.", shop.messages.last())
+    }
+
+    @Test
+    fun `closing with unsaved changes says they were discarded, but closing for a question does not`() = runTest {
+        val shop = editor()
+        shop.menu.click(shop.slotOf("open"))
+        shop.menu.click(shop.slotOf("title"))
+        runCurrent()
+        shop.menu.close()
+        assertTrue(shop.messages.isEmpty(), shop.messages.toString())
+        shop.prompts.texts.single().cancel(Answer.Reason.CLOSED)
+        runCurrent()
+        val reopened = EditorHarness(shop.config, backgroundScope)
+        reopened.menu.click(reopened.slotOf("open"))
+        reopened.menu.close()
+        assertEquals(listOf("Closed without saving: 1 change(s) discarded."), reopened.messages)
+    }
+
+    @Test
+    fun `a nested section opens beneath the menu and back returns to it`() = runTest {
+        val shop = editor()
+        shop.menu.click(shop.slotOf("storage"))
+        assertEquals(" › storage", shop.menu.titleValues["where"])
+        assertEquals(setOf("storage.host", "storage.port"), shop.menu.items.values.mapNotNull { it.values["path"] }.toSet())
+        shop.menu.click(shop.slotOf("storage.port"))
+        shop.menu.click(45)
+        assertEquals(EditorState(), shop.menu.state)
+        assertEquals(listOf("2 setting(s)", "1 unsaved", "Click to open."), shop.lore("storage"))
+    }
+
+    @Test
+    fun `settings beyond one page are paged with arrows`() = runTest {
+        val wide = SculkConfig.load<WideSettings>(directory.resolve("wide.yml")).getOrThrow()
+        val editor = EditorHarness(wide, backgroundScope, ConfigAdminMenuConfig(rows = 2))
+        assertEquals(9, editor.menu.items.values.count { it.values["path"] != null })
+        assertFalse(12 in editor.menu.buttons, "no previous page on the first")
+        editor.menu.click(14)
+        assertEquals(1, editor.menu.state.here.page)
+        assertEquals(setOf("j", "k", "l"), editor.menu.items.values.mapNotNull { it.values["path"] }.toSet())
+        editor.menu.click(12)
+        assertEquals(0, editor.menu.state.here.page)
+    }
+
+    @Test
+    fun `a setting read from the environment is shown locked and a click points to the file`() = runTest {
+        directory.resolve("shop.yml").writeText("title: \${SHOP_TITLE}\n")
+        val environment = mapOf("SHOP_TITLE" to "s3cret")
+        val config = SculkConfig.load<ShopSettings>(directory.resolve("shop.yml")) { this.environment = environment::get }.getOrThrow()
+        val shop = EditorHarness(config, backgroundScope)
+        assertEquals(Material.BARRIER, shop.menu.items.getValue(shop.slotOf("title")).type)
+        assertTrue("Set from the environment; edit it in the file." in shop.lore("title"))
+        shop.menu.click(shop.slotOf("title"))
+        assertEquals("title: Set from the environment; edit it in the file.", shop.messages.single())
+        assertTrue(shop.prompts.asked.isEmpty())
+    }
+
+    @Test
+    fun `an operator's look replaces the items, names and lore, with the setting's values as placeholders`() = runTest {
+        val look = ConfigAdminMenuConfig(
+            toggleOn = MenuItemConfig(material = "lime_candle", name = "<success><setting>", lore = listOf("Now <current>, saved <saved>")),
+            save = MenuItemConfig(material = "emerald_block", name = "Save <count>"),
+            filler = null,
+        )
+        val shop = editor(look)
+        val open = shop.menu.items.getValue(shop.slotOf("open"))
+        assertEquals(Material.LIME_CANDLE, open.type)
+        assertEquals(listOf("Now true, saved true"), shop.lore("open"))
+        assertEquals(Material.EMERALD_BLOCK, shop.menu.items.getValue(saveSlot).type)
+        assertFalse(46 in shop.menu.items, "no filler")
+    }
+
+    @Test
+    fun `a look with rows outside 2 to 6 is refused for the operator to fix`() {
+        val refused = ConfigAdminMenuConfig(rows = 7).resolve { error("never made") }
+        assertTrue(refused.toString().contains("rows"), refused.toString())
+    }
+
+    @Test
+    fun `a setting's lore shows its value, its comment, its bounds and what a click does`() = runTest {
+        val shop = editor()
+        assertEquals(listOf("true", "Whether players can buy.", "Click to switch."), shop.lore("open"))
+        assertEquals(
+            listOf("27", "From 1 to 54.", "Left click adds 1, right click takes it away, shift for 10. Press Q to type a value."),
+            shop.lore("slots"),
+        )
+        assertEquals(listOf("Shop", "Must not be empty.", "Click to type a new value."), shop.lore("title"))
+    }
+}

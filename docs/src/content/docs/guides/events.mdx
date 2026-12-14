@@ -192,6 +192,58 @@ val purchase = executor.run {
 }
 ```
 
+## Calling your own Bukkit event
+
+An event other plugins should hear, such as a vote reward they may cancel or change, is a Bukkit
+event: a class extending `Event` with its handler list.
+
+```kotlin
+import org.bukkit.event.Cancellable as BukkitCancellable
+import org.bukkit.event.Event
+import org.bukkit.event.HandlerList
+
+class VoteRewardEvent(val player: Player, var points: Int) :
+    Event(),
+    BukkitCancellable {
+    private var cancelled = false
+
+    override fun isCancelled(): Boolean = cancelled
+
+    override fun setCancelled(cancel: Boolean) {
+        cancelled = cancel
+    }
+
+    override fun getHandlers(): HandlerList = HANDLERS
+
+    companion object {
+        private val HANDLERS = HandlerList()
+
+        @JvmStatic
+        fun getHandlerList(): HandlerList = HANDLERS
+    }
+}
+```
+
+`events.call(event)` fires it to every plugin's handlers and returns false when one cancelled it,
+true otherwise:
+
+```kotlin
+val reward = VoteRewardEvent(voter, points = 5)
+if (sculk.events.call(reward)) grant(reward.player, reward.points)
+```
+
+It suspends until the handlers have run, in the context Paper requires. A synchronous event fires
+in its owner's context, as observers resume there: a `PlayerEvent` or `EntityEvent` on that
+player's or entity's thread, a `BlockEvent` on its region, any other event on the global thread,
+inline when the caller is already there. An asynchronous event, one constructed with
+`Event(true)`, fires on Async, since Paper refuses one fired from a tick thread and every region
+thread counts as one. Inside a `listen` handler already on the right thread, Paper's own
+`event.callEvent()` does the same without suspending.
+
+On Velocity `call` fires through the proxy's event manager, and a `ResultedEvent` whose result is
+denied counts as cancelled. On a `LocalEventBus` it fires as `fire` does, so code that calls events
+is tested with one; there it reads Sculk's `Cancellable`, not Bukkit's.
+
 ## Priorities
 
 `EventPriority` runs `LOWEST` first and `MONITOR` last on every platform, as Bukkit does. Sculk maps

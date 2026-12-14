@@ -82,9 +82,12 @@ The snippets below run inside such a `start()` or another coroutine, with `datab
   longer; a pool still closing finishes in the background and `onFailure` hears of it.
 - `open` checks it can connect. A missing driver fails with `MissingIntegration`; a server that is
   down or refuses the password fails with `DatabaseFailure.ConnectionFailed`.
-- Every schema problem a repository finds and cannot fix is a `DatabaseFailure.SchemaDrift` reported
+- Every schema problem a repository finds and leaves alone is a `DatabaseFailure.SchemaDrift` reported
   to `onFailure`, which defaults to `scope.failures`: the plugin's log. Pass your own
-  `FailureReporter` to route it elsewhere.
+  `FailureReporter` to route it elsewhere. Its `kind` is `DIFFERENCE` for a difference the table
+  certainly has and `POSSIBLE_RENAME` for a guess; see [Renamed properties](#renamed-properties). A
+  change a repository refuses to make is its own failure, `DatabaseFailure.SchemaRefused`, and the
+  table is left untouched; see [Migration](#migration).
 
 For a server, the driver module builds the settings. Host, port and database are checked, so a value
 from a configuration file (here `db`, your own config section) cannot add driver options to the URL:
@@ -139,31 +142,70 @@ val database = settings.value.database
     .getOrThrow()
 ```
 
-```yaml title="config.yml"
+```yaml title="config.yml" long-lines
 database:
-  # sqlite, mysql, mariadb or postgresql
+  # Where the plugin keeps its data: sqlite, mysql, mariadb or postgresql. SQLite needs no database server.
   engine: sqlite
-  # SQLite only, inside the plugin's folder
+  # SQLite only: the database file, inside the plugin's folder.
   file: data.db
+  # MySQL, MariaDB and PostgreSQL: the host name or address of the database server.
   host: localhost
-  # the engine's default
+  # The server's port, or null for the engine's default: 3306 for MySQL and MariaDB, 5432 for PostgreSQL.
   port: null
+  # The name of the database on the server.
   database: minecraft
+  # The account the plugin signs in with.
   username: minecraft
+  # That account's password. Write ${DB_PASSWORD} to read it from an environment variable instead.
   password: ''
+  # Whether the connection to the server is encrypted: default, disabled, preferred, required, verify-ca or verify-full.
+  # default keeps the driver's own choice; required encrypts without checking the server's certificate;
+  # verify-ca also checks the certificate, and verify-full checks that it names the host. SQLite ignores it.
+  tls: default
+  # The connections the plugin keeps open to the server. SQLite always uses one.
   pool:
+    # The most connections open at once, and so the most queries running at once.
     size: 10
+    # How long a query waits for a free connection before it fails.
     connection-timeout: 30s
+    # How long a connection may sit unused before it is closed.
     idle-timeout: 10m
+    # How long a connection is kept before it is replaced. Keep it below the server's own idle limit, such as wait_timeout.
     max-lifetime: 30m
+    # How long one query may run before it is cancelled and fails.
     query-timeout: 1m
 ```
+
+Every key is generated with its comment, so the file explains itself to the server owner. A comment
+the owner writes over a key replaces it and is kept.
 
 - The password is a `Secret`: an error reading the file never shows it, and printing the config or
   the settings shows it redacted.
 - An engine none of the drivers serves fails with `MissingIntegration`. A host, port or database name
   the engine refuses, a pool value the pool refuses, or a `file` that leads out of the plugin's
   folder fails with `InvalidInput`.
+
+#### Encrypted connections
+
+`tls` sets each driver's own TLS property. `default` sets nothing, as before the key existed: MySQL
+and PostgreSQL encrypt when the server offers TLS, and MariaDB Connector/J 4 requires a verified TLS
+connection. The other values map as follows; SQLite ignores the key.
+
+| `tls` | MySQL `sslMode` | MariaDB `sslMode` | PostgreSQL `sslmode` |
+| --- | --- | --- | --- |
+| `disabled` | `DISABLED` | `disable` | `disable` |
+| `preferred` | `PREFERRED` | `allow` | `prefer` |
+| `required` | `REQUIRED` | `trust` | `require` |
+| `verify-ca` | `VERIFY_CA` | `verify-ca` | `verify-ca` |
+| `verify-full` | `VERIFY_IDENTITY` | `verify-full` | `verify-full` |
+
+`verify-ca` and `verify-full` check the server's certificate against the trust store the driver
+reads, the JVM's by default; a self-signed certificate needs the driver's own trust store or
+root-certificate property, set through the settings' `properties`. MariaDB has no unverified `preferred`:
+`allow`, its only mode that falls back to an unencrypted connection, verifies an offered TLS connection like
+`verify-full`, so a MariaDB server with a self-signed certificate needs `required` or a trust store. A property the plugin sets
+afterwards with `DatabaseSettings.with` replaces the one `tls` chose.
+
 
 ## Define an entity
 
@@ -304,6 +346,41 @@ match everything with `%`. A property the entity lacks, or a field of the wrong 
 `IllegalArgumentException` before anything is sent. So does updating the key, or setting a property
 that is not nullable to null.
 
+### Counters and conditional updates
+
+`plus` and `minus` change a number in the engine, as `COALESCE(property, 0) + ?`, so concurrent updates
+each count where a read followed by `setTo` would lose all but one. A null column counts as zero.
+`caseWhen` picks between two assignments of one property by a condition on the row, as
+`CASE WHEN ... THEN ... ELSE ... END`, so a counter that starts again each day rolls over in the same
+statement with no read first:
+
+```kotlin
+import studio.sculk.data.caseWhen
+
+val dailyVotes = field(Voter::dailyVotes)
+val day = field(Voter::day)
+
+/** Counts one vote for [player]; false when the player has no row. */
+suspend fun countVote(player: String): Boolean {
+    val counted = voters.update(
+        field(Voter::uuid) eq player,
+        caseWhen(day eq today, dailyVotes plus 1, dailyVotes setTo 1),
+        field(Voter::votes) plus 1,
+        day setTo today,
+    ).getOrThrow()
+    return counted == 1
+}
+```
+
+- Both branches assign the same property, each with `setTo`, `plus`, `minus` or another `caseWhen`;
+  two properties throw `IllegalArgumentException`.
+- The condition reads the row as it was before the update. A row it does not match, such as one where
+  a compared property is null, takes the second branch.
+- MySQL and MariaDB apply assignments left to right, so a condition that reads a property an earlier
+  assignment of the same update sets would see the new value there and the old one elsewhere. Sculk
+  throws `IllegalArgumentException` instead: put the `caseWhen` first, as above.
+- `FakeDatabase` runs it the same way.
+
 ### Large tables
 
 `select` reads every matching row into one list. For a table too large for that, `forEachPage` hands
@@ -321,6 +398,76 @@ Each page is a query of its own for the rows after the last key of the page befo
 or lock is held between pages, the block may suspend and use the database, and the thousandth page costs
 what the first does. A row added behind the position while it walks is not seen. A failed page ends the
 walk and is returned.
+
+## Indexes and unique columns
+
+Declare a table's indexes when you open its repository. A unique index makes the engine refuse a second
+row with the same values, which no check in your own code can do across two servers sharing one
+database. A plain index makes filters and sorts on its leading properties fast.
+
+```kotlin
+import studio.sculk.data.GeneratedKey
+
+@Serializable
+data class Vote(
+    @Id @GeneratedKey val id: Long = 0,
+    val player: String,
+    val site: String,
+    val day: Long,
+    val votedAt: Long,
+)
+```
+
+```kotlin
+val voteRepository = database.repository<Vote, Long>("votes") {
+    // One vote per player, site and day, however many servers record it.
+    unique("player", "site", "day")
+    // Leaderboards sort by it.
+    index("votedAt")
+}.getOrThrow()
+```
+
+```kotlin
+import studio.sculk.data.DatabaseFailure
+
+/**
+ * Records [vote]; false when that player already voted on that site that day.
+ */
+suspend fun record(vote: Vote): Boolean {
+    val added = voteRepository.insertAndGetKey(vote)
+    if (added is DatabaseFailure.ConstraintViolated) return false
+    added.getOrThrow()
+    return true
+}
+```
+
+An insert, upsert or update that would repeat a unique index's values fails with `ConstraintViolated`
+and changes nothing, on every engine and on `FakeDatabase`. A row with null in any of the indexed
+properties never conflicts, as in SQL. Properties are named as columns are, by their serial names; a
+name the entity lacks, an index over the key alone, or the same properties declared twice throw
+`IllegalArgumentException` before anything is sent. `tableIndexes { }` builds the same list for
+`RepositoryOptions(indexes = ...)`, to declare indexes [with other options](#tables-you-did-not-create).
+
+- Each index the table lacks is created, named `votes_player_site_day_key` (unique) or
+  `votes_votedAt_idx`; an index you stop declaring is never dropped. An index already there counts
+  when it has the declared name, or when it covers the same columns in the same order with the same
+  uniqueness, whatever it is called, so an index made by hand or by an older version is not built
+  twice. Sculk reads the table's indexes from the driver's metadata before creating any, so MySQL,
+  which has no `CREATE INDEX IF NOT EXISTS`, never sees that clause, and two servers starting at once
+  both succeed.
+- A unique index added to a table whose rows already repeat fails the `repository` call with
+  `ConstraintViolated`. Remove the duplicates in SQL, then restart.
+- MySQL and MariaDB keep an indexed text column as `VARCHAR(255)`, so indexed text holds at most 255
+  characters on every engine and a longer value fails with `InvalidInput`, as a text key does. An index
+  holds at most 16 properties, three of them text, and fits InnoDB's 3072 bytes an entry: text takes
+  1020, a `Long` or `Double` 8, an `Int` or `Float` 4 and a `Boolean` 1. A wider one throws
+  `IllegalArgumentException` when declared, on every engine.
+- On MySQL and MariaDB, a text column the table had before you indexed it is `TEXT`, which they cannot
+  index. Sculk changes it to `VARCHAR(255)`, keeping its nullability, before creating the index; a
+  column with a default gets the property's default again, because the change restates the whole
+  column. When a value in it is longer than 255 characters, or it has a default and the property has
+  none to restate, the repository is refused with `SchemaRefused` naming the column and the change to
+  make in SQL, and nothing is changed.
 
 ## Generated keys
 
@@ -493,21 +640,197 @@ top.forEach { (account, total) -> logger.info("$account: $total") }
   connection someone else now holds.
 - Each statement starts with the configured `queryTimeout`.
 - Put values in as `?` parameters, never into the SQL text.
+- `database.engine` says which engine runs the SQL (`SQLITE`, `MYSQL`, `MARIADB` or `POSTGRESQL`), for
+  a statement only one engine has. `database.quote(name)` quotes a table or column name as that engine
+  does, backticks on MySQL and MariaDB and double quotes elsewhere, and throws
+  `IllegalArgumentException` for anything but a plain identifier, so a configured table name cannot
+  carry SQL:
+
+```kotlin
+import studio.sculk.data.DatabaseEngine
+
+val table = database.quote("accounts")
+val compact = when (database.engine) {
+    DatabaseEngine.SQLITE -> "VACUUM"
+    DatabaseEngine.POSTGRESQL -> "VACUUM $table"
+    else -> "OPTIMIZE TABLE $table"
+}
+database.connection { connection ->
+    connection.createStatement().use { statement -> statement.execute(compact) }
+}.getOrThrow()
+```
+
 - `FakeDatabase` runs no SQL, so there it returns `SculkFailure.UnsupportedCapability`; test such code
   against SQLite.
 
 ## Migration
 
 When a repository opens a table that already exists, Sculk adds a column for each new property and
-changes nothing else. Nothing is ever dropped, renamed or retyped.
+changes nothing else. Nothing is ever dropped, renamed or retyped. The whole change is worked out from
+the table's metadata first, and when any part of it would be refused, none of it runs: the repository
+fails with `DatabaseFailure.SchemaRefused`, listing every reason, and the table is as it was.
 
-- A new column is nullable. Rows already in the table read the property's default, so give new
-  properties a default. A new property without one makes those rows fail to read, with
-  `InvalidInput` naming the column, and `onFailure` hears a `SchemaDrift` when the column is added.
-- A renamed property looks like a new column next to an old one. Sculk warns and leaves the data in
-  the old column. Rename the column in SQL, then restart.
+- A new column holds the property's default in the rows already there, so give new properties a
+  default: `val seasonVotes: Int = 0` is added as `seasonVotes INTEGER NOT NULL DEFAULT 0`, and
+  `seasonVotes plus 1` on an old row gives 1. A default counts when it is a constant: a number, a
+  `Boolean`, text or an enum entry the same every time the class is built. A nullable property's column
+  stays nullable. When the default is the wrong value for old rows, give a
+  [backfill](#values-for-rows-already-there), or leave them null for your own migration.
+- **An added column can always be written by code that does not know it**: an older version of your
+  plugin after a downgrade, or another server still on it during a rolling update, which inserts
+  without the column, as MySQL in strict mode refuses for a `NOT NULL` column with no default. So a
+  column is `NOT NULL` only together with a `DEFAULT`. MySQL takes a text default in its expression
+  form, `DEFAULT ('none')`, and MariaDB as a plain literal. Where no `DEFAULT` can be declared, for text
+  with a backslash or a control character, the column stays nullable and an `UPDATE ... WHERE ... IS
+  NULL` with the default as a parameter fills it. A null reads as the property's default, and `plus`
+  and `minus` count it as zero.
+- The same fill runs for a column of a property that is not nullable whose rows are still null, as a
+  column added before 6.2 left them, so those rows read and count the default too.
+- A property whose default is not a constant is a nullable column. One with no default at all is
+  refused while the table has rows, because no row could be read once the column was there,
+  unless it has a backfill; on an empty table it is added.
 - A changed type, a `NOT NULL` column the entity no longer writes, a nullable property on a
-  `NOT NULL` column and a different primary key are warned about and left alone.
+  `NOT NULL` column and a different primary key are reported as `SchemaDrift` of kind `DIFFERENCE`
+  and left alone.
+- A declared index the table lacks is created; see [Indexes and unique columns](#indexes-and-unique-columns).
+  A unique one over rows that already repeat fails with `ConstraintViolated` before anything runs, and
+  so does one over a new column every old row would share a default in.
+- On PostgreSQL and SQLite the change runs in one transaction, so a failure part-way leaves the table
+  as it was. MySQL and MariaDB commit each schema change on its own: a failure there part-way, such as
+  a lost connection, leaves the steps before it applied, and opening the repository again finishes them.
+
+### Values for rows already there
+
+A property's default is what a new row starts with, which is not always right for a row that existed
+before the property did. A vote plugin adding `firstVoteRewarded = false` would otherwise pay every
+past voter their first-vote reward again. A `Backfill` gives the old rows their own value, worked out
+in the database from columns they already have, with the same fields, conditions and `caseWhen` as an
+update:
+
+```kotlin
+import studio.sculk.data.Backfill
+import studio.sculk.data.RepositoryOptions
+import studio.sculk.data.caseWhen
+
+val rewarded = field(VotePlayer::firstVoteRewarded)
+val pastVoters = caseWhen(
+    field(VotePlayer::totalVotes) gt 0L,
+    rewarded setTo true,
+    rewarded setTo false,
+)
+val options = RepositoryOptions(backfills = listOf(Backfill.of(pastVoters)))
+val players = database
+    .repository<VotePlayer, String>("vote_players", options)
+    .getOrThrow()
+```
+
+- Rows added later take the property's default; the backfill is only for the rows already there. Keep
+  it declared as long as a table from before the property may open.
+- A backfill sets a value: `setTo`, or `caseWhen` over them. `plus` and `minus`, which read the column
+  being filled, a nullable property, the key and a second backfill of one property throw
+  `IllegalArgumentException`; a condition that reads a column the same open adds is refused with
+  `SchemaRefused`, because that column holds nothing yet.
+- `Backfill.sql("tier", "${database.quote("totalVotes")} / 10")` is the escape hatch for what the
+  fields cannot say, such as arithmetic on another column. The expression is SQL you write and ship,
+  run as `SET column = (expression)`: never build it from a value, and write it for every engine you
+  support; `database.quote` writes a column name each engine reads as one. It also lets a property with no default join a table that has rows.
+- `RepositoryOptions(addedColumns = AddedColumns.NULLABLE)` adds every new column nullable with no
+  default and leaves the old rows null for your own migration, such as
+  `UPDATE vote_players SET firstVoteRewarded = (totalVotes > 0) WHERE firstVoteRewarded IS NULL`.
+  `Backfill.leaveNull("firstVoteRewarded")` does the same for one column. Sculk never fills those
+  nulls, on that start or a later one, while the option is there; reads give the property's default.
+  Keep the option, or the next open fills the rows your migration has not reached with the default.
+
+A backfill survives a server stopping half-way. On SQLite and PostgreSQL the column is added and
+filled in one transaction. MySQL and MariaDB commit each schema change on its own, so there the column
+is added nullable with no default, the backfill fills the rows where it is null, and the default is
+declared last. A start that finds the column with nulls in it runs the backfill again on those rows
+only, so the old rows never keep the default in place of their backfilled value. The column stays
+nullable there, and on MySQL a text column with a backfill also has no default: Sculk declares a
+default afterwards only as a plain literal, which MySQL refuses for text. A row written there by code
+that does not know the column holds null, reads as the default, and is backfilled on the next start.
+
+`plan.filledColumns` says how each column gets its value, as a `ColumnFill` of the column and its
+`source`: `DEFAULT`, `BACKFILL` or `LEFT_NULL`. The `UPDATE`s that fill them are in `plan.statements`,
+and a table with one still to run is not `isCurrent`.
+
+### Renamed properties
+
+Sculk cannot tell a renamed property from a new one: both look like a column to add beside a column
+the entity no longer has. It never guesses with your data. The new column is added with the default,
+the old column keeps its data, and Sculk reports a `SchemaDrift` of kind `POSSIBLE_RENAME`, which
+`plan` lists as `possibleRenames`, apart from `drift`. The rule is:
+
+- **`DIFFERENCE`** (`plan.drift`): the table certainly differs from the entity in a way Sculk will not
+  change. Treat it as a fault.
+- **`POSSIBLE_RENAME`** (`plan.possibleRenames`): in the same open, Sculk added a column and the table
+  has a column no property maps to. That is what a rename looks like, and also what an addition looks
+  like on a table that keeps an old column on purpose. Treat it as a question for whoever runs the
+  server: when it was a rename, copy the data across in SQL or a [versioned script](#versioned-scripts).
+
+So a plugin that will not run against a table that drifted can still add a column:
+
+```kotlin
+import studio.sculk.data.plan
+
+val plan = database.plan<Account, String>("accounts").getOrThrow()
+if (plan.drift.isNotEmpty()) {
+    plan.drift.forEach { logger.severe(it) }
+    return
+}
+plan.possibleRenames.forEach { logger.warning(it) }
+val checked = database.repository<Account, String>("accounts").getOrThrow()
+```
+
+### Tables you did not create
+
+A table another program or an older version of your plugin made may not match your entity. Look before
+anything changes: `inspect` reads a table's columns, types, nullability, primary key and indexes from
+the driver's metadata and changes nothing, and `plan` says what opening a repository would do.
+
+```kotlin
+import studio.sculk.data.plan
+
+val shape = database.inspect("accounts").getOrThrow()
+if (shape == null) {
+    logger.info("No accounts table yet; it will be created.")
+} else {
+    val columns = shape.columns.joinToString { "${it.name} ${it.typeName}" }
+    logger.info("accounts has $columns, keyed by ${shape.primaryKey}")
+}
+val plan = database.plan<Account, String>("accounts").getOrThrow()
+plan.statements.forEach { logger.info("would run: $it") }
+plan.refusals.forEach { logger.warning("would refuse: $it") }
+```
+
+`RepositoryOptions` chooses how a repository treats such a table. `SchemaMode.STRICT` never changes a
+table that exists: it opens one that already fits and refuses, listing every difference, one that
+lacks a column or an index, has a column of another type or nullability, another primary key, or a
+`NOT NULL` column no property writes. Extra columns the engine can fill are fine. A missing table is
+still created. `ColumnNaming.SNAKE_CASE` stores `lastSeen` in `last_seen`, so a table whose columns
+are snake case is read and written in place. Queries still name properties.
+
+```kotlin
+import studio.sculk.data.ColumnNaming
+import studio.sculk.data.RepositoryOptions
+import studio.sculk.data.SchemaMode
+
+val legacy = RepositoryOptions(
+    schema = SchemaMode.STRICT,
+    columnNames = ColumnNaming.SNAKE_CASE,
+)
+val imported = database
+    .repository<Account, String>("accounts", legacy)
+    .getOrThrow()
+val moderators = imported
+    .select(field(Account::rank) eq Rank.MODERATOR)
+    .getOrThrow()
+```
+
+`ColumnNaming` is a `fun interface`, so `ColumnNaming { property -> "acc_$property" }` maps names any
+other way; the result must be a plain identifier. `RepositoryOptions(indexes = tableIndexes { ... })`
+declares indexes alongside the mode. A `FakeDatabase` table always has the shape of the first
+repository opened on it, so test a legacy table on SQLite.
 
 ### Versioned scripts
 
@@ -571,14 +894,14 @@ plugin when plugins share a database.
 
 | Failure | When |
 | --- | --- |
-| `DatabaseFailure.ConstraintViolated` | a key is taken, or another constraint is broken |
+| `DatabaseFailure.ConstraintViolated` | a key is taken, a unique index's values repeat, or another constraint is broken |
 | `DatabaseFailure.Conflict` | a deadlock or serialization failure rolled the transaction back; running it again usually succeeds |
 | `DatabaseFailure.QueryFailed` | the engine refused a statement, a commit or a schema change, or a write in a read-only transaction |
 | `DatabaseFailure.MigrationRefused` | the history table disagrees with the scripts; nothing ran |
 | `DatabaseFailure.ConnectionFailed` | `open` could not connect |
 | `SculkFailure.Closed` | the database or its scope closed |
 | `SculkFailure.Timeout` | no connection came free within `connectionTimeout`, or another server held the migration lock for two minutes |
-| `SculkFailure.InvalidInput` | a stored row the entity cannot read, or a text key over 255 characters |
+| `SculkFailure.InvalidInput` | a stored row the entity cannot read, or a text key or indexed text over 255 characters |
 | `SculkFailure.MissingIntegration` | the driver is not installed |
 
 An entity that cannot be stored, an unknown property in `findBy` or a query, a value of the wrong
@@ -605,14 +928,16 @@ fun `a transfer moves coins between accounts`() = runTest {
 }
 ```
 
-Queries match, sort and page as on the engines, and generated keys count up the same way; Sculk's CI
-runs the same queries on the fake and on all four engines and compares the rows.
+Queries match, sort and page as on the engines, unique indexes refuse repeated values, and generated
+keys count up the same way; Sculk's CI runs the same queries on the fake and on all four engines and
+compares the rows.
 
 The fake runs transactions one at a time and throws if a repository call arrives from outside the
 open transaction, because it has no isolation to model. It has no SQL: `migrate` checks versions and
 checksums and records them exactly as an engine does, but runs no statement. Test what your scripts
 do, additive migration and engine behaviour on a real database: an SQLite file in a temporary
-folder needs no server.
+folder needs no server. `FakeDatabase(engine = DatabaseEngine.MYSQL)` reports that engine from
+`engine` and quotes as it does, for code that picks its SQL by engine; `engine` is null otherwise.
 
 ## Engines
 

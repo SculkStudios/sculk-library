@@ -29,7 +29,7 @@ pluginManagement {
 }
 
 plugins {
-    id("studio.sculk.init") version "6.1.0"
+    id("studio.sculk.init") version "6.2.0"
 }
 ```
 
@@ -82,7 +82,9 @@ my-plugin/
 ```
 
 Paper projects compile on Java 21 against the oldest Paper Sculk supports and claim `api-version: 1.21.4`; Velocity
-projects compile on Java 25. Every version in the generated files is the one this Sculk release was built and tested
+projects compile on Java 25. The `sculk { }` block ends with a commented-out `optInExperimental()`: uncomment it to use
+`@SculkExperimental` modules, such as `sculk-data`, without an `@OptIn` in every file (see
+[the Gradle plugin](/start/gradle-plugin/#use-experimental-api-without-optin)). Every version in the generated files is the one this Sculk release was built and tested
 with.
 
 <Aside type="note" title="Three Doctor warnings on Paper projects">

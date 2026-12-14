@@ -242,6 +242,103 @@ On Velocity, which has no library loader, shade Lettuce and relocate `io.lettuce
   (`ValkeyTransport(valkey, prefix = "mynetwork:net")`) when several share a Valkey.
 </Aside>
 
+## Claim once across servers
+
+`ValkeyKeys` from `sculk-valkey` gives your plugin a few atomic commands on keys of its own: every key
+lives under the prefix you open it with, so plugins sharing a Valkey never touch each other's keys.
+
+```kotlin
+val keys = ValkeyKeys.open(
+    sculk.scope,
+    valkey,
+    prefix = "myplugin",
+).getOrThrow()
+```
+
+When several servers receive the same vote, such as a receiver on every backend, exactly one of them
+should pay it.
+`setIfAbsent` sets a key only when it is not set (`SET NX PX`), and of all the servers racing for one
+key exactly one gets `true`:
+
+```kotlin
+import studio.sculk.getOrElse
+import studio.sculk.valkey.ValkeyKeys
+import studio.sculk.votifier.Vote
+import kotlin.time.Duration.Companion.days
+
+/** Pays [vote] on exactly one server, however many received it. */
+suspend fun payOnce(keys: ValkeyKeys, vote: Vote) {
+    val claim = "vote:${vote.service}:${vote.username}:${vote.timestamp}"
+    val first = keys
+        .setIfAbsent(claim, serverName, ttl = 7.days)
+        .getOrElse { failure ->
+            // Valkey did not answer: whether another server claimed it is
+            // unknown, so pay nothing now.
+            logger.warning("Vote not paid: ${failure.describe()}")
+            return
+        }
+    if (first) reward(vote.username)
+}
+```
+
+The time to live has no default, so a claim that never expires is a choice you write (`ttl = null`).
+A server that crashes between the claim and the reward loses that reward; when a claim pays out money,
+keep the claim in your database instead, behind a [unique index](/guides/databases/#indexes-and-unique-columns).
+
+| Function | Does |
+| --- | --- |
+| `find(key)` | the value, or null when the key is not set or expired |
+| `set(key, value, ttl)` | sets it, for `ttl` or until deleted |
+| `setIfAbsent(key, value, ttl)` | sets it only when not set; true for the one caller that did |
+| `delete(key)`, `compareAndDelete(key, expected)` | deletes it; the second only while it holds `expected` |
+| `expire(key, ttl)`, `compareAndExpire(key, expected, ttl)` | makes it expire `ttl` from now; the second only while it holds `expected` |
+| `increment(key, by, ttl)` | adds to a counter and returns it; `ttl` starts a window on the first increment |
+
+Every command suspends without blocking a thread. A command Valkey does not answer within
+`commandTimeout` fails with `Timeout` and may still have run; a key that is empty or over 1024
+characters fails with `InvalidInput`, since keys are often built from what players send.
+
+## Cross-server locks
+
+`ValkeyLocks` holds a lock on one server of the network at a time, such as for the job that starts
+the daily event, which must run once however many servers are up. Player data does not need one: with
+handoff on it keeps [one owner per profile](/guides/player-data/#networks) through its own leases, which a
+Valkey lock would not take part in.
+
+```kotlin
+import studio.sculk.valkey.ValkeyKeys
+import studio.sculk.valkey.ValkeyLocks
+import kotlin.time.Duration.Companion.seconds
+
+suspend fun startTodaysEvent(keys: ValkeyKeys) {
+    val locks = ValkeyLocks(keys)
+    locks.withLock("daily-event", lease = 10.seconds, wait = 5.seconds) {
+        startDailyEvent()
+    }.getOrThrow()
+}
+```
+
+`withLock` waits up to `wait` for the lock, renews its lease every third of it while the block runs,
+and releases it when the block ends, however it ends. It fails with `Timeout` when another server held
+the lock throughout. `tryLock(name, lease, scope)` takes it only when it is free and returns null
+otherwise; the lock it returns is renewed until you `release()` it or its scope closes.
+
+A lock is a key holding a random token: it is released only while it still holds its holder's token,
+so a server whose lease ran out never releases its successor's lock, and a server that crashed holds
+it for at most one lease. What it does not promise:
+
+- It runs on one Valkey node. It is not Redlock, and a failover to a replica that had not received the
+  key yet can hand the lock to two servers.
+- It does not fence. A server paused past its lease, by a long garbage collection or a network outage,
+  can still be inside the block while another server holds the lock. When a renewal finds the lock
+  gone, `withLock` cancels the block and fails with `OperationFailed`, but work already done stays
+  done. Guard the write that must not happen twice in the store it changes as well, such as a database
+  `update` with a condition.
+
+`FakeValkey` from the module's `testing` package holds keys in memory, with expiry by a clock you pass,
+so a test moves a `FakeClock` past a time to live. Each `keys(prefix)` call is one more server sharing
+it, and `faults` fails or times out chosen commands.
+
 ## What the signature protects
 
 A receiver checks each frame's size, version and HMAC-SHA256 signature before it decodes anything,

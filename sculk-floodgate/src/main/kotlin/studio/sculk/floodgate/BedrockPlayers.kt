@@ -23,6 +23,26 @@ public interface BedrockPlayers {
 
     /** Every Bedrock player connected now. */
     public val online: List<BedrockPlayer>
+
+    /**
+     * The prefix Floodgate puts before the name of a Bedrock player whose account is not linked, such
+     * as `.`, as Floodgate's API reports it; empty when Floodgate is set to add none.
+     */
+    public val usernamePrefix: String
+
+    /**
+     * Whether [name] starts with [usernamePrefix], as an unlinked Bedrock player's name does; always
+     * false when the prefix is empty. A hint, not proof: a Java name can start with the same
+     * characters when the prefix is one Java names allow, such as `_`.
+     */
+    public fun isBedrockName(name: String): Boolean = usernamePrefix.isNotEmpty() && name.startsWith(usernamePrefix)
+
+    /**
+     * [name] without [usernamePrefix] when [isBedrockName], otherwise [name] unchanged. What remains is
+     * the gamertag as the server knows it: Floodgate cuts the whole name to 16 characters and, by
+     * default, turns the gamertag's spaces into underscores.
+     */
+    public fun stripPrefix(name: String): String = if (isBedrockName(name)) name.substring(usernamePrefix.length) else name
 }
 
 /** A connected Bedrock player, as Floodgate reported them when they joined. Immutable. */

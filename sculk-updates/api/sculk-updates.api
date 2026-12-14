@@ -106,6 +106,27 @@ public final class studio/sculk/update/UpdateSource$Hangar : studio/sculk/update
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class studio/sculk/update/UpdateSource$Json : studio/sculk/update/UpdateSource {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/update/UpdateSource$Json;
+	public static synthetic fun copy$default (Lstudio/sculk/update/UpdateSource$Json;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/update/UpdateSource$Json;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getEndpoint ()Ljava/lang/String;
+	public fun getPage ()Ljava/lang/String;
+	public final fun getPageField ()Ljava/lang/String;
+	public fun getService ()Ljava/lang/String;
+	public final fun getUrl ()Ljava/lang/String;
+	public final fun getVersionField ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class studio/sculk/update/UpdateSource$Modrinth : studio/sculk/update/UpdateSource {
 	public fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/util/Set;Ljava/lang/String;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/util/Set;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -123,6 +144,23 @@ public final class studio/sculk/update/UpdateSource$Modrinth : studio/sculk/upda
 	public final fun getProject ()Ljava/lang/String;
 	public fun getService ()Ljava/lang/String;
 	public final fun getTypes ()Ljava/util/Set;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/update/UpdateSource$PlainText : studio/sculk/update/UpdateSource {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/update/UpdateSource$PlainText;
+	public static synthetic fun copy$default (Lstudio/sculk/update/UpdateSource$PlainText;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/update/UpdateSource$PlainText;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getEndpoint ()Ljava/lang/String;
+	public fun getPage ()Ljava/lang/String;
+	public fun getService ()Ljava/lang/String;
+	public final fun getUrl ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

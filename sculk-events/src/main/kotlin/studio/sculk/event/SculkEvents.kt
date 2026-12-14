@@ -20,6 +20,9 @@ import kotlin.time.Duration.Companion.seconds
  *
  * A handler that throws is reported with the event type and never stops the others. Every
  * handler is owned by the scope it was registered from and ends with it.
+ *
+ * Code that takes a `SculkEvents` or `AwaitableEvents` is tested with a [LocalEventBus], firing the
+ * events the code listens for.
  */
 @SculkStable
 public interface SculkEvents {
@@ -53,6 +56,23 @@ public interface SculkEvents {
      * closing the handle unregisters it.
      */
     public fun <E : Any> observe(type: KClass<E>, includeCancelled: Boolean = false, handler: suspend (E) -> Unit): SculkHandle
+
+    /**
+     * Fires [event], one the plugin defines, to every handler on the server, other plugins' included, and
+     * suspends until the handlers that decide it have run. Returns false when one cancelled it and true
+     * otherwise: always true for an event that cannot be cancelled.
+     *
+     * The platform decides where it fires. On Paper, Folia and Canvas a synchronous Bukkit event fires in
+     * its owner's context, the player's or entity's thread for their events, the block's region for block
+     * events, the global thread for any other, inline when the caller already owns it; an asynchronous one
+     * (constructed with `isAsync = true`) fires on Async, never on a tick thread, where Paper refuses it.
+     * On Velocity it goes through the proxy's event manager, and a denied result counts as cancelled.
+     * A [LocalEventBus] fires it to its own handlers. An implementation that cannot fire events throws
+     * [UnsupportedOperationException].
+     */
+    @SculkExperimental
+    public suspend fun call(event: Any): Boolean =
+        throw UnsupportedOperationException("${this::class.simpleName} cannot fire events; fire them through the runtime's events.")
 }
 
 /** Events whose firer waits for handlers to finish, so a suspending handler may still decide them. */

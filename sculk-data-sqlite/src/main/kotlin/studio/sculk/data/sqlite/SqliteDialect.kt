@@ -33,6 +33,9 @@ internal object SqliteDialect : Dialect {
         return "INTEGER PRIMARY KEY AUTOINCREMENT"
     }
 
+    // SQLite changes a column only by rebuilding its table, so a default is declared only when a column is added.
+    override fun setDefault(table: String, column: String, type: ColumnType, key: Boolean, value: Any): String? = null
+
     override fun upsert(table: String, columns: List<String>, key: String): String =
         DriverSupport.onConflictUpsert(this, table, columns, key)
 

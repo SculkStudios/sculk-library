@@ -19,7 +19,12 @@ import studio.sculk.paper.OwnerTasks
  * Draws on a real player. Scoreboard writes go to the global region on Canvas, which requires them
  * there, and run inline on Paper; assigning the player's board stays on the player's thread.
  */
-internal class PaperSink(private val tasks: OwnerTasks, private val player: Player, private val names: NameBoards) : HudSink {
+internal class PaperSink(
+    private val tasks: OwnerTasks,
+    private val player: Player,
+    private val names: NameBoards,
+    private val lanes: ActionBarLanes? = null,
+) : HudSink {
     private val bars = HashMap<String, BossBar>()
 
     // Written on the global tick on Canvas and read on the player's thread.
@@ -37,8 +42,9 @@ internal class PaperSink(private val tasks: OwnerTasks, private val player: Play
     private var filled: Shown.Sidebar? = null
     private var filledInto: Objective? = null
 
+    // Through the lane, so a message or a warmup holding the bar keeps it until it ends.
     override fun actionBar(text: Component) {
-        player.sendActionBar(text)
+        if (lanes == null) player.sendActionBar(text) else lanes.hud(player, text)
     }
 
     override fun bar(id: String, shown: Shown.Bar?) {

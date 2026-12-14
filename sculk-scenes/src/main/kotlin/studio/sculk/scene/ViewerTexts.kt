@@ -3,6 +3,7 @@ package studio.sculk.scene
 import net.kyori.adventure.text.Component
 import studio.sculk.SculkHandle
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.text.Text
 import java.util.UUID
 
 /**
@@ -34,4 +35,13 @@ public interface ViewerText : SculkHandle {
 
     /** Sends [text] to [viewer], if their client has the entity and was last sent something else. */
     public fun send(viewer: UUID, text: Component)
+}
+
+/**
+ * Sends [template] rendered with [text] to [viewer], as [ViewerText.send] sends a component. [template]
+ * is trusted MiniMessage; [values] enter it as placeholders, never parsed as markup.
+ */
+@SculkExperimental
+public fun ViewerText.send(viewer: UUID, template: String, values: Map<String, Any?> = emptyMap(), text: Text = Text.DEFAULT) {
+    send(viewer, text.render(template, values))
 }

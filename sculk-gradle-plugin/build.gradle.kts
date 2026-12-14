@@ -32,6 +32,8 @@ dependencies {
     implementation(libs.gradle.shadow)
     implementation(libs.gradle.run.task)
     compileOnly(project(":sculk-core"))
+    // Only for sculk { optInExperimental() }, which names Kotlin's compile task type once the build has applied Kotlin.
+    compileOnly(libs.gradle.kotlin.api)
     testImplementation(project(":sculk-core"))
     // run-task and Shadow call Kotlin DSL extensions, which a real build supplies and ProjectBuilder does not.
     testRuntimeOnly(gradleKotlinDsl())
@@ -134,6 +136,7 @@ val functionalTestTask = tasks.register<Test>("functionalTest") {
     systemProperty("sculk.velocityApi", libs.versions.velocity.get())
     systemProperty("sculk.kotlinVersion", libs.versions.kotlin.get())
     systemProperty("sculk.kspVersion", libs.versions.ksp.get())
+    systemProperty("sculk.serializationVersion", libs.versions.serialization.get())
     // An anchor above the floor whose API is still Java 21 bytecode, for the compatibility fixture.
     systemProperty("sculk.paperApiNewer", serverMatrix().paper.first { it.version == "1.21.11" }.apiVersion)
     systemProperty("sculk.testKitDir", gradle.gradleUserHomeDir.resolve("sculk-testkit").absolutePath)

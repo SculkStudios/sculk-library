@@ -28,13 +28,18 @@ public interface Prompts {
      * ([Answer.Reason.CLOSED]), something replaces it ([Answer.Reason.REPLACED]), they leave
      * ([Answer.Reason.LEFT]), the timeout passes ([Answer.Reason.TIMED_OUT]) or the runtime closes
      * ([Answer.Reason.SHUT_DOWN]), and with [Answer.Reason.UNSUPPORTED] when no allowed surface can ask it.
+     * Call from a coroutine on any thread: what is shown opens on [player]'s own thread, and the caller
+     * resumes in its own context.
      */
     public suspend fun text(player: Player, question: TextQuestion): Answer<String>
 
-    /** Asks [player] yes or no, in a dialog, a menu, then chat; ends as [text] does. */
+    /** Asks [player] yes or no, in a dialog, a menu, then chat, from any thread as [text] does; ends as [text] does. */
     public suspend fun confirm(player: Player, question: ConfirmQuestion): Answer<Boolean>
 
-    /** Asks [player] for one of the question's options, in a dialog, a menu of pages, then chat; ends as [text] does. */
+    /**
+     * Asks [player] for one of the question's options, in a dialog, a menu of pages, then chat, from any thread
+     * as [text] does; ends as [text] does.
+     */
     public suspend fun <T> choose(player: Player, question: ChoiceQuestion<T>): Answer<T>
 }
 

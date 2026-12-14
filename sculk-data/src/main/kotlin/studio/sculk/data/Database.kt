@@ -4,6 +4,7 @@ import kotlinx.coroutines.future.future
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.serializer
 import studio.sculk.FailureReporter
+import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
@@ -33,10 +34,32 @@ public interface Database : SculkHandle {
     public val isClosed: Boolean
 
     /**
+     * The engine this database runs on, for the SQL a repository cannot express, such as `VACUUM INTO`
+     * on SQLite; null for a driver that names none ([DatabaseDriver.engine]).
+     */
+    public val engine: DatabaseEngine? get() = null
+
+    /**
+     * [identifier] quoted as this database's engine quotes a table or column name, so a reserved word
+     * such as `order` is taken as a name: backticks on MySQL and MariaDB, double quotes elsewhere. For
+     * names in SQL given to [connection]; values go in as parameters, never quoted into the text.
+     *
+     * Throws [IllegalArgumentException] when [identifier] is not a plain identifier: ASCII letters,
+     * digits and underscores, starting with a letter or underscore, at most 63 characters.
+     */
+    public fun quote(identifier: String): String {
+        EntitySchema.identifier(identifier, "identifier")
+        val mark = if (engine == DatabaseEngine.MYSQL || engine == DatabaseEngine.MARIADB) '`' else '"'
+        return DriverSupport.quote(identifier, mark)
+    }
+
+    /**
      * A repository of [entity] rows in [table], keyed by the property marked [Id], whose type [id]
-     * serialises. The table is created when missing and given a column for each property it lacks;
-     * nothing is ever dropped or retyped, and what cannot be migrated is reported to the database's
-     * `onFailure` as [DatabaseFailure.SchemaDrift].
+     * serialises. The table is created when missing and given a column for each property it lacks
+     * ([SchemaMode.EVOLVE]); nothing is ever dropped or retyped, and what cannot be migrated is
+     * reported to the database's `onFailure` as [DatabaseFailure.SchemaDrift]. A table with rows that
+     * lacks a property with no default is refused with [DatabaseFailure.SchemaRefused], changing
+     * nothing, since no row could be read once the column was added.
      *
      * Throws [IllegalArgumentException] when [entity] cannot be stored: it is not a class, has a
      * property that is not a boolean, number, character, string, enum or a value class over one of
@@ -48,6 +71,71 @@ public interface Database : SculkHandle {
         id: KSerializer<K>,
         table: String,
     ): SculkResult<Repository<T, K>>
+
+    /**
+     * [repository] with [options]: the indexes its table declares, how it treats a table that differs
+     * from [entity] ([SchemaMode]), and the column each property is stored in ([ColumnNaming]).
+     *
+     * Each declared index the table lacks is created, under a name derived from the table and its
+     * properties; one already there is left as it is, and an index no longer declared is never dropped.
+     * On MySQL and MariaDB a text column the table already has as unbounded `TEXT` is changed to
+     * `VARCHAR(255)` before an index over it is created; one holding longer values, or with a default,
+     * is refused naming the change to make by hand.
+     *
+     * The whole change is planned before any of it runs, and when any part of it would be refused,
+     * none runs and the repository fails with [DatabaseFailure.SchemaRefused] listing every reason; a
+     * unique index over rows that already repeat fails with [DatabaseFailure.ConstraintViolated], also
+     * before anything runs. On engines whose schema changes roll back (PostgreSQL and SQLite) the plan
+     * runs in one transaction, so a failure part-way leaves the table as it was. MySQL and MariaDB
+     * commit each schema change on its own, so a failure there part-way, such as a lost connection,
+     * leaves the steps before it applied; opening the repository again finishes the plan.
+     *
+     * Throws [IllegalArgumentException] as [repository] does; for an index over a property the entity
+     * lacks, over the key alone, over more text properties than [TableIndex.MAX_TEXT_PROPERTIES], wider
+     * than [TableIndex.MAX_KEY_BYTES], or declared twice; and when [ColumnNaming] gives a name that is
+     * not a plain identifier or two that differ only in case. A [Database] that cannot honour [options]
+     * fails with [studio.sculk.SculkFailure.UnsupportedCapability].
+     */
+    public suspend fun <T : Any, K : Any> repository(
+        entity: KSerializer<T>,
+        id: KSerializer<K>,
+        table: String,
+        options: RepositoryOptions,
+    ): SculkResult<Repository<T, K>> = when {
+        options.schema != SchemaMode.EVOLVE || options.columnNames !== ColumnNaming.PROPERTY ->
+            SculkFailure.UnsupportedCapability("repository options", "$this supports only the default schema mode and column names")
+
+        options.indexes.isNotEmpty() -> SculkFailure.UnsupportedCapability("table indexes", "$this does not create indexes")
+
+        else -> repository(entity, id, table)
+    }
+
+    /**
+     * What [repository] with [options] would do to [table], without doing it: the statements it would
+     * run, the drift it would report and why it would refuse. Reads only the table's metadata and, when
+     * the plan depends on them, whether it has rows and whether a unique index would repeat values.
+     *
+     * Throws [IllegalArgumentException] as [repository] does. Fails with [DatabaseFailure] when the
+     * table cannot be read.
+     */
+    public suspend fun <T : Any, K : Any> plan(
+        entity: KSerializer<T>,
+        id: KSerializer<K>,
+        table: String,
+        options: RepositoryOptions = RepositoryOptions.DEFAULT,
+    ): SculkResult<SchemaPlan> = SculkFailure.UnsupportedCapability("schema plans", "$this does not plan schema changes")
+
+    /**
+     * The table named [table] as the engine reports it through JDBC metadata: its columns, types,
+     * nullability, primary key and indexes; null when there is no such table. Reads only metadata and
+     * changes nothing, so it is safe on a table another program owns. The name is matched as given,
+     * then in lower and in upper case, as engines fold unquoted names differently.
+     *
+     * Throws [IllegalArgumentException] when [table] is blank. Fails with [DatabaseFailure] when the
+     * metadata cannot be read.
+     */
+    public suspend fun inspect(table: String): SculkResult<TableShape?> =
+        SculkFailure.UnsupportedCapability("table inspection", "$this does not inspect tables")
 
     /**
      * Runs [block] in one transaction: every repository of this database called inside it, from any
@@ -173,3 +261,20 @@ public interface Database : SculkHandle {
 @SculkExperimental
 public suspend inline fun <reified T : Any, reified K : Any> Database.repository(table: String): SculkResult<Repository<T, K>> =
     repository(serializer<T>(), serializer<K>(), table)
+
+/**
+ * [Database.repository] with the serializers of [T] and [K] and [options]:
+ * `database.repository<VotePlayer, String>("vote_players", RepositoryOptions(schema = SchemaMode.STRICT))`.
+ */
+@SculkExperimental
+public suspend inline fun <reified T : Any, reified K : Any> Database.repository(
+    table: String,
+    options: RepositoryOptions,
+): SculkResult<Repository<T, K>> = repository(serializer<T>(), serializer<K>(), table, options)
+
+/** [Database.plan] with the serializers of [T] and [K]. */
+@SculkExperimental
+public suspend inline fun <reified T : Any, reified K : Any> Database.plan(
+    table: String,
+    options: RepositoryOptions = RepositoryOptions.DEFAULT,
+): SculkResult<SchemaPlan> = plan(serializer<T>(), serializer<K>(), table, options)

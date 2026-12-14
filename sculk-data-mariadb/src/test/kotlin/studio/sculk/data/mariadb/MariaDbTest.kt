@@ -7,7 +7,11 @@ import org.junit.jupiter.api.Test
 import studio.sculk.SculkFailure
 import studio.sculk.Secret
 import studio.sculk.data.ColumnType
+import studio.sculk.data.DatabaseConfig
+import studio.sculk.data.DatabaseEngine
+import studio.sculk.data.DatabaseTls
 import studio.sculk.getOrThrow
+import java.nio.file.Path
 
 class MariaDbTest {
     @Test
@@ -48,5 +52,53 @@ class MariaDbTest {
         assertEquals("INT NOT NULL AUTO_INCREMENT PRIMARY KEY", MariaDbDialect.generatedKey(ColumnType.INTEGER))
         assertEquals("RETURNING `id`", MariaDbDialect.returning("id"))
         assertEquals("LIMIT 18446744073709551615 OFFSET ?", MariaDbDialect.limit(limit = false, offset = true))
+    }
+
+    @Test
+    fun `an index statement quotes its names and needs no IF NOT EXISTS`() {
+        assertEquals(
+            "CREATE UNIQUE INDEX `votes_player_site_key` ON `votes` (`player`, `site`)",
+            MariaDbDialect.createIndex("votes", "votes_player_site_key", listOf("player", "site"), unique = true),
+        )
+        assertEquals(
+            "CREATE INDEX `votes_votedAt_idx` ON `votes` (`votedAt`)",
+            MariaDbDialect.createIndex("votes", "votes_votedAt_idx", listOf("votedAt"), unique = false),
+        )
+    }
+
+    @Test
+    fun `a column's default is a literal, on unbounded TEXT too, and is set in place without restating the column`() {
+        assertEquals("-7", MariaDbDialect.columnDefault(ColumnType.INTEGER, key = false, -7))
+        assertEquals("FALSE", MariaDbDialect.columnDefault(ColumnType.BOOLEAN, key = false, false))
+        assertEquals("'Steve'", MariaDbDialect.columnDefault(ColumnType.TEXT, key = true, "Steve"))
+        assertEquals("'Steve'", MariaDbDialect.columnDefault(ColumnType.TEXT, key = false, "Steve"))
+        assertEquals(null, MariaDbDialect.columnDefault(ColumnType.TEXT, key = true, "a\\b"))
+        assertEquals(
+            "ALTER TABLE `players` ALTER COLUMN `tag` SET DEFAULT 'new'",
+            MariaDbDialect.setDefault("players", "tag", ColumnType.TEXT, key = false, "new"),
+        )
+        assertEquals(
+            "ALTER TABLE `players` ALTER COLUMN `rewarded` SET DEFAULT FALSE",
+            MariaDbDialect.setDefault("players", "rewarded", ColumnType.BOOLEAN, key = false, false),
+        )
+    }
+
+    @Test
+    fun `each tls choice sets MariaDB Connector J's own sslMode and the default leaves the driver's`() {
+        val expected = mapOf(
+            DatabaseTls.DEFAULT to null,
+            DatabaseTls.DISABLED to "disable",
+            DatabaseTls.PREFERRED to "allow",
+            DatabaseTls.REQUIRED to "trust",
+            DatabaseTls.VERIFY_CA to "verify-ca",
+            DatabaseTls.VERIFY_FULL to "verify-full",
+        )
+        for ((tls, mode) in expected) {
+            val config = DatabaseConfig(engine = DatabaseEngine.MARIADB, host = "db", database = "game", tls = tls)
+
+            val settings = MariaDb.prepare(config.toSettings(Path.of("plugins/Game"), MariaDb).getOrThrow())
+
+            assertEquals(mode, settings.properties["sslMode"], tls.name)
+        }
     }
 }

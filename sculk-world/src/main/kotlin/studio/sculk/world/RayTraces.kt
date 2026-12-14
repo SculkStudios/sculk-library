@@ -149,6 +149,8 @@ public object RayTraces {
     /**
      * Traces from [entity]'s eyes along where it looks, as [trace] does, skipping [entity] itself.
      * [SculkFailure.InvalidInput] when the entity was removed before its eyes could be read.
+     * Call from a coroutine on any thread: the eyes are read on [entity]'s own thread and the ray traced as
+     * [trace] traces it.
      */
     public suspend fun fromEyes(entity: LivingEntity, maxDistance: Double, options: RayOptions = RayOptions()): SculkResult<RayResult> {
         val eyes = withEntity(entity) { entity.eyeLocation }

@@ -6,6 +6,7 @@ import com.github.jengelman.gradle.plugins.shadow.transformers.KotlinModuleMetad
 import org.gradle.api.GradleException
 import org.gradle.api.Plugin
 import org.gradle.api.Project
+import org.gradle.api.Task
 import org.gradle.api.artifacts.Configuration
 import org.gradle.api.artifacts.ModuleDependency
 import org.gradle.api.artifacts.ResolvedDependency
@@ -16,11 +17,14 @@ import org.gradle.api.attributes.LibraryElements
 import org.gradle.api.attributes.Usage
 import org.gradle.api.attributes.java.TargetJvmEnvironment
 import org.gradle.api.file.DuplicatesStrategy
+import org.gradle.api.file.RegularFile
 import org.gradle.api.file.SourceDirectorySet
 import org.gradle.api.plugins.JavaPlugin
+import org.gradle.api.plugins.JavaPluginExtension
 import org.gradle.api.provider.Provider
 import org.gradle.api.specs.Spec
 import org.gradle.api.tasks.SourceSetContainer
+import org.gradle.api.tasks.TaskProvider
 import org.gradle.jvm.tasks.Jar
 import org.gradle.jvm.toolchain.JavaLanguageVersion
 import org.gradle.jvm.toolchain.JavaToolchainService
@@ -28,13 +32,16 @@ import org.gradle.jvm.toolchain.JvmVendorSpec
 import org.gradle.language.base.plugins.LifecycleBasePlugin
 import studio.sculk.annotation.SculkStable
 import studio.sculk.tooling.MinecraftVersions
+import studio.sculk.tooling.MinimizeRules
 import studio.sculk.tooling.Packaging
 import studio.sculk.tooling.PluginDependency
 import studio.sculk.tooling.PluginFlavour
 import studio.sculk.tooling.PluginLayout
 import studio.sculk.tooling.PluginMetadataFiles
 import studio.sculk.tooling.SculkModules
+import studio.sculk.tooling.doctor.PluginJarCheck
 import studio.sculk.tooling.metrics.BStats
+import studio.sculk.tooling.obfuscate.Obfuscation
 import studio.sculk.tooling.pack.PackEmbedding
 import studio.sculk.tooling.pack.PackFormats
 import studio.sculk.tooling.pack.PackSettings
@@ -58,6 +65,7 @@ public abstract class SculkPlugin : Plugin<Project> {
         configureTasks(project, sculk, classpaths)
         configureRunTasks(project, sculk)
         configureCodegen(project, sculk)
+        configureOptIn(project, sculk)
     }
 
     private fun applyConventions(project: Project, sculk: SculkExtension) {
@@ -100,6 +108,11 @@ public abstract class SculkPlugin : Plugin<Project> {
         sculk.metrics.bstatsVersion.convention(BStats.VERSION)
         sculk.metrics.metricsClass.convention(sculk.mainClass.map(BStats::defaultMetricsClass))
         sculk.codegen.convention(false)
+        sculk.optInExperimental.convention(false)
+        sculk.minimize.convention(false)
+        sculk.obfuscation.enabled.convention(false)
+        sculk.obfuscation.proguardVersion.convention(Obfuscation.PROGUARD_VERSION)
+        sculk.doctor.metadataVersion.convention(false)
         pack.assetsClass.convention(
             sculk.mainClass.map { PluginLayout.mainPackage(it).let { pkg -> if (pkg.isEmpty()) "Assets" else "$pkg.Assets" } },
         )
@@ -323,14 +336,23 @@ public abstract class SculkPlugin : Plugin<Project> {
         }.orElse(emptyList())
         val relocations = libraryRelocations.zip(metricsRelocations) { libraries, bstats -> libraries + bstats }
         tasks.named(JavaPlugin.JAR_TASK_NAME, Jar::class.java) { it.archiveClassifier.set("plain") }
+        val minimizing = sculk.minimize.zip(shading(sculk)) { wanted, shading -> wanted && shading }
+        val minimizeRoots = tasks.register("sculkMinimizeRoots", MinimizeRoots::class.java) {
+            it.description = "Lists the integration adapters sculk { minimize() } keeps, which Sculk loads by name."
+            it.minimizing.set(minimizing)
+            it.libraries.from(classpaths.shade)
+            it.rootsJar.set(project.layout.buildDirectory.file("sculk/minimize-roots.jar"))
+        }
         val shadowJar = tasks.named(SHADOW_JAR, ShadowJar::class.java) { shadow ->
-            shadow.archiveClassifier.set("")
+            shadow.archiveClassifier.set(sculk.obfuscation.enabled.map { if (it) UNOBFUSCATED else "" })
             shadow.configurations.set(listOf(classpaths.shade))
             // Gradle drops duplicates before Shadow's transformers see them, so merged files must be let through.
-            shadow.filesMatching(listOf("META-INF/services/**", "META-INF/*.kotlin_module")) {
+            shadow.filesMatching(listOf("META-INF/services/**", "META-INF/*.kotlin_module") + MergedLicenceTexts.PATTERNS) {
                 it.duplicatesStrategy = DuplicatesStrategy.INCLUDE
             }
             shadow.mergeServiceFiles()
+            shadow.transform(MergedLicenceTexts::class.java)
+            shadow.exclude(MinimizeRules.DEAD_FILES)
             shadow.dependencies { filter -> filter.exclude(CarriedByVelocityRuntime(classpaths.carried)) }
             // Rewrites .kotlin_module files so relocated top-level declarations stay discoverable.
             shadow.transform(KotlinModuleMetadataTransformer::class.java)
@@ -341,9 +363,12 @@ public abstract class SculkPlugin : Plugin<Project> {
                     pairs.map { (from, to) -> SimpleRelocator(from, to, emptyList(), excludes.filter { it != ".**" }) }
                 },
             )
+            ShadedMinimize.configure(shadow, classpaths.shade, minimizing, sculk.minimizeKeeps, minimizeRoots.flatMap { it.rootsJar })
         }
-        tasks.named(LifecycleBasePlugin.ASSEMBLE_TASK_NAME) { it.dependsOn(shadowJar) }
-        SculkPublishing.register(project, sculk, shadowJar.flatMap { it.archiveFile })
+        val plainJar = tasks.named(JavaPlugin.JAR_TASK_NAME, Jar::class.java).flatMap { it.archiveFile }
+        val finalJar = configureObfuscation(project, sculk, shadowJar, plainJar)
+        tasks.named(LifecycleBasePlugin.ASSEMBLE_TASK_NAME) { it.dependsOn(shadowJar, finalJar) }
+        SculkPublishing.register(project, sculk, finalJar)
         configureResourcePack(project, sculk, sourceSets)
 
         val compileArtifacts = classpaths.compile.incoming.artifacts.resolvedArtifacts
@@ -353,7 +378,6 @@ public abstract class SculkPlugin : Plugin<Project> {
                 id != null && SculkCompatibility.isServerApi(id.group, id.module)
             }.map { it.file }
         }
-        val plainJar = tasks.named(JavaPlugin.JAR_TASK_NAME, Jar::class.java).flatMap { it.archiveFile }
         tasks.register("sculkCompatibility", SculkCompatibility::class.java) {
             it.group = LifecycleBasePlugin.VERIFICATION_GROUP
             it.description = "Reports the Paper API the plugin uses that is missing or experimental on the versions it claims."
@@ -400,7 +424,7 @@ public abstract class SculkPlugin : Plugin<Project> {
                     }
                 },
             )
-            it.pluginJar.set(shadowJar.flatMap { task -> task.archiveFile })
+            it.pluginJar.set(finalJar)
             it.libraries.set(loaded.map { libraries -> libraries.map(ResolvedLibrary::encode) })
             it.libraryJars.from(classpaths.library)
             it.shaded.set(
@@ -423,6 +447,9 @@ public abstract class SculkPlugin : Plugin<Project> {
             it.compatibilityIgnores.set(sculk.compatibility.ignored)
             it.textReport.set(project.layout.buildDirectory.file("reports/sculk/doctor.txt"))
             it.jsonReport.set(project.layout.buildDirectory.file("reports/sculk/doctor.json"))
+            it.pluginChecks.set(project.provider { sculk.doctor.pluginChecks(sculk.pluginVersion.get()) })
+            // A check is code from the build script, which no input fingerprints; the jar is read again every build.
+            it.outputs.upToDateWhen(NoPluginChecks(it.pluginChecks))
         }
         val translations = tasks.register("sculkTranslations", SculkTranslations::class.java) {
             it.group = LifecycleBasePlugin.VERIFICATION_GROUP
@@ -438,7 +465,90 @@ public abstract class SculkPlugin : Plugin<Project> {
             it.styles.set(spec.styles)
             it.report.set(project.layout.buildDirectory.file("reports/sculk/translations.txt"))
         }
-        tasks.named(LifecycleBasePlugin.CHECK_TASK_NAME) { it.dependsOn(doctor, translations) }
+        val probe = registerProbe(project, sculk, finalJar)
+        tasks.named(LifecycleBasePlugin.CHECK_TASK_NAME) { task ->
+            task.dependsOn(doctor, translations)
+            task.dependsOn(sculk.doctor.probeClass.map { listOf(probe) }.orElse(emptyList()))
+        }
+    }
+
+    /**
+     * Registers `sculkObfuscate` and returns the jar the server loads: the obfuscated one when the plugin is obfuscated,
+     * otherwise the shaded one.
+     */
+    private fun configureObfuscation(
+        project: Project,
+        sculk: SculkExtension,
+        shadowJar: TaskProvider<ShadowJar>,
+        plainJar: Provider<RegularFile>,
+    ): Provider<RegularFile> {
+        val obfuscation = sculk.obfuscation
+        val configurations = project.configurations
+        val dependencies = project.dependencies
+        // ProGuard is GPL-2.0: resolved here, in the author's build, and run as a separate program; never a dependency of Sculk.
+        val proguard = configurations.create(PROGUARD) {
+            it.isCanBeConsumed = false
+            it.isCanBeResolved = true
+            it.description = "ProGuard, which sculk { obfuscate { } } runs as a separate program over the plugin's own classes."
+            it.defaultDependencies { added ->
+                added.add(dependencies.create("${Obfuscation.PROGUARD_MODULE}:${obfuscation.proguardVersion.get()}"))
+            }
+            runtimeAttributes(project, it)
+        }
+        val releaseName = shadowJar.flatMap { task ->
+            task.archiveBaseName.zip(task.archiveVersion.orElse("")) { base, version -> if (version.isEmpty()) base else "$base-$version" }
+        }
+        obfuscation.mappingFile.convention(
+            project.layout.buildDirectory.zip(releaseName) { dir, name -> dir.file("sculk/mapping/$name.txt") },
+        )
+        val toolchains = project.extensions.getByType(JavaToolchainService::class.java)
+        val toolchain = project.extensions.getByType(JavaPluginExtension::class.java).toolchain
+        val obfuscate = project.tasks.register("sculkObfuscate", SculkObfuscate::class.java) {
+            it.group = GROUP
+            it.description = "Renames the plugin's own classes in the finished jar with ProGuard and writes the mapping."
+            it.inputJar.set(shadowJar.flatMap { task -> task.archiveFile })
+            it.pluginClasses.set(plainJar)
+            it.libraries.from(
+                configurations.named(JavaPlugin.COMPILE_CLASSPATH_CONFIGURATION_NAME),
+                configurations.named(JavaPlugin.RUNTIME_CLASSPATH_CONFIGURATION_NAME),
+            )
+            it.proguardClasspath.from(proguard)
+            it.keeps.set(obfuscation.keeps)
+            it.rules.set(obfuscation.rules)
+            it.rulesFiles.from(obfuscation.rulesFiles)
+            it.probeClass.set(sculk.doctor.probeClass)
+            it.javaLauncher.convention(toolchains.launcherFor(toolchain))
+            it.outputJar.set(
+                shadowJar.flatMap { task -> task.destinationDirectory }.zip(releaseName) { dir, name -> dir.file("$name.jar") },
+            )
+            it.mappingFile.set(obfuscation.mappingFile)
+        }
+        val obfuscated = obfuscate.flatMap { it.outputJar }
+        val shaded = shadowJar.flatMap { it.archiveFile }
+        return obfuscation.enabled.flatMap { enabled -> if (enabled) obfuscated else shaded }
+    }
+
+    private fun registerProbe(project: Project, sculk: SculkExtension, finalJar: Provider<RegularFile>): TaskProvider<SculkProbe> {
+        val configurations = project.configurations
+        val toolchains = project.extensions.getByType(JavaToolchainService::class.java)
+        val toolchain = project.extensions.getByType(JavaPluginExtension::class.java).toolchain
+        val obfuscate = project.tasks.named("sculkObfuscate", SculkObfuscate::class.java)
+        val noMapping = project.layout.buildDirectory.file(project.provider<String> { null })
+        return project.tasks.register("sculkProbe", SculkProbe::class.java) {
+            it.group = LifecycleBasePlugin.VERIFICATION_GROUP
+            it.description = "Loads the finished plugin jar beside its libraries and runs the probe sculk { doctor { probe() } } names."
+            it.pluginJar.set(finalJar)
+            it.libraries.from(
+                configurations.named(JavaPlugin.COMPILE_CLASSPATH_CONFIGURATION_NAME),
+                configurations.named(JavaPlugin.RUNTIME_CLASSPATH_CONFIGURATION_NAME),
+            )
+            it.probeClass.set(sculk.doctor.probeClass)
+            it.mappingFile.set(
+                sculk.obfuscation.enabled.flatMap { enabled -> if (enabled) obfuscate.flatMap { task -> task.mappingFile } else noMapping },
+            )
+            it.javaLauncher.convention(toolchains.launcherFor(toolchain))
+            it.report.set(project.layout.buildDirectory.file("reports/sculk/probe.txt"))
+        }
     }
 
     private fun configureResourcePack(project: Project, sculk: SculkExtension, sourceSets: SourceSetContainer) {
@@ -480,7 +590,7 @@ public abstract class SculkPlugin : Plugin<Project> {
         val main = sourceSets.getByName("main")
         main.resources.srcDir(build.flatMap { it.jarResources })
         // Kotlin's plugin adds a `kotlin` source directory set to each source set; typed assets are Kotlin.
-        project.pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
+        project.pluginManager.withPlugin(KOTLIN_JVM_PLUGIN) {
             (main.extensions.findByName("kotlin") as? SourceDirectorySet)?.srcDir(assets.flatMap { it.outputDirectory })
         }
     }
@@ -544,6 +654,13 @@ public abstract class SculkPlugin : Plugin<Project> {
         }
     }
 
+    private fun configureOptIn(project: Project, sculk: SculkExtension) {
+        // Kotlin's types are visible only where its plugin is; looked up only for a build that asked, after it applied.
+        project.afterEvaluate {
+            if (sculk.optInExperimental.get()) project.pluginManager.withPlugin(KOTLIN_JVM_PLUGIN) { KotlinOptIn.add(project) }
+        }
+    }
+
     private fun shading(sculk: SculkExtension): Provider<Boolean> =
         sculk.packaging.zip(sculk.flavour) { packaging, flavour -> PluginLayout.shadesEverything(flavour, packaging) }
 
@@ -559,9 +676,12 @@ public abstract class SculkPlugin : Plugin<Project> {
         const val SHADOW = "com.gradleup.shadow"
         const val SHADOW_JAR = "shadowJar"
         const val KSP_PLUGIN = "com.google.devtools.ksp"
+        const val KOTLIN_JVM_PLUGIN = "org.jetbrains.kotlin.jvm"
         const val KSP_CONFIGURATION = "ksp"
         const val CODEGEN_ANNOTATIONS = "sculk-codegen-annotations"
         const val CODEGEN_PROCESSOR = "sculk-codegen-ksp"
+        const val PROGUARD = "sculkProguard"
+        const val UNOBFUSCATED = "unobfuscated"
         const val HOTSWAP_SHADED =
             "sculk { dev { hotswap } } is ignored: the plugin shades and relocates its libraries, so recompiled classes " +
                 "would not match the jar. Use packaging LIBRARY_LOADER on Paper to hot swap."
@@ -600,4 +720,9 @@ internal class ModulePlan(val shaded: List<Pair<String, Boolean>>, val loaded: L
 /** Keeps out of the plugin jar every component the proxy's sculk plugin carries, at whatever version it was resolved. */
 internal class CarriedByVelocityRuntime(private val carried: Provider<Set<String>>) : Spec<ResolvedDependency> {
     override fun isSatisfiedBy(element: ResolvedDependency): Boolean = "${element.moduleGroup}:${element.moduleName}" in carried.get()
+}
+
+/** Lets `sculkDoctor` be up to date only while the plugin adds no checks of its own, whose code no input fingerprints. */
+internal class NoPluginChecks(private val checks: Provider<List<PluginJarCheck>>) : Spec<Task> {
+    override fun isSatisfiedBy(element: Task): Boolean = checks.get().isEmpty()
 }

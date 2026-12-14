@@ -23,7 +23,8 @@ import studio.sculk.annotation.SculkExperimental
  * The type decides armour, enchantment and resistance interactions, the death message and whether
  * the hit ignores invulnerability frames, exactly as vanilla damage of that type. A [direct]
  * entity needs a [causing] one; a [location] needs neither. Immutable; the entities are kept as
- * references, so build it where it is used.
+ * references, so build it where it is used. Building one, on any thread, touches no entity; only [hurt]
+ * needs the hurt entity's own thread.
  */
 @SculkExperimental
 public class Damage private constructor(

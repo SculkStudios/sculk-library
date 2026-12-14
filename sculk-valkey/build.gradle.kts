@@ -12,6 +12,7 @@ dependencies {
     compileOnly(libs.lettuce)
     testImplementation(libs.lettuce)
     testImplementation(project(":sculk-testkit"))
+    testImplementation(libs.coroutines.test)
 }
 
 kotlin {

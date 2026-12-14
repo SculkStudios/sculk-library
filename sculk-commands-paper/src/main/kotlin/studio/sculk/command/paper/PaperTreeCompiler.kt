@@ -117,6 +117,8 @@ internal class PaperTreeCompiler(
 
         is BuiltinArgument.KeyArgument -> ArgumentTypes.key()
 
+        is OfflinePlayerArgument -> PlayerName(type)
+
         else -> Converted(node.name, type)
     }
 
@@ -135,6 +137,23 @@ internal class PaperTreeCompiler(
         val range = StringRange.between(start, input.length)
         val entries = offered.map { BrigadierSuggestion(range, it.text, it.tooltip?.let(toMessage)) }
         return Suggestions(range, entries.sortedWith { a, b -> a.compareToIgnoreCase(b) })
+    }
+
+    /**
+     * A player's name read as a plain word and kept as written: it is resolved once, when the command runs, so the parse
+     * Brigadier repeats on every keystroke never looks anyone up.
+     */
+    private inner class PlayerName(private val type: OfflinePlayerArgument) : CustomArgumentType.Converted<String, String> {
+        override fun getNativeType(): com.mojang.brigadier.arguments.ArgumentType<String> = StringArgumentType.word()
+
+        override fun convert(nativeType: String): String = nativeType
+
+        override fun <S : Any> listSuggestions(context: CommandContext<S>, builder: SuggestionsBuilder): CompletableFuture<Suggestions> {
+            val stack = context.source as? CommandSourceStack ?: return builder.buildFuture()
+            val suggestions = SculkSuggestions.of(PaperCommandSource(stack), builder.remaining, builder.input, text)
+            type.suggest(suggestions)
+            return CompletableFuture.completedFuture(builder.offer(suggestions.offered))
+        }
     }
 
     /**

@@ -17,6 +17,7 @@ import studio.sculk.runtime.AbstractSculkRuntime
 import studio.sculk.runtime.PlatformInfo
 import studio.sculk.runtime.SculkLog
 import studio.sculk.runtime.SculkRuntime
+import studio.sculk.runtime.startFailed
 import java.util.logging.Level
 import java.util.logging.Logger
 
@@ -72,6 +73,30 @@ public class PaperRuntime internal constructor(
 
     @SculkExperimental
     override fun handlers(): List<HandlerSnapshot> = if (eventsDelegate.isInitialized()) events.handlers() else emptyList()
+
+    /**
+     * Logs why the plugin did not start, as [startFailed] does, and disables it: at once on a thread
+     * that owns [ExecutionContext.Global], otherwise on the next global tick. For plugins that call
+     * [Sculk.attach] themselves; [SculkPaperPlugin] does this when its `start()` throws.
+     */
+    @SculkExperimental
+    public fun failStart(failure: Throwable): Unit = failStart(failure, now = executor.owns(ExecutionContext.Global))
+
+    @OptIn(SculkExperimental::class)
+    internal fun failStart(failure: Throwable, now: Boolean) {
+        log.startFailed(plugin.name, "It will be disabled.", failure)
+        if (now) {
+            plugin.server.pluginManager.disablePlugin(plugin)
+            return
+        }
+        executor.schedule(
+            ExecutionContext.Global,
+            1,
+            object : SculkExecutor.Work {
+                override fun run() = plugin.server.pluginManager.disablePlugin(plugin)
+            },
+        )
+    }
 
     internal fun begin() {
         lifecycle.advance(LifecyclePhase.CONFIGURE)

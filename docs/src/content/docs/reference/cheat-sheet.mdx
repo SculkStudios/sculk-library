@@ -9,8 +9,9 @@ import { Aside } from '~/components/mdx';
 One line per call, grouped by job. Each block lists its imports. In these lines `sculk` is the plugin's
 runtime (the `sculk` property of `SculkPaperPlugin`), `dataPath` its data folder, and `player`, `entity`
 and `location` stand for values you already hold. Calls marked **experimental** need
-`@OptIn(SculkExperimental::class)` and may change in a minor release; see
-[API stability](/reference/api-stability/).
+`@OptIn(SculkExperimental::class)`, or `sculk { optInExperimental() }` once in the build, and may change in a
+minor release; see [API stability](/reference/api-stability/). Every module also has a row in
+[Where to start](/start/where-to-start/).
 
 ## Plugin
 
@@ -153,19 +154,20 @@ code that does not see Bukkit types. [Threading](/concepts/execution/) explains 
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.task.delayed
 import studio.sculk.task.repeating
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
-sculk.scope.repeating(periodTicks = 20 * 60) {
+// Spans round up to whole ticks; the periodTicks and delayTicks forms
+// count ticks.
+sculk.scope.repeating(every = 1.minutes) {
     // Every minute, on the global thread.
 }
 
-sculk.scope.repeating(
-    periodTicks = 20 * 300,
-    context = ExecutionContext.Async,
-) {
+sculk.scope.repeating(every = 5.minutes, context = ExecutionContext.Async) {
     // Autosave, off-thread.
 }
 
-sculk.scope.delayed(delayTicks = 100) {
+sculk.scope.delayed(5.seconds) {
     // Once, five seconds from now.
 }
 ```
@@ -226,6 +228,47 @@ suspend fun loadSettings() {
     settings.save(settings.value.copy(startingCoins = coins + 10))
 }
 ```
+
+## Config editor and questions in chests (experimental)
+
+```kotlin
+import studio.sculk.config.ConfigFile
+import studio.sculk.config.admin.ConfigAdmin
+import studio.sculk.config.admin.ConfigAdminSurface
+import studio.sculk.dialog.Dialogs
+import studio.sculk.inventory.Menus
+import studio.sculk.permission.PermissionCheck
+import studio.sculk.prompt.PromptSurface
+import studio.sculk.prompt.Prompts
+import studio.sculk.prompt.confirm
+
+suspend fun editInGame(settings: ConfigFile<*>) {
+    // Once, in start(): confirm and choose in chests, text in an anvil.
+    val prompts = Prompts(
+        sculk,
+        surfaces = listOf(
+            PromptSurface.MENU,
+            PromptSurface.ANVIL,
+            PromptSurface.DIALOG,
+            PromptSurface.CHAT,
+        ),
+    )
+    val admin = ConfigAdmin(
+        sculk,
+        Dialogs(sculk),
+        Menus(sculk),
+        surfaces = listOf(ConfigAdminSurface.MENU),
+        permission = PermissionCheck.node("myplugin.config.edit"),
+        prompts = prompts,
+    )
+    // A paged chest with Save and Discard;
+    // every change checked as a load would.
+    admin.open(player, settings)
+    val sure = prompts.confirm(player, "<danger>Reset the shop?")
+}
+```
+
+See [In-game config editor](/guides/config-admin/) and [Prompts](/guides/prompts/#chest-menus-first).
 
 ## Results
 
@@ -288,7 +331,7 @@ suspend fun open() {
 }
 ```
 
-## HUD and placeholders
+## Scoreboards, HUD and placeholders
 
 ```kotlin
 import org.bukkit.Bukkit
@@ -320,6 +363,25 @@ suspend fun scoreboard() {
     }
 }
 ```
+
+## Holograms and text displays (experimental)
+
+```kotlin
+import studio.sculk.getOrThrow
+import studio.sculk.placeholder.PlaceholderRegistry
+import studio.sculk.scene.Anchor
+import studio.sculk.scene.Scenes
+import studio.sculk.scene.scene
+
+// Text, item and block displays and click boxes, placed at an anchor.
+val scenes = Scenes(sculk, PlaceholderRegistry(sculk.scope))
+val hologram = scenes.spawn(
+    scene { text("title", "<primary>Daily rewards") },
+    Anchor.at(location),
+).getOrThrow()
+```
+
+Pages, animation, per-viewer text and leaderboard lines are in [Holograms and displays](/guides/scenes/).
 
 ## Permissions
 
@@ -375,6 +437,343 @@ suspend fun storage() {
 
 Every repository call suspends and runs on the database's own threads, so call it from `start()`, a
 command executor or `sculk.scope.launch`, never from a plain `listen` handler.
+
+## Player data (experimental)
+
+```kotlin
+import kotlinx.serialization.Serializable
+import studio.sculk.data.Database
+import studio.sculk.data.sqlite.Sqlite
+import studio.sculk.getOrThrow
+import studio.sculk.playerdata.PlayerData
+import studio.sculk.playerdata.PlayerDataSettings
+import studio.sculk.playerdata.PlayerStore
+import studio.sculk.playerdata.paper.open
+import studio.sculk.playerdata.paper.update
+import studio.sculk.playerdata.sql
+
+@Serializable
+data class Profile(val coins: Long = 0)
+
+suspend fun playerData() {
+    val database = Database
+        .open(sculk.scope, Sqlite.file(dataPath.resolve("data.db")))
+        .getOrThrow()
+    // Loads before join; saves on quit, every few minutes and at shutdown.
+    val playerData = PlayerData.open(
+        sculk.scope,
+        PlayerDataSettings("profiles"),
+        PlayerStore.sql<Profile>(database, "profiles").getOrThrow(),
+        sculk,
+    ) { Profile() }.getOrThrow()
+
+    // Online: synchronous, from any thread.
+    val coins = playerData[player.uniqueId].coins
+    playerData.update(player) { it.copy(coins = it.coins + 10) }
+    // Online or offline: suspends until saved.
+    playerData.edit(player.uniqueId) { it.copy(coins = 0) }.getOrThrow()
+}
+```
+
+See [Player data](/guides/player-data/) for counters, networks and tests.
+
+## Leaderboards (experimental)
+
+```kotlin
+import studio.sculk.data.Database
+import studio.sculk.data.sqlite.Sqlite
+import studio.sculk.getOrNull
+import studio.sculk.getOrThrow
+import studio.sculk.leaderboard.Leaderboard
+import studio.sculk.leaderboard.LeaderboardKey
+import studio.sculk.leaderboard.LeaderboardPlaceholders
+import studio.sculk.leaderboard.LeaderboardSettings
+import studio.sculk.leaderboard.LeaderboardStore
+import studio.sculk.placeholder.PlaceholderRegistry
+
+val database = Database
+    .open(sculk.scope, Sqlite.file(dataPath.resolve("data.db")))
+    .getOrThrow()
+val kills = Leaderboard.open(
+    sculk.scope,
+    LeaderboardSettings("kills"),
+    LeaderboardStore.sql(database).getOrThrow(),
+    LeaderboardKey.UUID,
+)
+kills.add(player.uniqueId, 1.0)
+val top = kills.top(10).getOrNull().orEmpty()
+// <top_kills_1_name>, <top_kills_1_score>, and <top_kills_rank> for the viewer.
+LeaderboardPlaceholders.register(
+    PlaceholderRegistry(sculk.scope),
+    kills,
+    playerKey = { it },
+)
+```
+
+Daily, weekly and monthly boards, holograms and Valkey are in [Leaderboards](/guides/leaderboards/).
+
+## Warmups, cooldowns, boss bars and action bars
+
+```kotlin
+import studio.sculk.paper.teleportTo
+import studio.sculk.presentation.ActionBars
+import studio.sculk.presentation.BossBars
+import studio.sculk.presentation.Countdowns
+import studio.sculk.presentation.WarmupResult
+import studio.sculk.state.Cooldowns
+import studio.sculk.text.send
+import java.util.UUID
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+// Experimental. A /spawn warmup: moving or taking damage cancels it.
+val countdowns = Countdowns(sculk)
+if (countdowns.warmup(player, 5.seconds) == WarmupResult.Completed) {
+    player.teleportTo(location)
+}
+// Experimental. 10, 9, 8 as titles to everyone the block returns.
+val start = countdowns.countdown(10.seconds) { listOf(player) }
+
+// Experimental. One boss bar many players share; close() takes it down.
+val bar = BossBars(sculk).show("<primary>Double coins this hour")
+// Experimental. A message over the HUD's action bar line,
+// which comes back after.
+ActionBars(sculk).show(player, "<success>+1 vote")
+
+// Experimental. A kit once every 30 minutes per player.
+val kits = Cooldowns<UUID>(30.minutes)
+if (!kits.tryUse(player.uniqueId)) {
+    player.send(
+        "<danger>Wait <time>.",
+        "time" to kits.remaining(player.uniqueId),
+    )
+}
+```
+
+[Warmups and countdowns](/guides/countdowns/), [a boss bar for everyone](/guides/hud/#a-boss-bar-for-everyone-and-short-action-bar-messages),
+[cooldowns](/concepts/tasks/#cooldowns) and [command cooldowns](/guides/commands/#cooldowns-and-rate-limits).
+
+## Regions (experimental)
+
+```kotlin
+import studio.sculk.event.observe
+import studio.sculk.execution.WorldKey
+import studio.sculk.region.Cuboid
+import studio.sculk.region.Region
+import studio.sculk.region.RegionEntered
+import studio.sculk.region.RegionFlag
+import studio.sculk.region.RegionFlags
+import studio.sculk.region.Regions
+import studio.sculk.text.send
+
+val pvp = RegionFlag.boolean("pvp")
+val regions = Regions(sculk)
+val overworld = WorldKey("minecraft:overworld")
+regions.index.put(
+    Region(
+        "spawn",
+        Cuboid.between(overworld, -50, -64, -50, 50, 320, 50),
+        flags = RegionFlags.build { set(pvp, false) },
+    ),
+)
+// The highest-priority region that sets the flag decides.
+val allowed = regions.at(location).flag(pvp) ?: true
+regions.events.observe<RegionEntered> { entry ->
+    entry.player.send(
+        "<primary>Welcome to <region>.",
+        "region" to entry.region.name,
+    )
+}
+```
+
+Shapes, YAML, arena bounds and the selection wand are in [Regions](/guides/regions/).
+
+## Minigames (experimental)
+
+```kotlin
+import studio.sculk.game.gameSpec
+import studio.sculk.game.paper.PaperGames
+import studio.sculk.game.paper.join
+
+enum class Phase { LOBBY, PLAYING }
+
+val duel = gameSpec("duel", Phase.LOBBY) {
+    players(min = 2, max = 2)
+    state(Phase.LOBBY) {
+        // Counts down at two players, pauses when one leaves.
+        countdown(ticks = 10 * 20, label = "Duel in") {
+            transition(Phase.PLAYING)
+        }
+    }
+    state(Phase.PLAYING) {
+        onEliminate { end() }
+    }
+}
+
+suspend fun play() {
+    val game = PaperGames(sculk).games.start(duel)
+    game.join(player)
+}
+```
+
+Teams, arenas, pools and `GameTester` are in [Minigames](/guides/games/).
+
+## Votes (experimental)
+
+```kotlin
+import org.bukkit.Bukkit
+import studio.sculk.getOrThrow
+import studio.sculk.text.send
+import studio.sculk.votifier.VoteReceiverSettings
+import studio.sculk.votifier.VotifierKeys
+import studio.sculk.votifier.paper.voteReceiver
+import studio.sculk.votifier.paper.votes
+
+// Through NuVotifier, when the server runs it.
+votes(sculk).getOrThrow().observe { vote ->
+    val voter = vote.uniqueId?.let(Bukkit::getPlayer) ?: return@observe
+    voter.send("<primary>Thanks for voting on <list>!", "list" to vote.service)
+}
+
+// Or the receiver built in: no Votifier plugin needed.
+val keys = VotifierKeys.loadOrGenerate(dataPath.resolve("rsa")).getOrThrow()
+val receiver = voteReceiver(
+    sculk,
+    VoteReceiverSettings(port = 8192, keys = keys),
+).getOrThrow()
+```
+
+Both give the same `Votes`; see [Votes](/guides/votes/).
+
+## Names, UUIDs and skins (experimental)
+
+```kotlin
+import studio.sculk.getOrNull
+import studio.sculk.profile.paper.Profiles
+
+val profiles = Profiles(sculk)
+// The server's own players first, then Mojang.
+val id = profiles.findId("Notch").getOrNull()
+val name = profiles.findName(player.uniqueId).getOrNull()
+```
+
+See [Profiles](/guides/profiles/).
+
+## Across servers with Valkey (experimental)
+
+```kotlin
+import studio.sculk.getOrThrow
+import studio.sculk.valkey.ValkeyConnection
+import studio.sculk.valkey.ValkeyKeys
+import studio.sculk.valkey.ValkeyLocks
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.seconds
+
+val valkey: ValkeyConnection = stub()
+val keys = ValkeyKeys
+    .open(sculk.scope, valkey, prefix = "myplugin")
+    .getOrThrow()
+// True on exactly one server of all that race for the key.
+val first = keys.setIfAbsent("vote:abc", "lobby-1", ttl = 7.days).getOrThrow()
+// One server at a time runs the block.
+ValkeyLocks(keys).withLock(
+    "daily-event",
+    lease = 10.seconds,
+    wait = 5.seconds,
+) {
+    // start the daily event
+}.getOrThrow()
+```
+
+See [Networking](/guides/networking/#claim-once-across-servers).
+
+## More from 6.2
+
+```kotlin
+import org.bukkit.event.Event
+import studio.sculk.command.command
+import studio.sculk.command.paper.offlinePlayer
+import studio.sculk.effect.Effects
+import studio.sculk.effect.FireworkSpec
+import studio.sculk.floodgate.bedrockPlayers
+import studio.sculk.getOrNull
+import studio.sculk.getOrThrow
+import studio.sculk.luckperms.luckPerms
+import studio.sculk.paper.dispatch
+import studio.sculk.paper.everyPlayer
+import studio.sculk.task.repeating
+import studio.sculk.text.LegacyText
+import studio.sculk.text.Text
+import studio.sculk.text.humanize
+import studio.sculk.text.toClock
+import studio.sculk.text.toOrdinal
+import studio.sculk.update.UpdateSource
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+// Runs on each player's own thread.
+sculk.everyPlayer(every = 1.seconds) { online ->
+    online.sendActionBar(
+        Text.DEFAULT.render("<muted>Ping: <ping>", "ping" to online.ping),
+    )
+}
+// A console command, as a SculkResult.
+sculk.dispatch("give ${player.name} diamond 1")
+
+// A command argument for players who are offline.
+val points = command("points") {
+    val target = offlinePlayer("player")
+    executes { reply("<name> has 0 points.", "name" to this[target].name) }
+}
+
+// Call your own Bukkit event; false when a handler cancelled it.
+val reward: Event = stub()
+val allowed = sculk.events.call(reward)
+
+// Durations, clocks and ordinals for players to read;
+// old &-codes as a template.
+val wait = 125.minutes.humanize()
+val clock = 299.seconds.toClock()
+val place = 2.toOrdinal()
+val template = LegacyText.mixedToTemplate(
+    "&a{player} voted!",
+    placeholders = setOf("player"),
+)
+
+// A harmless firework, from code or from a config line.
+Effects(sculk).launch(
+    FireworkSpec.parse("ball_large #ff5555,gold trail; star aqua").getOrThrow(),
+    location,
+)
+
+// Check for updates from a JSON file you publish.
+val source = UpdateSource.Json(
+    "https://example.com/myplugin/latest.json",
+    page = "https://example.com/myplugin",
+)
+
+// A LuckPerms group for a month, saved for a player online or not
+// (experimental); suspends, never blocks.
+luckPerms().getOrThrow().addGroup(player.uniqueId, "vip", expiry = 30.days)
+// Floodgate's name prefix, from its API: ".Steve" back to "Steve"
+// (experimental).
+val gamertag = bedrockPlayers().getOrNull()?.stripPrefix(".Steve")
+```
+
+- `repository<Vote, Long>("votes") { unique("player", "site", "day"); index("votedAt") }` declares
+  [indexes and unique columns](/guides/databases/#indexes-and-unique-columns).
+- `assumeVersion = 0` with `migration(from = 0) { transform(path) { value -> ... } }`
+  [upgrades files from before your plugin used Sculk](/guides/config/#upgrading-files-from-an-older-plugin);
+  `reloadOffThread()` [reloads from a command](/guides/config/#reload-command) without blocking a tick thread.
+- `doctorCheck` and `doctor.register` add [your own Doctor checks](/guides/doctor/#your-plugins-own-checks).
+- `PlaceholderAlias` keeps [PlaceholderAPI names](/guides/integrations/#keeping-placeholderapi-names) from before Sculk.
+- `WeightedTable(mapOf("diamond" to 5, "iron" to 95))` draws [one of several by weight](/guides/loot/#one-of-several-with-published-odds):
+  `pick()`, `odds()` to show players, `pickWithPity(PityRule(setOf("diamond"), within = 50), sincePity)` for a guarantee.
+- `points.purchase(player, price) { deliver() }` charges [any `Balance`](/guides/integrations/#purchases-with-your-own-currency),
+  delivers on the player's thread and refunds when it cannot; `economy.toBalance()` is Vault money as one.
+- `sculk { optInExperimental() }` and `minimize()` in the [Gradle plugin](/start/gradle-plugin/) remove `@OptIn` noise
+  and shaded classes the plugin never reaches.
 
 ## Tests
 

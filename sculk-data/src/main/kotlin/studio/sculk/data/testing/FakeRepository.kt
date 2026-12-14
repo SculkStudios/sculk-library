@@ -17,6 +17,8 @@ import studio.sculk.data.decode
 import studio.sculk.data.decodeValue
 import studio.sculk.data.encode
 import studio.sculk.data.encodeValue
+import studio.sculk.data.indexedAssignmentFailure
+import studio.sculk.data.indexedTextFailure
 import studio.sculk.data.textKeyFailure
 import java.sql.SQLIntegrityConstraintViolationException
 
@@ -78,6 +80,7 @@ internal class FakeRepository<T : Any, K : Any>(
     override suspend fun insertAndGetKey(entity: T): SculkResult<K> {
         check(schema.generatedKey) { "$table.${schema.key.name} is not marked @GeneratedKey, so the engine does not assign it." }
         val encoded = schema.encode(entity)
+        indexedTextFailure(schema, encoded)?.let { return it }
         return database.access("insert into $table", write = true) {
             rows.write { stored ->
                 val next = rows.nextKey(stored.keys)
@@ -110,13 +113,14 @@ internal class FakeRepository<T : Any, K : Any>(
     override suspend fun update(where: Condition, vararg assignments: Assignment): SculkResult<Int> {
         QueryRules.check(schema, where)
         val columns = QueryRules.check(schema, assignments.toList())
+        indexedAssignmentFailure(schema, assignments.toList())?.let { return it }
         return database.access("update $table", write = true) {
             rows.write { stored ->
                 val matched = stored.filterValues { evaluator.matches(it, where) }
                 matched.forEach { (key, row) ->
                     stored[key] = row.toMutableList().also { updated ->
                         columns.zip(assignments).forEach { (column, assignment) ->
-                            updated[column.index] = apply(row[column.index], assignment)
+                            updated[column.index] = apply(row, column.index, assignment)
                         }
                     }
                 }
@@ -136,19 +140,31 @@ internal class FakeRepository<T : Any, K : Any>(
         }
     }
 
-    // Overflow throws, as MySQL, MariaDB and PostgreSQL fail the statement; a null column stays null, as in SQL.
-    private fun apply(current: Any?, assignment: Assignment): Any? {
+    // Every condition and value reads [row] as it was before the update, as SQL does. Overflow throws, as MySQL,
+    // MariaDB and PostgreSQL fail the statement; a null column counts as zero, as COALESCE makes it on the engines.
+    private fun apply(row: Row, index: Int, assignment: Assignment): Any? {
+        assignment.branches?.let { branches ->
+            return apply(row, index, if (evaluator.matches(row, branches.condition)) branches.then else branches.otherwise)
+        }
         val delta = assignment.value
         val add = assignment.change == Change.ADD
+        val current = row[index] ?: zero(delta)
         return when {
             assignment.change == Change.SET -> delta
-            current == null -> null
             current is Int -> if (add) Math.addExact(current, delta as Int) else Math.subtractExact(current, delta as Int)
             current is Long -> if (add) Math.addExact(current, delta as Long) else Math.subtractExact(current, delta as Long)
             current is Float -> if (add) current + delta as Float else current - delta as Float
             current is Double -> if (add) current + delta as Double else current - delta as Double
-            else -> throw IllegalStateException("FakeDatabase cannot add to a ${current::class.simpleName}.")
+            else -> throw IllegalStateException("FakeDatabase cannot add to a ${current?.let { it::class.simpleName }}.")
         }
+    }
+
+    private fun zero(delta: Any?): Any? = when (delta) {
+        is Int -> 0
+        is Long -> 0L
+        is Float -> 0f
+        is Double -> 0.0
+        else -> null
     }
 
     private fun query(rows: Collection<Row>, query: Query): List<Row> = evaluator.select(rows, query)
@@ -159,7 +175,7 @@ internal class FakeRepository<T : Any, K : Any>(
         put: (LinkedHashMap<Any, Row>, Any, Row) -> Unit,
     ): SculkResult<Unit> {
         val encoded = entities.map(schema::encode)
-        encoded.firstNotNullOfOrNull { textKeyFailure(schema, it[schema.key.index]) }?.let { return it }
+        encoded.firstNotNullOfOrNull { textKeyFailure(schema, it[schema.key.index]) ?: indexedTextFailure(schema, it) }?.let { return it }
         return database.access(operation, write = true) {
             rows.write { stored -> encoded.forEach { row -> put(stored, keyOf(row[schema.key.index]), row) } }
         }

@@ -1,0 +1,6 @@
+public final class studio/sculk/profile/paper/PaperProfilesKt {
+	public static final fun Profiles (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/profile/ProfileSettings;)Lstudio/sculk/profile/Profiles;
+	public static synthetic fun Profiles$default (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/profile/ProfileSettings;ILjava/lang/Object;)Lstudio/sculk/profile/Profiles;
+	public static final fun profileIndex (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/profile/ProfileIndex;
+}
+

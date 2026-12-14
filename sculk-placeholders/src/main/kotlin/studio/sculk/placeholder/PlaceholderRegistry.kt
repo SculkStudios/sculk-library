@@ -6,6 +6,7 @@ import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.ComponentLike
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
 import studio.sculk.SculkHandle
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.execution.SculkScope
 import studio.sculk.time.SculkClock
@@ -109,6 +110,23 @@ public class PlaceholderRegistry(
     ): AudiencePlaceholder<T> =
         register(AudiencePlaceholder(PlaceholderKey.parse(key), refresh, arguments, format, this, ValueSource.Sync(resolve)))
 
+    /**
+     * [audience], also answering for an audience known only by its id when [offline]: an offline
+     * player that PlaceholderAPI asks about, or [AudiencePlaceholder.value] by id. Choose it for a
+     * value read from stored data by [AudienceContext.uniqueId]; its resolver then must not need the
+     * live audience, which [AudienceContext.isOnline] tells apart.
+     */
+    @SculkExperimental
+    public fun <T : Any> audience(
+        key: String,
+        refresh: Refresh = Refresh.Live,
+        arguments: List<PlaceholderArgument<*>> = emptyList(),
+        format: (T) -> ComponentLike = ::defaultFormat,
+        offline: Boolean,
+        resolve: AudienceContext.() -> T?,
+    ): AudiencePlaceholder<T> =
+        register(AudiencePlaceholder(PlaceholderKey.parse(key), refresh, arguments, format, this, ValueSource.Sync(resolve), offline))
+
     /** Registers a placeholder computed per viewer and target by [resolve] on the rendering thread; see [global] for [format]. */
     public fun <T : Any> relational(
         key: String,
@@ -148,6 +166,20 @@ public class PlaceholderRegistry(
         resolve: suspend AudienceContext.() -> T?,
     ): AudiencePlaceholder<T> =
         register(AudiencePlaceholder(PlaceholderKey.parse(key), refresh, arguments, format, this, ValueSource.Async(resolve, initial)))
+
+    /** [audienceAsync], also answering for an audience known only by its id when [offline], as that overload of [audience] describes. */
+    @SculkExperimental
+    public fun <T : Any> audienceAsync(
+        key: String,
+        refresh: Refresh,
+        initial: T? = null,
+        arguments: List<PlaceholderArgument<*>> = emptyList(),
+        format: (T) -> ComponentLike = ::defaultFormat,
+        offline: Boolean,
+        resolve: suspend AudienceContext.() -> T?,
+    ): AudiencePlaceholder<T> = register(
+        AudiencePlaceholder(PlaceholderKey.parse(key), refresh, arguments, format, this, ValueSource.Async(resolve, initial), offline),
+    )
 
     /** Registers a placeholder loaded per viewer and target by [resolve] in `ExecutionContext.Async`, as [globalAsync] describes. */
     public fun <T : Any> relationalAsync(

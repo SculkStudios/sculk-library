@@ -110,6 +110,11 @@ dependencyResolutionManagement {
             forRepository { maven("https://repo.codemc.io/repository/maven-releases/") }
             filter { includeGroup("com.github.retrooper") }
         }
+        // NuVotifier's API is published to JitPack only, and nothing else is taken from there.
+        exclusiveContent {
+            forRepository { maven("https://jitpack.io") }
+            filter { includeGroup("com.github.NuVotifier.NuVotifier") }
+        }
     }
 }
 
@@ -146,6 +151,7 @@ include(
     ":sculk-scenes",
     ":sculk-scenes-packets",
     ":sculk-world",
+    ":sculk-regions",
     ":sculk-config-admin",
     ":sculk-prompts",
     ":sculk-npcs",
@@ -185,6 +191,9 @@ include(
     ":sculk-itemsadder",
     ":sculk-craftengine",
     ":sculk-worldedit",
+    ":sculk-votifier",
+    ":sculk-votifier-paper",
+    ":sculk-votifier-velocity",
     ":sculk-packets-api",
     ":sculk-packets-paper",
     ":sculk-packets-packetevents",
@@ -196,6 +205,15 @@ include(
     ":sculk-connection-paper",
     ":sculk-connection-velocity",
     ":sculk-updates",
+    ":sculk-playerdata",
+    ":sculk-playerdata-paper",
+    ":sculk-playerdata-velocity",
+    ":sculk-profiles",
+    ":sculk-profiles-paper",
+    ":sculk-leaderboards",
+    ":sculk-leaderboards-valkey",
+    ":sculk-games",
+    ":sculk-games-paper",
     ":sculk-codegen-annotations",
 )
 
@@ -213,6 +231,7 @@ include(
     ":examples:staff",
     ":examples:shop",
     ":examples:network",
+    ":examples:lobby",
     ":integration-tests:authoring",
     ":integration-tests:bot",
     ":integration-tests:bot-driver",

@@ -485,6 +485,8 @@ public class ItemSpec private constructor(builder: ItemSpecBuilder) {
          * ItemsAdder) survive. Its other properties are unset; [with] changes the item on top of the
          * stack and [ItemComponents.of] reads what the stack has. An [SculkFailure.InvalidInput] for
          * an empty stack or one of more than [MAX_STACK]. Copies [stack]; needs a running server.
+         * Copies on the calling thread: any thread for a stack of its own, the owner's thread for one in a live
+         * inventory.
          */
         @SculkExperimental
         public fun from(stack: ItemStack): SculkResult<ItemSpec> {

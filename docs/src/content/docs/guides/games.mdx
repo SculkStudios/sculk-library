@@ -1,0 +1,296 @@
+---
+title: Minigames
+description: "Write a minigame as typed states with countdowns, joins, teams and arenas, run many at once from a queue, and test the whole flow on a fake clock without a server."
+module: sculk-games
+since: '6.2'
+runs: any
+support:
+  paper: { level: full }
+  folia: { level: partial, note: 'Arenas.copies needs worlds loaded and unloaded at runtime, which Folia cannot do; Arenas.fixed works' }
+  canvas: { level: full }
+  velocity: { level: n/a, note: 'not applicable on a proxy' }
+compiled: true
+---
+
+import { Aside } from '~/components/mdx';
+
+`sculk-games` runs games as state machines: a game is always in one state of a type you choose, each state
+declares what it does while it lasts, and everything a state starts (listeners, timers, tasks) ends when the
+game leaves it. Around that it handles who takes part, teams, countdowns players can see, many games at once
+from a queue, and a tester that plays a game on game time the test moves. `sculk-games-paper` puts it on
+Paper, Folia and Canvas: players are saved on joining and restored on leaving, countdowns show as boss bars and
+titles, teams chat among themselves, and arenas can be copied from a template world for every game.
+
+```kotlin title="build.gradle.kts"
+sculk {
+    modules("paper", "games-paper")
+}
+
+dependencies {
+    testImplementation("studio.sculk:sculk-testkit")
+}
+```
+
+<Aside type="caution">
+Both modules are experimental: the API may change in a minor release.
+</Aside>
+
+## A game is its states
+
+Name the states with a sealed type: objects for plain phases, data classes for phases that carry data. Here is
+the whole of a small game, *last one standing*: players wait in a lobby whose countdown starts at two players
+and pauses when someone leaves, fight until one is left, see the winner for five seconds, and the game ends.
+
+```kotlin
+import org.bukkit.entity.Player
+import org.bukkit.event.entity.EntityDamageEvent
+import studio.sculk.event.listen
+import studio.sculk.game.BelowMinimum
+import studio.sculk.game.GameContext
+import studio.sculk.game.RejoinPolicy
+import studio.sculk.game.gameSpec
+import studio.sculk.game.paper.arena
+
+sealed interface Phase {
+    data object Lobby : Phase
+
+    data object Fighting : Phase
+
+    data class Over(val winner: String?) : Phase
+}
+
+val lastOneStanding = gameSpec<Phase>("last-one-standing", Phase.Lobby) {
+    players(min = 2, max = 8)
+    rejoin = RejoinPolicy.Within(ticks = 30 * 20)
+
+    state(Phase.Lobby) {
+        countdown(
+            ticks = 15 * 20,
+            label = "Fight in",
+            belowMinimum = BelowMinimum.Restart,
+        ) {
+            transition(Phase.Fighting)
+        }
+    }
+
+    state(Phase.Fighting) {
+        onEnter {
+            game.arena?.sendToSpawns(game)
+            events.listen<EntityDamageEvent> { event ->
+                val player = event.entity as? Player ?: return@listen
+                if (event.finalDamage >= player.health) {
+                    event.isCancelled = true
+                    game.eliminate(player.uniqueId)
+                }
+            }
+        }
+        onEliminate { crownTheLastOne() }
+        onLeave { _, _ -> crownTheLastOne() }
+    }
+
+    state<Phase.Over> {
+        onEnter { game.arena?.sendToSpawns(game) }
+        timer(ticks = 5 * 20) { end() }
+    }
+}
+
+fun GameContext<Phase, Phase>.crownTheLastOne() {
+    if (players.size <= 1) transition(Phase.Over(players.firstOrNull()?.name))
+}
+```
+
+The initial state takes joins and no other does, unless a state sets `joinable = true`. A handler runs on the
+thread that changed the game and must not block; a `transition`, `end` or join asked for inside a handler
+happens once it returns, so handlers never interleave. `events` in a state are the events about the game's
+participants, registered for as long as the state lasts. `after(ticks) { }` runs once later in the state,
+`every(ticks) { }` repeatedly, and `launch { }` starts a coroutine in the state's scope: leaving the state
+cancels all three.
+
+A countdown counts down where players see it and runs its block at zero. While fewer than the minimum of
+players are connected, `belowMinimum` decides: `Pause` (the default) holds it, `Restart` holds it and starts
+over from the full length, `Continue` ignores the minimum, and `Cancel(to)` moves the game to another state. A
+`timer` is the same clock unseen by players. A state has one of either at most; `game.shortenCountdown(ticks)`
+cuts the running one short, as when a lobby fills up. Outside a game, [`Countdowns`](/guides/countdowns/) in
+`sculk-presentation` shows the same kind of countdown for any wait.
+## Players, spectators and refusals
+
+`PaperGames` is the plugin's games service. A game started from it takes players with `join`, which answers
+with the participant or with why not:
+
+```kotlin
+import studio.sculk.game.GameRefused
+import studio.sculk.game.paper.PaperGames
+import studio.sculk.game.paper.join
+import studio.sculk.game.paper.spectate
+import studio.sculk.onFailure
+
+val games = PaperGames(sculk).games
+val game = games.start(lastOneStanding)
+game.join(player).onFailure { refused ->
+    player.sendMessage(refused.message)
+    if (
+        refused is GameRefused &&
+        refused.reason == GameRefused.Reason.IN_PROGRESS
+    ) {
+        game.spectate(player)
+    }
+}
+```
+
+A join is refused when the game is full (`FULL`), past the states that take joins (`IN_PROGRESS`), the member
+lacks the spec's `permission` or its `admit { member -> "reason" }` rule turns them away (`NOT_PERMITTED`), they
+already play in a game of the same service (`ALREADY_JOINED`), or the game has ended (`ENDED`). Spectators may
+join any running game unless the spec says `spectators = false`. `game.leave(id)` removes someone, and
+`game.eliminate(id)` makes a player a spectator for the rest of the game.
+
+A player who quits while a game runs is handled by the spec's `rejoin` policy: `Never` (the default) removes
+them, `Within(ticks)` keeps their place for that long, and `UntilEnd` keeps it while the game lasts. A kept
+player still counts among `players` but not toward a countdown's minimum, and on returning to the server is put
+back where the game had them.
+
+On joining, `PaperGames` saves the player's location, game mode, inventory, health, food, experience, effects
+and flight, then clears what the game should not see; leaving, being kicked or the game ending puts it all
+back, each step on the player's own thread. `PaperGameSettings` chooses the parts, the game modes of players and
+spectators, and how countdowns show. The location is also written into the player's data, so a player whose
+game ended while they were away, or whose server stopped mid-game, is sent back on their next join.
+`PlayerSnapshot` is the same saving and restoring for your own use.
+
+## Teams
+
+```kotlin
+import net.kyori.adventure.text.format.NamedTextColor
+import studio.sculk.game.TeamAssignment
+import studio.sculk.game.gameSpec
+
+val capture = gameSpec<Phase>("capture", Phase.Lobby) {
+    players(min = 4, max = 16)
+    teams {
+        team("red", "<red>Red", NamedTextColor.RED)
+        team("blue", "<blue>Blue", NamedTextColor.BLUE)
+        maxPerTeam = 8
+        assignment = TeamAssignment.ON_JOIN
+        friendlyFire = false
+    }
+}
+```
+
+With `ON_JOIN` each player joins the smallest team, the first declared breaking ties; with `MANUAL` players pick
+with `game.chooseTeam(id, "red")`, which refuses a full team or one that would get more than `maxImbalance`
+players ahead, and `game.balanceTeams()` places everyone left over and evens out the rest by moving the latest
+joiners. Teams and players keep scores with `addScore`. On Paper, teammates cannot hurt each other unless
+`friendlyFire` is set, and a team player's chat reaches only their team unless it starts with `!`.
+
+## Many games at once
+
+A pool runs up to `maxGames` games of one spec, each at a venue it acquires, and fills them from a queue:
+
+```kotlin
+import studio.sculk.fold
+import studio.sculk.game.PoolSettings
+import studio.sculk.game.QueueTicket
+import studio.sculk.game.paper.ArenaPoint
+import studio.sculk.game.paper.ArenaSpec
+import studio.sculk.game.paper.Arenas
+import studio.sculk.game.paper.PaperGames
+import studio.sculk.game.paper.enqueue
+
+val arena = ArenaSpec(
+    id = "pit",
+    spawns = listOf(
+        ArenaPoint(0.5, 65.0, 10.5, yaw = 180f),
+        ArenaPoint(0.5, 65.0, -9.5),
+    ),
+    lobby = ArenaPoint(0.5, 80.0, 0.5),
+    spectatorSpawn = ArenaPoint(0.5, 90.0, 0.5),
+)
+val venues = Arenas.copies(
+    sculk,
+    arena,
+    template = dataPath.resolve("arenas/pit"),
+)
+val pool = PaperGames(sculk).games.pool(
+    lastOneStanding,
+    venues,
+    PoolSettings(maxGames = 4, idleGames = 1),
+)
+
+pool.enqueue(player).fold(
+    { ticket ->
+        if (ticket is QueueTicket.Waiting) {
+            player.sendMessage(
+                "You are number ${ticket.position} in the queue.",
+            )
+        }
+    },
+    { refused -> player.sendMessage(refused.message) },
+)
+```
+
+A queued member is placed in the fullest game still taking joins; when none has room the pool opens another
+venue, up to `maxGames`, and keeps `idleGames` open and waiting. A game that ends gives its venue back and the
+queue moves on. `Arenas.fixed(sculk, arena, worlds)` uses worlds that are already loaded, one arena per world;
+`Arenas.copies` copies a template world folder for every game, loads it, and unloads and deletes it when the game
+ends.
+
+<Aside type="caution" title="Folia">
+Folia cannot load or unload worlds while it runs, so `Arenas.copies` fails there with `UnsupportedCapability`:
+use `Arenas.fixed` with worlds the server loads at startup, and reset what a round changed yourself. Everything
+else runs on Folia: games change under their own lock from any thread, and everything that touches a player runs
+on that player's region.
+</Aside>
+
+A copy runs on Paper and Canvas: the template is copied off the tick threads without its `uid.dat` and
+`session.lock`, and created on the global thread with a void generator, so terrain outside the template stays
+empty. On 26.1 and later, where one level holds every dimension, the template is a dimension folder (`region`,
+`entities`, `poi`) and each copy a dimension of the server's level. Copies a crash left behind are deleted
+before the first new one.
+
+## Test a game without a server
+
+`GameTester` plays a spec on a fake clock: the real state machine, countdowns, joins, teams and pools, with
+handlers that throw failing the test instead of being logged.
+
+```kotlin
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+import studio.sculk.game.testing.GameTester
+
+class LastOneStandingTest {
+    @Test
+    fun `the last player left wins`() {
+        GameTester(lastOneStanding).use { test ->
+            test.join("Alice")
+            test.join("Bob")
+            test.join("Carol")
+            test.advanceSeconds(15)
+            assertEquals(Phase.Fighting, test.state)
+
+            test.eliminate("Bob")
+            test.leave("Carol")
+            assertEquals(Phase.Over("Alice"), test.state)
+
+            test.advanceSeconds(5)
+            assertEquals(true, test.game.isEnded)
+        }
+    }
+
+    @Test
+    fun `the lobby countdown starts over when a player leaves`() {
+        GameTester(lastOneStanding).use { test ->
+            test.join("Alice")
+            test.join("Bob")
+            test.advanceSeconds(10)
+            test.leave("Bob")
+            test.join("Bob")
+            test.advanceSeconds(10)
+            assertEquals(Phase.Lobby, test.state)
+            assertEquals(5, test.countdown?.seconds)
+        }
+    }
+}
+```
+
+`advance(ticks)` moves game time, `advanceUntil { }` steps until a condition holds, and `fire(event)` delivers an
+event to the current state's handlers. `test.frames` lists every countdown frame players were shown, and
+`test.host` records what the game asked of the platform: who was saved and restored, and why. `test.pool()`
+plays a pool on `FakeVenues`, whose `prepareTicks` stand in for copying a world.

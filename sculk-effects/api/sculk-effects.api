@@ -36,12 +36,14 @@ public abstract interface class studio/sculk/effect/EffectHandle : studio/sculk/
 }
 
 public abstract interface class studio/sculk/effect/Effects {
+	public abstract fun burst (Lstudio/sculk/effect/FireworkSpec;Lorg/bukkit/Location;)Lstudio/sculk/effect/EffectHandle;
 	public abstract fun emit (Lstudio/sculk/effect/EmitterSpec;Lstudio/sculk/effect/Origin;Lstudio/sculk/effect/Viewers;)Lstudio/sculk/effect/Emitter;
 	public static synthetic fun emit$default (Lstudio/sculk/effect/Effects;Lstudio/sculk/effect/EmitterSpec;Lstudio/sculk/effect/Origin;Lstudio/sculk/effect/Viewers;ILjava/lang/Object;)Lstudio/sculk/effect/Emitter;
 	public abstract fun getBudget ()Lstudio/sculk/effect/VisualBudget;
 	public abstract fun getEmitters ()Ljava/util/Collection;
 	public abstract fun getPostEffects ()Lstudio/sculk/effect/PostEffects;
 	public abstract fun getWaypoints ()Lstudio/sculk/effect/Waypoints;
+	public abstract fun launch (Lstudio/sculk/effect/FireworkSpec;Lorg/bukkit/Location;)Lstudio/sculk/effect/EffectHandle;
 	public abstract fun play (Lstudio/sculk/effect/SoundCue;Lorg/bukkit/entity/Player;)Lstudio/sculk/effect/Playback;
 	public abstract fun play (Lstudio/sculk/effect/SoundCue;Lstudio/sculk/effect/Origin;Lstudio/sculk/effect/Viewers;)Lstudio/sculk/effect/Playback;
 	public static synthetic fun play$default (Lstudio/sculk/effect/Effects;Lstudio/sculk/effect/SoundCue;Lstudio/sculk/effect/Origin;Lstudio/sculk/effect/Viewers;ILjava/lang/Object;)Lstudio/sculk/effect/Playback;
@@ -115,6 +117,39 @@ public final class studio/sculk/effect/EmitterSpec$Companion {
 public final class studio/sculk/effect/EmitterSpecKt {
 	public static final fun emitter (Lstudio/sculk/effect/Shape;Lstudio/sculk/effect/ParticleSpec;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/effect/EmitterSpec;
 	public static synthetic fun emitter$default (Lstudio/sculk/effect/Shape;Lstudio/sculk/effect/ParticleSpec;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/effect/EmitterSpec;
+}
+
+public final class studio/sculk/effect/FireworkBurst {
+	public fun <init> (Lorg/bukkit/FireworkEffect$Type;Ljava/util/List;Ljava/util/List;ZZ)V
+	public synthetic fun <init> (Lorg/bukkit/FireworkEffect$Type;Ljava/util/List;Ljava/util/List;ZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getColors ()Ljava/util/List;
+	public final fun getFadeColors ()Ljava/util/List;
+	public final fun getFlicker ()Z
+	public final fun getShape ()Lorg/bukkit/FireworkEffect$Type;
+	public final fun getTrail ()Z
+	public fun hashCode ()I
+	public final fun toEffect ()Lorg/bukkit/FireworkEffect;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/effect/FireworkSpec {
+	public static final field Companion Lstudio/sculk/effect/FireworkSpec$Companion;
+	public static final field MAX_POWER I
+	public fun <init> (Ljava/util/List;I)V
+	public synthetic fun <init> (Ljava/util/List;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun applyTo (Lorg/bukkit/inventory/meta/FireworkMeta;)Lorg/bukkit/inventory/meta/FireworkMeta;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBursts ()Ljava/util/List;
+	public final fun getPower ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public final fun withPower (I)Lstudio/sculk/effect/FireworkSpec;
+}
+
+public final class studio/sculk/effect/FireworkSpec$Companion {
+	public final fun of (Lorg/bukkit/FireworkEffect$Type;[Lorg/bukkit/Color;)Lstudio/sculk/effect/FireworkSpec;
+	public final fun parse (Ljava/lang/String;)Lstudio/sculk/SculkResult;
 }
 
 public abstract interface class studio/sculk/effect/Interpolator {
@@ -675,15 +710,18 @@ public final class studio/sculk/effect/testing/FakeEffects : studio/sculk/effect
 	public fun <init> ()V
 	public fun <init> (Lstudio/sculk/effect/VisualBudget;ZZ)V
 	public synthetic fun <init> (Lstudio/sculk/effect/VisualBudget;ZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun burst (Lstudio/sculk/effect/FireworkSpec;Lorg/bukkit/Location;)Lstudio/sculk/effect/EffectHandle;
 	public fun emit (Lstudio/sculk/effect/EmitterSpec;Lstudio/sculk/effect/Origin;Lstudio/sculk/effect/Viewers;)Lstudio/sculk/effect/Emitter;
 	public fun getBudget ()Lstudio/sculk/effect/VisualBudget;
 	public final fun getEmitted ()Ljava/util/List;
 	public fun getEmitters ()Ljava/util/Collection;
+	public final fun getFireworks ()Ljava/util/List;
 	public final fun getPlayed ()Ljava/util/List;
 	public synthetic fun getPostEffects ()Lstudio/sculk/effect/PostEffects;
 	public fun getPostEffects ()Lstudio/sculk/effect/testing/FakePostEffects;
 	public synthetic fun getWaypoints ()Lstudio/sculk/effect/Waypoints;
 	public fun getWaypoints ()Lstudio/sculk/effect/testing/FakeWaypoints;
+	public fun launch (Lstudio/sculk/effect/FireworkSpec;Lorg/bukkit/Location;)Lstudio/sculk/effect/EffectHandle;
 	public fun play (Lstudio/sculk/effect/SoundCue;Lorg/bukkit/entity/Player;)Lstudio/sculk/effect/Playback;
 	public fun play (Lstudio/sculk/effect/SoundCue;Lstudio/sculk/effect/Origin;Lstudio/sculk/effect/Viewers;)Lstudio/sculk/effect/Playback;
 	public fun remainingBudget (Lorg/bukkit/entity/Player;)J
@@ -694,6 +732,16 @@ public final class studio/sculk/effect/testing/FakeEmitter : studio/sculk/effect
 	public fun getOrigin ()Lstudio/sculk/effect/Origin;
 	public fun getSpec ()Lstudio/sculk/effect/EmitterSpec;
 	public fun getViewers ()Lstudio/sculk/effect/Viewers;
+	public final fun isClosed ()Z
+	public fun isRunning ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/effect/testing/FakeFirework : studio/sculk/effect/EffectHandle {
+	public fun close ()V
+	public final fun getAt ()Lorg/bukkit/Location;
+	public final fun getBurst ()Z
+	public final fun getSpec ()Lstudio/sculk/effect/FireworkSpec;
 	public final fun isClosed ()Z
 	public fun isRunning ()Z
 	public fun toString ()Ljava/lang/String;

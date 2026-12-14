@@ -82,4 +82,16 @@ class FakeScenesTest {
         val shown = scenes.spawn(scene { text("title", "x") }, anchor).getOrThrow()
         assertThrows<UnsupportedOperationException> { shown.isSpawned }
     }
+
+    @Test
+    fun `a scene spawned into a scope closes with it and then leaves it`() {
+        val feature = scope.child("feature")
+        val owned = scenes.spawn(scene { text("title", "x") }, anchor, scope = feature).getOrThrow()
+        val endedFirst = scenes.spawn(scene { text("title", "y") }, anchor, scope = feature).getOrThrow()
+        endedFirst.close()
+        assertEquals(1, feature.resources.snapshot().resources)
+        feature.close()
+        assertFalse(owned.isOpen)
+        assertThrows<IllegalStateException> { scenes.spawn(scene { text("title", "z") }, anchor, scope = feature) }
+    }
 }

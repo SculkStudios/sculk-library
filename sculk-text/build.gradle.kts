@@ -28,7 +28,19 @@ val generatePluralRules = tasks.register<studio.sculk.gradle.GeneratePluralRules
     output = layout.buildDirectory.dir("generated/cldr/kotlin")
 }
 
-kotlin.sourceSets.named("main") { kotlin.srcDir(generatePluralRules) }
+val cldrOrdinals = layout.projectDirectory.file("src/cldr/ordinals.json")
+val generateOrdinalRules = tasks.register<studio.sculk.gradle.GeneratePluralRules>("generateOrdinalRules") {
+    plurals = cldrOrdinals
+    type = "ordinal"
+    className = "CldrOrdinalRules"
+    packageName = "studio.sculk.text"
+    output = layout.buildDirectory.dir("generated/cldr-ordinal/kotlin")
+}
+
+kotlin.sourceSets.named("main") {
+    kotlin.srcDir(generatePluralRules)
+    kotlin.srcDir(generateOrdinalRules)
+}
 
 ktlint {
     filter { exclude { it.file.path.contains("generated") } }
@@ -44,5 +56,7 @@ tasks.processResources {
 
 tasks.withType<Test>().configureEach {
     inputs.file(cldrPlurals).withPathSensitivity(PathSensitivity.NONE)
+    inputs.file(cldrOrdinals).withPathSensitivity(PathSensitivity.NONE)
     systemProperty("sculk.cldr.plurals", cldrPlurals.asFile.absolutePath)
+    systemProperty("sculk.cldr.ordinals", cldrOrdinals.asFile.absolutePath)
 }

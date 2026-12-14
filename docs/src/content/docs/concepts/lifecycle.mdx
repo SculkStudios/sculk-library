@@ -63,6 +63,77 @@ Closing a runtime never throws: a failure in any shutdown step is logged and the
 runs, because one plugin's disable must not stop the server's shutdown. Closing twice does
 nothing.
 
+### When start() fails
+
+An exception from `start()` disables the plugin on Paper, Folia and Canvas, and on Velocity closes
+its runtime until the proxy restarts. How it is logged depends on what was thrown:
+
+- A bug, any exception other than `SculkFailureException`, is logged as `failed to start` with its
+  full stack trace.
+- A deliberate refusal is logged as one line: `did not start:` and the failure's sentence and hint.
+  `refuseStart(reason, hint)` (package `studio.sculk.runtime`) throws a `StartRefused`, and
+  `refuseStart(failure)` any `SculkFailure`. A failed result passed to `getOrThrow()` is refused
+  the same way; only the failure's own cause, such as the `SQLException` behind a
+  `DatabaseFailure`, still prints a stack trace.
+
+```kotlin
+import studio.sculk.paper.SculkPaperPlugin
+import studio.sculk.runtime.refuseStart
+
+class LicensedPlugin : SculkPaperPlugin() {
+    override suspend fun start() {
+        val key = config.getString("licence-key")
+        if (key.isNullOrBlank()) {
+            refuseStart(
+                "No licence key is set.",
+                "Put your key in config.yml as licence-key, " +
+                    "then restart the server.",
+            )
+        }
+    }
+}
+```
+
+The server log then shows one line: `LicensedPlugin did not start: No licence key is set. Put your key
+in config.yml as licence-key, then restart the server. It will be disabled.`
+
+A plugin that calls `Sculk.attach` itself passes what it caught to `runtime.failStart(failure)`, which
+logs it the same way and disables the plugin: at once on the global thread, otherwise on the next
+global tick.
+
+```kotlin
+import org.bukkit.plugin.java.JavaPlugin
+import studio.sculk.SculkFailureException
+import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.Sculk
+import studio.sculk.runtime.refuseStart
+
+class AttachedPlugin : JavaPlugin() {
+    private var runtime: PaperRuntime? = null
+
+    override fun onEnable() {
+        val attached = Sculk.attach(this)
+        runtime = attached
+        try {
+            checkSettings()
+        } catch (refused: SculkFailureException) {
+            attached.failStart(refused)
+        }
+    }
+
+    override fun onDisable() {
+        runtime?.close()
+        runtime = null
+    }
+
+    private fun checkSettings() {
+        if (config.getString("licence-key").isNullOrBlank()) {
+            refuseStart("No licence key is set.")
+        }
+    }
+}
+```
+
 ## ResourceScope
 
 `ResourceScope` (package `studio.sculk`) owns `AutoCloseable` resources and closes them together,

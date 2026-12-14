@@ -7,8 +7,10 @@ import java.lang.reflect.Proxy
 import java.sql.CallableStatement
 import java.sql.Connection
 import java.sql.DatabaseMetaData
+import java.sql.ParameterMetaData
 import java.sql.PreparedStatement
 import java.sql.ResultSet
+import java.sql.ResultSetMetaData
 import java.sql.SQLException
 import java.sql.Statement
 import java.util.concurrent.atomic.AtomicBoolean
@@ -56,21 +58,34 @@ internal class LentConnection(private val target: Connection, private val queryT
                 throw error.targetException
             }
             if (target is Connection && result is Statement) result.queryTimeout = queryTimeoutSeconds
-            return wrap(result)
+            return wrap(result, method.returnType)
         }
     }
 
-    private fun wrap(result: Any?): Any? = when (result) {
-        is CallableStatement -> guard(result, CallableStatement::class.java)
-        is PreparedStatement -> guard(result, PreparedStatement::class.java)
-        is Statement -> guard(result, Statement::class.java)
-        is ResultSet -> guard(result, ResultSet::class.java)
-        is DatabaseMetaData -> guard(result, DatabaseMetaData::class.java)
+    // By the declared type, never the runtime one: SQLite's result set is its own ResultSetMetaData, so
+    // wrapping getMetaData() by runtime type returned a ResultSet proxy where the caller casts to metadata,
+    // and a raw one would hand out the statement and the pooled connection behind it.
+    private fun wrap(result: Any?, declared: Class<*>): Any? = when {
+        result == null -> null
+        declared in GUARDED -> guard(declared, result)
         else -> result
     }
 
+    private fun guard(type: Class<*>, target: Any): Any = Proxy.newProxyInstance(type.classLoader, arrayOf(type), Handler(target))
+
     private companion object {
         val EMPTY = emptyArray<Any?>()
+
+        // Everything a lent connection hands out that can lead back to a statement or the connection.
+        val GUARDED: Set<Class<*>> = setOf(
+            Statement::class.java,
+            PreparedStatement::class.java,
+            CallableStatement::class.java,
+            ResultSet::class.java,
+            DatabaseMetaData::class.java,
+            ResultSetMetaData::class.java,
+            ParameterMetaData::class.java,
+        )
 
         // What the pool or the transaction owns. rollback(Savepoint) stays allowed: it undoes part of the block only.
         val REFUSED = setOf(

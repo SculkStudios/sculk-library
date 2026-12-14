@@ -350,6 +350,32 @@ camp.close()
 - `PositionalWaypoints(packets, scope)` builds one over `FakePackets` for tests; `scope` must run on
   a Paper runtime, which it reads players' positions on. The module is `@SculkExperimental`.
 
+## Fireworks
+
+A `FireworkSpec` is a firework's bursts, each a shape with its colours, fade colours, flicker and
+trail, and the power it flies with. Build one in code, or read one from configuration as
+`ParticleSpec.parse` reads a particle:
+
+```kotlin
+val gold = FireworkSpec.of(FireworkEffect.Type.STAR, Color.ORANGE, Color.YELLOW)
+val show = FireworkSpec.parse(
+    "ball_large #ff5555,gold fade=white trail flicker; star aqua power=2",
+).getOrThrow()
+
+effects.launch(show, altar)
+effects.burst(gold.withPower(0), altar.clone().add(0.0, 3.0, 0.0))
+```
+
+`launch` sets it off from the place, to rise for its power and burst; `burst` bursts it there at
+once. A parse names what was wrong in an `InvalidInput`: shapes are `ball`, `ball_large`, `star`,
+`burst` and `creeper` (or Minecraft's `small_ball` and `large_ball`), colours `#rrggbb` or a text
+colour name, bursts separated by `;`, and `power=` from 0 to 127, 1 when left out.
+
+Each firework is spawned on the next tick of the region owning its place, and only while that
+chunk is loaded. It hurts no one: it carries a marker in its data, and the damage of its burst is
+cancelled for every entity it reaches. It is never saved with the chunk. The handle removes one that
+has not burst yet, and the scope closing removes any still flying.
+
 ## Threads and cleanup
 
 Every call works from any thread and returns at once. An emitter or sound at a place runs on the
@@ -365,7 +391,7 @@ runtime closed throws.
 ## Testing
 
 `FakeEffects` (package `studio.sculk.effect.testing`) stands in for `Effects` in unit tests. It
-keeps every emitter, cue, post effect and waypoint asked of it, and fails with
+keeps every emitter, cue, firework (`fireworks`), post effect and waypoint asked of it, and fails with
 `UnsupportedCapability` when built with `postEffectsAvailable = false` or `waypointsAvailable = false`:
 
 ```kotlin

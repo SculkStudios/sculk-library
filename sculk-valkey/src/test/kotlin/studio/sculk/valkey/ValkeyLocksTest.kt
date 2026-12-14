@@ -1,0 +1,189 @@
+package studio.sculk.valkey
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertInstanceOf
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
+import studio.sculk.SculkFailure
+import studio.sculk.SculkFailureException
+import studio.sculk.execution.SculkScope
+import studio.sculk.getOrThrow
+import studio.sculk.testkit.FakeExecutor
+import studio.sculk.time.SculkClock
+import studio.sculk.valkey.testing.FakeValkey
+import java.time.Instant
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ValkeyLocksTest {
+    private val failures = CopyOnWriteArrayList<Throwable>()
+    private val scope = SculkScope.root("plugin", FakeExecutor()) { failures += it }
+
+    @AfterEach
+    fun close() = scope.close()
+
+    // The scope's renewals run on the test's scheduler forever, so every test ends by closing it.
+    private fun test(block: suspend TestScope.() -> Unit) = runTest {
+        try {
+            block()
+        } finally {
+            scope.close()
+        }
+    }
+
+    /** A clock on the test's virtual time, so leases, renewals and waits all move with advanceTimeBy. */
+    private fun TestScope.clock(): SculkClock = object : SculkClock {
+        override fun now(): Instant = Instant.ofEpochMilli(testScheduler.currentTime)
+
+        override fun monotonicNanos(): Long = testScheduler.currentTime * 1_000_000
+    }
+
+    private class Servers(val valkey: FakeValkey, val lobby: ValkeyLocks, val survival: ValkeyLocks)
+
+    private fun TestScope.servers(): Servers {
+        val clock = clock()
+        val valkey = FakeValkey(clock)
+        val renewals = StandardTestDispatcher(testScheduler)
+        return Servers(
+            valkey,
+            ValkeyLocks(valkey.keys("net"), clock, renewals),
+            ValkeyLocks(valkey.keys("net"), clock, renewals),
+        )
+    }
+
+    @Test
+    fun `a lock has one holder at a time and is free again once released`() = test {
+        val servers = servers()
+        val held = checkNotNull(servers.lobby.tryLock("player:steve", 3.seconds, scope).getOrThrow())
+
+        assertNull(servers.survival.tryLock("player:steve", 3.seconds, scope).getOrThrow())
+        assertTrue(held.release().getOrThrow())
+        assertFalse(held.isHeld)
+        assertNotNull(servers.survival.tryLock("player:steve", 3.seconds, scope).getOrThrow())
+    }
+
+    @Test
+    fun `a held lock is renewed and outlives its lease`() = test {
+        val servers = servers()
+        val held = checkNotNull(servers.lobby.tryLock("player:steve", 3.seconds, scope).getOrThrow())
+
+        advanceTimeBy(30.seconds)
+        runCurrent()
+
+        assertTrue(held.isHeld)
+        assertNull(servers.survival.tryLock("player:steve", 3.seconds, scope).getOrThrow())
+        assertTrue(failures.isEmpty(), failures.toString())
+    }
+
+    @Test
+    fun `a lock whose holder stopped renewing is free after its lease`() = test {
+        val servers = servers()
+        // A holder that crashed: its key is there, and nobody renews it.
+        servers.valkey.keys("net").set("lock:player:steve", "crashed", 3.seconds).getOrThrow()
+
+        val taken = servers.survival.withLock("player:steve", 3.seconds, wait = 10.seconds) { testScheduler.currentTime }
+
+        assertTrue(taken.getOrThrow() in 3_000L..3_200L, taken.toString())
+    }
+
+    @Test
+    fun `withLock waits for the holder and fails with a timeout when it never lets go`() = test {
+        val servers = servers()
+        val held = checkNotNull(servers.lobby.tryLock("shop", 3.seconds, scope).getOrThrow())
+
+        assertInstanceOf(SculkFailure.Timeout::class.java, servers.survival.withLock("shop", 3.seconds, wait = 1.seconds) { })
+
+        launch {
+            delay(2.seconds)
+            held.release()
+        }
+        assertEquals("bought", servers.survival.withLock("shop", 3.seconds, wait = 5.seconds) { "bought" }.getOrThrow())
+        assertTrue(servers.valkey.entries().isEmpty(), "withLock released the lock: ${servers.valkey.entries()}")
+    }
+
+    @Test
+    fun `a lock lost while its block runs cancels the block and never deletes the new holder's key`() = test {
+        val servers = servers()
+        val thief = servers.valkey.keys("net")
+        launch {
+            delay(500.milliseconds)
+            // Another holder took the key, as after a lease that ran out unnoticed.
+            thief.set("lock:payout", "successor").getOrThrow()
+        }
+        var finished = false
+
+        val result = servers.lobby.withLock("payout", 3.seconds, wait = 0.seconds) {
+            delay(10.seconds)
+            finished = true
+        }
+
+        assertInstanceOf(SculkFailure.OperationFailed::class.java, result)
+        assertFalse(finished)
+        assertEquals("successor", servers.valkey.entries()["net:lock:payout"])
+    }
+
+    @Test
+    fun `a lock whose renewals fail for a whole lease is lost and the scope hears of it`() = test {
+        val servers = servers()
+        val held = checkNotNull(servers.lobby.tryLock("player:alex", 3.seconds, scope).getOrThrow())
+        servers.valkey.faults.timeOutNext(times = 100, matching = "expire")
+
+        advanceTimeBy(4.seconds)
+        runCurrent()
+
+        assertFalse(held.isHeld)
+        assertEquals(1, failures.size, failures.toString())
+        assertInstanceOf(SculkFailure.OperationFailed::class.java, (failures.single() as SculkFailureException).failure)
+    }
+
+    @Test
+    fun `what the block throws reaches the caller after the lock is released`() = test {
+        val servers = servers()
+
+        assertThrows<IllegalStateException> {
+            servers.lobby.withLock("payout", 3.seconds, wait = 0.seconds) { throw IllegalStateException("broken reward") }
+        }
+
+        assertTrue(servers.valkey.entries().isEmpty())
+    }
+
+    @Test
+    fun `closing the scope releases the locks it owns`() = test {
+        val servers = servers()
+        assertNotNull(servers.lobby.tryLock("player:steve", 30.seconds, scope).getOrThrow())
+
+        scope.close()
+
+        // The release runs in the background, on real threads.
+        withContext(Dispatchers.Default) {
+            withTimeout(5.seconds) { while (servers.valkey.entries().isNotEmpty()) delay(10.milliseconds) }
+        }
+    }
+
+    @Test
+    fun `leases too short to renew and empty names are refused`() = test {
+        val servers = servers()
+
+        assertThrows<IllegalArgumentException> { servers.lobby.tryLock("a", 500.milliseconds, scope) }
+        assertThrows<IllegalArgumentException> { servers.lobby.tryLock("", 3.seconds, scope) }
+        assertThrows<IllegalArgumentException> { servers.lobby.withLock("a", 3.seconds, wait = (-1).seconds) { } }
+    }
+}

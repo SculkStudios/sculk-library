@@ -19,6 +19,7 @@ import studio.sculk.runtime.SculkLog
 import java.net.InetAddress
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -134,6 +135,48 @@ class PipelineTest {
         login.closed(steve)
         login.closed(steve)
         assertEquals(listOf("profile"), released)
+    }
+
+    @Test
+    fun `a second login keeps what it loaded when the older session of the same player closes`() = runBlocking {
+        val released = CopyOnWriteArrayList<String>()
+        val logins = AtomicInteger()
+        val profile = PreloadKey<String>("profile") { released += it }
+        login.preload(profile) { "login ${logins.incrementAndGet()}" }
+        login.admit(connection())
+        login.joined(steve)
+
+        // The same player logs in again; the server closes the first session before the second joins.
+        login.admit(connection())
+        login.closed(steve)
+        assertEquals(listOf("login 1"), released)
+        assertEquals("login 2", login.preloaded(steve, profile))
+        assertEquals(1, login.heldCount)
+
+        login.joined(steve)
+        login.closed(steve)
+        assertEquals(listOf("login 1", "login 2"), released)
+        assertEquals(0, login.heldCount)
+    }
+
+    @Test
+    fun `closing a login by its connection releases that login and no other of the same player`() = runBlocking {
+        val released = CopyOnWriteArrayList<String>()
+        val logins = AtomicInteger()
+        val profile = PreloadKey<String>("profile") { released += it }
+        login.preload(profile) { "login ${logins.incrementAndGet()}" }
+        val first = connection()
+        val second = connection()
+        login.admit(first)
+        login.admit(second)
+
+        login.closed(second)
+        login.closed(second)
+        assertEquals(listOf("login 2"), released)
+        assertEquals("login 1", login.preloaded(steve, profile))
+
+        login.closed(first)
+        assertEquals(listOf("login 2", "login 1"), released)
     }
 
     @Test

@@ -33,6 +33,7 @@ import studio.sculk.command.SenderKind
 import studio.sculk.command.SuggestionRunner
 import studio.sculk.command.Suggestions
 import studio.sculk.execution.ExecutionContext
+import studio.sculk.execution.SculkScope
 import studio.sculk.permission.Permission
 import studio.sculk.permission.PermissionContext
 import studio.sculk.service.find
@@ -97,6 +98,29 @@ public class VelocityCommands internal constructor(
     /** Adds every spec in [specs] as [register] adds one; the plugin scope closes them. */
     public fun register(vararg specs: CommandSpec) {
         specs.forEach(::register)
+    }
+
+    /** Registers [spec] as [register] does, owned by [scope]: closing the handle, or the scope, unregisters the command. */
+    @SculkExperimental
+    public fun register(spec: CommandSpec, scope: SculkScope): SculkHandle {
+        val handle = register(spec)
+        return scope.resources.ownedHandle(handle::close)
+    }
+
+    /**
+     * Registers every spec in [specs] as [register] does, owned by [scope]; closing the handle
+     * unregisters them all. A taken label throws and leaves none of [specs] registered.
+     */
+    @SculkExperimental
+    public fun register(specs: List<CommandSpec>, scope: SculkScope = runtime.scope): SculkHandle {
+        val handles = ArrayList<SculkHandle>(specs.size)
+        try {
+            specs.forEach { handles += register(it) }
+        } catch (taken: IllegalStateException) {
+            SculkHandle.all(handles).close()
+            throw taken
+        }
+        return scope.resources.ownedHandle(SculkHandle.all(handles)::close)
     }
 
     private fun sourceOf(source: VelocitySource): VelocityCommandSource = VelocityCommandSource(source, runtime.proxy, runtime.permissions)

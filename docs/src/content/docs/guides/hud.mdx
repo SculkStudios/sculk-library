@@ -458,6 +458,68 @@ val team = packets.received(alex.id)
 assertEquals(listOf("Steve"), team.entries)
 ```
 
+## A boss bar for everyone, and short action bar messages
+
+A layout's boss bar is one bar per player. For a bar many players share, such as an event's time left
+or a vote party's progress, `BossBars` (`@SculkExperimental`) shows one bar to a set of viewers and
+keeps that set right as players join, change world and leave, Folia included:
+
+```kotlin
+import net.kyori.adventure.bossbar.BossBar
+import studio.sculk.presentation.BarViewers
+import studio.sculk.presentation.BossBars
+
+val bars = BossBars(sculk)
+val party = bars.show(
+    "<primary>Vote party <muted><votes>/50",
+    viewers = BarViewers.Matching { it.world.name == "spawn" },
+    progress = 0f,
+    color = BossBar.Color.PURPLE,
+    values = mapOf("votes" to 0),
+)
+
+// on every vote:
+party.title("<primary>Vote party <muted><votes>/50", mapOf("votes" to 12))
+party.progress(12 / 50f)
+
+// when the party starts:
+party.close()
+```
+
+`BarViewers.Everyone` (the default) shows it to every online player, `Chosen` only to the players
+`add` adds, and `Matching` to every player its test accepts, asked again when the player joins or
+changes world; `refresh()` asks it again for everyone after what it depends on changed. A player
+`add` adds sees the bar whatever the test says, until `remove`. Every call works from any thread; the
+bar closes with the scope given to `show`, the plugin's when there is none.
+
+`ActionBars` (`@SculkExperimental`) shows a message such as "+1 vote" in one player's action bar for a
+while, without the HUD's action bar line drawing over it: the line waits beneath the message and comes
+back when it ends.
+
+```kotlin
+import studio.sculk.presentation.ActionBars
+import kotlin.time.Duration.Companion.seconds
+
+val actionBars = ActionBars(sculk, placeholders)
+actionBars.show(
+    player,
+    "<success>+1 vote <muted>(<total> this month)",
+    values = mapOf("total" to 14),
+)
+actionBars.show(
+    player,
+    "<danger>You are in combat",
+    duration = 10.seconds,
+    priority = 10,
+)
+```
+
+Of several messages the highest `priority` shows, the newest of equal ones; when it ends the next
+shows. A message lasts three seconds unless told otherwise, and is drawn again as needed so the client
+does not fade it early. `show` returns a handle that ends it sooner. Every `Huds`, `ActionBars` and
+[warmup or countdown](/guides/countdowns/) of one plugin shares this order, a warmup's action bar
+holding it at priority 0; another plugin's action bar can still overwrite it until the next redraw.
+
 ## Testing
 
 `FakeHud` (package `studio.sculk.presentation.testing`, `@SculkExperimental`) shows one layout to a
@@ -471,3 +533,9 @@ assertEquals("action bar: Balance: 10", fake.snapshot().lines().first())
 ```
 
 No other player sees it, so nametags and below-name lines render once for everyone.
+
+`FakeBossBars` and `FakeActionBars`, in the same package, stand in for `BossBars` and `ActionBars`.
+`FakeBossBars` plays the server's part with `join`, `changeWorld` and `quit`, and each bar's `viewers`
+says who sees it. `FakeActionBars` keeps the same order of messages on its own clock: `hud` sets the
+line beneath, `advance(ticks)` moves time, and `showing(player)` and `sent(player)` say what the player
+sees now and what was sent.

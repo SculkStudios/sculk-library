@@ -1,6 +1,6 @@
 ---
 title: Upgrading from Sculk 5
-description: "What changed between Sculk 5.x and 6, and how sculkMigrate moves a 5.x plugin's coordinates and imports to 6.1.0 before you finish by hand."
+description: "What changed between Sculk 5.x and 6, and how sculkMigrate moves a 5.x plugin's coordinates and imports to 6.2.0 before you finish by hand."
 ---
 
 import { Aside, Steps } from '~/components/mdx';
@@ -18,7 +18,7 @@ it open while you work.
 
 ## What changed
 
-- **Coordinates.** Sculk 6 is on Maven Central as `studio.sculk:<module>:6.1.0`, not on JitPack, and the
+- **Coordinates.** Sculk 6 is on Maven Central as `studio.sculk:<module>:6.2.0`, not on JitPack, and the
   BOM and the `sculkLibs` catalog version every module together. See
   [installation](/start/installation/).
 - **Modules.** `sculk-common` splits into `sculk-core` and `sculk-coroutines`; `sculk-platform` becomes
@@ -66,7 +66,7 @@ it open while you work.
 
    ```kotlin title="build.gradle.kts"
    plugins {
-       id("studio.sculk") version "6.1.0"
+       id("studio.sculk") version "6.2.0"
    }
    ```
 
@@ -88,8 +88,8 @@ it open while you work.
 It rewrites:
 
 - JitPack coordinates in `build.gradle(.kts)`, `settings.gradle(.kts)` and `gradle/libs.versions.toml`,
-  such as `com.github.SculkStudios.sculk-library:sculk-platform:5.2.0` to `studio.sculk:sculk-paper:6.1.0`;
-- catalog versions named `sculk*` with a 5.x value, such as `sculk = "5.2.0"` to `sculk = "6.1.0"`;
+  such as `com.github.SculkStudios.sculk-library:sculk-platform:5.2.0` to `studio.sculk:sculk-paper:6.2.0`;
+- catalog versions named `sculk*` with a 5.x value, such as `sculk = "5.2.0"` to `sculk = "6.2.0"`;
 - imports of classes that moved package or were renamed, such as `studio.sculk.platform.SculkPlugin` to
   `studio.sculk.paper.SculkPaperPlugin`, and their uses in that file;
 - wildcard imports of folded packages.

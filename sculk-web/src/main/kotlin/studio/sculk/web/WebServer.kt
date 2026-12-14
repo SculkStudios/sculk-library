@@ -1,11 +1,13 @@
 package studio.sculk.web
 
+import kotlinx.coroutines.future.future
 import studio.sculk.FailureReporter
 import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.execution.SculkScope
+import java.util.concurrent.CompletableFuture
 
 /**
  * An embedded HTTP server for what a plugin exposes to the outside: a resource pack, webhook
@@ -77,6 +79,17 @@ public interface WebServer : SculkHandle {
                 }
             }
         }
+
+        /** [open] for Java: runs in [scope] and completes the future with the server or why it could not start. */
+        @JvmStatic
+        @JvmOverloads
+        public fun openAsync(
+            scope: SculkScope,
+            settings: WebSettings,
+            routes: Routes,
+            engine: WebEngine,
+            onFailure: FailureReporter = scope.failures,
+        ): CompletableFuture<SculkResult<WebServer>> = scope.future { open(scope, settings, routes, engine, onFailure) }
     }
 }
 

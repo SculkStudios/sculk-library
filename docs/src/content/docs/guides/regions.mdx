@@ -1,0 +1,387 @@
+---
+title: Regions and selections
+description: "Cuboids, spheres, cylinders and polygons on block coordinates, named regions with typed flags, enter and leave events that can refuse a move, regions in YAML, and a selection wand."
+module: sculk-regions
+since: '6.2'
+runs: entity
+support:
+  paper: { level: full }
+  folia: { level: full, note: 'crossings are decided on the player''s own thread' }
+  canvas: { level: full }
+  velocity: { level: n/a, note: 'not applicable on a proxy' }
+compiled: true
+---
+
+`sculk-regions` (package `studio.sculk.region`) gives a plugin its own areas, such as a spawn, an
+arena, a shop or a claim, without WorldGuard or a geometry library. It has four parts: shapes,
+named regions with typed flags, events when a player enters or leaves one, and a wand that selects
+an area in game. It is experimental: opt in with `@OptIn(SculkExperimental::class)`.
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    implementation("studio.sculk:sculk-regions")
+}
+```
+
+## Shapes
+
+A shape is a set of whole blocks in one world. A point is inside when the block it stands in is, so
+both corners of a cuboid are included, and coordinates may be negative.
+
+```kotlin
+import studio.sculk.region.ColumnPosition
+import studio.sculk.region.Cylinder
+import studio.sculk.region.Polygon
+import studio.sculk.region.Sphere
+
+val overworld = WorldKey("minecraft:overworld")
+val spawn = Cuboid.between(overworld, -50, -64, -50, 50, 320, 50)
+val dome = Sphere(
+    overworld,
+    centerX = 200,
+    centerY = 70,
+    centerZ = 0,
+    radius = 30.0,
+)
+val pit = Cylinder(
+    overworld,
+    centerX = 0,
+    centerZ = 400,
+    radius = 12.0,
+    minY = 0,
+    maxY = 80,
+)
+val plot = Polygon(
+    overworld,
+    listOf(
+        ColumnPosition(0, 0),
+        ColumnPosition(20, 0),
+        ColumnPosition(20, 10),
+        ColumnPosition(0, 20),
+    ),
+    minY = -64,
+    maxY = 320,
+)
+
+spawn.contains(50, 320, 50) // true: the corner block is inside
+spawn.contains(location.x, location.y, location.z)
+dome.intersects(spawn)
+val blocks = plot.volume
+val bigger = spawn.expand(8).shift(0, 10, 0)
+```
+
+| Shape | Inside |
+| --- | --- |
+| `Cuboid` | every block from the minimum to the maximum corner, both included |
+| `Sphere` | blocks whose distance from the centre block is at most `radius` |
+| `Cylinder` | columns within `radius` of the centre column, from `minY` to `maxY` |
+| `Polygon` | columns inside the outline or on its edges, from `minY` to `maxY`; concave outlines work, and a self-crossing one counts by even-odd |
+
+Every shape has `bounds` (the smallest cuboid holding it), `volume`, `contains`, `intersects`,
+`shift` and `chunks()`, the chunks it touches. `forEachBlock` and `forEachColumn` visit the blocks
+one at a time without building a list, so a shape of millions of blocks costs no memory:
+
+```kotlin
+var air = 0
+pit.forEachBlock { x, y, z ->
+    if (location.world.getBlockAt(x, y, z).type == Material.AIR) air++
+}
+```
+
+Read blocks this way only on the thread that owns them; on Folia, a shape that spans regions needs
+[`sculk-world`](/guides/world/)'s block batches.
+
+## Regions and flags
+
+A region is a named shape with a `priority` and flags. A flag is a key your plugin declares once,
+with its type, so a value is never read as the wrong kind:
+
+```kotlin
+val BUILD = RegionFlag.boolean("build")
+val PVP = RegionFlag.boolean("pvp")
+val GREETING = RegionFlag.string("greeting")
+```
+
+`RegionFlag.int`, `double`, `strings` and `enum` cover the rest, and `RegionFlag.of` takes your own
+reading and writing. Region names are lowercase letters, digits, `-` and `_`.
+
+`Regions(sculk)` is the plugin's region service. Its `index` holds the regions. A lookup checks
+only the regions in the chunk being asked about, and it is safe from any thread:
+
+```kotlin
+import studio.sculk.region.RegionFlags
+
+val regions = Regions(sculk)
+regions.index.put(
+    Region(
+        "spawn",
+        Cuboid.between(overworld, -50, -64, -50, 50, 320, 50),
+        priority = 10,
+        flags = RegionFlags.build {
+            set(BUILD, false)
+            set(PVP, false)
+            set(GREETING, "<primary>Welcome to spawn")
+        },
+    ),
+)
+
+val here = regions.at(location) // highest priority first
+val pvp = here.flag(PVP) ?: true // the first region that sets it decides
+```
+
+`at` returns a `RegionSet`, the regions holding that block. It is sorted by priority, highest
+first, then by name. `flag` reads the first value set in that order, so a small high-priority
+region can override a large one around it.
+
+## Spawn protection
+
+Protection is your own event handlers asking the index about the block involved:
+
+```kotlin
+import org.bukkit.event.block.BlockBreakEvent
+import org.bukkit.event.block.BlockPlaceEvent
+import org.bukkit.event.entity.EntityDamageByEntityEvent
+
+sculk.events.listen<BlockBreakEvent> { event ->
+    if (regions.at(event.block.location).flag(BUILD) == false &&
+        !event.player.hasPermission("spawn.build")
+    ) {
+        event.isCancelled = true
+    }
+}
+sculk.events.listen<BlockPlaceEvent> { event ->
+    if (regions.at(event.block.location).flag(BUILD) == false &&
+        !event.player.hasPermission("spawn.build")
+    ) {
+        event.isCancelled = true
+    }
+}
+sculk.events.listen<EntityDamageByEntityEvent> { event ->
+    val victim = event.entity as? Player ?: return@listen
+    if (event.damager is Player &&
+        regions.at(victim.location).flag(PVP) == false
+    ) {
+        event.isCancelled = true
+    }
+}
+regions.events.observe<RegionEntered> { entry ->
+    entry.region.flag(GREETING)?.let { entry.player.send(it) }
+}
+```
+
+## Entering and leaving
+
+`regions.events` fires `RegionEntered` and `RegionLeft` when a player crosses a region's boundary.
+It has the same `listen` and `observe` as [`sculk.events`](/guides/events/):
+
+- **`listen`** handlers decide. They run on the player's thread, after other plugins have handled
+  the move at their usual priorities, and may refuse it.
+- **`observe`** handlers react. They start once the crossing has happened.
+
+A player is checked again only when they reach another block, so standing still or looking around
+costs nothing. `regions.regions(player)` gives the regions they are in now.
+
+`cause` says what moved the player:
+
+| Cause | When | Can be cancelled |
+| --- | --- | --- |
+| `MOVE` | walking, flying, falling | yes: the player stays where they were |
+| `TELEPORT` | a teleport by a command, a plugin or an ender pearl | yes: the teleport does not happen |
+| `VEHICLE` | riding something across the line | no |
+| `JOIN`, `RESPAWN`, `WORLD_CHANGE`, `QUIT` | joining, respawning, arriving in another world through a portal, leaving the server | no |
+| `REGIONS_CHANGED` | a region was added, changed or removed around the player | no |
+
+Leaving one region and entering another in one step fires every `RegionLeft` first, then every
+`RegionEntered`. If one handler cancels, the whole move is refused and nothing is observed.
+Setting `isCancelled` for a cause that cannot be cancelled throws, so check `cause.isCancellable`
+first.
+
+## Arena bounds
+
+Keep fighters in the arena during a match, and everyone else out:
+
+```kotlin
+import studio.sculk.region.Sphere
+
+val arena = Region("arena", Sphere(overworld, 200, 70, 0, radius = 30.0))
+regions.index.put(arena)
+
+regions.events.listen<RegionLeft> { exit ->
+    if (exit.region.name == "arena" &&
+        exit.player.uniqueId in fighting &&
+        exit.cause.isCancellable
+    ) {
+        exit.isCancelled = true
+    }
+}
+regions.events.listen<RegionEntered> { entry ->
+    if (entry.region.name == "arena" &&
+        matchRunning &&
+        entry.player.uniqueId !in fighting &&
+        entry.cause.isCancellable
+    ) {
+        entry.isCancelled = true
+    }
+}
+```
+
+A crossing that cannot be cancelled, such as a spectator joining inside the arena, still reaches
+your observers. React there, for example by teleporting them out:
+
+```kotlin
+regions.events.observe<RegionEntered> { entry ->
+    if (entry.region.name == "arena" &&
+        matchRunning &&
+        entry.player.uniqueId !in fighting
+    ) {
+        entry.player.teleportAsync(location)
+    }
+}
+
+val inArena = "arena" in regions.regions(player)
+```
+
+## Regions in YAML
+
+`RegionConfig` reads and writes regions in a file an operator can edit. Each region sits under its
+name, with its shape, its `priority` and its `flags`:
+
+```yaml title="plugins/MyPlugin/regions.yml"
+regions:
+  spawn:
+    shape: cuboid
+    world: minecraft:overworld
+    min: [-50, -64, -50]
+    max: [50, 320, 50]
+    priority: 10
+    flags:
+      build: false
+      pvp: false
+      greeting: "<primary>Welcome to spawn"
+  arena:
+    shape: sphere
+    world: overworld
+    center: [200, 70, 0]
+    radius: 30
+  pit:
+    shape: cylinder
+    world: minecraft:the_nether
+    center: [0, 400]
+    radius: 12
+    min-y: 0
+    max-y: 80
+  plot:
+    shape: polygon
+    world: minecraft:overworld
+    points: [[0, 0], [20, 0], [20, 10], [0, 20]]
+    min-y: -64
+    max-y: 320
+```
+
+A world without a namespace is in `minecraft`. A position is a list or the same numbers in text
+(`"200, 70, 0"`), and a cuboid's corners may come in either order or be called `from` and `to`.
+Loading takes the flags your plugin declares. A flag name it does not know, a missing key or a bad
+value is a failure that names the key, what was expected and what was found, so a typo is caught at load:
+
+```kotlin
+import kotlinx.coroutines.withContext
+import studio.sculk.SculkFailure
+import studio.sculk.SculkResult
+import studio.sculk.execution.ExecutionContext
+import studio.sculk.region.RegionConfig
+
+val file = dataPath.resolve("regions.yml")
+val asyncDispatcher = sculk.scope.execution.dispatcher(ExecutionContext.Async)
+val loaded = withContext(asyncDispatcher) {
+    RegionConfig.load(file, listOf(BUILD, PVP, GREETING))
+}
+when (loaded) {
+    is SculkResult.Success -> regions.index.replaceAll(loaded.value)
+    is SculkFailure -> sculk.log.error(loaded.describe())
+}
+```
+
+A missing file is created empty. `RegionConfig.save(file, regions.index.all())` writes the regions
+back and keeps the file's comments. Both read or write the file, so run them off the tick threads.
+`ShapeConfig` reads and writes a shape on its own, and its `serializer` puts a `RegionShape` in
+your own `@Serializable` settings.
+
+## Selection wand
+
+`Selections(sculk)` hands out a wand. In cuboid mode a left click sets one corner and a right click
+the other. In polygon mode each right click adds a corner and a left click starts over at the clicked block. The player
+sees their selection outlined in particles that only they can see, and a message after each click.
+
+```kotlin
+import studio.sculk.region.SelectionMode
+
+val selections = Selections(sculk)
+selections.giveWand(player) // on the player's thread
+selections.giveWand(player, SelectionMode.POLYGON)
+```
+
+A command then reads the selection, as a `Cuboid` or a `Polygon`:
+
+```kotlin
+val shape = selections.selection(player)
+if (shape == null) {
+    player.send("<error>Select an area with the wand first.")
+} else {
+    regions.index.put(Region("arena", shape))
+    selections.clear(player)
+}
+```
+
+`select(player, shape)` shows an existing region's shape for editing. A selection is forgotten
+when its player leaves. `SelectionSettings` changes the wand item, the message (`null` for none) and
+the particle:
+
+```kotlin
+import studio.sculk.item.item
+import studio.sculk.region.SelectionSettings
+import studio.sculk.effect.ParticleSpec
+
+val selections = Selections(
+    sculk,
+    SelectionSettings(
+        wand = item(Material.GOLDEN_AXE) { name = "<gold>Arena wand" },
+        outline = ParticleSpec.dust(Color.ORANGE, 1.5f),
+    ),
+)
+```
+
+The wand item can be any item spec, because the wand is recognised by a mark on the stack rather
+than by its material. While it is held, clicking a block selects it and does not break it or use it.
+
+## Testing
+
+`FakeRegions` and `FakeSelections` in `studio.sculk.region.testing` need no server. They run the
+same crossing and selection rules as the server, so your handlers are tested the way they will run:
+
+```kotlin
+import studio.sculk.region.testing.FakeRegions
+import studio.sculk.region.testing.FakeSelections
+import studio.sculk.testkit.FakeRuntime
+
+val runtime = FakeRuntime().apply { start() }
+val regions = FakeRegions(runtime.scope)
+regions.index.put(arena)
+regions.events.listen<RegionLeft> { exit ->
+    if (exit.cause.isCancellable) exit.isCancelled = true
+}
+
+regions.join(player, overworld, 200.0, 70.0, 0.0)
+// Refused: the player is still in the arena.
+check(!regions.move(player, overworld, 300.0, 70.0, 0.0))
+check("arena" in regions.regions(player))
+
+val selections = FakeSelections()
+selections.click(player, overworld, 0, 64, 0, left = true)
+selections.click(player, overworld, 10, 70, 10, left = false)
+val expected = Cuboid.between(overworld, 0, 64, 0, 10, 70, 10)
+check(selections.selection(player) == expected)
+runtime.close()
+```
+
+The fakes tell players apart only by `uniqueId`, so any test double for `Player` that answers it
+works.

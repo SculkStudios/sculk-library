@@ -1,4 +1,68 @@
+public final class studio/sculk/data/AddedColumns : java/lang/Enum {
+	public static final field DEFAULT Lstudio/sculk/data/AddedColumns;
+	public static final field NULLABLE Lstudio/sculk/data/AddedColumns;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/data/AddedColumns;
+	public static fun values ()[Lstudio/sculk/data/AddedColumns;
+}
+
 public final class studio/sculk/data/Assignment {
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/data/Backfill {
+	public static final field Companion Lstudio/sculk/data/Backfill$Companion;
+	public final fun getLeavesNull ()Z
+	public final fun getProperty ()Ljava/lang/String;
+	public static final fun leaveNull (Ljava/lang/String;)Lstudio/sculk/data/Backfill;
+	public static final fun of (Lstudio/sculk/data/Assignment;)Lstudio/sculk/data/Backfill;
+	public static final fun sql (Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/data/Backfill;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/data/Backfill$Companion {
+	public final fun leaveNull (Ljava/lang/String;)Lstudio/sculk/data/Backfill;
+	public final fun of (Lstudio/sculk/data/Assignment;)Lstudio/sculk/data/Backfill;
+	public final fun sql (Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/data/Backfill;
+}
+
+public final class studio/sculk/data/ColumnFill {
+	public fun <init> (Ljava/lang/String;Lstudio/sculk/data/ColumnFill$Source;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getColumn ()Ljava/lang/String;
+	public final fun getSource ()Lstudio/sculk/data/ColumnFill$Source;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/data/ColumnFill$Source : java/lang/Enum {
+	public static final field BACKFILL Lstudio/sculk/data/ColumnFill$Source;
+	public static final field DEFAULT Lstudio/sculk/data/ColumnFill$Source;
+	public static final field LEFT_NULL Lstudio/sculk/data/ColumnFill$Source;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/data/ColumnFill$Source;
+	public static fun values ()[Lstudio/sculk/data/ColumnFill$Source;
+}
+
+public abstract interface class studio/sculk/data/ColumnNaming {
+	public static final field Companion Lstudio/sculk/data/ColumnNaming$Companion;
+	public static final field PROPERTY Lstudio/sculk/data/ColumnNaming;
+	public static final field SNAKE_CASE Lstudio/sculk/data/ColumnNaming;
+	public abstract fun column (Ljava/lang/String;)Ljava/lang/String;
+}
+
+public final class studio/sculk/data/ColumnNaming$Companion {
+}
+
+public final class studio/sculk/data/ColumnShape {
+	public fun <init> (Ljava/lang/String;ILjava/lang/String;ZLjava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDefault ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getSqlType ()I
+	public final fun getTypeName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public final fun isNullable ()Z
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -23,7 +87,9 @@ public abstract interface class studio/sculk/data/Database : studio/sculk/SculkH
 	public static final field Companion Lstudio/sculk/data/Database$Companion;
 	public abstract fun connection (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun connectionAsync (Lstudio/sculk/execution/SculkScope;Ljava/util/function/Function;)Ljava/util/concurrent/CompletableFuture;
+	public fun getEngine ()Lstudio/sculk/data/DatabaseEngine;
 	public abstract fun getName ()Ljava/lang/String;
+	public fun inspect (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun isClosed ()Z
 	public abstract fun migrate (Ljava/util/List;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun migrate$default (Lstudio/sculk/data/Database;Ljava/util/List;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
@@ -31,7 +97,11 @@ public abstract interface class studio/sculk/data/Database : studio/sculk/SculkH
 	public fun migrateAsync (Lstudio/sculk/execution/SculkScope;Ljava/util/List;Ljava/lang/String;)Ljava/util/concurrent/CompletableFuture;
 	public static fun openAsync (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/data/DatabaseSettings;)Ljava/util/concurrent/CompletableFuture;
 	public static fun openAsync (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/data/DatabaseSettings;Lstudio/sculk/FailureReporter;)Ljava/util/concurrent/CompletableFuture;
+	public fun plan (Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Ljava/lang/String;Lstudio/sculk/data/RepositoryOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun plan$default (Lstudio/sculk/data/Database;Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Ljava/lang/String;Lstudio/sculk/data/RepositoryOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public fun quote (Ljava/lang/String;)Ljava/lang/String;
 	public abstract fun repository (Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun repository (Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Ljava/lang/String;Lstudio/sculk/data/RepositoryOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun stats ()Lstudio/sculk/data/DatabaseStats;
 	public fun transaction (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun transaction (Lstudio/sculk/data/TransactionOptions;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -47,17 +117,23 @@ public final class studio/sculk/data/Database$Companion {
 
 public final class studio/sculk/data/Database$DefaultImpls {
 	public static fun connectionAsync (Lstudio/sculk/data/Database;Lstudio/sculk/execution/SculkScope;Ljava/util/function/Function;)Ljava/util/concurrent/CompletableFuture;
+	public static fun getEngine (Lstudio/sculk/data/Database;)Lstudio/sculk/data/DatabaseEngine;
+	public static fun inspect (Lstudio/sculk/data/Database;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun migrate$default (Lstudio/sculk/data/Database;Ljava/util/List;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static fun migrateAsync (Lstudio/sculk/data/Database;Lstudio/sculk/execution/SculkScope;Ljava/util/List;)Ljava/util/concurrent/CompletableFuture;
 	public static fun migrateAsync (Lstudio/sculk/data/Database;Lstudio/sculk/execution/SculkScope;Ljava/util/List;Ljava/lang/String;)Ljava/util/concurrent/CompletableFuture;
+	public static fun plan (Lstudio/sculk/data/Database;Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Ljava/lang/String;Lstudio/sculk/data/RepositoryOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun plan$default (Lstudio/sculk/data/Database;Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Ljava/lang/String;Lstudio/sculk/data/RepositoryOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static fun quote (Lstudio/sculk/data/Database;Ljava/lang/String;)Ljava/lang/String;
+	public static fun repository (Lstudio/sculk/data/Database;Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Ljava/lang/String;Lstudio/sculk/data/RepositoryOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun transaction (Lstudio/sculk/data/Database;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class studio/sculk/data/DatabaseConfig {
 	public static final field Companion Lstudio/sculk/data/DatabaseConfig$Companion;
 	public fun <init> ()V
-	public synthetic fun <init> (Lstudio/sculk/data/DatabaseEngine;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/data/PoolConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Lstudio/sculk/data/DatabaseEngine;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/data/PoolConfig;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lstudio/sculk/data/DatabaseEngine;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/data/DatabaseTls;Lstudio/sculk/data/PoolConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lstudio/sculk/data/DatabaseEngine;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/data/DatabaseTls;Lstudio/sculk/data/PoolConfig;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun fileIn (Ljava/nio/file/Path;)Lstudio/sculk/SculkResult;
 	public final fun getDatabase ()Ljava/lang/String;
 	public final fun getEngine ()Lstudio/sculk/data/DatabaseEngine;
@@ -66,6 +142,7 @@ public final class studio/sculk/data/DatabaseConfig {
 	public final fun getPassword-0bIejog ()Ljava/lang/String;
 	public final fun getPool ()Lstudio/sculk/data/PoolConfig;
 	public final fun getPort ()Ljava/lang/Integer;
+	public final fun getTls ()Lstudio/sculk/data/DatabaseTls;
 	public final fun getUsername ()Ljava/lang/String;
 	public final fun toSettings (Ljava/nio/file/Path;[Lstudio/sculk/data/DatabaseDriver;Ljava/lang/String;)Lstudio/sculk/SculkResult;
 	public static synthetic fun toSettings$default (Lstudio/sculk/data/DatabaseConfig;Ljava/nio/file/Path;[Lstudio/sculk/data/DatabaseDriver;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
@@ -167,10 +244,29 @@ public final class studio/sculk/data/DatabaseFailure$QueryFailed : studio/sculk/
 }
 
 public final class studio/sculk/data/DatabaseFailure$SchemaDrift : studio/sculk/data/DatabaseFailure {
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/data/DatabaseFailure$SchemaDrift$Kind;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/data/DatabaseFailure$SchemaDrift$Kind;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun getDatabase ()Ljava/lang/String;
 	public final fun getDetail ()Ljava/lang/String;
+	public final fun getKind ()Lstudio/sculk/data/DatabaseFailure$SchemaDrift$Kind;
 	public fun getMessage ()Ljava/lang/String;
+}
+
+public final class studio/sculk/data/DatabaseFailure$SchemaDrift$Kind : java/lang/Enum {
+	public static final field DIFFERENCE Lstudio/sculk/data/DatabaseFailure$SchemaDrift$Kind;
+	public static final field POSSIBLE_RENAME Lstudio/sculk/data/DatabaseFailure$SchemaDrift$Kind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/data/DatabaseFailure$SchemaDrift$Kind;
+	public static fun values ()[Lstudio/sculk/data/DatabaseFailure$SchemaDrift$Kind;
+}
+
+public final class studio/sculk/data/DatabaseFailure$SchemaRefused : studio/sculk/data/DatabaseFailure {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)V
+	public fun getDatabase ()Ljava/lang/String;
+	public fun getHint ()Ljava/lang/String;
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getReasons ()Ljava/util/List;
+	public final fun getTable ()Ljava/lang/String;
 }
 
 public final class studio/sculk/data/DatabaseSettings {
@@ -229,9 +325,28 @@ public final class studio/sculk/data/DatabaseStats {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class studio/sculk/data/DatabaseTls : java/lang/Enum {
+	public static final field Companion Lstudio/sculk/data/DatabaseTls$Companion;
+	public static final field DEFAULT Lstudio/sculk/data/DatabaseTls;
+	public static final field DISABLED Lstudio/sculk/data/DatabaseTls;
+	public static final field PREFERRED Lstudio/sculk/data/DatabaseTls;
+	public static final field REQUIRED Lstudio/sculk/data/DatabaseTls;
+	public static final field VERIFY_CA Lstudio/sculk/data/DatabaseTls;
+	public static final field VERIFY_FULL Lstudio/sculk/data/DatabaseTls;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/data/DatabaseTls;
+	public static fun values ()[Lstudio/sculk/data/DatabaseTls;
+}
+
+public final class studio/sculk/data/DatabaseTls$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
 public abstract interface class studio/sculk/data/Dialect {
 	public fun beginReadOnly (Ljava/sql/Connection;)V
+	public fun columnDefault (Lstudio/sculk/data/ColumnType;ZLjava/lang/Object;)Ljava/lang/String;
 	public abstract fun columnType (Lstudio/sculk/data/ColumnType;Z)Ljava/lang/String;
+	public fun createIndex (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Z)Ljava/lang/String;
 	public fun endReadOnly (Ljava/sql/Connection;)V
 	public abstract fun generatedKey (Lstudio/sculk/data/ColumnType;)Ljava/lang/String;
 	public fun getForUpdate ()Ljava/lang/String;
@@ -245,16 +360,20 @@ public abstract interface class studio/sculk/data/Dialect {
 	public fun likePattern (Ljava/lang/String;)Ljava/lang/String;
 	public fun limit (ZZ)Ljava/lang/String;
 	public abstract fun lockMigrations-SxA4cEA (Ljava/sql/Connection;Ljava/lang/String;J)Z
+	public fun modifyColumn (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 	public fun order (Ljava/lang/String;Z)Ljava/lang/String;
 	public fun ordered (Ljava/lang/String;Lstudio/sculk/data/ColumnType;)Ljava/lang/String;
 	public abstract fun quote (Ljava/lang/String;)Ljava/lang/String;
 	public abstract fun returning (Ljava/lang/String;)Ljava/lang/String;
+	public fun setDefault (Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/data/ColumnType;ZLjava/lang/Object;)Ljava/lang/String;
 	public abstract fun unlockMigrations (Ljava/sql/Connection;Ljava/lang/String;)V
 	public abstract fun upsert (Ljava/lang/String;Ljava/util/List;Ljava/lang/String;)Ljava/lang/String;
 }
 
 public final class studio/sculk/data/Dialect$DefaultImpls {
 	public static fun beginReadOnly (Lstudio/sculk/data/Dialect;Ljava/sql/Connection;)V
+	public static fun columnDefault (Lstudio/sculk/data/Dialect;Lstudio/sculk/data/ColumnType;ZLjava/lang/Object;)Ljava/lang/String;
+	public static fun createIndex (Lstudio/sculk/data/Dialect;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Z)Ljava/lang/String;
 	public static fun endReadOnly (Lstudio/sculk/data/Dialect;Ljava/sql/Connection;)V
 	public static fun getForUpdate (Lstudio/sculk/data/Dialect;)Ljava/lang/String;
 	public static fun getTableOptions (Lstudio/sculk/data/Dialect;)Ljava/lang/String;
@@ -264,8 +383,10 @@ public final class studio/sculk/data/Dialect$DefaultImpls {
 	public static fun like (Lstudio/sculk/data/Dialect;Ljava/lang/String;)Ljava/lang/String;
 	public static fun likePattern (Lstudio/sculk/data/Dialect;Ljava/lang/String;)Ljava/lang/String;
 	public static fun limit (Lstudio/sculk/data/Dialect;ZZ)Ljava/lang/String;
+	public static fun modifyColumn (Lstudio/sculk/data/Dialect;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 	public static fun order (Lstudio/sculk/data/Dialect;Ljava/lang/String;Z)Ljava/lang/String;
 	public static fun ordered (Lstudio/sculk/data/Dialect;Ljava/lang/String;Lstudio/sculk/data/ColumnType;)Ljava/lang/String;
+	public static fun setDefault (Lstudio/sculk/data/Dialect;Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/data/ColumnType;ZLjava/lang/Object;)Ljava/lang/String;
 }
 
 public final class studio/sculk/data/Field {
@@ -300,6 +421,16 @@ public abstract interface annotation class studio/sculk/data/Id : java/lang/anno
 
 public final synthetic class studio/sculk/data/Id$Impl : studio/sculk/data/Id {
 	public fun <init> ()V
+}
+
+public final class studio/sculk/data/IndexShape {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Z)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getColumns ()Ljava/util/List;
+	public final fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public final fun isUnique ()Z
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class studio/sculk/data/Isolation : java/lang/Enum {
@@ -378,6 +509,7 @@ public final class studio/sculk/data/Query$Companion {
 }
 
 public final class studio/sculk/data/QueryKt {
+	public static final fun caseWhen (Lstudio/sculk/data/Condition;Lstudio/sculk/data/Assignment;Lstudio/sculk/data/Assignment;)Lstudio/sculk/data/Assignment;
 	public static final fun like (Lstudio/sculk/data/Field;Ljava/lang/String;)Lstudio/sculk/data/Condition;
 	public static final fun likeLiteral (Ljava/lang/String;)Ljava/lang/String;
 }
@@ -407,6 +539,88 @@ public abstract interface class studio/sculk/data/Repository {
 public final class studio/sculk/data/Repository$DefaultImpls {
 	public static synthetic fun forEachPage$default (Lstudio/sculk/data/Repository;Lstudio/sculk/data/Condition;ILkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static fun select (Lstudio/sculk/data/Repository;Lstudio/sculk/data/Condition;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/data/RepositoryOptions {
+	public static final field Companion Lstudio/sculk/data/RepositoryOptions$Companion;
+	public static final field DEFAULT Lstudio/sculk/data/RepositoryOptions;
+	public fun <init> ()V
+	public fun <init> (Ljava/util/List;Lstudio/sculk/data/SchemaMode;Lstudio/sculk/data/ColumnNaming;Lstudio/sculk/data/AddedColumns;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/util/List;Lstudio/sculk/data/SchemaMode;Lstudio/sculk/data/ColumnNaming;Lstudio/sculk/data/AddedColumns;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAddedColumns ()Lstudio/sculk/data/AddedColumns;
+	public final fun getBackfills ()Ljava/util/List;
+	public final fun getColumnNames ()Lstudio/sculk/data/ColumnNaming;
+	public final fun getIndexes ()Ljava/util/List;
+	public final fun getSchema ()Lstudio/sculk/data/SchemaMode;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/data/RepositoryOptions$Companion {
+}
+
+public final class studio/sculk/data/SchemaMode : java/lang/Enum {
+	public static final field EVOLVE Lstudio/sculk/data/SchemaMode;
+	public static final field STRICT Lstudio/sculk/data/SchemaMode;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/data/SchemaMode;
+	public static fun values ()[Lstudio/sculk/data/SchemaMode;
+}
+
+public final class studio/sculk/data/SchemaPlan {
+	public fun <init> (Ljava/lang/String;ZLjava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/String;ZLjava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAddedColumns ()Ljava/util/List;
+	public final fun getCreatedIndexes ()Ljava/util/List;
+	public final fun getCreatesTable ()Z
+	public final fun getDrift ()Ljava/util/List;
+	public final fun getFilledColumns ()Ljava/util/List;
+	public final fun getPossibleRenames ()Ljava/util/List;
+	public final fun getRefusals ()Ljava/util/List;
+	public final fun getStatements ()Ljava/util/List;
+	public final fun getTable ()Ljava/lang/String;
+	public final fun isCurrent ()Z
+	public final fun isRefused ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/data/TableIndex {
+	public static final field Companion Lstudio/sculk/data/TableIndex$Companion;
+	public static final field MAX_KEY_BYTES I
+	public static final field MAX_PROPERTIES I
+	public static final field MAX_TEXT_PROPERTIES I
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getProperties ()Ljava/util/List;
+	public fun hashCode ()I
+	public final fun isUnique ()Z
+	public static final fun of (Ljava/lang/String;[Ljava/lang/String;)Lstudio/sculk/data/TableIndex;
+	public fun toString ()Ljava/lang/String;
+	public static final fun unique (Ljava/lang/String;[Ljava/lang/String;)Lstudio/sculk/data/TableIndex;
+}
+
+public final class studio/sculk/data/TableIndex$Companion {
+	public final fun of (Ljava/lang/String;[Ljava/lang/String;)Lstudio/sculk/data/TableIndex;
+	public final fun unique (Ljava/lang/String;[Ljava/lang/String;)Lstudio/sculk/data/TableIndex;
+}
+
+public final class studio/sculk/data/TableIndexKt {
+	public static final fun tableIndexes (Lkotlin/jvm/functions/Function1;)Ljava/util/List;
+}
+
+public final class studio/sculk/data/TableIndexesBuilder {
+	public final fun index (Ljava/lang/String;[Ljava/lang/String;)V
+	public final fun unique (Ljava/lang/String;[Ljava/lang/String;)V
+}
+
+public final class studio/sculk/data/TableShape {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;)V
+	public final fun column (Ljava/lang/String;)Lstudio/sculk/data/ColumnShape;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getColumns ()Ljava/util/List;
+	public final fun getIndexes ()Ljava/util/List;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getPrimaryKey ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class studio/sculk/data/TransactionOptions {
@@ -441,18 +655,23 @@ public final class studio/sculk/data/TransactionRetry$Companion {
 
 public final class studio/sculk/data/testing/FakeDatabase : studio/sculk/data/Database {
 	public fun <init> ()V
-	public fun <init> (Ljava/lang/String;Lstudio/sculk/time/SculkClock;)V
-	public synthetic fun <init> (Ljava/lang/String;Lstudio/sculk/time/SculkClock;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Lstudio/sculk/time/SculkClock;Lstudio/sculk/data/DatabaseEngine;)V
+	public synthetic fun <init> (Ljava/lang/String;Lstudio/sculk/time/SculkClock;Lstudio/sculk/data/DatabaseEngine;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun close ()V
 	public fun connection (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun connectionAsync (Lstudio/sculk/execution/SculkScope;Ljava/util/function/Function;)Ljava/util/concurrent/CompletableFuture;
+	public fun getEngine ()Lstudio/sculk/data/DatabaseEngine;
 	public final fun getFaults ()Lstudio/sculk/testing/Faults;
 	public fun getName ()Ljava/lang/String;
+	public fun inspect (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun isClosed ()Z
 	public fun migrate (Ljava/util/List;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun migrateAsync (Lstudio/sculk/execution/SculkScope;Ljava/util/List;)Ljava/util/concurrent/CompletableFuture;
 	public fun migrateAsync (Lstudio/sculk/execution/SculkScope;Ljava/util/List;Ljava/lang/String;)Ljava/util/concurrent/CompletableFuture;
+	public fun plan (Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Ljava/lang/String;Lstudio/sculk/data/RepositoryOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun quote (Ljava/lang/String;)Ljava/lang/String;
 	public fun repository (Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun repository (Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Ljava/lang/String;Lstudio/sculk/data/RepositoryOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun stats ()Lstudio/sculk/data/DatabaseStats;
 	public fun toString ()Ljava/lang/String;
 	public fun transaction (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

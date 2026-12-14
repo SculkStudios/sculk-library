@@ -98,11 +98,18 @@ of the two it means, and Bukkit habits such as `config.getString(...)` stop comp
   listeners in the scope's home context unless you pass another.
 - **Saves without overwriting the operator.** `save(value)` and `update(changes)` run every check a
   load runs, keep comments, order and unknown keys, and write atomically. If the file changed on
-  disk since it was last read, they fail with `ConfigConflict` and write nothing. `reload`, `save`
-  and `update` block on file I/O, so never call them on a tick thread.
-- **Migrations.** `version` and `migration(from) { rename; remove; set }` upgrade old files while
-  keeping comments; the original is backed up first. `rename` also moves a key into a section,
-  creating it: `rename("sqlite-file", "storage.file")`.
+  disk since it was last read, they fail with `ConfigConflict` and write nothing. Text is quoted
+  wherever YAML would read it as something else, so empty text, `null`, `no` or `123` written from
+  code reads back as that text, and a list written again keeps each item's comments by position.
+  In `update`, `null` or empty text clears a nullable text setting. `reload`, `save` and `update`
+  block on file I/O, so never call them on a tick thread. `check(changes)` (experimental) runs the
+  checks `update` would and returns the value it would save, writing nothing and reading no file, for
+  an editor that checks each value as it is entered.
+- **Migrations.** `version` and `migration(from) { rename; remove; set; transform }` upgrade old
+  files while keeping comments; the original is backed up first. `rename` moves a key between any
+  two dotted paths, creating sections on the way and removing the ones it leaves empty:
+  `rename("storage.mysql.host", "database.host")`. See [Upgrading files from an older
+  plugin](#upgrading-files-from-an-older-plugin) for reshaping values and files without a version.
 - **Dry runs.** The experimental `SculkConfig.plan(path) { ... }` takes the same options as `load`
   and returns a `ConfigPlan` of what loading would change, without writing anything: the
   migrations it would run, the keys it would add and the unknown keys it would keep.
@@ -155,6 +162,145 @@ config.yml would change:
   add max-players: 100
   unknown key max-playres is kept but not read
 ```
+
+## Upgrading files from an older plugin
+
+A plugin rebuilt on Sculk inherits its old `config.yml` files, and those usually have a different
+shape and no `config-version` key.
+
+**A file without `config-version`** is taken to be at version 1 and runs every migration from 1.
+That is the default, and it does not change between releases. When the old files come from before the
+plugin used Sculk, set the experimental `assumeVersion = 0` and write their upgrade as
+`migration(from = 0)`. A file this plugin generated always has the key, so it never runs that
+migration. `assumeVersion = version` treats an unversioned file as current and runs nothing.
+
+**`transform(path) { value -> newValue }`** replaces a value with one worked out from it, and can
+change its shape. The value arrives as plain Kotlin values, as `ConfigSection` reads them: `String`,
+`Long`, `Double`, `Boolean`, null, `List` and `Map<String, Any?>`, with the text exactly as written,
+`${NAME}` placeholders included. Return the same kinds of value. The key keeps its comments, and so does
+every entry of a section that remains. A value the lambda cannot handle (it throws) fails the load as
+an `InvalidConfig` at that key, without quoting the value, and nothing is written.
+
+```kotlin
+SculkConfig.load<Settings>(path) {
+    version = 1
+    assumeVersion = 0
+    migration(from = 0) {
+        rename("reward-command", "rewards.command")
+        rename("storage.mysql", "database")
+        // ["PlanetMC;https://...", ...] becomes { PlanetMC: https://..., ... }
+        transform("sites") { sites ->
+            (sites as List<*>).associate { site ->
+                val (name, url) = (site as String).split(';', limit = 2)
+                name to url
+            }
+        }
+    }
+}
+```
+
+A dry run lists the transforms and moves too, and never a value:
+
+```text long-lines
+config.yml would change:
+  version 0 (assumed: the file has no config-version) -> 1, the original backed up to config.yml.v0.bak
+  rename reward-command -> rewards.command (migration from version 0)
+  rename storage.mysql -> database (migration from version 0)
+  transform sites (migration from version 0)
+  add config-version: 1
+```
+
+Comments are attached to keys. A moved key takes its own comments along. The comments above the
+file's first key, up to the last blank line before it, are the file's header, and stay at the top.
+
+### Reading a file before you upgrade it
+
+An importer often has to look at an old file before it decides anything: which plugin wrote it,
+which keys hold secrets to back up, whether it needs a migration at all. The experimental
+`SculkConfig.read(path)` returns the file's values without a type and never writes: sections as
+`Map<String, Any?>` in file order, lists as `List`, and each value as `String`, `Long`, `Double`,
+`Boolean` or null, the same kinds `transform` receives. Text is exactly as written, so `${NAME}`
+placeholders stay unresolved. Text that is not YAML, or a file whose top level is not a section of
+keys, fails with `InvalidConfig`; a file that cannot be read, a missing one included, fails with
+`OperationFailed`.
+
+```kotlin
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.getOrThrow
+
+@OptIn(SculkExperimental::class)
+fun usesSsl(): Boolean {
+    val legacy = SculkConfig.read(path).getOrThrow()
+    val remote = legacy["remote"] as? Map<*, *> ?: return false
+    return remote["use-ssl"] == true
+}
+```
+
+
+### Backups and layout
+
+A load that changes the file writes it whole, in Sculk's own layout: block lists indented under their
+key, blank lines only before a comment or a section, and a value wrapped over several lines joined
+onto one. Values, keys and comments are kept; the layout of a file someone else wrote is not, because
+the YAML engine keeps a file's content and not how it was typed. So before a rewrite, the original is
+copied to `config.yml.v<version>.bak`, the version the file was at:
+
+- whenever migrations run, as above;
+- the first time a file without `config-version` is rewritten, even when `assumeVersion` makes it
+  current and no migration runs;
+- the first time a file laid out by hand is rewritten, such as one an operator edited before a plugin
+  update added a key. `plan` reports this as `reformats`.
+
+A file Sculk wrote and nobody reformatted is not backed up when a key is added, and a file that needs
+no change is never written. A later backup at the same version replaces the earlier one.
+
+A backup keeps the original's permissions, and so does the file itself each time Sculk rewrites it: a
+file an operator made readable by its owner only, because it holds a token or a key, stays that way,
+and so does its `.bak`. This holds wherever the file system has POSIX permissions; on Windows a
+rewritten file takes the permissions its folder gives new files.
+
+## Reload command
+
+`reload()` reads the file on the calling thread, and a command body runs on the sender's thread: the
+main thread on Paper, the player's region or the global thread on Folia and Canvas. Never block a tick
+thread on disk. `reloadOffThread()` is the suspending form: it reads, parses and validates the file in
+the `Async` context, then comes back to the sender's thread, runs the `onChange` listeners there and
+returns the same `SculkResult` as `reload()`. A file that fails to parse or validate changes nothing,
+and the failure names the key and line, so the reply tells the operator what to fix. It is
+experimental. The command comes from [`sculk-commands-paper`](/guides/commands/).
+
+```kotlin
+import studio.sculk.SculkFailure
+import studio.sculk.SculkResult
+import studio.sculk.command.command
+import studio.sculk.command.paper.commands
+
+val admin = command("myplugin") {
+    literal("reload") {
+        description = "Reload config.yml"
+        permission = "myplugin.reload"
+        executes {
+            when (val reloaded = settings.reloadOffThread()) {
+                is SculkResult.Success -> reply(
+                    "<success>Reloaded config.yml. Max players: <max>.",
+                    "max" to reloaded.value.maxPlayers,
+                )
+
+                is SculkFailure -> fail(
+                    "<danger>config.yml was not reloaded: <reason>",
+                    "reason" to reloaded.describe(),
+                )
+            }
+        }
+    }
+}
+sculk.commands().register(admin)
+```
+
+Code that reads `settings.value` sees the new values once the reload returns; there is nothing to
+copy. Values are sent unparsed, so a `<` in the operator's file prints as text. Listeners registered
+with `onChange` run on the sender's thread, so one that touches the world or global state hops to its
+own context first, as any code on Folia does.
 
 ## Types
 

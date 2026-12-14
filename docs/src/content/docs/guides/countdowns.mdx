@@ -1,0 +1,172 @@
+---
+title: Warmups and countdowns
+description: "A teleport warmup that moving or taking damage cancels, and a visible countdown before a game starts, each saying how it ended."
+module: sculk-presentation
+since: '6.2'
+runs: entity
+support:
+  paper: { level: full }
+  folia: { level: full, note: 'each player is drawn on their own thread' }
+  canvas: { level: full }
+  velocity: { level: n/a, note: 'not applicable on a proxy' }
+compiled: true
+---
+
+`Countdowns(sculk)` in `sculk-presentation` (package `studio.sculk.presentation`) gives you the two
+waits every survival and minigame plugin writes by hand: the `/home`, `/spawn` and `/tpa` warmup a
+player must stand still through, and the 5, 4, 3 a lobby watches before a game starts. Both are
+suspending calls that return how they ended, and both take down what they showed. The API is
+experimental. A countdown inside a game built on `sculk-games` uses the state's own `countdown`,
+which also pauses below the minimum of players; see [Minigames](/guides/games/#a-game-is-its-states).
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    implementation("studio.sculk:sculk-presentation")
+}
+```
+
+## Warmups
+
+`warmup(player, duration)` counts down on the player's own thread and returns
+`WarmupResult.Completed` when the time ran out, or `WarmupResult.Cancelled` with the cause that ended
+it first.
+
+```kotlin
+import studio.sculk.command.command
+import studio.sculk.command.paper.commands
+import studio.sculk.command.paper.player
+import studio.sculk.paper.teleportTo
+import studio.sculk.presentation.Countdowns
+import studio.sculk.presentation.WarmupResult
+import kotlin.time.Duration.Companion.seconds
+
+val countdowns = Countdowns(sculk)
+val spawn = command("spawn") {
+    player {
+        when (val warmup = countdowns.warmup(player, 5.seconds)) {
+            WarmupResult.Completed -> player.teleportTo(spawnPoint)
+
+            is WarmupResult.Cancelled -> fail(
+                "<danger>Teleport cancelled: <cause>.",
+                "cause" to warmup.cause.description,
+            )
+        }
+    }
+}
+sculk.commands().register(spawn)
+```
+
+What cancels it is the `cancelOn` set, `WarmupCancel.DEFAULT` unless you pass another:
+
+| Cause | When | Counts |
+| --- | --- | --- |
+| `MOVE` | the player steps into another block; turning the head and shifting within the block do not count | when listed, and by default |
+| `DAMAGE` | the player takes damage that no plugin cancelled | when listed, and by default |
+| `ATTACK` | the player deals damage, in melee or with a projectile they shot | when listed |
+| `QUIT` | the player leaves the server | always |
+| `REPLACED` | a second warmup starts for the same player, such as `/home` typed twice | always |
+| `SCOPE_CLOSED` | the `scope` you passed closes, such as a game's or a session's | always |
+
+A duration of zero or less completes at once without showing anything, so a bypass permission needs
+no special case: `countdowns.warmup(player, if (player.hasPermission("spawn.instant")) Duration.ZERO else 5.seconds)`.
+Cancelling the coroutine that called `warmup` ends it too, and throws as cancellation does.
+
+## What the player sees
+
+`show` picks the surface; `<seconds>` in its templates is the whole seconds left, rounded up, and its
+`values` enter as further placeholders, never as markup. The display redraws once a second and is
+taken down when the warmup or countdown ends, however it ends.
+
+| `TimerDisplay` | Shows |
+| --- | --- |
+| `ActionBar(text)` | `text` in the action bar; the default for warmups |
+| `BossBar(text, color, overlay)` | a boss bar titled `text` that empties as the time runs out |
+| `Title(title, subtitle)` | a title in the middle of the screen; the default for countdowns |
+| `None` | nothing |
+
+An `ActionBar` display shares the action bar with the plugin's HUDs and
+[action bar messages](/guides/hud/#a-boss-bar-for-everyone-and-short-action-bar-messages): it holds the
+bar at priority 0 over the HUD's line, which comes back when the warmup ends.
+
+```kotlin
+import studio.sculk.presentation.Countdowns
+import studio.sculk.presentation.TimerDisplay
+import studio.sculk.presentation.WarmupCancel
+import kotlin.time.Duration.Companion.seconds
+
+val result = Countdowns(sculk).warmup(
+    player,
+    duration = 3.seconds,
+    cancelOn = setOf(
+        WarmupCancel.MOVE,
+        WarmupCancel.DAMAGE,
+        WarmupCancel.ATTACK,
+    ),
+    show = TimerDisplay.BossBar(
+        "<muted>Teleporting to <primary><home></primary> in <seconds>s",
+        values = mapOf("home" to homeName),
+    ),
+)
+```
+
+## Countdowns
+
+`countdown(duration) { audience }` counts down to everyone the trailing block returns, read again
+each second so players who join or leave the lobby are shown or cleared. It runs on the global
+thread, where the audience and `cancelWhen` are read, and draws on each player's own thread. Each
+second it plays `sound`, a note block hat unless you pass another or `null`.
+
+```kotlin
+import studio.sculk.presentation.CountdownResult
+import studio.sculk.presentation.Countdowns
+import kotlin.time.Duration.Companion.seconds
+
+val start = Countdowns(sculk).countdown(
+    10.seconds,
+    cancelWhen = { arena.players.size < 2 },
+    scope = arena.scope,
+) { arena.players }
+if (start == CountdownResult.Completed) arena.begin()
+```
+
+It returns `CountdownResult.Completed`, or `CountdownResult.Cancelled` with `CONDITION` when
+`cancelWhen` held at a tick, or `SCOPE_CLOSED` when the scope you passed closed.
+
+## Testing
+
+`FakeCountdowns` in `studio.sculk.presentation.testing` runs the same timing without a server, tick
+for tick, so a test drives it with a `FakeExecutor` and plays the player's part itself: `move`,
+`damage`, `attack` and `quit`, or `FakeExecutor.remove(player.ref)` for a player who left. `shown`
+lists every redraw with its seconds and rendered text, and `isShowing` says whether a display is
+still up.
+
+```kotlin
+import org.bukkit.entity.Player
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+import studio.sculk.execution.SculkScope
+import studio.sculk.presentation.WarmupCancel
+import studio.sculk.presentation.WarmupResult
+import studio.sculk.presentation.testing.FakeCountdowns
+import studio.sculk.testkit.FakeExecutor
+import kotlin.time.Duration.Companion.seconds
+
+class SpawnWarmupTest {
+    private val executor = FakeExecutor()
+    private val scope = SculkScope.root("test", executor) { throw it }
+    private val countdowns = FakeCountdowns()
+
+    @Test
+    fun `moving during the warmup cancels the teleport`() {
+        val warmup = scope.async { countdowns.warmup(steve, 5.seconds) }
+        executor.tick(20)
+        countdowns.move(steve)
+        executor.tickUntil { warmup.isCompleted }
+        assertEquals(
+            WarmupResult.Cancelled(WarmupCancel.MOVE),
+            warmup.getCompleted(),
+        )
+        assertEquals(listOf(5), countdowns.shown.map { it.seconds })
+    }
+}
+```

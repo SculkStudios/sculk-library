@@ -1,0 +1,140 @@
+@file:OptIn(SculkExperimental::class)
+
+package studio.sculk.config.admin
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import net.kyori.adventure.text.ComponentLike
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
+import org.bukkit.Material
+import org.bukkit.entity.Player
+import studio.sculk.SculkResult
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.config.Comment
+import studio.sculk.config.ConfigField
+import studio.sculk.config.ConfigFile
+import studio.sculk.config.DecimalRange
+import studio.sculk.config.NotBlank
+import studio.sculk.config.Range
+import studio.sculk.getOrThrow
+import studio.sculk.inventory.MenuClick
+import studio.sculk.inventory.MenuSpec
+import studio.sculk.inventory.testing.FakeMenu
+import studio.sculk.item.ItemSpec
+import studio.sculk.item.item
+import studio.sculk.permission.PermissionCheck
+import studio.sculk.prompt.TextQuestion
+import studio.sculk.prompt.testing.FakePrompts
+import studio.sculk.task.Answer
+import studio.sculk.text.Text
+import java.lang.reflect.Proxy
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+
+@Serializable
+enum class Difficulty { EASY, NORMAL, HARD }
+
+@Serializable
+data class StorageSettings(val host: String = "localhost", @Range(min = 1, max = 65535) val port: Int = 3306)
+
+@Serializable
+data class ShopSettings(
+    @Comment("Whether players can buy.")
+    val open: Boolean = true,
+    @Range(min = 1, max = 54)
+    val slots: Int = 27,
+    @NotBlank
+    val title: String = "Shop",
+    @DecimalRange(min = 0.0, max = 1.0)
+    val tax: Double = 0.1,
+    val difficulty: Difficulty = Difficulty.NORMAL,
+    val storage: StorageSettings = StorageSettings(),
+)
+
+/**
+ * The chest editor over a real configuration file, without a server: [FakeMenu] for the menu, [FakePrompts] for
+ * typing, saves run on the test's thread, and questions run in [scope].
+ */
+internal class EditorHarness<T : Any>(
+    val config: ConfigFile<T>,
+    private val scope: CoroutineScope,
+    look: ConfigAdminMenuConfig = ConfigAdminMenuConfig(),
+    editable: (ConfigField) -> Boolean = { true },
+) {
+    val prompts = FakePrompts()
+    val messages: MutableList<String> = CopyOnWriteArrayList()
+    val saved: MutableList<ConfigAdminEdit> = CopyOnWriteArrayList()
+    val reopened: MutableList<EditorState> = CopyOnWriteArrayList()
+    var granted = true
+
+    // Answers only what the editor asks of a player; anything else is a test bug.
+    val player: Player = Proxy.newProxyInstance(Player::class.java.classLoader, arrayOf(Player::class.java)) { proxy, method, args ->
+        when (method.name) {
+            "getName", "toString" -> "Daisy"
+
+            "getUniqueId" -> ID
+
+            "hashCode" -> ID.hashCode()
+
+            "equals" -> proxy === args?.first()
+
+            "hasPermission", "isPermissionSet" -> granted && args?.first() == NODE
+
+            "isOp" -> false
+
+            "sendMessage" -> {
+                messages += PlainTextComponentSerializer.plainText().serialize((args?.first() as ComponentLike).asComponent())
+                null
+            }
+
+            else -> error("the editor must not call Player.${method.name}")
+        }
+    } as Player
+
+    private val saves = Saves(Text.DEFAULT, { mayEdit(it, PermissionCheck.node(NODE)) }, { saved += it }, { work, _ -> work() }, "Shop")
+
+    private val host = object : EditorHost {
+        override val textCapacity: Int = TextQuestion.MAX_LENGTH
+
+        override suspend fun ask(player: Player, question: TextQuestion): Answer<String> = prompts.text(player, question)
+
+        override fun launch(click: MenuClick<EditorState>, block: suspend () -> Unit) {
+            scope.launch { block() }
+        }
+
+        override fun reopen(player: Player, spec: MenuSpec<EditorState>, state: EditorState) {
+            reopened += state
+        }
+    }
+
+    val editor = ChestEditor(config, config.path.fileName.toString(), lenient(look), Text.DEFAULT, editable, saves, host)
+
+    val menu = FakeMenu(editor.spec, EditorState(), player)
+
+    /** The slot showing the setting or section at [path] on the page shown. */
+    fun slotOf(path: String): Int = menu.items.entries.first { it.value.values["path"] == path }.key
+
+    /** The item at [path], its lore rendered as plain text. */
+    fun lore(path: String): List<String> = render(menu.items.getValue(slotOf(path)))
+
+    companion object {
+        const val NODE = "shop.admin.config"
+        val ID: UUID = UUID.randomUUID()
+
+        fun render(item: ItemSpec): List<String> =
+            item.lore.map { PlainTextComponentSerializer.plainText().serialize(Text.DEFAULT.render(it, item.values)) }
+
+        // Unit tests have no registries, so every material counts as an item.
+        fun lenient(look: ConfigAdminMenuConfig): EditorLook = look.resolve { config ->
+            val material = checkNotNull(Material.matchMaterial(config.material)) { "no material ${config.material}" }
+            SculkResult.success(
+                item(material) {
+                    name = config.name
+                    lore(config.lore)
+                    hideTooltip = config.hideTooltip
+                },
+            )
+        }.getOrThrow()
+    }
+}

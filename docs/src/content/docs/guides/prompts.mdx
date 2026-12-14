@@ -1,6 +1,6 @@
 ---
 title: Prompts
-description: "Ask a player for text, a yes or no, or one of several options, and get one answer back on whatever surface their server has: a dialog, an anvil, a sign, a menu or chat."
+description: "Ask a player for text, a yes or no, or one of several options, and get one answer back on whatever surface their server has: a chest menu, an anvil, a sign, a dialog or chat."
 module: sculk-prompts
 since: '6.0'
 runs: entity
@@ -26,6 +26,43 @@ on the best surface there is and returns the same `Answer` from every one of the
 A surface the server does not have, such as a dialog on 1.21.4 or a sign editor on 1.21.4, passes the
 question on to the next. Anything else that ends the ask ends it for good: closing a dialog does not open
 an anvil afterwards.
+
+## Chest menus first
+
+The order is yours. Server owners can lay out and theme chest menus but not dialogs, so a plugin that
+wants its questions in chests lists `MENU` before `DIALOG`:
+
+```kotlin
+import studio.sculk.prompt.PromptSurface
+import studio.sculk.prompt.Prompts
+
+// in start(), before anything else asks for Prompts:
+val chestFirst = Prompts(
+    sculk,
+    surfaces = listOf(
+        PromptSurface.BEDROCK_FORM,
+        PromptSurface.MENU,
+        PromptSurface.ANVIL,
+        PromptSurface.DIALOG,
+        PromptSurface.CHAT,
+    ),
+)
+```
+
+| Question | Asked in |
+| --- | --- |
+| `confirm` | a three-row chest with the yes and no buttons and the `body` between them |
+| `choose` | a chest of pages, one item per option: its `icon`, or paper named with its label |
+| `text` | an anvil up to 50 characters, a dialog where the server has one, then chat |
+
+Text has no chest form: an anvil is the closest, and the dialog stays for answers longer than an anvil
+holds. Leave `SIGN` out as here, or put it after `ANVIL`, to choose whether long answers go to a sign or a
+dialog. `Prompts` is configured once per plugin, by its first call, so make this call in `start()` and
+pass the instance on, for example to the [config editor](/guides/config-admin/).
+
+## Asking
+
+Whichever order you chose, every surface returns the same `Answer`:
 
 ```kotlin
 import studio.sculk.prompt.Prompts

@@ -2,6 +2,7 @@ package studio.sculk.doctor
 
 import kotlinx.coroutines.withContext
 import studio.sculk.SculkFailure
+import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.command.CommandBuilder
@@ -10,6 +11,7 @@ import studio.sculk.diagnostics.DoctorCheck
 import studio.sculk.diagnostics.Finding
 import studio.sculk.diagnostics.Severity
 import studio.sculk.execution.ExecutionContext
+import studio.sculk.execution.SculkScope
 import studio.sculk.lifecycle.LifecyclePhase
 import studio.sculk.runtime.SculkRuntime
 import studio.sculk.text.Text
@@ -17,6 +19,7 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.coroutines.cancellation.CancellationException
 import studio.sculk.command.command as commandSpec
 
@@ -43,24 +46,80 @@ public class Doctor(
         private set
 
     /**
-     * Collects the facts and runs every check. Suspends while the facts are read on
+     * Collects the facts and runs every check, Sculk's then those the plugin [register]ed. Suspends while the facts are read on
      * [ExecutionContext.Async] and resumes in the caller's context. A check that throws is reported as
      * an error finding of its own id, so one broken check never hides the others.
      */
     public suspend fun run(): DoctorReport {
         val facts = withContext(runtime.scope.execution.dispatcher(ExecutionContext.Async)) { source.collect(options) }
-        val findings = checks.flatMap { check -> runCheck(check, facts) }
-        return DoctorReport(facts.plugin.name, facts.server.brand, anchors.sculkVersion, findings, checks, runtime.clock.now())
+        val added = registered.toList()
+        val findings = checks.flatMap { check -> runCheck(check, facts) } + added.flatMap { it.run(facts) }
+        val ran = checks + added.flatMap { it.checks }
+        return DoctorReport(facts.plugin.name, facts.server.brand, anchors.sculkVersion, findings, ran, runtime.clock.now())
             .also { latest = it }
     }
 
-    private fun runCheck(check: DoctorCheck<RuntimeFacts>, facts: RuntimeFacts): List<Finding> = try {
+    // Registrations in the order they were made; a run takes a snapshot, so registering never blocks one.
+    private val registered = CopyOnWriteArrayList<Registration<*>>()
+
+    /**
+     * Adds the plugin's own [checks] to every run, the command and `doctor.json`, beside Sculk's, until
+     * the handle or [scope] closes. Each run first reads their facts with [facts] on
+     * [ExecutionContext.Async], given the facts Sculk collected, then runs each check over them. A check
+     * that throws, or facts that cannot be read, become an error finding of each check concerned.
+     *
+     * Every id is namespaced, `myplugin:receiver-port` (lower-case letters, digits, `_`, `.`, `-` on
+     * both sides of the `:`, and a namespace other than `sculk`), so it can never be one of Sculk's
+     * `SDxxx` ids. An id that breaks the rule or is already registered throws [IllegalArgumentException].
+     * A check's [DoctorCheck.docsUrl] is the plugin's own page: leave it empty, as [doctorCheck] does by
+     * default, and the report shows no docs link for it.
+     */
+    public fun <F> register(
+        checks: List<DoctorCheck<F>>,
+        scope: SculkScope = runtime.scope,
+        facts: suspend (RuntimeFacts) -> F,
+    ): SculkHandle {
+        val group = Registration(checks.toList(), facts)
+        synchronized(registered) {
+            val taken = this.checks.map { it.id } + registered.flatMap { added -> added.checks.map { it.id } }
+            group.checks.forEach { check ->
+                PluginCheckIds.requireValid(check.id)
+                require(check.id !in taken && group.checks.count { it.id == check.id } == 1) {
+                    "Doctor check ${check.id} is already registered."
+                }
+            }
+            registered += group
+        }
+        return scope.resources.ownedHandle { registered.remove(group) }
+    }
+
+    private inner class Registration<F>(val checks: List<DoctorCheck<F>>, private val facts: suspend (RuntimeFacts) -> F) {
+        suspend fun run(runtimeFacts: RuntimeFacts): List<Finding> {
+            val own = try {
+                withContext(runtime.scope.execution.dispatcher(ExecutionContext.Async)) { facts(runtimeFacts) }
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (failure: Exception) {
+                val ids = checks.joinToString { it.id }
+                runtime.log.warn("Doctor facts for $ids could not be read.", failure)
+                return checks.map { Finding(it.id, Severity.ERROR, "Its facts could not be read: $failure", fixFor(it.id)) }
+            }
+            return checks.flatMap { check -> runCheck(check, own) }
+        }
+    }
+
+    private fun <F> runCheck(check: DoctorCheck<F>, facts: F): List<Finding> = try {
         check.run(facts)
     } catch (failure: CancellationException) {
         throw failure
     } catch (failure: RuntimeException) {
         runtime.log.warn("Doctor check ${check.id} failed.", failure)
-        listOf(Finding(check.id, Severity.ERROR, "The check itself failed: $failure", "Report this to Sculk with the server log."))
+        listOf(Finding(check.id, Severity.ERROR, "The check itself failed: $failure", fixFor(check.id)))
+    }
+
+    private fun fixFor(id: String): String {
+        val owner = if (PluginCheckIds.isPluginId(id)) "the plugin's author" else "Sculk"
+        return "Report this to $owner with the server log."
     }
 
     /** Writes [report] to `doctor.json` in the data folder, replacing the previous one. Blocking; call it off a tick thread. */

@@ -84,10 +84,14 @@ Suffixes:
 | Suffix | Means |
 | --- | --- |
 | `Spec` | An immutable definition, compiled to a platform object. |
-| `Config` | The `@Serializable` file form of a spec or a section, edited by server owners, with `toSpec()` or `toSettings()`. |
+| `Config` | The `@Serializable` file form of a spec or a section, edited by server owners, with `toSpec()` or `toSettings()`; or an object that reads and writes one value in a config section, with `read`, `write` and a `serializer` (`ItemConfig`, `ShapeConfig`, `RegionConfig`). |
 | `Settings` | What `open` or a service factory takes. It may also be `@Serializable` when it holds nothing the file cannot. |
 | `Options` | Optional per-call arguments. |
 | `Ref` | A typed reference that is not closable, such as `ArgumentRef`. |
+| `Limits` | Bounds a value or a request is checked against: sizes, counts, lengths and timeouts (`WebLimits`, `PackLimits`, `DiscordLimits`). Exceeding one is a refusal, never a truncation. |
+| `Rules` | A set of rules: checks or decisions applied by id or priority (`HudRules`, `PackRules`), or the game rules a world keeps (`WorldRules`). |
+| `Policy` | A choice of behaviour taken when something happens, or the one rule a family of values must meet (`RequiredPackPolicy`, `SecretPolicy`). |
+| `Request` | One request, immutable: an incoming one handed to the handler that answers it (`WebRequest`, `PingRequest`, `SpawnRequest`), or one a client sends (`DiscordHttpRequest`). |
 | `Handle` | A `SculkHandle` subtype with no better domain noun (`EffectHandle`, `GoalHandle`). Name the rest for what they are: `Seat`, `ChunkTicket`, `WebServer`. |
 | `Bridge` | An integration whose upstream plugin is its identity (`LuckPermsBridge`). A capability several upstreams can serve takes the capability's name (`Economy`, `ClientVersions`). |
 | `Fake`, `Recording`, `Tester` | An in-memory implementation, a capturing one, and a driver for tests. |

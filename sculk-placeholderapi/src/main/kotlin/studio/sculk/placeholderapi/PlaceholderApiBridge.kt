@@ -37,13 +37,19 @@ public interface PlaceholderApiBridge {
      * of [registry] in that namespace, present or registered later: `shop:balance` is
      * `%shop_balance%`, with arguments as `%shop_balance:formatted%`, and a relational one is
      * `%rel_shop_rank%`. Values are rendered as the placeholder formats them and written with legacy
-     * colour codes. An audience placeholder answers only for an online player; anything a
+     * colour codes. An audience placeholder answers for an online player, and for an offline one, as
+     * leaderboard and hologram plugins ask, only when registered with `offline = true`; anything a
      * placeholder cannot answer is left for PlaceholderAPI to show as written.
      *
      * Many plugins parse what PlaceholderAPI returns as MiniMessage, so with [ExportEscaping.MINIMESSAGE],
      * the default, tags in a value are escaped and a player's `<click:run_command:'/op Eve'>` nickname
      * shows as written there. Choose [ExportEscaping.NONE] only for a namespace whose values no player
      * writes and whose readers never parse MiniMessage.
+     *
+     * A name is matched whole, so a placeholder named `top_monthly_1_name` is `%shop_top_monthly_1_name%`,
+     * underscores and digits included. [aliases] keep a migrating plugin's older names, such as the indexed
+     * `%daisyvotes_top_monthly_1_name%`, answered by one placeholder with arguments; see
+     * [PlaceholderAlias]. A registered name is tried first, then each alias in order.
      *
      * The expansion lasts until the handle or the runtime's scope closes. Exporting a namespace
      * another expansion already holds fails with [SculkFailure.InvalidInput].
@@ -52,6 +58,7 @@ public interface PlaceholderApiBridge {
         registry: PlaceholderRegistry,
         namespace: String,
         escaping: ExportEscaping = ExportEscaping.MINIMESSAGE,
+        aliases: List<PlaceholderAlias> = emptyList(),
     ): SculkResult<SculkHandle>
 
     /** [TAG] for [player], or for no player when null: `<papi:'server_online'>`. */

@@ -13,6 +13,7 @@ import studio.sculk.placeholder.PlaceholderRegistry
 import studio.sculk.placeholderapi.ExportEscaping
 import studio.sculk.placeholderapi.PapiReader
 import studio.sculk.placeholderapi.PapiTagResolver
+import studio.sculk.placeholderapi.PlaceholderAlias
 import studio.sculk.placeholderapi.PlaceholderApiBridge
 import studio.sculk.placeholderapi.PlaceholderExport
 import java.util.UUID
@@ -44,8 +45,13 @@ public class FakePlaceholderApi : PlaceholderApiBridge {
     /** The namespaces exported and not closed. */
     public val exported: Set<String> get() = exports.keys.toSet()
 
-    override fun export(registry: PlaceholderRegistry, namespace: String, escaping: ExportEscaping): SculkResult<SculkHandle> {
-        val export = PlaceholderExport(registry, namespace, escaping) { _, failure -> throw failure }
+    override fun export(
+        registry: PlaceholderRegistry,
+        namespace: String,
+        escaping: ExportEscaping,
+        aliases: List<PlaceholderAlias>,
+    ): SculkResult<SculkHandle> {
+        val export = PlaceholderExport(registry, namespace, escaping, aliases) { _, failure -> throw failure }
         if (exports.putIfAbsent(namespace, export) != null) {
             return SculkFailure.InvalidInput("PlaceholderAPI identifier", "one no other expansion holds", namespace)
         }
@@ -55,6 +61,13 @@ public class FakePlaceholderApi : PlaceholderApiBridge {
     /** What PlaceholderAPI would get for `%namespace_params%` for [audience]; null when it would be left as written. */
     public fun request(namespace: String, params: String, audience: Audience? = null): String? =
         checkNotNull(exports[namespace]) { "Nothing is exported as $namespace." }.request(audience, params)
+
+    /**
+     * What PlaceholderAPI would get for `%namespace_params%` for the offline player with [uniqueId]
+     * and [name]; null when it would be left as written.
+     */
+    public fun requestOffline(namespace: String, params: String, uniqueId: UUID, name: String? = null): String? =
+        checkNotNull(exports[namespace]) { "Nothing is exported as $namespace." }.requestOffline(uniqueId, name, params)
 
     /** What PlaceholderAPI would get for `%rel_namespace_params%` for the pair; null when it would be left as written. */
     public fun requestRelational(namespace: String, params: String, viewer: Audience, target: Audience): String? =

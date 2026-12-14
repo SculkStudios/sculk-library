@@ -48,6 +48,7 @@ repository on 2026-12-07 and 2026-12-08):
 | `maven-plugin-annotations` 3.16.0 | Apache-2.0 | The Mojo annotations | `compileOnly`, class retention; read by Sculk's own descriptor processor (`tooling/maven-descriptor`, never published, ADR-0050). |
 | `maven-shade-plugin` 3.6.2 | Apache-2.0 | Shading in a Maven build | Not a dependency: `sculk:relocations` prints its configuration for the author's POM. |
 | `maven-plugin-plugin` 3.16.0 | Apache-2.0 | Not used to build | Only the functional test runs it, to compare its descriptor with Sculk's (ADR-0050). |
+| ProGuard 7.10.0 (`com.guardsquare:proguard-base`, with `proguard-core`) | GPL-2.0 | `sculk { obfuscate { } }` in the author's build | Not a dependency of any Sculk artifact. The author's build resolves it into its own `sculkProguard` configuration (version overridable) and runs it as a separate program in its own JVM, over the plugin's own classes; none of its code enters the plugin jar or the Gradle plugin, so its licence does not reach what either ships. Brings proguard-core (Apache-2.0), the Kotlin standard library, Gson and Log4j (Apache-2.0) and `org.json` (public domain) onto that tool's class path only. Read from its POM on Maven Central on 2026-12-14. |
 | paperweight-userdev | LGPL-2.1 | Not used | Never a dependency of the plugin; authors who need it apply it themselves. |
 | KSP 2.3.15 (`symbol-processing-api`) | Apache-2.0 | `sculk-codegen-ksp`, the annotation processor (ADR-0064) | Its only runtime dependency besides the Kotlin standard library; runs in the author's build. The Gradle plugin (`com.google.devtools.ksp`) and `symbol-processing-aa-embeddable` (Apache-2.0) are used by Sculk's own build and tests and are applied by the author, never by `studio.sculk`. Read from the repository on 2026-12-14. |
 
@@ -95,6 +96,7 @@ when the operator has installed the upstream plugin or library.
 | ViaVersion | plugin GPL-3.0; `viaversion-api` MIT | `sculk-viaversion` | Against `com.viaversion:viaversion-api` only. |
 | spark | plugin GPL-3.0; `spark-api` MIT | `sculk-spark` | Against `spark-api` only; never against `spark-common` or a platform module. |
 | PlaceholderAPI | GPL-3.0 | `sculk-placeholderapi` | |
+| NuVotifier | GPL-3.0 | `sculk-votifier-paper`, `sculk-votifier-velocity` | Against `nuvotifier-api` with `nuvotifier-bukkit` or `nuvotifier-velocity` 2.7.2, published to JitPack only. Its forks (azuvotifier, VotifierPlus) provide the same classes at runtime. `sculk-votifier` itself compiles against no NuVotifier class. |
 | VaultUnlocked, Vault | LGPL-3.0 or later | `sculk-vault` | Against `VaultUnlockedAPI`, which carries both the VaultUnlocked (`net.milkbowl.vault2`) and the legacy Vault (`net.milkbowl.vault`) interfaces. Vault itself has had no commit since March 2024. |
 | LuckPerms API | MIT | `sculk-luckperms` | |
 | MiniPlaceholders | Apache-2.0 | `sculk-miniplaceholders` | |
@@ -136,7 +138,9 @@ Three supported ways to ship Sculk inside a plugin, in order of preference:
    bundled, nothing is relocated.
 2. Shade and relocate `studio.sculk`, `kotlin` and `kotlinx` with minimisation off. The Gradle
    plugin configures this (`packaging = SHADE`, always on Velocity), and its Doctor fails a build that
-   shades any upstream listed above.
+   shades any upstream listed above. Its opt-in `minimize()` never minimises Kotlin, kotlinx or a
+   library that loads classes by name, and every distinct licence text a shaded library carries
+   stays in the jar.
 3. On Velocity, the optional `sculk-velocity-runtime` provider plugin (ADR-0063), which carries
    Kotlin, kotlinx and Sculk once per proxy; the Gradle plugin builds against it with
    `packaging = VELOCITY_RUNTIME`. Velocity's plugin class loaders fall through

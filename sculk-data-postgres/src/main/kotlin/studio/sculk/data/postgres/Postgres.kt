@@ -7,6 +7,7 @@ import studio.sculk.data.DatabaseConfig
 import studio.sculk.data.DatabaseDriver
 import studio.sculk.data.DatabaseEngine
 import studio.sculk.data.DatabaseSettings
+import studio.sculk.data.DatabaseTls
 import studio.sculk.data.Dialect
 import studio.sculk.data.DriverSupport
 import studio.sculk.map
@@ -34,6 +35,9 @@ public object Postgres : DatabaseDriver {
 
     override fun configure(config: DatabaseConfig, dataFolder: Path): SculkResult<DatabaseSettings> =
         server(config.host, config.database, config.username, config.password, config.port ?: engine.defaultPort ?: 0)
+            .map { settings ->
+                tlsMode(config.tls)?.let { mode -> settings.with { properties = properties + ("sslmode" to mode) } } ?: settings
+            }
 
     /**
      * A database on the PostgreSQL server at [host]. Fails with [studio.sculk.SculkFailure.InvalidInput]
@@ -49,6 +53,16 @@ public object Postgres : DatabaseDriver {
         maximumPoolSize: Int = 10,
     ): SculkResult<DatabaseSettings> = DriverSupport.server("postgresql", "PostgreSQL", host, port, database).map { url ->
         DatabaseSettings(this, url, username, password, name, maximumPoolSize)
+    }
+
+    // the PostgreSQL driver's sslmode values, as DatabaseTls documents them.
+    private fun tlsMode(tls: DatabaseTls): String? = when (tls) {
+        DatabaseTls.DEFAULT -> null
+        DatabaseTls.DISABLED -> "disable"
+        DatabaseTls.PREFERRED -> "prefer"
+        DatabaseTls.REQUIRED -> "require"
+        DatabaseTls.VERIFY_CA -> "verify-ca"
+        DatabaseTls.VERIFY_FULL -> "verify-full"
     }
 
     private val DEFAULTS = mapOf("reWriteBatchedInserts" to "true", "connectTimeout" to "10", "socketTimeout" to "300")

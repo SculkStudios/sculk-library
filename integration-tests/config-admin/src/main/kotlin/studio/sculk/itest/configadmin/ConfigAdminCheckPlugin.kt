@@ -114,14 +114,28 @@ class ConfigAdminCheckPlugin : JavaPlugin(), Listener {
             bot.await("WINDOW")
             val slots = bot.await("CONTENT").slots()
             check(slots[2] == "open") { "the menu shows $slots" }
-            bot.click(2)
+            bot.click(2) // stages the switch; nothing is written until Save
+            bot.awaitSlot(DISCARD, "Discard")
+            check(settings.value.open) { "a click saved before Save" }
+            bot.click(SAVE)
             val said = bot.await("CHAT") { it.fields[0].startsWith("Saved") || it.fields[0].startsWith("Not saved") }
             (said.fields[0] == "Saved 1 setting(s)." && !settings.value.open) to "said '${said.fields[0]}', value ${settings.value}"
         }
         results.verdict("invalid-changes-are-refused") {
-            bot.click(0) // text cannot be edited from the menu: the operator is sent to the file
-            val said = bot.await("CHAT") { it.fields[0].startsWith("Edit") }
-            (said.fields[0] == "Edit title in shop.yml." && settings.value.title == "Shop") to "said '${said.fields[0]}'"
+            bot.click(1, "DROP") // Q on a number asks for a value in an anvil
+            bot.await("WINDOW") { it.fields[1] == "ANVIL" }
+            bot.rename("99")
+            bot.awaitSlot(2, "99")
+            bot.click(2)
+            val said = bot.await("CHAT") { it.fields[0].startsWith("Not changed") || it.fields[0].startsWith("Saved") }
+            bot.closeWindow()
+            (said.fields[0].startsWith("Not changed: shop.yml: slots") && settings.value.slots == 27) to "said '${said.fields[0]}'"
         }
+    }
+
+    private companion object {
+        // The editor's six-row chest: Save and Discard sit in the bottom row.
+        const val SAVE = 49
+        const val DISCARD = 53
     }
 }

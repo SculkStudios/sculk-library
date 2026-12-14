@@ -18,14 +18,19 @@ import java.util.logging.Level
 internal class PlaceholderApiAdapter(private val runtime: PaperRuntime) : PlaceholderApiBridge {
     private val reader = StringReader()
 
-    override fun export(registry: PlaceholderRegistry, namespace: String, escaping: ExportEscaping): SculkResult<SculkHandle> {
+    override fun export(
+        registry: PlaceholderRegistry,
+        namespace: String,
+        escaping: ExportEscaping,
+        aliases: List<PlaceholderAlias>,
+    ): SculkResult<SculkHandle> {
         require(NAMESPACE.matches(namespace)) {
             "PlaceholderAPI identifier '$namespace' must be a Sculk placeholder namespace: lower-case letters, digits or '-'."
         }
         if (PlaceholderAPI.isRegistered(namespace)) {
             return SculkFailure.InvalidInput("PlaceholderAPI identifier", "one no other expansion holds", namespace)
         }
-        val export = PlaceholderExport(registry, namespace, escaping) { placeholder, failure ->
+        val export = PlaceholderExport(registry, namespace, escaping, aliases) { placeholder, failure ->
             runtime.plugin.logger.log(Level.WARNING, "Placeholder ${placeholder.key} failed for PlaceholderAPI.", failure)
         }
         val expansion = SculkExpansion(export, runtime)
@@ -56,7 +61,12 @@ private class SculkExpansion(private val export: PlaceholderExport, private val 
 
     override fun persist(): Boolean = true
 
-    override fun onRequest(player: OfflinePlayer?, params: String): String? = export.request(player?.player, params)
+    // An offline player is asked about by id: only placeholders registered offline = true answer for one.
+    override fun onRequest(player: OfflinePlayer?, params: String): String? {
+        val online = player?.player
+        if (player == null || online != null) return export.request(online, params)
+        return export.requestOffline(player.uniqueId, player.name, params)
+    }
 
     override fun onPlaceholderRequest(one: Player?, two: Player?, identifier: String): String? {
         if (one == null || two == null) return null

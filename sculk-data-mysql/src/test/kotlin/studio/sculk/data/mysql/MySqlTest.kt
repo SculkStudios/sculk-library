@@ -7,7 +7,11 @@ import org.junit.jupiter.api.Test
 import studio.sculk.SculkFailure
 import studio.sculk.Secret
 import studio.sculk.data.ColumnType
+import studio.sculk.data.DatabaseConfig
+import studio.sculk.data.DatabaseEngine
+import studio.sculk.data.DatabaseTls
 import studio.sculk.getOrThrow
+import java.nio.file.Path
 import java.sql.SQLException
 
 class MySqlTest {
@@ -81,5 +85,69 @@ class MySqlTest {
     fun `identifiers are quoted with backticks`() {
         assertEquals("`order`", MySqlDialect.quote("order"))
         assertTrue(MySqlDialect.isConstraintViolation(SQLException("dup", "23000", 1062)))
+    }
+
+    @Test
+    fun `an index statement quotes its names and needs no IF NOT EXISTS`() {
+        assertEquals(
+            "CREATE UNIQUE INDEX `votes_player_site_key` ON `votes` (`player`, `site`)",
+            MySqlDialect.createIndex("votes", "votes_player_site_key", listOf("player", "site"), unique = true),
+        )
+        assertEquals(
+            "CREATE INDEX `votes_votedAt_idx` ON `votes` (`votedAt`)",
+            MySqlDialect.createIndex("votes", "votes_votedAt_idx", listOf("votedAt"), unique = false),
+        )
+    }
+
+    @Test
+    fun `a text column is bounded for an index by modifying it in place`() {
+        assertEquals(
+            "ALTER TABLE `votes` MODIFY COLUMN `site` VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL",
+            MySqlDialect.modifyColumn("votes", "site", MySqlDialect.columnType(ColumnType.TEXT, key = true) + " NOT NULL"),
+        )
+    }
+
+    @Test
+    fun `a column's default is a literal, and on unbounded TEXT the expression form MySQL requires there`() {
+        assertEquals("0", MySqlDialect.columnDefault(ColumnType.BIGINT, key = false, 0L))
+        assertEquals("TRUE", MySqlDialect.columnDefault(ColumnType.BOOLEAN, key = false, true))
+        assertEquals("0.10000000149011612", MySqlDialect.columnDefault(ColumnType.REAL, key = false, 0.1f))
+        assertEquals("'it''s'", MySqlDialect.columnDefault(ColumnType.TEXT, key = true, "it's"))
+        assertEquals("('it''s')", MySqlDialect.columnDefault(ColumnType.TEXT, key = false, "it's"))
+        assertEquals(null, MySqlDialect.columnDefault(ColumnType.TEXT, key = false, "a\\b"))
+        assertEquals(null, MySqlDialect.columnDefault(ColumnType.TEXT, key = true, "a\\b"))
+        assertEquals(null, MySqlDialect.columnDefault(ColumnType.DOUBLE, key = false, Double.NaN))
+    }
+
+    @Test
+    fun `a default is set in place in its literal form, and not at all on unbounded TEXT, which stays nullable instead`() {
+        assertEquals(
+            "ALTER TABLE `players` ALTER COLUMN `rewarded` SET DEFAULT FALSE",
+            MySqlDialect.setDefault("players", "rewarded", ColumnType.BOOLEAN, key = false, false),
+        )
+        assertEquals(
+            "ALTER TABLE `players` ALTER COLUMN `code` SET DEFAULT 'none'",
+            MySqlDialect.setDefault("players", "code", ColumnType.TEXT, key = true, "none"),
+        )
+        assertEquals(null, MySqlDialect.setDefault("players", "tag", ColumnType.TEXT, key = false, "new"))
+    }
+
+    @Test
+    fun `each tls choice sets Connector J's own sslMode and the default leaves the driver's`() {
+        val expected = mapOf(
+            DatabaseTls.DEFAULT to null,
+            DatabaseTls.DISABLED to "DISABLED",
+            DatabaseTls.PREFERRED to "PREFERRED",
+            DatabaseTls.REQUIRED to "REQUIRED",
+            DatabaseTls.VERIFY_CA to "VERIFY_CA",
+            DatabaseTls.VERIFY_FULL to "VERIFY_IDENTITY",
+        )
+        for ((tls, mode) in expected) {
+            val config = DatabaseConfig(engine = DatabaseEngine.MYSQL, host = "db", database = "game", tls = tls)
+
+            val settings = MySql.prepare(config.toSettings(Path.of("plugins/Game"), MySql).getOrThrow())
+
+            assertEquals(mode, settings.properties["sslMode"], tls.name)
+        }
     }
 }

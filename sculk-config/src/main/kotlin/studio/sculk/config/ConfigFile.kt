@@ -11,6 +11,7 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkScope
+import studio.sculk.execution.withAsync
 import studio.sculk.flatMap
 import studio.sculk.map
 import studio.sculk.onSuccess
@@ -63,6 +64,20 @@ public class ConfigFile<T : Any> internal constructor(
     public fun reload(): SculkResult<T> = refresh().also { result -> if (result is SculkResult.Success) notifyAll(result.value) }
 
     /**
+     * [reload] for a coroutine on any thread, a tick thread included: reads the file in
+     * [ExecutionContext.Async], then resumes where it was called and runs the listeners there, so a
+     * reload command's listeners run on the sender's thread. Returns what [reload] returns; on
+     * failure nothing changes. A listener's exception is rethrown after every listener has run.
+     * Called outside a coroutine Sculk started, it throws [IllegalStateException].
+     */
+    @SculkExperimental
+    public suspend fun reloadOffThread(): SculkResult<T> {
+        val result = withAsync { refresh() }
+        if (result is SculkResult.Success) notifyAll(result.value)
+        return result
+    }
+
+    /**
      * Writes [value] into the file, keeping the operator's comments, key order and unknown keys, then
      * makes it the current value and runs the listeners on the calling thread. The merged file must
      * pass every check a load runs, or nothing is written. The write is atomic where the file system
@@ -102,16 +117,27 @@ public class ConfigFile<T : Any> internal constructor(
      * Blocks on file I/O: never call it on a tick thread.
      */
     public fun update(changes: Map<String, String>): SculkResult<T> {
-        val saved = synchronized(lock) {
-            val known = fields().mapTo(HashSet()) { it.path }
-            val unknown = changes.keys.firstOrNull { it !in known }
-            if (unknown != null) {
-                InvalidConfig(path.name, unknown, null, "a setting of this configuration", unknown)
-            } else {
-                ConfigLoader.edit(path, serializer, options, current, changes).flatMap(::write)
-            }
-        }
+        val saved = synchronized(lock) { edited(changes).flatMap(::write) }
         return saved.onSuccess(::notifyAll)
+    }
+
+    /**
+     * The value [update] with [changes] would save, checked by the same rules and failing the same way, without
+     * writing the file, changing [value] or running a listener: for an editor that checks a value when it is
+     * entered and saves later. Never blocks on file I/O, so it is safe on a tick thread.
+     */
+    @SculkExperimental
+    public fun check(changes: Map<String, String>): SculkResult<T> = edited(changes)
+
+    private fun edited(changes: Map<String, String>): SculkResult<T> {
+        val known = fields().associateBy { it.path }
+        val unknown = changes.keys.firstOrNull { it !in known }
+        if (unknown != null) return InvalidConfig(path.name, unknown, null, "a setting of this configuration", unknown)
+        // A non-nullable text setting is always literal text, so empty text or `null` stays text instead of clearing it.
+        val text = changes.keys.filterTo(HashSet()) { key ->
+            known[key]?.let { it.kind == ConfigField.Kind.TEXT && !it.nullable } == true
+        }
+        return ConfigLoader.edit(path, serializer, options, current, changes, text)
     }
 
     /** Runs [listener] with the new value after every successful reload or save. */
@@ -268,6 +294,19 @@ public object SculkConfig {
     @SculkExperimental
     public fun <T : Any> plan(path: Path, serializer: KSerializer<T>, options: ConfigOptions<T>.() -> Unit = {}): SculkResult<ConfigPlan> =
         ConfigLoader.plan(path, serializer, ConfigOptions<T>(path.name).apply(options))
+
+    /**
+     * The values of the YAML file at [path], read without a type and never written: sections as `Map<String, Any?>` in
+     * file order, lists as `List`, and each value as `String`, `Long`, `Double`, `Boolean` or null, as [ConfigSection]
+     * reads them. Text is exactly as written, `${NAME}` placeholders unresolved. Use it to read a file another plugin or
+     * an older version wrote, before deciding how to import or upgrade it.
+     *
+     * Fails with [InvalidConfig] for text that is not YAML or whose top level is not a section of text keys, and with
+     * [studio.sculk.SculkFailure.OperationFailed] when the file cannot be read, as when it does not exist. Blocks on file
+     * I/O: never call it on a tick thread.
+     */
+    @SculkExperimental
+    public fun read(path: Path): SculkResult<Map<String, Any?>> = ConfigLoader.values(path)
 
     /** [plan] for a reified type. */
     @SculkExperimental

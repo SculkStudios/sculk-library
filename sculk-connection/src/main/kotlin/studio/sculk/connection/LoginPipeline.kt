@@ -39,9 +39,13 @@ public interface LoginConnection {
 
 /**
  * The login pipeline every platform shares: preloads at once, then gates in order, each guarded by
- * its timeout and failure policy, and the values held per player until [closed] or [sweep] releases
- * them. The platform calls [admit] for each login, [joined] when the player is in, and [closed] when
- * the connection ends at any stage.
+ * its timeout and failure policy, and the values held per admission until [closed] or [sweep]
+ * releases them. The platform calls [admit] for each login, [joined] when the player is in, and
+ * [closed] when the connection ends at any stage.
+ *
+ * What a login loaded belongs to that login, not to its player: a player who logs in again while an
+ * older connection is still open holds two admissions, and the older connection closing releases
+ * only its own.
  */
 @SculkInternal
 public class LoginPipeline(
@@ -68,17 +72,21 @@ public class LoginPipeline(
         val load: suspend (LoginAttempt) -> T,
     )
 
-    private class Held(val values: Map<PreloadKey<*>, Any>, val admittedAt: Long) {
-        @Volatile var joined: Boolean = false
+    /** One allowed login and what it loaded. [joined] changes only under the pipeline's lock. */
+    private class Admission(val connection: LoginConnection, val values: Map<PreloadKey<*>, Any>, val admittedAt: Long) {
+        var joined: Boolean = false
         val released = AtomicBoolean()
     }
 
     private val gates = CopyOnWriteArrayList<Gate>()
     private val preloads = CopyOnWriteArrayList<Preload<*>>()
-    private val held = ConcurrentHashMap<UUID, Held>()
 
-    /** How many players have loaded values held, joined or not; for tests and diagnostics. */
-    public val heldCount: Int get() = held.size
+    // Each player's admissions, oldest first, guarded by lock; values are released after the lock is let go.
+    private val lock = Any()
+    private val admissions = HashMap<UUID, MutableList<Admission>>()
+
+    /** How many admissions have loaded values held, joined or not; for tests and diagnostics. */
+    public val heldCount: Int get() = synchronized(lock) { admissions.values.sumOf { it.size } }
 
     override fun gate(name: String, timeout: Duration, onFailure: OnFailure, check: suspend (LoginAttempt) -> LoginDecision): SculkHandle {
         require(timeout.isPositive()) { "A gate needs a positive timeout, but '$name' had $timeout." }
@@ -100,13 +108,14 @@ public class LoginPipeline(
         return SculkHandle.once { preloads.remove(preload) }
     }
 
-    override fun <T : Any> preloaded(playerId: UUID, key: PreloadKey<T>): T? = held[playerId]?.values?.get(key)?.let(::cast)
+    override fun <T : Any> preloaded(playerId: UUID, key: PreloadKey<T>): T? =
+        synchronized(lock) { admissions[playerId]?.lastOrNull() }?.values?.get(key)?.let(::cast)
 
     /** The longest [admit] can take: the slowest preload, since they run at once, then every gate in turn. */
     public fun worstCase(): Duration =
         (preloads.maxOfOrNull { it.timeout } ?: Duration.ZERO) + gates.fold(Duration.ZERO) { total, gate -> total + gate.timeout }
 
-    /** Runs every preload and gate for [connection]; on [LoginDecision.Allow], holds what was loaded for the player. */
+    /** Runs every preload and gate for [connection]; on [LoginDecision.Allow], holds what was loaded until [connection] closes. */
     public suspend fun admit(connection: LoginConnection): LoginDecision {
         val values = ConcurrentHashMap<PreloadKey<*>, Any>()
         val attempt = Attempt(connection, values)
@@ -142,34 +151,62 @@ public class LoginPipeline(
                 return decision
             }
         }
-        val entry = Held(HashMap(values), clock.monotonicNanos())
-        held.put(connection.playerId, entry)?.let { release(connection.name, it) }
+        val admission = Admission(connection, HashMap(values), clock.monotonicNanos())
+        synchronized(lock) { admissions.getOrPut(connection.playerId) { mutableListOf() } += admission }
         return LoginDecision.Allow
     }
 
-    /** The player is in the world: what was loaded for them is now kept until they leave. */
+    /**
+     * [playerId] is in the world: their newest admission that has not joined is kept until its
+     * connection closes, past the claim window.
+     */
     public fun joined(playerId: UUID) {
-        held[playerId]?.joined = true
+        synchronized(lock) { admissions[playerId]?.lastOrNull { !it.joined }?.joined = true }
     }
 
-    /** The connection of [playerId] ended, at whatever stage: releases what was loaded for them. */
+    /** [connection], which [admit] let in, ended at whatever stage: releases what was loaded for it and nothing else. */
+    public fun closed(connection: LoginConnection) {
+        val admission = synchronized(lock) {
+            admissions[connection.playerId]?.firstOrNull { it.connection === connection }?.also(::remove)
+        }
+        admission?.let { release(connection.name, it) }
+    }
+
+    /**
+     * A connection of [playerId] ended, for a platform whose close event names only the player: releases
+     * their oldest joined admission, or their oldest one when none joined. A second login joins only once
+     * the session it replaces has closed, so a close while one of their admissions is in the world is that one's.
+     */
     public fun closed(playerId: UUID, name: String = playerId.toString()) {
-        held.remove(playerId)?.let { release(name, it) }
+        val admission = synchronized(lock) {
+            val list = admissions[playerId] ?: return
+            (list.firstOrNull { it.joined } ?: list.first()).also(::remove)
+        }
+        release(name, admission)
     }
 
-    /** Releases what was loaded for admitted players who have not joined within the claim window. */
+    /** Releases what was loaded for admissions that have not joined within the claim window. */
     public fun sweep() {
         val now = clock.monotonicNanos()
-        held.entries.toList().forEach { (id, entry) ->
-            if (!entry.joined && now - entry.admittedAt > claimWindow.inWholeNanoseconds && held.remove(id, entry)) {
-                release(id.toString(), entry)
-            }
+        val expired = synchronized(lock) {
+            admissions.values.flatMap { list -> list.filter { !it.joined && now - it.admittedAt > claimWindow.inWholeNanoseconds } }
+                .onEach(::remove)
         }
+        expired.forEach { release(it.connection.name, it) }
     }
 
     /** Releases everything held; for shutdown. */
     public fun releaseAll() {
-        held.keys.toList().forEach { closed(it) }
+        val all = synchronized(lock) { admissions.values.flatten().also { admissions.clear() } }
+        all.forEach { release(it.connection.name, it) }
+    }
+
+    // Callers hold lock.
+    private fun remove(admission: Admission) {
+        val id = admission.connection.playerId
+        val list = admissions[id] ?: return
+        list.remove(admission)
+        if (list.isEmpty()) admissions.remove(id)
     }
 
     private suspend fun <T : Any> load(
@@ -201,8 +238,8 @@ public class LoginPipeline(
         is Guarded.Refused -> LoginDecision.Deny(outcome.reason)
     }
 
-    private fun release(name: String, entry: Held) {
-        if (entry.released.compareAndSet(false, true)) release(name, entry.values)
+    private fun release(name: String, admission: Admission) {
+        if (admission.released.compareAndSet(false, true)) release(name, admission.values)
     }
 
     private fun release(name: String, values: Map<PreloadKey<*>, Any>) {

@@ -22,6 +22,9 @@ internal object MySqlDialect : Dialect {
 
     override fun quote(identifier: String): String = DriverSupport.quote(identifier, '`')
 
+    override fun modifyColumn(table: String, column: String, definition: String): String =
+        "ALTER TABLE ${quote(table)} MODIFY COLUMN ${quote(column)} $definition"
+
     // An indexed column needs a bounded type, so a text key is VARCHAR(255): 1020 bytes in utf8mb4, under InnoDB's 3072.
     override fun columnType(type: ColumnType, key: Boolean): String = when (type) {
         ColumnType.BOOLEAN -> "BOOLEAN"
@@ -31,6 +34,14 @@ internal object MySqlDialect : Dialect {
         ColumnType.DOUBLE -> "DOUBLE"
         ColumnType.TEXT -> if (key) "VARCHAR(255) $TEXT" else "TEXT $TEXT"
     }
+
+    // TEXT takes a default only written as an expression, in parentheses, since 8.0.13.
+    override fun columnDefault(type: ColumnType, key: Boolean, value: Any): String? =
+        super.columnDefault(type, key, value)?.let { if (type == ColumnType.TEXT && !key) "($it)" else it }
+
+    // ALTER COLUMN is kept to the literal form; a TEXT column added for a backfill stays nullable without a default instead.
+    override fun setDefault(table: String, column: String, type: ColumnType, key: Boolean, value: Any): String? =
+        if (type == ColumnType.TEXT && !key) null else super.setDefault(table, column, type, key, value)
 
     // InnoDB persists the counter since 8.0, so a restart does not hand out a deleted key again.
     override fun generatedKey(type: ColumnType): String {

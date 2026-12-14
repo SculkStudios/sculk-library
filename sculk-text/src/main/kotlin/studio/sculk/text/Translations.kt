@@ -1,3 +1,5 @@
+@file:OptIn(SculkExperimental::class)
+
 package studio.sculk.text
 
 import net.kyori.adventure.key.Key
@@ -5,6 +7,7 @@ import net.kyori.adventure.text.Component
 import net.kyori.adventure.translation.Translator
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import java.net.URI
 import java.nio.file.FileSystemAlreadyExistsException
@@ -55,6 +58,17 @@ public class Translations private constructor(
         pluralForm(key, count, locale)?.let { form -> text.render(form.template, "count" to count, *values) } ?: Component.text(key)
 
     /**
+     * Renders the ordinal form of [key] that [count] takes in [locale], by
+     * [PluralCategory.ordinal]: in English `place.one=<count>st place` for 1, 21 and 101,
+     * `place.two`, `place.few` and `place.other` for the rest, falling back to `key.other`. The
+     * template receives `<count>` as a value.
+     */
+    @SculkExperimental
+    public fun ordinal(key: String, count: Long, locale: Locale, vararg values: Pair<String, Any?>): Component =
+        pluralForm(key, count, locale, PluralCategory::ordinal)?.let { form -> text.render(form.template, "count" to count, *values) }
+            ?: Component.text(key)
+
+    /**
      * These translations as an Adventure [Translator] named [name], for
      * `GlobalTranslator.translator().addSource(...)`, so a `Component.translatable(key, ...)` renders
      * in each viewer's own locale. Arguments are values, never parsed: positional ones fill `<arg:0>`
@@ -70,11 +84,16 @@ public class Translations private constructor(
     internal fun expandedTemplate(key: String, locale: Locale): String? = template(key, locale)?.let(text::expand)
 
     /** The form of [key] for [count] by each bundle's own rules, from the first bundle in the chain with that form or `other`. */
-    internal fun pluralForm(key: String, count: Long, locale: Locale): PluralForm? {
+    internal fun pluralForm(
+        key: String,
+        count: Long,
+        locale: Locale,
+        category: (Long, Locale) -> PluralCategory = PluralCategory::of,
+    ): PluralForm? {
         val other = "$key.${PluralCategory.OTHER.suffix}"
         for (candidate in chain(locale)) {
             val bundle = bundles[candidate] ?: continue
-            val form = "$key.${PluralCategory.of(count, candidate).suffix}"
+            val form = "$key.${category(count, candidate).suffix}"
             bundle[form]?.let { return PluralForm(form, it) }
             bundle[other]?.let { return PluralForm(other, it) }
         }

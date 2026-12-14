@@ -1,0 +1,6 @@
+public final class studio/sculk/playerdata/paper/PaperPlayerData {
+	public static final fun get (Lstudio/sculk/playerdata/PlayerData;Lorg/bukkit/entity/Player;)Ljava/lang/Object;
+	public static final fun open (Lstudio/sculk/playerdata/PlayerData$Companion;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/playerdata/PlayerDataSettings;Lstudio/sculk/playerdata/PlayerStore;Lstudio/sculk/paper/PaperRuntime;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun update (Lstudio/sculk/playerdata/PlayerData;Lorg/bukkit/entity/Player;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+}
+

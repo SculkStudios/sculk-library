@@ -85,12 +85,21 @@ internal class PaperScenes(
 
     override val open: Collection<Scene> get() = scenes.toList()
 
-    override fun spawn(spec: SceneSpec, anchor: Anchor, visibility: Visibility): SculkResult<Scene> {
+    override fun spawn(spec: SceneSpec, anchor: Anchor, visibility: Visibility): SculkResult<Scene> = create(spec, anchor, visibility, null)
+
+    override fun spawn(spec: SceneSpec, anchor: Anchor, visibility: Visibility, scope: SculkScope): SculkResult<Scene> {
+        check(!scope.isClosed) { "Cannot spawn a scene into closed scope '${scope.name}'." }
+        return create(spec, anchor, visibility, scope)
+    }
+
+    private fun create(spec: SceneSpec, anchor: Anchor, visibility: Visibility, owner: SculkScope?): SculkResult<Scene> {
         val viewers = Viewers.of(visibility)
         SceneRules.check(spec, viewers, texts != null).failureOrNull()?.let { return it }
         val scene = PaperScene(this, spec, anchor, viewers, counter.incrementAndGet())
         scenes += scene
         scene.start()
+        // Released when the scene ends first, so scenes spawned and ended by the thousand never pile up in a long-lived owner.
+        if (owner != null) scene.onEnd(owner.resources.ownedHandle(scene::close)::close)
         return SculkResult.success(scene)
     }
 

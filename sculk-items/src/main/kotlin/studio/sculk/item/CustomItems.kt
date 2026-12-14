@@ -129,14 +129,20 @@ public class CustomItems internal constructor(private val pluginScope: SculkScop
         return SculkResult.success(ItemStack(material, amount))
     }
 
-    /** The item [stack] is, as a reference: its custom id when it has one, otherwise its vanilla type; null for an empty stack. */
+    /**
+     * The item [stack] is, as a reference: its custom id when it has one, otherwise its vanilla type; null for an
+     * empty stack. Reads [stack] on the calling thread, as [identify] does.
+     */
     @SculkExperimental
     public fun ref(stack: ItemStack): ItemRef? {
         if (stack.isEmpty) return null
         return ItemRef.of(identify(stack) ?: stack.type.key)
     }
 
-    /** Whether [stack] is the item [ref] names. A vanilla reference never matches a custom item of that type. */
+    /**
+     * Whether [stack] is the item [ref] names. A vanilla reference never matches a custom item of that type.
+     * Reads [stack] on the calling thread, as [identify] does.
+     */
     @SculkExperimental
     public fun matches(stack: ItemStack, ref: ItemRef): Boolean = ref(stack) == ref
 
@@ -151,6 +157,8 @@ public class CustomItems internal constructor(private val pluginScope: SculkScop
     /**
      * The custom item id of [stack]: Sculk's own mark first, then each provider in registration order.
      * Null for an empty stack or a vanilla item no provider claims.
+     * Reads [stack] on the calling thread: any thread for a stack of its own, the owner's thread for one in a
+     * live inventory.
      */
     public fun identify(stack: ItemStack): Key? {
         if (stack.isEmpty) return null

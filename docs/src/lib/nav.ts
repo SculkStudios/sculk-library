@@ -20,7 +20,7 @@ type Entry = { id: string; label?: string } | { link: string; label: string };
 
 /** The sidebar, in reading order. Every published page must appear here exactly once. */
 export const CATEGORIES: readonly { id: string; label: string; icon: string; pages: readonly Entry[] }[] = [
-	{ id: 'introduction', label: 'Introduction', icon: 'book', pages: [{ id: 'start/why-sculk' }, { id: 'start/examples' }] },
+	{ id: 'introduction', label: 'Introduction', icon: 'book', pages: [{ id: 'start/why-sculk' }, { id: 'start/where-to-start' }, { id: 'start/examples' }] },
 	{
 		id: 'setup',
 		label: 'Start',
@@ -65,21 +65,21 @@ export const CATEGORIES: readonly { id: string; label: string; icon: string; pag
 		id: 'interface',
 		label: 'Player UI',
 		icon: 'window',
-		pages: [{ id: 'guides/menus' }, { id: 'guides/dialogs' }, { id: 'guides/prompts' }, { id: 'guides/hud' }, { id: 'guides/scenes' }, { id: 'guides/npcs' }, { id: 'guides/effects' }, { id: 'guides/resource-packs' }, { id: 'guides/packets' }],
+		pages: [{ id: 'guides/menus' }, { id: 'guides/dialogs' }, { id: 'guides/prompts' }, { id: 'guides/hud' }, { id: 'guides/countdowns' }, { id: 'guides/scenes' }, { id: 'guides/npcs' }, { id: 'guides/effects' }, { id: 'guides/resource-packs' }, { id: 'guides/packets' }],
 	},
 	{
 		id: 'content',
 		label: 'Items and content',
 		icon: 'cube',
-		pages: [{ id: 'guides/items' }, { id: 'guides/recipes' }, { id: 'guides/registry' }, { id: 'guides/loot' }, { id: 'guides/advancements' }, { id: 'guides/world' }, { id: 'guides/entities' }],
+		pages: [{ id: 'guides/items' }, { id: 'guides/recipes' }, { id: 'guides/registry' }, { id: 'guides/loot' }, { id: 'guides/advancements' }, { id: 'guides/world' }, { id: 'guides/regions' }, { id: 'guides/entities' }, { id: 'guides/games' }],
 	},
 	{
 		id: 'data',
 		label: 'Data',
 		icon: 'database',
-		pages: [{ id: 'guides/databases' }, { id: 'guides/caching' }, { id: 'guides/networking' }, { id: 'guides/connections' }, { id: 'guides/web' }, { id: 'guides/discord' }],
+		pages: [{ id: 'guides/databases' }, { id: 'guides/player-data' }, { id: 'guides/caching' }, { id: 'guides/leaderboards' }, { id: 'guides/profiles' }, { id: 'guides/networking' }, { id: 'guides/connections' }, { id: 'guides/web' }, { id: 'guides/discord' }],
 	},
-	{ id: 'integrations', label: 'Integrations', icon: 'layers', pages: [{ id: 'guides/integrations' }] },
+	{ id: 'integrations', label: 'Integrations', icon: 'layers', pages: [{ id: 'guides/integrations' }, { id: 'guides/votes' }] },
 	{ id: 'release', label: 'Release', icon: 'file', pages: [{ id: 'guides/publishing', label: 'Publishing' }, { id: 'guides/updates' }] },
 	{
 		id: 'migrate',

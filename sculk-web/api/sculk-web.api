@@ -301,11 +301,16 @@ public abstract interface class studio/sculk/web/WebServer : studio/sculk/SculkH
 	public abstract fun getPort ()I
 	public abstract fun getUrl ()Ljava/lang/String;
 	public abstract fun isClosed ()Z
+	public static fun openAsync (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/web/WebSettings;Lstudio/sculk/web/Routes;Lstudio/sculk/web/WebEngine;)Ljava/util/concurrent/CompletableFuture;
+	public static fun openAsync (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/web/WebSettings;Lstudio/sculk/web/Routes;Lstudio/sculk/web/WebEngine;Lstudio/sculk/FailureReporter;)Ljava/util/concurrent/CompletableFuture;
 }
 
 public final class studio/sculk/web/WebServer$Companion {
 	public final fun open (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/web/WebSettings;Lstudio/sculk/web/Routes;Lstudio/sculk/web/WebEngine;Lstudio/sculk/FailureReporter;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun open$default (Lstudio/sculk/web/WebServer$Companion;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/web/WebSettings;Lstudio/sculk/web/Routes;Lstudio/sculk/web/WebEngine;Lstudio/sculk/FailureReporter;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun openAsync (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/web/WebSettings;Lstudio/sculk/web/Routes;Lstudio/sculk/web/WebEngine;)Ljava/util/concurrent/CompletableFuture;
+	public final fun openAsync (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/web/WebSettings;Lstudio/sculk/web/Routes;Lstudio/sculk/web/WebEngine;Lstudio/sculk/FailureReporter;)Ljava/util/concurrent/CompletableFuture;
+	public static synthetic fun openAsync$default (Lstudio/sculk/web/WebServer$Companion;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/web/WebSettings;Lstudio/sculk/web/Routes;Lstudio/sculk/web/WebEngine;Lstudio/sculk/FailureReporter;ILjava/lang/Object;)Ljava/util/concurrent/CompletableFuture;
 }
 
 public final class studio/sculk/web/WebSettings {

@@ -11,10 +11,11 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * A [BedrockPlayers] for tests: the players given to [join] are connected from Bedrock until they
- * [leave]; everyone else is a Java player. Thread-safe.
+ * [leave]; everyone else is a Java player. A player who joins is named [usernamePrefix] and their
+ * gamertag. Thread-safe.
  */
 @SculkExperimental
-public class FakeBedrockPlayers : BedrockPlayers {
+public class FakeBedrockPlayers(override val usernamePrefix: String = ".") : BedrockPlayers {
     private val players = ConcurrentHashMap<UUID, BedrockPlayer>()
 
     /** Connects a Bedrock player and returns them. */
@@ -27,7 +28,9 @@ public class FakeBedrockPlayers : BedrockPlayers {
         linked: Boolean = false,
     ): BedrockPlayer {
         val xuid = uniqueId.leastSignificantBits.toULong().toString()
-        val player = BedrockPlayer(uniqueId, gamertag, ".$gamertag", xuid, "1.21.120", "en_US", device, input, ui, linked)
+        // A linked Bedrock player signs in with their Java account, so Floodgate gives their name no prefix.
+        val username = if (linked) gamertag else usernamePrefix + gamertag
+        val player = BedrockPlayer(uniqueId, gamertag, username, xuid, "1.21.120", "en_US", device, input, ui, linked)
         players[uniqueId] = player
         return player
     }

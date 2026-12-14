@@ -81,6 +81,33 @@ class DatabaseConfigTest {
     }
 
     @Test
+    fun `a generated file explains every database and pool setting above its key`() {
+        val file = folder.resolve("config.yml")
+
+        SculkConfig.load<PluginConfig>(file).getOrThrow()
+
+        val lines = file.readText().lines()
+        val section = lines.dropWhile { it != "database:" }.drop(1).filter { it.startsWith("  ") }
+        val keys = section.filter { !it.trimStart().startsWith("#") }
+        assertTrue(keys.size >= 14, keys.toString())
+        for (key in keys) {
+            val above = section[section.indexOf(key) - 1].trimStart()
+            assertTrue(above.startsWith("#"), "no comment above '${key.trim()}' in\n${file.readText()}")
+        }
+    }
+
+    @Test
+    fun `tls reads from the file and a generated file leaves it to the driver`() {
+        val file = folder.resolve("config.yml")
+        assertEquals(DatabaseTls.DEFAULT, SculkConfig.load<PluginConfig>(file).getOrThrow().value.database.tls)
+        assertTrue("  tls: default\n" in file.readText(), file.readText())
+
+        file.writeText("database:\n  engine: postgresql\n  tls: verify-full\n")
+
+        assertEquals(DatabaseTls.VERIFY_FULL, SculkConfig.load<PluginConfig>(file).getOrThrow().value.database.tls)
+    }
+
+    @Test
     fun `a password that fails to read is never echoed in the error`() {
         val file = folder.resolve("config.yml")
         file.writeText("database:\n  password:\n    - hunter2\n")

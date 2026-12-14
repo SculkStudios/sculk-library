@@ -1,5 +1,6 @@
 package studio.sculk.effect
 
+import org.bukkit.Location
 import org.bukkit.entity.Player
 import studio.sculk.SculkHandle
 import studio.sculk.annotation.SculkExperimental
@@ -50,6 +51,18 @@ public interface Effects {
 
     /** What [player] could still receive this tick from emitters here, in particles. */
     public fun remainingBudget(player: Player): Long
+
+    /**
+     * Launches a firework of [spec] from [at]: it rises for its power and bursts, as one a player sets
+     * off. Spawned on the next tick of the region owning [at], and only if that chunk is loaded, so a
+     * launch never loads one. It hurts no one: the damage of its burst is cancelled for every entity,
+     * and it is never saved with the chunk. Running until it bursts or leaves the world; closing the
+     * handle, or the scope closing, removes it if it has not burst yet.
+     */
+    public fun launch(spec: FireworkSpec, at: Location): EffectHandle
+
+    /** Bursts a firework of [spec] at [at] on the next tick of the region owning it, without a flight; harmless as [launch] is. */
+    public fun burst(spec: FireworkSpec, at: Location): EffectHandle
 }
 
 /** Something running that closing stops. Closing twice does nothing. */

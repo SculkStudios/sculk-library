@@ -16,6 +16,7 @@ import studio.sculk.placeholder.GlobalPlaceholder
 import studio.sculk.placeholder.PlaceholderRegistry
 import studio.sculk.placeholder.RelationalPlaceholder
 import studio.sculk.placeholder.SculkPlaceholder
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -64,6 +65,7 @@ internal class PlaceholderExport(
     private val registry: PlaceholderRegistry,
     val namespace: String,
     private val escaping: ExportEscaping,
+    private val aliases: List<PlaceholderAlias>,
     private val report: (SculkPlaceholder<*>, Throwable) -> Unit,
 ) {
     private val known = ConcurrentHashMap<String, SculkPlaceholder<*>>()
@@ -79,13 +81,28 @@ internal class PlaceholderExport(
         }
     }
 
+    /** [request] for the offline player with [uniqueId]: an audience placeholder answers only when it answers offline. */
+    fun requestOffline(uniqueId: UUID, name: String?, params: String): String? {
+        val (placeholder, arguments) = find(params) ?: return null
+        return answer(placeholder) {
+            when (placeholder) {
+                is GlobalPlaceholder<*> -> show(placeholder, placeholder.value(arguments))
+                is AudiencePlaceholder<*> -> placeholder.takeIf { it.answersOffline }?.let { show(it, it.value(uniqueId, name, arguments)) }
+                is RelationalPlaceholder<*> -> null
+            }
+        }
+    }
+
     fun relational(viewer: Audience, target: Audience, params: String): String? {
         val (placeholder, arguments) = find(params) ?: return null
         if (placeholder !is RelationalPlaceholder<*>) return null
         return answer(placeholder) { show(placeholder, placeholder.value(viewer, target, arguments)) }
     }
 
-    private fun find(params: String): Pair<SculkPlaceholder<*>, List<String>>? {
+    private fun find(params: String): Pair<SculkPlaceholder<*>, List<String>>? =
+        named(params) ?: aliases.firstNotNullOfOrNull { alias -> alias.rewrite(params)?.let(::named) }
+
+    private fun named(params: String): Pair<SculkPlaceholder<*>, List<String>>? {
         val parts = params.split(':')
         val tag = "${namespace}_${parts.first()}"
         val placeholder = known[tag]?.takeUnless { it.isClosed }

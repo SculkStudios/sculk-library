@@ -80,6 +80,34 @@ On Paper, `Entity.ref` wraps a Bukkit entity as an `EntityRef`, and `Location.re
 returns the `Region` context of the chunk containing a location. Paper's executor accepts only
 entities wrapped this way.
 
+### A blocking call that cannot be bounded
+
+Cancellation is cooperative: `withTimeoutOrNull(15.seconds) { withAsync { client.validate() } }` waits
+for as long as `validate()` blocks, because a thread stuck in a socket read never looks at its
+coroutine. When a library gives you no timeout of its own, the experimental `withBlockingCall` bounds
+it:
+
+```kotlin
+import kotlin.time.Duration.Companion.seconds
+import studio.sculk.SculkResult
+import studio.sculk.execution.withBlockingCall
+
+/**
+ * The licence server's answer, or `SculkFailure.Timeout` when it gave none
+ * within 15 seconds.
+ */
+suspend fun validate(client: () -> Boolean): SculkResult<Boolean> =
+    withBlockingCall("validate the licence", 15.seconds) { client() }
+```
+
+The block runs on a new daemon thread of its own, never a game thread and never one of the plugin's
+`Async` threads, and the caller gets `SculkFailure.Timeout` when the time is up. The call is then
+abandoned: its thread is interrupted, which ends calls that honour interruption, and when it later
+returns or throws, the scope's failure handler (or the `onAbandoned` reporter you pass) hears of it and
+the result is discarded. A call that ignores the interrupt and never returns keeps its thread blocked
+until the server stops; no JVM can stop a thread from outside. Use it only for calls nothing else can
+bound, and prefer the library's own timeouts when it has them.
+
 ## Entity work has an explicit outcome
 
 An entity can be removed (a player disconnects, a mob dies) between the moment work is scheduled
@@ -88,6 +116,10 @@ and the moment it would run. `withEntity` therefore returns an `EntityResult`:
 - `EntityResult.Ran(value)`: the block ran on the entity's owner and returned `value`.
 - `EntityResult.Gone(entity)`: the entity was removed first, or while the block was suspended. The
   rest of the block never runs.
+
+A block that removes its own entity and returns straight away is `Ran`. If it calls `delayTicks`,
+`withGlobal`, `withRegion`, `withAsync` or `withEntity` after the removal, it ends there with `Gone`,
+on Paper and on Folia alike, even when that call had nothing to wait for.
 
 ```kotlin
 import org.bukkit.entity.Player

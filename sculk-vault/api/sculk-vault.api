@@ -40,6 +40,11 @@ public final class studio/sculk/vault/EconomyApi : java/lang/Enum {
 	public static fun values ()[Lstudio/sculk/vault/EconomyApi;
 }
 
+public final class studio/sculk/vault/EconomyBalanceKt {
+	public static final fun toBalance (Lstudio/sculk/vault/Economy;Ljava/lang/String;)Lstudio/sculk/economy/Balance;
+	public static synthetic fun toBalance$default (Lstudio/sculk/vault/Economy;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/economy/Balance;
+}
+
 public final class studio/sculk/vault/EconomyFailure : studio/sculk/SculkFailure {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 	public fun getMessage ()Ljava/lang/String;

@@ -1,11 +1,14 @@
 package studio.sculk.luckperms
 
+import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.integration.IntegrationLoader
 import studio.sculk.permission.PermissionContext
 import studio.sculk.permission.PermissionSubject
 import java.util.UUID
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * LuckPerms, reached through its API: the contexts it computes, users online or not, and
@@ -38,6 +41,52 @@ public interface LuckPermsBridge {
      * failure is a `SculkFailure.OperationFailed`.
      */
     public suspend fun user(id: UUID): SculkResult<LuckPermsUser>
+
+    /**
+     * Sets [node] to [value] on user [id] in exactly [context], for [expiry] from now or for good when
+     * it is null, and saves the user to LuckPerms's storage. Works for players online or not; one who
+     * never joined is created with LuckPerms's defaults. Suspends while LuckPerms loads and saves the
+     * user on its own threads, and tells other servers through LuckPerms's messaging service.
+     *
+     * A node already set for the same [context], and like this one temporary or permanent, is replaced,
+     * so its value and expiry become these. Returns true when the user's own nodes changed. A [node]
+     * that is blank or holds a space, or an [expiry] under one second, is `SculkFailure.InvalidInput`
+     * and reaches no storage; a load or save failure is `SculkFailure.OperationFailed`.
+     */
+    public suspend fun setPermission(
+        id: UUID,
+        node: String,
+        value: Boolean = true,
+        context: PermissionContext = PermissionContext.EMPTY,
+        expiry: Duration? = null,
+    ): SculkResult<Boolean>
+
+    /**
+     * Removes [node] from user [id] in exactly [context], whether set true or false, temporary or
+     * permanent, and saves the user as [setPermission] does. A node the user holds in another context,
+     * or inherits from a group, stays. Returns true when the user held the node.
+     */
+    public suspend fun unsetPermission(id: UUID, node: String, context: PermissionContext = PermissionContext.EMPTY): SculkResult<Boolean>
+
+    /**
+     * Adds user [id] to [group] in exactly [context], for [expiry] from now or for good when it is
+     * null, and saves the user as [setPermission] does, replacing a membership that is likewise
+     * temporary or permanent. A group LuckPerms does not have is `SculkFailure.InvalidInput`. Returns
+     * true when the user's own nodes changed.
+     */
+    public suspend fun addGroup(
+        id: UUID,
+        group: String,
+        context: PermissionContext = PermissionContext.EMPTY,
+        expiry: Duration? = null,
+    ): SculkResult<Boolean>
+
+    /**
+     * Removes user [id] from [group] in exactly [context], temporary or permanent, and saves the user
+     * as [setPermission] does. Removing the user's last group leaves LuckPerms's default. Returns true
+     * when the user was in the group there.
+     */
+    public suspend fun removeGroup(id: UUID, group: String, context: PermissionContext = PermissionContext.EMPTY): SculkResult<Boolean>
 }
 
 /**
@@ -109,3 +158,13 @@ public fun luckPerms(): SculkResult<LuckPermsBridge> = IntegrationLoader.load(
     adapter = "LuckPermsAdapter",
     type = LuckPermsBridge::class.java,
 )
+
+/** Why a write's [name], a node or a group, or its [expiry] is refused before LuckPerms is reached; null when both are valid. */
+internal fun writeInputFailure(kind: String, name: String, expiry: Duration? = null): SculkFailure? = when {
+    name.isBlank() || name.any(Char::isWhitespace) -> SculkFailure.InvalidInput("LuckPerms $kind", "a $kind without spaces", "'$name'")
+
+    // LuckPerms stores expiry in whole seconds, so a shorter one would be stored already expired.
+    expiry != null && expiry < 1.seconds -> SculkFailure.InvalidInput("LuckPerms expiry", "at least one second", expiry.toString())
+
+    else -> null
+}

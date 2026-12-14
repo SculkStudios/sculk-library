@@ -1,3 +1,44 @@
+public abstract interface class studio/sculk/presentation/ActionBars {
+	public static final field Companion Lstudio/sculk/presentation/ActionBars$Companion;
+	public abstract fun show-WPi__2c (Lorg/bukkit/entity/Player;Ljava/lang/String;JILjava/util/Map;Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/SculkHandle;
+	public static synthetic fun show-WPi__2c$default (Lstudio/sculk/presentation/ActionBars;Lorg/bukkit/entity/Player;Ljava/lang/String;JILjava/util/Map;Lstudio/sculk/execution/SculkScope;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
+}
+
+public final class studio/sculk/presentation/ActionBars$Companion {
+	public final fun getDEFAULT_DURATION-UwyO8pc ()J
+}
+
+public final class studio/sculk/presentation/ActionBars$DefaultImpls {
+	public static synthetic fun show-WPi__2c$default (Lstudio/sculk/presentation/ActionBars;Lorg/bukkit/entity/Player;Ljava/lang/String;JILjava/util/Map;Lstudio/sculk/execution/SculkScope;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
+}
+
+public final class studio/sculk/presentation/ActionBarsKt {
+	public static final fun ActionBars (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/placeholder/PlaceholderRegistry;Lstudio/sculk/text/Text;)Lstudio/sculk/presentation/ActionBars;
+	public static synthetic fun ActionBars$default (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/placeholder/PlaceholderRegistry;Lstudio/sculk/text/Text;ILjava/lang/Object;)Lstudio/sculk/presentation/ActionBars;
+}
+
+public abstract interface class studio/sculk/presentation/BarViewers {
+}
+
+public final class studio/sculk/presentation/BarViewers$Chosen : studio/sculk/presentation/BarViewers {
+	public static final field INSTANCE Lstudio/sculk/presentation/BarViewers$Chosen;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/presentation/BarViewers$Everyone : studio/sculk/presentation/BarViewers {
+	public static final field INSTANCE Lstudio/sculk/presentation/BarViewers$Everyone;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/presentation/BarViewers$Matching : studio/sculk/presentation/BarViewers {
+	public fun <init> (Lkotlin/jvm/functions/Function1;)V
+	public final fun getTest ()Lkotlin/jvm/functions/Function1;
+}
+
 public abstract interface class studio/sculk/presentation/Books {
 	public abstract fun show (Lorg/bukkit/entity/Player;Ljava/lang/String;Ljava/util/List;Ljava/util/Map;)Lstudio/sculk/SculkResult;
 	public static synthetic fun show$default (Lstudio/sculk/presentation/Books;Lorg/bukkit/entity/Player;Ljava/lang/String;Ljava/util/List;Ljava/util/Map;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
@@ -10,6 +51,71 @@ public final class studio/sculk/presentation/Books$DefaultImpls {
 public final class studio/sculk/presentation/BooksKt {
 	public static final fun Books (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/text/Text;)Lstudio/sculk/presentation/Books;
 	public static synthetic fun Books$default (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/text/Text;ILjava/lang/Object;)Lstudio/sculk/presentation/Books;
+}
+
+public abstract interface class studio/sculk/presentation/BossBars {
+	public abstract fun show (Ljava/lang/String;Lstudio/sculk/presentation/BarViewers;FLnet/kyori/adventure/bossbar/BossBar$Color;Lnet/kyori/adventure/bossbar/BossBar$Overlay;Ljava/util/Map;Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/presentation/SharedBossBar;
+	public static synthetic fun show$default (Lstudio/sculk/presentation/BossBars;Ljava/lang/String;Lstudio/sculk/presentation/BarViewers;FLnet/kyori/adventure/bossbar/BossBar$Color;Lnet/kyori/adventure/bossbar/BossBar$Overlay;Ljava/util/Map;Lstudio/sculk/execution/SculkScope;ILjava/lang/Object;)Lstudio/sculk/presentation/SharedBossBar;
+}
+
+public final class studio/sculk/presentation/BossBars$DefaultImpls {
+	public static synthetic fun show$default (Lstudio/sculk/presentation/BossBars;Ljava/lang/String;Lstudio/sculk/presentation/BarViewers;FLnet/kyori/adventure/bossbar/BossBar$Color;Lnet/kyori/adventure/bossbar/BossBar$Overlay;Ljava/util/Map;Lstudio/sculk/execution/SculkScope;ILjava/lang/Object;)Lstudio/sculk/presentation/SharedBossBar;
+}
+
+public final class studio/sculk/presentation/BossBarsKt {
+	public static final fun BossBars (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/text/Text;)Lstudio/sculk/presentation/BossBars;
+	public static synthetic fun BossBars$default (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/text/Text;ILjava/lang/Object;)Lstudio/sculk/presentation/BossBars;
+}
+
+public final class studio/sculk/presentation/CountdownCancel : java/lang/Enum {
+	public static final field CONDITION Lstudio/sculk/presentation/CountdownCancel;
+	public static final field SCOPE_CLOSED Lstudio/sculk/presentation/CountdownCancel;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/presentation/CountdownCancel;
+	public static fun values ()[Lstudio/sculk/presentation/CountdownCancel;
+}
+
+public abstract interface class studio/sculk/presentation/CountdownResult {
+}
+
+public final class studio/sculk/presentation/CountdownResult$Cancelled : studio/sculk/presentation/CountdownResult {
+	public fun <init> (Lstudio/sculk/presentation/CountdownCancel;)V
+	public final fun component1 ()Lstudio/sculk/presentation/CountdownCancel;
+	public final fun copy (Lstudio/sculk/presentation/CountdownCancel;)Lstudio/sculk/presentation/CountdownResult$Cancelled;
+	public static synthetic fun copy$default (Lstudio/sculk/presentation/CountdownResult$Cancelled;Lstudio/sculk/presentation/CountdownCancel;ILjava/lang/Object;)Lstudio/sculk/presentation/CountdownResult$Cancelled;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCause ()Lstudio/sculk/presentation/CountdownCancel;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/presentation/CountdownResult$Completed : studio/sculk/presentation/CountdownResult {
+	public static final field INSTANCE Lstudio/sculk/presentation/CountdownResult$Completed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/presentation/Countdowns {
+	public static final field Companion Lstudio/sculk/presentation/Countdowns$Companion;
+	public abstract fun countdown-ABIMYHs (JLstudio/sculk/presentation/TimerDisplay;Lnet/kyori/adventure/sound/Sound;Lkotlin/jvm/functions/Function0;Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun countdown-ABIMYHs$default (Lstudio/sculk/presentation/Countdowns;JLstudio/sculk/presentation/TimerDisplay;Lnet/kyori/adventure/sound/Sound;Lkotlin/jvm/functions/Function0;Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun warmup-NcHsxvU (Lorg/bukkit/entity/Player;JLjava/util/Set;Lstudio/sculk/presentation/TimerDisplay;Lstudio/sculk/execution/SculkScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun warmup-NcHsxvU$default (Lstudio/sculk/presentation/Countdowns;Lorg/bukkit/entity/Player;JLjava/util/Set;Lstudio/sculk/presentation/TimerDisplay;Lstudio/sculk/execution/SculkScope;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/presentation/Countdowns$Companion {
+	public final fun getTICK_SOUND ()Lnet/kyori/adventure/sound/Sound;
+}
+
+public final class studio/sculk/presentation/Countdowns$DefaultImpls {
+	public static synthetic fun countdown-ABIMYHs$default (Lstudio/sculk/presentation/Countdowns;JLstudio/sculk/presentation/TimerDisplay;Lnet/kyori/adventure/sound/Sound;Lkotlin/jvm/functions/Function0;Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun warmup-NcHsxvU$default (Lstudio/sculk/presentation/Countdowns;Lorg/bukkit/entity/Player;JLjava/util/Set;Lstudio/sculk/presentation/TimerDisplay;Lstudio/sculk/execution/SculkScope;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/presentation/CountdownsKt {
+	public static final fun Countdowns (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/text/Text;)Lstudio/sculk/presentation/Countdowns;
+	public static synthetic fun Countdowns$default (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/text/Text;ILjava/lang/Object;)Lstudio/sculk/presentation/Countdowns;
 }
 
 public final class studio/sculk/presentation/HudAnimation {
@@ -147,6 +253,28 @@ public final class studio/sculk/presentation/PlayerHud {
 	public final fun refresh ()V
 }
 
+public abstract interface class studio/sculk/presentation/SharedBossBar : studio/sculk/SculkHandle {
+	public abstract fun add (Lorg/bukkit/entity/Player;)V
+	public abstract fun color (Lnet/kyori/adventure/bossbar/BossBar$Color;)V
+	public abstract fun getAudience ()Lstudio/sculk/presentation/BarViewers;
+	public abstract fun getColor ()Lnet/kyori/adventure/bossbar/BossBar$Color;
+	public abstract fun getOverlay ()Lnet/kyori/adventure/bossbar/BossBar$Overlay;
+	public abstract fun getProgress ()F
+	public abstract fun getTitle ()Lnet/kyori/adventure/text/Component;
+	public abstract fun getViewers ()Ljava/util/Set;
+	public abstract fun isOpen ()Z
+	public abstract fun overlay (Lnet/kyori/adventure/bossbar/BossBar$Overlay;)V
+	public abstract fun progress (F)V
+	public abstract fun refresh ()V
+	public abstract fun remove (Lorg/bukkit/entity/Player;)V
+	public abstract fun title (Ljava/lang/String;Ljava/util/Map;)V
+	public static synthetic fun title$default (Lstudio/sculk/presentation/SharedBossBar;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)V
+}
+
+public final class studio/sculk/presentation/SharedBossBar$DefaultImpls {
+	public static synthetic fun title$default (Lstudio/sculk/presentation/SharedBossBar;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)V
+}
+
 public final class studio/sculk/presentation/SidebarAlign : java/lang/Enum {
 	public static final field CENTER Lstudio/sculk/presentation/SidebarAlign;
 	public static final field LEFT Lstudio/sculk/presentation/SidebarAlign;
@@ -260,6 +388,73 @@ public abstract interface class studio/sculk/presentation/TabListEntries {
 
 public final class studio/sculk/presentation/TabListEntriesKt {
 	public static final fun TabListEntries (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/presentation/TabListEntries;
+	public static final fun name (Lstudio/sculk/presentation/TabListEntries;Lorg/bukkit/entity/Player;Ljava/lang/String;Ljava/util/Map;Lstudio/sculk/text/Text;)V
+	public static final fun name (Lstudio/sculk/presentation/TabListEntries;Lorg/bukkit/entity/Player;Lorg/bukkit/entity/Player;Ljava/lang/String;Ljava/util/Map;Lstudio/sculk/text/Text;)Lstudio/sculk/SculkResult;
+	public static synthetic fun name$default (Lstudio/sculk/presentation/TabListEntries;Lorg/bukkit/entity/Player;Ljava/lang/String;Ljava/util/Map;Lstudio/sculk/text/Text;ILjava/lang/Object;)V
+	public static synthetic fun name$default (Lstudio/sculk/presentation/TabListEntries;Lorg/bukkit/entity/Player;Lorg/bukkit/entity/Player;Ljava/lang/String;Ljava/util/Map;Lstudio/sculk/text/Text;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
+public abstract interface class studio/sculk/presentation/TimerDisplay {
+	public abstract fun getValues ()Ljava/util/Map;
+}
+
+public final class studio/sculk/presentation/TimerDisplay$ActionBar : studio/sculk/presentation/TimerDisplay {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/util/Map;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/Map;
+	public final fun copy (Ljava/lang/String;Ljava/util/Map;)Lstudio/sculk/presentation/TimerDisplay$ActionBar;
+	public static synthetic fun copy$default (Lstudio/sculk/presentation/TimerDisplay$ActionBar;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Lstudio/sculk/presentation/TimerDisplay$ActionBar;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getText ()Ljava/lang/String;
+	public fun getValues ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/presentation/TimerDisplay$BossBar : studio/sculk/presentation/TimerDisplay {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Lnet/kyori/adventure/bossbar/BossBar$Color;Lnet/kyori/adventure/bossbar/BossBar$Overlay;Ljava/util/Map;)V
+	public synthetic fun <init> (Ljava/lang/String;Lnet/kyori/adventure/bossbar/BossBar$Color;Lnet/kyori/adventure/bossbar/BossBar$Overlay;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lnet/kyori/adventure/bossbar/BossBar$Color;
+	public final fun component3 ()Lnet/kyori/adventure/bossbar/BossBar$Overlay;
+	public final fun component4 ()Ljava/util/Map;
+	public final fun copy (Ljava/lang/String;Lnet/kyori/adventure/bossbar/BossBar$Color;Lnet/kyori/adventure/bossbar/BossBar$Overlay;Ljava/util/Map;)Lstudio/sculk/presentation/TimerDisplay$BossBar;
+	public static synthetic fun copy$default (Lstudio/sculk/presentation/TimerDisplay$BossBar;Ljava/lang/String;Lnet/kyori/adventure/bossbar/BossBar$Color;Lnet/kyori/adventure/bossbar/BossBar$Overlay;Ljava/util/Map;ILjava/lang/Object;)Lstudio/sculk/presentation/TimerDisplay$BossBar;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getColor ()Lnet/kyori/adventure/bossbar/BossBar$Color;
+	public final fun getOverlay ()Lnet/kyori/adventure/bossbar/BossBar$Overlay;
+	public final fun getText ()Ljava/lang/String;
+	public fun getValues ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/presentation/TimerDisplay$None : studio/sculk/presentation/TimerDisplay {
+	public static final field INSTANCE Lstudio/sculk/presentation/TimerDisplay$None;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getValues ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/presentation/TimerDisplay$Title : studio/sculk/presentation/TimerDisplay {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/util/Map;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;)Lstudio/sculk/presentation/TimerDisplay$Title;
+	public static synthetic fun copy$default (Lstudio/sculk/presentation/TimerDisplay$Title;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Lstudio/sculk/presentation/TimerDisplay$Title;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getSubtitle ()Ljava/lang/String;
+	public final fun getTitle ()Ljava/lang/String;
+	public fun getValues ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class studio/sculk/presentation/ToastKind : java/lang/Enum {
@@ -305,6 +500,58 @@ public final class studio/sculk/presentation/Update$OnChange : studio/sculk/pres
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class studio/sculk/presentation/WarmupCancel : java/lang/Enum {
+	public static final field ATTACK Lstudio/sculk/presentation/WarmupCancel;
+	public static final field Companion Lstudio/sculk/presentation/WarmupCancel$Companion;
+	public static final field DAMAGE Lstudio/sculk/presentation/WarmupCancel;
+	public static final field MOVE Lstudio/sculk/presentation/WarmupCancel;
+	public static final field QUIT Lstudio/sculk/presentation/WarmupCancel;
+	public static final field REPLACED Lstudio/sculk/presentation/WarmupCancel;
+	public static final field SCOPE_CLOSED Lstudio/sculk/presentation/WarmupCancel;
+	public final fun getDescription ()Ljava/lang/String;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/presentation/WarmupCancel;
+	public static fun values ()[Lstudio/sculk/presentation/WarmupCancel;
+}
+
+public final class studio/sculk/presentation/WarmupCancel$Companion {
+	public final fun getDEFAULT ()Ljava/util/Set;
+}
+
+public abstract interface class studio/sculk/presentation/WarmupResult {
+}
+
+public final class studio/sculk/presentation/WarmupResult$Cancelled : studio/sculk/presentation/WarmupResult {
+	public fun <init> (Lstudio/sculk/presentation/WarmupCancel;)V
+	public final fun component1 ()Lstudio/sculk/presentation/WarmupCancel;
+	public final fun copy (Lstudio/sculk/presentation/WarmupCancel;)Lstudio/sculk/presentation/WarmupResult$Cancelled;
+	public static synthetic fun copy$default (Lstudio/sculk/presentation/WarmupResult$Cancelled;Lstudio/sculk/presentation/WarmupCancel;ILjava/lang/Object;)Lstudio/sculk/presentation/WarmupResult$Cancelled;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCause ()Lstudio/sculk/presentation/WarmupCancel;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/presentation/WarmupResult$Completed : studio/sculk/presentation/WarmupResult {
+	public static final field INSTANCE Lstudio/sculk/presentation/WarmupResult$Completed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/presentation/testing/FakeActionBars : studio/sculk/presentation/ActionBars {
+	public fun <init> ()V
+	public fun <init> (Lstudio/sculk/text/Text;)V
+	public synthetic fun <init> (Lstudio/sculk/text/Text;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun advance (I)V
+	public final fun getTicks ()J
+	public final fun hud (Lorg/bukkit/entity/Player;Lnet/kyori/adventure/text/Component;)V
+	public final fun quit (Lorg/bukkit/entity/Player;)V
+	public final fun sent (Lorg/bukkit/entity/Player;)Ljava/util/List;
+	public fun show-WPi__2c (Lorg/bukkit/entity/Player;Ljava/lang/String;JILjava/util/Map;Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/SculkHandle;
+	public final fun showing (Lorg/bukkit/entity/Player;)Lnet/kyori/adventure/text/Component;
+}
+
 public final class studio/sculk/presentation/testing/FakeBooks : studio/sculk/presentation/Books {
 	public fun <init> ()V
 	public fun <init> (Lstudio/sculk/text/Text;)V
@@ -317,6 +564,42 @@ public final class studio/sculk/presentation/testing/FakeBooks$Shown {
 	public fun <init> (Ljava/util/UUID;Lstudio/sculk/item/WrittenBook;)V
 	public final fun getBook ()Lstudio/sculk/item/WrittenBook;
 	public final fun getPlayer ()Ljava/util/UUID;
+}
+
+public final class studio/sculk/presentation/testing/FakeBossBars : studio/sculk/presentation/BossBars {
+	public fun <init> ()V
+	public fun <init> (Lstudio/sculk/text/Text;)V
+	public synthetic fun <init> (Lstudio/sculk/text/Text;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun changeWorld (Lorg/bukkit/entity/Player;)V
+	public final fun getBars ()Ljava/util/List;
+	public final fun getPlayers ()Ljava/util/List;
+	public final fun join (Lorg/bukkit/entity/Player;)V
+	public final fun quit (Lorg/bukkit/entity/Player;)V
+	public fun show (Ljava/lang/String;Lstudio/sculk/presentation/BarViewers;FLnet/kyori/adventure/bossbar/BossBar$Color;Lnet/kyori/adventure/bossbar/BossBar$Overlay;Ljava/util/Map;Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/presentation/SharedBossBar;
+}
+
+public final class studio/sculk/presentation/testing/FakeCountdowns : studio/sculk/presentation/Countdowns {
+	public fun <init> ()V
+	public fun <init> (Lstudio/sculk/text/Text;)V
+	public synthetic fun <init> (Lstudio/sculk/text/Text;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun attack (Lorg/bukkit/entity/Player;)V
+	public fun countdown-ABIMYHs (JLstudio/sculk/presentation/TimerDisplay;Lnet/kyori/adventure/sound/Sound;Lkotlin/jvm/functions/Function0;Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun damage (Lorg/bukkit/entity/Player;)V
+	public final fun getShown ()Ljava/util/List;
+	public final fun getSounds ()Ljava/util/List;
+	public final fun isShowing (Lorg/bukkit/entity/Player;)Z
+	public final fun isWarmingUp (Lorg/bukkit/entity/Player;)Z
+	public final fun move (Lorg/bukkit/entity/Player;)V
+	public final fun quit (Lorg/bukkit/entity/Player;)V
+	public fun warmup-NcHsxvU (Lorg/bukkit/entity/Player;JLjava/util/Set;Lstudio/sculk/presentation/TimerDisplay;Lstudio/sculk/execution/SculkScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/presentation/testing/FakeCountdowns$Shown {
+	public fun <init> (Ljava/util/UUID;ILnet/kyori/adventure/text/Component;Lstudio/sculk/presentation/TimerDisplay;)V
+	public final fun getDisplay ()Lstudio/sculk/presentation/TimerDisplay;
+	public final fun getPlayer ()Ljava/util/UUID;
+	public final fun getSeconds ()I
+	public final fun getText ()Lnet/kyori/adventure/text/Component;
 }
 
 public final class studio/sculk/presentation/testing/FakeHud {
@@ -332,6 +615,25 @@ public final class studio/sculk/presentation/testing/FakeHud {
 	public final fun refresh ()V
 	public final fun section (Lstudio/sculk/presentation/SidebarSection;)Lstudio/sculk/SculkHandle;
 	public final fun snapshot ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/presentation/testing/FakeSharedBossBar : studio/sculk/presentation/SharedBossBar {
+	public fun add (Lorg/bukkit/entity/Player;)V
+	public fun close ()V
+	public fun color (Lnet/kyori/adventure/bossbar/BossBar$Color;)V
+	public fun getAudience ()Lstudio/sculk/presentation/BarViewers;
+	public fun getColor ()Lnet/kyori/adventure/bossbar/BossBar$Color;
+	public fun getOverlay ()Lnet/kyori/adventure/bossbar/BossBar$Overlay;
+	public fun getProgress ()F
+	public fun getTitle ()Lnet/kyori/adventure/text/Component;
+	public fun getViewers ()Ljava/util/Set;
+	public fun isOpen ()Z
+	public fun overlay (Lnet/kyori/adventure/bossbar/BossBar$Overlay;)V
+	public fun progress (F)V
+	public fun refresh ()V
+	public fun remove (Lorg/bukkit/entity/Player;)V
+	public fun title (Ljava/lang/String;Ljava/util/Map;)V
 	public fun toString ()Ljava/lang/String;
 }
 

@@ -44,6 +44,8 @@ Objects the integration hands out, such as a `LuckPermsUser`, are covered the sa
 | `sculk-itemsadder` | ItemsAdder | `itemsAdderItems(sculk)` |
 | `sculk-craftengine` | CraftEngine | `craftEngineItems(sculk)` |
 | `sculk-worldedit` | WorldEdit or FastAsyncWorldEdit | `worldEdit(sculk)` |
+| `sculk-votifier-paper` | NuVotifier, or a fork with its API | `votes(sculk)` |
+| `sculk-votifier-velocity` | NuVotifier on a Velocity proxy | `votes(sculk)` |
 
 <Aside type="caution" title="Experimental">
   Every integration module is `@SculkExperimental` and may change in a minor release. Opt in with
@@ -103,6 +105,44 @@ sculk.scope.launch {
 descriptor's default when a node is undefined. `contexts(player)` is the live context of an online
 player and fails with `InvalidInput` for one LuckPerms has not loaded.
 
+### Changing permissions and groups
+
+`setPermission`, `unsetPermission`, `addGroup` and `removeGroup` change a user's own nodes and save
+them to LuckPerms's storage, for players online or not, with no `lp` console command. Each suspends
+while LuckPerms loads and saves the user on its own threads, so it never blocks a tick, and tells
+other servers through LuckPerms's messaging service when one is set up.
+
+```kotlin
+val perms = luckPerms().getOrThrow()
+sculk.scope.launch {
+    // A vote reward: a day of flight on the survival server, and the vip
+    // group for a month.
+    perms.setPermission(
+        playerId,
+        "essentials.fly",
+        context = PermissionContext.of("server" to "survival"),
+        expiry = 1.days,
+    )
+    perms
+        .addGroup(playerId, "vip", expiry = 30.days)
+        .onFailure { sculk.log.warn(it.describe()) }
+}
+```
+
+- `value = false` sets a node to false; `context` limits it to those contexts, and `expiry` makes it
+  temporary (one second or more).
+- Setting a node replaces the one already set in the same context that is, like it, temporary or
+  permanent, so a second temporary grant sets the new expiry. `unsetPermission` and `removeGroup`
+  remove the node in exactly that context, temporary or not; nodes in other contexts and nodes the
+  user inherits from groups stay.
+- Each returns `true` when the user's own nodes changed. A group LuckPerms does not have, a blank
+  node or one with a space, and an expiry under a second are `InvalidInput`; a storage failure is
+  `OperationFailed`.
+
+`FakeLuckPerms` applies writes to its users: `FakeLuckPermsUser.nodes` lists what a test wrote,
+expiry included, `groups` names the groups that exist, and `failWrites` makes every write fail as a
+storage failure would.
+
 ## Economy: VaultUnlocked and Vault
 
 `economy(sculk)` reads VaultUnlocked's service first and the legacy Vault `Economy` service when
@@ -134,6 +174,77 @@ transfer never stops between its two halves. So take the money first, from `Exec
 then enter the player's context to hand over what they bought. If that context reports the player
 `Gone`, refund them with `deposit`.
 
+`purchase` does exactly that, over `economy.toBalance()`, Vault money in the default currency or the
+one you name. It withdraws the price from `ExecutionContext.Async`, runs the delivery on the player's
+own thread, and deposits the price back when the player is gone before it runs or the delivery throws:
+
+```kotlin
+val economy = economy(sculk).getOrThrow()
+sculk.scope.launch {
+    val bought = economy.toBalance().purchase(player, price) {
+        player.inventory.addItem(ItemStack(Material.DIAMOND_SWORD))
+    }
+    if (bought is UndeliveredPurchase<*> && !bought.refunded) {
+        sculk.log.error(bought.message, bought.cause)
+    }
+}
+```
+
+A refused withdrawal comes back as the provider's failure, and nothing is delivered. A delivery that
+did not happen comes back as an `UndeliveredPurchase`, whose `refund` says whether the money went back;
+a refund the provider refused leaves the player charged, so log it. The delivery block does not
+suspend, so it either runs whole or not at all. Once it has started nothing is refunded, even if the
+calling coroutine is cancelled.
+
+### Purchases with your own currency
+
+The same flow works for anything players spend: a plugin's own coins, tokens or vote points. Implement
+`Balance` (`studio.sculk.economy`, in `sculk-coroutines`, so it never brings Vault) over your own table,
+with the amount type your ledger keeps, and call `purchase` on it: with a `Player`, as above, or with
+the account's UUID and the `EntityRef` whose thread delivers, from a service that holds no `Player`:
+
+```kotlin
+class VotePoints(private val table: PointsTable) : Balance<Long> {
+    override suspend fun withdraw(
+        account: UUID,
+        amount: Long,
+    ): SculkResult<Long?> =
+        if (table.spend(account, amount)) {
+            SculkResult.success(null)
+        } else {
+            InsufficientFunds(account, amount, table.points(account))
+        }
+
+    override suspend fun deposit(
+        account: UUID,
+        amount: Long,
+    ): SculkResult<Long?> {
+        table.add(account, amount)
+        return SculkResult.success(null)
+    }
+}
+
+val points = VotePoints(pointsTable)
+sculk.scope.launch {
+    val bought = points.purchase(player.uniqueId, player.ref, price = 30L) {
+        player.inventory.addItem(ItemStack(Material.DIAMOND))
+    }
+    if (bought is UndeliveredPurchase<*> && !bought.refunded) {
+        sculk.log.error(bought.message, bought.cause)
+    }
+}
+```
+
+The order and the refunds are exactly those above: the price is taken from `ExecutionContext.Async`,
+the delivery runs in the holder's context, and a holder who is gone, a delivery that throws, or a
+cancellation before delivery puts the price back. A delivery that did not happen is an
+`UndeliveredPurchase`, whose `refund` says whether the deposit went through. A withdrawal the balance
+does not cover should return `InsufficientFunds`, so a shop can say how much is missing. Write each of
+your two calls so it applies whole or not at all; `purchase` never cancels one half way.
+
+Code that sells for either money or points takes a `Balance`, so `economy.toBalance()` and your own
+points go through the same shop code and fail the same way.
+
 ## PlaceholderAPI
 
 `placeholderApi(sculk)` works both ways. `export(registry, namespace)` serves a namespace of Sculk
@@ -150,10 +261,69 @@ A value is inserted as text and its `§` colour codes kept; it is never parsed a
 player's name cannot inject tags. `<papi_rel:'name'>` reads a relational placeholder through
 `resolver(viewer, target)`.
 
+Leaderboard, hologram and menu plugins also ask about players who are offline. An audience
+placeholder answers for one only when it is registered with `offline = true`, because its resolver
+then sees an audience that carries the player's id, and their name when known, and nothing else.
+Register a value read from stored data that way; one that needs the live player, such as their
+ping or their world, keeps the default and is left as written for an offline player.
+
+```kotlin
+placeholders.audience("votes:total", offline = true) {
+    uniqueId?.let(::storedVotes) ?: 0
+}
+```
+
+`isOnline` in the resolver tells an offline request apart, and `value(uniqueId, name)` asks the
+placeholder by id from your own code.
+
 Many plugins parse what PlaceholderAPI returns as MiniMessage, so `export` escapes the tags in each
 value by default: a nickname of `<click:run_command:'/op Eve'>Eve` reaches them as text, not a click.
 Pass `ExportEscaping.NONE` only for a namespace whose values no player writes and whose readers never
 parse MiniMessage: with escaping on, a plugin that shows the raw string shows the backslashes too.
+
+### Keeping PlaceholderAPI names
+
+A plugin moving to Sculk keeps the names servers already put in their scoreboards, holograms and
+menus. A placeholder's name is matched whole, underscores and digits included, so
+`daisyvotes:top_monthly_1_name` is `%daisyvotes_top_monthly_1_name%` as it stands. Rather than
+register one placeholder per rank, period and field, register one with arguments and map the old
+names onto it with `PlaceholderAlias`:
+
+```kotlin
+val period = PlaceholderArgument.choice(
+    "period",
+    listOf("daily", "monthly", "all_time").associateWith { it },
+)
+val rank = PlaceholderArgument.integer("rank", 1, 10)
+val field = PlaceholderArgument.choice(
+    "field",
+    listOf("name", "votes").associateWith { it },
+)
+placeholders.global("daisyvotes:top", arguments = listOf(period, rank, field)) {
+    topEntry(get(period), get(rank), get(field))
+}
+
+papi.export(
+    placeholders,
+    "daisyvotes",
+    aliases = listOf(
+        PlaceholderAlias(
+            "top_all_time_{rank}_{field}",
+            "top:all_time:{rank}:{field}",
+        ),
+        PlaceholderAlias(
+            "top_{period}_{rank}_{field}",
+            "top:{period}:{rank}:{field}",
+        ),
+    ),
+).getOrThrow()
+```
+
+`%daisyvotes_top_monthly_1_name%` now reads `daisyvotes:top` with `monthly`, `1` and `name`, and so
+does the Sculk form `%daisyvotes_top:monthly:1:name%`. Each `{hole}` matches one or more characters
+other than `_` and `:`, so a value with an underscore, `all_time` here, gets its own alias written
+out, listed before the general one. A registered name always wins; then the aliases are tried in
+order, and a name none answers is left for PlaceholderAPI to show as written.
 
 ## MiniPlaceholders
 
@@ -180,6 +350,22 @@ if (player != null && player.device.isMobile) { /* larger buttons */ }
 
 A `BedrockPlayer` carries the gamertag, XUID, client version, language, device, input mode, UI
 profile and whether the account is linked to a Java account.
+
+`usernamePrefix` is the prefix Floodgate puts before an unlinked Bedrock player's name, such as `.`,
+read from Floodgate's API rather than its config file, and empty when Floodgate adds none. A vote or
+a command that names a player who is offline can be matched with it:
+
+```kotlin
+val bedrock = bedrockPlayers().getOrNull()
+val name = "*Steve_Bed"
+if (bedrock != null && bedrock.isBedrockName(name)) {
+    val gamertag = bedrock.stripPrefix(name) // "Steve_Bed"
+}
+```
+
+`isBedrockName` is a hint, not proof: with a prefix Java names may also start with, such as `_`, a
+Java player's name can match. Floodgate cuts the prefixed name to 16 characters and by default turns
+spaces in the gamertag into underscores, so compare the stripped name with that in mind.
 
 ## ViaVersion
 
@@ -255,6 +441,12 @@ edits on the thread owning the cuboid: on Folia an edit spanning more than one r
 `UnsupportedCapability` instead of being half applied, so split large edits or use
 FastAsyncWorldEdit on Paper.
 
+## Votes: NuVotifier
+
+`votes(sculk)` gives the votes NuVotifier receives, or a fork that keeps its API, and the receiver
+built into the same modules takes votes with no Votifier plugin at all. Both give the same `Votes`;
+[Votes](/guides/votes/) covers setting up either, handling a vote and testing it.
+
 ## Publishing your own plugin's API
 
 A plugin other plugins build on, an economy, punishments or votes, publishes its API through
@@ -286,4 +478,8 @@ Each module ships its fake beside the code, in its `testing` package: `FakeLuckP
 `FakeEconomy`, `FakePlaceholderApi`, `FakeMiniPlaceholders`, `FakeBedrockPlayers`,
 `FakeClientVersions`, `FakeServerMetrics` and `FakeWorldEdit`; the item modules share
 `FakeCustomItemSource` from `sculk-items`. Each refuses what it cannot model, such as a
-currency on a one-currency economy, rather than inventing an answer.
+currency on a one-currency economy, rather than inventing an answer. `FakeBalance` in `sculk-testkit`
+stands in for any `Balance`: `FakeBalance.longs()` is a points ledger, and its `faults` make the next
+withdrawal or deposit fail, to test a refund that did not go through.
+
+Votes are tested with `FakeVotes` and `FakeVoteReceiver`; see [Votes](/guides/votes/#testing).

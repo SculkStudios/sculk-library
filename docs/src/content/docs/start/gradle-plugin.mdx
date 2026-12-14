@@ -1,6 +1,6 @@
 ---
 title: Gradle plugin
-description: "Let the studio.sculk Gradle plugin write plugin.yml, paper-plugin.yml or velocity-plugin.json, load or shade Sculk, build your resource pack, check Paper API use against every version you claim, add bStats, check translations, migrate from Sculk 5, start test servers and check the jar before it ships."
+description: "Let the studio.sculk Gradle plugin write plugin.yml, paper-plugin.yml or velocity-plugin.json, load or shade Sculk, build your resource pack, check Paper API use against every version you claim, add bStats, check translations, migrate from Sculk 5, start test servers, obfuscate paid plugins and check the jar before it ships."
 compiled: true
 ---
 
@@ -25,7 +25,7 @@ dependencyResolutionManagement {
 }
 ```
 
-Without it Gradle reports `Plugin [id: 'studio.sculk', version: '6.1.0'] was not found`. The mirror
+Without it Gradle reports `Plugin [id: 'studio.sculk', version: '6.2.0'] was not found`. The mirror
 `maven("https://repo.sculk.studio")` serves the same plugin in either block.
 
 The `studio.sculk` plugin replaces the hand-written parts of a plugin build: the metadata file, the
@@ -42,7 +42,7 @@ import studio.sculk.tooling.PluginFlavour
 
 plugins {
     kotlin("jvm") version "2.5.0"
-    id("studio.sculk") version "6.1.0"
+    id("studio.sculk") version "6.2.0"
 }
 
 dependencies {
@@ -85,6 +85,8 @@ own version, so modules need no version.
 | `minimumJava` | 25 for Paper 26.x and Velocity, 21 otherwise | What the Doctor checks bytecode against |
 | `sculkVersion` | the plugin's version | The BOM and every module |
 | `codegen()` | off | Compiles [annotated commands and listeners](/guides/codegen/); needs the KSP plugin |
+| `optInExperimental()` | off | Every Kotlin compilation opts in to `@SculkExperimental`, so no file needs `@OptIn` |
+| `minimize()` | off | `SHADE` only: leaves out shaded classes the plugin never reaches; see [minimise the jar](#minimise-the-jar) (experimental) |
 
 `modules("paper", "config")` and `module("commands-paper")` take module names with or without `sculk-`.
 `pluginDependency(name) { required; load; joinClasspath; bootstrap }` declares another plugin; `load` is
@@ -131,7 +133,126 @@ startup; a Paper plugin with its own `libraryRepository` is exempt. Gradle does 
 artifact came from, so a release that exists only in another repository is not caught at build time.
 
 Under `SHADE`, `studio.sculk`, `kotlin` and `kotlinx` are relocated under `relocationPrefix`, service files are
-merged, and nothing is minimised.
+merged, and nothing is minimised unless you ask. Every packaging leaves out files no server reads (the Android
+shrinker rules under `META-INF/proguard` and `META-INF/com.android.tools`, and coroutines' `DebugProbesKt.bin`), and
+keeps every distinct licence and notice text the shaded libraries carry: a library's `META-INF/LICENSE` that differs
+from the others is added to the same file instead of being dropped.
+
+### Use experimental API without `@OptIn`
+
+Most new modules start out `@SculkExperimental`, which warns at every call that has not opted in.
+`optInExperimental()` opts in once for the whole project instead of a `@file:OptIn(SculkExperimental::class)` in
+every file:
+
+```kotlin title="build.gradle.kts"
+sculk {
+    optInExperimental()
+}
+```
+
+It adds `-opt-in=studio.sculk.annotation.SculkExperimental` to every Kotlin compilation, tests included, once the
+Kotlin JVM plugin is applied. Experimental API may still change in a minor release; the switch only stops the
+warnings.
+
+### Minimise the jar
+
+`minimize()` (experimental) makes a `SHADE` jar leave out the classes of shaded libraries that your classes never
+reach in bytecode. It does nothing under `LIBRARY_LOADER` or `VELOCITY_RUNTIME`, where Sculk is not in the jar.
+
+```kotlin title="build.gradle.kts"
+sculk {
+    packaging = Packaging.SHADE
+    minimize()
+}
+```
+
+A library is kept whole, with everything it reaches, when it:
+
+- is Kotlin or kotlinx: the standard library, coroutines and serialization load some of their own classes by name;
+- provides services through `META-INF/services`;
+- carries kotlinx.serialization's generated serializers, which are found by reflection;
+- loads classes by name (`Class.forName`, a class loader, `ServiceLoader`, `MethodHandles.Lookup.findClass`), as
+  sculk-core and Sculk's packet backends and version adapters do.
+
+Each Sculk integration module (Vault, LuckPerms, NuVotifier, WorldEdit and the rest) names its adapter in a string
+that sculk-core loads, so the adapter is kept with everything it reaches, while the rest of the module is minimised.
+
+Run with `--info` to see which libraries were kept and why. What can still break is a class that only reflection
+on a name reaches from outside those libraries, such as a class your own code names in a string or a configuration
+file: the jar builds, and the server throws `NoClassDefFoundError` when the class is first loaded. Keep such a
+library whole by naming it, as `group` or `group:name`:
+
+```kotlin title="build.gradle.kts"
+sculk {
+    minimize("com.zaxxer:HikariCP")
+}
+```
+
+Start the plugin on a real server with `./gradlew runServer` after turning it on, and exercise the integrations it
+uses, before shipping a minimised jar.
+
+### Obfuscate a paid plugin
+
+`obfuscate { }` (experimental) renames your plugin's own classes with [ProGuard](https://www.guardsquare.com/proguard)
+after shading, under every packaging. Libraries, Sculk and Kotlin are never renamed: under `LIBRARY_LOADER` they are
+not in the jar, and under `SHADE` and `VELOCITY_RUNTIME` they are only read, so ProGuard can tell which of your
+methods override theirs.
+
+```kotlin title="build.gradle.kts"
+sculk {
+    obfuscate {
+        // a public API other plugins call
+        keep("com.example.shop.api.**")
+        rule("-keepnames class com.example.shop.Reflected")
+        rulesFile("proguard-rules.pro")
+    }
+}
+```
+
+`./gradlew build` then writes two jars: `build/libs/<name>-<version>.jar`, obfuscated, which `sculkDoctor`, the
+publishing tasks and `sculkProbe` use, and `<name>-<version>-unobfuscated.jar`, which `runServer` starts so stack traces
+stay readable while you develop. Sculk keeps, without being asked:
+
+- the main class, a Paper `bootstrapper` and `loader` (the generated `SculkLibraryLoader` too): everything
+  `plugin.yml`, `paper-plugin.yml` or `velocity-plugin.json` names, and every class your `META-INF/services` files list;
+- `@EventHandler` methods of Bukkit listeners and `@Subscribe` methods on Velocity;
+- enum constants, `values()` and `valueOf()`, because configs and kotlinx.serialization read enums by name;
+- what kotlinx.serialization looks up by reflection: the names of the static fields of every `@Serializable` class
+  (its `Companion`, and a named companion, whose class keeps its name too), an `object`'s `INSTANCE`, every
+  `serializer()` that returns a `KSerializer`, and the runtime annotations themselves; the classes, the generated
+  `$$serializer` classes and the properties are renamed with the rest, and the serial form is unaffected because the
+  serializer carries the property names as strings;
+- Java serialisation's `serialVersionUID`, `writeObject`, `readObject`, `writeReplace` and `readResolve`;
+- the probe class and its `run()`, when you [set one](#probe-the-finished-jar).
+
+Code generated by `codegen()` calls everything directly and needs no rule. Kotlin's metadata
+(`@kotlin.Metadata`, inline-function source maps and coroutine debug metadata) is removed from every renamed class,
+because it would name the original classes and members. Nothing reads it at run time unless the plugin uses
+`kotlin-reflect`, which Sculk does not.
+
+ProGuard never shrinks or optimises here: no class or member is removed, and string constants stay exactly as
+compiled. Marketplace placeholders such as `%%__USER__%%` survive literally in the constant pool; check that with
+[`requireStrings`](#your-own-checks).
+
+The trade-offs:
+
+- **Stack traces.** Errors from the obfuscated jar name `a.b(SourceFile:12)`. The mapping in
+  `build/sculk/mapping/<name>-<version>.txt` turns them back: `sculkProbe` does that for you, and ProGuard's ReTrace
+  reads it for a server log. **Keep the mapping of every release you ship**, beside the jar, or that release's traces
+  cannot be read again.
+- **Reflection.** A class or member found by a name in a string, a config file or another plugin's code is renamed
+  and fails at run time with `ClassNotFoundException` or `NoSuchMethodException`. Keep it with `keep(...)` or a rule,
+  and add a [probe](#probe-the-finished-jar) that exercises it.
+- **`minimize()`.** Minimising runs first, inside the shaded jar, and decides from unrenamed bytecode; obfuscation
+  then renames only your own classes. The two do not interfere, but both remove information a reflective lookup
+  needs, so probe a jar that uses both.
+
+ProGuard is GPL-2.0. The Sculk plugin does not depend on it: your build resolves `com.guardsquare:proguard-base`
+(`proguardVersion`, by default the version Sculk is tested with) from your repositories into the `sculkProguard`
+configuration and runs it as a separate program in its own JVM, as it would run any build tool. ProGuard's code never
+enters your plugin jar or the Sculk plugin, so its licence does not reach what you ship. A build with
+[dependency verification](https://docs.gradle.org/current/userguide/dependency_verification.html) needs entries for
+ProGuard and its dependencies.
 
 ## Run a server
 
@@ -213,6 +334,98 @@ on errors. The report is in `build/reports/sculk/doctor.txt` and, for CI, `docto
 
 Use the `sculkLibrary` configuration or `modules(...)` instead of `compileOnly` for Sculk modules; SD003
 exists because that mistake compiles and then fails on the server.
+
+### Your own checks
+
+`doctor { }` (experimental) adds checks of your own to `sculkDoctor`. They read the finished jar, after shading and
+obfuscation, and report in the same `doctor.txt` and `doctor.json`; an error fails the build.
+
+```kotlin title="build.gradle.kts"
+sculk {
+    doctor {
+        // nothing may be shaded from these
+        forbidPackages("com.vexsoftware", "com/nexomc/")
+        // some class must still hold each string
+        requireStrings("%%__USER__%%", "%%__NONCE__%%")
+        forbidStrings("http://localhost")
+        relocated("org.bstats", "com.example.shop.libs.bstats")
+        maxClassVersion = 65 // Java 21
+        // the metadata declares sculk { pluginVersion }
+        requireMetadataVersion()
+
+        check("shop:no-bundled-votifier") { jar ->
+            jar.classNames
+                .filter { it.startsWith("com.vexsoftware.") }
+                .map { "The jar shades $it." }
+        }
+    }
+}
+```
+
+| Built-in | Id | Fails when |
+| --- | --- | --- |
+| `forbidPackages(...)` | `sculk:forbidden-package` | An entry lies under a package, given as `com.example` or `com/example/` |
+| `forbidStrings(...)` | `sculk:forbidden-string` | A string in some class's constant pool contains the text |
+| `requireStrings(...)` | `sculk:required-string` | No string in any class's constant pool contains the text |
+| `relocated(from, to)` | `sculk:relocated` | Nothing lies under `to`, or something still lies under `from` |
+| `maxClassVersion` | `sculk:class-version` | A class is newer than that class-file version (SD001 already holds every class to your servers' Java) |
+| `requireMetadataVersion()` | `sculk:metadata-version` | The metadata file in the jar declares another version than `pluginVersion` |
+
+A check of your own has a namespaced id, `yourplugin:what-it-checks`, in lower case; `sculk:` is Sculk's. Its lambda
+gets a read-only `PluginJar` and returns one message per problem, each an error, or pass a `Severity`
+(`import studio.sculk.diagnostics.Severity`) and a fix:
+`check("shop:big-jar", Severity.WARNING, "Leave out unused assets.") { jar -> ... }`. The jar offers:
+
+| Member | Gives |
+| --- | --- |
+| `entries`, `classNames` | Every file entry; the binary name of every class |
+| `bytes(entry)`, `text(entry)` | An entry's contents, or null |
+| `strings(className)` | Every string in a class's constant pool: literals, names, descriptors, annotation values |
+| `classVersion(className)` | Its class-file major version |
+| `hasPackage(prefix)` | Whether anything lies under a package |
+| `metadata` | `plugin.yml`, `paper-plugin.yml` or `velocity-plugin.json` as `file` and top-level `values`, with `name`, `version` and `main` |
+
+The configuration cache stores your lambdas with the build's configuration, so a check must not use `project`, the
+build script's own values or anything else outside its `jar`. A check that throws reports an error naming the
+exception. While you have checks, `sculkDoctor` runs on every build, since Gradle cannot tell when the code of a
+lambda changed.
+
+### Probe the finished jar
+
+Checks read the jar; a probe runs it. `probe(className)` has `sculkProbe`, part of `check`, load the finished jar, the
+obfuscated one when you obfuscate, in a new JVM of your project's toolchain, beside only the plugin's own libraries and
+the server API it compiles against, and call your class's public `run()`. A Kotlin `object`, a static method or a
+top-level function in the file whose facade class you name all work. A probe that throws fails the build with its
+stack trace, read back through the obfuscation mapping.
+
+```kotlin title="build.gradle.kts"
+sculk {
+    doctor { probe("com.example.shop.ConfigProbe") }
+}
+```
+
+```kotlin title="ConfigProbe.kt"
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+@Serializable
+data class ShopConfig(val greeting: String, val limit: Int)
+
+object ConfigProbe {
+    fun run() {
+        val config = ShopConfig("hello", 3)
+        val text = Json.encodeToString(ShopConfig.serializer(), config)
+        check(Json.decodeFromString(ShopConfig.serializer(), text) == config) {
+            "The config did not survive: $text"
+        }
+    }
+}
+```
+
+The probe ships in the jar and keeps its name, so keep it small and free of side effects. It runs without a server:
+it can use your own classes, your libraries and the API's types, but not `Bukkit.getServer()` or anything that needs a
+running server. Use it for what obfuscation and shading can break silently: decoding and encoding your configs,
+lookups by name, services, resources.
 
 ## Metrics
 

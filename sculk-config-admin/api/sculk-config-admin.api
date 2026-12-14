@@ -1,9 +1,85 @@
 public final class studio/sculk/config/admin/ConfigAdmin {
+	public fun <init> (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/dialog/Dialogs;Lstudio/sculk/inventory/Menus;Ljava/util/List;Lstudio/sculk/permission/PermissionCheck;Lstudio/sculk/prompt/Prompts;Lstudio/sculk/config/admin/ConfigAdminMenuConfig;Lstudio/sculk/text/Text;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V
+	public synthetic fun <init> (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/dialog/Dialogs;Lstudio/sculk/inventory/Menus;Ljava/util/List;Lstudio/sculk/permission/PermissionCheck;Lstudio/sculk/prompt/Prompts;Lstudio/sculk/config/admin/ConfigAdminMenuConfig;Lstudio/sculk/text/Text;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun <init> (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/dialog/Dialogs;Lstudio/sculk/inventory/Menus;Lstudio/sculk/permission/PermissionCheck;Lstudio/sculk/text/Text;Lkotlin/jvm/functions/Function1;)V
 	public synthetic fun <init> (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/dialog/Dialogs;Lstudio/sculk/inventory/Menus;Lstudio/sculk/permission/PermissionCheck;Lstudio/sculk/text/Text;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun <init> (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/dialog/Dialogs;Lstudio/sculk/inventory/Menus;Lstudio/sculk/text/Text;)V
 	public synthetic fun <init> (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/dialog/Dialogs;Lstudio/sculk/inventory/Menus;Lstudio/sculk/text/Text;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun open (Lorg/bukkit/entity/Player;Lstudio/sculk/config/ConfigFile;Ljava/lang/String;)Lstudio/sculk/SculkResult;
 	public static synthetic fun open$default (Lstudio/sculk/config/admin/ConfigAdmin;Lorg/bukkit/entity/Player;Lstudio/sculk/config/ConfigFile;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+	public final fun show (Lorg/bukkit/entity/Player;Lstudio/sculk/config/ConfigFile;Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public static synthetic fun show$default (Lstudio/sculk/config/admin/ConfigAdmin;Lorg/bukkit/entity/Player;Lstudio/sculk/config/ConfigFile;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/config/admin/ConfigAdminEdit {
+	public final fun getFile ()Lstudio/sculk/config/ConfigFile;
+	public final fun getPaths ()Ljava/util/List;
+	public final fun getPlayer ()Lorg/bukkit/entity/Player;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/config/admin/ConfigAdminMenuConfig {
+	public static final field Companion Lstudio/sculk/config/admin/ConfigAdminMenuConfig$Companion;
+	public fun <init> ()V
+	public fun <init> (ILstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;)V
+	public synthetic fun <init> (ILstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component10 ()Lstudio/sculk/inventory/MenuItemConfig;
+	public final fun component11 ()Lstudio/sculk/inventory/MenuItemConfig;
+	public final fun component12 ()Lstudio/sculk/inventory/MenuItemConfig;
+	public final fun component13 ()Lstudio/sculk/inventory/MenuItemConfig;
+	public final fun component14 ()Lstudio/sculk/inventory/MenuItemConfig;
+	public final fun component15 ()Lstudio/sculk/inventory/MenuItemConfig;
+	public final fun component2 ()Lstudio/sculk/inventory/MenuItemConfig;
+	public final fun component3 ()Lstudio/sculk/inventory/MenuItemConfig;
+	public final fun component4 ()Lstudio/sculk/inventory/MenuItemConfig;
+	public final fun component5 ()Lstudio/sculk/inventory/MenuItemConfig;
+	public final fun component6 ()Lstudio/sculk/inventory/MenuItemConfig;
+	public final fun component7 ()Lstudio/sculk/inventory/MenuItemConfig;
+	public final fun component8 ()Lstudio/sculk/inventory/MenuItemConfig;
+	public final fun component9 ()Lstudio/sculk/inventory/MenuItemConfig;
+	public final fun copy (ILstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;)Lstudio/sculk/config/admin/ConfigAdminMenuConfig;
+	public static synthetic fun copy$default (Lstudio/sculk/config/admin/ConfigAdminMenuConfig;ILstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;ILjava/lang/Object;)Lstudio/sculk/config/admin/ConfigAdminMenuConfig;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBack ()Lstudio/sculk/inventory/MenuItemConfig;
+	public final fun getChoice ()Lstudio/sculk/inventory/MenuItemConfig;
+	public final fun getDiscard ()Lstudio/sculk/inventory/MenuItemConfig;
+	public final fun getFiller ()Lstudio/sculk/inventory/MenuItemConfig;
+	public final fun getLocked ()Lstudio/sculk/inventory/MenuItemConfig;
+	public final fun getNext ()Lstudio/sculk/inventory/MenuItemConfig;
+	public final fun getNumber ()Lstudio/sculk/inventory/MenuItemConfig;
+	public final fun getPrevious ()Lstudio/sculk/inventory/MenuItemConfig;
+	public final fun getRows ()I
+	public final fun getSave ()Lstudio/sculk/inventory/MenuItemConfig;
+	public final fun getSecret ()Lstudio/sculk/inventory/MenuItemConfig;
+	public final fun getSection ()Lstudio/sculk/inventory/MenuItemConfig;
+	public final fun getText ()Lstudio/sculk/inventory/MenuItemConfig;
+	public final fun getToggleOff ()Lstudio/sculk/inventory/MenuItemConfig;
+	public final fun getToggleOn ()Lstudio/sculk/inventory/MenuItemConfig;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class studio/sculk/config/admin/ConfigAdminMenuConfig$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lstudio/sculk/config/admin/ConfigAdminMenuConfig$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lstudio/sculk/config/admin/ConfigAdminMenuConfig;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lstudio/sculk/config/admin/ConfigAdminMenuConfig;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class studio/sculk/config/admin/ConfigAdminMenuConfig$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class studio/sculk/config/admin/ConfigAdminSurface : java/lang/Enum {
+	public static final field DIALOG Lstudio/sculk/config/admin/ConfigAdminSurface;
+	public static final field MENU Lstudio/sculk/config/admin/ConfigAdminSurface;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/config/admin/ConfigAdminSurface;
+	public static fun values ()[Lstudio/sculk/config/admin/ConfigAdminSurface;
 }
 

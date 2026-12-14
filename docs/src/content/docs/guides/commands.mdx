@@ -293,7 +293,7 @@ does vanilla's:
 
 | Group | Functions |
 | --- | --- |
-| Players and entities | `onlinePlayer`, `onlinePlayers`, `playerProfiles`, `entity`, `entities`, `entityAnchor` |
+| Players and entities | `onlinePlayer`, `onlinePlayers`, `playerProfiles`, `offlinePlayer` ([below](#offline-players)), `entity`, `entities`, `entityAnchor` |
 | Positions | `blockPosition`, `position`, `rotation`, `heightMap` |
 | World and items | `world`, `gameMode`, `itemStack`, `itemPredicate`, `blockState`, `registryEntry`, `namespacedKey` |
 | Text | `textComponent`, `interactiveTextComponent`, `style`, `namedColor` |
@@ -308,6 +308,38 @@ who may run the command could otherwise hand others a link that runs a command a
 `interactiveTextComponent` keeps them, for staff-only commands. The newest types throw where the
 server's Paper lacks them; check `PaperArgumentFeature.ANGLE.isAvailable` and the like first.
 Signed chat messages are not offered: Paper resolves them asynchronously from its own context.
+
+### Offline players
+
+`offlinePlayer` reads a player by name whether or not they are online, for commands that edit an
+offline player's data. It never asks Mojang: a name resolves from the online players, then the
+server's user cache, which holds everyone who has joined, then an optional `PlayerLookup` the plugin
+supplies over its own records. The body reads a `KnownPlayer`, a UUID and a name:
+
+```kotlin
+private val points = command("points") {
+    permission = "votes.admin"
+    val target = offlinePlayer("player", lookup = knownVoters)
+    val amount = integer("amount", min = 0)
+    executes {
+        val player = this[target]
+        reply(
+            "<success>Set <name>'s points to <amount>.",
+            "name" to player.name,
+            "amount" to this[amount],
+        )
+    }
+}
+```
+
+The online players and the cache are read on the sender's thread; only a name neither knows goes to
+the lookup's suspending `find`, on Async, before the body starts on the sender's thread. A name
+nobody knows is refused with the invalid-argument message. Completions offer the online players the
+sender can see, then the lookup's `suggest`, which runs as the sender types and answers from memory;
+at most `suggestionLimit` in all. The server's cache cannot list its names, so offline players are
+suggested only through the lookup. For a name that has never joined, ask Mojang through
+[Profiles](/guides/profiles/); to change the player's stored data, see
+[Player data](/guides/player-data/#offline-players).
 
 `sculk-commands-velocity` adds `proxyPlayer` and `server`; `proxyPlayer(name) { sender, player -> ... }`
 hides players, such as vanished staff, from suggestions and input.
@@ -446,6 +478,25 @@ when (val added = sculk.commands().add(*fromConfig.toTypedArray())) {
 
 On Velocity, `register(spec)` works at any time and returns a handle that unregisters the command;
 every command is unregistered when the plugin's runtime closes.
+
+## Running a console command
+
+`sculk.dispatch(line)` runs a line as the server console, on the global thread, from any context,
+and returns a `SculkResult` instead of throwing. A command the server does not know, or one it rejects
+as malformed, fails with `InvalidInput`; one that throws fails with `OperationFailed`. A leading `/`
+is ignored. It is part of `sculk-paper` and experimental.
+
+```kotlin
+import studio.sculk.onFailure
+import studio.sculk.paper.dispatch
+
+sculk.dispatch("give ${player.name} diamond 1").onFailure { failure ->
+    logger.warning("Could not reward ${player.name}: ${failure.describe()}")
+}
+```
+
+Paper and Folia 26 reject a malformed vanilla command, such as `give Steve` with no item, and the call
+fails. Paper 1.21 only prints that error to the console, so there the call succeeds.
 
 ## Messages
 

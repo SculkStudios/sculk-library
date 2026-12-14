@@ -54,7 +54,8 @@ covers the move from 5.x.
   that point at the mistake, help, cooldowns and replies in each player's language.
 - **The parts every plugin rebuilds.** Menus, configs, scoreboards and HUDs, placeholders, storage, items,
   dialogs, prompts that ask on the best surface the client has (a Bedrock form included), a cross-server
-  network, Discord and a web server, as separate modules: depend on one or all.
+  network, Discord and a web server, as separate modules: depend on one or all. 6.2 adds player data,
+  regions, minigames, leaderboards, Mojang profiles and votes, with warmups, countdowns and shared boss bars.
 - **Safe by default.** Player text never parses as MiniMessage, menus are locked against item theft, and
   the listeners, tasks, menus and connections a plugin creates through Sculk close when it disables.
 - **Testable without a server.** Commands, menus, items and HUD layouts are values, and every interface
@@ -81,7 +82,7 @@ Java 21 bytecode, so one plugin jar runs on both Java generations. Details in
 
 ## Install
 
-Sculk 6 is on Maven Central as `studio.sculk:<module>:6.1.0`, mirrored at `https://repo.sculk.studio`. The
+Sculk 6 is on Maven Central as `studio.sculk:<module>:6.2.0`, mirrored at `https://repo.sculk.studio`. The
 Gradle plugins are on Central too, not on the Gradle Plugin Portal, so `pluginManagement` lists `mavenCentral()`.
 
 To start a new project, write a `settings.gradle.kts` in an empty directory:
@@ -95,7 +96,7 @@ pluginManagement {
 }
 
 plugins {
-    id("studio.sculk.init") version "6.1.0"
+    id("studio.sculk.init") version "6.2.0"
 }
 ```
 
@@ -111,12 +112,12 @@ In an existing Gradle build, add the plugin the same way, or depend on modules t
 
 ```kotlin title="build.gradle.kts"
 plugins {
-    id("studio.sculk") version "6.1.0" // with mavenCentral() in pluginManagement, as above
+    id("studio.sculk") version "6.2.0" // with mavenCentral() in pluginManagement, as above
 }
 
 // Or, without the plugin, with mavenCentral() in repositories:
 dependencies {
-    implementation(platform("studio.sculk:sculk-bom:6.1.0"))
+    implementation(platform("studio.sculk:sculk-bom:6.2.0"))
     implementation("studio.sculk:sculk-paper")
 }
 ```
@@ -127,7 +128,7 @@ Maven reads Central with no configuration:
 <dependency>
   <groupId>studio.sculk</groupId>
   <artifactId>sculk-paper</artifactId>
-  <version>6.1.0</version>
+  <version>6.2.0</version>
 </dependency>
 ```
 
@@ -137,15 +138,18 @@ and loads or shades Sculk for you. To add Sculk to a build you already have, see
 
 ## Learn
 
+- [Where to start](https://docs.sculk.studio/start/where-to-start/): every module by what it does, with the
+  artifact, the first call and the guide.
 - [Create a project](https://docs.sculk.studio/start/new-project/): every generator option.
 - [Your first plugin](https://docs.sculk.studio/start/first-plugin/): a warps plugin built step by step, with a
-  command, a config, a menu, a sidebar and a database.
+  command, a config and its reload, a menu, a sidebar and a database.
 - [Cheat sheet](https://docs.sculk.studio/reference/cheat-sheet/) and
   [common mistakes](https://docs.sculk.studio/reference/common-mistakes/).
 - [Bukkit to Sculk](https://docs.sculk.studio/reference/bukkit-to-sculk/) and the
   [migration guides](https://docs.sculk.studio/migrate/overview/) from ACF, InvUI, FastBoard, Configurate, FoliaLib
   and XSeries.
-- [Examples](examples/): economy, HUD, shop, staff tools and a Paper and Velocity network.
+- [Examples](examples/): economy, HUD, shop, staff tools, a Paper and Velocity network, and a lobby built on
+  the 6.2 modules.
 
 The plan and the status of each milestone are in [`REBUILD.md`](REBUILD.md), the modules in
 [`MODULES.md`](MODULES.md), and the decisions in [`docs/adr`](docs/adr). To build Sculk itself or contribute,

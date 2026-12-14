@@ -11,6 +11,7 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.contextual
+import studio.sculk.config.ConfigFile
 import studio.sculk.config.SculkConfig
 import java.nio.file.Path
 import java.util.UUID
@@ -23,6 +24,9 @@ data class Settings(val welcomeMessage: String = "<primary>Welcome!", val maxPla
 
 /** The file being loaded. */
 val path: Path get() = unreachable()
+
+/** The plugin's loaded configuration. */
+val settings: ConfigFile<Settings> get() = unreachable()
 
 /** A plugin's own value type, with the serializer the plugin wrote for it. */
 class Coins(val amount: Long)

@@ -91,6 +91,58 @@ public final class studio/sculk/text/ClickOutcome : java/lang/Enum {
 	public static fun values ()[Lstudio/sculk/text/ClickOutcome;
 }
 
+public final class studio/sculk/text/DurationFormat {
+	public static final field Companion Lstudio/sculk/text/DurationFormat$Companion;
+	public static final field DEFAULT_KEYS Ljava/lang/String;
+	public fun <init> ()V
+	public fun <init> (Lstudio/sculk/text/DurationFormat$Style;ILstudio/sculk/text/DurationFormat$Part;Lstudio/sculk/text/DurationFormat$Part;Ljava/math/RoundingMode;)V
+	public synthetic fun <init> (Lstudio/sculk/text/DurationFormat$Style;ILstudio/sculk/text/DurationFormat$Part;Lstudio/sculk/text/DurationFormat$Part;Ljava/math/RoundingMode;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun format-LRDsOJo (J)Ljava/lang/String;
+	public final fun getLargest ()Lstudio/sculk/text/DurationFormat$Part;
+	public final fun getMaxParts ()I
+	public final fun getRounding ()Ljava/math/RoundingMode;
+	public final fun getSmallest ()Lstudio/sculk/text/DurationFormat$Part;
+	public final fun getStyle ()Lstudio/sculk/text/DurationFormat$Style;
+	public final fun render-rnQQ1Ag (JLstudio/sculk/text/Translations;Ljava/util/Locale;Ljava/lang/String;)Lnet/kyori/adventure/text/Component;
+	public static synthetic fun render-rnQQ1Ag$default (Lstudio/sculk/text/DurationFormat;JLstudio/sculk/text/Translations;Ljava/util/Locale;Ljava/lang/String;ILjava/lang/Object;)Lnet/kyori/adventure/text/Component;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/text/DurationFormat$Companion {
+	public final fun clock-VtjQ1oo (JLjava/math/RoundingMode;)Ljava/lang/String;
+	public static synthetic fun clock-VtjQ1oo$default (Lstudio/sculk/text/DurationFormat$Companion;JLjava/math/RoundingMode;ILjava/lang/Object;)Ljava/lang/String;
+	public final fun getDEFAULT ()Lstudio/sculk/text/DurationFormat;
+	public final fun getLONG ()Lstudio/sculk/text/DurationFormat;
+}
+
+public final class studio/sculk/text/DurationFormat$Part : java/lang/Enum {
+	public static final field DAYS Lstudio/sculk/text/DurationFormat$Part;
+	public static final field HOURS Lstudio/sculk/text/DurationFormat$Part;
+	public static final field MILLISECONDS Lstudio/sculk/text/DurationFormat$Part;
+	public static final field MINUTES Lstudio/sculk/text/DurationFormat$Part;
+	public static final field SECONDS Lstudio/sculk/text/DurationFormat$Part;
+	public static final field WEEKS Lstudio/sculk/text/DurationFormat$Part;
+	public static final field YEARS Lstudio/sculk/text/DurationFormat$Part;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getKey ()Ljava/lang/String;
+	public final fun getSymbol ()Ljava/lang/String;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/text/DurationFormat$Part;
+	public static fun values ()[Lstudio/sculk/text/DurationFormat$Part;
+}
+
+public final class studio/sculk/text/DurationFormat$Style : java/lang/Enum {
+	public static final field LONG Lstudio/sculk/text/DurationFormat$Style;
+	public static final field SHORT Lstudio/sculk/text/DurationFormat$Style;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/text/DurationFormat$Style;
+	public static fun values ()[Lstudio/sculk/text/DurationFormat$Style;
+}
+
+public final class studio/sculk/text/DurationFormatKt {
+	public static final fun humanize-LRDsOJo (J)Ljava/lang/String;
+	public static final fun toClock-LRDsOJo (J)Ljava/lang/String;
+}
+
 public final class studio/sculk/text/Glyph {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V
 	public fun equals (Ljava/lang/Object;)Z
@@ -154,7 +206,10 @@ public final class studio/sculk/text/Glyphs$Companion {
 public final class studio/sculk/text/LegacyText {
 	public static final field INSTANCE Lstudio/sculk/text/LegacyText;
 	public final fun isLegacy (Ljava/lang/String;)Z
+	public final fun mixedToTemplate (Ljava/lang/String;Ljava/util/Set;)Ljava/lang/String;
+	public static synthetic fun mixedToTemplate$default (Lstudio/sculk/text/LegacyText;Ljava/lang/String;Ljava/util/Set;ILjava/lang/Object;)Ljava/lang/String;
 	public final fun toTemplate (Ljava/lang/String;)Ljava/lang/String;
+	public final fun toTemplate (Ljava/lang/String;Ljava/util/Set;)Ljava/lang/String;
 }
 
 public final class studio/sculk/text/MessagesKt {
@@ -164,6 +219,19 @@ public final class studio/sculk/text/MessagesKt {
 	public static final fun send (Lnet/kyori/adventure/audience/Audience;Ljava/lang/String;[Lkotlin/Pair;)V
 	public static final fun sendKey (Lnet/kyori/adventure/audience/Audience;Lstudio/sculk/text/Translations;Ljava/lang/String;[Lkotlin/Pair;)V
 	public static final fun sendPlural (Lnet/kyori/adventure/audience/Audience;Lstudio/sculk/text/Translations;Ljava/lang/String;J[Lkotlin/Pair;)V
+}
+
+public final class studio/sculk/text/Ordinals {
+	public static final field DEFAULT_KEYS Ljava/lang/String;
+	public static final field INSTANCE Lstudio/sculk/text/Ordinals;
+	public final fun english (J)Ljava/lang/String;
+	public final fun render (JLstudio/sculk/text/Translations;Ljava/util/Locale;Ljava/lang/String;)Lnet/kyori/adventure/text/Component;
+	public static synthetic fun render$default (Lstudio/sculk/text/Ordinals;JLstudio/sculk/text/Translations;Ljava/util/Locale;Ljava/lang/String;ILjava/lang/Object;)Lnet/kyori/adventure/text/Component;
+}
+
+public final class studio/sculk/text/OrdinalsKt {
+	public static final fun toOrdinal (I)Ljava/lang/String;
+	public static final fun toOrdinal (J)Ljava/lang/String;
 }
 
 public final class studio/sculk/text/PlainTextKt {
@@ -186,6 +254,38 @@ public final class studio/sculk/text/PluralCategory : java/lang/Enum {
 
 public final class studio/sculk/text/PluralCategory$Companion {
 	public final fun of (JLjava/util/Locale;)Lstudio/sculk/text/PluralCategory;
+	public final fun ordinal (JLjava/util/Locale;)Lstudio/sculk/text/PluralCategory;
+}
+
+public final class studio/sculk/text/RelativeTime {
+	public static final field Companion Lstudio/sculk/text/RelativeTime$Companion;
+	public static final field DEFAULT_KEYS Ljava/lang/String;
+	public fun <init> ()V
+	public synthetic fun <init> (Lstudio/sculk/text/DurationFormat;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lstudio/sculk/text/DurationFormat;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun format (Ljava/time/Instant;Ljava/time/Instant;)Ljava/lang/String;
+	public final fun format-LRDsOJo (J)Ljava/lang/String;
+	public final fun getDistance ()Lstudio/sculk/text/DurationFormat;
+	public final fun getNowWithin-UwyO8pc ()J
+	public final fun render (Ljava/time/Instant;Ljava/time/Instant;Lstudio/sculk/text/Translations;Ljava/util/Locale;)Lnet/kyori/adventure/text/Component;
+	public final fun render-gRj5Bb8 (JLstudio/sculk/text/Translations;Ljava/util/Locale;Ljava/lang/String;Ljava/lang/String;)Lnet/kyori/adventure/text/Component;
+	public static synthetic fun render-gRj5Bb8$default (Lstudio/sculk/text/RelativeTime;JLstudio/sculk/text/Translations;Ljava/util/Locale;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lnet/kyori/adventure/text/Component;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/text/RelativeTime$Companion {
+	public final fun getDEFAULT ()Lstudio/sculk/text/RelativeTime;
+}
+
+public final class studio/sculk/text/RomanNumerals {
+	public static final field INSTANCE Lstudio/sculk/text/RomanNumerals;
+	public static final field MAX I
+	public final fun parse (Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public final fun write (I)Ljava/lang/String;
+}
+
+public final class studio/sculk/text/RomanNumeralsKt {
+	public static final fun toRoman (I)Ljava/lang/String;
 }
 
 public final class studio/sculk/text/Text {
@@ -313,6 +413,7 @@ public final class studio/sculk/text/Translations {
 	public static final field Companion Lstudio/sculk/text/Translations$Companion;
 	public final fun getDefaultLocale ()Ljava/util/Locale;
 	public final fun getLocales ()Ljava/util/Set;
+	public final fun ordinal (Ljava/lang/String;JLjava/util/Locale;[Lkotlin/Pair;)Lnet/kyori/adventure/text/Component;
 	public final fun plural (Ljava/lang/String;JLjava/util/Locale;[Lkotlin/Pair;)Lnet/kyori/adventure/text/Component;
 	public final fun render (Ljava/lang/String;Ljava/util/Locale;[Lkotlin/Pair;)Lnet/kyori/adventure/text/Component;
 	public final fun template (Ljava/lang/String;Ljava/util/Locale;)Ljava/lang/String;

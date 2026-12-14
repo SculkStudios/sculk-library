@@ -5,6 +5,7 @@ import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.TestReporter
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.MethodSource
@@ -248,6 +249,68 @@ class SculkPluginFunctionalTest {
         assertTrue(entries.any { it.startsWith("com/example/hub/libs/kotlinx/coroutines/") })
         assertFalse(entries.any { it.startsWith("studio/") || it.startsWith("kotlin/") || it.startsWith("kotlinx/") })
         assertFalse(entries.any { it.startsWith("com/velocitypowered/") })
+        val dead = listOf("DebugProbesKt.bin", "META-INF/proguard/", "META-INF/com.android.tools/")
+        assertFalse(entries.any { entry -> dead.any(entry::startsWith) }, entries.toString())
+    }
+
+    @ParameterizedTest
+    @MethodSource("gradleVersions")
+    fun `minimize leaves out unreached Sculk classes and keeps Kotlin, modules that load by name and integration adapters`(
+        gradleVersion: String,
+        reporter: TestReporter,
+    ) {
+        fixture(
+            header("VELOCITY") + """
+            tasks.withType<JavaCompile>().configureEach { options.release = 25 }
+
+            dependencies {
+                compileOnly("com.velocitypowered:velocity-api:$velocityApi")
+            }
+
+            sculk {
+                mainClass = "com.example.hub.Hub"
+                modules("velocity", "luckperms")
+                if (providers.gradleProperty("minimize").isPresent) minimize()
+            }
+            """,
+            "com/example/hub/Hub.java" to """
+                package com.example.hub;
+
+                public final class Hub {
+                    public String name() {
+                        return studio.sculk.SculkResult.class.getName();
+                    }
+
+                    public boolean permissions() {
+                        return studio.sculk.luckperms.LuckPermsKt.luckPerms() instanceof studio.sculk.SculkResult.Success;
+                    }
+                }
+            """,
+        )
+        val jar = projectDir.resolve("build/libs/fixture-1.0.jar")
+        runner(gradleVersion, "build").build()
+        val whole = jar.length()
+        val wholeEntries = jarEntries()
+        val first = runner(gradleVersion, "build", "-Pminimize").build()
+        assertEquals(TaskOutcome.SUCCESS, first.task(":sculkDoctor")?.outcome, first.output)
+        reporter.publishEntry("jar bytes", "$whole whole, ${jar.length()} minimised")
+
+        val entries = jarEntries()
+        assertTrue(jar.length() < whole, "$whole -> ${jar.length()}")
+        assertTrue("com/example/hub/libs/sculk/SculkResult.class" in entries)
+        // Nothing the plugin uses reaches sculk-velocity; the standard library's platform classes are loaded by name.
+        assertTrue(wholeEntries.any { it.startsWith("com/example/hub/libs/sculk/velocity/") })
+        assertFalse(entries.any { it.startsWith("com/example/hub/libs/sculk/velocity/") })
+        assertTrue("com/example/hub/libs/kotlin/internal/jdk8/JDK8PlatformImplementations.class" in entries)
+        assertTrue("com/example/hub/libs/kotlin/random/jdk8/PlatformThreadLocalRandom.class" in entries)
+        // sculk-core loads integration adapters by name, so all of it ships.
+        val integration = "com/example/hub/libs/sculk/integration/"
+        assertEquals(wholeEntries.filter { it.startsWith(integration) }, entries.filter { it.startsWith(integration) })
+        // The LuckPerms adapter is named only in a string sculk-core loads; the module's unreached fake still goes.
+        assertTrue("com/example/hub/libs/sculk/luckperms/LuckPermsAdapter.class" in entries, entries.toString())
+        assertTrue(wholeEntries.any { it.startsWith("com/example/hub/libs/sculk/luckperms/testing/") })
+        assertFalse(entries.any { it.startsWith("com/example/hub/libs/sculk/luckperms/testing/") })
+        assertTrue(runner(gradleVersion, "build", "-Pminimize").build().output.contains("Reusing configuration cache"))
     }
 
     @ParameterizedTest

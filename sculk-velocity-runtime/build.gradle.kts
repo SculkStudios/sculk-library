@@ -68,6 +68,8 @@ tasks.named<ShadowJar>("shadowJar") {
     dependencies { providedByProxy.forEach { exclude(dependency("$it:.*:.*")) } }
     // Nothing is relocated: sharing one unrelocated copy of Kotlin and Sculk is the point of this plugin.
     exclude("module-info.class", "META-INF/versions/*/module-info.class", "META-INF/maven/**", "META-INF/LICENSE*", "META-INF/NOTICE*")
+    // Android shrinker rules and the coroutines debug agent's class image, which no proxy reads.
+    exclude("DebugProbesKt.bin", "META-INF/proguard/**", "META-INF/com.android.tools/**")
     filesMatching(listOf("META-INF/services/**", "META-INF/*.kotlin_module")) { duplicatesStrategy = DuplicatesStrategy.INCLUDE }
     mergeServiceFiles()
     transform(KotlinModuleMetadataTransformer::class.java)

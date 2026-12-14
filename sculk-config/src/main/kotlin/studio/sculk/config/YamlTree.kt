@@ -149,8 +149,9 @@ internal object YamlTree {
     /**
      * Writes [generated]'s values into [existing], keeping the operator's comments, key order and
      * unknown keys. A map takes exactly [generated]'s entries, keeping the comments of those that
-     * remain. A scalar whose resolved text already equals the new value is left exactly as written,
-     * so `${DATABASE_PASSWORD}` is never replaced by the secret it resolves to.
+     * remain. A list keeps each item's comments by position. A scalar whose resolved text already
+     * equals the new value, and that is null exactly when the new value is, is left exactly as
+     * written, so `${DATABASE_PASSWORD}` is never replaced by the secret it resolves to.
      */
     fun merge(existing: Node, generated: Node, resolve: (String) -> String): Node = when {
         existing is MappingNode && generated is MappingNode && YamlEncoding.isMap(generated) -> existing.apply {
@@ -175,7 +176,16 @@ internal object YamlTree {
             }
         }
 
-        existing is ScalarNode && generated is ScalarNode && resolve(existing.value) == resolve(generated.value) -> existing
+        existing is SequenceNode && generated is SequenceNode -> SequenceNode(
+            generated.tag,
+            generated.value.mapIndexed { index, item -> existing.value.getOrNull(index)?.let { merge(it, item, resolve) } ?: item },
+            generated.flowStyle,
+        ).also { copyComments(existing, it) }
+
+        existing is ScalarNode &&
+            generated is ScalarNode &&
+            resolve(existing.value) == resolve(generated.value) &&
+            NodeDecoder.isNull(existing) == NodeDecoder.isNull(generated) -> existing
 
         else -> generated.also { copyComments(existing, it) }
     }
@@ -203,10 +213,65 @@ internal object YamlTree {
                 tuple.valueNode,
             ),
         )
+        pruneEmptySections(root, from)
         return true
     }
 
-    fun remove(root: MappingNode, path: String): Boolean = detach(root, path) != null
+    fun remove(root: MappingNode, path: String): Boolean {
+        if (detach(root, path) == null) return false
+        pruneEmptySections(root, path)
+        return true
+    }
+
+    /** Removes the sections on the way to [path] that a move or removal left empty, deepest first, so none is left as `{}`. */
+    private fun pruneEmptySections(root: MappingNode, path: String) {
+        val sections = path.split('.').dropLast(1)
+        for (depth in sections.size downTo 1) {
+            val holder = find(root, sections.take(depth - 1).joinToString(".")) as? MappingNode ?: return
+            val section = get(holder, sections[depth - 1]) as? MappingNode ?: return
+            if (section.value.isNotEmpty()) return
+            holder.value.removeIf { keyOf(it) == sections[depth - 1] }
+        }
+    }
+
+    /**
+     * Replaces the value at [path] with [change] of its plain values, merged into the old node so the comments of what
+     * remains survive. Returns whether the value changed; false, changing nothing, when [path] is absent.
+     */
+    fun transform(root: MappingNode, path: String, migration: Int, change: (Any?) -> Any?): Boolean {
+        val (parent, key) = parentOf(root, path, create = false) ?: return false
+        val index = parent.value.indexOfFirst { keyOf(it) == key }
+        if (index < 0) return false
+        val tuple = parent.value[index]
+        val before = try {
+            Sections.read(tuple.valueNode) { it }
+        } catch (_: IllegalArgumentException) {
+            throw ConfigDecodingException(untransformable(path, tuple.valueNode, migration))
+        }
+        val after = try {
+            change(before)
+        } catch (_: RuntimeException) {
+            // The exception's message may quote the value, which may be a secret; only the value's shape is reported.
+            throw ConfigDecodingException(untransformable(path, tuple.valueNode, migration))
+        }
+        if (after == before) return false
+        val merged = merge(tuple.valueNode, Sections.write(after) { it }) { it }
+        parent.value[index] = NodeTuple(tuple.keyNode, merged)
+        return true
+    }
+
+    private fun untransformable(path: String, node: Node, migration: Int) = InvalidConfig(
+        "",
+        path,
+        node.line(),
+        "a value the upgrade from version $migration can convert",
+        when (node) {
+            is MappingNode -> "a section it cannot"
+            is SequenceNode -> "a list it cannot"
+            else -> "a value it cannot"
+        },
+        "Correct the value by hand, or remove the key to have it generated again.",
+    )
 
     fun set(root: MappingNode, path: String, value: Node) {
         val (parent, key) = checkNotNull(parentOf(root, path, create = true)) { "Cannot set $path: a parent is not a section." }
@@ -218,7 +283,21 @@ internal object YamlTree {
     private fun detach(root: MappingNode, path: String): NodeTuple? {
         val (parent, key) = parentOf(root, path, create = false) ?: return null
         val index = parent.value.indexOfFirst { keyOf(it) == key }
-        return if (index < 0) null else parent.value.removeAt(index)
+        if (index < 0) return null
+        val tuple = parent.value.removeAt(index)
+        if (parent === root && index == 0) keepHeader(root, tuple.keyNode)
+        return tuple
+    }
+
+    // The comments above a file's first key, up to their last blank line, are the file's header: they stay at the top.
+    private fun keepHeader(root: MappingNode, first: Node) {
+        val comments = first.blockComments.orEmpty()
+        val end = comments.indexOfLast { it.commentType == CommentType.BLANK_LINE }
+        if (end < 0) return
+        first.blockComments = comments.drop(end + 1)
+        val header = comments.take(end + 1)
+        val holder = root.value.firstOrNull()?.keyNode ?: root
+        holder.blockComments = header + holder.blockComments.orEmpty()
     }
 
     private fun parentOf(root: MappingNode, path: String, create: Boolean): Pair<MappingNode, String>? {

@@ -1,0 +1,336 @@
+---
+title: Leaderboards
+description: "Rank players, or anything else, by score in memory, SQL or Valkey, with daily, weekly and monthly boards, placeholders and holograms."
+module: sculk-leaderboards
+since: '6.2'
+runs: any
+support:
+  paper: { level: full }
+  folia: { level: full }
+  canvas: { level: full }
+  velocity: { level: full }
+compiled: true
+---
+
+import { Aside } from '~/components/mdx';
+
+`sculk-leaderboards` (package `studio.sculk.leaderboard`) keeps named boards that rank keys by a number: kills,
+fastest parkour times, coins earned this week. A board reads and writes through a store, in memory, in your
+[database](/guides/databases/) or in Valkey, and keeps a snapshot of its first entries for
+[placeholders](/guides/placeholders/), scoreboards and [holograms](/guides/scenes/), which must not wait.
+
+```kotlin title="build.gradle.kts"
+sculk {
+    modules("paper", "leaderboards", "data-sqlite")
+}
+```
+
+## Open a board
+
+```kotlin
+import org.bukkit.event.entity.PlayerDeathEvent
+import studio.sculk.event.listen
+import studio.sculk.getOrNull
+import studio.sculk.getOrThrow
+import studio.sculk.leaderboard.Leaderboard
+import studio.sculk.leaderboard.LeaderboardKey
+import studio.sculk.leaderboard.LeaderboardSettings
+import studio.sculk.leaderboard.LeaderboardStore
+import studio.sculk.profile.paper.Profiles
+
+// in start(), with the plugin's database open:
+val store = LeaderboardStore.sql(database).getOrThrow()
+val kills = Leaderboard.open(
+    sculk.scope,
+    LeaderboardSettings("kills"),
+    store,
+    LeaderboardKey.UUID,
+    names = { id -> Profiles(sculk).findName(id).getOrNull() },
+)
+
+sculk.events.listen<PlayerDeathEvent> { event ->
+    val killer = event.player.killer ?: return@listen
+    sculk.scope.launch { kills.add(killer.uniqueId, 1.0) }
+}
+```
+
+- `LeaderboardSettings` names the board (lower-case letters, digits, `_` and `-`), its `order`, its `period`,
+  how many entries the snapshot keeps (`snapshotSize`, 10) and how often it refreshes (`refreshEvery`, 30 seconds;
+  `null` refreshes only when you call `refresh()`).
+- `LeaderboardKey.UUID` ranks players; `LeaderboardKey.STRING` ranks any text, such as clan or island names, and
+  `LeaderboardKey.of(write, read)` ranks your own type.
+- `names` gives a key's display name for the snapshot. With [`sculk-profiles`](/guides/profiles/) it is the
+  player's name, from the server's player cache first and Mojang after; a key without a name shows as itself. An
+  entry that already carries a name from its store, as a [query store](#rank-from-your-own-table) with a `name`
+  column gives, uses that one.
+- The board closes with the scope. Every call afterwards fails with `SculkFailure.Closed`.
+
+## Record and read
+
+```kotlin
+import studio.sculk.getOrNull
+
+kills.add(player.uniqueId, 1.0)                        // one more kill
+parkour.recordBest(player.uniqueId, seconds)           // keeps the faster time
+kills.record(player.uniqueId, 0.0)                     // sets a score outright
+
+// the first ten, best first
+val top = kills.top(10).getOrNull().orEmpty()
+// rank and score, or null
+val mine = kills.entry(player.uniqueId).getOrNull()
+// two above, me, two below
+val near = kills.around(player.uniqueId, 2).getOrNull().orEmpty()
+val page = kills.page(rank = 11, count = 10).getOrNull().orEmpty()
+```
+
+- `ScoreOrder.HIGHEST_FIRST` ranks the highest score first, for kills and coins; `ScoreOrder.LOWEST_FIRST` the
+  lowest, for times. `recordBest` keeps a score only when it ranks better.
+- Ranks count from 1. Equal scores rank by key unless the board says otherwise ([below](#equal-scores)).
+- A score must be finite: NaN or an infinity throws `IllegalArgumentException`. A store that fails, such as a
+  database that is down, returns its failure.
+
+## Equal scores
+
+```kotlin
+import studio.sculk.leaderboard.LeaderboardSettings
+import studio.sculk.leaderboard.ScoreOrder
+import studio.sculk.leaderboard.TieOrder
+
+val votes = LeaderboardSettings("votes", ties = TieOrder.LATEST_FIRST)
+val race = LeaderboardSettings(
+    "race",
+    order = ScoreOrder.LOWEST_FIRST,
+    ties = TieOrder.EARLIEST_FIRST,
+)
+```
+
+| `ties` | Equal scores rank | For |
+| --- | --- | --- |
+| `TieOrder.KEY` (default) | by key | anything; every store ranks this way |
+| `TieOrder.EARLIEST_FIRST` | whoever reached the score first | the first to 100 kills stays ahead of the second |
+| `TieOrder.LATEST_FIRST` | whoever reached the score last | the latest vote wins |
+
+- A key reached its score when the score last changed. Writing the score a key already has, or a `recordBest` that
+  keeps the old one, leaves that time alone, so a player cannot jump a tie by repeating a score.
+- Keys still tied after that rank by key: the greater first on a `HIGHEST_FIRST` board, the smaller first on a
+  `LOWEST_FIRST` one.
+- The memory and SQL stores keep the time with each score, and the SQL store ranks by it with the same single index,
+  so a tie order costs nothing at read time. They keep each tie as the board ranked it when written: change a
+  board's `order` or `ties` and old ties rank the new way once they are written again.
+- The Valkey store ranks ties by key only, as sorted sets do. Opening a board with another tie order on it throws
+  `IllegalArgumentException`; `store.supports(ties)` says beforehand, for a tie order read from a config.
+
+## Daily, weekly and monthly boards
+
+```kotlin
+import java.time.DayOfWeek
+import java.time.ZoneId
+import studio.sculk.leaderboard.LeaderboardPeriod
+import studio.sculk.leaderboard.LeaderboardSettings
+import studio.sculk.leaderboard.ScoreOrder
+
+val weekly = LeaderboardSettings(
+    "parkour-weekly",
+    order = ScoreOrder.LOWEST_FIRST,
+    period = LeaderboardPeriod.Weekly(
+        ZoneId.of("Europe/Amsterdam"),
+        firstDay = DayOfWeek.MONDAY,
+    ),
+    keepPeriods = 2,
+)
+```
+
+- `AllTime` never resets. `Daily`, `Weekly` and `Monthly` start an empty board at midnight in their zone (UTC by
+  default); the first call in a new period writes to it.
+- `keepPeriods` periods are kept, the current one included, and older ones are cleared when a period starts.
+  `nextReset()` says when the current one ends, for a "resets in" line with `toClock()` from
+  [text](/guides/text/).
+- To show last week's winners, keep a second board with `AllTime` or read the store with the previous period's id.
+
+## Placeholders
+
+```kotlin
+import studio.sculk.leaderboard.LeaderboardPlaceholders
+
+val tags = LeaderboardPlaceholders.register(
+    placeholders,
+    kills,
+    playerKey = { it },
+)
+```
+
+This registers, for each position up to the snapshot size, `<top_kills_1_name>` and `<top_kills_1_score>`, and,
+with `playerKey`, `<top_kills_rank>` and `<top_kills_score>` for the player viewing. Position tags read the
+snapshot and redraw when a refresh changes it; the viewer's rank loads in the async context. `namespace` changes
+`top`, and `score` writes a score, `Amounts.DEFAULT::compact` for `1.2K`. A position the board has not filled
+shows as nothing. Names and scores are inserted as text, never parsed.
+
+To keep tag names your users already have, rename the middle and the score part: `namespace = "votes"`,
+`tag = "top_daily"` and `scoreName = "votes"` give `<votes_top_daily_1_name>` and `<votes_top_daily_1_votes>`.
+
+## A hologram
+
+`tags.lines(template)` gives one template per position, with the position's tags in it, so `lines` in a
+[scene](/guides/scenes/) draws a board that updates itself:
+
+```kotlin
+import studio.sculk.getOrThrow
+import studio.sculk.scene.Anchor
+import studio.sculk.scene.Transform
+import studio.sculk.scene.Vec3
+import studio.sculk.scene.scene
+
+val board = scene {
+    text("title", "<primary>Top killers") {
+        transform = Transform(translation = Vec3(0f, 2.3f, 0f))
+    }
+    lines(
+        "top",
+        tags.lines("<gray><rank>.</gray> <name> <gray>-</gray> <score>"),
+        top = Vec3(0f, 2f, 0f),
+    )
+}
+scenes.spawn(board, Anchor.at(spawnLocation)).getOrThrow()
+```
+
+The template is yours and trusted: `<rank>` becomes the position, `<name>` and `<score>` that position's tags.
+When you render lines yourself, a chat command or a menu, `kills.snapshot.lines()` renders the snapshot with the
+same template shape, inserting names and scores unparsed.
+
+## Stores
+
+| Store | Use it for | Ranks with |
+| --- | --- | --- |
+| `LeaderboardStore.memory()` | a minigame round, tests | a sorted list in memory |
+| `LeaderboardStore.sql(database)` | one server, or several sharing a database | an index on `(board, period, score, tie, member)` in one table, `sculk_leaderboards` |
+| `LeaderboardStore.valkey(scope, connection)` | a network sharing boards live | a Valkey sorted set per board period |
+| `LeaderboardStore.query(database, ...)` | a table your plugin already keeps | your table and its index, read-only ([below](#rank-from-your-own-table)) |
+
+The SQL store creates its table and index when missing, on SQLite, MySQL, MariaDB and PostgreSQL, and keeps them up
+to date with [migrations](/guides/databases/) recorded in `sculk_leaderboards_history`: a table made before tie
+orders existed gains its `tie` column in place. A rank is one indexed count and the first entries one indexed range
+read, whatever the tie order, so a large board stays quick. Every board can share one store.
+
+The Valkey store is in `sculk-leaderboards-valkey` and takes the `ValkeyConnection` your plugin already opened with
+[`sculk-valkey`](/guides/caching/#shared-through-valkey); Lettuce is not bundled. It needs any Valkey, or Redis 6.2
+and later.
+
+<Aside type="caution">
+A store keeps what it is given. Rank by UUID rather than by name, so a renamed player keeps their place.
+</Aside>
+
+## Rank from your own table
+
+A plugin moving to Sculk often already keeps the numbers a board ranks, such as a vote plugin's `vote_players`
+table with a `votes` count and a `lastVote` time. `LeaderboardStore.query` ranks straight from that table, so
+there is no second copy of every score to keep in step:
+
+```kotlin
+import studio.sculk.getOrThrow
+import studio.sculk.leaderboard.Leaderboard
+import studio.sculk.leaderboard.LeaderboardKey
+import studio.sculk.leaderboard.LeaderboardSettings
+import studio.sculk.leaderboard.LeaderboardStore
+import studio.sculk.leaderboard.TieOrder
+
+// The plugin's existing table:
+// vote_players(uuid VARCHAR(36) PRIMARY KEY, votes INT, lastVote BIGINT).
+val voters = LeaderboardStore.query(
+    database,
+    table = "vote_players",
+    member = "uuid",
+    score = "votes",
+    time = "lastVote",
+).getOrThrow()
+val topVoters = Leaderboard.open(
+    sculk.scope,
+    LeaderboardSettings("votes", ties = TieOrder.LATEST_FIRST),
+    voters,
+    LeaderboardKey.UUID,
+)
+```
+
+```sql title="One index serves rank, top and around"
+CREATE INDEX vote_players_rank ON vote_players (votes, lastVote, uuid);
+```
+
+- The plugin keeps writing its table as it always has; the board reads it on every call and refresh. The store
+  never writes: `record`, `add`, `recordBest`, `remove` and `reset` fail with `SculkFailure.UnsupportedCapability`.
+- `member` holds each key as its `LeaderboardKey` writes it, a dashed UUID for `LeaderboardKey.UUID`; a PostgreSQL
+  `uuid` column works as it is. `score` is any numeric column, one row per member. A row whose score is null has no
+  entry.
+- `time` is optional and is any column that sorts by time, such as epoch milliseconds or a timestamp. With it the
+  board can rank ties by `EARLIEST_FIRST` or `LATEST_FIRST`, and a row whose time is null has no entry; without it
+  only `TieOrder.KEY` opens.
+- `period` is optional and names a column holding the board's period ids (`d2026-12-14`, `w2026-12-14`,
+  `m2026-12`, or `all`), so one table serves a daily, weekly or monthly board. Without it the table is one all-time
+  board, and a board with another period fails its reads. Old periods' rows are yours to keep or delete.
+- `scoreAbove` is optional and leaves off the board every row whose score is not above it. A table keeps a row for
+  every player who ever joined, and a season counter set back to zero keeps it there, so `scoreAbove = 0.0` keeps
+  a board to the players who scored. Size, rank, top, around and every page count the same rows, so a player's
+  rank always matches their place on a page. It is strict and off by default, because on a `LOWEST_FIRST` board or
+  a balance that can go negative, zero is a real score.
+- `name` is optional and names a column holding each member's display name, such as the `lastName` a vote plugin
+  stores. Pages and snapshots then carry it as `LeaderboardEntry.name`, and the snapshot uses it before asking
+  `names`, so a board of a hundred players needs no hundred lookups. `entry()` and other stores leave `name` null.
+
+```kotlin
+import studio.sculk.getOrThrow
+import studio.sculk.leaderboard.LeaderboardStore
+
+val seasonVoters = LeaderboardStore.query(
+    database,
+    table = "vote_players",
+    member = "uuid",
+    score = "seasonVotes",
+    time = "lastVote",
+    name = "lastName",
+    scoreAbove = 0.0,
+).getOrThrow()
+```
+- Names are matched exactly as written, as `sculk-data` repositories create them, and checked when the store opens:
+  a missing table or column fails then, not on the first read.
+- With an index on the period column if any, then score, time and member, as above, a rank is one indexed count.
+  Equal scores and times rank by the member column in its own collation, which keeps the range read on the index.
+  Keep each member to one row per period, with a primary key or unique index on the period column if any and the
+  member: on a case-insensitive collation, MySQL's default, `Steve` and `steve` are then one member rather than two
+  sharing a rank.
+
+## Threading
+
+Every call suspends without blocking a thread and touches no world, so call it from any coroutine, including a
+tick thread's: the store's I/O runs on its own pool. `snapshot` never waits. Scheduled refreshes run in the async
+context, and a refresh that keeps failing is reported once until one succeeds again.
+
+## Testing
+
+```kotlin
+import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+import studio.sculk.getOrThrow
+import studio.sculk.leaderboard.LeaderboardKey
+import studio.sculk.leaderboard.LeaderboardPeriod
+import studio.sculk.leaderboard.LeaderboardSettings
+import studio.sculk.leaderboard.testing.FakeLeaderboard
+import studio.sculk.testkit.FakeClock
+import kotlin.time.Duration.Companion.days
+
+class KillsTest {
+    @Test
+    fun `a new day starts an empty board`() = runTest {
+        val clock = FakeClock()
+        val kills = FakeLeaderboard(
+            LeaderboardSettings("kills", period = LeaderboardPeriod.Daily()),
+            LeaderboardKey.STRING,
+            clock = clock,
+        )
+        kills.add("alice", 1.0).getOrThrow()
+        clock.advance(1.days)
+        assertEquals(0L, kills.size().getOrThrow())
+    }
+}
+```
+
+`FakeLeaderboard` ranks, pages and rolls periods over like a real board in memory; its snapshot changes only when
+the test calls `refresh()`.

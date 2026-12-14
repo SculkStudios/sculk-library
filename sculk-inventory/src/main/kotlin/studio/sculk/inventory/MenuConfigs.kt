@@ -66,6 +66,13 @@ public data class MenuItemConfig(
     /** The name of the action a click runs; null for an item that does nothing. */
     val action: String? = null,
 ) {
+    /**
+     * The item this describes, for a plugin that lets operators restyle an item outside a [MenuConfig]. Fails with
+     * [SculkFailure.InvalidInput] for an unknown material, a model that is not a key, or an item a client would
+     * refuse. Reads the server's registries: call it once the server has started, on any thread.
+     */
+    public fun toSpec(): SculkResult<ItemSpec> = spec("menu item", this, { it.isItem }, { it.check() })
+
     @SculkExperimental
     public companion object
 }
@@ -150,7 +157,7 @@ internal fun <S : Any> menuFrom(
         if (item.action != null && item.action !in bound.actions) {
             return invalid("items.$symbol.action", "one of ${bound.actions.keys.ifEmpty { listOf("no actions") }}", item.action)
         }
-        val spec = when (val made = spec(symbol, item, isItem, check)) {
+        val spec = when (val made = spec("menu config items.$symbol", item, isItem, check)) {
             is SculkResult.Success -> made.value
             is SculkFailure -> return made
         }
@@ -175,17 +182,17 @@ internal fun <S : Any> menuFrom(
 }
 
 private fun spec(
-    symbol: String,
+    location: String,
     config: MenuItemConfig,
     isItem: (Material) -> Boolean,
     check: (ItemSpec) -> SculkResult<ItemSpec>,
 ): SculkResult<ItemSpec> {
     val material = Material.matchMaterial(config.material)
     if (material == null || material in AIR || !isItem(material)) {
-        return invalid("items.$symbol.material", "an item material", config.material)
+        return SculkFailure.InvalidInput("$location.material", "an item material", config.material)
     }
     val model = config.model?.let { text ->
-        if (!Key.parseable(text)) return invalid("items.$symbol.model", "a key such as myplugin:coin", text)
+        if (!Key.parseable(text)) return SculkFailure.InvalidInput("$location.model", "a key such as myplugin:coin", text)
         Key.key(text)
     }
     return try {
@@ -199,7 +206,7 @@ private fun spec(
         }
         check(spec)
     } catch (problem: IllegalArgumentException) {
-        invalid("items.$symbol", "an item a client accepts", problem.message.orEmpty())
+        SculkFailure.InvalidInput(location, "an item a client accepts", problem.message.orEmpty())
     }
 }
 

@@ -1,5 +1,6 @@
 package studio.sculk.network
 
+import kotlinx.coroutines.future.future
 import studio.sculk.FailureReporter
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
@@ -8,6 +9,7 @@ import studio.sculk.capability.Capability
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkScope
 import studio.sculk.time.SculkClock
+import java.util.concurrent.CompletableFuture
 import kotlin.time.Duration
 
 /**
@@ -123,5 +125,16 @@ public interface Network : SculkHandle {
             clock: SculkClock = SculkClock.SYSTEM,
             onFailure: FailureReporter = scope.failures,
         ): SculkResult<Network> = NetworkNode.open(scope, settings, transport, clock, onFailure)
+
+        /** [open] for Java: runs in [scope] and completes the future with the network or why it could not open. */
+        @JvmStatic
+        @JvmOverloads
+        public fun openAsync(
+            scope: SculkScope,
+            settings: NetworkSettings,
+            transport: NetworkTransport,
+            clock: SculkClock = SculkClock.SYSTEM,
+            onFailure: FailureReporter = scope.failures,
+        ): CompletableFuture<SculkResult<Network>> = scope.future { open(scope, settings, transport, clock, onFailure) }
     }
 }

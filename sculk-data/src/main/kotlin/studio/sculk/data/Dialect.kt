@@ -33,7 +33,8 @@ public enum class ColumnType {
  *
  * Identifiers reach a dialect already validated: ASCII letters, digits and underscores, starting
  * with a letter or underscore, at most 63 characters. Every fragment a dialect returns holds a `?`
- * where a value goes, never the value.
+ * where a value goes, never the value, except a column's default in [columnDefault], where a schema
+ * change takes no parameter.
  */
 @SculkExperimental
 public interface Dialect {
@@ -53,8 +54,8 @@ public interface Dialect {
     public fun quote(identifier: String): String
 
     /**
-     * The declared type of a column of [type]. [key] is true for the primary key column, which some
-     * engines cannot index as unbounded text.
+     * The declared type of a column of [type]. [key] is true for the primary key column and for a
+     * column in a declared index, which some engines cannot index as unbounded text.
      */
     public fun columnType(type: ColumnType, key: Boolean): String
 
@@ -78,6 +79,54 @@ public interface Dialect {
      * [java.sql.Statement.getGeneratedKeys].
      */
     public fun returning(key: String): String?
+
+    /**
+     * A statement creating the index [name] on [columns] of [table], unique when [unique]. It runs
+     * only once no index of that name was found, and a failure is checked against the table again, so
+     * it needs no `IF NOT EXISTS`, which MySQL lacks.
+     */
+    public fun createIndex(table: String, name: String, columns: List<String>, unique: Boolean): String =
+        "CREATE ${if (unique) "UNIQUE " else ""}INDEX ${quote(name)} ON ${quote(table)} " +
+            "(${columns.joinToString(", ", transform = ::quote)})"
+
+    /**
+     * A statement changing [column] of [table] to [definition], the whole definition after the column's
+     * name, such as `VARCHAR(255) NOT NULL`; null when the engine cannot. Asked only when [columnType]
+     * gives indexed text another type than plain text, to bound a text column an index is declared
+     * over, once no value in it is longer than the bounded type holds.
+     */
+    public fun modifyColumn(table: String, column: String, definition: String): String? = null
+
+    /**
+     * [value], in storage form for a column of [type] declared with [key] as [columnType] takes it,
+     * written as the constant after `DEFAULT` in a column definition, where no `?` can go; null when
+     * the engine cannot take it there. A column added without one stays nullable and is filled by an
+     * update binding the value instead, so null costs only the `NOT NULL` and the default for later
+     * inserts.
+     *
+     * By default `TRUE` or `FALSE`, a number as Kotlin writes it, a float widened to a double as it
+     * binds, and text in single quotes with each quote doubled; null for a non-finite number and for
+     * text with a backslash or a control character, which engines read differently in a literal.
+     */
+    public fun columnDefault(type: ColumnType, key: Boolean, value: Any): String? = when (type) {
+        ColumnType.BOOLEAN -> if (value as Boolean) "TRUE" else "FALSE"
+
+        ColumnType.INTEGER, ColumnType.BIGINT -> (value as Number).toLong().toString()
+
+        ColumnType.REAL, ColumnType.DOUBLE -> (value as Number).toDouble().takeIf { it.isFinite() }?.toString()
+
+        ColumnType.TEXT -> (value as String).takeIf { text -> text.none { it == '\\' || it.isISOControl() } }
+            ?.let { "'${it.replace("'", "''")}'" }
+    }
+
+    /**
+     * The statement giving [column] of [table], a column of [type] declared with [key], the `DEFAULT`
+     * [value] in place, without touching its type, nullability or rows; null when the engine cannot,
+     * as SQLite cannot, or [columnDefault] gives no constant. By default
+     * `ALTER TABLE ... ALTER COLUMN ... SET DEFAULT` with the [columnDefault] constant.
+     */
+    public fun setDefault(table: String, column: String, type: ColumnType, key: Boolean, value: Any): String? =
+        columnDefault(type, key, value)?.let { "ALTER TABLE ${quote(table)} ALTER COLUMN ${quote(column)} SET DEFAULT $it" }
 
     /**
      * A clause bounding a select: one `?` for the row count when [limit], then one for the rows

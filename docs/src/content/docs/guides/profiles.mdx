@@ -1,0 +1,132 @@
+---
+title: Player profiles
+description: "Look up a player's UUID, name and signed skin from Mojang without blocking a tick, cached, rate-limit aware, and answered from your own server first."
+module: sculk-profiles
+since: '6.2'
+runs: async
+support:
+  paper: { level: full }
+  folia: { level: full }
+  canvas: { level: full }
+  velocity: { level: full, note: 'no server player cache; Profiles.open asks Mojang directly' }
+compiled: true
+---
+
+import { Aside } from '~/components/mdx';
+
+`sculk-profiles` (package `studio.sculk.profile`) turns a name into a UUID and a UUID into a name and skin, for
+offline-player commands, heads, NPC skins and [leaderboards](/guides/leaderboards/). On Paper,
+`sculk-profiles-paper` answers from the players your server already knows before it asks Mojang. A
+command argument that only needs players who have joined is [`offlinePlayer`](/guides/commands/#offline-players),
+which never waits on the network.
+
+```kotlin title="build.gradle.kts"
+sculk {
+    modules("paper", "profiles-paper")
+}
+```
+
+## Look someone up
+
+```kotlin
+import studio.sculk.getOrNull
+import studio.sculk.profile.paper.Profiles
+
+val profiles = Profiles(sculk) // the same Profiles on every call
+
+// UUID, or null when no account has the name
+val id = profiles.findId("Notch").getOrNull()
+val name = profiles.findName(player.uniqueId).getOrNull()
+// id, name and signed skin
+val profile = profiles.findProfile("jeb_").getOrNull()
+val many = profiles
+    .findIds(listOf("Notch", "jeb_", "Dinnerbone"))
+    .getOrNull()
+    .orEmpty()
+```
+
+- Every lookup suspends and never blocks a thread; call it from any coroutine, a tick thread's included.
+- A name that cannot be a Minecraft name (1 to 16 letters, digits or `_`) answers null without a request. Names
+  match case-insensitively; `MojangProfile.name` has the account's own capitals.
+- `findIds` asks Mojang ten names per request and leaves out names with no account.
+- A failure is returned, never thrown: `SculkFailure.Timeout` after `requestTimeout`, or `ProfileLookupFailed`
+  with what Mojang answered.
+
+`Profiles.open(scope, settings, index)` is the same without Paper, on Velocity or in a standalone tool; pass
+a `ProfileIndex` of your own to answer from your own data first.
+
+## The server's own players first
+
+On Paper, `Profiles(sculk)` asks `sculk.profileIndex()` first: the players online, with their signed skins, and
+the server's player cache, `usercache.json`, for names and UUIDs. Only what it does not know goes to Mojang. Its
+lookups run in the async context and never reach the network.
+
+<Aside>
+Behind a proxy or in offline mode, the server's UUIDs are the ones it gives its players, which Mojang does not
+know. The index answers for those players; a Mojang lookup answers with the account's online UUID.
+</Aside>
+
+## Heads and skins
+
+`SkinTextures` holds the signed `textures` value and its signature, as a player head or an NPC skin wants them:
+
+```kotlin
+import org.bukkit.Material
+import studio.sculk.getOrNull
+import studio.sculk.item.Profile
+import studio.sculk.item.item
+
+val found = profiles.findProfile(player.uniqueId).getOrNull() ?: return
+val head = item(Material.PLAYER_HEAD) {
+    profile = Profile(
+        name = found.name,
+        uuid = found.id,
+        texture = found.textures?.value,
+        signature = found.textures?.signature,
+    )
+}
+```
+
+`skinUrl`, `capeUrl` and `slim` read the decoded value, for a web page or a model choice.
+
+## Caching and rate limits
+
+| Setting | Default | |
+| --- | --- | --- |
+| `requestTimeout` | 10 seconds | per request to Mojang |
+| `cacheFor` | 1 hour | how long a found profile is kept |
+| `absentFor` | 10 minutes | how long "no such account" is kept, so a typo is asked once |
+| `maximumSize` | 10,000 | profiles kept |
+| `maxRateLimitWait` | 5 seconds | the longest a lookup waits out a rate limit |
+
+Mojang limits how often one server may ask. On `429 Too Many Requests` every lookup waits for `Retry-After`, or
+backs off from one second up to a minute, and a lookup that would wait longer than `maxRateLimitWait` fails at once
+with `ProfileLookupFailed`, whose `retryAfter` says when to try again. Concurrent lookups of one name share one
+request.
+
+## Testing
+
+```kotlin
+import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+import studio.sculk.getOrThrow
+import studio.sculk.profile.MojangProfile
+import studio.sculk.profile.testing.FakeProfiles
+import java.util.UUID
+
+class LookupTest {
+    @Test
+    fun `a known name resolves to its id`() = runTest {
+        val notch = MojangProfile(
+            UUID.fromString("069a79f4-44e9-4726-a5be-fca90e38aaf5"),
+            "Notch",
+        )
+        val profiles = FakeProfiles(notch)
+        assertEquals(notch.id, profiles.findId("notch").getOrThrow())
+    }
+}
+```
+
+`FakeProfiles` answers from the accounts you give it, counts `lookups`, and fails every lookup with `failure`
+when you set one.

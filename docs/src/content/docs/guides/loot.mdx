@@ -88,6 +88,41 @@ the like) fills itself. Mob drops and fishing go through other events (`EntityDe
 tables, or changes to vanilla ones that should apply to every roll, ship as JSON in a datapack with
 [`discoverDatapack`](/guides/registry/#change-registries-at-bootstrap).
 
+## One of several, with published odds
+
+Loot rules roll each entry on its own chance. A prize wheel, a crate or a gacha banner instead draws
+exactly one item out of several by relative weight, and players want to see the odds. That is
+`WeightedTable` (`studio.sculk.random`), in `sculk-core`, so it needs no extra module and works on a
+proxy too:
+
+```kotlin
+// From config.yml: prizes: { diamond: 5, emerald: 15, iron: 80 }
+val wheel = WeightedTable(mapOf("diamond" to 5, "emerald" to 15, "iron" to 80))
+
+// {diamond=0.05, emerald=0.15, iron=0.8}, in entry order, summing to 1
+wheel.odds()
+val prize = wheel.pick()
+val threeDifferent = wheel.pickDistinct(3)
+```
+
+`odds()` are by construction the chances `pick` draws with, so a menu that lists them tells the
+truth. Each item appears once with a positive weight; an empty table, a duplicate or a weight of zero
+or less throws when the table is built, so check config values first. `pick(random)` takes a
+`kotlin.random.Random`, so a test passes a seeded one and always gets the same draws.
+
+A pity rule guarantees one of some items within a number of picks. The table stays pure: you store
+each player's count, pass it in, and store the count that comes back:
+
+```kotlin
+val pity = PityRule(setOf("diamond"), within = 50)
+val drawn = wheel.pickWithPity(pity, sincePity = storedPity(player.uniqueId))
+savePity(player.uniqueId, drawn.sincePity) // 0 after a diamond, lucky or forced
+```
+
+Up to the 49th pick in a row without a diamond, the chances are `odds()`. The 50th is drawn from
+the guaranteed items alone, by their own weights, which `wheel.filter { it in pity.guaranteed }.odds()`
+publishes. A diamond drawn by luck resets the count just as a forced one does.
+
 ## Testing
 
 `FakeLoot` in `studio.sculk.loot.testing` keeps the same rules and rolls them without a server:

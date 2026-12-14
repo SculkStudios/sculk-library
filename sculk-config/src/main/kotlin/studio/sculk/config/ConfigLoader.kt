@@ -11,15 +11,12 @@ import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.flatMap
+import studio.sculk.io.DurableFiles
 import java.io.IOException
-import java.nio.channels.FileChannel
-import java.nio.file.AtomicMoveNotSupportedException
-import java.nio.file.FileSystemException
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
-import java.nio.file.StandardOpenOption
 import kotlin.io.path.exists
 import kotlin.io.path.name
 import kotlin.io.path.readText
@@ -71,17 +68,24 @@ internal object ConfigLoader {
         }
     }
 
-    /** [current] with each path in [changes] set to its literal text, decoded and checked as a load would; nothing is written. */
+    /**
+     * [current] with each path in [changes] set to its literal text, decoded and checked as a load would; nothing is written.
+     * A path in [text] is always text, so `null` or empty text there is that text rather than null.
+     */
     fun <T : Any> edit(
         path: Path,
         serializer: KSerializer<T>,
         options: ConfigOptions<T>,
         current: T,
         changes: Map<String, String>,
+        text: Set<String>,
     ): SculkResult<T> = guarded(path, "edit") {
         val tree = YamlEncoding.encode(serializer, current, options.module) as MappingNode
-        // Security boundary: edited text comes from players, so a placeholder in it must never read the environment.
-        changes.forEach { (key, text) -> YamlTree.set(tree, key, YamlEncoding.scalar(Placeholders.escape(text))) }
+        changes.forEach { (key, value) ->
+            // Security boundary: edited text comes from players, so a placeholder in it must never read the environment.
+            val escaped = Placeholders.escape(value)
+            YamlTree.set(tree, key, if (key in text) YamlEncoding.text(escaped) else YamlEncoding.scalar(escaped))
+        }
         decode(tree, serializer, options, DecodeContext(path.name, options.environment, options.module))
     }
 
@@ -135,11 +139,26 @@ internal object ConfigLoader {
     private fun <T : Any> upgrade(path: Path, serializer: KSerializer<T>, options: ConfigOptions<T>, context: DecodeContext): Loaded<T> {
         val upgraded = upgraded(path, path.readText(), serializer, options, context)
         if (!upgraded.rewrites) return Loaded(upgraded.value, upgraded.original)
-        if (upgraded.fileVersion < options.version) {
-            Files.copy(path, path.resolveSibling("${path.name}.v${upgraded.fileVersion}.bak"), StandardCopyOption.REPLACE_EXISTING)
+        if (upgraded.backsUp(options.version)) {
+            // Security boundary: the file may hold secrets, so its copy is no more readable than it is.
+            val backup = path.resolveSibling("${path.name}.v${upgraded.fileVersion}.bak")
+            Files.copy(path, backup, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES)
         }
         write(path, upgraded.text)
         return Loaded(upgraded.value, upgraded.text)
+    }
+
+    /** The plain values of [path], as [Sections] reads them with text as written; nothing is written. */
+    fun values(path: Path): SculkResult<Map<String, Any?>> = guarded(path, "read") {
+        val tree = YamlTree.parse(path.readText())
+        val values = try {
+            Sections.read(tree) { it }
+        } catch (_: IllegalArgumentException) {
+            throw ConfigDecodingException(
+                InvalidConfig(path.name, "", null, "sections whose keys are text", "a key that is a list or a section"),
+            )
+        }
+        (values as Map<*, *>).entries.associateTo(LinkedHashMap()) { (key, value) -> key as String to value }
     }
 
     /** What [read] would do to [path], worked out on its text without writing anything. */
@@ -156,7 +175,16 @@ internal object ConfigLoader {
             val context = DecodeContext(path.name, options.environment, options.module)
             val upgraded = upgraded(path, original, serializer, options, context)
             val unknown = context.unknownKeys.map { it.path }
-            ConfigPlan(path.name, upgraded.fileVersion, options.version, upgraded.changes, unknown, upgraded.rewrites)
+            ConfigPlan(
+                path.name,
+                upgraded.fileVersion,
+                options.version,
+                upgraded.changes,
+                unknown,
+                upgraded.rewrites,
+                upgraded.versionAssumed,
+                upgraded.reformats,
+            )
         }
     }
 
@@ -168,7 +196,15 @@ internal object ConfigLoader {
         val fileVersion: Int,
         val changes: List<ConfigChange>,
         val rewrites: Boolean,
-    )
+        val versionAssumed: Boolean,
+        val reformats: Boolean,
+    ) {
+        /**
+         * Whether the original is copied aside before the rewrite: when migrations run, and the first
+         * time a file the plugin did not write is rewritten, since its own layout is lost then.
+         */
+        fun backsUp(version: Int): Boolean = rewrites && (fileVersion < version || versionAssumed || reformats)
+    }
 
     /** [original] migrated, decoded, checked and completed with the keys it lacks; the file is not touched. */
     @OptIn(SculkExperimental::class)
@@ -181,7 +217,10 @@ internal object ConfigLoader {
     ): Upgraded<T> {
         val tree = YamlTree.parse(original)
         val versionNode = YamlTree.get(tree, SculkConfig.VERSION_KEY) as? ScalarNode
-        val fileVersion = versionNode?.value?.toIntOrNull() ?: 1
+        require(options.assumeVersion in 0..options.version) {
+            "assumeVersion is ${options.assumeVersion}; it must be between 0 and the current version ${options.version}."
+        }
+        val fileVersion = versionNode?.value?.toIntOrNull() ?: options.assumeVersion
         if (fileVersion > options.version) {
             val line = tree.value.firstOrNull { YamlTree.keyOf(it) == SculkConfig.VERSION_KEY }?.keyNode?.line()
             val newer = "This file was written by a newer version of the plugin."
@@ -205,7 +244,9 @@ internal object ConfigLoader {
         val text = YamlTree.print(tree)
         // A file the writer cannot write back readably is left as the operator wrote it; it still loads.
         val rewrites = text != original && YamlTree.readable(text)
-        return Upgraded(value, original, text, fileVersion, changes, rewrites)
+        // The writer re-emits the whole tree: a file it would not print as it stands was laid out by someone else.
+        val reformats = rewrites && YamlTree.print(YamlTree.parse(original)) != original
+        return Upgraded(value, original, text, fileVersion, changes, rewrites, versionAssumed = versionNode == null, reformats)
     }
 
     private fun unknown(path: Path, key: UnknownKey) = InvalidConfig(
@@ -257,44 +298,9 @@ internal object ConfigLoader {
         tree.value.add(if (first) 0 else tree.value.size, NodeTuple(key, node))
     }
 
-    /**
-     * Replaces [path] with [text] durably: the new contents reach the disk before the old file is
-     * replaced through [replace], so a crash leaves one or the other. Only a file no rename can
-     * replace is rewritten in place, without that guarantee; any other failure leaves it untouched.
-     */
-    fun write(path: Path, text: String, replace: (from: Path, to: Path) -> Unit = ::replaceAtomically) {
-        path.toAbsolutePath().parent?.let(Files::createDirectories)
-        val temporary = path.resolveSibling(".${path.name}.tmp")
-        try {
-            writeDurably(temporary, text)
-            try {
-                replace(temporary, path)
-            } catch (refused: FileSystemException) {
-                if (!cannotRename(refused)) throw refused
-                writeDurably(path, text)
-            }
-        } finally {
-            Files.deleteIfExists(temporary)
-        }
-    }
-
-    private fun replaceAtomically(from: Path, to: Path) {
-        Files.move(from, to, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-    }
-
-    // A single-file bind mount (Docker) is a mount point: renaming onto it fails with EXDEV or EBUSY,
-    // which the JDK reports as these two; EBUSY has no subtype, so only its reason tells it apart.
-    private fun cannotRename(error: FileSystemException): Boolean {
-        if (error is AtomicMoveNotSupportedException) return true
-        return error.javaClass == FileSystemException::class.java && error.reason?.contains("busy", ignoreCase = true) == true
-    }
-
-    private fun writeDurably(path: Path, text: String) {
-        FileChannel.open(path, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE).use { channel ->
-            val buffer = Charsets.UTF_8.encode(text)
-            while (buffer.hasRemaining()) channel.write(buffer)
-            channel.force(true)
-        }
+    /** Replaces [path] with [text] through [DurableFiles.replace], keeping the old file's permissions. */
+    fun write(path: Path, text: String, replace: (from: Path, to: Path) -> Unit = DurableFiles::moveAtomically) {
+        DurableFiles.replace(path, text.toByteArray(Charsets.UTF_8), move = replace)
     }
 
     private const val VERSION_COMMENT = "Used by the plugin to upgrade this file. Do not change it."

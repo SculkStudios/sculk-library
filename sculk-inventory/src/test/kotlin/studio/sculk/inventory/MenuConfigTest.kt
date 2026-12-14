@@ -115,4 +115,11 @@ class MenuConfigTest {
             failure(MenuConfig(rows = 1, pattern = row, items = mapOf("#" to MenuItemConfig(amount = 500)))),
         )
     }
+
+    @Test
+    fun `an item outside a menu config is refused for the same mistakes, named as a menu item`() {
+        fun failure(item: MenuItemConfig): String = (item.toSpec() as SculkFailure.InvalidInput).location
+        assertEquals("menu item.material", failure(MenuItemConfig(material = "not_a_thing")))
+        assertEquals("menu item.material", failure(MenuItemConfig(material = "air")))
+    }
 }

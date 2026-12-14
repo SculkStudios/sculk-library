@@ -68,3 +68,18 @@ data class Ticket(@Id @GeneratedKey val id: Long = 0, val subject: String)
 
 @Serializable
 data class Player(@Id val id: String, val coins: Int)
+
+@Serializable
+data class Vote(@Id val id: Long, val player: String, val site: String?, val day: Long)
+
+@Serializable
+data class DailyCounter(@Id val id: String, val daily: Int = 0, val day: String = "", val total: Int = 0)
+
+@Serializable
+data class RewardedPlayer(
+    @Id val id: String,
+    val coins: Int = 0,
+    val title: String? = null,
+    val veteran: Boolean = false,
+    val rank: String = "member",
+)

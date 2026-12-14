@@ -13,6 +13,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -31,6 +32,13 @@ import studio.sculk.data.MigrationScript
 import studio.sculk.data.Query
 import studio.sculk.data.TransactionOptions
 import studio.sculk.data.TransactionRetry
+import studio.sculk.data.RepositoryOptions
+import studio.sculk.data.Backfill
+import studio.sculk.data.ColumnFill
+import studio.sculk.data.DatabaseEngine
+import studio.sculk.data.caseWhen
+import studio.sculk.data.plan
+import studio.sculk.data.tableIndexes
 import studio.sculk.data.field
 import studio.sculk.data.findBy
 import studio.sculk.data.like
@@ -433,15 +441,17 @@ abstract class EngineContract {
     }
 
     @Test
-    fun `a required property added to a table with rows is warned about and those rows fail to read`() = real {
+    fun `a required property for a table with rows is refused before the table changes`() = real {
         val name = table("players")
         database.repository<PlayerV2, String>(name).getOrThrow().insert(PlayerV2("steve", 1)).getOrThrow()
-        warnings.clear()
+        val before = database.inspect(name).getOrThrow()
 
-        val v3 = database.repository<PlayerV3, String>(name).getOrThrow()
+        val refused = database.repository<PlayerV3, String>(name)
 
-        assertTrue(warnings.any { "required" in it && "default" in it }, warnings.toString())
-        assertEquals("$name.required", assertInstanceOf(SculkFailure.InvalidInput::class.java, v3.findById("steve")).location)
+        val reasons = assertInstanceOf(DatabaseFailure.SchemaRefused::class.java, refused).reasons
+        assertTrue(reasons.any { "required" in it && "default" in it }, reasons.toString())
+        assertEquals(before, database.inspect(name).getOrThrow())
+        assertEquals(PlayerV2("steve", 1), database.repository<PlayerV2, String>(name).getOrThrow().findById("steve").getOrThrow())
     }
 
     private val items = listOf(
@@ -569,5 +579,170 @@ abstract class EngineContract {
         } finally {
             other.close()
         }
+    }
+
+    @Test
+    fun `a unique index refuses repeated values exactly and rows with null never conflict`() = real {
+        val votes = database.repository<Vote, Long>(table("votes")) {
+            unique("player", "site")
+            index("day")
+        }.getOrThrow()
+        votes.insert(Vote(1, "stëve 🎮", "planet", day = 1)).getOrThrow()
+
+        assertInstanceOf(DatabaseFailure.ConstraintViolated::class.java, votes.insert(Vote(2, "stëve 🎮", "planet", day = 2)))
+        votes.insert(Vote(3, "Stëve 🎮", "planet", day = 3)).getOrThrow()
+        votes.insert(Vote(4, "stëve 🎮 ", "planet", day = 4)).getOrThrow()
+        votes.insertAll(listOf(Vote(5, "alex", null, day = 5), Vote(6, "alex", null, day = 6))).getOrThrow()
+        assertInstanceOf(
+            DatabaseFailure.ConstraintViolated::class.java,
+            votes.update(field<Long>("day") eq 3L, field<String>("player") setTo "stëve 🎮"),
+        )
+        votes.insert(Vote(7, "🎮".repeat(255), "planet", day = 7)).getOrThrow()
+        assertInstanceOf(SculkFailure.InvalidInput::class.java, votes.insert(Vote(8, "x".repeat(256), "planet", day = 8)))
+
+        assertEquals(6L, votes.count().getOrThrow())
+    }
+
+    @Test
+    fun `two servers declaring one index at once both open and a later open keeps it`() = real {
+        val name = table("votes")
+        database.repository<Vote, Long>(name).getOrThrow().insert(Vote(1, "steve", "planet", day = 1)).getOrThrow()
+        val other = Database.open(scope, settings).getOrThrow()
+        try {
+            listOf(
+                async { database.repository<Vote, Long>(name) { unique("day") } },
+                async { other.repository<Vote, Long>(name) { unique("day") } },
+            ).forEach { it.await().getOrThrow() }
+
+            val votes = database.repository<Vote, Long>(name) { unique("day") }.getOrThrow()
+            assertInstanceOf(DatabaseFailure.ConstraintViolated::class.java, votes.insert(Vote(2, "alex", "planet", day = 1)))
+        } finally {
+            other.close()
+        }
+    }
+
+    @Test
+    fun `a unique index over rows that already repeat fails the repository and the rows stay`() = real {
+        val name = table("votes")
+        database.repository<Vote, Long>(name).getOrThrow()
+            .insertAll(listOf(Vote(1, "steve", "planet", day = 1), Vote(2, "alex", "planet", day = 1)))
+            .getOrThrow()
+
+        assertInstanceOf(DatabaseFailure.ConstraintViolated::class.java, database.repository<Vote, Long>(name) { unique("day") })
+        assertEquals(2L, database.repository<Vote, Long>(name).getOrThrow().count().getOrThrow())
+    }
+
+    private suspend fun execute(sql: String) {
+        database.connection { connection -> connection.createStatement().use { it.execute(sql) } }.getOrThrow()
+    }
+
+    @Test
+    fun `columns added beside old rows hold the default as NOT NULL and an increment counts from it`() = real {
+        val name = table("players")
+        database.repository<PlayerV1, String>(name).getOrThrow().insert(PlayerV1("steve", 5)).getOrThrow()
+
+        val v2 = database.repository<PlayerV2, String>(name).getOrThrow()
+        v2.update(field(PlayerV2::id) eq "steve", field(PlayerV2::kills) plus 1).getOrThrow()
+
+        assertEquals(PlayerV2("steve", 5, kills = 1), v2.findById("steve").getOrThrow())
+        assertEquals(1L, v2.count(field(PlayerV2::displayName) eq "").getOrThrow())
+        assertFalse(checkNotNull(database.inspect(name).getOrThrow()).columns.single { it.name == "kills" }.isNullable)
+    }
+
+    @Test
+    fun `rows a nullable column of a required property left null are filled with its default when the repository opens`() = real {
+        val name = table("players")
+        database.repository<PlayerV1, String>(name).getOrThrow().insert(PlayerV1("steve", 5)).getOrThrow()
+        execute("ALTER TABLE ${database.quote(name)} ADD COLUMN ${database.quote("kills")} INTEGER")
+
+        assertTrue("kills" in database.plan<PlayerV2, String>(name).getOrThrow().filledColumns.map { it.column })
+        val v2 = database.repository<PlayerV2, String>(name).getOrThrow()
+
+        assertEquals(1L, v2.count(field(PlayerV2::kills) eq 0).getOrThrow())
+        assertTrue(database.plan<PlayerV2, String>(name).getOrThrow().isCurrent)
+    }
+
+    @Test
+    fun `caseWhen rolls a daily counter over in one statement and the other assignments still apply`() = real {
+        val counters = database.repository<DailyCounter, String>(table("counters")).getOrThrow()
+        counters.insertAll(listOf(DailyCounter("a", 3, "d1", 3), DailyCounter("b", 5, "d2", 5))).getOrThrow()
+        val daily = field(DailyCounter::daily)
+        val day = field(DailyCounter::day)
+
+        val updated = counters.update(
+            daily ge 0,
+            caseWhen(day eq "d2", daily plus 1, daily setTo 1),
+            field(DailyCounter::total) plus 1,
+            day setTo "d2",
+        ).getOrThrow()
+
+        assertEquals(2, updated)
+        assertEquals(DailyCounter("a", 1, "d2", 4), counters.findById("a").getOrThrow())
+        assertEquals(DailyCounter("b", 6, "d2", 6), counters.findById("b").getOrThrow())
+    }
+
+    @Test
+    fun `an index already there under another name counts as the declared one and the engine is named`() = real {
+        val name = table("votes")
+        database.repository<Vote, Long>(name).getOrThrow()
+        execute("CREATE INDEX ${database.quote("${name}_by_hand")} ON ${database.quote(name)} (${database.quote("day")})")
+        val declared = RepositoryOptions(tableIndexes { index("day") })
+
+        assertEquals(emptyList<String>(), database.plan<Vote, Long>(name, declared).getOrThrow().createdIndexes)
+        database.repository<Vote, Long>(name, declared).getOrThrow()
+
+        assertEquals(1, checkNotNull(database.inspect(name).getOrThrow()).indexes.count { it.columns == listOf("day") })
+        assertTrue(database.engine != null)
+    }
+
+    // MySQL and MariaDB refuse, in strict mode, an insert that leaves out a NOT NULL column with no default.
+    private suspend fun insertLeavingOut(table: String, sql: String) {
+        database.connection { connection ->
+            connection.createStatement().use { statement ->
+                if (database.engine == DatabaseEngine.MYSQL || database.engine == DatabaseEngine.MARIADB) {
+                    statement.execute("SET SESSION sql_mode = 'STRICT_ALL_TABLES'")
+                }
+                statement.executeUpdate("INSERT INTO ${database.quote(table)} $sql")
+            }
+        }.getOrThrow()
+    }
+
+    @Test
+    fun `code that does not know the added columns can still insert, in strict mode too`() = real {
+        val name = table("players")
+        database.repository<PlayerV1, String>(name).getOrThrow().insert(PlayerV1("steve", 5)).getOrThrow()
+        val v2 = database.repository<PlayerV2, String>(name).getOrThrow()
+
+        insertLeavingOut(name, "(${database.quote("id")}, ${database.quote("coins")}) VALUES ('alex', 3)")
+
+        assertEquals(PlayerV2("alex", 3), v2.findById("alex").getOrThrow())
+        assertEquals(2L, v2.count(field(PlayerV2::displayName) eq "").getOrThrow())
+    }
+
+    @Test
+    fun `a backfill derives the old rows' values from another column, and later inserts that leave it out still succeed`() = real {
+        val name = table("players")
+        database.repository<PlayerV1, String>(name).getOrThrow()
+            .insertAll(listOf(PlayerV1("steve", 5), PlayerV1("alex", 0))).getOrThrow()
+        val veteran = field(RewardedPlayer::veteran)
+        val rank = field(RewardedPlayer::rank)
+        val coins = field(RewardedPlayer::coins)
+        val options = RepositoryOptions(
+            backfills = listOf(
+                Backfill.of(caseWhen(coins gt 0, veteran setTo true, veteran setTo false)),
+                Backfill.of(caseWhen(coins gt 0, rank setTo "veteran", rank setTo "member")),
+            ),
+        )
+
+        val plan = database.plan<RewardedPlayer, String>(name, options).getOrThrow()
+        val players = database.repository<RewardedPlayer, String>(name, options).getOrThrow()
+        val current = database.plan<RewardedPlayer, String>(name, options).getOrThrow()
+        insertLeavingOut(name, "(${database.quote("id")}, ${database.quote("coins")}) VALUES ('new', 9)")
+
+        assertEquals(listOf("veteran", "rank").map { ColumnFill(it, ColumnFill.Source.BACKFILL) }, plan.filledColumns)
+        assertEquals(RewardedPlayer("steve", 5, veteran = true, rank = "veteran"), players.findById("steve").getOrThrow())
+        assertEquals(RewardedPlayer("alex", 0, veteran = false, rank = "member"), players.findById("alex").getOrThrow())
+        assertEquals(RewardedPlayer("new", 9), players.findById("new").getOrThrow())
+        assertTrue(current.isCurrent, current.toString())
     }
 }
