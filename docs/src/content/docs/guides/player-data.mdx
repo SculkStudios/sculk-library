@@ -25,7 +25,8 @@ dependencies {
     implementation("studio.sculk:sculk-playerdata-paper")
     // Velocity
     implementation("studio.sculk:sculk-playerdata-velocity")
-    // and a database driver module, such as sculk-data-sqlite, for the SQL store
+    // and a database driver module, such as sculk-data-sqlite,
+    // for the SQL store
     implementation("studio.sculk:sculk-data-sqlite")
 }
 ```
@@ -263,8 +264,14 @@ class CoinsPlugin : SculkPaperPlugin() {
             executes {
                 for (target in this[targets]) {
                     val id = target.id ?: continue
-                    playerData.edit(id) { it.copy(coins = it.coins + this[amount]) }
-                        .getOrElse { fail("<danger>Could not save <name>.", "name" to target.name) }
+                    playerData
+                        .edit(id) { it.copy(coins = it.coins + this[amount]) }
+                        .getOrElse {
+                            fail(
+                                "<danger>Could not save <name>.",
+                                "name" to target.name,
+                            )
+                        }
                 }
                 reply("<success>Gave <amount> coins.", "amount" to this[amount])
             }
@@ -319,8 +326,14 @@ do. Its profile carries its own key, so the default must set it, and the store r
 holding another player's key:
 
 ```kotlin
-val accounts = database.repository<Account, String>("player_accounts").getOrThrow()
-val store = PlayerStore.rows(accounts, key = UUID::toString, keyOf = Account::uuid)
+val accounts = database
+    .repository<Account, String>("player_accounts")
+    .getOrThrow()
+val store = PlayerStore.rows(
+    accounts,
+    key = UUID::toString,
+    keyOf = Account::uuid,
+)
 val playerData = PlayerData.open(
     sculk.scope,
     PlayerDataSettings("accounts"),
@@ -353,7 +366,9 @@ made elsewhere. A **counter** cannot lose one.
 A counter is a `Long` property of a profile kept by the row store, which needs its database for it:
 
 ```kotlin
-val votes = PlayerCounter("votes", Voter::votes) { voter, count -> voter.copy(votes = count) }
+val votes = PlayerCounter("votes", Voter::votes) { voter, count ->
+    voter.copy(votes = count)
+}
 val store = PlayerStore.rows(
     database,
     voters,
@@ -397,7 +412,10 @@ still saving it, so B plays on the old copy, and whichever of the two saves last
 ```kotlin
 val playerData = PlayerData.open(
     sculk.scope,
-    PlayerDataSettings("coins", handoff = PlayerHandoff(serverId = "survival-1")),
+    PlayerDataSettings(
+        "coins",
+        handoff = PlayerHandoff(serverId = "survival-1"),
+    ),
     store,
     sculk,
 ) { Profile() }.getOrThrow()
@@ -548,15 +566,20 @@ data class VoteSettings(
     val database: DatabaseConfig = DatabaseConfig(),
 )
 
-val VOTES = PlayerCounter("votes", Voter::votes) { voter, count -> voter.copy(votes = count) }
+val VOTES = PlayerCounter("votes", Voter::votes) { voter, count ->
+    voter.copy(votes = count)
+}
 
 class VotesPlugin : SculkPaperPlugin() {
     lateinit var voters: PlayerData<Voter>
 
     override suspend fun start() {
-        val settings = SculkConfig.load<VoteSettings>(dataPath.resolve("config.yml"))
-            .getOrThrow().value
-        // The backend's node name is its name in velocity.toml, and its server id.
+        val settings = SculkConfig
+            .load<VoteSettings>(dataPath.resolve("config.yml"))
+            .getOrThrow()
+            .value
+        // The backend's node name is its name in velocity.toml,
+        // and its server id.
         val network = Network.open(
             sculk.scope,
             NetworkSettings(settings.serverId, Secret(settings.networkSecret)),
@@ -566,7 +589,9 @@ class VotesPlugin : SculkPaperPlugin() {
             sculk.scope,
             settings.database.toSettings(dataPath, Sqlite, MySql).getOrThrow(),
         ).getOrThrow()
-        val repository = database.repository<Voter, String>("voters").getOrThrow()
+        val repository = database
+            .repository<Voter, String>("voters")
+            .getOrThrow()
         val store = PlayerStore.rows(
             database,
             repository,
@@ -576,7 +601,10 @@ class VotesPlugin : SculkPaperPlugin() {
         )
         voters = PlayerData.open(
             sculk.scope,
-            PlayerDataSettings("voters", handoff = PlayerHandoff(network = network)),
+            PlayerDataSettings(
+                "voters",
+                handoff = PlayerHandoff(network = network),
+            ),
             store,
             sculk,
         ) { id -> Voter(id.toString()) }.getOrThrow()
@@ -591,8 +619,11 @@ class VotesPlugin : SculkPaperPlugin() {
 
 ```kotlin title="On the proxy (Velocity)" host=ProxyPlugin
 override suspend fun start() {
-    val secret = Secret(Files.readString(dataDirectory.resolve("network.secret")).trim())
-    // Plugin messages between backends pass through the proxy, which relays them.
+    val secret = Secret(
+        Files.readString(dataDirectory.resolve("network.secret")).trim(),
+    )
+    // Plugin messages between backends pass through the proxy,
+    // which relays them.
     Network.open(
         sculk.scope,
         NetworkSettings(Network.PROXY, secret),
@@ -605,7 +636,10 @@ The proxy holds no playerData. A vote it receives goes straight to the database,
 
 ```kotlin title="A vote on the proxy"
 val id = uuid.toString()
-val added = voters.update(field<String>("uuid") eq id, field<Long>("votes") plus 1L).getOrThrow()
+val added = voters.update(
+    field<String>("uuid") eq id,
+    field<Long>("votes") plus 1L,
+).getOrThrow()
 if (added == 0) voters.insert(Voter(id, votes = 1)).getOrThrow()
 ```
 

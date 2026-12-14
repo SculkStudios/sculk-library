@@ -358,7 +358,9 @@ trail, and the power it flies with. Build one in code, or read one from configur
 
 ```kotlin
 val gold = FireworkSpec.of(FireworkEffect.Type.STAR, Color.ORANGE, Color.YELLOW)
-val show = FireworkSpec.parse("ball_large #ff5555,gold fade=white trail flicker; star aqua power=2").getOrThrow()
+val show = FireworkSpec.parse(
+    "ball_large #ff5555,gold fade=white trail flicker; star aqua power=2",
+).getOrThrow()
 
 effects.launch(show, altar)
 effects.burst(gold.withPower(0), altar.clone().add(0.0, 3.0, 0.0))

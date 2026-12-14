@@ -201,7 +201,8 @@ methods override theirs.
 ```kotlin title="build.gradle.kts"
 sculk {
     obfuscate {
-        keep("com.example.shop.api.**")          // a public API other plugins call
+        // a public API other plugins call
+        keep("com.example.shop.api.**")
         rule("-keepnames class com.example.shop.Reflected")
         rulesFile("proguard-rules.pro")
     }
@@ -342,15 +343,20 @@ obfuscation, and report in the same `doctor.txt` and `doctor.json`; an error fai
 ```kotlin title="build.gradle.kts"
 sculk {
     doctor {
-        forbidPackages("com.vexsoftware", "com/nexomc/")      // nothing may be shaded from these
-        requireStrings("%%__USER__%%", "%%__NONCE__%%")      // some class must still hold each string
+        // nothing may be shaded from these
+        forbidPackages("com.vexsoftware", "com/nexomc/")
+        // some class must still hold each string
+        requireStrings("%%__USER__%%", "%%__NONCE__%%")
         forbidStrings("http://localhost")
         relocated("org.bstats", "com.example.shop.libs.bstats")
-        maxClassVersion = 65                                  // Java 21
-        requireMetadataVersion()                              // the metadata declares sculk { pluginVersion }
+        maxClassVersion = 65 // Java 21
+        // the metadata declares sculk { pluginVersion }
+        requireMetadataVersion()
 
         check("shop:no-bundled-votifier") { jar ->
-            jar.classNames.filter { it.startsWith("com.vexsoftware.") }.map { "The jar shades $it." }
+            jar.classNames
+                .filter { it.startsWith("com.vexsoftware.") }
+                .map { "The jar shades $it." }
         }
     }
 }
@@ -409,7 +415,9 @@ object ConfigProbe {
     fun run() {
         val config = ShopConfig("hello", 3)
         val text = Json.encodeToString(ShopConfig.serializer(), config)
-        check(Json.decodeFromString(ShopConfig.serializer(), text) == config) { "The config did not survive: $text" }
+        check(Json.decodeFromString(ShopConfig.serializer(), text) == config) {
+            "The config did not survive: $text"
+        }
     }
 }
 ```

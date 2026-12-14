@@ -99,7 +99,8 @@ proxy too:
 // From config.yml: prizes: { diamond: 5, emerald: 15, iron: 80 }
 val wheel = WeightedTable(mapOf("diamond" to 5, "emerald" to 15, "iron" to 80))
 
-wheel.odds() // {diamond=0.05, emerald=0.15, iron=0.8}, in entry order, summing to 1
+// {diamond=0.05, emerald=0.15, iron=0.8}, in entry order, summing to 1
+wheel.odds()
 val prize = wheel.pick()
 val threeDifferent = wheel.pickDistinct(3)
 ```

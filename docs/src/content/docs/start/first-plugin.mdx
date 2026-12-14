@@ -107,7 +107,9 @@ data class Warp(
 ) {
     /** Where the warp leads, or null while its world is not loaded. */
     fun location(): Location? =
-        WorldKeys.world(WorldKey(world))?.let { Location(it, x, y, z, yaw, pitch) }
+        WorldKeys.world(WorldKey(world))?.let {
+            Location(it, x, y, z, yaw, pitch)
+        }
 
     companion object {
         fun at(name: String, player: Player): Warp {
@@ -595,7 +597,9 @@ data class Warp(
 ) {
     /** Where the warp leads, or null while its world is not loaded. */
     fun location(): Location? =
-        WorldKeys.world(WorldKey(world))?.let { Location(it, x, y, z, yaw, pitch) }
+        WorldKeys.world(WorldKey(world))?.let {
+            Location(it, x, y, z, yaw, pitch)
+        }
 
     companion object {
         fun at(name: String, player: Player): Warp {

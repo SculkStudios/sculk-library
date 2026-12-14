@@ -108,7 +108,9 @@ val receiverPort = doctorCheck<ReceiverFacts>(
 }
 
 // The lambda receives the facts Sculk collected, as `it`, and reads your own.
-doctor.register(listOf(receiverPort)) { ReceiverFacts(port = 8192, listening = true) }
+doctor.register(listOf(receiverPort)) {
+    ReceiverFacts(port = 8192, listening = true)
+}
 ```
 
 - Ids are namespaced, `myplugin:name`, in lower-case letters, digits, `_`, `.` and `-`, so they never

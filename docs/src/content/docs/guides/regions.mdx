@@ -36,11 +36,29 @@ import studio.sculk.region.Sphere
 
 val overworld = WorldKey("minecraft:overworld")
 val spawn = Cuboid.between(overworld, -50, -64, -50, 50, 320, 50)
-val dome = Sphere(overworld, centerX = 200, centerY = 70, centerZ = 0, radius = 30.0)
-val pit = Cylinder(overworld, centerX = 0, centerZ = 400, radius = 12.0, minY = 0, maxY = 80)
+val dome = Sphere(
+    overworld,
+    centerX = 200,
+    centerY = 70,
+    centerZ = 0,
+    radius = 30.0,
+)
+val pit = Cylinder(
+    overworld,
+    centerX = 0,
+    centerZ = 400,
+    radius = 12.0,
+    minY = 0,
+    maxY = 80,
+)
 val plot = Polygon(
     overworld,
-    listOf(ColumnPosition(0, 0), ColumnPosition(20, 0), ColumnPosition(20, 10), ColumnPosition(0, 20)),
+    listOf(
+        ColumnPosition(0, 0),
+        ColumnPosition(20, 0),
+        ColumnPosition(20, 10),
+        ColumnPosition(0, 20),
+    ),
     minY = -64,
     maxY = 320,
 )
@@ -125,18 +143,26 @@ import org.bukkit.event.block.BlockPlaceEvent
 import org.bukkit.event.entity.EntityDamageByEntityEvent
 
 sculk.events.listen<BlockBreakEvent> { event ->
-    if (regions.at(event.block.location).flag(BUILD) == false && !event.player.hasPermission("spawn.build")) {
+    if (regions.at(event.block.location).flag(BUILD) == false &&
+        !event.player.hasPermission("spawn.build")
+    ) {
         event.isCancelled = true
     }
 }
 sculk.events.listen<BlockPlaceEvent> { event ->
-    if (regions.at(event.block.location).flag(BUILD) == false && !event.player.hasPermission("spawn.build")) {
+    if (regions.at(event.block.location).flag(BUILD) == false &&
+        !event.player.hasPermission("spawn.build")
+    ) {
         event.isCancelled = true
     }
 }
 sculk.events.listen<EntityDamageByEntityEvent> { event ->
     val victim = event.entity as? Player ?: return@listen
-    if (event.damager is Player && regions.at(victim.location).flag(PVP) == false) event.isCancelled = true
+    if (event.damager is Player &&
+        regions.at(victim.location).flag(PVP) == false
+    ) {
+        event.isCancelled = true
+    }
 }
 regions.events.observe<RegionEntered> { entry ->
     entry.region.flag(GREETING)?.let { entry.player.send(it) }
@@ -181,12 +207,19 @@ val arena = Region("arena", Sphere(overworld, 200, 70, 0, radius = 30.0))
 regions.index.put(arena)
 
 regions.events.listen<RegionLeft> { exit ->
-    if (exit.region.name == "arena" && exit.player.uniqueId in fighting && exit.cause.isCancellable) {
+    if (exit.region.name == "arena" &&
+        exit.player.uniqueId in fighting &&
+        exit.cause.isCancellable
+    ) {
         exit.isCancelled = true
     }
 }
 regions.events.listen<RegionEntered> { entry ->
-    if (entry.region.name == "arena" && matchRunning && entry.player.uniqueId !in fighting && entry.cause.isCancellable) {
+    if (entry.region.name == "arena" &&
+        matchRunning &&
+        entry.player.uniqueId !in fighting &&
+        entry.cause.isCancellable
+    ) {
         entry.isCancelled = true
     }
 }
@@ -197,7 +230,10 @@ your observers. React there, for example by teleporting them out:
 
 ```kotlin
 regions.events.observe<RegionEntered> { entry ->
-    if (entry.region.name == "arena" && matchRunning && entry.player.uniqueId !in fighting) {
+    if (entry.region.name == "arena" &&
+        matchRunning &&
+        entry.player.uniqueId !in fighting
+    ) {
         entry.player.teleportAsync(location)
     }
 }
@@ -255,7 +291,8 @@ import studio.sculk.execution.ExecutionContext
 import studio.sculk.region.RegionConfig
 
 val file = dataPath.resolve("regions.yml")
-val loaded = withContext(sculk.scope.execution.dispatcher(ExecutionContext.Async)) {
+val asyncDispatcher = sculk.scope.execution.dispatcher(ExecutionContext.Async)
+val loaded = withContext(asyncDispatcher) {
     RegionConfig.load(file, listOf(BUILD, PVP, GREETING))
 }
 when (loaded) {
@@ -329,16 +366,20 @@ import studio.sculk.testkit.FakeRuntime
 val runtime = FakeRuntime().apply { start() }
 val regions = FakeRegions(runtime.scope)
 regions.index.put(arena)
-regions.events.listen<RegionLeft> { exit -> if (exit.cause.isCancellable) exit.isCancelled = true }
+regions.events.listen<RegionLeft> { exit ->
+    if (exit.cause.isCancellable) exit.isCancelled = true
+}
 
 regions.join(player, overworld, 200.0, 70.0, 0.0)
-check(!regions.move(player, overworld, 300.0, 70.0, 0.0)) // refused: still in the arena
+// Refused: the player is still in the arena.
+check(!regions.move(player, overworld, 300.0, 70.0, 0.0))
 check("arena" in regions.regions(player))
 
 val selections = FakeSelections()
 selections.click(player, overworld, 0, 64, 0, left = true)
 selections.click(player, overworld, 10, 70, 10, left = false)
-check(selections.selection(player) == Cuboid.between(overworld, 0, 64, 0, 10, 70, 10))
+val expected = Cuboid.between(overworld, 0, 64, 0, 10, 70, 10)
+check(selections.selection(player) == expected)
 runtime.close()
 ```
 

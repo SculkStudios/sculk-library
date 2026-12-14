@@ -323,7 +323,11 @@ private val points = command("points") {
     val amount = integer("amount", min = 0)
     executes {
         val player = this[target]
-        reply("<success>Set <name>'s points to <amount>.", "name" to player.name, "amount" to this[amount])
+        reply(
+            "<success>Set <name>'s points to <amount>.",
+            "name" to player.name,
+            "amount" to this[amount],
+        )
     }
 }
 ```

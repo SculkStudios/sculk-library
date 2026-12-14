@@ -74,9 +74,12 @@ kills.add(player.uniqueId, 1.0)                        // one more kill
 parkour.recordBest(player.uniqueId, seconds)           // keeps the faster time
 kills.record(player.uniqueId, 0.0)                     // sets a score outright
 
-val top = kills.top(10).getOrNull().orEmpty()          // the first ten, best first
-val mine = kills.entry(player.uniqueId).getOrNull()    // rank and score, or null
-val near = kills.around(player.uniqueId, 2).getOrNull().orEmpty() // two above, me, two below
+// the first ten, best first
+val top = kills.top(10).getOrNull().orEmpty()
+// rank and score, or null
+val mine = kills.entry(player.uniqueId).getOrNull()
+// two above, me, two below
+val near = kills.around(player.uniqueId, 2).getOrNull().orEmpty()
 val page = kills.page(rank = 11, count = 10).getOrNull().orEmpty()
 ```
 
@@ -94,7 +97,11 @@ import studio.sculk.leaderboard.ScoreOrder
 import studio.sculk.leaderboard.TieOrder
 
 val votes = LeaderboardSettings("votes", ties = TieOrder.LATEST_FIRST)
-val race = LeaderboardSettings("race", order = ScoreOrder.LOWEST_FIRST, ties = TieOrder.EARLIEST_FIRST)
+val race = LeaderboardSettings(
+    "race",
+    order = ScoreOrder.LOWEST_FIRST,
+    ties = TieOrder.EARLIEST_FIRST,
+)
 ```
 
 | `ties` | Equal scores rank | For |
@@ -125,7 +132,10 @@ import studio.sculk.leaderboard.ScoreOrder
 val weekly = LeaderboardSettings(
     "parkour-weekly",
     order = ScoreOrder.LOWEST_FIRST,
-    period = LeaderboardPeriod.Weekly(ZoneId.of("Europe/Amsterdam"), firstDay = DayOfWeek.MONDAY),
+    period = LeaderboardPeriod.Weekly(
+        ZoneId.of("Europe/Amsterdam"),
+        firstDay = DayOfWeek.MONDAY,
+    ),
     keepPeriods = 2,
 )
 ```
@@ -142,7 +152,11 @@ val weekly = LeaderboardSettings(
 ```kotlin
 import studio.sculk.leaderboard.LeaderboardPlaceholders
 
-val tags = LeaderboardPlaceholders.register(placeholders, kills, playerKey = { it })
+val tags = LeaderboardPlaceholders.register(
+    placeholders,
+    kills,
+    playerKey = { it },
+)
 ```
 
 This registers, for each position up to the snapshot size, `<top_kills_1_name>` and `<top_kills_1_score>`, and,
@@ -170,7 +184,11 @@ val board = scene {
     text("title", "<primary>Top killers") {
         transform = Transform(translation = Vec3(0f, 2.3f, 0f))
     }
-    lines("top", tags.lines("<gray><rank>.</gray> <name> <gray>-</gray> <score>"), top = Vec3(0f, 2f, 0f))
+    lines(
+        "top",
+        tags.lines("<gray><rank>.</gray> <name> <gray>-</gray> <score>"),
+        top = Vec3(0f, 2f, 0f),
+    )
 }
 scenes.spawn(board, Anchor.at(spawnLocation)).getOrThrow()
 ```
@@ -215,7 +233,8 @@ import studio.sculk.leaderboard.LeaderboardSettings
 import studio.sculk.leaderboard.LeaderboardStore
 import studio.sculk.leaderboard.TieOrder
 
-// The plugin's existing table: vote_players(uuid VARCHAR(36) PRIMARY KEY, votes INT, lastVote BIGINT).
+// The plugin's existing table:
+// vote_players(uuid VARCHAR(36) PRIMARY KEY, votes INT, lastVote BIGINT).
 val voters = LeaderboardStore.query(
     database,
     table = "vote_players",
@@ -301,7 +320,11 @@ class KillsTest {
     @Test
     fun `a new day starts an empty board`() = runTest {
         val clock = FakeClock()
-        val kills = FakeLeaderboard(LeaderboardSettings("kills", period = LeaderboardPeriod.Daily()), LeaderboardKey.STRING, clock = clock)
+        val kills = FakeLeaderboard(
+            LeaderboardSettings("kills", period = LeaderboardPeriod.Daily()),
+            LeaderboardKey.STRING,
+            clock = clock,
+        )
         kills.add("alice", 1.0).getOrThrow()
         clock.advance(1.days)
         assertEquals(0L, kills.size().getOrThrow())

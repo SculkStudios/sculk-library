@@ -76,7 +76,8 @@ val template = LegacyText.mixedToTemplate(
     "&a{player} voted on <click:open_url:'https://example.com'>%site%</click>!",
     placeholders = setOf("player", "site"),
 )
-// <green><player> voted on <click:open_url:'https://example.com'><site></click>!</green>
+// <green><player> voted on
+// <click:open_url:'https://example.com'><site></click>!</green>
 ```
 
 A click whose whole URL is one of those placeholders, `<click:open_url:'{url}'>vote</click>`, becomes
@@ -101,9 +102,15 @@ import studio.sculk.text.TextHover
 
 @OptIn(SculkExperimental::class)
 fun voteLine(siteName: String, siteUrl: String): Component {
-    val link = TextActions.openUrl(siteUrl).getOrElse { return Component.text(siteName) }
+    val link = TextActions.openUrl(siteUrl)
+        .getOrElse { return Component.text(siteName) }
     val tip = TextHover.text(Component.text("Opens $siteUrl"))
-    return Text.DEFAULT.render("<tip><link>Vote on <site></link></tip>", "link" to link, "tip" to tip, "site" to siteName)
+    return Text.DEFAULT.render(
+        "<tip><link>Vote on <site></link></tip>",
+        "link" to link,
+        "tip" to tip,
+        "site" to siteName,
+    )
 }
 ```
 
@@ -184,12 +191,26 @@ import studio.sculk.text.toClock
 import studio.sculk.text.toOrdinal
 import studio.sculk.text.toRoman
 
-player.send("<muted>Try again in <time>.", "time" to cooldown.humanize())            // 2h 5m
-player.send("<muted>Ban lifts in <time>.", "time" to DurationFormat.LONG.format(ban)) // 1 day, 3 hours
-player.sendActionBar(Text.DEFAULT.render("<primary><clock>", "clock" to remaining.toClock())) // 04:59, then 1:02:03
-player.send("<muted>Last seen <when>.", "when" to RelativeTime.DEFAULT.format(lastSeen, now)) // 3 minutes ago
-player.send("<muted>You finished <place>.", "place" to place.toOrdinal())              // 1st, 22nd, 13th
-player.send("<muted>Sharpness <level>", "level" to level.toRoman())                    // XIV
+// 2h 5m
+player.send("<muted>Try again in <time>.", "time" to cooldown.humanize())
+// 1 day, 3 hours
+player.send(
+    "<muted>Ban lifts in <time>.",
+    "time" to DurationFormat.LONG.format(ban),
+)
+// 04:59, then 1:02:03
+player.sendActionBar(
+    Text.DEFAULT.render("<primary><clock>", "clock" to remaining.toClock()),
+)
+// 3 minutes ago
+player.send(
+    "<muted>Last seen <when>.",
+    "when" to RelativeTime.DEFAULT.format(lastSeen, now),
+)
+// 1st, 22nd, 13th
+player.send("<muted>You finished <place>.", "place" to place.toOrdinal())
+// XIV
+player.send("<muted>Sharpness <level>", "level" to level.toRoman())
 ```
 
 A duration shows at most `maxParts` parts, counted from the largest that is not zero, between
@@ -221,9 +242,16 @@ import studio.sculk.text.Ordinals
 import studio.sculk.text.RelativeTime
 
 val locale = player.locale()
-player.sendMessage(DurationFormat.LONG.render(cooldown, messages.translations, locale)) // 2 uur en 5 minuten
-player.sendMessage(RelativeTime.DEFAULT.render(lastSeen, now, messages.translations, locale)) // 3 minuten geleden
-player.sendMessage(Ordinals.render(place, messages.translations, locale)) // 1e
+// 2 uur en 5 minuten
+player.sendMessage(
+    DurationFormat.LONG.render(cooldown, messages.translations, locale),
+)
+// 3 minuten geleden
+player.sendMessage(
+    RelativeTime.DEFAULT.render(lastSeen, now, messages.translations, locale),
+)
+// 1e
+player.sendMessage(Ordinals.render(place, messages.translations, locale))
 ```
 
 Parts are `duration.<part>` (`years`, `weeks`, `days`, `hours`, `minutes`, `seconds`, `milliseconds`)
