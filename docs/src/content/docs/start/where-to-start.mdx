@@ -1,0 +1,120 @@
+---
+title: Where to start
+description: "Every Sculk module by what you want to build: the artifact to add, the call that starts it, one line of code and the guide that covers it."
+---
+
+Find what you want to build, add the artifact, make the call in `start()`, and read the guide. Every
+artifact is `studio.sculk:<artifact>` with the version from the BOM, the catalog or the
+[Gradle plugin](/start/gradle-plugin/), where `sculk { modules("paper", "regions") }` names them
+without the `sculk-` prefix. In the one-line column `sculk` is the plugin's runtime and `player` a
+player you hold. A module marked experimental needs `sculk { optInExperimental() }` or
+`@OptIn(SculkExperimental::class)`; see [API stability](/reference/api-stability/).
+
+Not sure where a feature lives? The [cheat sheet](/reference/cheat-sheet/) has a working line for most
+of them, and the [lobby example](/start/examples/) uses the 6.2 modules together in one small plugin.
+
+## The plugin itself
+
+| I want to | Add | Start with | One line | Guide |
+| --- | --- | --- | --- | --- |
+| Write a Paper, Folia or Canvas plugin | `sculk-paper` | `SculkPaperPlugin` | `class MyPlugin : SculkPaperPlugin()` | [Your first plugin](/start/first-plugin/) |
+| Write a Velocity plugin | `sculk-velocity` | `SculkVelocityPlugin` | `class MyProxyPlugin(...) : SculkVelocityPlugin(...)` | [Velocity](/start/velocity/) |
+| Every Paper module in one line | `sculk-paper-all` | the BOM or catalog | `implementation("studio.sculk:sculk-paper-all")` | [Installation](/start/installation/) |
+| Run code on the right thread, Folia included | `sculk-paper` | `withEntity`, `teleportTo` | `player.teleportTo(location)` | [Threading](/concepts/execution/) |
+| Repeat or delay a task, per player | `sculk-paper` | `repeating`, `everyPlayer` | `sculk.everyPlayer(every = 1.seconds) { }` | [Tasks](/concepts/tasks/) |
+| A cooldown per player or per key | `sculk-core` | `Cooldowns` | `Cooldowns<UUID>(30.minutes).tryUse(id)` | [Cooldowns](/concepts/tasks/#cooldowns) |
+| Run a console command | `sculk-paper` | `dispatch` | `sculk.dispatch("give Steve diamond 1")` | [Commands](/guides/commands/#running-a-console-command) |
+| Test without a server | `sculk-testkit` | `FakeCommandSource`, `FakeRuntime` | `CommandDispatcher().execute(source, "hello")` | [Testing](/concepts/testing/) |
+| Check a server for problems | `sculk-doctor-paper` | `/sculk doctor`, `doctorCheck` | `doctor.register(listOf(check)) { facts }` | [Doctor](/guides/doctor/) |
+| Tell owners about new versions | `sculk-updates` | `Updates.open` | `UpdateSource.Json(url, page = page)` | [Update checks](/guides/updates/) |
+
+## Commands, events and text
+
+| I want to | Add | Start with | One line | Guide |
+| --- | --- | --- | --- | --- |
+| Commands with typed arguments, cooldowns and help | `sculk-commands-paper` | `command`, `sculk.commands()` | `sculk.commands().register(spec)` | [Commands](/guides/commands/) |
+| Commands from annotations | `sculk-codegen-annotations` | `sculk { codegen() }` | `@Command("shop") class Shop` | [Annotated commands](/guides/codegen/) |
+| Listen to events, call my own | `sculk-events` | `sculk.events` | `sculk.events.listen<PlayerJoinEvent> { }` | [Events](/guides/events/) |
+| Permission nodes in one place | `sculk-permissions` | `PermissionGroup` | `sculk.permissions.register(MyPermissions)` | [Permissions](/guides/permissions/) |
+| Messages, MiniMessage, durations, translations | `sculk-text` | `send`, `Text` | `player.send("<primary>Hi <name>", "name" to name)` | [Text](/guides/text/) |
+| Placeholders for HUDs, PlaceholderAPI and MiniPlaceholders | `sculk-placeholders` | `PlaceholderRegistry` | `placeholders.global("server:online") { count }` | [Placeholders](/guides/placeholders/) |
+| Chat formatting and channels | `sculk-chat` | `Chat`, `ChatChannel` | `Chat(sculk, …)` | [Chat](/guides/chat/) |
+| A config file with comments and checks | `sculk-config` | `SculkConfig.load` | `SculkConfig.load<Settings>(path).getOrThrow()` | [Configs](/guides/config/) |
+| Edit the config in game | `sculk-config-admin` | `ConfigAdmin` | `ConfigAdmin(sculk, Dialogs(sculk), Menus(sculk))` | [Config editor](/guides/config-admin/) |
+
+## Player UI: menus, scoreboards, boss bars, holograms
+
+| I want to | Add | Start with | One line | Guide |
+| --- | --- | --- | --- | --- |
+| A GUI or menu, paged | `sculk-inventory` | `menu`, `Menus` | `Menus(sculk).show(player, menu, state)` | [GUIs and menus](/guides/menus/) |
+| A form or confirmation dialog | `sculk-dialogs` | `Dialogs` | `Dialogs(sculk).show(player, dialog)` | [Dialogs](/guides/dialogs/) |
+| Ask a player for text or a number | `sculk-prompts` | `Prompts` | `Prompts(sculk).text(player, "Name your town")` | [Prompts](/guides/prompts/) |
+| A scoreboard sidebar, tab list, nametags, per-player boss bars | `sculk-presentation` | `Huds`, `hud` | `Huds(sculk, placeholders).show(player, layout)` | [Scoreboards and HUD](/guides/hud/) |
+| Sidebars and nametags on Folia | `sculk-presentation-packets` | a packet backend | `Huds(sculk, placeholders)` draws through packets | [Packet-backed surfaces](/guides/hud/#packet-backed-surfaces) |
+| One boss bar many players share | `sculk-presentation` | `BossBars` | `BossBars(sculk).show("<primary>Event")` | [A boss bar for everyone](/guides/hud/#a-boss-bar-for-everyone-and-short-action-bar-messages) |
+| A short action bar message | `sculk-presentation` | `ActionBars` | `ActionBars(sculk).show(player, "<success>+1 vote")` | [Action bar messages](/guides/hud/#a-boss-bar-for-everyone-and-short-action-bar-messages) |
+| A teleport warmup or a lobby countdown | `sculk-presentation` | `Countdowns` | `Countdowns(sculk).warmup(player, 5.seconds)` | [Warmups and countdowns](/guides/countdowns/) |
+| A hologram, text display or floating item | `sculk-scenes` | `Scenes`, `scene` | `Scenes(sculk, placeholders).spawn(spec, anchor)` | [Holograms and displays](/guides/scenes/) |
+| NPCs with skins | `sculk-npcs` | `Npcs` | `Npcs(sculk).spawn(location, spec)` | [NPCs](/guides/npcs/) |
+| Particles, sounds, fireworks, screen effects | `sculk-effects` | `Effects` | `Effects(sculk).launch(firework, location)` | [Effects](/guides/effects/) |
+| A server resource pack | `sculk-resourcepack`, `-ktor` | `ResourcePacks`, `EmbeddedPackHost` | `ResourcePacks(sculk, listOf(joinPack))` | [Resource packs](/guides/resource-packs/) |
+| Packets: virtual entities, client blocks | `sculk-packets-api` and a backend | `packets(sculk)` | `packets(sculk).getOrThrow()` | [Packets](/guides/packets/) |
+
+## Items, worlds and minigames
+
+| I want to | Add | Start with | One line | Guide |
+| --- | --- | --- | --- | --- |
+| Items, heads, custom items | `sculk-items` | `item` | `item(Material.DIAMOND) { name = "<aqua>Gem" }` | [Items](/guides/items/) |
+| Recipes | `sculk-recipes` | `Recipes` | `Recipes(sculk).register(recipe)` | [Recipes](/guides/recipes/) |
+| Loot tables | `sculk-loot` | `Loot` | `Loot(sculk).register(table)` | [Loot](/guides/loot/) |
+| Advancements | `sculk-advancements` | `Advancements` | `Advancements(sculk).grant(player.uniqueId, key)` | [Advancements](/guides/advancements/) |
+| Registries and data-driven content | `sculk-registry` | `TypedKey` | `TypedKey.create(registry, key)` | [Registry](/guides/registry/) |
+| Worlds, chunks, block batches | `sculk-world` | `Worlds` | `Worlds(sculk).create(spec)` | [Worlds](/guides/world/) |
+| A region: spawn protection, enter and leave messages, arena bounds | `sculk-regions` | `Regions` | `Regions(sculk).index.put(region)` | [Regions](/guides/regions/) |
+| Entities and their data | `sculk-entity` | `Entities` | `Entities(sculk).sit(player, location)` | [Entities](/guides/entities/) |
+| A minigame: lobby, countdown, teams, arenas | `sculk-games-paper` | `gameSpec`, `PaperGames` | `PaperGames(sculk).games.start(spec)` | [Minigames](/guides/games/) |
+
+## Data, players and networks
+
+| I want to | Add | Start with | One line | Guide |
+| --- | --- | --- | --- | --- |
+| A database table | `sculk-data-sqlite`, `-mysql`, `-mariadb`, `-postgres` | `Database.open`, `repository` | `database.repository<Account, String>("accounts")` | [Databases](/guides/databases/) |
+| Player data: coins, stats, settings per player | `sculk-playerdata-paper` | `PlayerData.open` | `profiles.update(player) { it.copy(coins = it.coins + 1) }` | [Player data](/guides/player-data/) |
+| A leaderboard, top 10, daily or weekly | `sculk-leaderboards` | `Leaderboard.open` | `kills.add(player.uniqueId, 1.0)` | [Leaderboards](/guides/leaderboards/) |
+| A name to a UUID, a UUID to a skin | `sculk-profiles-paper` | `Profiles` | `Profiles(sculk).findId("Notch")` | [Profiles](/guides/profiles/) |
+| A cache in memory or in Valkey | `sculk-cache`, `-caffeine`, `-valkey` | `Cache.open` | `Cache.open<UUID, Profile>(sculk.scope, settings)` | [Caching](/guides/caching/) |
+| Keys and locks shared across servers | `sculk-valkey` | `ValkeyKeys`, `ValkeyLocks` | `keys.setIfAbsent(key, value, ttl = 1.days)` | [Networking](/guides/networking/#claim-once-across-servers) |
+| Messages between servers | `sculk-network`, `-valkey` | `Network.open` | `Network.open(sculk.scope, settings, transport)` | [Networking](/guides/networking/) |
+| Logins, transfers, cookies, MOTD | `sculk-connection-paper` | `PaperConnections` | `PaperConnections(sculk)` | [Connections](/guides/connections/) |
+| A web endpoint or dashboard | `sculk-web-ktor` | `WebServer.open` | `WebServer.open(scope, WebSettings(port = 8080))` | [Web](/guides/web/) |
+| A Discord bot | `sculk-discord-jda` | `DiscordBot.open` | `DiscordBot.open(sculk.scope, discord)` | [Discord](/guides/discord/) |
+
+## Other plugins
+
+| I want to | Add | Start with | One line | Guide |
+| --- | --- | --- | --- | --- |
+| Votes from server lists, with or without NuVotifier | `sculk-votifier-paper` | `votes`, `voteReceiver` | `votes(sculk).getOrThrow().observe { vote -> }` | [Votes](/guides/votes/) |
+| An economy through Vault | `sculk-vault` | `economy` | `economy(sculk)` | [Integrations](/guides/integrations/) |
+| LuckPerms groups and meta | `sculk-luckperms` | `luckPerms` | `luckPerms()` | [Integrations](/guides/integrations/) |
+| PlaceholderAPI and MiniPlaceholders | `sculk-placeholderapi`, `sculk-miniplaceholders` | `placeholderApi`, `miniPlaceholders` | `placeholderApi(sculk)` | [Integrations](/guides/integrations/) |
+| Bedrock players through Floodgate | `sculk-floodgate` | `bedrockPlayers` | `bedrockPlayers()` | [Integrations](/guides/integrations/) |
+| Nexo, Oraxen, ItemsAdder, CraftEngine items | `sculk-nexo` and the others | `nexoItems` and the others | `nexoItems(sculk)` | [Integrations](/guides/integrations/) |
+| WorldEdit selections and edits | `sculk-worldedit` | `worldEdit` | `worldEdit(sculk)` | [Integrations](/guides/integrations/) |
+| Client versions, server metrics | `sculk-viaversion`, `sculk-spark` | `clientVersions`, `serverMetrics` | `clientVersions()` | [Integrations](/guides/integrations/) |
+
+## Looking for something by another name
+
+- **Scoreboard**, **sidebar**, **tab list**, **nametag**: [Scoreboards and HUD](/guides/hud/).
+- **Boss bar**: per player in a [HUD](/guides/hud/), shared by many in
+  [`BossBars`](/guides/hud/#a-boss-bar-for-everyone-and-short-action-bar-messages), as a
+  [countdown](/guides/countdowns/).
+- **Hologram**, **text display**, **item display**, **floating text**: [Holograms and displays](/guides/scenes/).
+- **Warmup**, **teleport delay**, **countdown**: [Warmups and countdowns](/guides/countdowns/).
+- **Cooldown**: [per key](/concepts/tasks/#cooldowns), [per command](/guides/commands/#cooldowns-and-rate-limits).
+- **Minigame**, **arena**, **lobby**, **teams**: [Minigames](/guides/games/).
+- **Region**, **claim**, **spawn protection**, **WorldGuard-style flags**: [Regions](/guides/regions/).
+- **Leaderboard**, **top 10**, **ranking**: [Leaderboards](/guides/leaderboards/).
+- **Votes**, **Votifier**, **NuVotifier**, **vote rewards**: [Votes](/guides/votes/).
+- **Player data**, **profiles**, **stats**, **coins per player**: [Player data](/guides/player-data/).
+- **GUI**, **inventory menu**: [GUIs and menus](/guides/menus/).
+- **Bukkit scheduler**, **BukkitRunnable**: [Tasks](/concepts/tasks/) and [From BukkitScheduler](/migrate/scheduling/).
