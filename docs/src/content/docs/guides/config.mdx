@@ -99,7 +99,9 @@ of the two it means, and Bukkit habits such as `config.getString(...)` stop comp
 - **Saves without overwriting the operator.** `save(value)` and `update(changes)` run every check a
   load runs, keep comments, order and unknown keys, and write atomically. If the file changed on
   disk since it was last read, they fail with `ConfigConflict` and write nothing. `reload`, `save`
-  and `update` block on file I/O, so never call them on a tick thread.
+  and `update` block on file I/O, so never call them on a tick thread. `check(changes)`
+  (experimental) runs the checks `update` would and returns the value it would save, writing nothing
+  and reading no file, for an editor that checks each value as it is entered.
 - **Migrations.** `version` and `migration(from) { rename; remove; set; transform }` upgrade old
   files while keeping comments; the original is backed up first. `rename` moves a key between any
   two dotted paths, creating sections on the way and removing the ones it leaves empty:
