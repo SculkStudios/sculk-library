@@ -146,14 +146,28 @@ public class ValkeyLocks(
         val key = "lock:$name"
         // Timed from before the request, so the lease is never thought to last longer than it does.
         val sentAt = clock.monotonicNanos()
-        return when (val claimed = keys.setIfAbsent(key, token, lease)) {
-            is SculkFailure -> claimed
+        val claimed = try {
+            keys.setIfAbsent(key, token, lease)
+        } catch (cancelled: CancellationException) {
+            abandon(key, token)?.let(cancelled::addSuppressed)
+            throw cancelled
+        }
+        return when (claimed) {
+            is SculkFailure -> claimed.also { abandon(key, token) }
 
             is SculkResult.Success -> SculkResult.success(
                 if (claimed.value) ValkeyLock(name, lease, keys, clock, releasing, key, token, sentAt) else null,
             )
         }
     }
+
+    /**
+     * Deletes [key] while it holds [token]: a claim that failed or was cancelled may still have set it,
+     * and nothing else could free it before its lease ran out. Best effort, bounded by the command
+     * timeout; a failed delete is ignored and the lease frees the key. Returns what the delete threw.
+     */
+    private suspend fun abandon(key: String, token: String): Throwable? =
+        withContext(NonCancellable) { runCatching { keys.compareAndDelete(key, token) } }.exceptionOrNull()
 
     private fun hold(lock: ValkeyLock, scope: SculkScope) {
         scope.resources.own(lock)

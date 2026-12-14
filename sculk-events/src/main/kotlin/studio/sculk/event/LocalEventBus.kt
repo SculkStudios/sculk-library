@@ -24,7 +24,10 @@ import kotlin.time.Duration
  * priority order, then [observe] handlers start in the firer's context.
  *
  * A handler registered for a type also receives its subtypes. Handlers belong to [scope] and stop
- * when it closes. Thread-safe.
+ * when it closes. An event is cancelled when it is a [Cancellable] or a Bukkit
+ * `org.bukkit.event.Cancellable` that a handler cancelled, or a Velocity `ResultedEvent` whose result
+ * is set and not allowed, so Paper and Velocity code tested here sees what the server decides.
+ * Thread-safe.
  */
 @SculkStable
 public class LocalEventBus(
@@ -109,9 +112,11 @@ public class LocalEventBus(
 
     /** Fires [event] as [fire] does; false when a handler cancelled it. */
     @SculkExperimental
-    override suspend fun call(event: Any): Boolean = (fire(event) as? Cancellable)?.isCancelled != true
+    override suspend fun call(event: Any): Boolean = !isCancelled(fire(event))
 
-    private fun skips(handler: Handler, event: Any): Boolean = !handler.includeCancelled && (event as? Cancellable)?.isCancelled == true
+    private fun skips(handler: Handler, event: Any): Boolean = !handler.includeCancelled && isCancelled(event)
+
+    private fun isCancelled(event: Any): Boolean = if (event is Cancellable) event.isCancelled else PlatformCancellation.isCancelled(event)
 
     private inline fun report(event: Any, action: () -> Unit) {
         try {

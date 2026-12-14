@@ -6,6 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **A lock claim that fails no longer blocks the lock until its lease runs out.** When `SET NX` reached Valkey
+  but its reply timed out, failed or was cancelled, `ValkeyLocks` gave up the attempt and left the key holding a
+  token nobody kept, so every server waited out the whole lease. The attempt now deletes its own token at once;
+  a lock another server holds is never touched.
+- **`LocalEventBus` decides Bukkit and Velocity events as the server does.** It read only Sculk's
+  `Cancellable`, so a plugin's own Bukkit event that a handler cancelled passed in tests while Paper reported it
+  cancelled. `call` and handlers registered without `includeCancelled` now honour Bukkit's
+  `org.bukkit.event.Cancellable` too. A Velocity `ResultedEvent` whose result is denied now reads as cancelled as
+  well, as it does on the proxy.
+
 ## [6.2.0]
 
 Sculk 6.2 adds what plugins kept building for themselves: player data, votes, leaderboards, regions, minigames,

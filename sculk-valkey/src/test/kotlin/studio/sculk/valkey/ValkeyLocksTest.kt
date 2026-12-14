@@ -2,6 +2,8 @@ package studio.sculk.valkey
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -22,6 +24,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import studio.sculk.SculkFailure
 import studio.sculk.SculkFailureException
+import studio.sculk.SculkResult
 import studio.sculk.execution.SculkScope
 import studio.sculk.getOrThrow
 import studio.sculk.testkit.FakeExecutor
@@ -29,6 +32,7 @@ import studio.sculk.time.SculkClock
 import studio.sculk.valkey.testing.FakeValkey
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -185,5 +189,55 @@ class ValkeyLocksTest {
         assertThrows<IllegalArgumentException> { servers.lobby.tryLock("a", 500.milliseconds, scope) }
         assertThrows<IllegalArgumentException> { servers.lobby.tryLock("", 3.seconds, scope) }
         assertThrows<IllegalArgumentException> { servers.lobby.withLock("a", 3.seconds, wait = (-1).seconds) { } }
+    }
+
+    @Test
+    fun `a claim that reached Valkey but whose reply failed leaves the lock free`() = test {
+        val servers = servers()
+        val lobby = losingReplies(servers) { timedOut() }
+
+        assertInstanceOf(SculkFailure.Timeout::class.java, lobby.tryLock("player:steve", 30.seconds, scope))
+
+        assertTrue(servers.valkey.entries().isEmpty(), servers.valkey.entries().toString())
+        assertNotNull(servers.survival.tryLock("player:steve", 30.seconds, scope).getOrThrow())
+    }
+
+    @Test
+    fun `a claim cancelled after it reached Valkey leaves the lock free`() = test {
+        val servers = servers()
+        val lobby = losingReplies(servers) { awaitCancellation() }
+        val claiming = launch { lobby.tryLock("player:steve", 30.seconds, scope) }
+        runCurrent()
+        assertEquals(1, servers.valkey.entries().size)
+
+        claiming.cancelAndJoin()
+
+        assertTrue(servers.valkey.entries().isEmpty(), servers.valkey.entries().toString())
+    }
+
+    @Test
+    fun `a failed claim never deletes the lock another server holds`() = test {
+        val servers = servers()
+        val held = checkNotNull(servers.survival.tryLock("player:steve", 30.seconds, scope).getOrThrow())
+        val lobby = losingReplies(servers) { timedOut() }
+
+        assertInstanceOf(SculkFailure.Timeout::class.java, lobby.tryLock("player:steve", 30.seconds, scope))
+
+        assertEquals(1, servers.valkey.entries().size)
+        assertTrue(held.release().getOrThrow())
+    }
+
+    private fun timedOut(): SculkResult<Boolean> = SculkFailure.Timeout("'claim' on Valkey", 5.seconds)
+
+    /** Locks on another server whose claims reach Valkey but whose replies are lost: [reply] answers in their place. */
+    private fun TestScope.losingReplies(servers: Servers, reply: suspend () -> SculkResult<Boolean>): ValkeyLocks {
+        val keys = servers.valkey.keys("net")
+        val lossy = object : ValkeyKeys by keys {
+            override suspend fun setIfAbsent(key: String, value: String, ttl: Duration?): SculkResult<Boolean> {
+                keys.setIfAbsent(key, value, ttl).getOrThrow()
+                return reply()
+            }
+        }
+        return ValkeyLocks(lossy, clock(), StandardTestDispatcher(testScheduler))
     }
 }
