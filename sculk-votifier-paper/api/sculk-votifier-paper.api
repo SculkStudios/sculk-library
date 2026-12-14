@@ -1,3 +1,7 @@
+public final class studio/sculk/votifier/paper/PaperVoteReceiverKt {
+	public static final fun voteReceiver (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/votifier/VoteReceiverSettings;)Lstudio/sculk/SculkResult;
+}
+
 public final class studio/sculk/votifier/paper/PaperVotesKt {
 	public static final fun votes (Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/SculkResult;
 }

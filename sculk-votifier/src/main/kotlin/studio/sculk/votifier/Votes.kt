@@ -5,9 +5,10 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.execution.SculkScope
 
 /**
- * Votes from server lists as the Votifier plugin on this server or proxy receives them. Get one with
- * `votes(runtime)` from `sculk-votifier-paper` or `sculk-votifier-velocity`; test with
- * `studio.sculk.votifier.testing.FakeVotes`.
+ * Votes from server lists as the Votifier plugin on this server or proxy receives them, or as this
+ * plugin's own [VoteReceiver] does. Get the first with `votes(runtime)` from `sculk-votifier-paper` or
+ * `sculk-votifier-velocity`, the second with `voteReceiver(runtime, settings)` or [VoteReceiver.open];
+ * test with `studio.sculk.votifier.testing.FakeVotes`.
  *
  * The handler kinds are those of `sculk-events`: [listen] runs on the thread the Votifier plugin
  * delivers the vote on and must return quickly; [observe] starts a suspending handler after every
