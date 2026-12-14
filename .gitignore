@@ -141,3 +141,6 @@ examples/*/run/
 .impeccable/questions/
 .impeccable/review/
 .impeccable/build/
+
+# Design-lint session cache (local paths); docs/.impeccable/config.json is the shared config
+docs/.impeccable/hook.cache.json

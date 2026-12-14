@@ -5,13 +5,19 @@ on:
     branches: [main, dev]
   pull_request:
     branches: [main, dev]
+  # The full matrix on dev every night, so a release pull request is not the first to see a breakage.
+  # Scheduled runs start from main, the default branch; the changes job checks out dev. Clear of the
+  # canary at 04:17.
+  schedule:
+    - cron: "37 1 * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # A scheduled run's ref is main, so it gets its own group: a push to main must not cancel the nightly.
+  group: ci-${{ github.event_name == 'schedule' && 'nightly' || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -21,6 +27,8 @@ jobs:
   secrets:
     name: Secret scan
     runs-on: ubuntu-latest
+    # Every dev commit is scanned when it is pushed.
+    if: github.event_name != 'schedule'
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -48,10 +56,28 @@ jobs:
       code: ${{ steps.diff.outputs.code }}
       tooling: ${{ steps.diff.outputs.tooling }}
       plugins: ${{ steps.diff.outputs.plugins }}
+      # The dev commit a nightly tests, so every job checks out the same one; empty otherwise.
+      ref: ${{ steps.head.outputs.ref }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          ref: ${{ github.event_name == 'schedule' && 'dev' || '' }}
+
+      - name: Name the dev commit under test
+        id: head
+        if: github.event_name == 'schedule'
+        run: echo "ref=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      # The nightly job leaves this marker once every job passed on a commit: dev has not moved since.
+      - name: Look for a passed nightly of this commit
+        id: nightly
+        if: github.event_name == 'schedule'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .nightly-passed
+          key: nightly-passed-${{ steps.head.outputs.ref }}
+          lookup-only: true
 
       - name: Classify the changed paths
         id: diff
@@ -60,9 +86,16 @@ jobs:
           REF: ${{ github.ref }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PUSH_BASE: ${{ github.event.before }}
+          NIGHTLY_PASSED: ${{ steps.nightly.outputs.cache-hit }}
         run: |
+          if [ "$NIGHTLY_PASSED" = true ]; then
+            echo "code=false" >> "$GITHUB_OUTPUT"
+            echo "tooling=false" >> "$GITHUB_OUTPUT"
+            echo "plugins=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           base="${PR_BASE:-$PUSH_BASE}"
-          if [ "$EVENT" = workflow_dispatch ] || [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+          if [ "$EVENT" = workflow_dispatch ] || [ "$EVENT" = schedule ] || [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
             echo "code=true" >> "$GITHUB_OUTPUT"
             echo "tooling=true" >> "$GITHUB_OUTPUT"
             echo "plugins=true" >> "$GITHUB_OUTPUT"
@@ -106,6 +139,8 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.changes.outputs.ref }}
 
       # The last version listed becomes JAVA_HOME and runs Gradle; the build compiles on 25 and runs
       # the unit tests on both, so both must be installed.
@@ -126,7 +161,31 @@ jobs:
           cache-cleanup: never
 
       - name: Build, test on Java 21 and 25, check ABI, architecture, bytecode level and dependency licences
-        run: ./gradlew build checkLicense
+        uses: ./.github/actions/gradle
+        with:
+          arguments: build checkLicense
+
+      # Canvas, ViaVersion and the plugin jars come from their own hosts, not Fill. Fetched once here into the folder
+      # every suite restores; downloadPinnedJars copies a jar in place of a download when its SHA-256 matches.
+      - name: Restore the pinned Canvas, ViaVersion and plugin jars
+        id: pinned-jars
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/sculk-server-jars
+          key: sculk-server-jars-${{ hashFiles('gradle/servers.json') }}
+
+      - name: Download the pinned jars
+        if: steps.pinned-jars.outputs.cache-hit != 'true'
+        uses: ./.github/actions/gradle
+        with:
+          arguments: downloadPinnedJars
+
+      - name: Save the pinned jars
+        if: steps.pinned-jars.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/sculk-server-jars
+          key: ${{ steps.pinned-jars.outputs.cache-primary-key }}
 
       # The Maven plugin's functional tests resolve Maven's own plugins into a repository in the Gradle home; the
       # tests delete Sculk's artifacts from it first, so only third-party files are reused.
@@ -140,27 +199,20 @@ jobs:
 
       # The tooling proofs in one invocation, so they share one configuration and run side by side. With
       # --continue each runs even when another fails, and Gradle's failure summary names every failed task.
+      # In order: every publication into the consumer test repository, the Central bundle and SBOM, the BOM,
+      # catalog and sculk-paper-all consumed from Gradle and Maven, every sculkInit template built, and when the
+      # plugins changed, their functional tests on Gradle 9.7 and the wrapper's and on Maven 3.9, 3.10 and 4.0-rc.
       - name: Publish, stage and check the Central bundle, write the SBOM, consume Sculk, generate projects
         if: needs.changes.outputs.tooling == 'true'
-        env:
-          PLUGINS: ${{ needs.changes.outputs.plugins }}
-        run: |
-          tasks=(
-            # Every publication of every module, into the build's consumer test repository.
+        uses: ./.github/actions/gradle
+        with:
+          arguments: >-
+            --continue
             :integration-tests:consumers:publishForConsumers
-            # The Central bundle checked, and the aggregate SBOM.
             verifyCentralBundle cyclonedxBom
-            # The BOM, the catalog and sculk-paper-all consumed from Gradle and Maven.
             :integration-tests:consumers:verifyConsumers
-            # Every sculkInit template generated and built with its own wrapper.
             :integration-tests:consumers:verifyGeneratedProjects
-          )
-          if [ "$PLUGINS" = true ]; then
-            # Bukkit, Paper and Velocity plugins built with the Gradle plugin on Gradle 9.7 and the wrapper's,
-            # and with the Maven plugin on Maven 3.9, 3.10 and 4.0-rc.
-            tasks+=(:sculk-gradle-plugin:functionalTest :sculk-maven-plugin:functionalTest)
-          fi
-          ./gradlew --continue "${tasks[@]}"
+            ${{ needs.changes.outputs.plugins == 'true' && ':sculk-gradle-plugin:functionalTest :sculk-maven-plugin:functionalTest' || '' }}
 
       # Whenever the SBOM was written, so a failed proof above never hides a vulnerable dependency.
       - name: Scan the published runtime dependencies for known vulnerabilities
@@ -187,10 +239,12 @@ jobs:
     runs-on: ubuntu-latest
     needs: [changes, build]
     # Real servers and databases cost about 75 runner minutes, and the suites already pass locally
-    # before a push: run them for pull requests into main and on demand, not on every dev push.
+    # before a push: run them for pull requests, nightly on dev and on demand, not on every dev push.
     if: needs.changes.outputs.code == 'true' && (github.event_name != 'push' || github.ref == 'refs/heads/main')
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.changes.outputs.ref }}
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -204,11 +258,15 @@ jobs:
           cache-read-only: true
 
       - name: Repositories, transactions and migration on every engine
-        run: ./gradlew :integration-tests:databases:verifyDatabases
+        uses: ./.github/actions/gradle
+        with:
+          arguments: ":integration-tests:databases:verifyDatabases"
 
       - name: Shared caches and the network transport on a real Valkey
         if: success() || failure()
-        run: ./gradlew :integration-tests:valkey:verifyValkey
+        uses: ./.github/actions/gradle
+        with:
+          arguments: ":integration-tests:valkey:verifyValkey"
 
       - name: Upload test reports
         if: failure()
@@ -220,7 +278,7 @@ jobs:
             integration-tests/valkey/build/reports/
 
   # Lincheck model checking of the concurrent structures and a replay of every fuzz target's seeds and past
-  # failures, on Java 21 and 25. A few minutes, but not on every dev push: pull requests and on demand.
+  # failures, on Java 21 and 25. A few minutes, but not on every dev push: pull requests, nightly and on demand.
   # Time-boxed fuzzing itself is the on-demand Fuzz workflow.
   hardening:
     name: Concurrency checks and fuzz replay
@@ -230,6 +288,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.changes.outputs.ref }}
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -243,7 +303,9 @@ jobs:
           cache-read-only: true
 
       - name: Lincheck and fuzz regression on Java 21 and 25
-        run: ./gradlew --continue lincheckTest lincheckTestJdk25 fuzzTest fuzzTestJdk25
+        uses: ./.github/actions/gradle
+        with:
+          arguments: --continue lincheckTest lincheckTestJdk25 fuzzTest fuzzTestJdk25
 
       - name: Upload test reports
         if: failure()
@@ -259,7 +321,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: [changes, build]
     # Real servers and databases cost about 75 runner minutes, and the suites already pass locally
-    # before a push: run them for pull requests into main and on demand, not on every dev push.
+    # before a push: run them for pull requests, nightly on dev and on demand, not on every dev push.
     if: needs.changes.outputs.code == 'true' && (github.event_name != 'push' || github.ref == 'refs/heads/main')
     strategy:
       fail-fast: false
@@ -341,6 +403,8 @@ jobs:
             task: ":integration-tests:velocity:verifyVelocity"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.changes.outputs.ref }}
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -355,8 +419,53 @@ jobs:
           # repository's cache, evicted the build job's, and sent every job to Maven Central (HTTP 429).
           cache-read-only: true
 
+      # Fill's Paper, Folia and Velocity jars where run-task looks for them; it checks each against Fill's SHA-256.
+      # After setup-gradle, which skips an existing Gradle home. Only items, which boots every Paper anchor and Folia,
+      # saves them, from an exact match or nothing, so the jars of retired pins never pile up.
+      - name: Restore the Paper and Folia jars
+        id: paper-jars
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/run-task-jars/paper
+            ~/.gradle/caches/run-task-jars/folia
+          key: run-task-jars-paper-${{ hashFiles('gradle/servers.json', 'gradle/libs.versions.toml') }}
+          restore-keys: ${{ matrix.suite != 'items' && 'run-task-jars-paper-' || '' }}
+
+      - name: Restore the pinned Canvas, ViaVersion and plugin jars
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/sculk-server-jars
+          key: sculk-server-jars-${{ hashFiles('gradle/servers.json') }}
+
+      - name: Restore the Velocity jar
+        id: velocity-jar
+        if: matrix.suite == 'velocity'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/run-task-jars/velocity
+          key: run-task-jars-velocity-${{ hashFiles('gradle/servers.json', 'gradle/libs.versions.toml') }}
+
       - name: ${{ matrix.about }}
-        run: ./gradlew ${{ matrix.task }}
+        uses: ./.github/actions/gradle
+        with:
+          arguments: ${{ matrix.task }}
+
+      - name: Save the Paper and Folia jars
+        if: matrix.suite == 'items' && steps.paper-jars.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/run-task-jars/paper
+            ~/.gradle/caches/run-task-jars/folia
+          key: ${{ steps.paper-jars.outputs.cache-primary-key }}
+
+      - name: Save the Velocity jar
+        if: matrix.suite == 'velocity' && steps.velocity-jar.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/run-task-jars/velocity
+          key: ${{ steps.velocity-jar.outputs.cache-primary-key }}
 
       - name: Upload server logs
         if: failure()
@@ -377,3 +486,22 @@ jobs:
             integration-tests/velocity/build/proxy-backend/crash-reports/
             integration-tests/velocity/build/proxy-hub/logs/
             integration-tests/velocity/build/proxy-hub/crash-reports/
+
+  # Marks the dev commit a nightly passed on, so the next nightly skips it until dev moves. Runs only
+  # when every job above passed.
+  nightly:
+    name: Record the passed nightly
+    runs-on: ubuntu-latest
+    needs: [changes, build, databases, hardening, servers]
+    if: github.event_name == 'schedule' && needs.changes.outputs.code == 'true'
+    timeout-minutes: 5
+    steps:
+      - name: Write the marker
+        env:
+          COMMIT: ${{ needs.changes.outputs.ref }}
+        run: echo "$COMMIT" > .nightly-passed
+
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .nightly-passed
+          key: nightly-passed-${{ needs.changes.outputs.ref }}

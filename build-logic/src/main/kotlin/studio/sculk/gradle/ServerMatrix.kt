@@ -20,6 +20,8 @@ import xyz.jpenilla.runtask.service.DownloadsAPIService
 import java.io.File
 import java.io.InputStream
 import java.net.URI
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.time.Duration
 import java.util.Properties
@@ -460,13 +462,20 @@ private fun RunServer.withTestClient(translated: Boolean, preview: Boolean, clie
 fun Project.registerVerifiedDownload(id: String, url: String, sha256: String?) =
     tasks.findByName("download$id")?.let { tasks.named("download$id") } ?: tasks.register("download$id") {
         val jar = layout.buildDirectory.file("server-jars/$id.jar")
+        // Pinned jars are shared by hash across projects and builds, so CI can cache one folder and a fresh runner skips the download.
+        val shared = sha256?.let { gradle.gradleUserHomeDir.resolve("sculk-server-jars/$it.jar") }
         inputs.property("url", url)
         inputs.property("sha256", sha256.orEmpty())
         outputs.file(jar)
         doLast {
             val file = jar.get().asFile.apply { parentFile.mkdirs() }
+            fun hash(of: File) = MessageDigest.getInstance("SHA-256").digest(of.readBytes()).joinToString("") { "%02x".format(it) }
+            if (shared != null && shared.isFile && hash(shared) == sha256) {
+                shared.copyTo(file, overwrite = true)
+                return@doLast
+            }
             URI(url).toURL().openStream().use { input -> file.outputStream().use(input::copyTo) }
-            val actual = MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) }
+            val actual = hash(file)
             when {
                 // Only the canary runs an unpinned jar: the newest build, to learn whether it breaks Sculk.
                 sha256 == null -> logger.warn("$id server jar is not pinned; it hashed to $actual.")
@@ -474,6 +483,11 @@ fun Project.registerVerifiedDownload(id: String, url: String, sha256: String?) =
                     file.delete()
                     throw GradleException("$id server jar has SHA-256 $actual, expected $sha256.")
                 }
+            }
+            // Parallel projects pin the same jars: publish through a private temp file and an atomic rename.
+            shared?.let {
+                val temp = file.copyTo(it.resolveSibling("${it.name}.${System.nanoTime()}.tmp").apply { parentFile.mkdirs() })
+                Files.move(temp.toPath(), it.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
             }
         }
     }

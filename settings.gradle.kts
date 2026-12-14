@@ -28,7 +28,15 @@ plugins {
 dependencyResolutionManagement {
     repositoriesMode = RepositoriesMode.FAIL_ON_PROJECT_REPOS
     repositories {
-        mavenCentral()
+        // Central is asked first and rate-limits CI runners (429), so groups it never hosts must not reach it.
+        mavenCentral {
+            content {
+                excludeGroupAndSubgroups("io.papermc")
+                excludeGroupAndSubgroups("io.canvasmc")
+                excludeGroup("com.velocitypowered")
+                excludeGroupAndSubgroups("org.geysermc")
+            }
+        }
         maven("https://repo.papermc.io/repository/maven-public/") {
             content {
                 includeGroupAndSubgroups("io.papermc")

@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "geist mono",
+        "createdAt": "2026-12-08T23:55:24.347Z",
+        "reason": "user confirmed: Daisy chose Geist Mono for docs code on 2026-12-08 after comparing four fonts"
+      }
+    ]
+  }
+}

@@ -67,7 +67,7 @@ jda = "6.7.0"
 # These three match gradle/servers.json; checkServerMatrix enforces it and updateServerMatrix moves
 # them. Paper publishes 1.21.x APIs only as snapshots; this is the last 1.21.4 build.
 paper-floor = "1.21.4-R0.1-20250925.065901-231"
-canvas = "26.3.build.1058-stable"
+canvas = "26.3.build.1063-stable"
 velocity = "4.3.1"
 # Packet backends are compileOnly (ADR-0039). ProtocolLib's 26.x support exists only as development
 # builds without a Maven coordinate; the suite runs one pinned by SHA-256 in integration-tests/packets.
