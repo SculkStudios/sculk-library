@@ -52,7 +52,15 @@ public final class studio/sculk/floodgate/BedrockPlayer {
 public abstract interface class studio/sculk/floodgate/BedrockPlayers {
 	public abstract fun bedrock (Ljava/util/UUID;)Lstudio/sculk/floodgate/BedrockPlayer;
 	public abstract fun getOnline ()Ljava/util/List;
+	public abstract fun getUsernamePrefix ()Ljava/lang/String;
 	public abstract fun isBedrock (Ljava/util/UUID;)Z
+	public fun isBedrockName (Ljava/lang/String;)Z
+	public fun stripPrefix (Ljava/lang/String;)Ljava/lang/String;
+}
+
+public final class studio/sculk/floodgate/BedrockPlayers$DefaultImpls {
+	public static fun isBedrockName (Lstudio/sculk/floodgate/BedrockPlayers;Ljava/lang/String;)Z
+	public static fun stripPrefix (Lstudio/sculk/floodgate/BedrockPlayers;Ljava/lang/String;)Ljava/lang/String;
 }
 
 public final class studio/sculk/floodgate/BedrockPlayersKt {
@@ -69,11 +77,16 @@ public final class studio/sculk/floodgate/BedrockUi : java/lang/Enum {
 
 public final class studio/sculk/floodgate/testing/FakeBedrockPlayers : studio/sculk/floodgate/BedrockPlayers {
 	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun bedrock (Ljava/util/UUID;)Lstudio/sculk/floodgate/BedrockPlayer;
 	public fun getOnline ()Ljava/util/List;
+	public fun getUsernamePrefix ()Ljava/lang/String;
 	public fun isBedrock (Ljava/util/UUID;)Z
+	public fun isBedrockName (Ljava/lang/String;)Z
 	public final fun join (Ljava/util/UUID;Ljava/lang/String;Lstudio/sculk/floodgate/BedrockDevice;Lstudio/sculk/floodgate/BedrockInput;Lstudio/sculk/floodgate/BedrockUi;Z)Lstudio/sculk/floodgate/BedrockPlayer;
 	public static synthetic fun join$default (Lstudio/sculk/floodgate/testing/FakeBedrockPlayers;Ljava/util/UUID;Ljava/lang/String;Lstudio/sculk/floodgate/BedrockDevice;Lstudio/sculk/floodgate/BedrockInput;Lstudio/sculk/floodgate/BedrockUi;ZILjava/lang/Object;)Lstudio/sculk/floodgate/BedrockPlayer;
 	public final fun leave (Ljava/util/UUID;)V
+	public fun stripPrefix (Ljava/lang/String;)Ljava/lang/String;
 }
 

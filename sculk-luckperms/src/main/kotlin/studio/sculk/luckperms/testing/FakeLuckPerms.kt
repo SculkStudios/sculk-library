@@ -6,19 +6,24 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.luckperms.LuckPermsBridge
 import studio.sculk.luckperms.LuckPermsUser
 import studio.sculk.luckperms.NodeValue
+import studio.sculk.luckperms.writeInputFailure
 import studio.sculk.permission.Permission
 import studio.sculk.permission.PermissionContext
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.time.Duration
 
 /**
  * A [LuckPermsBridge] for tests, holding users set up with [addUser]. A node, meta value, prefix or
  * suffix set for a context applies where every key of that context matches the query's, as in
  * LuckPerms; the server context applies to every query.
  *
- * It has no groups of its own: [FakeLuckPermsUser.groups] are names for [LuckPermsUser.inherits] and
- * pass on no nodes, so set on the user what a check should see. Loading an unknown user fails with
+ * Writes change the user's own nodes as LuckPerms would, read back through [FakeLuckPermsUser.nodes]
+ * and every check; a temporary node keeps its expiry there and never lapses. Groups are names only:
+ * [groups] lists the ones that exist, for [addGroup], and a group passes on no nodes, so set on the
+ * user what a check should see. Loading or writing an unknown user fails with
  * `SculkFailure.OperationFailed`, since the fake has no storage to create one from. Thread-safe.
  */
 @SculkExperimental
@@ -28,6 +33,12 @@ public class FakeLuckPerms(override val serverContext: PermissionContext = Permi
     /** Users [user] was asked for, in order: what a test checks to prove a load happened. */
     public val loads: List<UUID> get() = loaded.toList()
     private val loaded = CopyOnWriteArrayList<UUID>()
+
+    /** The groups that exist, compared ignoring case; holds `default`, as LuckPerms always does. */
+    public val groups: MutableSet<String> = ConcurrentHashMap.newKeySet<String>().apply { add("default") }
+
+    /** While set, every write with valid input fails with it and changes nothing, as a storage failure would. */
+    @Volatile public var failWrites: SculkFailure? = null
 
     /**
      * Adds a user. An [online] user is in memory, as [loadedUser] and [contexts] expect, and checked
@@ -56,12 +67,48 @@ public class FakeLuckPerms(override val serverContext: PermissionContext = Permi
 
     override suspend fun user(id: UUID): SculkResult<LuckPermsUser> {
         loaded += id
-        return users[id]?.let { SculkResult.success(it) }
-            ?: SculkFailure.OperationFailed(
-                "load LuckPerms user $id",
-                IllegalStateException("FakeLuckPerms has no user $id; add it first."),
-            )
+        return users[id]?.let { SculkResult.success(it) } ?: unknown(id)
     }
+
+    override suspend fun setPermission(
+        id: UUID,
+        node: String,
+        value: Boolean,
+        context: PermissionContext,
+        expiry: Duration?,
+    ): SculkResult<Boolean> {
+        writeInputFailure("node", node, expiry)?.let { return it }
+        return write(id) { it.replace(node, value, context, expiry) }
+    }
+
+    override suspend fun unsetPermission(id: UUID, node: String, context: PermissionContext): SculkResult<Boolean> {
+        writeInputFailure("node", node)?.let { return it }
+        return write(id) { it.remove(node, context) }
+    }
+
+    override suspend fun addGroup(id: UUID, group: String, context: PermissionContext, expiry: Duration?): SculkResult<Boolean> {
+        writeInputFailure("group", group, expiry)?.let { return it }
+        if (groups.none { it.equals(group, ignoreCase = true) }) {
+            return SculkFailure.InvalidInput("LuckPerms group", "a group LuckPerms has", "'$group'")
+        }
+        return write(id) { it.replace(groupNode(group), true, context, expiry) }
+    }
+
+    override suspend fun removeGroup(id: UUID, group: String, context: PermissionContext): SculkResult<Boolean> {
+        writeInputFailure("group", group)?.let { return it }
+        return write(id) { it.remove(groupNode(group), context) }
+    }
+
+    private inline fun write(id: UUID, change: (FakeLuckPermsUser) -> Boolean): SculkResult<Boolean> {
+        failWrites?.let { return it }
+        val user = users[id] ?: return unknown(id)
+        return SculkResult.success(change(user))
+    }
+
+    private fun unknown(id: UUID) = SculkFailure.OperationFailed(
+        "load LuckPerms user $id",
+        IllegalStateException("FakeLuckPerms has no user $id; add it first."),
+    )
 
     private fun merge(context: PermissionContext): PermissionContext = PermissionContext(
         serverContext.keys.associateWith {
@@ -81,8 +128,23 @@ public class FakeLuckPermsUser internal constructor(
 ) : LuckPermsUser {
     private val state = State()
 
-    /** Group names [inherits] answers true for, besides the primary group. */
+    /** Group names [inherits] answers true for in every context, besides the primary group. */
     public val groups: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /**
+     * The user's own nodes, oldest first: those [set] and those written through [FakeLuckPerms]. A
+     * group membership is the node `group.<name>`, as in LuckPerms.
+     */
+    public val nodes: List<Node> get() = state.nodes.map { Node(it.key, it.value.toBoolean(), it.context, it.expiry) }
+
+    /** One of the user's own nodes: [expiry] is how long it was granted for, null when it is permanent. */
+    @SculkExperimental
+    public data class Node(
+        public val key: String,
+        public val value: Boolean,
+        public val context: PermissionContext,
+        public val expiry: Duration? = null,
+    )
 
     /** Sets [node] to [value] where [context] matches. */
     public fun set(node: String, value: Boolean, context: PermissionContext = PermissionContext.EMPTY): FakeLuckPermsUser = apply {
@@ -113,8 +175,7 @@ public class FakeLuckPermsUser internal constructor(
 
     override fun meta(key: String): String? = state.find(state.meta, key, permissionContext)
 
-    override fun inherits(group: String): Boolean =
-        group.equals(primaryGroup, ignoreCase = true) || groups.any { it.equals(group, ignoreCase = true) }
+    override fun inherits(group: String): Boolean = inherits(group, permissionContext)
 
     override fun inContext(context: PermissionContext): LuckPermsUser = View(this, context)
 
@@ -123,6 +184,25 @@ public class FakeLuckPermsUser internal constructor(
     override fun hasPermission(permission: Permission): Boolean = value(permission.node).asBoolean() ?: permission.default.appliesTo(false)
 
     override fun toString(): String = "FakeLuckPermsUser(${username ?: uniqueId})"
+
+    private fun inherits(group: String, query: PermissionContext): Boolean = group.equals(primaryGroup, ignoreCase = true) ||
+        groups.any { it.equals(group, ignoreCase = true) } ||
+        state.find(state.nodes, groupNode(group), query) == "true"
+
+    /** Replaces the node of [key] and [context] that is, like this one, temporary or permanent; true unless it was already so. */
+    internal fun replace(key: String, value: Boolean, context: PermissionContext, expiry: Duration?): Boolean = synchronized(state) {
+        val same = { entry: Entry -> entry.matches(key, context) && (entry.expiry == null) == (expiry == null) }
+        val existing = state.nodes.filter(same)
+        if (expiry == null && existing.size == 1 && existing.single().value == value.toString()) return false
+        state.nodes.removeIf(same)
+        state.nodes += Entry(key, value.toString(), context, expiry)
+        true
+    }
+
+    /** Removes every node of [key] in exactly [context]; true when there was one. */
+    internal fun remove(key: String, context: PermissionContext): Boolean = synchronized(state) {
+        state.nodes.removeIf { it.matches(key, context) }
+    }
 
     private class View(private val user: FakeLuckPermsUser, override val permissionContext: PermissionContext) : LuckPermsUser {
         override val uniqueId: UUID get() = user.uniqueId
@@ -139,7 +219,7 @@ public class FakeLuckPermsUser internal constructor(
 
         override fun meta(key: String): String? = user.state.find(user.state.meta, key, permissionContext)
 
-        override fun inherits(group: String): Boolean = user.inherits(group)
+        override fun inherits(group: String): Boolean = user.inherits(group, permissionContext)
 
         override fun inContext(context: PermissionContext): LuckPermsUser = View(user, context)
 
@@ -149,7 +229,9 @@ public class FakeLuckPermsUser internal constructor(
             value(permission.node).asBoolean() ?: permission.default.appliesTo(false)
     }
 
-    private class Entry(val key: String, val value: String, val context: PermissionContext)
+    private class Entry(val key: String, val value: String, val context: PermissionContext, val expiry: Duration? = null) {
+        fun matches(key: String, context: PermissionContext): Boolean = this.key.equals(key, ignoreCase = true) && this.context == context
+    }
 
     private class State {
         val nodes = CopyOnWriteArrayList<Entry>()
@@ -168,3 +250,6 @@ public class FakeLuckPermsUser internal constructor(
         const val SUFFIX = "\u0000suffix"
     }
 }
+
+/** The node LuckPerms keeps a membership of [group] as. */
+private fun groupNode(group: String): String = "group.${group.lowercase(Locale.ROOT)}"

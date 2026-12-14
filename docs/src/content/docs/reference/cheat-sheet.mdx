@@ -665,7 +665,10 @@ import studio.sculk.command.command
 import studio.sculk.command.paper.offlinePlayer
 import studio.sculk.effect.Effects
 import studio.sculk.effect.FireworkSpec
+import studio.sculk.floodgate.bedrockPlayers
+import studio.sculk.getOrNull
 import studio.sculk.getOrThrow
+import studio.sculk.luckperms.luckPerms
 import studio.sculk.paper.dispatch
 import studio.sculk.paper.everyPlayer
 import studio.sculk.task.repeating
@@ -675,6 +678,7 @@ import studio.sculk.text.humanize
 import studio.sculk.text.toClock
 import studio.sculk.text.toOrdinal
 import studio.sculk.update.UpdateSource
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -707,6 +711,11 @@ Effects(sculk).launch(FireworkSpec.parse("ball_large #ff5555,gold trail; star aq
 
 // Check for updates from a JSON file you publish.
 val source = UpdateSource.Json("https://example.com/myplugin/latest.json", page = "https://example.com/myplugin")
+
+// A LuckPerms group for a month, saved for a player online or not (experimental); suspends, never blocks.
+luckPerms().getOrThrow().addGroup(player.uniqueId, "vip", expiry = 30.days)
+// Floodgate's name prefix, from its API: ".Steve" back to "Steve" (experimental).
+val gamertag = bedrockPlayers().getOrNull()?.stripPrefix(".Steve")
 ```
 
 - `repository<Vote, Long>("votes") { unique("player", "site", "day"); index("votedAt") }` declares
