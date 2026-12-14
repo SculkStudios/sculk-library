@@ -2,15 +2,21 @@ package studio.sculk.playerdata
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.descriptors.PrimitiveKind
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
+import studio.sculk.annotation.SculkInternal
 import studio.sculk.data.Database
+import studio.sculk.data.DatabaseFailure
+import studio.sculk.data.Field
 import studio.sculk.data.Id
 import studio.sculk.data.Repository
 import studio.sculk.flatMap
+import studio.sculk.getOrThrow
 import studio.sculk.map
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -30,8 +36,14 @@ internal class StoredProfile(
     @SerialName("saved_at") val savedAt: Long,
 )
 
-internal class SqlPlayerStore<T : Any>(private val rows: Repository<StoredProfile, String>, private val codec: PlayerCodec<T>) :
-    PlayerStore<T> {
+internal class SqlPlayerStore<T : Any>(
+    override val database: Database,
+    private val rows: Repository<StoredProfile, String>,
+    private val codec: PlayerCodec<T>,
+) : PlayerStore<T>,
+    SqlBacked {
+    override val table: String get() = rows.table
+
     override suspend fun load(playerId: UUID): SculkResult<T?> = rows.findById(playerId.toString()).flatMap { row ->
         if (row == null) SculkResult.success(null) else codec.decode(row.profileJson)
     }
@@ -53,29 +65,130 @@ internal class SqlPlayerStore<T : Any>(private val rows: Repository<StoredProfil
 
     companion object {
         suspend fun <T : Any> open(database: Database, table: String, codec: PlayerCodec<T>): SculkResult<PlayerStore<T>> =
-            database.repository(StoredProfile.serializer(), String.serializer(), table).map { SqlPlayerStore(it, codec) }
+            database.repository(StoredProfile.serializer(), String.serializer(), table).map { SqlPlayerStore(database, it, codec) }
     }
+}
+
+/** A store that keeps [PlayerCounter]s, so a save applies changes to them rather than values, and increments go straight to the store. */
+@SculkInternal
+public interface CountingStore<T : Any> {
+    /** The counters the store keeps. */
+    public val counters: List<PlayerCounter<T>>
+
+    /**
+     * Writes [profile] for [playerId], each counter as its change from [base], the profile last read or
+     * written; returns the profile as stored, counters included.
+     */
+    public suspend fun saveCounted(playerId: UUID, profile: T, base: T): SculkResult<T>
+
+    /** Adds [by] to [counter] of [playerId]'s stored profile; false when there is none. */
+    public suspend fun add(playerId: UUID, counter: PlayerCounter<T>, by: Long): SculkResult<Boolean>
+
+    /** Stores [profile] for [playerId] unless one is stored; false when one was. */
+    public suspend fun create(playerId: UUID, profile: T): SculkResult<Boolean>
 }
 
 internal class RowPlayerStore<T : Any, K : Any>(
     private val repository: Repository<T, K>,
     private val key: (UUID) -> K,
     private val keyOf: (T) -> K,
-) : PlayerStore<T> {
+    override val database: Database? = null,
+    private val keyField: Field<K>? = null,
+    override val counters: List<PlayerCounter<T>> = emptyList(),
+) : PlayerStore<T>,
+    SqlBacked,
+    CountingStore<T> {
+    override val table: String get() = repository.table
+
     override suspend fun load(playerId: UUID): SculkResult<T?> = repository.findById(key(playerId))
 
-    override suspend fun save(playerId: UUID, profile: T): SculkResult<Unit> {
+    override suspend fun save(playerId: UUID, profile: T): SculkResult<Unit> = checkKey(playerId, profile) ?: repository.upsert(profile)
+
+    override suspend fun saveCounted(playerId: UUID, profile: T, base: T): SculkResult<T> {
+        checkKey(playerId, profile)?.let { return it }
+        val database = checkNotNull(database) { "Counters need the store's database." }
+        val where = checkNotNull(keyField) { "Counters need the key column." } eq key(playerId)
+        repeat(ATTEMPTS) {
+            // The first update locks the row, so the counters read next stay current until the upsert commits.
+            val written = database.transaction {
+                val exists = counters.all { counter ->
+                    repository.update(where, counter.field plus counter.get(profile) - counter.get(base)).getOrThrow() > 0
+                }
+                val stored = if (exists) repository.findById(key(playerId)).getOrThrow() else null
+                if (stored == null) {
+                    repository.insert(profile).getOrThrow()
+                    profile
+                } else {
+                    counters.fold(profile) { merged, counter -> counter.set(merged, counter.get(stored)) }
+                        .also { repository.upsert(it).getOrThrow() }
+                }
+            }
+            // Another writer created the row first; the next pass adds to it.
+            if (written !is DatabaseFailure.ConstraintViolated) return written
+        }
+        return SculkFailure.OperationFailed(
+            "save the profile of $playerId in $table",
+            IllegalStateException("its row kept being created by another writer"),
+        )
+    }
+
+    override suspend fun add(playerId: UUID, counter: PlayerCounter<T>, by: Long): SculkResult<Boolean> {
+        val where = checkNotNull(keyField) { "Counters need the key column." } eq key(playerId)
+        return repository.update(where, counter.field plus by).map { it > 0 }
+    }
+
+    override suspend fun create(playerId: UUID, profile: T): SculkResult<Boolean> {
+        checkKey(playerId, profile)?.let { return it }
+        return when (val inserted = repository.insert(profile)) {
+            is SculkResult.Success -> SculkResult.success(true)
+            is DatabaseFailure.ConstraintViolated -> SculkResult.success(false)
+            is SculkFailure -> inserted
+        }
+    }
+
+    private fun checkKey(playerId: UUID, profile: T): SculkFailure? {
         val expected = key(playerId)
         val held = keyOf(profile)
-        if (held != expected) {
-            return SculkFailure.InvalidInput(
-                "profile of $playerId in ${repository.table}",
-                "the key $expected",
-                held.toString(),
-                "The default and every update must keep the player's own key in the profile.",
-            )
+        if (held == expected) return null
+        return SculkFailure.InvalidInput(
+            "profile of $playerId in ${repository.table}",
+            "the key $expected",
+            held.toString(),
+            "The default and every update must keep the player's own key in the profile.",
+        )
+    }
+
+    companion object {
+        private const val ATTEMPTS = 3
+
+        /** The store over [repository] of [database], with [counters] checked against [entity]'s columns. */
+        fun <T : Any, K : Any> counting(
+            database: Database,
+            repository: Repository<T, K>,
+            entity: KSerializer<T>,
+            id: KSerializer<K>,
+            key: (UUID) -> K,
+            keyOf: (T) -> K,
+            counters: List<PlayerCounter<T>>,
+        ): RowPlayerStore<T, K> {
+            val descriptor = entity.descriptor
+            val columns = (0 until descriptor.elementsCount).associateBy(descriptor::getElementName)
+            val keyColumn = columns.values.firstOrNull { index -> descriptor.getElementAnnotations(index).any { it is Id } }
+            requireNotNull(keyColumn) {
+                "${descriptor.serialName} has no @Id property; it is not the entity of a repository."
+            }
+            for (counter in counters) {
+                val index = requireNotNull(columns[counter.column]) {
+                    "${descriptor.serialName} has no column '${counter.column}' for $counter."
+                }
+                val element = descriptor.getElementDescriptor(index)
+                require(element.kind == PrimitiveKind.LONG && !element.isNullable) {
+                    "$counter is the column '${counter.column}', which is not a Long that cannot be null."
+                }
+            }
+            require(counters.map { it.column }.toSet().size == counters.size) { "Two counters name the same column." }
+            return RowPlayerStore(repository, key, keyOf, database, Field(descriptor.getElementName(keyColumn), id), counters.toList())
         }
-        return repository.upsert(profile)
     }
 }
 

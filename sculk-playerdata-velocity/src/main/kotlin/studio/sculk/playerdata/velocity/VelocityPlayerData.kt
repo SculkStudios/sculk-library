@@ -18,6 +18,7 @@ import studio.sculk.execution.SculkScope
 import studio.sculk.getOrThrow
 import studio.sculk.playerdata.PlayerData
 import studio.sculk.playerdata.PlayerDataSettings
+import studio.sculk.playerdata.PlayerLeases
 import studio.sculk.playerdata.PlayerSessions
 import studio.sculk.playerdata.PlayerStore
 import studio.sculk.velocity.VelocityRuntime
@@ -31,7 +32,9 @@ import java.util.UUID
  * and a load that fails or runs past [PlayerDataSettings.loadTimeout] refuses the login with
  * [PlayerDataSettings.kickMessage]. From `PostLoginEvent` to `DisconnectEvent`, `profiles[player]` is
  * the player's profile on every thread. On disconnect it is saved if it changed. Players already
- * connected when it opens are loaded before this returns.
+ * connected when it opens are loaded before this returns. With [PlayerDataSettings.handoff], profiles move
+ * between proxies as [studio.sculk.playerdata.PlayerHandoff] describes, and a server id left null is the
+ * network's node name or `<host>:<proxy port>`.
  *
  * Fails as the store does when a connected player's profile cannot be loaded, closing what it opened.
  * Throws [IllegalStateException] when [scope] is closed.
@@ -45,8 +48,14 @@ public suspend fun <T : Any> PlayerData.Companion.open(
     default: (UUID) -> T,
 ): SculkResult<PlayerData<T>> {
     check(!scope.isClosed) { "Scope '${scope.name}' is closed; player data opened in it would never save on close." }
+    val leases = settings.handoff?.let { handoff ->
+        when (val opened = PlayerLeases.open(store, handoff, runtime.proxy.boundAddress.port)) {
+            is SculkResult.Success -> opened.value
+            is SculkFailure -> return opened
+        }
+    }
     val own = scope.child("playerdata/${settings.name}")
-    val sessions = PlayerSessions(own, settings, store, default, scope.failures)
+    val sessions = PlayerSessions(own, settings, store, default, scope.failures, leases = leases)
     val log = runtime.log
     val key = PreloadKey<SculkHandle>("playerdata:${settings.name}") { it.close() }
     VelocityConnections(runtime, own).login.preload(key, settings.loadTimeout, OnFailure.Deny(settings.kickMessage)) { attempt ->

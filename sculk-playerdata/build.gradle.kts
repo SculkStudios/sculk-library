@@ -19,6 +19,8 @@ dependencies {
     api(project(":sculk-core"))
     api(project(":sculk-coroutines"))
     api(project(":sculk-data"))
+    // PlayerHandoff takes a Network, to tell the other servers the moment a profile is let go.
+    api(project(":sculk-network"))
     implementation(libs.serialization.json)
     // The server or proxy provides Adventure, for the kick message; tests bring their own.
     compileOnly(libs.adventure.api)

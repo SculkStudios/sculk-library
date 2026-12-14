@@ -24,9 +24,12 @@ import java.util.UUID
  * player who comes back, even while their quit save is still running, gets the copy in memory rather
  * than a read of the store. [load] and [edit] reach any player, online or not, through that same copy.
  *
- * One server owns a player's profile at a time. On a network where players move between servers that
- * share a store, the server a player joins reads the store before the server they left has saved, so
- * a profile edited on both is not merged: keep each profile on one server, or hand it over yourself.
+ * One server owns a player's profile at a time. Without [PlayerDataSettings.handoff], that is only safe
+ * when each profile is used on one server: on a network where players move between servers that share
+ * a store, the server a player joins would read the store before the server they left has saved. With
+ * it, the joining server waits for that save and every save checks it still owns the profile
+ * ([PlayerHandoff]). [increment] adds to a [PlayerCounter] from any server, online or not, without
+ * owning the profile.
  *
  * Closing it, directly or with its scope, saves every changed profile, holding the closing thread for
  * at most [PlayerDataSettings.closeTimeout] and only while there is something to save.
@@ -79,6 +82,18 @@ public interface PlayerData<T : Any> : SculkHandle {
      * player whose profile could not be saved; those stay in memory for the next autosave.
      */
     public suspend fun saveAll(): SculkResult<Unit>
+
+    /**
+     * Adds [by], which may be negative, to [counter] of [playerId]'s profile in the store, as one
+     * `column = column + by` in the database, whether they are online on this server, on another or
+     * nowhere, and returns once it is stored. An online player's live copy here changes with it; a copy
+     * on another server takes it in at its next save. A player with no stored profile gets the default
+     * with [by] added. Suspends for the store; any context.
+     *
+     * Throws [IllegalArgumentException] when [counter] is not one of the counters the store was given
+     * ([PlayerStore.rows] with a database).
+     */
+    public suspend fun increment(playerId: UUID, counter: PlayerCounter<T>, by: Long): SculkResult<Unit>
 
     /** Opened by a platform binding, such as `PlayerData.open(scope, settings, store, runtime) { Profile() }`. */
     @SculkExperimental
