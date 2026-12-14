@@ -84,7 +84,7 @@ Suffixes:
 | Suffix | Means |
 | --- | --- |
 | `Spec` | An immutable definition, compiled to a platform object. |
-| `Config` | The `@Serializable` file form of a spec or a section, edited by server owners, with `toSpec()` or `toSettings()`. |
+| `Config` | The `@Serializable` file form of a spec or a section, edited by server owners, with `toSpec()` or `toSettings()`; or an object that reads and writes one value in a config section, with `read`, `write` and a `serializer` (`ItemConfig`, `ShapeConfig`, `RegionConfig`). |
 | `Settings` | What `open` or a service factory takes. It may also be `@Serializable` when it holds nothing the file cannot. |
 | `Options` | Optional per-call arguments. |
 | `Ref` | A typed reference that is not closable, such as `ArgumentRef`. |

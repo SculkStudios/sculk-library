@@ -248,7 +248,9 @@ stable changed. Start from [Where to start](https://docs.sculk.studio/start/wher
   positional call must name `pool`; `PlaceholderApiBridge.export` gained `aliases`, `DatabaseFailure.SchemaDrift`
   gained `kind` and `FakeDatabase` gained `engine`, each with a default, so their callers compile unchanged. Code
   compiled against 6.1 must be recompiled, and an implementation of `PlaceholderApiBridge` must add the
-  parameter. `sculk-data` now depends on `sculk-config`.
+  parameter. `LuckPermsBridge` gained its writes and `BedrockPlayers` its username-prefix members, so a class of
+  your own implementing either must add them; tests should use `FakeLuckPerms` and `FakeBedrockPlayers`.
+  `sculk-data` now depends on `sculk-config`.
 - **The config editor's fallback.** On servers without dialogs, `ConfigAdmin` built with the existing constructors
   now shows the chest editor. It stages changes behind Save and Discard where it used to save every click, and edits
   text in an anvil where it used to send the operator to the file.
