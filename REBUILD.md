@@ -49,7 +49,7 @@ platform API must not prevent them later.
 | Persistence | JDBC + HikariCP + bounded IO dispatcher in 6.0. | Mature and predictable. R2DBC and Exposed are 6.x candidates behind the same repository contract. |
 | Code generation | KSP2, Gradle first. Annotations compile into the same models the DSL produces. Planned after 6.0: 6.0 ships the DSL, which is complete without them. | One command model, no runtime scanning. Maven KSP only once CI proves it. |
 | Maven | Supported consumption and `sculk-maven-plugin` (metadata and verification goals) in 6.0; the Maven plugin is built in M6 after the Gradle plugin. | Correct metadata and a BOM come first. Maven KSP stays documented as unavailable until CI proves it (ADR-0010). |
-| Scope of 6.0 | Every module in `MODULES.md` except those marked planned after 6.0: `sculk-codegen-annotations` and `sculk-codegen-ksp` (scoped out 2026-12-08). `sculk-velocity-runtime`, scoped out the same day, shipped after 6.0.0 (ADR-0063). Where a plan is thin it is strengthened, not cut. | The rebuild replaces the whole 5.x surface and the integrations authors rely on. The two scoped out have no code; the DSL covers what the annotation frontends would. |
+| Scope of 6.0 | Every module in `MODULES.md` except those marked planned after 6.0: `sculk-codegen-annotations` and `sculk-codegen-ksp` (scoped out 2026-12-08). `sculk-velocity-runtime`, scoped out the same day, shipped after 6.0.0 (ADR-0063), and so did both codegen modules (ADR-0064). Where a plan is thin it is strengthened, not cut. | The rebuild replaces the whole 5.x surface and the integrations authors rely on. The two scoped out have no code; the DSL covers what the annotation frontends would. |
 | Commands | Each platform's own Brigadier: Paper's `io.papermc.paper.command.brigadier` API and Velocity's `BrigadierCommand`. The neutral `sculk-commands` module has no Brigadier dependency (ADR-0022). | Native client-side validation without binding a neutral module to one Brigadier build. |
 | Packets | PacketEvents primary, ProtocolLib where tests pass. Both `compileOnly`, never bundled. Scoreboard surfaces on Folia need an opt-in packet module (ADR-0023). | Upstream tracks protocol changes; Sculk should not. Licence stance in `LICENSING.md`. |
 | Documentation | A custom Astro site without Starlight (ADR-0031, superseding ADR-0016), described in `DOCS_ARCHITECTURE.md`. | The sidebar is written by hand in reading order and checked by the build: a published page missing from it, or an entry with no page, fails the build. The roadmap is rendered from `MODULES.md`, and per-page platform support comes from frontmatter. |
@@ -352,7 +352,7 @@ behaviour · resource cleanup · stability marker · performance sanity check ·
 | Release artifacts are not reproducible | Held: every file rebuilds byte for byte in a second directory (`checkReleaseReproducible`, the `Release rehearsal` workflow). A rebuild on a second runner image and a comparison with what Central serves follow after 6.0. |
 | A dependency boundary is broken | Held: the architecture check. |
 | Dependency verification, the licence allow-list, the SBOM or provenance attestations are missing | Held: verification and the allow-list fail the build, every module and the release carry a CycloneDX SBOM, and `release.yml` attests build provenance for the jars and SBOMs; CodeQL scans the docs on pull requests into main (Kotlin once CodeQL supports 2.5). |
-| A module marked for 6.0 is missing | Held: every 6.0 module in `MODULES.md` is done, and `sculk-velocity-runtime` since (ADR-0063); `sculk-codegen-annotations` and `sculk-codegen-ksp` are planned after 6.0, and the BOM and catalog, generated from the published projects, do not name them. |
+| A module marked for 6.0 is missing | Held: every 6.0 module in `MODULES.md` is done, and since 6.0.0 `sculk-velocity-runtime` (ADR-0063) and `sculk-codegen-annotations` and `sculk-codegen-ksp` (ADR-0064); the BOM and catalog, generated from the published projects, name the annotations and leave out the processor, a build tool. |
 
 ## Code
 
@@ -380,7 +380,7 @@ Corrections made to the plan after review. Details are in the commits of that da
 
 | Area | Correction |
 | --- | --- |
-| Scope | Every planned module ships in 6.0; `sculk-viaversion`, internals and `sculk-maven-plugin` moved out of 6.1. Narrowed 2026-12-08: the Velocity runtime and codegen frontends are planned after 6.0. |
+| Scope | Every planned module ships in 6.0; `sculk-viaversion`, internals and `sculk-maven-plugin` moved out of 6.1. Narrowed 2026-12-08: the Velocity runtime and codegen frontends are planned after 6.0; both shipped on `dev` for 6.1 (ADR-0063, ADR-0064). |
 | Modules | `MODULES.md` shows done / in progress / planned; `sculk-core` lists no coroutines dependency; `sculk-paper-all` is a POM-only aggregate. |
 | Commands | ADR-0022 supersedes ADR-0009: platform Brigadier only, neutral module without Brigadier, new `sculk-commands-paper` and `sculk-commands-velocity`. |
 | Architecture rule | `com.mojang.brigadier` is platform API (forbidden in neutral modules); the rest of `com.mojang` stays internals-only. Enforced by `ModuleRules` in `build-logic`. |

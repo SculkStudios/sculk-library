@@ -20,6 +20,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   plugin against it: the jar leaves out what the runtime carries, depends on `sculk` and installs it in
   `runVelocity`. Build-time check SD009 fails a jar that would carry a second copy. Shading and relocating stays
   the default; see [Velocity](https://docs.sculk.studio/start/velocity/#share-one-sculk-per-proxy).
+- **Annotated commands and listeners.** `sculk-codegen-annotations` (`@Command`, `@Executes`, `@Subcommand`,
+  `@Permission`, `@Cooldown`, argument annotations, `@Listen`, `@Observe`) and the KSP processor
+  `sculk-codegen-ksp` write the same `command(...)` and `events.listen(...)` calls the DSL takes, with no
+  reflection; a declaration the DSL would refuse fails the build on its line (ADR-0064). Turn it on with
+  `sculk { codegen() }` beside `id("com.google.devtools.ksp")` 2.3.15; Gradle only, experimental. See
+  [Annotated commands and listeners](https://docs.sculk.studio/guides/codegen/).
 
 ### Changed
 

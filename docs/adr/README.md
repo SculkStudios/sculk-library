@@ -82,3 +82,4 @@ consequences matter more than exhaustive option surveys.
 | 0061 | [bStats as a build feature of the Gradle plugin](0061-bstats-as-a-build-feature.md) | Proposed |
 | 0062 | [Releases on Maven Central and repo.sculk.studio](0062-maven-central-and-repo-sculk-studio.md) | Accepted |
 | 0063 | [A shared Sculk runtime plugin for Velocity](0063-shared-velocity-runtime-plugin.md) | Accepted |
+| 0064 | [Annotation frontends for commands and listeners, compiled by KSP](0064-annotation-codegen.md) | Accepted |

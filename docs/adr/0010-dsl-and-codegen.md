@@ -4,6 +4,8 @@
 
 > **Status note (2026-12-08):** 6.0 ships the DSL only. `sculk-codegen-annotations` and
 > `sculk-codegen-ksp` are planned after 6.0 (`MODULES.md`); the decision below stands for when they are built.
+>
+> **Status note (2026-12-14):** both modules are built for 6.1 on KSP 2.3.15 and Kotlin 2.5.0 (ADR-0064).
 
 ## Context
 

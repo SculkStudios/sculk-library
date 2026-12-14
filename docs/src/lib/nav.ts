@@ -53,7 +53,7 @@ export const CATEGORIES: readonly { id: string; label: string; icon: string; pag
 		id: 'commands',
 		label: 'Commands and events',
 		icon: 'terminal',
-		pages: [{ id: 'guides/commands' }, { id: 'guides/events' }, { id: 'guides/permissions' }],
+		pages: [{ id: 'guides/commands' }, { id: 'guides/events' }, { id: 'guides/permissions' }, { id: 'guides/codegen' }],
 	},
 	{
 		id: 'text',

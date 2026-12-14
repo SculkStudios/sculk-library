@@ -413,7 +413,7 @@ Experimental in their entirety. Each exists only with an ADR and a benchmark tha
 | `sculk-paper-all` | POM-only aggregate depending on every Paper-side module, for authors who want everything; contains no code (ADR-0048) | done |
 | `sculk-tooling-core` | What every build tool shares, with no Gradle or Maven API (ADR-0060) | done |
 | `sculk-gradle-plugin` | `studio.sculk`: `sculk { }` DSL, metadata, library loading or shading, run tasks, Doctor, resource packs, the compatibility report, Migrate, publishing (ADR-0049, ADR-0051) | done |
-| `sculk-codegen-annotations`, `sculk-codegen-ksp` | Optional annotation frontends for commands and listeners | planned after 6.0 |
+| `sculk-codegen-annotations`, `sculk-codegen-ksp` | Optional annotation frontends for commands and listeners, compiled by KSP into the DSL (ADR-0064) | done |
 | `sculk-maven-plugin` | Java Mojos over `sculk-tooling-core`: `sculk:metadata`, `sculk:doctor`, `sculk:relocations` (ADR-0050) | done |
 
 - `sculk-bom`: an `api` constraint for every project that applies `sculk.publish` and for
@@ -435,14 +435,17 @@ Experimental in their entirety. Each exists only with an ADR and a benchmark tha
 - `sculk-gradle-plugin`: metadata for all three flavours; `sculkLibrary` and the generated Paper
   loader; Shadow relocation; `runServer`, `runFolia` and `runVelocity` with `-Dsculk.development=true`
   and opt-in JetBrains Runtime hot swap (`sculk { dev { hotswap } }`, no reload command); `sculkDoctor`
-  (SD001 to SD009); `VELOCITY_RUNTIME` packaging against `sculk-velocity-runtime` (ADR-0063); `sculkResourcePack` and `generateSculkAssets`; `sculkCompatibility`;
+  (SD001 to SD009); `codegen()` for the annotation frontends (ADR-0064); `VELOCITY_RUNTIME` packaging against `sculk-velocity-runtime` (ADR-0063); `sculkResourcePack` and `generateSculkAssets`; `sculkCompatibility`;
   `sculkTranslations` (bundle lint in `check`); bStats shaded and relocated with a generated
   `SculkMetrics` (ADR-0061); `sculkMigrate`; `publishModrinth`, `publishHangar` and `sculkPublish`; the
   `studio.sculk.init` settings plugin with `sculkInit` (ADR-0060). TestKit-proved on Gradle 9.7.0 and
   9.9.1 with the configuration cache and Isolated Projects. Not in the BOM.
-- `sculk-codegen-annotations`, `sculk-codegen-ksp`: not in 6.0. The Kotlin DSL is the complete command
-  and listener API and needs no code generation (ADR-0010); the annotation frontends compile into the same
-  specs when they ship.
+- `sculk-codegen-annotations`, `sculk-codegen-ksp`: since 6.1, experimental. The Kotlin DSL stays the
+  complete API (ADR-0010); the processor writes the same `command(...)` and `events.listen(...)` calls, with
+  build-time errors and no reflection (ADR-0064). The annotations are neutral, `SOURCE`-retained and in the
+  BOM; the processor is published but not in the BOM and depends on the KSP API only. Neither is in
+  `sculk-paper-all` or `sculk-velocity-runtime`: both are build-time only. `sculk { codegen() }` adds both;
+  Maven is unsupported.
 - `sculk-maven-plugin`: metadata for all three flavours, the generated Paper loader, scope-based
   library loading, the Doctor; `sculk:relocations` prints the `maven-shade-plugin` configuration to
   paste. Its descriptor comes from `tooling/maven-descriptor`. Proved by real builds on Maven 3.9.16,

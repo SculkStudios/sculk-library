@@ -84,6 +84,7 @@ own version, so modules need no version.
 | `loaderClass` | `<main package>.SculkLibraryLoader` | The generated Paper loader |
 | `minimumJava` | 25 for Paper 26.x and Velocity, 21 otherwise | What the Doctor checks bytecode against |
 | `sculkVersion` | the plugin's version | The BOM and every module |
+| `codegen()` | off | Compiles [annotated commands and listeners](/guides/codegen/); needs the KSP plugin |
 
 `modules("paper", "config")` and `module("commands-paper")` take module names with or without `sculk-`.
 `pluginDependency(name) { required; load; joinClasspath; bootstrap }` declares another plugin; `load` is

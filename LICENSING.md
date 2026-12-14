@@ -33,7 +33,7 @@ runtime classpath.
 
 ## Build tooling Sculk publishes
 
-`sculk-gradle-plugin`, `sculk-maven-plugin` and `sculk-tooling-core` are MIT and run in the author's build,
+`sculk-gradle-plugin`, `sculk-maven-plugin`, `sculk-tooling-core` and `sculk-codegen-ksp` are MIT and run in the author's build,
 never on a server; nothing from them reaches a plugin jar except the metadata file and the generated loader
 source, which the author's build writes. The plugins depend on these at build time (licences read from each
 repository on 2026-12-07 and 2026-12-08):
@@ -49,6 +49,7 @@ repository on 2026-12-07 and 2026-12-08):
 | `maven-shade-plugin` 3.6.2 | Apache-2.0 | Shading in a Maven build | Not a dependency: `sculk:relocations` prints its configuration for the author's POM. |
 | `maven-plugin-plugin` 3.16.0 | Apache-2.0 | Not used to build | Only the functional test runs it, to compare its descriptor with Sculk's (ADR-0050). |
 | paperweight-userdev | LGPL-2.1 | Not used | Never a dependency of the plugin; authors who need it apply it themselves. |
+| KSP 2.3.15 (`symbol-processing-api`) | Apache-2.0 | `sculk-codegen-ksp`, the annotation processor (ADR-0064) | Its only runtime dependency besides the Kotlin standard library; runs in the author's build. The Gradle plugin (`com.google.devtools.ksp`) and `symbol-processing-aa-embeddable` (Apache-2.0) are used by Sculk's own build and tests and are applied by the author, never by `studio.sculk`. Read from the repository on 2026-12-14. |
 
 The project generator (`sculkInit`, ADR-0060) writes files from templates that are Sculk's own MIT source; the
 projects it writes belong to their authors and pull only the dependencies listed above and Paper or Velocity API.
