@@ -294,6 +294,8 @@ hold the detail and the test evidence.
 | `sculk-cache-valkey` | Shared backend with pub/sub invalidation (ADR-0041) | cache, valkey | Lettuce (compileOnly) | yes | done |
 | `sculk-network` | Typed messages, RPC, frame security, transport SPI, and the plugin-messaging transport (ADR-0041) | core, coroutines, platform-api | kotlinx-serialization-cbor | yes | done |
 | `sculk-network-valkey` | Valkey pub/sub transport, which reaches servers with no players online | network, valkey | Lettuce (compileOnly) | yes | done |
+| `sculk-profiles` | Mojang profiles: name to UUID, UUID to name and signed skin textures, batch lookups, cached, with rate-limit backoff | cache | kotlinx-serialization-json | yes | done: experimental |
+| `sculk-profiles-paper` | `Profiles(runtime)`: answers from the server's own player cache before asking Mojang | profiles, paper | paper-api (compileOnly) | no | done: experimental |
 
 - `sculk-data`: the pool and bounded dispatcher, repositories from descriptors, generated keys, the
   query DSL compiled to prepared statements, transactions, additive migration, and versioned scripts
@@ -318,6 +320,14 @@ hold the detail and the test evidence.
   `NoCarrier` rather than queueing silently. `FakeNetwork` and `FakePluginNetwork` are in the test kit.
   Proved between real Paper and Velocity servers.
 - `sculk-network-valkey`: `ValkeyTransport`, tested against a real Valkey.
+- `sculk-profiles`: `Profiles.open` over the JDK HTTP client against Mojang's public API and session
+  server: lookups suspend, time out after `ProfileSettings.requestTimeout`, back off on 429 (honouring
+  `Retry-After`) and fail fast with `ProfileLookupFailed` rather than wait past `maxRateLimitWait`.
+  Found profiles and absences are cached; a `ProfileIndex` is asked first. `SkinTextures` carries the
+  value and signature a head or NPC skin needs. `FakeProfiles` is in its `testing` package. Tested
+  against a loopback HTTP server.
+- `sculk-profiles-paper`: the index is the server's own user cache (`getOfflinePlayerIfCached`, online
+  players' signed textures), read on the async context. Not yet run on a real server.
 
 ## Packets
 

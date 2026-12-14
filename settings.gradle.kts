@@ -196,6 +196,8 @@ include(
     ":sculk-connection-paper",
     ":sculk-connection-velocity",
     ":sculk-updates",
+    ":sculk-profiles",
+    ":sculk-profiles-paper",
     ":sculk-codegen-annotations",
 )
 

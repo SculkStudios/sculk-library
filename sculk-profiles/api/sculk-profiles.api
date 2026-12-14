@@ -1,0 +1,91 @@
+public final class studio/sculk/profile/MojangProfile {
+	public fun <init> (Ljava/util/UUID;Ljava/lang/String;Lstudio/sculk/profile/SkinTextures;)V
+	public synthetic fun <init> (Ljava/util/UUID;Ljava/lang/String;Lstudio/sculk/profile/SkinTextures;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getId ()Ljava/util/UUID;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getTextures ()Lstudio/sculk/profile/SkinTextures;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/profile/ProfileIndex {
+	public static final field Companion Lstudio/sculk/profile/ProfileIndex$Companion;
+	public abstract fun findId (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun findName (Ljava/util/UUID;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun findProfile (Ljava/util/UUID;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/profile/ProfileIndex$Companion {
+	public final fun getNONE ()Lstudio/sculk/profile/ProfileIndex;
+	public final fun of (Ljava/util/Collection;)Lstudio/sculk/profile/ProfileIndex;
+}
+
+public final class studio/sculk/profile/ProfileLookupFailed : studio/sculk/SculkFailure {
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlin/time/Duration;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlin/time/Duration;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getHint ()Ljava/lang/String;
+	public final fun getLookup ()Ljava/lang/String;
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getReason ()Ljava/lang/String;
+	public final fun getRetryAfter-FghU774 ()Lkotlin/time/Duration;
+}
+
+public final class studio/sculk/profile/ProfileSettings {
+	public fun <init> ()V
+	public synthetic fun <init> (JJJJJLjava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JJJJJLjava/lang/String;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAbsentFor-UwyO8pc ()J
+	public final fun getApiUrl ()Ljava/lang/String;
+	public final fun getCacheFor-UwyO8pc ()J
+	public final fun getMaxRateLimitWait-UwyO8pc ()J
+	public final fun getMaximumSize ()J
+	public final fun getRequestTimeout-UwyO8pc ()J
+	public final fun getSessionUrl ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/profile/Profiles : studio/sculk/SculkHandle {
+	public static final field Companion Lstudio/sculk/profile/Profiles$Companion;
+	public abstract fun findId (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun findIds (Ljava/util/Collection;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun findName (Ljava/util/UUID;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun findProfile (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun findProfile (Ljava/util/UUID;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/profile/Profiles$Companion {
+	public final fun open (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/profile/ProfileSettings;Lstudio/sculk/profile/ProfileIndex;Lstudio/sculk/time/SculkClock;)Lstudio/sculk/profile/Profiles;
+	public static synthetic fun open$default (Lstudio/sculk/profile/Profiles$Companion;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/profile/ProfileSettings;Lstudio/sculk/profile/ProfileIndex;Lstudio/sculk/time/SculkClock;ILjava/lang/Object;)Lstudio/sculk/profile/Profiles;
+}
+
+public final class studio/sculk/profile/SkinTextures {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCapeUrl ()Ljava/lang/String;
+	public final fun getSignature ()Ljava/lang/String;
+	public final fun getSkinUrl ()Ljava/lang/String;
+	public final fun getSlim ()Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/profile/testing/FakeProfiles : studio/sculk/profile/Profiles {
+	public fun <init> ([Lstudio/sculk/profile/MojangProfile;)V
+	public final fun add (Lstudio/sculk/profile/MojangProfile;)V
+	public fun close ()V
+	public fun findId (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun findIds (Ljava/util/Collection;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun findName (Ljava/util/UUID;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun findProfile (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun findProfile (Ljava/util/UUID;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getFailure ()Lstudio/sculk/SculkFailure;
+	public final fun getLookups ()I
+	public final fun remove (Ljava/util/UUID;)V
+	public final fun setFailure (Lstudio/sculk/SculkFailure;)V
+}
+
