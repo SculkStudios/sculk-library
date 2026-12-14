@@ -80,10 +80,16 @@ public class VoteRejection(
 }
 
 /**
- * The connections a [VoteReceiver] turns away, with the handler kinds of [Votes]: [listen] runs on
- * the receiver's thread for that connection and must return quickly; [observe] starts a suspending
- * handler in the handler's scope after every listener. A handler that throws is reported and never
- * stops the others or the receiver.
+ * The connections a [VoteReceiver] turns away, with the handler kinds of [Votes]: [listen] runs on a
+ * receiver thread and must return quickly; [observe] starts a suspending handler in the handler's
+ * scope after every listener. A handler that throws is reported and never stops the others or the
+ * receiver.
+ *
+ * A connection refused while it is being served is reported on the thread that served it. One
+ * refused as it arrives, [VoteRejection.Reason.RATE_LIMITED] or [VoteRejection.Reason.CONNECTION_CAP],
+ * is reported from the receiver's single reporting thread, and at most once per address and reason in
+ * each [VoteReceiverLimits.rateWindow]; while that thread falls behind, further ones are dropped.
+ * [VoteReceiver.health] counts every rejection, reported or not.
  */
 @SculkExperimental
 public interface VoteRejections {

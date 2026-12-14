@@ -26,6 +26,7 @@ import java.net.Socket
 import java.nio.charset.StandardCharsets
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.milliseconds
@@ -259,6 +260,39 @@ class VoteReceiverTest {
             assertEquals(Reason.CONNECTION_CAP, nextRejection().reason)
         }
         assertTrue(votes.isEmpty())
+    }
+
+    @Test
+    fun `a slow listener for refused connections does not hold up accepting the next vote`() {
+        val release = CountDownLatch(1)
+        val receiver = open(settings(limits = VoteReceiverLimits(maxConnections = 1)))
+        receiver.rejections.listen { if (it.reason == Reason.CONNECTION_CAP) release.await(10, TimeUnit.SECONDS) }
+        try {
+            Raw(receiver.address).use { holding ->
+                holding.greeting()
+                VotifierTester.sendV2(receiver.address, token, "Alex", service = "TopG")
+                assertEquals(Reason.CONNECTION_CAP, nextRejection().reason)
+            }
+            eventually { receiver.health().openConnections == 0 }
+
+            VotifierTester.sendV2(receiver.address, token, "Steve", service = "TopG").getOrThrow()
+
+            assertEquals("Steve", nextVote().username)
+        } finally {
+            release.countDown()
+        }
+    }
+
+    @Test
+    fun `a flood from one address is reported once per window and counted in full`() {
+        val receiver = open(settings(limits = VoteReceiverLimits(connectionsPerAddress = 1)))
+        VotifierTester.sendV2(receiver.address, token, "Alex", service = "TopG").getOrThrow()
+
+        repeat(5) { VotifierTester.sendV2(receiver.address, token, "Flood$it", service = "TopG") }
+
+        eventually { receiver.health().rejectedBy[Reason.RATE_LIMITED] == 5L }
+        assertEquals(Reason.RATE_LIMITED, nextRejection().reason)
+        assertNull(rejections.poll(300, TimeUnit.MILLISECONDS))
     }
 
     @Test

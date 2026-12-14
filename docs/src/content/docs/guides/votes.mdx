@@ -160,6 +160,11 @@ receiver.rejections.listen { rejection ->
 }
 ```
 
+A flood cannot slow the receiver through your handlers. `RATE_LIMITED` and `CONNECTION_CAP` are
+refused before a connection is served, so they are reported from one reporting thread, at most once
+per address and reason in each `rateWindow`, and dropped while that thread is behind. `health()`
+still counts every one.
+
 `receiver.health()` is a snapshot for a status command or a health check: the bound address, whether
 it is listening, open connections, votes accepted, rejections in total and by reason, and the last
 error with its time. `health().describe()` is one line ready for a log or a diagnostic finding.
