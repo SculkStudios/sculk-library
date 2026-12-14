@@ -136,7 +136,7 @@ suspend fun askForName(player: Player): String? {
     val reply = sculk.events
         .next<AsyncChatEvent>(30.seconds) { it.player == player }
         ?: return null
-    return PlainTextComponentSerializer.plainText().serialize(reply.message())
+    return reply.message().toPlainText()
 }
 ```
 

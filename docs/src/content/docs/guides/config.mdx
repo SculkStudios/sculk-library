@@ -65,6 +65,21 @@ fun loadSettings(dataFolder: Path): ConfigFile<Settings>? {
 A bad value produces a message a server owner can act on without reading code, such as
 `config.yml: max-players (line 1): expected an integer between 1 and 500, found 900.`
 
+## Naming
+
+Sculk's guides and examples name a plugin's settings the same way:
+
+- The class a file loads into is `Settings`, or `ShopSettings` when a plugin has a file per
+  feature. `Config` stays the suffix of a section a module defines for files, such as
+  `DatabaseConfig` or `MenuConfig`, which you put inside your `Settings`.
+- The loaded `ConfigFile<Settings>` is `settings`, or the feature's name (`shop`), and the current
+  values are `settings.value`.
+- The file keeps the name operators expect, `config.yml`.
+
+Never call it `config`. In a `JavaPlugin`, `config` is Bukkit's untyped `getConfig()`. A property
+named `config` compiles and quietly hides it, so a line that reads `config` no longer says which
+of the two it means, and Bukkit habits such as `config.getString(...)` stop compiling.
+
 ## What it does
 
 - **Generates and completes files.** A missing file is written from the defaults, with `@Comment`

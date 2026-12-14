@@ -49,8 +49,24 @@ public class SculkModules(modules: Collection<SculkModule>) {
         return (module.dependencies.map(::platform) + own).maxByOrNull { it.ordinal } ?: own
     }
 
+    /**
+     * The modules `sculk-velocity-runtime` carries, with every Sculk module they need; empty when this table
+     * predates the runtime.
+     */
+    public fun velocityRuntime(): Set<String> {
+        val carried = mutableSetOf<String>()
+        fun visit(name: String) {
+            if (carried.add(name)) find(name)?.dependencies?.forEach(::visit)
+        }
+        find(VELOCITY_RUNTIME)?.dependencies?.forEach(::visit)
+        return carried
+    }
+
     /** Whether the module is a test kit, which belongs in test scope only. */
     public fun isTestKit(name: String): Boolean = artifactName(name).startsWith("sculk-testkit")
+
+    /** Whether the module is only compiled against, never run: the source-retained code generation annotations and their processor. */
+    public fun isBuildTimeOnly(name: String): Boolean = artifactName(name).startsWith("sculk-codegen-")
 
     /**
      * Why each of [requested] cannot be used in a plugin of [flavour]: unknown names, test kits, and modules
@@ -59,9 +75,15 @@ public class SculkModules(modules: Collection<SculkModule>) {
     public fun problems(flavour: PluginFlavour, requested: Collection<String>): List<String> = requested.mapNotNull { name ->
         val artifact = artifactName(name)
         when {
+            // The processor is published apart from the module table, so this comes before the lookup.
+            isBuildTimeOnly(name) -> "$artifact is used at build time only; enable it with sculk { codegen() } instead."
+
             find(name) == null -> "There is no Sculk module named '$name'."
 
             isTestKit(name) -> "$artifact is a test kit; add it to testImplementation instead."
+
+            artifact == VELOCITY_RUNTIME ->
+                "$artifact is the proxy's shared Sculk plugin, not a library; set packaging VELOCITY_RUNTIME to depend on it."
 
             flavour == PluginFlavour.VELOCITY && platform(name) in setOf(ModulePlatform.PAPER, ModulePlatform.CANVAS) ->
                 "$artifact runs on Paper, not on a Velocity proxy."
@@ -77,6 +99,9 @@ public class SculkModules(modules: Collection<SculkModule>) {
     public companion object {
         private const val RESOURCE = "/studio/sculk/tooling/modules.tsv"
         private const val PREFIX = "sculk-"
+
+        /** The module that is the shared Sculk plugin on a Velocity proxy. */
+        public const val VELOCITY_RUNTIME: String = "sculk-velocity-runtime"
 
         /** The artifact name for a short or full module name: `commands-paper` is `sculk-commands-paper`. */
         public fun artifactName(name: String): String = if (name.startsWith(PREFIX)) name else PREFIX + name

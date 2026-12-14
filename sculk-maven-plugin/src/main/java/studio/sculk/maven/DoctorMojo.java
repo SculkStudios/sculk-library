@@ -66,6 +66,7 @@ public class DoctorMojo extends AbstractSculkMojo {
             getLog().info("Skipping the Sculk Doctor.");
             return;
         }
+        requireSupportedPackaging();
         SculkModules modules = modules();
         File jar = pluginJar();
         JarFacts plugin = JarFacts.Companion.scan(jar);

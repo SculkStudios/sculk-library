@@ -13,6 +13,14 @@ graph limited to MIT, Apache-2.0, BSD and public-domain libraries (Kotlin, kotli
 HikariCP and the SLF4J API it needs, Caffeine). Adventure is provided by the server and never
 bundled.
 
+One artifact bundles third-party code: `sculk-velocity-runtime`'s `plugin` jar, a Velocity plugin
+(ADR-0063). It carries Sculk (MIT) and, unmodified and unrelocated, the Kotlin standard library,
+JetBrains annotations, kotlinx-coroutines, kotlinx-serialization (core, JSON, CBOR), snakeyaml-engine,
+Caffeine with JSpecify and Error Prone annotations, and HikariCP, all Apache-2.0. SLF4J is left out because
+Velocity provides it. The jar lists each component with its licence in
+`META-INF/sculk-velocity-runtime/THIRD-PARTY.txt` beside the MIT and Apache-2.0 texts. The build fails when
+a component without a recorded licence would be bundled, so a new dependency cannot slip in unlisted.
+
 The build enforces this: `checkLicense`, which CI runs on every build and every publish task depends on,
 checks each published module against `gradle/allowed-licenses.json` and fails when anything else reaches its
 runtime classpath.
@@ -25,7 +33,7 @@ runtime classpath.
 
 ## Build tooling Sculk publishes
 
-`sculk-gradle-plugin`, `sculk-maven-plugin` and `sculk-tooling-core` are MIT and run in the author's build,
+`sculk-gradle-plugin`, `sculk-maven-plugin`, `sculk-tooling-core` and `sculk-codegen-ksp` are MIT and run in the author's build,
 never on a server; nothing from them reaches a plugin jar except the metadata file and the generated loader
 source, which the author's build writes. The plugins depend on these at build time (licences read from each
 repository on 2026-12-07 and 2026-12-08):
@@ -41,6 +49,7 @@ repository on 2026-12-07 and 2026-12-08):
 | `maven-shade-plugin` 3.6.2 | Apache-2.0 | Shading in a Maven build | Not a dependency: `sculk:relocations` prints its configuration for the author's POM. |
 | `maven-plugin-plugin` 3.16.0 | Apache-2.0 | Not used to build | Only the functional test runs it, to compare its descriptor with Sculk's (ADR-0050). |
 | paperweight-userdev | LGPL-2.1 | Not used | Never a dependency of the plugin; authors who need it apply it themselves. |
+| KSP 2.3.15 (`symbol-processing-api`) | Apache-2.0 | `sculk-codegen-ksp`, the annotation processor (ADR-0064) | Its only runtime dependency besides the Kotlin standard library; runs in the author's build. The Gradle plugin (`com.google.devtools.ksp`) and `symbol-processing-aa-embeddable` (Apache-2.0) are used by Sculk's own build and tests and are applied by the author, never by `studio.sculk`. Read from the repository on 2026-12-14. |
 
 The project generator (`sculkInit`, ADR-0060) writes files from templates that are Sculk's own MIT source; the
 projects it writes belong to their authors and pull only the dependencies listed above and Paper or Velocity API.
@@ -128,8 +137,9 @@ Three supported ways to ship Sculk inside a plugin, in order of preference:
 2. Shade and relocate `studio.sculk`, `kotlin` and `kotlinx` with minimisation off. The Gradle
    plugin configures this (`packaging = SHADE`, always on Velocity), and its Doctor fails a build that
    shades any upstream listed above.
-3. On Velocity, the optional `sculk-velocity-runtime` provider plugin, planned after 6.0, which will
-   carry Kotlin, kotlinx and Sculk once per proxy. Velocity's plugin class loaders fall through
+3. On Velocity, the optional `sculk-velocity-runtime` provider plugin (ADR-0063), which carries
+   Kotlin, kotlinx and Sculk once per proxy; the Gradle plugin builds against it with
+   `packaging = VELOCITY_RUNTIME`. Velocity's plugin class loaders fall through
    to every other plugin's loader, so two plugins shading unrelocated Kotlin collide; plugins
    that depend on the provider avoid that, and plugins that shade and relocate (option 2) keep
    working without it. Paper gets no shared library plugin: option 1 already gives each plugin its
@@ -145,11 +155,11 @@ Three supported ways to ship Sculk inside a plugin, in order of preference:
 | Dependency lockfiles | Not used. No dependency uses a dynamic version, so resolution is already fixed, and verification fails on any artifact whose checksum is not recorded, which also catches a changed transitive dependency. Lockfiles would add one file per project without catching anything more. |
 | CycloneDX SBOM | Since M7. Every published module carries `<artifact>-<version>-cyclonedx.json` (CycloneDX 1.6) of its runtime classpath, except the Gradle plugin, whose publications also go to the Plugin Portal, which refuses JSON classifiers; `./gradlew cyclonedxBom` writes the aggregate of all of them to `build/reports/cyclonedx/bom.json`. The SBOMs carry no serial number, build URL or generation time, so they rebuild byte for byte like the jars. |
 | Central bundle | Since M7. `sculk.release` gathers every published module into one Central Portal deployment (nmcp, `USER_MANAGED`); `verifyCentralBundle` checks it (every component, POM name, description, URL, licence, developer and SCM, jar, sources and javadoc, SBOM, matching `.md5` and `.sha1`, and an `.asc` beside every file for a release) and the upload depends on it. Rehearsed with a throwaway key; no upload has been made. |
-| Reproducible artifacts | Since M7. Archives have fixed timestamps and entry order; `writeReleaseChecksums` lists the SHA-256 of every file in the bundle except signatures, and `checkReleaseReproducible -Psculk.release.reference=<file>` compares it with a build of the same commit in another directory. The `Release rehearsal` workflow builds twice in two directories of one runner and compares; a second runner image and a comparison with what Central serves are still to come. |
+| Reproducible artifacts | Since M7. Archives have fixed timestamps and entry order; `writeReleaseChecksums` lists the SHA-256 of every file in the bundle except signatures, and `checkReleaseReproducible -Psculk.release.reference=<file>` compares it with a build of the same commit in another directory. The `Release rehearsal` workflow builds twice in two directories of one runner and compares, then rebuilds on a second runner image (ubuntu-22.04 against ubuntu-24.04, same Temurin 21 and 25) and compares the SHA-256 of every file with the first build, listing each file that differs; `release.yml` runs the same second-image rebuild beside the Central upload and gates nothing. |
 | Signed releases | Signed by `6F128C3A9B1013A0D311202DD1CB3D94A75B9306` in `release.yml` (ADR-0062); rehearsed with a throwaway key. Required reviewers on the `release` environment are for the maintainer to set in the repository settings; until then its branch policy is the only gate. |
 | GitHub build-provenance attestations | Since M7. `release.yml`'s `attest` job signs SLSA build provenance (`actions/attest-build-provenance`) for every published jar, every module SBOM and the aggregate SBOM, after Central has accepted the release and before it reaches repo.sculk.studio. Only that job holds `id-token: write` and `attestations: write`. Verify with `gh attestation verify <file> --repo SculkStudios/sculk-library`. |
 | Code scanning | Since M7. The `CodeQL` workflow analyses the docs' TypeScript on pull requests into main, pushes to main and weekly. Kotlin waits for a CodeQL release that supports Kotlin 2.5 (2.27.6 stops below 2.4.30). |
-| Comparison of the published artifacts with a rebuild | After 6.0: a rebuild on a second runner image compared with what Central serves. |
+| Comparison of the published artifacts with a rebuild | On demand since 6.0: `Release rehearsal` with `compare-central: <version>` rebuilds the tag `v<version>` and compares every file in the bundle with what repo1.maven.org serves (`.github/scripts/release-reproducibility.sh`). Not yet run against a real release. |
 | Licence report published with each release | M7 |
 
 Build-only tools never reach a published artifact and are outside the allow-list: JMH 1.37 (GPL-2.0

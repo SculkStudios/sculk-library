@@ -12,6 +12,7 @@ import org.junit.jupiter.api.io.TempDir
 import studio.sculk.tooling.BuildTool
 import studio.sculk.tooling.Packaging
 import studio.sculk.tooling.PluginFlavour
+import studio.sculk.tooling.PluginLayout
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -44,7 +45,7 @@ class BuildChecksTest {
     fun `a library-loaded Paper plugin with matching metadata passes every check`() {
         val report = BuildChecks.run(healthy)
         assertTrue(report.findings.isEmpty(), report.toText())
-        assertEquals(6, BuildChecks.catalogue().map { it.id }.distinct().size)
+        assertEquals(7, BuildChecks.catalogue().map { it.id }.distinct().size)
     }
 
     @Test
@@ -86,6 +87,12 @@ class BuildChecksTest {
         assertEquals(listOf("SD003"), findings.map { it.checkId })
         assertTrue(findings.single().message.contains("sculk-config"))
         assertTrue(findings.single().fix.contains("sculk { modules(\"config\") }"), findings.single().fix)
+    }
+
+    @Test
+    fun `the code generation annotations are compiled against and need nothing at run time`() {
+        val annotations = coordinates("studio.sculk:sculk-codegen-annotations:6.1.0")
+        assertTrue(ids(healthy.copy(sculkModules = listOf(core.coordinates, annotations))).isEmpty())
     }
 
     @Test
@@ -190,5 +197,52 @@ class BuildChecksTest {
         assertEquals(69, facts.maxClassMajor)
         assertEquals(listOf("a/B.class"), facts.newestClasses)
         assertEquals(mapOf("a.Service" to listOf("a.Impl")), facts.services)
+    }
+
+    private val shared = BuildFacts(
+        flavour = PluginFlavour.VELOCITY,
+        packaging = Packaging.VELOCITY_RUNTIME,
+        apiVersion = null,
+        compiledPaperApi = null,
+        minimumJava = 25,
+        pluginJar = jar("com/example/Lobby.class", "velocity-plugin.json", PluginLayout.VELOCITY_RUNTIME_REQUIREMENT),
+        libraries = emptyList(),
+        shaded = emptyList(),
+        sculkModules = listOf("sculk-velocity-runtime", "sculk-velocity", "sculk-core").map { coordinates("studio.sculk:$it:6.1.0") },
+        relocations = emptyList(),
+    )
+
+    @Test
+    fun `a Velocity plugin on the shared runtime leaves the runtime's modules out and passes`() {
+        val report = BuildChecks.run(shared)
+        assertTrue(report.findings.isEmpty(), report.toText())
+    }
+
+    @Test
+    fun `a plugin on the shared runtime that carries Kotlin or a runtime module is an error`() {
+        val withKotlin = shared.copy(pluginJar = jar("kotlin/Unit.class", PluginLayout.VELOCITY_RUNTIME_REQUIREMENT))
+        assertTrue(("SD009" to Severity.ERROR) in ids(withKotlin), ids(withKotlin).toString())
+        val withCore = shared.copy(pluginJar = jar("META-INF/sculk/sculk-core.properties", PluginLayout.VELOCITY_RUNTIME_REQUIREMENT))
+        assertEquals(listOf("SD009" to Severity.ERROR), ids(withCore))
+        val shadedCore = shared.copy(shaded = listOf(coordinates("studio.sculk:sculk-core:6.1.0")))
+        assertEquals(listOf("SD009" to Severity.ERROR), ids(shadedCore))
+    }
+
+    @Test
+    fun `a plugin on the shared runtime that does not name its Sculk version is a warning`() {
+        assertEquals(listOf("SD009" to Severity.WARNING), ids(shared.copy(pluginJar = jar("com/example/Lobby.class"))))
+    }
+
+    @Test
+    fun `a module the runtime does not carry must still reach the proxy`() {
+        val integration = shared.copy(sculkModules = shared.sculkModules + coordinates("studio.sculk:sculk-luckperms:6.1.0"))
+        assertEquals(listOf("SD003" to Severity.ERROR), ids(integration))
+        val shadedIntegration = integration.copy(shaded = listOf(coordinates("studio.sculk:sculk-luckperms:6.1.0")))
+        assertTrue(ids(shadedIntegration).isEmpty(), ids(shadedIntegration).toString())
+    }
+
+    @Test
+    fun `the shared runtime packaging on a Paper plugin is an error`() {
+        assertEquals(listOf("SD009" to Severity.ERROR), ids(healthy.copy(packaging = Packaging.VELOCITY_RUNTIME)))
     }
 }

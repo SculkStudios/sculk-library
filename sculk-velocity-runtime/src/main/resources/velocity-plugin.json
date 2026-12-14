@@ -1,0 +1,10 @@
+{
+  "id": "sculk",
+  "name": "Sculk",
+  "version": "${version}",
+  "description": "Kotlin, kotlinx and Sculk Studio, shared by every Velocity plugin that depends on sculk.",
+  "url": "https://docs.sculk.studio/start/velocity/",
+  "authors": ["Sculk Studios"],
+  "main": "studio.sculk.velocity.runtime.SculkRuntimePlugin",
+  "dependencies": []
+}

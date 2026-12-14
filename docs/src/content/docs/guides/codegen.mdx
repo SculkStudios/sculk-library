@@ -1,0 +1,260 @@
+---
+title: Annotated commands and listeners
+description: "Declare commands and event listeners with annotations; a KSP processor writes the same command(...) and listen(...) calls at build time, with no reflection."
+module: sculk-codegen-annotations, sculk-codegen-ksp
+since: '6.1'
+runs: any
+support:
+  paper: { level: full, note: "through sculk-commands-paper and sculk-events" }
+  folia: { level: full, note: "listeners run in parallel across regions" }
+  canvas: { level: full, note: "listeners run in parallel across regions" }
+  velocity: { level: full, note: "through sculk-commands-velocity and sculk-events" }
+compiled: true
+---
+
+import { Aside } from '~/components/mdx';
+
+Some authors prefer to write a command as a class whose functions are its branches, and a listener
+as a class whose functions take events. `sculk-codegen-annotations` holds the annotations for that
+style and `sculk-codegen-ksp` is a [KSP](https://kotlinlang.org/docs/ksp-overview.html) processor that
+reads them at build time. It writes the same [`command(...)`](/guides/commands/) and
+[`events.listen(...)`](/guides/events/) calls you would write by hand, so an annotated command has the
+same tree, suggestions, help, permissions, cooldowns and error messages as its DSL twin. Nothing is
+scanned or reflected at run time, and the plugin jar carries neither module. The design is recorded
+in [ADR-0064](https://github.com/SculkStudios/sculk-library/blob/main/docs/adr/0064-annotation-codegen.md).
+
+<Aside type="caution" title="Experimental">
+The annotations are `@SculkExperimental` in 6.1: their names and arguments may still change in a
+minor release.
+</Aside>
+
+## Set up the build
+
+Apply KSP beside Kotlin and turn codegen on in the `sculk` block. `codegen()` adds the annotations to
+`compileOnly` and the processor to `ksp`, at the Sculk version the build uses:
+
+```kotlin title="build.gradle.kts"
+plugins {
+    kotlin("jvm") version "2.5.0"
+    id("com.google.devtools.ksp") version "2.3.15"
+    id("studio.sculk") version "6.1.0"
+}
+
+sculk {
+    modules("paper", "commands-paper")
+    codegen()
+}
+```
+
+KSP 2.3.15 is the version Sculk is built and tested with. `codegen()` without the KSP plugin fails
+the build and names the plugin to add. Maven has no maintained KSP plugin, so annotations need
+Gradle; a Maven build uses the DSL.
+
+## A whole plugin
+
+A class annotated `@Command` is one command. A function annotated `@Executes` runs when the input
+ends at the command itself, and `@Subcommand("path")` adds the literal words of `path` in front of
+its arguments. The first parameter may be the context, which decides who may run the branch:
+`CommandContext` is anyone, `PlayerContext` only players and `EntityContext` only entities. Every
+other parameter is an argument, in order.
+
+```kotlin title="ShopCommand.kt" group=codegen
+package com.example.shop
+
+import org.bukkit.entity.Player
+import studio.sculk.codegen.Command
+import studio.sculk.codegen.Cooldown
+import studio.sculk.codegen.Executes
+import studio.sculk.codegen.Flag
+import studio.sculk.codegen.Permission
+import studio.sculk.codegen.Range
+import studio.sculk.codegen.Subcommand
+import studio.sculk.command.CommandContext
+import studio.sculk.command.PlayerContext
+
+class Shop {
+    val prices = mapOf("apple" to 2, "bread" to 5)
+}
+
+@Command("shop", aliases = ["store"], help = true)
+@Permission("shop.use")
+class ShopCommand(private val shop: Shop) {
+    @Executes
+    fun list(context: CommandContext) {
+        context.reply("<info>For sale: <items>", "items" to shop.prices.keys)
+    }
+
+    @Subcommand("buy", description = "Buys an item")
+    @Cooldown("2s", bypass = "shop.nocooldown")
+    fun buy(
+        context: PlayerContext,
+        item: String,
+        @Range(min = "1", max = "64") amount: Int?,
+        @Flag(short = "q", description = "No message") quiet: Boolean,
+    ) {
+        val price = shop.prices[item]
+            ?: context.fail("<danger>Nothing called <item>.", "item" to item)
+        if (quiet) return
+        context.reply(
+            "<success>Bought <amount> for <price> coins.",
+            "amount" to (amount ?: 1),
+            "price" to price * (amount ?: 1),
+        )
+    }
+
+    @Subcommand("give")
+    @Permission("shop.admin")
+    fun give(context: CommandContext, target: Player, item: String) {
+        context.reply("<success>Gave <item>.", "item" to item)
+    }
+}
+```
+
+A class whose functions take one event each is a listener. `@Listen` may cancel or change the event,
+in priority order; `@Observe` sees the outcome and may suspend. Both take `includeCancelled`.
+
+```kotlin title="ShopListener.kt" group=codegen
+package com.example.shop
+
+import org.bukkit.Material
+import org.bukkit.event.block.BlockBreakEvent
+import org.bukkit.event.player.PlayerJoinEvent
+import studio.sculk.codegen.Listen
+import studio.sculk.codegen.ListenPriority
+import studio.sculk.codegen.Observe
+
+class ShopListener(private val shop: Shop) {
+    @Listen(priority = ListenPriority.HIGH)
+    fun protectCounter(event: BlockBreakEvent) {
+        val counter = event.block.type == Material.CHEST
+        if (counter && !event.player.hasPermission("shop.admin")) {
+            event.isCancelled = true
+        }
+    }
+
+    @Observe
+    suspend fun greet(event: PlayerJoinEvent) {
+        event.player.sendMessage("${shop.prices.size} items in the shop")
+    }
+}
+```
+
+The processor writes `generatedCommands` and `generatedListeners` in the package your annotated
+classes share. Each takes the instances of the classes it calls, in the order of their qualified
+names; an `object` is passed for you. Register what they return in `start()`, as you would any
+command or listener:
+
+```kotlin title="ShopPlugin.kt" group=codegen
+package com.example.shop
+
+import studio.sculk.command.paper.commands
+import studio.sculk.paper.SculkPaperPlugin
+
+class ShopPlugin : SculkPaperPlugin() {
+    override suspend fun start() {
+        val shop = Shop()
+        val commands = generatedCommands(shopCommand = ShopCommand(shop))
+        sculk.commands().register(*commands.toTypedArray())
+        generatedListeners(sculk.events, shopListener = ShopListener(shop))
+    }
+}
+```
+
+Listeners registered this way belong to the plugin's scope and end when it disables, as listeners
+registered by hand do. Each class also gets its own entry point, `sculkCommand(handler)` for a
+command and `sculkListeners(events, handler)` for a listener, for a plugin that registers some of
+them later or under another scope.
+
+## What the processor writes
+
+For `ShopCommand` above, the processor writes this, the DSL you would write yourself; it spells
+out every name in full, shortened here:
+
+```kotlin nocompile
+internal fun sculkCommand(handler: ShopCommand): CommandSpec =
+    command("shop", "store") {
+        permission = "shop.use"
+        help()
+        executes { handler.list(this) }
+        literal("buy") {
+            description = "Buys an item"
+            cooldown(Duration.parse("2s"), bypass = "shop.nocooldown")
+            val argument0 = word("item")
+            val argument1 = integer("amount", min = 1, max = 64)
+                .optional()
+            val flagQuiet = flag("quiet", short = 'q',
+                description = "No message")
+            player {
+                handler.buy(this, this[argument0],
+                    this[argument1], this[flagQuiet])
+            }
+        }
+        literal("give") {
+            permission = "shop.admin"
+            val argument0 = onlinePlayer("target")
+            val argument1 = word("item")
+            executes {
+                handler.give(this, this[argument0], this[argument1])
+            }
+        }
+    }
+```
+
+The generated files are in `build/generated/ksp/main/kotlin`; read them when a command does not
+behave as you expect.
+
+## Arguments
+
+A parameter's type picks the argument, and annotations narrow it. Its name is the parameter's name,
+or `@Arg("name")`; `@Arg(description = ...)` is the tooltip a client shows.
+
+| Parameter | Argument |
+| --- | --- |
+| `String` | `word`; `@Quotable` is `string`, `@Greedy` is `greedy` and must be last |
+| `Int`, `Long`, `Double`, `BigDecimal` | `integer`, `long`, `double`, `amount`; `@Range(min, max)` bounds them |
+| `Duration` | `duration`, such as `30s` or `1h30m`; `@Range("1s", "1h")` bounds it |
+| `Boolean`, `UUID`, `Key`, an enum | `boolean`, `uuid`, `key`, `enum` |
+| `Player`, `List<Player>`, `Entity`, `World`, `GameMode`, `ItemStack`, ... | the Paper arguments of `sculk-commands-paper` |
+| Velocity `Player`, `RegisteredServer` | `proxyPlayer`, `server` |
+| `T?` | the same argument, `.optional()`; every later one must be optional too |
+| `@Flag Boolean` | a flag that is present or not |
+| `@Flag T?` | a flag with a value, `null` when absent |
+
+Functions that share a path share its arguments. `buy` for players and `buy` for the console can
+both declare `item: String` and get one tree with a branch per sender, as two bodies in one DSL block
+do. They must declare an argument the same way; the build says where they differ.
+
+## Mistakes the build refuses
+
+Anything the DSL would refuse at startup, or that would build a command that is not what the code
+says, fails the build with an error on the declaration, so the IDE and the Gradle log point at the
+line. Swapping `item` and `amount` in `buy` gives:
+
+```text
+e: [ksp] ShopCommand.kt:32: ShopCommand.buy: the required <item>
+follows the optional <amount>; make it nullable or move it first.
+```
+
+Among them: a private class or function, a parameter type no argument reads, a greedy argument that
+is not last, a required argument after an optional one, a word with upper case or spaces, two
+branches with the same label, a malformed permission node or cooldown, `@Range` on a type it cannot
+bound, a listener function with other than one event parameter, and a suspending `@Listen`. A
+listener may change the event, so it must run before the firer goes on
+([ADR-0019](https://github.com/SculkStudios/sculk-library/blob/main/docs/adr/0019-event-handler-semantics.md)).
+
+Two KSP options tune the processor:
+
+```kotlin title="build.gradle.kts"
+ksp {
+    // Where generatedCommands and generatedListeners go.
+    arg("sculk.codegen.package", "com.example.shop")
+    // Every command and subcommand must declare @Permission.
+    arg("sculk.codegen.requirePermission", "true")
+}
+```
+
+<Aside title="Names that clash">
+`studio.sculk.command` has its own `Cooldown` and `studio.sculk.permission` its own `Permission`.
+Import the annotations by name, `studio.sculk.codegen.Cooldown`, rather than with `*` beside
+those packages.
+</Aside>

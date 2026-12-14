@@ -29,9 +29,30 @@ public object PluginLayout {
     public fun defaultPackaging(flavour: PluginFlavour): Packaging =
         if (flavour == PluginFlavour.VELOCITY) Packaging.SHADE else Packaging.LIBRARY_LOADER
 
-    /** Whether every library goes into the jar, relocated, rather than being loaded by the server. */
+    /** Whether every library goes into the jar, relocated, rather than being loaded by the server or shared on the proxy. */
     public fun shadesEverything(flavour: PluginFlavour, packaging: Packaging): Boolean =
-        packaging == Packaging.SHADE || flavour == PluginFlavour.VELOCITY
+        packaging == Packaging.SHADE || (flavour == PluginFlavour.VELOCITY && packaging != Packaging.VELOCITY_RUNTIME)
+
+    /** Whether Kotlin, kotlinx and Sculk come from the `sculk-velocity-runtime` plugin on the proxy. */
+    public fun usesVelocityRuntime(flavour: PluginFlavour, packaging: Packaging): Boolean =
+        flavour == PluginFlavour.VELOCITY && packaging == Packaging.VELOCITY_RUNTIME
+
+    /** Why [packaging] cannot build a plugin of [flavour]; null when it can. */
+    public fun packagingProblem(flavour: PluginFlavour, packaging: Packaging): String? =
+        if (packaging == Packaging.VELOCITY_RUNTIME && flavour != PluginFlavour.VELOCITY) {
+            "Packaging VELOCITY_RUNTIME is for Velocity plugins; a ${flavour.metadataFile} plugin uses LIBRARY_LOADER or SHADE."
+        } else {
+            null
+        }
+
+    /** The plugin id of `sculk-velocity-runtime`, which a plugin under [Packaging.VELOCITY_RUNTIME] depends on. */
+    public const val VELOCITY_RUNTIME_ID: String = "sculk"
+
+    /**
+     * The jar entry naming the Sculk version a plugin under [Packaging.VELOCITY_RUNTIME] was built against, as
+     * `sculk=<version>`; the runtime reports a dependent it is too old to serve. Must match `RuntimeRequirement`.
+     */
+    public const val VELOCITY_RUNTIME_REQUIREMENT: String = "META-INF/sculk/velocity-runtime.properties"
 
     /** The relocations applied when [shadesEverything]: each of [RELOCATED_PACKAGES] under [prefix]. */
     public fun relocations(prefix: String): List<Relocation> {

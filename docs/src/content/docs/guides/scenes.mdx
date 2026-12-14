@@ -366,7 +366,7 @@ would:
 val scenes = FakeScenes(placeholders)
 plugin.showLeaderboard(scenes)
 val scene = scenes.spawned.single()
-assertEquals("Top: Alex", plain.serialize(scene.textOf("top")))
+assertEquals("Top: Alex", scene.textOf("top").toPlainText())
 ```
 
 It has no world, so it cannot say whether anything spawned: `isSpawned` throws.

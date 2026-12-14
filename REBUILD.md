@@ -49,7 +49,7 @@ platform API must not prevent them later.
 | Persistence | JDBC + HikariCP + bounded IO dispatcher in 6.0. | Mature and predictable. R2DBC and Exposed are 6.x candidates behind the same repository contract. |
 | Code generation | KSP2, Gradle first. Annotations compile into the same models the DSL produces. Planned after 6.0: 6.0 ships the DSL, which is complete without them. | One command model, no runtime scanning. Maven KSP only once CI proves it. |
 | Maven | Supported consumption and `sculk-maven-plugin` (metadata and verification goals) in 6.0; the Maven plugin is built in M6 after the Gradle plugin. | Correct metadata and a BOM come first. Maven KSP stays documented as unavailable until CI proves it (ADR-0010). |
-| Scope of 6.0 | Every module in `MODULES.md` except those marked planned after 6.0: `sculk-velocity-runtime`, `sculk-codegen-annotations` and `sculk-codegen-ksp` (scoped out 2026-12-08). Where a plan is thin it is strengthened, not cut. | The rebuild replaces the whole 5.x surface and the integrations authors rely on. The three scoped out have no code; Velocity plugins shade and relocate, and the DSL covers what the annotation frontends would. |
+| Scope of 6.0 | Every module in `MODULES.md` except those marked planned after 6.0: `sculk-codegen-annotations` and `sculk-codegen-ksp` (scoped out 2026-12-08). `sculk-velocity-runtime`, scoped out the same day, shipped after 6.0.0 (ADR-0063), and so did both codegen modules (ADR-0064). Where a plan is thin it is strengthened, not cut. | The rebuild replaces the whole 5.x surface and the integrations authors rely on. The two scoped out have no code; the DSL covers what the annotation frontends would. |
 | Commands | Each platform's own Brigadier: Paper's `io.papermc.paper.command.brigadier` API and Velocity's `BrigadierCommand`. The neutral `sculk-commands` module has no Brigadier dependency (ADR-0022). | Native client-side validation without binding a neutral module to one Brigadier build. |
 | Packets | PacketEvents primary, ProtocolLib where tests pass. Both `compileOnly`, never bundled. Scoreboard surfaces on Folia need an opt-in packet module (ADR-0023). | Upstream tracks protocol changes; Sculk should not. Licence stance in `LICENSING.md`. |
 | Documentation | A custom Astro site without Starlight (ADR-0031, superseding ADR-0016), described in `DOCS_ARCHITECTURE.md`. | The sidebar is written by hand in reading order and checked by the build: a published page missing from it, or an entry with no page, fails the build. The roadmap is rendered from `MODULES.md`, and per-page platform support comes from frontmatter. |
@@ -86,7 +86,8 @@ Each is a line of the [release blockers](#release-blockers) checklist that does 
 
 For the maintainer, not a blocker: add required reviewers to the `release` environment in the repository
 settings, so a person approves the Central upload; until then its branch policy is the only gate (ADR-0062).
-After 6.0: a rebuild on a second runner image and a comparison with what Central serves.
+After 6.0, once a version is on Central: run `Release rehearsal` with `compare-central: <version>` to rebuild its tag
+and compare every file with what Central serves.
 
 ### Milestone detail
 
@@ -229,8 +230,9 @@ Done:
 - **Supply chain.** A CycloneDX SBOM on every published module but the Gradle plugin, and an aggregate
   from `cyclonedxBom`, scanned by osv-scanner in CI. One Central Portal bundle through nmcp, checked by
   `verifyCentralBundle` before any upload. Jars, sources, javadoc, POMs, module files and SBOMs rebuild
-  byte for byte in a second directory (`checkReleaseReproducible`, the `Release rehearsal` workflow),
-  signed with a throwaway key, SBOMs included. gitleaks scans the whole history in CI; it is clean after
+  byte for byte in a second directory (`checkReleaseReproducible`, the `Release rehearsal` workflow) and
+  on a second runner image (ubuntu-22.04 against ubuntu-24.04, the same Temurin 21 and 25; the rehearsal
+  gates, `release.yml` repeats it beside the Central upload), signed with a throwaway key, SBOMs included. gitleaks scans the whole history in CI; it is clean after
   two reviewed false positives.
 - **Migration guide.** `MIGRATION_5_TO_6.md` has a symbol table for every 5.x area: core, platform, text,
   config, registry, items, commands, inventory, presentation, scenes and effects, data, packets, Discord and
@@ -280,7 +282,8 @@ Left:
 - Required reviewers on the `release` environment: a repository setting for the maintainer, not a blocker.
 - The first release through `release.yml` (ADR-0062): a dry run on GitHub, then the tag `v6.0.0`; the licence
   report as a release asset. A Plugin Portal listing is optional, since the plugin markers are on Central.
-- After 6.0: a rebuild on a second runner image and a comparison with what Central serves.
+- After 6.0: the first run of `Release rehearsal` with `compare-central: 6.0.0` once 6.0.0 is on Central; it is
+  written and tested against a stand-in for Central, not yet against the real thing.
 - Pilot migrations of the in-house plugins (ADR-0017).
 - Macro benchmarks at 100 and 500 viewers and on Canvas, and a CI baseline recorded from the
   `Benchmarks` workflow.
@@ -349,10 +352,10 @@ behaviour · resource cleanup · stability marker · performance sanity check ·
 | Maven or Gradle consumers cannot build | Held: `verifyConsumers` builds a Gradle consumer (BOM, catalog, `sculk-paper-all`, the `studio.sculk` plugin through `pluginManagement`) and a Maven consumer (BOM, `sculk-paper-all`, `sculk-maven-plugin`), against this build's publications and, in the release workflow, against the staged release. |
 | Release artifacts are unsigned or cannot be published | Held: the release key is published, the `studio.sculk` namespace is verified on Central, and the signing key, Central token and deploy key are repository secrets (ADR-0062); unsigned releases are refused by the build. |
 | A release does not reach Central and repo.sculk.studio intact | **Open** until `release.yml` has run on GitHub; rehearsed locally (ADR-0062). |
-| Release artifacts are not reproducible | Held: every file rebuilds byte for byte in a second directory (`checkReleaseReproducible`, the `Release rehearsal` workflow). A rebuild on a second runner image and a comparison with what Central serves follow after 6.0. |
+| Release artifacts are not reproducible | Held: every file rebuilds byte for byte in a second directory (`checkReleaseReproducible`) and on a second runner image, ubuntu-22.04 against ubuntu-24.04 (`Release rehearsal`, gating; `release.yml` repeats it beside the Central upload and gates nothing). `Release rehearsal` with `compare-central: <version>` rebuilds a released tag and compares every file with what Central serves; its first run waits for 6.0.0 to be on Central. |
 | A dependency boundary is broken | Held: the architecture check. |
 | Dependency verification, the licence allow-list, the SBOM or provenance attestations are missing | Held: verification and the allow-list fail the build, every module and the release carry a CycloneDX SBOM, and `release.yml` attests build provenance for the jars and SBOMs; CodeQL scans the docs on pull requests into main (Kotlin once CodeQL supports 2.5). |
-| A module marked for 6.0 is missing | Held: every 6.0 module in `MODULES.md` is done; `sculk-velocity-runtime`, `sculk-codegen-annotations` and `sculk-codegen-ksp` are planned after 6.0, and the BOM and catalog, generated from the published projects, do not name them. |
+| A module marked for 6.0 is missing | Held: every 6.0 module in `MODULES.md` is done, and since 6.0.0 `sculk-velocity-runtime` (ADR-0063) and `sculk-codegen-annotations` and `sculk-codegen-ksp` (ADR-0064); the BOM and catalog, generated from the published projects, name the annotations and leave out the processor, a build tool. |
 
 ## Code
 
@@ -380,14 +383,14 @@ Corrections made to the plan after review. Details are in the commits of that da
 
 | Area | Correction |
 | --- | --- |
-| Scope | Every planned module ships in 6.0; `sculk-viaversion`, internals and `sculk-maven-plugin` moved out of 6.1. Narrowed 2026-12-08: the Velocity runtime and codegen frontends are planned after 6.0. |
+| Scope | Every planned module ships in 6.0; `sculk-viaversion`, internals and `sculk-maven-plugin` moved out of 6.1. Narrowed 2026-12-08: the Velocity runtime and codegen frontends are planned after 6.0; both shipped on `dev` for 6.1 (ADR-0063, ADR-0064). |
 | Modules | `MODULES.md` shows done / in progress / planned; `sculk-core` lists no coroutines dependency; `sculk-paper-all` is a POM-only aggregate. |
 | Commands | ADR-0022 supersedes ADR-0009: platform Brigadier only, neutral module without Brigadier, new `sculk-commands-paper` and `sculk-commands-velocity`. |
 | Architecture rule | `com.mojang.brigadier` is platform API (forbidden in neutral modules); the rest of `com.mojang` stays internals-only. Enforced by `ModuleRules` in `build-logic`. |
 | Velocity | Removed the false claim that Velocity accepts custom argument types. |
 | Folia HUD | ADR-0023 supersedes ADR-0012: on Folia, sidebar, below-name and nametag teams are `Unavailable` without the opt-in `sculk-presentation-packets`. |
 | Licences | Paper is GPL-3.0 with no classpath exception; MiniPlaceholders is Apache-2.0; rows added for WorldEdit, FAWE, ViaVersion, spark, PlaceholderAPI, Vault, VaultUnlocked, LuckPerms, Floodgate, Oraxen, Nexo, ItemsAdder; shade refusal list extended. |
-| Velocity runtime | `sculk-velocity-runtime` stays in 6.0 as an optional provider plugin; `LICENSING.md` no longer says otherwise. Reversed 2026-12-08: planned after 6.0. |
+| Velocity runtime | `sculk-velocity-runtime` stays in 6.0 as an optional provider plugin; `LICENSING.md` no longer says otherwise. Reversed 2026-12-08: planned after 6.0. Done 2026-12-14 (ADR-0063). |
 | Supply chain | Verification and the licence allow-list are in force since M3; lockfiles are not used (see `LICENSING.md`); SBOM and provenance remain M7 release blockers. |
 | Economy | `sculk-vault` targets VaultUnlocked, with legacy Vault as fallback. |
 | Compatibility | Removed fallbacks below the 1.21.4 floor (`ItemMeta`, `editMeta`, `createInventory`) and the `ItemMeta` benchmark. |

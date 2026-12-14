@@ -75,6 +75,24 @@ val line = "<muted>Balance: <balance>".mm("balance" to balance)
 Values go in as placeholders here too. `"Welcome, $name".mm()` would put the name into the template
 and let it inject tags. A plugin with its own theme renders through its own `Text` instead.
 
+Both also take a `TagResolver` before the values, such as a
+[placeholder registry's](/guides/placeholders/) `resolver(player)`. A value of the call wins over a
+tag of the same name from the resolver, and stays unparsed.
+
+## Plain text
+
+`toPlainText()` drops every style, click and hover and keeps the words, for what a player typed
+in chat, a log line or an assertion in a test. Nothing is translated: a translatable component
+gives its key, so render it for a locale first to read the translation.
+
+```kotlin
+import studio.sculk.text.mm
+import studio.sculk.text.toPlainText
+
+val line = "<primary>Hi <name>".mm("name" to "<red>Bob")
+check(line.toPlainText() == "Hi <red>Bob")
+```
+
 ## Compact numbers
 
 `Amounts` writes numbers the way players read them, `1.5k`, `2.34m`, `7b`, and reads them back. The

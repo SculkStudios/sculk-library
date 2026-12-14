@@ -39,7 +39,9 @@ only_network_failures() {
 gradle
 status=$?
 if [ "$status" -ne 0 ] && only_network_failures; then
-  echo "::warning title=Gradle retried::Every failure was a download or resolution failure; running Gradle once more."
+  # Central answers a burst with 429s for a while; an immediate retry meets the same limit.
+  echo "::warning title=Gradle retried::Every failure was a download or resolution failure; running Gradle once more in 90 s."
+  sleep 90
   gradle
   status=$?
 fi

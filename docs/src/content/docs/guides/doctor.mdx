@@ -150,6 +150,14 @@ claims. Gradle only; see [the compatibility report](/start/gradle-plugin/#the-co
 `paper-api-at-risk`, warning. Paper API your classes use was removed on the newest version, is experimental,
 or was not checked for an `api-version` between tested versions. Gradle only.
 
+### SD009
+
+`velocity-runtime`, error or warning. Packaging `VELOCITY_RUNTIME` is set on a plugin that is not a Velocity
+plugin, or the jar carries its own Kotlin or a Sculk module that `sculk-velocity-runtime` already shares,
+which would split every type the two copies share. A jar without the Sculk version it was built with is a
+warning. Add Sculk modules with `modules(...)`, which leaves the runtime's own out. Gradle only; see
+[share one Sculk per proxy](/start/velocity/#share-one-sculk-per-proxy).
+
 ## Runtime checks
 
 ### SD101

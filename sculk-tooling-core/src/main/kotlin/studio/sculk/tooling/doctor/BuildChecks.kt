@@ -4,11 +4,13 @@ import studio.sculk.annotation.SculkInternal
 import studio.sculk.tooling.BuildTool
 import studio.sculk.tooling.MinecraftVersions
 import studio.sculk.tooling.PluginFlavour
+import studio.sculk.tooling.PluginLayout
 import studio.sculk.tooling.ProvidedApis
 import studio.sculk.tooling.SculkModules
 
 /**
- * The build-time Doctor catalogue: the six checks behind the outages plugin authors hit most.
+ * The build-time Doctor catalogue: the checks behind the outages plugin authors hit most. SD007 and SD008, over
+ * the compatibility report, live in `CompatibilityChecks`.
  * Ids are stable; a new check takes the next free id.
  */
 @SculkInternal
@@ -26,7 +28,7 @@ public object BuildChecks {
 
     /** Every build-time check, in id order. */
     public fun catalogue(modules: SculkModules = SculkModules.bundled()): List<DoctorCheck<BuildFacts>> =
-        listOf(javaLevel, kotlinTwice, MissingRuntimeEntry(modules), relocations, shadedProvidedApi, apiVersion)
+        listOf(javaLevel, kotlinTwice, MissingRuntimeEntry(modules), relocations, shadedProvidedApi, apiVersion, VelocityRuntime(modules))
 
     // Each finding names the setting that fixes it in the build tool the author uses.
     private fun BuildFacts.advice(gradle: String, maven: String): String = if (tool == BuildTool.MAVEN) maven else gradle
@@ -128,7 +130,15 @@ public object BuildChecks {
         override fun run(facts: BuildFacts): List<Finding> = buildList {
             val loaded = facts.libraries.map { it.coordinates.group to it.coordinates.name }.toSet()
             val shaded = facts.shaded.map { it.group to it.name }.toSet()
-            facts.sculkModules.filter { (it.group to it.name) !in loaded && (it.group to it.name) !in shaded }.forEach { module ->
+            // Under VELOCITY_RUNTIME the proxy's sculk plugin provides its modules, and the plugin compiles against it too.
+            val shared = if (PluginLayout.usesVelocityRuntime(facts.flavour, facts.packaging)) {
+                modules.velocityRuntime() + SculkModules.VELOCITY_RUNTIME
+            } else {
+                emptySet()
+            }
+            val reaching = loaded + shaded
+            val needed = facts.sculkModules.filterNot { modules.isBuildTimeOnly(it.name) }
+            needed.filter { (it.group to it.name) !in reaching && it.name !in shared }.forEach { module ->
                 add(
                     Finding(
                         id,
@@ -363,6 +373,68 @@ public object BuildChecks {
                             ),
                         )
                     }
+                }
+            }
+        }
+    }
+
+    /** SD009: a plugin that depends on `sculk-velocity-runtime` leaves what it carries to it. */
+    @SculkInternal
+    public class VelocityRuntime(private val modules: SculkModules) : DoctorCheck<BuildFacts> {
+        override val id: String = "SD009"
+        override val name: String = "velocity-runtime"
+        override val summary: String =
+            "A plugin that shares the proxy's sculk plugin must not carry its own Kotlin or Sculk: " +
+                "its classes would load first for that plugin and split every type the two share."
+
+        override fun run(facts: BuildFacts): List<Finding> {
+            PluginLayout.packagingProblem(facts.flavour, facts.packaging)?.let { problem ->
+                return listOf(Finding(id, Severity.ERROR, problem, "Use packaging SHADE or LIBRARY_LOADER, or build a Velocity plugin."))
+            }
+            if (!PluginLayout.usesVelocityRuntime(facts.flavour, facts.packaging)) return emptyList()
+            val carried = modules.velocityRuntime()
+            val entries = facts.pluginJar.entries
+            val duplicated = (
+                carried.filter { "META-INF/sculk/$it.properties" in entries } +
+                    facts.shaded.filter { it.group == PluginLayout.SCULK_GROUP && it.name in carried }.map { it.name }
+                ).distinct().sorted()
+            return buildList {
+                if (STDLIB_MARKER in entries) {
+                    add(
+                        Finding(
+                            id,
+                            Severity.ERROR,
+                            "The jar carries its own Kotlin standard library, unrelocated, beside the one sculk-velocity-runtime shares.",
+                            facts.advice(
+                                "Keep kotlin-stdlib out of implementation; the Sculk plugin leaves it out under VELOCITY_RUNTIME.",
+                                "Give kotlin-stdlib provided scope and keep it out of maven-shade-plugin's artifactSet.",
+                            ),
+                        ),
+                    )
+                }
+                if (duplicated.isNotEmpty()) {
+                    add(
+                        Finding(
+                            id,
+                            Severity.ERROR,
+                            "The jar carries ${duplicated.joinToString()}, which sculk-velocity-runtime already shares.",
+                            facts.advice(
+                                "Add Sculk modules with sculk { modules(...) }, which leaves the runtime's own out of the jar.",
+                                "Give them provided scope; the proxy's sculk plugin carries them.",
+                            ),
+                        ),
+                    )
+                }
+                if (PluginLayout.VELOCITY_RUNTIME_REQUIREMENT !in entries) {
+                    add(
+                        Finding(
+                            id,
+                            Severity.WARNING,
+                            "The jar does not say which Sculk it was built against, so the proxy's sculk plugin cannot report " +
+                                "when it is too old to serve it.",
+                            "Write ${PluginLayout.VELOCITY_RUNTIME_REQUIREMENT} with sculk=<version>; the Sculk Gradle plugin does.",
+                        ),
+                    )
                 }
             }
         }

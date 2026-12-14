@@ -7,13 +7,15 @@ import studio.sculk.gradle.whenAllProjectsEvaluated
 plugins {
     id("sculk.jvm")
     kotlin("plugin.serialization")
+    // The annotated examples of the codegen guide call what sculk-codegen-ksp writes.
+    id("com.google.devtools.ksp")
 }
 
 // Canvas's API, and what plugin APIs pull in transitively, are other copies of Bukkit that would shadow Paper's.
 val bukkitCopies = setOf("io.papermc.paper", "org.spigotmc", "org.bukkit", "io.canvasmc.canvas")
 
 whenAllProjectsEvaluated {
-    val modules = PublishedModules.libraries(rootProject)
+    val modules = PublishedModules.libraries(rootProject).filter { it.name != "sculk-codegen-ksp" }
     dependencies {
         modules.forEach { "implementation"(project(it.path)) }
         // The plugin and library APIs a module compiles against without shipping, so an example may name their types.
@@ -31,7 +33,7 @@ configurations.compileClasspath {
 }
 
 // Canvas's API declares itself a Paper API, so Gradle will not resolve both; its own classes are taken out of the jar.
-val canvasApi by configurations.creating {
+val canvasApi = configurations.create("canvasApi") {
     isTransitive = false
     attributes { attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 25) }
 }
@@ -45,6 +47,7 @@ dependencies {
     compileOnly(libs.paper.api.floor)
     canvasApi(libs.canvas.api)
     compileOnly(files(canvasClasses))
+    ksp(project(":sculk-codegen-ksp"))
     implementation(libs.serialization.core)
     implementation(platform(libs.junit.bom))
     implementation(libs.junit.jupiter)

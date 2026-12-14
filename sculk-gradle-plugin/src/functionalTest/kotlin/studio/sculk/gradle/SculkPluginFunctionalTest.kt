@@ -252,6 +252,60 @@ class SculkPluginFunctionalTest {
 
     @ParameterizedTest
     @MethodSource("gradleVersions")
+    fun `a Velocity plugin on the shared runtime ships only its own classes and what the runtime lacks`(gradleVersion: String) {
+        fixture(
+            header("VELOCITY") + """
+            tasks.withType<JavaCompile>().configureEach { options.release = 25 }
+
+            dependencies {
+                compileOnly("com.velocitypowered:velocity-api:$velocityApi")
+            }
+
+            sculk {
+                pluginName = "Lobby"
+                mainClass = "com.example.lobby.Lobby"
+                packaging = studio.sculk.tooling.Packaging.VELOCITY_RUNTIME
+                modules("velocity", "config", "luckperms")
+            }
+
+            tasks.register("printRuntimePlugin") {
+                val runtimePlugin: FileCollection = configurations["sculkVelocityRuntimePlugin"]
+                doLast { println("runtime plugin: " + runtimePlugin.files.joinToString { it.name }) }
+            }
+            """,
+            "com/example/lobby/Lobby.java" to """
+                package com.example.lobby;
+
+                public final class Lobby {
+                    public String names() {
+                        return studio.sculk.velocity.SculkVelocity.class.getName() + kotlin.Unit.class.getName()
+                            + studio.sculk.discord.DiscordBot.class.getName();
+                    }
+                }
+            """,
+        )
+        buildTwice(gradleVersion)
+
+        val json = jarText("velocity-plugin.json")
+        assertTrue(json.contains("{\"id\": \"sculk\", \"optional\": false}"), json)
+        assertEquals("sculk=$sculkVersion\n", jarText("META-INF/sculk/velocity-runtime.properties"))
+
+        val entries = jarEntries()
+        assertTrue("com/example/lobby/Lobby.class" in entries)
+        assertTrue("META-INF/sculk/sculk-luckperms.properties" in entries, entries.filter { it.startsWith("META-INF/sculk/") }.toString())
+        assertTrue(entries.any { it.startsWith("studio/sculk/luckperms/") }, "the integration the runtime lacks is shaded, unrelocated")
+        val carried =
+            listOf("kotlin/", "kotlinx/", "studio/sculk/velocity/", "studio/sculk/config/", "META-INF/sculk/sculk-core.properties")
+        carried.forEach { prefix -> assertFalse(entries.any { it.startsWith(prefix) }, "$prefix is the runtime's") }
+        assertFalse(entries.any { it.startsWith("com/example/lobby/libs/") }, "nothing is relocated")
+
+        val runtime = runner(gradleVersion, "printRuntimePlugin").build()
+        // A snapshot resolves to its timestamped version.
+        assertTrue(Regex("runtime plugin: sculk-velocity-runtime-[^ ,]+-plugin\\.jar\\s").containsMatchIn(runtime.output), runtime.output)
+    }
+
+    @ParameterizedTest
+    @MethodSource("gradleVersions")
     fun `the Doctor fails a build that compiles against a Sculk module nothing loads`(gradleVersion: String) {
         fixture(
             header("BUKKIT") + """

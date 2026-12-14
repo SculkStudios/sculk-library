@@ -37,8 +37,10 @@ kotlin {
     }
 }
 
-// The backend plugin's project sorts after this one, so its jar task must be configured first.
+// The backend plugin's and the runtime plugins' projects sort after this one, so their jar tasks must be configured first.
 evaluationDependsOn(":integration-tests:velocity-backend")
+evaluationDependsOn(":integration-tests:velocity-runtime")
+evaluationDependsOn(":sculk-velocity-runtime")
 
 val proxyDir = layout.buildDirectory.dir("proxy")
 val backendDir = layout.buildDirectory.dir("proxy-backend")
@@ -53,6 +55,16 @@ val backendPlugin = project(":integration-tests:velocity-backend").tasks.named<J
 val botJar = project(":integration-tests:bot").tasks.named<Jar>("shadowJar").flatMap { it.archiveFile }
 val botJava = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(matrix.client.java) }.map { it.executablePath.asFile.absolutePath }
 val proxyPort = 25781
+// A second proxy for the shared runtime: the main suite's plugin shades Sculk unrelocated and would clash with it.
+val runtimeDir = layout.buildDirectory.dir("proxy-runtime")
+val runtimeProxyPort = 25791
+val runtimePlugin = project(":sculk-velocity-runtime").tasks.named<Jar>("shadowJar").flatMap { it.archiveFile }
+val runtimeTestPlugins = listOf("first", "second").map { name ->
+    project(":integration-tests:velocity-runtime").tasks.named<Jar>("${name}Jar").flatMap { it.archiveFile }
+}
+val runtimeResults = listOf("first", "second").associateWith { name ->
+    runtimeDir.map { it.file("plugins/sculk-runtime-$name/results.properties") }
+}
 val backendPort = 25782
 val hubPort = 25783
 
@@ -99,7 +111,7 @@ val runProxy = tasks.register<RunVelocity>("threadingVelocity") {
     val botJava = botJava
     val backendPort = backendPort
     val hubPort = hubPort
-    val config = velocityConfig()
+    val config = velocityConfig(proxyPort)
     jvmArgs("-Xmx512m", "-Dsculk.development=true")
     jvmArgumentProviders.add {
         listOf(
@@ -143,11 +155,38 @@ val runProxy = tasks.register<RunVelocity>("threadingVelocity") {
     }
 }
 
-/** The proxy's whole configuration: offline, modern forwarding, and the two backends the suite starts. */
-fun velocityConfig(): String =
+val runtimeProxy = tasks.register<RunVelocity>("runtimeVelocity") {
+    group = "sculk integration"
+    description = "Runs two plugins that share the sculk-velocity-runtime plugin on Velocity ${proxy.version} build ${proxy.build}."
+    velocityVersion(proxy.version)
+    build = DownloadsAPIService.Build.Specific(proxy.build)
+    pluginJars(runtimePlugin)
+    pluginJars(runtimeTestPlugins)
+    runDirectory = runtimeDir
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(proxy.java) }
+    val runtimeDir = runtimeDir
+    val results = runtimeResults.values.toList()
+    val config = velocityConfig(runtimeProxyPort)
+    jvmArgs("-Xmx512m", "-Dsculk.development=true")
+    timeout = Duration.ofMinutes(4)
+    usesService(serverRunLimit())
+    // The main proxy's suite runs first, so the two runs never share the machine.
+    mustRunAfter(runProxy)
+    doFirst {
+        (this as RunVelocity).standardInput = InputStream.nullInputStream()
+        val root = runtimeDir.get().asFile.apply { mkdirs() }
+        results.forEach { it.get().asFile.delete() }
+        listOf("sculk-runtime-first", "sculk-runtime-second").forEach { root.resolve("plugins/$it").deleteRecursively() }
+        root.resolve("forwarding.secret").writeText(HexFormat.of().formatHex(ByteArray(24).also(SecureRandom()::nextBytes)))
+        root.resolve("velocity.toml").writeText(config)
+    }
+}
+
+/** The proxy's whole configuration on [port]: offline, modern forwarding, and the two backends the main suite starts. */
+fun velocityConfig(port: Int): String =
     """
     config-version = "2.9"
-    bind = "127.0.0.1:$proxyPort"
+    bind = "127.0.0.1:$port"
     motd = "<#09add3>A Velocity Server"
     show-max-players = 500
     online-mode = false
@@ -204,10 +243,28 @@ fun velocityConfig(): String =
 
     [query]
     enabled = false
-    port = $proxyPort
+    port = $port
     map = "Velocity"
     show-plugins = false
     """.trimIndent() + "\n"
+
+val runtimeScenarios = mapOf(
+    "first" to listOf(
+        "first-sculk-classes-come-from-the-sculk-plugin",
+        "first-kotlin-and-kotlinx-come-from-the-sculk-plugin",
+        "first-settings-load-through-the-shared-serialization",
+        "first-coroutines-run-on-the-plugin-scope",
+        "first-command-runs-through-the-shared-commands-module",
+        "shutdown-reached",
+    ),
+    "second" to listOf(
+        "second-sculk-classes-come-from-the-sculk-plugin",
+        "second-a-kotlin-lambda-and-a-result-cross-between-plugins",
+        "second-each-plugin-keeps-its-own-runtime-and-scope",
+        "second-command-runs-beside-the-first-plugins-command",
+        "shutdown-reached",
+    ),
+)
 
 val networkScenarios = listOf(
     "network-backend-starts-behind-the-proxy",
@@ -249,21 +306,24 @@ val networkScenarios = listOf(
 tasks.register("verifyVelocity") {
     group = "sculk integration"
     description = "Runs the proxy scenarios, the network example and the Paper and Velocity network on real servers and checks every result."
-    dependsOn(runProxy)
+    dependsOn(runProxy, runtimeProxy)
     val resultsFile = resultsFile
     val proxy = proxy
     val backend = backend
     val scenarios = networkScenarios + "shutdown-reached"
+    val runtimeFiles = runtimeResults.map { (name, file) -> Triple("the shared runtime's $name plugin", file, runtimeScenarios.getValue(name)) }
     doLast {
-        val file = resultsFile.get().asFile
-        if (!file.isFile) throw GradleException("Velocity wrote no results; the plugin did not run.")
-        val properties = Properties().apply { file.reader().use(::load) }
-        val lines = properties.stringPropertyNames().sorted().map { "  $it: ${properties.getProperty(it)}" }
-        logger.lifecycle("Velocity ${proxy.version} with Paper ${backend.version} on Java ${proxy.java}:\n" + lines.joinToString("\n"))
-        val failed = properties.stringPropertyNames().filterNot { properties.getProperty(it).startsWith("PASS") }
-        val missing = scenarios.filterNot(properties.stringPropertyNames()::contains)
-        if (failed.isNotEmpty() || missing.isNotEmpty()) {
-            throw GradleException("Velocity scenarios failed: $failed; missing: $missing")
+        val runs = listOf(Triple("Velocity ${proxy.version} with Paper ${backend.version}", resultsFile, scenarios)) + runtimeFiles
+        val problems = runs.mapNotNull { (title, results, expected) ->
+            val file = results.get().asFile
+            if (!file.isFile) return@mapNotNull "$title wrote no results; the plugin did not run."
+            val properties = Properties().apply { file.reader().use(::load) }
+            val lines = properties.stringPropertyNames().sorted().map { "  $it: ${properties.getProperty(it)}" }
+            logger.lifecycle("$title on Java ${proxy.java}:\n" + lines.joinToString("\n"))
+            val failed = properties.stringPropertyNames().filterNot { properties.getProperty(it).startsWith("PASS") }
+            val missing = expected.filterNot(properties.stringPropertyNames()::contains)
+            if (failed.isEmpty() && missing.isEmpty()) null else "$title failed: $failed; missing: $missing"
         }
+        if (problems.isNotEmpty()) throw GradleException("Velocity scenarios failed. " + problems.joinToString(" "))
     }
 }

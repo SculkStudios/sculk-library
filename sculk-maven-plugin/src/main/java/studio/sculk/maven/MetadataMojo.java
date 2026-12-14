@@ -109,6 +109,7 @@ public class MetadataMojo extends AbstractSculkMojo {
             getLog().info("Skipping the Sculk metadata.");
             return;
         }
+        requireSupportedPackaging();
         String main = requireMainClass();
         SculkModules modules = modules();
         List<String> libraries = loadedLibraries(modules).stream().map(artifact -> coordinates(artifact).toString()).toList();

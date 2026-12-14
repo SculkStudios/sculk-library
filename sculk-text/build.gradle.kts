@@ -14,6 +14,7 @@ dependencies {
     // every anchor; testAdventureLatest proves the same bytecode behaves on Adventure 5.
     compileOnly(libs.adventure.api)
     compileOnly(libs.adventure.minimessage)
+    compileOnly(libs.adventure.plain)
     testImplementation(libs.adventure.api)
     testImplementation(libs.adventure.minimessage)
     testImplementation(libs.adventure.plain)

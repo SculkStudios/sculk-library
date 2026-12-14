@@ -3,10 +3,10 @@ package docs.pages.guides_integrations
 import docs.given.unreachable
 import kotlinx.coroutines.launch
 import org.bukkit.Location
-import org.bukkit.configuration.file.FileConfiguration
 import org.bukkit.plugin.ServicePriority
 import studio.sculk.SculkFailure
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.config.ConfigFile
 import studio.sculk.craftengine.craftEngineItems
 import studio.sculk.floodgate.bedrockPlayers
 import studio.sculk.getOrNull
@@ -39,8 +39,10 @@ internal val text: Text get() = unreachable()
 internal val items: CustomItems get() = unreachable()
 internal val target: Location get() = unreachable()
 
-/** The plugin's config.yml, as `config` inside the plugin. */
-internal val config: FileConfiguration get() = unreachable()
+/** The plugin's config.yml: `reward` is an item id an operator writes. */
+internal data class Settings(val reward: String = "diamond")
+
+internal val settings: ConfigFile<Settings> get() = unreachable()
 
 internal interface Rewards {
     fun reload(items: CustomItems)

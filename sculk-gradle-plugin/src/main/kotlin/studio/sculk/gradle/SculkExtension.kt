@@ -9,6 +9,7 @@ import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.provider.SetProperty
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.tooling.LoadOrder
 import studio.sculk.tooling.Packaging
@@ -29,7 +30,10 @@ public abstract class SculkExtension @Inject constructor(objects: ObjectFactory)
     /** Which metadata file to generate. Defaults to [PluginFlavour.BUKKIT]. */
     public abstract val flavour: Property<PluginFlavour>
 
-    /** How libraries reach the server. Defaults to [Packaging.LIBRARY_LOADER], and to [Packaging.SHADE] on Velocity. */
+    /**
+     * How libraries reach the server. Defaults to [Packaging.LIBRARY_LOADER], and to [Packaging.SHADE] on Velocity, where
+     * [Packaging.VELOCITY_RUNTIME] instead depends on the proxy's shared `sculk` plugin and ships none of what it carries.
+     */
     public abstract val packaging: Property<Packaging>
 
     /** The plugin's name. Defaults to the project name. */
@@ -152,6 +156,20 @@ public abstract class SculkExtension @Inject constructor(objects: ObjectFactory)
     /** Configures metrics. */
     public fun metrics(action: Action<MetricsSpec>) {
         action.execute(metrics)
+    }
+
+    /** Whether `sculk-codegen-ksp` compiles the plugin's `@Command`, `@Listen` and `@Observe` declarations; set by [codegen]. */
+    @SculkExperimental
+    public abstract val codegen: Property<Boolean>
+
+    /**
+     * Compiles the plugin's annotated commands and listeners with `sculk-codegen-ksp` at [sculkVersion]: puts the
+     * annotations on the compile classpath only and the processor on `ksp`. The build must apply the KSP Gradle
+     * plugin, `com.google.devtools.ksp`, itself; without it the build fails and says so.
+     */
+    @SculkExperimental
+    public fun codegen() {
+        codegen.set(true)
     }
 }
 

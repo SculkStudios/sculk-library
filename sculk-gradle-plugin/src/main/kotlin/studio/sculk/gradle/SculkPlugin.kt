@@ -8,6 +8,7 @@ import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.artifacts.Configuration
 import org.gradle.api.artifacts.ModuleDependency
+import org.gradle.api.artifacts.ResolvedDependency
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.attributes.Bundling
 import org.gradle.api.attributes.Category
@@ -18,6 +19,7 @@ import org.gradle.api.file.DuplicatesStrategy
 import org.gradle.api.file.SourceDirectorySet
 import org.gradle.api.plugins.JavaPlugin
 import org.gradle.api.provider.Provider
+import org.gradle.api.specs.Spec
 import org.gradle.api.tasks.SourceSetContainer
 import org.gradle.jvm.tasks.Jar
 import org.gradle.jvm.toolchain.JavaLanguageVersion
@@ -55,6 +57,7 @@ public abstract class SculkPlugin : Plugin<Project> {
         val classpaths = configureDependencies(project, sculk)
         configureTasks(project, sculk, classpaths)
         configureRunTasks(project, sculk)
+        configureCodegen(project, sculk)
     }
 
     private fun applyConventions(project: Project, sculk: SculkExtension) {
@@ -96,12 +99,19 @@ public abstract class SculkPlugin : Plugin<Project> {
         sculk.dev.hotswap.convention(false)
         sculk.metrics.bstatsVersion.convention(BStats.VERSION)
         sculk.metrics.metricsClass.convention(sculk.mainClass.map(BStats::defaultMetricsClass))
+        sculk.codegen.convention(false)
         pack.assetsClass.convention(
             sculk.mainClass.map { PluginLayout.mainPackage(it).let { pkg -> if (pkg.isEmpty()) "Assets" else "$pkg.Assets" } },
         )
     }
 
-    private class Classpaths(val library: Configuration, val shade: Configuration, val compile: Configuration)
+    private class Classpaths(
+        val library: Configuration,
+        val shade: Configuration,
+        val compile: Configuration,
+        /** `group:name` of everything the proxy's sculk plugin carries under VELOCITY_RUNTIME; empty otherwise. */
+        val carried: Provider<Set<String>>,
+    )
 
     private fun configureDependencies(project: Project, sculk: SculkExtension): Classpaths {
         val configurations = project.configurations
@@ -143,9 +153,53 @@ public abstract class SculkPlugin : Plugin<Project> {
             }
         }
 
+        // Under VELOCITY_RUNTIME the plugin compiles against everything the proxy's sculk plugin carries and ships none of it.
+        val usesRuntime = usesVelocityRuntime(sculk)
+        val shared = configurations.create(VELOCITY_RUNTIME) {
+            it.isCanBeConsumed = false
+            it.isCanBeResolved = false
+            it.description = "Under packaging VELOCITY_RUNTIME, the proxy's sculk plugin: compiled against, never shaded."
+        }
+        configurations.getByName(JavaPlugin.COMPILE_ONLY_CONFIGURATION_NAME).extendsFrom(shared)
+        configurations.getByName(JavaPlugin.TEST_IMPLEMENTATION_CONFIGURATION_NAME).extendsFrom(shared)
+        val sharedClasspath = configurations.create("${VELOCITY_RUNTIME}Classpath") {
+            it.isCanBeConsumed = false
+            it.isCanBeResolved = true
+            it.description = "Everything the proxy's sculk plugin carries, which the plugin jar leaves out."
+            it.extendsFrom(shared)
+            it.shouldResolveConsistentlyWith(runtimeClasspath)
+            runtimeAttributes(project, it)
+        }
+        val runtimePlugin = configurations.create(VELOCITY_RUNTIME_PLUGIN) {
+            it.isCanBeConsumed = false
+            it.isCanBeResolved = true
+            it.description = "The sculk plugin jar runVelocity installs beside this plugin under packaging VELOCITY_RUNTIME."
+            runtimeAttributes(project, it)
+        }
+
         val bom = sculk.sculkVersion.map { dependencies.platform("$SCULK_GROUP:sculk-bom:$it") }
         dependencies.addProvider(JavaPlugin.IMPLEMENTATION_CONFIGURATION_NAME, bom)
         dependencies.addProvider(LIBRARY, bom)
+        dependencies.addProvider(VELOCITY_RUNTIME, bom)
+        shared.dependencies.addAllLater(
+            usesRuntime.map { uses ->
+                if (uses) listOf(dependencies.create("$SCULK_GROUP:${SculkModules.VELOCITY_RUNTIME}")) else emptyList()
+            },
+        )
+        runtimePlugin.dependencies.addAllLater(
+            usesRuntime.zip(sculk.sculkVersion) { uses, version ->
+                if (!uses) {
+                    emptyList()
+                } else {
+                    val jar = dependencies.create("$SCULK_GROUP:${SculkModules.VELOCITY_RUNTIME}:$version:plugin") as ModuleDependency
+                    listOf(jar.also { it.isTransitive = false })
+                }
+            },
+        )
+        val nothing = project.provider { emptySet<String>() }
+        val carried = usesRuntime.flatMap { uses ->
+            if (uses) sharedClasspath.incoming.resolutionResult.rootComponent.map(ResolvedLibrary::components) else nothing
+        }
 
         val plan = project.provider { ModulePlan.of(sculk.flavour.get(), sculk.packaging.get(), sculk.modules.get()) }
         configurations.getByName(JavaPlugin.IMPLEMENTATION_CONFIGURATION_NAME).dependencies.addAllLater(
@@ -167,7 +221,8 @@ public abstract class SculkPlugin : Plugin<Project> {
                 )
             },
         )
-        return Classpaths(libraryClasspath, shadeClasspath, configurations.getByName(JavaPlugin.COMPILE_CLASSPATH_CONFIGURATION_NAME))
+        val compileClasspath = configurations.getByName(JavaPlugin.COMPILE_CLASSPATH_CONFIGURATION_NAME)
+        return Classpaths(libraryClasspath, shadeClasspath, compileClasspath, carried)
     }
 
     private fun runtimeAttributes(project: Project, configuration: Configuration) {
@@ -192,6 +247,7 @@ public abstract class SculkPlugin : Plugin<Project> {
             artifacts.map { it.id.componentIdentifier }.filter { it !is ModuleComponentIdentifier }.map { it.displayName }.distinct()
         }
         val generated = project.layout.buildDirectory.dir("generated/sculk")
+        val noVersion = project.provider<String> { null }
         val dependencies = project.provider {
             sculk.pluginDependencies.map { spec ->
                 PluginDependency(spec.name, spec.required.get(), spec.load.get(), spec.joinClasspath.get(), spec.bootstrap.get())
@@ -218,6 +274,7 @@ public abstract class SculkPlugin : Plugin<Project> {
             it.libraries.set(loadedCoordinates)
             it.notModules.set(notModules)
             it.libraryRepositories.set(sculk.libraryRepositories)
+            it.velocityRuntimeVersion.set(usesVelocityRuntime(sculk).flatMap { uses -> if (uses) sculk.sculkVersion else noVersion })
             it.outputDirectory.set(generated.map { dir -> dir.dir("resources") })
         }
         val loader = tasks.register("generateSculkLoader", GenerateSculkLoader::class.java) {
@@ -274,6 +331,7 @@ public abstract class SculkPlugin : Plugin<Project> {
                 it.duplicatesStrategy = DuplicatesStrategy.INCLUDE
             }
             shadow.mergeServiceFiles()
+            shadow.dependencies { filter -> filter.exclude(CarriedByVelocityRuntime(classpaths.carried)) }
             // Rewrites .kotlin_module files so relocated top-level declarations stay discoverable.
             shadow.transform(KotlinModuleMetadataTransformer::class.java)
             val ownPackage = sculk.mainClass.map { listOf(PluginLayout.mainPackage(it) + ".**") }.orElse(emptyList())
@@ -346,8 +404,10 @@ public abstract class SculkPlugin : Plugin<Project> {
             it.libraries.set(loaded.map { libraries -> libraries.map(ResolvedLibrary::encode) })
             it.libraryJars.from(classpaths.library)
             it.shaded.set(
-                classpaths.shade.incoming.artifacts.resolvedArtifacts.map { artifacts ->
-                    ResolvedLibrary.of(artifacts).map { library -> library.coordinates }
+                classpaths.shade.incoming.artifacts.resolvedArtifacts.zip(classpaths.carried) { artifacts, carried ->
+                    ResolvedLibrary.of(artifacts).map { library -> library.coordinates }.filter { coordinates ->
+                        coordinates.substringBeforeLast(':') !in carried
+                    }
                 },
             )
             it.sculkModules.set(
@@ -440,8 +500,10 @@ public abstract class SculkPlugin : Plugin<Project> {
             it.build.set(servers.foliaBuild.map(DownloadsAPIService.Build::Specific))
             it.jvmArgumentProviders.add(DevelopmentArguments(dev.developmentChecks, hotswap))
         }
+        val runtimePlugin = project.configurations.named(VELOCITY_RUNTIME_PLUGIN)
         project.tasks.named("runVelocity", RunVelocity::class.java) {
             it.version.set(servers.velocityVersion)
+            it.pluginJars(runtimePlugin)
             it.build.set(servers.velocityBuild.map(DownloadsAPIService.Build::Specific))
             it.jvmArgumentProviders.add(DevelopmentArguments(dev.developmentChecks, project.provider { false }))
         }
@@ -463,15 +525,43 @@ public abstract class SculkPlugin : Plugin<Project> {
         }
     }
 
+    private fun configureCodegen(project: Project, sculk: SculkExtension) {
+        val dependencies = project.dependencies
+        fun added(module: String) = sculk.codegen.zip(sculk.sculkVersion) { enabled, version ->
+            if (enabled) listOf(dependencies.create("$SCULK_GROUP:$module:$version")) else emptyList()
+        }
+        // The annotations are source-retained, so the plugin compiles against them and never ships or loads them.
+        project.configurations.getByName(JavaPlugin.COMPILE_ONLY_CONFIGURATION_NAME).dependencies.addAllLater(added(CODEGEN_ANNOTATIONS))
+        // The KSP plugin creates `ksp` when it applies, in whichever order the build script lists the plugins.
+        project.configurations.named { it == KSP_CONFIGURATION }.configureEach { it.dependencies.addAllLater(added(CODEGEN_PROCESSOR)) }
+        project.afterEvaluate {
+            if (sculk.codegen.get() && !project.pluginManager.hasPlugin(KSP_PLUGIN)) {
+                throw GradleException(
+                    "sculk { codegen() } compiles annotations with KSP: add id(\"$KSP_PLUGIN\") to plugins { }, " +
+                        "at the KSP version the Sculk documentation names.",
+                )
+            }
+        }
+    }
+
     private fun shading(sculk: SculkExtension): Provider<Boolean> =
         sculk.packaging.zip(sculk.flavour) { packaging, flavour -> PluginLayout.shadesEverything(flavour, packaging) }
+
+    private fun usesVelocityRuntime(sculk: SculkExtension): Provider<Boolean> =
+        sculk.packaging.zip(sculk.flavour) { packaging, flavour -> PluginLayout.usesVelocityRuntime(flavour, packaging) }
 
     private companion object {
         const val EXTENSION = "sculk"
         const val LIBRARY = "sculkLibrary"
+        const val VELOCITY_RUNTIME = "sculkVelocityRuntime"
+        const val VELOCITY_RUNTIME_PLUGIN = "sculkVelocityRuntimePlugin"
         const val GROUP = "sculk"
         const val SHADOW = "com.gradleup.shadow"
         const val SHADOW_JAR = "shadowJar"
+        const val KSP_PLUGIN = "com.google.devtools.ksp"
+        const val KSP_CONFIGURATION = "ksp"
+        const val CODEGEN_ANNOTATIONS = "sculk-codegen-annotations"
+        const val CODEGEN_PROCESSOR = "sculk-codegen-ksp"
         const val HOTSWAP_SHADED =
             "sculk { dev { hotswap } } is ignored: the plugin shades and relocates its libraries, so recompiled classes " +
                 "would not match the jar. Use packaging LIBRARY_LOADER on Paper to hot swap."
@@ -491,6 +581,12 @@ internal class ModulePlan(val shaded: List<Pair<String, Boolean>>, val loaded: L
         ): ModulePlan {
             val problems = modules.problems(flavour, requested)
             if (problems.isNotEmpty()) throw GradleException("sculk { modules(...) }:\n" + problems.joinToString("\n") { "  - $it" })
+            PluginLayout.packagingProblem(flavour, packaging)?.let { throw GradleException("sculk { packaging }: $it") }
+            if (PluginLayout.usesVelocityRuntime(flavour, packaging)) {
+                // What the proxy's sculk plugin carries is compiled against through it; the rest is shaded, unrelocated.
+                val carried = modules.velocityRuntime()
+                return ModulePlan(requested.filterNot(carried::contains).map { it to true }, emptyList())
+            }
             if (PluginLayout.shadesEverything(flavour, packaging)) {
                 return ModulePlan(requested.map { it to true }, emptyList())
             }
@@ -499,4 +595,9 @@ internal class ModulePlan(val shaded: List<Pair<String, Boolean>>, val loaded: L
             return ModulePlan(requested.filter(modules::mustShade).map { it to false }, requested.toList())
         }
     }
+}
+
+/** Keeps out of the plugin jar every component the proxy's sculk plugin carries, at whatever version it was resolved. */
+internal class CarriedByVelocityRuntime(private val carried: Provider<Set<String>>) : Spec<ResolvedDependency> {
+    override fun isSatisfiedBy(element: ResolvedDependency): Boolean = "${element.moduleGroup}:${element.moduleName}" in carried.get()
 }

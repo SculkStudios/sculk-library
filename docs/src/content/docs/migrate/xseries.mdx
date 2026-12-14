@@ -84,14 +84,14 @@ import studio.sculk.item.ItemSpec
 import studio.sculk.item.item
 
 @Serializable
-data class ShopConfig(
+data class ShopSettings(
     @Contextual
     val reward: ItemSpec = item(Material.DIAMOND) { name = "<aqua>Prize" },
 )
 
-fun loadShop(): ShopConfig =
+fun loadShop(): ShopSettings =
     SculkConfig
-        .load<ShopConfig>(dataPath.resolve("shop.yml")) {
+        .load<ShopSettings>(dataPath.resolve("shop.yml")) {
             serializers = ItemConfig.serializers
         }.getOrThrow()
         .value

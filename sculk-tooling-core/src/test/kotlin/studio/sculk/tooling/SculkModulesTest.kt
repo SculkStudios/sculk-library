@@ -27,6 +27,30 @@ class SculkModulesTest {
     }
 
     @Test
+    fun `the Velocity runtime carries the bare-proxy modules and nothing that needs Paper or another plugin`() {
+        val carried = bundled.velocityRuntime()
+        listOf("sculk-core", "sculk-coroutines", "sculk-velocity", "sculk-commands-velocity", "sculk-config").forEach { name ->
+            assertTrue(name in carried, name)
+        }
+        val outside = listOf("sculk-paper", "sculk-luckperms", "sculk-valkey", "sculk-web-ktor", "sculk-testkit", "sculk-velocity-runtime")
+        outside.forEach { name -> assertFalse(name in carried, name) }
+    }
+
+    @Test
+    fun `the Velocity runtime is refused as a module`() {
+        val problems = bundled.problems(PluginFlavour.VELOCITY, listOf("velocity-runtime"))
+        assertEquals(1, problems.size)
+        assertTrue("VELOCITY_RUNTIME" in problems.single(), problems.single())
+    }
+
+    @Test
+    fun `the code generation modules are refused as modules in favour of codegen`() {
+        val problems = bundled.problems(PluginFlavour.PAPER, listOf("codegen-annotations", "sculk-codegen-ksp"))
+        assertEquals(2, problems.size, problems.toString())
+        assertTrue(problems.all { "sculk { codegen() }" in it }, problems.toString())
+    }
+
+    @Test
     fun `a module inherits the platform of the Sculk modules it needs`() {
         assertEquals(ModulePlatform.ANY, bundled.platform("sculk-core"))
         assertEquals(ModulePlatform.PAPER, bundled.platform("paper"))

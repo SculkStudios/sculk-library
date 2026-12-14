@@ -2,8 +2,12 @@ name: Release rehearsal
 
 # Builds the whole Central bundle twice, in two directories, signs it with a key made for this run and
 # thrown away, checks it the way the Portal would and fails if any jar, POM, module file or SBOM differs
-# between the two builds. Uploads nothing to Central. Two full assembles cost 40 to 50 runner minutes, so
-# it runs on demand before a release candidate, never on a push.
+# between the two builds. A third build on another runner image (ubuntu-22.04 against ubuntu-24.04, the same
+# Temurin 21 and 25) must then match the first byte for byte. Uploads nothing to Central. Three full assembles
+# cost 65 to 75 runner minutes, so it runs on demand before a release candidate, never on a push.
+#
+# With compare-central set it does none of that: it rebuilds the tag of that released version and compares every
+# file with what Maven Central serves.
 on:
   workflow_dispatch:
     inputs:
@@ -11,6 +15,10 @@ on:
         description: Version to stage (never a SNAPSHOT)
         default: 6.0.0-rehearsal
         required: true
+      compare-central:
+        description: A released version, such as 6.0.0; rebuilds its tag and compares it with Maven Central instead of rehearsing
+        default: ""
+        required: false
 
 permissions:
   contents: read
@@ -18,7 +26,9 @@ permissions:
 jobs:
   rehearse:
     name: Two builds, one bundle
-    runs-on: ubuntu-latest
+    if: inputs.compare-central == ''
+    # A named image, so the second-image job stays a different one when ubuntu-latest moves.
+    runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
       STAGED_VERSION: ${{ inputs.version }}
@@ -79,3 +89,100 @@ jobs:
             first/build/reports/central-bundle.txt
             first/build/reports/cyclonedx/bom.json
             rebuild/second/build/release/checksums.txt
+
+      # Only the list: the second image needs nothing else from the first build.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reference-checksums
+          retention-days: 7
+          path: first/build/release/checksums.txt
+
+  # The same commit on an older runner image: a different glibc, tar, zip and file-system layout. A jar that depends
+  # on any of them differs here and nowhere else.
+  second-image:
+    name: Rebuild on a second runner image
+    needs: rehearse
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      # A path of its own, so an absolute path written into any artifact shows up as a difference.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: rebuild/image
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: reference-checksums
+          path: reference
+
+      - uses: ./rebuild/image/.github/actions/rebuild-release
+        with:
+          version: ${{ inputs.version }}
+          working-directory: rebuild/image
+
+      - name: Compare with the first build
+        run: >-
+          rebuild/image/.github/scripts/release-reproducibility.sh compare
+          reference/checksums.txt rebuild/image/build/release/checksums.txt ubuntu-24.04 ubuntu-22.04
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: success() || failure()
+        with:
+          name: second-image-checksums
+          retention-days: 7
+          path: rebuild/image/build/release/checksums.txt
+
+  # A rebuild of a released tag against the files Maven Central serves. The scripts and the build action come from the
+  # commit this workflow runs on; only the sources come from the tag.
+  compare-central:
+    name: Rebuild a released tag and compare with Maven Central
+    if: inputs.compare-central != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: tools
+          persist-credentials: false
+
+      - name: Check the version
+        env:
+          VERSION: ${{ inputs.compare-central }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$ ]] || {
+            echo "$VERSION is not a release version such as 6.0.0." >&2
+            exit 1
+          }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/v${{ inputs.compare-central }}
+          path: rebuild/tag
+          persist-credentials: false
+
+      - uses: ./tools/.github/actions/rebuild-release
+        with:
+          version: ${{ inputs.compare-central }}
+          working-directory: rebuild/tag
+
+      - name: Download the released files from Maven Central
+        env:
+          VERSION: ${{ inputs.compare-central }}
+        run: >-
+          tools/.github/scripts/release-reproducibility.sh central
+          rebuild/tag/build/release/checksums.txt "$RUNNER_TEMP/central-checksums.txt" "$VERSION"
+
+      - name: Compare the rebuild with what Central serves
+        run: >-
+          tools/.github/scripts/release-reproducibility.sh compare
+          rebuild/tag/build/release/checksums.txt "$RUNNER_TEMP/central-checksums.txt" rebuild "Maven Central"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: success() || failure()
+        with:
+          name: central-comparison
+          retention-days: 7
+          path: |
+            rebuild/tag/build/release/checksums.txt
+            ${{ runner.temp }}/central-checksums.txt

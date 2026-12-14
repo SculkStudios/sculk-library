@@ -1,5 +1,6 @@
 package studio.sculk.tooling
 
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.annotation.SculkStable
 import java.io.Serializable
@@ -31,6 +32,14 @@ public enum class Packaging {
 
     /** Every library is shaded into the jar and relocated under the plugin's own package. */
     SHADE,
+
+    /**
+     * Velocity only: Kotlin, kotlinx and the Sculk modules `sculk-velocity-runtime` carries come from that plugin,
+     * installed once on the proxy, and the plugin declares a dependency on it. Nothing it carries is in the jar or
+     * relocated; other libraries are shaded unrelocated.
+     */
+    @SculkExperimental
+    VELOCITY_RUNTIME,
 }
 
 /** When a dependency loads relative to this plugin, in Paper's terms. */

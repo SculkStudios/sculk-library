@@ -6,6 +6,42 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [6.1.0]
+
+### Added
+
+- **Plain text.** `Component.toPlainText()` in `sculk-text` gives a component's words without styles, so plugins
+  and tests no longer import Adventure's plain-text serializer.
+- **Placeholders in quick messages.** `Audience.send(template, resolver, vararg values)` and
+  `String.mm(resolver, vararg values)` take any `TagResolver`, such as a `PlaceholderRegistry`'s, beside the
+  `Pair` values; a value of the call wins over the resolver's tag of the same name and stays unparsed.
+- **A shared Sculk for Velocity.** `sculk-velocity-runtime` is a Velocity plugin, id `sculk`, that carries
+  Sculk, Kotlin and kotlinx once per proxy (ADR-0063); download its `plugin` jar from Maven Central or
+  repo.sculk.studio. The Gradle plugin's experimental `packaging = Packaging.VELOCITY_RUNTIME` builds a Velocity
+  plugin against it: the jar leaves out what the runtime carries, depends on `sculk` and installs it in
+  `runVelocity`. Build-time check SD009 fails a jar that would carry a second copy. Shading and relocating stays
+  the default; see [Velocity](https://docs.sculk.studio/start/velocity/#share-one-sculk-per-proxy).
+- **Annotated commands and listeners.** `sculk-codegen-annotations` (`@Command`, `@Executes`, `@Subcommand`,
+  `@Permission`, `@Cooldown`, argument annotations, `@Listen`, `@Observe`) and the KSP processor
+  `sculk-codegen-ksp` write the same `command(...)` and `events.listen(...)` calls the DSL takes, with no
+  reflection; a declaration the DSL would refuse fails the build on its line (ADR-0064). Turn it on with
+  `sculk { codegen() }` beside `id("com.google.devtools.ksp")` 2.3.15; Gradle only, experimental. See
+  [Annotated commands and listeners](https://docs.sculk.studio/guides/codegen/).
+
+### Changed
+
+- **Settings naming.** The guides and examples load a plugin's file into `Settings` and hold it as `settings`,
+  never `config`, which in a `JavaPlugin` is Bukkit's `getConfig()`; [Configs](https://docs.sculk.studio/guides/config/)
+  records the convention.
+- **Server anchors.** Tested on Paper 1.21.11 build 133, 26.3 build 277 and 26.4 build 67 (alpha), Folia 26.3
+  build 31, Canvas 26.3 build 1063 and Velocity 4.4.0, the first stable Velocity release that proxies 26.4
+  clients. Velocity plugins still compile against `velocity-api` 4.3.1, so they keep loading on Velocity 4.3.
+
+### Fixed
+
+- **Doctor test fakes.** `FakeFactSource.healthyPaper()` and `healthyVelocity()` take their server from the
+  bundled tested anchors, so they stay healthy, as documented, when the anchors move.
+
 ## [6.0.0]
 
 Sculk 6 is a ground-up rewrite of Sculk 5 with new coordinates, packages and APIs; nothing of 5.x is kept as
