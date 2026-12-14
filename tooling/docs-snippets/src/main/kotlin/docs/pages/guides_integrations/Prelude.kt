@@ -73,5 +73,8 @@ internal val database: Database get() = unreachable()
 
 internal val papi: PlaceholderApiBridge get() = unreachable()
 
+/** A player's stored vote count, read without the player online. */
+internal fun storedVotes(player: UUID): Int = unreachable()
+
 /** A field of the entry at [rank] of a vote leaderboard for [period]. */
 internal fun topEntry(period: String, rank: Int, field: String): String = unreachable()

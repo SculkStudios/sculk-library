@@ -2,6 +2,8 @@ package studio.sculk.placeholder
 
 import net.kyori.adventure.audience.Audience
 import net.kyori.adventure.identity.Identity
+import net.kyori.adventure.pointer.Pointers
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import java.util.UUID
 
@@ -36,9 +38,29 @@ public class AudienceContext internal constructor(
     declared: List<PlaceholderArgument<*>>,
     values: List<Any>,
     public val audience: Audience,
+    private val online: Boolean = true,
 ) : PlaceholderContext(key, declared, values) {
     /** The audience's `Identity.UUID` pointer: a player's id on Paper and Velocity, null for the console. */
     public val uniqueId: UUID? get() = audience.getOrDefault(Identity.UUID, null)
+
+    /**
+     * False when the value is asked for an audience known only by its id, such as an offline player,
+     * for a placeholder registered with `offline = true`: [audience] then carries the `Identity.UUID`
+     * pointer, and `Identity.NAME` when the name is known, and receives nothing sent to it.
+     */
+    @SculkExperimental
+    public val isOnline: Boolean get() = online
+}
+
+/** An audience known only by its id and name, such as an offline player: it has those pointers and receives nothing. */
+internal class OfflineAudience(uniqueId: UUID, name: String?) : Audience {
+    private val pointers = Pointers.builder().withStatic(Identity.UUID, uniqueId).apply {
+        if (name != null) withStatic(Identity.NAME, name)
+    }.build()
+
+    override fun pointers(): Pointers = pointers
+
+    override fun toString(): String = "OfflineAudience(${pointers.getOrDefault(Identity.UUID, null)})"
 }
 
 /** A resolver's view of a relational placeholder: one [viewer] seeing one [target], as with a nametag. */

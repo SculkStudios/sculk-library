@@ -170,6 +170,21 @@ A value is inserted as text and its `§` colour codes kept; it is never parsed a
 player's name cannot inject tags. `<papi_rel:'name'>` reads a relational placeholder through
 `resolver(viewer, target)`.
 
+Leaderboard, hologram and menu plugins also ask about players who are offline. An audience
+placeholder answers for one only when it is registered with `offline = true`, because its resolver
+then sees an audience that carries the player's id, and their name when known, and nothing else.
+Register a value read from stored data that way; one that needs the live player, such as their
+ping or their world, keeps the default and is left as written for an offline player.
+
+```kotlin
+placeholders.audience("votes:total", offline = true) {
+    uniqueId?.let(::storedVotes) ?: 0
+}
+```
+
+`isOnline` in the resolver tells an offline request apart, and `value(uniqueId, name)` asks the
+placeholder by id from your own code.
+
 Many plugins parse what PlaceholderAPI returns as MiniMessage, so `export` escapes the tags in each
 value by default: a nickname of `<click:run_command:'/op Eve'>Eve` reaches them as text, not a click.
 Pass `ExportEscaping.NONE` only for a namespace whose values no player writes and whose readers never
