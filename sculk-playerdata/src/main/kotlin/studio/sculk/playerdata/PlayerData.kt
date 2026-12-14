@@ -3,6 +3,7 @@ package studio.sculk.playerdata
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.execution.SculkScope
 import java.util.UUID
 
 /**
@@ -76,6 +77,24 @@ public interface PlayerData<T : Any> : SculkHandle {
      * into memory first, so a login meanwhile sees the change. Suspends for the store; any context.
      */
     public suspend fun edit(playerId: UUID, transform: (T) -> T): SculkResult<T>
+
+    /**
+     * Runs [handler] once for every session of a player whose profile is in memory for it: when they join
+     * with a profile loaded at login, when a profile that was still on its way from another server
+     * arrives ([PlayerHandoff]), and at once for players already playing with theirs when it is added,
+     * so a handler added after `open`, or after a reload, still meets everyone once. The place for join
+     * logic that reads the profile, such as a welcome message or applying stats. It never runs for a
+     * login that ended before the join, nor for a player who left before their profile arrived.
+     *
+     * Context: the player's own; see the binding. On Paper and Folia that is the player's thread,
+     * inside the `PlayerJoinEvent` at `LOWEST` when the profile is there at join, so [handler] may touch
+     * the player; on Velocity the thread of `PostLoginEvent`. [handler] must not block. One that throws
+     * is reported as a failed save is, to the log on a server, and does not stop the other handlers.
+     *
+     * Closing the returned handle, [scope] or this data removes [handler]. Throws
+     * [IllegalStateException] when [scope] is closed.
+     */
+    public fun onReady(scope: SculkScope, handler: (playerId: UUID, profile: T) -> Unit): SculkHandle
 
     /** Saves the profile of [playerId] now if it changed since its last save. Suspends for the store. */
     public suspend fun save(playerId: UUID): SculkResult<Unit>

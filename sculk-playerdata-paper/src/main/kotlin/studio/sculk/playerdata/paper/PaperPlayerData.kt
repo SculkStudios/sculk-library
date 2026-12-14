@@ -40,7 +40,8 @@ import java.util.UUID
  * With handoff, a player who arrives from another server while it still holds their profile joins at
  * once, since a proxy lets that server go only after this login; `profiles.find(player)` is null until
  * the profile arrives, and one that does not arrive within [PlayerDataSettings.loadTimeout] of the join
- * disconnects them with [PlayerDataSettings.kickMessage].
+ * disconnects them with [PlayerDataSettings.kickMessage]. [PlayerData.onReady] handlers run on the player's
+ * thread: in the `PlayerJoinEvent` at `LOWEST` when the profile is there at join, otherwise when it arrives.
  *
  * Fails as the store does when an online player's profile cannot be loaded, closing what it opened.
  * Throws [IllegalStateException] when [scope] is closed.
@@ -61,7 +62,10 @@ public suspend fun <T : Any> PlayerData.Companion.open(
         }
     }
     val own = scope.child("playerdata/${settings.name}")
-    val sessions = PlayerSessions(own, settings, store, default, scope.failures, leases = leases)
+    // The binding hands the engine only the Player objects of its own join and quit events.
+    val sessions = PlayerSessions(own, settings, store, default, scope.failures, leases = leases) { player, work ->
+        runtime.ownerTasks.onEntity(player as Player, action = work)
+    }
     val log = runtime.log
     val key = PreloadKey<SculkHandle>("playerdata:${settings.name}") { it.close() }
     own.resources.own(

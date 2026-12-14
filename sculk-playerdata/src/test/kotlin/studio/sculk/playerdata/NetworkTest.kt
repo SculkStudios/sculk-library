@@ -91,6 +91,9 @@ class NetworkTest {
         return PlayerSessions(scope, settings, store, default, failures::add, Dispatchers.IO, clock, leases, poll)
     }
 
+    /** A plugin scope for ready handlers, closed after the test. */
+    private fun handlers(): SculkScope = SculkScope.root("handlers", FakeExecutor()) { throw it }.also(scopes::add)
+
     private suspend fun profiles(name: String): PlayerStore<Profile> = PlayerStore.sql<Profile>(database(name), "profiles").getOrThrow()
 
     /** A session on a server: the login's hold and the joined player's. */
@@ -136,6 +139,51 @@ class NetworkTest {
         assertNull(a.find(steve), "a let the profile go")
         b.detach(player)
         login.close()
+        assertTrue(failures.isEmpty(), failures.toString())
+    }
+
+    @Test
+    fun `a ready handler on the new server runs once, after the old server quit and handed the profile over`() = real {
+        val a = server("a", profiles("a")) { Profile() }
+        val b = server("b", profiles("b")) { Profile() }
+        val ready = CopyOnWriteArrayList<Long>()
+        b.onReady(handlers()) { _, profile -> ready += profile.coins }
+        val onA = a.join(steve)
+        a.update(steve) { it.copy(coins = 12) }
+
+        val login = b.claimLogin(steve).getOrThrow()
+        val player = Any()
+        assertTrue(b.attach(player, steve) { failures += it })
+        delay(500.milliseconds)
+        assertTrue(ready.isEmpty(), "not ready while a still holds the profile")
+
+        a.quit(onA)
+        assertEquals(12, withTimeout(3.seconds) { b.load(steve) }.getOrThrow().coins)
+        delay(200.milliseconds)
+        assertEquals(listOf(12L), ready)
+        b.detach(player)
+        login.close()
+        assertTrue(failures.isEmpty(), failures.toString())
+    }
+
+    @Test
+    fun `a player who leaves before their profile arrives is never reported ready`() = real {
+        val a = server("a", profiles("a")) { Profile() }
+        val b = server("b", profiles("b")) { Profile() }
+        val ready = CopyOnWriteArrayList<UUID>()
+        b.onReady(handlers()) { id, _ -> ready += id }
+        val onA = a.join(steve)
+
+        val login = b.claimLogin(steve).getOrThrow()
+        val player = Any()
+        assertTrue(b.attach(player, steve) { failures += it })
+        b.detach(player)
+        login.close()
+        a.quit(onA)
+        delay(1_500.milliseconds)
+
+        assertTrue(ready.isEmpty(), ready.toString())
+        assertNull(b.find(steve), "b did not take the profile of a player who left")
         assertTrue(failures.isEmpty(), failures.toString())
     }
 

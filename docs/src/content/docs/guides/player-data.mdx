@@ -41,7 +41,8 @@ dependencies {
   log in, so from the first `PlayerJoinEvent` handler to the last `PlayerQuitEvent` handler it is in
   memory, on every thread. A plain event listener reads and changes it without suspending. The one
   exception is a player [switching backends](#switching-servers) with handoff on, whose profile follows
-  them a moment after they join.
+  them a moment after they join; [`onReady`](#when-a-profile-is-ready) runs join logic at the right
+  moment on one server and on a network alike.
 - **A load that fails keeps the player out.** If the store is down or slow, the login is refused with
   "We could not load your data. Please try again in a moment." rather than letting them play on an
   empty profile that the next save would write over their real one.
@@ -125,6 +126,36 @@ if (bought) player.sendMessage("Bought!")
 
 `profiles[player]` throws `IllegalStateException` for a player who is not online: that is a bug in
 the caller, not a state to handle. `profiles.find(uuid)` returns null instead.
+
+## When a profile is ready
+
+Join logic that reads the profile, such as a welcome message with the player's coins or applying their
+stats, belongs in `onReady` rather than a `PlayerJoinEvent` listener. It runs once for every session,
+as soon as the profile is in memory for it:
+
+```kotlin
+profiles.onReady(sculk.scope) { id, profile ->
+    val player = server.getPlayer(id) ?: return@onReady
+    player.sendMessage("Welcome back! You have ${profile.coins} coins.")
+}
+```
+
+- **On one server** it runs when the player joins, inside the `PlayerJoinEvent` at `LOWEST`, since the
+  profile loaded at login.
+- **On a network** with handoff, a player who arrives from another backend joins before their profile
+  does; `onReady` runs when it arrives, a moment later. A join listener that reads `profiles[player]`
+  works on one server and throws there.
+- **On the player's own thread** on Paper and Folia, so the handler may touch the player: send
+  messages, set attributes, give items. On Velocity it runs in the `PostLoginEvent`.
+- **Never for a player who is gone.** A login that was refused, or a player who left before their
+  profile arrived, gets no call.
+- **Players already online are not missed.** A handler added after `PlayerData.open`, or after a
+  reload, runs at once for every player who is already playing with their profile, then for each one
+  who joins.
+
+A handler that throws is logged and the others still run. It stops when the scope you pass closes,
+when you close the handle `onReady` returns, or when the data closes. In tests,
+`FakePlayerData.join` runs the handlers before it returns.
 
 ## Offline players
 
@@ -417,20 +448,12 @@ holds it:
 Nothing needs to be installed on the proxy. A login on a proxy that opens player data itself still
 waits for the profile, as a player reaches a proxy only after leaving the last one.
 
-Code that runs when the player joins, such as a welcome message or a scoreboard, reads the profile in a
-way that allows for the moment it is still on its way:
-
-```kotlin
-// In a join handler: null while the profile is still on its way from the server they left.
-val balance = profiles.find(uuid)?.coins
-
-// In a coroutine or a command: waits for it to arrive, for at most loadTimeout after the join.
-val arrived = profiles.load(uuid).getOrThrow()
-```
-
-Listeners for later actions, such as breaking a block, may keep using `profiles[player]`: a profile
-is in memory a fraction of a second after the join. Guard them with `find` only if they can fire in
-that first moment.
+Put join logic that reads the profile, such as a welcome message or a scoreboard, in
+[`onReady`](#when-a-profile-is-ready): it runs when the profile arrives, on the player's thread. Elsewhere,
+`profiles.find(player)` is null until then, and `profiles.load(uuid)` in a coroutine waits for it.
+Listeners for later actions, such as breaking a block, may keep using `profiles[player]`: a profile is
+in memory a fraction of a second after the join. Guard them with `find` only if they can fire in that
+first moment.
 
 ### Give each backend its id
 
