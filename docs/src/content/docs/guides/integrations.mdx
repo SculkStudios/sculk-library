@@ -115,9 +115,17 @@ other servers through LuckPerms's messaging service when one is set up.
 ```kotlin
 val perms = luckPerms().getOrThrow()
 sculk.scope.launch {
-    // A vote reward: a day of flight on the survival server, and the vip group for a month.
-    perms.setPermission(playerId, "essentials.fly", context = PermissionContext.of("server" to "survival"), expiry = 1.days)
-    perms.addGroup(playerId, "vip", expiry = 30.days).onFailure { sculk.log.warn(it.describe()) }
+    // A vote reward: a day of flight on the survival server, and the vip
+    // group for a month.
+    perms.setPermission(
+        playerId,
+        "essentials.fly",
+        context = PermissionContext.of("server" to "survival"),
+        expiry = 1.days,
+    )
+    perms
+        .addGroup(playerId, "vip", expiry = 30.days)
+        .onFailure { sculk.log.warn(it.describe()) }
 }
 ```
 
@@ -173,8 +181,12 @@ own thread, and deposits the price back when the player is gone before it runs o
 ```kotlin
 val economy = economy(sculk).getOrThrow()
 sculk.scope.launch {
-    val bought = economy.toBalance().purchase(player, price) { player.inventory.addItem(ItemStack(Material.DIAMOND_SWORD)) }
-    if (bought is UndeliveredPurchase<*> && !bought.refunded) sculk.log.error(bought.message, bought.cause)
+    val bought = economy.toBalance().purchase(player, price) {
+        player.inventory.addItem(ItemStack(Material.DIAMOND_SWORD))
+    }
+    if (bought is UndeliveredPurchase<*> && !bought.refunded) {
+        sculk.log.error(bought.message, bought.cause)
+    }
 }
 ```
 
@@ -193,10 +205,20 @@ the account's UUID and the `EntityRef` whose thread delivers, from a service tha
 
 ```kotlin
 class VotePoints(private val table: PointsTable) : Balance<Long> {
-    override suspend fun withdraw(account: UUID, amount: Long): SculkResult<Long?> =
-        if (table.spend(account, amount)) SculkResult.success(null) else InsufficientFunds(account, amount, table.points(account))
+    override suspend fun withdraw(
+        account: UUID,
+        amount: Long,
+    ): SculkResult<Long?> =
+        if (table.spend(account, amount)) {
+            SculkResult.success(null)
+        } else {
+            InsufficientFunds(account, amount, table.points(account))
+        }
 
-    override suspend fun deposit(account: UUID, amount: Long): SculkResult<Long?> {
+    override suspend fun deposit(
+        account: UUID,
+        amount: Long,
+    ): SculkResult<Long?> {
         table.add(account, amount)
         return SculkResult.success(null)
     }
@@ -204,8 +226,12 @@ class VotePoints(private val table: PointsTable) : Balance<Long> {
 
 val points = VotePoints(pointsTable)
 sculk.scope.launch {
-    val bought = points.purchase(player.uniqueId, player.ref, price = 30L) { player.inventory.addItem(ItemStack(Material.DIAMOND)) }
-    if (bought is UndeliveredPurchase<*> && !bought.refunded) sculk.log.error(bought.message, bought.cause)
+    val bought = points.purchase(player.uniqueId, player.ref, price = 30L) {
+        player.inventory.addItem(ItemStack(Material.DIAMOND))
+    }
+    if (bought is UndeliveredPurchase<*> && !bought.refunded) {
+        sculk.log.error(bought.message, bought.cause)
+    }
 }
 ```
 
@@ -264,9 +290,15 @@ register one placeholder per rank, period and field, register one with arguments
 names onto it with `PlaceholderAlias`:
 
 ```kotlin
-val period = PlaceholderArgument.choice("period", listOf("daily", "monthly", "all_time").associateWith { it })
+val period = PlaceholderArgument.choice(
+    "period",
+    listOf("daily", "monthly", "all_time").associateWith { it },
+)
 val rank = PlaceholderArgument.integer("rank", 1, 10)
-val field = PlaceholderArgument.choice("field", listOf("name", "votes").associateWith { it })
+val field = PlaceholderArgument.choice(
+    "field",
+    listOf("name", "votes").associateWith { it },
+)
 placeholders.global("daisyvotes:top", arguments = listOf(period, rank, field)) {
     topEntry(get(period), get(rank), get(field))
 }
@@ -275,8 +307,14 @@ papi.export(
     placeholders,
     "daisyvotes",
     aliases = listOf(
-        PlaceholderAlias("top_all_time_{rank}_{field}", "top:all_time:{rank}:{field}"),
-        PlaceholderAlias("top_{period}_{rank}_{field}", "top:{period}:{rank}:{field}"),
+        PlaceholderAlias(
+            "top_all_time_{rank}_{field}",
+            "top:all_time:{rank}:{field}",
+        ),
+        PlaceholderAlias(
+            "top_{period}_{rank}_{field}",
+            "top:{period}:{rank}:{field}",
+        ),
     ),
 ).getOrThrow()
 ```

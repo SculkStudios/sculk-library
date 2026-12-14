@@ -501,8 +501,17 @@ import studio.sculk.presentation.ActionBars
 import kotlin.time.Duration.Companion.seconds
 
 val actionBars = ActionBars(sculk, placeholders)
-actionBars.show(player, "<success>+1 vote <muted>(<total> this month)", values = mapOf("total" to 14))
-actionBars.show(player, "<danger>You are in combat", duration = 10.seconds, priority = 10)
+actionBars.show(
+    player,
+    "<success>+1 vote <muted>(<total> this month)",
+    values = mapOf("total" to 14),
+)
+actionBars.show(
+    player,
+    "<danger>You are in combat",
+    duration = 10.seconds,
+    priority = 10,
+)
 ```
 
 Of several messages the highest `priority` shows, the newest of equal ones; when it ends the next

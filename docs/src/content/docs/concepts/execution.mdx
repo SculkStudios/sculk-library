@@ -92,7 +92,10 @@ import kotlin.time.Duration.Companion.seconds
 import studio.sculk.SculkResult
 import studio.sculk.execution.withBlockingCall
 
-/** The licence server's answer, or `SculkFailure.Timeout` when it gave none within 15 seconds. */
+/**
+ * The licence server's answer, or `SculkFailure.Timeout` when it gave none
+ * within 15 seconds.
+ */
 suspend fun validate(client: () -> Boolean): SculkResult<Boolean> =
     withBlockingCall("validate the licence", 15.seconds) { client() }
 ```

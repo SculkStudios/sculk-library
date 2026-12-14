@@ -34,10 +34,15 @@ import studio.sculk.profile.paper.Profiles
 
 val profiles = Profiles(sculk) // the same Profiles on every call
 
-val id = profiles.findId("Notch").getOrNull()                   // UUID, or null when no account has the name
+// UUID, or null when no account has the name
+val id = profiles.findId("Notch").getOrNull()
 val name = profiles.findName(player.uniqueId).getOrNull()
-val profile = profiles.findProfile("jeb_").getOrNull()          // id, name and signed skin
-val many = profiles.findIds(listOf("Notch", "jeb_", "Dinnerbone")).getOrNull().orEmpty()
+// id, name and signed skin
+val profile = profiles.findProfile("jeb_").getOrNull()
+val many = profiles
+    .findIds(listOf("Notch", "jeb_", "Dinnerbone"))
+    .getOrNull()
+    .orEmpty()
 ```
 
 - Every lookup suspends and never blocks a thread; call it from any coroutine, a tick thread's included.
@@ -115,7 +120,10 @@ import java.util.UUID
 class LookupTest {
     @Test
     fun `a known name resolves to its id`() = runTest {
-        val notch = MojangProfile(UUID.fromString("069a79f4-44e9-4726-a5be-fca90e38aaf5"), "Notch")
+        val notch = MojangProfile(
+            UUID.fromString("069a79f4-44e9-4726-a5be-fca90e38aaf5"),
+            "Notch",
+        )
         val profiles = FakeProfiles(notch)
         assertEquals(notch.id, profiles.findId("notch").getOrThrow())
     }

@@ -42,7 +42,10 @@ votes.observe { vote ->
     val voter = vote.uniqueId?.let { Bukkit.getPlayer(it) } ?: return@observe
     withEntity(voter) {
         voter.inventory.addItem(ItemStack(Material.DIAMOND))
-        voter.send("<primary>Thanks for voting on <list>!", "list" to vote.service)
+        voter.send(
+            "<primary>Thanks for voting on <list>!",
+            "list" to vote.service,
+        )
     }
 }
 ```
@@ -69,7 +72,9 @@ val bridged = votes(sculk).getOrElse { failure ->
     logger.warning(failure.describe())
     return
 }
-bridged.observe { vote -> logger.info("${vote.username} voted on ${vote.service}") }
+bridged.observe { vote ->
+    logger.info("${vote.username} voted on ${vote.service}")
+}
 ```
 
 NuVotifier tells the list a vote arrived before its event fires, so a crash before your write loses
@@ -88,7 +93,8 @@ to download, and it belongs to your plugin's scope: disabling the plugin closes 
 frees the port before `onDisable` returns, so a reload can bind it again at once.
 
 ```kotlin
-val keys = VotifierKeys.loadOrGenerate(dataFolder.toPath().resolve("rsa")).getOrThrow()
+val keys = VotifierKeys.loadOrGenerate(dataFolder.toPath().resolve("rsa"))
+    .getOrThrow()
 val receiver = voteReceiver(
     sculk,
     VoteReceiverSettings(
@@ -100,7 +106,9 @@ val receiver = voteReceiver(
     logger.warning(failure.describe())
     return
 }
-receiver.observe { vote -> logger.info("${vote.username} voted on ${vote.service}") }
+receiver.observe { vote ->
+    logger.info("${vote.username} voted on ${vote.service}")
+}
 ```
 
 Opening never throws for a problem on the server: a port another program holds, a host that does not
@@ -164,7 +172,9 @@ A server that ran NuVotifier keeps its lists working by reusing what NuVotifier 
 
 ```kotlin
 val migrated = VotifierKeys.load(Path.of("plugins", "Votifier", "rsa"))
-    .flatMap { keys -> keys.save(dataFolder.toPath().resolve("rsa")).map { keys } }
+    .flatMap { keys ->
+        keys.save(dataFolder.toPath().resolve("rsa")).map { keys }
+    }
 ```
 
 ### Ports and firewalls
@@ -196,11 +206,15 @@ whose answer becomes the list's:
 ```kotlin
 receiver.acknowledge { vote ->
     when (storeVote(vote)) {
-        is SculkFailure -> VoteAck.Refuse("The vote could not be saved; please vote again later.")
+        is SculkFailure -> VoteAck.Refuse(
+            "The vote could not be saved; please vote again later.",
+        )
         else -> VoteAck.Accept
     }
 }
-receiver.observe { vote -> logger.info("${vote.username} voted on ${vote.service}") }
+receiver.observe { vote ->
+    logger.info("${vote.username} voted on ${vote.service}")
+}
 ```
 
 The handler starts in `Async`, since its work is a write, while the connection waits for it:
@@ -254,7 +268,10 @@ that list and no default), `BAD_CHALLENGE`, `PAYLOAD_TOO_LARGE`, `RATE_LIMITED`,
 ```kotlin
 receiver.rejections.listen { rejection ->
     if (rejection.reason == VoteRejection.Reason.BAD_SIGNATURE) {
-        logger.warning("${rejection.service} sent a vote with the wrong token; check its token in config.yml.")
+        logger.warning(
+            "${rejection.service} sent a vote with the wrong token; " +
+                "check its token in config.yml.",
+        )
     }
 }
 ```
@@ -362,17 +379,28 @@ test call `send` inside `FakeExecutor.run { }`. The fake's `limits` give the han
 val receiver = FakeVoteReceiver(sculk.scope)
 receiver.acknowledge { VoteAck.Refuse("Votes are paused.") }
 val answer = receiver.send("Steve", service = "TopG")
-check(answer is SculkFailure.InvalidInput && answer.received == "REFUSED: Votes are paused.")
+check(
+    answer is SculkFailure.InvalidInput &&
+        answer.received == "REFUSED: Votes are paused.",
+)
 ```
 
 To test against a real receiver, open one on port `0` and `127.0.0.1` and send it votes as a list
 would with `VotifierTester`, which speaks both protocols and returns the server's answer:
 
 ```kotlin
-val local = voteReceiver(sculk, VoteReceiverSettings(port = 0, host = "127.0.0.1", keys = keys, tokens = mapOf("TopG" to secret)))
-    .getOrThrow()
+val local = voteReceiver(
+    sculk,
+    VoteReceiverSettings(
+        port = 0,
+        host = "127.0.0.1",
+        keys = keys,
+        tokens = mapOf("TopG" to secret),
+    ),
+).getOrThrow()
 withAsync {
     VotifierTester.sendV1(local.address, keys.publicKey, "Steve").getOrThrow()
-    VotifierTester.sendV2(local.address, secret, "Alex", service = "TopG").getOrThrow()
+    VotifierTester.sendV2(local.address, secret, "Alex", service = "TopG")
+        .getOrThrow()
 }
 ```

@@ -64,7 +64,11 @@ val lastOneStanding = gameSpec<Phase>("last-one-standing", Phase.Lobby) {
     rejoin = RejoinPolicy.Within(ticks = 30 * 20)
 
     state(Phase.Lobby) {
-        countdown(ticks = 15 * 20, label = "Fight in", belowMinimum = BelowMinimum.Restart) {
+        countdown(
+            ticks = 15 * 20,
+            label = "Fight in",
+            belowMinimum = BelowMinimum.Restart,
+        ) {
             transition(Phase.Fighting)
         }
     }
@@ -124,7 +128,12 @@ val games = PaperGames(sculk).games
 val game = games.start(lastOneStanding)
 game.join(player).onFailure { refused ->
     player.sendMessage(refused.message)
-    if (refused is GameRefused && refused.reason == GameRefused.Reason.IN_PROGRESS) game.spectate(player)
+    if (
+        refused is GameRefused &&
+        refused.reason == GameRefused.Reason.IN_PROGRESS
+    ) {
+        game.spectate(player)
+    }
 }
 ```
 
@@ -187,15 +196,32 @@ import studio.sculk.game.paper.enqueue
 
 val arena = ArenaSpec(
     id = "pit",
-    spawns = listOf(ArenaPoint(0.5, 65.0, 10.5, yaw = 180f), ArenaPoint(0.5, 65.0, -9.5)),
+    spawns = listOf(
+        ArenaPoint(0.5, 65.0, 10.5, yaw = 180f),
+        ArenaPoint(0.5, 65.0, -9.5),
+    ),
     lobby = ArenaPoint(0.5, 80.0, 0.5),
     spectatorSpawn = ArenaPoint(0.5, 90.0, 0.5),
 )
-val venues = Arenas.copies(sculk, arena, template = dataPath.resolve("arenas/pit"))
-val pool = PaperGames(sculk).games.pool(lastOneStanding, venues, PoolSettings(maxGames = 4, idleGames = 1))
+val venues = Arenas.copies(
+    sculk,
+    arena,
+    template = dataPath.resolve("arenas/pit"),
+)
+val pool = PaperGames(sculk).games.pool(
+    lastOneStanding,
+    venues,
+    PoolSettings(maxGames = 4, idleGames = 1),
+)
 
 pool.enqueue(player).fold(
-    { ticket -> if (ticket is QueueTicket.Waiting) player.sendMessage("You are number ${ticket.position} in the queue.") },
+    { ticket ->
+        if (ticket is QueueTicket.Waiting) {
+            player.sendMessage(
+                "You are number ${ticket.position} in the queue.",
+            )
+        }
+    },
     { refused -> player.sendMessage(refused.message) },
 )
 ```

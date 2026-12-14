@@ -142,7 +142,7 @@ val database = settings.value.database
     .getOrThrow()
 ```
 
-```yaml title="config.yml"
+```yaml title="config.yml" long-lines
 database:
   # Where the plugin keeps its data: sqlite, mysql, mariadb or postgresql. SQLite needs no database server.
   engine: sqlite
@@ -430,7 +430,9 @@ val voteRepository = database.repository<Vote, Long>("votes") {
 ```kotlin
 import studio.sculk.data.DatabaseFailure
 
-/** Records [vote]; false when that player already voted on that site that day. */
+/**
+ * Records [vote]; false when that player already voted on that site that day.
+ */
 suspend fun record(vote: Vote): Boolean {
     val added = voteRepository.insertAndGetKey(vote)
     if (added is DatabaseFailure.ConstraintViolated) return false
@@ -711,9 +713,15 @@ import studio.sculk.data.RepositoryOptions
 import studio.sculk.data.caseWhen
 
 val rewarded = field(VotePlayer::firstVoteRewarded)
-val pastVoters = caseWhen(field(VotePlayer::totalVotes) gt 0L, rewarded setTo true, rewarded setTo false)
+val pastVoters = caseWhen(
+    field(VotePlayer::totalVotes) gt 0L,
+    rewarded setTo true,
+    rewarded setTo false,
+)
 val options = RepositoryOptions(backfills = listOf(Backfill.of(pastVoters)))
-val players = database.repository<VotePlayer, String>("vote_players", options).getOrThrow()
+val players = database
+    .repository<VotePlayer, String>("vote_players", options)
+    .getOrThrow()
 ```
 
 - Rows added later take the property's default; the backfill is only for the rows already there. Keep
@@ -787,7 +795,8 @@ val shape = database.inspect("accounts").getOrThrow()
 if (shape == null) {
     logger.info("No accounts table yet; it will be created.")
 } else {
-    logger.info("accounts has ${shape.columns.joinToString { "${it.name} ${it.typeName}" }}, keyed by ${shape.primaryKey}")
+    val columns = shape.columns.joinToString { "${it.name} ${it.typeName}" }
+    logger.info("accounts has $columns, keyed by ${shape.primaryKey}")
 }
 val plan = database.plan<Account, String>("accounts").getOrThrow()
 plan.statements.forEach { logger.info("would run: $it") }
@@ -806,9 +815,16 @@ import studio.sculk.data.ColumnNaming
 import studio.sculk.data.RepositoryOptions
 import studio.sculk.data.SchemaMode
 
-val legacy = RepositoryOptions(schema = SchemaMode.STRICT, columnNames = ColumnNaming.SNAKE_CASE)
-val imported = database.repository<Account, String>("accounts", legacy).getOrThrow()
-val moderators = imported.select(field(Account::rank) eq Rank.MODERATOR).getOrThrow()
+val legacy = RepositoryOptions(
+    schema = SchemaMode.STRICT,
+    columnNames = ColumnNaming.SNAKE_CASE,
+)
+val imported = database
+    .repository<Account, String>("accounts", legacy)
+    .getOrThrow()
+val moderators = imported
+    .select(field(Account::rank) eq Rank.MODERATOR)
+    .getOrThrow()
 ```
 
 `ColumnNaming` is a `fun interface`, so `ColumnNaming { property -> "acc_$property" }` maps names any

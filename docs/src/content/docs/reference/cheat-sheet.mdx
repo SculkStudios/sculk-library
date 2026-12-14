@@ -157,7 +157,8 @@ import studio.sculk.task.repeating
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
-// Spans round up to whole ticks; the periodTicks and delayTicks forms count ticks.
+// Spans round up to whole ticks; the periodTicks and delayTicks forms
+// count ticks.
 sculk.scope.repeating(every = 1.minutes) {
     // Every minute, on the global thread.
 }
@@ -245,7 +246,12 @@ suspend fun editInGame(settings: ConfigFile<*>) {
     // Once, in start(): confirm and choose in chests, text in an anvil.
     val prompts = Prompts(
         sculk,
-        surfaces = listOf(PromptSurface.MENU, PromptSurface.ANVIL, PromptSurface.DIALOG, PromptSurface.CHAT),
+        surfaces = listOf(
+            PromptSurface.MENU,
+            PromptSurface.ANVIL,
+            PromptSurface.DIALOG,
+            PromptSurface.CHAT,
+        ),
     )
     val admin = ConfigAdmin(
         sculk,
@@ -255,7 +261,8 @@ suspend fun editInGame(settings: ConfigFile<*>) {
         permission = PermissionCheck.node("myplugin.config.edit"),
         prompts = prompts,
     )
-    // A paged chest with Save and Discard; every change checked as a load would.
+    // A paged chest with Save and Discard;
+    // every change checked as a load would.
     admin.open(player, settings)
     val sure = prompts.confirm(player, "<danger>Reset the shop?")
 }
@@ -496,7 +503,11 @@ val kills = Leaderboard.open(
 kills.add(player.uniqueId, 1.0)
 val top = kills.top(10).getOrNull().orEmpty()
 // <top_kills_1_name>, <top_kills_1_score>, and <top_kills_rank> for the viewer.
-LeaderboardPlaceholders.register(PlaceholderRegistry(sculk.scope), kills, playerKey = { it })
+LeaderboardPlaceholders.register(
+    PlaceholderRegistry(sculk.scope),
+    kills,
+    playerKey = { it },
+)
 ```
 
 Daily, weekly and monthly boards, holograms and Valkey are in [Leaderboards](/guides/leaderboards/).
@@ -525,13 +536,17 @@ val start = countdowns.countdown(10.seconds) { listOf(player) }
 
 // Experimental. One boss bar many players share; close() takes it down.
 val bar = BossBars(sculk).show("<primary>Double coins this hour")
-// Experimental. A message over the HUD's action bar line, which comes back after.
+// Experimental. A message over the HUD's action bar line,
+// which comes back after.
 ActionBars(sculk).show(player, "<success>+1 vote")
 
 // Experimental. A kit once every 30 minutes per player.
 val kits = Cooldowns<UUID>(30.minutes)
 if (!kits.tryUse(player.uniqueId)) {
-    player.send("<danger>Wait <time>.", "time" to kits.remaining(player.uniqueId))
+    player.send(
+        "<danger>Wait <time>.",
+        "time" to kits.remaining(player.uniqueId),
+    )
 }
 ```
 
@@ -553,17 +568,21 @@ import studio.sculk.text.send
 
 val pvp = RegionFlag.boolean("pvp")
 val regions = Regions(sculk)
+val overworld = WorldKey("minecraft:overworld")
 regions.index.put(
     Region(
         "spawn",
-        Cuboid.between(WorldKey("minecraft:overworld"), -50, -64, -50, 50, 320, 50),
+        Cuboid.between(overworld, -50, -64, -50, 50, 320, 50),
         flags = RegionFlags.build { set(pvp, false) },
     ),
 )
 // The highest-priority region that sets the flag decides.
 val allowed = regions.at(location).flag(pvp) ?: true
 regions.events.observe<RegionEntered> { entry ->
-    entry.player.send("<primary>Welcome to <region>.", "region" to entry.region.name)
+    entry.player.send(
+        "<primary>Welcome to <region>.",
+        "region" to entry.region.name,
+    )
 }
 ```
 
@@ -582,7 +601,9 @@ val duel = gameSpec("duel", Phase.LOBBY) {
     players(min = 2, max = 2)
     state(Phase.LOBBY) {
         // Counts down at two players, pauses when one leaves.
-        countdown(ticks = 10 * 20, label = "Duel in") { transition(Phase.PLAYING) }
+        countdown(ticks = 10 * 20, label = "Duel in") {
+            transition(Phase.PLAYING)
+        }
     }
     state(Phase.PLAYING) {
         onEliminate { end() }
@@ -616,7 +637,10 @@ votes(sculk).getOrThrow().observe { vote ->
 
 // Or the receiver built in: no Votifier plugin needed.
 val keys = VotifierKeys.loadOrGenerate(dataPath.resolve("rsa")).getOrThrow()
-val receiver = voteReceiver(sculk, VoteReceiverSettings(port = 8192, keys = keys)).getOrThrow()
+val receiver = voteReceiver(
+    sculk,
+    VoteReceiverSettings(port = 8192, keys = keys),
+).getOrThrow()
 ```
 
 Both give the same `Votes`; see [Votes](/guides/votes/).
@@ -646,11 +670,17 @@ import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.seconds
 
 val valkey: ValkeyConnection = stub()
-val keys = ValkeyKeys.open(sculk.scope, valkey, prefix = "myplugin").getOrThrow()
+val keys = ValkeyKeys
+    .open(sculk.scope, valkey, prefix = "myplugin")
+    .getOrThrow()
 // True on exactly one server of all that race for the key.
 val first = keys.setIfAbsent("vote:abc", "lobby-1", ttl = 7.days).getOrThrow()
 // One server at a time runs the block.
-ValkeyLocks(keys).withLock("daily-event", lease = 10.seconds, wait = 5.seconds) {
+ValkeyLocks(keys).withLock(
+    "daily-event",
+    lease = 10.seconds,
+    wait = 5.seconds,
+) {
     // start the daily event
 }.getOrThrow()
 ```
@@ -684,7 +714,9 @@ import kotlin.time.Duration.Companion.seconds
 
 // Runs on each player's own thread.
 sculk.everyPlayer(every = 1.seconds) { online ->
-    online.sendActionBar(Text.DEFAULT.render("<muted>Ping: <ping>", "ping" to online.ping))
+    online.sendActionBar(
+        Text.DEFAULT.render("<muted>Ping: <ping>", "ping" to online.ping),
+    )
 }
 // A console command, as a SculkResult.
 sculk.dispatch("give ${player.name} diamond 1")
@@ -699,21 +731,33 @@ val points = command("points") {
 val reward: Event = stub()
 val allowed = sculk.events.call(reward)
 
-// Durations, clocks and ordinals for players to read; old &-codes as a template.
+// Durations, clocks and ordinals for players to read;
+// old &-codes as a template.
 val wait = 125.minutes.humanize()
 val clock = 299.seconds.toClock()
 val place = 2.toOrdinal()
-val template = LegacyText.mixedToTemplate("&a{player} voted!", placeholders = setOf("player"))
+val template = LegacyText.mixedToTemplate(
+    "&a{player} voted!",
+    placeholders = setOf("player"),
+)
 
 // A harmless firework, from code or from a config line.
-Effects(sculk).launch(FireworkSpec.parse("ball_large #ff5555,gold trail; star aqua").getOrThrow(), location)
+Effects(sculk).launch(
+    FireworkSpec.parse("ball_large #ff5555,gold trail; star aqua").getOrThrow(),
+    location,
+)
 
 // Check for updates from a JSON file you publish.
-val source = UpdateSource.Json("https://example.com/myplugin/latest.json", page = "https://example.com/myplugin")
+val source = UpdateSource.Json(
+    "https://example.com/myplugin/latest.json",
+    page = "https://example.com/myplugin",
+)
 
-// A LuckPerms group for a month, saved for a player online or not (experimental); suspends, never blocks.
+// A LuckPerms group for a month, saved for a player online or not
+// (experimental); suspends, never blocks.
 luckPerms().getOrThrow().addGroup(player.uniqueId, "vip", expiry = 30.days)
-// Floodgate's name prefix, from its API: ".Steve" back to "Steve" (experimental).
+// Floodgate's name prefix, from its API: ".Steve" back to "Steve"
+// (experimental).
 val gamertag = bedrockPlayers().getOrNull()?.stripPrefix(".Steve")
 ```
 

@@ -127,7 +127,10 @@ val audited = ConfigAdmin(
     Menus(sculk),
     surfaces = listOf(ConfigAdminSurface.MENU),
 ) { edit ->
-    sculk.log.info("${edit.player.name} changed ${edit.paths.joinToString()} in ${edit.file.path.fileName}")
+    sculk.log.info(
+        "${edit.player.name} changed ${edit.paths.joinToString()} " +
+            "in ${edit.file.path.fileName}",
+    )
 }
 ```
 

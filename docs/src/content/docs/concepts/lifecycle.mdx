@@ -84,7 +84,11 @@ class LicensedPlugin : SculkPaperPlugin() {
     override suspend fun start() {
         val key = config.getString("licence-key")
         if (key.isNullOrBlank()) {
-            refuseStart("No licence key is set.", "Put your key in config.yml as licence-key, then restart the server.")
+            refuseStart(
+                "No licence key is set.",
+                "Put your key in config.yml as licence-key, " +
+                    "then restart the server.",
+            )
         }
     }
 }
@@ -123,7 +127,9 @@ class AttachedPlugin : JavaPlugin() {
     }
 
     private fun checkSettings() {
-        if (config.getString("licence-key").isNullOrBlank()) refuseStart("No licence key is set.")
+        if (config.getString("licence-key").isNullOrBlank()) {
+            refuseStart("No licence key is set.")
+        }
     }
 }
 ```

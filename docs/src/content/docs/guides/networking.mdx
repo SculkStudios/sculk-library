@@ -248,7 +248,11 @@ On Velocity, which has no library loader, shade Lettuce and relocate `io.lettuce
 lives under the prefix you open it with, so plugins sharing a Valkey never touch each other's keys.
 
 ```kotlin
-val keys = ValkeyKeys.open(sculk.scope, valkey, prefix = "myplugin").getOrThrow()
+val keys = ValkeyKeys.open(
+    sculk.scope,
+    valkey,
+    prefix = "myplugin",
+).getOrThrow()
 ```
 
 When several servers receive the same vote, such as a receiver on every backend, exactly one of them
@@ -265,11 +269,14 @@ import kotlin.time.Duration.Companion.days
 /** Pays [vote] on exactly one server, however many received it. */
 suspend fun payOnce(keys: ValkeyKeys, vote: Vote) {
     val claim = "vote:${vote.service}:${vote.username}:${vote.timestamp}"
-    val first = keys.setIfAbsent(claim, serverName, ttl = 7.days).getOrElse { failure ->
-        // Valkey did not answer: whether another server claimed it is unknown, so pay nothing now.
-        logger.warning("Vote not paid: ${failure.describe()}")
-        return
-    }
+    val first = keys
+        .setIfAbsent(claim, serverName, ttl = 7.days)
+        .getOrElse { failure ->
+            // Valkey did not answer: whether another server claimed it is
+            // unknown, so pay nothing now.
+            logger.warning("Vote not paid: ${failure.describe()}")
+            return
+        }
     if (first) reward(vote.username)
 }
 ```
