@@ -152,6 +152,7 @@ public final class studio/sculk/inventory/MenuItemConfig {
 	public final fun getModel ()Ljava/lang/String;
 	public final fun getName ()Ljava/lang/String;
 	public fun hashCode ()I
+	public final fun toSpec ()Lstudio/sculk/SculkResult;
 	public fun toString ()Ljava/lang/String;
 }
 
