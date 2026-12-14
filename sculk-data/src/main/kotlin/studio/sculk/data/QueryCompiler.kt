@@ -123,6 +123,15 @@ internal class QueryCompiler(private val dialect: Dialect, private val schema: E
         return Sql(filtered.text, parameters + filtered.parameters)
     }
 
+    /** Sets the column [assignment] targets in every row, or only where it is null when [onlyNull]. */
+    fun backfill(assignment: Assignment, onlyNull: Boolean): Sql {
+        val target = QueryRules.check(schema, listOf(assignment)).single()
+        val name = column(target.name)
+        val parameters = mutableListOf<Parameter>()
+        val text = "UPDATE $table SET $name = ${value(name, assignment, parameters)}" + if (onlyNull) " WHERE $name IS NULL" else ""
+        return Sql(text, parameters)
+    }
+
     // A null column counts as zero, so a row written before its column was added still counts.
     private fun value(name: String, assignment: Assignment, parameters: MutableList<Parameter>): String {
         assignment.branches?.let { branches ->

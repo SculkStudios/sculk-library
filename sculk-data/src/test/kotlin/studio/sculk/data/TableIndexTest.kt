@@ -261,7 +261,7 @@ class TableIndexTest {
         val schema = voteSchema.withIndexes(tableIndexes { unique("player", "site") })
         val statements = Statements(mysqlLike, schema)
 
-        val plan = SchemaMigrator.plan(unindexedVotes, schema, statements, SchemaMode.EVOLVE, rows(overlong = false)).plan
+        val plan = SchemaMigrator.plan(unindexedVotes, schema, statements, RepositoryOptions.DEFAULT, rows(overlong = false)).plan
 
         assertEquals(
             listOf(
@@ -279,9 +279,10 @@ class TableIndexTest {
         val schema = voteSchema.withIndexes(tableIndexes { index("site") })
         val statements = Statements(mysqlLike, schema)
 
-        val long = SchemaMigrator.plan(unindexedVotes, schema, statements, SchemaMode.EVOLVE, rows(overlong = true)).plan
-        val strict = SchemaMigrator.plan(unindexedVotes, schema, statements, SchemaMode.STRICT, rows(overlong = false)).plan
-        val ansi = SchemaMigrator.plan(unindexedVotes, schema, Statements(AnsiDialect, schema), SchemaMode.EVOLVE, rows(true)).plan
+        val long = SchemaMigrator.plan(unindexedVotes, schema, statements, RepositoryOptions.DEFAULT, rows(overlong = true)).plan
+        val strictly = RepositoryOptions(schema = SchemaMode.STRICT)
+        val strict = SchemaMigrator.plan(unindexedVotes, schema, statements, strictly, rows(overlong = false)).plan
+        val ansi = SchemaMigrator.plan(unindexedVotes, schema, Statements(AnsiDialect, schema), RepositoryOptions.DEFAULT, rows(true)).plan
 
         val reason = long.refusals.single()
         assertTrue("votes.site" in reason && "255 characters" in reason && "VARCHAR(255)" in reason, reason)

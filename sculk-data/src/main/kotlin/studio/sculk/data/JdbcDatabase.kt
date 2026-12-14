@@ -101,11 +101,12 @@ internal class JdbcDatabase private constructor(
         options: RepositoryOptions,
     ): SculkResult<Repository<T, K>> {
         val schema = EntitySchema.of(entity, id, table, options.columnNames).withIndexes(options.indexes)
+        options.backfills(schema)
         val statements = Statements(dialect, schema)
         // Inside a caller's transaction the plan runs in it; rolling back there would undo the caller's work too.
         val atomic = dialect.transactionalDdl && !inTransaction()
         return withConnection("migrate table $table", write = true) { connection ->
-            SchemaMigrator.migrate(connection, schema, statements, options.schema, atomic)
+            SchemaMigrator.migrate(connection, schema, statements, options, atomic)
         }.flatMap { plan ->
             if (plan.isRefused) return@flatMap DatabaseFailure.SchemaRefused(name, table, plan.refusals)
             plan.drift.forEach { onFailure.report(DatabaseFailure.SchemaDrift(name, it)) }
@@ -123,9 +124,10 @@ internal class JdbcDatabase private constructor(
         options: RepositoryOptions,
     ): SculkResult<SchemaPlan> {
         val schema = EntitySchema.of(entity, id, table, options.columnNames).withIndexes(options.indexes)
+        options.backfills(schema)
         val statements = Statements(dialect, schema)
         return withConnection("plan table $table") { connection ->
-            SchemaMigrator.plan(connection, schema, statements, options.schema).plan
+            SchemaMigrator.plan(connection, schema, statements, options).plan
         }
     }
 

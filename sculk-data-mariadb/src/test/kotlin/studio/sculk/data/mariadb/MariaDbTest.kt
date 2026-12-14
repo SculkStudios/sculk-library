@@ -67,12 +67,20 @@ class MariaDbTest {
     }
 
     @Test
-    fun `an added column's default is a literal, except on unbounded TEXT, which is filled by an update instead`() {
+    fun `a column's default is a literal, on unbounded TEXT too, and is set in place without restating the column`() {
         assertEquals("-7", MariaDbDialect.columnDefault(ColumnType.INTEGER, key = false, -7))
         assertEquals("FALSE", MariaDbDialect.columnDefault(ColumnType.BOOLEAN, key = false, false))
         assertEquals("'Steve'", MariaDbDialect.columnDefault(ColumnType.TEXT, key = true, "Steve"))
-        assertEquals(null, MariaDbDialect.columnDefault(ColumnType.TEXT, key = false, "Steve"))
+        assertEquals("'Steve'", MariaDbDialect.columnDefault(ColumnType.TEXT, key = false, "Steve"))
         assertEquals(null, MariaDbDialect.columnDefault(ColumnType.TEXT, key = true, "a\\b"))
+        assertEquals(
+            "ALTER TABLE `players` ALTER COLUMN `tag` SET DEFAULT 'new'",
+            MariaDbDialect.setDefault("players", "tag", ColumnType.TEXT, key = false, "new"),
+        )
+        assertEquals(
+            "ALTER TABLE `players` ALTER COLUMN `rewarded` SET DEFAULT FALSE",
+            MariaDbDialect.setDefault("players", "rewarded", ColumnType.BOOLEAN, key = false, false),
+        )
     }
 
     @Test

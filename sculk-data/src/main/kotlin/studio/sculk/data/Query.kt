@@ -227,6 +227,9 @@ public class Assignment internal constructor(
     /** Every value this assignment can write: its own, or each branch's. */
     internal val values: List<Any?> get() = branches?.let { it.then.values + it.otherwise.values } ?: listOf(value)
 
+    /** Whether a branch it can take reads the property it sets, as [Field.plus] and [Field.minus] do. */
+    internal val readsItself: Boolean get() = branches?.let { it.then.readsItself || it.otherwise.readsItself } ?: (change.operator != null)
+
     /** The properties its conditions read, in every branch. */
     internal val reads: Set<String> get() = branches?.let { it.condition.properties + it.then.reads + it.otherwise.reads } ?: emptySet()
 

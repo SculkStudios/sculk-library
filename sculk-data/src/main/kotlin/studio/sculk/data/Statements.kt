@@ -59,11 +59,21 @@ internal class Statements(private val dialect: Dialect, private val schema: Enti
     /** Whether the engine indexes text only in a bounded type, so a plain text column must be bounded before an index holds it. */
     val boundsIndexedText: Boolean = dialect.columnType(ColumnType.TEXT, key = true) != dialect.columnType(ColumnType.TEXT, key = false)
 
+    /** Whether a plan runs in one transaction on this engine, so no step of it is seen without the others. */
+    val transactionalDdl: Boolean get() = dialect.transactionalDdl
+
     /** The bounded text type of an indexed column, with NOT NULL unless [nullable]. */
     fun boundedText(nullable: Boolean): String = dialect.columnType(ColumnType.TEXT, key = true) + if (nullable) "" else " NOT NULL"
 
-    /** The statement bounding [column] so an index can hold it, keeping its nullability; null when the engine cannot. */
-    fun boundText(column: Column, nullable: Boolean): String? = dialect.modifyColumn(schema.table, column.stored, boundedText(nullable))
+    /**
+     * The statement bounding [column] so an index can hold it, keeping its nullability and declaring
+     * [default], a [Dialect.columnDefault] constant, when given; null when the engine cannot.
+     */
+    fun boundText(column: Column, nullable: Boolean, default: String? = null): String? =
+        dialect.modifyColumn(schema.table, column.stored, boundedText(nullable) + (default?.let { " DEFAULT $it" } ?: ""))
+
+    /** The `DEFAULT` constant [column]'s property's default takes once the column is bounded for an index; null without one. */
+    fun boundedDefault(column: Column): String? = schema.defaults[column]?.let { dialect.columnDefault(column.type, key = true, it) }
 
     /**
      * Selects a row of [column] longer than a bounded text holds; one `?`, the row count 1. Run only on
@@ -82,21 +92,35 @@ internal class Statements(private val dialect: Dialect, private val schema: Enti
 
     /**
      * Adds [column], with its property's default for the rows already there when [addedDefault] gives
-     * one, and then `NOT NULL` unless the property is nullable; nullable with no default otherwise.
+     * one, and then `NOT NULL` unless the property is nullable; nullable with no default otherwise, and
+     * always when [bare], so the rows already there hold null.
      */
-    fun addColumn(column: Column): String = buildString {
+    fun addColumn(column: Column, bare: Boolean = false): String = buildString {
         append("ALTER TABLE ").append(table).append(" ADD COLUMN ").append(dialect.quote(column.stored)).append(' ')
         append(dialect.columnType(column.type, key = column in schema.indexedText))
+        if (bare) return@buildString
         addedDefault(column)?.let { default ->
             if (!column.nullable) append(" NOT NULL")
             append(" DEFAULT ").append(default)
         }
     }
 
+    /** Gives [column], which exists, its property's default as its `DEFAULT`; null when the engine cannot or there is none. */
+    fun setDefault(column: Column): String? = schema.defaults[column]?.let { value ->
+        dialect.setDefault(schema.table, column.stored, column.type, key = column in schema.indexedText, value)
+    }
+
     /** Sets [column] to one `?`, its property's default, in every row where it is null. */
     fun fill(column: Column): String {
         val name = dialect.quote(column.stored)
         return "UPDATE $table SET $name = ? WHERE $name IS NULL"
+    }
+
+    /** Sets [column] by [backfill], which does not leave it null, in every row, or only where it is null when [onlyNull]. */
+    fun backfill(column: Column, backfill: Backfill, onlyNull: Boolean): Sql {
+        backfill.assignment?.let { return QueryCompiler(dialect, schema).backfill(it, onlyNull) }
+        val name = dialect.quote(column.stored)
+        return Sql("UPDATE $table SET $name = (${backfill.sql})" + if (onlyNull) " WHERE $name IS NULL" else "", emptyList())
     }
 
     /** Selects one row where [column] is null; one `?`, the row count 1. */

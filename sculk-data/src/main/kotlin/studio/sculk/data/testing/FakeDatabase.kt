@@ -126,6 +126,7 @@ public class FakeDatabase(
         options: RepositoryOptions,
     ): SculkResult<Repository<T, K>> {
         val schema = EntitySchema.of(entity, id, table, options.columnNames).withIndexes(options.indexes)
+        options.backfills(schema)
         if (isClosed) return SculkFailure.Closed("Database $name")
         val stored = tables.computeIfAbsent(table.lowercase()) { FakeTable(entity.descriptor.serialName, schema) }
         checkModelled(stored, schema)
@@ -154,6 +155,7 @@ public class FakeDatabase(
         options: RepositoryOptions,
     ): SculkResult<SchemaPlan> {
         val schema = EntitySchema.of(entity, id, table, options.columnNames).withIndexes(options.indexes)
+        options.backfills(schema)
         if (isClosed) return SculkFailure.Closed("Database $name")
         val stored = tables[table.lowercase()]
             ?: return SculkResult.success(

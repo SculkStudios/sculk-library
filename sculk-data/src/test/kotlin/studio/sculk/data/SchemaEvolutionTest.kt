@@ -144,7 +144,8 @@ class SchemaEvolutionTest {
 
         assertTrue(plan.isCurrent, plan.toString())
         // motto's default has a backslash, which no literal takes, so it is filled once added.
-        assertEquals(listOf("motto", "seasonVotes"), evolved.filledColumns)
+        val filled = listOf("motto", "vip", "title", "seasonVotes").map { ColumnFill(it, ColumnFill.Source.DEFAULT) }
+        assertEquals(filled, evolved.filledColumns)
         assertTrue("""UPDATE "players" SET "seasonVotes" = ? WHERE "seasonVotes" IS NULL""" in evolved.statements, evolved.toString())
         assertFalse(evolved.isCurrent)
         assertEquals(0L, database.long("SELECT COUNT(*) FROM players WHERE seasonVotes IS NULL"))

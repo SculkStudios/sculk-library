@@ -106,3 +106,7 @@ data class Voter(@Id val uuid: String, val votes: Int = 0, val dailyVotes: Int =
 
 val voters: Repository<Voter, String> get() = unreachable()
 val today: String get() = unreachable()
+
+/** The entity "Values for rows already there" adds a property to. */
+@Serializable
+data class VotePlayer(@Id val uuid: String, val totalVotes: Long = 0, val firstVoteRewarded: Boolean = false)
