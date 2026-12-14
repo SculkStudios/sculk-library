@@ -71,7 +71,7 @@ export const CATEGORIES: readonly { id: string; label: string; icon: string; pag
 		id: 'content',
 		label: 'Items and content',
 		icon: 'cube',
-		pages: [{ id: 'guides/items' }, { id: 'guides/recipes' }, { id: 'guides/registry' }, { id: 'guides/loot' }, { id: 'guides/advancements' }, { id: 'guides/world' }, { id: 'guides/regions' }, { id: 'guides/entities' }],
+		pages: [{ id: 'guides/items' }, { id: 'guides/recipes' }, { id: 'guides/registry' }, { id: 'guides/loot' }, { id: 'guides/advancements' }, { id: 'guides/world' }, { id: 'guides/regions' }, { id: 'guides/entities' }, { id: 'guides/games' }],
 	},
 	{
 		id: 'data',

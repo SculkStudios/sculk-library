@@ -212,6 +212,8 @@ include(
     ":sculk-profiles-paper",
     ":sculk-leaderboards",
     ":sculk-leaderboards-valkey",
+    ":sculk-games",
+    ":sculk-games-paper",
     ":sculk-codegen-annotations",
 )
 
