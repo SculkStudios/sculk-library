@@ -164,6 +164,10 @@ public final class studio/sculk/text/MessagesKt {
 	public static final fun sendPlural (Lnet/kyori/adventure/audience/Audience;Lstudio/sculk/text/Translations;Ljava/lang/String;J[Lkotlin/Pair;)V
 }
 
+public final class studio/sculk/text/PlainTextKt {
+	public static final fun toPlainText (Lnet/kyori/adventure/text/Component;)Ljava/lang/String;
+}
+
 public final class studio/sculk/text/PluralCategory : java/lang/Enum {
 	public static final field Companion Lstudio/sculk/text/PluralCategory$Companion;
 	public static final field FEW Lstudio/sculk/text/PluralCategory;

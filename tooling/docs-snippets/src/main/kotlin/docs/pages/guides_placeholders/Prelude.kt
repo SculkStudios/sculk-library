@@ -5,7 +5,6 @@ import net.kyori.adventure.audience.Audience
 import net.kyori.adventure.identity.Identity
 import net.kyori.adventure.pointer.Pointers
 import net.kyori.adventure.text.Component
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import studio.sculk.getOrNull
@@ -18,6 +17,7 @@ import studio.sculk.placeholderapi.placeholderApi
 import studio.sculk.testkit.FakeClock
 import studio.sculk.testkit.FakeExecutor
 import studio.sculk.text.Text
+import studio.sculk.text.toPlainText
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -29,8 +29,6 @@ internal class Viewer(val name: String, val uniqueId: UUID = UUID.nameUUIDFromBy
 
     override fun pointers(): Pointers = pointers
 }
-
-internal fun Component.plain(): String = PlainTextComponentSerializer.plainText().serialize(this)
 
 internal val steve: Viewer get() = unreachable()
 internal val alex: Viewer get() = unreachable()

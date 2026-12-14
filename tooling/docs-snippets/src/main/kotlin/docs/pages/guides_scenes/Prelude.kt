@@ -1,7 +1,6 @@
 package docs.pages.guides_scenes
 
 import docs.given.unreachable
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.Color
 import org.bukkit.Location
 import org.bukkit.Material
@@ -13,6 +12,7 @@ import studio.sculk.placeholder.PlaceholderRegistry
 import studio.sculk.scene.*
 import studio.sculk.scene.packets.packetSceneTexts
 import studio.sculk.scene.testing.FakeScenes
+import studio.sculk.text.toPlainText
 
 internal val placeholders: PlaceholderRegistry get() = unreachable()
 internal val scenes: Scenes get() = unreachable()
@@ -29,7 +29,6 @@ internal val partner: Player get() = unreachable()
 internal val friend: Player get() = unreachable()
 internal val host: Player get() = unreachable()
 internal val guest: Player get() = unreachable()
-internal val plain: PlainTextComponentSerializer get() = PlainTextComponentSerializer.plainText()
 
 /** The plugin's own reward service. */
 internal class Rewards {

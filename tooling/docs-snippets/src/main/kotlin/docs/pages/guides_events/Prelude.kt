@@ -7,7 +7,6 @@ import io.papermc.paper.event.player.AsyncChatEvent
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import net.kyori.adventure.text.Component
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.Location
 import org.bukkit.entity.Player
 import org.bukkit.event.player.PlayerJoinEvent
@@ -29,6 +28,7 @@ import studio.sculk.testkit.FakeExecutor
 import studio.sculk.text.send
 import studio.sculk.velocity.VelocityRuntime
 import java.util.UUID
+import studio.sculk.text.toPlainText
 
 internal interface Accounts {
     fun save(id: UUID)

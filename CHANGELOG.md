@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Plain text.** `Component.toPlainText()` in `sculk-text` gives a component's words without styles, so plugins
+  and tests no longer import Adventure's plain-text serializer.
+
 ## [6.0.0]
 
 Sculk 6 is a ground-up rewrite of Sculk 5 with new coordinates, packages and APIs; nothing of 5.x is kept as
