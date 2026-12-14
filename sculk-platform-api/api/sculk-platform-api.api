@@ -141,3 +141,17 @@ public final class studio/sculk/runtime/SculkRuntime$Companion {
 	public final fun developmentModeByDefault ()Z
 }
 
+public final class studio/sculk/runtime/StartRefusalKt {
+	public static final fun refuseStart (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/Void;
+	public static final fun refuseStart (Lstudio/sculk/SculkFailure;)Ljava/lang/Void;
+	public static synthetic fun refuseStart$default (Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ljava/lang/Void;
+	public static final fun startFailed (Lstudio/sculk/runtime/SculkLog;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
+}
+
+public final class studio/sculk/runtime/StartRefused : studio/sculk/SculkFailure {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getHint ()Ljava/lang/String;
+	public fun getMessage ()Ljava/lang/String;
+}
+

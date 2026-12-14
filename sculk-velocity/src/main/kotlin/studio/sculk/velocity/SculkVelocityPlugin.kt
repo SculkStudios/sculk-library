@@ -8,7 +8,9 @@ import com.velocitypowered.api.plugin.PluginContainer
 import com.velocitypowered.api.proxy.ProxyServer
 import kotlinx.coroutines.CoroutineStart
 import org.slf4j.Logger
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
+import studio.sculk.runtime.startFailed
 import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.cancellation.CancellationException
@@ -30,6 +32,8 @@ import kotlin.coroutines.cancellation.CancellationException
  * If [start] fails, timeouts included, the failure is logged once, [stop] runs and the runtime
  * closes, removing everything the plugin registered through Sculk. Velocity cannot disable a
  * plugin, so it stays loaded but inactive until the proxy restarts, rather than running half-initialised.
+ * A deliberate refusal, [studio.sculk.runtime.refuseStart] or a failed `getOrThrow()`, is logged as one
+ * line without a stack trace; any other exception with its full stack trace.
  */
 @SculkStable
 public abstract class SculkVelocityPlugin(
@@ -67,8 +71,9 @@ public abstract class SculkVelocityPlugin(
         }
     }
 
+    @OptIn(SculkExperimental::class)
     private fun fail(created: VelocityRuntime, failure: Throwable) {
-        created.log.error("${container.description.id} failed to start; its Sculk runtime is closed until the proxy restarts.", failure)
+        created.log.startFailed(container.description.id, "Its Sculk runtime is closed until the proxy restarts.", failure)
         shutDown(created)
     }
 
