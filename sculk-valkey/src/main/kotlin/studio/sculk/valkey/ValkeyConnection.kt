@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.future.await
+import kotlinx.coroutines.future.future
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import studio.sculk.SculkFailure
@@ -18,6 +19,7 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.execution.SculkScope
 import studio.sculk.integration.IntegrationLoader
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
@@ -96,6 +98,11 @@ public class ValkeyConnection private constructor(
                 SculkFailure.OperationFailed("connect to Valkey at ${settings.host}:${settings.port}", error)
             }
         }
+
+        /** [open] for Java: runs in [scope] and completes the future with the connection or why it could not connect. */
+        @JvmStatic
+        public fun openAsync(scope: SculkScope, settings: ValkeySettings): CompletableFuture<SculkResult<ValkeyConnection>> =
+            scope.future { open(scope, settings) }
     }
 }
 

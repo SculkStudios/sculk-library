@@ -16,12 +16,21 @@ public final class studio/sculk/cache/valkey/ValkeyCaches : studio/sculk/SculkHa
 	public static synthetic fun cache$default (Lstudio/sculk/cache/valkey/ValkeyCaches;Ljava/lang/String;Lstudio/sculk/cache/CacheSettings;Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/time/SculkClock;Lkotlin/coroutines/CoroutineContext;Lstudio/sculk/FailureReporter;ILjava/lang/Object;)Lstudio/sculk/cache/Cache;
 	public static synthetic fun cache$default (Lstudio/sculk/cache/valkey/ValkeyCaches;Ljava/lang/String;Lstudio/sculk/cache/CacheSettings;Lstudio/sculk/cache/valkey/ValkeyCodec;Lstudio/sculk/cache/valkey/ValkeyCodec;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/time/SculkClock;Lkotlin/coroutines/CoroutineContext;Lstudio/sculk/FailureReporter;ILjava/lang/Object;)Lstudio/sculk/cache/Cache;
 	public fun close ()V
+	public static final fun openAsync (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/valkey/ValkeyConnection;Lstudio/sculk/cache/valkey/CacheSigning;)Ljava/util/concurrent/CompletableFuture;
+	public static final fun openAsync (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/valkey/ValkeyConnection;Lstudio/sculk/cache/valkey/CacheSigning;Ljava/lang/String;)Ljava/util/concurrent/CompletableFuture;
+	public static final fun openAsync (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/valkey/ValkeyConnection;Lstudio/sculk/cache/valkey/CacheSigning;Ljava/lang/String;Lstudio/sculk/time/SculkClock;)Ljava/util/concurrent/CompletableFuture;
+	public static final fun openAsync (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/valkey/ValkeyConnection;Lstudio/sculk/cache/valkey/CacheSigning;Ljava/lang/String;Lstudio/sculk/time/SculkClock;Lstudio/sculk/FailureReporter;)Ljava/util/concurrent/CompletableFuture;
 }
 
 public final class studio/sculk/cache/valkey/ValkeyCaches$Companion {
 	public final fun getMAX_EVENT_AGE-UwyO8pc ()J
 	public final fun open (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/valkey/ValkeyConnection;Lstudio/sculk/cache/valkey/CacheSigning;Ljava/lang/String;Lstudio/sculk/time/SculkClock;Lstudio/sculk/FailureReporter;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun open$default (Lstudio/sculk/cache/valkey/ValkeyCaches$Companion;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/valkey/ValkeyConnection;Lstudio/sculk/cache/valkey/CacheSigning;Ljava/lang/String;Lstudio/sculk/time/SculkClock;Lstudio/sculk/FailureReporter;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun openAsync (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/valkey/ValkeyConnection;Lstudio/sculk/cache/valkey/CacheSigning;)Ljava/util/concurrent/CompletableFuture;
+	public final fun openAsync (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/valkey/ValkeyConnection;Lstudio/sculk/cache/valkey/CacheSigning;Ljava/lang/String;)Ljava/util/concurrent/CompletableFuture;
+	public final fun openAsync (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/valkey/ValkeyConnection;Lstudio/sculk/cache/valkey/CacheSigning;Ljava/lang/String;Lstudio/sculk/time/SculkClock;)Ljava/util/concurrent/CompletableFuture;
+	public final fun openAsync (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/valkey/ValkeyConnection;Lstudio/sculk/cache/valkey/CacheSigning;Ljava/lang/String;Lstudio/sculk/time/SculkClock;Lstudio/sculk/FailureReporter;)Ljava/util/concurrent/CompletableFuture;
+	public static synthetic fun openAsync$default (Lstudio/sculk/cache/valkey/ValkeyCaches$Companion;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/valkey/ValkeyConnection;Lstudio/sculk/cache/valkey/CacheSigning;Ljava/lang/String;Lstudio/sculk/time/SculkClock;Lstudio/sculk/FailureReporter;ILjava/lang/Object;)Ljava/util/concurrent/CompletableFuture;
 }
 
 public abstract interface class studio/sculk/cache/valkey/ValkeyCodec {

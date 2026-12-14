@@ -10,6 +10,7 @@ import io.lettuce.core.pubsub.StatefulRedisPubSubConnection
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.future.future
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
@@ -25,6 +26,7 @@ import studio.sculk.time.SculkClock
 import studio.sculk.valkey.ValkeyConnection
 import java.nio.ByteBuffer
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
@@ -366,6 +368,18 @@ public class ValkeyCaches private constructor(
                 SculkFailure.OperationFailed("connect to Valkey for shared caches", error)
             }
         }
+
+        /** [open] for Java: runs in [scope] and completes the future with the caches or why they could not open. */
+        @JvmStatic
+        @JvmOverloads
+        public fun openAsync(
+            scope: SculkScope,
+            valkey: ValkeyConnection,
+            signing: CacheSigning,
+            prefix: String = "sculk:cache",
+            clock: SculkClock = SculkClock.SYSTEM,
+            onFailure: FailureReporter = scope.failures,
+        ): CompletableFuture<SculkResult<ValkeyCaches>> = scope.future { open(scope, valkey, signing, prefix, clock, onFailure) }
 
         private fun uuidBytes(id: UUID): ByteArray =
             ByteBuffer.allocate(16).putLong(id.mostSignificantBits).putLong(id.leastSignificantBits).array()

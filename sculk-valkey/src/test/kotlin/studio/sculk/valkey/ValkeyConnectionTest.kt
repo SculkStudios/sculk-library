@@ -1,5 +1,6 @@
 package studio.sculk.valkey
 
+import kotlinx.coroutines.future.await
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
@@ -38,6 +39,17 @@ class ValkeyConnectionTest {
         // A port that was free a moment ago: nothing listens there.
         val port = ServerSocket(0).use { it.localPort }
         val failure = ValkeyConnection.open(scope, ValkeySettings("127.0.0.1", port, connectTimeout = 2.seconds))
+        assertInstanceOf(SculkFailure.OperationFailed::class.java, failure)
+        scope.close()
+    }
+
+    @Test
+    fun `openAsync completes with the failure open would return`() {
+        val executor = FakeExecutor()
+        val scope = SculkScope.root("plugin", executor) { throw it }
+        val port = ServerSocket(0).use { it.localPort }
+        val opened = ValkeyConnection.openAsync(scope, ValkeySettings("127.0.0.1", port, connectTimeout = 2.seconds))
+        val failure = executor.run(maxWait = 10.seconds) { opened.await() }
         assertInstanceOf(SculkFailure.OperationFailed::class.java, failure)
         scope.close()
     }

@@ -2,6 +2,7 @@ package studio.sculk.discord
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.future.future
 import kotlinx.coroutines.withTimeoutOrNull
 import studio.sculk.FailureReporter
 import studio.sculk.SculkFailure
@@ -12,6 +13,7 @@ import studio.sculk.execution.SculkScope
 import studio.sculk.flatMap
 import studio.sculk.getOrElse
 import java.security.SecureRandom
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
@@ -184,6 +186,17 @@ public interface DiscordBot : SculkHandle {
                 }
             }
         }
+
+        /** [open] for Java: runs in [scope] and completes the future with the bot or why it could not connect. */
+        @JvmStatic
+        @JvmOverloads
+        public fun openAsync(
+            scope: SculkScope,
+            backend: DiscordBackend,
+            maxConcurrentHandlers: Int = DEFAULT_MAX_CONCURRENT_HANDLERS,
+            busy: DiscordMessage = BUSY,
+            onFailure: FailureReporter = scope.failures,
+        ): CompletableFuture<SculkResult<DiscordBot>> = scope.future { open(scope, backend, maxConcurrentHandlers, busy, onFailure) }
     }
 }
 

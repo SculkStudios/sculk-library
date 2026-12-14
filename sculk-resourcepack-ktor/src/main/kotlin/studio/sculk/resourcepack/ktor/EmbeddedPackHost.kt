@@ -1,9 +1,11 @@
 package studio.sculk.resourcepack.ktor
 
+import kotlinx.coroutines.future.future
 import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkScope
 import studio.sculk.resourcepack.HostedPack
 import studio.sculk.resourcepack.PackHost
@@ -21,6 +23,7 @@ import studio.sculk.web.WebServer
 import studio.sculk.web.WebSettings
 import studio.sculk.web.ktor.KtorWebEngine
 import java.net.URI
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.minutes
 
@@ -281,5 +284,15 @@ public class EmbeddedPackHost private constructor(private val settings: PackHost
                 }
             }
         }
+
+        /** [open] for Java: runs in [scope] off every game thread and completes the future with the host or why it could not start. */
+        @JvmStatic
+        @JvmOverloads
+        public fun openAsync(
+            scope: SculkScope,
+            settings: PackHostSettings,
+            engine: WebEngine = KtorWebEngine(),
+        ): CompletableFuture<SculkResult<EmbeddedPackHost>> =
+            scope.future(scope.execution.dispatcher(ExecutionContext.Async)) { open(scope, settings, engine) }
     }
 }

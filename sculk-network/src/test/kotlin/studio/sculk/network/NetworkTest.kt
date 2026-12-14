@@ -122,6 +122,16 @@ class NetworkTest {
     private fun runtimeOf(network: Network): FakeRuntime = runtimes.first { it.name == network.node }
 
     @Test
+    fun `openAsync completes with the node that open would return`() {
+        val runtime = FakeRuntime("lobby", FakeRuntime.paper()).also { it.start() }
+        runtimes += runtime
+        val settings = NetworkSettings("lobby", Secret(SECRET))
+        val opened = Network.openAsync(runtime.scope, settings, PluginMessagingTransport(wires.server("lobby")), runtime.clock)
+        tickUntil { opened.isDone }
+        assertEquals("lobby", opened.get().getOrThrow().node)
+    }
+
+    @Test
     fun `a typed message and a request cross between proxy and backend in both directions`() {
         val proxy = node(Network.PROXY, wires.proxy)
         val lobby = node("lobby", wires.server("lobby"))
