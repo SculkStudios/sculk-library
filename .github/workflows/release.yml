@@ -216,6 +216,14 @@ jobs:
           rebuild/image/.github/scripts/release-reproducibility.sh compare
           "release/sculk-studio-$VERSION-checksums.txt" rebuild/image/build/release/checksums.txt ubuntu-latest ubuntu-22.04
 
+      # The rebuilt bundle, so a file that differs can be compared with the released one instead of guessed at.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: second-image-bundle
+          retention-days: 30
+          path: rebuild/image/build/nmcp/zip/
+
   central:
     name: Upload to Maven Central and wait for validation
     needs: build

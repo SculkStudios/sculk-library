@@ -583,7 +583,7 @@ Behaviour:
 
   ```kotlin
   plugins {
-      id("studio.sculk") version "6.0.0"
+      id("studio.sculk") version "6.1.0"
   }
   ```
 
@@ -601,8 +601,8 @@ applied to, so run it in each subproject of a multi-project build. The table it 
 
 | Rewritten | Example |
 | --- | --- |
-| JitPack coordinates in `build.gradle(.kts)`, `settings.gradle(.kts)` and `gradle/libs.versions.toml` | `com.github.SculkStudios.sculk-library:sculk-platform:5.2.0` → `studio.sculk:sculk-paper:6.0.0` |
-| Catalog versions named `sculk*` with a 5.x value | `sculk = "5.2.0"` → `sculk = "6.0.0"` |
+| JitPack coordinates in `build.gradle(.kts)`, `settings.gradle(.kts)` and `gradle/libs.versions.toml` | `com.github.SculkStudios.sculk-library:sculk-platform:5.2.0` → `studio.sculk:sculk-paper:6.1.0` |
+| Catalog versions named `sculk*` with a 5.x value | `sculk = "5.2.0"` → `sculk = "6.1.0"` |
 | Imports of classes that moved package or were renamed | `studio.sculk.discord.webhook.DiscordWebhook` → `studio.sculk.discord.DiscordWebhook`; `studio.sculk.platform.SculkPlugin` → `studio.sculk.paper.SculkPaperPlugin`, and its uses in that file |
 | Wildcard imports of folded packages | `studio.sculk.discord.message.*` → `studio.sculk.discord.*`, merged with any duplicate |
 
