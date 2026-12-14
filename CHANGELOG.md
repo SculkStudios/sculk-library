@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [6.2.0]
+
 Sculk 6.2 adds what plugins kept building for themselves: player data, votes, leaderboards, regions, minigames,
 warmups and shared bars, cross-server keys and locks, and safer schemas. Every new module and API is
 experimental (`@SculkExperimental`); `sculk { optInExperimental() }` opts a whole plugin in at once. Nothing
