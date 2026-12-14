@@ -118,8 +118,12 @@ hold the detail and the test evidence.
   tester needing `sculk-testkit` on the test classpath. Tested on the fake executor.
 - `sculk-games-paper`: saving and restoring run on the player's thread; the return location is kept in
   the player's data until they are back. Template-copied arenas need world creation, so they refuse on
-  Folia; fixed arenas work everywhere. Unit-tested with a proxy player and temporary folders; not yet
-  run on a live server.
+  Folia; fixed arenas work everywhere. The countdown bar is a `sculk-presentation` `SharedBossBar`
+  shown to the game's connected participants, so its changes are serialised on Folia like every other
+  shared bar, and its titles go through `Huds`. The countdown itself is not `Countdowns.countdown`:
+  `sculk-games` owns its timing, which pauses for the minimum player count and is driven from the game's
+  lock, and `CountdownDisplay` only draws the frames it is given. Unit-tested with a proxy player and
+  temporary folders; not yet run on a live server.
 - `sculk-connection`: gates and preloads have timeouts that fail closed and release what they loaded.
   Cookies are typed per plugin, capped at 5 KiB, signed by an HMAC `CookieSigner` and expire. Transfer
   targets are validated; server links are http or https only; MOTDs render unparsed values and centre.
