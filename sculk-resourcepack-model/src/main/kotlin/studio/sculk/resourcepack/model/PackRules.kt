@@ -15,6 +15,9 @@ public class PackFinding(public val rule: String, public val severity: Severity,
     override fun toString(): String = "$severity $rule $path: $message"
 }
 
+// Dokka 2.3 writes an identity hash into a code span inside a table, so the javadoc jar would differ on every
+// build: the table quotes names instead.
+
 /**
  * The version rules a pack is checked against for the clients it claims, from 1.21.4 to 26.4: types, fields and
  * paths Minecraft added, renamed or removed, keyed on [PackFormatTable] so each rule names the version it is about.
@@ -23,16 +26,16 @@ public class PackFinding(public val rule: String, public val severity: Severity,
  *
  * | Rule | Severity | What |
  * | --- | --- | --- |
- * | PR001 | error | special models `bed`, `standing_sign`, `hanging_sign` for a client of 26.2 or later (removed) |
- * | PR002 | error | the `map_color` tint for a client of 26.3 or later (removed) |
- * | PR003 | error | the `component` condition or select property for a 1.21.4 client (added in 1.21.5; 1.21.4 rejects the definition) |
- * | PR004 | warning | `oversized_in_gui` before 1.21.6, `swap_animation_scale` before 1.21.11, `transformation` before 26.1 (ignored) |
- * | PR005 | warning | the `on_shelf` display context before 1.21.9 |
- * | PR006 | warning | `minecraft:intentionally_empty` in `sounds.json` for 26.4 (removed) |
- * | PR007 | warning | language keys under `menu.custom_options` or `menu.custom_screen_info` for 26.4 (ignored) |
+ * | PR001 | error | special models 'bed', 'standing_sign', 'hanging_sign' for a client of 26.2 or later (removed) |
+ * | PR002 | error | the 'map_color' tint for a client of 26.3 or later (removed) |
+ * | PR003 | error | the 'component' condition or select property for a 1.21.4 client (added in 1.21.5; 1.21.4 rejects the definition) |
+ * | PR004 | warning | 'oversized_in_gui' before 1.21.6, 'swap_animation_scale' before 1.21.11, 'transformation' before 26.1 (ignored) |
+ * | PR005 | warning | the 'on_shelf' display context before 1.21.9 |
+ * | PR006 | warning | 'minecraft:intentionally_empty' in 'sounds.json' for 26.4 (removed) |
+ * | PR007 | warning | language keys under 'menu.custom_options' or 'menu.custom_screen_info' for 26.4 (ignored) |
  * | PR008 | warning | core shaders or post effects outside an overlay (they break with each release) |
- * | PR009 | warning | `darkened_cutout_mipmap` in a texture `.mcmeta` for 1.21.11 or later (replaced by `mipmap_strategy`) |
- * | PR010 | warning | trim palettes under `textures/trims/color_palettes/` for 26.3 or later (moved to `textures/palettes/`) |
+ * | PR009 | warning | 'darkened_cutout_mipmap' in a texture '.mcmeta' for 1.21.11 or later (replaced by 'mipmap_strategy') |
+ * | PR010 | warning | trim palettes under 'textures/trims/color_palettes/' for 26.3 or later (moved to 'textures/palettes/') |
  * | PR011 | error | a bitmap font provider whose rows differ in length, or whose image does not divide into its grid |
  * | PR012 | warning | a character two providers of one font define (the first wins) |
  * | PR013 | warning | a PNG over 8192 pixels a side |
