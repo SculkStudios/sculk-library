@@ -18,6 +18,22 @@ Every module marked done ships in 6.0. The Status column says where the implemen
 the BOM and catalog do not name it, and it may ship in a later 6.x minor. The notes under each table
 hold the detail and the test evidence.
 
+6.2 adds these families, all `@SculkExperimental`:
+
+| Family | Modules | Section |
+| --- | --- | --- |
+| Player data | `sculk-playerdata`, `-paper`, `-velocity` | Data and network |
+| Regions | `sculk-regions` | World |
+| Minigames | `sculk-games`, `sculk-games-paper` | Author experience |
+| Leaderboards | `sculk-leaderboards`, `sculk-leaderboards-valkey` | Data and network |
+| Names, UUIDs and skins | `sculk-profiles`, `sculk-profiles-paper` | Data and network |
+| Votes | `sculk-votifier`, `-paper`, `-velocity`, with an embedded Votifier receiver | Integrations |
+
+Existing modules gained warmups, countdowns, shared boss bars and action bars (`sculk-presentation`),
+Valkey keys and locks (`sculk-valkey`), declared indexes (`sculk-data`), config transforms and
+`assumeVersion` (`sculk-config`), Doctor checks for a plugin's own state, JSON update sources and
+fireworks.
+
 ## Foundation
 
 | Module | Capability | Depends on | External | Neutral | Status |
@@ -118,8 +134,12 @@ hold the detail and the test evidence.
   tester needing `sculk-testkit` on the test classpath. Tested on the fake executor.
 - `sculk-games-paper`: saving and restoring run on the player's thread; the return location is kept in
   the player's data until they are back. Template-copied arenas need world creation, so they refuse on
-  Folia; fixed arenas work everywhere. Unit-tested with a proxy player and temporary folders; not yet
-  run on a live server.
+  Folia; fixed arenas work everywhere. The countdown bar is a `sculk-presentation` `SharedBossBar`
+  shown to the game's connected participants, so its changes are serialised on Folia like every other
+  shared bar, and its titles go through `Huds`. The countdown itself is not `Countdowns.countdown`:
+  `sculk-games` owns its timing, which pauses for the minimum player count and is driven from the game's
+  lock, and `CountdownDisplay` only draws the frames it is given. Unit-tested with a proxy player and
+  temporary folders; not yet run on a live server.
 - `sculk-connection`: gates and preloads have timeouts that fail closed and release what they loaded.
   Cookies are typed per plugin, capped at 5 KiB, signed by an HMAC `CookieSigner` and expire. Transfer
   targets are validated; server links are http or https only; MOTDs render unparsed values and centre.

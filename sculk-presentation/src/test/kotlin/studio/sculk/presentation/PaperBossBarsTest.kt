@@ -13,6 +13,7 @@ import org.bukkit.event.player.PlayerQuitEvent
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertSame
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.event.LocalEventBus
@@ -23,6 +24,11 @@ import studio.sculk.testkit.RecordingLog
 import studio.sculk.text.Text
 import java.lang.reflect.Proxy
 import java.util.UUID
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 
 /** What a shared bar sends each player on a server, and when, without one. */
 class PaperBossBarsTest {
@@ -114,6 +120,70 @@ class PaperBossBarsTest {
         assertEquals(1, hidden("Steve").size)
     }
 
+    @Test
+    fun `viewers shown and hidden on their own threads never overlap a change made on another thread`() {
+        // Paper's bar keeps its viewers in a plain set and sends each change to them, so a show, a hide and a change must never overlap.
+        val inside = AtomicInteger()
+        val overlaps = AtomicInteger()
+        val watched = AtomicBoolean()
+        fun critical() {
+            if (inside.incrementAndGet() != 1) overlaps.incrementAndGet()
+            repeat(SPINS) { Thread.onSpinWait() }
+            inside.decrementAndGet()
+        }
+        val watcher = object : BossBar.Listener {
+            override fun bossBarNameChanged(bar: BossBar, oldName: Component, newName: Component) = critical()
+
+            override fun bossBarProgressChanged(bar: BossBar, oldProgress: Float, newProgress: Float) = critical()
+        }
+        fun viewer(name: String): Player {
+            val id = UUID.nameUUIDFromBytes(name.toByteArray())
+            return Proxy.newProxyInstance(Player::class.java.classLoader, arrayOf(Player::class.java)) { _, method, args ->
+                when (method.name) {
+                    "getUniqueId" -> id
+
+                    "showBossBar", "hideBossBar" -> {
+                        val bar = args?.firstOrNull() as BossBar
+                        if (watched.compareAndSet(false, true)) bar.addListener(watcher)
+                        critical()
+                        null
+                    }
+
+                    else -> null
+                }
+            } as Player
+        }
+        online.clear()
+        val shared = bars.show("Round") as PaperSharedBossBar
+        val viewers = (1..3).map { viewer("Player$it") }
+        val start = CountDownLatch(1)
+        val failures = ConcurrentLinkedQueue<Throwable>()
+        val threads = viewers.map { player ->
+            thread {
+                start.await()
+                runCatching {
+                    repeat(ROUNDS) {
+                        shared.joined(player)
+                        shared.left(player)
+                    }
+                }.onFailure(failures::add)
+            }
+        } + thread {
+            start.await()
+            runCatching {
+                repeat(ROUNDS) { round ->
+                    shared.title("Round <n>", mapOf("n" to round))
+                    shared.progress(round % 2f)
+                }
+            }.onFailure(failures::add)
+        }
+        start.countDown()
+        threads.forEach(Thread::join)
+        assertEquals(emptyList<Throwable>(), failures.toList())
+        assertTrue(watched.get())
+        assertEquals(0, overlaps.get())
+    }
+
     private fun world(): World =
         Proxy.newProxyInstance(World::class.java.classLoader, arrayOf(World::class.java)) { _, _, _ -> null } as World
 
@@ -127,5 +197,10 @@ class PaperBossBarsTest {
                 else -> null
             }
         } as Player
+    }
+
+    private companion object {
+        const val ROUNDS = 2_000
+        const val SPINS = 50
     }
 }

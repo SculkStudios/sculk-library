@@ -325,6 +325,24 @@ what follows is outside its reach, and the suite does for it what `/reload` or a
 | Paper and Folia | kotlinx keeps an event loop in a thread local of every thread on which a coroutine resumed without a dispatch, and its class belongs to the copy of kotlinx the plugin brings | Sculk removes it from the thread that closes the runtime (the main thread on Paper); another thread's thread locals cannot be reached. Loading kotlinx from a copy the server or another plugin shares avoids it |
 | Folia | A disabled plugin can no longer schedule onto the regions that own its players, so inventories and bars it showed are not taken down until those players' next change | Folia refuses tasks from a disabled plugin. Folia has no `/reload` and cannot unload a plugin, so the suite does not run on Folia |
 
+## Platform limits in 6.2
+
+What the 6.2 modules, and the surfaces they draw on, cannot do on a platform, or have only been
+tested without a server. A limit that refuses a call is reported as a failure, never a thrown exception.
+
+| Module | Platform | Limit |
+| --- | --- | --- |
+| `sculk-games-paper` | Folia | `Arenas.copies` needs world creation, which Folia refuses while running: it fails with `UnsupportedCapability`. Paper and Canvas copy arenas; fixed arenas in loaded worlds work everywhere |
+| `sculk-games-paper` | all | Unit-tested with a proxy player and temporary folders; not yet run on a live server |
+| `sculk-votifier-paper` | Folia, Canvas | The NuVotifier bridge (`votes(runtime)`) needs a Votifier that runs on Folia: NuVotifier 2.7 schedules through the Bukkit scheduler and does not, so use a fork that declares Folia support, or the embedded receiver, which runs on threads of its own on every platform |
+| `sculk-votifier` | all | The embedded receiver is unit-tested over real loopback sockets; the bridge with `FakeVotes` only |
+| `sculk-votifier-velocity` | Velocity | A vote's `uniqueId` is the connected player of that name; a proxy keeps no record of anyone else |
+| `sculk-playerdata-paper`, `-velocity` | all | Uses the same login preloads as `sculk-connection`; not yet run on a server |
+| `sculk-profiles-paper` | Velocity | No server player cache: `Profiles.open` asks Mojang directly |
+| `sculk-regions` | Folia, Canvas | Crossings are decided on the player's own thread; reading a shape's blocks across regions needs each region's own thread. Unit-tested on the fake runtime |
+| `sculk-presentation` | Folia, Canvas | The sidebar, below-name and nametag teams report `Unavailable` without `sculk-presentation-packets` and a packet backend (ADR-0023). Boss bars, action bars and titles work everywhere |
+| `sculk-leaderboards-valkey`, `sculk-valkey` | all | Need a reachable Valkey server; the Valkey suite runs the commands and locks against a real one |
+
 ## Integration test matrix
 
 Every server a suite runs on is pinned in `gradle/servers.json`, by Fill build number for Paper,

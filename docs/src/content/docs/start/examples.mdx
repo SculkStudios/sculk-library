@@ -4,10 +4,11 @@ description: "Complete plugins built with Sculk, run in CI on real servers with 
 ---
 
 The repository's `examples/` folder holds complete plugins, not fragments. Each compiles with the
-build and has unit tests. The four Paper examples run together on every server in the integration
-matrix (see [compatibility](/reference/compatibility/)), where a real Minecraft client uses them the
-way a player would; the network example runs on a real Velocity proxy. Read them as the reference for
-how the modules fit together.
+build and has unit tests. The economy, HUD, shop and staff examples run together on every server in
+the integration matrix (see [compatibility](/reference/compatibility/)), where a real Minecraft
+client uses them the way a player would; the network example runs on a real Velocity proxy. The
+lobby example is built and unit-tested with the rest but is not yet part of the server run. Read them
+as the reference for how the modules fit together.
 
 | Example | What it shows | Modules |
 | --- | --- | --- |
@@ -16,6 +17,7 @@ how the modules fit together.
 | `examples/shop` | A paged shop paid in emeralds, a quantity form that falls back to a confirmation menu on 1.21.4, and a trader on the villager trading screen | paper, config, dialogs, inventory, commands-paper |
 | `examples/staff` | `/staff`: online players in a menu, freeze, teleport, notes typed in an anvil, removal through a form or a menu of reasons, and `/staff config` to edit the settings in game | paper, config-admin, commands-paper |
 | `examples/network` | A Velocity proxy: `/hub`, `/find`, maintenance mode with a login gate and a ping MOTD | velocity, config, commands-velocity |
+| `examples/lobby` | Sculk 6.2 together: coins in player data, a coins leaderboard with placeholders, a richest-player boss bar everyone shares, a spawn region that greets players, `/spawn` after a warmup and NuVotifier votes paid in coins; tested with the published fakes | paper, playerdata-paper, data-sqlite, leaderboards, profiles-paper, presentation, regions, votifier-paper, commands-paper |
 
 ## What to look for
 

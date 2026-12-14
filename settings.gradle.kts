@@ -231,6 +231,7 @@ include(
     ":examples:staff",
     ":examples:shop",
     ":examples:network",
+    ":examples:lobby",
     ":integration-tests:authoring",
     ":integration-tests:bot",
     ":integration-tests:bot-driver",

@@ -20,7 +20,7 @@ type Entry = { id: string; label?: string } | { link: string; label: string };
 
 /** The sidebar, in reading order. Every published page must appear here exactly once. */
 export const CATEGORIES: readonly { id: string; label: string; icon: string; pages: readonly Entry[] }[] = [
-	{ id: 'introduction', label: 'Introduction', icon: 'book', pages: [{ id: 'start/why-sculk' }, { id: 'start/examples' }] },
+	{ id: 'introduction', label: 'Introduction', icon: 'book', pages: [{ id: 'start/why-sculk' }, { id: 'start/where-to-start' }, { id: 'start/examples' }] },
 	{
 		id: 'setup',
 		label: 'Start',
