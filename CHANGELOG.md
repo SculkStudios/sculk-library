@@ -17,6 +17,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   cancelled. `call` and handlers registered without `includeCancelled` now honour Bukkit's
   `org.bukkit.event.Cancellable` too. A Velocity `ResultedEvent` whose result is denied now reads as cancelled as
   well, as it does on the proxy.
+- **Doctor's report failure reads as a sentence.** A `doctor.json` that cannot be written is reported as
+  "Could not write doctor.json" instead of "Could not Writing doctor.json".
 
 ## [6.2.0]
 

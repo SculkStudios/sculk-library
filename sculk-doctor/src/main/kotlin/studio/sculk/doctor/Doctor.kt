@@ -131,7 +131,7 @@ public class Doctor(
         Files.move(partial, target, StandardCopyOption.REPLACE_EXISTING)
         SculkResult.success(target)
     } catch (failure: IOException) {
-        SculkFailure.OperationFailed("Writing $JSON_FILE", failure, "Check that the server can write to $dataFolder.")
+        SculkFailure.OperationFailed("write $JSON_FILE", failure, "Check that the server can write to $dataFolder.")
     }
 
     /**
