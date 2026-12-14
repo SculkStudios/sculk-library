@@ -11,10 +11,19 @@
     "main",
     "5.x"
   ],
-  "dependencyDashboard": true,
+  "dependencyDashboard": {
+    "enabled": true
+  },
   "dependencyDashboardApproval": true,
   "automerge": false,
   "minimumReleaseAge": "7 days",
+  "hostRules": [
+    {
+      "matchHost": "repo.maven.apache.org",
+      "concurrentRequestLimit": 1,
+      "maxRequestsPerSecond": 1
+    }
+  ],
   "packageRules": [
     {
       "description": "5.x is maintenance only: it takes patch releases and security fixes, never a new minor or major.",
