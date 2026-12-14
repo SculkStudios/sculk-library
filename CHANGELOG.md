@@ -6,8 +6,192 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+Sculk 6.2 adds what plugins kept building for themselves: player data, votes, leaderboards, regions, minigames,
+warmups and shared bars, cross-server keys and locks, and safer schemas. Every new module and API is
+experimental (`@SculkExperimental`); `sculk { optInExperimental() }` opts a whole plugin in at once. Nothing
+stable changed. Start from [Where to start](https://docs.sculk.studio/start/where-to-start/).
+
+### Added
+
+- **Player data.** `sculk-playerdata` keeps one typed profile per player. It loads while the player logs in, and a
+  load that fails or times out refuses the login instead of letting them play on a blank profile. While they are
+  online, `profiles[player]` is in memory and `update(player) { copy(...) }` changes it safely from any thread.
+  Changed profiles are saved on an interval, on quit and at shutdown, one save at a time per player; `load` and
+  `edit` work for offline players too. Profiles are stored as JSON in one row per player, mapped to the columns of
+  an existing table, or kept in files. `PlayerData.onReady(scope) { playerId, profile -> }` runs join logic once
+  the profile is in memory, on the player's own thread. `sculk-playerdata-paper` and `sculk-playerdata-velocity`
+  wire it in, and `FakePlayerData` tests it. See [Player data](https://docs.sculk.studio/guides/player-data/).
+- **Player data on a network.** `PlayerDataSettings.handoff = PlayerHandoff(...)` lets backends that share a
+  database pass a profile from one to the next under a lease. A player switching servers through Velocity or
+  BungeeCord joins at once and their profile follows as soon as the old server has saved it, usually well under a
+  second later, with nothing installed on the proxy. A save from a server that lost its lease fails with
+  `ProfileOwnedElsewhere` instead of overwriting, and a crashed server's leases run out after `lease` (30 s).
+  `PlayerCounter` and `PlayerData.increment` add to a `Long` column whether the player is online here, elsewhere
+  or nowhere. See [Switching servers](https://docs.sculk.studio/guides/player-data/#switching-servers) and
+  [Counters](https://docs.sculk.studio/guides/player-data/#counters).
+- **Votes without a Votifier plugin.** `voteReceiver(sculk, settings)` on Paper, Folia, Canvas and Velocity, or
+  `VoteReceiver.open(scope, settings)`, runs a Votifier server inside your plugin that speaks protocol v1 (RSA)
+  and v2 (NuVotifier's tokens). `VotifierKeys` reads and writes NuVotifier's `rsa/` key files, so existing keys
+  and tokens keep working. Every connection is bounded by a timeout, a size limit, a per-address rate limit and a
+  connection cap; rejections are reported with their reason, off the accepting thread, and `health()` gives a
+  snapshot for diagnostics. `FakeVoteReceiver` and `VotifierTester` cover tests. See
+  [Votes](https://docs.sculk.studio/guides/votes/).
+- **Votes from NuVotifier.** `sculk-votifier-paper` and `sculk-votifier-velocity` give the votes NuVotifier, or a
+  fork that keeps its API, receives as the same typed `Vote`s to `listen` and suspending `observe` handlers, so
+  handlers don't change between the bridge and the receiver. Queuing, cooldowns and rewards stay with your plugin.
+  See [Votes (NuVotifier)](https://docs.sculk.studio/guides/integrations/#votes-nuvotifier).
+- **Leaderboards.** `sculk-leaderboards` ranks players, or any key, by score: `top`, `rank`, `around`, `page`,
+  `add` and `recordBest`, with daily, weekly and monthly boards in their own time zone. Scores live in memory or in
+  one indexed SQL table on SQLite, MySQL, MariaDB or PostgreSQL; `sculk-leaderboards-valkey` keeps them in Valkey
+  sorted sets shared by every server. `LeaderboardSettings(ties = ...)` ranks equal scores by key, by who reached
+  them first or by who reached them last. `LeaderboardStore.query(...)` ranks straight from a table your plugin
+  already keeps, without copying a score. `LeaderboardPlaceholders` gives `<top_kills_1_name>`-style tags and
+  hologram lines; `FakeLeaderboard` is the fake. See [Leaderboards](https://docs.sculk.studio/guides/leaderboards/).
+- **Regions.** `sculk-regions` gives a plugin its own areas without WorldGuard: `Cuboid`, `Sphere`, `Cylinder`
+  and `Polygon` shapes; named regions with a priority and typed flags in a chunk-bucketed `RegionIndex` safe from
+  any thread; YAML load and save. `RegionEntered` and `RegionLeft` fire as players move, teleport, ride, join,
+  respawn, change world or quit, on their own thread, and a handler can refuse the move. A selection wand outlines
+  its cuboid or polygon in particles only its player sees. `FakeRegions` and `FakeSelections` test it. See
+  [Regions and selections](https://docs.sculk.studio/guides/regions/).
+- **Minigames.** `sculk-games` runs a game as typed states, each with its own scope, so listeners, timers and
+  tasks end when the game leaves the state. It brings visible countdowns with a minimum-player rule, joins and
+  spectators with typed refusals, rejoin policies, balanced teams with scores, and pools that run several games
+  from a queue. `GameTester` plays a game on a fake clock. `sculk-games-paper` saves and restores players on their
+  own thread, shows countdowns on a shared boss bar and titles, keeps team chat in the team and blocks friendly
+  fire; arenas use loaded worlds or copies of a template world on Paper and Canvas. See
+  [Minigames](https://docs.sculk.studio/guides/games/).
+- **Warmups and countdowns.** `Countdowns(sculk)` in `sculk-presentation` gives a suspending
+  `warmup(player, 5.seconds)` that moving, taking damage, attacking, quitting or a closed scope cancels, and a
+  `countdown(10.seconds) { players }` with titles and a tick sound; each returns how it ended. `FakeCountdowns`
+  runs the same timing in tests. See [Warmups and countdowns](https://docs.sculk.studio/guides/countdowns/).
+- **Shared boss bars and action bar messages.** `BossBars` shows one bar to everyone, to chosen players or to those
+  a test accepts, kept in step as they join, change world and leave, Folia included. `ActionBars` shows a timed
+  message with a priority; HUDs, messages, warmups and countdowns share one action bar order per player, so they no
+  longer draw over each other. `FakeBossBars` and `FakeActionBars` test both. See
+  [Scoreboards and HUD](https://docs.sculk.studio/guides/hud/#a-boss-bar-for-everyone-and-short-action-bar-messages).
+- **Durations, countdowns and ordinals in text.** `sculk-text` writes durations as `2h 5m` or `2 hours, 5 minutes`
+  (`Duration.humanize()`, `DurationFormat`), clocks as `04:59` (`Duration.toClock()`), relative times as
+  `3 minutes ago` (`RelativeTime`), ordinals as `1st` (`Ordinals`, with CLDR rules for translations) and Roman
+  numerals (`RomanNumerals`). See [Text](https://docs.sculk.studio/guides/text/#durations-countdowns-and-ordinals).
+- **Mixed legacy and MiniMessage text.** `LegacyText.mixedToTemplate` converts `&`, `§` and hex codes outside tags
+  and keeps every tag as written; both converters can turn `{name}` and `%name%` into placeholders you list. See
+  [Legacy colour codes](https://docs.sculk.studio/guides/text/#legacy-colour-codes-in-old-configuration).
+- **Player profiles.** `sculk-profiles` looks up a name's UUID, a UUID's name and signed skin, and many names at
+  once from Mojang, cached, with timeouts and back-off when rate-limited; `sculk-profiles-paper` answers from the
+  server's player cache first. `FakeProfiles` is the fake. See [Player profiles](https://docs.sculk.studio/guides/profiles/).
+- **Atomic Valkey keys and cross-server locks.** `ValkeyKeys` runs `find`, `set`, `setIfAbsent`, `delete`,
+  `expire`, `increment` and compare-and-delete or compare-and-expire under a plugin prefix, so a vote or reward is
+  claimed once however many servers receive it. `ValkeyLocks` hands out leased locks a watchdog renews and only the
+  holder's token can release; `withLock { }` cancels its block if the lease is lost. Single node, not Redlock.
+  `FakeValkey` models expiry on a test clock. See
+  [Claim once across servers](https://docs.sculk.studio/guides/networking/#claim-once-across-servers).
+- **Indexes.** `database.repository<Vote, Long>("votes") { unique("player", "site"); index("votedAt") }` creates
+  each index the table lacks on every engine and never drops one. A write that repeats a unique index's values
+  fails with `ConstraintViolated`, on `FakeDatabase` too. An index wider than MySQL's 3072 bytes is refused. See
+  [Indexes and unique columns](https://docs.sculk.studio/guides/databases/#indexes-and-unique-columns).
+- **Schema plans and inspection.** `database.inspect(table)` returns a table's columns, key and indexes, and
+  `database.plan<T, K>(table, options)` lists what a repository would run without running it.
+  `RepositoryOptions` chooses `SchemaMode.EVOLVE` (the default) or `SchemaMode.STRICT`, which refuses to change a
+  table that differs from the entity, and `ColumnNaming.SNAKE_CASE` maps properties onto an existing snake_case
+  table. See [Tables you did not create](https://docs.sculk.studio/guides/databases/#tables-you-did-not-create).
+- **Config migrations that reshape old files.** `migration { transform("sites") { old -> new } }` replaces a value
+  with one worked out from it, keeping comments and placeholders. `assumeVersion` says which version a file without
+  `config-version` is at, so a plugin can upgrade files from before it used Sculk. See
+  [Upgrading files from an older plugin](https://docs.sculk.studio/guides/config/#upgrading-files-from-an-older-plugin).
+- **Reloading off the tick thread.** `ConfigFile.reloadOffThread()` reads and validates the file in the async
+  context, then runs the listeners where it was called. See [Reload command](https://docs.sculk.studio/guides/config/#reload-command).
+- **Durations for tasks.** `repeating(every = …)`, `delayed(after = …)`, `Debouncer` and `Throttler` take a
+  `kotlin.time.Duration` beside their tick counts, rounded up to whole ticks; `Duration.toTicks()` gives the same
+  conversion. See [Tasks and scheduling](https://docs.sculk.studio/concepts/tasks/#spans-as-durations).
+- **Folia-safe loops.** `scope.repeating(entity, …)` runs on the entity's thread and ends when it is removed, and
+  `sculk.everyPlayer(every = 1.seconds) { player -> }` runs on each online player's thread, spread over the period.
+  See [Loops on entities and players](https://docs.sculk.studio/concepts/tasks/#loops-on-entities-and-players).
+- **Bounded blocking calls.** `withBlockingCall(operation, timeout) { }` runs a call that ignores cancellation on
+  its own thread, returns `SculkFailure.Timeout` on time and reports the call if it finishes later. See
+  [A blocking call that cannot be bounded](https://docs.sculk.studio/concepts/execution/#a-blocking-call-that-cannot-be-bounded).
+- **Console commands with a result.** `sculk.dispatch("give Steve diamond 1")` runs a line as the console on the
+  global thread and returns a `SculkResult`. See
+  [Running a console command](https://docs.sculk.studio/guides/commands/#running-a-console-command).
+- **Offline players in commands.** `offlinePlayer("player", lookup)` takes the name of anyone who has joined:
+  online players and the user cache first, then a `PlayerLookup` over your own data, never Mojang. See
+  [Offline players](https://docs.sculk.studio/guides/commands/#offline-players).
+- **Calling your own events.** `events.call(event)` fires a plugin's own event to every handler on the server, on
+  the right thread, and says whether it went ahead. See
+  [Calling your own Bukkit event](https://docs.sculk.studio/guides/events/#calling-your-own-bukkit-event).
+- **Fireworks.** `FireworkSpec`, in code or from a config line, and `effects.launch` / `effects.burst` fly or
+  detonate a firework on the right region thread. It never damages anything, is never saved with its chunk and
+  goes when its scope closes. See [Fireworks](https://docs.sculk.studio/guides/effects/#fireworks).
+- **Offline placeholders and kept PlaceholderAPI names.** `audience(..., offline = true)` placeholders answer
+  PlaceholderAPI requests for players who are not online, and `PlaceholderApiBridge.export` takes
+  `PlaceholderAlias` patterns such as `top_{period}_{rank}_{field}`, so old names like
+  `%daisyvotes_top_monthly_1_name%` keep working. See [PlaceholderAPI](https://docs.sculk.studio/guides/integrations/#placeholderapi).
+- **A purchase that refunds.** `economy.purchase(player, price) { … }` withdraws the price, delivers on the
+  player's thread, and gives the money back when the player is gone, the delivery fails or the purchase is
+  cancelled. See [Economy](https://docs.sculk.studio/guides/integrations/#economy-vaultunlocked-and-vault).
+- **Update checks for paid plugins.** `UpdateSource.Json` reads the version and download page from a JSON
+  document you publish, and `UpdateSource.PlainText` from a file that is just the version. See
+  [A store without an API](https://docs.sculk.studio/guides/updates/#a-store-without-an-api).
+- **Your plugin's checks in the Doctor.** `doctor.register(listOf(check)) { myFacts() }` adds your own checks with
+  namespaced ids to the same report, `/sculk doctor` and `doctor.json`. See
+  [Your plugin's own checks](https://docs.sculk.studio/guides/doctor/#your-plugins-own-checks).
+- **Quiet start refusal.** `refuseStart(reason, hint)` ends `start()` with one log line and no stack trace, and so
+  does a failed `getOrThrow()`; `PaperRuntime.failStart(failure)` does the same for `Sculk.attach`. See
+  [When start() fails](https://docs.sculk.studio/concepts/lifecycle/#when-start-fails).
+- **Scope-owned registrations and `openAsync` for Java.** Commands take `register(spec, scope)`, `Scenes.spawn`
+  takes an owning scope, and `Npcs.spawn(spec, at)` takes the spec first. `Network`, `WebServer`, `DiscordBot`,
+  `ValkeyConnection`, `ValkeyCaches` and `EmbeddedPackHost` open from a plain `JavaPlugin` with `openAsync`,
+  returning `CompletableFuture<SculkResult<T>>`. `TabListEntries.name` and `ViewerText.send` take trusted
+  templates with unparsed values.
+- **Obfuscate paid plugins.** `sculk { obfuscate { … } }` renames only your plugin's own classes, under every
+  packaging, with built-in keep rules for the main class, the metadata, listeners, enums, kotlinx-serialization
+  and classes loaded by name. ProGuard is resolved in your build and run as a separate program, so its GPL-2.0
+  licence never reaches your jar; keep the mapping file for every release. See
+  [Obfuscate a paid plugin](https://docs.sculk.studio/start/gradle-plugin/#obfuscate-a-paid-plugin).
+- **Your own build-time checks and a jar probe.** `sculk { doctor { check("ns:id") { jar -> … } } }` runs over the
+  final jar, with helpers for forbidden packages and strings, required strings, relocation, the class-file version
+  and the metadata version. `probe("com.example.MyProbe")` loads the built jar in an isolated JVM and fails the
+  build with a deobfuscated stack trace. See [Your own checks](https://docs.sculk.studio/start/gradle-plugin/#your-own-checks).
+- **Opt in once.** `sculk { optInExperimental() }` opts every Kotlin compilation in to `@SculkExperimental`. See
+  [The Gradle plugin](https://docs.sculk.studio/start/gradle-plugin/#use-experimental-api-without-optin).
+- **Minimised shaded jars.** `sculk { minimize() }` leaves out shaded classes a `SHADE` plugin never reaches, and
+  keeps Kotlin, kotlinx, service providers, generated serializers and every Sculk integration adapter the plugin
+  can load; `minimize("group:name")` keeps more. See [Minimise the jar](https://docs.sculk.studio/start/gradle-plugin/#minimise-the-jar).
+- **Docs.** [Where to start](https://docs.sculk.studio/start/where-to-start/) lists every module by what it does
+  and leads the usual search terms (boss bar, hologram, scoreboard, warmup, minigame, votes, player data) to their
+  guides; the [cheat sheet](https://docs.sculk.studio/reference/cheat-sheet/) covers every 6.2 feature;
+  `examples/lobby` combines player data, a leaderboard, a warmup, a shared boss bar, a region and vote rewards in
+  one tested plugin; and `COMPATIBILITY.md` lists each 6.2 module's platform limits.
+
+### Changed
+
+- **One cuboid.** `sculk-worldedit` takes its selections, copies and fills as `studio.sculk.region.Cuboid`;
+  `studio.sculk.worldedit.Cuboid` is a deprecated alias, so source compiles unchanged, but code compiled against
+  the experimental 6.1 class must be recompiled.
+- **Schemas are planned before they change.** A repository plans every change first and applies it in one
+  transaction on PostgreSQL and SQLite. A required column added to a table with rows, or a unique index over
+  repeated values, is refused before anything runs, and the table is left unchanged. On MySQL and MariaDB an
+  index on an existing text column first narrows it to `VARCHAR(255)` when every value fits.
+- **A better first plugin.** The tutorial opts in with `optInExperimental()`, uses world keys instead of Bukkit
+  lookups, logs when the sidebar is unavailable, notes Folia's limits and adds a reload command.
+- **Execution contexts stated.** Prompts, player views, rays, explosions, dialogs, menus, boss bar progress, scene
+  anchors, damage and custom item reads say which thread they run on.
+- **Smaller jars.** Plugin jars and the `sculk-velocity-runtime` jar leave out the Android shrinker rules and the
+  coroutines debug agent's `DebugProbesKt.bin`, which no server reads.
+- **Build hygiene.** Dokka 2.3.1 clears the Gradle 10 deprecation it caused; the remaining one comes from
+  kotlinx-benchmark and goes with its next release.
+
 ### Fixed
 
+- **Duplicate logins.** When a player logged in again while their old connection was still open, closing the old
+  connection released what the new login had preloaded. Preloads are now released per login attempt on Paper and
+  Velocity.
+- **Result-set metadata from a lent connection.** `ResultSet.metaData` and the other JDBC objects of a lent
+  connection no longer throw `ClassCastException`.
+- **Config files.** A config file Sculk did not write is backed up before its first rewrite; a migration's
+  `rename` or `remove` drops the parent sections it empties; moving a file's first key keeps its header comment
+  at the top. See [Backups and layout](https://docs.sculk.studio/guides/config/#backups-and-layout).
+- **Licences in shaded jars.** Shaded libraries whose `META-INF/LICENSE` or `NOTICE` texts differ all keep their
+  text, merged once each, where only the first library's used to survive.
 - **The Maven plugin's javadoc jar rebuilds byte for byte.** Dokka ordered the inheritors of the internal
   `AbstractSculkMojo`, and the page it linked each member inherited from Maven's `AbstractMojo` to, by how the
   file system listed the sources, so a rebuild on another runner image differed. The pages no longer list
