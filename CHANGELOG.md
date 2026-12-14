@@ -45,7 +45,8 @@ stable changed. Start from [Where to start](https://docs.sculk.studio/start/wher
   one indexed SQL table on SQLite, MySQL, MariaDB or PostgreSQL; `sculk-leaderboards-valkey` keeps them in Valkey
   sorted sets shared by every server. `LeaderboardSettings(ties = ...)` ranks equal scores by key, by who reached
   them first or by who reached them last. `LeaderboardStore.query(...)` ranks straight from a table your plugin
-  already keeps, without copying a score. `LeaderboardPlaceholders` gives `<top_kills_1_name>`-style tags and
+  already keeps, without copying a score, above an optional `scoreAbove` threshold and with an optional `name`
+  column that entries carry as `LeaderboardEntry.name`. `LeaderboardPlaceholders` gives `<top_kills_1_name>`-style tags and
   hologram lines; `FakeLeaderboard` is the fake. See [Leaderboards](https://docs.sculk.studio/guides/leaderboards/).
 - **Regions.** `sculk-regions` gives a plugin its own areas without WorldGuard: `Cuboid`, `Sphere`, `Cylinder`
   and `Polygon` shapes; named regions with a priority and typed flags in a chunk-bucketed `RegionIndex` safe from
@@ -94,6 +95,14 @@ stable changed. Start from [Where to start](https://docs.sculk.studio/start/wher
   `RepositoryOptions` chooses `SchemaMode.EVOLVE` (the default) or `SchemaMode.STRICT`, which refuses to change a
   table that differs from the entity, and `ColumnNaming.SNAKE_CASE` maps properties onto an existing snake_case
   table. See [Tables you did not create](https://docs.sculk.studio/guides/databases/#tables-you-did-not-create).
+- **Conditional updates.** `caseWhen(condition, then, otherwise)` in `sculk-data` sets a property one way or another
+  in the engine, as `CASE WHEN`, so a daily counter rolls over in one statement with no read first, however many
+  servers write at once. It runs the same on every engine and on `FakeDatabase`; see
+  [Counters and conditional updates](https://docs.sculk.studio/guides/databases/#counters-and-conditional-updates).
+- **Engine and identifier quoting.** `Database.engine` says which engine runs a database's SQL, and
+  `Database.quote(name)` quotes a table or column name as that engine does, refusing anything but a plain
+  identifier. `FakeDatabase(engine = ...)` reports the engine you give it; see
+  [Raw SQL](https://docs.sculk.studio/guides/databases/#raw-sql).
 - **Config migrations that reshape old files.** `migration { transform("sites") { old -> new } }` replaces a value
   with one worked out from it, keeping comments and placeholders. `assumeVersion` says which version a file without
   `config-version` is at, so a plugin can upgrade files from before it used Sculk. See
@@ -179,6 +188,13 @@ stable changed. Start from [Where to start](https://docs.sculk.studio/start/wher
   transaction on PostgreSQL and SQLite. A required column added to a table with rows, or a unique index over
   repeated values, is refused before anything runs, and the table is left unchanged. On MySQL and MariaDB an
   index on an existing text column first narrows it to `VARCHAR(255)` when every value fits.
+- **Indexes under other names.** A declared index counts as present when the table already has one over the same
+  columns, in the same order and with the same uniqueness, whatever it is called, so an index made by hand or by an
+  older plugin is no longer built twice.
+- **Rename guesses apart from drift.** `SchemaDrift` has a `kind`: `DIFFERENCE` for a difference the table
+  certainly has, `POSSIBLE_RENAME` for a column added beside one the entity no longer has. `SchemaPlan` lists the
+  guesses in `possibleRenames`, apart from `drift`, so a plugin can refuse real drift and still accept a new
+  column; see [Renamed properties](https://docs.sculk.studio/guides/databases/#renamed-properties).
 - **The config editor's fallback.** On servers without dialogs, `ConfigAdmin` built with the existing constructors
   now shows the chest editor. It stages changes behind Save and Discard where it used to save every click, and edits
   text in an anvil where it used to send the operator to the file.
@@ -195,6 +211,11 @@ stable changed. Start from [Where to start](https://docs.sculk.studio/start/wher
 
 ### Fixed
 
+- **Increments on rows older than their column.** A column added by schema evolution was nullable with no default,
+  so rows already in the table held null and `plus` or `minus` on them stayed null: every increment was lost. An
+  added column now holds the property's default, `NOT NULL` when the property is not nullable, rows that an earlier
+  version left null are filled with it when the repository opens (listed in `SchemaPlan.filledColumns`), and `plus`
+  and `minus` count a null as zero; see [Migration](https://docs.sculk.studio/guides/databases/#migration).
 - **Entity work no longer depends on thread timing.** If a `withEntity` block removes its own entity and then calls
   `delayTicks`, `withGlobal`, `withRegion`, `withAsync` or `withEntity` again, it now always ends there with
   `EntityResult.Gone`. Before, it sometimes kept running against the removed entity and returned `Ran`, depending on
