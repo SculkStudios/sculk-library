@@ -99,6 +99,12 @@ stable changed. Start from [Where to start](https://docs.sculk.studio/start/wher
   in the engine, as `CASE WHEN`, so a daily counter rolls over in one statement with no read first, however many
   servers write at once. It runs the same on every engine and on `FakeDatabase`; see
   [Counters and conditional updates](https://docs.sculk.studio/guides/databases/#counters-and-conditional-updates).
+- **Backfills for added columns.** `RepositoryOptions(backfills = ...)` gives the rows already in a table their own
+  value in a column schema evolution adds, built from fields, conditions and `caseWhen` with `Backfill.of`, or from
+  trusted SQL with `Backfill.sql`. `AddedColumns.NULLABLE`, or `Backfill.leaveNull` for one column, leaves them null
+  for the plugin's own migration. On MySQL and MariaDB a server stopped part-way backfills the remaining rows on its
+  next start rather than keeping the default; see
+  [Values for rows already there](https://docs.sculk.studio/guides/databases/#values-for-rows-already-there).
 - **Engine and identifier quoting.** `Database.engine` says which engine runs a database's SQL, and
   `Database.quote(name)` quotes a table or column name as that engine does, refusing anything but a plain
   identifier. `FakeDatabase(engine = ...)` reports the engine you give it; see
@@ -171,6 +177,14 @@ stable changed. Start from [Where to start](https://docs.sculk.studio/start/wher
   also picks without replacement, and `pickWithPity` with a `PityRule` guarantees one of some items within a number
   of picks while your plugin keeps the count. See
   [One of several, with published odds](https://docs.sculk.studio/guides/loot/#one-of-several-with-published-odds).
+- **LuckPerms writes.** `LuckPermsBridge` changes a user, online or offline, with no `lp` console command:
+  `setPermission`, `unsetPermission`, `addGroup` and `removeGroup`, each with an optional context and, for additions,
+  an expiry. They save through LuckPerms's own storage without blocking a tick, tell other servers through its
+  messaging service, and return a `SculkResult`; `FakeLuckPerms` applies writes to its users so tests can check
+  them. See [Changing permissions and groups](https://docs.sculk.studio/guides/integrations/#changing-permissions-and-groups).
+- **Floodgate username prefix.** `BedrockPlayers.usernamePrefix` reads Floodgate's prefix from its API, so plugins no
+  longer parse its `config.yml`; `isBedrockName` and `stripPrefix` match a name against it. See
+  [Floodgate](https://docs.sculk.studio/guides/integrations/#floodgate).
 - **Update checks for paid plugins.** `UpdateSource.Json` reads the version and download page from a JSON
   document you publish, and `UpdateSource.PlainText` from a file that is just the version. See
   [A store without an API](https://docs.sculk.studio/guides/updates/#a-store-without-an-api).
@@ -246,9 +260,12 @@ stable changed. Start from [Where to start](https://docs.sculk.studio/start/wher
   by other users.
 - **Increments on rows older than their column.** A column added by schema evolution was nullable with no default,
   so rows already in the table held null and `plus` or `minus` on them stayed null: every increment was lost. An
-  added column now holds the property's default, `NOT NULL` when the property is not nullable, rows that an earlier
-  version left null are filled with it when the repository opens (listed in `SchemaPlan.filledColumns`), and `plus`
-  and `minus` count a null as zero; see [Migration](https://docs.sculk.studio/guides/databases/#migration).
+  added column now gives those rows the property's default, or a value of their own from a backfill, and `plus` and
+  `minus` count a null as zero. A column is `NOT NULL` only together with a `DEFAULT`, so an older plugin version or
+  another server mid-update can still insert without it, under MySQL's strict mode too; text defaults use MySQL's
+  expression form. Rows an earlier version left null are filled when the repository opens, and
+  `SchemaPlan.filledColumns` says how each column is filled; see
+  [Migration](https://docs.sculk.studio/guides/databases/#migration).
 - **Entity work no longer depends on thread timing.** If a `withEntity` block removes its own entity and then calls
   `delayTicks`, `withGlobal`, `withRegion`, `withAsync` or `withEntity` again, it now always ends there with
   `EntityResult.Gone`. Before, it sometimes kept running against the removed entity and returned `Ran`, depending on
