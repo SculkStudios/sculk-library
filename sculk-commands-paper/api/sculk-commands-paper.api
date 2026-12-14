@@ -27,6 +27,19 @@ public final class studio/sculk/command/paper/FeedbackKt {
 	public static synthetic fun success$default (Lstudio/sculk/command/CommandContext;Lnet/kyori/adventure/text/Component;ZILjava/lang/Object;)V
 }
 
+public final class studio/sculk/command/paper/KnownPlayer {
+	public fun <init> (Ljava/util/UUID;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/util/UUID;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/util/UUID;Ljava/lang/String;)Lstudio/sculk/command/paper/KnownPlayer;
+	public static synthetic fun copy$default (Lstudio/sculk/command/paper/KnownPlayer;Ljava/util/UUID;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/command/paper/KnownPlayer;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getName ()Ljava/lang/String;
+	public final fun getUuid ()Ljava/util/UUID;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class studio/sculk/command/paper/NewerArgumentsKt {
 	public static final fun angle (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
 	public static final fun axes (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;)Lstudio/sculk/command/ArgumentRef;
@@ -44,6 +57,11 @@ public final class studio/sculk/command/paper/NumberRange {
 	public fun hashCode ()I
 	public final fun includes (Ljava/lang/Comparable;)Z
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/command/paper/OfflinePlayersKt {
+	public static final fun offlinePlayer (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;Lstudio/sculk/command/paper/PlayerLookup;I)Lstudio/sculk/command/ArgumentRef;
+	public static synthetic fun offlinePlayer$default (Lstudio/sculk/command/CommandBuilder;Ljava/lang/String;Lstudio/sculk/command/paper/PlayerLookup;IILjava/lang/Object;)Lstudio/sculk/command/ArgumentRef;
 }
 
 public final class studio/sculk/command/paper/PaperArgument : studio/sculk/command/ArgumentType, studio/sculk/command/NativeArgument {
@@ -139,5 +157,14 @@ public final class studio/sculk/command/paper/PaperCommands : studio/sculk/comma
 public final class studio/sculk/command/paper/PaperCommandsKt {
 	public static final fun commands (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/text/Text;Lstudio/sculk/command/CommandMessages;)Lstudio/sculk/command/paper/PaperCommands;
 	public static synthetic fun commands$default (Lstudio/sculk/paper/PaperRuntime;Lstudio/sculk/text/Text;Lstudio/sculk/command/CommandMessages;ILjava/lang/Object;)Lstudio/sculk/command/paper/PaperCommands;
+}
+
+public abstract interface class studio/sculk/command/paper/PlayerLookup {
+	public abstract fun find (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun suggest (Ljava/lang/String;I)Ljava/util/List;
+}
+
+public final class studio/sculk/command/paper/PlayerLookup$DefaultImpls {
+	public static fun suggest (Lstudio/sculk/command/paper/PlayerLookup;Ljava/lang/String;I)Ljava/util/List;
 }
 
