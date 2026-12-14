@@ -135,7 +135,7 @@ internal object ConfigLoader {
     private fun <T : Any> upgrade(path: Path, serializer: KSerializer<T>, options: ConfigOptions<T>, context: DecodeContext): Loaded<T> {
         val upgraded = upgraded(path, path.readText(), serializer, options, context)
         if (!upgraded.rewrites) return Loaded(upgraded.value, upgraded.original)
-        if (upgraded.fileVersion < options.version) {
+        if (upgraded.backsUp(options.version)) {
             Files.copy(path, path.resolveSibling("${path.name}.v${upgraded.fileVersion}.bak"), StandardCopyOption.REPLACE_EXISTING)
         }
         write(path, upgraded.text)
@@ -164,6 +164,7 @@ internal object ConfigLoader {
                 unknown,
                 upgraded.rewrites,
                 upgraded.versionAssumed,
+                upgraded.reformats,
             )
         }
     }
@@ -177,7 +178,14 @@ internal object ConfigLoader {
         val changes: List<ConfigChange>,
         val rewrites: Boolean,
         val versionAssumed: Boolean,
-    )
+        val reformats: Boolean,
+    ) {
+        /**
+         * Whether the original is copied aside before the rewrite: when migrations run, and the first
+         * time a file the plugin did not write is rewritten, since its own layout is lost then.
+         */
+        fun backsUp(version: Int): Boolean = rewrites && (fileVersion < version || versionAssumed || reformats)
+    }
 
     /** [original] migrated, decoded, checked and completed with the keys it lacks; the file is not touched. */
     @OptIn(SculkExperimental::class)
@@ -217,7 +225,9 @@ internal object ConfigLoader {
         val text = YamlTree.print(tree)
         // A file the writer cannot write back readably is left as the operator wrote it; it still loads.
         val rewrites = text != original && YamlTree.readable(text)
-        return Upgraded(value, original, text, fileVersion, changes, rewrites, versionAssumed = versionNode == null)
+        // The writer re-emits the whole tree: a file it would not print as it stands was laid out by someone else.
+        val reformats = rewrites && YamlTree.print(YamlTree.parse(original)) != original
+        return Upgraded(value, original, text, fileVersion, changes, rewrites, versionAssumed = versionNode == null, reformats)
     }
 
     private fun unknown(path: Path, key: UnknownKey) = InvalidConfig(

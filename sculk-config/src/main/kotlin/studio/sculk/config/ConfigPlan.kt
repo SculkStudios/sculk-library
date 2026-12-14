@@ -29,12 +29,21 @@ public class ConfigPlan internal constructor(
     public val rewrites: Boolean,
     /** Whether the file has no `config-version` key, so [fromVersion] is the one [ConfigOptions.assumeVersion] gives it. */
     public val versionAssumed: Boolean = false,
+    /**
+     * Whether a rewrite would also change the layout of what it keeps: the file is not as the plugin
+     * writes files, so its indentation, blank lines or wrapped lines would be normalised.
+     */
+    public val reformats: Boolean = false,
 ) {
     /** Whether a load would leave the file exactly as it is. */
     public val isEmpty: Boolean get() = !rewrites
 
-    /** Whether a load would back the file up first, as it does before running migrations. */
-    public val backsUp: Boolean get() = rewrites && fromVersion != null && fromVersion < toVersion
+    /**
+     * Whether a load would back the file up to `<file>.v<fromVersion>.bak` first: before running
+     * migrations, and before the first rewrite of a file the plugin did not write, one without a
+     * `config-version` or laid out by someone else ([reformats]).
+     */
+    public val backsUp: Boolean get() = rewrites && fromVersion != null && (fromVersion < toVersion || versionAssumed || reformats)
 
     /** The plan as lines for a log or a command's reply, one change per line. */
     public fun describe(): String = buildString {
@@ -43,13 +52,20 @@ public class ConfigPlan internal constructor(
 
             isEmpty -> append("$file is up to date at version $toVersion.")
 
-            changes.isEmpty() && fromVersion == toVersion -> append("$file would be rewritten to normalise its layout; no setting changes.")
+            changes.isEmpty() && fromVersion == toVersion -> {
+                append("$file would be rewritten to normalise its layout; no setting changes.")
+                if (backsUp) append("\n  the original backed up to $file.v$fromVersion.bak")
+            }
 
             else -> {
                 append("$file would change:")
                 val assumed = if (versionAssumed) " (assumed: the file has no config-version)" else ""
-                if (fromVersion != toVersion) append("\n  version $fromVersion$assumed -> $toVersion")
-                if (backsUp) append(", the original backed up to $file.v$fromVersion.bak")
+                if (fromVersion != toVersion) {
+                    append("\n  version $fromVersion$assumed -> $toVersion")
+                    if (backsUp) append(", the original backed up to $file.v$fromVersion.bak")
+                } else if (backsUp) {
+                    append("\n  the original backed up to $file.v$fromVersion.bak")
+                }
                 changes.forEach { append("\n  ").append(it.describe()) }
             }
         }
