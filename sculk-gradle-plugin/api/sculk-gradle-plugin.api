@@ -74,6 +74,7 @@ public abstract class studio/sculk/gradle/GenerateSculkMetadata : org/gradle/api
 	public abstract fun getPluginId ()Lorg/gradle/api/provider/Property;
 	public abstract fun getPluginName ()Lorg/gradle/api/provider/Property;
 	public abstract fun getPluginVersion ()Lorg/gradle/api/provider/Property;
+	public abstract fun getVelocityRuntimeVersion ()Lorg/gradle/api/provider/Property;
 	public abstract fun getWebsite ()Lorg/gradle/api/provider/Property;
 }
 

@@ -29,7 +29,10 @@ public abstract class SculkExtension @Inject constructor(objects: ObjectFactory)
     /** Which metadata file to generate. Defaults to [PluginFlavour.BUKKIT]. */
     public abstract val flavour: Property<PluginFlavour>
 
-    /** How libraries reach the server. Defaults to [Packaging.LIBRARY_LOADER], and to [Packaging.SHADE] on Velocity. */
+    /**
+     * How libraries reach the server. Defaults to [Packaging.LIBRARY_LOADER], and to [Packaging.SHADE] on Velocity, where
+     * [Packaging.VELOCITY_RUNTIME] instead depends on the proxy's shared `sculk` plugin and ships none of what it carries.
+     */
     public abstract val packaging: Property<Packaging>
 
     /** The plugin's name. Defaults to the project name. */

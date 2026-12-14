@@ -28,6 +28,16 @@ class PluginLayoutTest {
     }
 
     @Test
+    fun `the shared Velocity runtime shades nothing it carries and fits only Velocity`() {
+        assertFalse(PluginLayout.shadesEverything(PluginFlavour.VELOCITY, Packaging.VELOCITY_RUNTIME))
+        assertTrue(PluginLayout.usesVelocityRuntime(PluginFlavour.VELOCITY, Packaging.VELOCITY_RUNTIME))
+        assertFalse(PluginLayout.usesVelocityRuntime(PluginFlavour.PAPER, Packaging.VELOCITY_RUNTIME))
+        assertEquals(null, PluginLayout.packagingProblem(PluginFlavour.VELOCITY, Packaging.VELOCITY_RUNTIME))
+        assertTrue(PluginLayout.packagingProblem(PluginFlavour.PAPER, Packaging.VELOCITY_RUNTIME) != null)
+        assertEquals(null, PluginLayout.packagingProblem(PluginFlavour.PAPER, Packaging.SHADE))
+    }
+
+    @Test
     fun `Sculk and Kotlin are relocated under the prefix, and an empty prefix is refused`() {
         assertEquals(
             listOf(

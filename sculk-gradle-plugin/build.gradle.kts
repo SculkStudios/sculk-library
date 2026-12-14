@@ -2,6 +2,7 @@ import com.vanniktech.maven.publish.GradlePublishPlugin
 import org.gradle.api.attributes.plugin.GradlePluginApiVersion
 import org.gradle.plugin.compatibility.compatibility
 import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
+import studio.sculk.gradle.PublishedModules
 import studio.sculk.gradle.serverMatrix
 import studio.sculk.gradle.whenAllProjectsEvaluated
 
@@ -113,7 +114,8 @@ dependencies {
     "functionalTestImplementation"(gradleTestKit())
 }
 
-val fixtureModules = listOf("sculk-bom", "sculk-tooling-core", "sculk-paper", "sculk-config", "sculk-luckperms", "sculk-velocity")
+val fixtureModules =
+    listOf("sculk-bom", "sculk-tooling-core", "sculk-paper", "sculk-config", "sculk-luckperms", "sculk-velocity", "sculk-velocity-runtime")
 val functionalTestTask = tasks.register<Test>("functionalTest") {
     group = LifecycleBasePlugin.VERIFICATION_GROUP
     description = "Builds Bukkit, Paper and Velocity plugins with this plugin on Gradle $minimumGradle and ${gradle.gradleVersion}."
@@ -147,6 +149,8 @@ whenAllProjectsEvaluated {
             .forEach { visit(rootProject.project(it.path)) }
     }
     fixtureModules.forEach { visit(rootProject.project(":$it")) }
+    // The runtime declares its modules in a projectsEvaluated callback of its own, which may not have run yet.
+    PublishedModules.velocitySide(rootProject).forEach(::visit)
     functionalTestTask.configure {
         closure.forEach { dependsOn(it.tasks.named("publishAllPublicationsToConsumerTestRepository")) }
     }

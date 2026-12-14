@@ -2,6 +2,8 @@ package studio.sculk.gradle
 
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.result.ResolvedArtifactResult
+import org.gradle.api.artifacts.result.ResolvedComponentResult
+import org.gradle.api.artifacts.result.ResolvedDependencyResult
 import studio.sculk.tooling.PluginLayout
 import studio.sculk.tooling.SculkModules
 import java.io.File
@@ -29,6 +31,18 @@ internal data class ResolvedLibrary(val coordinates: String, val file: File) {
                 val (group, name) = library.coordinates.split(':')
                 !PluginLayout.isLoadable(group, name, modules)
             }
+
+        /** `group:name` of every module component reachable from [root], without its version. */
+        fun components(root: ResolvedComponentResult): Set<String> {
+            val seen = mutableSetOf<ResolvedComponentResult>()
+            val queue = ArrayDeque(listOf(root))
+            while (queue.isNotEmpty()) {
+                val component = queue.removeFirst()
+                if (!seen.add(component)) continue
+                component.dependencies.filterIsInstance<ResolvedDependencyResult>().forEach { queue.addLast(it.selected) }
+            }
+            return seen.mapNotNull { (it.id as? ModuleComponentIdentifier)?.let { id -> "${id.group}:${id.module}" } }.toSet()
+        }
 
         const val SCULK_GROUP: String = PluginLayout.SCULK_GROUP
     }

@@ -39,7 +39,8 @@ public abstract class AbstractSculkMojo extends AbstractMojo {
     /**
      * How libraries reach the server: {@code LIBRARY_LOADER}, where the server downloads compile-scope
      * dependencies, or {@code SHADE}, where maven-shade-plugin puts them into the jar. Defaults to
-     * {@code LIBRARY_LOADER}, and to {@code SHADE} on Velocity, which has no library loader.
+     * {@code LIBRARY_LOADER}, and to {@code SHADE} on Velocity, which has no library loader. {@code VELOCITY_RUNTIME}
+     * is refused: the Gradle plugin alone builds against the proxy's shared Sculk plugin.
      */
     @Parameter(property = "sculk.packaging")
     protected Packaging packaging;
@@ -64,6 +65,17 @@ public abstract class AbstractSculkMojo extends AbstractMojo {
     /** The packaging in effect, defaulted from the flavour. */
     protected final Packaging packaging() {
         return packaging != null ? packaging : PluginLayout.INSTANCE.defaultPackaging(flavour);
+    }
+
+    /**
+     * Fails for {@code VELOCITY_RUNTIME}: leaving what the proxy's shared Sculk plugin carries out of the jar is
+     * built into the Gradle plugin only; a Maven build shades and relocates.
+     */
+    protected final void requireSupportedPackaging() throws MojoFailureException {
+        if (packaging() == Packaging.VELOCITY_RUNTIME) {
+            throw new MojoFailureException(
+                "<packaging>VELOCITY_RUNTIME</packaging> is supported by the Sculk Gradle plugin only; use SHADE in a Maven build.");
+        }
     }
 
     /** The api-version written and checked; Velocity has none. */

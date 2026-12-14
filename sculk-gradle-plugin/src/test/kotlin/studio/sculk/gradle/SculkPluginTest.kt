@@ -138,6 +138,19 @@ class SculkPluginTest {
     }
 
     @Test
+    fun `on the shared Velocity runtime only modules the runtime does not carry go into the jar`() {
+        val plan = ModulePlan.of(PluginFlavour.VELOCITY, Packaging.VELOCITY_RUNTIME, setOf("sculk-velocity", "sculk-luckperms"))
+        assertEquals(listOf("sculk-luckperms" to true), plan.shaded)
+        assertTrue(plan.loaded.isEmpty())
+    }
+
+    @Test
+    fun `the shared Velocity runtime packaging is refused for a Paper plugin`() {
+        val failure = assertThrows<GradleException> { ModulePlan.of(PluginFlavour.PAPER, Packaging.VELOCITY_RUNTIME, setOf("sculk-paper")) }
+        assertTrue(failure.message.orEmpty().contains("VELOCITY_RUNTIME is for Velocity plugins"), failure.message)
+    }
+
+    @Test
     fun `an unknown module or one for the other platform fails with every reason`() {
         val failure =
             assertThrows<GradleException> {

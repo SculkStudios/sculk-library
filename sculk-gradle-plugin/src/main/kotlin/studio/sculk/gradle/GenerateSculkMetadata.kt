@@ -12,11 +12,13 @@ import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.TaskAction
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.tooling.BuildTool
 import studio.sculk.tooling.LibraryLoading
 import studio.sculk.tooling.PluginDependency
 import studio.sculk.tooling.PluginFlavour
+import studio.sculk.tooling.PluginLayout
 import studio.sculk.tooling.PluginMetadata
 import studio.sculk.tooling.PluginMetadataFiles
 import studio.sculk.tooling.SculkModules
@@ -73,6 +75,15 @@ public abstract class GenerateSculkMetadata : DefaultTask() {
     /** Repositories, id to URL, the author added for the library loader. */
     @get:Input public abstract val libraryRepositories: MapProperty<String, String>
 
+    /**
+     * Under packaging `VELOCITY_RUNTIME`, the Sculk version the plugin is built against: the metadata depends on the
+     * `sculk` plugin, and the jar names the version so the proxy's sculk plugin can report when it is too old.
+     */
+    @SculkExperimental
+    @get:Input
+    @get:Optional
+    public abstract val velocityRuntimeVersion: Property<String>
+
     @get:OutputDirectory public abstract val outputDirectory: DirectoryProperty
 
     /** Replaces the output directory with the plugin descriptor; fails the build when the main class is not set. */
@@ -95,7 +106,7 @@ public abstract class GenerateSculkMetadata : DefaultTask() {
             foliaSupported = foliaSupported.get() && flavour != PluginFlavour.VELOCITY,
             bootstrapper = bootstrapper.orNull,
             loader = loader,
-            dependencies = dependencies.get(),
+            dependencies = dependencies.get() + runtimeDependency(flavour, dependencies.get()),
             libraries = libraries,
         )
         val loading = LibraryLoading.check(
@@ -120,6 +131,19 @@ public abstract class GenerateSculkMetadata : DefaultTask() {
         directory.deleteRecursively()
         directory.mkdirs()
         directory.resolve(flavour.metadataFile).writeText(PluginMetadataFiles.write(metadata))
+        velocityRuntimeVersion.orNull?.takeIf { flavour == PluginFlavour.VELOCITY }?.let { version ->
+            directory.resolve(PluginLayout.VELOCITY_RUNTIME_REQUIREMENT).apply { parentFile.mkdirs() }.writeText("sculk=$version\n")
+        }
+    }
+
+    // The author may declare the dependency already, optional or not; theirs is kept.
+    private fun runtimeDependency(flavour: PluginFlavour, declared: List<PluginDependency>): List<PluginDependency> {
+        val wanted = flavour == PluginFlavour.VELOCITY && velocityRuntimeVersion.isPresent
+        return if (wanted && declared.none { it.name == PluginLayout.VELOCITY_RUNTIME_ID }) {
+            listOf(PluginDependency(PluginLayout.VELOCITY_RUNTIME_ID))
+        } else {
+            emptyList()
+        }
     }
 
     private companion object {

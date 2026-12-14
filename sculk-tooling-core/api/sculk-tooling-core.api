@@ -10,6 +10,7 @@ public final class studio/sculk/tooling/LoadOrder : java/lang/Enum {
 public final class studio/sculk/tooling/Packaging : java/lang/Enum {
 	public static final field LIBRARY_LOADER Lstudio/sculk/tooling/Packaging;
 	public static final field SHADE Lstudio/sculk/tooling/Packaging;
+	public static final field VELOCITY_RUNTIME Lstudio/sculk/tooling/Packaging;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/tooling/Packaging;
 	public static fun values ()[Lstudio/sculk/tooling/Packaging;

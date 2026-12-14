@@ -34,6 +34,7 @@ public class RelocationsMojo extends AbstractSculkMojo {
 
     @Override
     public void execute() throws MojoExecutionException, MojoFailureException {
+        requireSupportedPackaging();
         SculkModules modules = modules();
         boolean shadesEverything = PluginLayout.INSTANCE.shadesEverything(flavour, packaging());
         List<String> includes = shadesEverything
